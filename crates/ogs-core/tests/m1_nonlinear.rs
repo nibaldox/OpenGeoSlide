@@ -1,10 +1,10 @@
-//! RED of M1-E2 (contract `briefs/07_CONTRATOS_M1.md`): Barton-Bandis (F8.2) and the curve `τ–σ′n` (F8.3), in
+//! Tests of M1-E2 (contract `briefs/07_CONTRATOS_M1.md`): Barton-Bandis (F8.2) and the curve `τ–σ′n` (F8.3), in
 //! `crates/ogs-core/src/nonlinear.rs`.
 //!
-//! M1-0 wrote these tests against the stubs `todo!("M1-E2")`: every test below fails at the stub until E2 fills
-//! `nonlinear.rs`, except the stub tests at the end (`#[should_panic(expected = "M1-E2")]`), which pass now and which E2
-//! deletes. E2 makes the rest green **without changing an assertion**; an assertion that is wrong is corrected by the
-//! coordinator with an amendment. Each test names its section of the contract.
+//! M1-0 wrote the first part (up to «F8.10 the report») as RED tests against the stubs `todo!("M1-E2")`, with stub
+//! tests at the end that E2 deleted once `nonlinear.rs` was filled. Their assertions are unchanged: an assertion that is
+//! wrong is corrected by the coordinator with an amendment. E2 added the second part («M1-1 E2: the tests of the
+//! brief»). Each test names its section of the contract.
 //!
 //! Only materials of these two laws are used (no joint sets), so nothing here waits for M1-E1.
 
@@ -430,29 +430,517 @@ fn f8_10_the_report_of_the_new_laws() {
     }
 }
 
-// ------------------------------------------------------------------------- stubs: a valid model reaches M1-E2
+// =================================================================================== M1-1 E2: the tests of the brief
+//
+// The value tests of E18a §4 and X39 §1, the identities of G2, the mirror of G3 and the units of G6 (≤ 1e-9), V100
+// against cSlope on its own critical surfaces (E9b: |Δ| ≤ 0,5 %), the passes of the loop (measured and printed, not
+// asserted) and the determinism of G7.
 
-fn run_model(doc: Value) {
-    let model: Model = serde_json::from_value(doc).expect("valid model");
-    let _ = analyze(&model);
+// --------------------------------------------------------------------------------- E18a §4 Barton-Choubey values
+
+/// E18a §4 (SLOPE/W, *Rock Joint and Rock Mass Shear Strength Models*; X43 §3.5): Barton-Choubey with JRC 8, JCS 4000
+/// and φr 20. The table of its figure 2 to 1e-5 absolute, and τ(754,81) = 364,79 ± 0,005 of its text.
+#[test]
+fn e18a_barton_choubey_table() {
+    for (sigma, tau) in [
+        (30.0, 22.606219),
+        (60.0, 41.377736),
+        (90.0, 58.855187),
+        (120.0, 75.518406),
+        (150.0, 91.588242),
+        (180.0, 107.19213),
+    ] {
+        let t = barton_bandis_tau(20.0, 8.0, 4000.0, sigma);
+        assert!((t - tau).abs() <= 1e-5, "τ({sigma}) = {t}, not {tau}");
+    }
+    let t = barton_bandis_tau(20.0, 8.0, 4000.0, 754.81);
+    assert!((t - 364.79).abs() <= 0.005, "τ(754.81) = {t}");
 }
 
+/// X43 §4 (the same SLOPE/W example, slice 15): the equivalent `c` and `φ` at σ′n = 754,81 are 56,461 kPa and 22,219°.
+/// The closed tangent of F8.2 gives them to every printed digit (half a unit of the last one).
 #[test]
-#[should_panic(expected = "M1-E2")]
-fn stub_barton_bandis_material() {
-    run_model(with_material(acads(), barton_bandis(28.0, 8.0, 50_000.0)));
+fn barton_choubey_tangent_of_slice_15() {
+    let (c, tan_phi) = barton_bandis_tangent(20.0, 8.0, 4000.0, 754.81);
+    let phi = tan_phi.atan().to_degrees();
+    assert!(
+        (c - 56.461).abs() <= 5e-4 && (phi - 22.219).abs() <= 5e-4,
+        "c {c}, φ {phi}"
+    );
 }
 
+// ------------------------------------------------------------------------------ X39 §1 the derivative, numerically
+
+/// X39 §1: the closed slope of F8.2 is the derivative of τ. Against the central difference (h = 1e-4·σ) in 50
+/// logarithmic points, 1e-6 relative, for the parameter sets of X39 §5 and of E18a §4. The points stay a factor 1.1 away
+/// from the two kinks of the law, the cap of 70° (at σ = JCS·10^(−(70 − φr)/JRC)) and σ = JCS.
 #[test]
-#[should_panic(expected = "M1-E2")]
-fn stub_shear_normal_material() {
-    run_model(with_material(acads(), curve(json!(EXAMPLE))));
+fn x39_barton_bandis_slope_against_the_central_difference() {
+    for (phi_r, jrc, jcs) in [
+        (30.0, 8.0, 50_000.0),
+        (30.0, 8.0, 1000.0),
+        (30.0, 16.0, 100.0),
+        (25.0, 4.0, 100.0),
+        (20.0, 8.0, 4000.0),
+    ] {
+        let cap = jcs * 10.0_f64.powf(-(70.0 - phi_r) / jrc);
+        let (lo, hi) = (1.1 * cap, jcs / 1.1);
+        for i in 0..50 {
+            let sigma = lo * (hi / lo).powf(f64::from(i) / 49.0);
+            let h = 1e-4 * sigma;
+            let numeric = (barton_bandis_tau(phi_r, jrc, jcs, sigma + h)
+                - barton_bandis_tau(phi_r, jrc, jcs, sigma - h))
+                / (2.0 * h);
+            let (c, s) = barton_bandis_tangent(phi_r, jrc, jcs, sigma);
+            assert!(
+                close(s, numeric, 1e-6),
+                "({phi_r}, {jrc}, {jcs}) at σ {sigma}: s {s}, numeric {numeric}"
+            );
+            let tau = barton_bandis_tau(phi_r, jrc, jcs, sigma);
+            assert!(
+                close(c, tau - sigma * s, 1e-9),
+                "({phi_r}, {jrc}, {jcs}) at σ {sigma}: c {c}"
+            );
+        }
+    }
 }
 
+// ------------------------------------------------------------- F8.2 and F8.3: the tangent passes through τ
+
+/// The curve of V100 (τ = 1,4·σ′n^0,8 in 40 points), from the fixture of the V100 rows.
+fn v100_curve() -> Vec<[f64; 2]> {
+    serde_json::from_value(v100_fixture()["model"]["materials"][0]["strength_curve"].clone())
+        .unwrap()
+}
+
+/// F8.2 and F8.3: in every branch the tangent is admissible (`c ≥ 0`, `tan φ ≥ 0`) and reproduces τ where it is taken,
+/// `c + σ·tan φ = τ(σ)`: inside, at the breakpoints, below and beyond the range, in tension, at the cap and at JCS.
 #[test]
-#[should_panic(expected = "M1-E2")]
-fn stub_barton_bandis_in_the_residual_state() {
-    let mut doc = with_material(acads(), barton_bandis(28.0, 8.0, 50_000.0));
-    doc["analysis"]["strength_state"] = json!("residual");
-    run_model(doc);
+fn the_tangent_passes_through_tau_in_every_branch() {
+    let curves: Vec<Vec<[f64; 2]>> = vec![
+        EXAMPLE.to_vec(),
+        v100_curve(),
+        vec![[0.0, 0.0], [10.0, 1.0], [20.0, 5.0]],
+        vec![[0.0, 0.0], [10.0, 5.0], [20.0, 4.0]],
+        vec![[10.0, 1.0], [20.0, 8.0]],
+        vec![[0.0, 2.0], [10.0, 8.0], [20.0, 6.0], [30.0, 12.0]],
+    ];
+    let check = |what: &str, sigma: f64, (c, t): (f64, f64), tau: f64| {
+        assert!(
+            c >= 0.0 && t >= 0.0 && tau >= 0.0,
+            "{what} at σ {sigma}: ({c}, {t}), τ {tau}"
+        );
+        assert!(
+            (c + sigma * t - tau).abs() <= 1e-12 * tau.max(1.0),
+            "{what} at σ {sigma}: c + σ·tan φ = {}, τ = {tau}",
+            c + sigma * t
+        );
+    };
+    for (k, points) in curves.iter().enumerate() {
+        let mut sigmas = vec![-10.0, 0.0, 1e-9, 0.5, 3.0, 15.0, 25.0, 50.0, 2000.0];
+        sigmas.extend(points.iter().map(|p| p[0]));
+        for sigma in sigmas {
+            let tangent = shear_normal_tangent(points, sigma);
+            check(
+                &format!("curve {k}"),
+                sigma,
+                tangent,
+                shear_normal_tau(points, sigma),
+            );
+        }
+    }
+    for (phi_r, jrc, jcs) in [
+        (30.0, 8.0, 50_000.0),
+        (1.0, 8.0, 100.0),
+        (20.0, 8.0, 4000.0),
+    ] {
+        for sigma in [
+            -1.0, 0.0, 1e-6, 0.2, 0.5, 1.0, 90.0, 754.81, 4000.0, 5e4, 6e4,
+        ] {
+            let tangent = barton_bandis_tangent(phi_r, jrc, jcs, sigma);
+            let what = format!("Barton-Bandis ({phi_r}, {jrc}, {jcs})");
+            check(
+                &what,
+                sigma,
+                tangent,
+                barton_bandis_tau(phi_r, jrc, jcs, sigma),
+            );
+        }
+    }
+}
+
+/// F8.3 by hand, on a curve that rises, falls and rises again, `[[0, 2], [10, 8], [20, 6], [30, 12]]`:
+///
+/// - σ = 5: m = 0,6, τ = 5, c = 2 ≥ 0, so (2, 0,6);
+/// - σ = 10, a breakpoint: the stretch on the left, (2, 0,6) again, with τ = 8;
+/// - σ = 15: m = −0,2 ≤ 0, so (τ, 0) = (7, 0);
+/// - σ = 20, a breakpoint: the stretch on the left, which falls, so (6, 0);
+/// - σ = 25: m = 0,6, τ = 9, c = 9 − 15 < 0, so the secant (0, 9/25);
+/// - σ = 40, beyond the range: the last stretch, τ = 18, c = 18 − 24 < 0, so the secant (0, 18/40);
+/// - σ = −3: (max(0, τ(0)), 0) = (2, 0).
+#[test]
+fn f8_3_curve_by_hand_rising_falling_and_rising() {
+    let wavy = [[0.0, 2.0], [10.0, 8.0], [20.0, 6.0], [30.0, 12.0]];
+    for (sigma, tau, c, t) in [
+        (5.0, 5.0, 2.0, 0.6),
+        (10.0, 8.0, 2.0, 0.6),
+        (15.0, 7.0, 7.0, 0.0),
+        (20.0, 6.0, 6.0, 0.0),
+        (25.0, 9.0, 0.0, 9.0 / 25.0),
+        (40.0, 18.0, 0.0, 18.0 / 40.0),
+        (-3.0, 2.0, 2.0, 0.0),
+    ] {
+        let (cc, tt) = shear_normal_tangent(&wavy, sigma);
+        let near = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs().max(1.0);
+        assert!(
+            near(cc, c) && near(tt, t),
+            "σ {sigma}: ({cc}, {tt}), not ({c}, {t})"
+        );
+        assert!(near(shear_normal_tau(&wavy, sigma), tau), "τ({sigma})");
+        // The falling stretches and the secants give exact zeros, not rounding residues.
+        if c == 0.0 {
+            assert_eq!(cc, 0.0, "σ {sigma}");
+        }
+        if t == 0.0 {
+            assert_eq!(tt, 0.0, "σ {sigma}");
+        }
+    }
+}
+
+// --------------------------------------------------------------------------------- G2 identities of the loop laws
+
+/// G2 (≤ 1e-9) and F8.6: Barton-Bandis in the residual state is Barton-Bandis with JRC = 0 and, without tension, the
+/// Mohr-Coulomb (0, φr), for three φr on the three models with the five methods.
+#[test]
+fn g2_residual_barton_bandis_is_jrc_zero() {
+    for (name, model) in three_models() {
+        for phi_r in [22.0, 28.0, 35.0] {
+            let mut residual = with_material(model.clone(), barton_bandis(phi_r, 8.0, 50_000.0));
+            residual["analysis"]["strength_state"] = json!("residual");
+            let jrc_zero = with_material(model.clone(), barton_bandis(phi_r, 0.0, 50_000.0));
+            let mc = with_material(model.clone(), mohr_coulomb(0.0, phi_r));
+            let what = format!("{name}, φr {phi_r}");
+            assert_same_fos(&residual, &jrc_zero, 1e-9, &format!("{what}: residual"));
+            assert_same_fos(&jrc_zero, &mc, 1e-9, &format!("{what}: JRC = 0"));
+        }
+    }
+}
+
+// --------------------------------------------------------------------------------------------- V100 and cSlope
+
+/// The fixture of the V100 rows: the v0.8 model, cSlope's critical circle (Bishop) and polyline (Janbu simplified) of
+/// the corpus checks, and cSlope's FS on each of them as a fixed surface. Written by `data/m1_nonlinear/v100_oracle.py`
+/// (its `command` field says how to regenerate it).
+fn v100_fixture() -> Value {
+    serde_json::from_str(include_str!("data/m1_nonlinear/v100_fixed.json")).unwrap()
+}
+
+/// V100 on its fixed `surface` (`"circle"` or `"polyline"`), with the methods of the oracle rows of that surface, and
+/// those rows as `(method, FS of cSlope)`.
+fn v100(surface: &str) -> (Value, Vec<(String, f64)>) {
+    let fixture = v100_fixture();
+    let rows: Vec<(String, f64)> = fixture["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["surface"] == surface)
+        .map(|r| {
+            assert_eq!(r["converged"], true, "the oracle row has no solution: {r}");
+            (
+                r["method"].as_str().unwrap().to_owned(),
+                r["fos"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    let mut doc = fixture["model"].clone();
+    doc["analysis"]["surface"] = fixture[surface].clone();
+    doc["analysis"]["methods"] = json!(rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>());
+    (doc, rows)
+}
+
+fn report(doc: &Value) -> Value {
+    serde_json::from_str(&analyze_json(&doc.to_string()).unwrap_or_else(|e| panic!("{e}\n{doc}")))
+        .unwrap()
+}
+
+/// Brief M1-1 E2, item 4, with E9b (fixed surface, |Δ| ≤ 0,5 %): V100 (Jiang, Baker and Yamagami 2003, the curve
+/// τ = 1,4·σ′n^0,8 with ru = 0,3) on the critical circle of cSlope 0.1.0 for Bishop and on its critical polyline for
+/// Janbu simplified, against cSlope's FS on that same surface. The two required rows (Bishop on the circle, Janbu
+/// simplified on the polyline) must be in the fixture; the others (Spencer, Janbu on the circle, Janbu corrected on the
+/// polyline) are gated the same way. Run with `--nocapture` to read the figures.
+#[test]
+fn v100_against_cslope_on_its_own_critical_surfaces() {
+    for (surface, required) in [("circle", "bishop"), ("polyline", "janbu_simplified")] {
+        let (doc, rows) = v100(surface);
+        assert!(
+            rows.iter().any(|r| r.0 == required),
+            "{surface}: no {required} row"
+        );
+        let out = report(&doc);
+        let results = out["results"].as_array().unwrap();
+        assert_eq!(results.len(), rows.len());
+        for (r, (method, oracle)) in results.iter().zip(&rows) {
+            assert_eq!(r["method"], method.as_str());
+            assert_eq!(r["status"], "converged", "{surface} {method}: {r}");
+            let fos = r["fos"].as_f64().unwrap();
+            let dev = fos / oracle - 1.0;
+            println!(
+                "V100 {surface} {method}: ogs {fos:.6}, cSlope {oracle:.6}, Δ {:+.4} %, {} passes, {}",
+                dev * 100.0,
+                r["strength"]["passes"],
+                r["warnings"]
+            );
+            assert!(
+                dev.abs() <= 0.005,
+                "{surface} {method}: {fos} vs cSlope {oracle}"
+            );
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------- G3 mirror and G6 units
+
+/// The mirror image `x → −x` of a document with a polyline surface: [`mirror`] for the rest, and the points of the
+/// polyline reflected and reversed, so that x stays strictly increasing.
+fn mirror_polyline(doc: &Value) -> Value {
+    let mut as_circle = doc.clone();
+    as_circle["analysis"]["surface"] = json!({"type": "circle", "xc": 0.0, "yc": 0.0, "r": 1.0});
+    let mut d = mirror(&as_circle);
+    let points: Vec<Value> = doc["analysis"]["surface"]["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|p| json!([-p[0].as_f64().unwrap(), p[1]]))
+        .collect();
+    d["analysis"]["surface"] = json!({"type": "polyline", "points": points});
+    d
+}
+
+/// G3 (≤ 1e-9): V100 and its mirror image give the same FS, on its circle (five methods) and on its polyline (the four
+/// that apply to a polyline, F3.6).
+#[test]
+fn g3_mirror_of_v100() {
+    let (mut circle, _) = v100("circle");
+    circle["analysis"]["methods"] = json!(FIVE);
+    assert_same_fos(&circle, &mirror(&circle), 1e-9, "V100 circle: mirror");
+    let (mut polyline, _) = v100("polyline");
+    polyline["analysis"]["methods"] = json!(FIVE[1..]);
+    assert_same_fos(
+        &polyline,
+        &mirror_polyline(&polyline),
+        1e-9,
+        "V100 polyline: mirror",
+    );
+}
+
+/// Feet per metre and pounds-force per kN, the factors of `apps/web/src/editor/state/units.ts` (and of `model.rs`).
+const FT_PER_M: f64 = 1.0 / 0.3048;
+const LBF_PER_KN: f64 = 1000.0 / 4.4482216152605;
+
+/// `doc` converted to imperial units with the factors of `units.ts`: lengths, unit weights (also `water.unit_weight`
+/// when it is given) and stresses (cohesion, JCS and both columns of the curve). Angles, JRC, `ru` and the seismic
+/// coefficients have no unit.
+fn to_imperial(doc: &Value) -> Value {
+    let (len, unit_weight, stress) = (
+        FT_PER_M,
+        LBF_PER_KN / FT_PER_M.powi(3),
+        LBF_PER_KN / FT_PER_M.powi(2),
+    );
+    let scale = |v: &mut Value, k: f64| *v = json!(v.as_f64().unwrap() * k);
+    let scale_points = |points: &mut Value, k: f64| {
+        for p in points.as_array_mut().unwrap() {
+            scale(&mut p[0], k);
+            scale(&mut p[1], k);
+        }
+    };
+    let mut d = doc.clone();
+    d["units"] = json!("imperial");
+    for m in d["materials"].as_array_mut().unwrap() {
+        scale(&mut m["unit_weight"], unit_weight);
+        for key in ["cohesion", "jcs"] {
+            if m.get(key).is_some() {
+                scale(&mut m[key], stress);
+            }
+        }
+        if m.get("strength_curve").is_some() {
+            scale_points(&mut m["strength_curve"], stress);
+        }
+    }
+    for r in d["regions"].as_array_mut().unwrap() {
+        scale_points(&mut r["polygon"], len);
+    }
+    let surface = &mut d["analysis"]["surface"];
+    if surface["type"] == "polyline" {
+        scale_points(&mut surface["points"], len);
+    } else {
+        for k in ["xc", "yc", "r"] {
+            scale(&mut surface[k], len);
+        }
+    }
+    if d["water"].get("piezometric_line").is_some() {
+        scale_points(&mut d["water"]["piezometric_line"], len);
+    }
+    if d["water"].get("unit_weight").is_some() {
+        scale(&mut d["water"]["unit_weight"], unit_weight);
+    }
+    d
+}
+
+/// G6 (≤ 1e-9): the same FS in SI and in imperial units with Barton-Bandis and with the curve, on the three models (the
+/// wet one also without `water.unit_weight`, whose default follows the units) and on V100 on its two surfaces.
+#[test]
+fn g6_units_of_barton_bandis_and_the_curve() {
+    let mut wet_default = wet();
+    wet_default["water"]
+        .as_object_mut()
+        .unwrap()
+        .remove("unit_weight");
+    let mut models: Vec<(String, Value)> = three_models()
+        .into_iter()
+        .map(|(n, m)| (n.to_owned(), m))
+        .collect();
+    models.push(("wet, γw by default".to_owned(), wet_default));
+    for (name, model) in models {
+        for material in [barton_bandis(28.0, 8.0, 50_000.0), curve(json!(EXAMPLE))] {
+            let si = with_material(model.clone(), material);
+            assert_same_fos(&to_imperial(&si), &si, 1e-9, &format!("{name}: units"));
+        }
+    }
+    let (circle, _) = v100("circle");
+    assert_same_fos(&to_imperial(&circle), &circle, 1e-9, "V100 circle: units");
+    let (polyline, _) = v100("polyline");
+    assert_same_fos(
+        &to_imperial(&polyline),
+        &polyline,
+        1e-9,
+        "V100 polyline: units",
+    );
+}
+
+// ------------------------------------------------------------------------------------- F8.10 the notes, with E2
+
+/// F8.10 with the laws of E2 (the loop emits the notes, E18c §1): on every converged method, `nonlinear_tension` is
+/// noted exactly when some reported base has σ′n ≤ 0, and `shear_normal_extrapolated` exactly when some base of a curve
+/// is beyond its last point. The models go from dry to ru = 0,8, where Morgenstern-Price converges with bases in tension,
+/// and the test fails if they do not exercise both notes.
+#[test]
+fn f8_10_the_notes_follow_the_reported_stresses() {
+    let short = [[0.0, 0.0], [1.0, 1.4], [10.0, 8.8334]];
+    let (mut tension_seen, mut beyond_seen) = (false, false);
+    for (name, model) in [("simple", simple()), ("acads", acads())] {
+        for ru in [None, Some(0.5), Some(0.8)] {
+            for (material, last) in [
+                (barton_bandis(30.0, 8.0, 50_000.0), None),
+                (curve(json!(EXAMPLE)), Some(1000.0)),
+                (curve(json!(short)), Some(10.0)),
+            ] {
+                let mut doc = with_material(model.clone(), material);
+                if let Some(ru) = ru {
+                    doc["materials"][0]["ru"] = json!(ru);
+                }
+                let out = report(&doc);
+                for r in out["results"].as_array().unwrap() {
+                    if r["status"] != "converged" {
+                        continue;
+                    }
+                    let stresses: Vec<f64> = r["strength"]["slices"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|e| e["normal_stress"].as_f64().unwrap())
+                        .collect();
+                    let tension = stresses.iter().any(|&s| s <= 0.0);
+                    let beyond = last.is_some_and(|l| stresses.iter().any(|&s| s > l));
+                    let has =
+                        |code: &str| r["warnings"].as_array().unwrap().iter().any(|w| w == code);
+                    let what = format!("{name}, ru {ru:?}, last {last:?}, {}", r["method"]);
+                    assert_eq!(has("nonlinear_tension"), tension, "{what}");
+                    assert_eq!(has("shear_normal_extrapolated"), beyond, "{what}");
+                    tension_seen |= tension;
+                    beyond_seen |= beyond;
+                }
+            }
+        }
+    }
+    assert!(
+        tension_seen && beyond_seen,
+        "the models do not exercise both notes"
+    );
+}
+
+// ------------------------------------------------------------------------------------ the passes of the loop
+
+/// The passes of the loop (brief M1-1 E2, item 4): measured and printed, not asserted beyond convergence within the
+/// limit of 50 (F8.8). V100 on its two surfaces, and Barton-Bandis (30, 8, 50 000) on the simple slope and on ACADS
+/// 1(a), dry and with ru = 0,5. Run with `--nocapture` to read them.
+#[test]
+fn passes_of_the_loop_are_measured() {
+    let mut docs: Vec<(String, Value)> = Vec::new();
+    for surface in ["circle", "polyline"] {
+        let (mut doc, _) = v100(surface);
+        doc["analysis"]["methods"] = json!(if surface == "circle" {
+            &FIVE[..]
+        } else {
+            &FIVE[1..]
+        });
+        docs.push((format!("V100 {surface}"), doc));
+    }
+    for (name, model) in [("simple", simple()), ("acads", acads())] {
+        for ru in [None, Some(0.5)] {
+            let mut doc = with_material(model.clone(), barton_bandis(30.0, 8.0, 50_000.0));
+            if let Some(ru) = ru {
+                doc["materials"][0]["ru"] = json!(ru);
+            }
+            docs.push((format!("Barton-Bandis {name}, ru {ru:?}"), doc));
+        }
+    }
+    for (name, doc) in docs {
+        let out = report(&doc);
+        let mut line = format!("{name}:");
+        for r in out["results"].as_array().unwrap() {
+            assert_eq!(r["status"], "converged", "{name}: {r}");
+            let passes = r["strength"]["passes"].as_u64().unwrap();
+            assert!((2..=50).contains(&passes), "{name}: {passes}");
+            line.push_str(&format!(" {} {passes}", r["method"].as_str().unwrap()));
+        }
+        println!("{line}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- G7 determinism
+
+/// G7: two runs give the same bytes, on the fixed surfaces of this file and on a circular search with Barton-Bandis (the
+/// search is what `parallel` changes; the gates run this file with and without the feature, and the comparison of the
+/// two builds is in the report of E2).
+#[test]
+fn g7_two_runs_are_byte_identical() {
+    let mut search = with_material(simple(), barton_bandis(30.0, 8.0, 50_000.0));
+    let analysis = search["analysis"].as_object_mut().unwrap();
+    analysis.remove("surface");
+    analysis.insert("methods".to_owned(), json!(["bishop", "spencer"]));
+    analysis.insert(
+        "search".to_owned(),
+        json!({"type": "circular_entry_exit", "n_entry": 8, "n_exit": 8, "n_radius": 6}),
+    );
+    let docs = [
+        search,
+        v100("circle").0,
+        v100("polyline").0,
+        with_material(wet(), curve(json!(EXAMPLE))),
+    ];
+    for doc in docs {
+        let text = doc.to_string();
+        let first = analyze_json(&text).unwrap();
+        assert_eq!(first, analyze_json(&text).unwrap(), "{text}");
+        let out: Value = serde_json::from_str(&first).unwrap();
+        assert!(
+            out["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["status"] == "converged"),
+            "{first}"
+        );
+    }
 }
