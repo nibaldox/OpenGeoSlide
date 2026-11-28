@@ -11,7 +11,7 @@
 # (docs/fase2/ux/u2c-e2e/ queda fuera desde CM: sus guiones son anteriores al menú Archivo y fallan igual en la v0.5.1; los cubren
 # sus sucesores u3i_u2c_keyboard y u3i_u2c_touch)
 # y, desde M1-1, los recorridos de la v0.8 de docs/m1/e2e/m1_*.mjs: el panel (m1_panel_*: Barton-Bandis, curva τ–σ′n, moduladora, juntas, residual
-# y estado de resistencia, las cinco capacidades juntas y axe) y el lienzo (m1_lienzo_*). Sus utilidades (m1_lib.mjs y m1_panel_lib.mjs) no son
+# y estado de resistencia, las cinco capacidades juntas, el ejemplo rajo_estratificado desde el selector, Diagnósticos y axe) y el lienzo (m1_lienzo_*). Sus utilidades (m1_lib.mjs y m1_panel_lib.mjs) no son
 # recorridos y quedan fuera. Corren con OGS_V08_ENGINE=1: calculan con el WASM y la CLI del repo, que desde M1-1 conocen la 0.8;
 # y la aceptación del bloque UA, 17 comprobaciones (docs/suite-a/e2e/aceptacion_ua.mjs; necesita playwright-core y axe-core en OGS_Q, por defecto
 # $TMPDIR/ua1/Q, y deja su json y sus capturas en <registros>/aceptacion_ua.out/).

@@ -38,6 +38,9 @@ if (report) {
   step('el informe trae las cuatro leyes nuevas en la base: moduladora, Barton-Bandis, junta y curva τ–σ′n', ['anisotropy', 'barton_bandis', 'joint', 'shear_normal'].every((l) => laws.includes(l)), { laws });
   const cut = [...new Set(report.results[0].slices.map((s) => s.material))].sort();
   step('la superficie corta los cinco materiales', cut.length === 5, { cut });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  await shot(page, 'm1-panel-cinco-resultado');
 }
 
 // 4. Reabrir: sin pérdida
