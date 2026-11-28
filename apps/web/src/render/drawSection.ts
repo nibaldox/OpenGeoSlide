@@ -6,6 +6,7 @@ import { lengthUnitOf } from '../editor/canvas/layout';
 import { defaultSectionPalette, type SectionPalette } from '../theme/sectionPalette';
 import { forceShapes, placeReinforcementLabels, reinforcementShapes, type ShapePart } from '../editor/canvas/reinforcements';
 import { crackShape, noCrackLabel } from './crack';
+import { JOINT_HATCH_WIDTH_PX, governedBaseShape, hatchSegments, interiorPoint, jointArrow, jointArrowLabelPos, jointArrowOrigin, jointDashArray } from './joints';
 import { materialSlot, type Scene } from './scene';
 
 const MARGIN_PX = 56;
@@ -23,6 +24,8 @@ const CRACK_DASH = [5, 4];
 const HALO_TEXT_PX = 3;
 /** Radio (px CSS) de la marca de cada vértice de una superficie polilínea (crítica no circular). */
 const POLYLINE_VERTEX_R = 3.2;
+/** Huecos del trazo de una base gobernada por una junta (F8.10): la superficie crítica se ve discontinua en ese tramo. */
+const GOVERNED_DASH = [4, 4];
 
 /** Paso "bonito" (1, 2 o 5 × 10^k) para unas `target` divisiones del intervalo. */
 export function niceStep(span: number, target = 8): number {
@@ -295,6 +298,105 @@ function drawNoCrack(ctx: CanvasRenderingContext2D, vp: Viewport, scene: Scene, 
   ctx.fillText(label.text, label.x, label.y);
 }
 
+/**
+ * Juntas (v0.8, F8.5): en cada región de un material con juntas, un achurado por familia (líneas con la pendiente del buzamiento y el trazo de la
+ * familia) recortado a la región, y una flecha corta que apunta hacia donde baja la junta. Sin `joints` en la escena no se dibuja nada.
+ */
+function drawJoints(ctx: CanvasRenderingContext2D, vp: Viewport, scene: Scene, palette: SectionPalette): void {
+  for (const region of scene.regions) {
+    const joints = scene.materials[region.materialIndex]?.joints;
+    if (!joints || joints.length === 0 || region.polygon.length < 3) continue;
+    const screen = region.polygon.map(([x, y]) => worldToScreen(vp, x, y));
+    const box = {
+      minX: Math.min(...screen.map((p) => p[0])),
+      maxX: Math.max(...screen.map((p) => p[0])),
+      minY: Math.min(...screen.map((p) => p[1])),
+      maxY: Math.max(...screen.map((p) => p[1])),
+    };
+    ctx.save();
+    tracePolygon(ctx, vp, region.polygon);
+    ctx.clip();
+    ctx.strokeStyle = palette.joint;
+    ctx.lineWidth = JOINT_HATCH_WIDTH_PX;
+    ctx.lineCap = 'butt';
+    for (const j of joints) {
+      ctx.setLineDash(jointDashArray(j.family));
+      for (const [x1, y1, x2, y2] of hatchSegments(box, j.angle)) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.setLineDash([]);
+    // La flecha del rumbo solo cabe en una región que se ve de cierto tamaño.
+    if (Math.hypot(box.maxX - box.minX, box.maxY - box.minY) < 90) continue;
+    const [wx, wy] = interiorPoint(region.polygon);
+    const [ox, oy] = worldToScreen(vp, wx, wy);
+    joints.forEach((j, k) => {
+      const origin = jointArrowOrigin([ox, oy], k, joints.length);
+      const arrow = jointArrow(origin, j.dip, j.direction);
+      for (const [color, width] of [[palette.halo, 5], [palette.joint, 2]] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(arrow.tail[0], arrow.tail[1]);
+        ctx.lineTo(arrow.tip[0], arrow.tip[1]);
+        ctx.moveTo(arrow.head[0][0], arrow.head[0][1]);
+        ctx.lineTo(arrow.tip[0], arrow.tip[1]);
+        ctx.lineTo(arrow.head[1][0], arrow.head[1][1]);
+        ctx.stroke();
+      }
+      // El número de la familia, como en la leyenda.
+      const [lx, ly] = jointArrowLabelPos(origin);
+      ctx.font = AXIS_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = HALO_TEXT_PX;
+      ctx.strokeStyle = palette.halo;
+      ctx.strokeText(String(j.family + 1), lx, ly);
+      ctx.fillStyle = palette.joint;
+      ctx.fillText(String(j.family + 1), lx, ly);
+    });
+    ctx.lineCap = 'butt';
+  }
+}
+
+/**
+ * Bases gobernadas por una junta (F8.10, t < 1): sobre la superficie crítica, un trazo con huecos del color del halo (la superficie se ve discontinua)
+ * y una marca hacia afuera de la masa en el medio de la base. No depende del color.
+ */
+function drawGoverned(ctx: CanvasRenderingContext2D, vp: Viewport, scene: Scene, palette: SectionPalette): void {
+  const governed = scene.surface?.governed;
+  if (!scene.surface || !governed || governed.length === 0) return;
+  const project = (x: number, y: number): [number, number] => worldToScreen(vp, x, y);
+  const converged = scene.surface.converged !== false;
+  ctx.lineCap = 'butt';
+  for (const g of governed) {
+    const slice = scene.surface.slices[g.index];
+    if (!slice) continue;
+    const shape = governedBaseShape(slice, project);
+    ctx.strokeStyle = palette.halo;
+    ctx.lineWidth = 3.6;
+    ctx.setLineDash(GOVERNED_DASH);
+    ctx.beginPath();
+    ctx.moveTo(shape.from[0], shape.from[1]);
+    ctx.lineTo(shape.to[0], shape.to[1]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const [color, width] of [[palette.halo, 5], [converged ? palette.surface : palette.surfaceUnconverged, 2.2]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(shape.tickFrom[0], shape.tickFrom[1]);
+      ctx.lineTo(shape.tickTo[0], shape.tickTo[1]);
+      ctx.stroke();
+    }
+  }
+}
+
 /** Dibuja la escena completa. `cssWidth`/`cssHeight` están en px CSS; el lienzo ya tiene `dpr` escalado. */
 export function drawSection(
   ctx: CanvasRenderingContext2D,
@@ -324,6 +426,9 @@ export function drawSection(
     ctx.lineWidth = 1.25;
     ctx.stroke();
   }
+
+  // Juntas (v0.8, F8.5): achurado por familia y flecha del rumbo sobre las regiones de los materiales que las tienen.
+  drawJoints(ctx, vp, scene, palette);
 
   // Agua embalsada (F5.3): relleno bajo la piezométrica y sobre el terreno, en su propia capa (sin trazo: lo limitan el terreno y la piezométrica).
   for (const poly of scene.pond ?? []) {
@@ -381,6 +486,9 @@ export function drawSection(
     ctx.setLineDash(converged ? [] : UNCONVERGED_DASH);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // F8.10: las bases que gobierna una junta, sobre la superficie ya dibujada.
+    drawGoverned(ctx, vp, scene, palette);
 
     // F6.13: los vértices de la polilínea crítica de la búsqueda no circular se marcan con un disco con halo; una polilínea fija se dibuja como siempre (identidad v0.5).
     if (polyline && scene.surface.search) {

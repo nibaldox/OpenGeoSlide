@@ -20,6 +20,8 @@ export interface SectionPalette {
   pond: string;
   /** Refuerzos y sus fuerzas (flechas): `--canvas-reinforcement`. */
   reinforcement: string;
+  /** Achurado y flecha de las juntas (v0.8, F8.5): `--canvas-joint`. */
+  joint: string;
   sliceFill: string;
   sliceEdge: string;
   /** `canvas-mat-0` a `canvas-mat-6`, por índice de material módulo 7. */
@@ -40,6 +42,7 @@ const SCALARS: Record<Exclude<keyof SectionPalette, 'materials'>, string> = {
   piezo: '--canvas-piezo',
   pond: '--canvas-pond',
   reinforcement: '--canvas-reinforcement',
+  joint: '--canvas-joint',
   sliceFill: '--canvas-slice-fill',
   sliceEdge: '--canvas-slice-edge',
   materialUnknown: '--canvas-mat-unknown',

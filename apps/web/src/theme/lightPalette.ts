@@ -16,6 +16,7 @@ export const LIGHT_SECTION_PALETTE: SectionPalette = {
   piezo: '#1e40af',
   pond: '#bfdbfe',
   reinforcement: '#0f5132',
+  joint: '#3b2a14',
   sliceFill: 'rgb(31 41 51 / 0.06)',
   sliceEdge: 'rgb(31 41 51 / 0.62)',
   materialUnknown: '#cbd5e1',

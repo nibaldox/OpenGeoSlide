@@ -93,6 +93,7 @@
   --canvas-pond: #bfdbfe;
   --canvas-load: #6d28d9;
   --canvas-reinforcement: #0f5132;
+  --canvas-joint: #3b2a14;
   --canvas-seismic: #9a3412;
   --canvas-seismic-bg: rgb(246 247 249 / 0.88);
   /* Lienzo: bandas de entrada y salida */
@@ -190,6 +191,7 @@
     --canvas-pond: #1e3a5f;
     --canvas-load: #d8b4fe;
     --canvas-reinforcement: #5eead4;
+    --canvas-joint: #f3e7d3;
     --canvas-seismic: #fdba74;
     --canvas-seismic-bg: rgb(6 6 7 / 0.88);
     /* Lienzo: bandas de entrada y salida */
@@ -277,6 +279,7 @@
     --canvas-pond: light-dark(#bfdbfe, #1e3a5f);
     --canvas-load: light-dark(#6d28d9, #d8b4fe);
     --canvas-reinforcement: light-dark(#0f5132, #5eead4);
+    --canvas-joint: light-dark(#3b2a14, #f3e7d3);
     --canvas-seismic: light-dark(#9a3412, #fdba74);
     --canvas-seismic-bg: light-dark(rgb(246 247 249 / 0.88), rgb(6 6 7 / 0.88));
     /* Lienzo: bandas de entrada y salida */
@@ -373,6 +376,7 @@ html[data-theme='dark'] {
     --canvas-pond: #bfdbfe;
     --canvas-load: #6d28d9;
     --canvas-reinforcement: #0f5132;
+    --canvas-joint: #3b2a14;
     --canvas-seismic: #9a3412;
     --canvas-seismic-bg: rgb(246 247 249 / 0.88);
     /* Lienzo: bandas de entrada y salida */
@@ -457,6 +461,7 @@ html[data-theme='dark'] {
     --canvas-pond: #1e3a5f;
     --canvas-load: #d8b4fe;
     --canvas-reinforcement: #5eead4;
+    --canvas-joint: #f3e7d3;
     --canvas-seismic: #fdba74;
     --canvas-seismic-bg: rgb(6 6 7 / 0.88);
     /* Lienzo: bandas de entrada y salida */

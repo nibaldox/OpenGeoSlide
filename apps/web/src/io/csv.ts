@@ -6,6 +6,7 @@
 
 import { parse, unparse } from 'papaparse';
 import { isPolylineReport, reportCircle } from '../engine/surface';
+import { isM1StrengthEntry, isNewLoopLaw } from '../render/joints';
 import { analyzedPolyline, methodDetails } from '../report/methodInfo';
 import { NO_CRACK_TEXT, crackCsvHeader, hasFace, isNoCrack } from '../report/crackReport';
 import { csvRowNote, hasItoMatsui, mobilizedForce, type ForceRecord } from '../report/reinforcementReport';
@@ -303,6 +304,8 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
   const withPoints = results.some((r) => intersliceCell(r, false) !== null);
   // F6.6: pasadas del lazo de Hoek-Brown y estadísticas de búsqueda no circular, solo cuando algún método las informa.
   const withHbPasses = results.some((r) => r.strength?.passes !== undefined);
+  // v0.8: con Barton-Bandis, curva o juntas el lazo ya no es solo de Hoek-Brown, y la columna se llama `pasadas_lazo`; sin ellas sigue `pasadas_hb`.
+  const passesColumn = results.some((r) => r.strength?.slices.some((s) => isNewLoopLaw(s.law)) ?? false) ? 'pasadas_lazo' : 'pasadas_hb';
   // F7.5: las columnas de la búsqueda global solo existen si algún método trae `non_circular.global`; sin ella el CSV no cambia.
   const withGlobal = results.some((r) => r.search?.non_circular?.global !== undefined);
   const decimalComma = (options.decimalComma ?? false) && (options.delimiter ?? ',') !== ',';
@@ -360,7 +363,7 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
     ...(withPoints ? ['puntos_interslice'] : []),
     ...(withF0 ? ['f0'] : []),
     ...(withCrack ? crackCsvHeader(options.units, withFace) : []),
-    ...(withHbPasses ? ['pasadas_hb'] : []),
+    ...(withHbPasses ? [passesColumn] : []),
     ...(withNonCircular ? ['semillas_nc', 'evaluadas_nc', 'fs_semilla', 'fs_polilinea'] : []),
     ...(withGlobal
       ? ['global_algoritmo', 'global_generados', 'global_elegibles', 'global_rechazados_traccion', 'global_fs', 'global_ganador']
@@ -396,6 +399,11 @@ export interface SlicesCsvOptions extends ResultsCsvOptions {
  * Tabla CSV por dovela (F6.6, F6.13): geometría, peso, resistencia instantánea (`cohesion`, `tan_phi`) y presión de poros de cada dovela.
  * Las columnas nuevas (`ley`, `normal_stress_<unidad>`, `vertical_stress_<unidad>` y `ocr`) solo aparecen cuando algún método del informe
  * trae `strength`, de modo que el CSV de un modelo v0.5 o anterior no incluye columnas de v0.6.
+ *
+ * v0.8 (F8.10, F8.11 W-B): si el informe trae entradas de las leyes nuevas (`barton_bandis`, `shear_normal`, `joint`, `anisotropy`, o el `factor` de
+ * `shansep`), el CSV agrega al final, en este orden, `familia` (la familia de juntas que gobierna la base, empezando en 1 como `dovela`),
+ * `fraccion_roca` (el peso t de la roca, de 0 a menos de 1), `sigma_n_<unidad>` (el σ′n de la base en la última pasada del lazo, de toda ley que lo
+ * informe) y `factor` (el de la moduladora). Sin esas entradas el CSV es el de la v0.6.0, byte a byte.
  */
 export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsvOptions = {}): string {
   const u = csvUnits(options.units);
@@ -404,6 +412,7 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
   const withStrength = results.some((r) => r.strength !== undefined);
   const withNormal = results.some((r) => r.strength?.slices.some((s) => s.law === 'hoek_brown') ?? false);
   const withShansep = results.some((r) => r.strength?.slices.some((s) => s.law === 'shansep') ?? false);
+  const withM1 = results.some((r) => r.strength?.slices.some(isM1StrengthEntry) ?? false);
 
   const rows: CsvCell[][] = [];
   for (const r of results) {
@@ -435,6 +444,7 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
         ...(withStrength ? [law] : []),
         ...(withNormal ? [entry?.law === 'hoek_brown' ? entry.normal_stress : null] : []),
         ...(withShansep ? [entry?.law === 'shansep' ? entry.vertical_stress : null, entry?.law === 'shansep' ? entry.ocr : null] : []),
+        ...(withM1 ? [entry?.law === 'joint' ? entry.joint + 1 : null, entry?.law === 'joint' ? entry.rock_fraction : null, entry && 'normal_stress' in entry ? (entry.normal_stress ?? null) : null, entry && 'factor' in entry ? (entry.factor ?? null) : null] : []),
       ]);
     });
   }
@@ -460,6 +470,7 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
     ...(withStrength ? ['ley'] : []),
     ...(withNormal ? [`normal_stress_${stress}`] : []),
     ...(withShansep ? [`vertical_stress_${stress}`, 'ocr'] : []),
+    ...(withM1 ? ['familia', 'fraccion_roca', `sigma_n_${stress}`, 'factor'] : []),
   ];
   return toCsv(header, rows, options);
 }

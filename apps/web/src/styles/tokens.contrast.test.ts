@@ -131,7 +131,7 @@ const PAIRS: Pair[] = [
   // se leen sobre el fondo y sobre el relleno `--canvas-pond`.
   ...['canvas-surface', 'canvas-piezo', 'canvas-axis-text', 'canvas-axis'].flatMap((fg): Pair[] => ['canvas-bg', 'canvas-pond'].map((bg): Pair => [fg, bg, TEXT, 'rótulo sobre el agua embalsada'])),
   // Trazos del lienzo sobre el fondo y sobre cada material (3:1)
-  ...['canvas-surface', 'canvas-surface-unconverged', 'canvas-piezo', 'canvas-load', 'canvas-reinforcement', 'canvas-region-edge', 'canvas-selected', 'canvas-handle-ring'].flatMap(
+  ...['canvas-surface', 'canvas-surface-unconverged', 'canvas-piezo', 'canvas-load', 'canvas-reinforcement', 'canvas-joint', 'canvas-region-edge', 'canvas-selected', 'canvas-handle-ring'].flatMap(
     (stroke): Pair[] => ['canvas-bg', 'canvas-pond', ...MATS].map((bg): Pair => [stroke, bg, UI, 'trazo esencial del lienzo']),
   ),
   // Dovelas (UX9-07): el trazo se compone sobre cada material y sobre el panel, donde está la muestra de la leyenda
@@ -139,6 +139,8 @@ const PAIRS: Pair[] = [
   ...['canvas-bg', ...UI_SURFACES, 'ui-row-warn', ...MATS].map((bg): Pair => ['canvas-slice-edge', bg, UI, 'trazo y muestra de «Dovelas»']),
   // Muestras de la leyenda (F5.3, F5.4): el borde del «Agua embalsada» y la línea de la «Grieta de tracción» sobre el panel.
   ...UI_SURFACES.flatMap((bg): Pair[] => ['canvas-piezo', 'canvas-surface'].map((fg): Pair => [fg, bg, UI, 'muestra de la leyenda (agua embalsada y grieta)'])),
+  // M1 (F8.5): el achurado de las juntas y su flecha, sobre cada material y sobre las superficies de la leyenda (3:1; el achurado es un objeto gráfico esencial).
+  ...UI_SURFACES.map((bg): Pair => ['canvas-joint', bg, UI, 'muestra del achurado de juntas en la leyenda']),
   // UA3-C2 (B-08): las bandas de entrada y salida de la búsqueda (objeto gráfico esencial, 3:1) sobre el fondo del lienzo. Con alfa, se componen sobre él.
   // Sobre los materiales no se fijan: las bandas van en el aire, sobre el terreno (cifras en la cabecera de tokens.css).
   ...['canvas-band-entry', 'canvas-band-exit'].map((fg): Pair => [fg, 'canvas-bg', UI, 'banda de entrada o salida de la búsqueda (B-08)']),

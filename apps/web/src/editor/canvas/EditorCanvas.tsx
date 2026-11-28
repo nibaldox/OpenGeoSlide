@@ -3,10 +3,11 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { circleSpec, isPolylineReport } from '../../engine/surface';
-import type { CrackReport, MethodReport, Point, ReinforcementForce, ReportSurface, Slice } from '../../engine/types';
+import type { CrackReport, MethodReport, Point, ReinforcementForce, ReportSurface, Slice, StrengthReport } from '../../engine/types';
 import { analyzedPolyline } from '../../report/methodInfo';
 import { screenToWorld, worldToScreen, type Viewport } from '../../geometry/viewport';
 import { materialColor } from '../../render/scene';
+import { JOINT_HATCH_SPACING_PX, JOINT_HATCH_WIDTH_PX, governedBaseShape, governedBases, interiorPoint, jointArrow, jointArrowLabelPos, jointArrowOrigin, jointStroke, jointsDescription, sceneJoints } from '../../render/joints';
 import { axisTitleBaseline } from './axisTitle';
 import { nextPaletteMode, type PaletteMode } from './paletteMode';
 import type { EditorStore, ModelDoc } from '../types';
@@ -108,6 +109,10 @@ const COLOR_HANDLE_SEL = 'var(--canvas-handle-sel)';
 const COLOR_HANDLE_SNAP = 'var(--canvas-handle-snap)';
 const COLOR_HANDLE_RING = 'var(--canvas-handle-ring)';
 const COLOR_MATERIAL_UNKNOWN = 'var(--canvas-mat-unknown)';
+/** Achurado y flecha del rumbo de las juntas (v0.8, F8.5). */
+const COLOR_JOINT = 'var(--canvas-joint)';
+/** Huecos del trazo de la superficie sobre una base gobernada por una junta (F8.10): la superficie se ve discontinua ahí, sin depender del color. */
+const GOVERNED_DASH = '4 4';
 
 /** Radio visible de un tirador: 12 px de diámetro como mínimo, con anillo de contraste. */
 const HANDLE_R = 6;
@@ -140,6 +145,11 @@ export interface CanvasResult {
   reinforcementForces?: ReinforcementForce[];
   /** Grieta de tracción de la superficie (`tension_crack` del informe, v0.5): línea en `x_c`, profundidad y la flecha de `Pw`. */
   tensionCrack?: CrackReport;
+  /**
+   * Estado de resistencia del método mostrado (`strength` del informe, v0.8, F8.10): las dovelas con `law: "joint"` y t < 1 marcan su base en la
+   * superficie crítica con un trazo discontinuo y una marca, que no dependen del color.
+   */
+  strength?: StrengthReport;
 }
 
 /**
@@ -342,6 +352,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
   };
   const markerBase = useId().replace(/:/g, '_');
   const instructionsId = `${markerBase}-help`;
+  const jointsId = `${markerBase}-joints`;
   const handleHelpId = `${markerBase}-handle-help`;
 
   const { doc, ui } = state;
@@ -879,6 +890,23 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
   const crossingWarning = preview && preview.kind === 'surface_polyline' && preview.clamped && dragging ? polylineCrossingMessage() : null;
   const snapTarget = preview && preview.kind === 'vertex' ? preview.snap.target : null;
   const arrowId = `${markerBase}-load`;
+  const jointPatternId = (materialIndex: number, family: number): string => `${markerBase}-joint-${materialIndex}-${family}`;
+  // v0.8 (F8.5): por cada región de un material con juntas, el polígono, sus familias y una flecha por familia (en un punto interior de la región).
+  const jointLayer = shown.regions.flatMap((region, ri) => {
+    const mi = shown.materials.findIndex((m) => m.id === region.material);
+    const families = mi >= 0 ? sceneJoints(shown.materials[mi] as ModelDoc['materials'][number]) : [];
+    if (families.length === 0) return [];
+    const screen = region.polygon.map((p) => worldToScreen(vp, p[0], p[1]));
+    const diag = Math.hypot(Math.max(...screen.map((p) => p[0])) - Math.min(...screen.map((p) => p[0])), Math.max(...screen.map((p) => p[1])) - Math.min(...screen.map((p) => p[1])));
+    const [wx, wy] = interiorPoint(region.polygon);
+    const [ox, oy] = worldToScreen(vp, wx, wy);
+    // La flecha solo cabe en una región que se ve de cierto tamaño; las de varias familias se apilan en vertical.
+    const origins = families.map((_, k) => jointArrowOrigin([ox, oy], k, families.length));
+    const arrows = diag < 90 ? [] : families.map((j, k) => ({ ...jointArrow(origins[k] as [number, number], j.dip, j.direction), label: jointArrowLabelPos(origins[k] as [number, number]) }));
+    return [{ ri, mi, families, points: pointsAttr(vp, region.polygon), arrows }];
+  });
+  const jointsText = jointsDescription(shown.materials);
+  const governed = result ? governedBases(result.strength) : [];
   const seismicArrowId = `${markerBase}-seismic`;
   const forceArrowId = `${markerBase}-force`;
   const crackArrowId = `${markerBase}-crack`;
@@ -924,7 +952,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
         className="ec-svg"
         role="application"
         aria-label="Lienzo del modelo: regiones, piezométrica y superficie de falla"
-        aria-describedby={instructionsId}
+        aria-describedby={jointsText ? `${instructionsId} ${jointsId}` : instructionsId}
         tabIndex={handles.length > 0 ? -1 : 0}
         viewBox={`0 0 ${size.w} ${size.h}`}
         style={style}
@@ -946,6 +974,16 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
           <marker id={crackArrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M0,0 L10,5 L0,10 z" fill={COLOR_PIEZO} />
           </marker>
+          {shown.materials.flatMap((material, mi) =>
+            sceneJoints(material).map((j) => {
+              const stroke = jointStroke(j.family);
+              return (
+                <pattern key={`jp${mi}-${j.family}`} id={jointPatternId(mi, j.family)} patternUnits="userSpaceOnUse" width={stroke.period} height={JOINT_HATCH_SPACING_PX} patternTransform={`rotate(${-j.angle})`}>
+                  <line x1={0} y1={JOINT_HATCH_SPACING_PX / 2} x2={stroke.period} y2={JOINT_HATCH_SPACING_PX / 2} stroke={COLOR_JOINT} strokeWidth={JOINT_HATCH_WIDTH_PX} strokeDasharray={stroke.dash ?? undefined} />
+                </pattern>
+              );
+            }),
+          )}
           <marker id={seismicArrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M0,0 L10,5 L0,10 z" fill={COLOR_SEISMIC} />
           </marker>
@@ -993,6 +1031,29 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
           })}
         </g>
 
+        {jointLayer.length > 0 && (
+          // v0.8 (F8.5): achurado por familia de juntas, recortado a cada región de su material (el polígono es la región), y la flecha del rumbo.
+          // Capa decorativa: sin foco, sin eventos y fuera del árbol de accesibilidad; el texto va en la descripción del lienzo y en la leyenda.
+          <g data-layer="joints" aria-hidden="true" pointerEvents="none">
+            {jointLayer.map((r) => (
+              <g key={r.ri} data-joint-region={r.ri}>
+                {r.families.map((j) => (
+                  <polygon key={j.family} data-joint-hatch={j.family} data-joint-angle={j.angle} points={r.points} fill={`url(#${jointPatternId(r.mi, j.family)})`} stroke="none" />
+                ))}
+                {r.arrows.map((a, k) => (
+                  <g key={k} data-joint-arrow={r.families[k]?.family}>
+                    <polyline points={`${a.tail[0]},${a.tail[1]} ${a.tip[0]},${a.tip[1]}`} fill="none" stroke={COLOR_HALO} strokeWidth={5} strokeLinecap="round" />
+                    <polyline points={`${a.head[0][0]},${a.head[0][1]} ${a.tip[0]},${a.tip[1]} ${a.head[1][0]},${a.head[1][1]}`} fill="none" stroke={COLOR_HALO} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+                    <polyline points={`${a.tail[0]},${a.tail[1]} ${a.tip[0]},${a.tip[1]}`} fill="none" stroke={COLOR_JOINT} strokeWidth={2} strokeLinecap="round" />
+                    <polyline points={`${a.head[0][0]},${a.head[0][1]} ${a.tip[0]},${a.tip[1]} ${a.head[1][0]},${a.head[1][1]}`} fill="none" stroke={COLOR_JOINT} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    <text x={a.label[0]} y={a.label[1]} dy="0.35em" fontSize={AXIS_FONT_PX} fill={COLOR_JOINT} {...HALO_LABEL} textAnchor="middle">{(r.families[k]?.family ?? 0) + 1}</text>
+                  </g>
+                ))}
+              </g>
+            ))}
+          </g>
+        )}
+
         {pond.length > 0 && (
           // Capa propia del agua embalsada, bajo la piezométrica y sin trazo: la limitan el terreno y la piezométrica.
           <g data-layer="pond" aria-hidden="true" pointerEvents="none">
@@ -1032,6 +1093,18 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
                 strokeWidth={2.5}
                 strokeDasharray={surfaceConverged ? undefined : UNCONVERGED_DASH}
               />
+              {governed.map((g) => {
+                const sl = result.slices[g.index];
+                if (!sl) return null;
+                const shape = governedBaseShape(sl, (x, y) => worldToScreen(vp, x, y));
+                return (
+                  <g key={`gb${g.index}`} data-governed-base={g.index} data-rock-fraction={g.rockFraction}>
+                    <line x1={shape.from[0]} y1={shape.from[1]} x2={shape.to[0]} y2={shape.to[1]} stroke={COLOR_HALO} strokeWidth={3.6} strokeDasharray={GOVERNED_DASH} />
+                    <line x1={shape.tickFrom[0]} y1={shape.tickFrom[1]} x2={shape.tickTo[0]} y2={shape.tickTo[1]} stroke={COLOR_HALO} strokeWidth={5} strokeLinecap="round" />
+                    <line x1={shape.tickFrom[0]} y1={shape.tickFrom[1]} x2={shape.tickTo[0]} y2={shape.tickTo[1]} stroke={surfaceStroke} strokeWidth={2.2} strokeLinecap="round" />
+                  </g>
+                );
+              })}
               {doc.analysis.surface?.type !== 'polyline' && resultPolyline?.map((p, i) => {
                 const [vx, vy] = toS(p);
                 return (
@@ -1543,6 +1616,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
       ) : null}
 
       <p id={handleHelpId} className="visually-hidden">{HANDLE_INSTRUCTIONS}</p>
+      {jointsText ? <p id={jointsId} className="visually-hidden" data-testid="joints-description">{jointsText}</p> : null}
       <p id={instructionsId} className="visually-hidden">{CANVAS_INSTRUCTIONS}{doc.regions.length === 0 ? ' El modelo no tiene regiones: elija la herramienta Dibujar región (tecla R).' : ''}</p>
       {!onAnnounce && (
         <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-testid="canvas-live">

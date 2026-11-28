@@ -24,6 +24,7 @@ describe('LIGHT_SECTION_PALETTE', () => {
     expect(P.piezo).toBe(light('--canvas-piezo'));
     expect(P.pond).toBe(light('--canvas-pond'));
     expect(P.reinforcement).toBe(light('--canvas-reinforcement'));
+    expect(P.joint).toBe(light('--canvas-joint'));
     expect(P.sliceFill).toBe(light('--canvas-slice-fill'));
     expect(P.sliceEdge).toBe(light('--canvas-slice-edge'));
     expect(P.materialUnknown).toBe(light('--canvas-mat-unknown'));

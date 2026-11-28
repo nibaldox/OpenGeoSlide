@@ -337,15 +337,15 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
   },
   nonlinear_not_converged: {
     severity: 'aviso',
-    text: 'El cálculo con resistencia no lineal no convergió: la resistencia de la base no se estabilizó con el factor de seguridad.',
+    text: 'El cálculo con resistencia no lineal no convergió: la resistencia de la base no se estabilizó con el factor de seguridad, y ese FS no es fiable. Revise la presión de poros y los parámetros de la ley no lineal (Barton-Bandis, curva τ–σ′n o junta).',
   },
   nonlinear_tension: {
     severity: 'nota',
-    text: 'En parte de la base el esfuerzo normal efectivo es de tracción; ahí la resistencia de Barton-Bandis o de la curva τ–σ′n se tomó sin fricción.',
+    text: 'En parte de la base el esfuerzo normal efectivo es de tracción (σ′n ≤ 0); ahí la resistencia de Barton-Bandis, de la curva τ–σ′n o de una junta no lineal se tomó sin fricción.',
   },
   shear_normal_extrapolated: {
     severity: 'nota',
-    text: 'En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n; ahí se extendió el último tramo.',
+    text: 'En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n (la del material o la de una junta); ahí se extendió el último tramo. Agregue puntos a la curva hasta cubrir ese esfuerzo.',
   },
   shansep_nonpositive_stress: {
     severity: 'nota',

@@ -1,4 +1,5 @@
-// Los tres códigos de aviso de M1 (F8.10): están en la lista de códigos del motor, con el texto exacto del contrato, su severidad y su ruta.
+// Los tres códigos de aviso de M1 (F8.10): están en la lista de códigos del motor, con su texto (el del contrato, pulido por W-B sin cambiar el
+// código ni la severidad: M1_1_WB_salidas.md §5), su severidad y su ruta.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -7,10 +8,12 @@ import { ENGINE_WARNING_CODES, describeWarning, describeWarnings, warningPath } 
 const M1_CODES = ['nonlinear_not_converged', 'nonlinear_tension', 'shear_normal_extrapolated'] as const;
 
 const TEXT: Record<(typeof M1_CODES)[number], string> = {
-  nonlinear_not_converged: 'El cálculo con resistencia no lineal no convergió: la resistencia de la base no se estabilizó con el factor de seguridad.',
+  nonlinear_not_converged:
+    'El cálculo con resistencia no lineal no convergió: la resistencia de la base no se estabilizó con el factor de seguridad, y ese FS no es fiable. Revise la presión de poros y los parámetros de la ley no lineal (Barton-Bandis, curva τ–σ′n o junta).',
   nonlinear_tension:
-    'En parte de la base el esfuerzo normal efectivo es de tracción; ahí la resistencia de Barton-Bandis o de la curva τ–σ′n se tomó sin fricción.',
-  shear_normal_extrapolated: 'En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n; ahí se extendió el último tramo.',
+    'En parte de la base el esfuerzo normal efectivo es de tracción (σ′n ≤ 0); ahí la resistencia de Barton-Bandis, de la curva τ–σ′n o de una junta no lineal se tomó sin fricción.',
+  shear_normal_extrapolated:
+    'En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n (la del material o la de una junta); ahí se extendió el último tramo. Agregue puntos a la curva hasta cubrir ese esfuerzo.',
 };
 
 describe('avisos de M1 (F8.10)', () => {
