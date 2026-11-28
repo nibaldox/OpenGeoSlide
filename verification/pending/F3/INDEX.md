@@ -69,7 +69,7 @@ Checks retenidos: **1** en **1** casos.
 | V059b | sin checks válidos |
 | V059c | sin checks válidos |
 | V061 | piezométrica sobre el terreno (agua embalsada) |
-| V100 | material 'Clay' con modelo 'shear-normal' |
+| V100 | promovido en M1 (F8.13) como `V100`, `V100-nc` (v0.8, `shear_normal`): está en [`../../cases/`](../../cases/INDEX.md), sección «Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)» |
 | V064 | definition con clave que cambia el problema: reinforcements |
 | V065 | definition con clave que cambia el problema: reinforcements |
 | V066a | definition con clave que cambia el problema: reinforcements |

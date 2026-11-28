@@ -1,9 +1,9 @@
-# Casos de verificación v0.1 a v0.7 (desde cSlope)
+# Casos de verificación v0.1 a v0.8 (desde cSlope y publicados)
 
 Generado por `verification/tools/import_cslope.py`. No editar a mano.
 Fuente: cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope.
 
-Casos convertidos e incluidos: **175** (v0.1: **49**, v0.2 con sismo o cargas: **5**, v0.3: **53**, v0.4 con refuerzos: **23**, v0.5 con grieta de tracción: **21**, v0.6 con Hoek-Brown o búsqueda no circular: **23**, v0.7 con búsqueda global: **1**), con **356** checks. Lote 0: todo lo que se convierte con la versión 0.1 o 0.2, sin tope ni selección. Lotes 1 y 2 (`undrained`, polilíneas fijas, Morgenstern-Price y Janbu): los casos v0.3, promovidos desde `verification/pending/F3` cuando el motor reproduce sus checks. Lotes R1 a R4: los casos v0.4 con refuerzos, promovidos desde `verification/pending/F3R` (sección «Casos con refuerzos»). Lote F3G: los casos con grieta de tracción (v0.5) y con agua embalsada (la versión mínima de sus campos si no tienen grieta), promovidos desde `verification/pending/F3G` (sección «Grieta de tracción y agua embalsada»). Lote F3B: los casos v0.6 con búsqueda no circular y Hoek-Brown, promovidos desde `verification/pending/F3B` (sección «Hoek-Brown y búsqueda no circular»). Lote CM (F7.6): los checks no circulares que F3B no listó, de v0.6 y, con `global`, de v0.7 (V053), promovidos en CM (sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»). Casos no incluidos: **28** (motivo en cada fila). Los problemas de cSlope con sismo o cargas que no se pudieron convertir figuran en [`../pending/INDEX.md`](../pending/INDEX.md); los checks que el motor no reproduce, en [`../pending/lote0/INDEX.md`](../pending/lote0/INDEX.md); los lotes 1 y 2 (formato v0.3), en [`../pending/F3/INDEX.md`](../pending/F3/INDEX.md).
+Casos convertidos e incluidos: **183** (v0.1: **49**, v0.2 con sismo o cargas: **5**, v0.3: **53**, v0.4 con refuerzos: **23**, v0.5 con grieta de tracción: **21**, v0.6 con Hoek-Brown o búsqueda no circular: **23**, v0.7 con búsqueda global: **1**, v0.8 con curva τ–σ′n, juntas o moduladora: **8**), con **377** checks. Lote 0: todo lo que se convierte con la versión 0.1 o 0.2, sin tope ni selección. Lotes 1 y 2 (`undrained`, polilíneas fijas, Morgenstern-Price y Janbu): los casos v0.3, promovidos desde `verification/pending/F3` cuando el motor reproduce sus checks. Lotes R1 a R4: los casos v0.4 con refuerzos, promovidos desde `verification/pending/F3R` (sección «Casos con refuerzos»). Lote F3G: los casos con grieta de tracción (v0.5) y con agua embalsada (la versión mínima de sus campos si no tienen grieta), promovidos desde `verification/pending/F3G` (sección «Grieta de tracción y agua embalsada»). Lote F3B: los casos v0.6 con búsqueda no circular y Hoek-Brown, promovidos desde `verification/pending/F3B` (sección «Hoek-Brown y búsqueda no circular»). Lote CM (F7.6): los checks no circulares que F3B no listó, de v0.6 y, con `global`, de v0.7 (V053), promovidos en CM (sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»). Lote M1 (F8.13 y E18a): V100 con `shear_normal`, los cuatro casos de RocPlane y los dos de SLOPE/W Compound Strength, de v0.8 (sección «Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)»). Casos no incluidos: **27** (motivo en cada fila). Los problemas de cSlope con sismo o cargas que no se pudieron convertir figuran en [`../pending/INDEX.md`](../pending/INDEX.md); los checks que el motor no reproduce, en [`../pending/lote0/INDEX.md`](../pending/lote0/INDEX.md); los lotes 1 y 2 (formato v0.3), en [`../pending/F3/INDEX.md`](../pending/F3/INDEX.md).
 
 Checks por método: Bishop / Spencer / Morgenstern-Price / Janbu simplificado / Janbu corregido.
 
@@ -184,6 +184,14 @@ Checks por método: Bishop / Spencer / Morgenstern-Price / Janbu simplificado / 
 | V051 | ACADS 4, weak layer, water table and surcharges | Giam & Donald (1989), ACADS slope stability programs review. | SI | udl q = 20 en [23, 43]; udl q = 20.5 en [70, 70.5]; udl q = 21.5 en [70.5, 71]; udl q = 22.5 en [71, 71.5]; udl q = 23.5 en [71.5, 72]; udl q = 24.5 en [72, 72.5]; udl q = 25.5 en [72.5, 73]; udl q = 26.5 en [73, 73.5]; udl q = 27.5 en [73.5, 74]; udl q = 28.5 en [74, 74.5]; udl q = 29.5 en [74.5, 75]; udl q = 30.5 en [75, 75.5]; udl q = 31.5 en [75.5, 76]; udl q = 32.5 en [76, 76.5]; udl q = 33.5 en [76.5, 77]; udl q = 34.5 en [77, 77.5]; udl q = 35.5 en [77.5, 78]; udl q = 36.5 en [78, 78.5]; udl q = 37.5 en [78.5, 79]; udl q = 38.5 en [79, 79.5]; udl q = 39.5 en [79.5, 80] | 0 / 1 / 0 / 0 / 0 | search | 0.6 |
 | V053 | Greco (1996) ex. 5 / Chen & Shao weak-layer slope, reference geometry | Greco (1996) example 5; Chen & Shao (1988). | SI | — | 0 / 1 / 0 / 0 / 0 | search | 0.7 |
 | V098-nc | Example slope without seismic load, non-circular search | Verification manual of a commercial slope stability program. | SI | — | 0 / 1 / 0 / 0 / 0 | search | 0.6 |
+| V100 | Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3 | Jiang, J.-C., Baker, R. & Yamagami, T. (2003). The effect of strength envelope nonlinearity on slope stability computations. Can. Geotech. J. 40(2), 308–325; after Charles & Soares (1984b). | SI | — | 1 / 0 / 0 / 0 / 0 | search | 0.8 |
+| V100-nc | Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3, non-circular search | Jiang, J.-C., Baker, R. & Yamagami, T. (2003). The effect of strength envelope nonlinearity on slope stability computations. Can. Geotech. J. 40(2), 308–325; after Charles & Soares (1984b). | SI | — | 0 / 0 / 0 / 2 / 0 | search | 0.8 |
+| ROCPLANE-R0 | RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek) | RocPlane, Planar Sliding Stability Analysis for Rock Slopes, Verification Manual §1.1 (Rocscience, 2022); Hoek (2000), Practical Rock Engineering | SI | kh = 0.08, kv = 0 | 0 / 1 / 1 / 1 / 1 | fixed | 0.8 |
+| ROCPLANE-R1 | RocPlane §1.1, con grieta de tracción (Hoek) | RocPlane, Planar Sliding Stability Analysis for Rock Slopes, Verification Manual §1.1 (Rocscience, 2022); Hoek (2000), Practical Rock Engineering | SI | kh = 0.08, kv = 0 | 0 / 1 / 1 / 1 / 1 | fixed | 0.8 |
+| ROCPLANE-R1-roca | RocPlane §1.1, con grieta, junta fuera de la ventana (control) | RocPlane, Planar Sliding Stability Analysis for Rock Slopes, Verification Manual §1.1 (Rocscience, 2022); Hoek (2000), Practical Rock Engineering | SI | kh = 0.08, kv = 0 | 0 / 1 / 1 / 1 / 1 | fixed | 0.8 |
+| ROCPLANE-R1-kh0 | RocPlane §1.1, con grieta, sin sismo (control) | RocPlane, Planar Sliding Stability Analysis for Rock Slopes, Verification Manual §1.1 (Rocscience, 2022); Hoek (2000), Practical Rock Engineering | SI | kh = 0, kv = 0 | 0 / 1 / 1 / 1 / 1 | fixed | 0.8 |
+| COMPOUND-I | SLOPE/W Compound Strength, talud izquierdo | SLOPE/W, Material Model Compound Strength (Seequent, GeoStudio); ejemplo del documento | SI | — | 0 / 0 / 1 / 0 / 0 | search | 0.8 |
+| COMPOUND-D | SLOPE/W Compound Strength, talud derecho | SLOPE/W, Material Model Compound Strength (Seequent, GeoStudio); ejemplo del documento | SI | — | 0 / 0 / 1 / 0 / 0 | search | 0.8 |
 
 ## Checks descartados en casos convertidos
 
@@ -214,6 +222,7 @@ Checks por método: Bishop / Spencer / Morgenstern-Price / Janbu simplificado / 
 - V041b: Morgenstern-Price (Spencer (M-P, constant f(x)), Commercial program A (non-circular), 1.59): superficie no circular (nonCircularOptimization)
 - V073: Bishop (Bishop simplified, composite circle, Commercial program A (composite), 1.392): opción compositeBase=True
 - V073: Morgenstern-Price (Spencer (M-P, constant f(x)), composite circle, Commercial program A (composite), 1.4): opción compositeBase=True
+- V100-nc: Bishop (Bishop simplified, non-circular, Commercial program A, 1.656): Bishop no admite búsqueda no circular (F6.4)
 
 ## Sentidos de deslizamiento fijados por el importador
 
@@ -253,7 +262,6 @@ En la fuente hay **10** problemas con `unitWeightSat` no nulo; **0** se incluyen
 | V035b | definition con clave que cambia el problema: reinforcements |
 | V043 | definition con clave que cambia el problema: customSurfaces |
 | V099 | piezométrica sobre el terreno (agua embalsada) |
-| V100 | material 'Clay' con modelo 'shear-normal' |
 | V066d | definition con clave que cambia el problema: reinforcements, waterTables |
 | V068 | material 'Lower' con modelo 's-f-datum' |
 | V074 | definition con clave que cambia el problema: customSurfaces, reinforcements |
@@ -468,3 +476,33 @@ Ningún check de este lote queda retenido.
 | V051 | 0.6 | no circular | spencer | 0.707 | Commercial program A (optimized) | 2.07 | 0.7071 | +0.02 | 0.6953 | -1.66 |
 | V053 | 0.7 | no circular + global | spencer | 1.01 | Commercial program A (block search) | 3.50 | 1.0103 | +0.03 | 1.0061 | -0.39 |
 | V098-nc | 0.6 | no circular | spencer | 1.36 | Commercial program A (non-circular) | 2.37 | 1.3571 | -0.22 | 1.3567 | -0.24 |
+
+## Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)
+
+**8** casos con **21** checks, de la versión 0.8 (`schema/ogs-0.8.schema.json`): V100 (`shear_normal`, la curva τ = 1,4·σ′n^0,8 de 40 puntos más el origen, con `ru` 0,3) y `V100-nc` con sus checks no circulares (el check de Bishop no circular de la fuente, 1,656, se descarta como en el resto del corpus: Bishop no admite la búsqueda no circular, F6.4); los cuatro casos de RocPlane de E18a (Verification Manual §1.1: R0 sin grieta, R1 con grieta y sus dos controles frente al modelo de un solo material de la v0.6.0) y los dos de SLOPE/W Compound Strength (talud izquierdo y derecho, criterio de un lado, ver las notas de cada caso). La tolerancia de V100 es la del corpus de cSlope, leída como **relativa**; la de RocPlane es 1e-6 (controles, 1e-9) y la de Compound, 3,45 %; no se relajó ninguna ni se tocó ningún dato.
+
+Ningún check de este lote queda retenido.
+
+| caso | v | superficie | método | publicado | por | tol % | ogs | Δ ogs % | cSlope | Δ cSlope % |
+|---|---|---|---|---:|---|---:|---:|---:|---:|---:|
+| V100 | 0.8 | círculos | bishop | 1.66 | Charles & Soares | 2.30 | — | — | — | — |
+| V100-nc | 0.8 | no circular | janbu_simplified | 1.56 | Jiang, Baker & Yamagami (dynamic programming) | 2.32 | — | — | — | — |
+| V100-nc | 0.8 | no circular | janbu_simplified | 1.563 | Commercial program A | 2.03 | — | — | — | — |
+| ROCPLANE-R0 | 0.8 | polilínea fija | spencer | 0.8184254 | RocPlane Verification Manual §1.1, sin grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R0 | 0.8 | polilínea fija | morgenstern_price | 0.8184254 | RocPlane Verification Manual §1.1, sin grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R0 | 0.8 | polilínea fija | janbu_simplified | 0.8184254 | RocPlane Verification Manual §1.1, sin grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R0 | 0.8 | polilínea fija | janbu_corrected | 0.8184254 | RocPlane Verification Manual §1.1, sin grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R1 | 0.8 | polilínea fija | spencer | 1.0654738 | RocPlane Verification Manual §1.1, con grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R1 | 0.8 | polilínea fija | morgenstern_price | 1.0654738 | RocPlane Verification Manual §1.1, con grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R1 | 0.8 | polilínea fija | janbu_simplified | 1.0654738 | RocPlane Verification Manual §1.1, con grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R1 | 0.8 | polilínea fija | janbu_corrected | 1.0654738 | RocPlane Verification Manual §1.1, con grieta (Hoek) | 1.0e-04 | — | — | — | — |
+| ROCPLANE-R1-roca | 0.8 | polilínea fija | spencer | 3.254362208310207 | ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-roca | 0.8 | polilínea fija | morgenstern_price | 3.254362208310207 | ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-roca | 0.8 | polilínea fija | janbu_simplified | 3.254362208310207 | ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-roca | 0.8 | polilínea fija | janbu_corrected | 3.254362208310207 | ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-kh0 | 0.8 | polilínea fija | spencer | 1.2354560855723127 | ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-kh0 | 0.8 | polilínea fija | morgenstern_price | 1.2354560855723127 | ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-kh0 | 0.8 | polilínea fija | janbu_simplified | 1.2354560855723127 | ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4) | 1.0e-07 | — | — | — | — |
+| ROCPLANE-R1-kh0 | 0.8 | polilínea fija | janbu_corrected | 1.2354560855723127 | ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4) | 1.0e-07 | — | — | — | — |
+| COMPOUND-I | 0.8 | no circular + global | morgenstern_price | 1.12 | SLOPE/W, Compound Strength, talud izquierdo, después de optimizar (texto) | 3.45 | — | — | — | — |
+| COMPOUND-D | 0.8 | no circular + global | morgenstern_price | 1.84 | SLOPE/W, Compound Strength, talud derecho, después de optimizar (texto) | 3.45 | — | — | — | — |

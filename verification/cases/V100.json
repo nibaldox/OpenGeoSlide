@@ -1,0 +1,264 @@
+{
+  "id": "V100",
+  "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.8",
+    "meta": {
+      "id": "V100",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3",
+      "notes": "20 m deep 1 in 4 cut in clay with the non-linear envelope τ = 1.4·σ′^0.8 (kPa), γ = 20 kN/m³ and rᵤ = 0.3. The envelope is a shear-normal function through the origin and 40 points of the curve from 1 to 1000 kPa (logarithmic spacing), straight lines between them; critical-surface searches."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "clay",
+        "name": "Clay",
+        "model": "shear_normal",
+        "unit_weight": 20.0,
+        "ru": 0.3,
+        "strength_curve": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            1.4
+          ],
+          [
+            1.194,
+            1.6134
+          ],
+          [
+            1.425,
+            1.8586
+          ],
+          [
+            1.701,
+            2.1414
+          ],
+          [
+            2.031,
+            2.4677
+          ],
+          [
+            2.424,
+            2.8429
+          ],
+          [
+            2.894,
+            3.2759
+          ],
+          [
+            3.455,
+            3.7747
+          ],
+          [
+            4.125,
+            4.3498
+          ],
+          [
+            4.924,
+            5.0117
+          ],
+          [
+            5.878,
+            5.7745
+          ],
+          [
+            7.017,
+            6.6535
+          ],
+          [
+            8.377,
+            7.6665
+          ],
+          [
+            10.0,
+            8.8334
+          ],
+          [
+            11.94,
+            10.18
+          ],
+          [
+            14.25,
+            11.727
+          ],
+          [
+            17.01,
+            13.511
+          ],
+          [
+            20.31,
+            15.57
+          ],
+          [
+            24.24,
+            17.937
+          ],
+          [
+            28.94,
+            20.669
+          ],
+          [
+            34.55,
+            23.817
+          ],
+          [
+            41.25,
+            27.445
+          ],
+          [
+            49.24,
+            31.622
+          ],
+          [
+            58.78,
+            36.434
+          ],
+          [
+            70.17,
+            41.981
+          ],
+          [
+            83.77,
+            48.373
+          ],
+          [
+            100.0,
+            55.735
+          ],
+          [
+            119.4,
+            64.229
+          ],
+          [
+            142.5,
+            73.991
+          ],
+          [
+            170.1,
+            85.249
+          ],
+          [
+            203.1,
+            98.242
+          ],
+          [
+            242.4,
+            113.18
+          ],
+          [
+            289.4,
+            130.41
+          ],
+          [
+            345.5,
+            150.27
+          ],
+          [
+            412.5,
+            173.17
+          ],
+          [
+            492.4,
+            199.52
+          ],
+          [
+            587.8,
+            229.89
+          ],
+          [
+            701.7,
+            264.88
+          ],
+          [
+            837.7,
+            305.21
+          ],
+          [
+            1000.0,
+            351.66
+          ]
+        ]
+      }
+    ],
+    "regions": [
+      {
+        "material": "clay",
+        "polygon": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            10.0
+          ],
+          [
+            16.0,
+            10.0
+          ],
+          [
+            96.0,
+            30.0
+          ],
+          [
+            112.0,
+            30.0
+          ],
+          [
+            112.0,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": [
+        "bishop"
+      ],
+      "slices": 50,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "search": {
+        "type": "circular_entry_exit",
+        "n_entry": 20,
+        "n_exit": 20,
+        "n_radius": 20,
+        "max_radius_factor": 5.0,
+        "min_width": null,
+        "refine": true
+      }
+    }
+  },
+  "checks": [
+    {
+      "method": "bishop",
+      "kind": "search",
+      "published": 1.66,
+      "published_by": "Charles & Soares",
+      "tolerance": 0.023012048192771084,
+      "options": {
+        "slices": 50
+      }
+    }
+  ],
+  "source": {
+    "reference": "Jiang, J.-C., Baker, R. & Yamagami, T. (2003). The effect of strength envelope nonlinearity on slope stability computations. Can. Geotech. J. 40(2), 308–325; after Charles & Soares (1984b).",
+    "derived_from": "cSlope verification problem V100 (MIT License), https://github.com/ZilanCiftci/cslope",
+    "notes": [
+      "Jiang, Baker & Yamagami (2003), p. 318: \"a 20 m deep, 1 in 4 cut slope in clay ... analyzed ... by Charles and Soares (1984b) using the simplified Bishop method with the nonlinear shear strength parameters A = 1.4[kPa]^(1–b) and b = 0.80, bulk unit weight of γ = 20 kN/m3, and pore-water pressure ratio of ru = 0.3. The minimum factor of safety found by them was 1.66\"; Perry (1994) rigorous Janbu 1.67 and their simplified Janbu 1.60 on that circle, 1.56 with their dynamic programming search (Fig. 10). Fig. 10 prints b = 0.86, but A = 0.56 in their eq. [5] (Pa = 100 kPa) matches b = 0.80, and b = 0.86 gives Bishop 2.197 in cSlope.",
+      "Geometry from the axes of Fig. 10: ground at el. 10 to the toe at x = 16, the 1:4 face to the crest at (96, 30), crest to x = 112, base at el. 0. The search result does not change with a base at el. −20 and a wider model (Bishop 1.6680); commercial program A's model (its verification problem 41: crest 5 m, ground beyond the toe 8 m) gives the same values.",
+      "cSlope on its critical Bishop circle: simplified Janbu 1.589 (Jiang, Baker & Yamagami 1.60 on Charles & Soares's circle), Spencer 1.669 (Perry's rigorous Janbu 1.67). The simplified Janbu circle search gives 1.561 on a deeper circle. With 80 points instead of 40 the Bishop search gives 1.6685.",
+      "Commercial program A's values (Bishop 1.656, Janbu simplified 1.563) come from its path search with optimization, so they are checked against cSlope's non-circular searches; its power curve is the same envelope.",
+      "cSlope fija options.tolerance = 0.001 (tolerancia del solver) en sus checks; no se importa: ogs usa analysis.tolerance = 1e-05."
+    ]
+  }
+}
