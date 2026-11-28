@@ -30,11 +30,12 @@ un recuento propio de una tabla de esos informes, se dice.
 
 ## Aceptación: casos publicados
 
-- **356 de 356 checks** publicados cumplen su tolerancia, en **175 casos** (`verification/cases/`): los 327 checks de los
+- **376 de 376 checks** publicados cumplen su tolerancia, en **182 casos** (`verification/cases/`): los 327 checks de los
   151 casos anteriores a F3B, los 20 checks de los 16 casos v0.6 promovidos de F3B
-  ([abajo](#casos-promovidos-de-verificationpendingf3b)) y los 9 checks de los 8 casos del bloque CM
-  ([abajo](#casos-promovidos-de-la-búsqueda-global)). El informe
-  [`verification/REPORT.md`](../verification/REPORT.md) da ogs 356 OK, 0 fallas, 0 sin dato, 0 no convergidos.
+  ([abajo](#casos-promovidos-de-verificationpendingf3b)), los 9 checks de los 8 casos del bloque CM
+  ([abajo](#casos-promovidos-de-la-búsqueda-global)) y los 20 checks de los 7 casos del bloque M1, v0.8
+  ([abajo](#resistencia-de-roca-y-discontinuidades-v08)). El informe
+  [`verification/REPORT.md`](../verification/REPORT.md) da ogs 376 OK, 0 fallas, 0 sin dato, 0 no convergidos.
   Test: `cargo test -p ogs-core --test acceptance`. Todo aviso que no sea informativo hace fallar un check (E5).
 - **Por versión del formato** (de [`verification/cases/INDEX.md`](../verification/cases/INDEX.md)):
 
@@ -47,27 +48,28 @@ un recuento propio de una tabla de esos informes, se dice.
   | v0.5 (grieta de tracción, lote F3G; pilotes de Ito-Matsui, lote F3I) | 21 | 46 |
   | v0.6 (Hoek-Brown y búsqueda no circular, lotes F3B y CM) | 23 | 28 |
   | v0.7 (búsqueda global, lote CM) | 1 | 1 |
-  | **Total** | **175** | **356** |
+  | v0.8 (curva τ–σ′n, juntas y moduladora, lote M1) | 7 | 20 |
+  | **Total** | **182** | **376** |
 
   El lote F3G (31 casos, 80 checks) usa la versión mínima de los campos de cada caso: los 17 casos con grieta van en
   v0.5; los 14 con solo agua embalsada, en v0.1 (8 casos, 21 checks) o v0.3 (6 casos, 17 checks). Por eso v0.1 y v0.3
   incluyen casos del lote F3G. Los 4 casos del lote F3I (V013b a V013e, un check cada uno) llevan `lateral_pressure` y
   son v0.5: con los 17 de grieta (42 checks) suman los 21 casos y 46 checks de la fila v0.5.
 
-- **Por método** (suma de la columna «checks» del índice; coincide con el recuento de la tabla de `REPORT.md`):
+- **Por método** (recuento de las 376 filas de la tabla de [`verification/REPORT.md`](../verification/REPORT.md), que coincide con los checks de los JSON de `verification/cases/`):
 
   | Método | Checks |
   |---|---:|
-  | Bishop simplificado | 137 |
-  | Spencer | 139 |
-  | Morgenstern-Price | 44 |
-  | Janbu simplificado | 11 |
-  | Janbu corregido | 25 |
-  | **Total** | **356** |
+  | Bishop simplificado | 138 |
+  | Spencer | 143 |
+  | Morgenstern-Price | 49 |
+  | Janbu simplificado | 17 |
+  | Janbu corregido | 29 |
+  | **Total** | **376** |
 
-  Por tipo de superficie, según el recuento de las filas de `REPORT.md`: 182 de búsqueda y 174 de superficie fija. Los
+  Por tipo de superficie, según el recuento de las filas de `REPORT.md`: 186 de búsqueda y 190 de superficie fija. Los
   20 checks de F3B son 18 de búsqueda no circular y los 2 de HAM1, con círculo fijo; los 9 del bloque CM son de búsqueda no
-  circular (los 8 casos nuevos suman 9 checks porque V039 tiene 2).
+  circular (los 8 casos nuevos suman 9 checks porque V039 tiene 2). Los 20 checks del bloque M1 son 4 de búsqueda (V100, V100-nc y COMPOUND-D) y 16 de superficie fija (los cuatro casos de RocPlane, con sus cuatro métodos).
 - De los **53 casos v0.3**, 47 vienen de los lotes 1 y 2 de la importación desde cSlope (`undrained` y `s-f-datum`; polilíneas
   fijas, M-P y Janbu), promovidos desde `verification/pending/F3/` cuando el motor reproduce sus checks. El lote 0
   (todo lo convertible con v0.1 o v0.2) no tiene tope ni selección. El índice declara 122 checks para esos 47 casos, de
@@ -88,10 +90,10 @@ un recuento propio de una tabla de esos informes, se dice.
   es **relativa**, `|Δ|/publicado ≤ tolerancia`, la misma de los demás casos (E15j-5): X18 la había leído como absoluta y
   había dado por fuera V009b, V087 y V092; con la convención del repositorio V087 y V092 se reproducen y se promueven.
   No se relajó ninguna tolerancia ni se tocó ningún dato.
-- **Retenidos:** el motor no reproduce **18 checks en 12 casos**, que no cuentan en los 356 y se documentan con su
-  diagnóstico (sin relajar ninguna tolerancia). El recuento sale de las 18 entradas de los `HOLD.json` de
-  `verification/pending/` (lote 0: 5, F3: 1, F3R: 3, F3G: 6, F3B: 3 y CM: 0; el del lote CM está vacío) y de sus 12 casos distintos (V027, V028, V032a, V068,
-  V035b, V083, V009a, V009b, V085, V002-nc, V009c y V105a):
+- **Retenidos:** **19 checks en 13 casos** no cuentan en los 376 y se documentan con su diagnóstico (sin relajar ninguna
+  tolerancia). El recuento sale de las 19 entradas de los `HOLD.json` de `verification/pending/` (lote 0: 5, F3: 1, F3R: 3,
+  F3G: 6, F3B: 3, CM: 0 y M1: 1; el del lote CM está vacío) y de sus 13 casos distintos (V027, V028, V032a, V068, V035b, V083,
+  V009a, V009b, V085, V002-nc, V009c, V105a y COMPOUND-I):
   - V027 y V028 (Bishop, 1 check cada uno) y V068 (Bishop, 1 check): el FS cae dentro de la tolerancia, pero el motor
     emite `negative_effective_normal_major` y la aceptación rechaza ese aviso;
   - V032a (3 checks): la búsqueda halla un mínimo real, más conservador (FS 1,1706 frente a 1,209 a 1,23 publicados),
@@ -147,7 +149,7 @@ Los valores de referencia del oráculo para V047a están en `briefs/02_CONTRATOS
 - **Paridad** (E12j): el editor web y `ogs-core` aceptan y rechazan los mismos documentos. La prueba
   `apps/web/src/editor/state/parity.test.ts` ejecuta 51 pruebas (25 contra el binario `ogs` real, con `OGS_BIN`; sin él
   se omiten) y corre en CI sin casos omitidos.
-- **Ida y vuelta de la web** (E12g): para **418 modelos** (356 checks de los 175 casos, 56 de la batería diferencial y 6
+- **Ida y vuelta de la web** (E12g): para **438 modelos** (376 checks de los 182 casos, 56 de la batería diferencial y 6
   de frontera), `openOgsJson` + `saveOgsJson` y luego `ogs analyze` dan el mismo código de salida y la misma salida, bit
   a bit, que el modelo original. Test: `verification/tools/test_web_roundtrip.py` (necesita Node 22 y el binario
   compilado). El número de modelos lo calcula el test a partir del índice de casos.
@@ -803,7 +805,7 @@ La batería tiene 18 modelos v0.8 en `verification/differential/cases_m1/`, cada
   | M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
   | M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
 
-- **M1-CUR-02, malla de búsqueda 60 × 60 × 60 (E18g §2).** El modelo declara esa malla y `max_radius_factor` 10. Con ella, la búsqueda de ogs con Bishop da 1,10996 frente a 1,11726 de cSlope (−0,65 %). En el círculo fijo, la diferencia es de +0,02 %.
+- **M1-CUR-02, sensibilidad a la malla de búsqueda (E18g §2, E18k §2).** En este modelo, una curva con meseta, la búsqueda por malla de los dos motores es sensible a la malla, del orden de ±1 %. Con 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989 (+1,13 %). Con 60 × 60 × 60, la malla que declara el modelo, ogs da 1,10996 y cSlope 1,11726 (−0,65 %: ogs encuentra un círculo más crítico). El mínimo que encuentra cada motor coincide a +0,007 % (1,10996 frente a 1,10989), y el check de búsqueda pasa con cualquiera de las dos referencias de cSlope. En el círculo fijo de la batería, ogs da 1,11744 frente a 1,11726 (+0,02 %).
 - **M1-BB-02 con Spencer en el círculo fijo (E18i): retenido.** Es un material único Barton-Bandis (φr 30°, JRC 16, JCS 100 kPa). El círculo fijo sale 0,28 m más allá del pie y deja una dovela que pesa 5·10⁻⁵ del total, con σ′n = 0,2 kPa, bajo el umbral del tope de 70° (0,316 kPa). La raíz de λ existe (≈ 0,4165), pero en esa dovela Φ/F = 0,156, menor que `min_m_alpha` = 0,2. La admisibilidad E11b descarta todo λ ≥ 0,40, y Spencer termina en `not_converged` con `no_lambda_root`. Bishop de ogs da 1,6624, Morgenstern-Price 1,6604 y cSlope, con Spencer, 1,6626; la búsqueda de ogs con Spencer converge en 1,6626. La regla no se relaja: se endureció en R3 porque la versión débil admitía raíces espurias (FS +233 %). El resultado es una falla explícita y no una cifra errónea. Queda en `verification/differential/cases_m1/hold.json` como falla esperada estricta.
 
 ### Barton-Bandis frente a cSlope
@@ -1010,9 +1012,9 @@ uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with 
 # Tests de Python del binding (wheel de crates/ogs-py, véase su README)
 $TMPDIR/ogs-py-venv/bin/python -m pytest crates/ogs-py/tests -v
 
-# Ejemplos de docs/formato-ogs-json.md (contra schema/ogs-0.7.schema.json)
+# Ejemplos de docs/formato-ogs-json.md (contra schema/ogs-0.8.schema.json)
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python docs/tools/validar_ejemplos.py \
-  --schema schema/ogs-0.7.schema.json
+  --schema schema/ogs-0.8.schema.json
 
 # Bloque F3B (batería con --require-f3b, identidad con la 0.4.0 y pruebas de F3B): véase
 # «Reproducir F3B», en la sección «Hoek-Brown, SHANSEP y búsqueda no circular (v0.6)»
@@ -1029,9 +1031,9 @@ env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python 
 - [`verification/xslope/REPORT.md`](../verification/xslope/REPORT.md) (y `REPORT.json`): la columna informativa de xslope.
 - [`verification/differential/REPORT.md`](../verification/differential/REPORT.md): batería diferencial, incluida la
   Fase 3a, los modelos D18 a D23 de R10, el bloque v0.5 (D28 a D42) y el bloque F3B (F3B-HB-01 a F3B-NC-V034a), regenerado
-  con el motor de R15.
-- [`verification/cases/INDEX.md`](../verification/cases/INDEX.md): los casos, con sus checks por método y versión (los 151 casos anteriores a
-  F3B y los 16 promovidos de la v0.6).
+  con el motor de R15. La batería M1 (formato v0.8) no está en ese informe: véase «Batería diferencial M1» en [«Resistencia de roca y discontinuidades (v0.8)»](#resistencia-de-roca-y-discontinuidades-v08).
+- [`verification/cases/INDEX.md`](../verification/cases/INDEX.md): los casos, con sus checks por método y versión (182 casos: 151 anteriores a
+  F3B, 16 promovidos de F3B, 8 del bloque CM y 7 del bloque M1, v0.8).
 - [`verification/pending/`](../verification/pending/INDEX.md): checks retenidos y problemas que el importador no
   convierte, con el motivo de cada uno.
 - [`bench/RESULTS.md`](../bench/RESULTS.md): rendimiento.
