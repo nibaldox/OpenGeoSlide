@@ -19,6 +19,7 @@ import { pondPolygons } from '../render/pond';
 import { MATERIAL_MODEL_LABEL, hasNonLinearStrength } from '../engine/materialModels';
 import { CRACK_CONVENTIONS, POND_CONVENTIONS, crackInputRows, crackRecords, crackTable, pondSummary } from './crackReport';
 import { deriveHoekBrownFromMaterial } from './hoekBrown';
+import { RESIDUAL_STATE_NOTE, loopPassesLabel, m1MaterialBlocks, m1MethodParameterRows, strengthStateRow } from './m1Content';
 import { PDF_PALETTE, pdfMaterialColor, type Rgb } from './palette';
 import {
   PASSIVE_LEGEND,
@@ -484,6 +485,8 @@ function modelSection(model: ModelDoc): ReportSection {
     ...(methods.includes('morgenstern_price')
       ? [['Función entre dovelas (Morgenstern-Price)', intersliceText(a.interslice) ?? `${INTERSLICE_LABEL.half_sine} (por defecto)`] as [string, string]]
       : []),
+    // v0.8 (F8.6): el estado de resistencia solo aparece si el modelo lo declara; un modelo v0.6 no cambia.
+    ...(strengthStateRow(model) ? [strengthStateRow(model) as [string, string]] : []),
     ['Dovelas', dflt(a.slices, fmtParam(a.slices ?? 50))],
     ['Tolerancia (relativa en FS)', dflt(a.tolerance, fmtParam(a.tolerance ?? 1e-5))],
     ['Iteraciones máximas', dflt(a.max_iterations, fmtParam(a.max_iterations ?? 500))],
@@ -555,6 +558,7 @@ function modelSection(model: ModelDoc): ReportSection {
       rows: polylinePoints.map((p, i) => [String(i + 1), fmtCoord(p[0]), fmtCoord(p[1])]),
     });
   }
+  if (a.strength_state === 'residual') blocks.push({ kind: 'paragraph', text: RESIDUAL_STATE_NOTE });
   blocks.push({ kind: 'bullets', title: 'Convenciones de signo', items: conventionNotes(model) });
 
   const loads = model.loads ?? [];
@@ -671,6 +675,7 @@ function materialsSection(model: ModelDoc): ReportSection {
       ...undrainedBlocks,
       ...hoekBrownBlocks,
       ...shansepBlocks,
+      ...m1MaterialBlocks(model),
     ],
   };
 }
@@ -690,8 +695,9 @@ function methodParameterRows(results: MethodReport[]): string[][] {
       if (d.F0 !== undefined) rows.push([METHOD_LABEL[r.method], 'F₀ (Janbu simplificado) = FS / f₀', fmt(d.F0, 3)]);
     }
     if (typeof r.strength?.passes === 'number') {
-      rows.push([METHOD_LABEL[r.method], 'Pasadas del lazo de Hoek-Brown', String(r.strength.passes)]);
+      rows.push([METHOD_LABEL[r.method], loopPassesLabel(r), String(r.strength.passes)]);
     }
+    rows.push(...m1MethodParameterRows(METHOD_LABEL[r.method], r));
   }
   return rows;
 }
