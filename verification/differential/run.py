@@ -112,6 +112,8 @@ OGS_INFORMATIVE_WARNINGS = (
     "shansep_nonpositive_stress",   # F6.7
     "non_circular_large_change",   # F6.7
     "non_circular_not_refined",   # E16x
+    "nonlinear_tension",   # F8.10, E18c
+    "shear_normal_extrapolated",   # F8.10, E18c
 )
 
 

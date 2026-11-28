@@ -495,3 +495,63 @@ obtuvo las mismas cifras.
    - el caso *Rock Joint* (falta el Hoek-Brown);
    - *Anisotropic Strength* (la regla cos²/sen² no está en v0.8);
    - el *Verification Manual* §2.47 (geometría solo en figura).
+
+### E18b: orden de la puerta 0.8 y mensajes de dos rechazos (coordinador, 2026-11-28)
+
+Lo planteó M1-0W: el texto de F8.1 se podía leer de dos maneras.
+
+1. **Orden de `first_v08_field`.** Es el orden de `first_v06_field` (`loads.rs:241-270`, y `v06Fields` en la web):
+   - se recorren los materiales en el orden de la lista;
+   - en cada material va primero su `model`, si es `"barton_bandis"` o `"shear_normal"`;
+   - después, sus campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual`, en ese orden;
+   - luego se pasa al material siguiente;
+   - al final va `analysis.strength_state`.
+
+   El error nombra el primer campo de ese recorrido. La tabla «campo → versión» de Rust, de TypeScript y de
+   `test_schema.py` sigue el mismo orden.
+2. **Mensajes de F8.7.** Los dos rechazos que hoy valen para Hoek-Brown y SHANSEP valen también para los dos modelos
+   nuevos. El texto pasa a ser:
+   - `analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o
+     shear_normal; use una profundidad fija`;
+   - `lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal`.
+
+   Es el mismo texto en el motor y en la web. Los tests que comparan el texto anterior se actualizan. Las juntas no
+   cuentan para estas dos reglas: miran el `model` del material, y la grieta y los pilotes usan la ley de la matriz
+   (F8.9).
+
+### E18c: cierre de M1-0 y firmas congeladas (coordinador, 2026-11-28)
+
+M1-0E (`597e9c9` a `13f6709`) y M1-0W (`97a2b17` a `6f9be49`) están integrados en `m1-integracion`. El coordinador
+reejecutó las compuertas de la web en `m1-0w` (`$TMPDIR/m1-coord/gates/web_m10w.log`) y corre las del árbol integrado.
+
+1. **Firmas congeladas.** Las que listó M1-0E son las de F8.9 y no cambian sin una enmienda. Los ángulos van en grados.
+   - `joints.rs` (E1):
+     - `JointWindow { dip, dip_direction, a, b }`;
+     - `modifier(points, alpha_deg) -> f64`;
+     - `delta(theta_b_deg, dip, dip_direction) -> f64`;
+     - `rock_fraction(delta, a, b) -> f64`;
+     - `select(windows, theta_b_deg) -> (usize, f64)`, que devuelve el índice y δ;
+     - `combine_tangent(t, joint, matrix) -> (c, tanφ)`;
+     - `combine_tau(t, joint, matrix) -> f64`.
+   - `nonlinear.rs` (E2):
+     - `barton_bandis_tau(phi_r, jrc, jcs, sigma)` y `barton_bandis_tangent(…) -> (c, tanφ)`;
+     - `shear_normal_tau(points, sigma)` y `shear_normal_tangent(points, sigma) -> (c, tanφ)`.
+   - `model.rs`, `report.rs` (`SliceStrength` con sus seis variantes e `index()`), `strength.rs` (`BaseLaw`, `Nonlinear`,
+     `Part`, `JointBase`, `base_law`, `base_note`, `tangent` y `tau`) y `slicer::model_frame_inclination` (θb = sign·α),
+     tal como están en el árbol integrado.
+   - Los avisos del lazo salen de `strength_loop.rs`, que llama a las funciones de E2. E2 no necesita otra interfaz para
+     `nonlinear_tension` ni para `shear_normal_extrapolated`.
+2. **`nonlinear_tension` con juntas.** Lo emite una dovela cuya base gobierna una junta Barton-Bandis o de curva. Una
+   junta Mohr-Coulomb sobre una matriz Hoek-Brown no lo emite: ahí sigue `hoek_brown_low_confinement`, como hoy. Así
+   quedan aclarados F8.8 y F8.10.
+3. **Las dos listas de notas informativas.** `verification/differential/run.py::OGS_INFORMATIVE_WARNINGS` agrega
+   `nonlinear_tension` y `shear_normal_extrapolated`, igual que `acceptance.rs`. El coordinador lo aplica en la
+   integración. `test_f3b.py::test_informative_notes_are_one_list` vuelve a verde.
+4. **`crack.rs` y `reinforcement.rs` quedan sin cambios.** Ya usan `resolve`, que es la ley de la matriz con la residual
+   aplicada. Cumplen F8.9.
+5. **Lo que queda para V1:**
+   - el mensaje de versiones de `verification/harness/to_cslope.py:1284`, que pasa a nombrar hasta la 0.8;
+   - el esquema por defecto de `docs/tools/validar_ejemplos.py`, que pasa al 0.8, porque V1 agrega un ejemplo v0.8.
+     V1 puede editar ese archivo.
+6. **`OGS_BIN` de los tests de `verification`.** Con `CARGO_TARGET_DIR` fuera del árbol, todo gate de pytest se corre
+   con `OGS_BIN=$CARGO_TARGET_DIR/release/ogs`. La ruta por defecto, `target/release/ogs`, no existe en los worktrees.
