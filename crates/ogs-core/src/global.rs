@@ -88,6 +88,10 @@ fn rho(pm: &PreparedModel, region: usize, depth: f64, y: f64) -> f64 {
         }
         StrengthLaw::HoekBrown(p) => hoek_brown::tau_at_normal(p, sigma_v),
         StrengthLaw::Shansep(p) => shansep::su_at(p, sigma_v, y),
+        // F8.9: the law of the matrix, without the modifier nor the joints (D-X41-3).
+        StrengthLaw::BartonBandis(_) | StrengthLaw::ShearNormal(_) => {
+            strength::face_tau(m, sigma_v, y)
+        }
     };
     tau / (m.unit_weight * depth)
 }

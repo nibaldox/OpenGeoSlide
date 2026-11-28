@@ -2,18 +2,23 @@
 //! interslice face.
 //!
 //! - [`resolve_materials`] validates every material of a model (ids, unit weights, `ru` and the fields of its
-//!   constitutive `model`, contract F3.2 and F6.2/F6.3) and turns it into a [`ResolvedMaterial`]. It was `geometry.rs`.
-//! - [`resolve`] gives `(c, tan φ)` of a slice base from its material and the elevation of the base midpoint. It is
-//!   the only place that knows how the strength depends on the model. The slicer calls it for each slice.
+//!   constitutive `model`, contract F3.2, F6.2/F6.3 and F8.2 to F8.7) and turns it into a [`ResolvedMaterial`], with
+//!   the strength state of F8.6 already applied. It was `geometry.rs`.
+//! - [`resolve`] gives `(c, tan φ)` of the matrix from its material and an elevation: the faces, the crack, ρ and the
+//!   piles use it (F8.0).
+//! - [`base_law`] gives the law of a slice base (F8.8): fixed `(c, tan φ)` or nonlinear, with the modifier and the
+//!   joints. The slicer and the loop of `strength_loop` call it; [`tangent`] and [`tau`] evaluate a nonlinear one.
 //! - [`face_tau`] gives the shear strength of one point of an interslice face (F6.6).
 //!
 //! In Mohr-Coulomb `resolve` returns exactly `(cohesion, tan(φ))`, the same bits as before v0.3. An `undrained`
-//! material without gradient is the Mohr-Coulomb material `cohesion = Su`, `φ = 0`, bit for bit (E13b). The new
-//! `hoek_brown` and `shansep` laws (F6.2, F6.3) resolve to `(0, 0)`: the slicer leaves those slices with zero strength
-//! and the hooks of `lib.rs` write it before solving (F6.6).
+//! material without gradient is the Mohr-Coulomb material `cohesion = Su`, `φ = 0`, bit for bit (E13b). The
+//! `hoek_brown`, `shansep`, `barton_bandis` and `shear_normal` laws (F6.2, F6.3, F8.2, F8.3) resolve to `(0, 0)`: the
+//! slicer leaves those slices with zero strength and the hooks of `lib.rs` write it before solving (F6.6, F8.8). Every
+//! computation that belongs to a law of v0.8 is in `crate::joints` (modifier and joints, M1-E1) or in
+//! `crate::nonlinear` (Barton-Bandis and the curve, M1-E2).
 
 use crate::OgsError;
-use crate::model::{Material, MaterialModel, Model};
+use crate::model::{JointModel, JointStrength, Material, MaterialModel, Model, StrengthState};
 
 /// Linear variation of the undrained strength with the elevation (E13b).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -79,20 +84,66 @@ pub(crate) struct ShansepParams {
     pub(crate) ocr: OcrSource,
 }
 
-/// Constitutive law of a resolved material (F6.6). `Linear` is the Mohr-Coulomb and undrained strength of today;
-/// `HoekBrown` and `Shansep` carry their already-derived parameters.
+/// Barton-Bandis parameters (F8.2), as validated, with the strength state already applied: under
+/// `analysis.strength_state = "residual"` `jrc` is 0 (F8.6).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BartonBandisParams {
+    /// φr in degrees, in (0, 70).
+    pub(crate) phi_r: f64,
+    /// JRC in [0, 20] (0 in the residual state).
+    pub(crate) jrc: f64,
+    /// JCS > 0, in the stress unit of the model.
+    pub(crate) jcs: f64,
+}
+
+/// A `τ–σ′n` curve (F8.3), as validated: 2 to 100 points `[σ′n, τ]`, σ′n ≥ 0 strictly increasing, τ ≥ 0.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ShearNormalParams {
+    pub(crate) points: Vec<[f64; 2]>,
+}
+
+/// Constitutive law of a resolved material (F6.6, F8.9). `Linear` is the Mohr-Coulomb and undrained strength of
+/// today; the others carry their already-derived parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum StrengthLaw {
     Linear,
     HoekBrown(HoekBrownParams),
     Shansep(ShansepParams),
+    /// `barton_bandis` (F8.2): its τ and tangent are `crate::nonlinear` (M1-E2).
+    BartonBandis(BartonBandisParams),
+    /// `shear_normal` (F8.3): its τ and tangent are `crate::nonlinear` (M1-E2).
+    ShearNormal(ShearNormalParams),
+}
+
+/// The strength of a joint set (F8.5), with the strength state already applied (F8.6): a `mohr_coulomb` joint is
+/// `Linear` with `c` and `tan φ` of its peak or residual pair, a `barton_bandis` joint has JRC 0 in the residual state.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum JointLaw {
+    Linear { cohesion: f64, tan_phi: f64 },
+    BartonBandis(BartonBandisParams),
+    ShearNormal(ShearNormalParams),
+}
+
+impl JointLaw {
+    /// The law as one part of the strength of a base (F8.5).
+    fn part(&self) -> Part<'_> {
+        match self {
+            JointLaw::Linear { cohesion, tan_phi } => Part::Fixed {
+                cohesion: *cohesion,
+                tan_phi: *tan_phi,
+            },
+            JointLaw::BartonBandis(p) => Part::BartonBandis(p),
+            JointLaw::ShearNormal(p) => Part::ShearNormal(p),
+        }
+    }
 }
 
 /// Material with precomputed `tan φ`.
 ///
-/// `cohesion` and `tan_phi` are the strength of the base: for `mohr_coulomb`, `c` and `tan φ`; for `undrained`,
-/// `Su` (at the datum, or everywhere without `profile`) and `0`. For `hoek_brown` and `shansep` they are `(0, 0)` and
-/// `law` carries the parameters (F6.6).
+/// `cohesion` and `tan_phi` are the strength of the base: for `mohr_coulomb`, `c` and `tan φ` (the residual pair under
+/// `analysis.strength_state = "residual"`, F8.6); for `undrained`, `Su` (at the datum, or everywhere without
+/// `profile`) and `0`. For `hoek_brown`, `shansep`, `barton_bandis` and `shear_normal` they are `(0, 0)` and `law`
+/// carries the parameters (F6.6, F8.9).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ResolvedMaterial {
     pub(crate) unit_weight: f64,
@@ -104,6 +155,236 @@ pub(crate) struct ResolvedMaterial {
     pub(crate) profile: Option<SuProfile>,
     /// The constitutive law (F6.6): `Linear` for `mohr_coulomb` and `undrained`.
     pub(crate) law: StrengthLaw,
+    /// φ of the data in degrees, the one the modifier multiplies (F8.4): `friction_angle` of a `mohr_coulomb` material,
+    /// or its residual one under `"residual"` (F8.6); 0 in every other model (an undrained φ is 0).
+    pub(crate) friction_angle: f64,
+    /// The modifier `[[α°, f], …]` of F8.4 (`mohr_coulomb`, `undrained` and `shansep`); `None` without `anisotropy`.
+    pub(crate) anisotropy: Option<Vec<[f64; 2]>>,
+    /// The geometry of the joint sets of F8.5, in the order of the list; empty without `joints`.
+    pub(crate) joint_windows: Vec<crate::joints::JointWindow>,
+    /// The strength of each joint set, in the order of `joint_windows`.
+    pub(crate) joint_laws: Vec<JointLaw>,
+}
+
+/// One part of the strength of a base (F8.5, F8.8): a fixed `(c, tan φ)` or one nonlinear law.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Part<'a> {
+    Fixed { cohesion: f64, tan_phi: f64 },
+    HoekBrown(&'a HoekBrownParams),
+    BartonBandis(&'a BartonBandisParams),
+    ShearNormal(&'a ShearNormalParams),
+}
+
+/// A base governed by a joint set (`t < 1`) where the joint, the matrix or both are nonlinear (F8.5, F8.8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct JointBase<'a> {
+    /// Index of the governing joint set in `materials[i].joints`.
+    pub(crate) joint: usize,
+    /// `t`, the weight of the rock, in `[0, 1)`.
+    pub(crate) rock_fraction: f64,
+    /// The strength of the joint.
+    pub(crate) joint_law: Part<'a>,
+    /// The strength of the matrix (Mohr-Coulomb or Hoek-Brown, without modifier).
+    pub(crate) matrix: Part<'a>,
+}
+
+/// A base law that depends on σ′n (F8.8): the slicer writes `(0, 0)` and the loop of `strength_loop` replaces it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Nonlinear<'a> {
+    HoekBrown(&'a HoekBrownParams),
+    BartonBandis(&'a BartonBandisParams),
+    ShearNormal(&'a ShearNormalParams),
+    Joint(JointBase<'a>),
+}
+
+/// The law of a slice base (F8.8), once the contact choice is made: fixed `(c, tan φ)`, or nonlinear.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum BaseLaw<'a> {
+    /// Mohr-Coulomb and undrained (with or without modifier), the joints between two linear laws, and SHANSEP, whose
+    /// `(0, 0)` the hook `shansep::apply` replaces (F8.8).
+    Fixed {
+        cohesion: f64,
+        tan_phi: f64,
+    },
+    Nonlinear(Nonlinear<'a>),
+}
+
+impl BaseLaw<'_> {
+    /// What the slicer writes on the slice: the fixed `(c, tan φ)`, or `(0, 0)` for a nonlinear law (F8.8).
+    pub(crate) fn fixed_or_zero(&self) -> (f64, f64) {
+        match *self {
+            BaseLaw::Fixed { cohesion, tan_phi } => (cohesion, tan_phi),
+            BaseLaw::Nonlinear(_) => (0.0, 0.0),
+        }
+    }
+}
+
+/// What a base reports in `MethodReport.strength` besides its law (F8.10), when it is not in the loop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum BaseNote {
+    /// A joint set governs the base (`t < 1`).
+    Joint { joint: usize, rock_fraction: f64 },
+    /// The modifier of a `mohr_coulomb` or `undrained` material, `f(α)`.
+    Anisotropy { factor: f64 },
+}
+
+/// The law of a slice base (F8.8, F8.9): material `m`, elevation `y` of the midpoint of the base, `alpha` (the
+/// inclination of the base in the frame of the sliding, radians, positive driving: the `alpha` of the slice) and
+/// `theta_b` (its inclination in the frame of the model, `atan((y_right − y_left)/width)`, radians).
+///
+/// - **Joints** (F8.5): the governing set and `t` come from `joints::select` on `theta_b` in degrees. With `t ≥ 1` the
+///   base is the matrix, on the path of today. With `t < 1`: two linear laws give `Fixed` with
+///   `joints::combine_tangent`; any nonlinear part gives `Nonlinear::Joint`.
+/// - **Modifier** (F8.4), with `f = joints::modifier(points, alpha in degrees)`: `mohr_coulomb` and `undrained` give
+///   `Fixed { c·f, tan(min(φ·f, 89.9°)) }`, with `c` the `resolve` value (for `undrained`, `Su(y)` after the cap) and
+///   φ in degrees of the data (0 for `undrained`). SHANSEP multiplies in its own hook (`shansep::apply`).
+/// - **Without joints or modifier**: `mohr_coulomb` and `undrained` are `Fixed` with the bits of [`resolve`];
+///   `hoek_brown`, `barton_bandis` and `shear_normal` are `Nonlinear`; `shansep` is `Fixed { 0, 0 }`.
+///
+/// A pure function of its arguments (determinism, F8.8). A material without `joints` or `anisotropy` never reaches
+/// `joints` or `nonlinear`.
+pub(crate) fn base_law(m: &ResolvedMaterial, y: f64, alpha: f64, theta_b: f64) -> BaseLaw<'_> {
+    if !m.joint_windows.is_empty() {
+        let (k, t) = crate::joints::select(&m.joint_windows, theta_b.to_degrees());
+        if t < 1.0 {
+            let matrix = match &m.law {
+                StrengthLaw::HoekBrown(p) => Part::HoekBrown(p),
+                _ => {
+                    let (cohesion, tan_phi) = resolve(m, y);
+                    Part::Fixed { cohesion, tan_phi }
+                }
+            };
+            let joint_law = m.joint_laws[k].part();
+            return match (joint_law, matrix) {
+                (
+                    Part::Fixed {
+                        cohesion: cj,
+                        tan_phi: tj,
+                    },
+                    Part::Fixed {
+                        cohesion: cm,
+                        tan_phi: tm,
+                    },
+                ) => {
+                    let (cohesion, tan_phi) = crate::joints::combine_tangent(t, (cj, tj), (cm, tm));
+                    BaseLaw::Fixed { cohesion, tan_phi }
+                }
+                _ => BaseLaw::Nonlinear(Nonlinear::Joint(JointBase {
+                    joint: k,
+                    rock_fraction: t,
+                    joint_law,
+                    matrix,
+                })),
+            };
+        }
+    }
+    match &m.law {
+        StrengthLaw::Linear => match &m.anisotropy {
+            None => {
+                let (cohesion, tan_phi) = resolve(m, y);
+                BaseLaw::Fixed { cohesion, tan_phi }
+            }
+            Some(points) => {
+                let f = crate::joints::modifier(points, alpha.to_degrees());
+                let (c, _) = resolve(m, y);
+                BaseLaw::Fixed {
+                    cohesion: c * f,
+                    tan_phi: (m.friction_angle * f)
+                        .min(MAX_MODIFIED_FRICTION_DEG)
+                        .to_radians()
+                        .tan(),
+                }
+            }
+        },
+        StrengthLaw::HoekBrown(p) => BaseLaw::Nonlinear(Nonlinear::HoekBrown(p)),
+        StrengthLaw::Shansep(_) => BaseLaw::Fixed {
+            cohesion: 0.0,
+            tan_phi: 0.0,
+        },
+        StrengthLaw::BartonBandis(p) => BaseLaw::Nonlinear(Nonlinear::BartonBandis(p)),
+        StrengthLaw::ShearNormal(p) => BaseLaw::Nonlinear(Nonlinear::ShearNormal(p)),
+    }
+}
+
+/// Cap of the friction angle of a modified Mohr-Coulomb material, `φ′ = min(φ·f, 89.9°)` (F8.4).
+const MAX_MODIFIED_FRICTION_DEG: f64 = 89.9;
+
+/// What a soil base reports besides its law (F8.10): the governing joint set and `t` when a joint governs (`t < 1`),
+/// or the factor `f(α)` of the modifier of a `mohr_coulomb` or `undrained` material. `None` otherwise, and always for a
+/// material without `joints` or `anisotropy` (which never reaches `joints`). Arguments as in [`base_law`].
+pub(crate) fn base_note(m: &ResolvedMaterial, alpha: f64, theta_b: f64) -> Option<BaseNote> {
+    if !m.joint_windows.is_empty() {
+        let (joint, rock_fraction) = crate::joints::select(&m.joint_windows, theta_b.to_degrees());
+        return (rock_fraction < 1.0).then_some(BaseNote::Joint {
+            joint,
+            rock_fraction,
+        });
+    }
+    match (&m.law, &m.anisotropy) {
+        (StrengthLaw::Linear, Some(points)) => Some(BaseNote::Anisotropy {
+            factor: crate::joints::modifier(points, alpha.to_degrees()),
+        }),
+        _ => None,
+    }
+}
+
+/// The tangent `(c, tan φ)` of a nonlinear base law at the effective normal stress `sigma` (F8.8):
+///
+/// - Hoek-Brown: `hoek_brown::tangent` with the rule of the product (`compatibility = false`). The loop calls
+///   `hoek_brown::tangent` itself on a pure Hoek-Brown base, with the arguments of today;
+/// - Barton-Bandis: `nonlinear::barton_bandis_tangent` (F8.2); the curve: `nonlinear::shear_normal_tangent` (F8.3);
+/// - a joint: `joints::combine_tangent` of the tangent of the joint and of the matrix, with the weight `t` (F8.5).
+pub(crate) fn tangent(law: &Nonlinear, sigma: f64) -> (f64, f64) {
+    match law {
+        Nonlinear::HoekBrown(p) => crate::hoek_brown::tangent(p, sigma, false),
+        Nonlinear::BartonBandis(p) => {
+            crate::nonlinear::barton_bandis_tangent(p.phi_r, p.jrc, p.jcs, sigma)
+        }
+        Nonlinear::ShearNormal(p) => crate::nonlinear::shear_normal_tangent(&p.points, sigma),
+        Nonlinear::Joint(j) => crate::joints::combine_tangent(
+            j.rock_fraction,
+            part_tangent(&j.joint_law, sigma),
+            part_tangent(&j.matrix, sigma),
+        ),
+    }
+}
+
+/// The shear strength `τ(σ)` of a nonlinear base law at the effective normal stress `sigma` (F8.8): the envelope of
+/// Hoek-Brown (`hoek_brown::tau_at_normal`), of Barton-Bandis and of the curve (`nonlinear`), or the combination of a
+/// joint (`joints::combine_tau`). The contact choice uses it (E16aa).
+pub(crate) fn tau(law: &Nonlinear, sigma: f64) -> f64 {
+    match law {
+        Nonlinear::HoekBrown(p) => crate::hoek_brown::tau_at_normal(p, sigma),
+        Nonlinear::BartonBandis(p) => {
+            crate::nonlinear::barton_bandis_tau(p.phi_r, p.jrc, p.jcs, sigma)
+        }
+        Nonlinear::ShearNormal(p) => crate::nonlinear::shear_normal_tau(&p.points, sigma),
+        Nonlinear::Joint(j) => crate::joints::combine_tau(
+            j.rock_fraction,
+            part_tau(&j.joint_law, sigma),
+            part_tau(&j.matrix, sigma),
+        ),
+    }
+}
+
+fn part_tangent(part: &Part, sigma: f64) -> (f64, f64) {
+    match part {
+        Part::Fixed { cohesion, tan_phi } => (*cohesion, *tan_phi),
+        Part::HoekBrown(p) => crate::hoek_brown::tangent(p, sigma, false),
+        Part::BartonBandis(p) => {
+            crate::nonlinear::barton_bandis_tangent(p.phi_r, p.jrc, p.jcs, sigma)
+        }
+        Part::ShearNormal(p) => crate::nonlinear::shear_normal_tangent(&p.points, sigma),
+    }
+}
+
+fn part_tau(part: &Part, sigma: f64) -> f64 {
+    match part {
+        Part::Fixed { cohesion, tan_phi } => cohesion + sigma * tan_phi,
+        Part::HoekBrown(p) => crate::hoek_brown::tau_at_normal(p, sigma),
+        Part::BartonBandis(p) => crate::nonlinear::barton_bandis_tau(p.phi_r, p.jrc, p.jcs, sigma),
+        Part::ShearNormal(p) => crate::nonlinear::shear_normal_tau(&p.points, sigma),
+    }
 }
 
 /// Strength of a slice base (contract F3.2, frozen in wave 0): `(c, tan φ)` for the material and the elevation
@@ -113,6 +394,11 @@ pub(crate) struct ResolvedMaterial {
 /// - Undrained with gradient: `Su(y) = max(0, Su₀ + (datum − y)·gradient)`, then the cap: with `limit`,
 ///   `min(Su, limit)` if `gradient ≥ 0` and `max(Su, limit)` if `gradient < 0`. The result is `(Su(y), 0)`.
 /// - Hoek-Brown and SHANSEP: `(0, 0)`; the hooks of `lib.rs` write the real strength before solving (F6.6).
+/// - Barton-Bandis and the `τ–σ′n` curve: `(0, 0)`, like Hoek-Brown (F8.9).
+///
+/// It is the law of the **matrix**, without the modifier nor the joints: the interslice faces, the automatic depth of the
+/// crack, the ranking ρ of the global search and the piles use it (F8.0, D-X41-3). The base of a slice uses
+/// [`base_law`].
 pub(crate) fn resolve(
     material: &ResolvedMaterial,
     y_base_mid: f64,
@@ -132,7 +418,10 @@ pub(crate) fn resolve(
             }
             (su, 0.0)
         }
-        StrengthLaw::HoekBrown(_) | StrengthLaw::Shansep(_) => (0.0, 0.0),
+        StrengthLaw::HoekBrown(_)
+        | StrengthLaw::Shansep(_)
+        | StrengthLaw::BartonBandis(_)
+        | StrengthLaw::ShearNormal(_) => (0.0, 0.0),
     }
 }
 
@@ -153,7 +442,8 @@ pub fn hoek_brown_mb_s_a(gsi: f64, mi: f64, disturbance: f64) -> (f64, f64, f64)
 /// Shear strength of one point of an interslice face (F6.6): the material envelope evaluated at the effective vertical
 /// stress `sigma_eff` (K = 1). For `Linear` it is `c + sigma_eff·tan φ` (with `c = Su(y)` for an undrained profile), the
 /// same as today. For `HoekBrown` it calls [`crate::hoek_brown::tau_at_normal`] and for `Shansep`
-/// [`crate::shansep::su_at`] (both stubs in B0).
+/// [`crate::shansep::su_at`]; for `BartonBandis` and `ShearNormal`, the envelope of `crate::nonlinear` (F8.9). It is the
+/// law of the matrix: a face is not a sliding plane, so the joints and the modifier do not enter (F8.0).
 pub(crate) fn face_tau(material: &ResolvedMaterial, sigma_eff: f64, y: f64) -> f64 {
     match &material.law {
         StrengthLaw::Linear => {
@@ -162,6 +452,10 @@ pub(crate) fn face_tau(material: &ResolvedMaterial, sigma_eff: f64, y: f64) -> f
         }
         StrengthLaw::HoekBrown(params) => crate::hoek_brown::tau_at_normal(params, sigma_eff),
         StrengthLaw::Shansep(params) => crate::shansep::su_at(params, sigma_eff, y),
+        StrengthLaw::BartonBandis(p) => {
+            crate::nonlinear::barton_bandis_tau(p.phi_r, p.jrc, p.jcs, sigma_eff)
+        }
+        StrengthLaw::ShearNormal(p) => crate::nonlinear::shear_normal_tau(&p.points, sigma_eff),
     }
 }
 
@@ -174,12 +468,14 @@ fn finite(x: Option<f64>) -> bool {
 }
 
 /// Name of a model in the messages, as written in the JSON.
-fn model_name(m: MaterialModel) -> &'static str {
+pub(crate) fn model_name(m: MaterialModel) -> &'static str {
     match m {
         MaterialModel::MohrCoulomb => "mohr_coulomb",
         MaterialModel::Undrained => "undrained",
         MaterialModel::HoekBrown => "hoek_brown",
         MaterialModel::Shansep => "shansep",
+        MaterialModel::BartonBandis => "barton_bandis",
+        MaterialModel::ShearNormal => "shear_normal",
     }
 }
 
@@ -406,6 +702,9 @@ fn validate_model_fields(m: &Material) -> Result<(), OgsError> {
                 }
             }
         }
+        // F8.2, F8.3: every rule of these models (and every v0.8 field of the others) is in
+        // `loads::validate_v08_material`, which `resolve_materials` runs first.
+        MaterialModel::BartonBandis | MaterialModel::ShearNormal => {}
     }
     Ok(())
 }
@@ -413,6 +712,8 @@ fn validate_model_fields(m: &Material) -> Result<(), OgsError> {
 /// Validates and resolves the materials of a model, in the order of `Model.materials` (slice material indices
 /// match the model).
 pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, OgsError> {
+    let state = model.analysis.strength_state();
+    let residual = state == StrengthState::Residual;
     let mut out = Vec::with_capacity(model.materials.len());
     for (i, m) in model.materials.iter().enumerate() {
         // E12j (R5-10): an empty id cannot be told apart from "no material" by the editor, and no region can name it.
@@ -438,6 +739,8 @@ pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, 
                 m.id
             )));
         }
+        // F8.2 to F8.7: nothing to check in a material without v0.8 fields.
+        crate::loads::validate_v08_material(i, m, state)?;
         validate_model_fields(m)?;
         if let Some(ru) = m.ru
             && !(0.0..1.0).contains(&ru)
@@ -447,13 +750,20 @@ pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, 
                 m.id
             )));
         }
+        let mut friction_angle = 0.0;
         let (cohesion, tan_phi, profile, law) = match m.model {
-            MaterialModel::MohrCoulomb => (
-                m.cohesion.unwrap_or_default(),
-                m.friction_angle.unwrap_or_default().to_radians().tan(),
-                None,
-                StrengthLaw::Linear,
-            ),
+            // F8.6: under "residual" the residual pair replaces the peak one, here and only here.
+            MaterialModel::MohrCoulomb => {
+                let (c, phi) = match (residual, m.residual) {
+                    (true, Some(r)) => (r.cohesion, r.friction_angle),
+                    _ => (
+                        m.cohesion.unwrap_or_default(),
+                        m.friction_angle.unwrap_or_default(),
+                    ),
+                };
+                friction_angle = phi;
+                (c, phi.to_radians().tan(), None, StrengthLaw::Linear)
+            }
             MaterialModel::Undrained => (
                 m.undrained_strength.unwrap_or_default(),
                 // The same value as `0.0_f64.to_radians().tan()` of a Mohr-Coulomb material with φ = 0.
@@ -501,7 +811,27 @@ pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, 
                     }),
                 )
             }
+            MaterialModel::BartonBandis => (
+                0.0,
+                0.0,
+                None,
+                StrengthLaw::BartonBandis(barton_bandis_params(
+                    m.phi_r.unwrap_or_default(),
+                    m.jrc.unwrap_or_default(),
+                    m.jcs.unwrap_or_default(),
+                    residual,
+                )),
+            ),
+            MaterialModel::ShearNormal => (
+                0.0,
+                0.0,
+                None,
+                StrengthLaw::ShearNormal(ShearNormalParams {
+                    points: m.strength_curve.clone().unwrap_or_default(),
+                }),
+            ),
         };
+        let joints = m.joints.as_deref().unwrap_or_default();
         out.push(ResolvedMaterial {
             unit_weight: m.unit_weight,
             unit_weight_sat: m.unit_weight_sat,
@@ -510,9 +840,62 @@ pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, 
             ru: m.ru,
             profile,
             law,
+            friction_angle,
+            anisotropy: m.anisotropy.clone(),
+            joint_windows: joints
+                .iter()
+                .map(|j| crate::joints::JointWindow {
+                    dip: j.dip,
+                    dip_direction: j.dip_direction,
+                    a: j.a,
+                    b: j.b,
+                })
+                .collect(),
+            joint_laws: joints
+                .iter()
+                .map(|j| joint_law(&j.strength, residual))
+                .collect(),
         });
     }
     Ok(out)
+}
+
+/// Barton-Bandis with the strength state applied: JRC = 0 in the residual state, `τ = σ′n·tan φr` (F8.6; RS2 and Hoek,
+/// eq. 2).
+fn barton_bandis_params(phi_r: f64, jrc: f64, jcs: f64, residual: bool) -> BartonBandisParams {
+    BartonBandisParams {
+        phi_r,
+        jrc: if residual { 0.0 } else { jrc },
+        jcs,
+    }
+}
+
+/// The strength of a joint set (already validated) with the strength state applied (F8.5, F8.6).
+fn joint_law(s: &JointStrength, residual: bool) -> JointLaw {
+    match s.model {
+        JointModel::MohrCoulomb => {
+            let (c, phi) = match (residual, s.residual) {
+                (true, Some(r)) => (r.cohesion, r.friction_angle),
+                _ => (
+                    s.cohesion.unwrap_or_default(),
+                    s.friction_angle.unwrap_or_default(),
+                ),
+            };
+            JointLaw::Linear {
+                cohesion: c,
+                tan_phi: phi.to_radians().tan(),
+            }
+        }
+        JointModel::BartonBandis => JointLaw::BartonBandis(barton_bandis_params(
+            s.phi_r.unwrap_or_default(),
+            s.jrc.unwrap_or_default(),
+            s.jcs.unwrap_or_default(),
+            residual,
+        )),
+        JointModel::ShearNormal => JointLaw::ShearNormal(ShearNormalParams {
+            points: s.strength_curve.clone().unwrap_or_default(),
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -528,6 +911,10 @@ mod tests {
             ru: None,
             profile,
             law: StrengthLaw::Linear,
+            friction_angle: 0.0,
+            anisotropy: None,
+            joint_windows: Vec::new(),
+            joint_laws: Vec::new(),
         }
     }
 

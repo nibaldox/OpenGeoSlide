@@ -32,10 +32,12 @@ pub mod crack;
 pub mod geometry;
 mod global;
 pub mod hoek_brown;
+pub mod joints;
 pub mod loads;
 pub mod methods;
 pub mod model;
 pub mod noncircular;
+pub mod nonlinear;
 pub mod reinforcement;
 pub mod report;
 pub mod search;
@@ -721,10 +723,7 @@ fn analyze_method(
     );
     if !shansep_out.slices.is_empty() {
         strength.slices.extend(shansep_out.slices);
-        strength.slices.sort_by_key(|s| match s {
-            report::SliceStrength::HoekBrown { index, .. }
-            | report::SliceStrength::Shansep { index, .. } => *index,
-        });
+        strength.slices.sort_by_key(report::SliceStrength::index);
     }
     if result.status != SolveStatus::Converged {
         reinforcement_forces.clear();

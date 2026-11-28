@@ -34,6 +34,8 @@ const INFORMATIVE_WARNINGS: &[&str] = &[
     "shansep_nonpositive_stress", // F6.7: SHANSEP with σ′v ≤ 0 (Su = 0 there)
     "non_circular_large_change",  // F6.7: the non-circular surface lowered the FS by more than 15 %
     "non_circular_not_refined", // E16x: no admissible polyline, the result is the circle of the circular search
+    "nonlinear_tension", // F8.10: a base of Barton-Bandis, of a curve or of a nonlinear joint with σ′n ≤ 0
+    "shear_normal_extrapolated", // F8.10: a base of a curve with σ′n over the last point of the curve
 ];
 
 #[derive(Deserialize)]

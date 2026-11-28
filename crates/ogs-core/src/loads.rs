@@ -1,5 +1,6 @@
 //! Seismic coefficients and surface loads (schema v0.2, amendments E12a and E12b), and the version gate of the
-//! document (the v0.2, v0.3 and v0.4 fields, E13a and E14a).
+//! document (the fields of v0.2 to v0.8, E13a, E14a, E15a, F6.1, F7.1 and F8.1) with the rules of the v0.8 materials
+//! (F8.2 to F8.7).
 //!
 //! - [`validate_document`] checks the new fields that do not need the geometry: the version (and which fields each
 //!   version admits), finiteness, ranges and repeated ids. [`validate_range`] checks the x positions against the model extent, once the model is prepared.
@@ -12,8 +13,9 @@
 use crate::OgsError;
 use crate::model::{
     CrackDepth, FORMAT_VERSION, FORMAT_VERSION_V02, FORMAT_VERSION_V03, FORMAT_VERSION_V04,
-    FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07, Load, MAX_GLOBAL_SEED,
-    MaterialModel, MethodKind, Model, SurfaceSpec,
+    FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08, JointModel,
+    JointStrength, Load, MAX_GLOBAL_SEED, Material, MaterialModel, MethodKind, Model, ResidualSpec,
+    StrengthState, SurfaceSpec,
 };
 use crate::slicer::Slice;
 
@@ -303,12 +305,395 @@ fn validate_v07(model: &Model) -> Result<(), OgsError> {
     Ok(())
 }
 
-/// True when some material of the model is `hoek_brown` or `shansep` (F6.5).
-fn has_new_material(model: &Model) -> bool {
+/// The fields of a material that need version `"0.8"` (F8.1), in the order of the contract, with their presence
+/// (`null` counts as absent).
+fn material_v08_fields(m: &Material) -> [(&'static str, bool); 7] {
+    [
+        ("phi_r", m.phi_r.is_some()),
+        ("jrc", m.jrc.is_some()),
+        ("jcs", m.jcs.is_some()),
+        ("strength_curve", m.strength_curve.is_some()),
+        ("anisotropy", m.anisotropy.is_some()),
+        ("joints", m.joints.is_some()),
+        ("residual", m.residual.is_some()),
+    ]
+}
+
+/// The first field of the document that needs version `"0.8"` (F8.1, E18b), named as in the JSON, or `None`, in the
+/// order of `first_v06_field`:
+/// 1. material by material, in the order of the list: first its `materials[i].model = "barton_bandis"` or
+///    `"shear_normal"`, then its fields `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` and `residual`,
+///    in that order (`materials[i].<campo>`, present in any model);
+/// 2. `analysis.strength_state`.
+///
+/// A `null` counts as absent (serde `Option`).
+fn first_v08_field(model: &Model) -> Option<String> {
+    for (i, m) in model.materials.iter().enumerate() {
+        match m.model {
+            MaterialModel::BartonBandis => {
+                return Some(format!("materials[{i}].model = \"barton_bandis\""));
+            }
+            MaterialModel::ShearNormal => {
+                return Some(format!("materials[{i}].model = \"shear_normal\""));
+            }
+            _ => {}
+        }
+        if let Some((name, _)) = material_v08_fields(m)
+            .into_iter()
+            .find(|(_, present)| *present)
+        {
+            return Some(format!("materials[{i}].{name}"));
+        }
+    }
     model
-        .materials
+        .analysis
+        .strength_state
+        .is_some()
+        .then(|| "analysis.strength_state".to_string())
+}
+
+/// Where a strength rule applies, in the messages (F8.7): `del material 'roca'`, or `de la junta 1 del material 'roca'`
+/// (the sets are counted from 1 in the text, and from 0 in the paths `materials[i].joints[k]`).
+fn owner(id: &str, joint: Option<usize>) -> String {
+    match joint {
+        None => format!("del material '{id}'"),
+        Some(k) => format!("de la junta {} del material '{id}'", k + 1),
+    }
+}
+
+/// F8.2: `phi_r` finite in `(0, 70)`, `jrc` finite in `[0, 20]`, `jcs` finite and `> 0`, of a material or of a joint.
+fn validate_barton_bandis(phi_r: f64, jrc: f64, jcs: f64, of: &str) -> Result<(), OgsError> {
+    if !(phi_r.is_finite() && phi_r > 0.0 && phi_r < 70.0) {
+        return Err(invalid(format!(
+            "el phi_r {of} debe ser finito y estar en (0, 70)"
+        )));
+    }
+    if !(jrc.is_finite() && (0.0..=20.0).contains(&jrc)) {
+        return Err(invalid(format!("el JRC {of} debe estar en [0, 20]")));
+    }
+    if !(jcs.is_finite() && jcs > 0.0) {
+        return Err(invalid(format!("el JCS {of} debe ser finito y > 0")));
+    }
+    Ok(())
+}
+
+/// F8.3: from 2 to 100 pairs `[σ′n, τ]`, finite, with σ′n ≥ 0 strictly increasing and τ ≥ 0 (no convexity and no
+/// monotony of τ are required), of a material or of a joint.
+fn validate_curve(points: &[[f64; 2]], of: &str) -> Result<(), OgsError> {
+    if !(2..=100).contains(&points.len()) {
+        return Err(invalid(format!(
+            "la strength_curve {of} debe tener de 2 a 100 pares, no {}",
+            points.len()
+        )));
+    }
+    if points
         .iter()
-        .any(|m| matches!(m.model, MaterialModel::HoekBrown | MaterialModel::Shansep))
+        .any(|p| !(p[0].is_finite() && p[1].is_finite()))
+    {
+        return Err(invalid(format!(
+            "la strength_curve {of} tiene valores no finitos"
+        )));
+    }
+    if points.iter().any(|p| p[0] < 0.0) {
+        return Err(invalid(format!(
+            "la strength_curve {of} debe tener σ′n ≥ 0"
+        )));
+    }
+    if points.windows(2).any(|w| w[1][0] <= w[0][0]) {
+        return Err(invalid(format!(
+            "la strength_curve {of} debe tener σ′n estrictamente creciente"
+        )));
+    }
+    if points.iter().any(|p| p[1] < 0.0) {
+        return Err(invalid(format!("la strength_curve {of} debe tener τ ≥ 0")));
+    }
+    Ok(())
+}
+
+/// F8.4: from 2 to 50 pairs `[α°, f]`, finite, with α in `[−90, 90]` strictly increasing and `f ≥ 0`.
+fn validate_anisotropy(points: &[[f64; 2]], id: &str) -> Result<(), OgsError> {
+    if !(2..=50).contains(&points.len()) {
+        return Err(invalid(format!(
+            "la anisotropy del material '{id}' debe tener de 2 a 50 pares, no {}",
+            points.len()
+        )));
+    }
+    if points
+        .iter()
+        .any(|p| !(p[0].is_finite() && p[1].is_finite()))
+    {
+        return Err(invalid(format!(
+            "la anisotropy del material '{id}' tiene valores no finitos"
+        )));
+    }
+    if points.iter().any(|p| !(-90.0..=90.0).contains(&p[0])) {
+        return Err(invalid(format!(
+            "la anisotropy del material '{id}' debe tener α en [-90, 90]"
+        )));
+    }
+    if points.windows(2).any(|w| w[1][0] <= w[0][0]) {
+        return Err(invalid(format!(
+            "la anisotropy del material '{id}' debe tener α estrictamente creciente"
+        )));
+    }
+    if points.iter().any(|p| p[1] < 0.0) {
+        return Err(invalid(format!(
+            "la anisotropy del material '{id}' debe tener f ≥ 0"
+        )));
+    }
+    Ok(())
+}
+
+/// F8.6: both fields finite and in the range of their peak pair (`c_r ≥ 0`, `φ_r` in `[0, 90)`), with `c_r ≤ c` and
+/// `φ_r ≤ φ`. A missing peak value is not compared here: the rule of F3.2 reports it.
+fn validate_residual(
+    r: &ResidualSpec,
+    peak_c: Option<f64>,
+    peak_phi: Option<f64>,
+    of: &str,
+) -> Result<(), OgsError> {
+    if !(r.cohesion.is_finite() && r.cohesion >= 0.0 && peak_c.is_none_or(|c| r.cohesion <= c)) {
+        return Err(invalid(format!(
+            "la cohesión residual {of} debe ser finita, ≥ 0 y no mayor que la de pico"
+        )));
+    }
+    if !((0.0..90.0).contains(&r.friction_angle) && peak_phi.is_none_or(|p| r.friction_angle <= p))
+    {
+        return Err(invalid(format!(
+            "el ángulo de fricción residual {of} debe estar en [0, 90) y no ser mayor que el de pico"
+        )));
+    }
+    Ok(())
+}
+
+/// One joint set `k` of material `i` (F8.5, F8.6): the geometry, the fields of its `strength.model` (required and
+/// forbidden with the message of F3.2), their ranges, and its `residual` under `"residual"`.
+fn validate_joint(
+    i: usize,
+    id: &str,
+    k: usize,
+    joint: &crate::model::JointSpec,
+    state: StrengthState,
+) -> Result<(), OgsError> {
+    let of = owner(id, Some(k));
+    if !(joint.dip.is_finite() && (0.0..=90.0).contains(&joint.dip)) {
+        return Err(invalid(format!(
+            "el dip {of} debe ser finito y estar en [0, 90]"
+        )));
+    }
+    let (a, b) = (joint.a, joint.b);
+    if !(a.is_finite() && b.is_finite() && 0.0 <= a && a <= b && b <= 90.0) {
+        return Err(invalid(format!(
+            "a y b {of} deben ser finitos, con 0 ≤ a ≤ b ≤ 90"
+        )));
+    }
+    let s: &JointStrength = &joint.strength;
+    let name = match s.model {
+        JointModel::MohrCoulomb => "mohr_coulomb",
+        JointModel::BartonBandis => "barton_bandis",
+        JointModel::ShearNormal => "shear_normal",
+    };
+    let label = format!("la junta {} del material '{id}'", k + 1);
+    let forbidden = |fields: &[(&str, bool)]| -> Result<(), OgsError> {
+        match fields.iter().find(|(_, present)| *present) {
+            Some((field, _)) => Err(invalid(format!(
+                "{label} con model \"{name}\" no admite el campo '{field}'"
+            ))),
+            None => Ok(()),
+        }
+    };
+    let required = |field: &str, present: bool| -> Result<(), OgsError> {
+        if present {
+            Ok(())
+        } else {
+            Err(invalid(format!(
+                "{label} con model \"{name}\" requiere el campo '{field}'"
+            )))
+        }
+    };
+    let cohesion = ("cohesion", s.cohesion.is_some());
+    let friction_angle = ("friction_angle", s.friction_angle.is_some());
+    let phi_r = ("phi_r", s.phi_r.is_some());
+    let jrc = ("jrc", s.jrc.is_some());
+    let jcs = ("jcs", s.jcs.is_some());
+    let curve = ("strength_curve", s.strength_curve.is_some());
+    let residual = ("residual", s.residual.is_some());
+    match s.model {
+        JointModel::MohrCoulomb => {
+            forbidden(&[phi_r, jrc, jcs, curve])?;
+            required(cohesion.0, cohesion.1)?;
+            required(friction_angle.0, friction_angle.1)?;
+            let c = s.cohesion.unwrap_or_default();
+            if !(c.is_finite() && c >= 0.0) {
+                return Err(invalid(format!("la cohesión {of} debe ser ≥ 0")));
+            }
+            let phi = s.friction_angle.unwrap_or_default();
+            if !(0.0..90.0).contains(&phi) {
+                return Err(invalid(format!(
+                    "el ángulo de fricción {of} debe estar en [0, 90)"
+                )));
+            }
+            if let Some(r) = &s.residual {
+                validate_residual(r, s.cohesion, s.friction_angle, &of)?;
+            }
+            if state == StrengthState::Residual && s.residual.is_none() {
+                return Err(invalid(format!(
+                    "materials[{i}].joints[{k}].strength.residual es obligatorio con analysis.strength_state \"residual\""
+                )));
+            }
+        }
+        JointModel::BartonBandis => {
+            forbidden(&[cohesion, friction_angle, curve, residual])?;
+            required(phi_r.0, phi_r.1)?;
+            required(jrc.0, jrc.1)?;
+            required(jcs.0, jcs.1)?;
+            validate_barton_bandis(
+                s.phi_r.unwrap_or_default(),
+                s.jrc.unwrap_or_default(),
+                s.jcs.unwrap_or_default(),
+                &of,
+            )?;
+        }
+        JointModel::ShearNormal => {
+            forbidden(&[cohesion, friction_angle, phi_r, jrc, jcs, residual])?;
+            required(curve.0, curve.1)?;
+            validate_curve(s.strength_curve.as_deref().unwrap_or_default(), &of)?;
+        }
+    }
+    Ok(())
+}
+
+/// F8.2 to F8.7 for material `i`: the v0.8 fields its `model` requires or forbids (the message of F3.2, in both
+/// directions: the fields of strength of the other models in `barton_bandis` and `shear_normal`, and the v0.8 fields in
+/// the models that do not admit them), their ranges, the forms of the lists, `joints` with `anisotropy`, and the
+/// `residual` that `analysis.strength_state = "residual"` requires. Nothing to check in a material without v0.8 fields
+/// and with another model. `resolve_materials` runs it too, so the rules also hold without `validate_document`.
+pub(crate) fn validate_v08_material(
+    i: usize,
+    m: &Material,
+    state: StrengthState,
+) -> Result<(), OgsError> {
+    let name = crate::strength::model_name(m.model);
+    let forbidden = |fields: &[(&str, bool)]| -> Result<(), OgsError> {
+        match fields.iter().find(|(_, present)| *present) {
+            Some((field, _)) => Err(invalid(format!(
+                "el material '{}' con model \"{name}\" no admite el campo '{field}'",
+                m.id
+            ))),
+            None => Ok(()),
+        }
+    };
+    let required = |field: &str, present: bool| -> Result<(), OgsError> {
+        if present {
+            Ok(())
+        } else {
+            Err(invalid(format!(
+                "el material '{}' con model \"{name}\" requiere el campo '{field}'",
+                m.id
+            )))
+        }
+    };
+    // The fields of strength of the models of before v0.8, in the order of F3.2 and F6.2/F6.3.
+    let old = [
+        ("cohesion", m.cohesion.is_some()),
+        ("friction_angle", m.friction_angle.is_some()),
+        ("undrained_strength", m.undrained_strength.is_some()),
+        ("strength_datum", m.strength_datum.is_some()),
+        ("strength_gradient", m.strength_gradient.is_some()),
+        ("strength_limit", m.strength_limit.is_some()),
+        ("ucs", m.ucs.is_some()),
+        ("gsi", m.gsi.is_some()),
+        ("mi", m.mi.is_some()),
+        ("disturbance", m.disturbance.is_some()),
+        ("shansep", m.shansep.is_some()),
+    ];
+    let [phi_r, jrc, jcs, curve, anisotropy, joints, residual] = material_v08_fields(m);
+    match m.model {
+        MaterialModel::BartonBandis => {
+            forbidden(&old)?;
+            forbidden(&[curve, anisotropy, joints, residual])?;
+            required(phi_r.0, phi_r.1)?;
+            required(jrc.0, jrc.1)?;
+            required(jcs.0, jcs.1)?;
+            validate_barton_bandis(
+                m.phi_r.unwrap_or_default(),
+                m.jrc.unwrap_or_default(),
+                m.jcs.unwrap_or_default(),
+                &owner(&m.id, None),
+            )?;
+        }
+        MaterialModel::ShearNormal => {
+            forbidden(&old)?;
+            forbidden(&[phi_r, jrc, jcs, anisotropy, joints, residual])?;
+            required(curve.0, curve.1)?;
+            validate_curve(
+                m.strength_curve.as_deref().unwrap_or_default(),
+                &owner(&m.id, None),
+            )?;
+        }
+        MaterialModel::MohrCoulomb => forbidden(&[phi_r, jrc, jcs, curve])?,
+        MaterialModel::Undrained | MaterialModel::Shansep => {
+            forbidden(&[phi_r, jrc, jcs, curve, joints, residual])?
+        }
+        MaterialModel::HoekBrown => forbidden(&[phi_r, jrc, jcs, curve, anisotropy, residual])?,
+    }
+    // F8.7.
+    if m.joints.is_some() && m.anisotropy.is_some() {
+        return Err(invalid(format!(
+            "el material '{}' no admite joints y anisotropy a la vez",
+            m.id
+        )));
+    }
+    if let Some(points) = &m.anisotropy {
+        validate_anisotropy(points, &m.id)?;
+    }
+    if let Some(r) = &m.residual {
+        validate_residual(r, m.cohesion, m.friction_angle, &owner(&m.id, None))?;
+    }
+    if state == StrengthState::Residual
+        && m.model == MaterialModel::MohrCoulomb
+        && m.residual.is_none()
+    {
+        return Err(invalid(format!(
+            "materials[{i}].residual es obligatorio con analysis.strength_state \"residual\""
+        )));
+    }
+    if let Some(list) = &m.joints {
+        if !(1..=4).contains(&list.len()) {
+            return Err(invalid(format!(
+                "el material '{}' debe tener de 1 a 4 juntas, no {}",
+                m.id,
+                list.len()
+            )));
+        }
+        for (k, joint) in list.iter().enumerate() {
+            validate_joint(i, &m.id, k, joint, state)?;
+        }
+    }
+    Ok(())
+}
+
+/// F8.2 to F8.7 for every material, in the order of the list.
+fn validate_v08(model: &Model) -> Result<(), OgsError> {
+    let state = model.analysis.strength_state();
+    for (i, m) in model.materials.iter().enumerate() {
+        validate_v08_material(i, m, state)?;
+    }
+    Ok(())
+}
+
+/// True when some material of the model is `hoek_brown` or `shansep` (F6.5), or `barton_bandis` or `shear_normal`,
+/// which enter the same predicate (F8.7).
+fn has_new_material(model: &Model) -> bool {
+    model.materials.iter().any(|m| {
+        matches!(
+            m.model,
+            MaterialModel::HoekBrown
+                | MaterialModel::Shansep
+                | MaterialModel::BartonBandis
+                | MaterialModel::ShearNormal
+        )
+    })
 }
 
 /// The interactions and rejections of F6.4 and F6.5: Bishop with `non_circular`, a crack with automatic depth and
@@ -349,8 +734,8 @@ fn validate_v06(model: &Model) -> Result<(), OgsError> {
             .is_some_and(|tc| tc.depth == CrackDepth::Auto)
     {
         return Err(invalid(
-            "analysis.tension_crack.depth \"auto\" no se admite con materiales hoek_brown o shansep; \
-             use una profundidad fija",
+            "analysis.tension_crack.depth \"auto\" no se admite con materiales hoek_brown, shansep, barton_bandis o \
+             shear_normal; use una profundidad fija",
         ));
     }
     if has_new_material(model)
@@ -362,15 +747,17 @@ fn validate_v06(model: &Model) -> Result<(), OgsError> {
         })
     {
         return Err(invalid(
-            "lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep",
+            "lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o \
+             shear_normal",
         ));
     }
     Ok(())
 }
 
 /// `version`, finiteness, ranges and ids of the v0.2 fields (E12a), the version gate of the v0.3 fields (E13a), of
-/// the v0.4 fields (E14a), of the v0.5 fields (E15a) and of the v0.6 fields (F6.1), the rules of `reinforcements`
-/// (E14b), of `analysis.tension_crack` (E15b) and the interactions of F6.4 and F6.5. It does not need the geometry.
+/// the v0.4 fields (E14a), of the v0.5 fields (E15a), of the v0.6 fields (F6.1), of the v0.7 fields (F7.1) and of the
+/// v0.8 fields (F8.1), the rules of `reinforcements` (E14b), of `analysis.tension_crack` (E15b), the interactions of
+/// F6.4 and F6.5 and the rules of the v0.8 materials (F8.2 to F8.7). It does not need the geometry.
 ///
 /// Version `"0.1"` admits no `loads` and no `analysis.seismic`; an empty `loads` list counts as absent. Versions
 /// `"0.1"` and `"0.2"` admit no v0.3 field: the error names the first one, `<campo> requiere version "0.3"`. A
@@ -387,11 +774,12 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V05,
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
+        FORMAT_VERSION_V08,
     ]
     .contains(&model.version.as_str())
     {
         return Err(invalid(format!(
-            "version debe ser \"{FORMAT_VERSION}\", \"{FORMAT_VERSION_V02}\", \"{FORMAT_VERSION_V03}\", \"{FORMAT_VERSION_V04}\", \"{FORMAT_VERSION_V05}\", \"{FORMAT_VERSION_V06}\" o \"{FORMAT_VERSION_V07}\", no \"{}\"",
+            "version debe ser \"{FORMAT_VERSION}\", \"{FORMAT_VERSION_V02}\", \"{FORMAT_VERSION_V03}\", \"{FORMAT_VERSION_V04}\", \"{FORMAT_VERSION_V05}\", \"{FORMAT_VERSION_V06}\", \"{FORMAT_VERSION_V07}\" o \"{FORMAT_VERSION_V08}\", no \"{}\"",
             model.version
         )));
     }
@@ -406,6 +794,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V05,
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
+        FORMAT_VERSION_V08,
     ]
     .contains(&model.version.as_str())
         && let Some(field) = first_v03_field(model)
@@ -419,6 +808,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V05,
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
+        FORMAT_VERSION_V08,
     ]
     .contains(&model.version.as_str())
         && let Some(field) = first_v04_field(model)
@@ -427,30 +817,44 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
             "{field} requiere version \"{FORMAT_VERSION_V04}\""
         )));
     }
-    if ![FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07]
-        .contains(&model.version.as_str())
+    if ![
+        FORMAT_VERSION_V05,
+        FORMAT_VERSION_V06,
+        FORMAT_VERSION_V07,
+        FORMAT_VERSION_V08,
+    ]
+    .contains(&model.version.as_str())
         && let Some(field) = first_v05_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V05}\""
         )));
     }
-    if ![FORMAT_VERSION_V06, FORMAT_VERSION_V07].contains(&model.version.as_str())
+    if ![FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08]
+        .contains(&model.version.as_str())
         && let Some(field) = first_v06_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V06}\""
         )));
     }
-    if model.version != FORMAT_VERSION_V07
+    if ![FORMAT_VERSION_V07, FORMAT_VERSION_V08].contains(&model.version.as_str())
         && let Some(field) = first_v07_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V07}\""
         )));
     }
+    if model.version != FORMAT_VERSION_V08
+        && let Some(field) = first_v08_field(model)
+    {
+        return Err(invalid(format!(
+            "{field} requiere version \"{FORMAT_VERSION_V08}\""
+        )));
+    }
     validate_v06(model)?;
     validate_v07(model)?;
+    validate_v08(model)?;
     if let Some(s) = &model.analysis.seismic {
         if !(s.kh.is_finite() && (0.0..1.0).contains(&s.kh)) {
             return Err(invalid("analysis.seismic.kh debe estar en [0, 1)"));

@@ -1,11 +1,13 @@
-//! `.ogs.json` model v0.1, v0.2, v0.3, v0.4 and v0.5 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b). Field
-//! names are snake_case and frozen. Angles are in degrees. Units are not converted by the engine.
+//! `.ogs.json` model v0.1 to v0.8 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b, F6.1, F7.1 and F8.1).
+//! Field names are snake_case and frozen. Angles are in degrees. Units are not converted by the engine.
 //!
 //! v0.2 adds `loads` (surface loads) and `analysis.seismic` (pseudo-static `kh`, `kv`). v0.3 adds the undrained
 //! material, the polyline surface, the methods Morgenstern-Price and Janbu, and `analysis.interslice`. v0.4 adds
 //! `reinforcements` (anchors, nails, geosynthetics, piles and sheet piles). v0.5 adds `analysis.tension_crack` (a
-//! tension crack, dry or with water; E15b). A document without the fields of a later version gives the same result in
-//! every version.
+//! tension crack, dry or with water; E15b). v0.6 adds the `hoek_brown` and `shansep` materials and the non-circular
+//! search, v0.7 the global non-circular search. v0.8 adds the `barton_bandis` and `shear_normal` materials, the
+//! modifier `anisotropy`, the `joints`, the `residual` strength and `analysis.strength_state` (F8.1 to F8.6). A
+//! document without the fields of a later version gives the same result in every version.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,9 @@ pub const FORMAT_VERSION_V05: &str = "0.5";
 pub const FORMAT_VERSION_V06: &str = "0.6";
 /// Version that admits global non-circular search (F7.1).
 pub const FORMAT_VERSION_V07: &str = "0.7";
+/// Version that admits the `barton_bandis` and `shear_normal` materials, the fields `phi_r`, `jrc`, `jcs`,
+/// `strength_curve`, `anisotropy`, `joints` and `residual` of a material, and `analysis.strength_state` (F8.1).
+pub const FORMAT_VERSION_V08: &str = "0.8";
 
 /// `γw` by default in kN/m³ (SI), contract §1.
 pub const DEFAULT_WATER_UNIT_WEIGHT_SI: f64 = 9.81;
@@ -111,6 +116,169 @@ pub enum MaterialModel {
     HoekBrown,
     /// Stress-history normalized undrained strength (F6.3).
     Shansep,
+    /// Barton-Bandis joint strength, `τ = σ′n·tan(φr + JRC·log10(JCS/σ′n))` (F8.2, v0.8).
+    BartonBandis,
+    /// A user curve `τ(σ′n)`, piecewise linear (F8.3, v0.8).
+    ShearNormal,
+}
+
+/// `dip_direction` of a joint set (F8.5): `Right` dips down toward +x of the model, `Left` toward −x. It is in the
+/// frame of the model, not of the sliding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DipDirection {
+    Right,
+    Left,
+}
+
+/// `model` of the strength of a joint set (F8.5): Mohr-Coulomb (with an optional `residual`), Barton-Bandis or a
+/// `τ–σ′n` curve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JointModel {
+    MohrCoulomb,
+    BartonBandis,
+    ShearNormal,
+}
+
+/// `analysis.strength_state` (F8.6): which strength the analysis uses. Absent is `Peak`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StrengthState {
+    #[default]
+    Peak,
+    Residual,
+}
+
+/// `residual` of a `mohr_coulomb` material or of the `mohr_coulomb` strength of a joint (F8.6): both fields are
+/// required; `c_r ≤ c` and `φ_r ≤ φ` are checked by `loads::validate_document`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ResidualSpec {
+    pub cohesion: f64,
+    pub friction_angle: f64,
+}
+
+impl<'de> Deserialize<'de> for ResidualSpec {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            cohesion: f64,
+            friction_angle: f64,
+        }
+        let raw: Raw = only_object(
+            deserializer,
+            "un objeto residual con cohesion y friction_angle",
+        )?;
+        Ok(ResidualSpec {
+            cohesion: raw.cohesion,
+            friction_angle: raw.friction_angle,
+        })
+    }
+}
+
+/// `strength` of a joint set (F8.5). Which fields are required or forbidden depends on `model` (as in F3.2), so the
+/// type keeps them optional and `loads::validate_document` checks them:
+/// - `mohr_coulomb`: `cohesion` and `friction_angle`, and an optional `residual`;
+/// - `barton_bandis`: `phi_r`, `jrc` and `jcs`;
+/// - `shear_normal`: `strength_curve`.
+///
+/// There are no weight or water fields: a joint only changes the strength of the base.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JointStrength {
+    pub model: JointModel,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cohesion: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friction_angle: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phi_r: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jrc: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jcs: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strength_curve: Option<Vec<[f64; 2]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub residual: Option<ResidualSpec>,
+}
+
+impl<'de> Deserialize<'de> for JointStrength {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            model: JointModel,
+            #[serde(default)]
+            cohesion: Option<f64>,
+            #[serde(default)]
+            friction_angle: Option<f64>,
+            #[serde(default)]
+            phi_r: Option<f64>,
+            #[serde(default)]
+            jrc: Option<f64>,
+            #[serde(default)]
+            jcs: Option<f64>,
+            #[serde(default)]
+            strength_curve: Option<Vec<[f64; 2]>>,
+            #[serde(default)]
+            residual: Option<ResidualSpec>,
+        }
+        let raw: Raw = only_object(
+            deserializer,
+            "un objeto strength de una junta con model y sus campos",
+        )?;
+        Ok(JointStrength {
+            model: raw.model,
+            cohesion: raw.cohesion,
+            friction_angle: raw.friction_angle,
+            phi_r: raw.phi_r,
+            jrc: raw.jrc,
+            jcs: raw.jcs,
+            strength_curve: raw.strength_curve,
+            residual: raw.residual,
+        })
+    }
+}
+
+/// One joint set of a material (F8.5): the apparent dip in the section, its direction, the window `[a, b]` (degrees)
+/// and the strength of the joint. Every field is required.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct JointSpec {
+    /// Apparent dip in the section, degrees in `[0, 90]`.
+    pub dip: f64,
+    /// Toward which side of the model the joint dips (frame of the model).
+    pub dip_direction: DipDirection,
+    /// Below `a` degrees between the base and the joint, the joint governs.
+    pub a: f64,
+    /// Above `b` degrees, the rock governs; `0 ≤ a ≤ b ≤ 90`.
+    pub b: f64,
+    pub strength: JointStrength,
+}
+
+impl<'de> Deserialize<'de> for JointSpec {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            dip: f64,
+            dip_direction: DipDirection,
+            a: f64,
+            b: f64,
+            strength: JointStrength,
+        }
+        let raw: Raw = only_object(
+            deserializer,
+            "un objeto de junta con dip, dip_direction, a, b y strength",
+        )?;
+        Ok(JointSpec {
+            dip: raw.dip,
+            dip_direction: raw.dip_direction,
+            a: raw.a,
+            b: raw.b,
+            strength: raw.strength,
+        })
+    }
 }
 
 /// SHANSEP parameters and the source of OCR (F6.3).
@@ -318,6 +486,28 @@ pub struct Material {
     /// SHANSEP parameters and the source of OCR (F6.3, `shansep` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shansep: Option<ShansepSpec>,
+    /// Residual friction angle φr in degrees (F8.2, `barton_bandis` only, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phi_r: Option<f64>,
+    /// Joint roughness coefficient, in [0, 20] (F8.2, `barton_bandis` only, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jrc: Option<f64>,
+    /// Joint wall compressive strength, in the stress unit of the model (F8.2, `barton_bandis` only, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jcs: Option<f64>,
+    /// The curve `[[σ′n, τ], …]` (F8.3, `shear_normal` only, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength_curve: Option<Vec<[f64; 2]>>,
+    /// The modifier `[[α°, f], …]` of the strength by the inclination of the base (F8.4, `mohr_coulomb`,
+    /// `undrained` and `shansep`, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anisotropy: Option<Vec<[f64; 2]>>,
+    /// From 1 to 4 joint sets (F8.5, `mohr_coulomb` and `hoek_brown`, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joints: Option<Vec<JointSpec>>,
+    /// The residual strength (F8.6, `mohr_coulomb` only, v0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub residual: Option<ResidualSpec>,
 }
 
 /// Simple polygon assigned to a material. Closed implicitly; the first vertex is not repeated.
@@ -943,6 +1133,16 @@ pub struct AnalysisSettings {
     /// Tension crack (v0.5, E15b). `None` is no crack; a crack needs `version: "0.5"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tension_crack: Option<TensionCrack>,
+    /// Peak or residual strength (v0.8, F8.6). `None` is `peak`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strength_state: Option<StrengthState>,
+}
+
+impl AnalysisSettings {
+    /// `strength_state` with its default, `peak` (F8.6).
+    pub fn strength_state(&self) -> StrengthState {
+        self.strength_state.unwrap_or_default()
+    }
 }
 
 impl Default for AnalysisSettings {
@@ -958,6 +1158,7 @@ impl Default for AnalysisSettings {
             seismic: None,
             interslice: None,
             tension_crack: None,
+            strength_state: None,
         }
     }
 }
