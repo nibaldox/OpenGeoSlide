@@ -75,6 +75,9 @@ describe('R15B-02: casos no circulares en Casos de verificación', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
-    });
+      // E18e §2: límite propio de 120 s. Cifras medidas por el coordinador con el CLI de 894d022 a carga 11: COMPOUND-D 42 s con 4 métodos,
+      // COMPOUND-I 34 s y V100-nc 27 s. No es una regresión: COMPOUND-D sin juntas (Hoek-Brown con búsqueda global) tarda 15,4 s en la v0.6.0 y 15,6 s
+      // en 894d022, con el mismo FS 2,48263.
+    }, 120_000);
   });
 });
