@@ -258,7 +258,7 @@ def test_m1_hold_lists_only_checks_of_the_plan_and_each_one_has_a_cause():
     hold = run.load_m1_hold()
     plan = {f"{case['id']}|{method}|{kind}" for case, method, kind in run.m1_plan(m1_cases())}
     assert set(hold) <= plan and all(len(cause) > 80 for cause in hold.values())
-    assert len(hold) == 8                                      # fase B: 6 de la junta con escalón a 50 dovelas, CUR-02 (búsqueda) y BB-02 (Spencer)
+    assert list(hold) == ["M1-BB-02|spencer|fixed"]              # E18g: JNT (200 dovelas) y CUR-02 (malla 60) salieron; BB-02 Spencer espera el arreglo del lazo
 
 
 @pytest.mark.parametrize("index", _plan_params())

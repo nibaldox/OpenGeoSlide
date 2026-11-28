@@ -4,7 +4,7 @@
   "meta": {
     "id": "M1-CUR-02",
     "title": "X40 I-9: banda con la curva τ = 3 + 25(1 − exp(−σ′/60)), 0 a 600 kPa",
-    "notes": "X40 I-9, con una ordenada en el origen de 3 kPa sumada a la curva 25(1 − exp(−σ′/60)) de X40 (misma razón que M1-CUR-01: sin ella el crítico es el plano de la banda). La curva con meseta se muestrea cada 20 kPa y cSlope y ogs la leen por tramos. E18d §5: `max_radius_factor` 10 en la búsqueda; con 5 ogs quedaba +2.30 % sobre el crítico de cSlope (Bishop) y con 10 queda +1.13 %."
+    "notes": "X40 I-9, con una ordenada en el origen de 3 kPa sumada a la curva 25(1 − exp(−σ′/60)) de X40 (misma razón que M1-CUR-01: sin ella el crítico es el plano de la banda). La curva con meseta se muestrea cada 20 kPa y cSlope y ogs la leen por tramos. E18d §5: `max_radius_factor` 10 en la búsqueda; con 5 ogs quedaba +2.30 % sobre el crítico de cSlope (Bishop) y con 10 queda +1.13 %. E18g §2: malla de búsqueda 60×60×60; con 20×20×20 y `max_radius_factor` 10 ogs quedaba +1,13 % sobre cSlope (1,12244 frente a 1,10989) por la resolución de la malla (en el círculo fijo del oráculo ogs da 1,10985, −0,004 %); con 60×60×60 la búsqueda de ogs da 1,10996 (+0,007 %)."
   },
   "units": "SI",
   "materials": [
@@ -239,17 +239,17 @@
     "min_m_alpha": 0.2,
     "search": {
       "type": "circular_entry_exit",
-      "n_entry": 20,
-      "n_exit": 20,
-      "n_radius": 20,
+      "n_entry": 60,
+      "n_exit": 60,
+      "n_radius": 60,
       "max_radius_factor": 10.0,
       "refine": true
     },
     "surface": {
       "type": "circle",
-      "xc": 18.0330991498453,
-      "yc": 99.86858830651673,
-      "r": 84.24911838163226
+      "xc": 22.015030621669098,
+      "yc": 91.02118280706887,
+      "r": 74.63064164555566
     }
   }
 }

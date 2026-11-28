@@ -317,13 +317,14 @@ de motor contra motor: no tiene valores publicados (los casos publicados están 
 - **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
   crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
   alcanza ogs (`max_radius_factor`); se usan 0,8, la recta (c 3, φ 16°) y POP 40 kPa, con círculos de 25 a 110 m. `test_m1.py` exige radios < 500 m.
-- **Fase B (CLI de `m1-integracion` 894d022):** 58 de 66 pasan; 8 retenidos con su causa en `cases_m1/hold.json`, que `run.py` lee: no
-  hacen fallar `--require-m1` (código 7 solo con un fallo no retenido) y los tests los marcan `xfail` estricto (si un retenido pasa, el
-  test avisa). Son 6 filas fijas de la junta con escalón a 50 dovelas (JNT-01, -03 y -04, Bishop y Spencer: una dovela del borde de la
-  ventana cambia de lado y el FS salta ±1,8 % en los dos motores; con 100 a 300 dovelas la diferencia es de −0,07 % a +0,06 %), la
-  búsqueda de CUR-02 (resolución de la malla de ogs, +1,13 % con `max_radius_factor` 10) y Spencer fijo de BB-02 (`no_lambda_root` en la
-  primera pasada del lazo). **Tope de radio (E18d §5):** MOD-01, -02, -03, CUR-01 y CUR-02 declaran `max_radius_factor` 10 en el modelo,
-  con la cifra medida en su `meta.notes` (con 5, ogs quedaba +1,3 % a +2,9 % sobre cSlope; con 10, +0,26 % a +0,44 %, y CUR-02 +1,13 %).
+- **Fase B (CLI de `m1-integracion` 894d022) y E18g:** 65 de 66 pasan; 1 retenido con su causa en `cases_m1/hold.json`, que `run.py` lee: no
+  hace fallar `--require-m1` (código 7 solo con un fallo no retenido) y los tests lo marcan `xfail` estricto (si pasa, el test avisa y hay que sacarlo).
+  Es Spencer fijo de BB-02 (`no_lambda_root` en la primera pasada del lazo), a la espera del arreglo del motor.
+  **Tope de radio (E18d §5):** MOD-01, -02, -03, CUR-01 y CUR-02 declaran `max_radius_factor` 10, con la cifra medida en su `meta.notes` (con 5,
+  ogs quedaba +1,3 % a +2,9 % sobre cSlope; con 10, +0,26 % a +0,44 %, y CUR-02 +1,13 %).
+  **Juntas con escalón (E18g §1):** los cuatro modelos JNT se corren con 200 dovelas en los dos motores: a 50 dovelas la dovela del borde de la ventana
+  cambiaba de lado y el FS saltaba ±1,8 % en los dos motores; con 200 el círculo fijo queda entre +0,00 % y +0,23 %.
+  **CUR-02 (E18g §2):** malla de búsqueda 60×60×60 (con 20×20×20 ogs quedaba +1,13 %).
 - **Identidades de juntas con ley no lineal** (`test_m1.py`, los cinco métodos, modelo y espejo, ≤ 1e-9): Barton-Bandis con JRC = 0 contra
   la junta Mohr-Coulomb (0, φr); curva recta contra la junta Mohr-Coulomb equivalente; Barton-Bandis en estado residual contra esa misma
   junta. Valen sin tracción: con una dovela en σ′n ≤ 0 la curva da τ = max(0, τ(0)) y Barton-Bandis τ = 0 (F8.2, F8.3), mientras que
