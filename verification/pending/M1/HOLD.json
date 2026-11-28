@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "id": "COMPOUND-I",
+    "method": "morgenstern_price",
+    "published": 1.12,
+    "published_by": "SLOPE/W, Compound Strength, talud izquierdo, después de optimizar (texto)",
+    "ogs": 1.0553607171541322,
+    "cslope": null,
+    "diagnosis": "Criterio de un lado de E18a §4; la aceptación (acceptance.rs) y el harness comparan a dos lados con la tolerancia del caso (3,45 %): ogs da −5,77 % y el check falla por quedar por debajo. Arbitrado en E18f: SE ACEPTA, porque FS ≤ 1,12·1,0345 = 1,1586 y FS ≥ 0,9·1,12 = 1,008. Medido por el coordinador con el CLI de 894d022 en Morgenstern-Price: circular 2,0415; no circular sin global 1,5159; con global 1,0554 (las 82 bases gobernadas por junta: el mecanismo escalonado). La prueba de un lado está en verification/differential/test_m1.py. La tolerancia del caso no se cambió."
+  }
+]
