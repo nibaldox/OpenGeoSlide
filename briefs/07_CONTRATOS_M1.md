@@ -444,4 +444,54 @@ operadores git son Haiku.
 
 ## Enmiendas
 
-(ninguna todavía)
+### E18a: cierre de X43 y X44 (coordinador, 2026-11-28)
+
+Cierra las partes «(abierto: X43)» y «(abierto: X44)» de F8.0, F8.5, F8.13 y F8.14. Fuentes:
+`docs/m1/exploracion/X43.md` y `X44.md`. El coordinador reejecutó los modelos de X44 con el CLI de la v0.6.0 y
+obtuvo las mismas cifras.
+
+1. **Selección y transición de las juntas: confirmadas.**
+   - SLOPE/W *Compound Strength* elige la junta de menor ángulo («The smallest angle corresponds to the active joint»).
+   - Interpola τ al mismo σ′n, en forma lineal con el ángulo entre A y B. Lo muestra la dovela 7 del ejemplo:
+     (148,537 − 68,303)/(7,5 − 1,5)·(2 − 1,5) + 68,303 = 75.
+
+   Es F8.5 tal cual. La regla «peor caso» queda fuera de v0.8 y va a `docs/limitaciones.md`.
+2. **El ángulo.** SLOPE/W resta buzamientos con signo y no pliega el resultado; ogs usa el ángulo agudo entre rectas
+   (F8.5, como Slide2 y OGR). Los dos coinciden salvo cuando la junta y la base buzan en sentidos opuestos y casi
+   verticales, con una diferencia bruta mayor que 180° − B. En ese caso ogs ve rectas casi paralelas. Se documenta.
+3. **La moduladora.** SLOPE/W tiene dos semánticas: *Anisotropic Function* multiplica c y φ, y *MC with anisotropic
+   function* multiplica τ. La v0.8 ofrece solo la primera, que es la de cSlope. Además, SLOPE/W parece mostrar el
+   ángulo de la base en el marco del modelo (X43 §3.4, inferido de dos ejemplos), mientras que ogs usa el del
+   deslizamiento (F8.0). `docs/formato-ogs-json.md` y la ayuda de la web advierten que una función traída de SLOPE/W
+   debe revisar el signo. No hay campo nuevo.
+4. **Casos de referencia** (F8.13, G5). Los arma V1 en `verification/cases/` con su fuente y su tolerancia:
+   - **RocPlane, *Verification Manual* §1.1** (Hoek, talud de Sau Mau Ping), superficie fija plana sobre el plano de
+     35°. Datos y modelos en X44 §1.1 y §3. Se usan Spencer, Morgenstern-Price, Janbu simplificado y Janbu corregido,
+     con tolerancia **1e-6 relativa** frente al publicado: la v0.6.0 ya da 1,0654738 con la junta como único material.
+     - **R1, con grieta** (zw = 0,9·z, kh = 0,08): roca Mohr-Coulomb c = 500, φ = 45, y una junta con dip 35,
+       `dip_direction` `"left"`, a = 5, b = 10 y Mohr-Coulomb c = 100, φ = 35. Debe dar **1,0654738** (publicado).
+     - **R0, sin grieta**, con `ru` calculado a precisión completa para que U sea la de Hoek (15 691 kN/m; X44 §3.2). Debe
+       dar **0,8184254** (publicado). La piezométrica triangular de Hoek no cabe bajo el terreno, así que no se usa.
+     - **Controles**, sin publicado, ≤ 1e-9 frente al modelo de un solo material de la v0.6.0:
+       - R1 con la junta fuera de la ventana (dip 50, `"left"`): 3,2543622, la roca;
+       - R1 con kh = 0: 1,2354561.
+   - **SLOPE/W *Compound Strength*** (X43 §2.2): geometría en texto, macizo Hoek-Brown (σci 20 MPa, mi 10, GSI 35,
+     D 0,9), dos familias Mohr-Coulomb con sus A y B, sin agua, Morgenstern-Price. Dos modelos, uno por talud, con
+     `slope.direction` explícita y la búsqueda no circular con `global`.
+     - Publicado (texto, «after optimization»): **1,12** en el talud izquierdo y **1,84** en el derecho.
+     - Criterio de un lado: FS_ogs ≤ publicado·(1 + 3,45 %). La tolerancia es 2 % por superficie buscada, 1 % por
+       entrada leída de figura y 0,45 % por la media unidad de la última cifra.
+     - Si FS_ogs < 0,9·publicado, el coordinador lo investiga antes de aceptar el caso.
+   - **Pruebas de valor** para E1 y E2, en sus archivos de test:
+     - Barton-Choubey (JRC 8, JCS 4000, φr 20): τ(30, 60, 90, 120, 150, 180) = 22,606219; 41,377736; 58,855187;
+       75,518406; 91,588242; 107,19213, con 1e-5 absoluto, y τ(754,81) = 364,79 ± 0,005;
+     - el Hoek-Brown del ejemplo *Compound* en σ′n = 129,79: τ = 148,537 ± 0,005;
+     - la junta Mohr-Coulomb (c 5, φ 26) en el mismo σ′n: 68,303 ± 0,005;
+     - la dovela 7: base con buzamiento 48,5° a la derecha, familia 1 a 50,5° a la derecha (A 1,5, B 7,5), familia 2
+       a 3,75° a la derecha (A 2,5, B 8,75). Gobierna la familia 1, con t = 0,08333, y τ = 74,987 ± 0,01.
+5. **No se usan como compuerta:**
+   - los FS leídos solo de figura (1,117; 1,840; 1,932; 1,948; 2,028; 1,113; 1,118), porque X43 §2.1 mostró rótulos
+     contradictorios en la misma fuente;
+   - el caso *Rock Joint* (falta el Hoek-Brown);
+   - *Anisotropic Strength* (la regla cos²/sen² no está en v0.8);
+   - el *Verification Manual* §2.47 (geometría solo en figura).
