@@ -944,3 +944,76 @@ fn g7_two_runs_are_byte_identical() {
         );
     }
 }
+
+// ------------------------------------------------------------- E18i: Spencer and the E11b guard on M1-BB-02
+
+/// cSlope 0.1.0 on the fixed circle of M1-BB-02, Spencer (Morgenstern-Price with a constant function), 50 slices
+/// (`verification/differential/cases_m1/oracle.json`).
+const BB02_CSLOPE: f64 = 1.66257;
+
+/// M1-BB-02 (Barton-Bandis φr 30, JRC 16, JCS 100) on the critical circle of cSlope for Bishop, with `slices` slices.
+fn bb02(slices: usize) -> Value {
+    let mut doc: Value =
+        serde_json::from_str(include_str!("data/m1_nonlinear/bb02_fixed.json")).unwrap();
+    doc["analysis"]["slices"] = json!(slices);
+    doc
+}
+
+/// E18g §3 and E18i: the behaviour of M1-BB-02 is fixed, not a fault to mend. The circle leaves the ground 0,28 m past
+/// the toe, so slice 0 is a sliver (W = 5·10⁻⁵·ΣW, α = −4,3°) with σ′n ≈ 0,2 kPa, under the stress of the 70° cap of
+/// F8.2 (JCS·10^(−(70 − φr)/JRC) = 0,316 kPa), in the first pass and at the solution: its tangent is (0, tan 70°).
+/// Spencer's root is at λ ≈ 0,4165, where that slice has Φ/F = 0,156 < `min_m_alpha` = 0,2. The admissibility guard of
+/// E11b (Φᵢ/F ≥ min_m_alpha on every soil slice) leaves no defined point from λ = 0,40 on, so there is no sign change
+/// and the result is `no_lambda_root`, with 50 slices and with 200. E18i keeps E11b unchanged for the new laws too: an
+/// explicit failure, never a wrong figure. Bishop and Morgenstern-Price (half-sine, f ≈ 0 at the toe face) converge on
+/// the same circle, and so does Spencer's search, whose critical circle has no capped sliver.
+#[test]
+fn e18i_spencer_on_bb02_fails_explicitly_and_the_others_agree_with_cslope() {
+    for slices in [50, 200] {
+        let out = report(&bb02(slices));
+        let results = out["results"].as_array().unwrap();
+        for r in results {
+            let method = r["method"].as_str().unwrap();
+            if method == "spencer" {
+                assert_eq!(r["status"], "not_converged", "{slices}: {r}");
+                assert!(r["fos"].is_null(), "{slices}: {r}");
+                assert!(
+                    r["warnings"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|w| w == "no_lambda_root"),
+                    "{slices}: {r}"
+                );
+            } else {
+                assert_eq!(r["status"], "converged", "{slices} {method}: {r}");
+                let fos = r["fos"].as_f64().unwrap();
+                println!("BB-02 {slices} fixed {method}: {fos:.6}");
+                assert!(
+                    (fos / BB02_CSLOPE - 1.0).abs() <= 0.005,
+                    "{slices} {method}: {fos}"
+                );
+            }
+        }
+        assert_eq!(results.len(), 3);
+
+        let mut search = bb02(slices);
+        let analysis = search["analysis"].as_object_mut().unwrap();
+        analysis.remove("surface");
+        analysis.insert("methods".to_owned(), json!(["spencer"]));
+        analysis.insert(
+            "search".to_owned(),
+            json!({"type": "circular_entry_exit", "n_entry": 20, "n_exit": 20, "n_radius": 20,
+                   "max_radius_factor": 5.0, "refine": true}),
+        );
+        let out = report(&search);
+        let r = &out["results"][0];
+        assert_eq!(r["status"], "converged", "{slices}: {r}");
+        let fos = r["fos"].as_f64().unwrap();
+        println!("BB-02 {slices} search spencer: {fos:.6}");
+        assert!(
+            (fos / BB02_CSLOPE - 1.0).abs() <= 0.005,
+            "{slices} search: {fos}"
+        );
+    }
+}
