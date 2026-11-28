@@ -50,8 +50,9 @@ export const FEATURED_EXAMPLES: readonly FeaturedExample[] = [
 
 /**
  * Destacado de M1 (v0.8, F8.13): el ejemplo de minería `examples/rajo_estratificado.ogs.json` (macizo Hoek-Brown con estratificación
- * Barton-Bandis que buza hacia fuera del talud y una familia Mohr-Coulomb). Su botón aparece cuando el catálogo traiga un caso con este id;
- * mientras no esté, no se muestra (la misma regla de los demás destacados).
+ * Barton-Bandis que buza hacia fuera del talud y una familia Mohr-Coulomb). El catálogo lo trae como ejemplo de demostración, sin
+ * comprobaciones y sin título en `exampleTitles.ts` (`cases.ts`, E18h §1): su botón muestra el título del archivo. Si el catálogo no lo
+ * trae, el botón no se muestra (la misma regla de los demás destacados).
  */
 export const M1_FEATURED_EXAMPLES: readonly FeaturedExample[] = [{ id: 'rajo_estratificado', tag: 'Rajo con juntas' }];
 

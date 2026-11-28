@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { VerificationCase } from '../engine/types';
 import { docFromCase } from '../editor/app/docTemplates';
-import { loadBuiltinCases } from '../cases';
+import { DEMO_KEY_PREFIX, loadBuiltinCases, loadDemoExamples } from '../cases';
 import { exampleLabel, exampleTitle, exampleTitles } from './exampleTitles';
 
 const dir = new URL('../../../../verification/cases/', import.meta.url);
@@ -47,13 +47,28 @@ describe('exampleTitles', () => {
   });
 
   it('loadBuiltinCases rotula todos los casos con el nombre en español y mantiene sus ids y su contenido', () => {
+    // El catálogo son los casos publicados y, al final, los ejemplos de demostración (E18h §1): el número sale de las dos fuentes.
+    const demos = loadDemoExamples();
     const entries = loadBuiltinCases();
-    expect(entries.length).toBe(files.length);
-    for (const e of entries) {
+    expect(entries.length).toBe(files.length + demos.length);
+    const published = entries.filter((e) => !e.key.startsWith(DEMO_KEY_PREFIX));
+    expect(published.length).toBe(files.length);
+    expect(entries.slice(published.length)).toEqual(demos);
+    for (const e of published) {
       expect(e.label).toBe(exampleLabel(e.caseData.id, e.caseData.title));
       expect(e.label).toContain(exampleTitles[e.caseData.id]!.title);
       const original = load(`${e.caseData.id}.json`);
       expect(e.caseData).toEqual(original); // el contenido del caso no se toca
+    }
+  });
+
+  it('un ejemplo de demostración no es un caso publicado: no lleva título en esta tabla y su rótulo es su id y el título del archivo', () => {
+    const ids = files.map((f) => load(f).id);
+    for (const e of loadDemoExamples()) {
+      expect(ids, e.key).not.toContain(e.caseData.id);
+      expect(exampleTitles[e.caseData.id], e.key).toBeUndefined();
+      expect(e.label).toBe(`${e.caseData.id}: ${e.caseData.title}`);
+      expect(e.label).toBe(exampleLabel(e.caseData.id, e.caseData.title));
     }
   });
 

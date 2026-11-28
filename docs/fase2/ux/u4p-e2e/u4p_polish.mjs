@@ -111,10 +111,13 @@ async function openMenu(page, name) {
   const labels = await page.locator('select[aria-label="Abrir un caso publicado como modelo"] option').allInnerTexts();
   const english = labels.filter((l) => /\b(slope|dry|water table|homogeneous|layer|wall|cutting|surcharge|earth dam|example)\b/i.test(l));
   // El número de ejemplos sale de verification/cases/INDEX.md («Casos convertidos e incluidos: **N**»), no de un literal que se
-  // queda viejo con cada promoción (21 → 61 → 93). El selector trae además la opción vacía: N + 1 opciones.
+  // queda viejo con cada promoción (21 → 61 → 93). El selector trae además la opción vacía y, desde M1 (07_CONTRATOS_M1.md E18h §1), los
+  // ejemplos de demostración de `examples/`, que no son casos publicados: su clave empieza por «example:». N + demostraciones + 1 opciones.
   const repoRoot = process.env.OGS_REPO ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../..');
   const nIncluidos = Number(/Casos convertidos e incluidos: \*\*(\d+)\*\*/.exec(readFileSync(path.join(repoRoot, 'verification/cases/INDEX.md'), 'utf8'))?.[1]);
-  step(`5b los ${nIncluidos} ejemplos con nombre en español`, Number.isInteger(nIncluidos) && nIncluidos > 0 && labels.length === nIncluidos + 1 && english.length === 0, { n: labels.length, esperado: nIncluidos + 1, english });
+  const values = await page.locator('select[aria-label="Abrir un caso publicado como modelo"] option').evaluateAll((l) => l.map((o) => o.value));
+  const nDemos = values.filter((v) => v.startsWith('example:')).length;
+  step(`5b los ${nIncluidos} ejemplos con nombre en español (más ${nDemos} de demostración)`, Number.isInteger(nIncluidos) && nIncluidos > 0 && labels.length === nIncluidos + nDemos + 1 && english.length === 0, { n: labels.length, esperado: nIncluidos + nDemos + 1, english });
   step('5c el id se conserva en el listado', labels.some((l) => l.startsWith('V047a: ACADS 1(a): talud homogéneo seco (Giam y Donald, 1989)')), labels.slice(0, 3));
   await ctx.close();
 }

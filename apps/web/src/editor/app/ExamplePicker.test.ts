@@ -13,6 +13,7 @@ import {
   ExamplePicker,
   FILTER_LABEL,
   FEATURED_EXAMPLES,
+  M1_FEATURED_EXAMPLES,
   enterAction,
   exampleKind,
   featuredEntries,
@@ -58,7 +59,7 @@ describe('ejemplos destacados', () => {
     expect(FEATURED_EXAMPLES.length).toBeLessThanOrEqual(8);
     const ids = FEATURED_EXAMPLES.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
-    // Los de siempre existen todos; el de M1 (`M1_FEATURED_EXAMPLES`) solo cuenta cuando su caso ya está en el catálogo.
+    // Los de siempre existen todos; el de M1 (`M1_FEATURED_EXAMPLES`) es un ejemplo de demostración y va después (ver shellModel.v08.test.ts).
     const found = featuredEntries(cases).filter((f) => ids.includes(f.entry.caseData.id));
     expect(found.map((f) => f.entry.caseData.id)).toEqual(ids);
     const kinds = new Set(found.map((f) => exampleKind(f.entry.caseData.model)));
@@ -134,7 +135,9 @@ describe('componente', () => {
     expect(groups.length).toBeGreaterThan(3);
     expect(groups[0]!.props.label).toMatch(/^Con refuerzos o pilotes \(\d+\)$/);
     expect(m.text()).toContain('Ejemplos destacados');
-    expect(find(m, (n) => n.type === 'button')).toHaveLength(FEATURED_EXAMPLES.length);
+    // Un botón por destacado presente en el catálogo: los de siempre y el de M1, que es un ejemplo de demostración (E18h §1).
+    expect(find(m, (n) => n.type === 'button')).toHaveLength(featuredEntries(cases).length);
+    expect(featuredEntries(cases)).toHaveLength(FEATURED_EXAMPLES.length + M1_FEATURED_EXAMPLES.length);
     expect(m.text()).toContain(`${cases.length} ejemplos`);
   });
 
@@ -164,8 +167,8 @@ describe('componente', () => {
   it('los botones destacados no sobrescriben su nombre: el texto visible es el nombre accesible', () => {
     const m = mount(() => createElement(ExamplePicker as never, { cases, onOpen: () => undefined }));
     const buttons = featuredButtons(m);
-    expect(buttons).toHaveLength(FEATURED_EXAMPLES.length);
     const featured = featuredEntries(cases);
+    expect(buttons).toHaveLength(featured.length);
     for (const [i, b] of buttons.entries()) {
       const f = featured[i]!;
       expect(b.props['aria-label'], f.entry.caseData.id).toBeUndefined();
