@@ -46,7 +46,8 @@ POLYLINE_ROWS = [
     ("spencer", {"method": "Morgenstern-Price", "intersliceFunction": "constant"}),
 ]
 SLICES = 50
-# The tolerance of the FS in the fixed runs (the loop of the curve in cSlope converges to 1e-4 on F anyway).
+# The `tolerance` option of cSlope in the fixed runs: tighter than the corpus checks (1e-3), like the 1e-6 on F of
+# the loop of ogs (F8.8).
 TOLERANCE = 1e-6
 
 
