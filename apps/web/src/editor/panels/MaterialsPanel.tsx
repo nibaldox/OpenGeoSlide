@@ -3,11 +3,13 @@ import { hoekBrownParameters } from '../state/hoekBrown';
 import type { Material, MaterialModel } from '../../engine/types';
 import type { EditorStore, ModelDoc } from '../types';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
+import { MaterialV08Blocks, bartonBandisHints } from './MaterialV08';
 import { DocEpochContext, useDraft, useStoreSelector } from './useStoreSelector';
 import {
   MATERIAL_MODEL_OPTIONS,
   defaultStrengthGradient,
   evaluateMaterialCard,
+  fieldLabel,
   formForModel,
   formatNumber,
   materialFromForm,
@@ -56,6 +58,15 @@ function materialFields(u: UnitLabels, model: MaterialModel, variable: boolean):
   if (model === 'shansep') return { before: [...common,
     { key: 'ratio', label: 'Relación S', mode: 'decimal' },
     { key: 'exponent', label: 'Exponente m', mode: 'decimal', hint: 'Vacío = 0,8' }, ru], variable: [], after: [] };
+  // v0.8 (F8.2): Barton-Bandis, con la unidad de esfuerzo en JCS. La curva τ–σ′n (F8.3) no tiene campos sueltos: su tabla va en `MaterialV08Blocks`.
+  if (model === 'barton_bandis') {
+    const hints = bartonBandisHints(u);
+    return { before: [...common,
+      { key: 'phi_r', label: fieldLabel('phi_r'), unit: '°', mode: 'decimal', hint: hints.phi_r },
+      { key: 'jrc', label: fieldLabel('jrc'), mode: 'decimal', hint: hints.jrc },
+      { key: 'jcs', label: fieldLabel('jcs'), unit: u.stress, mode: 'decimal', hint: hints.jcs }, ru], variable: [], after: [] };
+  }
+  if (model === 'shear_normal') return { before: [...common, ru], variable: [], after: [] };
   if (model === 'undrained') {
     return {
       before: [...common, { key: 'undrained_strength', label: 'Su', unit: u.stress, mode: 'decimal', hint: 'Resistencia al corte no drenada (φ = 0)' }],
@@ -106,7 +117,12 @@ export const MATERIAL_RANGES_NOTE =
   'γsat y ru vacíos = no definidos. Rangos: γ mayor que 0, c ≥ 0 y φ en [0, 90) en Mohr-Coulomb, Su ≥ 0 en «No drenado (Su)», ru en [0, 1). ' +
   'Hoek-Brown: σci mayor que 0, GSI en [0, 100], mi mayor que 0 y D en [0, 1]. ' +
   'SHANSEP: S mayor que 0, exponente m en [0, 1] (vacío = 0,8), exactamente una fuente de OCR (OCR constante, POP o tabla por cota), OCR ≥ 1 y POP ≥ 0; ' +
-  'la tabla necesita al menos 2 filas con la cota estrictamente creciente.';
+  'la tabla necesita al menos 2 filas con la cota estrictamente creciente. ' +
+  'Barton-Bandis: φr mayor que 0 y menor que 70, JRC en [0, 20] y JCS mayor que 0. ' +
+  'Curva τ–σ′n: de 2 a 100 filas, con σ′n ≥ 0 estrictamente creciente y τ ≥ 0. ' +
+  'Anisotropía: de 2 a 50 filas, con α en [−90, 90] estrictamente creciente y f ≥ 0. ' +
+  'Juntas: de 1 a 4 familias, con buzamiento en [0, 90] y 0 ≤ A ≤ B ≤ 90. ' +
+  'Residual: cohesión ≥ 0 y ángulo en [0, 90), ninguno mayor que el de pico.';
 
 /** ¿Hay una fila de la tabla `ocr_by_elevation` con un borrador sin aplicar (celda inválida o tabla que no se puede aplicar)? */
 export function shansepRowsPending(errors: Readonly<Record<string, string>>): boolean {
@@ -327,6 +343,7 @@ function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
         {fields.variable.map(field)}
         {fields.after.map(field)}
         <MaterialExtras form={form} setForm={setForm} scope={scope} units={units} errors={errors} commit={commitWith} index={index} onReset={reset} />
+        <MaterialV08Blocks form={form} setForm={setForm} scope={scope} units={units} errors={errors} commit={commitWith} index={index} onReset={reset} onFocus={select} />
       </div>
       {pending ? (
         <p className="ep-note small" role="status" data-testid="material-pending">
@@ -459,12 +476,13 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
           error={'id' in errors ? errors.id : undefined}
           onChange={(v) => setForm({ ...form, id: v })}
         />
-        <ModelSelect scope={NEW_MATERIAL_SCOPE} value={model} onChange={(m) => setForm({ ...form, model: m })} />
+        <ModelSelect scope={NEW_MATERIAL_SCOPE} value={model} onChange={(m) => setForm(formForModel(form, m))} />
         {fields.before.map(field)}
         {model === 'undrained' ? <VariableCheckbox scope={NEW_MATERIAL_SCOPE} checked={form.variable === true} onChange={setVariable} /> : null}
         {fields.variable.map(field)}
         {fields.after.map(field)}
         <MaterialExtras form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
+        <MaterialV08Blocks form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
       </div>
       <div className="ep-actions">
         <button

@@ -919,6 +919,13 @@ function jointFromForm(errors: FieldErrors, k: number, j: JointForm): JointSpec 
   return { dip: dip ?? 0, dip_direction: j.dip_direction === 'left' ? 'left' : 'right', a: a ?? 0, b: b ?? 0, strength };
 }
 
+/** La familia `k` del formulario como `JointSpec`, o sus errores: para el resumen de su tarjeta, sin depender del resto del material. */
+export function jointFromFormOutcome(k: number, j: JointForm): FormOutcome<JointSpec> {
+  const errors: FieldErrors = {};
+  const value = jointFromForm(errors, k, j);
+  return done(errors, () => value);
+}
+
 /**
  * Fila nueva después de la `index` de una tabla de pares: entre dos filas, a medio camino (la forma no cambia); después de la última, un paso
  * más allá (el mismo que el anterior, o 1), sin pasar de `maxX`, con la misma `y`. `null` si no cabe o si las x vecinas no son números.
@@ -1121,13 +1128,15 @@ function residualOwnerText(m: Material, joint: number | null): string {
 
 /**
  * Qué le falta al modelo para calcular con «Residual» (F8.6): todo material Mohr-Coulomb y toda junta Mohr-Coulomb debe tener su residual.
- * `null` si no falta nada.
+ * Con el estado «Residual» es el error que detiene el cálculo; con «Pico», el aviso de lo que faltaría al cambiar. `null` si no falta nada.
  */
-export function strengthStateMissingText(doc: Pick<ModelDoc, 'materials'>): string | null {
+export function strengthStateMissingText(doc: Pick<ModelDoc, 'materials'>, state: StrengthState = 'residual'): string | null {
   const missing = missingResidual(doc);
   if (missing.length === 0) return null;
   const list = missing.map(({ material, joint }) => residualOwnerText(material, joint)).join('; ');
-  return `Estado de resistencia: con «Residual» falta la resistencia residual de ${list}. Defínala en el panel «Materiales» o vuelva a «Pico».`;
+  return state === 'residual'
+    ? `Estado de resistencia: con «Residual» falta la resistencia residual de ${list}. Defínala en el panel «Materiales» o vuelva a «Pico».`
+    : `Para calcular con «Residual» falta la resistencia residual de ${list}. Defínala en el panel «Materiales».`;
 }
 
 /** Materiales del modelo que conservan su resistencia con «Residual» (F8.6), con su modelo; `null` si no hay ninguno. */

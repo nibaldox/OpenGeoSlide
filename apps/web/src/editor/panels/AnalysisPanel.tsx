@@ -1,5 +1,5 @@
 import { useEffect, useId } from 'react';
-import type { Direction, IntersliceFunction, MethodKind, Point } from '../../engine/types';
+import type { Direction, IntersliceFunction, MethodKind, Point, StrengthState } from '../../engine/types';
 import type { EditorStore } from '../types';
 import { crackEditCommands } from './crackWater';
 import { applyCommands } from './dispatch';
@@ -30,6 +30,12 @@ import {
   removeDataPoint,
   ROWS_PENDING_REASON,
   setPendingDraft,
+  STRENGTH_STATE_NOTE,
+  STRENGTH_STATE_OPTIONS,
+  strengthStateCommand,
+  strengthStateKeptText,
+  strengthStateMissingText,
+  strengthStateOf,
   toggleMethod,
   unitLabels,
   type AnalysisForm,
@@ -220,8 +226,8 @@ function CrackSection({ store }: { store: EditorStore }) {
           {hasNonLinear ? (
             <p className={form.auto ? 'ep-error' : 'ep-note small'} role={form.auto ? 'alert' : 'status'} data-testid="crack-f65-note">
               {form.auto
-                ? 'La profundidad automática (Rankine) no se admite con materiales Hoek-Brown o SHANSEP: elija una profundidad fija.'
-                : 'Con materiales Hoek-Brown o SHANSEP la grieta usa una profundidad fija (la profundidad automática de Rankine requiere c y φ constantes).'}
+                ? 'La profundidad automática (Rankine) no se admite con materiales Hoek-Brown, SHANSEP, Barton-Bandis o de curva τ–σ′n: elija una profundidad fija.'
+                : 'Con materiales Hoek-Brown, SHANSEP, Barton-Bandis o de curva τ–σ′n la grieta usa una profundidad fija (la profundidad automática de Rankine requiere c y φ constantes).'}
             </p>
           ) : null}
           <div className="ep-grid">
@@ -271,6 +277,59 @@ function CrackSection({ store }: { store: EditorStore }) {
             />
           </div>
         </>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/**
+ * Estado de resistencia del análisis (v0.8, F8.6): «Pico» (el predeterminado; no se escribe en el modelo) o «Residual». Junto al selector va la
+ * nota de qué cambia y qué materiales conservan su resistencia, y la lista de los materiales y las juntas Mohr-Coulomb a los que les falta la
+ * residual: con «Residual» es un error (el motor rechaza el modelo) y con «Pico», un aviso de lo que faltaría.
+ */
+function StrengthStateSection({ store }: { store: EditorStore }) {
+  const base = useId();
+  const name = `${base}-state`;
+  const noteId = `${base}-note`;
+  const missingId = `${base}-missing`;
+  const state = useStoreSelector(store, (s) => s.doc.analysis.strength_state ?? null);
+  const materials = useStoreSelector(store, (s) => s.doc.materials);
+  const current: StrengthState = strengthStateOf({ strength_state: state });
+  const missing = strengthStateMissingText({ materials }, current);
+  const kept = strengthStateKeptText({ materials });
+  const describedBy = missing !== null ? `${noteId} ${missingId}` : noteId;
+
+  return (
+    <fieldset className="field" data-testid="strength-state">
+      <legend>Estado de resistencia</legend>
+      <div className="ep-radios">
+        {STRENGTH_STATE_OPTIONS.map((o, i) => (
+          <label key={o.value}>
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              data-path={i === 0 ? '/analysis/strength_state' : undefined}
+              checked={current === o.value}
+              aria-describedby={describedBy}
+              onChange={() => {
+                const cmd = strengthStateCommand(store.getState().doc, o.value);
+                if (cmd) store.dispatch(cmd);
+              }}
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {/* W-B: glosario «residual-strength». */}
+      <p id={noteId} className="muted small">
+        {STRENGTH_STATE_NOTE}
+        {kept !== null ? ` ${kept}` : ''}
+      </p>
+      {missing !== null ? (
+        <p id={missingId} className={current === 'residual' ? 'ep-error' : 'ep-note small'} role={current === 'residual' ? 'alert' : undefined} data-testid="strength-state-missing">
+          {missing}
+        </p>
       ) : null}
     </fieldset>
   );
@@ -347,6 +406,8 @@ export function AnalysisPanel({ store }: { store: EditorStore }) {
       {form.methods.includes('morgenstern_price') ? <IntersliceSection store={store} /> : null}
 
       <CrackSection store={store} />
+
+      <StrengthStateSection store={store} />
 
       <div className="ep-grid">
         {field('slices', 'Dovelas', 'Entero de 3 a 2000')}
