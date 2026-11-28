@@ -40,8 +40,8 @@ Eres un revisor adversarial independiente. Revisa **solo en lectura** OpenGeoSli
      `verification/pending/M1/`) y derecho.
 
 **Documentos normativos en el clon:**
-- `briefs/07_CONTRATOS_M1.md`, de F8.0 a F8.15 más las enmiendas E18a a E18j, que **mandan sobre el texto original**;
-- `briefs/M1_1_*.md`;
+- `briefs/07_CONTRATOS_M1.md`, de F8.0 a F8.15 más las enmiendas E18a a E18k, que **mandan sobre el texto original**;
+- `briefs/M1_1_*.md` y `briefs/M1_2_*.md` (la documentación, con sus cifras medidas);
 - `docs/m1/PLAN_M1.md`;
 - la exploración `docs/m1/exploracion/X38.md` a `X44.md`.
 
@@ -53,7 +53,10 @@ Eres un revisor adversarial independiente. Revisa **solo en lectura** OpenGeoSli
   - V100 en el círculo y la polilínea críticos, a ≤ 0,02 %;
   - la batería M1, con 65 de 66 checks en criterio E9b;
   - el único retenido es M1-BB-02 con Spencer en el círculo fijo, por la admisibilidad E11b (E18i).
-- **Juntas con escalón (A = B):** se comparan con 200 dovelas, porque con 50 el FS depende de la partición (E18g).
+- **Juntas con escalón (A = B):** se comparan con 200 dovelas, porque con 50 el FS depende de la partición (E18g; las
+  cifras vigentes son las de E18k §1).
+- **M1-CUR-02, una curva con meseta:** la búsqueda por malla de los dos motores es sensible a la malla, del orden de
+  ±1 %; el mínimo de cada motor entre 20³ y 60³ coincide a +0,007 % (E18k §2).
 - **Los casos publicados:**
   - RocPlane R0 y R1, a ≤ 1,6e-8 del valor publicado;
   - la dovela 7 de *Compound*: τ = 74,989, frente a 74,987 ± 0,01;
@@ -61,11 +64,12 @@ Eres un revisor adversarial independiente. Revisa **solo en lectura** OpenGeoSli
   - *Compound* izquierdo: −5,8 %, aceptado con un criterio de un lado (E18f).
 - **El muestreo de Barton-Bandis del conversor** queda a ≤ 0,016 % de la fórmula.
 - **Puertas:**
-  - `cargo test -p ogs-core` con y sin `parallel`, con 922 pruebas;
+  - `cargo test -p ogs-core` con y sin `parallel`, con 925 pruebas;
   - la aceptación, con 376 checks;
   - `pytest verification`, con 1932 pruebas y 1 falla esperada estricta (el retenido);
   - vitest con el motor nuevo, con 6049 pruebas;
   - la regresión e2e de Chrome, con 66 guiones, OK=1780 y FAIL=0;
+  - el validador de la documentación (`docs/tools/validar_ejemplos.py`), con 20 ejemplos y 158 fragmentos;
   - el determinismo serie y paralelo, byte a byte.
 
 ## Entorno
@@ -104,7 +108,7 @@ Eres un revisor adversarial independiente. Revisa **solo en lectura** OpenGeoSli
    - Lo que solo leíste en el código, sin ejecutarlo, va como MEDIA como máximo y marcado «[sin ejecutar]».
    - Si el defecto ya existía en la v0.6.0 (`{BASE}`), dilo.
 3. **Notas de contrato:** dónde el código y el contrato no coinciden, y cuál de los dos te parece que está mal. Ataca
-   también las decisiones de las enmiendas E18a a E18j, en particular E18f, E18g y E18i.
+   también las decisiones de las enmiendas E18a a E18k, en particular E18f, E18g, E18i y E18k.
 4. **El top 10**, por prioridad.
 5. **La cobertura:** qué comprobaste en vivo, qué solo en el código y qué no revisaste.
 

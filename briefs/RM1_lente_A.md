@@ -1,5 +1,5 @@
 **Lente A: motor, formato y matemática.** Ataca `crates/ogs-core` (`joints.rs`, `nonlinear.rs`, `strength.rs`,
-`strength_loop.rs`, `model.rs`, `report.rs` y la validación) contra F8.1 a F8.10 y E18a a E18j:
+`strength_loop.rs`, `model.rs`, `report.rs` y la validación) contra F8.1 a F8.10 y E18a a E18k:
 
 1. **Corrección del FS.** ¿Puede alguna de las leyes nuevas entregar un FS mayor que el real, el error no
    conservador? Construye contraejemplos y evalúa cada uno en cSlope en superficie fija, para el círculo y la
