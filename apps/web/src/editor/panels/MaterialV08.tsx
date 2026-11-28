@@ -519,8 +519,10 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
             />
           ))}
           <div className="ep-actions">
+            {/* `data-path` de la lista: Diagnósticos trae aquí el foco cuando el material no tiene familias (E18h §2). */}
             <button
               type="button"
+              data-path={basePath ? `${basePath}/joints` : undefined}
               disabled={jointsBlocked !== null}
               title={jointsBlocked ?? 'Agregar una familia de juntas'}
               aria-describedby={jointsBlocked !== null ? jointsBlockedId : undefined}
