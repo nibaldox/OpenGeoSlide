@@ -1,7 +1,7 @@
-# Formato `.ogs.json` (v0.1 a v0.7)
+# Formato `.ogs.json` (v0.1 a v0.8)
 
 Los modelos de OpenGeoSlide se guardan como `.ogs.json`. La web los abre y los guarda, la CLI y el paquete de Python
-los leen. El motor acepta siete versiones:
+los leen. El motor acepta ocho versiones:
 
 | Versión | Agrega | Esquema |
 |---|---|---|
@@ -12,8 +12,9 @@ los leen. El motor acepta siete versiones:
 | `"0.5"` | **grieta de tracción** (`analysis.tension_crack`) y **presión de suelo de Ito-Matsui** en pilotes (`lateral_pressure`, `capacity`) | [`schema/ogs-0.5.schema.json`](../schema/ogs-0.5.schema.json) |
 | `"0.6"` | materiales **Hoek-Brown** y **SHANSEP**, y **búsqueda no circular** (`analysis.search.non_circular`) | [`schema/ogs-0.6.schema.json`](../schema/ogs-0.6.schema.json) |
 | `"0.7"` | **búsqueda global no circular** (`analysis.search.non_circular.global`) | [`schema/ogs-0.7.schema.json`](../schema/ogs-0.7.schema.json) |
+| `"0.8"` | materiales **Barton-Bandis** (`barton_bandis`) y **curva τ–σ′n** (`shear_normal`), **moduladora de anisotropía** (`anisotropy`), **familias de juntas** (`joints`) y **resistencia residual** (`residual` y `analysis.strength_state`) | [`schema/ogs-0.8.schema.json`](../schema/ogs-0.8.schema.json) |
 
-[`schema/ogs-0.7.schema.json`](../schema/ogs-0.7.schema.json) acepta las siete versiones. El ejemplo mínimo es
+[`schema/ogs-0.8.schema.json`](../schema/ogs-0.8.schema.json) acepta las ocho versiones. El ejemplo mínimo es
 [`examples/acads1a.ogs.json`](../examples/acads1a.ogs.json).
 
 > **La v0.5 se publicó con la 0.4.0** (véase el [registro de cambios](../CHANGELOG.md#040---2026-11-27)). La 0.3.0,
@@ -25,8 +26,12 @@ los leen. El motor acepta siete versiones:
 > **La v0.7 se publicó con la 0.6.0** (véase el [registro de cambios](../CHANGELOG.md#060---2026-11-28)). La 0.5.1 llega
 > hasta el formato v0.6 y no lee `analysis.search.non_circular.global`
 > ([v0.7: búsqueda global no circular](#v07-búsqueda-global-no-circular)).
+>
+> **La v0.8 se publica con la 0.7.0.** La 0.6.0 llega hasta el formato v0.7 y no lee los campos de la v0.8
+> ([v0.8: resistencia de roca y discontinuidades](#v08-resistencia-de-roca-y-discontinuidades)). Véase el
+> [registro de cambios](../CHANGELOG.md).
 
-- **Un modelo sin campos nuevos da el mismo resultado en las siete versiones**, bit a bit: `fos`, `status`,
+- **Un modelo sin campos nuevos da el mismo resultado en las ocho versiones**, bit a bit: `fos`, `status`,
   `iterations`, `lambda`, `warnings` y superficie. Un modelo con `reinforcements` ausente o vacío es idéntico byte a byte
   a la salida de la v0.2.0, con **una sola excepción documentada**: un círculo cuyo arco termina con la tangente vertical
   sobre el terreno, que la v0.2.0 rechazaba por redondeo (V065), ahora se analiza ([Limitaciones](limitaciones.md#excepción-a-la-identidad-con-la-v020-círculos-con-la-tangente-vertical-v065)).
@@ -49,9 +54,12 @@ los leen. El motor acepta siete versiones:
 - **Un modelo sin `global` da la misma salida, byte a byte, que la 0.5.1**, con la versión del motor normalizada: 0
   diferencias en 196 modelos de `verification/` (`identity_vs_baseline.py --normalize-version --include-reinforced --include-v05 --include-v06 --with-v06`, con los 17
   modelos que traen campos v0.6) ([Verificación](verificacion.md#búsqueda-global-no-circular-v07)).
+- **Un modelo sin campos v0.8 da la misma salida, byte a byte, que la 0.6.0**, con la versión del motor normalizada: 0
+  diferencias en 228 modelos de `verification/`; los 4 modelos con campos v0.8 se saltan, porque el binario base no lee
+  esa versión. Vale también con `"version": "0.8"` declarada ([Verificación](verificacion.md)).
 - **Cada campo o variante de la versión 0.3 exige `"0.3"`, `reinforcements` exige `"0.4"`, `analysis.tension_crack` y
   el `lateral_pressure` y el `capacity` de un pilote exigen `"0.5"`, y los materiales `hoek_brown` y `shansep` y
-  `analysis.search.non_circular` exigen `"0.6"`, y `analysis.search.non_circular.global` exige `"0.7"`** (véase [la compuerta de versión](#compuerta-de-versión)).
+  `analysis.search.non_circular` exigen `"0.6"`, y `analysis.search.non_circular.global` exige `"0.7"`, y `"0.8"` exige los materiales `barton_bandis` y `shear_normal`, los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual` de un material, y `analysis.strength_state`** (véase [la compuerta de versión](#compuerta-de-versión)).
 - **Los ángulos van en grados.** Las unidades no se convierten: deben ser coherentes entre sí.
 - Todos los objetos rechazan campos desconocidos. Un `null` cuenta como campo ausente.
 
@@ -525,8 +533,42 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`;
-abre las siete versiones.
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`);
+abre las ocho versiones.
+
+**La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
+cada uno, mira primero `model` y después los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y
+`residual`, en ese orden; al final mira `analysis.strength_state`. El error nombra el primer campo que no cumple la versión,
+y un `null` cuenta como ausente. Los fragmentos siguientes parten del ejemplo del terraplén de la versión 0.3, cuyo
+`materials[0]` es el relleno Mohr-Coulomb.
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0 esperado=error:materials[0].model~=~"barton_bandis"~requiere~version~"0.8" esquema=rechaza -->
+```json
+{
+  "id": "relleno",
+  "name": "Relleno",
+  "model": "barton_bandis",
+  "unit_weight": 19.0,
+  "phi_r": 30.0,
+  "jrc": 8.0,
+  "jcs": 1000.0
+}
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.phi_r esperado=error:materials[0].phi_r~requiere~version~"0.8" esquema=rechaza -->
+```json
+30.0
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.phi_r esperado=ok esquema=acepta estado=converged -->
+```json
+null
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=analysis.strength_state esperado=error:analysis.strength_state~requiere~version~"0.8" esquema=rechaza -->
+```json
+"residual"
+```
 
 ## Sismo y cargas (v0.2)
 
@@ -3060,6 +3102,946 @@ Con Bishop. **Este rechazo es solo del motor:**
 ["bishop", "spencer"]
 ```
 
+## v0.8: resistencia de roca y discontinuidades
+
+La versión `"0.8"` agrega cinco capacidades. Todas actúan sobre la resistencia de la base de cada dovela:
+
+1. **Material `barton_bandis`**: la ley no lineal de una discontinuidad rugosa (Barton y Choubey, 1977).
+2. **Material `shear_normal`**: la resistencia τ–σ′n dada por una curva de puntos.
+3. **Moduladora `anisotropy`**: multiplica la resistencia según la inclinación de la base.
+4. **Familias de juntas `joints`**: de una a cuatro familias sobre una roca `mohr_coulomb` o `hoek_brown`.
+5. **Resistencia residual**: `residual` en el material y `analysis.strength_state` en el análisis.
+
+Las leyes no lineales nuevas entran en el lazo de σ′n de Hoek-Brown, generalizado a todas ellas
+([El lazo por dovela](#el-lazo-por-dovela)). Los métodos de equilibrio no cambian: reciben (c, tan φ) por dovela,
+como antes. El esquema es [`schema/ogs-0.8.schema.json`](../schema/ogs-0.8.schema.json).
+
+### Versión mínima 0.8
+
+Exigen `"0.8"`: los modelos `barton_bandis` y `shear_normal`; los campos `phi_r`, `jrc`, `jcs`, `strength_curve`,
+`anisotropy`, `joints` y `residual` de un material; y `analysis.strength_state`. Un `null` cuenta como ausente.
+Con una versión menor, el error es el que imprime el motor para el primer campo que la exige. Para un material
+`barton_bandis` en `materials[0]`, con `version` `"0.7"`:
+
+```
+InvalidModel: materials[0].model = "barton_bandis" requiere version "0.8"
+```
+
+La compuerta recorre los materiales en orden y, en cada uno, mira primero `model` y después sus campos
+([Compuerta de versión](#compuerta-de-versión)).
+
+La web guarda `"0.8"` solo si el modelo tiene alguno de esos campos.
+
+### Material Barton-Bandis (`model: "barton_bandis"`)
+
+Campos del material:
+
+| Campo | Obligatorio | Rango | Significado |
+|---|---|---|---|
+| `unit_weight` | sí | — | peso unitario |
+| `phi_r` | sí | finito, en (0, 70) | ángulo de fricción residual φr, en grados |
+| `jrc` | sí | finito, en [0, 20] | coeficiente de rugosidad de la junta (JRC) |
+| `jcs` | sí | finito, > 0 | resistencia a compresión de las paredes (JCS), en la unidad de esfuerzo del modelo: kPa en SI, psf en imperial |
+
+Opcionales: `unit_weight_sat` y `ru`, con `ru` en [0, 1). Son **prohibidos** `cohesion`, `friction_angle`, los campos
+`undrained_*` y `strength_*` (de `strength_datum` y `strength_gradient` en adelante), `ucs`, `gsi`, `mi`, `disturbance`,
+`shansep`, `strength_curve`, `anisotropy`, `joints` y `residual`. Un campo prohibido da, por ejemplo:
+
+```
+InvalidModel: el material 'soil' con model "barton_bandis" no admite el campo 'cohesion'
+```
+
+**La ley.** Con σ = σ′n, el esfuerzo normal efectivo de la base:
+
+- si σ′n ≤ 0, τ = 0: no hay resistencia a la tracción;
+- θ = φr + JRC·log₁₀(JCS/σ′n) si σ′n < JCS, y θ = φr si σ′n ≥ JCS: a partir de JCS el término de rugosidad
+  se anula y no se vuelve negativo;
+- θ = min(θ, 70°): el tope de 70° para el ángulo total no es un parámetro;
+- τ = σ′n · tan θ.
+
+**La tangente** en σ′n > 0: si el tope está activo o σ′n ≥ JCS, (c, tan φ) = (0, tan θ). Si no, con
+s = tan θ − sec²θ · JRC · π / (180 · ln 10): si s ≤ 0, (c, tan φ) = (τ, 0); si s > 0, (c, tan φ) = (τ − σ′n · s, s).
+Con σ′n ≤ 0, (c, tan φ) = (0, 0).
+
+El ejemplo es la geometría de [`examples/acads1a.ogs.json`](../examples/acads1a.ogs.json) con el suelo en
+Barton-Bandis (φr 30°, JRC 8, JCS 1000 kPa):
+
+<!-- ogs-ejemplo nombre=bb-talud estado=converged fos=bishop:1.9429,spencer:1.9425 pasadas=bishop:10,spencer:8 ley=barton_bandis -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "ejemplo-barton-bandis",
+    "title": "Talud con resistencia Barton-Bandis"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "soil",
+      "name": "Suelo",
+      "model": "barton_bandis",
+      "unit_weight": 20.0,
+      "phi_r": 30.0,
+      "jrc": 8.0,
+      "jcs": 1000.0
+    }
+  ],
+  "regions": [
+    {
+      "material": "soil",
+      "polygon": [[20, 20], [20, 25], [30, 25], [50, 35], [70, 35], [70, 20]]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}
+```
+
+Con `"version": "0.7"`, el mismo documento da el error de la versión mínima:
+
+<!-- ogs-fragmento base=bb-talud ruta=version esperado=error:materials[0].model~=~"barton_bandis"~requiere~version~"0.8" esquema=rechaza -->
+```json
+"0.7"
+```
+
+Bishop da 1,9429 y Spencer 1,9425. Los fragmentos siguientes cambian un campo del ejemplo:
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.jrc esperado=error:el~JRC~del~material~'soil'~debe~estar~en~[0,~20] esquema=rechaza -->
+```json
+25.0
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.phi_r esperado=error:el~phi_r~del~material~'soil'~debe~ser~finito~y~estar~en~(0,~70) esquema=rechaza -->
+```json
+75.0
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.jcs esperado=error:el~JCS~del~material~'soil'~debe~ser~finito~y~>~0 esquema=rechaza -->
+```json
+0.0
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.cohesion esperado=error:no~admite~el~campo~'cohesion' esquema=rechaza -->
+```json
+3.0
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.phi_r esperado=error:requiere~el~campo~'phi_r' esquema=rechaza -->
+```json
+null
+```
+
+### Material curva τ–σ′n (`model: "shear_normal"`)
+
+Campos del material: `unit_weight` y `strength_curve`, obligatorios. `strength_curve` es una lista de 2 a 100 pares
+`[σ′n, τ]` en la unidad de esfuerzo del modelo, con valores finitos, σ′n ≥ 0 **estrictamente creciente** y τ ≥ 0.
+No se exige que τ sea convexa ni creciente. Opcionales: `unit_weight_sat` y `ru`. Son prohibidos los demás campos de
+resistencia, `anisotropy`, `joints` y `residual`. `strength_curve` queda prohibido en los demás modelos de material.
+
+**La ley.** La interpolación es lineal entre puntos. Fuera del rango se extiende el primer o el último tramo, y τ se
+recorta a ≥ 0. Si una dovela tiene σ′n mayor que el último punto, sale la nota
+`shear_normal_extrapolated` ([Avisos y estados nuevos](#avisos-y-estados-nuevos)).
+
+**La tangente** en σ′n > 0 usa el tramo k, el primero cuyo extremo derecho es ≥ σ′n (en un punto de quiebre vale el
+tramo de la izquierda); si σ′n está fuera del rango, el primero o el último tramo. Con su pendiente m:
+
+- τ = max(0, τ_(k−1) + (σ′n − σ_(k−1)) · m);
+- si m ≤ 0, (c, tan φ) = (τ, 0);
+- si c = τ − σ′n · m ≥ 0, (c, tan φ) = (c, m);
+- si no, la secante por el origen: (c, tan φ) = (0, τ/σ′n).
+
+**En tracción** (σ′n ≤ 0), la base conserva τ(0) del primer tramo, sin fricción: (c, tan φ) = (max(0, τ(0)), 0). Es más
+conservador que cSlope, que en tracción deja una cohesión positiva. Esa diferencia está documentada aquí y se avisa
+con `nonlinear_tension`.
+
+El ejemplo usa la geometría del caso V100 ([`verification/cases/V100.json`](../verification/cases/V100.json),
+Jiang, Baker y Yamagami, 2003) con una curva de cinco puntos y rᵤ = 0,3:
+
+<!-- ogs-ejemplo nombre=curva-talud estado=converged fos=bishop:1.5763,spencer:1.5771 pasadas=bishop:13,spencer:13 ley=shear_normal -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "ejemplo-curva-tau-sigma",
+    "title": "Talud con curva τ–σ′n (corte de 1 en 4)"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "clay",
+      "name": "Arcilla",
+      "model": "shear_normal",
+      "unit_weight": 20.0,
+      "ru": 0.3,
+      "strength_curve": [[0, 0], [1, 1.4], [10, 8.8334], [100, 55.735], [1000, 351.66]]
+    }
+  ],
+  "regions": [
+    {
+      "material": "clay",
+      "polygon": [[0.0, 0.0], [0.0, 10.0], [16.0, 10.0], [96.0, 30.0], [112.0, 30.0], [112.0, 0.0]]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}
+```
+
+Fragmentos de rechazo de la curva:
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~de~2~a~100~pares,~no~1 esquema=rechaza -->
+```json
+[[0, 0]]
+```
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~σ′n~estrictamente~creciente esquema=acepta -->
+```json
+[[0, 0], [1, 1.4], [1, 2.0], [10, 8.8]]
+```
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~τ~≥~0 esquema=rechaza -->
+```json
+[[0, 0], [1, -1.4], [10, 8.8]]
+```
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~σ′n~≥~0 esquema=rechaza -->
+```json
+[[-1, 0], [1, 1.4], [10, 8.8]]
+```
+
+### Moduladora de anisotropía (`anisotropy`)
+
+**Dónde se admite:** en `mohr_coulomb`, `undrained` y `shansep`. En los demás modelos está prohibida.
+
+**Forma:** de 2 a 50 pares `[α, f]`, con valores finitos: α en [−90, 90] **estrictamente creciente** y f ≥ 0.
+
+**El signo de α está en el marco del deslizamiento.** α es la inclinación de la base de la dovela, en grados, medida en
+el sentido en que se desliza el talud. Es positiva donde la base baja en ese sentido (la parte alta de la superficie,
+cerca del escarpe) y negativa donde sube (cerca del pie). Es el sentido del deslizamiento, no el de la sección, el que
+fija el signo. Por eso, en el espejo de un modelo, la moduladora **no** se refleja (véase más abajo).
+
+**El efecto**, sobre el valor de pico o el residual ([Pico y residual](#pico-y-residual-residual-y-analysisstrength_state)):
+
+- `mohr_coulomb`: c′ = c · f y φ′ = min(φ · f, 89,9°), con φ en grados del dato, no `atan(tan φ)`;
+- `undrained`: Su · f, después del tope `strength_limit`;
+- `shansep`: Su · f, en el punto donde se aplica SHANSEP y en el contacto.
+
+Sin `anisotropy`, ningún cálculo multiplica por 1: el camino es el de hoy. Una función tomada de SLOPE/W debe revisarse
+antes de usarla, porque allí el ángulo de la base puede medirse en el marco del modelo y el signo puede ser el contrario.
+
+El ejemplo es la geometría de ACADS 1(a) con un suelo Mohr-Coulomb (c = 10 kPa, φ = 35°) y la función
+`[[-90, 1.0], [10, 1.0], [25, 0.6], [45, 0.6], [60, 1.0], [90, 1.0]]`: f baja linealmente de 1 a 0,6 entre 10° y 25°,
+vale 0,6 entre 25° y 45°, y sube a 1 entre 45° y 60°.
+
+<!-- ogs-ejemplo nombre=mod-talud estado=converged fos=bishop:1.5218,spencer:1.5456 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "ejemplo-moduladora",
+    "title": "Talud con moduladora de anisotropía"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "soil",
+      "name": "Suelo",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "cohesion": 10.0,
+      "friction_angle": 35.0,
+      "anisotropy": [[-90, 1.0], [10, 1.0], [25, 0.6], [45, 0.6], [60, 1.0], [90, 1.0]]
+    }
+  ],
+  "regions": [
+    {
+      "material": "soil",
+      "polygon": [[20, 20], [20, 25], [30, 25], [50, 35], [70, 35], [70, 20]]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}
+```
+
+Sin la moduladora, el mismo modelo da 2,1748 (Bishop) y 2,1718 (Spencer). Las dovelas de este modelo tienen α entre
+5,4° y 43,6°, y sus factores van de 1,0 a 0,6. En el espejo del modelo (x → −x, sin tocar la función) el FS no cambia:
+1,5218 y 1,5456. Si además se refleja la función (α → −α), ninguna dovela cae en el tramo de f = 0,6 y todos los factores
+valen 1,0: el FS vuelve a 2,1748 y 2,1718.
+
+Fragmentos de rechazo de la moduladora:
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:debe~tener~α~en~[-90,~90] esquema=rechaza -->
+```json
+[[-90, 1.0], [95, 1.0]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:α~estrictamente~creciente esquema=acepta -->
+```json
+[[-90, 1.0], [30, 1.0], [20, 1.0], [90, 1.0]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:debe~tener~f~≥~0 esquema=rechaza -->
+```json
+[[-90, -0.5], [90, 1.0]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:debe~tener~de~2~a~50~pares,~no~1 esquema=rechaza -->
+```json
+[[-90, 1.0]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0 esperado=error:no~admite~el~campo~'anisotropy' esquema=rechaza -->
+```json
+{
+  "id": "soil",
+  "name": "Suelo",
+  "model": "hoek_brown",
+  "unit_weight": 20.0,
+  "ucs": 60000.0,
+  "gsi": 55.0,
+  "mi": 12.0,
+  "disturbance": 0.7,
+  "anisotropy": [[-90, 1.0], [90, 1.0]]
+}
+```
+
+### Familias de juntas (`joints`)
+
+**Dónde se admiten:** en `mohr_coulomb` y `hoek_brown`, que son la roca o la matriz. En los demás modelos están
+prohibidas, y un mismo material no admite `joints` y `anisotropy` a la vez.
+
+**Una lista de 1 a 4 familias.** Cada familia tiene:
+
+- `dip`: el buzamiento aparente en la sección, en grados, en [0, 90];
+- `dip_direction`: `"right"` (baja hacia +x) o `"left"` (baja hacia −x). Es obligatorio, también con 0° o 90°;
+- `a` y `b`: en grados, con 0 ≤ a ≤ b ≤ 90;
+- `strength`: un objeto con `model`:
+  - `"mohr_coulomb"`, con `cohesion` y `friction_angle`, y un `residual` opcional;
+  - `"barton_bandis"`, con `phi_r`, `jrc` y `jcs`, con los rangos de su sección;
+  - `"shear_normal"`, con `strength_curve`, con las reglas de su sección.
+
+Una familia no tiene peso ni agua: solo cambia la resistencia de la base.
+
+#### Dos convenciones de ángulo
+
+Hay dos marcos de ángulo, y cada uno tiene su razón:
+
+- **El buzamiento de la junta está en el marco del modelo.** Es un dato geológico de la sección y no depende de hacia
+  dónde desliza el talud. La recta de la junta forma con +x el ángulo β = −dip si baja hacia la derecha (`"right"`), y
+  β = +dip si baja hacia la izquierda (`"left"`), medido en sentido antihorario. En el espejo de un modelo, el sentido
+  **sí** se refleja: `"right"` pasa a `"left"`.
+- **La inclinación α de la base, que usa la moduladora, está en el marco del deslizamiento.** En el espejo de un modelo
+  no se refleja ([moduladora](#moduladora-de-anisotropía-anisotropy)).
+
+La figura muestra las dos convenciones a la vez: una junta `"right"` con su buzamiento, la base de una dovela, δ, y
+la α de la moduladora con su signo. Es un esquema: la junta de 35° no está en el rajo, pero los ángulos de la base son
+los de su dovela 0. El deslizamiento del rajo va hacia −x.
+
+```
+          y
+          ^
+          |        base de la dovela
+          |       /  θb = +34°: sube hacia +x
+          |      /
+          |     /     δ = 69°: ángulo agudo entre la base
+          |    /           y la junta
+ ---------O-----------------------------------> x
+          |    \
+          |     \
+          |      \    junta "right", dip 35°
+          |       \   β = −35°: baja hacia +x
+
+  α de la moduladora, en el marco del deslizamiento (sentido −x):
+  +34°, porque la base baja en ese sentido.
+```
+
+**Cálculo.** Por cada dovela:
+
+1. θb = atan((y_der − y_izq) / ancho), con los extremos de la base.
+2. δ = |θb − β|, y si δ > 90°, δ = 180° − δ. Es el ángulo agudo entre la base y la junta.
+3. Gobierna la familia de **menor δ**. En un empate, la de menor índice. En la salida, `joint` cuenta desde 0: la familia 1
+   del documento es `joint: 0`.
+4. El peso de la roca t: t = 0 si δ ≤ a; t = 1 si δ ≥ b; en el medio, t = (δ − a) / (b − a).
+5. La resistencia de la base: con t = 1, la de la matriz; con t = 0, la de la junta; si no, τ(σ′n) =
+   (1 − t) · τ_junta(σ′n) + t · τ_matriz(σ′n), y la tangente combina las dos con los mismos pesos. Con dos leyes lineales,
+   la resistencia es fija: (c, tan φ) = ((1 − t) · c_j + t · c_m, (1 − t) · tan φ_j + t · tan φ_m), sin lazo. Con una ley no
+   lineal, la dovela entra en el lazo de σ′n.
+
+**Tabla de bases.** Las dos primeras filas son dovelas reales del rajo, con los valores de la salida; las otras dos son
+bases dadas para mostrar los casos. Las familias son las del ejemplo: la 1, `"left"` con dip 35° y a = 10, b = 20; la 2,
+`"right"` con dip 75° y a = 5, b = 10. El peso t de la tabla es el de la familia que gobierna.
+
+| Base | θb | β de la familia 1 | δ de la familia 1 | δ de la familia 2 | Gobierna | t |
+|---|---|---|---|---|---|---|
+| Dovela 0 del rajo (salida real) | +33,98° | +35° | 1,02° | 71,02° | familia 1 | 0 |
+| Dovela 50 del rajo (salida real) | +45,25° | +35° | 10,25° | 59,75° | familia 1 | 0,0251 |
+| Base dada, θb = 50° | +50° | +35° | 15,00° | 55,00° | familia 1 | 0,5000 |
+| Base dada, θb = 60° | +60° | +35° | 25,00° | 45,00° | familia 1 | 1 |
+
+En las dovelas 0 y 50 del rajo, el `rock_fraction` de la salida es 0 y 0,0251: coincide con t calculado con la regla.
+
+**Con a = b hay un escalón.** El peso t salta de 0 a 1 en un ángulo exacto de la base, y el FS depende de cómo se
+parten las dovelas: con 50 dovelas puede variar del orden del 1 % al 2 %. Se recomienda una ventana con a < b, o 100
+dovelas o más.
+
+**Límites.** Las caras entre dovelas, la profundidad automática de la grieta, el orden de la búsqueda global y los pilotes
+usan la ley de la matriz, sin juntas ni moduladora. La regla «peor caso» entre varias juntas no está en la v0.8; véase
+[Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+
+El ejemplo es el rajo de [`examples/rajo_estratificado.ogs.json`](../examples/rajo_estratificado.ogs.json), tal cual.
+Es un ejemplo de demostración, sin valor publicado.
+
+<!-- ogs-ejemplo nombre=rajo-juntas estado=converged fos=bishop:1.0227,spencer:1.0241 pasadas=bishop:8,spencer:3 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "rajo_estratificado",
+    "title": "Rajo estratificado: macizo Hoek-Brown con estratificación Barton-Bandis y una familia Mohr-Coulomb",
+    "notes": "Ejemplo de demostración de la v0.8, sin valor publicado. Pared de rajo de 100 m de alto y 42° de ángulo global; desliza hacia -x. El macizo es Hoek-Brown (σci 60 MPa, GSI 55, mi 12, D 0,7). La estratificación (familia 1) buza 35° hacia fuera del talud (`dip_direction` \"left\": baja hacia la cara) con resistencia Barton-Bandis (φr 26°, JRC 6, JCS 40 MPa); entra en la ventana de 10° a 20° de diferencia con la base. La familia 2 es un diaclasado Mohr-Coulomb (c 20 kPa, φ 32°) que buza 75° hacia el interior del macizo. Los valores son típicos de un macizo de roca dura y no vienen de una mina real."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "macizo",
+      "name": "Macizo Hoek-Brown con estratificación",
+      "model": "hoek_brown",
+      "unit_weight": 26.0,
+      "unit_weight_sat": null,
+      "ucs": 60000.0,
+      "gsi": 55.0,
+      "mi": 12.0,
+      "disturbance": 0.7,
+      "joints": [
+        {
+          "dip": 35.0,
+          "dip_direction": "left",
+          "a": 10.0,
+          "b": 20.0,
+          "strength": {
+            "model": "barton_bandis",
+            "phi_r": 26.0,
+            "jrc": 6.0,
+            "jcs": 40000.0
+          }
+        },
+        {
+          "dip": 75.0,
+          "dip_direction": "right",
+          "a": 5.0,
+          "b": 10.0,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 20.0,
+            "friction_angle": 32.0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "macizo",
+      "polygon": [[-100, -50], [-100, 0], [0, 0], [110, 100], [250, 100], [250, -50]]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}
+```
+
+Bishop da 1,0227 y Spencer 1,0241. Las 51 dovelas quedan gobernadas por la familia 1 (`joint: 0`): t = 0 en todas,
+salvo la última, con t = 0,0251.
+
+**Control de signo del espejo.** Con el espejo del rajo (x → −x en `regions`, `slope.direction` en `"left_to_right"` y
+los `dip_direction` invertidos) el FS es 1,0227 y 1,0241. Si se espeja sin invertir `dip_direction`, el FS da 3,2096 y
+3,1969: el sentido de la junta sí cambia el resultado.
+
+Fragmentos de rechazo de las juntas:
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints esperado=error:debe~tener~de~1~a~4~juntas,~no~5 esquema=rechaza -->
+```json
+[
+  {
+    "dip": 35.0,
+    "dip_direction": "left",
+    "a": 10.0,
+    "b": 20.0,
+    "strength": {
+      "model": "barton_bandis",
+      "phi_r": 26.0,
+      "jrc": 6.0,
+      "jcs": 40000.0
+    }
+  },
+  {
+    "dip": 75.0,
+    "dip_direction": "right",
+    "a": 5.0,
+    "b": 10.0,
+    "strength": {
+      "model": "mohr_coulomb",
+      "cohesion": 20.0,
+      "friction_angle": 32.0
+    }
+  },
+  {
+    "dip": 35.0,
+    "dip_direction": "left",
+    "a": 10.0,
+    "b": 20.0,
+    "strength": {
+      "model": "barton_bandis",
+      "phi_r": 26.0,
+      "jrc": 6.0,
+      "jcs": 40000.0
+    }
+  },
+  {
+    "dip": 75.0,
+    "dip_direction": "right",
+    "a": 5.0,
+    "b": 10.0,
+    "strength": {
+      "model": "mohr_coulomb",
+      "cohesion": 20.0,
+      "friction_angle": 32.0
+    }
+  },
+  {
+    "dip": 35.0,
+    "dip_direction": "left",
+    "a": 10.0,
+    "b": 20.0,
+    "strength": {
+      "model": "barton_bandis",
+      "phi_r": 26.0,
+      "jrc": 6.0,
+      "jcs": 40000.0
+    }
+  }
+]
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0.a esperado=error:a~y~b~de~la~junta~1~del~material~'macizo'~deben~ser~finitos,~con~0~≤~a~≤~b~≤~90 esquema=acepta -->
+```json
+25.0
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0.dip esperado=error:el~dip~de~la~junta~1~del~material~'macizo'~debe~ser~finito~y~estar~en~[0,~90] esquema=rechaza -->
+```json
+95.0
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0 esperado=error:missing~field~`dip_direction` esquema=rechaza -->
+```json
+{
+  "dip": 35.0,
+  "a": 10.0,
+  "b": 20.0,
+  "strength": {
+    "model": "barton_bandis",
+    "phi_r": 26.0,
+    "jrc": 6.0,
+    "jcs": 40000.0
+  }
+}
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0 esperado=error:el~material~'macizo'~con~model~"undrained"~no~admite~el~campo~'joints' esquema=rechaza -->
+```json
+{
+  "id": "macizo",
+  "name": "Macizo",
+  "model": "undrained",
+  "unit_weight": 26.0,
+  "undrained_strength": 100.0,
+  "joints": [
+    {
+      "dip": 35.0,
+      "dip_direction": "left",
+      "a": 10.0,
+      "b": 20.0,
+      "strength": {
+        "model": "barton_bandis",
+        "phi_r": 26.0,
+        "jrc": 6.0,
+        "jcs": 40000.0
+      }
+    },
+    {
+      "dip": 75.0,
+      "dip_direction": "right",
+      "a": 5.0,
+      "b": 10.0,
+      "strength": {
+        "model": "mohr_coulomb",
+        "cohesion": 20.0,
+        "friction_angle": 32.0
+      }
+    }
+  ]
+}
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0 esperado=error:el~material~'macizo'~no~admite~joints~y~anisotropy~a~la~vez esquema=rechaza -->
+```json
+{
+  "id": "macizo",
+  "name": "Macizo",
+  "model": "mohr_coulomb",
+  "unit_weight": 26.0,
+  "cohesion": 10.0,
+  "friction_angle": 30.0,
+  "joints": [
+    {
+      "dip": 35.0,
+      "dip_direction": "left",
+      "a": 10.0,
+      "b": 20.0,
+      "strength": {
+        "model": "barton_bandis",
+        "phi_r": 26.0,
+        "jrc": 6.0,
+        "jcs": 40000.0
+      }
+    },
+    {
+      "dip": 75.0,
+      "dip_direction": "right",
+      "a": 5.0,
+      "b": 10.0,
+      "strength": {
+        "model": "mohr_coulomb",
+        "cohesion": 20.0,
+        "friction_angle": 32.0
+      }
+    }
+  ],
+  "anisotropy": [[-90, 1.0], [90, 1.0]]
+}
+```
+
+### Pico y residual (`residual` y `analysis.strength_state`)
+
+- **`residual`** es `{ "cohesion": c_r, "friction_angle": φ_r }`. Los dos campos son obligatorios, finitos y están en el
+  rango de su par de pico, y además c_r ≤ c y φ_r ≤ φ. Va en los materiales `mohr_coulomb` y en la `strength` de una
+  familia `mohr_coulomb`; en los demás modelos está prohibido.
+- **`analysis.strength_state`** es `"peak"` (el valor por defecto, si falta) o `"residual"`.
+- **Con `"residual"`**, todo material `mohr_coulomb` y toda familia `mohr_coulomb` **deben** traer `residual`. Si falta, el
+  error es `materials[0].residual es obligatorio con analysis.strength_state "residual"`, o
+  `materials[0].joints[k].strength.residual es obligatorio con analysis.strength_state "residual"` para una familia.
+  Se usan c_r y φ_r, también como base de la moduladora.
+- Barton-Bandis, en material o en familia, toma JRC = 0: τ = σ′n · tan φr.
+- `undrained`, `hoek_brown`, `shansep` y `shear_normal` conservan su resistencia de pico. Así lo dice
+  [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+- Con `"peak"`, un `residual` se acepta y se guarda sin usarse.
+
+El ejemplo es la geometría de ACADS 1(a) con un suelo Mohr-Coulomb (c = 10 kPa, φ = 35°) y residual (c_r = 5 kPa,
+φ_r = 30°). Con el estado pico, Bishop da 2,1748 y Spencer 2,1718:
+
+<!-- ogs-ejemplo nombre=residual-pico estado=converged fos=bishop:2.1748,spencer:2.1718 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "ejemplo-residual-pico",
+    "title": "Talud con resistencia residual (estado pico)"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "soil",
+      "name": "Suelo",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "cohesion": 10.0,
+      "friction_angle": 35.0,
+      "residual": {
+        "cohesion": 5.0,
+        "friction_angle": 30.0
+      }
+    }
+  ],
+  "regions": [
+    {
+      "material": "soil",
+      "polygon": [[20, 20], [20, 25], [30, 25], [50, 35], [70, 35], [70, 20]]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}
+```
+
+Con el estado residual, el mismo documento con `analysis.strength_state` en `"residual"`:
+
+<!-- ogs-fragmento base=residual-pico ruta=analysis.strength_state esperado=ok esquema=acepta estado=converged fos=bishop:1.6058,spencer:1.6041 -->
+```json
+"residual"
+```
+
+**Residual de Barton-Bandis.** Con `analysis.strength_state: "residual"`, el ejemplo `bb-talud` da 1,1547 con Bishop y con Spencer, con el aviso `effective_width_below_min`. Es exactamente lo que da el mismo material con JRC = 0, y lo que da un Mohr-Coulomb con c = 0 y φ = 30°. Ese valor es tan 30° / tan β del talud 2H:1V (β = 26,57°): la búsqueda de un material sin cohesión degenera hacia la superficie del talud, por eso sale ese aviso. No es un defecto de la residual.
+
+<!-- ogs-fragmento base=bb-talud ruta=analysis.strength_state esperado=ok esquema=acepta estado=converged fos=bishop:1.1547,spencer:1.1547 avisos=effective_width_below_min -->
+```json
+"residual"
+```
+
+Fragmentos de rechazo del residual:
+
+<!-- ogs-fragmento base=residual-pico ruta=materials.0.residual esperado=error:la~cohesión~residual~del~material~'soil'~debe~ser~finita,~≥~0~y~no~mayor~que~la~de~pico esquema=acepta -->
+```json
+{ "cohesion": 12.0, "friction_angle": 30.0 }
+```
+
+<!-- ogs-fragmento base=residual-pico ruta=materials.0.residual esperado=error:el~ángulo~de~fricción~residual~del~material~'soil'~debe~estar~en~[0,~90) esquema=acepta -->
+```json
+{ "cohesion": 5.0, "friction_angle": 36.0 }
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=analysis.strength_state esperado=error:materials[0].joints[1].strength.residual~es~obligatorio esquema=rechaza -->
+```json
+"residual"
+```
+
+### El lazo de σ′n
+
+El lazo de σ′n es el de Hoek-Brown ([El lazo por dovela](#el-lazo-por-dovela)), generalizado a todas las leyes no lineales:
+
+- entran las dovelas no inertes cuya ley de la base es no lineal: Barton-Bandis, curva, Hoek-Brown, o una familia de
+  juntas con alguna parte no lineal;
+- la primera pasada usa σ′n = max(0, (W/b) · cos²α − u); las siguientes, σ′n = N′/ℓ;
+- c y tan φ se promedian con peso 0,5 entre pasadas;
+- la convergencia es |F − F_anterior| ≤ 1e-6 · |F|, y el máximo son 50 pasadas.
+
+Janbu clasifica el bloque b₁ con los (c, tan φ) finales de cada dovela. Una familia con c = 0 puede cambiar esa clasificación.
+
+### La salida
+
+- `strength.passes` cuenta las pasadas del lazo. Se omite si el lazo no corrió.
+- `strength.slices` agrega, en orden de índice:
+  - `{ "index", "law": "barton_bandis" | "shear_normal", "normal_stress" }` en las dovelas de esa ley, en la última pasada;
+  - `{ "index", "law": "joint", "joint": k, "rock_fraction": t, "normal_stress"? }` en cada dovela cuya base gobierna una
+    familia (t < 1). `normal_stress` solo aparece si la dovela pasó por el lazo;
+  - `{ "index", "law": "anisotropy", "factor": f }` en cada dovela con moduladora (Mohr-Coulomb o no drenado);
+  - la entrada `shansep` gana un `factor` opcional, que se omite sin moduladora.
+- Una dovela tiene una sola entrada. Si una familia gobierna su base, solo sale la entrada `joint`, aunque la matriz
+  sea Hoek-Brown.
+
+Recorte real de la salida de Bishop para `bb-talud`:
+
+```json
+{
+  "strength": {
+    "passes": 10,
+    "slices": [
+      {"law": "barton_bandis", "index": 0, "normal_stress": 1.4838823136781765},
+      {"law": "barton_bandis", "index": 1, "normal_stress": 4.41420161608886},
+      ...
+    ]
+  }
+}
+```
+
+Recorte real de la salida de Bishop para `rajo-juntas`, con la entrada de la familia:
+
+```json
+{
+  "strength": {
+    "passes": 8,
+    "slices": [
+      {"law": "joint", "index": 0, "joint": 0, "rock_fraction": 0.0, "normal_stress": 4.1384067744455955},
+      {"law": "joint", "index": 1, "joint": 0, "rock_fraction": 0.0, "normal_stress": 12.833971577362995},
+      ...
+    ]
+  }
+}
+```
+
+Recorte real de la salida de Bishop para `mod-talud`, con la entrada de la moduladora:
+
+```json
+{
+  "strength": {
+    "slices": [
+      {"law": "anisotropy", "index": 0, "factor": 1.0},
+      {"law": "anisotropy", "index": 1, "factor": 1.0},
+      ...
+    ]
+  }
+}
+```
+
+### Avisos y estados nuevos
+
+| Código | Tipo | Cuándo sale |
+|---|---|---|
+| `nonlinear_not_converged` | estado `not_converged` | el lazo no converge en 50 pasadas y alguna dovela del lazo no es de Hoek-Brown puro. Si todas lo son, sigue saliendo `hoek_brown_not_converged`, como antes |
+| `nonlinear_tension` | nota, una vez por método | en la última pasada, alguna dovela de Barton-Bandis, de curva o de una familia no lineal tiene σ′n ≤ 0 |
+| `shear_normal_extrapolated` | nota, una vez por método | en la última pasada, alguna dovela de curva, propia o de una familia, tiene σ′n mayor que el último punto de su curva |
+
+Esta página no tiene un ejemplo que dispare `nonlinear_not_converged`.
+
+La nota `nonlinear_tension` sale con una curva de τ(0) = 5 kPa y rᵤ = 0,9: parte de la base queda en tracción.
+La nota `shear_normal_extrapolated` sale si la curva termina en 40 kPa en vez de 1 000:
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=ok esquema=acepta estado=converged fos=bishop:1.9315,spencer:1.9326 avisos=shear_normal_extrapolated -->
+```json
+[[0, 0], [1, 1.4], [10, 8.8334], [40, 28]]
+```
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0 esperado=ok esquema=acepta estado=converged fos=bishop:0.4016,spencer:0.4573 avisos=nonlinear_tension -->
+```json
+{
+  "id": "clay",
+  "name": "Arcilla",
+  "model": "shear_normal",
+  "unit_weight": 20.0,
+  "ru": 0.9,
+  "strength_curve": [[0, 5], [1, 6.4], [10, 13.8334], [100, 60.735], [1000, 356.66]]
+}
+```
+
+### Combinaciones no admitidas (v0.8)
+
+- `anisotropy` solo en `mohr_coulomb`, `undrained` y `shansep`. En `hoek_brown`, `barton_bandis` o `shear_normal`, el motor
+  responde con el mensaje de campo no admitido, por ejemplo `el material 'soil' con model "barton_bandis" no admite el campo 'anisotropy'`.
+- `joints` solo en `mohr_coulomb` y `hoek_brown`. Sobre `undrained`, `shansep`, `barton_bandis` o `shear_normal`, el motor
+  responde igual, por ejemplo `el material 'soil' con model "shansep" no admite el campo 'joints'`.
+- La grieta de profundidad `"auto"` no admite `barton_bandis` ni `shear_normal`. El mensaje es el mismo que con
+  Hoek-Brown o SHANSEP; use una profundidad fija:
+
+<!-- ogs-fragmento base=bb-talud ruta=analysis.tension_crack esperado=error:analysis.tension_crack.depth~"auto"~no~se~admite~con~materiales~hoek_brown,~shansep,~barton_bandis~o~shear_normal esquema=acepta -->
+```json
+{ "depth": "auto", "water_fill": 0.0 }
+```
+
+- Un pilote con `lateral_pressure` (Ito-Matsui) no admite `barton_bandis` ni `shear_normal`:
+
+<!-- ogs-fragmento base=bb-talud ruta=reinforcements esperado=error:lateral_pressure~(Ito-Matsui)~no~se~admite~con~materiales~hoek_brown,~shansep,~barton_bandis~o~shear_normal esquema=acepta -->
+```json
+[
+  {
+    "type": "pile",
+    "id": "P1",
+    "application": "passive",
+    "x1": 17.5,
+    "y1": 5.0,
+    "x2": 17.5,
+    "y2": -10.0,
+    "spacing": 2.4,
+    "direction": "angle",
+    "angle": 0,
+    "lateral_pressure": {
+      "model": "ito_matsui",
+      "diameter": 0.8,
+      "location": "centroid"
+    }
+  }
+]
+```
+
+Las dos reglas de la grieta y del pilote miran el `model` del material. Las familias de juntas no cuentan para ellas:
+la grieta y los pilotes usan la ley de la matriz.
+
+Se posponen (véase [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)): la Power Curve, la escala JRCn y JCSn, el spline de la curva, la
+regla «peor caso» entre varias familias, SMALM, las juntas sobre `undrained`, `shansep`, `barton_bandis` o `shear_normal`,
+la moduladora sobre `hoek_brown`, `barton_bandis` o `shear_normal`, y la resistencia residual de `undrained`, `hoek_brown`,
+`shansep` y `shear_normal`.
+
+### Spencer junto al pie con σ′n casi nulo
+
+Spencer puede terminar en `not_converged` con el aviso `no_lambda_root` cuando la superficie sale muy cerca del pie y una
+dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bishop y Morgenstern-Price convergen. Véase
+[Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+
 ## Qué valida el esquema y qué solo el motor
 
 El esquema y el binario `ogs` aceptan y rechazan los mismos documentos, salvo las reglas que JSON Schema no puede
@@ -3089,16 +4071,53 @@ expresar y que valida solo el motor:
   puerta de versión. **Solo el motor** valida Bishop con `non_circular` (que cubre `global`) y rechaza un entero escrito como
   `50.0` (el esquema lo acepta, como `slices` y `seeds`).
 
+- **Materiales, moduladora, juntas y residual (v0.8):** el esquema valida los rangos de `phi_r`, `jrc`, `jcs`,
+  `strength_curve`, `anisotropy`, `joints` y `residual`, los campos requeridos y prohibidos de cada `model` y la puerta de
+  versión. **Solo el motor** valida las reglas que comparan dos valores de un mismo bloque: que σ′n de la curva y α de la
+  moduladora sean estrictamente crecientes, `a ≤ b` en cada familia, y c_r ≤ c y φ_r ≤ φ. La obligación de `residual` con
+  `analysis.strength_state` en `"residual"` también la rechaza el esquema. Los fragmentos siguientes lo comprueban: `esquema=` es lo que mide el esquema
+  y `esperado=` lo que imprime el motor.
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~σ′n~estrictamente~creciente esquema=acepta -->
+```json
+[[0, 0], [1, 1.4], [1, 2.0], [10, 8.8]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:α~estrictamente~creciente esquema=acepta -->
+```json
+[[-90, 1.0], [30, 1.0], [20, 1.0], [90, 1.0]]
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0.a esperado=error:a~y~b~de~la~junta~1~del~material~'macizo'~deben~ser~finitos,~con~0~≤~a~≤~b~≤~90 esquema=acepta -->
+```json
+25.0
+```
+
+<!-- ogs-fragmento base=residual-pico ruta=materials.0.residual esperado=error:la~cohesión~residual~del~material~'soil'~debe~ser~finita,~≥~0~y~no~mayor~que~la~de~pico esquema=acepta -->
+```json
+{ "cohesion": 12.0, "friction_angle": 30.0 }
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=analysis.strength_state esperado=error:materials[0].joints[1].strength.residual~es~obligatorio esquema=rechaza -->
+```json
+"residual"
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.jrc esperado=error:debe~estar~en~[0,~20] esquema=rechaza -->
+```json
+25.0
+```
+
 ## Cómo se validan los ejemplos
 
 Cada bloque `json` de esta página precedido por un comentario `ogs-ejemplo` u `ogs-fragmento` se prueba con
 [`docs/tools/validar_ejemplos.py`](tools/validar_ejemplos.py): los ejemplos completos contra
-`schema/ogs-0.7.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
-`status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global); los fragmentos, sustituidos en su ejemplo base, con el resultado
+`schema/ogs-0.8.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
+`status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global; en la v0.8, `ley=` y `pasadas=`); los fragmentos, sustituidos en su ejemplo base, con el resultado
 esperado del motor y del esquema.
 
 ```sh
 cargo build --release -p ogs-cli
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema \
-  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.7.schema.json
+  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.8.schema.json
 ```
