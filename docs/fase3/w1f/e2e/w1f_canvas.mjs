@@ -308,6 +308,11 @@ for (const scheme of ['light', 'dark']) {
   // I-W: desde U2 «Casos de verificación» es una pestaña (role=tab), no un botón.
   await page.getByRole('tab', { name: 'Casos de verificación' }).click();
   await page.waitForSelector('button:has-text("Comprobar caso")');
+  // M1 (07_CONTRATOS_M1.md E18j §2): el caso se elige por su id. El informe falso se dibuja sobre el caso elegido, y los pasos 37 a 39 se
+  // escribieron con el primero de la lista, que era HAM1; desde M1 el primero es COMPOUND-D, con otra geometría (y otra cuenta de píxeles).
+  const caseSelect = page.locator('.cases-view select').first();
+  const ham1 = await caseSelect.locator('option').evaluateAll((l) => l.find((o) => o.textContent.startsWith('HAM1:'))?.value ?? null);
+  await caseSelect.selectOption(ham1);
   await page.getByRole('button', { name: 'Comprobar caso' }).click();
   await page.waitForSelector('[data-results-table]', { timeout: 15000 });
   await sleep(500);
