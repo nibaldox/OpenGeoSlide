@@ -1746,3 +1746,384 @@ fn g3_mirror_of_the_modifier_in_undrained_and_shansep() {
         }
     }
 }
+
+// ------------------------------------------------------------------- X40 §3.3: the sign of the modifier (I-5 and I-6)
+
+/// The model of X40 §3.3: a slope of 15 m that slides to the left (face from (20, 10) to (50, 25)), of Mohr-Coulomb rock
+/// (c 20, φ 30), with a band of bedding 1.5 m thick that dips tan = 0.3 (16.7°) toward the face and comes out on it
+/// between x = 32.5 and x = 40. The band is Mohr-Coulomb (c 5, φ 20) plus `extra`. A base along the band rises toward
+/// +x at 16.7° and the mass slides toward −x: it goes down in the direction of the sliding, α = +16.7°.
+fn x40(extra: Value, analysis: Value) -> Value {
+    let mut band = json!({"id": "band", "name": "Banda", "model": "mohr_coulomb", "unit_weight": 20.0,
+                          "cohesion": 5.0, "friction_angle": 20.0});
+    for (k, v) in extra.as_object().expect("an object") {
+        band[k] = v.clone();
+    }
+    // The band reaches the crest between x = 170/3 and x = 185/3.
+    let (up, low) = (170.0 / 3.0, 185.0 / 3.0);
+    let mut doc = json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{"id": "rock", "name": "Roca", "model": "mohr_coulomb", "unit_weight": 20.0,
+                       "cohesion": 20.0, "friction_angle": 30.0}, band],
+        "regions": [
+            {"material": "rock", "polygon": [[0, 0], [0, 10], [20, 10], [32.5, 16.25], [low, 25], [70, 25], [70, 0]]},
+            {"material": "band", "polygon": [[32.5, 16.25], [40, 20], [up, 25], [low, 25]]},
+            {"material": "rock", "polygon": [[40, 20], [50, 25], [up, 25]]}
+        ],
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": FIVE, "slices": 30}
+    });
+    for (k, v) in analysis.as_object().expect("an object") {
+        doc["analysis"][k] = v.clone();
+    }
+    doc
+}
+
+/// The window of X40 §3.3: f = 0.6 at `at`, back to 1 at `at ± 6°`.
+fn x40_window(at: f64) -> Value {
+    json!({"anisotropy": [[-60.0, 1.0], [at - 6.0, 1.0], [at, 0.6], [at + 6.0, 1.0], [60.0, 1.0]]})
+}
+
+/// The critical circles of cSlope 0.1.0 (Bishop, 30 slices) in the model of X40 §3.3 and their FS: the one of I-5 (the
+/// window at +16.7°: 1.06062) and the one of I-3 and I-6 (the band without window and with the window at −16.7°:
+/// 1.46015). X40 §3.3 gives the FS; the circles are the `criticalSurface` of the same runs.
+const X40_CIRCLE_I5: (f64, f64, f64) = (-185.52426318690783, 799.0428724457804, 812.4284001409328);
+const X40_FOS_I5: f64 = 1.0606236615171045;
+const X40_CIRCLE_I6: (f64, f64, f64) = (15.425449324875629, 106.39714516374045, 91.25164120873076);
+const X40_FOS_I6: f64 = 1.4601519633484166;
+
+fn x40_circle(circle: (f64, f64, f64)) -> Value {
+    json!({"surface": {"type": "circle", "xc": circle.0, "yc": circle.1, "r": circle.2}})
+}
+
+/// F8.0 and F8.4, the sign of α (X40 §3.3, I-5 and I-6): the window of the modifier at α = +16.7° is on the bases that
+/// go down in the direction of the sliding along the band, and lowers the FS; the same window at α = −16.7° holds no
+/// base of the band and changes nothing. On the two critical circles of cSlope, with its FS (Bishop, the fixed-surface
+/// criterion E9b is 0.5 %; here 0.1 %).
+#[test]
+fn x40_the_window_at_plus_16_7_lowers_the_fos() {
+    let none = json!({});
+    for (name, circle) in [("I-5", X40_CIRCLE_I5), ("I-6", X40_CIRCLE_I6)] {
+        let surface = x40_circle(circle);
+        let plus = x40(x40_window(16.7), surface.clone());
+        let minus = x40(x40_window(-16.7), surface.clone());
+        let plain = x40(none.clone(), surface);
+        let (lowered, same, base) = (fos(&plus), fos(&minus), fos(&plain));
+        for k in 0..FIVE.len() {
+            // I-6: the window at −16.7° is the band without window, bit for bit (f = 1 on every base).
+            assert_eq!(
+                same[k].to_bits(),
+                base[k].to_bits(),
+                "{name}, {}: window at −16.7°",
+                FIVE[k]
+            );
+            assert!(
+                lowered[k] < 0.9 * same[k],
+                "{name}, {}: the window at +16.7° gives {}, at −16.7° {}",
+                FIVE[k],
+                lowered[k],
+                same[k]
+            );
+        }
+        // The bases that the window weakens have α in (10.7°, 22.7°) and are in the band; none has α in (−22.7°, −10.7°).
+        let out = report(&plus);
+        let slices = out["results"][0]["slices"].as_array().unwrap();
+        let in_band: Vec<f64> = slices
+            .iter()
+            .filter(|s| is_soil(s) && s["material"] == 1)
+            .map(|s| num(&s["alpha"]).to_degrees())
+            .collect();
+        assert!(
+            in_band.iter().filter(|a| (10.7..22.7).contains(*a)).count() >= 5,
+            "{name}: {in_band:?}"
+        );
+        assert!(
+            !in_band.iter().any(|a| (-22.7..-10.7).contains(a)),
+            "{name}: {in_band:?}"
+        );
+        println!("X40 {name}: FS(+16.7°) = {lowered:?}, FS(−16.7°) = {same:?}");
+    }
+    // The figures of the oracle, Bishop on each critical circle.
+    let i5 = fos(&x40(x40_window(16.7), x40_circle(X40_CIRCLE_I5)))[0];
+    let i6 = fos(&x40(x40_window(-16.7), x40_circle(X40_CIRCLE_I6)))[0];
+    assert!(
+        (i5 / X40_FOS_I5 - 1.0).abs() <= 1e-3,
+        "I-5: {i5} vs {X40_FOS_I5}"
+    );
+    assert!(
+        (i6 / X40_FOS_I6 - 1.0).abs() <= 1e-3,
+        "I-6: {i6} vs {X40_FOS_I6}"
+    );
+    println!(
+        "X40 Bishop: I-5 = {i5} (cSlope {X40_FOS_I5}, {:+.4} %), I-6 = {i6} (cSlope {X40_FOS_I6}, {:+.4} %)",
+        (i5 / X40_FOS_I5 - 1.0) * 100.0,
+        (i6 / X40_FOS_I6 - 1.0) * 100.0
+    );
+}
+
+/// G3 and X40 §3.3, I-7: the mirror image of I-5 with the same list gives the FS of I-5 (≤ 1e-9); with the list
+/// reflected (the window at −16.7°) it gives the FS of the band without window.
+#[test]
+fn x40_the_mirror_keeps_the_window() {
+    let surface = x40_circle(X40_CIRCLE_I5);
+    let plus = x40(x40_window(16.7), surface.clone());
+    assert_same_fos(
+        &plus,
+        &reflect(&plus, false),
+        1e-9,
+        "I-7: the mirror of I-5",
+    );
+    let wrong = reflect(&x40(x40_window(-16.7), surface.clone()), false);
+    assert_same_fos(
+        &wrong,
+        &x40(json!({}), surface),
+        1e-9,
+        "the mirror with the reflected list",
+    );
+    assert_other_fos(
+        &plus,
+        &wrong,
+        0.1,
+        "I-5 against its mirror with the reflected list",
+    );
+}
+
+/// The search of the determinism tests: a coarse grid, so the test is short.
+fn coarse_search() -> Value {
+    json!({"search": {"type": "circular_entry_exit", "n_entry": 12, "n_exit": 12, "n_radius": 12}})
+}
+
+/// X40 §3.3 with the circular search: the critical FS with the window at +16.7° is lower than with the window at −16.7°,
+/// in every method (cSlope: 1.06062 against 1.46015 with Bishop).
+#[test]
+fn x40_the_sign_with_the_search() {
+    let (plus, minus) = (
+        fos(&x40(x40_window(16.7), coarse_search())),
+        fos(&x40(x40_window(-16.7), coarse_search())),
+    );
+    for k in 0..FIVE.len() {
+        assert!(
+            plus[k] < 0.9 * minus[k],
+            "{}: {} against {}",
+            FIVE[k],
+            plus[k],
+            minus[k]
+        );
+    }
+    println!("X40 search: FS(+16.7°) = {plus:?}, FS(−16.7°) = {minus:?}");
+}
+
+// ------------------------------------------------------------- E18a §4: the plane failure of RocPlane (Sau Mau Ping)
+
+/// The plane failure of the *Verification Manual* of RocPlane, §1.1 (Hoek, the slope of Sau Mau Ping; E18a §4, X44 §3):
+/// a slope of 60 m at 50°, γ = 27, a fixed polyline on the plane of 35° from the toe, a tension crack of 14.009 m with
+/// water to 0.9 of its depth, the piezometric line of Hoek and kh = 0.08. The four methods of E18a §4. It is the model
+/// `M1_crack09_s50` of X44 (`$TMPDIR/m1-x44/models/`), which has format version 0.5, with `material` in its place.
+fn rocplane(version: &str, material: Value, kh: f64) -> Value {
+    json!({
+        "format": "opengeoslide", "version": version, "units": "SI",
+        "materials": [material],
+        "regions": [{"material": "roca", "polygon": [[-20, -20], [-20, 0], [0, 0], [50.3459778706368, 60.0],
+                                                      [120, 60.0], [120, -20]]}],
+        "water": {"unit_weight": 10.0,
+                  "piezometric_line": [[-20, 0], [0, 0], [65.68173624841195, 58.599084684383996],
+                                       [120, 58.599084684383996]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {
+            "methods": ["spencer", "morgenstern_price", "janbu_simplified", "janbu_corrected"],
+            "slices": 50, "tolerance": 1e-6, "max_iterations": 500, "min_m_alpha": 0.2,
+            "seismic": {"kh": kh, "kv": 0.0},
+            "surface": {"type": "polyline", "points": [[0.0, 0.0], [85.68888040452688, 60.0]]},
+            "tension_crack": {"depth": 14.00915315616001, "water_fill": 0.9}
+        }
+    })
+}
+
+/// A Mohr-Coulomb material `roca` of the plane failure.
+fn rocplane_mc(c: f64, phi: f64) -> Value {
+    json!({"id": "roca", "name": "Roca", "model": "mohr_coulomb", "unit_weight": 27.0,
+           "cohesion": c, "friction_angle": phi})
+}
+
+/// R1 of E18a §4: the rock (c 500, φ 45) with one joint set of Mohr-Coulomb (c 100, φ 35), a = 5 and b = 10.
+fn rocplane_r1(dip: f64, direction: &str, kh: f64) -> Value {
+    let mut rock = rocplane_mc(500.0, 45.0);
+    rock["joints"] = json!([mc_joint(dip, direction, 5.0, 10.0, 100.0, 35.0)]);
+    rocplane("0.8", rock, kh)
+}
+
+/// The published FS of the plane failure with the tension crack (RocPlane §1.1, Hoek).
+const ROCPLANE_PUBLISHED: f64 = 1.0654738;
+
+/// E18a §4, R1: with the joint in the window (it dips 35° to the left, along the plane) the four methods give the
+/// published 1.0654738 (1e-6 relative), which is the model of X44 with the joint as its only material (≤ 1e-9), and
+/// every base is the joint (t = 0).
+#[test]
+fn e18a_rocplane_r1_with_the_joint_in_the_window() {
+    let r1 = rocplane_r1(35.0, "left", 0.08);
+    let got = fos(&r1);
+    assert_eq!(got.len(), 4);
+    for f in &got {
+        assert!(
+            (f / ROCPLANE_PUBLISHED - 1.0).abs() <= 1e-6,
+            "{f} against the published {ROCPLANE_PUBLISHED}"
+        );
+    }
+    assert_same_fos(
+        &r1,
+        &rocplane("0.5", rocplane_mc(100.0, 35.0), 0.08),
+        1e-9,
+        "R1 = the joint alone (v0.6.0)",
+    );
+    let out = report(&r1);
+    for r in out["results"].as_array().unwrap() {
+        assert!(
+            r["strength"].get("passes").is_none(),
+            "two linear laws need no loop"
+        );
+        let entries = entries_by_index(r);
+        let soil: Vec<usize> = (0..r["slices"].as_array().unwrap().len())
+            .filter(|i| is_soil(&r["slices"][*i]))
+            .collect();
+        assert!(soil.len() >= 30 && entries.len() == soil.len());
+        for i in soil {
+            let (e, s) = (&entries[&(i as u64)], &r["slices"][i]);
+            assert!(
+                e["law"] == "joint" && e["joint"] == 0 && num(&e["rock_fraction"]) == 0.0,
+                "slice {i}: {e}"
+            );
+            assert!(
+                (theta_b_deg(s) - 35.0).abs() <= 1e-9,
+                "slice {i}: θb = {}",
+                theta_b_deg(s)
+            );
+            assert!(
+                num(&s["cohesion"]) == 100.0
+                    && near(num(&s["tan_phi"]), 35.0_f64.to_radians().tan(), 1e-15)
+            );
+        }
+    }
+    println!(
+        "RocPlane R1 (joint in the window): FS = {got:?}, published {ROCPLANE_PUBLISHED}, max deviation {:.3e}",
+        got.iter()
+            .map(|f| (f / ROCPLANE_PUBLISHED - 1.0).abs())
+            .fold(0.0, f64::max)
+    );
+}
+
+/// E18a §4, the controls of R1 (≤ 1e-9 against the model of one material of the v0.6.0): with the joint outside the
+/// window (it dips 50° to the left, 15° from the plane) the base is the rock, 3.2543622; without the seismic
+/// coefficient the joint gives 1.2354561.
+#[test]
+fn e18a_rocplane_r1_controls() {
+    let outside = rocplane_r1(50.0, "left", 0.08);
+    let rock = rocplane("0.5", rocplane_mc(500.0, 45.0), 0.08);
+    assert_same_fos(
+        &outside,
+        &rock,
+        1e-9,
+        "R1 with the joint outside the window = the rock",
+    );
+    // The whole result is the one of the rock without joints (the path of today), not only the FS.
+    let mut rock_v08 = rock.clone();
+    rock_v08["version"] = json!("0.8");
+    assert_eq!(report(&outside)["results"], report(&rock_v08)["results"]);
+    let static_r1 = rocplane_r1(35.0, "left", 0.0);
+    assert_same_fos(
+        &static_r1,
+        &rocplane("0.5", rocplane_mc(100.0, 35.0), 0.0),
+        1e-9,
+        "R1 with kh = 0",
+    );
+    let (a, b) = (fos(&outside), fos(&static_r1));
+    for (got, expected) in a
+        .iter()
+        .map(|f| (f, 3.2543622))
+        .chain(b.iter().map(|f| (f, 1.2354561)))
+    {
+        assert!(
+            (got / expected - 1.0).abs() <= 1e-7,
+            "{got} against {expected} (X44 §3.2)"
+        );
+    }
+    println!(
+        "RocPlane R1 controls: joint outside the window = {a:?} (3.2543622), kh = 0 = {b:?} (1.2354561)"
+    );
+}
+
+/// The plane failure and the two frames of F8.0: the joint is in the frame of the model. Naming the other side
+/// (`dip_direction: "right"`, a line 70° from the plane) gives the rock; in the mirror image of the model, the reflected
+/// joint gives the published FS again (≤ 1e-9).
+#[test]
+fn e18a_rocplane_r1_dip_direction_and_mirror() {
+    let r1 = rocplane_r1(35.0, "left", 0.08);
+    let other_side = rocplane_r1(35.0, "right", 0.08);
+    assert_same_fos(
+        &other_side,
+        &rocplane("0.5", rocplane_mc(500.0, 45.0), 0.08),
+        1e-9,
+        "the other side",
+    );
+    assert_same_fos(&r1, &reflect(&r1, true), 1e-9, "the mirror of R1");
+    assert_same_fos(
+        &other_side,
+        &reflect(&r1, false),
+        1e-9,
+        "the mirror of R1 without reflecting dip_direction",
+    );
+    assert_other_fos(&r1, &other_side, 1.0, "R1 against the other side");
+}
+
+/// F8.5 on the plane failure, where every base has the same δ, so the base is one Mohr-Coulomb law:
+/// - at the edges of the window: δ = 5° (a) is the joint and δ = 10° (b) is the rock; a joint of 28° (δ = 7°) is
+///   `(0.6·c_j + 0.4·c_r, 0.6·tan φ_j + 0.4·tan φ_r)`, the FS of that one material (≤ 1e-9);
+/// - over a Hoek-Brown matrix the base with t = 0 goes through the loop and gives the published FS (≤ 1e-9).
+#[test]
+fn e18a_rocplane_r1_across_the_window() {
+    let (joint, rock) = (rocplane_mc(100.0, 35.0), rocplane_mc(500.0, 45.0));
+    // The plane is at 35° within the rounding of its two points; 30.01° and 24.99° are inside and outside by 0.01°.
+    assert_same_fos(
+        &rocplane_r1(30.01, "left", 0.08),
+        &rocplane("0.5", joint.clone(), 0.08),
+        1e-9,
+        "δ just under a",
+    );
+    assert_same_fos(
+        &rocplane_r1(24.99, "left", 0.08),
+        &rocplane("0.5", rock, 0.08),
+        1e-9,
+        "δ just over b",
+    );
+    let mixed = rocplane_r1(28.0, "left", 0.08);
+    let t = num(&report(&mixed)["results"][0]["strength"]["slices"][0]["rock_fraction"]);
+    assert!((t - 0.4).abs() <= 1e-9, "t = {t}");
+    let (tj, tr) = (35.0_f64.to_radians().tan(), 45.0_f64.to_radians().tan());
+    let blend = rocplane_mc(
+        (1.0 - t) * 100.0 + t * 500.0,
+        ((1.0 - t) * tj + t * tr).atan().to_degrees(),
+    );
+    assert_same_fos(
+        &mixed,
+        &rocplane("0.5", blend, 0.08),
+        1e-9,
+        "δ = 7°: one Mohr-Coulomb material",
+    );
+    let (lo, mid, hi) = (ROCPLANE_PUBLISHED, fos(&mixed)[0], 3.2543622);
+    assert!(
+        lo < mid && mid < hi,
+        "{mid} is between the joint and the rock"
+    );
+    // A Hoek-Brown matrix: the joint governs every base with t = 0, inside the loop.
+    let mut hoek_brown = json!({"id": "roca", "name": "Roca", "model": "hoek_brown", "unit_weight": 27.0,
+                                "ucs": 60000.0, "gsi": 55.0, "mi": 12.0, "disturbance": 0.7});
+    hoek_brown["joints"] = json!([mc_joint(35.0, "left", 5.0, 10.0, 100.0, 35.0)]);
+    let over_hoek_brown = rocplane("0.8", hoek_brown, 0.08);
+    assert_same_fos(
+        &over_hoek_brown,
+        &rocplane("0.5", joint, 0.08),
+        1e-9,
+        "t = 0 over Hoek-Brown",
+    );
+    assert!(report(&over_hoek_brown)["results"][0]["strength"]["passes"].is_number());
+    println!("RocPlane R1 with δ = 7° (t = {t}): FS = {:?}", fos(&mixed));
+}
