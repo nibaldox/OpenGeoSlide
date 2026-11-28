@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -1534,15 +1535,15 @@ def test_every_v06_field_needs_version_0_6_in_contract_order():
         ogs_to_cslope(m_order, _check("search", "spencer"))
 
 
-def test_unknown_version_lists_all_seven_versions():
-    for bad in ("0.0", "0.8", "1.0", "v0.6"):
+def test_unknown_version_lists_all_eight_versions():
+    for bad in ("0.0", "0.9", "1.0", "v0.6"):
         m = v06_model()
         m["version"] = bad
-        with pytest.raises(UnsupportedModel, match='"0.1", "0.2", "0.3", "0.4", "0.5", "0.6" o "0.7"'):
+        with pytest.raises(UnsupportedModel, match='"0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8"'):
             _mapped(m)
 
 
-def test_version_0_7_is_accepted_with_and_without_global_and_0_8_is_still_rejected():
+def test_version_0_7_is_accepted_with_and_without_global_and_0_8_too():
     for nc in ({"seeds": 3, "max_vertices": 33}, {"seeds": 3, "max_vertices": 33, "global": {}},
                {"global": {"algorithm": "annealing", "generated": 100, "seed": 7}}):
         m = v06_model(methods=["spencer"])
@@ -1555,8 +1556,10 @@ def test_version_0_7_is_accepted_with_and_without_global_and_0_8_is_still_reject
     m = v06_model()
     m["version"] = "0.7"
     assert ogs_to_cslope(m, _check("fixed", "bishop")).document["options"]    # un modelo v0.7 sin búsqueda no circular
-    m["version"] = "0.8"
-    with pytest.raises(UnsupportedModel, match='"0.6" o "0.7"'):
+    m["version"] = "0.8"                                  # F8.1: the converter takes up to "0.8"
+    assert ogs_to_cslope(m, _check("fixed", "bishop")).document["options"]
+    m["version"] = "0.9"
+    with pytest.raises(UnsupportedModel, match='"0.7" o "0.8"'):
         ogs_to_cslope(m, _check("fixed", "bishop"))
 
 
@@ -1730,3 +1733,373 @@ def test_oracle_rows_of_x30_shansep_through_the_converter(rid, method, want):
         got = _oracle_fos(cs, model, method)
     assert got == pytest.approx(want, abs=2e-6), (rid, method)
 
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# v0.8 (F8.13): modulator, curve, Barton-Bandis and step joints. Every conversion has a model written by hand.
+# ------------------------------------------------------------------------------------------------------------------
+
+import math  # noqa: E402
+
+from to_cslope import (  # noqa: E402
+    barton_bandis_points,
+    barton_bandis_sampling_error,
+    barton_bandis_tau,
+    first_v08_field,
+    joint_window_alpha,
+    step_window_modifier,
+)
+
+# the simple slope of cSlope (10 m high, 2H:1V, sliding towards +x) and its critical circle with Bishop
+SIMPLE_POLYGON = [[0, 0], [0, 15], [15, 15], [35, 5], [50, 5], [50, 0]]
+SIMPLE_CIRCLE = {"type": "circle", "xc": 35.11082118499054, "yc": 32.91644557609772, "r": 27.91666062198139}
+MC30 = {"id": "soil", "name": "soil", "model": "mohr_coulomb", "unit_weight": 19.0, "cohesion": 5.0, "friction_angle": 30.0}
+
+
+def v08_model(material: dict | None = None, mirror: bool = False, **analysis) -> dict:
+    """Simple slope with one material, version 0.8, fixed circle, explicit direction."""
+    polygon = [[50 - x, y] for x, y in SIMPLE_POLYGON] if mirror else SIMPLE_POLYGON
+    surface = dict(SIMPLE_CIRCLE, xc=50 - SIMPLE_CIRCLE["xc"]) if mirror else SIMPLE_CIRCLE
+    model = {
+        "format": "opengeoslide", "version": "0.8", "meta": {"id": "T-v08"}, "units": "SI",
+        "materials": [json.loads(json.dumps(material or MC30))],
+        "regions": [{"material": (material or MC30)["id"], "polygon": polygon}],
+        "slope": {"direction": "right_to_left" if mirror else "left_to_right"},
+        "analysis": {"methods": ["bishop"], "slices": 50, "surface": surface},
+    }
+    model["analysis"].update(analysis)
+    return model
+
+
+def _fos(model: dict, method: str = "bishop") -> float:
+    cs = pytest.importorskip("cslope")
+    from run import run_cslope
+    res = run_cslope(cs, ogs_to_cslope(model, {"method": method, "kind": "fixed"}).document)
+    assert res["error"] is None, res["error"]
+    return res["fos"]
+
+
+def _mat(mid: str = "soil", **fields) -> dict:
+    return {"id": mid, "name": mid, "unit_weight": 19.0, **fields}
+
+
+def test_first_v08_field_follows_the_order_of_e18b():
+    model = v08_model()
+    assert first_v08_field(model) is None
+    model["analysis"]["strength_state"] = "peak"
+    assert first_v08_field(model) == "analysis.strength_state"
+    # per material, in list order: the model of a material comes before its fields; fields in the order of the table
+    m0 = dict(MC30, id="a", anisotropy=[[-90, 1], [90, 1]], residual={"cohesion": 1, "friction_angle": 20})
+    m1 = _mat("b", model="barton_bandis", phi_r=28.0, jrc=8.0, jcs=50000.0)
+    model["materials"] = [m0, m1]
+    assert first_v08_field(model) == "materials[0].anisotropy"
+    model["materials"] = [dict(MC30, id="a"), m1]
+    assert first_v08_field(model) == 'materials[1].model = "barton_bandis"'
+    m2 = dict(MC30, id="c", joints=[{}], residual={"cohesion": 1, "friction_angle": 20})
+    model["materials"] = [m2]
+    assert first_v08_field(model) == "materials[0].joints"
+    # a null counts as absent
+    assert first_v08_field({"materials": [dict(MC30, anisotropy=None, joints=None, residual=None)]}) is None
+
+
+@pytest.mark.parametrize("field, material", [
+    ("materials[0].model = \"shear_normal\"", _mat(model="shear_normal", strength_curve=[[0, 0], [100, 50]])),
+    ("materials[0].model = \"barton_bandis\"", _mat(model="barton_bandis", phi_r=28.0, jrc=8.0, jcs=50000.0)),
+    ("materials[0].anisotropy", dict(MC30, anisotropy=[[-90, 1], [90, 1]])),
+    ("materials[0].residual", dict(MC30, residual={"cohesion": 1.0, "friction_angle": 20.0})),
+])
+def test_the_v08_fields_need_version_0_8(field, material):
+    model = v08_model(material)
+    model["version"] = "0.7"
+    with pytest.raises(UnsupportedModel, match=re.escape(field) + r' requiere version "0\.8"'):
+        ogs_to_cslope(model, _check("fixed", "bishop"))
+    model["version"] = "0.8"
+    assert ogs_to_cslope(model, _check("fixed", "bishop")).document["options"]
+
+
+def test_shear_normal_keeps_the_points_and_a_straight_line_is_mohr_coulomb():
+    cs = pytest.importorskip("cslope")
+    points = [[0.0, 5.0], [1000.0, 5.0 + 1000.0 * math.tan(math.radians(30.0))]]
+    conv = ogs_to_cslope(v08_model(_mat(model="shear_normal", strength_curve=points, unit_weight_sat=20.0, ru=0.1)),
+                         _check("fixed", "bishop"))
+    mat = conv.document["definition"]["materials"][0]["model"]
+    assert mat == {"kind": "shear-normal", "unitWeight": 19.0, "points": points, "unitWeightSat": 20.0, "ru": 0.1}
+    assert [i for i in cs.validate(conv.document) if i.get("severity") == "error"] == []
+    # X39 §5: a line (c = 5, tan phi = tan 30) is the Mohr-Coulomb material, to 1e-9
+    line = v08_model(_mat(model="shear_normal", strength_curve=points))
+    assert _fos(line) == pytest.approx(_fos(v08_model()), rel=1e-9)
+
+
+@pytest.mark.parametrize("curve, why", [
+    ([[0, 0]], "de 2 a 100"),
+    ([[0, 0], [1, 1], [1, 2]], "estrictamente creciente"),
+    ([[0, 0], [1, -1]], "τ ≥ 0"),
+    ([[-1, 0], [1, 1]], "σ′n ≥ 0"),
+    ([[0, 0], [1]], "pares"),
+])
+def test_shear_normal_refuses_a_bad_curve(curve, why):
+    with pytest.raises(UnsupportedModel, match=re.escape(why)):
+        ogs_to_cslope(v08_model(_mat(model="shear_normal", strength_curve=curve)), _check("fixed", "bishop"))
+
+
+def test_barton_bandis_points_by_hand_for_the_values_of_e18a():
+    # E18a: Barton-Choubey JRC 8, JCS 4000, phi_r 20: tau(30, 60, ..., 180) = 22.606219, 41.377736, ... (absolute 1e-5)
+    for sigma, tau in zip((30, 60, 90, 120, 150, 180),
+                          (22.606219, 41.377736, 58.855187, 75.518406, 91.588242, 107.19213)):
+        assert barton_bandis_tau(20.0, 8.0, 4000.0, sigma) == pytest.approx(tau, abs=1e-5)
+    assert barton_bandis_tau(20.0, 8.0, 4000.0, 754.81) == pytest.approx(364.79, abs=0.005)
+    # F8.2: zero in tension, no roughness term from JCS on, cap of 70° (phi_r 30, JRC 8: 78° at 1e-6·JCS)
+    assert barton_bandis_tau(30.0, 8.0, 100.0, -5.0) == 0.0 and barton_bandis_tau(30.0, 8.0, 100.0, 0.0) == 0.0
+    assert barton_bandis_tau(30.0, 8.0, 100.0, 150.0) == pytest.approx(150.0 * math.tan(math.radians(30.0)))
+    assert barton_bandis_tau(30.0, 8.0, 100.0, 1e-4) == pytest.approx(1e-4 * math.tan(math.radians(70.0)))
+
+
+def test_barton_bandis_is_sampled_as_zero_plus_200_log_points_and_two_nodes():
+    conv = ogs_to_cslope(v08_model(_mat(model="barton_bandis", phi_r=30.0, jrc=8.0, jcs=50000.0)), _check("fixed", "bishop"))
+    pts = conv.document["definition"]["materials"][0]["model"]["points"]
+    assert pts[0] == [0.0, 0.0]
+    sigmas = [p[0] for p in pts]
+    assert all(b > a for a, b in zip(sigmas, sigmas[1:]))
+    assert sigmas[1] == pytest.approx(1e-6 * 50000.0) and sigmas[-1] == pytest.approx(2.0 * 50000.0)
+    assert len(pts) == 1 + 200 + 2 and 50000.0 in sigmas        # (0, 0), 200 log points, JCS and the cap node
+    sigma_cap = 50000.0 * 10 ** (-(70.0 - 30.0) / 8.0)         # theta = 70° there
+    assert any(math.isclose(x, sigma_cap, rel_tol=1e-12) for x in sigmas)
+    # spacing is logarithmic: the ratio of consecutive log points is constant (but around the two inserted nodes)
+    ratios = [b / a for a, b in zip(sigmas[2:], sigmas[3:])]
+    assert max(ratios) / min(ratios) < 2.0 and min(ratios) < 1.0001 + 0.0762      # nodes split one ratio in two
+    assert all(p[1] == pytest.approx(barton_bandis_tau(30.0, 8.0, 50000.0, p[0]), rel=1e-12) for p in pts[1:])
+    assert any("Barton-Bandis (F8.13)" in n for n in conv.notes)
+
+
+@pytest.mark.parametrize("phi_r, jrc, jcs", [(30, 8, 50000), (30, 8, 1000), (30, 16, 100), (25, 4, 100), (20, 8, 4000)])
+def test_barton_bandis_sampling_error_is_measured_and_the_nodes_refine_it(phi_r, jrc, jcs):
+    """X43 §5.1 measured 0.07 %-0.12 % of its own sampling. Here the 200 log points alone have up to 0.69 %; with the two
+    exact nodes (JCS and the 70° cap) the largest relative error of tau over [1e-6·JCS, 2·JCS] is <= 0.02 %."""
+    bare = [[0.0, 0.0]] + [[s, barton_bandis_tau(phi_r, jrc, jcs, s)]
+                           for s in (jcs * 1e-6 * (2e6) ** (i / 199) for i in range(200))]
+    err_bare, _ = barton_bandis_sampling_error(phi_r, jrc, jcs, bare, n=4000)
+    err, at = barton_bandis_sampling_error(phi_r, jrc, jcs, n=4000)
+    assert err <= 2e-4, (err, at)
+    assert err_bare <= 7e-3
+    assert err < err_bare or err_bare < 2e-4
+
+
+def test_barton_bandis_with_jrc_zero_is_mohr_coulomb_without_cohesion():
+    """X39 §5: JRC = 0 is MC(c = 0, phi_r); the sampled line goes through the origin, so cSlope gives the same FS."""
+    bb = v08_model(_mat(model="barton_bandis", phi_r=30.0, jrc=0.0, jcs=50000.0))
+    mc = v08_model(_mat(model="mohr_coulomb", cohesion=0.0, friction_angle=30.0))
+    assert _fos(bb) == pytest.approx(_fos(mc), rel=1e-9)
+
+
+def test_barton_bandis_rejects_out_of_range_values():
+    for fields, why in ((dict(phi_r=70.0, jrc=8.0, jcs=100.0), "phi_r"), (dict(phi_r=0.0, jrc=8.0, jcs=100.0), "phi_r"),
+                        (dict(phi_r=30.0, jrc=20.5, jcs=100.0), "JRC"), (dict(phi_r=30.0, jrc=8.0, jcs=0.0), "JCS"),
+                        (dict(phi_r=30.0, jrc=8.0), "requiere el campo 'jcs'")):
+        with pytest.raises(UnsupportedModel, match=why):
+            ogs_to_cslope(v08_model(_mat(model="barton_bandis", **fields)), _check("fixed", "bishop"))
+    with pytest.raises(UnsupportedModel, match="no admite el campo 'cohesion'"):
+        ogs_to_cslope(v08_model(_mat(model="barton_bandis", phi_r=30.0, jrc=8.0, jcs=100.0, cohesion=1.0)),
+                      _check("fixed", "bishop"))
+    with pytest.raises(UnsupportedModel, match="no admite el campo 'jrc'"):
+        ogs_to_cslope(v08_model(dict(MC30, jrc=8.0)), _check("fixed", "bishop"))
+
+
+def test_anisotropy_of_a_mohr_coulomb_material_is_the_same_pairs_and_a_constant_one_is_mohr_coulomb():
+    pairs = [[-90, 0.5], [0, 1.0], [90, 1.5]]                    # X38 §3.4
+    conv = ogs_to_cslope(v08_model(dict(MC30, anisotropy=pairs)), _check("fixed", "bishop"))
+    assert conv.document["definition"]["materials"][0]["model"] == {
+        "kind": "anisotropic-function", "unitWeight": 19.0, "cohesion": 5.0, "frictionAngle": 30.0,
+        "modifierFunction": [[-90.0, 0.5], [0.0, 1.0], [90.0, 1.5]]}
+    # G2 on the oracle: a constant modulator m is MC(c·m, phi·m); m = 1 is MC (X38 §3.4: exact)
+    for m in (1.0, 0.8, 1.5):
+        const = v08_model(dict(MC30, anisotropy=[[-90, m], [90, m]]))
+        ref = v08_model(dict(MC30, cohesion=5.0 * m, friction_angle=30.0 * m))
+        assert _fos(const) == pytest.approx(_fos(ref), rel=1e-9)
+
+
+def test_anisotropy_is_in_the_sliding_frame_and_is_not_reflected_with_the_mirror():
+    """F8.0, X38 §3.4: the model and its mirror give the same FS with the same function; reflecting the function changes it."""
+    pairs = [[-90, 0.5], [0, 1.0], [90, 1.5]]
+    reflected = [[-a, f] for a, f in pairs][::-1]
+    ltr = _fos(v08_model(dict(MC30, anisotropy=pairs)))
+    rtl = _fos(v08_model(dict(MC30, anisotropy=pairs), mirror=True))
+    assert rtl == pytest.approx(ltr, rel=1e-9)
+    other = _fos(v08_model(dict(MC30, anisotropy=reflected)))
+    assert abs(other - ltr) / ltr > 0.05
+    assert _fos(v08_model(dict(MC30, anisotropy=reflected), mirror=True)) == pytest.approx(other, rel=1e-9)
+
+
+def test_anisotropy_of_undrained_and_shansep_goes_to_the_model_key():
+    cs = pytest.importorskip("cslope")
+    pairs = [[-45, 0.82], [0, 1.0], [60, 1.5]]
+    und = v08_model(_mat(model="undrained", undrained_strength=30.0, anisotropy=pairs))
+    und["version"] = "0.8"
+    doc = ogs_to_cslope(und, _check("fixed", "bishop")).document
+    assert doc["definition"]["materials"][0]["model"] == {
+        "kind": "undrained", "unitWeight": 19.0, "undrainedShearStrength": 30.0,
+        "anisotropy": [[-45.0, 0.82], [0.0, 1.0], [60.0, 1.5]]}
+    assert [i for i in cs.validate(doc) if i.get("severity") == "error"] == []
+    sh = v08_model(_mat(model="shansep", shansep={"ratio": 0.25, "exponent": 0.8, "ocr": 1.5}, anisotropy=pairs))
+    doc = ogs_to_cslope(sh, _check("fixed", "bishop")).document
+    assert doc["definition"]["materials"][0]["model"]["anisotropy"] == [[-45.0, 0.82], [0.0, 1.0], [60.0, 1.5]]
+    assert doc["definition"]["materials"][0]["model"]["kind"] == "shansep"
+    assert [i for i in cs.validate(doc) if i.get("severity") == "error"] == []
+    # a modulator of 1 everywhere changes nothing (G2)
+    one = v08_model(_mat(model="undrained", undrained_strength=30.0, anisotropy=[[-90, 1.0], [90, 1.0]]))
+    plain = v08_model(_mat(model="undrained", undrained_strength=30.0))
+    assert _fos(one) == pytest.approx(_fos(plain), rel=1e-9)
+
+
+@pytest.mark.parametrize("bad, why", [
+    ([[0, 1.0]], "de 2 a 50"),
+    ([[0, 1.0], [0, 1.0]], "estrictamente creciente"),
+    ([[-91, 1.0], [0, 1.0]], "α en [-90, 90]"),
+    ([[0, -0.1], [10, 1.0]], "f ≥ 0"),
+])
+def test_anisotropy_refuses_a_bad_function(bad, why):
+    with pytest.raises(UnsupportedModel, match=re.escape(why)):
+        ogs_to_cslope(v08_model(dict(MC30, anisotropy=bad)), _check("fixed", "bishop"))
+
+
+def test_anisotropy_where_the_contract_forbids_it_is_refused():
+    pairs = [[-90, 1.0], [90, 1.0]]
+    hb = _mat(model="hoek_brown", ucs=30000.0, gsi=50.0, mi=10.0, disturbance=0.0, anisotropy=pairs)
+    with pytest.raises(UnsupportedModel, match="no admite el campo 'anisotropy'"):
+        ogs_to_cslope(v08_model(hb), _check("fixed", "bishop"))
+    with pytest.raises(UnsupportedModel, match="no admite el campo 'anisotropy'"):
+        ogs_to_cslope(v08_model(_mat(model="shear_normal", strength_curve=[[0, 0], [10, 5]], anisotropy=pairs)),
+                      _check("fixed", "bishop"))
+    both = dict(MC30, anisotropy=pairs, joints=[{"dip": 30, "dip_direction": "right", "a": 5, "b": 5,
+                                                 "strength": {"model": "mohr_coulomb", "cohesion": 1, "friction_angle": 6}}])
+    with pytest.raises(UnsupportedModel, match="joints y anisotropy a la vez"):
+        ogs_to_cslope(v08_model(both), _check("fixed", "bishop"))
+
+
+# ------------------------------------------------------------------------------------------------ joints with a step
+
+def test_the_window_of_a_joint_moves_to_the_sliding_frame_with_alpha_j_equal_s_beta():
+    right, left = {"dip": 25, "dip_direction": "right"}, {"dip": 25, "dip_direction": "left"}
+    # beta = -dip (right) or +dip (left); s = +1 for rtl and -1 for ltr (the `sign` of slicer.rs)
+    assert joint_window_alpha(right, "ltr") == 25.0 and joint_window_alpha(left, "ltr") == -25.0
+    assert joint_window_alpha(right, "rtl") == -25.0 and joint_window_alpha(left, "rtl") == 25.0
+    # the mirror of a model reflects the dip direction and the orientation: the same alpha_j
+    assert joint_window_alpha(right, "ltr") == joint_window_alpha(left, "rtl")
+    # E18a, slice 7 of Compound: base 48.5° to the right, family at 50.5° to the right, sliding to the right
+    assert joint_window_alpha({"dip": 50.5, "dip_direction": "right"}, "ltr") == 50.5
+
+
+def test_step_window_by_hand():
+    # inside: window of ±5° around 25°, factor 0.4, ramps of 0.01°
+    assert step_window_modifier(25.0, 5.0, 0.4) == [[-90.0, 1.0], [20 - 0.01, 1.0], [20.0, 0.4], [30.0, 0.4],
+                                                    [30.01, 1.0], [90.0, 1.0]]
+    # leaves [-90, 90] by the top: alpha_j = 85, a = 10 -> [75, 90] and [-90, -85] (modulo 180)
+    assert step_window_modifier(85.0, 10.0, 0.4) == [[-90.0, 0.4], [-85.0, 0.4], [-85.0 + 0.01, 1.0], [75.0 - 0.01, 1.0],
+                                                     [75.0, 0.4], [90.0, 0.4]]
+    # by the bottom: alpha_j = -80, a = 15 -> [-90, -65] and [100 - 180... = 85, 90]
+    assert step_window_modifier(-80.0, 15.0, 0.4) == [[-90.0, 0.4], [-65.0, 0.4], [-65.0 + 0.01, 1.0], [85.0 - 0.01, 1.0],
+                                                      [85.0, 0.4], [90.0, 0.4]]
+    # a half width of 90° or more covers the whole range
+    assert step_window_modifier(10.0, 90.0, 0.7) == [[-90.0, 0.7], [90.0, 0.7]]
+
+
+def _joint_material(dip=25.0, direction="right", a=5.0, b=5.0, c_r=20.0, phi_r=30.0, f=0.4, **strength):
+    joint = {"dip": dip, "dip_direction": direction, "a": a, "b": b,
+             "strength": {"model": "mohr_coulomb", "cohesion": c_r * f, "friction_angle": phi_r * f, **strength}}
+    return _mat(model="mohr_coulomb", cohesion=c_r, friction_angle=phi_r, joints=[joint])
+
+
+@pytest.mark.parametrize("direction, mirror, alpha_j", [
+    ("right", False, 25.0),     # ltr, the joint dips to the right: adverse, alpha_j > 0
+    ("left", False, -25.0),     # ltr, the joint dips into the slope: alpha_j < 0
+    ("left", True, 25.0),       # the mirror (rtl) of the first one
+    ("right", True, -25.0),     # the mirror of the second one
+])
+def test_a_step_joint_becomes_a_modulator_in_the_sliding_frame(direction, mirror, alpha_j):
+    cs = pytest.importorskip("cslope")
+    conv = ogs_to_cslope(v08_model(_joint_material(direction=direction), mirror=mirror), _check("fixed", "bishop"))
+    mat = conv.document["definition"]["materials"][0]["model"]
+    assert mat["kind"] == "anisotropic-function" and (mat["cohesion"], mat["frictionAngle"]) == (20.0, 30.0)
+    assert mat["modifierFunction"] == step_window_modifier(alpha_j, 5.0, 0.4)
+    assert any("junta con escalón" in n for n in conv.notes)
+    assert [i for i in cs.validate(conv.document) if i.get("severity") == "error"] == []
+
+
+def test_a_step_joint_and_its_mirror_give_the_same_fs_and_a_joint_over_the_whole_range_is_the_joint_material():
+    adverse = _fos(v08_model(_joint_material(dip=20.0, direction="right", a=12.0, b=12.0)))
+    mirrored = _fos(v08_model(_joint_material(dip=20.0, direction="left", a=12.0, b=12.0), mirror=True))
+    assert mirrored == pytest.approx(adverse, rel=1e-9)
+    assert adverse < _fos(v08_model(dict(MC30, cohesion=20.0)))              # weaker than the rock alone
+    # a = b = 90: the joint governs every base, so it is MC(c_j, phi_j) (G2: a = b = 90 = the joint in all the bases)
+    everywhere = v08_model(_joint_material(a=90.0, b=90.0, f=0.6))
+    joint_only = v08_model(dict(MC30, cohesion=12.0, friction_angle=18.0))
+    assert _fos(everywhere) == pytest.approx(_fos(joint_only), rel=1e-9)
+
+
+@pytest.mark.parametrize("mutate, why", [
+    (lambda m: m["joints"][0].update(a=2.0, b=8.0), "ventana con rampa"),
+    (lambda m: m["joints"][0]["strength"].update(cohesion=15.0), "c_j/c_r = φ_j/φ_r"),
+    (lambda m: m["joints"].append(dict(m["joints"][0])), "2 familias"),
+    (lambda m: m["joints"][0].update(strength={"model": "barton_bandis", "phi_r": 25.0, "jrc": 6.0, "jcs": 4000.0}),
+     "la ley de la junta (barton_bandis)"),
+    (lambda m: m["joints"][0].update(a=0.0, b=0.0), "a = b = 0"),
+    (lambda m: m["joints"][0].update(dip_direction="up"), "dip_direction"),
+    (lambda m: m.update(friction_angle=0.0), "φ de roca igual a 0"),
+])
+def test_a_joint_without_conversion_is_refused_with_a_message(mutate, why):
+    material = _joint_material()
+    mutate(material)
+    with pytest.raises(UnsupportedModel, match=re.escape(why)):
+        ogs_to_cslope(v08_model(material), _check("fixed", "bishop"))
+
+
+def test_joints_on_a_hoek_brown_rock_have_no_conversion():
+    hb = _mat(model="hoek_brown", ucs=30000.0, gsi=50.0, mi=10.0, disturbance=0.0,
+              joints=[{"dip": 30, "dip_direction": "right", "a": 5, "b": 5,
+                       "strength": {"model": "mohr_coulomb", "cohesion": 1, "friction_angle": 6}}])
+    with pytest.raises(UnsupportedModel, match="joints sobre hoek_brown no tiene conversión"):
+        ogs_to_cslope(v08_model(hb), _check("fixed", "bishop"))
+    shear = _mat(model="shear_normal", strength_curve=[[0, 0], [10, 5]], joints=[{}])
+    with pytest.raises(UnsupportedModel, match="no admite el campo 'joints'"):
+        ogs_to_cslope(v08_model(shear), _check("fixed", "bishop"))
+
+
+def test_the_ratio_condition_allows_a_zero_cohesion_rock():
+    material = _joint_material(c_r=0.0, f=0.5)
+    material["joints"][0]["strength"]["cohesion"] = 0.0
+    mat = ogs_to_cslope(v08_model(material), _check("fixed", "bishop")).document["definition"]["materials"][0]["model"]
+    assert mat["kind"] == "anisotropic-function" and mat["cohesion"] == 0.0 and mat["frictionAngle"] == 30.0
+
+
+def test_the_residual_state_has_no_conversion_but_peak_and_a_stored_residual_do():
+    residual = {"cohesion": 1.0, "friction_angle": 20.0}
+    model = v08_model(dict(MC30, residual=residual))
+    assert ogs_to_cslope(model, _check("fixed", "bishop")).document["definition"]["materials"][0]["model"] == {
+        "kind": "mohr-coulomb", "unitWeight": 19.0, "cohesion": 5.0, "frictionAngle": 30.0}
+    model["analysis"]["strength_state"] = "peak"
+    assert ogs_to_cslope(model, _check("fixed", "bishop")).document["options"]
+    model["analysis"]["strength_state"] = "residual"
+    with pytest.raises(UnsupportedModel, match='strength_state "residual" no tiene conversión'):
+        ogs_to_cslope(model, _check("fixed", "bishop"))
+    model["version"] = "0.7"
+    model["analysis"]["strength_state"] = "peak"
+    model["materials"][0].pop("residual")
+    with pytest.raises(UnsupportedModel, match=r'analysis\.strength_state requiere version "0\.8"'):
+        ogs_to_cslope(model, _check("fixed", "bishop"))
+
+
+def test_the_two_interaction_rejections_name_the_four_nonlinear_materials_e18b():
+    nonlinear = [_mat(model="barton_bandis", phi_r=30.0, jrc=8.0, jcs=1000.0),
+                 _mat(model="shear_normal", strength_curve=[[0, 0], [10, 5]])]
+    for material in nonlinear:
+        model = v08_model(material, tension_crack={"depth": "auto", "water_fill": 0.0})
+        with pytest.raises(UnsupportedModel, match=r'"auto" no se admite con materiales hoek_brown, shansep, barton_bandis '
+                                                   r'o shear_normal; use una profundidad fija'):
+            ogs_to_cslope(model, _check("fixed", "bishop"))
+        model = v08_model(material)
+        model["reinforcements"] = [dict(IM_PILE, x1=30, x2=30, y1=15, y2=5)]
+        with pytest.raises(UnsupportedModel, match=r"lateral_pressure \(Ito-Matsui\) no se admite con materiales "
+                                                   r"hoek_brown, shansep, barton_bandis o shear_normal"):
+            ogs_to_cslope(model, _check("fixed", "bishop"))
+    # the joints do not count: they look at the `model` of the material (E18b)
+    rock = v08_model(_joint_material(), tension_crack={"depth": "auto", "water_fill": 0.0})
+    assert "tensionCrackAuto" in ogs_to_cslope(rock, _check("fixed", "bishop")).document["options"]
