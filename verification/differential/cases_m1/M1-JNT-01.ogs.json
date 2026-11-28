@@ -4,7 +4,7 @@
   "meta": {
     "id": "M1-JNT-01",
     "title": "Junta con escalón en contra del talud: dip 30° `left`, desliza hacia −x",
-    "notes": "Roca MC c 20, φ 30 con una familia de juntas (a = b = 12°, c 10, φ 15: f = 0,5). Buza hacia la cara: α_j = +30° en el marco del deslizamiento, la base crítica cae en la ventana (en contra del talud)."
+    "notes": "Roca MC c 20, φ 30 con una familia de juntas (a = b = 12°, c 10, φ 15: f = 0,5). Buza hacia la cara: α_j = +30° en el marco del deslizamiento, la base crítica cae en la ventana (en contra del talud). E18g §1: se corre con 200 dovelas en los dos motores: a 50 dovelas la partición de ogs y la de cSlope difieren en la dovela del borde de la ventana (base 17,975° en ogs y 18,000° en cSlope, borde en 18°) y el FS fijo salta ±1,8 % por esa sola dovela, en los dos motores (mover a de 12,00° a 12,03° baja ogs de 1,38598 a 1,36114). Δ de ogs frente a cSlope, círculo fijo, Bishop / Spencer: a 50 dovelas +1,77 % / +1,79 %, a 200 dovelas +0,04 % / +0,04 %."
   },
   "units": "SI",
   "materials": [
@@ -71,7 +71,7 @@
       "bishop",
       "spencer"
     ],
-    "slices": 50,
+    "slices": 200,
     "tolerance": 1e-05,
     "max_iterations": 500,
     "min_m_alpha": 0.2,
@@ -85,9 +85,9 @@
     },
     "surface": {
       "type": "circle",
-      "xc": 14.269360617643855,
-      "yc": 69.08694243727459,
-      "r": 59.364152797272766
+      "xc": 13.953031003249343,
+      "yc": 69.57679842856525,
+      "r": 59.88276559908474
     }
   }
 }

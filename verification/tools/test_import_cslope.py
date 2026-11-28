@@ -1599,8 +1599,16 @@ def test_m1_rocplane_cases_are_written_with_their_tolerances_and_controls():
 
 
 def test_m1_compound_cases_use_the_geometry_of_x43_and_the_one_sided_criterion():
+    # E18f: COMPOUND-I cumple el criterio de un lado pero la aceptación compara a dos lados: está en pending/M1 (HOLD.json); COMPOUND-D, en cases
     for cid, published, direction in (("COMPOUND-I", 1.12, "left_to_right"), ("COMPOUND-D", 1.84, "right_to_left")):
-        c = _case(cid)
+        if cid == "COMPOUND-I":
+            assert not os.path.exists(os.path.join(CASES_DIR, "COMPOUND-I.json"))
+            with open(os.path.join(M1_DIR, "COMPOUND-I.json"), encoding="utf-8") as fh:
+                c = json.load(fh)
+            (held,) = json.load(open(os.path.join(M1_DIR, "HOLD.json"), encoding="utf-8"))
+            assert (held["id"], held["method"], held["published"]) == ("COMPOUND-I", "morgenstern_price", 1.12) and "E18f" in held["diagnosis"]
+        else:
+            c = _case(cid)
         assert imp.gate_schema_f3r(c, SCHEMA_08) == [] and imp.gate_search(c) == []
         model = c["model"]
         assert model["slope"]["direction"] == direction
@@ -1615,5 +1623,5 @@ def test_m1_compound_cases_use_the_geometry_of_x43_and_the_one_sided_criterion()
 def test_m1_pending_index_lists_the_batch_and_the_cases_index_has_its_section():
     index = open(os.path.join(CASES_DIR, "INDEX.md"), encoding="utf-8").read()
     assert "## Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)" in index
-    assert "**8** casos con **21** checks, de la versión 0.8" in index
+    assert "**7** casos con **20** checks, de la versión 0.8" in index
     assert os.path.isfile(os.path.join(M1_DIR, "INDEX.md")) and os.path.isfile(os.path.join(M1_DIR, "HOLD.json"))

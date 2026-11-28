@@ -132,7 +132,53 @@ def joint_model(mid: str, title: str, notes: str, dip: float, dip_direction: str
     return model(mid, title, notes, [mc("roca", 20.0, 20.0, 30.0, joints=[joint])], one_region("roca", polygon), direction)
 
 
+# E18d §5: en estos modelos la búsqueda circular de ogs con `max_radius_factor` 5 queda sobre el crítico de cSlope (círculos de 84 a 129 m
+# en un talud de 70 m de ancho). Se declara 10, con la cifra medida de Bishop frente a cSlope (el oráculo no usa el factor: `m1_oracle.py`
+# lo ignora, solo mira el presupuesto n_entry·n_exit·n_radius). Los checks en el círculo fijo no cambian.
+RADIUS_FACTOR = 10.0
+RADIUS_MEASURED = {          # id: (Δ con factor 5, Δ con factor 10), ogs frente a cSlope, Bishop, búsqueda
+    "M1-MOD-01": (0.01302, 0.00263), "M1-MOD-02": (0.01302, 0.00263), "M1-MOD-03": (0.02899, 0.00441),
+    "M1-CUR-01": (0.01816, 0.00197), "M1-CUR-02": (0.02296, 0.01131),
+}
+
+
 def models() -> list[dict]:
+    rows = _models()
+    for m in rows:
+        measured = RADIUS_MEASURED.get(m["meta"]["id"])
+        if measured is None:
+            continue
+        m["analysis"]["search"]["max_radius_factor"] = RADIUS_FACTOR
+        m["meta"]["notes"] += (f" E18d §5: `max_radius_factor` {RADIUS_FACTOR:g} en la búsqueda; con 5 ogs quedaba {100 * measured[0]:+.2f} % sobre el "
+                               f"crítico de cSlope (Bishop) y con {RADIUS_FACTOR:g} queda {100 * measured[1]:+.2f} %.")
+    for m in rows:
+        cid = m["meta"]["id"]
+        if cid in JOINT_SLICES_MEASURED:
+            m["analysis"]["slices"] = JOINT_SLICES
+            m["meta"]["notes"] += JOINT_SLICES_NOTE.format(slices=JOINT_SLICES, at50=JOINT_SLICES_MEASURED[cid][0], at200=JOINT_SLICES_MEASURED[cid][1])
+        if cid == "M1-CUR-02":
+            m["analysis"]["search"].update(n_entry=CUR02_MESH, n_exit=CUR02_MESH, n_radius=CUR02_MESH)
+            m["meta"]["notes"] += (f" E18g §2: malla de búsqueda {CUR02_MESH}×{CUR02_MESH}×{CUR02_MESH}; con 20×20×20 y `max_radius_factor` 10 ogs quedaba +1,13 % "
+                                   "sobre cSlope (1,12244 frente a 1,10989) por la resolución de la malla (en el círculo fijo del oráculo ogs da 1,10985, −0,004 %); "
+                                   f"con {CUR02_MESH}×{CUR02_MESH}×{CUR02_MESH} la búsqueda de ogs da 1,10996 (+0,007 %).")
+    return rows
+
+
+# E18g §1: los checks de juntas con escalón (a = b) de la batería se corren con 200 dovelas en los dos motores. A 50 dovelas la partición de
+# ogs y la de cSlope difieren en la dovela del borde de la ventana (base 17,975° en ogs y 18,000° en cSlope, borde en 18°) y el FS salta ±1,8 %
+# por esa sola dovela, en los dos motores; no es un error de ley.
+JOINT_SLICES = 200
+JOINT_SLICES_NOTE = (" E18g §1: se corre con {slices} dovelas en los dos motores: a 50 dovelas la partición de ogs y la de cSlope difieren en la dovela del borde de "
+                     "la ventana (base 17,975° en ogs y 18,000° en cSlope, borde en 18°) y el FS fijo salta ±1,8 % por esa sola dovela, en los dos motores "
+                     "(mover a de 12,00° a 12,03° baja ogs de 1,38598 a 1,36114). Δ de ogs frente a cSlope, círculo fijo, Bishop / Spencer: a 50 dovelas {at50}, a {slices} dovelas {at200}.")
+JOINT_SLICES_MEASURED = {          # id: (Δ a 50 dovelas, Δ a 200 dovelas), círculo fijo, Bishop / Spencer
+    "M1-JNT-01": ("+1,77 % / +1,79 %", "+0,04 % / +0,04 %"), "M1-JNT-03": ("+1,77 % / +1,79 %", "+0,04 % / +0,04 %"),
+    "M1-JNT-04": ("+0,81 % / +1,01 %", "+0,18 % / +0,23 %"), "M1-JNT-02": ("+0,01 % / +0,01 %", "+0,00 % / +0,00 %"),
+}
+CUR02_MESH = 60
+
+
+def _models() -> list[dict]:
     rows: list[dict] = []
     # ---------------------------------------------------------------------------------------- moduladora (Mohr-Coulomb)
     rows.append(aniso_band_model(

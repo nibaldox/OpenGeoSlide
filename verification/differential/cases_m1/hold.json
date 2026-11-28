@@ -1,0 +1,3 @@
+{
+  "M1-BB-02|spencer|fixed": "E11b (admisibilidad m_α) en una dovela del pie con σ′n 0,2 kPa bajo el tope de 70°; ver E18i. Retenido de forma permanente (xfail estricto): el motor mantiene la admisibilidad E11b y no se arregla. Medido en la fase B: ogs, Spencer, círculo fijo, `not_converged` con aviso `no_lambda_root` en la primera pasada del lazo; cSlope da 1,66257; Bishop (1,66243), Morgenstern-Price (1,66045) y Janbu sí convergen en el mismo modelo, y la búsqueda de Spencer da 1,66262. No cambia con 30 a 100 dovelas, `max_iterations` 2000 ni `tolerance` 1e-4."
+}

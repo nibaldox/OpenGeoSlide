@@ -232,14 +232,14 @@
       "id": "M1-CUR-02",
       "method": "bishop",
       "kind": "search",
-      "fos": 1.10988596075039,
+      "fos": 1.1172578397418003,
       "converged": true
     },
     {
       "id": "M1-CUR-02",
       "method": "bishop",
       "kind": "fixed",
-      "fos": 1.10988596075039,
+      "fos": 1.1172578397418003,
       "converged": true
     },
     {
@@ -358,112 +358,112 @@
       "id": "M1-JNT-01",
       "method": "bishop",
       "kind": "search",
-      "fos": 1.3619155901188786,
+      "fos": 1.3715764900103777,
       "converged": true
     },
     {
       "id": "M1-JNT-01",
       "method": "bishop",
       "kind": "fixed",
-      "fos": 1.3619155901188786,
+      "fos": 1.3715764900103777,
       "converged": true
     },
     {
       "id": "M1-JNT-01",
       "method": "spencer",
       "kind": "search",
-      "fos": 1.397659953481817,
+      "fos": 1.4074114236589814,
       "converged": true
     },
     {
       "id": "M1-JNT-01",
       "method": "spencer",
       "kind": "fixed",
-      "fos": 1.3976392004546974,
+      "fos": 1.4074173021597698,
       "converged": true
     },
     {
       "id": "M1-JNT-02",
       "method": "bishop",
       "kind": "search",
-      "fos": 2.051862274806207,
+      "fos": 2.051699507664316,
       "converged": true
     },
     {
       "id": "M1-JNT-02",
       "method": "bishop",
       "kind": "fixed",
-      "fos": 2.051862274806207,
+      "fos": 2.051699507664316,
       "converged": true
     },
     {
       "id": "M1-JNT-02",
       "method": "spencer",
       "kind": "search",
-      "fos": 2.0482426645952487,
+      "fos": 2.0480974671619774,
       "converged": true
     },
     {
       "id": "M1-JNT-02",
       "method": "spencer",
       "kind": "fixed",
-      "fos": 2.0482699655435423,
+      "fos": 2.048125419513823,
       "converged": true
     },
     {
       "id": "M1-JNT-03",
       "method": "bishop",
       "kind": "search",
-      "fos": 1.3619155901188686,
+      "fos": 1.371576490010386,
       "converged": true
     },
     {
       "id": "M1-JNT-03",
       "method": "bishop",
       "kind": "fixed",
-      "fos": 1.3619155901188686,
+      "fos": 1.371576490010386,
       "converged": true
     },
     {
       "id": "M1-JNT-03",
       "method": "spencer",
       "kind": "search",
-      "fos": 1.397659953481819,
+      "fos": 1.4074114236589796,
       "converged": true
     },
     {
       "id": "M1-JNT-03",
       "method": "spencer",
       "kind": "fixed",
-      "fos": 1.3976392004546883,
+      "fos": 1.4074173021597791,
       "converged": true
     },
     {
       "id": "M1-JNT-04",
       "method": "bishop",
       "kind": "search",
-      "fos": 0.7956885183556544,
+      "fos": 0.7972118441043715,
       "converged": true
     },
     {
       "id": "M1-JNT-04",
       "method": "bishop",
       "kind": "fixed",
-      "fos": 0.7956885183556544,
+      "fos": 0.7972118441043715,
       "converged": true
     },
     {
       "id": "M1-JNT-04",
       "method": "spencer",
       "kind": "search",
-      "fos": 0.7950070055037278,
+      "fos": 0.796558866464903,
       "converged": true
     },
     {
       "id": "M1-JNT-04",
       "method": "spencer",
       "kind": "fixed",
-      "fos": 0.7950070055037278,
+      "fos": 0.7965486059761888,
       "converged": true
     }
   ]

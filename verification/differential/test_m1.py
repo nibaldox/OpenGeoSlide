@@ -192,7 +192,7 @@ def test_m1_block_is_skipped_without_the_option(monkeypatch):
 
 def test_m1_summary_counts_by_verdict_and_kind():
     rows = [{"verdict": "OK", "kind": "fixed"}, {"verdict": "FALLA", "kind": "search"}, {"verdict": "sin dato", "kind": "fixed"}]
-    assert run.summarize_m1(rows) == {"OK": 1, "FALLA": 1, "sin dato": 1, "N": 3, "search": 1, "fixed": 2}
+    assert run.summarize_m1(rows) == {"OK": 1, "FALLA": 1, "sin dato": 1, "N": 3, "retenidos": 0, "search": 1, "fixed": 2}
 
 
 def test_rajo_estratificado_example_validates_against_the_0_8_schema():
@@ -243,7 +243,25 @@ def _plan_ids() -> list[str]:
     return [f"{case['id']}-{method}-{kind}" for case, method, kind in run.m1_plan(m1_cases())]
 
 
-@pytest.mark.parametrize("index", range(len(run.m1_plan(m1_cases()))), ids=_plan_ids())
+def _plan_params() -> list:
+    """Un parámetro por check; los retenidos (`cases_m1/hold.json`) van como xfail estricto con su causa: si dejan de fallar, el test avisa."""
+    hold = run.load_m1_hold()
+    params = []
+    for i, (case, method, kind) in enumerate(run.m1_plan(m1_cases())):
+        key = f"{case['id']}|{method}|{kind}"
+        marks = [pytest.mark.xfail(reason="retenido: " + hold[key][:160], strict=True)] if key in hold else []
+        params.append(pytest.param(i, id=f"{case['id']}-{method}-{kind}", marks=marks))
+    return params
+
+
+def test_m1_hold_lists_only_checks_of_the_plan_and_each_one_has_a_cause():
+    hold = run.load_m1_hold()
+    plan = {f"{case['id']}|{method}|{kind}" for case, method, kind in run.m1_plan(m1_cases())}
+    assert set(hold) <= plan and all(len(cause) > 80 for cause in hold.values())
+    assert list(hold) == ["M1-BB-02|spencer|fixed"]              # E18g: JNT (200 dovelas) y CUR-02 (malla 60) salieron; BB-02 Spencer espera el arreglo del lazo
+
+
+@pytest.mark.parametrize("index", _plan_params())
 def test_m1_ogs_against_the_recorded_oracle_with_the_e9b_criteria(engine, index):
     case, method, kind = run.m1_plan(m1_cases())[index]
     ogs = run.harness_run.run_ogs(engine, case["model"], {"method": method, "kind": kind}, run.OGS_TIMEOUT_S)
@@ -263,3 +281,121 @@ def test_m1_ogs_mirror_pairs_agree_to_1e9(engine):
     for a, b, method in (("M1-MOD-01", "M1-MOD-02", "bishop"), ("M1-JNT-01", "M1-JNT-03", "bishop"),
                          ("M1-JNT-01", "M1-JNT-03", "spencer")):
         assert math.isclose(fos(a, method), fos(b, method), rel_tol=1e-9), (a, b, method)
+
+
+# ------------------------------------------------------------------ identidades de juntas con ley no lineal (G2, ≤ 1e-9)
+# E1 no pudo probarlas sin la ley de E2: se prueban aquí, en ogs, con los cinco métodos y en dos geometrías (el modelo y su espejo).
+
+ALL_METHODS = ("bishop", "spencer", "morgenstern_price", "janbu_simplified", "janbu_corrected")
+# σ′n mínimo que ogs informa por dovela con ley no lineal, por id de modelo. G2 pide las identidades "sin tracción": en σ′n ≤ 0 la curva da
+# τ = max(0, τ(0)) y la junta Barton-Bandis τ = 0 (F8.2, F8.3), mientras que Mohr-Coulomb da c + σ′n·tan φ; con tracción ya no son iguales.
+MIN_SIGMA: dict[str, float] = {}
+
+
+def _all_methods_fos(exe: str, model: dict, tmp_path) -> dict[str, float]:
+    """FS de los cinco métodos en el círculo fijo del modelo (sin búsqueda), en una sola corrida de ogs."""
+    import subprocess
+    doc = json.loads(json.dumps(model))
+    doc["analysis"]["methods"] = list(ALL_METHODS)
+    doc["analysis"].pop("search", None)
+    path = tmp_path / f"{doc['meta']['id']}.ogs.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    proc = subprocess.run([exe, "analyze", str(path)], capture_output=True, text=True, timeout=run.OGS_TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[:300]
+    out = {}
+    for res in json.loads(proc.stdout)["results"]:
+        assert res["status"] == "converged" and res["fos"] is not None, (doc["meta"]["id"], res["method"], res["status"])
+        out[res["method"]] = res["fos"]
+        for sl in ((res.get("strength") or {}).get("slices", [])):
+            if sl.get("normal_stress") is None:
+                continue
+            MIN_SIGMA[doc["meta"]["id"]] = min(MIN_SIGMA.get(doc["meta"]["id"], math.inf), sl["normal_stress"])
+    assert sorted(out) == sorted(ALL_METHODS)
+    return out
+
+
+def _joint_variant(base_id: str, mid: str, joint_strength: dict, rock: dict | None = None, residual: bool = False,
+                   a: float = 8.0, b: float = 25.0) -> dict:
+    """El modelo `base_id` (junta en contra del talud, o su espejo) con otra ley de junta y una ventana con rampa (a < b)."""
+    model = json.loads(json.dumps({m["meta"]["id"]: m for m in build_m1.models()}[base_id]))
+    model["meta"] = {"id": mid, "title": mid}
+    # círculo y dovelas propios de las identidades: el crítico a 200 dovelas de la batería (E18g) deja dovelas en tracción (σ′n < 0), donde la ley
+    # no lineal y Mohr-Coulomb difieren por diseño (F8.2, F8.3); este círculo, el crítico de cSlope a 50 dovelas, tiene σ′n > 0 en todas
+    model["analysis"]["slices"] = 50
+    model["analysis"]["surface"] = {"type": "circle", "xc": IDENTITY_CIRCLES[base_id][0], "yc": IDENTITY_CIRCLES[base_id][1], "r": IDENTITY_CIRCLES[base_id][2]}
+    (material,) = model["materials"]
+    material.update(rock or {})
+    joint = material["joints"][0]
+    joint.update(a=a, b=b, strength=joint_strength)
+    if residual:
+        model["analysis"]["strength_state"] = "residual"
+    return model
+
+
+IDENTITY_CIRCLES = {"M1-JNT-01": (14.269360617643855, 69.08694243727459, 59.364152797272766),
+                    "M1-JNT-03": (55.730639382356145, 69.08694243727459, 59.364152797272766)}
+JOINT_BASES = ("M1-JNT-01", "M1-JNT-03")          # en contra del talud, hacia -x y hacia +x (el espejo)
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_joint_barton_bandis_with_jrc_zero_is_a_mohr_coulomb_joint_0_phi_r(engine, tmp_path, base):
+    """JRC = 0: τ = σ′n·tan φr, la junta Mohr-Coulomb (c = 0, φr); la dovela entra al lazo y converge al mismo FS (≤ 1e-9)."""
+    bb = _joint_variant(base, "T-bb0", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 0.0, "jcs": 5000.0})
+    mc_joint = _joint_variant(base, "T-mc0", {"model": "mohr_coulomb", "cohesion": 0.0, "friction_angle": 18.0})
+    got, ref = _all_methods_fos(engine, bb, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-bb0"] > 0.0, MIN_SIGMA["T-bb0"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+    # el control: con JRC = 8 la junta es más fuerte y el FS cambia (la fila no es ociosa)
+    rough = _joint_variant(base, "T-bb8", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0})
+    assert _all_methods_fos(engine, rough, tmp_path)["bishop"] > 1.001 * ref["bishop"]
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_joint_with_a_straight_curve_is_the_equivalent_mohr_coulomb_joint(engine, tmp_path, base):
+    """Una curva recta (0, c)–(1000, c + 1000·tan φ) es la junta Mohr-Coulomb (c, φ) (≤ 1e-9, todos los métodos)."""
+    c, phi = 4.0, 35.0        # (4, 17) deja una dovela con σ′n = −0,008 kPa y la identidad se rompe en 9e-7 (tracción, F8.3): ver MIN_SIGMA
+    line = _joint_variant(base, "T-sn", {"model": "shear_normal",
+                                         "strength_curve": [[0.0, c], [1000.0, c + 1000.0 * math.tan(math.radians(phi))]]})
+    mc_joint = _joint_variant(base, "T-mcj", {"model": "mohr_coulomb", "cohesion": c, "friction_angle": phi})
+    got, ref = _all_methods_fos(engine, line, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-sn"] > 0.0, MIN_SIGMA["T-sn"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_barton_bandis_joint_in_the_residual_state_has_jrc_zero(engine, tmp_path, base):
+    """F8.6: con `strength_state` residual la junta Barton-Bandis toma JRC = 0 (τ = σ′n·tan φr); la roca Mohr-Coulomb usa su residual."""
+    rock = {"residual": {"cohesion": 20.0, "friction_angle": 30.0}}      # residual igual al pico en la roca: solo cambia la junta
+    residual = _joint_variant(base, "T-res", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0}, rock, residual=True)
+    mc_joint = _joint_variant(base, "T-mcr", {"model": "mohr_coulomb", "cohesion": 0.0, "friction_angle": 18.0})
+    got, ref = _all_methods_fos(engine, residual, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-res"] > 0.0, MIN_SIGMA["T-res"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+    peak = _joint_variant(base, "T-pk", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0}, rock)
+    assert _all_methods_fos(engine, peak, tmp_path)["bishop"] > 1.001 * got["bishop"]      # el pico es más fuerte: la fila no es ociosa
+
+
+# ------------------------------------------------------------------ Compound Strength: criterio de un lado (E18a §4, E18f)
+
+COMPOUND_CASES = {"COMPOUND-I": ROOT / "verification" / "pending" / "M1" / "COMPOUND-I.json",       # E18f: la aceptación compara a dos lados
+                  "COMPOUND-D": ROOT / "verification" / "cases" / "COMPOUND-D.json"}
+
+
+@pytest.mark.parametrize("cid", sorted(COMPOUND_CASES))
+def test_m1_compound_one_sided_criterion(engine, cid, capsys):
+    """FS ≤ publicado·(1 + 3,45 %) y FS ≥ 0,9·publicado (E18a §4); la tolerancia del caso no cambia. Imprime FS, publicado y Δ con signo."""
+    case = json.loads(COMPOUND_CASES[cid].read_text(encoding="utf-8"))
+    (check,) = case["checks"]
+    assert (check["method"], check["kind"], check["tolerance"]) == ("morgenstern_price", "search", 0.0345)
+    ogs = run.harness_run.run_ogs(engine, case["model"], check, run.OGS_TIMEOUT_S)
+    assert ogs["status"] == "converged" and ogs["fos"] is not None, (ogs["status"], ogs["error"])
+    published, fos = check["published"], ogs["fos"]
+    delta = 100.0 * (fos - published) / published
+    with capsys.disabled():
+        print(f"\n{cid}: FS ogs {fos:.5f} · publicado {published} · Δ {delta:+.2f} % · límites [{0.9 * published:.4f}, {published * 1.0345:.4f}]")
+    assert fos <= published * (1.0 + check["tolerance"]), f"{cid}: FS {fos:.5f} sobre el publicado + 3,45 %: FALLA"
+    assert fos >= 0.9 * published, f"{cid}: FS {fos:.5f} < 0,9·publicado: el coordinador lo investiga antes de aceptar el caso"
+

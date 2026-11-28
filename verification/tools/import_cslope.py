@@ -2053,7 +2053,7 @@ def build_index(converted, omitted, discarded_by_case, order, sat_report, promot
         "promovidos desde `verification/pending/F3B` (sección «Hoek-Brown y búsqueda no circular»). "
         f"Lote CM (F7.6): los checks no circulares que F3B no listó, de v0.6 y, con `global`, de v0.7 (V053), promovidos en CM "
         f"(sección «{CM_SECTION}»). "
-        f"Lote M1 (F8.13 y E18a): V100 con `shear_normal`, los cuatro casos de RocPlane y los dos de SLOPE/W Compound Strength, de v0.8 "
+        f"Lote M1 (F8.13 y E18a): V100 con `shear_normal`, los cuatro casos de RocPlane y el de SLOPE/W Compound Strength del talud derecho (el izquierdo, retenido por E18f, está en `pending/M1`), de v0.8 "
         f"(sección «{M1_SECTION}»). "
         f"Casos no incluidos: **{len(omitted)}** (motivo en cada fila). "
         "Los problemas de cSlope con sismo o cargas que no se pudieron convertir figuran en "
@@ -2849,7 +2849,7 @@ def build_m1_index(m1: dict) -> str:
            "sus números y la causa medida." if hold else ". No queda ninguno retenido."),
         "",
         "Los casos: V100 (Jiang, Baker y Yamagami 2003; la única curva τ–σ′n del corpus de cSlope, `shear_normal`) y `V100-nc` (sus checks no circulares), "
-        "los cuatro casos de RocPlane de E18a (R0, R1 y sus dos controles) y los dos de Compound Strength (talud izquierdo y derecho). "
+        "los cuatro casos de RocPlane de E18a (R0, R1 y sus dos controles) y los dos de Compound Strength (talud izquierdo, retenido por E18f, y derecho). "
         "Ninguna tolerancia, valor publicado ni modelo cambió al promover.",
         "",
         "## Checks retenidos",
@@ -2884,8 +2884,9 @@ def build_m1_section(cases: list[dict], report: dict | None, held_cases: list[di
         f"**{len(cases)}** casos con **{n_checks}** checks, de la versión 0.8 (`schema/ogs-0.8.schema.json`): V100 (`shear_normal`, la curva "
         "τ = 1,4·σ′n^0,8 de 40 puntos más el origen, con `ru` 0,3) y `V100-nc` con sus checks no circulares (el check de Bishop no circular de la fuente, "
         "1,656, se descarta como en el resto del corpus: Bishop no admite la búsqueda no circular, F6.4); los cuatro casos de RocPlane de E18a "
-        "(Verification Manual §1.1: R0 sin grieta, R1 con grieta y sus dos controles frente al modelo de un solo material de la v0.6.0) y los dos de "
-        "SLOPE/W Compound Strength (talud izquierdo y derecho, criterio de un lado, ver las notas de cada caso). La tolerancia de V100 es la del corpus de cSlope, "
+        "(Verification Manual §1.1: R0 sin grieta, R1 con grieta y sus dos controles frente al modelo de un solo material de la v0.6.0) y el de "
+        "SLOPE/W Compound Strength del talud derecho (criterio de un lado, ver sus notas); el del talud izquierdo, `COMPOUND-I`, está en `verification/pending/M1` "
+        "(E18f: cumple el criterio de un lado, pero la aceptación compara a dos lados). La tolerancia de V100 es la del corpus de cSlope, "
         "leída como **relativa**; la de RocPlane es 1e-6 (controles, 1e-9) y la de Compound, 3,45 %; no se relajó ninguna ni se tocó ningún dato.",
         "",
     ]

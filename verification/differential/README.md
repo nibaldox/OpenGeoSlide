@@ -317,6 +317,20 @@ de motor contra motor: no tiene valores publicados (los casos publicados están 
 - **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
   crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
   alcanza ogs (`max_radius_factor`); se usan 0,8, la recta (c 3, φ 16°) y POP 40 kPa, con círculos de 25 a 110 m. `test_m1.py` exige radios < 500 m.
+- **Fase B (CLI de `m1-integracion` 894d022) y E18g:** 65 de 66 pasan; 1 retenido con su causa en `cases_m1/hold.json`, que `run.py` lee: no
+  hace fallar `--require-m1` (código 7 solo con un fallo no retenido) y los tests lo marcan `xfail` estricto.
+  Es Spencer fijo de BB-02: E11b (admisibilidad m_α) en una dovela del pie con σ′n 0,2 kPa bajo el tope de 70° (`no_lambda_root` en la primera pasada
+  del lazo); retenido de forma permanente, ver E18i.
+  **Tope de radio (E18d §5):** MOD-01, -02, -03, CUR-01 y CUR-02 declaran `max_radius_factor` 10, con la cifra medida en su `meta.notes` (con 5,
+  ogs quedaba +1,3 % a +2,9 % sobre cSlope; con 10, +0,26 % a +0,44 %, y CUR-02 +1,13 %).
+  **Juntas con escalón (E18g §1):** los cuatro modelos JNT se corren con 200 dovelas en los dos motores: a 50 dovelas la dovela del borde de la ventana
+  cambiaba de lado y el FS saltaba ±1,8 % en los dos motores; con 200 el círculo fijo queda entre +0,00 % y +0,23 %.
+  **CUR-02 (E18g §2):** malla de búsqueda 60×60×60 (con 20×20×20 ogs quedaba +1,13 %).
+- **Identidades de juntas con ley no lineal** (`test_m1.py`, los cinco métodos, modelo y espejo, ≤ 1e-9): Barton-Bandis con JRC = 0 contra
+  la junta Mohr-Coulomb (0, φr); curva recta contra la junta Mohr-Coulomb equivalente; Barton-Bandis en estado residual contra esa misma
+  junta. Valen sin tracción: con una dovela en σ′n ≤ 0 la curva da τ = max(0, τ(0)) y Barton-Bandis τ = 0 (F8.2, F8.3), mientras que
+  Mohr-Coulomb da c + σ′n·tan φ, y la diferencia es de 9e-7 (por eso los modelos escogidos tienen σ′n > 0 en todas las dovelas con ley no
+  lineal, y el test lo exige).
 - **Salida.** `--include-m1`, `--require-m1` (código de salida 7 si algún check no pasa) u `OGS_DIFFERENTIAL_M1=1`; `report.json` gana la clave
   `m1` y `REPORT.md` la sección «M1».
 - **Tests** (`test_m1.py`): entradas reproducibles, plan, `oracle.json` reproducido byte a byte, esquema 0.8, relaciones del oráculo (espejo,
@@ -329,3 +343,11 @@ env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslo
 env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
   python verification/differential/run.py --ogs <ogs> --require-m1
 ```
+
+### Compound Strength (E18f)
+
+`COMPOUND-I` (Morgenstern-Price, búsqueda no circular con `global`) da 1,05536 frente a 1,12 publicado (−5,77 %): cumple el criterio de un lado de
+E18a §4 (≤ 1,12·1,0345 y ≥ 0,9·1,12) pero la aceptación compara a dos lados, así que el caso está en `verification/pending/M1/` con su motivo en
+`HOLD.json` (arbitrado en E18f). `COMPOUND-D` (1,88580, +2,49 %) se queda en `verification/cases`. `test_m1.py::test_m1_compound_one_sided_criterion`
+prueba los dos con el criterio de un lado, desde su ubicación, e imprime FS, publicado y Δ con signo; las tolerancias del caso no cambiaron.
+

@@ -27,7 +27,7 @@ Los problemas de cSlope con `seismicHorizontal`, `seismicVertical`, `udls` o `li
 
 ## Checks retenidos en total
 
-Hay **18** checks retenidos en `verification/pending` (el motor o el oráculo no los reproducen; cada uno está en el `HOLD.json` de su lote, con el diagnóstico en el `INDEX.md` del lote):
+Hay **19** checks retenidos en `verification/pending` (el motor o el oráculo no los reproducen; cada uno está en el `HOLD.json` de su lote, con el diagnóstico en el `INDEX.md` del lote):
 
 | lote | checks retenidos |
 |---|---:|
@@ -37,4 +37,4 @@ Hay **18** checks retenidos en `verification/pending` (el motor o el oráculo no
 | [F3G](F3G/INDEX.md) | 6 |
 | [F3B](F3B/INDEX.md) | 3 |
 | [CM](CM/INDEX.md) | 0 |
-| [M1](M1/INDEX.md) | 0 |
+| [M1](M1/INDEX.md) | 1 |
