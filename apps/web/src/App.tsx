@@ -4,7 +4,7 @@ import './ui/targets.css';
 import './editor/app/shell/shell.css';
 import { blockedMessage, caseBlockers } from './analysis/caseGate';
 import { checkModel, parseUploadedCase, runModel, summarizeTimes, type TimeSummary } from './analysis/runner';
-import { loadBuiltinCases, type CaseEntry } from './cases';
+import { DEMO_KEY_PREFIX, loadBuiltinCases, type CaseEntry } from './cases';
 import { EngineCancelledError, getEngineClient, type AnalyzeResult, type EngineClient } from './engine/client';
 import { userMessage } from './engine/errors';
 import type { EngineInfo } from './engine/protocol';
@@ -82,9 +82,20 @@ export function describeAnalysis(model: Model): string {
   return parts.join(' · ');
 }
 
+/**
+ * Los casos de la vista «Casos de verificación» (07_CONTRATOS_M1.md E18j §3): el catálogo sin los ejemplos de demostración (clave `example:`).
+ * Esa vista es para verificar, y una demostración no tiene comprobaciones; sigue en el selector de ejemplos del editor.
+ * Si el catálogo no trae ningún caso publicado (una compilación sin `verification/cases`), su única entrada con comprobaciones es el ejemplo
+ * ACADS 1(a), que lleva esa misma clase de clave: se conserva, para no dejar la vista vacía.
+ */
+export function verificationCases(catalog: readonly CaseEntry[] = loadBuiltinCases()): CaseEntry[] {
+  const published = catalog.filter((c) => !c.key.startsWith(DEMO_KEY_PREFIX));
+  return published.length > 0 ? published : catalog.filter((c) => c.caseData.checks.length > 0);
+}
+
 /** Vista de los casos de verificación publicados con su comprobación (sin cambios de comportamiento). */
 function CasesView({ client, info }: { client: EngineClient; info: EngineInfo | null }) {
-  const [cases, setCases] = useState<CaseEntry[]>(loadBuiltinCases);
+  const [cases, setCases] = useState<CaseEntry[]>(() => verificationCases());
   // Vacío hasta elegir: current cae en el primer caso.
   const [caseKey, setCaseKey] = useState<string>('');
   const [methods, setMethods] = useState<Record<MethodKind, boolean>>(() => ({ ...DEFAULT_CASE_METHODS }));
