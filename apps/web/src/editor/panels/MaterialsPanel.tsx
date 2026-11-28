@@ -239,8 +239,6 @@ function ModelSelect({ scope, value, onChange }: { scope: string; value: Materia
             {o.label}
           </option>
         ))}
-        <option value="hoek_brown">Hoek-Brown</option>
-        <option value="shansep">SHANSEP</option>
       </select>
     </div>
   );
