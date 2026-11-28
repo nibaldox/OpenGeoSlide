@@ -1,0 +1,100 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "rajo_estratificado",
+    "title": "Rajo estratificado: macizo Hoek-Brown con estratificación Barton-Bandis y una familia Mohr-Coulomb",
+    "notes": "Ejemplo de demostración de la v0.8, sin valor publicado. Pared de rajo de 100 m de alto y 42° de ángulo global; desliza hacia -x. El macizo es Hoek-Brown (σci 60 MPa, GSI 55, mi 12, D 0,7). La estratificación (familia 1) buza 35° hacia fuera del talud (`dip_direction` \"left\": baja hacia la cara) con resistencia Barton-Bandis (φr 26°, JRC 6, JCS 40 MPa); entra en la ventana de 10° a 20° de diferencia con la base. La familia 2 es un diaclasado Mohr-Coulomb (c 20 kPa, φ 32°) que buza 75° hacia el interior del macizo. Los valores son típicos de un macizo de roca dura y no vienen de una mina real."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "macizo",
+      "name": "Macizo Hoek-Brown con estratificación",
+      "model": "hoek_brown",
+      "unit_weight": 26.0,
+      "unit_weight_sat": null,
+      "ucs": 60000.0,
+      "gsi": 55.0,
+      "mi": 12.0,
+      "disturbance": 0.7,
+      "joints": [
+        {
+          "dip": 35.0,
+          "dip_direction": "left",
+          "a": 10.0,
+          "b": 20.0,
+          "strength": {
+            "model": "barton_bandis",
+            "phi_r": 26.0,
+            "jrc": 6.0,
+            "jcs": 40000.0
+          }
+        },
+        {
+          "dip": 75.0,
+          "dip_direction": "right",
+          "a": 5.0,
+          "b": 10.0,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 20.0,
+            "friction_angle": 32.0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "macizo",
+      "polygon": [
+        [
+          -100,
+          -50
+        ],
+        [
+          -100,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          110,
+          100
+        ],
+        [
+          250,
+          100
+        ],
+        [
+          250,
+          -50
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    }
+  }
+}

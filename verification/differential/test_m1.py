@@ -195,6 +195,25 @@ def test_m1_summary_counts_by_verdict_and_kind():
     assert run.summarize_m1(rows) == {"OK": 1, "FALLA": 1, "sin dato": 1, "N": 3, "search": 1, "fixed": 2}
 
 
+def test_rajo_estratificado_example_validates_against_the_0_8_schema():
+    """`examples/rajo_estratificado.ogs.json` (F8.13): macizo Hoek-Brown, estratificación Barton-Bandis que buza hacia fuera del talud y
+    una familia Mohr-Coulomb; sin valor publicado. cSlope no tiene ventana de juntas con rampa ni Hoek-Brown con juntas: el conversor lo rechaza."""
+    model = json.loads((ROOT / "examples" / "rajo_estratificado.ogs.json").read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / "schema" / "ogs-0.8.schema.json").read_text(encoding="utf-8"))
+    assert list(jsonschema.Draft202012Validator(schema).iter_errors(model)) == []
+    (material,) = model["materials"]
+    assert model["version"] == "0.8" and material["model"] == "hoek_brown"
+    bedding, family = material["joints"]
+    assert bedding["strength"]["model"] == "barton_bandis" and family["strength"]["model"] == "mohr_coulomb"
+    # buza hacia fuera del talud: el deslizamiento es hacia -x y la estratificación baja hacia -x (`left`), con un buzamiento menor que el de la cara
+    assert model["slope"]["direction"] == "right_to_left" and bedding["dip_direction"] == "left"
+    polygon = model["regions"][0]["polygon"]
+    (x0, y0), (x1, y1) = polygon[2], polygon[3]
+    assert bedding["dip"] < math.degrees(math.atan2(y1 - y0, x1 - x0))
+    with pytest.raises(UnsupportedModel, match="joints sobre hoek_brown no tiene conversión"):
+        ogs_to_cslope(model, {"method": "bishop", "kind": "search"})
+
+
 # ------------------------------------------------------------------------------------------ con el motor (fase B)
 
 def _engine_status() -> tuple[bool, str]:
