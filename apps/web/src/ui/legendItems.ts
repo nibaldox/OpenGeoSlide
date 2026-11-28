@@ -1,13 +1,16 @@
 // Elementos de la leyenda de la sección (Casos y editor). Lógica pura: qué se muestra según lo que hay dibujado.
 
+import { jointLegendLabel, type SceneJoint } from '../render/joints';
 import type { Scene } from '../render/scene';
 
-export type LegendSwatch = 'line-red' | 'line-polyline-dashed' | 'line-unconverged' | 'slice' | 'line-blue' | 'line-blue-dotted' | 'pond' | 'line-crack' | 'band-entry' | 'band-exit' | 'line-load' | 'line-seismic' | 'line-reinforcement' | 'arrow-reinforcement' | 'mark-inactive';
+export type LegendSwatch = 'line-red' | 'line-polyline-dashed' | 'line-unconverged' | 'slice' | 'line-blue' | 'line-blue-dotted' | 'pond' | 'line-crack' | 'band-entry' | 'band-exit' | 'line-load' | 'line-seismic' | 'line-reinforcement' | 'arrow-reinforcement' | 'mark-inactive' | 'hatch-joint' | 'line-governed';
 
 export interface LegendExtraItem {
   key: string;
   label: string;
   swatch: LegendSwatch;
+  /** Solo en `hatch-joint` (v0.8): el ángulo β de la recta de la junta en el marco del modelo y su familia, para dibujar la muestra con el mismo trazo del lienzo. */
+  joint?: Pick<SceneJoint, 'angle' | 'family'>;
 }
 
 export interface LegendOptions {
@@ -43,7 +46,17 @@ export const FIXED_CIRCLE_LABEL = 'Superficie fija (círculo)';
 export const UNCONVERGED_LABEL = 'Superficie evaluada (sin convergencia)';
 export const INVALID_LABEL = 'Superficie evaluada (no válida)';
 
-export function legendItems(scene: Pick<Scene, 'piezo' | 'reinforcements' | 'reinforcementForces'> & Partial<Pick<Scene, 'pond' | 'crack'>> & { surface?: Pick<NonNullable<Scene['surface']>, 'polyline'> | null }, options: LegendOptions = {}): LegendExtraItem[] {
+/** Texto de la entrada de las bases gobernadas por una junta (F8.10): el trazo no depende del color. */
+export const GOVERNED_BASE_LABEL = 'Base gobernada por una junta (superficie discontinua con una marca hacia afuera)';
+
+type LegendScene = Pick<Scene, 'piezo' | 'reinforcements' | 'reinforcementForces'> &
+  Partial<Pick<Scene, 'pond' | 'crack'>> & {
+    surface?: (Pick<NonNullable<Scene['surface']>, 'polyline'> & { governed?: readonly unknown[] }) | null;
+    /** Materiales de la escena; los que tienen `joints` agregan una entrada por familia (v0.8). */
+    materials?: readonly { name: string; id?: string; joints?: readonly SceneJoint[] }[];
+  };
+
+export function legendItems(scene: LegendScene, options: LegendOptions = {}): LegendExtraItem[] {
   const { surface = true, unconverged = false, invalid = false, fixedCircle = false, slices = true, bands = false, loads = false, seismic = false, piezoExtrapolated = false, fixedPolyline = false } = options;
   const items: LegendExtraItem[] = [];
   // Con una polilínea la superficie no es «crítica»: la da el usuario (fija) y el cálculo solo la ajusta al terreno.
@@ -58,6 +71,12 @@ export function legendItems(scene: Pick<Scene, 'piezo' | 'reinforcements' | 'rei
     items.push({ key: 'surface-fixed', label: FIXED_POLYLINE_LABEL, swatch: 'line-polyline-dashed' });
   }
   if (slices) items.push({ key: 'slices', label: 'Dovelas', swatch: 'slice' });
+  // v0.8 (F8.10): las bases que gobierna una junta (t < 1) en la superficie dibujada, con un trazo propio.
+  if (surface && (scene.surface?.governed?.length ?? 0) > 0) items.push({ key: 'governed', label: GOVERNED_BASE_LABEL, swatch: 'line-governed' });
+  // v0.8 (F8.5): una entrada con texto por cada familia de juntas de cada material; el achurado solo no basta (X42 §7.7).
+  (scene.materials ?? []).forEach((m, mi) => {
+    for (const j of m.joints ?? []) items.push({ key: `joints-${m.id ?? mi}-${j.family}`, label: jointLegendLabel(j.materialName || m.name, j), swatch: 'hatch-joint', joint: { angle: j.angle, family: j.family } });
+  });
   // F5.4: la grieta de la superficie dibujada (solo hay con resultado): línea discontinua vertical y, con agua, la flecha de Pw.
   if (scene.crack) items.push({ key: 'crack', label: scene.crack.force > 0 ? 'Grieta de tracción (línea discontinua; flecha: Pw del agua en la grieta)' : 'Grieta de tracción (seca)', swatch: 'line-crack' });
   if (scene.piezo) items.push({ key: 'piezo', label: 'Piezométrica', swatch: 'line-blue' });

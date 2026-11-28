@@ -8,6 +8,7 @@ import type { Bounds } from '../geometry/viewport';
 import { piezoExtension, type PiezoExtension } from '../editor/canvas/piezoExtension';
 import { crackGeometry, type CrackGeometry } from './crack';
 import { pondPolygons } from './pond';
+import { governedBases, sceneJoints, type GovernedBase, type SceneJoint } from './joints';
 
 /** Número de tonos de material del tema (`--canvas-mat-0` … `--canvas-mat-6`); los materiales siguientes los reciclan. */
 export const MATERIAL_SLOTS = 7;
@@ -38,6 +39,8 @@ export interface SceneMaterial {
   color: string;
   model: MaterialModel;
   modelLabel: string;
+  /** Familias de juntas del material (v0.8, F8.5), con su ángulo y su texto; ausente si no tiene. El lienzo las dibuja como achurado. */
+  joints?: SceneJoint[];
 }
 
 export interface Scene {
@@ -57,7 +60,7 @@ export interface Scene {
    * `converged: false` = última superficie evaluada de un método que no convergió: se dibuja discontinua (R9-12b).
    * `search: true` = proviene de `analysis.search` (incluida la búsqueda no circular).
    */
-  surface: { circle?: Circle | null; polyline?: Point[] | null; slices: Slice[]; converged?: boolean; search?: boolean } | null;
+  surface: { circle?: Circle | null; polyline?: Point[] | null; slices: Slice[]; converged?: boolean; search?: boolean; governed?: GovernedBase[] } | null;
   /** Refuerzos del modelo (v0.4); ausente sin refuerzos. */
   reinforcements?: Reinforcement[];
   /** `reinforcement_forces` del método dibujado (F4.9); ausente si no hay. */
@@ -77,6 +80,7 @@ export function buildScene(model: Model, method: MethodReport | null): Scene {
     const matModel: MaterialModel = m.model ?? 'mohr_coulomb';
     const modelLabel = materialModelLabel(matModel);
     const base = m.name || m.id;
+    const joints = sceneJoints(m);
     return {
       id: m.id,
       // Identidad v0.5: el rótulo del modelo solo se agrega cuando el documento usa una ley no lineal (Hoek-Brown, SHANSEP, Barton-Bandis o la curva τ–σ′n).
@@ -84,6 +88,7 @@ export function buildScene(model: Model, method: MethodReport | null): Scene {
       color: materialColor(i),
       model: matModel,
       modelLabel,
+      ...(joints.length > 0 ? { joints } : {}),
     };
   });
   const piezo = model.water?.piezometric_line?.length ? [...model.water.piezometric_line].sort((a, b) => a[0] - b[0]) : null;
@@ -91,9 +96,11 @@ export function buildScene(model: Model, method: MethodReport | null): Scene {
   const circle = method ? reportCircle(method.surface) : null;
   // R10B-05: la polilínea se limita al rango de las dovelas analizadas, como el trazo de un círculo.
   const polyline = method ? analyzedPolyline(method) : null;
+  // F8.10: las bases que gobierna una junta (t < 1) se marcan sobre la superficie; solo existe la clave si hay alguna (identidad v0.6).
+  const governed = governedBases(method?.strength);
   const surface =
     method && (circle || polyline) && method.slices.length > 0
-      ? { circle, polyline, slices: method.slices, converged: method.status === 'converged', search: method.search != null }
+      ? { circle, polyline, slices: method.slices, converged: method.status === 'converged', search: method.search != null, ...(governed.length > 0 ? { governed } : {}) }
       : null;
 
   const xs: number[] = [];

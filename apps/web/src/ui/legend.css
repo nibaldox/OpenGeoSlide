@@ -90,6 +90,23 @@ ul.legend[aria-label='Leyenda de la sección'] li {
   border-top: 2.5px dashed var(--canvas-surface);
 }
 
+/* Juntas (v0.8, F8.5): la muestra del achurado es un SVG con `--canvas-joint` (Legend.tsx, `JointSwatch`); su borde y el fondo la separan del panel.
+   Las bases que gobierna una junta (F8.10) van con el trazo discontinuo de la superficie, que no depende del color. */
+.legend svg.swatch.hatch-joint {
+  box-sizing: border-box;
+  width: 22px;
+  height: 12px;
+  border: 1px solid var(--canvas-joint);
+  border-radius: 2px;
+  background: var(--canvas-bg);
+}
+.legend .swatch.line-governed {
+  width: 22px;
+  height: 0;
+  border: 0;
+  border-top: 3px dashed var(--canvas-surface);
+}
+
 /* Refuerzos (v0.4): el trazo del símbolo, la flecha de fuerza y la marca gris del cruce sin fuerza aplicada. Solo tokens --canvas-*. */
 .legend .swatch.line-reinforcement {
   width: 22px;
