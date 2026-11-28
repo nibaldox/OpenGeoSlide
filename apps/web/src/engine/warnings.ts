@@ -165,6 +165,9 @@ export const ENGINE_WARNING_CODES = [
   'non_circular_not_refined', // E16x: búsqueda no circular sin ninguna polilínea admisible (nota)
   'non_circular_global_no_candidates', // F7.2: la búsqueda global no dio ninguna superficie elegible (nota)
   'non_circular_global_tension_rejected', // F7.2/F7.4: la guarda rechazó una superficie con un FS menor (aviso)
+  'nonlinear_not_converged', // F8.10: el lazo de resistencia no lineal no convergió en 50 pasadas y alguna dovela no es de Hoek-Brown puro (aviso)
+  'nonlinear_tension', // F8.10: σ′n ≤ 0 en una dovela de Barton-Bandis, de curva o de una junta no lineal (nota)
+  'shear_normal_extrapolated', // F8.10: σ′n mayor que el último punto de la curva τ–σ′n (nota)
 ] as const;
 
 /**
@@ -332,6 +335,18 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'nota',
     text: 'En parte de la base el esfuerzo normal es muy bajo o de tracción; la resistencia de Hoek-Brown se tomó con la regla de bajo confinamiento. Revise la presión de poros y las grietas.',
   },
+  nonlinear_not_converged: {
+    severity: 'aviso',
+    text: 'El cálculo con resistencia no lineal no convergió: la resistencia de la base no se estabilizó con el factor de seguridad.',
+  },
+  nonlinear_tension: {
+    severity: 'nota',
+    text: 'En parte de la base el esfuerzo normal efectivo es de tracción; ahí la resistencia de Barton-Bandis o de la curva τ–σ′n se tomó sin fricción.',
+  },
+  shear_normal_extrapolated: {
+    severity: 'nota',
+    text: 'En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n; ahí se extendió el último tramo.',
+  },
   shansep_nonpositive_stress: {
     severity: 'nota',
     text: 'En parte de la base el esfuerzo vertical efectivo es nulo o negativo; ahí la resistencia SHANSEP se tomó como cero.',
@@ -395,6 +410,9 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   hoek_brown_not_converged: '/materials',
   hoek_brown_low_confinement: '/materials',
   shansep_nonpositive_stress: '/materials',
+  nonlinear_not_converged: '/materials',
+  nonlinear_tension: '/materials',
+  shear_normal_extrapolated: '/materials',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',

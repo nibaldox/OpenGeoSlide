@@ -4,7 +4,8 @@
 //
 // Solo simula la versión 0.2 del formato: rechaza con un error explícito todo modelo con campos de la versión 0.3
 // (material no drenado, polilínea, Morgenstern-Price, Janbu, interslice; F3.9), de la 0.4 (refuerzos; F4.11), de la 0.5
-// (grieta de tracción y agua embalsada) o de la 0.6 (Hoek-Brown, SHANSEP y búsqueda no circular; F6.13). Nunca inventa un FS para ellos.
+// (grieta de tracción y agua embalsada), de la 0.6 (Hoek-Brown, SHANSEP y búsqueda no circular; F6.13), de la 0.7 (búsqueda global) o de la 0.8
+// (Barton-Bandis, curva τ–σ′n, moduladora, juntas, residual y estado de resistencia; F8.1, F8.11). Nunca inventa un FS para ellos.
 //
 // Diferencias con el motor real (se avisan en `warnings` de cada resultado):
 // - Fellenius en lugar de Bishop/Spencer; `lambda` es null e `iterations` vale 1.
@@ -12,7 +13,8 @@
 // - Bordes de dovela uniformes (sin puntos de quiebre).
 
 import { EngineError, type Engine } from './engine';
-import { isKnownOgsVersion, unknownVersionMessage, v06Fields, v07Fields } from '../io/ogsJson';
+import { isKnownOgsVersion, unknownVersionMessage } from './materialModels';
+import { v06Fields, v07Fields, v08Fields } from '../io/ogsJson';
 import { pondPolygons } from '../render/pond';
 import {
   modelXRange,
@@ -123,6 +125,14 @@ function validateModel(model: Model): void {
   if (model.analysis != null && (model.analysis as { tension_crack?: unknown }).tension_crack != null) {
     throw new EngineError(
       'InvalidModel: el motor simulado no admite la grieta de tracción (analysis.tension_crack), un campo de la versión 0.5; use el motor WASM',
+    );
+  }
+  // Resistencia de roca y discontinuidades (v0.8, F8.1): se revisa primero, con la misma lista y el mismo orden que el motor (`first_v08_field`).
+  // El simulado no calcula Barton-Bandis, curvas, moduladora, juntas ni residual: devolvería el FS de la matriz sin ellas.
+  const v08 = v08Fields(model)[0];
+  if (v08 !== undefined) {
+    throw new EngineError(
+      `InvalidModel: el motor simulado no admite ${v08.what} (${v08.field}), un campo de la versión 0.8; use el motor WASM`,
     );
   }
   // Búsqueda global (v0.7, F7.1): se revisa antes que la v0.6 porque `global` vive dentro de `non_circular` y, si no, el rechazo
