@@ -24,13 +24,14 @@ const JOINTS: JointSpec[] = [
 ];
 
 /**
- * Talud de 10 m (2:1) en cinco capas horizontales, con un círculo fijo que corta las cuatro de arriba:
+ * Talud de 10 m (2:1) en cinco capas horizontales, con un círculo fijo profundo que corta las cinco (sale 7 m delante del pie, a 4 m bajo él):
  *  - `base` (no drenado con moduladora), `falla` (curva τ–σ′n), `macizo` (Hoek-Brown con tres familias de juntas, una por ley),
  *    `estrato` (Barton-Bandis) y `cobertura` (Mohr-Coulomb con moduladora y residual);
  *  - el estado de resistencia «residual».
  */
 export function fiveCapabilities(): ModelDoc {
-  return {
+  // Copia profunda: las tablas y las juntas son constantes del módulo, y un test que edita el modelo no debe cambiarlas para los demás.
+  return structuredClone<ModelDoc>({
     format: 'opengeoslide',
     version: '0.8',
     meta: { id: 'm1-cinco', title: 'Las cinco capacidades de M1' },
@@ -50,8 +51,8 @@ export function fiveCapabilities(): ModelDoc {
       { material: 'cobertura', polygon: [[42, 31], [70, 31], [70, 35], [50, 35]] },
     ],
     slope: { direction: 'right_to_left' },
-    analysis: { methods: ['spencer', 'morgenstern_price'], slices: 40, strength_state: 'residual', surface: { type: 'circle', xc: 26.17, yc: 59.59, r: 34.8 } },
-  };
+    analysis: { methods: ['spencer', 'morgenstern_price'], slices: 40, strength_state: 'residual', surface: { type: 'circle', xc: 38, yc: 52, r: 31 } },
+  });
 }
 
 /** El mismo valor sin las claves en `null` (el formato las lee como ausentes, F8.1). */
@@ -181,11 +182,18 @@ describe('un modelo con las cinco capacidades de M1', () => {
 });
 
 describe.skipIf(!haveV08Engine)(`el motor acepta el archivo que guarda el editor (OGS_V08_ENGINE, motor: ${OGS_BIN})`, () => {
-  it('con las cinco capacidades y el estado «residual»: cada método da un resultado', () => {
+  it('con las cinco capacidades y el estado «residual»: cada método converge y la superficie corta las cinco capas, cada una con su ley', () => {
     const r = engineRun(reopen(fiveCapabilities()));
     expect(r.code, r.out.slice(0, 400)).toBe(0);
     expect(r.results.map((x) => x.method)).toEqual(['spencer', 'morgenstern_price']);
-    for (const x of r.results) expect(Number.isFinite(x.fos), `${x.method}: ${x.status}`).toBe(true);
+    for (const x of r.results) {
+      expect(x.status, x.method).toBe('converged');
+      expect(Number.isFinite(x.fos), `${x.method}: ${x.status}`).toBe(true);
+      const full = x as unknown as { slices: Array<{ material: number }>; strength: { slices: Array<{ law: string }> } };
+      expect([...new Set(full.slices.map((s) => s.material))].sort()).toEqual([0, 1, 2, 3, 4]);
+      // Moduladora (cobertura y base), Barton-Bandis (estrato), las juntas del macizo y la curva (falla).
+      expect([...new Set(full.strength.slices.map((e) => e.law))].sort()).toEqual(['anisotropy', 'barton_bandis', 'joint', 'shear_normal']);
+    }
   });
 
   it('con «pico» el FS no es menor que con «residual» (el estado se usa)', () => {
