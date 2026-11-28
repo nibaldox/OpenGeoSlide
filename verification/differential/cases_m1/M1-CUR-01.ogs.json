@@ -4,7 +4,7 @@
   "meta": {
     "id": "M1-CUR-01",
     "title": "X40 I-8: banda con shear_normal recta (c = 3, φ = 16°)",
-    "notes": "X40 I-8, con la recta (c = 3, φ = 16°) en lugar de (c = 0, φ = 12°) de X40: con la recta de X40 el crítico de cSlope es el plano de la banda (radio 2,4e5 m), que ni es un círculo ni lo alcanza la búsqueda de ogs. La recta es Mohr-Coulomb (X39 §5). Roca MC c 20, φ 30."
+    "notes": "X40 I-8, con la recta (c = 3, φ = 16°) en lugar de (c = 0, φ = 12°) de X40: con la recta de X40 el crítico de cSlope es el plano de la banda (radio 2,4e5 m), que ni es un círculo ni lo alcanza la búsqueda de ogs. La recta es Mohr-Coulomb (X39 §5). Roca MC c 20, φ 30. E18d §5: `max_radius_factor` 10 en la búsqueda; con 5 ogs quedaba +1.82 % sobre el crítico de cSlope (Bishop) y con 10 queda +0.20 %."
   },
   "units": "SI",
   "materials": [
@@ -127,7 +127,7 @@
       "n_entry": 20,
       "n_exit": 20,
       "n_radius": 20,
-      "max_radius_factor": 5.0,
+      "max_radius_factor": 10.0,
       "refine": true
     },
     "surface": {

@@ -4,7 +4,7 @@
   "meta": {
     "id": "M1-CUR-02",
     "title": "X40 I-9: banda con la curva τ = 3 + 25(1 − exp(−σ′/60)), 0 a 600 kPa",
-    "notes": "X40 I-9, con una ordenada en el origen de 3 kPa sumada a la curva 25(1 − exp(−σ′/60)) de X40 (misma razón que M1-CUR-01: sin ella el crítico es el plano de la banda). La curva con meseta se muestrea cada 20 kPa y cSlope y ogs la leen por tramos."
+    "notes": "X40 I-9, con una ordenada en el origen de 3 kPa sumada a la curva 25(1 − exp(−σ′/60)) de X40 (misma razón que M1-CUR-01: sin ella el crítico es el plano de la banda). La curva con meseta se muestrea cada 20 kPa y cSlope y ogs la leen por tramos. E18d §5: `max_radius_factor` 10 en la búsqueda; con 5 ogs quedaba +2.30 % sobre el crítico de cSlope (Bishop) y con 10 queda +1.13 %."
   },
   "units": "SI",
   "materials": [
@@ -242,7 +242,7 @@
       "n_entry": 20,
       "n_exit": 20,
       "n_radius": 20,
-      "max_radius_factor": 5.0,
+      "max_radius_factor": 10.0,
       "refine": true
     },
     "surface": {

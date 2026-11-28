@@ -4,7 +4,7 @@
   "meta": {
     "id": "M1-MOD-02",
     "title": "X40 I-7: espejo de I-5 (x → 70 − x, desliza hacia +x)",
-    "notes": "X40 I-7. El espejo de M1-MOD-01 con la misma función: la moduladora va con el sentido del deslizamiento (F8.0), no se refleja. El FS es el de M1-MOD-01 (G3). Desviación de X40 declarada: la ventana vale 0.8 y no 0,6. Con 0,6 la superficie crítica de cSlope es el plano de la banda (círculo de radio 2,4e5 m, el límite de su búsqueda): ni es un círculo ni lo alcanza la búsqueda de ogs (max_radius_factor). Con 0.8 el crítico es un círculo de radio ~100 m y el FS baja igual frente a la banda sin moduladora."
+    "notes": "X40 I-7. El espejo de M1-MOD-01 con la misma función: la moduladora va con el sentido del deslizamiento (F8.0), no se refleja. El FS es el de M1-MOD-01 (G3). Desviación de X40 declarada: la ventana vale 0.8 y no 0,6. Con 0,6 la superficie crítica de cSlope es el plano de la banda (círculo de radio 2,4e5 m, el límite de su búsqueda): ni es un círculo ni lo alcanza la búsqueda de ogs (max_radius_factor). Con 0.8 el crítico es un círculo de radio ~100 m y el FS baja igual frente a la banda sin moduladora. E18d §5: `max_radius_factor` 10 en la búsqueda; con 5 ogs quedaba +1.30 % sobre el crítico de cSlope (Bishop) y con 10 queda +0.26 %."
   },
   "units": "SI",
   "materials": [
@@ -140,7 +140,7 @@
       "n_entry": 20,
       "n_exit": 20,
       "n_radius": 20,
-      "max_radius_factor": 5.0,
+      "max_radius_factor": 10.0,
       "refine": true
     },
     "surface": {
