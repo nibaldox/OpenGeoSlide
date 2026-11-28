@@ -1,7 +1,7 @@
-# Formato `.ogs.json` (v0.1 a v0.7)
+# Formato `.ogs.json` (v0.1 a v0.8)
 
 Los modelos de OpenGeoSlide se guardan como `.ogs.json`. La web los abre y los guarda, la CLI y el paquete de Python
-los leen. El motor acepta siete versiones:
+los leen. El motor acepta ocho versiones:
 
 | Versión | Agrega | Esquema |
 |---|---|---|
@@ -12,8 +12,9 @@ los leen. El motor acepta siete versiones:
 | `"0.5"` | **grieta de tracción** (`analysis.tension_crack`) y **presión de suelo de Ito-Matsui** en pilotes (`lateral_pressure`, `capacity`) | [`schema/ogs-0.5.schema.json`](../schema/ogs-0.5.schema.json) |
 | `"0.6"` | materiales **Hoek-Brown** y **SHANSEP**, y **búsqueda no circular** (`analysis.search.non_circular`) | [`schema/ogs-0.6.schema.json`](../schema/ogs-0.6.schema.json) |
 | `"0.7"` | **búsqueda global no circular** (`analysis.search.non_circular.global`) | [`schema/ogs-0.7.schema.json`](../schema/ogs-0.7.schema.json) |
+| `"0.8"` | materiales **Barton-Bandis** (`barton_bandis`) y **curva τ–σ′n** (`shear_normal`), **moduladora de anisotropía** (`anisotropy`), **familias de juntas** (`joints`) y **resistencia residual** (`residual` y `analysis.strength_state`) | [`schema/ogs-0.8.schema.json`](../schema/ogs-0.8.schema.json) |
 
-[`schema/ogs-0.7.schema.json`](../schema/ogs-0.7.schema.json) acepta las siete versiones. El ejemplo mínimo es
+[`schema/ogs-0.8.schema.json`](../schema/ogs-0.8.schema.json) acepta las ocho versiones. El ejemplo mínimo es
 [`examples/acads1a.ogs.json`](../examples/acads1a.ogs.json).
 
 > **La v0.5 se publicó con la 0.4.0** (véase el [registro de cambios](../CHANGELOG.md#040---2026-11-27)). La 0.3.0,
@@ -25,8 +26,12 @@ los leen. El motor acepta siete versiones:
 > **La v0.7 se publicó con la 0.6.0** (véase el [registro de cambios](../CHANGELOG.md#060---2026-11-28)). La 0.5.1 llega
 > hasta el formato v0.6 y no lee `analysis.search.non_circular.global`
 > ([v0.7: búsqueda global no circular](#v07-búsqueda-global-no-circular)).
+>
+> **La v0.8 se publica con la 0.7.0.** La 0.6.0 llega hasta el formato v0.7 y no lee los campos de la v0.8
+> ([v0.8: resistencia de roca y discontinuidades](#v08-resistencia-de-roca-y-discontinuidades)). Véase el
+> [registro de cambios](../CHANGELOG.md).
 
-- **Un modelo sin campos nuevos da el mismo resultado en las siete versiones**, bit a bit: `fos`, `status`,
+- **Un modelo sin campos nuevos da el mismo resultado en las ocho versiones**, bit a bit: `fos`, `status`,
   `iterations`, `lambda`, `warnings` y superficie. Un modelo con `reinforcements` ausente o vacío es idéntico byte a byte
   a la salida de la v0.2.0, con **una sola excepción documentada**: un círculo cuyo arco termina con la tangente vertical
   sobre el terreno, que la v0.2.0 rechazaba por redondeo (V065), ahora se analiza ([Limitaciones](limitaciones.md#excepción-a-la-identidad-con-la-v020-círculos-con-la-tangente-vertical-v065)).
@@ -49,9 +54,12 @@ los leen. El motor acepta siete versiones:
 - **Un modelo sin `global` da la misma salida, byte a byte, que la 0.5.1**, con la versión del motor normalizada: 0
   diferencias en 196 modelos de `verification/` (`identity_vs_baseline.py --normalize-version --include-reinforced --include-v05 --include-v06 --with-v06`, con los 17
   modelos que traen campos v0.6) ([Verificación](verificacion.md#búsqueda-global-no-circular-v07)).
+- **Un modelo sin campos v0.8 da la misma salida, byte a byte, que la 0.6.0**, con la versión del motor normalizada: 0
+  diferencias en 228 modelos de `verification/`; los 4 modelos con campos v0.8 se saltan, porque el binario base no lee
+  esa versión. Vale también con `"version": "0.8"` declarada ([Verificación](verificacion.md)).
 - **Cada campo o variante de la versión 0.3 exige `"0.3"`, `reinforcements` exige `"0.4"`, `analysis.tension_crack` y
   el `lateral_pressure` y el `capacity` de un pilote exigen `"0.5"`, y los materiales `hoek_brown` y `shansep` y
-  `analysis.search.non_circular` exigen `"0.6"`, y `analysis.search.non_circular.global` exige `"0.7"`** (véase [la compuerta de versión](#compuerta-de-versión)).
+  `analysis.search.non_circular` exigen `"0.6"`, y `analysis.search.non_circular.global` exige `"0.7"`, y `"0.8"` exige los materiales `barton_bandis` y `shear_normal`, los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual` de un material, y `analysis.strength_state`** (véase [la compuerta de versión](#compuerta-de-versión)).
 - **Los ángulos van en grados.** Las unidades no se convierten: deben ser coherentes entre sí.
 - Todos los objetos rechazan campos desconocidos. Un `null` cuenta como campo ausente.
 
@@ -525,8 +533,8 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`;
-abre las siete versiones.
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`);
+abre las ocho versiones.
 
 ## Sismo y cargas (v0.2)
 
