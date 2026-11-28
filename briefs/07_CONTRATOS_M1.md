@@ -711,3 +711,24 @@ Con el CLI de `894d022`, `test_m1.py` da 14 fallas frente al oráculo. El coordi
    - En la ayuda y en `docs/limitaciones.md` va la limitación: con Barton-Bandis o Hoek-Brown, en una superficie que sale
      muy cerca del pie con σ′n casi nulo, Spencer puede no converger por la admisibilidad m_α. Bishop y
      Morgenstern-Price sí convergen, y la búsqueda evita esas superficies.
+
+### E18j: cierre de la fase B de W-A y de la regresión de la web (coordinador, 2026-11-28)
+
+Al integrar E2b, V1 y W-A en su fase B, la regresión completa de la web da 4 fallas, todas fuera de los archivos de
+W-A. W-A las resuelve sobre `m1-integracion`, y en esta tanda se le autorizan los archivos que se nombran.
+
+1. **Títulos de *Compound* (`apps/web/src/examples/exampleTitles.ts`).**
+   - Sale el título de COMPOUND-I, que pasó a `pending/M1` (E18f).
+   - La fuente de COMPOUND-D pasa a «GeoStudio, ejemplo «Compound Strength» (Seequent)», sin la palabra «SLOPE/W», que
+     el filtro de palabras inglesas de `u4p_polish` atrapa con razón.
+2. **El caso inicial de «Casos de verificación».** El catálogo se ordena por ruta, así que el primer caso pasó de HAM1 a
+   COMPOUND-D, que no es circular y tiene `global`.
+   - `w1e_polilinea` (paso 10b) y `w1f_canvas` (paso 39) elegían el caso por su posición en la lista. Ahora eligen
+     explícitamente el que necesitan: un caso circular para el 10b y el mismo caso de antes para el 39, por su id.
+   - El orden del catálogo no cambia.
+   - Se aceptan las ediciones de esos dos recorridos.
+3. **Las demostraciones fuera de «Casos de verificación».** En `apps/web/src/App.tsx`, esa vista filtra las claves
+   `example:`, porque esa vista es para verificar y una demostración no tiene comprobaciones. La demostración sigue en el
+   selector del editor. Lleva un test.
+4. **Mensaje al abrir una demostración.** En `apps/web/src/editor/EditorApp.tsx`, el aviso «se descartan sus
+   comprobaciones publicadas» no se muestra para una clave `example:`. Lleva un test.
