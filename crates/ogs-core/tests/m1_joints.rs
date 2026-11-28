@@ -565,3 +565,1184 @@ fn f8_10_the_report_of_the_joints_and_the_modifier() {
             .all(|e| e["law"] == "anisotropy" && e["factor"].as_f64().unwrap() > 0.9)
     );
 }
+
+// ===================================================================================================================
+// M1-E1: tests of the wave M1-1 (`briefs/M1_1_E1_juntas.md` §6 and §7)
+// ===================================================================================================================
+
+/// The report of the analysis of `doc`, as JSON.
+fn report(doc: &Value) -> Value {
+    let out = analyze_json(&doc.to_string()).unwrap_or_else(|e| panic!("{e}\n{doc}"));
+    serde_json::from_str(&out).expect("the report is JSON")
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("a number, not {v}"))
+}
+
+/// `a` and `b` within `rel` relative (absolute under 1).
+fn near(a: f64, b: f64, rel: f64) -> bool {
+    (a - b).abs() <= rel * a.abs().max(b.abs()).max(1.0)
+}
+
+/// A slice that is not inert, as `methods::is_inert` reads it: it has soil.
+fn is_soil(slice: &Value) -> bool {
+    ["weight", "cohesion", "tan_phi"]
+        .iter()
+        .any(|k| num(&slice[*k]) != 0.0)
+}
+
+/// θb of a slice of the report, in degrees: `atan((y_right − y_left)/width)` (F8.5), in the frame of the model.
+fn theta_b_deg(slice: &Value) -> f64 {
+    let rise = num(&slice["y_base_right"]) - num(&slice["y_base_left"]);
+    let run = num(&slice["x_right"]) - num(&slice["x_left"]);
+    (rise / run).atan().to_degrees()
+}
+
+/// The windows and the Mohr-Coulomb pairs `(c, tan φ)` of the joint sets of material 0 of `doc`.
+fn joint_sets(doc: &Value) -> (Vec<JointWindow>, Vec<(f64, f64)>) {
+    let joints = doc["materials"][0]["joints"].as_array().expect("joints");
+    let windows = joints
+        .iter()
+        .map(|j| JointWindow {
+            dip: num(&j["dip"]),
+            dip_direction: if j["dip_direction"] == "right" {
+                DipDirection::Right
+            } else {
+                DipDirection::Left
+            },
+            a: num(&j["a"]),
+            b: num(&j["b"]),
+        })
+        .collect();
+    let pairs = joints
+        .iter()
+        .map(|j| {
+            assert_eq!(j["strength"]["model"], "mohr_coulomb");
+            (
+                num(&j["strength"]["cohesion"]),
+                num(&j["strength"]["friction_angle"]).to_radians().tan(),
+            )
+        })
+        .collect();
+    (windows, pairs)
+}
+
+/// The entries of `strength.slices` of one method, by slice index.
+fn entries_by_index(result: &Value) -> std::collections::BTreeMap<u64, Value> {
+    result["strength"]["slices"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .map(|e| (e["index"].as_u64().expect("index"), e.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The mirror image `x → −x` of a document, like [`mirror`], also for a fixed polyline and for the windows of a search.
+/// With `flip_joints` the `dip_direction` of every joint set is reflected (F8.0); the modifier never is.
+fn reflect(doc: &Value, flip_joints: bool) -> Value {
+    let flip = |p: &Value| json!([-num(&p[0]), p[1]]);
+    let reversed = |list: &Value| -> Value {
+        Value::Array(list.as_array().unwrap().iter().rev().map(flip).collect())
+    };
+    let mut d = doc.clone();
+    for r in d["regions"].as_array_mut().unwrap() {
+        r["polygon"] = reversed(&r["polygon"]);
+    }
+    if d["water"]["piezometric_line"].is_array() {
+        d["water"]["piezometric_line"] = reversed(&d["water"]["piezometric_line"]);
+    }
+    d["slope"]["direction"] = match d["slope"]["direction"].as_str() {
+        Some("right_to_left") => json!("left_to_right"),
+        Some("left_to_right") => json!("right_to_left"),
+        other => panic!("reflect needs an explicit direction, got {other:?}"),
+    };
+    if d["analysis"]["surface"]["xc"].is_number() {
+        d["analysis"]["surface"]["xc"] = json!(-num(&d["analysis"]["surface"]["xc"]));
+    }
+    if d["analysis"]["surface"]["points"].is_array() {
+        d["analysis"]["surface"]["points"] = reversed(&d["analysis"]["surface"]["points"]);
+    }
+    for key in ["entry", "exit"] {
+        if let Some(w) = d["analysis"]["search"][key].as_array() {
+            d["analysis"]["search"][key] = json!([-num(&w[1]), -num(&w[0])]);
+        }
+    }
+    if flip_joints {
+        for m in d["materials"].as_array_mut().unwrap() {
+            if let Some(joints) = m["joints"].as_array_mut() {
+                for j in joints {
+                    let other = if j["dip_direction"] == "right" {
+                        "left"
+                    } else {
+                        "right"
+                    };
+                    j["dip_direction"] = json!(other);
+                }
+            }
+        }
+    }
+    d
+}
+
+/// The modifier `[[α, f], …]` reflected: `f(α) → f(−α)`. It is **not** what the mirror image of a model does (F8.0).
+fn reflected_points(points: &Value) -> Value {
+    Value::Array(
+        points
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|p| json!([-num(&p[0]), p[1]]))
+            .collect(),
+    )
+}
+
+/// Every method of `a` and of `b` gives a different FS, by more than `rel` relative: a negative control.
+fn assert_other_fos(a: &Value, b: &Value, rel: f64, what: &str) {
+    let (fa, fb) = (fos(a), fos(b));
+    assert_eq!(fa.len(), fb.len(), "{what}");
+    assert!(
+        fa.iter()
+            .zip(&fb)
+            .all(|(x, y)| (x - y).abs() > rel * x.abs()),
+        "{what}: the FS must change: {fa:?} {fb:?}"
+    );
+}
+
+// ------------------------------------------------------------------------------------- F8.4 and F8.5: more values
+
+/// F8.4: the value at a point of the list is its `f`, a stretch between two equal `f` is that `f` (both bit for bit, so
+/// a constant modifier multiplies by exactly `m`), and between two points the value stays between their `f`.
+#[test]
+fn f8_4_modifier_is_exact_at_its_points_and_on_constant_stretches() {
+    let points = [
+        [-90.0, 0.3],
+        [-12.5, 0.7],
+        [0.1, 0.7],
+        [33.3, 1.9],
+        [61.0, 0.0],
+        [90.0, 0.2],
+    ];
+    for [alpha, f] in points {
+        assert_eq!(
+            modifier(&points, alpha).to_bits(),
+            f.to_bits(),
+            "α = {alpha}"
+        );
+    }
+    for k in 0..=1000 {
+        let alpha = -12.5 + 12.6 * f64::from(k) / 1000.0;
+        assert_eq!(
+            modifier(&points, alpha).to_bits(),
+            0.7_f64.to_bits(),
+            "α = {alpha}"
+        );
+    }
+    for w in points.windows(2) {
+        let (lo, hi) = (w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));
+        let mut last = w[0][1];
+        for k in 1..200 {
+            let alpha = w[0][0] + (w[1][0] - w[0][0]) * f64::from(k) / 200.0;
+            let f = modifier(&points, alpha);
+            assert!(
+                (lo..=hi).contains(&f),
+                "f({alpha}) = {f} outside [{lo}, {hi}]"
+            );
+            // Monotone on each stretch, toward the next point.
+            assert!(
+                (f - last) * (w[1][1] - w[0][1]) >= 0.0,
+                "f({alpha}) = {f} after {last}"
+            );
+            last = f;
+        }
+    }
+    // Outside the ends, also beyond [−90, 90].
+    assert_eq!(modifier(&points, -90.000001), 0.3);
+    assert_eq!(modifier(&points, -1e6), 0.3);
+    assert_eq!(modifier(&points, 90.000001), 0.2);
+    assert_eq!(modifier(&points, 1e6), 0.2);
+    // Continuous at a point of the list.
+    for [alpha, f] in points {
+        for side in [-1e-9, 1e-9] {
+            assert!(
+                (modifier(&points, alpha + side) - f).abs() <= 1e-9,
+                "α = {alpha}"
+            );
+        }
+    }
+    // A list that does not reach ±90: constant from its ends.
+    let inner = [[-20.0, 0.9], [15.0, 1.4]];
+    assert_eq!(modifier(&inner, -89.0), 0.9);
+    assert_eq!(modifier(&inner, 89.0), 1.4);
+    // A constant modifier of several points.
+    let m = 0.8;
+    let constant = [[-90.0, m], [-7.0, m], [13.0, m], [90.0, m]];
+    for k in 0..=3600 {
+        let alpha = -90.0 + f64::from(k) / 20.0;
+        assert_eq!(
+            modifier(&constant, alpha).to_bits(),
+            m.to_bits(),
+            "α = {alpha}"
+        );
+    }
+}
+
+/// F8.5, δ in each quadrant of (the sign of θb, the side of the dip), with β = −dip for `right` and +dip for `left`:
+/// the base and the joint on the same side subtract, on opposite sides they add, and over 90° the angle folds.
+#[test]
+fn f8_5_delta_in_every_quadrant() {
+    use DipDirection::{Left, Right};
+    for (theta_b, dip, dir, expected) in [
+        // θb > 0 (the base rises toward +x) and the joint dips to the left (it rises toward +x too): |θb − dip|.
+        (40.0, 25.0, Left, 15.0),
+        (25.0, 40.0, Left, 15.0),
+        (10.0, 85.0, Left, 75.0),
+        // θb > 0 and the joint dips to the right: θb + dip, folded over 90°.
+        (40.0, 25.0, Right, 65.0),
+        (40.0, 50.0, Right, 90.0),
+        (40.0, 75.0, Right, 65.0),
+        (70.0, 80.0, Right, 30.0),
+        // θb < 0 (the base dips to the right) and the joint dips to the right: ||θb| − dip|.
+        (-48.5, 50.5, Right, 2.0),
+        (-48.5, 3.75, Right, 44.75),
+        (-10.0, 85.0, Right, 75.0),
+        // θb < 0 and the joint dips to the left: |θb| + dip, folded over 90°.
+        (-40.0, 25.0, Left, 65.0),
+        (-40.0, 50.0, Left, 90.0),
+        (-40.0, 75.0, Left, 65.0),
+        (-70.0, 80.0, Left, 30.0),
+    ] {
+        let got = delta(theta_b, dip, dir);
+        assert!(
+            (got - expected).abs() <= 1e-12,
+            "δ(θb {theta_b}, dip {dip} {dir:?}) = {got}, not {expected}"
+        );
+    }
+}
+
+/// F8.5, the edges of δ: 0° (parallel lines), 90° (perpendicular ones), horizontal and vertical joints, where
+/// `dip_direction` names the same line twice, and nearly vertical lines that dip to opposite sides, which are nearly
+/// parallel (E18a §2).
+#[test]
+fn f8_5_delta_at_the_edges() {
+    use DipDirection::{Left, Right};
+    // Parallel: 0°, exactly.
+    for theta_b in [-89.0, -45.0, -0.5, 0.0, 12.25, 60.0, 89.0_f64] {
+        let (dip, dir) = if theta_b < 0.0 {
+            (-theta_b, Right)
+        } else {
+            (theta_b, Left)
+        };
+        assert_eq!(delta(theta_b, dip, dir), 0.0, "θb = {theta_b}");
+    }
+    // Perpendicular: 90°.
+    for (theta_b, dip, dir) in [
+        (0.0, 90.0, Right),
+        (0.0, 90.0, Left),
+        (30.0, 60.0, Right),
+        (-30.0, 60.0, Left),
+        (45.0, 45.0, Right),
+        (-45.0, 45.0, Left),
+        (90.0, 0.0, Left),
+        (-90.0, 0.0, Right),
+    ] {
+        let got = delta(theta_b, dip, dir);
+        assert!(
+            (got - 90.0).abs() <= 1e-12,
+            "δ(θb {theta_b}, dip {dip} {dir:?}) = {got}"
+        );
+    }
+    // A horizontal joint (dip 0) and a vertical one (dip 90) are one line whatever `dip_direction` says.
+    for k in -90..=90 {
+        let theta_b = f64::from(k);
+        assert_eq!(delta(theta_b, 0.0, Right), delta(theta_b, 0.0, Left));
+        assert_eq!(delta(theta_b, 0.0, Right), theta_b.abs());
+        let (r, l) = (delta(theta_b, 90.0, Right), delta(theta_b, 90.0, Left));
+        assert!((r - l).abs() <= 1e-12 && (r - (90.0 - theta_b.abs())).abs() <= 1e-12);
+    }
+    // Lines that dip to opposite sides and are nearly vertical are nearly parallel: the angle folds.
+    for (theta_b, dip, dir, expected) in [
+        (89.0, 89.0, Right, 2.0),
+        (-89.0, 89.0, Left, 2.0),
+        (89.9, 89.9, Right, 0.2),
+        (-89.5, 90.0, Left, 0.5),
+        (88.0, 90.0, Right, 2.0),
+        // A vertical base is one line with θb = +90 and with θb = −90.
+        (90.0, 30.0, Left, 60.0),
+        (-90.0, 30.0, Left, 60.0),
+        (90.0, 90.0, Right, 0.0),
+        (-90.0, 90.0, Left, 0.0),
+    ] {
+        let got = delta(theta_b, dip, dir);
+        assert!(
+            (got - expected).abs() <= 1e-9,
+            "δ(θb {theta_b}, dip {dip} {dir:?}) = {got}, not {expected}"
+        );
+    }
+}
+
+/// F8.5 and F8.0: δ stays in [0°, 90°], it is the same in the mirror image (`−θb` and the other `dip_direction`), bit
+/// for bit, and it is symmetric on the two sides of the joint.
+#[test]
+fn f8_5_delta_range_mirror_and_symmetry() {
+    use DipDirection::{Left, Right};
+    for i in -360..=360 {
+        let theta_b = f64::from(i) * 0.25;
+        for j in 0..=180 {
+            let dip = f64::from(j) * 0.5;
+            let (r, l) = (delta(theta_b, dip, Right), delta(theta_b, dip, Left));
+            assert!((0.0..=90.0).contains(&r) && (0.0..=90.0).contains(&l));
+            assert_eq!(r.to_bits(), delta(-theta_b, dip, Left).to_bits());
+            assert_eq!(l.to_bits(), delta(-theta_b, dip, Right).to_bits());
+        }
+    }
+    // The two sides of a joint that dips 30° to the left (β = +30°).
+    for k in 0..=120 {
+        let x = f64::from(k) * 0.5;
+        let (above, below) = (delta(30.0 + x, 30.0, Left), delta(30.0 - x, 30.0, Left));
+        assert!(
+            (above - below).abs() <= 1e-12 && (above - x).abs() <= 1e-12,
+            "x = {x}"
+        );
+    }
+}
+
+/// F8.5: t does not decrease with δ, stays in [0, 1], is 0 up to a and 1 from b; with a = b it is a step whose edge is
+/// the joint.
+#[test]
+fn f8_5_rock_fraction_is_monotone() {
+    for (a, b) in [
+        (0.0, 0.0),
+        (0.0, 90.0),
+        (10.0, 20.0),
+        (5.0, 5.0),
+        (1.5, 7.5),
+        (90.0, 90.0),
+        (37.0, 90.0),
+    ] {
+        let mut last = 0.0;
+        for k in 0..=9000 {
+            let d = f64::from(k) / 100.0;
+            let t = rock_fraction(d, a, b);
+            assert!(
+                (0.0..=1.0).contains(&t) && t >= last,
+                "t(δ {d}, a {a}, b {b}) = {t} after {last}"
+            );
+            assert_eq!(t == 0.0, d <= a, "t(δ {d}, a {a}, b {b}) = {t}");
+            if d >= b && d > a {
+                assert_eq!(t, 1.0, "t(δ {d}, a {a}, b {b})");
+            }
+            last = t;
+        }
+    }
+}
+
+/// F8.5, *Closest* with up to four sets: the lowest δ governs, the lowest index on a tie of any number of sets, and only
+/// that set is looked at: a base outside the window of the closest set is the rock even inside the window of another
+/// one (the rule «worst case» is not in v0.8, E18a §1).
+#[test]
+fn f8_5_select_among_four_sets() {
+    use DipDirection::{Left, Right};
+    let set = |dip: f64, dip_direction, a: f64, b: f64| JointWindow {
+        dip,
+        dip_direction,
+        a,
+        b,
+    };
+    let four = [
+        set(60.0, Left, 5.0, 15.0),
+        set(20.0, Left, 2.0, 2.0),
+        set(10.0, Right, 0.0, 30.0),
+        set(80.0, Right, 10.0, 10.0),
+    ];
+    for (theta_b, k, t) in [
+        (58.0, 0, 0.0),
+        (50.0, 0, 0.5),
+        (41.0, 0, 1.0),
+        (39.0, 1, 1.0),
+        (21.5, 1, 0.0),
+        (16.0, 1, 1.0),
+        (-10.0, 2, 0.0),
+        (-25.0, 2, 0.5),
+        (-44.0, 2, 1.0),
+        (-46.0, 3, 1.0),
+        (-75.0, 3, 0.0),
+        // Nearly vertical, rising toward +x: the closest line is the one that dips 80° to the right (δ = 12°).
+        (88.0, 3, 1.0),
+        (89.5, 3, 1.0),
+    ] {
+        let (got_k, got_t) = select(&four, theta_b);
+        assert!(
+            got_k == k && (got_t - t).abs() <= 1e-12,
+            "θb = {theta_b}: ({got_k}, {got_t}), not ({k}, {t})"
+        );
+    }
+    // Only the closest set: θb = 16° is 4° from set 1 (a step of 2°: the rock) and 26° from set 2, inside its window.
+    assert_eq!(select(&four, 16.0), (1, 1.0));
+    assert!(rock_fraction(delta(16.0, 10.0, Right), 0.0, 30.0) < 1.0);
+    // A tie of four: the lowest index, in any order of the list.
+    let twins = [
+        set(35.0, Right, 0.0, 90.0),
+        set(35.0, Left, 0.0, 90.0),
+        set(35.0, Right, 40.0, 40.0),
+        set(35.0, Left, 20.0, 50.0),
+    ];
+    assert_eq!(select(&twins, 0.0).0, 0);
+    for first in 0..4 {
+        let mut order = twins;
+        order.swap(0, first);
+        let (k, t) = select(&order, 0.0);
+        assert_eq!(k, 0);
+        assert_eq!(t, rock_fraction(35.0, order[0].a, order[0].b));
+    }
+    // The same set twice does not change the result.
+    assert_eq!(select(&[four[0], four[0]], 50.0), select(&four[..1], 50.0));
+}
+
+/// F8.5: the weights (1 − t, t) of the combination. `t = 0` is the joint and two equal parts are that part, bit for bit
+/// (G2), and the result stays between the two parts.
+#[test]
+fn f8_5_combination_is_exact_at_its_ends() {
+    for &(joint, matrix) in &[
+        (68.303, 148.537),
+        (0.0, 1e6),
+        (5.0, 5.0),
+        (0.1, 0.3),
+        (700.0, 3.0),
+    ] {
+        assert_eq!(
+            combine_tau(0.0, joint, matrix).to_bits(),
+            f64::to_bits(joint)
+        );
+        for k in 0..1000 {
+            let t = f64::from(k) / 1000.0;
+            let tau = combine_tau(t, joint, matrix);
+            assert!(
+                (joint.min(matrix)..=joint.max(matrix)).contains(&tau),
+                "{tau}"
+            );
+            let weighted = (1.0 - t) * joint + t * matrix;
+            assert!(
+                (tau - weighted).abs() <= 1e-12 * weighted.abs().max(1.0),
+                "{tau} vs {weighted}"
+            );
+            assert_eq!(combine_tau(t, joint, joint).to_bits(), f64::to_bits(joint));
+            assert_eq!(
+                combine_tangent(t, (joint, matrix), (joint, matrix)),
+                (joint, matrix)
+            );
+        }
+    }
+    let (c, tan_phi) = combine_tangent(1.0 / 12.0, (5.0, 0.5), (48.0, 0.75));
+    assert!(
+        (c - (5.0 + 43.0 / 12.0)).abs() <= 1e-12 && (tan_phi - (0.5 + 0.25 / 12.0)).abs() <= 1e-12
+    );
+}
+
+// ------------------------------------------------------------------------ E18a §4: slice 7 of *Compound Strength*
+
+/// τ of the generalized Hoek-Brown envelope at the effective normal stress `sn > 0` (Hoek, Carranza-Torres and Corkum
+/// 2002: eqs. 3 to 5 for mb, s and a, eq. 2 for the envelope and eqs. 8 to 10, the form of Balmer). Written here
+/// apart from the engine, with σ3 as the parameter and a plain bisection.
+fn hoek_brown_tau(ucs: f64, gsi: f64, mi: f64, d: f64, sn: f64) -> f64 {
+    let mb = mi * ((gsi - 100.0) / (28.0 - 14.0 * d)).exp();
+    let s = ((gsi - 100.0) / (9.0 - 3.0 * d)).exp();
+    let a = 0.5 + ((-gsi / 15.0).exp() - (-20.0_f64 / 3.0).exp()) / 6.0;
+    let point = |s3: f64| {
+        let base = mb * s3 / ucs + s;
+        // σ1 − σ3 and dσ1/dσ3.
+        let (diff, k) = (ucs * base.powf(a), 1.0 + a * mb * base.powf(a - 1.0));
+        (s3 + diff / (k + 1.0), diff * k.sqrt() / (k + 1.0))
+    };
+    // σn grows with σ3, from the tensile strength σt = −s·σci/mb.
+    let (mut lo, mut hi) = (-s * ucs / mb * (1.0 - 1e-12), sn);
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if point(mid).0 < sn {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    point(0.5 * (lo + hi)).1
+}
+
+/// The intact rock and the two joint sets of the example *Compound Strength* of SLOPE/W (E18a §4, X43 §2.2): Hoek-Brown
+/// with σci 20 MPa, mi 10, GSI 35 and D 0.9; set 1 dips 50.5° to the right (A 1.5, B 7.5; c 5, φ 26) and set 2 dips
+/// 3.75° to the right (A 2.5, B 8.75; c 0, φ 18.5). γ = 20.
+fn compound_rock() -> Value {
+    json!({"id": "roca", "name": "Intacto", "model": "hoek_brown", "unit_weight": 20.0,
+           "ucs": 20000.0, "gsi": 35.0, "mi": 10.0, "disturbance": 0.9,
+           "joints": [mc_joint(50.5, "right", 1.5, 7.5, 5.0, 26.0), mc_joint(3.75, "right", 2.5, 8.75, 0.0, 18.5)]})
+}
+
+/// E18a §4, the value of slice 7 of *Compound Strength*: the base dips 48.5° to the right (θb = −48.5°) with
+/// σ′n = 129.79. Set 1 governs (δ = 2° against 44.75° of set 2) with t = (2 − 1.5)/(7.5 − 1.5) = 0.08333, and
+/// τ = 74.987 ± 0.01 between the joint (68.303 ± 0.005) and the Hoek-Brown rock (148.537 ± 0.005).
+///
+/// The same value through `strength::base_law` and `strength::tau`, with the Hoek-Brown of the engine, is in the unit
+/// tests of `joints.rs` (`slice_7_of_compound_strength_through_the_base_law`).
+#[test]
+fn e18a_slice_7_of_compound_strength() {
+    let sigma = 129.79;
+    let (windows, pairs) = joint_sets(&json!({"materials": [compound_rock()]}));
+    assert!((delta(-48.5, windows[0].dip, windows[0].dip_direction) - 2.0).abs() <= 1e-12);
+    assert!((delta(-48.5, windows[1].dip, windows[1].dip_direction) - 44.75).abs() <= 1e-12);
+    let (k, t) = select(&windows, -48.5);
+    assert_eq!(k, 0, "set 1 governs");
+    assert!((t - 0.08333).abs() <= 5e-6, "t = {t}");
+    let tau_joint = pairs[0].0 + sigma * pairs[0].1;
+    assert!(
+        (tau_joint - 68.303).abs() <= 0.005,
+        "τ of the joint = {tau_joint}"
+    );
+    let tau_rock = hoek_brown_tau(20000.0, 35.0, 10.0, 0.9, sigma);
+    assert!(
+        (tau_rock - 148.537).abs() <= 0.005,
+        "τ of the rock = {tau_rock}"
+    );
+    let tau = combine_tau(t, tau_joint, tau_rock);
+    assert!((tau - 74.987).abs() <= 0.01, "τ = {tau}");
+    // The count of the example (E18a §1): (148.537 − 68.303)/(7.5 − 1.5)·(2 − 1.5) + 68.303.
+    let published = (148.537 - 68.303) / (7.5 - 1.5) * (2.0 - 1.5) + 68.303;
+    assert!(
+        (tau - published).abs() <= 0.005,
+        "τ = {tau}, the count of the example = {published}"
+    );
+    println!(
+        "slice 7 of Compound: t = {t}, τ_joint = {tau_joint}, τ_rock = {tau_rock}, τ = {tau} (74.987 ± 0.01)"
+    );
+    // The same base in the right-hand slope of the example (it dips 48.5° to the left) is 81° from set 1 and
+    // 52.25° from set 2: the rock.
+    assert_eq!(select(&windows, 48.5), (1, 1.0));
+}
+
+/// The left-hand slope of *Compound Strength* (X43 §2.2: 25 m at about 30°, γ = 20, no water), which slides to the
+/// right, on a fixed polyline of the two sets: a scarp that dips 48.5° to the right from the crest (slice 7 of the
+/// example) and a base that dips 3.75° to the right, along set 2, out through the face.
+fn compound_slope() -> Value {
+    let scarp = 18.0 / 48.5_f64.to_radians().tan();
+    let knee = [-80.0 + scarp, 32.0];
+    // The base meets the face y = 50 − (25/44)·(x + 65).
+    let (flat, face) = (3.75_f64.to_radians().tan(), 25.0 / 44.0);
+    let x = (32.0 + flat * knee[0] - 50.0 + face * 65.0) / (flat - face);
+    let exit = [x, 32.0 - flat * (x - knee[0])];
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [compound_rock()],
+        "regions": [{"material": "roca", "polygon": [[-100, 0], [-100, 50], [-65, 50], [-21, 25], [21, 25],
+                                                      [65, 50], [100, 50], [100, 0]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {"methods": ["spencer", "morgenstern_price", "janbu_simplified", "janbu_corrected"], "slices": 40,
+                     "surface": {"type": "polyline", "points": [[-80.0, 50.0], knee, exit]}}
+    })
+}
+
+/// F8.5 and F8.8 inside the loop, end to end: on the polyline of the two sets of *Compound Strength*, every base of the
+/// scarp is set 1 with t = 0.08333 and every base of the flat part is set 2 with t = 0; the strength that the method
+/// used on each base is the combination of the joint and of the Hoek-Brown rock at the σ′n of the report.
+#[test]
+fn f8_5_compound_polyline_blends_the_rock_and_the_joints() {
+    let doc = compound_slope();
+    let (windows, pairs) = joint_sets(&doc);
+    let out = report(&doc);
+    for r in out["results"].as_array().unwrap() {
+        assert_eq!(r["status"], "converged", "{}", r["method"]);
+        assert!(
+            r["strength"]["passes"].as_u64().unwrap() >= 2,
+            "the bases are in the loop"
+        );
+        let entries = entries_by_index(r);
+        let (mut scarp, mut flat, mut worst) = (0, 0, 0.0_f64);
+        for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+            if !is_soil(s) {
+                continue;
+            }
+            let e = &entries[&(i as u64)];
+            let (k, t) = select(&windows, theta_b_deg(s));
+            assert_eq!(e["law"], "joint", "slice {i}: {e}");
+            assert_eq!(e["joint"].as_u64(), Some(k as u64), "slice {i}");
+            assert!(
+                (num(&e["rock_fraction"]) - t).abs() <= 1e-9,
+                "slice {i}: {e}, t = {t}"
+            );
+            let sigma = num(&e["normal_stress"]);
+            let (c, tan_phi) = (num(&s["cohesion"]), num(&s["tan_phi"]));
+            if k == 1 {
+                // Set 2, t = 0: the joint, whatever the rock gives.
+                assert_eq!(t, 0.0);
+                assert!(
+                    near(c, pairs[1].0, 1e-12) && near(tan_phi, pairs[1].1, 1e-12),
+                    "slice {i}"
+                );
+                flat += 1;
+            } else {
+                assert!((t - 0.08333).abs() <= 5e-6, "slice {i}: t = {t}");
+                scarp += 1;
+                if sigma > 0.0 {
+                    let rock = hoek_brown_tau(20000.0, 35.0, 10.0, 0.9, sigma);
+                    let expected = combine_tau(t, pairs[0].0 + sigma * pairs[0].1, rock);
+                    worst = worst.max(((c + sigma * tan_phi) / expected - 1.0).abs());
+                }
+            }
+        }
+        assert!(
+            scarp >= 5 && flat >= 5,
+            "{}: {scarp} bases of set 1 and {flat} of set 2",
+            r["method"]
+        );
+        // The loop stops at 1e-6 in F and averages the tangents of two passes (F8.8): the τ of the last pass is within
+        // that distance of the envelope.
+        assert!(
+            worst <= 1e-4,
+            "{}: τ used and τ of the combination differ by {worst}",
+            r["method"]
+        );
+        println!(
+            "Compound polyline, {}: FS = {}, passes = {}, {scarp} bases of set 1 and {flat} of set 2, max |τ/τ_exp − 1| = {worst:.2e}",
+            r["method"], r["fos"], r["strength"]["passes"]
+        );
+    }
+    // G3 on the same model: the right-hand slope, with the sets dipping to the left.
+    assert_same_fos(&doc, &reflect(&doc, true), 1e-9, "Compound: mirror");
+    assert_other_fos(
+        &doc,
+        &reflect(&doc, false),
+        1e-3,
+        "Compound: mirror without reflecting dip_direction",
+    );
+}
+
+// ------------------------------------------------------------------- F8.4, F8.5 and F8.10, base by base in the report
+
+/// F8.5, F8.8 and F8.10, base by base: every base of a Mohr-Coulomb rock with joints takes the set and the t of its
+/// own θb (the report gives the geometry of each slice), with the strength `((1 − t)·c_j + t·c_m, …)`; a base with
+/// t = 1 has no entry and the strength of the rock. In the three models and in their mirror images (the two sliding
+/// directions), with the three kinds of base in each one.
+#[test]
+fn f8_5_each_base_takes_the_set_and_t_of_its_own_inclination() {
+    for (name, model) in three_models() {
+        let original = jointed(model);
+        for (side, doc) in [
+            ("", original.clone()),
+            (" (mirror)", reflect(&original, true)),
+        ] {
+            let (windows, pairs) = joint_sets(&doc);
+            let rock = (
+                num(&doc["materials"][0]["cohesion"]),
+                num(&doc["materials"][0]["friction_angle"])
+                    .to_radians()
+                    .tan(),
+            );
+            let out = report(&doc);
+            for r in out["results"].as_array().unwrap() {
+                let entries = entries_by_index(r);
+                let (mut joint, mut mix, mut matrix) = (0, 0, 0);
+                for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+                    let entry = entries.get(&(i as u64));
+                    if !is_soil(s) {
+                        assert!(
+                            entry.is_none(),
+                            "{name}{side}: an entry on the inert slice {i}"
+                        );
+                        continue;
+                    }
+                    let theta_b = theta_b_deg(s);
+                    let (k, t) = select(&windows, theta_b);
+                    // A base on the edge of a window, within the rounding of the JSON, is not read.
+                    let d = delta(theta_b, windows[k].dip, windows[k].dip_direction);
+                    if (d - windows[k].a).abs() <= 1e-9 || (d - windows[k].b).abs() <= 1e-9 {
+                        continue;
+                    }
+                    let (c, tan_phi) = (num(&s["cohesion"]), num(&s["tan_phi"]));
+                    if t < 1.0 {
+                        let e =
+                            entry.unwrap_or_else(|| panic!("{name}{side}: no entry on slice {i}"));
+                        assert_eq!(e["law"], "joint");
+                        assert_eq!(
+                            e["joint"].as_u64(),
+                            Some(k as u64),
+                            "{name}{side}: slice {i}"
+                        );
+                        assert!(
+                            (num(&e["rock_fraction"]) - t).abs() <= 1e-9,
+                            "{name}{side}: slice {i}"
+                        );
+                        let expected = combine_tangent(t, pairs[k], rock);
+                        assert!(
+                            near(c, expected.0, 1e-9) && near(tan_phi, expected.1, 1e-9),
+                            "{name}{side}: slice {i} has ({c}, {tan_phi}), not {expected:?}"
+                        );
+                        if t == 0.0 {
+                            joint += 1;
+                        } else {
+                            mix += 1;
+                        }
+                    } else {
+                        assert!(
+                            entry.is_none(),
+                            "{name}{side}: slice {i} is the rock: {entry:?}"
+                        );
+                        assert!(near(c, rock.0, 1e-12) && near(tan_phi, rock.1, 1e-12));
+                        matrix += 1;
+                    }
+                }
+                assert!(
+                    joint > 0 && mix > 0 && matrix > 0,
+                    "{name}{side}, {}: {joint} bases of joint, {mix} mixed and {matrix} of rock",
+                    r["method"]
+                );
+            }
+        }
+    }
+}
+
+/// F8.5 and F8.10 over a Hoek-Brown matrix: a base that a joint governs has the entry `joint` (and only that one) with
+/// its σ′n, a base with t = 1 has the entry `hoek_brown` of a pure Hoek-Brown base, and the loop ran.
+#[test]
+fn f8_10_the_report_of_joints_over_hoek_brown() {
+    let rock = json!({"id": "roca", "name": "Roca", "model": "hoek_brown", "unit_weight": 20, "ucs": 3000,
+                      "gsi": 30, "mi": 8, "disturbance": 0.5,
+                      "joints": [mc_joint(30.0, "left", 8.0, 25.0, 0.0, 22.0), mc_joint(10.0, "right", 5.0, 5.0, 2.0, 26.0)]});
+    let original = with_material(acads(), rock);
+    for (side, doc) in [
+        ("", original.clone()),
+        (" (mirror)", reflect(&original, true)),
+    ] {
+        let (windows, pairs) = joint_sets(&doc);
+        let out = report(&doc);
+        for r in out["results"].as_array().unwrap() {
+            assert!(r["strength"]["passes"].as_u64().unwrap() >= 2);
+            let entries = entries_by_index(r);
+            let (mut governed, mut matrix) = (0, 0);
+            for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+                if !is_soil(s) {
+                    assert!(!entries.contains_key(&(i as u64)));
+                    continue;
+                }
+                let e = &entries[&(i as u64)];
+                let (k, t) = select(&windows, theta_b_deg(s));
+                assert!(e["normal_stress"].is_number(), "slice {i}{side}: {e}");
+                if t < 1.0 {
+                    assert_eq!(e["law"], "joint", "slice {i}{side}");
+                    assert_eq!(e["joint"].as_u64(), Some(k as u64));
+                    assert!((num(&e["rock_fraction"]) - t).abs() <= 1e-9);
+                    if t == 0.0 {
+                        let (c, tan_phi) = (num(&s["cohesion"]), num(&s["tan_phi"]));
+                        assert!(near(c, pairs[k].0, 1e-12) && near(tan_phi, pairs[k].1, 1e-12));
+                    }
+                    governed += 1;
+                } else {
+                    assert_eq!(e["law"], "hoek_brown", "slice {i}{side}");
+                    assert!(e.get("joint").is_none() && e.get("rock_fraction").is_none());
+                    matrix += 1;
+                }
+            }
+            assert!(
+                governed > 0 && matrix > 0,
+                "{governed} governed, {matrix} of rock"
+            );
+        }
+    }
+}
+
+/// An asymmetric modifier: a weak window around α = +35° (the scarp) and a strong one around α = −5° (the toe).
+fn asymmetric_points() -> Value {
+    json!([
+        [-90, 1.0],
+        [-12, 1.0],
+        [-5, 1.3],
+        [2, 1.0],
+        [20, 1.0],
+        [30, 0.55],
+        [40, 0.55],
+        [52, 1.0],
+        [90, 1.0]
+    ])
+}
+
+/// An undrained material for `model`, with a profile from the crest (`strength_datum`) and a cap.
+fn undrained(model: &Value, su: f64, gradient: f64, limit: f64) -> Value {
+    // The crest of the three models: y = 20 in `simple`, 35 in the two of ACADS.
+    let crest = model["regions"][0]["polygon"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| num(&p[1]))
+        .fold(f64::MIN, f64::max);
+    json!({"id": "u", "name": "U", "model": "undrained", "unit_weight": model["materials"][0]["unit_weight"],
+           "undrained_strength": su, "strength_datum": crest, "strength_gradient": gradient, "strength_limit": limit})
+}
+
+fn shansep(model: &Value, ratio: f64) -> Value {
+    json!({"id": "s", "name": "S", "model": "shansep", "unit_weight": model["materials"][0]["unit_weight"],
+           "shansep": {"ratio": ratio, "ocr": 2}})
+}
+
+/// F8.4 and F8.10, base by base: every base of a material with the modifier is multiplied by `f` of its own α, the
+/// `alpha` of the slice (frame of the sliding), which is `+θb` when it slides to the left and `−θb` when it slides to
+/// the right; c′ = c·f and φ′ = φ·f in degrees. In the three models and in their mirror images.
+#[test]
+fn f8_4_each_base_is_multiplied_by_f_of_its_own_alpha() {
+    let points = asymmetric_points();
+    let table: Vec<[f64; 2]> = serde_json::from_value(points.clone()).unwrap();
+    for (name, model) in three_models() {
+        let (c, phi) = (
+            num(&model["materials"][0]["cohesion"]),
+            num(&model["materials"][0]["friction_angle"]),
+        );
+        let original = patch_material(model, json!({ "anisotropy": points }));
+        for (side, sign, doc) in [
+            ("", 1.0, original.clone()),
+            (" (mirror)", -1.0, reflect(&original, false)),
+        ] {
+            let out = report(&doc);
+            for r in out["results"].as_array().unwrap() {
+                let entries = entries_by_index(r);
+                let (mut weak, mut strong, mut plain) = (0, 0, 0);
+                for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+                    if !is_soil(s) {
+                        assert!(!entries.contains_key(&(i as u64)));
+                        continue;
+                    }
+                    let alpha = num(&s["alpha"]).to_degrees();
+                    assert!(
+                        (alpha - sign * theta_b_deg(s)).abs() <= 1e-9,
+                        "{name}{side}: slice {i} has α = {alpha} and θb = {}",
+                        theta_b_deg(s)
+                    );
+                    let f = modifier(&table, alpha);
+                    let e = &entries[&(i as u64)];
+                    assert_eq!(e["law"], "anisotropy");
+                    assert!(
+                        near(num(&e["factor"]), f, 1e-9),
+                        "{name}{side}: slice {i}: {e}, f = {f}"
+                    );
+                    assert!(
+                        near(num(&s["cohesion"]), c * f, 1e-9)
+                            && near(num(&s["tan_phi"]), (phi * f).to_radians().tan(), 1e-9),
+                        "{name}{side}: slice {i}"
+                    );
+                    if f < 1.0 {
+                        weak += 1;
+                    } else if f > 1.0 {
+                        strong += 1;
+                    } else {
+                        plain += 1;
+                    }
+                }
+                assert!(
+                    weak > 0 && strong > 0 && plain > 0,
+                    "{name}{side}: {weak} weak, {strong} strong, {plain} plain"
+                );
+            }
+        }
+    }
+}
+
+/// F8.4, base by base, in `undrained` and in SHANSEP: `Su(y)·f(α)` after the cap, and `Su·f(α)` with the `factor` in
+/// the entry `shansep`.
+#[test]
+fn f8_4_each_undrained_base_is_su_times_f() {
+    let points = asymmetric_points();
+    let table: Vec<[f64; 2]> = serde_json::from_value(points.clone()).unwrap();
+    for (name, model) in three_models() {
+        // Su = min(30 + 2·(crest − y), 40): the cap acts under 5 m.
+        let material = undrained(&model, 30.0, 2.0, 40.0);
+        let crest = num(&material["strength_datum"]);
+        let doc = patch_material(
+            with_material(model.clone(), material),
+            json!({ "anisotropy": points }),
+        );
+        let r = &report(&doc)["results"][0];
+        let (mut capped, mut free) = (0, 0);
+        for s in r["slices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| is_soil(s))
+        {
+            let y = 0.5 * (num(&s["y_base_left"]) + num(&s["y_base_right"]));
+            let su = (30.0 + 2.0 * (crest - y)).clamp(0.0, 40.0);
+            let f = modifier(&table, num(&s["alpha"]).to_degrees());
+            assert!(
+                near(num(&s["cohesion"]), su * f, 1e-9) && num(&s["tan_phi"]) == 0.0,
+                "{name}: y = {y}"
+            );
+            if su == 40.0 {
+                capped += 1;
+            } else {
+                free += 1;
+            }
+        }
+        assert!(
+            capped > 0 && free > 0,
+            "{name}: {capped} capped, {free} free"
+        );
+
+        let plain = with_material(model.clone(), shansep(&model, 0.3));
+        let with = patch_material(plain.clone(), json!({ "anisotropy": points }));
+        let (a, b) = (report(&plain), report(&with));
+        let entries = entries_by_index(&b["results"][0]);
+        let slices = |out: &Value| out["results"][0]["slices"].as_array().unwrap().clone();
+        let mut changed = 0;
+        for (i, (p, w)) in slices(&a).iter().zip(&slices(&b)).enumerate() {
+            if !is_soil(p) {
+                continue;
+            }
+            let f = modifier(&table, num(&w["alpha"]).to_degrees());
+            let e = &entries[&(i as u64)];
+            assert_eq!(e["law"], "shansep");
+            assert!(near(num(&e["factor"]), f, 1e-9), "{name}: slice {i}: {e}");
+            assert!(
+                near(num(&w["cohesion"]), num(&p["cohesion"]) * f, 1e-9),
+                "{name}: slice {i}"
+            );
+            changed += usize::from(f != 1.0);
+        }
+        assert!(changed > 0, "{name}");
+        // Without the modifier the entry has no factor.
+        assert!(
+            entries_by_index(&a["results"][0])
+                .values()
+                .all(|e| e.get("factor").is_none())
+        );
+    }
+}
+
+// ------------------------------------------------------------------------------- G2 identities of the fixed laws (2)
+
+/// G2 (≤ 1e-12) in `undrained` and in SHANSEP, in the three models: `f ≡ 1` is the material without modifier, and a
+/// constant m is `Su·m`. With a profile and a cap, `Su(y)·m` after the cap is the profile `(Su·m, gradient·m)` with the
+/// cap `limit·m` (F8.4: the factor goes after the cap); in SHANSEP it is the ratio `m·S`.
+#[test]
+fn g2_the_modifier_in_undrained_and_shansep_in_the_three_models() {
+    let one = json!([[-90, 1.0], [-10, 1.0], [25, 1.0], [90, 1.0]]);
+    for (name, model) in three_models() {
+        // 0.5 and 2 scale every product exactly; 0.8 and 1.25 do not.
+        for m in [0.5, 0.8, 1.25, 2.0] {
+            let constant = json!([[-90, m], [0, m], [90, m]]);
+            let plain = with_material(model.clone(), undrained(&model, 30.0, 2.0, 40.0));
+            let scaled = with_material(
+                model.clone(),
+                undrained(&model, 30.0 * m, 2.0 * m, 40.0 * m),
+            );
+            assert_same_fos(
+                &patch_material(plain.clone(), json!({ "anisotropy": one })),
+                &plain,
+                1e-12,
+                &format!("{name}: undrained f = 1"),
+            );
+            assert_same_fos(
+                &patch_material(plain, json!({ "anisotropy": constant })),
+                &scaled,
+                1e-12,
+                &format!("{name}: undrained f = {m}"),
+            );
+            let plain = with_material(model.clone(), shansep(&model, 0.3));
+            let scaled = with_material(model.clone(), shansep(&model, 0.3 * m));
+            assert_same_fos(
+                &patch_material(plain.clone(), json!({ "anisotropy": one })),
+                &plain,
+                1e-12,
+                &format!("{name}: shansep f = 1"),
+            );
+            assert_same_fos(
+                &patch_material(plain, json!({ "anisotropy": constant })),
+                &scaled,
+                1e-12,
+                &format!("{name}: shansep f = {m}"),
+            );
+        }
+    }
+}
+
+/// G2 (≤ 1e-12) with m over 1 and a list of several points: a constant modifier m is Mohr-Coulomb(c·m, φ·m).
+#[test]
+fn g2_a_constant_modifier_over_one() {
+    let m = 1.25;
+    let constant = json!([[-90, m], [-30, m], [0, m], [45, m], [90, m]]);
+    for (name, model) in three_models() {
+        let c = num(&model["materials"][0]["cohesion"]);
+        let phi = num(&model["materials"][0]["friction_angle"]);
+        let with = patch_material(model.clone(), json!({ "anisotropy": constant }));
+        let scaled = patch_material(model, json!({"cohesion": c * m, "friction_angle": phi * m}));
+        assert_same_fos(
+            &with,
+            &scaled,
+            1e-12,
+            &format!("{name}: mohr_coulomb f = {m}"),
+        );
+    }
+}
+
+/// F8.5, t = 1 (the path of today): joint sets whose windows hold no base change nothing. The results are the ones of
+/// the rock without `joints`, whole (FS, slices and `strength`), over a Mohr-Coulomb and over a Hoek-Brown matrix.
+#[test]
+fn g2_a_window_that_holds_no_base_is_the_rock() {
+    // The bases of the three models have θb between about −5° and 55°: 20° or more from these two sets.
+    let joints = json!([
+        mc_joint(80.0, "right", 3.0, 3.0, 0.0, 5.0),
+        mc_joint(75.0, "right", 0.0, 4.0, 1.0, 10.0)
+    ]);
+    for (name, model) in three_models() {
+        let hoek_brown = json!({"id": "roca", "name": "Roca", "model": "hoek_brown",
+                                "unit_weight": model["materials"][0]["unit_weight"],
+                                "ucs": 3000, "gsi": 30, "mi": 8, "disturbance": 0.5});
+        for (law, rock) in [
+            ("mohr_coulomb", model.clone()),
+            ("hoek_brown", with_material(model.clone(), hoek_brown)),
+        ] {
+            let with = patch_material(rock.clone(), json!({ "joints": joints }));
+            let (windows, _) = joint_sets(&with);
+            let (a, b) = (report(&rock), report(&with));
+            for r in b["results"].as_array().unwrap() {
+                for s in r["slices"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|s| is_soil(s))
+                {
+                    assert_eq!(
+                        select(&windows, theta_b_deg(s)).1,
+                        1.0,
+                        "{name}: θb = {}",
+                        theta_b_deg(s)
+                    );
+                }
+            }
+            assert_eq!(
+                a["results"], b["results"],
+                "{name}, {law}: the results are not the ones of the rock"
+            );
+        }
+    }
+}
+
+/// F8.13 and the two frames of F8.0 (≤ 1e-12): a step joint (a = b) of Mohr-Coulomb over a Mohr-Coulomb rock, with
+/// `c_j/c_r = φ_j/φ_r = f`, is the modifier that is `f` in the window `α_j ± a` and 1 outside it, with `α_j = s·β`
+/// (s = +1 sliding to the left, −1 sliding to the right). The joints are in the frame of the model and are reflected
+/// with it; the modifier, in the frame of the sliding, is the same list in the model and in its mirror image.
+#[test]
+fn g2_a_step_joint_is_a_step_modifier() {
+    // Ramps of 1e-7 degrees: no base falls on them.
+    let ramp = 1e-7;
+    let (f0, f1) = (0.6, 0.75);
+    // Set 0 dips 30° to the left (β = +30°, α_j = +30° in the three models, which slide to the left), a = b = 8°;
+    // set 1 dips 3° to the right (β = −3°, α_j = −3°: the bases of the toe), a = b = 2°.
+    let points = json!([
+        [-90, 1.0],
+        [-5.0 - ramp, 1.0],
+        [-5.0, f1],
+        [-1.0, f1],
+        [-1.0 + ramp, 1.0],
+        [22.0 - ramp, 1.0],
+        [22.0, f0],
+        [38.0, f0],
+        [38.0 + ramp, 1.0],
+        [90, 1.0]
+    ]);
+    let table: Vec<[f64; 2]> = serde_json::from_value(points.clone()).unwrap();
+    for (name, model) in three_models() {
+        let c = num(&model["materials"][0]["cohesion"]);
+        let phi = num(&model["materials"][0]["friction_angle"]);
+        let joints = patch_material(
+            model.clone(),
+            json!({"joints": [mc_joint(30.0, "left", 8.0, 8.0, c * f0, phi * f0),
+                              mc_joint(3.0, "right", 2.0, 2.0, c * f1, phi * f1)]}),
+        );
+        let function = patch_material(model, json!({ "anisotropy": points }));
+        // The window of the scarp is not empty: some base is weakened.
+        let weakened = report(&function)["results"][0]["slices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| is_soil(s) && modifier(&table, num(&s["alpha"]).to_degrees()) == f0)
+            .count();
+        assert!(weakened > 0, "{name}");
+        assert_same_fos(
+            &joints,
+            &function,
+            1e-12,
+            &format!("{name}: step joint = step modifier"),
+        );
+        assert_same_fos(
+            &reflect(&joints, true),
+            &reflect(&function, false),
+            1e-12,
+            &format!("{name}: step joint = step modifier, in the mirror"),
+        );
+    }
+}
+
+// --------------------------------------------------------------------------------------------------- G3 mirror (2)
+
+/// G3, the negative control in every method: the mirror image without reflecting `dip_direction` changes the FS of
+/// each of the five methods (the inherited test asks it of one of them).
+#[test]
+fn g3_the_control_changes_every_method() {
+    for (name, model) in three_models() {
+        let doc = jointed(model);
+        assert_same_fos(&doc, &reflect(&doc, true), 1e-9, &format!("{name}: mirror"));
+        assert_other_fos(
+            &doc,
+            &reflect(&doc, false),
+            1e-3,
+            &format!("{name}: without reflecting dip_direction"),
+        );
+    }
+}
+
+/// G3, the negative control of the modifier (X38 §3.4): reflecting the function, `f(α) → f(−α)`, changes the FS, in the
+/// model and in its mirror image; the mirror image with the same list does not (≤ 1e-9).
+#[test]
+fn g3_reflecting_the_modifier_changes_the_fos() {
+    let points = asymmetric_points();
+    for (name, model) in three_models() {
+        let doc = patch_material(model.clone(), json!({ "anisotropy": points }));
+        let wrong = patch_material(model, json!({"anisotropy": reflected_points(&points)}));
+        assert_same_fos(
+            &doc,
+            &reflect(&doc, false),
+            1e-9,
+            &format!("{name}: mirror"),
+        );
+        assert_same_fos(
+            &wrong,
+            &reflect(&wrong, false),
+            1e-9,
+            &format!("{name}: mirror of the reflected list"),
+        );
+        assert_other_fos(&doc, &wrong, 1e-3, &format!("{name}: the reflected list"));
+    }
+}
+
+/// G3 (≤ 1e-9): the modifier is not reflected in `undrained` nor in SHANSEP either, and it acts in both.
+#[test]
+fn g3_mirror_of_the_modifier_in_undrained_and_shansep() {
+    let points = asymmetric_points();
+    for (name, model) in three_models() {
+        for (law, material) in [
+            ("undrained", undrained(&model, 30.0, 2.0, 40.0)),
+            ("shansep", shansep(&model, 0.3)),
+        ] {
+            let plain = with_material(model.clone(), material);
+            let doc = patch_material(plain.clone(), json!({ "anisotropy": points }));
+            assert_same_fos(
+                &doc,
+                &reflect(&doc, false),
+                1e-9,
+                &format!("{name}, {law}: mirror"),
+            );
+            assert_other_fos(
+                &doc,
+                &plain,
+                1e-3,
+                &format!("{name}, {law}: the modifier acts"),
+            );
+        }
+    }
+}
