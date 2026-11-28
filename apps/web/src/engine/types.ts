@@ -1,14 +1,17 @@
 // Tipos fieles a briefs/00_CONTRATOS.md: §1 (modelo .ogs.json), §2 (caso de verificación)
 // y §3 (AnalysisReport), con las enmiendas de briefs/01_CONTRATOS_FASE1.md (v0.2),
 // briefs/02_CONTRATOS_FASE3.md (v0.3, F3.1-F3.7), briefs/03_CONTRATOS_REFUERZOS.md (v0.4, F4.1-F4.2 y F4.9),
-// briefs/04_CONTRATOS_GRIETA_AGUA.md (v0.5, F5.1-F5.2) y briefs/05_CONTRATOS_FASE3B.md (v0.6, F6.1-F6.4 y F6.6).
+// briefs/04_CONTRATOS_GRIETA_AGUA.md (v0.5, F5.1-F5.2) y briefs/05_CONTRATOS_FASE3B.md (v0.6, F6.1-F6.4 y F6.6) y briefs/07_CONTRATOS_M1.md (v0.8, F8.1-F8.7 y F8.10).
 // Los nombres son snake_case, igual que el JSON del motor.
 // Los campos marcados como opcionales son los que tienen default en el motor (#[serde(default)]).
 
 export type Point = [number, number];
 
-/** `undrained` exige version "0.3" (F3.2); `hoek_brown` y `shansep` exigen version "0.6" (F6.1-F6.3); `non_circular.global` exige "0.7" (F7.1). */
-export type MaterialModel = 'mohr_coulomb' | 'undrained' | 'hoek_brown' | 'shansep';
+/**
+ * `undrained` exige version "0.3" (F3.2); `hoek_brown` y `shansep` exigen version "0.6" (F6.1-F6.3); `non_circular.global` exige "0.7" (F7.1);
+ * `barton_bandis` y `shear_normal` exigen "0.8" (F8.2, F8.3). La lista con sus rótulos y versiones vive en `materialModels.ts`.
+ */
+export type MaterialModel = 'mohr_coulomb' | 'undrained' | 'hoek_brown' | 'shansep' | 'barton_bandis' | 'shear_normal';
 
 export interface Meta {
   id?: string | null;
@@ -32,6 +35,64 @@ export interface ShansepSpec {
   /** Tabla [[y, OCR], …] con al menos 2 filas, y estrictamente creciente y OCR ≥ 1. */
   ocr_by_elevation?: Point[] | null;
 }
+
+/**
+ * Par `[x, y]` de una tabla del material (v0.8): `strength_curve` es `[σ′n, τ]` (F8.3) y `anisotropy` es `[α°, f]` (F8.4).
+ * Es el mismo `Point`; el alias solo documenta el significado de las columnas.
+ */
+export type CurvePoint = Point;
+
+/** Hacia dónde baja una junta en la sección (v0.8, F8.5): `right` baja hacia +x y `left` hacia −x. Obligatorio, también con dip 0 o 90. */
+export type DipDirection = 'right' | 'left';
+
+/** Ley de resistencia de una junta (v0.8, F8.5): `mohr_coulomb`, `barton_bandis` o `shear_normal`. */
+export type JointModel = 'mohr_coulomb' | 'barton_bandis' | 'shear_normal';
+
+/**
+ * Residual de un material `mohr_coulomb` o de una junta `mohr_coulomb` (v0.8, F8.6): los dos campos son obligatorios, con c_r ≤ c y φ_r ≤ φ.
+ * Con `analysis.strength_state = "residual"` el motor usa estos valores; con `"peak"` se guardan sin usarlos.
+ */
+export interface ResidualSpec {
+  /** kPa (SI) o psf, ≥ 0 y ≤ la cohesión de pico. */
+  cohesion: number;
+  /** Grados, en el rango del par de pico y ≤ el ángulo de pico. */
+  friction_angle: number;
+}
+
+/**
+ * Resistencia de una junta (v0.8, F8.5), etiquetada por `model`. Sin campos de peso ni de agua: la junta solo cambia la resistencia
+ * de la base. Cada ley admite solo sus campos: `mohr_coulomb` (`cohesion`, `friction_angle`, `residual?`), `barton_bandis` (`phi_r`, `jrc`,
+ * `jcs`) y `shear_normal` (`strength_curve`). Todos son opcionales aquí; el motor exige los de cada ley.
+ */
+export interface JointStrength {
+  model: JointModel;
+  cohesion?: number | null;
+  friction_angle?: number | null;
+  phi_r?: number | null;
+  jrc?: number | null;
+  jcs?: number | null;
+  strength_curve?: CurvePoint[] | null;
+  residual?: ResidualSpec | null;
+}
+
+/**
+ * Una familia de juntas de un material `mohr_coulomb` o `hoek_brown` (v0.8, F8.5). `dip` y `dip_direction` están en el marco del modelo:
+ * no dependen del sentido de deslizamiento. La ventana A/B (grados, 0 ≤ a ≤ b ≤ 90) fija desde qué ángulo δ entre la junta y la base
+ * la roca recupera su resistencia (δ ≤ a: la junta; δ ≥ b: la roca; en medio, interpolación lineal; a = b es un escalón).
+ */
+export interface JointSpec {
+  /** Buzamiento aparente en la sección, en grados, en [0, 90]. */
+  dip: number;
+  dip_direction: DipDirection;
+  /** Grados, 0 ≤ a ≤ b ≤ 90. */
+  a: number;
+  /** Grados, a ≤ b ≤ 90. */
+  b: number;
+  strength: JointStrength;
+}
+
+/** Estado de resistencia del análisis (v0.8, F8.6). Ausente es `peak`. */
+export type StrengthState = 'peak' | 'residual';
 
 export interface Material {
   id: string;
@@ -63,6 +124,20 @@ export interface Material {
   disturbance?: number | null;
   /** Parámetros SHANSEP. Obligatorio con `shansep` (v0.6, F6.3). */
   shansep?: ShansepSpec | null;
+  /** Ángulo de fricción residual φr en grados, en (0, 70). Obligatorio con `barton_bandis`; prohibido con los demás modelos (v0.8, F8.2). Exige version "0.8". */
+  phi_r?: number | null;
+  /** Coeficiente de rugosidad de la junta JRC, en [0, 20]. Obligatorio con `barton_bandis` (v0.8, F8.2). Exige version "0.8". */
+  jrc?: number | null;
+  /** Resistencia a compresión de las paredes JCS (kPa o psf, > 0). Obligatoria con `barton_bandis` (v0.8, F8.2). Exige version "0.8". */
+  jcs?: number | null;
+  /** Curva τ–σ′n `[[σ′n, τ], …]` (kPa o psf): de 2 a 100 pares, σ′n ≥ 0 estrictamente creciente y τ ≥ 0. Obligatoria con `shear_normal` (v0.8, F8.3). Exige version "0.8". */
+  strength_curve?: CurvePoint[] | null;
+  /** Moduladora de c y φ según la inclinación α de la base, `[[α°, f], …]` (v0.8, F8.4): de 2 a 50 pares, α en [−90, 90] estrictamente creciente y f ≥ 0. Solo en `mohr_coulomb`, `undrained` y `shansep`. Exige version "0.8". */
+  anisotropy?: CurvePoint[] | null;
+  /** De 1 a 4 familias de juntas (v0.8, F8.5). Solo en `mohr_coulomb` y `hoek_brown`; no va junto con `anisotropy`. Exige version "0.8". */
+  joints?: JointSpec[] | null;
+  /** Resistencia residual de un material `mohr_coulomb` (v0.8, F8.6). Exige version "0.8". */
+  residual?: ResidualSpec | null;
 }
 
 export interface Region {
@@ -332,11 +407,13 @@ export interface AnalysisSettings {
   interslice?: IntersliceSpec | null;
   /** Solo con version "0.5" (F5.1, F5.2). Un valor null cuenta como ausente. */
   tension_crack?: TensionCrack | null;
+  /** `"peak"` (por defecto) o `"residual"` (v0.8, F8.6). Un `null` cuenta como ausente. Exige version "0.8". */
+  strength_state?: StrengthState | null;
 }
 
 export interface Model {
   format: string;
-  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7';
+  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8';
   meta: Meta;
   units?: string;
   materials: Material[];
@@ -524,7 +601,10 @@ export interface CrackReport {
   face_height?: number;
 }
 
-/** Estado de esfuerzo en la base de una dovela `hoek_brown` o `shansep` (v0.6, F6.6). */
+/**
+ * Estado de esfuerzo en la base de una dovela con una ley no lineal o con moduladora (v0.6, F6.6; v0.8, F8.10). Una entrada por dovela:
+ * si una junta gobierna la base, va solo la entrada `joint`, aunque la matriz sea Hoek-Brown.
+ */
 export type SliceStrength =
   | {
       /** Índice en `MethodReport.slices`. */
@@ -538,13 +618,41 @@ export type SliceStrength =
       law: 'shansep';
       vertical_stress: number;
       ocr: number;
+      /** Factor de la moduladora `anisotropy` (v0.8, F8.10); el motor lo omite sin moduladora. */
+      factor?: number;
+    }
+  | {
+      /** Índice en `MethodReport.slices`. */
+      index: number;
+      /** Dovela de Barton-Bandis o de curva τ–σ′n en la última pasada del lazo (v0.8, F8.10). */
+      law: 'barton_bandis' | 'shear_normal';
+      normal_stress: number;
+    }
+  | {
+      /** Índice en `MethodReport.slices`. */
+      index: number;
+      /** Dovela cuya base gobierna una junta, t < 1 (v0.8, F8.10). */
+      law: 'joint';
+      /** Índice de la familia en `joints` del material de la dovela. */
+      joint: number;
+      /** Peso t de la roca, en [0, 1). */
+      rock_fraction: number;
+      /** Solo si la dovela pasó por el lazo. */
+      normal_stress?: number;
+    }
+  | {
+      /** Índice en `MethodReport.slices`. */
+      index: number;
+      /** Dovela Mohr-Coulomb o no drenada con moduladora (v0.8, F8.10). */
+      law: 'anisotropy';
+      factor: number;
     };
 
-/** Informe de resistencia por método (v0.6, F6.6); el motor lo omite sin materiales `hoek_brown` ni `shansep`. */
+/** Informe de resistencia por método (v0.6, F6.6; v0.8, F8.10); el motor lo omite sin leyes no lineales, `shansep`, juntas ni moduladora. */
 export interface StrengthReport {
-  /** Número de pasadas del lazo de Hoek-Brown de ese método; el motor lo omite sin Hoek-Brown. */
+  /** Número de pasadas del lazo de resistencia no lineal de ese método; el motor lo omite si el lazo no corrió. */
   passes?: number;
-  /** Solo las dovelas cuya base es `hoek_brown` o `shansep`. */
+  /** Solo las dovelas con ley no lineal, `shansep`, junta o moduladora, en orden de índice. */
   slices: SliceStrength[];
 }
 

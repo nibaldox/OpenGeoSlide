@@ -9,7 +9,8 @@
 import type { AnalysisSettings, GlobalSpec, Material, Model, Point, Reinforcement } from '../../engine/types';
 import { GLOBAL_GENERATED_MAX, GLOBAL_GENERATED_MIN, GLOBAL_SEED_MAX, GLOBAL_SEED_MIN, isGlobalAlgorithm } from '../../engine/globalSearch';
 import type { Issue, ModelDoc } from '../types';
-import { VERSION_FIELD_TABLE, isKnownOgsVersion, unknownVersionMessage, versionAtLeast } from '../../io/ogsJson';
+import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
+import { ENGINE_GATE_FROM, hasNonLinearStrength, isKnownOgsVersion, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
 import { isFiniteNumber } from './docUtils';
 import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
 import { geotechAdvisories, validPiezo } from './geotech';
@@ -394,6 +395,35 @@ function validateV06Material(m: Material, base: string, issues: Issue[]): void {
   }
 }
 
+/**
+ * Reglas de los campos de resistencia propios de cada modelo, con un `switch` exhaustivo: un modelo nuevo en `MaterialModel` no compila hasta que
+ * tenga su `case` (X42 §7.3). Antes era un `else` que mandaba todo modelo desconocido a las reglas de Mohr-Coulomb.
+ */
+function validateModelFields(m: Material, base: string, label: string, issues: Issue[]): void {
+  const model = m.model;
+  switch (model) {
+    case 'undrained':
+      validateUndrainedFields(m, base, label, issues);
+      return;
+    case 'hoek_brown':
+    case 'shansep':
+      return; // sus campos los valida `validateV06Material`
+    case 'barton_bandis':
+    case 'shear_normal':
+      return; // W-A: los rangos de F8.2 y F8.3 y sus mensajes (M1-0W solo fija el `case`)
+    case 'mohr_coulomb':
+    case undefined:
+      validateMohrCoulombFields(m, base, label, issues);
+      return;
+    default: {
+      // Solo compila si el `switch` cubre todos los modelos. En ejecución, un valor desconocido (un archivo a mano) conserva el comportamiento de siempre.
+      const unreachable: never = model;
+      void unreachable;
+      validateMohrCoulombFields(m, base, label, issues);
+    }
+  }
+}
+
 function validateMaterials(doc: ModelDoc, issues: Issue[]): void {
   const seen = new Set<string>();
   doc.materials.forEach((m: Material, i) => {
@@ -415,8 +445,7 @@ function validateMaterials(doc: ModelDoc, issues: Issue[]): void {
       issues.push(error('editor.out_of_range', withValue(under(label, RULE_TEXT.unitWeightSat), m.unit_weight_sat), `${base}/unit_weight_sat`));
     }
     validateV06Material(m, base, issues);
-    if (m.model === 'undrained') validateUndrainedFields(m, base, label, issues);
-    else if (m.model !== 'hoek_brown' && m.model !== 'shansep') validateMohrCoulombFields(m, base, label, issues);
+    validateModelFields(m, base, label, issues);
     if (m.ru !== undefined && m.ru !== null && !(isNum(m.ru) && m.ru >= 0 && m.ru < 1)) {
       issues.push(error('editor.out_of_range', withValue(under(label, RULE_TEXT.ru), m.ru), `${base}/ru`));
     }
@@ -1074,7 +1103,7 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     issues.push(error('editor.out_of_range', unknownVersionMessage(doc.version), '/version'));
   } else {
     // Compuertas de versión con la tabla única `VERSION_FIELD_TABLE` (`ogsJson.ts`), en el mismo orden que `loads::validate_document`:
-    // las puertas anteriores quedan abiertas a 0.7; las de 0.6 y 0.7 usan el mensaje exacto del motor (`<campo> requiere version "0.6"`).
+    // las puertas anteriores quedan abiertas a 0.8; las de 0.6 en adelante usan el mensaje exacto del motor (`<campo> requiere version "0.8"`).
     for (const gate of VERSION_FIELD_TABLE) {
       if (versionAtLeast(doc.version, gate.version)) continue;
       const fields = gate.fields(doc);
@@ -1092,8 +1121,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
         if (fields.some((f) => f.path.startsWith('/reinforcements/'))) {
           issues.push(error('editor.reinforcement_pressure_version', `${version05PressureText(doc.version)}.`, '/version'));
         }
-      } else if (gate.version === '0.6' || gate.version === '0.7') {
-        issues.push(error('editor.out_of_range', `${fields[0]!.field} requiere version "${gate.version}"`, '/version'));
+      } else if (versionAtLeast(gate.version, ENGINE_GATE_FROM)) {
+        issues.push(error('editor.out_of_range', versionGateMessage(fields[0]!.field, gate.version), '/version'));
       }
     }
   }
@@ -1105,7 +1134,7 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     if ((doc.analysis.methods ?? ['bishop']).includes('bishop')) issues.push(error('editor.out_of_range', 'el método bishop no se admite con analysis.search.non_circular (la superficie crítica es una polilínea)', '/analysis/methods'));
     validateGlobal(nc.global, issues);
   }
-  if (doc.materials.some(m => m.model === 'hoek_brown' || m.model === 'shansep')) {
+  if (hasNonLinearStrength(doc.materials)) {
     if (doc.analysis.tension_crack?.depth === 'auto') issues.push(error('editor.out_of_range', 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; use una profundidad fija', '/analysis/tension_crack/depth'));
     if (doc.reinforcements?.some(r => r.type === 'pile' && r.lateral_pressure != null)) issues.push(error('editor.out_of_range', 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep', '/reinforcements'));
   }

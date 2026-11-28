@@ -1,8 +1,10 @@
 // Abrir y guardar `.ogs.json` (X3 §2.6, F1.1, F1.4).
 //
-// - `openOgsJson` acepta v0.1 a v0.7 (y `{model, checks}`), valida la forma y devuelve un `ModelDoc` con la versión
-//   mínima que lo describe (F3.9, F4.1, F5.1, F6.1): `"0.2"` sin campos posteriores, `"0.3"` con alguno de v0.3, `"0.4"` si hay
-//   refuerzos, `"0.5"` con grieta de tracción o pilote con presión del suelo `"0.6"` si usa Hoek-Brown, SHANSEP o búsqueda no circular y `"0.7"` con la búsqueda global (`non_circular.global`).
+// - `openOgsJson` acepta v0.1 a v0.8 (y `{model, checks}`), valida la forma y devuelve un `ModelDoc` con la versión
+//   mínima que lo describe (F3.9, F4.1, F5.1, F6.1, F8.1): `"0.2"` sin campos posteriores, `"0.3"` con alguno de v0.3, `"0.4"` si hay
+//   refuerzos, `"0.5"` con grieta de tracción o pilote con presión del suelo `"0.6"` si usa Hoek-Brown, SHANSEP o búsqueda no circular,
+//   `"0.7"` con la búsqueda global (`non_circular.global`) y `"0.8"` con Barton-Bandis, la curva τ–σ′n, la moduladora, las juntas, la residual
+//   o `analysis.strength_state` (la tabla única es `VERSION_FIELD_TABLE`).
 // - `saveOgsJson` escribe esa versión mínima, con el orden de claves canónico de 00_CONTRATOS.md §1
 //   (`loads` después de `water`, `reinforcements` después de `loads`, `analysis.seismic`, `interslice` y `tension_crack` al
 //   final de `analysis`) y 2 espacios. Los números se escriben
@@ -18,41 +20,50 @@ import type { Issue, ModelDoc } from '../editor/types';
 import { pondPolygons } from '../render/pond.ts';
 // Mismo motivo para la extensión: `globalSearch.ts` solo importa tipos, así que `--experimental-strip-types` lo carga.
 import { isGlobalAlgorithm } from '../engine/globalSearch.ts';
+// Fuente única de modelos y versiones (F8.11). Con extensión `.ts` y solo valores/tipos sin `enum`, por el mismo motivo.
+import {
+  ENGINE_GATE_FROM,
+  OGS_SAVE_VERSION,
+  OGS_V03,
+  OGS_V04,
+  OGS_V05,
+  OGS_V06,
+  OGS_V07,
+  OGS_V08,
+  isJointModel,
+  isKnownOgsVersion,
+  isMaterialModel,
+  modelChoicesText,
+  modelsIntroducedIn,
+  supportedVersionsText,
+  versionAtLeast,
+  versionGateMessage,
+} from '../engine/materialModels.ts';
+import type { KnownOgsVersion } from '../engine/materialModels.ts';
 
 export const OGS_FORMAT = 'opengeoslide';
-/** Versión que se guarda cuando el modelo no usa ningún campo de la v0.3 o superior (F3.9). */
-export const OGS_SAVE_VERSION = '0.2';
-/** Versión que se guarda cuando el modelo usa algún campo de la v0.3 (F3.9). */
-export const OGS_V03 = '0.3';
-/** Versión que se guarda cuando el modelo tiene refuerzos (F4.1). */
-export const OGS_V04 = '0.4';
-/** Versión que se guarda cuando el modelo tiene la grieta de tracción `analysis.tension_crack` o un pilote con presión del suelo (F5.1, E15i-1). */
-export const OGS_V05 = '0.5';
-/** Versión que se guarda cuando el modelo usa materiales `hoek_brown` o `shansep` o `analysis.search.non_circular` (F6.1). */
-export const OGS_V06 = '0.6';
-/** Versión que se guarda cuando el modelo usa la búsqueda global `analysis.search.non_circular.global` (F7.1). */
-export const OGS_V07 = '0.7';
 
-export const OGS_VERSIONS = ['0.1', OGS_SAVE_VERSION, OGS_V03, OGS_V04, OGS_V05, OGS_V06, OGS_V07] as const;
-export type KnownOgsVersion = (typeof OGS_VERSIONS)[number];
+// Las versiones, su lista, el mensaje de versión desconocida y la puerta de versión viven en `engine/materialModels.ts` (fuente única, F8.11);
+// aquí se reexportan con los nombres de siempre, que usan los tests y `verification/tools/web_roundtrip_save.mjs`.
+export {
+  ENGINE_GATE_FROM,
+  OGS_SAVE_VERSION,
+  OGS_V03,
+  OGS_V04,
+  OGS_V05,
+  OGS_V06,
+  OGS_V07,
+  OGS_V08,
+  OGS_VERSIONS,
+  isKnownOgsVersion,
+  supportedVersionsText,
+  unknownVersionMessage,
+  versionAtLeast,
+  versionGateMessage,
+} from '../engine/materialModels.ts';
+export type { KnownOgsVersion } from '../engine/materialModels.ts';
 
-type OgsVersion = typeof OGS_SAVE_VERSION | typeof OGS_V03 | typeof OGS_V04 | typeof OGS_V05 | typeof OGS_V06 | typeof OGS_V07;
-
-export function isKnownOgsVersion(v: unknown): v is KnownOgsVersion {
-  return typeof v === 'string' && (OGS_VERSIONS as readonly string[]).includes(v);
-}
-
-/** ¿`declared` es igual o posterior a `required` dentro de `OGS_VERSIONS`? */
-export function versionAtLeast(declared: string, required: KnownOgsVersion): boolean {
-  const d = (OGS_VERSIONS as readonly string[]).indexOf(declared);
-  const r = OGS_VERSIONS.indexOf(required);
-  return d >= r && r >= 0;
-}
-
-/** Mensaje de versión desconocida, igual en Rust, Python y la web (F6.1). */
-export function unknownVersionMessage(version: unknown): string {
-  return `version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6" o "0.7", no "${String(version)}"`;
-}
+type OgsVersion = Exclude<KnownOgsVersion, '0.1'>;
 
 export interface OpenOgsResult {
   /** `null` si el archivo se rechaza (hay al menos una incidencia con severidad `error`). */
@@ -81,6 +92,8 @@ const META_KEYS = ['id', 'title', 'notes'] as const;
 const MATERIAL_V03_KEYS = ['undrained_strength', 'strength_datum', 'strength_gradient', 'strength_limit'] as const;
 const MATERIAL_HB_KEYS = ['ucs', 'gsi', 'mi', 'disturbance'] as const;
 const MATERIAL_V06_KEYS = [...MATERIAL_HB_KEYS, 'shansep'] as const;
+/** Campos de material de la v0.8 (F8.1), en el orden de F8.1 y de `Material` en el motor (F8.9). */
+const MATERIAL_V08_KEYS = ['phi_r', 'jrc', 'jcs', 'strength_curve', 'anisotropy', 'joints', 'residual'] as const;
 const MATERIAL_KEYS = [
   'id',
   'name',
@@ -92,7 +105,15 @@ const MATERIAL_KEYS = [
   'ru',
   ...MATERIAL_V03_KEYS,
   ...MATERIAL_V06_KEYS,
+  ...MATERIAL_V08_KEYS,
 ] as const;
+// v0.8 (F8.5, F8.6): una junta y su resistencia, con el orden de `JointSpec` y `JointStrength` (F8.9), y la residual.
+const JOINT_KEYS = ['dip', 'dip_direction', 'a', 'b', 'strength'] as const;
+const JOINT_STRENGTH_KEYS = ['model', 'cohesion', 'friction_angle', 'phi_r', 'jrc', 'jcs', 'strength_curve', 'residual'] as const;
+const JOINT_STRENGTH_OPTIONAL_KEYS = ['cohesion', 'friction_angle', 'phi_r', 'jrc', 'jcs', 'strength_curve', 'residual'] as const;
+const RESIDUAL_KEYS = ['cohesion', 'friction_angle'] as const;
+const DIP_DIRECTIONS: readonly string[] = ['right', 'left'];
+const STRENGTH_STATES: readonly string[] = ['peak', 'residual'];
 const SHANSEP_KEYS = ['ratio', 'exponent', 'ocr', 'pop', 'ocr_by_elevation'] as const;
 const SHANSEP_OPTIONAL_KEYS = ['exponent', 'ocr', 'pop', 'ocr_by_elevation'] as const;
 const REGION_KEYS = ['material', 'polygon'] as const;
@@ -126,6 +147,7 @@ const ANALYSIS_KEYS = [
   'seismic',
   'interslice',
   'tension_crack',
+  'strength_state',
 ] as const;
 const CRACK_KEYS = ['depth', 'water_fill'] as const;
 const SURFACE_KEYS = ['type', 'xc', 'yc', 'r', 'points'] as const;
@@ -222,6 +244,19 @@ const FIELD_NAME: Readonly<Record<string, string>> = {
   generated: 'candidatos',
   seed: 'semilla',
   polish: 'pulido',
+  phi_r: 'ángulo de fricción residual φr',
+  jrc: 'coeficiente de rugosidad JRC',
+  jcs: 'resistencia de las paredes JCS',
+  strength_curve: 'curva τ–σ′n',
+  anisotropy: 'función de anisotropía',
+  joints: 'juntas',
+  residual: 'resistencia residual',
+  dip: 'buzamiento',
+  dip_direction: 'sentido del buzamiento',
+  a: 'ángulo A',
+  b: 'ángulo B',
+  strength: 'resistencia de la junta',
+  strength_state: 'estado de resistencia',
 };
 
 /** Campos de un refuerzo en palabras de la interfaz (v0.4). */
@@ -272,6 +307,23 @@ export function describePath(path: string): string {
       if (c === 'shansep' && d !== undefined) {
         if (d === 'ocr_by_elevation' && seg[4] !== undefined) return `el material ${n(b)} (parámetros SHANSEP, fila ${n(seg[4])})`;
         return `el material ${n(b)} (parámetros SHANSEP, ${field(d)})`;
+      }
+      // v0.8: tablas del material (`strength_curve`, `anisotropy`), su residual y las juntas (F8.3 a F8.6).
+      if ((c === 'strength_curve' || c === 'anisotropy') && d !== undefined) return `el material ${n(b)} (${field(c)}, fila ${n(d)})`;
+      if (c === 'residual' && d !== undefined) return `el material ${n(b)} (${field(c)}, ${field(d)})`;
+      if (c === 'joints') {
+        if (d === undefined) return `el material ${n(b)} (juntas)`;
+        const e = seg[4];
+        const joint = `el material ${n(b)} (junta ${n(d)}`;
+        if (e === undefined) return `${joint})`;
+        if (e !== 'strength') return `${joint}, ${field(e)})`;
+        const f = seg[5];
+        const g = seg[6];
+        if (f === undefined) return `${joint}, resistencia)`;
+        if ((f === 'strength_curve' || f === 'residual') && g !== undefined) {
+          return f === 'residual' ? `${joint}, resistencia, residual, ${field(g)})` : `${joint}, resistencia, curva τ–σ′n, fila ${n(g)})`;
+        }
+        return `${joint}, resistencia, ${field(f)})`;
       }
       return `el material ${n(b)} (${field(c)})`;
     case 'regions':
@@ -577,11 +629,20 @@ const analysisSub: Sub = (v, path, ctx) => {
   if (isRecord(out) && out.interslice === null) delete out.interslice;
   // Un `null` es ausente (como en el motor): la grieta vacía no se escribe.
   if (isRecord(out) && out.tension_crack === null) delete out.tension_crack;
+  // v0.8: `strength_state: null` es ausente y no se escribe.
+  if (isRecord(out) && out.strength_state === null) delete out.strength_state;
   return out;
 };
 
 const shansepSub: Sub = dropNull(orderedWith(SHANSEP_KEYS), SHANSEP_OPTIONAL_KEYS);
-const materialSub: Sub = dropNull(orderedWith(MATERIAL_KEYS, { shansep: shansepSub }), [...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS]);
+// v0.8: `residual` (del material y de la resistencia de una junta) y `joints[k]` con su orden canónico interno (F8.9).
+const residualSub: Sub = orderedWith(RESIDUAL_KEYS);
+const jointStrengthSub: Sub = dropNull(orderedWith(JOINT_STRENGTH_KEYS, { residual: residualSub }), JOINT_STRENGTH_OPTIONAL_KEYS);
+const jointSub: Sub = orderedWith(JOINT_KEYS, { strength: jointStrengthSub });
+const materialSub: Sub = dropNull(
+  orderedWith(MATERIAL_KEYS, { shansep: shansepSub, joints: listOf(jointSub), residual: residualSub }),
+  [...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS, ...MATERIAL_V08_KEYS],
+);
 
 const INTERSLICE_FUNCTIONS: readonly string[] = ['constant', 'half_sine', 'clipped_sine', 'trapezoidal', 'data_points'];
 
@@ -628,8 +689,8 @@ export function v03Fields(model: unknown): VersionField[] {
       if (!isRecord(m)) return;
       const base = `/materials/${i}`;
       const label = `el material ${i + 1}`;
-      if (m.model === 'undrained') {
-        out.push({ path: `${base}/model`, field: `materials[${i}].model = "undrained"`, what: `${label} con el modelo «No drenado (Su)»` });
+      for (const info of modelsIntroducedIn(OGS_V03)) {
+        if (m.model === info.value) out.push({ path: `${base}/model`, field: `materials[${i}].model = "${info.value}"`, what: `${label} con el modelo «${info.label}»` });
       }
       const names: Record<(typeof MATERIAL_V03_KEYS)[number], string> = {
         undrained_strength: 'la resistencia no drenada Su',
@@ -706,17 +767,12 @@ export function v06Fields(model: unknown): VersionField[] {
       if (!isRecord(m)) return;
       const base = `/materials/${i}`;
       const num = i + 1;
-      if (m.model === 'hoek_brown') {
+      for (const info of modelsIntroducedIn(OGS_V06)) {
+        if (m.model !== info.value) continue;
         out.push({
           path: `${base}/model`,
-          field: `materials[${i}].model = "hoek_brown"`,
-          what: `el material ${num} con el modelo «Hoek-Brown»`,
-        });
-      } else if (m.model === 'shansep') {
-        out.push({
-          path: `${base}/model`,
-          field: `materials[${i}].model = "shansep"`,
-          what: `el material ${num} con el modelo «SHANSEP»`,
+          field: `materials[${i}].model = "${info.value}"`,
+          what: `el material ${num} con el modelo «${info.label}»`,
         });
       }
       const names: Record<(typeof MATERIAL_V06_KEYS)[number], string> = {
@@ -765,13 +821,54 @@ export function v07Fields(model: unknown): VersionField[] {
   return out;
 }
 
+/**
+ * Campos de la v0.8 que usa un modelo, en el orden exacto de F8.1 (`first_v08_field` de `loads.rs`):
+ * 1. por material, en el orden de la lista: `materials[i].model = "barton_bandis"` o `"shear_normal"`;
+ * 2. después, en cualquier material, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual`, en ese orden (`materials[i].<campo>`);
+ * 3. `analysis.strength_state`.
+ * Un `null` cuenta como ausente. Un campo dentro de `joints` (la resistencia de una familia, su residual) no necesita su propia entrada:
+ * solo existe dentro de `joints`, que ya exige la 0.8.
+ */
+export function v08Fields(model: unknown): VersionField[] {
+  const out: VersionField[] = [];
+  if (!isRecord(model)) return out;
+  const materials = Array.isArray(model.materials) ? model.materials : [];
+  const names: Record<(typeof MATERIAL_V08_KEYS)[number], string> = {
+    phi_r: 'el ángulo de fricción residual φr',
+    jrc: 'el coeficiente de rugosidad JRC',
+    jcs: 'la resistencia de las paredes JCS',
+    strength_curve: 'la curva τ–σ′n',
+    anisotropy: 'la función de anisotropía',
+    joints: 'las juntas',
+    residual: 'la resistencia residual',
+  };
+  materials.forEach((m, i) => {
+    if (!isRecord(m)) return;
+    for (const info of modelsIntroducedIn(OGS_V08)) {
+      if (m.model === info.value) {
+        out.push({ path: `/materials/${i}/model`, field: `materials[${i}].model = "${info.value}"`, what: `el material ${i + 1} con el modelo «${info.label}»` });
+      }
+    }
+  });
+  materials.forEach((m, i) => {
+    if (!isRecord(m)) return;
+    for (const key of MATERIAL_V08_KEYS) {
+      if (present(m[key])) out.push({ path: `/materials/${i}/${key}`, field: `materials[${i}].${key}`, what: `${names[key]} del material ${i + 1}` });
+    }
+  });
+  if (isRecord(model.analysis) && present(model.analysis.strength_state)) {
+    out.push({ path: '/analysis/strength_state', field: 'analysis.strength_state', what: 'el estado de resistencia (pico o residual)' });
+  }
+  return out;
+}
+
 export interface VersionGate {
   readonly version: OgsVersion;
   readonly fields: (model: unknown) => VersionField[];
 }
 
 /**
- * Única tabla «campo → versión mínima» de la web (F3.9, F4.1, F5.1, F6.1, X27 §2.1), en orden creciente de versión
+ * Única tabla «campo → versión mínima» de la web (F3.9, F4.1, F5.1, F6.1, F8.1, X27 §2.1), en orden creciente de versión
  * y con el mismo orden de campos que el motor (`loads.rs`). La usan `minimalVersion`, `engineModel`, `openOgsJson`,
  * `syncVersion` (`reducer.ts`) y `validateLocal` (`validateLocal.ts`).
  */
@@ -782,6 +879,7 @@ export const VERSION_FIELD_TABLE: readonly VersionGate[] = [
   { version: OGS_V05, fields: v05Fields },
   { version: OGS_V06, fields: v06Fields },
   { version: OGS_V07, fields: v07Fields },
+  { version: OGS_V08, fields: v08Fields },
 ] as const;
 
 /**
@@ -820,7 +918,7 @@ function canonicalObject(doc: ModelDoc, ctx: Ctx, version: OgsVersion): Rec {
   return result;
 }
 
-/** Documento en orden canónico y con la versión mínima (`"0.2"` a `"0.7"`), sin serializar (para borradores y pruebas). Sin redondeo. */
+/** Documento en orden canónico y con la versión mínima (`"0.2"` a `"0.8"`), sin serializar (para borradores y pruebas). Sin redondeo. */
 export function canonicalDoc(doc: ModelDoc): ModelDoc {
   const version = minimalVersion(doc);
   const withVersion = { ...doc, format: OGS_FORMAT, version } as ModelDoc;
@@ -954,6 +1052,81 @@ function checkReinforcementsShape(model: Rec, issues: Issue[]): void {
   });
 }
 
+const isPairOfNumbers = (row: unknown): boolean => Array.isArray(row) && row.length === 2 && isNum(row[0]) && isNum(row[1]);
+
+type ShapeErr = (code: string, text: string, path: string, detail?: string) => void;
+
+/** Forma de una tabla de pares numéricos (`strength_curve`, `anisotropy`); los rangos y el orden son de `validateLocal`. */
+function checkPairTable(value: unknown, path: string, what: string, err: ShapeErr): void {
+  if (OPTIONAL_ABSENT(value)) return;
+  if (!Array.isArray(value) || !value.every(isPairOfNumbers)) {
+    err('io.shape', `En ${describePath(path)} ${what} debe ser una lista de pares [x, y] numéricos.`, path, `${path.split('/').pop()} = ${JSON.stringify(value) ?? 'ausente'}`);
+  }
+}
+
+/** Forma de una `residual` (`{ cohesion, friction_angle }`, los dos obligatorios y numéricos; F8.6). */
+function checkResidualShape(value: unknown, path: string, err: ShapeErr): void {
+  if (OPTIONAL_ABSENT(value)) return;
+  if (!isRecord(value)) {
+    err('io.shape', `En ${describePath(path)} los datos deben ser un bloque { cohesion, friction_angle }.`, path, `residual = ${JSON.stringify(value) ?? 'ausente'}`);
+    return;
+  }
+  for (const key of RESIDUAL_KEYS) {
+    if (!isNum(value[key])) err('io.shape', `En ${describePath(`${path}/${key}`)} falta el valor numérico.`, `${path}/${key}`, `${key} = ${JSON.stringify(value[key]) ?? 'ausente'}`);
+  }
+}
+
+/**
+ * Forma de los campos de material de la v0.8 (F8.2 a F8.6): números en `phi_r`, `jrc` y `jcs`, tablas de pares, `residual` y las familias
+ * de `joints` con su resistencia. Solo la forma, como en las demás leyes: los rangos y las prohibiciones por modelo los señala `validateLocal`.
+ */
+function checkMaterialV08Shape(m: Rec, i: number, err: ShapeErr): void {
+  const base = `/materials/${i}`;
+  for (const key of ['phi_r', 'jrc', 'jcs'] as const) {
+    if (!OPTIONAL_ABSENT(m[key]) && !isNum(m[key])) {
+      err('io.shape', `En ${describePath(`${base}/${key}`)} falta un valor numérico; revise ese dato.`, `${base}/${key}`, `${key} = ${JSON.stringify(m[key]) ?? 'ausente'}`);
+    }
+  }
+  checkPairTable(m.strength_curve, `${base}/strength_curve`, 'la curva τ–σ′n', err);
+  checkPairTable(m.anisotropy, `${base}/anisotropy`, 'la función de anisotropía', err);
+  checkResidualShape(m.residual, `${base}/residual`, err);
+  if (OPTIONAL_ABSENT(m.joints)) return;
+  const jb = `${base}/joints`;
+  if (!Array.isArray(m.joints)) {
+    err('io.shape', `En ${describePath(jb)} las juntas deben ser una lista de familias.`, jb, `joints = ${JSON.stringify(m.joints) ?? 'ausente'}`);
+    return;
+  }
+  m.joints.forEach((j, k) => {
+    const kb = `${jb}/${k}`;
+    if (!isRecord(j)) {
+      err('io.shape', `En ${describePath(kb)} los datos deben ser un bloque { … }.`, kb);
+      return;
+    }
+    for (const key of ['dip', 'a', 'b'] as const) {
+      if (!isNum(j[key])) err('io.shape', `En ${describePath(`${kb}/${key}`)} falta el valor numérico.`, `${kb}/${key}`, `${key} = ${JSON.stringify(j[key]) ?? 'ausente'}`);
+    }
+    if (typeof j.dip_direction !== 'string' || !DIP_DIRECTIONS.includes(j.dip_direction)) {
+      err('io.shape', `En ${describePath(`${kb}/dip_direction`)} falta el sentido del buzamiento: «right» (derecha) o «left» (izquierda).`, `${kb}/dip_direction`, `dip_direction = ${JSON.stringify(j.dip_direction) ?? 'ausente'}`);
+    }
+    const sb = `${kb}/strength`;
+    const st = j.strength;
+    if (!isRecord(st)) {
+      err('io.shape', `En ${describePath(kb)} falta la resistencia de la junta como un bloque { model, … }.`, sb, `strength = ${JSON.stringify(st) ?? 'ausente'}`);
+      return;
+    }
+    if (!isJointModel(st.model)) {
+      err('io.shape', `En ${describePath(`${sb}/model`)} la ley no se reconoce: debe ser «Mohr-Coulomb» (mohr_coulomb), «Barton-Bandis» (barton_bandis) o «Curva τ–σ′n» (shear_normal).`, `${sb}/model`, `model = ${JSON.stringify(st.model) ?? 'ausente'}`);
+    }
+    for (const key of ['cohesion', 'friction_angle', 'phi_r', 'jrc', 'jcs'] as const) {
+      if (!OPTIONAL_ABSENT(st[key]) && !isNum(st[key])) {
+        err('io.shape', `En ${describePath(`${sb}/${key}`)} falta un valor numérico; revise ese dato.`, `${sb}/${key}`, `${key} = ${JSON.stringify(st[key]) ?? 'ausente'}`);
+      }
+    }
+    checkPairTable(st.strength_curve, `${sb}/strength_curve`, 'la curva τ–σ′n', err);
+    checkResidualShape(st.residual, `${sb}/residual`, err);
+  });
+}
+
 function checkShape(model: Rec, issues: Issue[]): void {
   const err = (code: string, text: string, path: string, detail?: string): void => {
     issues.push(issue('error', code, text, path, detail));
@@ -966,16 +1139,10 @@ function checkShape(model: Rec, issues: Issue[]): void {
         err('io.shape', `El material ${i + 1} no tiene un identificador de texto (por ejemplo, «arcilla»).`, `/materials/${i}`);
         return;
       }
-      if (
-        m.model !== undefined &&
-        m.model !== 'mohr_coulomb' &&
-        m.model !== 'undrained' &&
-        m.model !== 'hoek_brown' &&
-        m.model !== 'shansep'
-      ) {
+      if (m.model !== undefined && !isMaterialModel(m.model)) {
         err(
           'io.shape',
-          `El modelo constitutivo del material ${i + 1} no se reconoce: debe ser «Mohr-Coulomb» (mohr_coulomb), «No drenado (Su)» (undrained), «Hoek-Brown» (hoek_brown) o «SHANSEP» (shansep).`,
+          `El modelo constitutivo del material ${i + 1} no se reconoce: debe ser ${modelChoicesText()}.`,
           `/materials/${i}/model`,
           `model = ${JSON.stringify(m.model) ?? 'ausente'}`,
         );
@@ -990,6 +1157,7 @@ function checkShape(model: Rec, issues: Issue[]): void {
           );
         }
       }
+      checkMaterialV08Shape(m, i, err);
       if (!OPTIONAL_ABSENT(m.shansep)) {
         const sb = `/materials/${i}/shansep`;
         if (!isRecord(m.shansep)) {
@@ -1004,7 +1172,6 @@ function checkShape(model: Rec, issues: Issue[]): void {
               err('io.shape', `En ${describePath(`${sb}/${key}`)} falta un valor numérico.`, `${sb}/${key}`, `${key} = ${JSON.stringify(sh[key]) ?? 'ausente'}`);
             }
           }
-          const isPairOfNumbers = (row: unknown): boolean => Array.isArray(row) && row.length === 2 && isNum(row[0]) && isNum(row[1]);
           if (!OPTIONAL_ABSENT(sh.ocr_by_elevation) && (!Array.isArray(sh.ocr_by_elevation) || !sh.ocr_by_elevation.every(isPairOfNumbers))) {
             err(
               'io.shape',
@@ -1058,6 +1225,16 @@ function checkShape(model: Rec, issues: Issue[]): void {
       if (v !== undefined && v !== null && !isRecord(v)) {
         err('io.shape', `${blockName[key]} no tiene la forma esperada: debe ser un bloque de datos { … } o estar vacío (null).`, `/analysis/${key}`);
       }
+    }
+    // F8.6: `strength_state` es «peak» o «residual».
+    const state = model.analysis.strength_state;
+    if (!OPTIONAL_ABSENT(state) && !(typeof state === 'string' && STRENGTH_STATES.includes(state))) {
+      err(
+        'io.shape',
+        'El estado de resistencia debe ser «pico» (peak) o «residual» (residual).',
+        '/analysis/strength_state',
+        `strength_state = ${JSON.stringify(state) ?? 'ausente'}`,
+      );
     }
     // F5.2: `depth` es un número o «auto»; `water_fill` es un número y no tiene valor por defecto. Los rangos son de `validateLocal`.
     const crack = model.analysis.tension_crack;
@@ -1268,7 +1445,7 @@ export function openOgsJson(text: string): OpenOgsResult {
     const shown = typeof model.version === 'string' ? `la versión "${model.version}"` : 'ninguna versión';
     return reject(
       'io.version',
-      `El archivo declara ${shown} del formato, y esta aplicación solo abre las versiones 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 y 0.7. Guárdelo de nuevo con una versión compatible.`,
+      `El archivo declara ${shown} del formato, y esta aplicación solo abre las versiones ${supportedVersionsText()}. Guárdelo de nuevo con una versión compatible.`,
       '/version',
       `version = ${JSON.stringify(model.version) ?? 'ausente'}`,
     );
@@ -1278,13 +1455,13 @@ export function openOgsJson(text: string): OpenOgsResult {
   if (issues.some((i) => i.severity === 'error')) return { doc: null, issues };
 
   // Compuertas de versión a partir de la tabla única `VERSION_FIELD_TABLE` (E12a/E12h, E13a, E14a, E15a, E16a):
-  // las puertas anteriores quedan abiertas a 0.7; las de 0.6 y 0.7 emiten el mensaje exacto del motor (`<campo> requiere version "0.6"`).
+  // las puertas anteriores quedan abiertas a 0.8; las de 0.6 en adelante emiten el mensaje exacto del motor (`<campo> requiere version "0.8"`).
   for (const gate of VERSION_FIELD_TABLE) {
     if (versionAtLeast(model.version, gate.version)) continue;
     for (const { path, field, what } of gate.fields(model)) {
       const msg =
-        gate.version === OGS_V07 || gate.version === OGS_V06
-          ? `${field} requiere version "${gate.version}"`
+        versionAtLeast(gate.version, ENGINE_GATE_FROM)
+          ? versionGateMessage(field, gate.version)
           : gate.version === OGS_SAVE_VERSION
             ? path === '/loads'
               ? 'El archivo declara el formato 0.1, que no admite cargas. Cambie la versión del archivo a "0.2" o quite las cargas.'
