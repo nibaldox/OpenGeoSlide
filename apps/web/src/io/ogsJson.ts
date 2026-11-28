@@ -822,10 +822,10 @@ export function v07Fields(model: unknown): VersionField[] {
 }
 
 /**
- * Campos de la v0.8 que usa un modelo, en el orden exacto de F8.1 (`first_v08_field` de `loads.rs`):
- * 1. por material, en el orden de la lista: `materials[i].model = "barton_bandis"` o `"shear_normal"`;
- * 2. después, en cualquier material, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual`, en ese orden (`materials[i].<campo>`);
- * 3. `analysis.strength_state`.
+ * Campos de la v0.8 que usa un modelo, en el orden de F8.1 con la enmienda E18b (`first_v08_field` de `loads.rs`, el mismo patrón que `v06Fields`):
+ * 1. por material, en el orden de la lista y en una sola pasada: primero su `model` (`materials[i].model = "barton_bandis"` o `"shear_normal"`) y
+ *    después `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y `residual`, en ese orden (`materials[i].<campo>`); luego el material siguiente;
+ * 2. al final, `analysis.strength_state`.
  * Un `null` cuenta como ausente. Un campo dentro de `joints` (la resistencia de una familia, su residual) no necesita su propia entrada:
  * solo existe dentro de `joints`, que ya exige la 0.8.
  */
@@ -849,9 +849,6 @@ export function v08Fields(model: unknown): VersionField[] {
         out.push({ path: `/materials/${i}/model`, field: `materials[${i}].model = "${info.value}"`, what: `el material ${i + 1} con el modelo «${info.label}»` });
       }
     }
-  });
-  materials.forEach((m, i) => {
-    if (!isRecord(m)) return;
     for (const key of MATERIAL_V08_KEYS) {
       if (present(m[key])) out.push({ path: `/materials/${i}/${key}`, field: `materials[${i}].${key}`, what: `${names[key]} del material ${i + 1}` });
     }

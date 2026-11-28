@@ -212,7 +212,7 @@ describe('v0.6: apertura, puerta de versión y orden de F6.1', () => {
     // F6.5 (E16e): Ito-Matsui with hoek_brown or shansep materials is rejected; the file still opens without loss.
     expect(validateLocal(r.doc as ModelDoc).filter((i) => i.severity === 'error')).toContainEqual(
       expect.objectContaining({
-        text: 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep',
+        text: 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal',
       }),
     );
   });

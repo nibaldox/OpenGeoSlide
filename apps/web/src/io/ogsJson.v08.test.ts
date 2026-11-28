@@ -137,24 +137,26 @@ describe('v0.8: la tabla «campo → versión» (F8.1)', () => {
     expect('strength_state' in (out.analysis as Json)).toBe(false);
   });
 
-  it('el orden de v08Fields es el de F8.1: modelos por material, luego los campos por material en su orden, luego strength_state', () => {
+  it('el orden de v08Fields es el de E18b: una pasada por material (primero su model, luego sus campos), y al final strength_state', () => {
     const m = model('0.8', [{ ...MC, residual: { cohesion: 1, friction_angle: 10 }, phi_r: 20 }, BB, SN, { ...UND, jrc: 3 }], { strength_state: 'peak' });
     expect(v08Fields(m).map((f) => f.field)).toEqual([
-      // 1. los modelos, material por material
-      'materials[1].model = "barton_bandis"',
-      'materials[2].model = "shear_normal"',
-      // 2. los campos, material por material y en el orden phi_r, jrc, jcs, strength_curve, anisotropy, joints, residual
+      // material 0: sus campos en el orden phi_r, jrc, jcs, strength_curve, anisotropy, joints, residual
       'materials[0].phi_r',
       'materials[0].residual',
+      // material 1: primero su model y después sus campos
+      'materials[1].model = "barton_bandis"',
       'materials[1].phi_r',
       'materials[1].jrc',
       'materials[1].jcs',
+      'materials[2].model = "shear_normal"',
       'materials[2].strength_curve',
       'materials[3].jrc',
       'materials[3].anisotropy',
-      // 3. el estado de resistencia
+      // al final, el estado de resistencia
       'analysis.strength_state',
     ]);
+    // El primero que nombra el error de la puerta es el de un material anterior aunque el model nuevo esté en uno posterior.
+    expect(errors({ ...m, version: '0.7' })[0]?.text).toBe('materials[0].phi_r requiere version "0.8"');
   });
 
   it('syncVersion (reducer): agregar un material o un campo v0.8 sube la versión en memoria; un modelo sin ellos no', () => {
@@ -385,7 +387,7 @@ describe('v0.8: validación local de los modelos nuevos (M1-0W: solo la plomerí
     for (const m of [BB, SN]) {
       const doc = docOf(model('0.8', [m], { tension_crack: { depth: 'auto', water_fill: 0 } }));
       const e = validateLocal(doc).filter((i) => i.path === '/analysis/tension_crack/depth');
-      expect(e.map((i) => i.text), String(m.model)).toEqual(['analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; use una profundidad fija']);
+      expect(e.map((i) => i.text), String(m.model)).toEqual(['analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal; use una profundidad fija']);
     }
   });
 });

@@ -1135,8 +1135,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     validateGlobal(nc.global, issues);
   }
   if (hasNonLinearStrength(doc.materials)) {
-    if (doc.analysis.tension_crack?.depth === 'auto') issues.push(error('editor.out_of_range', 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; use una profundidad fija', '/analysis/tension_crack/depth'));
-    if (doc.reinforcements?.some(r => r.type === 'pile' && r.lateral_pressure != null)) issues.push(error('editor.out_of_range', 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep', '/reinforcements'));
+    if (doc.analysis.tension_crack?.depth === 'auto') issues.push(error('editor.out_of_range', 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal; use una profundidad fija', '/analysis/tension_crack/depth'));
+    if (doc.reinforcements?.some(r => r.type === 'pile' && r.lateral_pressure != null)) issues.push(error('editor.out_of_range', 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal', '/reinforcements'));
   }
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
