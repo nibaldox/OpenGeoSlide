@@ -1,0 +1,159 @@
+{
+  "id": "ROCPLANE-R0",
+  "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.8",
+    "meta": {
+      "id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "notes": "RocPlane, Verification Manual §1.1 (Hoek); X44."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "roca",
+        "name": "Roca con una junta (Hoek)",
+        "model": "mohr_coulomb",
+        "unit_weight": 27.0,
+        "unit_weight_sat": null,
+        "cohesion": 500.0,
+        "friction_angle": 45.0,
+        "ru": 0.4489815507033549,
+        "joints": [
+          {
+            "dip": 35.0,
+            "dip_direction": "left",
+            "a": 5.0,
+            "b": 10.0,
+            "strength": {
+              "model": "mohr_coulomb",
+              "cohesion": 100.0,
+              "friction_angle": 35.0
+            }
+          }
+        ]
+      }
+    ],
+    "regions": [
+      {
+        "material": "roca",
+        "polygon": [
+          [
+            -20,
+            -20
+          ],
+          [
+            -20,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            50.3459778706368,
+            60.0
+          ],
+          [
+            120,
+            60.0
+          ],
+          [
+            120,
+            -20
+          ]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 10.0
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": [
+        "spencer",
+        "morgenstern_price",
+        "janbu_simplified",
+        "janbu_corrected"
+      ],
+      "slices": 50,
+      "tolerance": 1e-06,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "seismic": {
+        "kh": 0.08,
+        "kv": 0.0
+      },
+      "surface": {
+        "type": "polyline",
+        "points": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            85.68888040452688,
+            60.0
+          ]
+        ]
+      }
+    }
+  },
+  "checks": [
+    {
+      "method": "spencer",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      }
+    },
+    {
+      "method": "morgenstern_price",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      }
+    },
+    {
+      "method": "janbu_simplified",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      }
+    },
+    {
+      "method": "janbu_corrected",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      }
+    }
+  ],
+  "source": {
+    "reference": "RocPlane, Planar Sliding Stability Analysis for Rock Slopes, Verification Manual §1.1 (Rocscience, 2022); Hoek (2000), Practical Rock Engineering",
+    "derived_from": "https://static.rocscience.cloud/assets/verification-and-theory/RocPlane/RocPlane-Verification-Manual.pdf",
+    "notes": [
+      "Datos de las tablas 1.1.1 a 1.1.3: H = 60 m, β = 50°, α = 35°, ψ = 0°, γr = 27 kN/m³, γw = 10 kN/m³, c = 100 kPa, φ = 35°, kh = 0,08, T = 0, zw = 90 % de z en la grieta. La roca c = 500 kPa, φ = 45° y la junta (dip 35°, `left`, a = 5°, b = 10°, Mohr-Coulomb c = 100 kPa, φ = 35°) vienen de E18a §4: la superficie fija es el plano de 35° desde el pie hasta la cara superior, así que todas las bases tienen δ = 0 y gobierna la junta (t = 0).",
+      "Solución de referencia: las ecuaciones (1.1.1) a (1.2.6) del manual. Los cuatro métodos (Spencer, Morgenstern-Price, Janbu simplificado y corregido) dan el mismo FS en una superficie plana (X44 §3.1); Bishop no se ofrece en polilíneas (F3.6). Tolerancia 1e-6 relativa frente al publicado (E18a §4): la v0.6.0 ya da 1,0654738 con la junta como único material. Geometría y datos de X44 §1.1 y §3.",
+      "El motor de cSlope no tiene ventana de juntas con rampa (a < b): el conversor la rechaza y el oráculo no entra en estos casos.",
+      "Sin grieta, U = γw·H²/(4·sen α) = 15 691,02 kN/m (1.1.4). La piezométrica triangular de Hoek no cabe bajo el terreno (X44 §3.3), así que no se usa: se aplica U con `ru` del material, que da una presión de poros proporcional al peso de cada dovela.",
+      "`ru` a precisión completa: en una base recta U = ru·W/cos α, de donde ru = U·cos α/W, con W = γr·H²/2·(cot α − cot β) = 28627.75105245096 kN/m (1.1.3) y U = 15691.021160589884 kN/m (1.1.4): ru = 0.4489815507033549. Con el valor redondeado a 6 cifras, 0,448981, la v0.6.0 daba 0,8184261 (X44 §3.3).",
+      "Con el `ru` completo la v0.6.0 da 0,8184253889 (1,4e-8 relativo al publicado 0,8184254), con el mismo modelo y el material único de la junta."
+    ]
+  }
+}

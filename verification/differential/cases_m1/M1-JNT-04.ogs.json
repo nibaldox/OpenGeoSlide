@@ -1,0 +1,93 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-JNT-04",
+    "title": "Junta con escalón ancha y débil en contra del talud: dip 20° `left`, a = b = 25°, f = 0,4",
+    "notes": "Una ventana de 20° ± 25° (de −5° a 45°) con c 8 y φ 12 en una roca c 20, φ 30: la ventana cubre casi toda la base del deslizamiento, así que el FS es cercano al de la junta sola."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null,
+      "joints": [
+        {
+          "dip": 20.0,
+          "dip_direction": "left",
+          "a": 25.0,
+          "b": 25.0,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 8.0,
+            "friction_angle": 12.0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          20,
+          10
+        ],
+        [
+          50,
+          25
+        ],
+        [
+          70,
+          25
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 20.441686852832888,
+      "yc": 59.907392243800125,
+      "r": 49.909734138089256
+    }
+  }
+}

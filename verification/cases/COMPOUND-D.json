@@ -1,0 +1,147 @@
+{
+  "id": "COMPOUND-D",
+  "title": "SLOPE/W Compound Strength, talud derecho",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.8",
+    "meta": {
+      "id": "COMPOUND-D",
+      "title": "SLOPE/W Compound Strength, talud derecho",
+      "notes": "SLOPE/W, Material Model Compound Strength; X43 §2.2."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "macizo",
+        "name": "Macizo Hoek-Brown con dos familias de juntas",
+        "model": "hoek_brown",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "ucs": 20000.0,
+        "gsi": 35.0,
+        "mi": 10.0,
+        "disturbance": 0.9,
+        "joints": [
+          {
+            "dip": 50.5,
+            "dip_direction": "right",
+            "a": 1.5,
+            "b": 7.5,
+            "strength": {
+              "model": "mohr_coulomb",
+              "cohesion": 5.0,
+              "friction_angle": 26.0
+            }
+          },
+          {
+            "dip": 3.75,
+            "dip_direction": "right",
+            "a": 2.5,
+            "b": 8.75,
+            "strength": {
+              "model": "mohr_coulomb",
+              "cohesion": 0.0,
+              "friction_angle": 18.5
+            }
+          }
+        ]
+      }
+    ],
+    "regions": [
+      {
+        "material": "macizo",
+        "polygon": [
+          [
+            -100.0,
+            0.0
+          ],
+          [
+            -100.0,
+            50.0
+          ],
+          [
+            -65.0,
+            50.0
+          ],
+          [
+            -21.0,
+            25.0
+          ],
+          [
+            21.0,
+            25.0
+          ],
+          [
+            65.0,
+            50.0
+          ],
+          [
+            100.0,
+            50.0
+          ],
+          [
+            100.0,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": [
+        "morgenstern_price"
+      ],
+      "slices": 50,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "search": {
+        "type": "circular_entry_exit",
+        "entry": [
+          65.0,
+          100.0
+        ],
+        "exit": [
+          0.0,
+          40.0
+        ],
+        "n_entry": 20,
+        "n_exit": 20,
+        "n_radius": 20,
+        "max_radius_factor": 5.0,
+        "min_width": null,
+        "refine": true,
+        "non_circular": {
+          "seeds": 3,
+          "max_vertices": 33,
+          "global": {}
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "method": "morgenstern_price",
+      "kind": "search",
+      "published": 1.84,
+      "published_by": "SLOPE/W, Compound Strength, talud derecho, después de optimizar (texto)",
+      "tolerance": 0.0345,
+      "options": {
+        "slices": 50
+      }
+    }
+  ],
+  "source": {
+    "reference": "SLOPE/W, Material Model Compound Strength (Seequent, GeoStudio); ejemplo del documento",
+    "derived_from": "https://files.seequent.com/GeoStudio/SlopeW/Material%20Model%20Compound%20Strength.pdf",
+    "notes": [
+      "Geometría de las etiquetas de la Figura 1 (X43 §2.2): (−100, 0), (−100, 50), (−65, 50), (−21, 25), (21, 25), (65, 50), (100, 50), (100, 0); taludes de 25 m de alto y 29,6° (atan(25/44)). Sin agua (no hay línea freática en las figuras ni en el texto).",
+      "Macizo Hoek-Brown (σci 20 MPa = 20 000 kPa, mi 10, GSI 35, D 0,9, γ 20 kN/m³) y dos familias de juntas Mohr-Coulomb con ventana lineal A–B (texto, pp. 2 y 3): conjunto 1, dip 50,5° a la derecha, c = 5 kPa, φ = 26°, A 1,5° y B 7,5°; conjunto 2, dip 3,75° a la derecha, c = 0, φ = 18,5°, A 2,5° y B 8,75°. Las dos familias buzan a la derecha en los dos modelos: es la geología de la sección, no depende del talud (F8.0). Eso hace que sean adversas en el talud izquierdo, que desliza hacia +x, y favorables en el derecho.",
+      "Método: Morgenstern-Price (título de la Figura 6 del documento) con la función half-sine; la búsqueda es la no circular con `global` de v0.7, que el documento llama «block specified method». Los rangos de entrada y salida son de este caso (el documento no los da). El motor de cSlope no tiene ventana de juntas: el conversor rechaza el caso y el oráculo no entra (X43 §5.2: la cota 0,589 ≤ FS ≤ 2,510 no discrimina).",
+      "Publicado (texto de la p. 3, «after optimization»): 1,12 en el talud izquierdo y 1,84 en el derecho. Las cifras de las figuras (1,117 y 1,840) se leyeron de figuras con rótulos contradictorios en la misma fuente (X43 §2.1): no se usan como compuerta (E18a §5).",
+      "Criterio de un lado (E18a §4): FS_ogs ≤ publicado·(1 + 3,45 %). La tolerancia es 2 % por superficie buscada, 1 % por entrada leída de figura y 0,45 % por la media unidad de la última cifra. El harness compara a dos lados, |Δ|/publicado ≤ tolerancia: un FS por debajo de publicado·(1 − 3,45 %) cumple el criterio de un lado, pero el harness lo marca FALLA; si FS_ogs < 0,9·publicado el coordinador lo investiga antes de aceptar el caso (E18a §4)."
+    ]
+  }
+}

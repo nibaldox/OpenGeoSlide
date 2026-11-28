@@ -998,6 +998,49 @@ def f3b_plan(cases: list[dict]) -> list[tuple[dict, str, str]]:
     return plan
 
 
+# ------------------------------------------------------------------ M1 (F8.13): moduladora, curva, Barton-Bandis y junta con escalón
+M1_DIR = os.path.join(HERE, "cases_m1")
+EXPECTED_CASES_M1 = 18
+EXIT_M1_PENDING = 7
+
+
+def m1_plan(cases: list[dict]) -> list[tuple[dict, str, str]]:
+    """M1 comparisons (F8.13): the search of every method of the model and its fixed circle, where the model has one."""
+    plan = []
+    for case in cases:
+        model = case["model"]
+        kinds = ("search", "fixed") if model["analysis"].get("surface") else ("search",)
+        for method in model["analysis"]["methods"]:
+            for kind in kinds:
+                plan.append((case, method, kind))
+    return plan
+
+
+def load_m1_cases(directory: str = M1_DIR) -> list[dict]:
+    """The M1 models (`cases_m1/*.ogs.json`), as cases with id, title and model."""
+    cases = []
+    for path in sorted(glob.glob(os.path.join(directory, "*.ogs.json"))):
+        with open(path, encoding="utf-8") as fh:
+            model = json.load(fh)
+        cases.append({"id": model["meta"]["id"], "title": model["meta"]["title"], "model": model,
+                      "path": os.path.relpath(path, start=os.getcwd())})
+    return cases
+
+
+def m1_enabled(args: argparse.Namespace) -> bool:
+    """M1 runs on request: option, require variant or OGS_DIFFERENTIAL_M1=1 (like F3B)."""
+    return bool(args.include_m1 or args.require_m1 or os.environ.get("OGS_DIFFERENTIAL_M1") == "1")
+
+
+def summarize_m1(rows: list[dict]) -> dict:
+    out = {"OK": sum(1 for r in rows if r["verdict"] in PASS_VERDICTS),
+           "FALLA": sum(1 for r in rows if r["verdict"] == "FALLA"),
+           "sin dato": sum(1 for r in rows if r["verdict"] == "sin dato"), "N": len(rows)}
+    for kind in KINDS:
+        out[kind] = sum(1 for r in rows if r["kind"] == kind)
+    return out
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ogs", default=DEFAULT_OGS, help="binario ogs (ogs analyze <modelo>)")
@@ -1017,6 +1060,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "falla o no tiene dato (para la integración)")
     ap.add_argument("--include-f3b", action="store_true", help="ejecutar la batería F3B (Hoek-Brown, SHANSEP y no circular, formato v0.6); sin esta opción se omite (opcional desde B1); también la activa OGS_DIFFERENTIAL_F3B=1")
     ap.add_argument("--require-f3b", action="store_true", help="activar F3B y fallar si algún check no pasa")
+    ap.add_argument("--include-m1", action="store_true", help="ejecutar la batería M1 (moduladora, curva, Barton-Bandis y junta con escalón, formato v0.8); sin esta opción se omite; también la activa OGS_DIFFERENTIAL_M1=1")
+    ap.add_argument("--require-m1", action="store_true", help=f"activar M1 y salir con código {EXIT_M1_PENDING} si algún check no pasa")
     return ap.parse_args(argv)
 
 
@@ -1111,6 +1156,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{case['id']} {method} {kind} listo (F3B)", flush=True)
         print(f"F3B: {summarize_f3b(f3b_rows)}", flush=True)
 
+    # M1 block (F8.13): after the ones above, which it does not touch
+    m1_cases: list[dict] = []
+    m1_rows: list[dict] = []
+    if m1_enabled(args):
+        m1_cases = load_m1_cases()
+        if len(m1_cases) != EXPECTED_CASES_M1:
+            print(f"error: se esperaban {EXPECTED_CASES_M1} modelos M1 y hay {len(m1_cases)}", file=sys.stderr)
+            return 1
+        for case, method, kind in m1_plan(m1_cases):
+            m1_rows.append(run_check(cs_module, exe, case, method, kind))
+            print(f"{case['id']} {method} {kind} listo (M1)", flush=True)
+        print(f"M1: {summarize_m1(m1_rows)}", flush=True)
+
     ogs_version = next((c["ogs"]["engine"] for c in checks if c["ogs"]["engine"]), None)
     meta = {
         "generated_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -1163,6 +1221,11 @@ def main(argv: list[str] | None = None) -> int:
                                       "source": "F6.8, F6.10, F6.12; diferencias de envolvente indicadas en notes"},
                          "cases": [{"id": c["id"], "title": c["title"], "path": c["path"]} for c in f3b_cases],
                          "summary": summarize_f3b(f3b_rows), "checks": f3b_rows}
+    if m1_cases:
+        report["m1"] = {"criteria": {"fixed_max_rel": FIXED_MAX_REL, "search_max_rel": SEARCH_MAX_REL,
+                                     "source": "briefs/07_CONTRATOS_M1.md F8.13 (E9b)"},
+                        "cases": [{"id": c["id"], "title": c["title"], "path": c["path"]} for c in m1_cases],
+                        "summary": summarize_m1(m1_rows), "checks": m1_rows}
     with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
@@ -1184,12 +1247,24 @@ def main(argv: list[str] | None = None) -> int:
                 fh.write(f"| {row['case_id']} | {row['method']} | {row['kind']} | {row['ogs']['fos']} | "
                          f"{row['cslope']['fos']} | {proto if proto is not None else ''} | {row['verdict']} | "
                          f"{row['reason']} |\n")
+    if m1_cases:
+        with open(os.path.join(args.out, "REPORT.md"), "a", encoding="utf-8") as fh:
+            fh.write("\n## M1: moduladora, curva, Barton-Bandis y junta con escalón\n\n")
+            m1_summary = summarize_m1(m1_rows)
+            fh.write(f"**OK {m1_summary['OK']}/{m1_summary['N']}** · FALLA {m1_summary['FALLA']} · sin dato {m1_summary['sin dato']}\n\n")
+            fh.write("| Caso | Método | Tipo | OGS | cSlope | Δ % | Veredicto | Motivo |\n|---|---|---|---:|---:|---:|---|---|\n")
+            for row in m1_rows:
+                fh.write(f"| {row['case_id']} | {row['method']} | {row['kind']} | {row['ogs']['fos']} | {row['cslope']['fos']} | "
+                         f"{row['delta_pct']} | {row['verdict']} | {row['reason']} |\n")
     print(f"búsqueda OK {summary['search']['OK']}/{summary['search']['N']}")
     print(f"fija OK {summary['fixed']['OK']}/{summary['fixed']['N']}")
     print(f"wrote {os.path.join(args.out, 'REPORT.md')} and report.json")
     if args.require_f3b and (not f3b_rows or any(row["verdict"] not in PASS_VERDICTS_F3B for row in f3b_rows)):
         print("--require-f3b: hay checks F3B con fallo o sin dato", file=sys.stderr)
         return 6
+    if args.require_m1 and (not m1_rows or any(row["verdict"] not in PASS_VERDICTS for row in m1_rows)):
+        print("--require-m1: hay checks M1 con fallo o sin dato", file=sys.stderr)
+        return EXIT_M1_PENDING
     if args.require_f3 and f3_rows and summarize_f3(f3_rows)["OK"] != len(f3_rows):
         print("--require-f3: hay checks de la Fase 3a pendientes, con fallo o sin dato", file=sys.stderr)
         return EXIT_F3_PENDING

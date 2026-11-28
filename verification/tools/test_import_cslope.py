@@ -10,6 +10,7 @@ import copy
 import glob
 import importlib.util
 import json
+import math
 import os
 import re
 
@@ -192,7 +193,7 @@ def test_generated_cases_pass_the_schema_and_search_gates():
     for path in paths:
         with open(path, encoding="utf-8") as fh:
             case = json.load(fh)
-        if case["model"]["version"] in ("0.6", "0.7"):      # the promoted batches F3B and CM (non-circular search, Hoek-Brown, `global`)
+        if case["model"]["version"] in ("0.6", "0.7", "0.8"):      # the promoted batches F3B, CM and M1 (non-circular search, Hoek-Brown, `global`, v0.8)
             schema_06 = json.load(open(os.path.join(ROOT, "schema", f"ogs-{case['model']['version']}.schema.json"), encoding="utf-8"))
             errors = imp.gate_schema_f3r(case, schema_06)
         elif case["model"]["version"] == "0.4":      # the promoted batches R1 to R4 (reinforcements)
@@ -483,7 +484,7 @@ def test_v0_1_cases_are_untouched_by_the_v0_2_schema():
     # Not every case of verification/cases is v0.1 or v0.2 any more: the cases with M-P, Janbu, undrained strength or a
     # polyline are v0.3 (F3.1). So each case is checked against the version it declares, and the declared version must
     # be the minimal one (F3.9): 0.1 without loads, seismic or v0.3 fields; 0.2 with loads or seismic only; 0.3 otherwise.
-    counts = {"0.1": 0, "0.2": 0, "0.3": 0, "0.4": 0, "0.5": 0, "0.6": 0, "0.7": 0}
+    counts = {"0.1": 0, "0.2": 0, "0.3": 0, "0.4": 0, "0.5": 0, "0.6": 0, "0.7": 0, "0.8": 0}
     for path in sorted(glob.glob(os.path.join(CASES_DIR, "*.json"))):
         with open(path, encoding="utf-8") as fh:
             case = json.load(fh)
@@ -492,6 +493,8 @@ def test_v0_1_cases_are_untouched_by_the_v0_2_schema():
         counts[version] += 1
         if version == "0.6":      # promoted batch F3B: the 0.6 schema and its own tests (test_f3b_...)
             assert model["analysis"].get("search", {}).get("non_circular") or any(m.get("model") == "hoek_brown" for m in model["materials"]), path
+            continue
+        if version == "0.8":      # promoted batch M1 (F8.13, E18a): V100 and the cases of RocPlane and Compound; see test_m1_*
             continue
         if version == "0.7":      # promoted batch CM (F7.6): V053 with `non_circular.global`
             assert model["analysis"]["search"]["non_circular"].get("global") is not None, path
@@ -513,8 +516,9 @@ def test_v0_1_cases_are_untouched_by_the_v0_2_schema():
     # the number comes from the index, never from a literal (contract F3.8)
     with open(os.path.join(CASES_DIR, "INDEX.md"), encoding="utf-8") as fh:
         index = fh.read()
-    m = re.search(r"v0\.1: \*\*(\d+)\*\*.*?v0\.2[^*]*\*\*(\d+)\*\*.*?v0\.3: \*\*(\d+)\*\*.*?v0\.4[^*]*\*\*(\d+)\*\*.*?v0\.5[^*]*\*\*(\d+)\*\*.*?v0\.6[^*]*\*\*(\d+)\*\*.*?v0\.7[^*]*\*\*(\d+)\*\*", index, re.S)
-    assert m and (counts["0.1"], counts["0.2"], counts["0.3"], counts["0.4"], counts["0.5"], counts["0.6"], counts["0.7"]) == tuple(
+    m = re.search(r"v0\.1: \*\*(\d+)\*\*.*?v0\.2[^*]*\*\*(\d+)\*\*.*?v0\.3: \*\*(\d+)\*\*.*?v0\.4[^*]*\*\*(\d+)\*\*.*?v0\.5[^*]*\*\*(\d+)\*\*.*?v0\.6[^*]*\*\*(\d+)\*\*.*?v0\.7[^*]*\*\*(\d+)\*\*.*?v0\.8[^*]*\*\*(\d+)\*\*", index, re.S)
+    assert m and (counts["0.1"], counts["0.2"], counts["0.3"], counts["0.4"], counts["0.5"], counts["0.6"], counts["0.7"],
+                  counts["0.8"]) == tuple(
         int(g) for g in m.groups())
 
 
@@ -1418,7 +1422,7 @@ def test_f3b_hold_has_v002_by_e16u_and_v105a_with_their_numbers_and_causes():
     index = open(os.path.join(F3B_DIR, "INDEX.md"), encoding="utf-8").read()
     assert "**16** casos con **20** checks pasaron a" in index and "salvo **3** checks retenidos aquí (`HOLD.json`: 2 de casos con archivo y 1 de un caso que no se escribe)" in index
     assert "- V105a: material 'Sand with clay' con propiedad no soportada: aboveWater" in index
-    assert "- V100 (3 checks): material 'Clay' con modelo 'shear-normal'" in index
+    assert "- V100 (3 checks): promovido en M1 (F8.13) como `V100`, `V100-nc` (v0.8, `shear_normal`)" in index
     assert not os.path.exists(os.path.join(F3B_DIR, "V105a.json"))
     # the promoted ones are in cases/ and not in pending/F3B
     assert sorted(os.path.basename(p) for p in glob.glob(os.path.join(F3B_DIR, "*.json"))) == ["HOLD.json", "V002-nc.json", "V009c.json"]
@@ -1507,3 +1511,109 @@ def test_f3b_importer_uses_the_new_options_only_in_f3b_mode():
     assert imp.option_reason("Morgenstern-Price", nco, v02=True, f3=True, f3g=True) is not None
     assert imp.option_reason("Morgenstern-Price", nco, v02=True, f3=True, f3g=True, f3b=True) is None
     assert imp.option_reason("Morgenstern-Price", {"compositeBase": True}, f3b=True) is not None
+
+
+# ------------------------------------------------------------ batch M1 (F8.13, E18a): V100, RocPlane and Compound Strength
+
+M1_DIR = os.path.join(ROOT, "verification", "pending", "M1")
+SCHEMA_08 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.8.schema.json"), encoding="utf-8"))
+
+
+def _case(cid: str) -> dict:
+    with open(os.path.join(CASES_DIR, f"{cid}.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def test_m1_shear_normal_and_modulator_conversions_by_hand():
+    raw = {"name": "Clay", "model": {"kind": "shear-normal", "unitWeight": 20, "points": [[0, 0], [1, 1.4], [10, 8.8]], "ru": 0.3}}
+    assert imp.convert_m1_material(raw, "clay") == {
+        "id": "clay", "name": "Clay", "model": "shear_normal", "unit_weight": 20.0, "ru": 0.3,
+        "strength_curve": [[0.0, 0.0], [1.0, 1.4], [10.0, 8.8]]}
+    # the points of cSlope are not sorted: the modifier function is, and a repeated alpha is refused
+    af = {"name": "Band", "model": {"kind": "anisotropic-function", "unitWeight": 20, "cohesion": 5, "frictionAngle": 20,
+                                    "modifierFunction": [[60, 1.0], [-60, 1.0], [10, 0.6]]}}
+    out = imp.convert_m1_material(af, "band")
+    assert out["model"] == "mohr_coulomb" and out["anisotropy"] == [[-60.0, 1.0], [10.0, 0.6], [60.0, 1.0]]
+    assert (out["cohesion"], out["friction_angle"]) == (5.0, 20.0)
+    for bad in ([[0, 1.0], [0, 2.0]], [[0, 1.0]], [[100, 1.0], [0, 1.0]], [[0, -1.0], [5, 1.0]]):
+        with pytest.raises(imp.Omit):
+            imp.convert_m1_material({**af, "model": {**af["model"], "modifierFunction": bad}}, "band")
+    with pytest.raises(imp.Omit, match="propiedad no soportada: bar"):
+        imp.convert_m1_material({"name": "x", "model": {**raw["model"], "bar": 1}}, "x")
+    # the strength models keep their `anisotropy` key (F8.4) only in the M1 batch
+    und = {"name": "U", "model": {"kind": "undrained", "unitWeight": 19, "undrainedShearStrength": 30,
+                                  "anisotropy": [[0, 1.0], [45, 0.8]]}}
+    assert imp.convert_strength_material(und, "u", m1=True)["anisotropy"] == [[0.0, 1.0], [45.0, 0.8]]
+    with pytest.raises(imp.Omit):
+        imp.convert_strength_material(und, "u")
+
+
+def test_m1_v100_is_promoted_with_shear_normal_and_its_four_checks():
+    case, nc = _case("V100"), _case("V100-nc")
+    for c in (case, nc):
+        assert c["model"]["version"] == "0.8" and c["model"]["materials"][0]["model"] == "shear_normal"
+        assert imp.gate_schema_f3r(c, SCHEMA_08) == [] and imp.gate_search(c) == []
+    curve = case["model"]["materials"][0]["strength_curve"]
+    assert curve[0] == [0.0, 0.0] and len(curve) == 41 and case["model"]["materials"][0]["ru"] == 0.3
+    # 4 checks as in X40 §1.3: Bishop circular, and the Janbu and non-circular Bishop of the corpus; Bishop non circular is discarded (F6.4)
+    assert [(k["method"], k["published"]) for k in case["checks"]] == [("bishop", 1.66)]
+    assert [(k["method"], k["published"]) for k in nc["checks"]] == [("janbu_simplified", 1.56), ("janbu_simplified", 1.563)]
+    # the tolerances are the ones of cSlope, never relaxed (X40 §1.3)
+    assert case["checks"][0]["tolerance"] == pytest.approx(0.023012048192771084)
+    assert [k["tolerance"] for k in nc["checks"]] == pytest.approx([0.023205128205128205, 0.020319897632757516])
+
+
+def test_m1_rocplane_geometry_and_ru_are_the_closed_forms_to_full_precision():
+    g = imp.rocplane_geometry()
+    assert g["W0"] == pytest.approx(28627.75105245096, rel=1e-14) and g["U0"] == pytest.approx(15691.021160589884, rel=1e-14)
+    assert g["ru"] == pytest.approx(0.4489815507033549, rel=1e-14)
+    # a straight base: U = ru·W/cos(alpha) reproduces the U of (1.1.4)
+    assert g["ru"] * g["W0"] / math.cos(math.radians(35.0)) == pytest.approx(g["U0"], rel=1e-14)
+    # §1.2: z = H(1 - sqrt(cot(beta) tan(alpha))) and U and V of the manual with zw = 0.9 z
+    assert g["z"] == pytest.approx(14.00915315616001, rel=1e-13)
+    zw = g["zw"]
+    A = (60.0 - g["z"]) / math.sin(math.radians(35.0))
+    assert 10.0 * zw * A / 2 / 1000 == pytest.approx(5.0548, abs=1e-3) and 10.0 * zw ** 2 / 2 / 1000 == pytest.approx(0.7948, abs=1e-3)
+    # the crack plane and the plane at 35° meet where the manual says: the base of the crack is on the 35° plane
+    assert g["x_crack"] * math.tan(math.radians(35.0)) == pytest.approx(g["y_crack_base"], rel=1e-13)
+
+
+def test_m1_rocplane_cases_are_written_with_their_tolerances_and_controls():
+    for cid, published, tol in (("ROCPLANE-R0", 0.8184254, 1e-6), ("ROCPLANE-R1", 1.0654738, 1e-6)):
+        c = _case(cid)
+        assert imp.gate_schema_f3r(c, SCHEMA_08) == []
+        assert [k["method"] for k in c["checks"]] == ["spencer", "morgenstern_price", "janbu_simplified", "janbu_corrected"]
+        assert all(k["published"] == published and k["tolerance"] == tol and k["kind"] == "fixed" for k in c["checks"])
+        assert c["model"]["materials"][0]["joints"][0]["a"] == 5.0 and c["model"]["materials"][0]["joints"][0]["b"] == 10.0
+    r0 = _case("ROCPLANE-R0")["model"]
+    assert r0["materials"][0]["ru"] == imp.rocplane_geometry()["ru"] and "tension_crack" not in r0["analysis"]
+    assert any("0.4489815507033549" in n for n in _case("ROCPLANE-R0")["source"]["notes"])
+    r1 = _case("ROCPLANE-R1")["model"]
+    assert r1["materials"][0]["ru"] is None and r1["analysis"]["tension_crack"]["water_fill"] == 0.9
+    for cid, value in (("ROCPLANE-R1-roca", 3.254362208310207), ("ROCPLANE-R1-kh0", 1.2354560855723127)):
+        c = _case(cid)
+        assert imp.gate_schema_f3r(c, SCHEMA_08) == []
+        assert all(k["published"] == value and k["tolerance"] == 1e-9 and "v0.6.0" in k["published_by"] for k in c["checks"])
+    assert _case("ROCPLANE-R1-roca")["model"]["materials"][0]["joints"][0]["dip"] == 50.0
+    assert _case("ROCPLANE-R1-kh0")["model"]["analysis"]["seismic"]["kh"] == 0.0
+
+
+def test_m1_compound_cases_use_the_geometry_of_x43_and_the_one_sided_criterion():
+    for cid, published, direction in (("COMPOUND-I", 1.12, "left_to_right"), ("COMPOUND-D", 1.84, "right_to_left")):
+        c = _case(cid)
+        assert imp.gate_schema_f3r(c, SCHEMA_08) == [] and imp.gate_search(c) == []
+        model = c["model"]
+        assert model["slope"]["direction"] == direction
+        assert model["regions"][0]["polygon"] == [[-100, 0], [-100, 50], [-65, 50], [-21, 25], [21, 25], [65, 50], [100, 50], [100, 0]]
+        assert model["analysis"]["search"]["non_circular"]["global"] == {}
+        (check,) = c["checks"]
+        assert (check["method"], check["published"], check["tolerance"], check["kind"]) == ("morgenstern_price", published, 0.0345, "search")
+        assert [j["dip"] for j in model["materials"][0]["joints"]] == [50.5, 3.75]
+        assert any("0,9·publicado" in n for n in c["source"]["notes"])
+
+
+def test_m1_pending_index_lists_the_batch_and_the_cases_index_has_its_section():
+    index = open(os.path.join(CASES_DIR, "INDEX.md"), encoding="utf-8").read()
+    assert "## Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)" in index
+    assert "**8** casos con **21** checks, de la versión 0.8" in index
+    assert os.path.isfile(os.path.join(M1_DIR, "INDEX.md")) and os.path.isfile(os.path.join(M1_DIR, "HOLD.json"))

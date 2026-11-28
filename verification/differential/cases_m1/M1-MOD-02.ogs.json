@@ -1,0 +1,153 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-MOD-02",
+    "title": "X40 I-7: espejo de I-5 (x → 70 − x, desliza hacia +x)",
+    "notes": "X40 I-7. El espejo de M1-MOD-01 con la misma función: la moduladora va con el sentido del deslizamiento (F8.0), no se refleja. El FS es el de M1-MOD-01 (G3). Desviación de X40 declarada: la ventana vale 0.8 y no 0,6. Con 0,6 la superficie crítica de cSlope es el plano de la banda (círculo de radio 2,4e5 m, el límite de su búsqueda): ni es un círculo ni lo alcanza la búsqueda de ogs (max_radius_factor). Con 0.8 el crítico es un círculo de radio ~100 m y el FS baja igual frente a la banda sin moduladora."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null
+    },
+    {
+      "id": "banda",
+      "name": "banda",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 5.0,
+      "friction_angle": 20.0,
+      "ru": null,
+      "anisotropy": [
+        [
+          -60.0,
+          1.0
+        ],
+        [
+          10.7,
+          1.0
+        ],
+        [
+          16.7,
+          0.8
+        ],
+        [
+          22.7,
+          1.0
+        ],
+        [
+          60.0,
+          1.0
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          25
+        ],
+        [
+          8.3333,
+          25
+        ],
+        [
+          37.5,
+          16.25
+        ],
+        [
+          50,
+          10
+        ],
+        [
+          70,
+          10
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "banda",
+      "polygon": [
+        [
+          30,
+          20
+        ],
+        [
+          13.3333,
+          25
+        ],
+        [
+          8.3333,
+          25
+        ],
+        [
+          37.5,
+          16.25
+        ]
+      ]
+    },
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          13.3333,
+          25
+        ],
+        [
+          20,
+          25
+        ],
+        [
+          30,
+          20
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 60.073948866231476,
+      "yc": 120.24972240795165,
+      "r": 106.10024685234069
+    }
+  }
+}

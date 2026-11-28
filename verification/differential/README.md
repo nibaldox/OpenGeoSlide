@@ -292,3 +292,40 @@ criterio de 0,5 % de E9b, **12 checks**. No hay búsqueda: las fuerzas dependen 
   La interface de D25 se integra exacta en ogs y en 200 pasos en cSlope (hasta 0,5 % en T, X17 §2.1).
 - La comparación de las fuerzas cruce por cruce con las del oráculo (`report.reinforcement_forces`) está en el harness: `verification/harness/forces.py` y la sección «Comparación por cruce» de `verification/REPORT.md` (F3R-R2, 25 casos).
 
+
+## M1: moduladora, curva τ–σ′n, Barton-Bandis y junta con escalón (F8.13, G4)
+
+Bloque de `run.py` después de F3B, sin cambiar los anteriores ni su salida. **18 modelos** v0.8 en `cases_m1/` (`build_m1.py`), cada uno
+con búsqueda y su círculo fijo (el crítico de Bishop de cSlope sobre el mismo modelo, `cases_m1/circles.json`), con Bishop y Spencer salvo
+los marcados: **66 checks** (≥ 24), con los criterios de E9b: fija |Δ| ≤ 0,5 %; búsqueda de un lado, FS_ogs ≤ 1,01·FS_cSlope. Es una batería
+de motor contra motor: no tiene valores publicados (los casos publicados están en `verification/cases`).
+
+| familia | modelos | checks | qué cubre |
+|---|---|---:|---|
+| MOD (moduladora MC) | I-5, I-7 (espejo) e I-6 de X40 sobre una banda; talud simple (X38 §3.4); dos sobre ACADS 1(a) | 20 | `anisotropy` en `mohr_coulomb`: signo, espejo y ventana |
+| UND | talud simple no drenado (X38 §3.4) | 4 | `anisotropy` en `undrained` |
+| SHA | V047a con SHANSEP | 4 | `anisotropy` en `shansep` |
+| CUR (curva) | I-8 e I-9 de X40; V100 | 10 | `shear_normal` |
+| BB | los tres juegos de X39 §5 | 12 | `barton_bandis` muestreado |
+| JNT (junta) | en contra, a favor, espejo y ancha | 16 | junta Mohr-Coulomb con escalón (a = b) |
+
+- **Oráculo.** `m1_oracle.py` convierte cada check con `ogs_to_cslope` y lo corre con cSlope 0.1.0; escribe `cases_m1/oracle.json`
+  (`--circles` escribe antes los círculos; `--check` lo reproduce sin escribir y falla si difiere). El conversor muestrea Barton-Bandis
+  (0, 0) y 200 puntos logarítmicos entre 1e-6·JCS y 2·JCS, más los nodos exactos de JCS y del tope de 70° (error medido ≤ 0,016 %,
+  `to_cslope.barton_bandis_sampling_error`), y pasa la junta con escalón a una moduladora (`to_cslope.joint_window_alpha`,
+  `step_window_modifier`).
+- **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
+  crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
+  alcanza ogs (`max_radius_factor`); se usan 0,8, la recta (c 3, φ 16°) y POP 40 kPa, con círculos de 25 a 110 m. `test_m1.py` exige radios < 500 m.
+- **Salida.** `--include-m1`, `--require-m1` (código de salida 7 si algún check no pasa) u `OGS_DIFFERENTIAL_M1=1`; `report.json` gana la clave
+  `m1` y `REPORT.md` la sección «M1».
+- **Tests** (`test_m1.py`): entradas reproducibles, plan, `oracle.json` reproducido byte a byte, esquema 0.8, relaciones del oráculo (espejo,
+  signo) y, con el motor de E1 y E2, los 66 checks y el espejo en ogs a 1e-9. Con un motor sin las leyes de M1 (la v0.6.0, o un CLI con los
+  stubs) esos tests se saltan con el motivo.
+
+```bash
+env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with jsonschema --with pytest \
+  python verification/differential/m1_oracle.py --check
+env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
+  python verification/differential/run.py --ogs <ogs> --require-m1
+```

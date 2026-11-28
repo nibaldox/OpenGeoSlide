@@ -1,0 +1,94 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-MOD-05",
+    "title": "ACADS 1(a) con la moduladora M = [(−90, 0,5), (0, 1), (90, 1,5)]",
+    "notes": "Brief V1: primer modelo sobre ACADS 1(a) (V047a, MC c 3, φ 19,6, γ 20), con la moduladora de X38 §3.4."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "suelo",
+      "name": "suelo",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 3.0,
+      "friction_angle": 19.6,
+      "ru": null,
+      "anisotropy": [
+        [
+          -90.0,
+          0.5
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          90.0,
+          1.5
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "suelo",
+      "polygon": [
+        [
+          20,
+          20
+        ],
+        [
+          20,
+          25
+        ],
+        [
+          30,
+          25
+        ],
+        [
+          50,
+          35
+        ],
+        [
+          70,
+          35
+        ],
+        [
+          70,
+          20
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 29.980560690910167,
+      "yc": 53.03287958654203,
+      "r": 28.032885756874357
+    }
+  }
+}

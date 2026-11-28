@@ -1,0 +1,470 @@
+{
+  "source": "cslope 0.1.0 mediante ogs_to_cslope",
+  "fixed_max_rel": 0.005,
+  "search_max_rel": 0.01,
+  "no_solution": [],
+  "rows": [
+    {
+      "id": "M1-MOD-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.3311188769270357,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.3311188769270357,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.330565812065387,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.330565812065387,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-02",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.331118876927046,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-02",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.331118876927046,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-03",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.4592048118407526,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-03",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.4592048118407526,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-04",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.8837855838733317,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-04",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.8837855838733317,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-04",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.8733653483369221,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-04",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.8736331191860809,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-05",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.1271628492676296,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-05",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.1271628492676296,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-05",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.121670320303917,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-05",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.1217994356631193,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-06",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 0.8877615028627399,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-06",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 0.8877615028627399,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-06",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 0.8872976898628308,
+      "converged": true
+    },
+    {
+      "id": "M1-MOD-06",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 0.8872976486978881,
+      "converged": true
+    },
+    {
+      "id": "M1-UND-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.1419589898981783,
+      "converged": true
+    },
+    {
+      "id": "M1-UND-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.1419589898981783,
+      "converged": true
+    },
+    {
+      "id": "M1-UND-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.1419589898981783,
+      "converged": true
+    },
+    {
+      "id": "M1-UND-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.1419589898981783,
+      "converged": true
+    },
+    {
+      "id": "M1-SHA-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.3011521815819889,
+      "converged": true
+    },
+    {
+      "id": "M1-SHA-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.3011521815819889,
+      "converged": true
+    },
+    {
+      "id": "M1-SHA-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.3011521815819889,
+      "converged": true
+    },
+    {
+      "id": "M1-SHA-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.3011521815819889,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.063233406691622,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.063233406691622,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.0631787762094138,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.0631787762094138,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-02",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.10988596075039,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-02",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.10988596075039,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-03",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.6679793566921066,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-03",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.6679793566921066,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-03",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.6692316423674076,
+      "converged": true
+    },
+    {
+      "id": "M1-CUR-03",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.6692392938078857,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 3.1749723841605686,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 3.1749723841605686,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 3.174279811842716,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 3.174410543447272,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-02",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.6624104316744954,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-02",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.6624104316744954,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-02",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.6623991438878651,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-02",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.6625658171199167,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-03",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.092872788965397,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-03",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.092872788965397,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-03",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.0926901601031707,
+      "converged": true
+    },
+    {
+      "id": "M1-BB-03",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.0926971035454036,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-01",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.3619155901188786,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-01",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.3619155901188786,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-01",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.397659953481817,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-01",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.3976392004546974,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-02",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 2.051862274806207,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-02",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 2.051862274806207,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-02",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 2.0482426645952487,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-02",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 2.0482699655435423,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-03",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.3619155901188686,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-03",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.3619155901188686,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-03",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.397659953481819,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-03",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.3976392004546883,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-04",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 0.7956885183556544,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-04",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 0.7956885183556544,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-04",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 0.7950070055037278,
+      "converged": true
+    },
+    {
+      "id": "M1-JNT-04",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 0.7950070055037278,
+      "converged": true
+    }
+  ]
+}

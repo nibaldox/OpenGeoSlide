@@ -1,4 +1,4 @@
-"""OpenGeoSlide .ogs.json v0.1 / v0.2 / v0.3 / v0.4 / v0.5 / v0.6 / v0.7 -> cSlope 0.1.0 analysis document.
+"""OpenGeoSlide .ogs.json v0.1 / v0.2 / v0.3 / v0.4 / v0.5 / v0.6 / v0.7 / v0.8 -> cSlope 0.1.0 analysis document.
 
 Translation only: nothing is computed here. The correspondence table and the
 known, documented differences are in README.md.
@@ -16,6 +16,26 @@ Hoek-Brown, SHANSEP and non-circular search (schema v0.6, contracts F6.1-F6.5)
   to 33 vertices in ``optimize.rs``), so they stay at cSlope's built-in defaults and a conversion note records it.
   ``bishop`` with ``non_circular`` is refused, as are ``tension_crack.depth = "auto"`` and ``lateral_pressure`` with
   ``hoek_brown`` or ``shansep`` materials (F6.4, F6.5).
+
+Barton-Bandis, curve, modulator and joints (schema v0.8, contract F8.13)
+-----------------------------------------------------------------------
+- ``anisotropy`` on a ``mohr_coulomb`` material -> cSlope ``anisotropic-function`` (``modifierFunction`` = the same pairs
+  ``[alpha deg, f]``); on ``undrained`` and ``shansep`` -> the ``anisotropy`` key of the model. The angle is the one of the
+  sliding frame in both programs (F8.0), so it is never reflected, also for ``right_to_left`` models.
+- ``shear_normal`` -> cSlope ``shear-normal`` with the same points (``strength_curve`` -> ``points``).
+- ``barton_bandis`` -> cSlope ``shear-normal`` sampled: the point (0, 0) and 200 points with logarithmic spacing between
+  1e-6·JCS and 2·JCS of tau = sigma·tan(min(theta, 70°)), theta = phi_r + JRC·log10(JCS/sigma) (F8.2, same law as ogs).
+  Refinement declared (F8.13 lets V1 refine it): the two kinks of the law, sigma = JCS (the roughness term stops) and the
+  sigma where theta reaches the 70° cap, are added as exact nodes. Measured error against the formula (relative error of
+  tau over the whole range, ``barton_bandis_sampling_error``): 0.14 % to 0.68 % with the 200 points alone, at most 0.016 %
+  with the nodes.
+- ``joints``: a Mohr-Coulomb joint **with a step** (a = b) on a Mohr-Coulomb rock, when c_j/c_r = phi_j/phi_r, is the
+  modulator f = c_j/c_r inside the window and 1 outside, with ramps of 0.01°. The window moves to the sliding frame with
+  alpha_j = s·beta (beta = -dip for ``right``, +dip for ``left``; s = +1 for ``right_to_left`` and -1 for
+  ``left_to_right``, the ``sign`` of ``slicer.rs``), clipped and repeated modulo 180° when alpha_j ± a leaves [-90°, 90°].
+  A joint that does not meet the condition (a ramp window, another law, ``hoek_brown`` rock, several families) has no
+  conversion and is refused with a message.
+- ``analysis.strength_state = "residual"`` has no conversion (cSlope has no residual state) and is refused.
 
 Version 0.7 (contract F7.1, CM-C2V)
 -----------------------------------
@@ -143,13 +163,16 @@ F4_VERSION = "0.4"
 F5_VERSION = "0.5"
 F6_VERSION = "0.6"
 F7_VERSION = "0.7"
-ALL_VERSIONS = ("0.1", SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION)
+F8_VERSION = "0.8"
+ALL_VERSIONS = ("0.1", SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
 # versions that admit the fields of each stage (a later version admits everything of the earlier ones)
-SEISMIC_LOADS_VERSIONS = (SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION)
-F3_VERSIONS = (F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION)
-F4_VERSIONS = (F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION)
-F5_VERSIONS = (F5_VERSION, F6_VERSION, F7_VERSION)
-F6_VERSIONS = (F6_VERSION, F7_VERSION)
+SEISMIC_LOADS_VERSIONS = (SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
+F3_VERSIONS = (F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
+F4_VERSIONS = (F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
+F5_VERSIONS = (F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
+F6_VERSIONS = (F6_VERSION, F7_VERSION, F8_VERSION)
+F7_VERSIONS = (F7_VERSION, F8_VERSION)
+F8_VERSIONS = (F8_VERSION,)
 F3_METHODS = ("morgenstern_price", "janbu_simplified", "janbu_corrected")
 # ogs interslice function -> cSlope `intersliceFunction`
 INTERSLICE_MAP = {
@@ -849,6 +872,7 @@ _ALL_MATERIAL_KEYS = {
     "cohesion", "friction_angle",
     "undrained_strength", "strength_datum", "strength_gradient", "strength_limit",
     "ucs", "gsi", "mi", "disturbance", "shansep",
+    "phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual",
 }
 _SHANSEP_KEYS = {"ratio", "exponent", "ocr", "pop", "ocr_by_elevation"}
 _NON_CIRCULAR_KEYS = {"seeds", "max_vertices", "global"}
@@ -1007,7 +1031,8 @@ def _shansep_definition(m: dict) -> dict:
     return out
 
 
-def _material_definitions(model: dict, notes: list[str], piezo: bool) -> tuple[list[dict], bool]:
+def _material_definitions(model: dict, notes: list[str], piezo: bool,
+                          orientation: str | None = None) -> tuple[list[dict], bool]:
     materials = model.get("materials", [])
     for i, m in enumerate(materials):
         if not m.get("id"):
@@ -1019,8 +1044,12 @@ def _material_definitions(model: dict, notes: list[str], piezo: bool) -> tuple[l
     needs_dry_line = False
     has_hb = False
     has_sh = False
+    has_bb = False
+    has_aniso = False
     for m in materials:
         kind = m.get("model", "mohr_coulomb")
+        if kind not in V08_MODELS:
+            _v08_field_rules(m, kind)
         if kind == "undrained":
             model_def = _undrained_definition(m)
         elif kind == "mohr_coulomb":
@@ -1031,10 +1060,32 @@ def _material_definitions(model: dict, notes: list[str], piezo: bool) -> tuple[l
         elif kind == "shansep":
             model_def = _shansep_definition(m)
             has_sh = True
+        elif kind == "shear_normal":
+            model_def = _shear_normal_definition(m)
+        elif kind == "barton_bandis":
+            model_def = _barton_bandis_definition(m)
+            has_bb = True
         else:
             raise UnsupportedModel(
-                f"material model {m.get('model')!r} is not mohr_coulomb, undrained, hoek_brown or shansep"
+                f"material model {m.get('model')!r} is not mohr_coulomb, undrained, hoek_brown, shansep, "
+                "barton_bandis or shear_normal"
             )
+        if m.get("joints") is not None:
+            # a Mohr-Coulomb rock with one step joint is a modulator of cSlope; anything else is refused with a message
+            modifier = _joint_modifier(m, orientation, notes)
+            model_def = {"kind": "anisotropic-function", "unitWeight": model_def["unitWeight"],
+                         "cohesion": model_def["cohesion"], "frictionAngle": model_def["frictionAngle"],
+                         "modifierFunction": modifier}
+            has_aniso = True
+        elif m.get("anisotropy") is not None:
+            points = _check_anisotropy(m["anisotropy"], f"material {m['id']}")
+            if kind == "mohr_coulomb":
+                model_def = {"kind": "anisotropic-function", "unitWeight": model_def["unitWeight"],
+                             "cohesion": model_def["cohesion"], "frictionAngle": model_def["frictionAngle"],
+                             "modifierFunction": points}
+            else:
+                model_def["anisotropy"] = points
+            has_aniso = True
         if m.get("unit_weight_sat") is not None:
             model_def["unitWeightSat"] = _positive(m["unit_weight_sat"], f"material {m['id']}.unit_weight_sat")
         mdef: dict[str, Any] = {"name": m["id"], "model": model_def}
@@ -1069,6 +1120,15 @@ def _material_definitions(model: dict, notes: list[str], piezo: bool) -> tuple[l
         notes.append(
             "SHANSEP (F6.3, F6.9): ratio, exponent explícito y fuente de OCR (ocr, pop u ocrByElevation)."
         )
+    if has_bb:
+        notes.append(
+            "Barton-Bandis (F8.13): shear-normal muestreado, (0, 0) y 200 puntos logarítmicos entre 1e-6·JCS y 2·JCS, con "
+            "los nodos exactos de JCS y del tope de 70°. En tracción ogs da τ = 0 y cSlope prolonga el primer tramo."
+        )
+    if has_aniso:
+        notes.append(
+            "moduladora (F8.4, F8.13): mismos pares [α, f], en el marco del deslizamiento en los dos programas (no se refleja)."
+        )
     return defs, needs_dry_line
 
 
@@ -1101,6 +1161,272 @@ def _undrained_definition(m: dict) -> dict:
             raise UnsupportedModel(f"strength_limit del material '{mid}' debe ser ≥ 0")
         out["suMax"] = limit
     return out
+
+
+
+# ----------------------------------------------------- v0.8: curve, Barton-Bandis, modulator, joints (F8.2 to F8.6, F8.13)
+
+# F8.13: the point (0, 0) and 200 logarithmic points between 1e-6·JCS and 2·JCS; two exact nodes are added (see the docstring).
+BB_SAMPLES = 200
+BB_LOW = 1e-6
+BB_HIGH = 2.0
+BB_CAP_DEG = 70.0                # F8.2: theta = min(theta, 70°)
+JOINT_RAMP_DEG = 0.01            # F8.13: ramps of the step window
+RATIO_TOL = 1e-9                 # c_j/c_r = phi_j/phi_r, relative
+V08_MATERIAL_FIELDS = ("phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual")
+V08_MODELS = ("barton_bandis", "shear_normal")
+_V08_ALL_STRENGTH = ("cohesion", "friction_angle", "undrained_strength", "strength_datum", "strength_gradient",
+                     "strength_limit", "ucs", "gsi", "mi", "disturbance", "shansep")
+_ANISOTROPY_MODELS = ("mohr_coulomb", "undrained", "shansep")
+_JOINT_MODELS = ("mohr_coulomb", "hoek_brown")
+_JOINT_KEYS = {"dip", "dip_direction", "a", "b", "strength"}
+
+
+def first_v08_field(model: dict) -> str | None:
+    """First field of ``model`` that needs version ``"0.8"``: the order of ``loads.rs::first_v08_field`` (E18b).
+
+    Materials in list order; in each one its ``model`` when it is ``barton_bandis`` or ``shear_normal`` and then
+    ``phi_r``, ``jrc``, ``jcs``, ``strength_curve``, ``anisotropy``, ``joints`` and ``residual``; at the end
+    ``analysis.strength_state``. A ``null`` counts as absent.
+    """
+    for i, m in enumerate(model.get("materials") or []):
+        if not isinstance(m, dict):
+            continue
+        if m.get("model") in V08_MODELS:
+            return f'materials[{i}].model = "{m["model"]}"'
+        for name in V08_MATERIAL_FIELDS:
+            if m.get(name) is not None:
+                return f"materials[{i}].{name}"
+    if (model.get("analysis") or {}).get("strength_state") is not None:
+        return "analysis.strength_state"
+    return None
+
+
+def barton_bandis_tau(phi_r: float, jrc: float, jcs: float, sigma: float) -> float:
+    """tau of Barton-Choubey with the rules of F8.2: 0 in tension, no roughness term from JCS, cap of 70°."""
+    if sigma <= 0.0:
+        return 0.0
+    theta = phi_r + (jrc * math.log10(jcs / sigma) if sigma < jcs else 0.0)
+    return sigma * math.tan(math.radians(min(theta, BB_CAP_DEG)))
+
+
+def barton_bandis_points(phi_r: float, jrc: float, jcs: float) -> list[list[float]]:
+    """(0, 0), 200 log-spaced points in [1e-6·JCS, 2·JCS] and the two kinks of the law as exact nodes."""
+    sigmas = [jcs * BB_LOW * (BB_HIGH / BB_LOW) ** (i / (BB_SAMPLES - 1)) for i in range(BB_SAMPLES)]
+    nodes = [jcs]
+    if jrc > 0.0 and phi_r + jrc * math.log10(1.0 / BB_LOW) > BB_CAP_DEG:
+        sigma_cap = jcs * 10.0 ** (-(BB_CAP_DEG - phi_r) / jrc)
+        if jcs * BB_LOW < sigma_cap < jcs * BB_HIGH:
+            nodes.append(sigma_cap)
+    merged = sorted(set(sigmas) | set(nodes))
+    return [[0.0, 0.0]] + [[s, barton_bandis_tau(phi_r, jrc, jcs, s)] for s in merged]
+
+
+def piecewise_linear(points: list[list[float]], sigma: float) -> float:
+    """cSlope's ``shear_normal_at``: linear by pieces, the first or the last piece beyond the range."""
+    k = min(max(bisect.bisect_left([p[0] for p in points], sigma), 1), len(points) - 1)
+    (x0, y0), (x1, y1) = points[k - 1], points[k]
+    return y0 + (sigma - x0) * (y1 - y0) / (x1 - x0)
+
+
+def barton_bandis_sampling_error(phi_r: float, jrc: float, jcs: float, points: list[list[float]] | None = None,
+                                 n: int = 20000) -> tuple[float, float]:
+    """(largest relative error of tau, sigma where it occurs) of the sampled points against the formula of F8.2,
+    on ``n`` log-spaced stresses between 1e-6·JCS and 2·JCS (X43 §5.1 measured the same on its own sampling)."""
+    pts = points if points is not None else barton_bandis_points(phi_r, jrc, jcs)
+    worst, where = 0.0, 0.0
+    lo, hi = jcs * BB_LOW, jcs * BB_HIGH
+    for i in range(n + 1):
+        sigma = lo * (hi / lo) ** (i / n)
+        exact = barton_bandis_tau(phi_r, jrc, jcs, sigma)
+        err = abs(piecewise_linear(pts, sigma) - exact) / exact
+        if err > worst:
+            worst, where = err, sigma
+    return worst, where
+
+
+def _check_curve(raw: Any, where: str) -> list[list[float]]:
+    """``strength_curve`` (F8.3): 2 to 100 pairs, sigma >= 0 strictly increasing, tau >= 0."""
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 100:
+        raise UnsupportedModel(f"{where}: strength_curve necesita de 2 a 100 pares [σ′n, τ]")
+    out: list[list[float]] = []
+    for row in raw:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            raise UnsupportedModel(f"{where}: strength_curve debe ser una lista de pares [σ′n, τ]")
+        sigma, tau = _finite(row[0], f"{where}.strength_curve"), _finite(row[1], f"{where}.strength_curve")
+        if sigma < 0.0 or tau < 0.0:
+            raise UnsupportedModel(f"{where}: strength_curve necesita σ′n ≥ 0 y τ ≥ 0")
+        out.append([sigma, tau])
+    if any(b[0] <= a[0] for a, b in zip(out, out[1:])):
+        raise UnsupportedModel(f"{where}: strength_curve necesita σ′n estrictamente creciente")
+    return out
+
+
+def _check_anisotropy(raw: Any, where: str) -> list[list[float]]:
+    """``anisotropy`` (F8.4): 2 to 50 pairs [alpha, f], alpha in [-90, 90] strictly increasing, f >= 0."""
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 50:
+        raise UnsupportedModel(f"{where}: anisotropy necesita de 2 a 50 pares [α, f]")
+    out: list[list[float]] = []
+    for row in raw:
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            raise UnsupportedModel(f"{where}: anisotropy debe ser una lista de pares [α, f]")
+        alpha, f = _finite(row[0], f"{where}.anisotropy"), _finite(row[1], f"{where}.anisotropy")
+        if not -90.0 <= alpha <= 90.0 or f < 0.0:
+            raise UnsupportedModel(f"{where}: anisotropy necesita α en [-90, 90] y f ≥ 0")
+        out.append([alpha, f])
+    if any(b[0] <= a[0] for a, b in zip(out, out[1:])):
+        raise UnsupportedModel(f"{where}: anisotropy necesita α estrictamente creciente")
+    return out
+
+
+def _v08_field_rules(m: dict, kind: str) -> None:
+    """Prohibitions of F8.2 to F8.7 that the converter repeats (the engine is the authority)."""
+    mid = m.get("id", "")
+
+    def refuse(name: str) -> None:
+        raise UnsupportedModel(f"el material '{mid}' con model \"{kind}\" no admite el campo '{name}'")
+
+    if kind in V08_MODELS:
+        for name in _V08_ALL_STRENGTH + ("anisotropy", "joints", "residual"):
+            if m.get(name) is not None:
+                refuse(name)
+        wrong = ("strength_curve",) if kind == "barton_bandis" else ("phi_r", "jrc", "jcs")
+        for name in wrong:
+            if m.get(name) is not None:
+                refuse(name)
+        return
+    for name in ("phi_r", "jrc", "jcs", "strength_curve"):
+        if m.get(name) is not None:
+            refuse(name)
+    if m.get("anisotropy") is not None and kind not in _ANISOTROPY_MODELS:
+        refuse("anisotropy")
+    if m.get("joints") is not None and kind not in _JOINT_MODELS:
+        refuse("joints")
+    if m.get("residual") is not None and kind != "mohr_coulomb":
+        refuse("residual")
+    if m.get("joints") is not None and m.get("anisotropy") is not None:
+        raise UnsupportedModel(f"el material '{mid}' no admite joints y anisotropy a la vez")
+
+
+def _shear_normal_definition(m: dict) -> dict:
+    """ogs ``shear_normal`` -> cSlope ``shear-normal`` with the same points (F8.13)."""
+    mid = m["id"]
+    _v08_field_rules(m, "shear_normal")
+    if m.get("strength_curve") is None:
+        raise UnsupportedModel(f"el material '{mid}' con model \"shear_normal\" requiere el campo 'strength_curve'")
+    return {"kind": "shear-normal", "unitWeight": _positive(m.get("unit_weight"), f"material {mid}.unit_weight"),
+            "points": _check_curve(m["strength_curve"], f"material {mid}")}
+
+
+def _barton_bandis_definition(m: dict) -> dict:
+    """ogs ``barton_bandis`` -> cSlope ``shear-normal`` sampled (F8.13)."""
+    mid = m["id"]
+    _v08_field_rules(m, "barton_bandis")
+    phi_r = _finite(_require_material_field(m, "barton_bandis", "phi_r"), f"material {mid}.phi_r")
+    jrc = _finite(_require_material_field(m, "barton_bandis", "jrc"), f"material {mid}.jrc")
+    jcs = _finite(_require_material_field(m, "barton_bandis", "jcs"), f"material {mid}.jcs")
+    if not 0.0 < phi_r < 70.0:
+        raise UnsupportedModel(f"el phi_r del material '{mid}' debe estar en (0, 70)")
+    if not 0.0 <= jrc <= 20.0:
+        raise UnsupportedModel(f"el JRC del material '{mid}' debe estar en [0, 20]")
+    if jcs <= 0.0:
+        raise UnsupportedModel(f"el JCS del material '{mid}' debe ser finito y > 0")
+    return {"kind": "shear-normal", "unitWeight": _positive(m.get("unit_weight"), f"material {mid}.unit_weight"),
+            "points": barton_bandis_points(phi_r, jrc, jcs)}
+
+
+def joint_window_alpha(joint: dict, orientation: str) -> float:
+    """alpha_j = s·beta of F8.13: the line of the joint in the sliding frame (beta = -dip for ``right``, +dip for ``left``;
+    s = +1 for ``rtl`` and -1 for ``ltr``, the ``sign`` of ``slicer.rs``)."""
+    beta = -float(joint["dip"]) if joint["dip_direction"] == "right" else float(joint["dip"])
+    return (1.0 if orientation == "rtl" else -1.0) * beta
+
+
+def step_window_modifier(alpha_j: float, half_width: float, factor: float,
+                         ramp: float = JOINT_RAMP_DEG) -> list[list[float]]:
+    """Modifier function [[alpha, f], ...] that is ``factor`` for |alpha - alpha_j| <= half_width (clipped and repeated
+    modulo 180° in [-90, 90]) and 1 elsewhere, with ramps of ``ramp`` degrees outside the window."""
+    if half_width >= 90.0:
+        return [[-90.0, factor], [90.0, factor]]
+    lo, hi = alpha_j - half_width, alpha_j + half_width
+    spans = [[max(lo, -90.0), min(hi, 90.0)]]
+    if lo < -90.0:
+        spans.append([lo + 180.0, 90.0])
+    if hi > 90.0:
+        spans.append([-90.0, hi - 180.0])
+    spans.sort()
+    merged: list[list[float]] = []
+    for a, b in spans:
+        if merged and a <= merged[-1][1] + 2.0 * ramp:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    out: list[list[float]] = []
+    for a, b in merged:
+        if a > -90.0:
+            out.append([a - ramp, 1.0])
+        out.append([a, factor])
+        out.append([b, factor])
+        if b < 90.0:
+            out.append([b + ramp, 1.0])
+    if out[0][0] > -90.0:
+        out.insert(0, [-90.0, 1.0])
+    if out[-1][0] < 90.0:
+        out.append([90.0, 1.0])
+    return out
+
+
+def _joint_modifier(m: dict, orientation: str | None, notes: list[str]) -> list[list[float]]:
+    """The joints of a Mohr-Coulomb rock as a modulator, or UnsupportedModel (F8.13)."""
+    mid = m["id"]
+    joints = m["joints"]
+    if not isinstance(joints, list) or not 1 <= len(joints) <= 4:
+        raise UnsupportedModel(f"el material '{mid}': joints debe ser una lista de 1 a 4 familias")
+    if m.get("model", "mohr_coulomb") != "mohr_coulomb":
+        raise UnsupportedModel(
+            f"el material '{mid}': joints sobre {m.get('model')} no tiene conversión a cSlope (F8.13: solo una junta "
+            "Mohr-Coulomb con escalón sobre una roca Mohr-Coulomb)")
+    if len(joints) != 1:
+        raise UnsupportedModel(
+            f"el material '{mid}': {len(joints)} familias de juntas no tienen conversión a cSlope (F8.13: solo una "
+            "familia, porque la regla Closest no se expresa con una moduladora)")
+    joint = joints[0]
+    if not isinstance(joint, dict) or set(joint) - _JOINT_KEYS or not _JOINT_KEYS <= set(joint):
+        raise UnsupportedModel(f"el material '{mid}': la junta 1 necesita exactamente {sorted(_JOINT_KEYS)}")
+    where = f"material '{mid}', junta 1"
+    if joint["dip_direction"] not in ("right", "left"):
+        raise UnsupportedModel(f"{where}: dip_direction debe ser \"right\" o \"left\"")
+    dip, a, b = (_finite(joint[k], f"{where}.{k}") for k in ("dip", "a", "b"))
+    if not 0.0 <= dip <= 90.0 or not 0.0 <= a <= b <= 90.0:
+        raise UnsupportedModel(f"{where}: dip en [0, 90] y 0 ≤ a ≤ b ≤ 90")
+    strength = joint["strength"]
+    if not isinstance(strength, dict) or strength.get("model") != "mohr_coulomb":
+        raise UnsupportedModel(f"{where}: la ley de la junta ({(strength or {}).get('model')}) no tiene conversión a "
+                               "cSlope (F8.13: solo Mohr-Coulomb)")
+    if a != b:
+        raise UnsupportedModel(f"{where}: la ventana con rampa (a={a:g} < b={b:g}) no tiene conversión a cSlope "
+                               "(F8.13: solo el escalón, a = b)")
+    if a == 0.0:
+        raise UnsupportedModel(f"{where}: la ventana a = b = 0 no tiene conversión a cSlope")
+    c_r = _finite(m.get("cohesion"), f"material {mid}.cohesion")
+    phi_r = _finite(m.get("friction_angle"), f"material {mid}.friction_angle")
+    c_j = _finite(strength.get("cohesion"), f"{where}.cohesion")
+    phi_j = _finite(strength.get("friction_angle"), f"{where}.friction_angle")
+    if phi_r <= 0.0:
+        raise UnsupportedModel(f"{where}: sin conversión con un φ de roca igual a 0 (el factor es φ_j/φ_r)")
+    factor = phi_j / phi_r
+    if not math.isclose(c_j, factor * c_r, rel_tol=RATIO_TOL, abs_tol=1e-12):
+        raise UnsupportedModel(
+            f"{where}: sin conversión: la condición c_j/c_r = φ_j/φ_r de F8.13 no se cumple "
+            f"(c_j = {c_j:g}, c_r = {c_r:g}, φ_j = {phi_j:g}, φ_r = {phi_r:g}); una moduladora multiplica c y φ por el "
+            "mismo factor")
+    if orientation not in ("ltr", "rtl"):
+        raise UnsupportedModel(f"{where}: no se conoce el sentido del deslizamiento")
+    alpha_j = joint_window_alpha(joint, orientation)
+    notes.append(
+        f"junta con escalón del material {mid} (F8.13): moduladora f = {factor:.12g} en |α − {alpha_j:g}°| ≤ {a:g}° "
+        f"(marco del deslizamiento, {orientation}), módulo 180°, con rampas de {JOINT_RAMP_DEG:g}°.")
+    return step_window_modifier(alpha_j, a, factor)
 
 
 def v03_features(model: dict) -> list[str]:
@@ -1160,25 +1486,27 @@ def first_v06_field(model: dict) -> str | None:
 
 
 def _has_new_v06_material(model: dict) -> bool:
-    return any(isinstance(m, dict) and m.get("model") in ("hoek_brown", "shansep")
+    return any(isinstance(m, dict) and m.get("model") in ("hoek_brown", "shansep", "barton_bandis", "shear_normal")
                for m in (model.get("materials") or []))
 
 
 def validate_v06_interactions(model: dict) -> None:
-    """Contract F6.5 rejections: ``tension_crack.depth == "auto"`` and ``lateral_pressure`` with ``hoek_brown`` or
-    ``shansep``."""
+    """Contract F6.5 rejections, with the text of E18b: ``tension_crack.depth == "auto"`` and ``lateral_pressure`` with
+    ``hoek_brown``, ``shansep``, ``barton_bandis`` or ``shear_normal`` (the ``model`` of the material; the joints do not
+    count)."""
     if not _has_new_v06_material(model):
         return
     crack = (model.get("analysis") or {}).get("tension_crack")
     if isinstance(crack, dict) and crack.get("depth") == "auto":
         raise UnsupportedModel(
-            'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; '
-            "use una profundidad fija"
+            'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o '
+            "shear_normal; use una profundidad fija"
         )
     for r in model.get("reinforcements") or []:
         if isinstance(r, dict) and r.get("type") == "pile" and r.get("lateral_pressure") is not None:
             raise UnsupportedModel(
-                "lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep"
+                "lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o "
+                "shear_normal"
             )
 
 
@@ -1196,7 +1524,7 @@ def non_circular_options(model: dict, method: str, kind: str, notes: list[str]) 
     if not isinstance(nc, dict):
         raise UnsupportedModel("analysis.search.non_circular debe ser un objeto")
     _unknown(nc, _NON_CIRCULAR_KEYS, "analysis.search.non_circular")
-    if nc.get("global") is not None and model.get("version") != F7_VERSION:
+    if nc.get("global") is not None and model.get("version") not in F7_VERSIONS:
         raise UnsupportedModel(f'analysis.search.non_circular.global requiere version "{F7_VERSION}"')
     raw_seeds = nc.get("seeds")
     if raw_seeds is None:
@@ -1281,7 +1609,7 @@ def ogs_to_cslope(model: dict, check: dict) -> Conversion:
         raise UnsupportedModel(f"unsupported method {method!r}")
     if "version" in model and model["version"] not in ALL_VERSIONS:
         raise UnsupportedModel(
-            f'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6" o "0.7", no {model["version"]!r}'
+            f'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no {model["version"]!r}'
         )
     analysis = model.get("analysis") or {}
     notes: list[str] = []
@@ -1308,6 +1636,15 @@ def ogs_to_cslope(model: dict, check: dict) -> Conversion:
     if v06_field is not None and model.get("version") not in F6_VERSIONS:
         raise UnsupportedModel(f'{v06_field} requiere version "{F6_VERSION}"')
     validate_v06_interactions(model)
+    v08_field = first_v08_field(model)
+    if v08_field is not None and model.get("version") not in F8_VERSIONS:
+        raise UnsupportedModel(f'{v08_field} requiere version "{F8_VERSION}"')
+    strength_state = analysis.get("strength_state")
+    if strength_state not in (None, "peak"):
+        raise UnsupportedModel(
+            f'analysis.strength_state "{strength_state}" no tiene conversión a cSlope 0.1.0 (F8.13: cSlope no tiene '
+            "estado residual); el caso residual se compara contra el Mohr-Coulomb de los valores residuales"
+        )
     nc_options = non_circular_options(model, method, kind, notes)
     if method == "bishop" and (analysis.get("surface") or {}).get("type") == "polyline" and kind == "fixed":
         raise UnsupportedModel(
@@ -1331,7 +1668,7 @@ def ogs_to_cslope(model: dict, check: dict) -> Conversion:
             f"water.unit_weight={gamma_w} ({unit_label(model)}) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 "
             f"ignora waterUnitWeight y usa {CSLOPE_WATER_UNIT_WEIGHT}; el resultado no sería fiel"
         )
-    materials, needs_dry_line = _material_definitions(model, notes, bool(piezo))
+    materials, needs_dry_line = _material_definitions(model, notes, bool(piezo), orientation)
     if uses_water and abs(gamma_w - CSLOPE_WATER_UNIT_WEIGHT) > 1e-12:
         notes.append(
             f"gamma_w={gamma_w} {unit_label(model)} en OpenGeoSlide; cSlope 0.1.0 usa "

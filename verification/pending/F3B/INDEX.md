@@ -32,5 +32,5 @@ El corpus de cSlope tiene más checks con `nonCircularOptimization`. No entran e
 - V041b (1 check): promovido en CM (F7.6) como `V041b-nc` (v0.6): está en [`../../cases/`](../../cases/INDEX.md), sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»
 - V051 (1 check): promovido en CM (F7.6) como `V051` (v0.6): está en [`../../cases/`](../../cases/INDEX.md), sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»
 - V053 (1 check): promovido en CM (F7.6) como `V053` (v0.7 con `analysis.search.non_circular.global: {}`): está en [`../../cases/`](../../cases/INDEX.md), sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»
-- V100 (3 checks): material 'Clay' con modelo 'shear-normal'
+- V100 (3 checks): promovido en M1 (F8.13) como `V100`, `V100-nc` (v0.8, `shear_normal`): está en [`../../cases/`](../../cases/INDEX.md), sección «Curva τ–σ′n, juntas y casos publicados de M1 (lote M1, v0.8)»
 - V098 (1 check): promovido en CM (F7.6) como `V098-nc` (v0.6): está en [`../../cases/`](../../cases/INDEX.md), sección «Búsqueda no circular y global (lote CM, v0.6 y v0.7)»
