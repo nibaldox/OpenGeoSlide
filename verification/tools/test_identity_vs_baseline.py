@@ -257,15 +257,84 @@ def test_a_model_with_v06_fields_has_no_variants_at_0_4_when_it_is_included(tmp_
     assert not any(v.endswith("@0.4") for v in variants)
 
 
-def test_a_version_07_model_is_compared_without_global_and_as_version_06(tmp_path):
-    """The baseline v0.5.1 does not read the version 0.7: the identity compares the model without `global`."""
+def test_a_version_07_model_is_compared_as_it_is_with_the_v0_6_0_baseline(tmp_path):
+    """D-X41-6: the baseline of M1 (v0.6.0) reads the version 0.7, so the model keeps its global search."""
     doc = {"format": "opengeoslide", "version": "0.7", "materials": [],
            "analysis": {"search": {"non_circular": {"seeds": 3, "global": {}}}}}
     path = tmp_path / "v07.json"
     path.write_text(json.dumps({"model": doc}))
     loaded = ivb._load(str(path))
-    assert loaded["version"] == "0.6"
-    assert loaded["analysis"]["search"]["non_circular"] == {"seeds": 3}
-    assert doc["version"] == "0.7" and "global" in doc["analysis"]["search"]["non_circular"], "the input is not modified"
+    assert loaded == doc
+    assert ivb.has_v07_fields(loaded) and not ivb.has_v07_fields({"analysis": {"search": {"non_circular": {}}}})
+    # The old reduction for the v0.5.1 baseline is still there, and does not modify its input.
+    stripped = ivb.without_global(doc)
+    assert stripped["version"] == "0.6" and stripped["analysis"]["search"]["non_circular"] == {"seeds": 3}
+    assert doc["version"] == "0.7" and "global" in doc["analysis"]["search"]["non_circular"]
     other = {"version": "0.6", "materials": []}
     assert ivb.without_global(other) is other
+
+
+# ------------------------------------------------------------ M1 (F8.1): base v0.6.0, the models of v0.8 and @0.8
+
+def test_has_v08_fields_detects_every_field_of_f8_1_and_the_version():
+    assert ivb.has_v08_fields({"version": "0.8"})
+    for model in ("barton_bandis", "shear_normal"):
+        assert ivb.has_v08_fields({"materials": [{"id": "m", "model": model}]})
+    for field in ("phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual"):
+        assert ivb.has_v08_fields({"materials": [{"id": "m", "model": "mohr_coulomb", field: 1}]}), field
+        # a null counts as absent
+        assert not ivb.has_v08_fields({"materials": [{"id": "m", "model": "mohr_coulomb", field: None}]}), field
+    assert ivb.has_v08_fields({"analysis": {"strength_state": "peak"}})
+    assert not ivb.has_v08_fields({"analysis": {"strength_state": None}})
+    assert not ivb.has_v08_fields({"version": "0.7", "materials": [{"model": "hoek_brown"}], "analysis": {}})
+    assert not ivb.has_v08_fields({})
+
+
+def test_split_v08_always_separates_the_models_the_v0_6_0_baseline_cannot_read(tmp_path):
+    paths = {"bb.json": _write(tmp_path, "bb.json", materials=[{"id": "r", "model": "barton_bandis"}]),
+             "v08.json": _write(tmp_path, "v08.json", version="0.8"),
+             "plain.json": _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})}
+    rest, skipped = ivb.split_v08(paths)
+    assert sorted(rest) == ["plain.json"] and sorted(skipped) == ["bb.json", "v08.json"]
+
+
+def _stub_engine(tmp_path):
+    stub = tmp_path / "ogs"
+    stub.write_text("#!/bin/sh\necho '{\"engine\": \"ogs-core 0.6.0\", \"results\": [{\"surface\": {\"xc\": 1, \"yc\": 2, \"r\": 3}}]}'\n")
+    stub.chmod(0o755)
+    return str(stub)
+
+
+def test_every_model_runs_the_variants_at_0_8(tmp_path):
+    """F8.1: own@0.8, search@0.8 and fixed@0.8 are always on, also without --with-v06."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})
+    ivb.STATS.clear()
+    assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+    variants = {variant for variant, _ in ivb.STATS}
+    assert {"own", "own@0.8", "search", "search@0.8", "fixed", "fixed@0.8", "search@0.4", "fixed@0.4"} <= variants
+
+
+def test_a_global_model_has_no_search_at_0_6(tmp_path):
+    """A version 0.7 model with a global search cannot be written as version 0.6: its search@0.6 is not run."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "g.json", version="0.7",
+                  analysis={"methods": ["spencer"], "search": {"non_circular": {"global": {}}}})
+    ivb.STATS.clear()
+    old = ivb.WITH_V06
+    ivb.WITH_V06 = True
+    try:
+        assert ivb.check("g", path, stub, stub, str(tmp_path)) == []
+    finally:
+        ivb.WITH_V06 = old
+    variants = {variant for variant, _ in ivb.STATS}
+    assert "search@0.6" not in variants and {"fixed@0.6", "search@0.8", "fixed@0.8"} <= variants
+
+
+def test_a_v08_field_never_reaches_the_comparison(tmp_path):
+    """The gate always splits the v0.8 models before running anything (their capability is the oracle's)."""
+    doc = {"format": "opengeoslide", "version": "0.8", "materials": [{"id": "s", "model": "shear_normal"}]}
+    path = tmp_path / "V100.json"
+    path.write_text(json.dumps({"id": "V100", "model": doc, "checks": []}))
+    rest, skipped = ivb.split_v08({"V100.json": str(path)})
+    assert rest == {} and list(skipped) == ["V100.json"]

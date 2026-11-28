@@ -33,7 +33,9 @@ pub(crate) enum ShansepErrorKind {
     Strength,
 }
 
-/// Writes `cohesion = Su` and `tan_phi = 0` on the `shansep` base slices (F6.6 hook 1, F6.9).
+/// Writes `cohesion = Su` and `tan_phi = 0` on the `shansep` base slices (F6.6 hook 1, F6.9). With `anisotropy` the
+/// strength is `Su·f(α)`, with `f = joints::modifier` at the `alpha` of the slice in degrees, and the entry of the report
+/// carries the `factor` (F8.4, F8.10).
 ///
 /// Called right after `water::apply_ponded` and before the reinforcements (E16r), when `weight_extra` is exactly
 /// `kv·W + Q + V`, so `Q + V = weight_extra − kv·weight` and `σ′v = (W + Q + V)/b − u`, without the seismic term
@@ -69,6 +71,15 @@ pub(crate) fn apply(
             outcome.nonpositive_stress = true;
             (0.0, 1.0)
         };
+        // F8.4: the modifier multiplies Su (`Su·f(α)`); without `anisotropy` nothing is multiplied.
+        let factor = pm.materials[slice.material]
+            .anisotropy
+            .as_ref()
+            .map(|points| crate::joints::modifier(points, slice.alpha.to_degrees()));
+        let su = match factor {
+            Some(f) => su * f,
+            None => su,
+        };
         if !su.is_finite() || !ocr.is_finite() {
             return Err(ShansepError {
                 material: slice.material,
@@ -81,6 +92,7 @@ pub(crate) fn apply(
             index,
             vertical_stress: sigma_v,
             ocr,
+            factor,
         });
     }
     if pm
@@ -309,11 +321,13 @@ mod tests {
                     index: 1,
                     vertical_stress,
                     ocr,
+                    factor: None,
                 },
                 SliceStrength::Shansep {
                     index: 2,
                     vertical_stress: negative,
                     ocr: ocr_neg,
+                    factor: None,
                 },
             ) => {
                 assert!((vertical_stress - sigma).abs() < 1e-12);

@@ -60,6 +60,7 @@ fn entries(result: &MethodReport) -> Vec<(usize, f64, f64)> {
                         index,
                         vertical_stress,
                         ocr,
+                        ..
                     } => Some((*index, *vertical_stress, *ocr)),
                     _ => None,
                 })

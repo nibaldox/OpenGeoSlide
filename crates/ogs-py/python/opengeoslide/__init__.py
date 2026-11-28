@@ -135,6 +135,20 @@ externas de un muro, y no comprueba que el perfil resista ``shear`` o ``moment``
 ``structural_checks_not_covered`` sale siempre que hay un ``pile`` o una ``sheet_pile``. Véanse
 ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
+Formato v0.8 (``"version": "0.8"``): los materiales ``barton_bandis`` (``phi_r`` en (0, 70), ``jrc`` en [0, 20] y ``jcs``
+> 0) y ``shear_normal`` (``strength_curve``, de 2 a 100 pares ``[σ′n, τ]`` con σ′n ≥ 0 estrictamente creciente y τ ≥ 0);
+la moduladora ``anisotropy`` (de 2 a 50 pares ``[α, f]`` con α en [-90, 90] estrictamente creciente y f ≥ 0, en
+``mohr_coulomb``, ``undrained`` y ``shansep``); las familias de juntas ``joints`` (de 1 a 4 objetos ``{"dip",
+"dip_direction", "a", "b", "strength"}``, con ``dip_direction`` ``"right"`` o ``"left"``, 0 ≤ a ≤ b ≤ 90 y ``strength``
+de ``mohr_coulomb``, ``barton_bandis`` o ``shear_normal``, en ``mohr_coulomb`` y ``hoek_brown``, sin ``anisotropy``); la
+resistencia residual ``residual = {"cohesion", "friction_angle"}`` (en ``mohr_coulomb`` y en sus juntas, no mayor que el
+pico) y ``analysis.strength_state`` (``"peak"``, por defecto, o ``"residual"``). Un campo de 0.8 con una versión menor es
+``InvalidModel`` (``<campo> requiere version "0.8"``); un ``null`` cuenta como ausente; un modelo sin campos v0.8 da la
+misma salida aunque declare ``"0.8"``. ``strength.slices`` agrega las entradas ``barton_bandis`` y ``shear_normal``
+(``normal_stress``), ``joint`` (``joint``, ``rock_fraction`` y, si la dovela pasó por el lazo, ``normal_stress``) y
+``anisotropy`` (``factor``), y la de ``shansep`` gana ``factor`` con moduladora. Avisos nuevos:
+``nonlinear_not_converged`` (estado ``not_converged``), ``nonlinear_tension`` y ``shear_normal_extrapolated``.
+
 Formato v0.7 (``"version": "0.7"``), publicado en la 0.6.0: ``analysis.search.non_circular.global`` admite ``algorithm``, ``generated``, ``seed`` y ``polish``.
 
 Formato v0.6 (``"version": "0.6"``), publicado en la 0.5.0: los materiales ``hoek_brown`` y ``shansep`` y la búsqueda no circular
@@ -157,9 +171,9 @@ estático (el sismo no entra, E16o).
 ``max_vertices`` 9, 17 o 33, 33 por defecto; ``{}`` es válido) refina los mejores círculos de la búsqueda a una polilínea.
 No admite Bishop, tampoco por defecto (sin ``analysis.methods`` el método es Bishop): hay que declarar los métodos.
 
-Combinaciones rechazadas (F6.5, ``InvalidModel``): ``analysis.tension_crack.depth = "auto"`` con un material
-``hoek_brown`` o ``shansep`` (use una profundidad fija); ``lateral_pressure`` (Ito-Matsui) con esos materiales; Bishop con
-``non_circular``.
+Combinaciones rechazadas (F6.5 y F8.7, ``InvalidModel``): ``analysis.tension_crack.depth = "auto"`` con un material
+``hoek_brown``, ``shansep``, ``barton_bandis`` o ``shear_normal`` (use una profundidad fija); ``lateral_pressure``
+(Ito-Matsui) con esos materiales; Bishop con ``non_circular``.
 
 Informe v0.6 (``results[i]``):
 

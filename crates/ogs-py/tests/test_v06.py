@@ -140,10 +140,11 @@ def test_non_circular_requires_version_06(version):
 
 def test_unknown_version_names_supported_versions():
     model = hb_model('X28-F-HAM1', ['bishop'], constant=False)
-    model['version'] = '0.8'
+    model['version'] = '0.9'
     message = error_of(model)
-    for version in ('0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7'):
-        assert version in message
+    assert message.endswith(
+        'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no "0.9"'
+    ), message
 
 
 def test_version_06_changes_nothing_for_a_model_without_v06_fields():
@@ -480,7 +481,7 @@ def test_auto_depth_tension_crack_is_rejected_with_hoek_brown_and_shansep(kind):
     model = hb_model('X28-F-SA', ['bishop']) if kind == 'hoek_brown' else shansep_model()
     model['analysis']['tension_crack'] = {'depth': 'auto', 'water_fill': 0.0}
     message = error_of(model)
-    assert 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep' in message
+    assert 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal' in message
     assert 'use una profundidad fija' in message
 
 
@@ -506,7 +507,7 @@ def test_fixed_depth_tension_crack_works_with_shansep():
 def test_ito_matsui_is_rejected_with_hoek_brown_and_shansep(kind):
     model = hb_model('X28-F-SA', ['bishop']) if kind == 'hoek_brown' else shansep_model()
     message = error_of(with_pile_ito_matsui(model))
-    assert 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep' in message
+    assert 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal' in message
 
 
 def test_a_pile_with_a_given_force_works_with_hoek_brown():

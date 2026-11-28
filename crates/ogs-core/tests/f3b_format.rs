@@ -494,7 +494,7 @@ fn f65_rejections() {
         expect_rejected(
             &auto,
             &[
-                "analysis.tension_crack.depth \"auto\" no se admite con materiales hoek_brown o shansep",
+                "analysis.tension_crack.depth \"auto\" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal",
             ],
         );
         // A fixed depth is still allowed.
@@ -511,7 +511,9 @@ fn f65_rejections() {
             "lateral_pressure": {"model": "ito_matsui", "diameter": 0.8, "location": "centroid"}}]);
         expect_rejected(
             &d,
-            &["lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep"],
+            &[
+                "lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal",
+            ],
         );
     }
     // A pile with a fixed `force` (no lateral_pressure) is allowed with a new material.

@@ -92,6 +92,16 @@ pub struct Slice {
     pub crossing: bool,
 }
 
+/// The inclination `θb` of the base of a slice in the frame of the model, `atan((y_right − y_left)/width)` (F8.5), from
+/// its `alpha` (frame of the sliding): the slicer sets `alpha = sign·atan(slope)` with `sign = +1` for `RightToLeft` and
+/// `−1` for `LeftToRight`, so `θb = sign·α`, exactly.
+pub(crate) fn model_frame_inclination(sliding: Sliding, alpha: f64) -> f64 {
+    match sliding {
+        Sliding::RightToLeft => alpha,
+        Sliding::LeftToRight => -alpha,
+    }
+}
+
 /// `skip_serializing_if` of the passive fields: they are 0 without reinforcements, and the slices are part of the
 /// JSON report, which must not change by a byte (E14a).
 fn is_zero(v: &f64) -> bool {
@@ -787,8 +797,11 @@ fn slice_span(
             continue;
         };
         let m = &pm.materials[mat];
-        // E13b: the strength of the base, at the elevation of its midpoint.
-        let (cohesion, tan_phi) = crate::strength::resolve(m, y_base_mid);
+        // E13b, F8.8: the law of the base, at the elevation of its midpoint and with its inclination (`sign·α` is
+        // `atan(slope)` exactly, the inclination in the frame of the model). Without modifier or joints it is the
+        // `(c, tan φ)` of `strength::resolve`, bit for bit; a nonlinear law leaves `(0, 0)` for the loop.
+        let (cohesion, tan_phi) =
+            crate::strength::base_law(m, y_base_mid, alpha, sign * alpha).fixed_or_zero();
 
         let weight = width * col;
         let sigma_v = col;
@@ -992,6 +1005,8 @@ pub(crate) fn resolve_contact(
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
     let sigma = sigma_v * slice.alpha.cos().powi(2);
+    // F8.8: each candidate is evaluated with its base law, at the α and the θb of the slice.
+    let theta_b = model_frame_inclination(pm.sliding, slice.alpha);
     let pressure = |mat: usize| {
         let m = &pm.materials[mat];
         if mat == above {
@@ -1007,16 +1022,20 @@ pub(crate) fn resolve_contact(
     let strength = |mat: usize| {
         let m = &pm.materials[mat];
         let u = pressure(mat);
-        match &m.law {
-            crate::strength::StrengthLaw::Linear => {
-                let (c, tan_phi) = crate::strength::resolve(m, y_base_mid);
-                c + (sigma - u).max(0.0) * tan_phi
+        // SHANSEP: `su_at(…)·f(α)` with the modifier, exactly `su_at(…)` without it (F8.8).
+        if let crate::strength::StrengthLaw::Shansep(p) = &m.law {
+            let su = crate::shansep::su_at(p, sigma_v - u, y_base_mid);
+            return match &m.anisotropy {
+                None => su,
+                Some(points) => su * crate::joints::modifier(points, slice.alpha.to_degrees()),
+            };
+        }
+        match crate::strength::base_law(m, y_base_mid, slice.alpha, theta_b) {
+            crate::strength::BaseLaw::Fixed { cohesion, tan_phi } => {
+                cohesion + (sigma - u).max(0.0) * tan_phi
             }
-            crate::strength::StrengthLaw::HoekBrown(p) => {
-                crate::hoek_brown::tau_at_normal(p, (sigma - u).max(0.0))
-            }
-            crate::strength::StrengthLaw::Shansep(p) => {
-                crate::shansep::su_at(p, sigma_v - u, y_base_mid)
+            crate::strength::BaseLaw::Nonlinear(law) => {
+                crate::strength::tau(&law, (sigma - u).max(0.0))
             }
         }
     };
@@ -1029,7 +1048,8 @@ pub(crate) fn resolve_contact(
         };
         slice.material = below;
         (slice.cohesion, slice.tan_phi) =
-            crate::strength::resolve(&pm.materials[below], y_base_mid);
+            crate::strength::base_law(&pm.materials[below], y_base_mid, slice.alpha, theta_b)
+                .fixed_or_zero();
         // PondTerms adds ru·pond/b afterwards.
         slice.pore_pressure = pore_pressure;
     }
@@ -1355,8 +1375,11 @@ fn face_side(
                     tan_sum += m.tan_phi * length;
                 }
             }
+            // F8.9: Barton-Bandis and the curve go through `face_tau` too, with the law of the matrix.
             crate::strength::StrengthLaw::HoekBrown(_)
-            | crate::strength::StrengthLaw::Shansep(_) => {
+            | crate::strength::StrengthLaw::Shansep(_)
+            | crate::strength::StrengthLaw::BartonBandis(_)
+            | crate::strength::StrengthLaw::ShearNormal(_) => {
                 let step = length / FACE_STRENGTH_SAMPLES as f64;
                 for i in 0..FACE_STRENGTH_SAMPLES {
                     let y = lo + (i as f64 + 0.5) * step;

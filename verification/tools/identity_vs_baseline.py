@@ -3,6 +3,25 @@ F4.1 and F4.14: a model without `reinforcements` gives the same output as v0.2.0
 block, F5.1 and F5.5-1: a model without `tension_crack` and without water over the ground gives the same output as
 v0.3.0, except for the engine version number).
 
+**M1 (F8.1, gate G1): the baseline is v0.6.0** (`ogs 0.6.0`, it reads the format up to 0.7):
+
+    env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project python \\
+        verification/tools/identity_vs_baseline.py --normalize-version --include-reinforced --include-v05 --with-v06 \\
+        --include-v06 --base $TMPDIR/m1-base/ogs --new $CARGO_TARGET_DIR/release/ogs --out $TMPDIR/m1-0e-identity
+
+- A model without v0.8 fields gives the same output as v0.6.0, and also with its `"version"` changed to `"0.8"`: the
+  variants `own@0.8`, `search@0.8` and `fixed@0.8`, **always on**, run by the new binary only and compared with the
+  baseline output of `own`, `search` and `fixed` (the baseline rejects "0.8", so it runs the original version).
+- The models with fields of version 0.8 (`barton_bandis` or `shear_normal` materials, `phi_r`, `jrc`, `jcs`,
+  `strength_curve`, `anisotropy`, `joints` or `residual` in a material, `analysis.strength_state`, or `version: "0.8"`)
+  are **always skipped and counted apart**: the baseline cannot read them. Their capability is the oracle's (G4).
+- With a v0.6.0 baseline (D-X41-6) two skips of the older baselines go, and the coverage rises without losing a model:
+  a version 0.7 model is compared as it is, with its global search (before, without `global` and as version 0.6,
+  because v0.5.1 did not read 0.7; its variant `@0.6` is not run now), and the models with water over the ground
+  **count** as any other (the ponded water of F5.1 is in v0.6.0 too; before they were an exception reported by
+  name). Their list is still printed. The options `--include-reinforced`, `--include-v05` and `--include-v06` stay for
+  the older baselines; the gate of M1 passes all of them, so nothing else is skipped.
+
     env -u PYTHONPATH -u PYTHONHOME python3 verification/tools/identity_vs_baseline.py \\
         --base $TMPDIR/f3r0-base-target/release/ogs --new target/release/ogs [--out DIR]
     env -u PYTHONPATH -u PYTHONHOME python3 verification/tools/identity_vs_baseline.py --normalize-version \\
@@ -76,10 +95,11 @@ DEFAULT_SEARCH = {"type": "circular_entry_exit", "n_entry": 10, "n_exit": 10, "n
 
 
 def without_global(model: dict) -> dict:
-    """A version 0.7 document as the baseline can read it: without `global` and as version 0.6.
+    """A version 0.7 document as a baseline of v0.5.1 could read it: without `global` and as version 0.6.
 
-    The baseline (v0.5.1) does not know the version 0.7. Without `global` a 0.7 document gives the output of 0.6
-    (F7.0, gate A1), so what the identity compares for it is that: the same model without the global search.
+    The baseline v0.5.1 did not know the version 0.7. Without `global` a 0.7 document gives the output of 0.6 (F7.0,
+    gate A1). The baseline of M1 (v0.6.0) reads 0.7, so `_load` no longer applies it (D-X41-6): the identity compares
+    the model as it is, with its global search.
     """
     if not isinstance(model, dict) or model.get("version") != "0.7":
         return model
@@ -94,7 +114,7 @@ def without_global(model: dict) -> dict:
 def _load(path: str) -> dict:
     with open(path, encoding="utf-8") as fh:
         doc = json.load(fh)
-    return without_global(doc["model"] if "model" in doc and "materials" not in doc else doc)
+    return doc["model"] if "model" in doc and "materials" not in doc else doc
 
 
 def model_paths() -> dict[str, str]:
@@ -186,6 +206,44 @@ def split_v06(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     return rest, v06
 
 
+def has_v07_fields(model: dict) -> bool:
+    """`True` when the model has `analysis.search.non_circular.global` (version 0.7, F7.1): its variants `@0.6` would be
+    rejected by the version gate, so they are not run."""
+    analysis = model.get("analysis") or {}
+    search = analysis.get("search") if isinstance(analysis, dict) else None
+    nc = search.get("non_circular") if isinstance(search, dict) else None
+    return isinstance(nc, dict) and nc.get("global") is not None
+
+
+V08_MATERIAL_MODELS = ("barton_bandis", "shear_normal")
+# The fields of a material that need version 0.8, in the order of F8.1 (`first_v08_field` of `loads.rs`).
+V08_MATERIAL_FIELDS = ("phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual")
+
+
+def has_v08_fields(model: dict) -> bool:
+    """`True` when the model needs version 0.8 (F8.1): it declares it, or a material is `barton_bandis` or
+    `shear_normal` or has one of `V08_MATERIAL_FIELDS`, or it has `analysis.strength_state`. A `null` counts as absent.
+    The v0.6.0 baseline reads up to version 0.7, so there is nothing to compare."""
+    analysis = model.get("analysis") or {}
+    materials = [m for m in model.get("materials") or [] if isinstance(m, dict)]
+    return (
+        model.get("version") == "0.8"
+        or any(m.get("model") in V08_MATERIAL_MODELS for m in materials)
+        or any(m.get(field) is not None for m in materials for field in V08_MATERIAL_FIELDS)
+        or (isinstance(analysis, dict) and analysis.get("strength_state") is not None)
+    )
+
+
+def split_v08(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Splits `models` into the ones the v0.6.0 baseline can read and the ones with fields of version 0.8 (skipped and
+    counted apart, **always**: their capability is the oracle's, F8.13 and G4)."""
+    rest: dict[str, str] = {}
+    v08: dict[str, str] = {}
+    for name, path in models.items():
+        (v08 if has_v08_fields(_load(path)) else rest)[name] = path
+    return rest, v08
+
+
 def split_ponded(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """Splits `models` into the ones without water over the ground (the identity gate) and the ones with it (the
     documented exception of F5.1, reported by name)."""
@@ -267,6 +325,13 @@ def at_least_v03(model: dict) -> dict:
     if model.get("version") in ("0.1", "0.2"):
         model["version"] = "0.3"
     return model
+
+
+def as_version(model: dict, version: str) -> dict:
+    """A copy of `model` with `version` (the variants `@0.8` of F8.1)."""
+    out = copy.deepcopy(model)
+    out["version"] = version
+    return out
 
 
 def critical_circle(stdout: bytes) -> dict | None:
@@ -369,7 +434,10 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
             diffs.append((name, variant, detail))
 
     # own
-    compare("own", run(base, model, stem + ".own.base.json"), run(new, model, stem + ".own.new.json"))
+    base_own = run(base, model, stem + ".own.base.json")
+    compare("own", base_own, run(new, model, stem + ".own.new.json"))
+    # F8.1: the same document as version 0.8, run by the new binary only (the baseline rejects "0.8").
+    compare("own@0.8", base_own, run(new, as_version(model, "0.8"), stem + ".own08.new.json"))
 
     # search
     searched = at_least_v03(model)
@@ -384,10 +452,11 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
         as_v04 = copy.deepcopy(searched)
         as_v04["version"] = "0.4"
         compare("search@0.4", base_search, run(new, as_v04, stem + ".search04.new.json"))
-    if WITH_V06:
+    if WITH_V06 and not has_v07_fields(model):  # a global search cannot be written as version 0.6
         as_v06 = copy.deepcopy(searched)
         as_v06["version"] = "0.6"
         compare("search@0.6", base_search, run(new, as_v06, stem + ".search06.new.json"))
+    compare("search@0.8", base_search, run(new, as_version(searched, "0.8"), stem + ".search08.new.json"))
 
     # fixed
     fixed = copy.deepcopy(searched)
@@ -406,10 +475,11 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
             fixed04 = copy.deepcopy(fixed)
             fixed04["version"] = "0.4"
             compare("fixed@0.4", base_fixed, run(new, fixed04, stem + ".fixed04.new.json"))
-        if WITH_V06:
+        if WITH_V06:  # without its search, a global model is a version 0.6 document too
             fixed06 = copy.deepcopy(fixed)
             fixed06["version"] = "0.6"
             compare("fixed@0.6", base_fixed, run(new, fixed06, stem + ".fixed06.new.json"))
+        compare("fixed@0.8", base_fixed, run(new, as_version(fixed, "0.8"), stem + ".fixed08.new.json"))
     return diffs
 
 
@@ -456,38 +526,37 @@ def main() -> int:
         v06 = {}
     else:
         models, v06 = split_v06(models)
-    models, ponded = split_ponded(models)
-    print(f"{len(models)} modelos sin agua sobre el terreno; variantes own, search, fixed, search@0.4 y fixed@0.4"
+    # F8.1: always, whatever the options (the v0.6.0 baseline reads up to version 0.7).
+    models, v08 = split_v08(models)
+    # D-X41-6: with the v0.6.0 baseline the models with water over the ground count; their list is informative.
+    _, ponded = split_ponded(models)
+    print(f"{len(models)} modelos; variantes own, search, fixed, @0.4, @0.6 y @0.8"
           + (" (versión del motor normalizada)" if NORMALIZE else ""))
     print(f"{len(skipped)} modelos con refuerzos saltados aparte (el binario base no los lee)")
     print(f"{len(cracked)} modelos con tension_crack saltados aparte (el binario base no lee la versión 0.5)")
     print(f"{len(ito)} modelos con lateral_pressure (Ito-Matsui) saltados aparte (el binario base no lee la versión 0.5)")
-    print(f"{len(ponded)} modelos con la piezométrica sobre el terreno, aparte (excepción de F5.1: agua embalsada)")
     print(f"{len(v06)} modelos con campos v0.6 saltados aparte (el binario base no lee la versión 0.6)")
+    print(f"{len(v08)} modelos con campos v0.8 saltados aparte (el binario base no lee la versión 0.8)")
+    print(f"{len(ponded)} modelos con la piezométrica sobre el terreno, incluidos en la comparación (base v0.6.0)")
     diffs: list[tuple[str, str, str]] = []
-    exception: list[tuple[str, str, str]] = []
     excepted: list[tuple[str, str, dict, str]] = []
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {n: pool.submit(check, n, p, args.base, args.new, args.out, exceptions, excepted)
-                   for n, p in {**models, **ponded}.items()}
-        for n, fut in futures.items():
-            (exception if n in ponded else diffs).extend(fut.result())
+                   for n, p in models.items()}
+        for fut in futures.values():
+            diffs.extend(fut.result())
     for model, variant, what in diffs:
         print(f"DIFIERE {model} [{variant}]: {what}")
     for model, variant, entry, paths in sorted(excepted, key=lambda e: (e[0], e[1])):
         print(f"EXCEPCIÓN {model_key(model)} [{variant}]: {entry['enmienda']} (solo cambian {paths}; {entry['motivo']})")
     for (variant, kind), n in sorted(STATS.items()):
         print(f"  {variant}: {n} comparaciones con salida {kind} del baseline")
-    print("Modelos con agua sobre el terreno (excepción de F5.1, no cuentan como diferencia):")
     for name in sorted(ponded):
-        mine = sorted({v for m, v, _ in exception if m == name})
-        reinforced = " [con refuerzos]" if has_reinforcements(_load(ponded[name])) else ""
-        print(f"  AGUA {name}{reinforced}: " + (f"cambia en {', '.join(mine)}" if mine else "idéntico"))
-    plain_ponded = [n for n, p in sorted(ponded.items()) if not has_reinforcements(_load(p))]
-    print(f"{len(plain_ponded)} modelos con agua sobre el terreno y sin refuerzos: {', '.join(plain_ponded) or '(ninguno)'}")
-    print(f"{len(diffs)} diferencias en {len(models)} modelos sin agua sobre el terreno ({len(skipped)} con refuerzos y "
-          f"{len(cracked)} con tension_crack, {len(ito)} con lateral_pressure y {len(v06)} con campos v0.6, saltados; "
-          f"{len(ponded)} con agua sobre el terreno, aparte)")
+        mine = sorted({v for m, v, _ in diffs if m == name})
+        print(f"  AGUA {name}: " + (f"cambia en {', '.join(mine)}" if mine else "idéntico"))
+    print(f"{len(diffs)} diferencias en {len(models)} modelos ({len(skipped)} con refuerzos, "
+          f"{len(cracked)} con tension_crack, {len(ito)} con lateral_pressure, {len(v06)} con campos v0.6 y "
+          f"{len(v08)} con campos v0.8, saltados; {len(ponded)} con agua sobre el terreno, incluidos)")
     print(f"{len(excepted)} excepciones declaradas informadas aparte, que no cuentan "
           f"(de {len(exceptions)} entradas en {os.path.basename(args.exceptions) or 'ninguna'})")
     return 1 if diffs else 0

@@ -1,4 +1,5 @@
-"""Tests of schema/ogs-0.6.schema.json (contracts F6.1 a F6.4 and E16n), of schema/ogs-0.5.schema.json (contract F5.2), of schema/ogs-0.4.schema.json (contract F4.2), of schema/ogs-0.3.schema.json (contracts F1.1 and F3.1) and of
+"""Tests of schema/ogs-0.8.schema.json (contracts F8.1 a F8.7 and E18b), of schema/ogs-0.7.schema.json (F7.1), of
+schema/ogs-0.6.schema.json (contracts F6.1 a F6.4 and E16n), of schema/ogs-0.5.schema.json (contract F5.2), of schema/ogs-0.4.schema.json (contract F4.2), of schema/ogs-0.3.schema.json (contracts F1.1 and F3.1) and of
 the 0.2 and 0.1 schemas, which are kept. Run
 from the worktree root:
 
@@ -23,6 +24,11 @@ from the worktree root:
   accepted), and the rules that only the engine enforces (E16n: `ocr_by_elevation` with `y` strictly increasing, and
   the F6.5 rules that relate two parts of the document — crack `auto` or Ito-Matsui with Hoek-Brown/SHANSEP materials,
   and Bishop with `non_circular`);
+- version "0.8" (Barton-Bandis, the curve, the modifier, the joints and the residual strength, F8.1 a F8.7): the table at
+  the end of the file, with the schema and the engine in agreement (a document that reaches a `todo!("M1-E1")` or
+  `todo!("M1-E2")` stub counts as accepted), the rules that only the engine enforces (a list strictly increasing, a ≤ b,
+  the residual against its peak, and crack `auto` or Ito-Matsui with the new materials), and the table «campo → versión»
+  of F8.1 in the order of `first_v08_field` (E18b);
 - the same documents are accepted or rejected by the ogs binary (it must exist: the tests fail otherwise), including a
   table of boundary values of every bound in briefs/00_CONTRATOS.md §4.5 (E12h, R5-07).
 """
@@ -42,6 +48,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+SCHEMA_08 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.8.schema.json"), encoding="utf-8"))
 SCHEMA_07 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.7.schema.json"), encoding="utf-8"))
 SCHEMA_06 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.6.schema.json"), encoding="utf-8"))
 SCHEMA_05 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.5.schema.json"), encoding="utf-8"))
@@ -59,6 +66,10 @@ STUB_MARKS = (
     "not yet implemented: F3B-M-HB",
     "not yet implemented: F3B-M-SH",
     "not yet implemented: F3B-M-NC",
+    # The stubs of M1-0 (F8.9): a valid document with joints or the modifier stops at `todo!("M1-E1")`, one with
+    # Barton-Bandis or the curve at `todo!("M1-E2")`.
+    "not yet implemented: M1-E1",
+    "not yet implemented: M1-E2",
 )
 OGS_BIN = os.environ.get("OGS_BIN", os.path.join(ROOT, "target", "release", "ogs"))
 
@@ -122,8 +133,8 @@ def test_every_case_validates_against_the_current_schema_and_the_index_counts_th
     models = _case_models()
     assert len(models) == _index_case_count() and set(V02_CASE_IDS) <= set(models)
     for cid, model in models.items():
-        assert _errors(model, {"0.7": SCHEMA_07, "0.6": SCHEMA_06, "0.5": SCHEMA_05, "0.4": SCHEMA_04}.get(model["version"], SCHEMA_03)) == [], cid
-        assert model["version"] in ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7"), cid
+        assert _errors(model, {"0.8": SCHEMA_08, "0.7": SCHEMA_07, "0.6": SCHEMA_06, "0.5": SCHEMA_05, "0.4": SCHEMA_04}.get(model["version"], SCHEMA_03)) == [], cid
+        assert model["version"] in ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"), cid
         # V013b-e (Ito-Matsui, promoted in cc66c2e) carry reinforcements and are v0.5 because of `lateral_pressure`.
         ito = any("lateral_pressure" in r for r in model.get("reinforcements") or [])
         crack = model["analysis"].get("tension_crack") is not None
@@ -295,7 +306,7 @@ def test_engine_accepts_every_v0_2_case_and_the_complete_model(tmp_path):
     lambda m: m["analysis"]["seismic"].update(kv=-1.0),
     lambda m: m["analysis"]["seismic"].update(kz=0.1),
     lambda m: m.update(version="0.1"),
-    lambda m: m.update(version="0.8"),
+    lambda m: m.update(version="0.9"),
 ])
 def test_schema_and_engine_both_reject_the_same_malformed_documents(mutate, tmp_path):
     model = _base_v02()
@@ -505,7 +516,7 @@ BOUNDARY_TABLE = [
     ("v0.1, loads=null", _both(_set("version", "0.1"), _set("loads", None), _set("analysis.seismic", None)), False),
     ("v0.2, loads=[] and seismic=null", _both(_set("loads", []), _set("analysis.seismic", None)), True),
     ("version='0.3' without fields of 0.3", _set("version", "0.3"), True),
-    ("version='0.8'", _set("version", "0.8"), False),
+    ("version='0.9'", _set("version", "0.9"), False),
     ("version=0.2 (number)", _set("version", 0.2), False),
 ]
 
@@ -851,7 +862,7 @@ V04_TABLE = [
     ("reinforcements=null", _set("reinforcements", None), False),
     ("reinforcements=null in version 0.3", _both(_set("version", "0.3"), _set("reinforcements", None)), False),
     ("reinforcements that is not a list", _set("reinforcements", {"type": "anchor"}), False),
-    ("version 0.8", _both(_set("version", "0.8"), _reinf(_anchor())), False),
+    ("version 0.9", _both(_set("version", "0.9"), _reinf(_anchor())), False),
     # the tag, the fields and the enums
     ("unknown type", _reinf(_anchor(type="strut")), False),
     ("without type", _reinf(_anchor(type=_DEL)), False),
@@ -1053,7 +1064,7 @@ V05_TABLE = [
     ("crack in 0.3", _both(_version("0.3"), _crack()), False),
     ("crack in 0.2", _both(_version("0.2"), _crack()), False),
     ("crack in 0.1", _both(_version("0.1"), _crack()), False),
-    ("crack in 0.8", _both(_version("0.8"), _crack()), False),
+    ("crack in 0.9", _both(_version("0.9"), _crack()), False),
     # depth
     ("depth 0", _crack(0.0), False),
     ("depth -2", _crack(-2.0), False),
@@ -1532,3 +1543,358 @@ def test_v07_global_schema(spec, valid):
         assert _errors(model, SCHEMA_07)
         model["analysis"]["search"]["non_circular"]["global"] = None
         assert not _errors(model, SCHEMA_07)
+
+
+# ------------------------------------------------------------ version 0.8: M1 (F8.1 a F8.7, E18b)
+
+_BB = {"phi_r": 28.0, "jrc": 8.0, "jcs": 50000.0}
+_CURVE = [[0.0, 0.0], [1.0, 1.4], [10.0, 8.8334], [100.0, 55.735], [1000.0, 351.66]]
+_ANISO = [[-90.0, 1.0], [10.0, 1.0], [25.0, 0.6], [45.0, 0.6], [60.0, 1.0], [90.0, 1.0]]
+_RESIDUAL = {"cohesion": 2.0, "friction_angle": 18.0}
+
+
+def _base_v08() -> dict:
+    """The complete v0.2 model, declared as version 0.8, with no new field yet."""
+    model = _base_v02()
+    model["version"] = "0.8"
+    return model
+
+
+def _new_material(model_name: str, fields: dict, f: dict):
+    def mutate(m: dict) -> None:
+        old = m["materials"][0]
+        mat = {"id": old["id"], "name": old["name"], "model": model_name, "unit_weight": old["unit_weight"],
+               **fields, **f}
+        m["materials"][0] = {k: v for k, v in mat.items() if v is not _DEL}
+    return mutate
+
+
+def _bb(**f):
+    """Replaces the material by a Barton-Bandis one (same id, name and unit weight); `_DEL` removes a field."""
+    return _new_material("barton_bandis", _BB, f)
+
+
+def _sn(curve=_CURVE, **f):
+    """Replaces the material by a `shear_normal` one with `curve`; `_DEL` removes a field."""
+    return _new_material("shear_normal", {"strength_curve": curve}, f)
+
+
+def _jstr(model_name="mohr_coulomb", **f):
+    """The `strength` of a joint set (Mohr-Coulomb (0, 30°) by default); `_DEL` removes a field."""
+    base = {"mohr_coulomb": {"cohesion": 0.0, "friction_angle": 30.0},
+            "barton_bandis": dict(_BB), "shear_normal": {"strength_curve": _CURVE}}.get(model_name, {})
+    return _item({"model": model_name, **base}, **f)
+
+
+def _joint(**f):
+    """A joint set dipping 35° to the left with the window (10°, 20°) and Mohr-Coulomb strength."""
+    return _item({"dip": 35.0, "dip_direction": "left", "a": 10.0, "b": 20.0, "strength": _jstr()}, **f)
+
+
+def _joints(*joints):
+    return _mc_with(joints=list(joints))
+
+
+def _state(value):
+    return _set("analysis.strength_state", value)
+
+
+V08_TABLE = [
+    # the format is neutral in 0.8 (F8.1 identity)
+    ("no new fields in 0.8", lambda m: None, True),
+    ("0.8 with reinforcements and a crack", _both(_reinf(_anchor()), _crack()), True),
+    ("0.8 with hoek_brown", _hb(), True),
+    ("0.8 with shansep", _sh(), True),
+    # Barton-Bandis (F8.2)
+    ("barton_bandis", _bb(), True),
+    ("barton_bandis with unit_weight_sat and ru", _bb(unit_weight_sat=27.0, ru=0.2), True),
+    ("barton_bandis jrc 0", _bb(jrc=0.0), True),
+    ("barton_bandis jrc 20", _bb(jrc=20.0), True),
+    ("barton_bandis tiny phi_r and jcs", _bb(phi_r=1e-9, jcs=1e-9), True),
+    ("barton_bandis phi_r 69.999", _bb(phi_r=69.999), True),
+    ("barton_bandis without phi_r", _bb(phi_r=_DEL), False),
+    ("barton_bandis without jrc", _bb(jrc=_DEL), False),
+    ("barton_bandis without jcs", _bb(jcs=_DEL), False),
+    ("barton_bandis phi_r null", _bb(phi_r=None), False),
+    ("barton_bandis phi_r 0", _bb(phi_r=0.0), False),
+    ("barton_bandis phi_r 70", _bb(phi_r=70.0), False),
+    ("barton_bandis phi_r negative", _bb(phi_r=-1.0), False),
+    ("barton_bandis jrc -0.1", _bb(jrc=-0.1), False),
+    ("barton_bandis jrc 20.1", _bb(jrc=20.1), False),
+    ("barton_bandis jcs 0", _bb(jcs=0.0), False),
+    ("barton_bandis jcs negative", _bb(jcs=-1.0), False),
+    ("barton_bandis jrc text", _bb(jrc="8"), False),
+    ("barton_bandis with cohesion", _bb(cohesion=1.0), False),
+    ("barton_bandis with friction_angle", _bb(friction_angle=30.0), False),
+    ("barton_bandis with undrained_strength", _bb(undrained_strength=25.0), False),
+    ("barton_bandis with strength_gradient", _bb(strength_gradient=1.0), False),
+    ("barton_bandis with ucs", _bb(ucs=30000.0), False),
+    ("barton_bandis with disturbance", _bb(disturbance=0.7), False),
+    ("barton_bandis with shansep", _bb(shansep=_SH_POP), False),
+    ("barton_bandis with strength_curve", _bb(strength_curve=_CURVE), False),
+    ("barton_bandis with anisotropy", _bb(anisotropy=_ANISO), False),
+    ("barton_bandis with joints", _bb(joints=[_joint()]), False),
+    ("barton_bandis with residual", _bb(residual=_RESIDUAL), False),
+    ("barton_bandis with null prohibited fields", _bb(cohesion=None, friction_angle=None, undrained_strength=None,
+                                                      strength_datum=None, strength_gradient=None, strength_limit=None,
+                                                      ucs=None, gsi=None, mi=None, disturbance=None, shansep=None,
+                                                      strength_curve=None, anisotropy=None, joints=None,
+                                                      residual=None), True),
+    # the curve τ–σ′n (F8.3)
+    ("shear_normal", _sn(), True),
+    ("shear_normal with 2 pairs", _sn([[0.0, 0.0], [100.0, 60.0]]), True),
+    ("shear_normal with 100 pairs", _sn([[float(i), float(i)] for i in range(100)]), True),
+    ("shear_normal not convex nor monotone", _sn([[0.0, 5.0], [10.0, 2.0], [20.0, 8.0]]), True),
+    ("shear_normal with ru", _sn(ru=0.3), True),
+    ("shear_normal without strength_curve", _sn(strength_curve=_DEL), False),
+    ("shear_normal strength_curve null", _sn(strength_curve=None), False),
+    ("shear_normal with 1 pair", _sn([[0.0, 0.0]]), False),
+    ("shear_normal with 101 pairs", _sn([[float(i), float(i)] for i in range(101)]), False),
+    ("shear_normal σ′n negative", _sn([[-1.0, 0.0], [1.0, 1.0]]), False),
+    ("shear_normal τ negative", _sn([[0.0, 0.0], [1.0, -0.1]]), False),
+    ("shear_normal pair with 3 numbers", _sn([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]]), False),
+    ("shear_normal pair with 1 number", _sn([[0.0], [1.0]]), False),
+    ("shear_normal with cohesion", _sn(cohesion=1.0), False),
+    ("shear_normal with friction_angle", _sn(friction_angle=30.0), False),
+    ("shear_normal with ucs", _sn(ucs=30000.0), False),
+    ("shear_normal with phi_r", _sn(phi_r=28.0), False),
+    ("shear_normal with jrc", _sn(jrc=8.0), False),
+    ("shear_normal with jcs", _sn(jcs=5e4), False),
+    ("shear_normal with anisotropy", _sn(anisotropy=_ANISO), False),
+    ("shear_normal with joints", _sn(joints=[_joint()]), False),
+    ("shear_normal with residual", _sn(residual=_RESIDUAL), False),
+    ("shear_normal with null prohibited fields", _sn(cohesion=None, friction_angle=None, ucs=None, shansep=None,
+                                                     phi_r=None, jrc=None, jcs=None, anisotropy=None, joints=None,
+                                                     residual=None), True),
+    # the fields of the new laws in the other models (F3.2, the other direction)
+    ("mohr_coulomb with phi_r", _mc_with(phi_r=28.0), False),
+    ("mohr_coulomb with jrc", _mc_with(jrc=8.0), False),
+    ("mohr_coulomb with jcs", _mc_with(jcs=5e4), False),
+    ("mohr_coulomb with strength_curve", _mc_with(strength_curve=_CURVE), False),
+    ("undrained with jrc", _undrained(undrained_strength=20.0, jrc=8.0), False),
+    ("hoek_brown with phi_r", _hb(phi_r=28.0), False),
+    ("shansep with strength_curve", _sh(strength_curve=_CURVE), False),
+    ("mohr_coulomb with null 0.8 fields", _mc_with(phi_r=None, jrc=None, jcs=None, strength_curve=None,
+                                                   anisotropy=None, joints=None, residual=None), True),
+    # the modifier (F8.4)
+    ("mohr_coulomb with anisotropy", _mc_with(anisotropy=_ANISO), True),
+    ("undrained with anisotropy", _undrained(undrained_strength=20.0, anisotropy=_ANISO), True),
+    ("shansep with anisotropy", _sh(anisotropy=_ANISO), True),
+    ("anisotropy with 2 pairs", _mc_with(anisotropy=[[-90.0, 0.0], [90.0, 2.0]]), True),
+    ("anisotropy with 50 pairs", _mc_with(anisotropy=[[-90.0 + 3.0 * i, 1.0] for i in range(50)]), True),
+    ("hoek_brown with anisotropy", _hb(anisotropy=_ANISO), False),
+    ("anisotropy with 1 pair", _mc_with(anisotropy=[[0.0, 1.0]]), False),
+    ("anisotropy with 51 pairs", _mc_with(anisotropy=[[-90.0 + 3.0 * i, 1.0] for i in range(51)]), False),
+    ("anisotropy α -90.1", _mc_with(anisotropy=[[-90.1, 1.0], [0.0, 1.0]]), False),
+    ("anisotropy α 90.1", _mc_with(anisotropy=[[0.0, 1.0], [90.1, 1.0]]), False),
+    ("anisotropy f negative", _mc_with(anisotropy=[[0.0, 1.0], [10.0, -0.5]]), False),
+    ("anisotropy pair with 3 numbers", _mc_with(anisotropy=[[0.0, 1.0, 1.0], [10.0, 1.0, 1.0]]), False),
+    # the joint sets (F8.5)
+    ("mohr_coulomb with a joint", _joints(_joint()), True),
+    ("hoek_brown with joints of the three laws", _hb(joints=[_joint(), _joint(strength=_jstr("barton_bandis")),
+                                                             _joint(strength=_jstr("shear_normal"))]), True),
+    ("4 joints", _joints(_joint(), _joint(), _joint(), _joint()), True),
+    ("joint dip 0 and 90", _joints(_joint(dip=0.0), _joint(dip=90.0)), True),
+    ("joint window a = b", _joints(_joint(a=5.0, b=5.0)), True),
+    ("joint window 0 to 90", _joints(_joint(a=0.0, b=90.0)), True),
+    ("joint dip_direction right", _joints(_joint(dip_direction="right")), True),
+    ("joints null and anisotropy", _mc_with(joints=None, anisotropy=_ANISO), True),
+    ("5 joints", _joints(_joint(), _joint(), _joint(), _joint(), _joint()), False),
+    ("0 joints", _joints(), False),
+    ("undrained with joints", _undrained(undrained_strength=20.0, joints=[_joint()]), False),
+    ("shansep with joints", _sh(joints=[_joint()]), False),
+    ("joints and anisotropy", _mc_with(joints=[_joint()], anisotropy=_ANISO), False),
+    ("joint dip -0.1", _joints(_joint(dip=-0.1)), False),
+    ("joint dip 90.1", _joints(_joint(dip=90.1)), False),
+    ("joint a negative", _joints(_joint(a=-1.0)), False),
+    ("joint b 90.1", _joints(_joint(b=90.1)), False),
+    ("joint dip_direction up", _joints(_joint(dip_direction="up")), False),
+    ("joint dip_direction null", _joints(_joint(dip_direction=None)), False),
+    ("joint without dip_direction", _joints(_joint(dip_direction=_DEL)), False),
+    ("joint without dip", _joints(_joint(dip=_DEL)), False),
+    ("joint without a", _joints(_joint(a=_DEL)), False),
+    ("joint without strength", _joints(_joint(strength=_DEL)), False),
+    ("joint unknown field", _joints(_joint(spacing=1.0)), False),
+    ("joint as a list", _joints([35.0, "left", 10.0, 20.0, _jstr()]), False),
+    ("joint strength hoek_brown", _joints(_joint(strength={"model": "hoek_brown", "ucs": 1.0})), False),
+    ("joint strength without model", _joints(_joint(strength=_jstr(model=_DEL))), False),
+    ("joint strength with ru", _joints(_joint(strength=_jstr(ru=0.1))), False),
+    ("joint mohr_coulomb without cohesion", _joints(_joint(strength=_jstr(cohesion=_DEL))), False),
+    ("joint mohr_coulomb without friction_angle", _joints(_joint(strength=_jstr(friction_angle=_DEL))), False),
+    ("joint mohr_coulomb cohesion negative", _joints(_joint(strength=_jstr(cohesion=-1.0))), False),
+    ("joint mohr_coulomb friction_angle 90", _joints(_joint(strength=_jstr(friction_angle=90.0))), False),
+    ("joint mohr_coulomb with phi_r", _joints(_joint(strength=_jstr(phi_r=28.0))), False),
+    ("joint mohr_coulomb with strength_curve", _joints(_joint(strength=_jstr(strength_curve=_CURVE))), False),
+    ("joint mohr_coulomb with residual",
+     _joints(_joint(strength=_jstr(residual={"cohesion": 0.0, "friction_angle": 24.0}))), True),
+    ("joint barton_bandis", _joints(_joint(strength=_jstr("barton_bandis"))), True),
+    ("joint barton_bandis jrc 21", _joints(_joint(strength=_jstr("barton_bandis", jrc=21.0))), False),
+    ("joint barton_bandis without jcs", _joints(_joint(strength=_jstr("barton_bandis", jcs=_DEL))), False),
+    ("joint barton_bandis with cohesion", _joints(_joint(strength=_jstr("barton_bandis", cohesion=0.0))), False),
+    ("joint barton_bandis with residual", _joints(_joint(strength=_jstr("barton_bandis", residual=_RESIDUAL))), False),
+    ("joint shear_normal", _joints(_joint(strength=_jstr("shear_normal"))), True),
+    ("joint shear_normal without strength_curve",
+     _joints(_joint(strength=_jstr("shear_normal", strength_curve=_DEL))), False),
+    ("joint shear_normal with 1 pair",
+     _joints(_joint(strength=_jstr("shear_normal", strength_curve=[[0.0, 0.0]]))), False),
+    ("joint shear_normal with jrc", _joints(_joint(strength=_jstr("shear_normal", jrc=3.0))), False),
+    ("joint shear_normal with residual", _joints(_joint(strength=_jstr("shear_normal", residual=_RESIDUAL))), False),
+    # the residual strength (F8.6)
+    ("mohr_coulomb with residual", _mc_with(residual=_RESIDUAL), True),
+    ("residual equal to the peak", _mc_with(residual={"cohesion": 8.0, "friction_angle": 23.04}), True),
+    ("residual null", _mc_with(residual=None), True),
+    ("residual without friction_angle", _mc_with(residual={"cohesion": 1.0}), False),
+    ("residual without cohesion", _mc_with(residual={"friction_angle": 15.0}), False),
+    ("residual unknown field", _mc_with(residual={**_RESIDUAL, "jrc": 0.0}), False),
+    ("residual cohesion negative", _mc_with(residual={"cohesion": -1.0, "friction_angle": 15.0}), False),
+    ("residual friction_angle negative", _mc_with(residual={"cohesion": 1.0, "friction_angle": -1.0}), False),
+    ("residual as a list", _mc_with(residual=[1.0, 15.0]), False),
+    ("undrained with residual", _undrained(undrained_strength=20.0, residual=_RESIDUAL), False),
+    ("hoek_brown with residual", _hb(residual=_RESIDUAL), False),
+    ("shansep with residual", _sh(residual=_RESIDUAL), False),
+    # analysis.strength_state (F8.6)
+    ("strength_state peak", _state("peak"), True),
+    ("strength_state null", _state(None), True),
+    ("strength_state residual with the residual", _both(_mc_with(residual=_RESIDUAL), _state("residual")), True),
+    ("strength_state residual with barton_bandis", _both(_bb(), _state("residual")), True),
+    ("strength_state residual with hoek_brown", _both(_hb(), _state("residual")), True),
+    ("strength_state residual with undrained", _both(_undrained(undrained_strength=20.0), _state("residual")), True),
+    ("strength_state residual without the residual", _state("residual"), False),
+    ("strength_state residual with a joint without its residual",
+     _both(_mc_with(residual=_RESIDUAL, joints=[_joint()]), _state("residual")), False),
+    ("strength_state residual with a joint and its residual",
+     _both(_mc_with(residual=_RESIDUAL,
+                    joints=[_joint(strength=_jstr(residual={"cohesion": 0.0, "friction_angle": 24.0})),
+                            _joint(strength=_jstr("barton_bandis"))]), _state("residual")), True),
+    ("strength_state pico", _state("pico"), False),
+    # version gate (F8.1)
+    ("barton_bandis in 0.7", _both(_version("0.7"), _bb()), False),
+    ("shear_normal in 0.7", _both(_version("0.7"), _sn()), False),
+    ("anisotropy in 0.7", _both(_version("0.7"), _mc_with(anisotropy=_ANISO)), False),
+    ("joints in 0.7", _both(_version("0.7"), _joints(_joint())), False),
+    ("residual in 0.7", _both(_version("0.7"), _mc_with(residual=_RESIDUAL)), False),
+    ("strength_state in 0.7", _both(_version("0.7"), _state("peak")), False),
+    ("null 0.8 fields in 0.7", _both(_version("0.7"), _state(None), _mc_with(
+        phi_r=None, jrc=None, jcs=None, strength_curve=None, anisotropy=None, joints=None, residual=None)), True),
+]
+
+# Rules of F8.3 to F8.7 that only the engine enforces: the schema accepts, the engine rejects. JSON Schema cannot compare
+# two values (a list strictly increasing, a ≤ b, the residual against its peak) and, as in E16n, the schema leaves to the
+# engine the rules of F8.7 that relate a material with another part of the document (crack "auto" or Ito-Matsui).
+V08_ENGINE_ONLY_TABLE = [
+    ("strength_curve with σ′n not increasing", _sn([[0.0, 0.0], [2.0, 1.0], [1.0, 2.0]]), "strength_curve"),
+    ("strength_curve with a repeated σ′n", _sn([[0.0, 0.0], [1.0, 1.0], [1.0, 2.0]]), "strength_curve"),
+    ("joint strength_curve not increasing",
+     _joints(_joint(strength=_jstr("shear_normal", strength_curve=[[0.0, 0.0], [0.0, 1.0]]))), "strength_curve"),
+    ("anisotropy with α not increasing", _mc_with(anisotropy=[[10.0, 1.0], [0.0, 1.0]]), "anisotropy"),
+    ("joint with a > b", _joints(_joint(a=20.0, b=10.0)), "a y b"),
+    ("residual cohesion above the peak", _mc_with(residual={"cohesion": 9.0, "friction_angle": 15.0}),
+     "cohesión residual"),
+    ("residual angle above the peak", _mc_with(residual={"cohesion": 1.0, "friction_angle": 24.0}),
+     "ángulo de fricción residual"),
+    ("joint residual above its peak",
+     _joints(_joint(strength=_jstr(residual={"cohesion": 0.0, "friction_angle": 31.0}))), "residual de la junta 1"),
+    ("crack auto with barton_bandis", _both(_bb(), _crack("auto", 0.25)), "tension_crack.depth"),
+    ("crack auto with shear_normal", _both(_sn(), _crack("auto", 0.25)), "tension_crack.depth"),
+    ("ito-matsui with barton_bandis", _both(_bb(), _reinf(_ito())), "lateral_pressure"),
+    ("ito-matsui with shear_normal", _both(_sn(), _reinf(_ito())), "lateral_pressure"),
+]
+
+# The table «campo → versión» of F8.1 (one table per language, with the list and the order of `first_v08_field` in
+# Rust and of the web): with E18b, material by material, first its model `barton_bandis` or `shear_normal`, then its
+# fields phi_r, jrc, jcs, strength_curve, anisotropy, joints and residual, and `analysis.strength_state` at the end.
+# Every row needs "0.8"; the name is the one of the engine message.
+V08_FIELD_TABLE = [
+    ('materials[0].model = "barton_bandis"', _bb()),
+    ('materials[0].model = "shear_normal"', _sn()),
+    ("materials[0].phi_r", _mc_with(phi_r=28.0)),
+    ("materials[0].jrc", _mc_with(jrc=8.0)),
+    ("materials[0].jcs", _mc_with(jcs=5e4)),
+    ("materials[0].strength_curve", _mc_with(strength_curve=_CURVE)),
+    ("materials[0].anisotropy", _mc_with(anisotropy=_ANISO)),
+    ("materials[0].joints", _joints(_joint())),
+    ("materials[0].residual", _mc_with(residual=_RESIDUAL)),
+    ("analysis.strength_state", _state("peak")),
+]
+
+
+def _prepare_v08(mutate) -> dict:
+    model = _base_v08()
+    mutate(model)
+    return model
+
+
+def _gate_error(model: dict, tmp_path) -> str:
+    path = tmp_path / "gate.ogs.json"
+    path.write_text(json.dumps(model), encoding="utf-8")
+    proc = subprocess.run([_ogs(), "analyze", str(path)], capture_output=True, text=True, timeout=120)
+    assert proc.returncode != 0, "the engine accepted a v0.8 field with an older version"
+    return proc.stderr.strip()
+
+
+def test_every_case_the_battery_and_the_examples_validate_against_the_0_8_schema():
+    jsonschema.Draft202012Validator.check_schema(SCHEMA_08)
+    assert SCHEMA_08["$id"] == "ogs-0.8.schema.json"
+    assert SCHEMA_08["properties"]["version"] == {"enum": ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"]}
+    models = {**_case_models(), **_battery_models()}
+    for path in glob.glob(os.path.join(ROOT, "examples", "*.ogs.json")):
+        models[os.path.basename(path)] = _load(path)
+    assert len(models) >= _index_case_count()
+    for cid, model in models.items():
+        assert _errors(model, SCHEMA_08) == [], cid
+    # the older schemas do not know 0.8
+    assert _errors(_base_v08(), SCHEMA_07)
+
+
+def test_the_0_8_schema_is_a_copy_of_the_0_7_one_with_the_changes():
+    """F8.1: the 0.8 schema keeps every definition and rule of the 0.7 one and only adds those of M1."""
+    assert set(SCHEMA_08["$defs"]) - set(SCHEMA_07["$defs"]) == {
+        "strength_curve", "anisotropy", "residual", "joint_strength", "joint"}
+    for name, definition in SCHEMA_07["$defs"].items():
+        if name not in ("material", "analysis"):
+            assert SCHEMA_08["$defs"][name] == definition, name
+    assert SCHEMA_08["allOf"][: len(SCHEMA_07["allOf"])] == SCHEMA_07["allOf"]
+
+
+def test_the_v0_8_table_has_at_least_150_rows():
+    assert len(V08_TABLE) >= 150 and len(V08_ENGINE_ONLY_TABLE) >= 12
+
+
+@pytest.mark.parametrize("name,mutate,accepted", V08_TABLE, ids=[row[0] for row in V08_TABLE])
+def test_schema_and_engine_agree_on_the_v0_8_table(name, mutate, accepted, tmp_path):
+    model = _prepare_v08(mutate)
+    schema_ok = _errors(model, SCHEMA_08) == []
+    engine_ok, err = _engine_accepts(model, tmp_path)
+    assert engine_ok == accepted, f"motor: esperado {'aceptar' if accepted else 'rechazar'}, dio {err or 'OK'}"
+    assert schema_ok == accepted, f"esquema: esperado {'aceptar' if accepted else 'rechazar'}: {_errors(model, SCHEMA_08)[:2]}"
+
+
+@pytest.mark.parametrize("name,mutate,path", V08_ENGINE_ONLY_TABLE, ids=[row[0] for row in V08_ENGINE_ONLY_TABLE])
+def test_v0_8_engine_only_rules_pass_the_schema_and_fail_in_the_engine(name, mutate, path, tmp_path):
+    model = _prepare_v08(mutate)
+    assert _errors(model, SCHEMA_08) == [], name
+    ok, err = _engine_accepts(model, tmp_path)
+    assert not ok and "InvalidModel" in err and path in err, (name, err)
+
+
+@pytest.mark.parametrize("field,mutate", V08_FIELD_TABLE, ids=[row[0] for row in V08_FIELD_TABLE])
+def test_the_engine_gate_names_each_v0_8_field_and_the_schema_rejects_the_same_documents(field, mutate, tmp_path):
+    """F8.1: with a version below 0.8 the error is `<campo> requiere version "0.8"`."""
+    for old in ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7"):
+        model = _prepare_v08(_both(_version(old), mutate))
+        assert _errors(model, SCHEMA_08), (field, old)
+        err = _gate_error(model, tmp_path)
+        assert err.endswith(f'InvalidModel: {field} requiere version "0.8"'), (field, old, err)
+
+
+def test_the_engine_gate_follows_the_order_of_the_field_table(tmp_path):
+    """E18b: with every later field of the table present, the engine names the first one; the model of a material goes
+    before its fields, and the fields of material 0 before the model of material 1."""
+    for k in range(2, len(V08_FIELD_TABLE)):
+        model = _prepare_v08(_both(_version("0.7"), *(mutate for _, mutate in V08_FIELD_TABLE[k:])))
+        assert _gate_error(model, tmp_path).endswith(f'{V08_FIELD_TABLE[k][0]} requiere version "0.8"'), k
+    model = _prepare_v08(_both(_version("0.7"), _bb(anisotropy=_ANISO, residual=_RESIDUAL), _state("peak")))
+    assert _gate_error(model, tmp_path).endswith('materials[0].model = "barton_bandis" requiere version "0.8"')
+    model = _prepare_v08(_both(_version("0.7"), _mc_with(residual=_RESIDUAL)))
+    model["materials"].append({"id": "rock", "name": "Rock", "model": "barton_bandis", "unit_weight": 26.0, **_BB})
+    assert _gate_error(model, tmp_path).endswith('materials[0].residual requiere version "0.8"')

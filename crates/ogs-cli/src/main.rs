@@ -9,8 +9,12 @@ use std::process::ExitCode;
 const USAGE: &str = "uso: ogs --version | ogs analyze <archivo.ogs.json> | \
 ogs bench <caso.json> [--reps N] \
 [--method bishop|spencer|morgenstern_price|janbu_simplified|janbu_corrected|all] (all = los cinco métodos)\n\
-el modelo es un .ogs.json v0.1 a v0.6 y v0.7; analysis.search.non_circular.global pide \"version\": \"0.7\" \
-(algorithm, generated, seed, polish); con refuerzos (anchor, nail, geosynthetic, pile y sheet_pile) pide \"version\": \"0.4\" \
+el modelo es un .ogs.json v0.1 a v0.8; analysis.search.non_circular.global pide \"version\": \"0.7\" \
+(algorithm, generated, seed, polish); con un material model \"barton_bandis\" (phi_r, jrc, jcs) o model \"shear_normal\" \
+(strength_curve, pares [σ′n, τ]), con anisotropy (pares [α, f]), joints (familias de juntas: dip, dip_direction, a, b y \
+strength), residual (cohesion, friction_angle) o analysis.strength_state (peak o residual) pide \"version\": \"0.8\" y \
+strength.slices trae las entradas barton_bandis, shear_normal, joint (joint, rock_fraction) y anisotropy (factor); \
+con refuerzos (anchor, nail, geosynthetic, pile y sheet_pile) pide \"version\": \"0.4\" \
 y cada método del informe trae reinforcement_forces; \
 con analysis.tension_crack (grieta de tracción: depth, un número o \"auto\", y water_fill de 0 a 1), con lateral_pressure \
 (presión de suelo de Ito-Matsui en un pile, en lugar de force; agrega soil_force, governs y arm a cada cruce) o con capacity \
@@ -84,11 +88,35 @@ mod tests {
         );
     }
 
+    /// F8.9: the help names the versions v0.1 to v0.8 and the v0.8 fields and entries.
+    #[test]
+    fn usage_lists_the_v08_fields() {
+        for field in [
+            "v0.1 a v0.8",
+            "barton_bandis",
+            "phi_r",
+            "jrc",
+            "jcs",
+            "shear_normal",
+            "strength_curve",
+            "anisotropy",
+            "joints",
+            "dip_direction",
+            "residual",
+            "analysis.strength_state",
+            "\"0.8\"",
+            "joint (joint, rock_fraction)",
+            "anisotropy (factor)",
+        ] {
+            assert!(USAGE.contains(field), "USAGE does not mention {field}");
+        }
+        assert!(!USAGE.contains("v0.1 a v0.6"), "{USAGE}");
+    }
+
     /// F6.1: the help names the v0.6 fields (Hoek-Brown, SHANSEP and the non-circular search).
     #[test]
     fn usage_lists_the_v06_fields() {
         for field in [
-            "v0.1 a v0.6",
             "hoek_brown",
             "ucs",
             "gsi",

@@ -94,35 +94,68 @@ pub struct CrackReport {
     pub face_height: Option<f64>,
 }
 
-/// Strength of one base slice in `MethodReport.strength` (F6.6). Tagged by `law`; lists only the base slices of
-/// `hoek_brown` or `shansep`, with the `index` of `MethodReport.slices`.
+/// Strength of one base slice in `MethodReport.strength` (F6.6, F8.10). Tagged by `law`; lists only the base slices
+/// whose law has something to report, with the `index` of `MethodReport.slices`, in the order of the index and one
+/// entry per slice: when a joint set governs a base, only its `joint` entry goes, also over a Hoek-Brown matrix.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "law", rename_all = "snake_case")]
 pub enum SliceStrength {
     /// A `hoek_brown` base slice: the effective normal stress `σ′n` of the last pass of the loop.
     HoekBrown { index: usize, normal_stress: f64 },
-    /// A `shansep` base slice: the effective vertical stress `σ′v` and the OCR used.
+    /// A `shansep` base slice: the effective vertical stress `σ′v` and the OCR used, and the factor `f(α)` of the
+    /// modifier (F8.10), omitted without `anisotropy`.
     Shansep {
         index: usize,
         vertical_stress: f64,
         ocr: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        factor: Option<f64>,
     },
+    /// A `barton_bandis` base slice (F8.10): σ′n of the last pass of the loop.
+    BartonBandis { index: usize, normal_stress: f64 },
+    /// A `shear_normal` base slice (F8.10): σ′n of the last pass of the loop.
+    ShearNormal { index: usize, normal_stress: f64 },
+    /// A base governed by a joint set, `t < 1` (F8.10): the index `joint` of the set in `materials[i].joints`, the
+    /// weight of the rock `rock_fraction` and, only when the slice went through the loop, σ′n of its last pass.
+    Joint {
+        index: usize,
+        joint: usize,
+        rock_fraction: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        normal_stress: Option<f64>,
+    },
+    /// A `mohr_coulomb` or `undrained` base slice with the modifier (F8.10): its factor `f(α)`.
+    Anisotropy { index: usize, factor: f64 },
 }
 
-/// Strength report of one method (F6.6): the passes of the Hoek-Brown loop and the strength of the `hoek_brown` and
-/// `shansep` base slices. Omitted (`MethodReport.strength`) when the method has none of them.
+impl SliceStrength {
+    /// The `index` of the slice in `MethodReport.slices`.
+    pub fn index(&self) -> usize {
+        match *self {
+            SliceStrength::HoekBrown { index, .. }
+            | SliceStrength::Shansep { index, .. }
+            | SliceStrength::BartonBandis { index, .. }
+            | SliceStrength::ShearNormal { index, .. }
+            | SliceStrength::Joint { index, .. }
+            | SliceStrength::Anisotropy { index, .. } => index,
+        }
+    }
+}
+
+/// Strength report of one method (F6.6, F8.10): the passes of the loop of σ′n and the strength of the base slices of
+/// [`SliceStrength`]. Omitted (`MethodReport.strength`) when the method has none of them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct StrengthReport {
-    /// Number of passes of the Hoek-Brown loop of that method; omitted without Hoek-Brown.
+    /// Number of passes of the loop of σ′n of that method; omitted when the loop did not run (no nonlinear base).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passes: Option<usize>,
-    /// The `hoek_brown` and `shansep` base slices; empty when there are none.
+    /// The base slices with something to report; empty when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slices: Vec<SliceStrength>,
 }
 
 impl StrengthReport {
-    /// True when there is nothing to report (no Hoek-Brown passes and no `hoek_brown`/`shansep` slice).
+    /// True when there is nothing to report (the loop did not run and no slice has an entry).
     pub fn is_empty(&self) -> bool {
         self.passes.is_none() && self.slices.is_empty()
     }
@@ -155,7 +188,8 @@ pub struct MethodReport {
     /// The tension crack that truncated the surface (v0.5, E15b); omitted when the model has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tension_crack: Option<CrackReport>,
-    /// Strength of the Hoek-Brown / SHANSEP base slices (F6.6); omitted when the method has none.
+    /// Strength of the base slices of the nonlinear laws, the joints, the modifier and SHANSEP (F6.6, F8.10); omitted
+    /// when the method has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strength: Option<StrengthReport>,
 }
