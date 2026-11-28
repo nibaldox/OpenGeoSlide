@@ -82,9 +82,11 @@ filtro, una guía de primera visita que parte del modelo abierto, y un recuadro 
 Una revisión adversarial con dos lentes (el motor y la web) dio «apto con correcciones» en las dos, y sus hallazgos altos están
 corregidos ([cierre del bloque](docs/cm/CIERRE_CM.md)).
 
+El formato **v0.8**, todavía sin publicar (saldrá con la 0.7.0), agrega la resistencia de **roca y discontinuidades**: los materiales **Barton-Bandis** y **curva τ–σ′n** (una tabla de pares σ′n–τ), una **moduladora de anisotropía** que multiplica c y φ según la inclinación de la base, hasta **cuatro familias de juntas** por material Mohr-Coulomb o Hoek-Brown (cada una con su buzamiento, su sentido y su ventana de transición) y la **resistencia residual**, que se elige con `analysis.strength_state`. Un modelo sin campos v0.8 da la misma salida, byte a byte, que la 0.6.0. Los límites están en [Limitaciones conocidas](#limitaciones-conocidas) y en [`docs/limitaciones.md`](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no); el formato, en [`docs/formato-ogs-json.md`](docs/formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades).
+
 ## Por qué es distinto
 
-- **Está verificado y se puede reproducir.** El motor cumple 356 de 356 checks contra valores publicados (175 casos) y
+- **Está verificado y se puede reproducir.** El motor cumple 376 de 376 checks contra valores publicados (182 casos) y
   coincide con el programa independiente cSlope en 28 de 28 búsquedas, 28 de 28 superficies fijas y 71 de 71 checks de la
   Fase 3a (más 12 de 12 de los refuerzos v0.4 y 58 de 60 del bloque v0.5 de grieta, agua embalsada y pilotes de
   Ito-Matsui, con 2 explicados y ninguna falla abierta). Es la batería real
@@ -164,25 +166,27 @@ sismo, cargas, refuerzos, grieta de tracción, Hoek-Brown, SHANSEP, búsqueda no
 
 | Se compara con | Resultado | Informe |
 |---|---|---|
-| Valores publicados (175 casos) | **356/356** | [REPORT](verification/REPORT.md) |
+| Valores publicados (182 casos) | **376/376** | [REPORT](verification/REPORT.md) |
 | cSlope 0.1.0, búsqueda (14 modelos) | **28/28** | [diferencial](verification/differential/REPORT.md) |
 | cSlope 0.1.0, superficie fija | **28/28** | [diferencial](verification/differential/REPORT.md) |
 | cSlope 0.1.0, M-P, Janbu, no drenado y polilínea (D01-D23) | **71/71** | [diferencial](verification/differential/REPORT.md) |
 | cSlope 0.1.0, refuerzos v0.4 (D24-D27) | **12/12** | [diferencial](verification/differential/REPORT.md) |
 | cSlope 0.1.0, grieta, agua embalsada y pilotes de Ito-Matsui v0.5 (D28-D42) | **58/60** (2 explicados, 0 fallas) | [diferencial](verification/differential/REPORT.md) |
 | cSlope 0.1.0, Hoek-Brown, SHANSEP y búsqueda no circular v0.6 (F3B) | **41/42** (1 explicado, 0 fallas) | [diferencial](verification/differential/REPORT.md) |
-| cSlope 0.1.0 como segundo oráculo de los 356 checks | **355/356** | [REPORT](verification/REPORT.md) |
+| cSlope 0.1.0 como segundo oráculo de los 376 checks | **358/376** | [REPORT](verification/REPORT.md) |
 | Valores publicados, búsqueda no circular del bloque CM (9 checks: V036c, V036d, V039 ×2, V041a, V041b, V051, V098 y V053 con búsqueda global) | **9/9** (ninguno retenido) | [REPORT](verification/REPORT.md) |
 | Búsqueda global no circular v0.7 (compuertas A1 a A10 y A2b) | **todas pasan**: V053 1,0103 (banda ≤ 1,0453), 48/48 semillas en la banda | [global](verification/global/REPORT.md) |
+| cSlope 0.1.0, batería M1 del formato v0.8 (18 modelos, 66 checks) | **65/66** (1 retenido: M1-BB-02 con Spencer) | [M1](verification/differential/cases_m1/) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija | [xslope](verification/xslope/REPORT.md) |
 | Web y `ogs` (418 modelos) | **418/418** | [detalle](docs/verificacion.md) |
 
-- **Valores publicados:** 356 checks de 175 casos de la bibliografía (49 en el esquema v0.1, 5 con sismo o cargas en
+- **Valores publicados:** 376 checks de 182 casos de la bibliografía (49 en el esquema v0.1, 5 con sismo o cargas en
   v0.2, 53 en v0.3, 23 con refuerzos en v0.4, 21 en v0.5, con 17 de grieta de tracción y 4 de pilotes de Ito-Matsui,
-  23 en v0.6, con HAM1 de Hoek-Brown y 22 de búsqueda no circular, y 1 en v0.7, V053 con búsqueda global),
-  cada uno dentro de su tolerancia: 137 de Bishop, 139 de Spencer, 44 de Morgenstern-Price, 11 de Janbu simplificado y
-  25 de Janbu corregido. Otros 18
-  checks, en 12 casos (3 de ellos de F3B), quedan retenidos con su diagnóstico ([`verification/pending/`](verification/pending/INDEX.md)).
+  23 en v0.6, con HAM1 de Hoek-Brown y 22 de búsqueda no circular, y 1 en v0.7, V053 con búsqueda global, y 7 en v0.8, con V100, V100-nc, RocPlane y Compound-D),
+  cada uno dentro de su tolerancia: 138 de Bishop, 143 de Spencer, 49 de Morgenstern-Price, 17 de Janbu simplificado y
+  29 de Janbu corregido. Otros 19 checks quedan retenidos con su diagnóstico, uno de ellos de M1 (COMPOUND-I) ([`verification/pending/`](verification/pending/INDEX.md)).
+- **Casos nuevos de v0.8:** V100 y V100-nc (curva τ–σ′n, +0,47 % y −0,07 % del publicado), ROCPLANE-R0 y ROCPLANE-R1 con sus dos controles (diferencias de 1,6·10⁻⁸ o menos), y COMPOUND-D (+2,5 %). COMPOUND-I queda retenido (−5,8 %, con criterio de un lado).
+- **Batería M1 (formato v0.8):** 65 de 66 checks contra cSlope 0.1.0, en 18 modelos, con Bishop y Spencer. El único retenido, M1-BB-02 con Spencer, es un talud de Barton-Bandis con una superficie junto al pie ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)).
 - **cSlope, búsqueda:** Bishop y Spencer en 14 modelos sintéticos, con el mismo método, dovelas y rangos; el FS de ogs no
   supera en más de 1 % al de cSlope.
 - **cSlope, superficie fija:** el mismo círculo en los dos programas; el FS difiere en 0,5 % o menos.
@@ -230,7 +234,7 @@ Esta batería no cubre todo: véanse las limitaciones.
   0,414; revise las notas `negative_lambda` y `negative_effective_normal_major` y compare con Bishop circular). **Bishop
   simplificado solo admite círculos**: con una polilínea o con la búsqueda no circular quedan Spencer, Morgenstern-Price y
   Janbu ([detalle](docs/limitaciones.md#búsqueda-no-circular-v06)).
-- **Cuatro modelos de resistencia:** Mohr-Coulomb, no drenado (Su constante o lineal con la cota), Hoek-Brown y SHANSEP (v0.6).
+- **Seis modelos de resistencia:** Mohr-Coulomb, no drenado (Su constante o lineal con la cota), Hoek-Brown y SHANSEP (v0.6), y Barton-Bandis y curva τ–σ′n (v0.8).
   **Hoek-Brown** usa la envolvente completa en bajo confinamiento, no la tangente de σ3 = 0 de cSlope: en círculo fijo da hasta
   −2,9 % frente a cSlope, siempre del lado seguro; una búsqueda Bishop tarda unas 12 a 14 veces lo que con Mohr-Coulomb (1,78 s en F3B-HB-01); D no
   tiene valor por defecto, y σci va en kPa, nunca en MPa
@@ -239,6 +243,10 @@ Esta batería no cubre todo: véanse las limitaciones.
   mínimo es un círculo muy ancho y poco profundo ([detalle](docs/limitaciones.md#shansep-v06)). Ni Hoek-Brown ni SHANSEP se
   combinan con la grieta de profundidad automática ni con los pilotes de Ito-Matsui. Sin análisis de deformaciones, en 3D ni
   de flujo; el agua entra como piezométrica o como `ru`.
+- **Resistencia de roca y juntas (formato v0.8).** Con juntas de escalón (a = b), el FS depende de las dovelas: con 50 dovelas puede diferir hasta 1,8 % entre ogs y cSlope. Use una ventana con a < b, o 100 dovelas o más ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)).
+- **Spencer junto al pie.** Con Barton-Bandis o Hoek-Brown, si una superficie sale muy cerca del pie con σ′n casi nulo, Spencer puede no converger (aviso `no_lambda_root`). Use Bishop o Morgenstern-Price, o la búsqueda ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)).
+- **Residual parcial (formato v0.8).** Con `strength_state: "residual"` cambian solo los materiales y las juntas Mohr-Coulomb, y Barton-Bandis; los demás materiales conservan su pico.
+- **Lo que se pospone del formato v0.8:** la *Power Curve*, las escalas JRCn y JCSn, el *spline* de la curva, SMALM, la regla «peor caso» entre varias juntas, y las juntas o la moduladora sobre las leyes que no las admiten ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)).
 - **Refuerzos (formato v0.4): solo estabilidad global.** Con un pilote o una tablestaca, el FS incluye
   su fuerza, que es un dato que usted fija (salvo el pilote de Ito-Matsui de la v0.5, descrito más abajo); **no se
   calcula el empuje sobre el elemento, el empotramiento, el momento
@@ -286,7 +294,7 @@ Esta batería no cubre todo: véanse las limitaciones.
 - **Casos publicados retenidos:** V027, V028, V068, V035b y V083 (aviso de normal efectiva negativa), V032a (la búsqueda halla un
   mínimo real, más conservador), V009a y V009b (aviso de cortante entre dovelas) y V085 ×4 (la búsqueda de ogs halla un
   círculo más crítico que el del oráculo); de F3B, V002 (rama de tracción de la búsqueda no circular, E16u), V009c (aviso de
-  cortante entre dovelas) y V105a (SHANSEP con `aboveWater`, fuera del formato): 18 checks en 12 casos en total.
+  cortante entre dovelas) y V105a (SHANSEP con `aboveWater`, fuera del formato). Del lote M1, COMPOUND-I (−5,8 % frente al publicado, del lado conservador) está en `verification/pending/M1/`. En total hay 19 checks retenidos ([`verification/pending/INDEX.md`](verification/pending/INDEX.md)).
 
 El detalle completo, con los avisos y los casos numéricos conocidos del motor, está en
 [`docs/limitaciones.md`](docs/limitaciones.md).
@@ -312,8 +320,8 @@ Morgenstern-Price and Janbu; circular search with an optional non-circular refin
 pseudo-static seismic loads and surface loads; reinforcements in the v0.4 format: anchors, soil nails,
 geosynthetics, piles and sheet piles; the v0.5 format adds the tension crack and ponded water, which changes
 the result of models with water above the ground compared with v0.3.0 (as does an imperial model with water and no `water.unit_weight`, which now takes γw of 62.45 pcf instead of 9.81), and the soil-pressure force of a pile after Ito and Matsui, rigid vertical piles only, S/D 2 to 8). One Rust engine powers a web app that
-runs in your browser and works offline, a Python package and a CLI. It matches 356/356 published values (175 cases) and cSlope in
-28/28 searches, 28/28 fixed surfaces, 71/71 Phase 3a checks, 12/12 reinforcement checks, 58/60 tension-crack, ponded-water and Ito-Matsui pile checks (2 explained, no open failures) and 41/42 checks of the v0.6 format (Hoek-Brown, SHANSEP and the non-circular search; 1 explained, no open failures). The v0.6 format, released with 0.5.0, adds the Hoek-Brown material (full envelope at low confinement, not cSlope's tangent: up to 2.9 % lower in fixed-circle runs, always on the safe side), the SHANSEP material and a non-circular refinement of the search (no Bishop; a local minimum that can fall below the published value in weak-layer models with tension, as V002 does). The v0.7 format, **not yet released** (0.5.1 stops at v0.6), adds a global non-circular search: an automatic block over weak layers, with simulated annealing as a fallback, that generates its own surfaces, refines and polishes the best one, and rejects surfaces from the tension branch, whose low FS is not real. It never returns more than the v0.6 refinement, and a model without `global` gives byte-identical output to 0.5.1. It brings V053 from 1.0847 to 1.0103 (published 1.01 ± 3.5 %); it is not exhaustive (the result changes with the seed), it is not offered with Bishop, its tension guard can leave a lower FS untaken (and says so), and it costs up to about 4 times the circular search. xslope 1.1.0 runs as an informational third column of the harness (80/80 fixed-surface checks agree with ogs within 0.5 %); it is not a judge. With a pile or sheet pile that carries a given force it checks the
+runs in your browser and works offline, a Python package and a CLI. It matches 376/376 published values (182 cases) and cSlope in
+28/28 searches, 28/28 fixed surfaces, 71/71 Phase 3a checks, 12/12 reinforcement checks, 58/60 tension-crack, ponded-water and Ito-Matsui pile checks (2 explained, no open failures) and 41/42 checks of the v0.6 format (Hoek-Brown, SHANSEP and the non-circular search; 1 explained, no open failures), and 65/66 checks of the v0.8 battery (1 held: M1-BB-02, Spencer on a fixed circle near the toe). The v0.6 format, released with 0.5.0, adds the Hoek-Brown material (full envelope at low confinement, not cSlope's tangent: up to 2.9 % lower in fixed-circle runs, always on the safe side), the SHANSEP material and a non-circular refinement of the search (no Bishop; a local minimum that can fall below the published value in weak-layer models with tension, as V002 does). The v0.7 format, **not yet released** (0.5.1 stops at v0.6), adds a global non-circular search: an automatic block over weak layers, with simulated annealing as a fallback, that generates its own surfaces, refines and polishes the best one, and rejects surfaces from the tension branch, whose low FS is not real. It never returns more than the v0.6 refinement, and a model without `global` gives byte-identical output to 0.5.1. It brings V053 from 1.0847 to 1.0103 (published 1.01 ± 3.5 %); it is not exhaustive (the result changes with the seed), it is not offered with Bishop, its tension guard can leave a lower FS untaken (and says so), and it costs up to about 4 times the circular search. The v0.8 format, not yet released (it will ship with 0.7.0), adds Barton-Bandis and τ–σ′n curve materials, an anisotropy modifier, up to four joint sets per Mohr-Coulomb or Hoek-Brown material, and residual strength; its limits (the joint step, Spencer near the toe, partial residual strength) are listed under Known limitations. xslope 1.1.0 runs as an informational third column of the harness (80/80 fixed-surface checks agree with ogs within 0.5 %); it is not a judge. With a pile or sheet pile that carries a given force it checks the
 global stability with that force included and does not compute the earth pressure on the element; the Ito-Matsui pile of
 the v0.5 format only estimates the soil force between rigid vertical piles (S/D 2 to 8). Neither computes embedment,
 bending moment, deflection or the internal and external checks of a wall, so OpenGeoSlide is not a tool for designing
