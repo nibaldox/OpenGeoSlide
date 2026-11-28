@@ -15,7 +15,7 @@ import path from 'node:path';
 export const REPO = process.env.OGS_REPO ?? process.cwd();
 
 /** V047a (talud homogéneo 2:1, desliza hacia −x) con dos familias de juntas en `soil`: la 1 baja a la izquierda con ventana ancha (gobierna casi toda la base) y la 2 a la derecha con escalón. */
-export function jointModel({ withJoints = true, version = '0.8' } = {}) {
+export function jointModel({ withJoints = true, version = '0.8', residual = false } = {}) {
   const raw = JSON.parse(readFileSync(path.join(REPO, 'verification/cases/V047a.json'), 'utf8'));
   const model = raw.model ?? raw;
   const soil = { ...model.materials[0], name: 'Roca con juntas' };
@@ -25,7 +25,12 @@ export function jointModel({ withJoints = true, version = '0.8' } = {}) {
       { dip: 60, dip_direction: 'right', a: 5, b: 5, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 25 } },
     ];
   }
-  return { ...model, version: withJoints ? version : model.version, materials: [soil], analysis: { ...model.analysis, methods: ['bishop', 'spencer'] } };
+  // Con `residual`: el estado de resistencia «residual» (F8.6), con la residual del material y la de cada junta Mohr-Coulomb.
+  if (residual) {
+    soil.residual = { cohesion: 1, friction_angle: 15 };
+    soil.joints = soil.joints.map((j, k) => ({ ...j, strength: { ...j.strength, residual: { cohesion: 0, friction_angle: k === 0 ? 12 : 20 } } }));
+  }
+  return { ...model, version: withJoints ? version : model.version, materials: [soil], analysis: { ...model.analysis, methods: ['bishop', 'spencer'], ...(residual ? { strength_state: 'residual' } : {}) } };
 }
 
 export function writeModel(name, model) {
@@ -70,3 +75,9 @@ export function readJoints(page) {
     };
   });
 }
+
+/** Las dovelas cuya base gobierna una junta (t < 1) de un método del informe, como índices ordenados. */
+export const governedOf = (result) => (result?.strength?.slices ?? []).filter((e) => e.law === 'joint' && e.rock_fraction < 1).map((e) => e.index).sort((a, b) => a - b);
+
+/** Hay motor con la 0.8 (fase B): `OGS_V08_ENGINE` definido y `OGS_BIN` y el WASM que lo conocen. */
+export const HAS_ENGINE = process.env.OGS_V08_ENGINE !== undefined;
