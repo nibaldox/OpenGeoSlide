@@ -72,7 +72,7 @@ await shot(page, 'm1-panel-moduladora');
 // 5. F8.7: con la moduladora no se agregan juntas
 const add = page.getByRole('button', { name: `${M}: agregar una familia de juntas`, exact: true });
 const blocked = await add.evaluate((b) => ({ disabled: b.disabled, title: b.title, note: document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? null }));
-step('con la moduladora, «Agregar familia de juntas» queda deshabilitado y dice por qué (título y nota enlazada)', blocked.disabled && /juntas/.test(blocked.title) && blocked.note !== null && blocked.note.replace(/\.$/, '') === blocked.title, blocked);
+step('con la moduladora, «Agregar una familia de juntas» queda deshabilitado y dice por qué (título y nota enlazada)', blocked.disabled && /juntas/.test(blocked.title) && blocked.note !== null && blocked.note.replace(/\.$/, '') === blocked.title, blocked);
 step('ningún aria-describedby ni aria-labelledby apunta a un id que no existe', (await danglingAria(page)).length === 0, { ids: await danglingAria(page) });
 
 // 6. Guardar, calcular y reabrir

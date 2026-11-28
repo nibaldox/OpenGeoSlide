@@ -335,8 +335,9 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
         ) : null}
       </div>
       <div className="ep-actions">
+        {/* El nombre accesible contiene el texto visible (WCAG 2.5.3): quien dicta «Quitar la familia 2» activa este botón. */}
         <button type="button" aria-label={`${scope}: quitar la familia ${k + 1} de juntas`} onClick={onRemove}>
-          Quitar familia
+          Quitar la familia {k + 1}
         </button>
       </div>
     </fieldset>
@@ -526,7 +527,7 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
               aria-label={`${scope}: agregar una familia de juntas`}
               onClick={() => update(addJoint(form))}
             >
-              Agregar familia de juntas
+              Agregar una familia de juntas
             </button>
           </div>
           {jointsBlocked !== null ? (

@@ -115,6 +115,10 @@ function a11yProblems(m: Mounted): string[] {
       for (const id of value.split(/\s+/)) if (!ids.has(id)) problems.push(`${attr} apunta a un id que no existe: ${id} (en <${n.type}>)`);
     }
     if (n.type === 'button' && clean(n.props['aria-label'] ?? textOf(n)) === '') problems.push('botón sin nombre');
+    // WCAG 2.5.3 (axe `label-content-name-mismatch`): el nombre accesible de un botón contiene su texto visible.
+    if (n.type === 'button' && typeof n.props['aria-label'] === 'string' && !clean(n.props['aria-label']).toLowerCase().includes(clean(textOf(n)).toLowerCase())) {
+      problems.push(`el nombre «${n.props['aria-label']}» no contiene el texto visible «${clean(textOf(n))}»`);
+    }
     if (n.type === 'table') {
       const inside = (tag: string): HostNode[] => descendants(n).filter((x) => x.type === tag);
       if (inside('caption').length !== 1 || clean(textOf(inside('caption')[0]!)) === '') problems.push('tabla sin título (<caption>)');
@@ -561,13 +565,15 @@ describe('juntas (F8.5)', () => {
     expect(m.text()).toContain('Familia 1, ángulo de fricción residual φ_r: debe ser igual o mayor que 0, menor que 90 y no mayor que el ángulo de fricción de pico');
   });
 
-  it('hasta 4 familias: con 4, «Agregar» queda deshabilitado con su motivo; «Quitar familia» la saca del modelo', () => {
+  it('hasta 4 familias: con 4, «Agregar» queda deshabilitado con su motivo; «Quitar la familia» la saca del modelo', () => {
     const store = createEditorStore(docWith({ joints: [JOINT_BB, JOINT_MC, JOINT_CURVE, { ...JOINT_MC, dip: 12 }] }));
     const m = mountPanel(store);
     expect(addButton(m).props.disabled).toBe(true);
     expect(addButton(m).props.title).toBe('Un material admite hasta 4 familias de juntas');
     const reason = m.find((n) => n.props.id === addButton(m).props['aria-describedby'])!;
     expect(clean(textOf(reason))).toBe('Un material admite hasta 4 familias de juntas.');
+    expect(clean(textOf(m.byLabel('Material m1: quitar la familia 2 de juntas')))).toBe('Quitar la familia 2');
+    expect(clean(textOf(addButton(m)))).toBe('Agregar una familia de juntas');
     click(m, m.byLabel('Material m1: quitar la familia 2 de juntas'));
     expect(mat(store).joints).toEqual([JOINT_BB, JOINT_CURVE, { ...JOINT_MC, dip: 12 }]);
     expect(addButton(m).props.disabled).toBe(false);
@@ -600,7 +606,7 @@ describe('juntas y moduladora no van juntas en un material (F8.7)', () => {
     expect(String(box.props['aria-describedby']).split(' ')).toContain(blocked.props.id);
   });
 
-  it('con la moduladora, «Agregar familia de juntas» queda deshabilitado y dice por qué', () => {
+  it('con la moduladora, «Agregar una familia de juntas» queda deshabilitado y dice por qué', () => {
     const store = createEditorStore(docWith({ anisotropy: ANISOTROPY }));
     const m = mountPanel(store);
     const add = m.byLabel('Material m1: agregar una familia de juntas');

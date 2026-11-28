@@ -117,7 +117,7 @@ step('las cuatro familias, con las tres leyes, están en el modelo', JSON.string
 
 // 6. Límite de 4 y exclusión con la moduladora (F8.7)
 const full = await addFamily().evaluate((b) => ({ disabled: b.disabled, title: b.title, note: document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? null }));
-step('con 4 familias, «Agregar familia de juntas» queda deshabilitado y dice por qué', full.disabled && full.title === 'Un material admite hasta 4 familias de juntas' && full.note === 'Un material admite hasta 4 familias de juntas.', full);
+step('con 4 familias, «Agregar una familia de juntas» queda deshabilitado y dice por qué', full.disabled && full.title === 'Un material admite hasta 4 familias de juntas' && full.note === 'Un material admite hasta 4 familias de juntas.', full);
 const box = page.getByLabel(`${M}: Modular la resistencia según la inclinación de la base`, { exact: true });
 const blockedNote = await textOf(page, 'anisotropy-blocked');
 const boxDesc = await box.evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/).map((i) => document.getElementById(i)?.getAttribute('data-testid')).filter(Boolean));
@@ -138,7 +138,7 @@ step('ningún aria-describedby ni aria-labelledby apunta a un id que no existe',
 // 8. Quitar una familia
 await page.getByRole('button', { name: `${M}: quitar la familia 4 de juntas`, exact: true }).click();
 await page.waitForTimeout(100);
-step('«Quitar familia» saca la familia 4 y vuelve a habilitar «Agregar»', (await page.locator('[data-testid^="joint-summary-"]').count()) === 3 && !(await addFamily().isDisabled()) && (await page.locator('[data-testid="joint-2"] legend').textContent()).replace(/\s+/g, ' ').trim() === 'Familia 3 de 3 de juntas');
+step('«Quitar la familia 4» la saca y vuelve a habilitar «Agregar»', (await page.locator('[data-testid^="joint-summary-"]').count()) === 3 && !(await addFamily().isDisabled()) && (await page.locator('[data-testid="joint-2"] legend').textContent()).replace(/\s+/g, ' ').trim() === 'Familia 3 de 3 de juntas');
 
 // 9. Guardar, calcular y reabrir
 const saved = await saveDoc(page, 'm1-juntas-4');

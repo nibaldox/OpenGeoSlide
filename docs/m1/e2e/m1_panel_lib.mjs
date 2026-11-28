@@ -64,6 +64,53 @@ export function writeModel(name, model) {
   return file;
 }
 
+/**
+ * Un modelo con las cinco capacidades de M1 (el de `apps/web/src/editor/panels/roundtrip.v08.test.ts`): talud de 10 m (2:1) en cinco capas
+ * horizontales y un círculo fijo que corta las cuatro de arriba. `base`: no drenado con moduladora; `falla`: curva τ–σ′n; `macizo`: Hoek-Brown
+ * con tres familias de juntas, una por ley; `estrato`: Barton-Bandis; `cobertura`: Mohr-Coulomb con moduladora y residual. Estado «residual».
+ */
+export function fiveCapabilities() {
+  return {
+    format: 'opengeoslide',
+    version: '0.8',
+    meta: { id: 'm1-cinco', title: 'Las cinco capacidades de M1' },
+    units: 'SI',
+    materials: [
+      { id: 'base', name: 'Arcilla de base', model: 'undrained', unit_weight: 19, undrained_strength: 80, anisotropy: [[-90, 1], [0, 0.9], [90, 1]] },
+      { id: 'falla', name: 'Zona de falla', model: 'shear_normal', unit_weight: 20, ru: 0.1, strength_curve: [[0, 0], [1, 1.4], [10, 8.8334], [100, 55.735], [1000, 351.66]] },
+      {
+        id: 'macizo', name: 'Macizo', model: 'hoek_brown', unit_weight: 26, ucs: 20000, gsi: 45, mi: 10, disturbance: 0.7,
+        joints: [
+          { dip: 30, dip_direction: 'left', a: 10, b: 25, strength: { model: 'barton_bandis', phi_r: 26, jrc: 6, jcs: 40000 } },
+          { dip: 70, dip_direction: 'right', a: 5, b: 5, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 30, residual: { cohesion: 0, friction_angle: 24 } } },
+          { dip: 12, dip_direction: 'left', a: 0, b: 8, strength: { model: 'shear_normal', strength_curve: [[0, 0], [50, 30], [500, 260]] } },
+        ],
+      },
+      { id: 'estrato', name: 'Estratificación', model: 'barton_bandis', unit_weight: 25, phi_r: 28, jrc: 8, jcs: 50000 },
+      { id: 'cobertura', name: 'Cobertura', model: 'mohr_coulomb', unit_weight: 20, cohesion: 12, friction_angle: 30, anisotropy: [[-90, 1], [10, 1], [25, 0.6], [45, 0.6], [60, 1], [90, 1]], residual: { cohesion: 4, friction_angle: 22 } },
+    ],
+    regions: [
+      { material: 'base', polygon: [[20, 20], [70, 20], [70, 22], [20, 22]] },
+      { material: 'falla', polygon: [[20, 22], [70, 22], [70, 25], [30, 25], [20, 25]] },
+      { material: 'macizo', polygon: [[30, 25], [70, 25], [70, 28], [36, 28]] },
+      { material: 'estrato', polygon: [[36, 28], [70, 28], [70, 31], [42, 31]] },
+      { material: 'cobertura', polygon: [[42, 31], [70, 31], [70, 35], [50, 35]] },
+    ],
+    slope: { direction: 'right_to_left' },
+    analysis: { methods: ['spencer', 'morgenstern_price'], slices: 40, surface: { type: 'circle', xc: 26.17, yc: 59.59, r: 34.8 }, strength_state: 'residual' },
+  };
+}
+
+/** Los dos valores son el mismo JSON sin mirar el orden de las claves ni las claves en `null` (el formato las lee como ausentes). */
+export function sameJson(a, b) {
+  const norm = (v) => {
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).filter((k) => v[k] !== null).sort().map((k) => [k, norm(v[k])]));
+    return v;
+  };
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
 /** Texto visible (sin espacios repetidos) de un `data-testid`, o `null` si no está. */
 export async function textOf(page, testId) {
   const n = page.locator(`[data-testid="${testId}"]`).first();
