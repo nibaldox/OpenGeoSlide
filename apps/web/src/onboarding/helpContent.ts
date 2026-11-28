@@ -174,6 +174,50 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
       'Círculo muy ancho: con OCR 1 en un perfil normalmente consolidado, el mínimo de una búsqueda amplia es un círculo muy ancho y poco profundo (por ejemplo, r ≈ 257 m en un talud de 15 m en V047a, y el oráculo cSlope da el mismo). Es una propiedad del perfil y no un fallo numérico, y el programa no agrega un aviso por ello; conviene acotar los rangos de búsqueda o revisar la historia de esfuerzos (OCR) del estrato.',
   },
   {
+    id: 'barton-bandis',
+    term: 'Barton-Bandis (resistencia de una discontinuidad)',
+    definition:
+      'Ley no lineal de la resistencia al corte de una discontinuidad rugosa (Barton y Choubey, 1977; formato 0.8), para el material «Barton-Bandis» o para la resistencia de una familia de juntas. ' +
+      'Usted ingresa φr (ángulo de fricción residual de la superficie, en grados, entre 0 y 70 sin incluir los extremos), JRC (coeficiente de rugosidad de la junta, de 0 a 20) y JCS (resistencia a compresión de las paredes de la junta, en la unidad de esfuerzo del modelo: kPa en SI o psf en imperial, nunca en MPa). ' +
+      'Con el esfuerzo normal efectivo σ′n de la base: τ = σ′n·tan(φr + JRC·log10(JCS/σ′n)). Con σ′n ≥ JCS el término de rugosidad se anula y τ = σ′n·tan φr; el ángulo total se limita a 70°; con σ′n ≤ 0 la resistencia es nula porque no hay resistencia a la tracción. ' +
+      'En cada dovela el programa usa la tangente instantánea (c, tan φ) en el σ′n de su base y repite el cálculo con el mismo lazo exterior de Hoek-Brown (hasta 50 pasadas); si no se estabiliza, emite nonlinear_not_converged. Con σ′n ≤ 0 emite la nota nonlinear_tension. ' +
+      'Con el estado de resistencia «Residual», Barton-Bandis toma JRC = 0: τ = σ′n·tan φr.',
+  },
+  {
+    id: 'shear-normal-curve',
+    term: 'Curva τ–σ′n (resistencia dada por puntos)',
+    definition:
+      'Material (o resistencia de una junta) cuya resistencia al corte τ se da como una tabla de pares [σ′n, τ] en la unidad de esfuerzo del modelo (formato 0.8): de 2 a 100 puntos, con σ′n ≥ 0 estrictamente creciente y τ ≥ 0. No se exige que la curva sea convexa ni creciente. ' +
+      'τ se interpola linealmente entre puntos; fuera del rango se extiende el primer o el último tramo y τ nunca baja de 0. En cada dovela se usa la tangente (c, tan φ) del tramo que corresponde al σ′n de su base, dentro del lazo exterior de σ′n; si esa tangente daría una cohesión negativa, se usa la secante por el origen. ' +
+      'Con σ′n ≤ 0 la base conserva solo τ(0) del primer tramo, sin fricción, y el programa emite la nota nonlinear_tension: es más conservador que cSlope, que en tracción deja cohesión positiva. Si σ′n supera el último punto de la curva, se extiende el último tramo y se emite la nota shear_normal_extrapolated: agregue puntos hasta cubrir ese esfuerzo.',
+  },
+  {
+    id: 'anisotropy-modulator',
+    term: 'Moduladora de la resistencia, f(α) (anisotropía)',
+    definition:
+      'Función que multiplica la resistencia de cada dovela según la inclinación de su base (formato 0.8), para materiales Mohr-Coulomb, no drenados y SHANSEP. Es una lista de 2 a 50 pares [α en grados, f], con α en [−90, 90] estrictamente creciente y f ≥ 0; entre puntos se interpola linealmente y fuera de los extremos f es constante. ' +
+      'Signo de α: está en el marco del deslizamiento, no en el del modelo. α es positivo donde la base baja en el sentido del deslizamiento (el escarpe, la parte alta de la superficie) y negativo donde sube (cerca del pie). Si espeja el modelo, la moduladora no se refleja: sigue refiriéndose al sentido del deslizamiento. ' +
+      'Efecto: en Mohr-Coulomb f multiplica la cohesión y el ángulo de fricción en grados (no tan φ; φ queda como máximo en 89,9°); en no drenado, Su después del límite de Su; en SHANSEP, Su. Sin moduladora, f = 1 y el cálculo no cambia. ' +
+      'Una función traída de SLOPE/W debe revisarse: allí el ángulo de la base parece medirse en el marco del modelo y el signo puede ser el contrario. Para una familia de juntas con buzamiento conocido use «Juntas», que sí está en el marco del modelo.',
+  },
+  {
+    id: 'joints',
+    term: 'Juntas (familias de discontinuidades)',
+    definition:
+      'Hasta 4 familias de discontinuidades por material Mohr-Coulomb o Hoek-Brown, que son la roca o la matriz (formato 0.8). Cada familia tiene un buzamiento aparente en la sección (0° a 90°), el sentido hacia el que baja, una ventana de ángulos [A, B] y una ley de resistencia propia (Mohr-Coulomb, Barton-Bandis o curva τ–σ′n). ' +
+      'Dos convenciones de ángulo: (1) el buzamiento y su sentido están en el marco del modelo: «derecha» baja hacia +x y «izquierda» baja hacia −x; el sentido es obligatorio también con 0° o 90°, no depende del sentido del deslizamiento y, si espeja el modelo, se invierte. La recta de la junta forma el ángulo β = −buzamiento si baja a la derecha y β = +buzamiento si baja a la izquierda, medido en sentido antihorario desde +x. (2) La moduladora f(α) y la inclinación de la base α de las dovelas están en el marco del deslizamiento. No mezcle ambas. ' +
+      'Cómo gobierna: en cada dovela se mide el ángulo agudo δ entre la base y la recta de cada familia; gobierna la de menor δ (la de menor índice si empatan). Con δ ≤ A la base tiene la resistencia de la junta; con δ ≥ B, la de la roca; entre A y B se interpola linealmente la resistencia; con A = B hay un escalón. ' +
+      'En el lienzo cada familia se dibuja como un achurado con la pendiente del buzamiento y su propio trazo (continuo, discontinuo, punteado o de raya y punto), y una flecha indica hacia dónde baja; la leyenda tiene una entrada por familia. Las bases que gobierna una junta (con t < 1, siendo t el peso de la roca) se marcan sobre la superficie crítica con un trazo discontinuo y una marca hacia afuera. ' +
+      'Límites: las caras entre dovelas, la profundidad automática de la grieta, el orden de la búsqueda global y los pilotes usan la ley de la roca, sin juntas ni moduladora. Una junta con cohesión 0 puede cambiar la clase del bloque de Janbu.',
+  },
+  {
+    id: 'residual-strength',
+    term: 'Resistencia residual y estado de resistencia',
+    definition:
+      'Cada material Mohr-Coulomb (y cada junta Mohr-Coulomb) puede llevar una resistencia residual: una cohesión c_r y un ángulo φ_r, cada uno menor o igual que su valor de pico (formato 0.8). Con el estado de resistencia «Pico» (el predeterminado) se guardan sin usarse; con «Residual» el cálculo usa c_r y φ_r, también como base de la moduladora, y todo material o junta Mohr-Coulomb debe traerlos. ' +
+      'Con «Residual», Barton-Bandis toma JRC = 0 (τ = σ′n·tan φr). El estado residual es parcial: los materiales no drenados, Hoek-Brown, SHANSEP y de curva τ–σ′n conservan su resistencia de pico, y el informe lo dice.',
+  },
+  {
     id: 'non-circular-search',
     term: 'Búsqueda no circular',
     definition:
@@ -339,6 +383,9 @@ export const LIMITATIONS: readonly string[] = [
   'SHANSEP (formato 0.6): exige elegir explícitamente ocr, pop u ocr_by_elevation (sin OCR = 1 silencioso por defecto) y deja fuera su_min, anisotropía, above_water y b_bar; el sismo no entra en σ′v. Con OCR = 1 constante la búsqueda puede dar círculos muy anchos y poco profundos. No se admite junto con grieta automática ni con pilotes de Ito-Matsui.',
   'Búsqueda no circular (formato 0.6): usa variación alterna (9 → 17 → 33 vértices, hasta 1500 evaluaciones admisibles por semilla, sin pulido adicional salvo en la búsqueda global), no admite Bishop, devuelve el mínimo entre el mejor círculo y la mejor polilínea refinada y emite non_circular_large_change si la polilínea reduce el FS más de un 15 %. Si ninguna polilínea es admisible, el resultado es el círculo (nota non_circular_not_refined). Con λ negativo y normal efectiva negativa a la vez, el FS puede venir de una rama con tracción y quedar bajo el real: compárelo con Janbu y revise λ y N′.',
   'Búsqueda global (formato 0.7): úsela con capas o contactos débiles y mecanismos de bloque; cuesta hasta unas 5700 evaluaciones más por método con los valores por defecto (descarte sucesivo 4 → 3 → 1 y pulido) y en el navegador corre en un solo hilo, sin avance. Una guarda descarta las superficies con λ negativo o normal efectiva negativa en una parte importante de la base, porque su FS bajo no es fiable (aviso non_circular_global_tension_rejected: compare con la búsqueda circular y revise N′). Nunca da un FS mayor que el refinamiento de los círculos. No usa Bishop.',
+  'Resistencia de rocas y discontinuidades (formato 0.8): las caras entre dovelas, la profundidad automática de la grieta de tracción, el orden de la búsqueda global y los pilotes usan la ley de la roca o de la matriz, sin juntas ni moduladora. Con juntas, Bishop, Spencer y Morgenstern-Price calculan con la resistencia que resulta en la base de cada dovela; una junta con cohesión 0 puede cambiar la clase del bloque de Janbu. Si varias familias cruzan una base gobierna la de menor ángulo agudo con ella (regla «más cercana»); la regla del peor caso no está.',
+  'Pospuesto en el formato 0.8: la curva Power Curve de Barton-Bandis y las escalas JRCn y JCSn, el spline de la curva τ–σ′n, SMALM, las juntas sobre materiales no drenados, SHANSEP, Barton-Bandis o de curva, la moduladora sobre Hoek-Brown, Barton-Bandis o de curva, y la residual de los materiales no drenados, Hoek-Brown, SHANSEP o de curva (con el estado «Residual» esos materiales conservan su resistencia de pico).',
+  'Curva τ–σ′n con σ′n ≤ 0: la base conserva solo τ(0) del primer tramo, sin fricción; cSlope en tracción deja cohesión positiva y puede dar un FS mayor. La moduladora importada de SLOPE/W debe revisarse: el signo de α puede ser el contrario.',
 ];
 
 export const PROFESSIONAL_WARNING =
