@@ -9,7 +9,7 @@ if (!HAS_ENGINE) {
   console.log('PENDIENTE (OGS_V08_ENGINE): este recorrido necesita el motor con la 0.8 (WASM y OGS_BIN de la fase B)');
   process.exit(0);
 }
-const joints = writeModel('m1-bases-juntas', jointModel());
+const joints = writeModel('m1-bases-juntas', jointModel({ soft: true }));
 const plain = writeModel('m1-bases-sin-juntas', jointModel({ withJoints: false }));
 
 for (const scheme of ['light', 'dark']) {
