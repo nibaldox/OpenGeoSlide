@@ -15,7 +15,7 @@ import path from 'node:path';
 export const REPO = process.env.OGS_REPO ?? process.cwd();
 
 /** V047a (talud homogéneo 2:1, desliza hacia −x) con dos familias de juntas en `soil`: la 1 baja a la izquierda con ventana ancha (gobierna casi toda la base) y la 2 a la derecha con escalón. */
-export function jointModel({ withJoints = true, version = '0.8', residual = false } = {}) {
+export function jointModel({ withJoints = true, version = '0.8', residual = false, soft = false } = {}) {
   const raw = JSON.parse(readFileSync(path.join(REPO, 'verification/cases/V047a.json'), 'utf8'));
   const model = raw.model ?? raw;
   const soil = { ...model.materials[0], name: 'Roca con juntas' };
@@ -24,6 +24,14 @@ export function jointModel({ withJoints = true, version = '0.8', residual = fals
       { dip: 30, dip_direction: 'left', a: 10, b: 60, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 15 } },
       { dip: 60, dip_direction: 'right', a: 5, b: 5, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 25 } },
     ];
+    // `soft`: juntas de resistencia parecida a la de la matriz (c 3 kPa, φ 22°) y ventana estrecha (el modelo de `m1_lienzo_bases`). Con el motor de 894d022 la crítica es un
+    // círculo de r ≈ 26 m que atraviesa la región (FS ≈ 1,06) y la junta gobierna 44 o 45 de las 51 bases: se ven las bases gobernadas y las que no.
+    if (soft) {
+      soil.joints = [
+        { dip: 30, dip_direction: 'left', a: 5, b: 25, strength: { model: 'mohr_coulomb', cohesion: 3, friction_angle: 22 } },
+        { dip: 60, dip_direction: 'right', a: 5, b: 5, strength: { model: 'mohr_coulomb', cohesion: 3, friction_angle: 22 } },
+      ];
+    }
   }
   // Con `residual`: el estado de resistencia «residual» (F8.6), con la residual del material y la de cada junta Mohr-Coulomb.
   if (residual) {
