@@ -1,0 +1,497 @@
+{
+ "source": "V100, Jiang, Baker & Yamagami (2003) example 1, from the cSlope corpus (MIT), commit 0f07e7a",
+ "oracle": "cslope 0.1.0",
+ "command": "env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely python crates/ogs-core/tests/data/m1_nonlinear/v100_oracle.py --cslope-src \"$TMPDIR/cslope-src\"",
+ "criterion": "fixed surface, |FS_ogs/FS_cSlope - 1| <= 0.5 % (E9b)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.8",
+  "units": "SI",
+  "materials": [
+   {
+    "id": "clay",
+    "name": "Clay",
+    "model": "shear_normal",
+    "unit_weight": 20,
+    "ru": 0.3,
+    "strength_curve": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      1.4
+     ],
+     [
+      1.194,
+      1.6134
+     ],
+     [
+      1.425,
+      1.8586
+     ],
+     [
+      1.701,
+      2.1414
+     ],
+     [
+      2.031,
+      2.4677
+     ],
+     [
+      2.424,
+      2.8429
+     ],
+     [
+      2.894,
+      3.2759
+     ],
+     [
+      3.455,
+      3.7747
+     ],
+     [
+      4.125,
+      4.3498
+     ],
+     [
+      4.924,
+      5.0117
+     ],
+     [
+      5.878,
+      5.7745
+     ],
+     [
+      7.017,
+      6.6535
+     ],
+     [
+      8.377,
+      7.6665
+     ],
+     [
+      10,
+      8.8334
+     ],
+     [
+      11.94,
+      10.18
+     ],
+     [
+      14.25,
+      11.727
+     ],
+     [
+      17.01,
+      13.511
+     ],
+     [
+      20.31,
+      15.57
+     ],
+     [
+      24.24,
+      17.937
+     ],
+     [
+      28.94,
+      20.669
+     ],
+     [
+      34.55,
+      23.817
+     ],
+     [
+      41.25,
+      27.445
+     ],
+     [
+      49.24,
+      31.622
+     ],
+     [
+      58.78,
+      36.434
+     ],
+     [
+      70.17,
+      41.981
+     ],
+     [
+      83.77,
+      48.373
+     ],
+     [
+      100,
+      55.735
+     ],
+     [
+      119.4,
+      64.229
+     ],
+     [
+      142.5,
+      73.991
+     ],
+     [
+      170.1,
+      85.249
+     ],
+     [
+      203.1,
+      98.242
+     ],
+     [
+      242.4,
+      113.18
+     ],
+     [
+      289.4,
+      130.41
+     ],
+     [
+      345.5,
+      150.27
+     ],
+     [
+      412.5,
+      173.17
+     ],
+     [
+      492.4,
+      199.52
+     ],
+     [
+      587.8,
+      229.89
+     ],
+     [
+      701.7,
+      264.88
+     ],
+     [
+      837.7,
+      305.21
+     ],
+     [
+      1000,
+      351.66
+     ]
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "material": "clay",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      10
+     ],
+     [
+      16,
+      10
+     ],
+     [
+      96,
+      30
+     ],
+     [
+      112,
+      30
+     ],
+     [
+      112,
+      0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "slices": 50
+  }
+ },
+ "searches": {
+  "bishop_circle": {
+   "published": 1.66,
+   "publishedBy": "Charles & Soares",
+   "minFOS": 1.6679805815741384,
+   "options": {
+    "method": "Bishop",
+    "slices": 50,
+    "iterations": 1000,
+    "refinedIterations": 1000,
+    "tolerance": 0.001
+   }
+  },
+  "janbu_polyline": {
+   "published": 1.56,
+   "publishedBy": "Jiang, Baker & Yamagami (dynamic programming)",
+   "minFOS": 1.558860623311415,
+   "options": {
+    "method": "Janbu",
+    "slices": 50,
+    "iterations": 4000,
+    "refinedIterations": 2000,
+    "tolerance": 0.001,
+    "janbuCorrection": false,
+    "nonCircularOptimization": true
+   }
+  }
+ },
+ "circle": {
+  "type": "circle",
+  "xc": 37.90012747144661,
+  "yc": 102.02359220988183,
+  "r": 95.04550353433241
+ },
+ "polyline": {
+  "type": "polyline",
+  "points": [
+   [
+    14.463287802309736,
+    10.0
+   ],
+   [
+    16.56103019525041,
+    8.633215093032664
+   ],
+   [
+    18.849183155610078,
+    7.443224430948889
+   ],
+   [
+    21.423105071093346,
+    6.4318038385939404
+   ],
+   [
+    24.059227703408297,
+    5.599265996368054
+   ],
+   [
+    26.72821157029273,
+    4.931814708618761
+   ],
+   [
+    29.426148380180763,
+    4.395639055841647
+   ],
+   [
+    32.14543176167891,
+    3.9843834354995833
+   ],
+   [
+    34.88001192934928,
+    3.6918998825459326
+   ],
+   [
+    37.55466912608611,
+    3.5192748730351866
+   ],
+   [
+    40.232690238290544,
+    3.433047867179032
+   ],
+   [
+    42.91104227158503,
+    3.4546428883939804
+   ],
+   [
+    45.58770808911845,
+    3.5661375178087713
+   ],
+   [
+    48.25887226334157,
+    3.775452538373235
+   ],
+   [
+    50.92126163266577,
+    4.073793902379515
+   ],
+   [
+    53.57116507516123,
+    4.455393766101971
+   ],
+   [
+    56.206502124104,
+    4.926833880711659
+   ],
+   [
+    58.89983461102324,
+    5.482478816342746
+   ],
+   [
+    61.57174743439269,
+    6.135216479496837
+   ],
+   [
+    64.22659235456986,
+    6.857995165397083
+   ],
+   [
+    66.85319367712806,
+    7.677851793936241
+   ],
+   [
+    69.61294135285459,
+    8.6294997117707
+   ],
+   [
+    72.33436432811808,
+    9.686313462909277
+   ],
+   [
+    75.01724930452036,
+    10.839396461411063
+   ],
+   [
+    77.65219115610131,
+    12.098694292404236
+   ],
+   [
+    80.51526666749119,
+    13.61511225983415
+   ],
+   [
+    83.31039818678627,
+    15.253427592253988
+   ],
+   [
+    86.0171855660204,
+    17.030165498903823
+   ],
+   [
+    88.6293246076812,
+    18.943995784317043
+   ],
+   [
+    91.58734819557549,
+    21.433923225597493
+   ],
+   [
+    94.30999500842961,
+    24.178142428373
+   ],
+   [
+    96.52971163333328,
+    27.040585637992823
+   ],
+   [
+    98.457795765758,
+    30.0
+   ]
+  ]
+ },
+ "rows": [
+  {
+   "surface": "circle",
+   "method": "bishop",
+   "fos": 1.667979386653195,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Bishop",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false
+   }
+  },
+  {
+   "surface": "circle",
+   "method": "spencer",
+   "fos": 1.6692390520714961,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Morgenstern-Price",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false,
+    "intersliceFunction": "constant"
+   }
+  },
+  {
+   "surface": "circle",
+   "method": "janbu_simplified",
+   "fos": 1.588769361491,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Janbu",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false,
+    "janbuCorrection": false
+   }
+  },
+  {
+   "surface": "polyline",
+   "method": "janbu_simplified",
+   "fos": 1.5588615568556525,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Janbu",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false,
+    "janbuCorrection": false
+   }
+  },
+  {
+   "surface": "polyline",
+   "method": "janbu_corrected",
+   "fos": 1.6598546394566835,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Janbu",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false,
+    "janbuCorrection": true
+   }
+  },
+  {
+   "surface": "polyline",
+   "method": "spencer",
+   "fos": 1.7049600241544434,
+   "converged": true,
+   "warnings": [],
+   "options": {
+    "slices": 50,
+    "iterations": 1000.0,
+    "refinedIterations": 500.0,
+    "method": "Morgenstern-Price",
+    "compositeSurfaces": false,
+    "tolerance": 1e-06,
+    "nonCircularOptimization": false,
+    "intersliceFunction": "constant"
+   }
+  }
+ ]
+}
