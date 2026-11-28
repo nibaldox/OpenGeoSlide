@@ -3538,7 +3538,7 @@ dovelas o más.
 
 **Límites.** Las caras entre dovelas, la profundidad automática de la grieta, el orden de la búsqueda global y los pilotes
 usan la ley de la matriz, sin juntas ni moduladora. La regla «peor caso» entre varias juntas no está en la v0.8; véase
-[Limitaciones](limitaciones.md).
+[Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
 El ejemplo es el rajo de [`examples/rajo_estratificado.ogs.json`](../examples/rajo_estratificado.ogs.json), tal cual.
 Es un ejemplo de demostración, sin valor publicado.
@@ -3803,7 +3803,7 @@ Fragmentos de rechazo de las juntas:
   Se usan c_r y φ_r, también como base de la moduladora.
 - Barton-Bandis, en material o en familia, toma JRC = 0: τ = σ′n · tan φr.
 - `undrained`, `hoek_brown`, `shansep` y `shear_normal` conservan su resistencia de pico. Así lo dice
-  [Limitaciones](limitaciones.md).
+  [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 - Con `"peak"`, un `residual` se acepta y se guarda sin usarse.
 
 El ejemplo es la geometría de ACADS 1(a) con un suelo Mohr-Coulomb (c = 10 kPa, φ = 35°) y residual (c_r = 5 kPa,
@@ -3863,6 +3863,13 @@ El ejemplo es la geometría de ACADS 1(a) con un suelo Mohr-Coulomb (c = 10 kPa,
 Con el estado residual, el mismo documento con `analysis.strength_state` en `"residual"`:
 
 <!-- ogs-fragmento base=residual-pico ruta=analysis.strength_state esperado=ok esquema=acepta estado=converged fos=bishop:1.6058,spencer:1.6041 -->
+```json
+"residual"
+```
+
+**Residual de Barton-Bandis.** Con `analysis.strength_state: "residual"`, el ejemplo `bb-talud` da 1,1547 con Bishop y con Spencer, con el aviso `effective_width_below_min`. Es exactamente lo que da el mismo material con JRC = 0, y lo que da un Mohr-Coulomb con c = 0 y φ = 30°. Ese valor es tan 30° / tan β del talud 2H:1V (β = 26,57°): la búsqueda de un material sin cohesión degenera hacia la superficie del talud, por eso sale ese aviso. No es un defecto de la residual.
+
+<!-- ogs-fragmento base=bb-talud ruta=analysis.strength_state esperado=ok esquema=acepta estado=converged fos=bishop:1.1547,spencer:1.1547 avisos=effective_width_below_min -->
 ```json
 "residual"
 ```
@@ -4024,16 +4031,16 @@ La nota `shear_normal_extrapolated` sale si la curva termina en 40 kPa en vez de
 Las dos reglas de la grieta y del pilote miran el `model` del material. Las familias de juntas no cuentan para ellas:
 la grieta y los pilotes usan la ley de la matriz.
 
-Se posponen (véase [Limitaciones](limitaciones.md)): la Power Curve, la escala JRCn y JCSn, el spline de la curva, la
+Se posponen (véase [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)): la Power Curve, la escala JRCn y JCSn, el spline de la curva, la
 regla «peor caso» entre varias familias, SMALM, las juntas sobre `undrained`, `shansep`, `barton_bandis` o `shear_normal`,
 la moduladora sobre `hoek_brown`, `barton_bandis` o `shear_normal`, y la resistencia residual de `undrained`, `hoek_brown`,
 `shansep` y `shear_normal`.
 
-### Una limitación con enlace
+### Spencer junto al pie con σ′n casi nulo
 
 Spencer puede terminar en `not_converged` con el aviso `no_lambda_root` cuando la superficie sale muy cerca del pie y una
 dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bishop y Morgenstern-Price convergen. Véase
-[Limitaciones](limitaciones.md).
+[Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
 ## Qué valida el esquema y qué solo el motor
 
