@@ -170,7 +170,9 @@ def test_battery_models_and_examples_validate_against_the_current_schema():
         if model["version"] in ("0.1", "0.2"):
             assert _errors(model, SCHEMA_02) == [], cid
     for path in glob.glob(os.path.join(ROOT, "examples", "*.ogs.json")):
-        assert _errors(_load(path)) == [], path
+        example = _load(path)
+        # `rajo_estratificado` (M1-1) is a v0.8 example: the 0.8 schema validates it
+        assert _errors(example, SCHEMA_08 if example["version"] == "0.8" else SCHEMA_03) == [], path
 
 
 def test_a_complete_v0_2_model_validates_and_loads_are_optional():
@@ -952,7 +954,7 @@ def test_every_case_the_battery_and_the_examples_validate_against_the_0_4_schema
         models[os.path.basename(path)] = _load(path)
     assert len(models) >= _index_case_count()
     for cid, model in models.items():
-        if model["version"] in ("0.5", "0.6", "0.7"):      # the F3G cases with a crack are validated by the 0.5 schema, the F3B ones by the 0.6, V053 (CM) by the 0.7
+        if model["version"] in ("0.5", "0.6", "0.7", "0.8"):      # the F3G cases with a crack are validated by the 0.5 schema, the F3B ones by the 0.6, V053 (CM) by the 0.7, the M1 ones by the 0.8
             continue
         assert _errors(model, SCHEMA_04) == [], cid
     # and the older versions are still rejected by the older schemas: 0.3 does not know 0.4
@@ -1112,7 +1114,7 @@ def test_every_case_the_battery_and_the_examples_validate_against_the_0_5_schema
         models[os.path.basename(path)] = _load(path)
     assert len(models) >= _index_case_count()
     for cid, model in models.items():
-        if model["version"] in ("0.6", "0.7"):      # the F3B cases (non-circular search, Hoek-Brown) are validated by the 0.6 schema, V053 (CM) by the 0.7
+        if model["version"] in ("0.6", "0.7", "0.8"):      # the F3B cases (non-circular search, Hoek-Brown) are validated by the 0.6 schema, V053 (CM) by the 0.7, the M1 ones by the 0.8
             continue
         assert _errors(model, SCHEMA_05) == [], cid
     # the older schemas do not know 0.5
@@ -1473,8 +1475,8 @@ def test_every_case_the_battery_and_the_examples_validate_against_the_0_6_schema
         models[os.path.basename(path)] = _load(path)
     assert len(models) >= _index_case_count()
     for cid, model in models.items():
-        if model["version"] == "0.7":      # V053 (CM, `global`) is a 0.7 case: the 0.7 schema validates it
-            assert _errors(model, SCHEMA_07) == [], cid
+        if model["version"] in ("0.7", "0.8"):      # V053 (CM, `global`) is a 0.7 case and the M1 cases and the example are 0.8: their own schema validates them
+            assert _errors(model, SCHEMA_07 if model["version"] == "0.7" else SCHEMA_08) == [], cid
             continue
         assert _errors(model, SCHEMA_06) == [], cid
     # the older schemas do not know 0.6
