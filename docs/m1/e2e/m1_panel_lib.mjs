@@ -66,8 +66,9 @@ export function writeModel(name, model) {
 
 /**
  * Un modelo con las cinco capacidades de M1 (el de `apps/web/src/editor/panels/roundtrip.v08.test.ts`): talud de 10 m (2:1) en cinco capas
- * horizontales y un círculo fijo que corta las cuatro de arriba. `base`: no drenado con moduladora; `falla`: curva τ–σ′n; `macizo`: Hoek-Brown
- * con tres familias de juntas, una por ley; `estrato`: Barton-Bandis; `cobertura`: Mohr-Coulomb con moduladora y residual. Estado «residual».
+ * horizontales y un círculo fijo profundo que corta las cinco (sale 7 m delante del pie, a 4 m bajo él). `base`: no drenado con moduladora;
+ * `falla`: curva τ–σ′n; `macizo`: Hoek-Brown con tres familias de juntas, una por ley; `estrato`: Barton-Bandis; `cobertura`: Mohr-Coulomb
+ * con moduladora y residual. Estado «residual». Con el motor de 894d022: Spencer 1,7153 y Morgenstern-Price 1,6984 («pico»: 2,0349 y 2,0232).
  */
 export function fiveCapabilities() {
   return {
@@ -97,7 +98,7 @@ export function fiveCapabilities() {
       { material: 'cobertura', polygon: [[42, 31], [70, 31], [70, 35], [50, 35]] },
     ],
     slope: { direction: 'right_to_left' },
-    analysis: { methods: ['spencer', 'morgenstern_price'], slices: 40, surface: { type: 'circle', xc: 26.17, yc: 59.59, r: 34.8 }, strength_state: 'residual' },
+    analysis: { methods: ['spencer', 'morgenstern_price'], slices: 40, surface: { type: 'circle', xc: 38, yc: 52, r: 31 }, strength_state: 'residual' },
   };
 }
 

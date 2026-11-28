@@ -2,7 +2,7 @@
 // ejemplos para los casos con juntas, con la moduladora o con una ley no lineal nueva.
 import { describe, expect, it } from 'vitest';
 import type { CaseEntry } from '../../cases';
-import { loadBuiltinCases } from '../../cases';
+import { loadBuiltinCases, loadDemoExamples } from '../../cases';
 import type { JointSpec, Material, Model } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { EXAMPLE_KINDS, FEATURED_EXAMPLES, M1_FEATURED_EXAMPLES, exampleKind, featuredEntries, groupExamples } from './ExamplePicker';
@@ -93,32 +93,50 @@ describe('selector de ejemplos: categorías de la v0.8', () => {
     expect(exampleKind(model([MC]))).toBe('homogeneous');
   });
 
-  it('el catálogo de hoy se agrupa igual que antes: ningún caso publicado tiene juntas ni moduladora todavía', () => {
+  it('el catálogo agrupa en «Con juntas o anisotropía» los casos publicados con juntas o moduladora y el ejemplo de demostración', () => {
     const cases = loadBuiltinCases();
-    const withNew = cases.filter((c) => exampleKind(c.caseData.model) === 'joints').map((c) => c.caseData.id);
-    // Cuando V1 publique sus casos con juntas (RocPlane, Compound), aparecerán aquí y en su grupo sin tocar el selector.
-    expect(groupExamples(cases).some((g) => g.kind === 'joints')).toBe(withNew.length > 0);
+    const withNew = cases.filter((c) => exampleKind(c.caseData.model) === 'joints');
+    const group = groupExamples(cases).find((g) => g.kind === 'joints');
+    expect(group?.entries).toEqual(withNew);
+    // El ejemplo de demostración de M1 (E18h §1) está en ese grupo, después de los casos publicados.
+    const demos = loadDemoExamples();
+    expect(demos.length).toBeGreaterThan(0);
+    expect(withNew.slice(-demos.length)).toEqual(demos);
+    for (const c of withNew) expect(c.caseData.model.materials.some((m) => (m.joints?.length ?? 0) > 0 || (m.anisotropy?.length ?? 0) > 0), c.key).toBe(true);
     expect(groupExamples(cases).flatMap((g) => g.entries)).toHaveLength(cases.length);
   });
 });
 
-describe('ejemplo destacado de M1: registro preparado', () => {
+describe('ejemplo destacado de M1: el rajo estratificado (E18h §1)', () => {
   const entry = (id: string, materials: Material[]): CaseEntry => ({ key: `caso:${id}`, label: id, caseData: { id, title: `Título de ${id}`, model: doc(materials) as Model } as CaseEntry['caseData'] });
 
-  it('espera el ejemplo de minería con el id del archivo de V1', () => {
+  it('es el ejemplo de minería, con el id de su archivo, y no está entre los destacados de siempre', () => {
     expect(M1_FEATURED_EXAMPLES).toEqual([{ id: 'rajo_estratificado', tag: 'Rajo con juntas' }]);
     expect(FEATURED_EXAMPLES.map((f) => f.id)).not.toContain('rajo_estratificado');
   });
 
-  it('mientras el caso no está en el catálogo, no hay botón', () => {
-    expect(featuredEntries(loadBuiltinCases()).map((f) => f.entry.caseData.id)).not.toContain('rajo_estratificado');
+  it('el catálogo lo trae como ejemplo de demostración: su botón va al final, con su rótulo y el título del archivo', () => {
+    const cases = loadBuiltinCases();
+    const demo = loadDemoExamples().find((e) => e.caseData.id === 'rajo_estratificado')!;
+    const featured = featuredEntries(cases);
+    expect(featured.map((f) => f.entry.caseData.id)).toEqual([...FEATURED_EXAMPLES.map((f) => f.id), 'rajo_estratificado']);
+    const last = featured[featured.length - 1]!;
+    expect(last.entry).toEqual(demo);
+    expect(last.entry.key).toBe('example:rajo_estratificado');
+    expect(last.tag).toBe('Rajo con juntas');
+    // Sin entrada en `exampleTitles.ts`: el título es el del archivo.
+    expect(last.title).toBe(demo.caseData.model.meta.title);
+    expect(exampleKind(last.entry.caseData.model)).toBe('joints');
   });
 
-  it('cuando el catálogo lo trae, su botón aparece al final, con su rótulo y su título', () => {
-    const cases = [...loadBuiltinCases(), entry('rajo_estratificado', [{ ...HB, joints: [JOINT] }])];
+  it('sin el ejemplo en el catálogo no hay botón (la regla de los demás destacados)', () => {
+    const without = loadBuiltinCases().filter((c) => c.caseData.id !== 'rajo_estratificado');
+    expect(featuredEntries(without).map((f) => f.entry.caseData.id)).toEqual(FEATURED_EXAMPLES.map((f) => f.id));
+  });
+
+  it('un caso con ese id y título propio se mostraría con ese título', () => {
+    const cases = [...loadBuiltinCases().filter((c) => c.caseData.id !== 'rajo_estratificado'), entry('rajo_estratificado', [{ ...HB, joints: [JOINT] }])];
     const featured = featuredEntries(cases);
     expect(featured[featured.length - 1]).toMatchObject({ tag: 'Rajo con juntas', title: 'Título de rajo_estratificado' });
-    expect(featured.map((f) => f.entry.caseData.id).slice(0, -1)).toEqual(FEATURED_EXAMPLES.map((f) => f.id));
-    expect(exampleKind(cases[cases.length - 1]!.caseData.model)).toBe('joints');
   });
 });

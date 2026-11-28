@@ -40,6 +40,14 @@ const live = await textOf(page, 'live-alert');
 const issues = await page.$$eval('.ep-issue-item', (l) => l.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
 step('«Comprobar» no calcula y dice por qué con el mensaje del motor', /No se puede calcular: materials\[0\]\.residual es obligatorio con analysis\.strength_state "residual"/.test(live ?? '') && issues.some((t) => t.includes('materials[0].residual es obligatorio con analysis.strength_state "residual"') && t.includes('/materials/0/residual')), { live, issues });
 
+// E18h §2: la incidencia es un botón de Diagnósticos que abre «Materiales» y deja el foco en la casilla de la residual de ese material.
+await lib.showView(page, 'Resultados');
+await page.locator('li.ep-issue-item button.ep-issue').first().click();
+await page.waitForTimeout(350);
+const focused = await page.evaluate(() => ({ path: document.activeElement?.getAttribute('data-path') ?? null, type: document.activeElement?.getAttribute('type'), tab: document.querySelector('#ea-tab-materials')?.getAttribute('aria-selected') }));
+step('la incidencia de Diagnósticos lleva el foco a la casilla «Definir la resistencia residual» del material, en «Materiales»', focused.path === '/materials/0/residual' && focused.type === 'checkbox' && focused.tab === 'true', focused);
+await lib.showView(page, 'Lienzo');
+
 // 3. La residual del material, en «Materiales»
 await tab(page, 'Materiales');
 const box = page.getByLabel(`${M}: Definir la resistencia residual`, { exact: true });

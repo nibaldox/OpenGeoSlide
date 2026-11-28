@@ -19,7 +19,7 @@ const type = async (row, col, v) => { const c = cell(row, col); await c.fill(v);
 const base = HAS_ENGINE ? await lib.checkReport(page) : null;
 
 // 1. La casilla y su ayuda
-step('el bloque «Anisotropía por inclinación de la base» está en Mohr-Coulomb, con la casilla sin marcar', (await page.locator('[data-testid="anisotropy-block"] legend').textContent()) === NAME && !(await box().isChecked()));
+step('el bloque «Anisotropía por inclinación de la base» está en Mohr-Coulomb, con la casilla sin marcar', (await page.locator('[data-testid="anisotropy-block"] > .ep-block-title').textContent()) === NAME && !(await box().isChecked()));
 const help = await box().evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/).map((i) => document.getElementById(i)?.textContent ?? '').join(' '));
 step('la ayuda enlazada a la casilla explica el signo de α (positiva en el escarpe, negativa hacia el pie) y qué multiplica f', /α es positiva donde la base baja en el sentido del deslizamiento \(el escarpe\) y negativa donde sube, hacia el pie/.test(help) && /f multiplica la cohesión c y el ángulo de fricción φ en grados \(no tan φ\)/.test(help), { help });
 await box().focus();

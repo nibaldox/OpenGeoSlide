@@ -57,9 +57,13 @@ async function runCase(p, file) {
 {
   const ctx = await newCtx(); const p = await ctx.newPage(); await ready(p);
   await casesTab(p).click();
-  const n = await p.locator('.cases-view select option').count();
+  // Desde M1 (07_CONTRATOS_M1.md E18h §1) el catálogo trae además los ejemplos de demostración de `examples/` (clave «example:…»): no son
+  // casos de verificación ni tienen comprobaciones (no hay tabla «Verificación» que esperar), así que aquí se recorren solo los publicados.
+  const values = await p.locator('.cases-view select').first().locator('option').evaluateAll((l) => l.map((o) => o.value));
+  const published = values.map((v, i) => ({ v, i })).filter((x) => !x.v.startsWith('example:'));
+  const n = published.length;
   const bad = [];
-  for (let i = 0; i < n; i++) {
+  for (const { i } of published) {
     await p.locator('.cases-view select').first().selectOption({ index: i });
     await p.getByRole('button', { name: 'Comprobar caso' }).click();
     await p.waitForFunction(() => document.querySelector('.cases-view .banner-error') || document.querySelector('.cases-view table.checks'), null, { timeout: 120000 });

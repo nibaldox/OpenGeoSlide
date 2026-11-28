@@ -133,7 +133,12 @@ function a11yProblems(m: Mounted): string[] {
       if (!kids.some((k) => k.type === 'title' && clean(textOf(k)) !== '')) problems.push('gráfico sin <title>');
       if (!kids.some((k) => k.type === 'desc' && clean(textOf(k)) !== '')) problems.push('gráfico sin <desc>');
     }
-    if (n.type === 'fieldset' && !n.children.some((c) => typeof c !== 'string' && c.type === 'legend' && clean(textOf(c)) !== '')) problems.push('fieldset sin leyenda');
+    // Un grupo tiene nombre: su `<legend>` o el título que enlaza con `aria-labelledby` (los grupos de dentro de la tarjeta de un material).
+    if (n.type === 'fieldset') {
+      const legend = n.children.some((c) => typeof c !== 'string' && c.type === 'legend' && clean(textOf(c)) !== '');
+      const labelledBy = nodes.find((x) => typeof n.props['aria-labelledby'] === 'string' && x.props.id === n.props['aria-labelledby']);
+      if (!legend && !(labelledBy && clean(textOf(labelledBy)) !== '')) problems.push('fieldset sin nombre (ni leyenda ni aria-labelledby)');
+    }
   }
   const bodies = nodes.filter((n) => n.type === 'table' && String(n.props.className).includes('ep-pair-table'));
   for (const t of bodies) {
@@ -530,7 +535,9 @@ describe('juntas (F8.5)', () => {
     }
     expect(clean(textOf(summary(m, 0)))).toBe(jointSummary(JOINT_BB, 0, unitLabels('SI')));
     expect(clean(textOf(summary(m, 1)))).toContain('Familia 2: junta a 70° que buza hacia la izquierda.');
-    expect(clean(textOf(descendants(testId(m, 'joint-1')!).find((n) => n.type === 'legend')!))).toBe('Familia 2 de 2 de juntas');
+    const title = (card: HostNode): string => clean(textOf(m.find((n) => n.props.id === card.props['aria-labelledby'])!));
+    expect(title(testId(m, 'joint-1')!)).toBe('Familia 2 de 2 de juntas');
+    expect(title(testId(m, 'joints-block')!)).toBe('Juntas');
   });
 
   it('cambiar la ley muestra los campos de la ley nueva y guarda solo esos', () => {
@@ -706,6 +713,30 @@ describe('accesibilidad del panel con cada capacidad (brief, punto 10)', () => {
       ]),
     );
     expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  // Los recorridos e2e de las fases anteriores enumeran los materiales con `fieldset.ep-card legend` (y `fieldset.ep-new legend` para el
+  // formulario nuevo): los grupos de la v0.8 no agregan leyendas dentro de la tarjeta; se nombran con `aria-labelledby`.
+  it('en la tarjeta de un material y en «Nuevo material», la única leyenda es la de la tarjeta', () => {
+    const full = docWith({ residual: { cohesion: 4, friction_angle: 18 }, joints: [JOINT_BB, JOINT_MC, JOINT_CURVE] });
+    const m = mountPanel(createEditorStore(full));
+    const cards = m.nodes.filter((n) => n.type === 'fieldset' && String(n.props.className).split(' ').includes('ep-card'));
+    expect(cards.length).toBe(full.materials.length);
+    expect(cards.map((card) => descendants(card).filter((n) => n.type === 'legend').map((l) => clean(textOf(l))))).toEqual(full.materials.map((x) => [`Material ${x.id}`]));
+    const store = createEditorStore(docWith());
+    const fresh = mount(() => createElement(EpochHost as never, { store }, createElement(NewMaterial as never, { store, ids: ['m1', 'm2'], units: 'SI', initiallyOpen: true })));
+    click(fresh, fresh.byLabel('Nuevo material: agregar una familia de juntas'));
+    const form = fresh.nodes.find((n) => n.type === 'fieldset' && String(n.props.className).split(' ').includes('ep-new'))!;
+    expect(descendants(form).filter((n) => n.type === 'legend')).toHaveLength(1);
+    // Cada grupo de dentro sigue teniendo nombre.
+    for (const [mounted, root] of [[m, cards[0]!], [fresh, form]] as const) {
+      const groups = descendants(root).filter((n) => n.type === 'fieldset');
+      expect(groups.length).toBeGreaterThan(2);
+      for (const group of groups) {
+        const named = mounted.find((x) => x.props.id === group.props['aria-labelledby']);
+        expect(named && clean(textOf(named)), String(group.props['data-testid'])).toBeTruthy();
+      }
+    }
   });
 
   it('la nota de rangos del pie nombra las reglas de la v0.8', () => {

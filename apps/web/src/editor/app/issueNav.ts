@@ -2,7 +2,10 @@
 // poner el foco. Lógica pura. Una incidencia sin destino real no se muestra como botón.
 
 import { isCrackNotReached } from '../../engine/errors';
+import { MATERIAL_MODEL_MIN_VERSION, OGS_V08 } from '../../engine/materialModels';
+import type { JointSpec, Material } from '../../engine/types';
 import { selectionForPath } from '../panels/forms';
+import { modelAdmitsAnisotropy, modelAdmitsJoints, modelAdmitsResidual } from '../state/validateLocal';
 import { matchesTarget, type TargetSpec } from '../../onboarding/tour';
 import type { Issue, ModelDoc, Selection } from '../types';
 
@@ -62,9 +65,92 @@ const MATERIAL_FIELDS = new Set([
   'pop',
 ]);
 const SHANSEP_FLAT_FIELDS = new Set(['ratio', 'exponent', 'ocr', 'pop']);
+/** Campos que la tarjeta muestra con cualquier modelo; los demás de `MATERIAL_FIELDS` son de la resistencia de los modelos anteriores a la v0.8. */
+const MATERIAL_COMMON_FIELDS = new Set(['name', 'unit_weight', 'unit_weight_sat', 'ru']);
 
 function index(seg: string | undefined): number | null {
   return seg !== undefined && /^\d+$/.test(seg) ? Number(seg) : null;
+}
+
+// ── Campos de la v0.8 (07_CONTRATOS_M1.md F8.2 a F8.6, E18h §2) ──
+// Cada ruta de `validateLocal` lleva al control del panel que edita ese dato, por su `data-path` (`MaterialV08.tsx`, `PairTable.tsx`). El panel
+// solo muestra los campos que el modelo del material (o la ley de la junta) admite, y los de una casilla solo cuando está marcada: si el
+// control de la ruta no está a la vista, el destino es el control que lo hace aparecer (la casilla, la lista «Ley de la junta») o, para un
+// campo que el modelo no admite, el de siempre (el nombre del material, en su tarjeta).
+
+const JOINT_GEOMETRY_FIELDS = new Set(['dip', 'dip_direction', 'a', 'b']);
+const RESIDUAL_FIELDS = new Set(['cohesion', 'friction_angle']);
+const BARTON_BANDIS_FIELDS = new Set(['phi_r', 'jrc', 'jcs']);
+
+/**
+ * Celda `fila/columna` de una tabla de pares (`strength_curve`, `anisotropy`) para la ruta `…/<fila>[/<columna>]`: la fila culpable si existe
+ * en el modelo y la columna 0 si la ruta no la trae. `null` si la ruta no nombra una fila que exista.
+ */
+function pairCell(rows: unknown, row: string | undefined, col: string | undefined): string | null {
+  const r = index(row);
+  if (r === null || !Array.isArray(rows) || r >= rows.length) return null;
+  return `${r}/${index(col) === 1 ? 1 : 0}`;
+}
+
+/** Resto de la ruta de una familia de juntas (`<j>/dip`, `<j>/strength/jrc`, …) → el `data-path` relativo a `/materials/k/joints`. */
+function jointField(joints: readonly JointSpec[], rest: readonly (string | undefined)[]): string {
+  const [j, f, g, h, i] = rest;
+  const jj = index(j);
+  // Regla de la lista entera (de 1 a 4 familias) o una familia que no existe: la primera familia.
+  if (jj === null || jj >= joints.length) return '/0/dip';
+  const base = `/${jj}`;
+  if (f === undefined) return `${base}/dip`;
+  if (JOINT_GEOMETRY_FIELDS.has(f)) return `${base}/${f}`;
+  if (f !== 'strength') return `${base}/dip`;
+  const law = `${base}/strength/model`;
+  const strength = joints[jj]?.strength;
+  if (g === undefined || g === 'model' || !strength) return law;
+  if (RESIDUAL_FIELDS.has(g)) return strength.model === 'mohr_coulomb' ? `${base}/strength/${g}` : law;
+  if (BARTON_BANDIS_FIELDS.has(g)) return strength.model === 'barton_bandis' ? `${base}/strength/${g}` : law;
+  if (g === 'residual') {
+    if (strength.model !== 'mohr_coulomb') return law;
+    // Los dos campos de la residual solo están a la vista con la casilla marcada (la residual definida); si no, la casilla.
+    return h !== undefined && RESIDUAL_FIELDS.has(h) && strength.residual ? `${base}/strength/residual/${h}` : `${base}/strength/residual`;
+  }
+  if (g === 'strength_curve') {
+    if (strength.model !== 'shear_normal') return law;
+    return `${base}/strength/strength_curve/${pairCell(strength.strength_curve, h, i) ?? '0/0'}`;
+  }
+  return law;
+}
+
+/**
+ * `data-path` del control del panel «Materiales» para un campo de la v0.8 del material `k`, o `null` si la ruta no es de la v0.8 o si el
+ * modelo del material no muestra ese campo (entonces vale la regla general: el nombre del material).
+ */
+function v08MaterialField(k: number, material: Material, rest: readonly (string | undefined)[]): string | null {
+  const [c, d, e] = rest;
+  const base = `/materials/${k}`;
+  const model = material.model ?? 'mohr_coulomb';
+  if (c === undefined) return null;
+  if (BARTON_BANDIS_FIELDS.has(c)) return model === 'barton_bandis' ? `${base}/${c}` : null;
+  if (c === 'strength_curve') {
+    // La tabla de la curva siempre tiene filas en el panel (un material nuevo trae dos): la fila culpable o la primera celda.
+    return model === 'shear_normal' ? `${base}/strength_curve/${pairCell(material.strength_curve, d, e) ?? '0/0'}` : null;
+  }
+  if (c === 'anisotropy') {
+    if (!modelAdmitsAnisotropy(model)) return null;
+    // Una regla de toda la tabla, o juntas y moduladora a la vez (F8.7): la casilla, que es donde se desactiva.
+    const cell = pairCell(material.anisotropy, d, e);
+    return cell === null ? `${base}/anisotropy` : `${base}/anisotropy/${cell}`;
+  }
+  if (c === 'residual') {
+    if (!modelAdmitsResidual(model)) return null;
+    // «falta la residual» (estado «Residual», F8.6) llega sin subcampo: la casilla «Definir la resistencia residual».
+    return d !== undefined && RESIDUAL_FIELDS.has(d) && material.residual ? `${base}/residual/${d}` : `${base}/residual`;
+  }
+  if (c === 'joints') {
+    if (!modelAdmitsJoints(model)) return null;
+    const joints = Array.isArray(material.joints) ? material.joints : [];
+    // Sin familias, el botón «Agregar una familia de juntas» (`data-path` de la lista).
+    return joints.length === 0 ? `${base}/joints` : `${base}/joints${jointField(joints, rest.slice(1))}`;
+  }
+  return null;
 }
 
 /** Destino navegable de `path` (puntero JSON) o `null` si no hay ninguno. */
@@ -88,6 +174,13 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
   if (a === 'materials') {
     const k = index(b);
     if (k === null || k >= doc.materials.length) return null;
+    const material = doc.materials[k]!;
+    const v08 = v08MaterialField(k, material, seg.slice(2));
+    if (v08 !== null) return { tab: 'materials', selection, fieldPath: v08 };
+    // Barton-Bandis y la curva τ–σ′n (los modelos de la v0.8) no muestran ningún campo de resistencia de los modelos anteriores, que el
+    // motor rechaza con «no admite el campo» (F8.2, F8.3): el destino es la tarjeta del material, por su nombre.
+    const v08Model = MATERIAL_MODEL_MIN_VERSION[material.model ?? 'mohr_coulomb'] === OGS_V08;
+    if (v08Model && !(c !== undefined && MATERIAL_COMMON_FIELDS.has(c))) return { tab: 'materials', selection, fieldPath: `/materials/${k}/name` };
     if (c === 'shansep') {
       if (d !== undefined && SHANSEP_FLAT_FIELDS.has(d)) return { tab: 'materials', selection, fieldPath: `/materials/${k}/${d}` };
       if (d === 'ocr_by_elevation') {
@@ -140,6 +233,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
   if (a === 'analysis') {
     if (b === undefined) return { tab: 'surface', selection, fieldPath: null };
     if (ANALYSIS_FIELDS.has(b)) return { tab: 'analysis', selection, fieldPath: `/analysis/${b}` };
+    // F8.6: «Estado de resistencia: Pico / Residual» vive en «Análisis» (el `data-path` está en la primera opción del grupo).
+    if (b === 'strength_state') return { tab: 'analysis', selection, fieldPath: '/analysis/strength_state' };
     // F5.7: la grieta de tracción vive en «Análisis»; cualquier subcampo desconocido lleva a la casilla.
     if (b === 'tension_crack') return { tab: 'analysis', selection, fieldPath: c === 'depth' || c === 'water_fill' ? `/analysis/tension_crack/${c}` : '/analysis/tension_crack' };
     if (b === 'surface') return { tab: 'surface', selection, fieldPath: c === 'r' || c === 'xc' || c === 'yc' ? `/analysis/surface/${c}` : '/analysis/surface/xc' };

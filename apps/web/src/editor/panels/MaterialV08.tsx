@@ -179,10 +179,18 @@ function SelectField<V extends string>({ label, scope, value, options, onChange,
   );
 }
 
+/**
+ * Grupo con título dentro de la tarjeta de un material. El título no es un `<legend>`: en la tarjeta (y en «Nuevo material») la única leyenda
+ * es la suya («Material x»), y los recorridos e2e de las fases anteriores la usan para enumerar los materiales (`fieldset.ep-card legend`).
+ * El grupo toma su nombre del título con `aria-labelledby`, que un lector de pantalla anuncia igual que una leyenda.
+ */
 function Block({ legend, children, testId }: { legend: string; children: ReactNode; testId?: string }) {
+  const titleId = useId();
   return (
-    <fieldset className="ep-block" data-testid={testId}>
-      <legend>{legend}</legend>
+    <fieldset className="ep-block" data-testid={testId} aria-labelledby={titleId}>
+      <div id={titleId} className="ep-block-title">
+        {legend}
+      </div>
       {children}
     </fieldset>
   );
@@ -217,6 +225,7 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
   onReset?: () => void;
   onFocus?: () => void;
 }) {
+  const titleId = useId();
   const summaryId = useId();
   const residualNoteId = useId();
   const jscope = `${scope}, familia ${k + 1}`;
@@ -242,10 +251,11 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
   );
 
   return (
-    <fieldset className="ep-joint" aria-describedby={summaryId} data-testid={`joint-${k}`}>
-      <legend>
+    <fieldset className="ep-joint" aria-labelledby={titleId} aria-describedby={summaryId} data-testid={`joint-${k}`}>
+      {/* Título del grupo, sin `<legend>` (ver `Block`). */}
+      <div id={titleId} className="ep-block-title">
         Familia {k + 1} de {count} de juntas
-      </legend>
+      </div>
       {/* Resumen en una frase, que un lector de pantalla lee al entrar en el grupo (X42 §2.2). */}
       <p id={summaryId} className="ep-joint-summary" data-state={parsed.ok ? 'ok' : 'pending'} data-testid={`joint-summary-${k}`}>
         {parsed.ok ? jointSummary(parsed.value, k, units) : jointSummaryPending(k)}
@@ -519,8 +529,10 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
             />
           ))}
           <div className="ep-actions">
+            {/* `data-path` de la lista: Diagnósticos trae aquí el foco cuando el material no tiene familias (E18h §2). */}
             <button
               type="button"
+              data-path={basePath ? `${basePath}/joints` : undefined}
               disabled={jointsBlocked !== null}
               title={jointsBlocked ?? 'Agregar una familia de juntas'}
               aria-describedby={jointsBlocked !== null ? jointsBlockedId : undefined}

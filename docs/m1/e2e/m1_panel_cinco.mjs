@@ -34,7 +34,13 @@ step('guardado sin tocar nada, el archivo trae el mismo modelo (todos los campos
 const report = await calcAndCompare(page, 'Cinco capacidades', saved);
 if (report) {
   const laws = [...new Set((report.results[0]?.strength?.slices ?? []).map((e) => e.law))].sort();
-  step('el informe trae las leyes de la base de las capas que corta la superficie', laws.includes('barton_bandis') && laws.includes('shear_normal') && laws.includes('anisotropy'), { laws });
+  // El círculo corta las cinco capas: la moduladora (cobertura y base), Barton-Bandis (estrato), las juntas del macizo y la curva (falla).
+  step('el informe trae las cuatro leyes nuevas en la base: moduladora, Barton-Bandis, junta y curva τ–σ′n', ['anisotropy', 'barton_bandis', 'joint', 'shear_normal'].every((l) => laws.includes(l)), { laws });
+  const cut = [...new Set(report.results[0].slices.map((s) => s.material))].sort();
+  step('la superficie corta los cinco materiales', cut.length === 5, { cut });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  await shot(page, 'm1-panel-cinco-resultado');
 }
 
 // 4. Reabrir: sin pérdida
