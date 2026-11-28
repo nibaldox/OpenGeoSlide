@@ -196,7 +196,8 @@ export function mount(make: () => ReactElement, opts: { contexts?: Array<[unknow
     try {
       for (let pass = 0; pass < 30; pass++) {
         r.dirty = false;
-        r.idCounter = 0;
+        // `idCounter` no se reinicia en cada pasada: un componente que se monta después (un campo que aparece al cambiar de modelo) recibiría
+        // un id ya usado por otro que sigue montado, y sus `<label for>` y `aria-describedby` apuntarían al control equivocado.
         tree = expand(build(), 'r', r);
         const effects = r.pendingEffects;
         r.pendingEffects = [];
