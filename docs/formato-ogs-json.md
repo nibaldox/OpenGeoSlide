@@ -4064,16 +4064,53 @@ expresar y que valida solo el motor:
   puerta de versión. **Solo el motor** valida Bishop con `non_circular` (que cubre `global`) y rechaza un entero escrito como
   `50.0` (el esquema lo acepta, como `slices` y `seeds`).
 
+- **Materiales, moduladora, juntas y residual (v0.8):** el esquema valida los rangos de `phi_r`, `jrc`, `jcs`,
+  `strength_curve`, `anisotropy`, `joints` y `residual`, los campos requeridos y prohibidos de cada `model` y la puerta de
+  versión. **Solo el motor** valida las reglas que comparan dos valores de un mismo bloque: que σ′n de la curva y α de la
+  moduladora sean estrictamente crecientes, `a ≤ b` en cada familia, y c_r ≤ c y φ_r ≤ φ. La obligación de `residual` con
+  `analysis.strength_state` en `"residual"` también la rechaza el esquema. Los fragmentos siguientes lo comprueban: `esquema=` es lo que mide el esquema
+  y `esperado=` lo que imprime el motor.
+
+<!-- ogs-fragmento base=curva-talud ruta=materials.0.strength_curve esperado=error:debe~tener~σ′n~estrictamente~creciente esquema=acepta -->
+```json
+[[0, 0], [1, 1.4], [1, 2.0], [10, 8.8]]
+```
+
+<!-- ogs-fragmento base=mod-talud ruta=materials.0.anisotropy esperado=error:α~estrictamente~creciente esquema=acepta -->
+```json
+[[-90, 1.0], [30, 1.0], [20, 1.0], [90, 1.0]]
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0.a esperado=error:a~y~b~de~la~junta~1~del~material~'macizo'~deben~ser~finitos,~con~0~≤~a~≤~b~≤~90 esquema=acepta -->
+```json
+25.0
+```
+
+<!-- ogs-fragmento base=residual-pico ruta=materials.0.residual esperado=error:la~cohesión~residual~del~material~'soil'~debe~ser~finita,~≥~0~y~no~mayor~que~la~de~pico esquema=acepta -->
+```json
+{ "cohesion": 12.0, "friction_angle": 30.0 }
+```
+
+<!-- ogs-fragmento base=rajo-juntas ruta=analysis.strength_state esperado=error:materials[0].joints[1].strength.residual~es~obligatorio esquema=rechaza -->
+```json
+"residual"
+```
+
+<!-- ogs-fragmento base=bb-talud ruta=materials.0.jrc esperado=error:debe~estar~en~[0,~20] esquema=rechaza -->
+```json
+25.0
+```
+
 ## Cómo se validan los ejemplos
 
 Cada bloque `json` de esta página precedido por un comentario `ogs-ejemplo` u `ogs-fragmento` se prueba con
 [`docs/tools/validar_ejemplos.py`](tools/validar_ejemplos.py): los ejemplos completos contra
-`schema/ogs-0.7.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
-`status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global); los fragmentos, sustituidos en su ejemplo base, con el resultado
+`schema/ogs-0.8.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
+`status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global; en la v0.8, `ley=` y `pasadas=`); los fragmentos, sustituidos en su ejemplo base, con el resultado
 esperado del motor y del esquema.
 
 ```sh
 cargo build --release -p ogs-cli
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema \
-  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.7.schema.json
+  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.8.schema.json
 ```
