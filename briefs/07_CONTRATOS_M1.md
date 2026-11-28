@@ -732,3 +732,62 @@ W-A. W-A las resuelve sobre `m1-integracion`, y en esta tanda se le autorizan lo
    selector del editor. Lleva un test.
 4. **Mensaje al abrir una demostración.** En `apps/web/src/editor/EditorApp.tsx`, el aviso «se descartan sus
    comprobaciones publicadas» no se muestra para una clave `example:`. Lleva un test.
+
+### E18k: cifras finales de la batería M1 y hallazgos de la ola M1-2 (coordinador, 2026-11-28)
+
+Los escritores de la documentación (M1-2) encontraron que E18g cita cifras anteriores a la regeneración del oráculo. El
+coordinador las volvió a medir con el motor de `894d022`. Estas son las que valen; las de E18g §1 y §2 quedan como
+historia de la medición.
+
+1. **Juntas con escalón (corrige la tabla de E18g §1).** La tabla de E18g §1 con 200 dovelas (1,3733 frente a 1,3742, y
+   0,7985 en ambos) se midió sobre el círculo fijo del primer oráculo, que era el crítico de cSlope con 50 dovelas. Al
+   regenerar el oráculo con 200 dovelas, el círculo crítico de cSlope cambió (en M1-JNT-01, de centro (14,269; 69,087) y
+   radio 59,364 a centro (13,953; 69,577) y radio 59,883), y con él el círculo fijo de la batería. Las cifras de la
+   batería son las de `cases_m1/oracle.json`, en el círculo fijo, con 200 dovelas en los dos motores:
+
+   | Modelo | Método | ogs | cSlope | Diferencia |
+   |---|---|---|---|---|
+   | M1-JNT-01 y M1-JNT-03 (su espejo) | Bishop | 1,37212 | 1,37158 | +0,04 % |
+   | M1-JNT-01 y M1-JNT-03 (su espejo) | Spencer | 1,40798 | 1,40742 | +0,04 % |
+   | M1-JNT-02 | Bishop | 2,05172 | 2,05170 | +0,00 % |
+   | M1-JNT-02 | Spencer | 2,04815 | 2,04813 | +0,00 % |
+   | M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
+   | M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
+
+   La conclusión de E18g §1 no cambia: con 200 dovelas los dos motores coinciden a ≤ 0,23 %.
+2. **M1-CUR-02 (precisa E18g §2).** En este modelo, una curva con meseta, la búsqueda por malla de **los dos** motores
+   es sensible a la malla, del orden de ±1 %. Las cuatro cifras de Bishop:
+
+   | Malla de búsqueda | ogs | cSlope |
+   |---|---|---|
+   | 20 × 20 × 20 | 1,12244 | 1,10989 (primer oráculo) |
+   | 60 × 60 × 60 | 1,10996 | 1,11726 (oráculo vigente) |
+
+   - El mínimo que encuentra cada motor coincide a +0,007 % (1,10996 frente a 1,10989). Esa es la cifra de E18g §2.
+   - En la batería, con la malla de 60 en los dos, ogs queda −0,65 % bajo cSlope: ogs encuentra un círculo más crítico.
+   - En el círculo fijo vigente, de centro (22,015; 91,021) y radio 74,631, ogs da 1,11744 frente a 1,11726 (+0,02 %).
+   - El check de búsqueda pasa con cualquiera de las dos referencias de cSlope.
+   - `meta.notes` de `cases_m1/M1-CUR-02.ogs.json` cita todavía el primer oráculo. Se corrige el texto, sin tocar el
+     modelo, con D3 en la tanda de cierre de M1-2.
+3. **El criterio de un lado de *Compound* (E18f), con su forma completa:** FS ≤ publicado·(1 + 3,45 %) y
+   FS ≥ 0,9·publicado. En COMPOUND-I, 1,0554 ≤ 1,1586 y 1,0554 ≥ 1,008. `briefs/M1_2_cifras.md` lo abreviaba como
+   «FS ≤ publicado» y se corrige.
+4. **Hallazgos de D1 sobre el formato**, que la documentación recoge:
+   - el esquema 0.8 también rechaza `strength_state: "residual"` cuando falta un `residual` obligatorio; no es una regla
+     «solo del motor»;
+   - **solo el motor** valida σ′n y α estrictamente crecientes, `a ≤ b`, c_r ≤ c y φ_r ≤ φ;
+   - el mensaje real de la puerta de versión de un material nombra el modelo:
+     `materials[0].model = "barton_bandis" requiere version "0.8"`;
+   - `nonlinear_not_converged` no se logró provocar con 14 configuraciones; se documenta como regla, sin ejemplo.
+5. **La residual de Barton-Bandis, comprobada por el coordinador.** En el ejemplo `bb-talud` de la documentación (φr 30°,
+   JRC 8, JCS 1000 kPa, sobre la geometría de ACADS 1(a)), `strength_state: "residual"` da 1,1547 con Bishop y con
+   Spencer. Es el mismo valor que da el material con JRC = 0 y que da un Mohr-Coulomb con c = 0 y φ = 30°: los tres
+   coinciden a 4 decimales. Es tan 30°/tan β del talud 2H:1V, y la búsqueda de un material sin cohesión degenera hacia
+   la superficie del talud, por lo que sale el aviso `effective_width_below_min`. No es un defecto de la residual. La
+   documentación lo muestra con un fragmento.
+6. **Tanda de cierre de M1-2**, con los mismos dueños de archivo:
+   - D1: el título «Una limitación con enlace» pasa a «Spencer junto al pie con σ′n casi nulo»; los enlaces a
+     `limitaciones.md` apuntan a su sección; y se agrega el fragmento de la residual de Barton-Bandis.
+   - D2: la tabla de juntas de este punto 1 y el criterio completo del punto 3.
+   - D3: las secciones de `verificacion.md` que quedaron con las cifras de la v0.6.0, la línea de M1-CUR-02 con las
+     cuatro cifras, y el texto de `meta.notes` de M1-CUR-02.

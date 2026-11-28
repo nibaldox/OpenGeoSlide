@@ -29,7 +29,7 @@ estimes.
 
 | Caso | Qué es | FS de ogs | Publicado | Diferencia |
 |---|---|---|---|---|
-| V100 | curva τ–σ′n (Slide2, verificación 100), círculo, Bishop | 1,6678 | 1,66 | +0,47 % |
+| V100 | curva τ–σ′n de potencia (Jiang, Baker y Yamagami, 2003, ejemplo 1; corpus de cSlope), círculo, Bishop | 1,6678 | 1,66 | +0,47 % |
 | V100-nc | la misma curva, superficie no circular | 1,5589 | 1,56 | −0,07 % |
 | ROCPLANE-R0 | falla plana sin grieta (manual de verificación de RocPlane) | 0,8184253889 | 0,8184254 | −1,4·10⁻⁸ |
 | ROCPLANE-R1 | falla plana con grieta de tracción y agua (zw = 0,9·z) | 1,0654738169 | 1,0654738 | +1,6·10⁻⁸ |
@@ -37,8 +37,8 @@ estimes.
 | COMPOUND-I | el mismo, talud hacia la izquierda, Morgenstern-Price | 1,0554 | 1,12 | −5,8 % |
 
 - **COMPOUND-I está en `verification/pending/M1/`** (enmienda E18f). ogs queda bajo el publicado, del lado conservador,
-  y se acepta con un criterio de un lado: FS ≤ publicado y FS ≥ 0,9 × 1,12 = 1,008. La causa probable es que la
-  búsqueda de ogs encuentra una superficie más crítica; no está demostrado.
+  y se acepta con un criterio de un lado: FS ≤ publicado·(1 + 3,45 %) = 1,1586 y FS ≥ 0,9 × 1,12 = 1,008 (E18k §3).
+  La causa probable es que la búsqueda de ogs encuentra una superficie más crítica; no está demostrado.
 - **Dovela 7 de *Compound*:** τ = 74,989 kPa en ogs frente a 74,987 publicado.
 - **V100 contra cSlope**, en el círculo y en la polilínea críticos: ≤ 0,02 %.
 - **Los cuatro métodos en *Compound*:**
@@ -68,8 +68,13 @@ estimes.
 | M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
 | M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
 
-- **M1-CUR-02, búsqueda con Bishop:** con la malla por defecto ogs quedaba a +1,13 % de cSlope; con una malla de
-  60 × 60 × 60 da 1,10996 frente a 1,11726 de cSlope (−0,65 %). En el círculo fijo, +0,02 %.
+- **M1-CUR-02, búsqueda con Bishop (E18k §2).** La búsqueda por malla de los dos motores es sensible a la malla en
+  este modelo, del orden de ±1 %:
+  - con 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989 (+1,13 %);
+  - con 60 × 60 × 60, que es la malla de la batería, ogs da 1,10996 y cSlope 1,11726 (−0,65 %: ogs encuentra un
+    círculo más crítico);
+  - el mínimo que encuentra cada motor coincide a +0,007 % (1,10996 frente a 1,10989);
+  - en el círculo fijo de la batería, ogs da 1,11744 frente a 1,11726 (+0,02 %).
 - **El único retenido: M1-BB-02 con Spencer en el círculo fijo** (enmienda E18i), en
   `verification/differential/cases_m1/hold.json`, como falla esperada estricta.
   - Material único Barton-Bandis (φr 30°, JRC 16, JCS 100 kPa). El círculo sale 0,28 m más allá del pie y deja una
