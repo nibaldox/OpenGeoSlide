@@ -159,8 +159,9 @@ def models() -> list[dict]:
         if cid == "M1-CUR-02":
             m["analysis"]["search"].update(n_entry=CUR02_MESH, n_exit=CUR02_MESH, n_radius=CUR02_MESH)
             m["meta"]["notes"] += (f" E18g §2: malla de búsqueda {CUR02_MESH}×{CUR02_MESH}×{CUR02_MESH}; con 20×20×20 y `max_radius_factor` 10 ogs quedaba +1,13 % "
-                                   "sobre cSlope (1,12244 frente a 1,10989) por la resolución de la malla (en el círculo fijo del oráculo ogs da 1,10985, −0,004 %); "
-                                   f"con {CUR02_MESH}×{CUR02_MESH}×{CUR02_MESH} la búsqueda de ogs da 1,10996 (+0,007 %).")
+                                   "sobre cSlope (1,12244 frente a 1,10989) por la resolución de la malla; "
+                                   f"con {CUR02_MESH}×{CUR02_MESH}×{CUR02_MESH} la búsqueda de ogs da 1,10996 y la de cSlope 1,11726 (ogs −0,65 %), y en el círculo fijo de ese oráculo ogs da 1,11744 (+0,02 %). "
+                                   "E18k §2: el mínimo de cada motor entre las dos mallas coincide a +0,007 % (1,10996 frente a 1,10989); la búsqueda de los dos es sensible a la malla en este modelo, del orden de ±1 %.")
     return rows
 
 

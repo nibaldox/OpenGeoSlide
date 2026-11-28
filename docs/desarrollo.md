@@ -8,6 +8,8 @@ Guía para compilar, probar y orientarse en el repositorio. Para contribuir al c
 - `crates/ogs-core/`: motor (modelo, geometría, dovelas, métodos, búsqueda, informe). Los métodos están en
   `src/methods/` (`bishop`, `spencer`, `morgenstern_price`, `janbu`); `src/surface.rs` representa la superficie (círculo
   o polilínea) y `src/strength.rs` resuelve la resistencia por dovela (Mohr-Coulomb y no drenado).
+  - `src/joints.rs` es la **moduladora y las juntas** (formato v0.8, E1). `modifier` interpola la moduladora `anisotropy` en el ángulo de la base y es constante fuera de sus extremos. `delta` da el ángulo agudo δ, en `[0, 90]`, entre una base y una familia de juntas. `rock_fraction` da el peso t de la roca: 0 si δ ≤ a, 1 si δ ≥ b, y lineal entre ambos. `select` elige la familia más cercana y devuelve su índice y su t. `combine_tangent` y `combine_tau` mezclan la junta y la matriz con ese peso t (t = 1 da la matriz). `JointWindow` es la geometría de una familia: buzamiento, sentido, A y B.
+  - `src/nonlinear.rs` son las **leyes de σ′n** (formato v0.8, E2). `barton_bandis_tau` y `barton_bandis_tangent` dan τ y la tangente `(c, tan φ)` de Barton-Bandis, con θ = φr + JRC·log10(JCS/σ′n) si σ′n < JCS y tope de 70°; con σ′n ≤ 0, τ = 0. `shear_normal_tau` y `shear_normal_tangent` hacen lo mismo con la curva τ–σ′n por tramos: extienden los extremos, dan τ ≥ 0 y usan la secante por el origen cuando la tangente daría c < 0; con σ′n ≤ 0, τ = τ(0) de la primera recta, sin valor negativo.
   - `src/water.rs` es el **agua embalsada** (formato v0.5, E15c): `ponded_terms` calcula por dovela el peso, el empuje y
     sus momentos de la región entre la piezométrica y el terreno, más el término de `ru`; `apply_ponded` los suma a la
     dovela y, sin agua sobre el terreno, no toca nada (identidad byte a byte).
@@ -25,9 +27,7 @@ Guía para compilar, probar y orientarse en el repositorio. Para contribuir al c
     `capacity` (`min(F, shear, moment/L_m)`, con `governs` en `soil`, `shear` o `bending`). Los coeficientes de la
     fórmula, con el piso de φ = 0, están en `ito_matsui_coefficients`, y el aviso `ito_matsui_spacing_range` en
     `ito_matsui_out_of_range`.
-  - `src/hoek_brown.rs`, `src/shansep.rs` y `src/strength_loop.rs` son los materiales **Hoek-Brown** y **SHANSEP** (formato v0.6) y
-    el lazo por dovela que los resuelve; `src/noncircular.rs`, el **refinamiento no circular** (v0.6), con los niveles de 9, 17 y
-    33 vértices y su `Optimizer`.
+  - `src/hoek_brown.rs` y `src/shansep.rs` son los materiales **Hoek-Brown** y **SHANSEP** (formato v0.6). `src/strength_loop.rs` es ahora el lazo de σ′n de **todas las leyes no lineales** (F6.8, generalizado en v0.8): Hoek-Brown, Barton-Bandis, la curva τ–σ′n y una junta con parte no lineal. Emite los códigos `nonlinear_not_converged` y `hoek_brown_not_converged`, y las notas `nonlinear_tension` y `shear_normal_extrapolated`. `src/noncircular.rs`, el **refinamiento no circular** (v0.6), con los niveles de 9, 17 y 33 vértices y su `Optimizer`.
   - `src/global.rs` es la **búsqueda global** (formato v0.7): el bloque sobre capas débiles (secuencia de Halton con rotación
     de Cranley-Patterson), el recocido, el descarte sucesivo 4 → 3 → 1, el pulido y el evaluador guardado que aplica la guarda
     de tracción. El PRNG es SplitMix64, escrito en el crate, sin dependencias nuevas. Corre dentro del brazo `non_circular` de
@@ -45,17 +45,18 @@ Guía para compilar, probar y orientarse en el repositorio. Para contribuir al c
 - `schema/ogs-0.6.schema.json`: JSON Schema del formato `.ogs.json` v0.6 (agrega los materiales `hoek_brown` y `shansep` y
   `analysis.search.non_circular`; acepta también v0.1 a v0.5).
 - `schema/ogs-0.7.schema.json`: JSON Schema del formato `.ogs.json` v0.7 (agrega `analysis.search.non_circular.global`; acepta
-  también v0.1 a v0.6). Es el vigente: lo valida `docs/tools/validar_ejemplos.py` y lo compara con el motor
-  `verification/tools/test_schema.py`.
+  también v0.1 a v0.6).
+- `schema/ogs-0.8.schema.json`: JSON Schema del formato `.ogs.json` v0.8 (agrega los materiales `barton_bandis` y `shear_normal`, `anisotropy`, `joints`, `residual` y `analysis.strength_state`; acepta también v0.1 a v0.7). Es el vigente: lo valida `docs/tools/validar_ejemplos.py`, y `verification/tools/test_schema.py` lo compara con el motor.
 - `apps/web/`: aplicación web (React y Vite): editor gráfico, importación DXF/CSV, informe PDF y PWA; ver [`apps/web/README.md`](../apps/web/README.md).
 - `verification/`: casos publicados (`cases/`), checks retenidos (`pending/`), harness y batería diferencial frente a
   cSlope, importador (`tools/import_cslope.py`) y pruebas en Python.
 - `docs/tools/validar_ejemplos.py`: valida los ejemplos de [`formato-ogs-json.md`](formato-ogs-json.md) contra el
-  esquema 0.7 y contra `ogs analyze` (estado, FS, `status` de `reinforcement_forces`, avisos, el objeto `tension_crack` y
+  esquema 0.8 y contra `ogs analyze` (estado, FS, `status` de `reinforcement_forces`, avisos, el objeto `tension_crack` y
   los campos `soil_force`, `governs` y `arm` del pilote de Ito-Matsui, y lo de la v0.6 y la v0.7).
 - `bench/`: medición de rendimiento (`bench/RESULTS.md`).
-- `briefs/`: contratos normativos de cada fase (`00_CONTRATOS.md`, `01_CONTRATOS_FASE1.md`, `02_CONTRATOS_FASE3.md`, `03_CONTRATOS_REFUERZOS.md`, `04_CONTRATOS_GRIETA_AGUA.md`, `05_CONTRATOS_FASE3B.md`, `06_CONTRATOS_CM.md`).
+- `briefs/`: contratos normativos de cada fase (`00_CONTRATOS.md`, `01_CONTRATOS_FASE1.md`, `02_CONTRATOS_FASE3.md`, `03_CONTRATOS_REFUERZOS.md`, `04_CONTRATOS_GRIETA_AGUA.md`, `05_CONTRATOS_FASE3B.md`, `06_CONTRATOS_CM.md`, `07_CONTRATOS_M1.md`).
 - `examples/acads1a.ogs.json`: caso ACADS 1(a), talud homogéneo seco.
+- `examples/rajo_estratificado.ogs.json`: ejemplo de demostración de la v0.8 (sin valor publicado): pared de rajo con macizo Hoek-Brown y una familia de juntas Barton-Bandis que buza hacia fuera del talud. Está en el selector de ejemplos de la web como «Rajo con juntas».
 
 ## Compilar y probar
 
@@ -64,7 +65,7 @@ cargo build --workspace
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p ogs-core --lib                                # tests unitarios (modelo)
-cargo test -p ogs-core --test acceptance -- --nocapture     # aceptación: 356/356 checks publicados (175 casos)
+cargo test -p ogs-core --test acceptance -- --nocapture     # aceptación: 376/376 checks publicados (182 casos)
 cargo test -p ogs-core --release --no-fail-fast             # todas las pruebas del motor
 cargo run -p ogs-cli -- --version
 cargo build -p ogs-wasm --target wasm32-unknown-unknown --release
@@ -83,7 +84,7 @@ target/release/ogs analyze examples/acads1a.ogs.json        # informe JSON; sale
 # Usa la mayor versión entre la del caso y la que el método necesita: un caso 0.4 con refuerzos se mide tal cual.
 target/release/ogs bench verification/cases/V037.json --reps 5 --method bishop
 
-# Ejemplos de docs/formato-ogs-json.md contra schema/ogs-0.7.schema.json y contra ogs analyze
+# Ejemplos de docs/formato-ogs-json.md contra schema/ogs-0.8.schema.json y contra ogs analyze
 # (cada ejemplo y fragmento lleva una marca <!-- ogs-ejemplo ... --> u <!-- ogs-fragmento ... -->; véase el docstring del script)
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python docs/tools/validar_ejemplos.py
 
@@ -109,6 +110,19 @@ cargo build --release -p ogs-cli        # `cargo test` NO recompila target/relea
 env -u PYTHONPATH -u PYTHONHOME python3 verification/tools/identity_vs_baseline.py \
   --normalize-version --include-reinforced --base "$TMPDIR/base-target/release/ogs" --new target/release/ogs
 ```
+
+Para el bloque M1, la referencia es la v0.6.0 (`ogs 0.6.0`, que lee hasta la 0.7). El binario se compila desde el tag, igual que arriba:
+
+```sh
+git worktree add --detach "$TMPDIR/base-v060" v0.6.0
+CARGO_TARGET_DIR="$TMPDIR/base-v060-target" cargo build --release -p ogs-cli --manifest-path "$TMPDIR/base-v060/Cargo.toml"
+cargo build --release -p ogs-cli        # `cargo test` NO recompila target/release/ogs
+env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project python verification/tools/identity_vs_baseline.py \
+  --normalize-version --include-reinforced --include-v05 --with-v06 --include-v06 \
+  --base "$TMPDIR/base-v060-target/release/ogs" --new target/release/ogs
+```
+
+Con `--with-v06` y `--include-v06`, la referencia v0.6.0 quita dos saltos que tenían las referencias anteriores. Los modelos con campos v0.8 se saltan y se cubren con la batería diferencial M1.
 
 - **`--normalize-version`** reemplaza el número de versión del motor en stdout y stderr (`ogs-core 0.3.0` por
   `ogs-core <VERSION>`) antes de comparar. Hace falta cuando el binario nuevo tiene otra versión que el de referencia.
@@ -207,6 +221,15 @@ pnpm test
 VITE_BASE=/OpenGeoSlide/ pnpm build     # genera apps/web/dist/ (sin VITE_BASE, la base es «/»)
 pnpm preview
 ```
+
+Las pruebas de la web con el motor real de la v0.8 se activan con `OGS_V08_ENGINE=1` y `OGS_BIN=<ruta al binario ogs>`, que debe conocer la 0.8. Sin esas dos variables, la parte que las necesita no se ejecuta; el motor de referencia (v0.6.0) rechaza la versión `"0.8"`:
+
+```sh
+cd apps/web
+OGS_V08_ENGINE=1 OGS_BIN=<ruta al binario ogs> pnpm test
+```
+
+Los recorridos `docs/m1/e2e/` (`m1_*.mjs`) usan la misma variable, junto con `OGS_BIN` y el WASM de `apps/web/src/wasm/`. Algunos, como `m1_lienzo_bases.mjs`, salen con un aviso y código 0 sin `OGS_V08_ENGINE`. `docs/fase3/iw/e2e/run_regression.sh` la define para ellos.
 
 Sin el paso del WASM, la web usa un motor simulado que no es válido para ingeniería (véase
 [`apps/web/README.md`](../apps/web/README.md)).
