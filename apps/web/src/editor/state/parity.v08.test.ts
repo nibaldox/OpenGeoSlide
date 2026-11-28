@@ -73,9 +73,13 @@ describe('paridad editor/motor de la v0.8: el editor', () => {
       expect(errors.length > 0 ? 'reject' : 'accept', errors.map((e) => e.text).join(' | ')).toBe(c.verdict);
     });
 
-    it.skipIf(c.message === undefined)('el primer error del editor es el mensaje del motor', () => {
-      expect(firstError(c.doc)).toBe(c.message);
-    });
+    // Solo los casos con mensaje tienen algo que comparar (un caso válido, o uno que rechaza el analizador del JSON, no lo lleva). No se
+    // registra una prueba omitida para los demás: un omitido de este archivo significa siempre «falta el motor de la 0.8».
+    if (c.message !== undefined) {
+      it('el primer error del editor es el mensaje del motor', () => {
+        expect(firstError(c.doc)).toBe(c.message);
+      });
+    }
   });
 });
 
