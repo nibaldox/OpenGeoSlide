@@ -536,6 +536,40 @@ si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `
 `shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`);
 abre las ocho versiones.
 
+**La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
+cada uno, mira primero `model` y después los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y
+`residual`, en ese orden; al final mira `analysis.strength_state`. El error nombra el primer campo que no cumple la versión,
+y un `null` cuenta como ausente. Los fragmentos siguientes parten del ejemplo del terraplén de la versión 0.3, cuyo
+`materials[0]` es el relleno Mohr-Coulomb.
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0 esperado=error:materials[0].model~=~"barton_bandis"~requiere~version~"0.8" esquema=rechaza -->
+```json
+{
+  "id": "relleno",
+  "name": "Relleno",
+  "model": "barton_bandis",
+  "unit_weight": 19.0,
+  "phi_r": 30.0,
+  "jrc": 8.0,
+  "jcs": 1000.0
+}
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.phi_r esperado=error:materials[0].phi_r~requiere~version~"0.8" esquema=rechaza -->
+```json
+30.0
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.phi_r esperado=ok esquema=acepta estado=converged -->
+```json
+null
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=analysis.strength_state esperado=error:analysis.strength_state~requiere~version~"0.8" esquema=rechaza -->
+```json
+"residual"
+```
+
 ## Sismo y cargas (v0.2)
 
 Los campos `loads` y `analysis.seismic` solo se admiten con `"0.2"` o `"0.3"`; con `"0.1"` el motor responde
