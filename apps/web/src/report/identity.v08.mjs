@@ -112,6 +112,7 @@ async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText }
     csv: m.csv.resultsToCsv(report.results, { units: doc.units }),
     modelCsv: m.csv.modelToCsv(doc, { units: doc.units }),
     exportable: JSON.stringify(m.reportInput.exportAvailability(run, true)),
+    slicesCsv: m.reportInput.slicesCsv(run),
     surface: m.reportInput.surfaceCoordsCsv(report.results, doc.units),
     forces: m.reportInput.reinforcementForcesCsv({ report, doc }),
     pdf: await pdfOf(false),
@@ -162,7 +163,7 @@ try {
     const b = await pipeline(now, { jsonText, report, caseChecks });
     figureCause = figureException(now, report);
     console.log(`== ${name}: ${report.results.length} métodos, ${withWarnings} con avisos, ${caseChecks.length} comprobaciones, versión ${model.version}`);
-    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'surface', 'forces']) line(name, k, a[k] === b[k], a[k], b[k]);
+    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'slicesCsv', 'surface', 'forces']) line(name, k, a[k] === b[k], a[k], b[k]);
     for (const k of ['pdf', 'pdfZ']) {
       const rawEq = a[k].equals(b[k]);
       const norm = normalize(a[k]) === normalize(b[k]);
@@ -175,7 +176,7 @@ try {
     const c = await pipeline(now, { jsonText: at08, report, caseChecks, hashText: jsonText });
     // La única diferencia posible en `opened` es la nota «el archivo usa el formato 0.1» (`io.version_upgraded`), que depende de la versión declarada.
     const withoutUpgradeNote = (t) => JSON.stringify({ ...JSON.parse(t), issues: JSON.parse(t).issues.filter((x) => x.code !== 'io.version_upgraded') });
-    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'surface', 'forces']) {
+    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'slicesCsv', 'surface', 'forces']) {
       const [x, y] = k === 'opened' ? [withoutUpgradeNote(b[k]), withoutUpgradeNote(c[k])] : [b[k], c[k]];
       line(`${name}@0.8`, k === 'opened' ? 'opened (sin la nota del formato 0.1)' : k, x === y, x, y);
     }
@@ -253,11 +254,22 @@ try {
     console.log('PENDIENTE (OGS_V08_ENGINE): el motor de referencia (v0.6.0) no lee la 0.8; faltan el motor con las leyes nuevas y el camino completo (informe, CSV, PDF) con su salida');
   } else {
     const validate = await now.load('engine/validate.ts');
+    // M1-1 W-B: un modelo v0.8 de cada capacidad (el material de V001-nc, `soil`, cambia o gana el campo nuevo) con su informe, CSV de dovelas y PDF.
+    // Sus huellas quedan impresas como base de M1 (las compara una corrida posterior con el mismo motor); aquí se comprueba lo que no depende del motor:
+    // el informe es válido, el contenido trae las tablas nuevas y el CSV de dovelas trae las columnas de v0.8 cuando la salida trae entradas nuevas.
+    const soil = base.materials[0];
+    const withSoil = (extra, analysis = {}) => ({ ...base, version: '0.8', materials: [{ ...soil, ...extra }, ...base.materials.slice(1)], analysis: { ...base.analysis, ...analysis } });
+    const only = (material, analysis = {}) => ({ ...base, version: '0.8', materials: [{ id: soil.id, name: soil.name, unit_weight: soil.unit_weight, ...material }, ...base.materials.slice(1)], analysis: { ...base.analysis, ...analysis } });
     const cases = [
-      ['barton_bandis', { ...base, version: '0.8', materials: [...base.materials.slice(1), { ...v08Materials[2], id: base.materials[0].id }] }],
-      ['estado_pico', { ...base, version: '0.8', analysis: { ...base.analysis, strength_state: 'peak' } }],
+      ['barton_bandis', only({ model: 'barton_bandis', phi_r: 28, jrc: 8, jcs: 50000 }), { table: 'Materiales Barton-Bandis', loop: true }],
+      ['curva', only({ model: 'shear_normal', strength_curve: [[0, 0], [10, 8.8334], [100, 55.735], [1000, 351.66]] }), { table: 'Curva τ–σ′n del material soil', loop: true }],
+      ['moduladora', withSoil({ anisotropy: [[-90, 1], [10, 1], [25, 0.6], [45, 0.6], [60, 1], [90, 1]] }), { table: 'Moduladora de la resistencia del material soil', factor: true }],
+      ['juntas', withSoil({ joints: [{ dip: 35, dip_direction: 'right', a: 10, b: 20, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 10 } }] }), { table: 'Juntas' }],
+      ['juntas_barton_bandis', withSoil({ joints: [{ dip: 35, dip_direction: 'left', a: 10, b: 20, strength: { model: 'barton_bandis', phi_r: 26, jrc: 6, jcs: 40000 } }] }), { table: 'Juntas', loop: true }],
+      ['residual', withSoil({ residual: { cohesion: 10, friction_angle: 10 } }, { strength_state: 'residual' }), { table: 'Resistencia residual', state: 'Residual' }],
+      ['estado_pico', { ...base, version: '0.8', analysis: { ...base.analysis, strength_state: 'peak' } }, { state: 'Pico' }],
     ];
-    for (const [name, model] of cases) {
+    for (const [name, model, expect] of cases) {
       const text = now.json.saveOgsJson(now.json.openOgsJson(JSON.stringify(model)).doc);
       const modelPath = resolve(out, `v08_${name}.ogs.json`);
       await writeFile(modelPath, text);
@@ -266,6 +278,15 @@ try {
       line(`motor_v08_${name}`, 'informe válido', validate.isAnalysisReport(report), fos, fos);
       const c = await pipeline(now, { jsonText: text, report, caseChecks: [] });
       line(`motor_v08_${name}`, 'CSV y PDF generados', c.csv.length > 0 && c.pdf.length > 1000, c.csv, c.csv, `; ${c.pdf.length} bytes`);
+      const content = c.structured;
+      if (expect.table) line(`motor_v08_${name}`, `el informe trae «${expect.table}»`, content.includes(expect.table), expect.table, expect.table);
+      if (expect.state) line(`motor_v08_${name}`, `el encabezado dice «${expect.state}»`, content.includes(`\"Estado de resistencia\",\"${expect.state}\"`), expect.state, expect.state);
+      const header = c.slicesCsv.split('\r\n')[0];
+      const hasNew = report.results.some((r) => (r.strength?.slices ?? []).some((s) => ['barton_bandis', 'shear_normal', 'joint', 'anisotropy'].includes(s.law)));
+      line(`motor_v08_${name}`, 'columnas de v0.8 del CSV de dovelas solo con entradas nuevas', header.includes(',familia,fraccion_roca,') === hasNew, header, header);
+      if (expect.loop && hasNew) line(`motor_v08_${name}`, 'el lazo se rotula «no lineal»', content.includes('Pasadas del lazo de resistencia no lineal'), name, name);
+      // Huellas: la base de M1 para el informe, el CSV de resultados, el de dovelas y el PDF.
+      console.log(`BASE-M1 ${name}: informe=${sha(content).slice(0, 16)} csv=${sha(c.csv).slice(0, 16)} dovelas=${sha(c.slicesCsv).slice(0, 16)} pdf=${sha(normalize(c.pdf)).slice(0, 16)} (${c.pdf.length} bytes)`);
     }
   }
 } finally {
