@@ -692,7 +692,12 @@ function validateV08Material(m: Material, i: number, residualState: boolean, iss
 
 /** F8.2 a F8.7 de todos los materiales, en el orden de la lista (`validate_v08`). */
 function validateV08(doc: ModelDoc, issues: Issue[]): void {
-  const residualState = doc.analysis?.strength_state === 'residual';
+  const state: unknown = doc.analysis?.strength_state;
+  // Un estado que no existe no llega aquí por los comandos ni al abrir un archivo (`ogsJson.ts`); el motor lo rechaza al leer el JSON.
+  if (isPresent(state) && state !== 'peak' && state !== 'residual') {
+    issues.push(error('editor.out_of_range', 'analysis.strength_state debe ser "peak" o "residual"', '/analysis/strength_state'));
+  }
+  const residualState = state === 'residual';
   doc.materials.forEach((m, i) => validateV08Material(m, i, residualState, issues));
 }
 

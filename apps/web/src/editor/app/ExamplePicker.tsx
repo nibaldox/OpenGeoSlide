@@ -48,12 +48,22 @@ export const FEATURED_EXAMPLES: readonly FeaturedExample[] = [
   { id: 'V048', tag: 'Con grieta de tracción' },
 ];
 
+/**
+ * Destacado de M1 (v0.8, F8.13): el ejemplo de minería `examples/rajo_estratificado.ogs.json` (macizo Hoek-Brown con estratificación
+ * Barton-Bandis que buza hacia fuera del talud y una familia Mohr-Coulomb). Su botón aparece cuando el catálogo traiga un caso con este id;
+ * mientras no esté, no se muestra (la misma regla de los demás destacados).
+ */
+export const M1_FEATURED_EXAMPLES: readonly FeaturedExample[] = [{ id: 'rajo_estratificado', tag: 'Rajo con juntas' }];
+
 // ───────────────────────── Tipos y grupos ─────────────────────────
 
 /** Tipo de un caso, por su rasgo principal. Se evalúan en este orden: el primero que cumple, gana. */
 export const EXAMPLE_KINDS = [
   { id: 'reinforced', label: 'Con refuerzos o pilotes' },
-  { id: 'nonlinear', label: 'Hoek-Brown o SHANSEP' },
+  // v0.8 (M1): un caso con juntas o con la moduladora se agrupa por ese rasgo, sea cual sea la ley de su roca.
+  { id: 'joints', label: 'Con juntas o anisotropía' },
+  // El predicado es el de la fuente única (`hasNonLinearStrength`), que desde la v0.8 incluye Barton-Bandis y la curva τ–σ′n.
+  { id: 'nonlinear', label: 'Resistencia no lineal (Hoek-Brown, SHANSEP, Barton-Bandis o curva τ–σ′n)' },
   { id: 'noncircular', label: 'Superficie no circular' },
   { id: 'crack', label: 'Con grieta de tracción' },
   { id: 'seismic', label: 'Con sismo o sobrecargas' },
@@ -68,6 +78,7 @@ export function exampleKind(model: Model): ExampleKindId {
   const a = model.analysis ?? {};
   const models = new Set(model.materials.map((m) => m.model));
   if ((model.reinforcements?.length ?? 0) > 0) return 'reinforced';
+  if (model.materials.some((m) => (m.joints?.length ?? 0) > 0 || (m.anisotropy?.length ?? 0) > 0)) return 'joints';
   if (hasNonLinearStrength(model.materials)) return 'nonlinear';
   if (a.search?.non_circular || a.surface?.type === 'polyline') return 'noncircular';
   if (a.tension_crack) return 'crack';
@@ -121,9 +132,9 @@ export function resultCountText(shown: number, total: number): string {
   return `${shown} de ${total} ejemplos`;
 }
 
-/** Los destacados presentes en el catálogo, en el orden de `FEATURED_EXAMPLES`, con su título corto en español. */
+/** Los destacados presentes en el catálogo, en el orden de `FEATURED_EXAMPLES` y después los de M1, con su título corto en español. */
 export function featuredEntries(entries: readonly CaseEntry[]): Array<{ entry: CaseEntry; tag: string; title: string }> {
-  return FEATURED_EXAMPLES.flatMap((f) => {
+  return [...FEATURED_EXAMPLES, ...M1_FEATURED_EXAMPLES].flatMap((f) => {
     const entry = entries.find((e) => e.caseData.id === f.id);
     return entry ? [{ entry, tag: f.tag, title: exampleTitles[f.id]?.title ?? entry.caseData.title }] : [];
   });
