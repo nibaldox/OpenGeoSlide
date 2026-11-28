@@ -1,0 +1,447 @@
+# Contrato del bloque M1: resistencia de roca y discontinuidades (formato v0.8)
+
+Contrato normativo de `docs/m1/PLAN_M1.md`. Lo escribió el coordinador el 2026-11-28, después de la exploración X38 a
+X42 (`docs/m1/exploracion/`). Las enmiendas van como **E18x**, al final de este archivo. Lo que no cambia aquí sigue
+vigente desde `00_CONTRATOS.md` hasta `06_CONTRATOS_CM.md`. En particular, siguen F3.6 (Bishop no se ofrece en
+polilíneas), F3.9 (versión mínima al guardar), F6.6 (el lazo exterior de resistencia), F6.8 (Hoek-Brown) y F7.4 (la
+guarda de tracción de la búsqueda global).
+
+**Partes abiertas.** X43 (SLOPE/W) y X44 (falla plana de Hoek y Bray) siguen corriendo. Lo que dependa de ellas está
+marcado **«(abierto: X43)»** o **«(abierto: X44)»** y lo cierra una enmienda E18 antes de la ola M1-1. Nada de M1-0
+depende de ellas.
+
+## F8.0 Qué se decidió y por qué
+
+- **Cinco capacidades, todas de resistencia de la base.**
+  1. Dos materiales nuevos: `barton_bandis` y `shear_normal` (curva τ–σ′n del usuario).
+  2. Una moduladora `anisotropy` que depende de la inclinación de la base.
+  3. Familias de juntas `joints`, con ventana A/B, sobre una roca Mohr-Coulomb o Hoek-Brown.
+  4. Un juego `residual` y el estado de resistencia del análisis, pico o residual.
+  5. El lazo de σ′n de Hoek-Brown se generaliza a todas las leyes no lineales.
+
+  Los métodos no cambian: reciben `(c, tanφ)` por dovela, como hoy.
+- **Dos marcos de ángulo, cada uno con su razón** (esto cierra D3 del plan):
+  - **Juntas, en el marco del modelo.** El buzamiento de una junta es un dato geológico de la sección y no depende de
+    hacia dónde desliza el talud. Así lo hacen Slide2 *Anisotropic Linear* (el ángulo medido desde la horizontal) y
+    SLOPE/W *Compound Strength* (buzamiento positivo y rumbo «a la derecha» o «a la izquierda»; X42 §2.1). En el
+    espejo de un modelo, el rumbo de la junta se refleja con él.
+  - **Moduladora, en el marco del deslizamiento.** α es positiva donde la base baja en el sentido del deslizamiento
+    (el escarpe) y negativa al pie. Es la α del motor, «positiva = impulsora» (`slicer.rs:22`, `:701-704`, `:726`), y
+    la misma convención de cSlope (`material_models.rs:359-360`) y de SLOPE/W *Anisotropic function*. En el espejo de
+    un modelo, la moduladora **no** se refleja: X38 §3.4 midió 1,883898 con el espejo y 1,376301 si se refleja la
+    función.
+
+  La «corrección a D3» de X38 vale para la moduladora. Para las juntas sigue D3 del plan.
+- **La transición de una junta es la de Slide2 *Anisotropic Linear*:**
+  - si δ ≤ A, la resistencia de la junta;
+  - si δ ≥ B, la de la roca;
+  - entre A y B, una interpolación lineal de la resistencia;
+  - si A = B, un escalón.
+
+  Para dos leyes lineales, interpolar la resistencia es interpolar c y tan φ, que es la regla que cita X38 de Slide2
+  («the cohesion and the tangent of the friction angle»). Se descarta el escalón fijo que proponía X41.
+- **La moduladora multiplica c y el ángulo φ en grados, no tan φ.** Es la regla de cSlope (`strength.rs:523-535`) y de
+  SLOPE/W (X38 §2: c = 20·1,192 y φ = 30·1,192). Así el oráculo sirve sin conversión (D-X41-4).
+- **Las leyes nuevas de σ′n usan el lazo y el σ′n de Hoek-Brown**: la primera pasada `(W/b)·cos²α − u` y después
+  `N′/ℓ`. SHANSEP y el contacto no cambian (D-X41-1).
+- **Las caras entre dovelas, la profundidad automática de la grieta, el ranking ρ de la búsqueda global y los pilotes
+  usan la ley de la matriz,** sin juntas ni moduladora (D-X41-3). Es una limitación documentada (F8.12).
+- **Sin sentido explícito obligatorio.** X42 proponía exigirlo con juntas. No hace falta: la junta está en el marco del
+  modelo y no depende del sentido.
+- **Se posponen:**
+  - Power Curve, la escala JRCn y JCSn, y el spline de la curva;
+  - la regla «peor caso» entre varias juntas (abierto: X43);
+  - SMALM;
+  - juntas sobre `undrained`, `shansep`, `barton_bandis` o `shear_normal`;
+  - moduladora sobre `hoek_brown`, `barton_bandis` o `shear_normal`;
+  - la residual de `undrained`, `hoek_brown`, `shansep` y `shear_normal`.
+
+  Cada uno va a `docs/limitaciones.md` con su motivo.
+
+## F8.1 Versión y compatibilidad
+
+- **Versiones.** El motor acepta `"version"` de `"0.1"` a `"0.8"`. El mensaje de una versión desconocida enumera las
+  ocho. Toda puerta anterior que exige `"0.3"` … `"0.7"` acepta también `"0.8"`; X41 §5.3 lista los `contains` de
+  `loads.rs`.
+- **Campos que exigen `"0.8"**, en este orden, en la función nueva `first_v08_field` de `loads.rs`, con el estilo de
+  `first_v06_field`:
+  1. por material, en el orden de la lista: `materials[i].model = "barton_bandis"` o `"shear_normal"`;
+  2. después, en cualquier material, los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y
+     `residual`, en ese orden (`materials[i].<campo>`);
+  3. `analysis.strength_state`.
+
+  Con una versión menor, el error es `InvalidModel: <campo> requiere version "0.8"`. Un `null` cuenta como ausente.
+- **Versión mínima al guardar** (F3.9): la web guarda `"0.8"` solo si existe alguno de esos campos. La regla vive en una
+  sola tabla «campo → versión» por lenguaje, con la misma lista y el mismo orden en Rust, en TypeScript y en
+  `test_schema.py`.
+- **Identidad.** Un modelo sin campos v0.8 da la **misma salida, byte a byte**, que la v0.6.0, con la versión del motor
+  normalizada. Vale también con su `"version"` cambiada a `"0.8"` (variante `@0.8`): la base corre con la versión
+  original, porque rechaza «0.8». El gate cuenta 0 diferencias **sin agregar entradas** a `identity_exceptions.json`.
+- **Esquema:** `schema/ogs-0.8.schema.json`, una copia completa del 0.7 con los cambios. Acepta de 0.1 a 0.8 y rechaza
+  lo mismo que el motor, con la puerta de versión en `allOf`/`if`/`then`.
+
+## F8.2 Material `barton_bandis`
+
+```json
+{ "id": "estrat", "name": "Estratificación", "model": "barton_bandis", "unit_weight": 26.0,
+  "phi_r": 28.0, "jrc": 8.0, "jcs": 50000.0 }
+```
+
+- **Requeridos:**
+  - `unit_weight`;
+  - `phi_r`: el ángulo de fricción residual φr en grados (Slide2 usa φr desde la 5.013, X39 S5), finito, en `(0, 70)`;
+  - `jrc`: finito, en `[0, 20]`;
+  - `jcs`: en la unidad de esfuerzo del modelo, finito y `> 0`.
+- **Opcionales:** `unit_weight_sat` y `ru`.
+- **Prohibidos**, con el mensaje de F3.2, todos los demás campos de resistencia (`cohesion`, `friction_angle`,
+  `undrained_*`, `strength_*`, `ucs`, `gsi`, `mi`, `disturbance`, `shansep`, `strength_curve`, `anisotropy`, `joints`
+  y `residual`). `phi_r`, `jrc` y `jcs` quedan prohibidos en los demás modelos de material.
+- **Ley** (Barton y Choubey 1977; Hoek, cap. 4, eqs. 1 y 2; X39 §1), con σ = σ′n:
+  - σ ≤ 0: τ = 0, porque la resistencia a la tracción es nula (Slide2: «The peak and residual tensile strengths are zero
+    for this model»);
+  - θ = φr + JRC·log10(JCS/σ) si σ < JCS, y θ = φr si σ ≥ JCS, porque el término de rugosidad no es negativo (SLOPE/W:
+    «cannot be negative»);
+  - θ = min(θ, 70°), el tope de Slide2 5.013 y de Hoek; no es parámetro;
+  - τ = σ·tan θ.
+- **Tangente** en σ > 0:
+  - con el tope activo o con σ ≥ JCS: (c, tanφ) = (0, tan θ);
+  - si no, s = tan θ − sec²θ·JRC·π/(180·ln 10), la derivada que X39 §1 comprobó contra la numérica. Si s ≤ 0,
+    (τ, 0). Si no, (τ − σ·s, s).
+- **σ ≤ 0:** (0, 0).
+
+## F8.3 Material `shear_normal`
+
+```json
+{ "id": "arcilla", "name": "Arcilla", "model": "shear_normal", "unit_weight": 20.0, "ru": 0.3,
+  "strength_curve": [[0, 0], [1, 1.4], [10, 8.8334], [100, 55.735], [1000, 351.66]] }
+```
+
+- **Requeridos:**
+  - `unit_weight`;
+  - `strength_curve`: de 2 a 100 pares `[σ′n, τ]` en la unidad de esfuerzo del modelo, finitos, con σ′n ≥ 0
+    **estrictamente creciente** y τ ≥ 0. No se exige convexidad ni monotonía de τ: así lo validan cSlope
+    (`validation.rs:327-345`) y Slide2 9.021.
+- **Opcionales:** `unit_weight_sat` y `ru`. **Prohibidos:** los demás campos de resistencia, también `anisotropy`,
+  `joints` y `residual` (F8.7). `strength_curve` queda prohibido en los demás modelos de material.
+- **Interpolación:** lineal por tramos. Fuera del rango se extiende el primer o el último tramo, como en cSlope
+  (`shear_normal_at`). El valor de τ se recorta a ≥ 0.
+- **Tangente** en σ = σ′n > 0, con la regla de cSlope (`strength.rs:586-650`):
+  - el tramo k es el primero cuyo extremo derecho es ≥ σ (en un punto de quiebre vale el tramo de la izquierda), o el
+    primero o el último fuera del rango;
+  - τ = max(0, τ_k−1 + (σ − σ_k−1)·m), donde m es la pendiente del tramo;
+  - si m ≤ 0: (τ, 0);
+  - si c = τ − σ·m ≥ 0: (c, m);
+  - si no, la secante por el origen: (0, τ/σ).
+- **σ ≤ 0:** (max(0, τ(0)), 0), con τ(0) del primer tramo. Es más conservador que cSlope, que en tracción deja c > 0
+  (X39 §6). La diferencia se documenta.
+- **Nota** `shear_normal_extrapolated` (F8.10): alguna dovela termina con σ′n mayor que el último punto de su curva.
+
+## F8.4 Moduladora `anisotropy`
+
+```json
+{ "id": "lutita", "model": "mohr_coulomb", "unit_weight": 24, "cohesion": 40, "friction_angle": 32,
+  "anisotropy": [[-90, 1.0], [10, 1.0], [25, 0.6], [45, 0.6], [60, 1.0], [90, 1.0]] }
+```
+
+- **Dónde:** en `mohr_coulomb`, `undrained` y `shansep`. En los demás modelos está prohibida.
+- **Forma:** de 2 a 50 pares `[α°, f]`, finitos, con α en `[−90, 90]` **estrictamente creciente** y f ≥ 0.
+- **α** es la inclinación de la base en el marco del deslizamiento (F8.0), en grados: la `alpha` de la dovela,
+  convertida a grados.
+- **f(α):** interpolación lineal y valor constante fuera de los extremos, como en cSlope
+  (`strength.rs:757-783`).
+- **Efecto** (el valor de pico o el residual, según F8.6):
+  - `mohr_coulomb`: c′ = c·f y φ′ = min(φ·f, 89,9°), con φ en grados **del dato**, no `atan(tan_phi)`;
+  - `undrained`: Su(y)·f, después del tope `strength_limit` (el orden de cSlope, `strength.rs:496-520`);
+  - `shansep`: Su·f, multiplicado en `shansep::apply` y en el contacto.
+- **Sin `anisotropy`, ningún cálculo multiplica por 1:** el camino es el de hoy, bit a bit.
+
+## F8.5 Juntas `joints`
+
+```json
+{ "id": "roca", "model": "hoek_brown", "unit_weight": 26, "ucs": 60000, "gsi": 55, "mi": 12, "disturbance": 0.7,
+  "joints": [
+    { "dip": 35, "dip_direction": "right", "a": 10, "b": 20,
+      "strength": { "model": "barton_bandis", "phi_r": 26, "jrc": 6, "jcs": 40000 } },
+    { "dip": 70, "dip_direction": "left", "a": 5, "b": 5,
+      "strength": { "model": "mohr_coulomb", "cohesion": 0, "friction_angle": 30,
+                    "residual": { "cohesion": 0, "friction_angle": 24 } } } ] }
+```
+
+- **Dónde:** en `mohr_coulomb` y `hoek_brown`, que son la roca o la matriz. En los demás modelos están prohibidas.
+- **Una lista de 1 a 4 familias.** Cada una tiene:
+  - `dip`: el buzamiento aparente en la sección, en grados, finito, en `[0, 90]`;
+  - `dip_direction`: `"right"` (baja hacia +x) o `"left"` (baja hacia −x). Es obligatorio, también con dip 0 o 90;
+  - `a` y `b`: grados, finitos, con `0 ≤ a ≤ b ≤ 90`;
+  - `strength`: un objeto con `model`. Puede ser:
+    - `"mohr_coulomb"`, con `cohesion` y `friction_angle` y un `residual` opcional;
+    - `"barton_bandis"`, con `phi_r`, `jrc` y `jcs`;
+    - `"shear_normal"`, con `strength_curve`.
+
+    Rangos y prohibiciones como en F3.2, F8.2, F8.3 y F8.6. Sin campos de peso ni de agua: la junta solo cambia la
+    resistencia de la base.
+- **Geometría.** La recta de la junta tiene, en el marco del modelo, el ángulo β = −dip si `right` y β = +dip si `left`
+  (sentido antihorario desde +x). La base de la dovela tiene θb = atan((y_der − y_izq)/ancho). El ángulo agudo entre las
+  dos rectas es δ = |θb − β|, y si δ > 90°, δ = 180° − δ.
+- **Selección:** gobierna la familia de menor δ; en un empate, la de menor índice. Es la regla *Closest* de Slide2
+  *Generalized Anisotropic* (X38 §1). La regla «peor caso» sigue abierta (abierto: X43).
+- **Peso de la roca:** t = 0 si δ ≤ a; t = 1 si δ ≥ b; t = (δ − a)/(b − a) en el medio.
+- **Resistencia de la base:**
+  - t = 1: la de la matriz, con el camino de hoy;
+  - t = 0: la de la junta;
+  - si no, τ(σ) = (1 − t)·τ_junta(σ) + t·τ_matriz(σ), y la tangente es la combinación de las dos tangentes con los
+    mismos pesos.
+
+  Con dos leyes lineales, el resultado es una resistencia fija, (c, tanφ) = ((1−t)·c_j + t·c_m,
+  (1−t)·tanφ_j + t·tanφ_m), sin lazo. Con alguna no lineal (Hoek-Brown en la matriz, o Barton-Bandis o curva en la
+  junta), la dovela entra al lazo de F8.8.
+- **Sin `joints`,** la resistencia de la base es la de hoy, bit a bit.
+
+## F8.6 Pico y residual
+
+- **`residual`**, `{ "cohesion": c_r, "friction_angle": φ_r }`, con los dos campos requeridos, finitos y en el rango de
+  su par de pico, más `c_r ≤ c` y `φ_r ≤ φ`. Va en materiales `mohr_coulomb` y en `strength` de una junta
+  `mohr_coulomb`. Prohibido en los demás.
+- **`analysis.strength_state`**: `"peak"` o `"residual"`. Ausente es `"peak"`.
+- **Con `"residual"`:**
+  - todo material `mohr_coulomb` y toda junta `mohr_coulomb` **deben** tener `residual`. Si falta, el error es
+    `InvalidModel: materials[i].residual es obligatorio con analysis.strength_state "residual"`, o
+    `materials[i].joints[k].strength.residual …` para una junta;
+  - se usan c_r y φ_r, también como base de la moduladora;
+  - Barton-Bandis, en material o en junta, toma JRC = 0, es decir τ = σ′n·tan φr. Es la residual de RS2 (X39 S13) y de
+    Hoek (eq. 2);
+  - `undrained`, `hoek_brown`, `shansep` y `shear_normal` conservan su resistencia. Lo dice `docs/limitaciones.md` y lo
+    repite la web junto al selector.
+- **El cambio se aplica al resolver los materiales** (`resolve_materials`). El resto del motor no sabe del estado.
+- **Un `residual` con `"peak"`** se acepta y se guarda sin usarlo, para los escenarios del bloque M3.
+
+## F8.7 Interacciones y rechazos
+
+- `joints` y `anisotropy` no van juntos en un mismo material: `el material '<id>' no admite joints y anisotropy a la
+  vez`.
+- `anisotropy` solo en `mohr_coulomb`, `undrained` y `shansep`; `joints` solo en `mohr_coulomb` y `hoek_brown`
+  (mensaje de F3.2).
+- La grieta con material de cresta no lineal (F5 y E16) se trata como hoy se trata Hoek-Brown. `barton_bandis` y
+  `shear_normal` entran en el mismo predicado que `hoek_brown` en la web (`validateLocal.ts:1108`) y en el motor.
+- Refuerzos, agua, sismo, cargas, búsqueda global y superficie fija: sin reglas nuevas.
+- Errores de rango: `InvalidModel`, que nombra el material, la familia si corresponde y el campo, por ejemplo
+  `el JRC de la junta 1 del material 'roca' debe estar en [0, 20]`.
+
+## F8.8 Física común: la ley de la base y el lazo
+
+- **La ley de la base** se determina por dovela, con el material de su base, y, una vez hecha la elección de contacto,
+  con y, α, θb y el estado de resistencia. Es una de dos:
+  - **Fija** `(c, tanφ)`: Mohr-Coulomb y no drenado (con o sin moduladora), y las juntas entre leyes lineales. El slicer
+    escribe esos valores;
+  - **No lineal**: Hoek-Brown, Barton-Bandis, curva, o una junta con alguna parte no lineal. El slicer escribe (0, 0) y
+    el lazo los reemplaza.
+
+  SHANSEP sigue con su propio gancho (`shansep::apply`), que multiplica por f(α) cuando hay moduladora.
+- **Contacto** (E16aa, `resolve_contact`): la resistencia de cada candidato es τ de su ley de la base en
+  `max(σ − u, 0)`, evaluada con la α y la θb de la dovela:
+  - ley fija: c + max(σ − u, 0)·tanφ, la expresión de hoy;
+  - no lineal: su τ(σ);
+  - SHANSEP: `su_at(…)·f(α)`, y sin moduladora exactamente `su_at(…)`.
+- **El lazo** (`strength_loop.rs`) se generaliza sin cambiar su aritmética para Hoek-Brown:
+  - entran las dovelas no inertes cuya ley de la base es no lineal;
+  - primera pasada con σ′n = max(0, (W/b)·cos²α − u);
+  - pasadas con σ′n = N′/ℓ;
+  - promedio 0,5 de c y tanφ;
+  - convergencia con |F − F_anterior| ≤ 1e-6·|F|, y 50 pasadas como máximo.
+
+  En las dovelas de Hoek-Brown sin juntas se llama a `hoek_brown::tangent` con los mismos argumentos y en el mismo
+  orden que hoy.
+- **Tangentes:**
+  - Hoek-Brown: `hoek_brown::tangent`;
+  - Barton-Bandis: F8.2;
+  - curva: F8.3;
+  - junta mixta: F8.5.
+- **Determinismo:** la ley de la base es una función pura de los datos de la dovela. El resultado es el mismo con y
+  sin `parallel`.
+- **Janbu** clasifica `b₁` con los (c, tanφ) finales por dovela, igual que hoy con Hoek-Brown. Una junta con c = 0
+  puede cambiar la clase del bloque (X41 §0); se documenta.
+
+## F8.9 Arquitectura del motor, congelada en M1-0
+
+Las firmas son orientativas. El escritor de M1-0 las fija, las lista en su informe, y la enmienda **E18a** las congela.
+
+- **`model.rs`:**
+  - `MaterialModel::{BartonBandis, ShearNormal}`;
+  - en `Material`, como `Option` con `skip_serializing_if`: `phi_r`, `jrc`, `jcs`, `strength_curve: Vec<[f64; 2]>`,
+    `anisotropy: Vec<[f64; 2]>`, `joints: Vec<JointSpec>` y `residual: ResidualSpec`;
+  - `JointSpec { dip, dip_direction: DipDirection, a, b, strength: JointStrength }`;
+  - `JointStrength { model: JointModel, cohesion, friction_angle, phi_r, jrc, jcs, strength_curve, residual }`;
+  - `ResidualSpec { cohesion, friction_angle }`;
+  - `AnalysisSettings.strength_state: Option<StrengthState>`;
+  - `FORMAT_VERSION_V08`.
+
+  Todos con `deny_unknown_fields`.
+- **`loads.rs`:** las listas de versiones, `first_v08_field`, la puerta y las validaciones de F8.2 a F8.7.
+- **`strength.rs`:**
+  - `StrengthLaw::{BartonBandis(..), ShearNormal(..)}`;
+  - `ResolvedMaterial` con el φ del dato en grados, la moduladora y las juntas resueltas, y con la residual ya
+    aplicada;
+  - `base_law(m, y, alpha, theta_b) -> BaseLaw { Fixed { c, tan_phi }, Nonlinear(..) }`;
+  - `tangent(&Nonlinear, σ) -> (c, tanφ)` y `tau(&Nonlinear, σ) -> τ`;
+  - `resolve(m, y)` sigue siendo la ley de la matriz sin moduladora, para las caras, la grieta, ρ y los pilotes. Para
+    `barton_bandis` y `shear_normal` devuelve (0, 0), como para Hoek-Brown;
+  - `face_tau` gana las ramas de Barton-Bandis y la curva.
+- **Módulos nuevos**, con la firma y el stub de M1-0, que llena M1-1:
+  - `joints.rs`: la interpolación de la moduladora, δ, la selección, t y la combinación. Stub
+    `todo!("M1-E1")`;
+  - `nonlinear.rs`: τ y la tangente de Barton-Bandis y de la curva. Stub `todo!("M1-E2")`.
+
+  Un modelo sin campos v0.8 no llega nunca a un stub, así que la identidad se puede medir desde M1-0.
+- **`slicer.rs`:** la base (`:791`) y el contacto (`:959-1036`) llaman a `base_law`. Las caras (`:1340-1380`) llaman a
+  `face_tau` para las leyes nuevas. Solo lo edita M1-0.
+- **`strength_loop.rs`:** generalizado como F8.8, con los avisos de F8.10. Solo lo edita M1-0.
+- **`shansep.rs`:** el factor f(α) si hay moduladora. **`global.rs`** (`rho`), **`crack.rs`** y **`reinforcement.rs`**:
+  las ramas de las leyes nuevas, con la ley de la matriz. Solo M1-0.
+- **`report.rs`:** variantes nuevas de `SliceStrength` (F8.10). Solo M1-0.
+- **`lib.rs`:** el orden de los ganchos no cambia. Si M1-0 necesita tocarlo, lo dice en su informe.
+- **`crates/ogs-cli`:** `USAGE` («v0.1 a v0.8») y su test. **`crates/ogs-wasm`:** sin cambios esperados; si hacen
+  falta, en M1-0.
+
+## F8.10 Salida y códigos
+
+- **`MethodReport.strength`:**
+  - `passes`: las pasadas del lazo, se omite si el lazo no corrió (igual que hoy sin Hoek-Brown);
+  - `slices`: agrega, en orden de índice:
+    - `{ "index", "law": "barton_bandis" | "shear_normal", "normal_stress" }`, en las dovelas de esa ley en la última
+      pasada;
+    - `{ "index", "law": "joint", "joint": k, "rock_fraction": t, "normal_stress"? }`, en cada dovela cuya base
+      gobierna una junta (t < 1). `normal_stress` solo si la dovela pasó por el lazo;
+    - `{ "index", "law": "anisotropy", "factor": f }`, en cada dovela con moduladora (Mohr-Coulomb o no drenado);
+    - la entrada `shansep` gana un `"factor"` opcional, que se omite sin moduladora;
+    - una entrada por dovela: si una junta gobierna la base, va solo la entrada `joint`, aunque la matriz sea
+      Hoek-Brown.
+- **Códigos nuevos.** Van a la lista E6, a `apps/web/src/engine/warnings.ts` y a `INFORMATIVE_WARNINGS` de
+  `acceptance.rs` en M1-0:
+
+  | Código | Tipo | Cuándo |
+  |---|---|---|
+  | `nonlinear_not_converged` | estado `NotConverged` | el lazo no converge en 50 pasadas y alguna dovela del lazo no es de Hoek-Brown puro. Si todas lo son, sigue `hoek_brown_not_converged`, como hoy |
+  | `nonlinear_tension` | nota | en la última pasada, alguna dovela de Barton-Bandis, de curva o de una junta no lineal tiene σ′n ≤ 0; una vez por método |
+  | `shear_normal_extrapolated` | nota | en la última pasada, alguna dovela de curva, propia o de junta, tiene σ′n mayor que el último punto de su curva; una vez por método |
+
+- **Textos de la web.** M1-0 los escribe y W-B puede pulirlos, sin cambiar el código:
+  - `nonlinear_not_converged`: «El cálculo con resistencia no lineal no convergió: la resistencia de la base no se
+    estabilizó con el factor de seguridad.»
+  - `nonlinear_tension`: «En parte de la base el esfuerzo normal efectivo es de tracción; ahí la resistencia de
+    Barton-Bandis o de la curva τ–σ′n se tomó sin fricción.»
+  - `shear_normal_extrapolated`: «En parte de la base el esfuerzo normal supera el último punto de la curva τ–σ′n;
+    ahí se extendió el último tramo.»
+
+## F8.11 Web
+
+- **M1-0W** (sin física):
+  - congela `engine/types.ts` con F8.9 y F8.10;
+  - reúne en una fuente cada lista duplicada de X42 §7: los modelos de material con un `switch` exhaustivo y `never`
+    en el `default` (`validateLocal.ts:418-419`), el predicado «ley no lineal», el selector (`forms.ts:346-349` y
+    `MaterialsPanel.tsx:236-244`) y la tabla de versiones (`ogsJson.ts:36`, `:769-784`, `:1267-1273`);
+  - escribe la tabla «campo → versión» de F8.1 y los textos de F8.10;
+  - deja el mock rechazando los campos v0.8;
+  - la salida de un modelo sin campos v0.8 no cambia (`identity.v08.mjs` contra `v0.6.0`).
+- **W-A, panel y E/S:**
+  - selector con «Barton-Bandis» y «Curva τ–σ′n»;
+  - campos de Barton-Bandis con su ayuda;
+  - tabla de la curva y de la moduladora, con agregar y quitar, bloqueo de las filas pendientes como en las demás
+    tablas, y un gráfico SVG con la tabla de respaldo;
+  - sección «Juntas» con hasta 4 familias: buzamiento, «Buza hacia» (derecha o izquierda), A, B, la ley y sus campos,
+    y una línea de resumen que se lee en voz alta (X42 §2.2);
+  - residual en Mohr-Coulomb y en las juntas Mohr-Coulomb;
+  - «Estado de resistencia: Pico / Residual» en el panel de análisis, con la nota de F8.6;
+  - validación local con los mensajes del motor;
+  - unidades: `jcs`, las dos columnas de `strength_curve` y las cohesiones de la residual y de las juntas;
+  - ida y vuelta JSON; la versión mínima;
+  - el ejemplo nuevo en el selector (F8.13).
+- **W-B, lienzo y salidas:**
+  - achurado por familia, recortado a las regiones del material, con la pendiente del buzamiento, un token del tema
+    y una entrada en la leyenda;
+  - en la superficie crítica, las bases gobernadas por una junta (t < 1) con un trazo que no dependa del color;
+  - informe PDF: los parámetros nuevos, una tabla de juntas, la moduladora y el estado de resistencia;
+  - CSV de dovelas: columnas nuevas **solo si** el informe trae entradas nuevas. Un modelo sin campos v0.8 da el mismo
+    CSV;
+  - los avisos; la Ayuda y el glosario.
+- **E2E**, con un guion `OK`/`FAIL` por cada uno, registrados en `run_regression.sh`, y axe con 0 violaciones serias en
+  el panel nuevo:
+  - un guion de panel, a partir de `iw_b.mjs`;
+  - un guion de lienzo, a partir de `w1f_canvas.mjs` e `iw_h_axe.mjs`.
+
+## F8.12 Wheel, CLI y documentación
+
+- **Wheel:** los tipos del docstring (`ogs-py/.../__init__.py:138-180`) y un ejemplo con junta. **CLI:** `USAGE` y
+  `bench`. Los dos en M1-0 o en V1.
+- **M1-2:**
+  - `docs/formato-ogs-json.md`: la sección v0.8 y las dos convenciones de ángulo con una figura;
+  - `docs/limitaciones.md`: la sección M1, con lo pospuesto de F8.0, la ley de la matriz en caras, grieta, ρ y
+    pilotes, la tracción de la curva frente a cSlope, Janbu `b₁` y la residual parcial;
+  - `docs/verificacion.md`: las compuertas y los casos;
+  - `README.md` y `docs/desarrollo.md`.
+
+  El CHANGELOG lo escribe el coordinador.
+
+## F8.13 Verificación y casos
+
+- **Conversor a cSlope** (`to_cslope.py`):
+  - `anisotropy` pasa a `anisotropic-function` (Mohr-Coulomb) o a `anisotropy` (no drenado y SHANSEP), con la misma α;
+  - `shear_normal` pasa a `shear-normal` con los mismos puntos;
+  - `barton_bandis` pasa a `shear-normal` muestreado: el punto (0, 0) y 200 puntos con espaciado logarítmico entre
+    10⁻⁶·JCS y 2·JCS. V1 puede afinar el muestreo, y lo declara;
+  - una junta Mohr-Coulomb **con escalón** (a = b) sobre una roca Mohr-Coulomb, si `c_j/c_r = φ_j/φ_r`, pasa a
+    `anisotropic-function` con rampas de 0,01°. El factor es f = c_j/c_r, con φ en grados. La ventana pasa al marco del
+    deslizamiento con α_j = s·β (s = +1 de derecha a izquierda y −1 de izquierda a derecha, el `sign` de
+    `slicer.rs:701`), y se recorta y se repite módulo 180° cuando α_j ± a sale de [−90°, 90°]. Las juntas que no
+    cumplen la condición no tienen conversión, y el conversor lo dice.
+- **Importador:** V100 entra con `shear_normal` y sus 4 checks, con la política del corpus (X40 §1.3).
+- **Batería diferencial M1** (`verification/differential/cases_m1/`, `m1_oracle.py` y `oracle.json`):
+  - al menos 24 checks repartidos entre la moduladora (Mohr-Coulomb, no drenado y SHANSEP), la curva (las de X40 I-8 e
+    I-9 y V100), Barton-Bandis muestreado (los tres juegos de X39 §5) y la junta con escalón;
+  - superficie fija y búsqueda, con los criterios E9b: fija |Δ| ≤ 0,5 %; búsqueda de un lado,
+    FS_ogs ≤ 1,01·FS_cSlope.
+- **Casos de referencia:**
+  - **falla plana:** el ejemplo de X44 con la junta en la ventana, y la variante con el plano fuera de B que da la
+    roca (abierto: X44);
+  - **SLOPE/W:** los casos de X43 que se puedan rearmar, con la política del corpus (abierto: X43);
+  - **ejemplo de minería:** un rajo con macizo Hoek-Brown y estratificación Barton-Bandis que buza hacia fuera del
+    talud, en `examples/`, sin valor publicado.
+
+## F8.14 Compuertas
+
+| # | Compuerta | Criterio |
+|---|---|---|
+| G1 | Identidad | 0 diferencias frente a la v0.6.0 en todos los casos, ejemplos y modelos diferenciales, también en la variante `@0.8` (`identity_vs_baseline.py --normalize-version` con todas las banderas), sin entradas nuevas en `identity_exceptions.json` |
+| G2 | Identidades por capacidad | En al menos 3 modelos cada una (talud simple, ACADS 1(a) y uno con agua y sismo), con todos los métodos que aplican. **Leyes fijas, ≤ 1e-12 relativo:** moduladora 1 = sin moduladora; moduladora constante m = Mohr-Coulomb(c·m, φ·m); junta igual a la roca = la roca; a = b = 90 = la junta en todas las bases. **Leyes del lazo, ≤ 1e-9:** JRC = 0 = Mohr-Coulomb(0, φr) sin tracción; curva recta = Mohr-Coulomb; residual igual al pico = pico; el estado residual = el Mohr-Coulomb con los valores residuales |
+| G3 | Espejo | ≤ 1e-9 relativo: modelo y espejo con `dip_direction` invertida; moduladora sin reflejar; Barton-Bandis y la curva. El control negativo, un modelo asimétrico sin invertir `dip_direction`, da otro FS |
+| G4 | Oráculo | La batería M1 (≥ 24 checks) con los criterios de F8.13 |
+| G5 | Publicados | Los 4 checks de V100 con la política del corpus, más los casos de X43 y X44 que el contrato acepte en E18 |
+| G6 | Unidades | El mismo FS (≤ 1e-9) en SI y en imperial para cada ley nueva |
+| G7 | Determinismo | Dos corridas iguales byte a byte, y la misma salida con y sin `parallel`, en todos los modelos de M1 |
+| G8 | Costo | Las pasadas del lazo y el tiempo nativo y WASM de V100 y del ejemplo de minería, informados. Los modelos de Hoek-Brown no cambian de tiempo más allá del ruido (3 corridas, mediana) |
+| G9 | Web | Paridad con el motor real, ida y vuelta, `identity.v08.mjs` con 0 diferencias, los e2e nuevos, axe y la regresión completa en Chrome con FAIL = 0 |
+| G10 | Gates del repo | `fmt`, `clippy -D warnings`, `cargo test` con y sin `parallel`, aceptación, tests de la CLI y del wheel, vitest, `typecheck`, build, pytest de `verification`, el harness y la batería diferencial: todo en verde y sin fallas nuevas |
+
+## F8.15 Olas y reparto
+
+Cada escritor trabaja en su worktree, con su `CARGO_TARGET_DIR`, sin push y sin editar el CHANGELOG (PLAN §3). Los
+operadores git son Haiku.
+
+| Ola | Tarea | Escritor | Archivos propios |
+|---|---|---|---|
+| M1-0 | M1-0E: formato, esquema, plomería del motor y RED | Opus | F8.9 completo, más `schema/`, `test_schema.py`, `identity_vs_baseline.py` (base v0.6.0, variante `@0.8`), `crates/ogs-cli`, tests `crates/ogs-core/tests/m1_format.rs` y RED `m1_*` |
+| M1-0 | M1-0W: tipos y fuentes únicas de la web | Sonnet | `apps/web/src/engine/types.ts`, `warnings.ts`, `mockEngine.ts`, las fuentes únicas de F8.11, `ogsJson.ts` (versiones), `identity.v08.mjs` y los tests de listas que se rompen (X42 §1.5) |
+| M1-1 | E1: juntas y moduladora | Fable | `crates/ogs-core/src/joints.rs` y `tests/m1_joints.rs` |
+| M1-1 | E2: Barton-Bandis y curva | Opus | `crates/ogs-core/src/nonlinear.rs` y `tests/m1_nonlinear.rs` |
+| M1-1 | V1: verificación | Sonnet | `verification/harness/to_cslope.py`, `verification/tools/import_cslope.py`, `verification/differential/cases_m1/**` y `m1_*.py`, `verification/cases/**` (V100 y los casos de E18), `examples/` (ejemplo de minería), wheel |
+| M1-1 | W-A: panel y E/S | Fable | F8.11 W-A |
+| M1-1 | W-B: lienzo y salidas | Sonnet | F8.11 W-B |
+| M1-2 | Documentación y cifras | Opus y Fable | F8.12 M1-2 |
+
+- **M1-1 empieza** cuando M1-0E y M1-0W están integrados en `m1-integracion`, el coordinador reejecutó G1 y G10
+  (sin los RED) y E18a congeló las firmas.
+- **La web prueba contra el motor real** cuando E1 y E2 están integrados y el coordinador regeneró el WASM. Hasta
+  entonces, W-A y W-B trabajan con el mock y los tests de tipo.
+- **Un cambio en un archivo ajeno** se pide al coordinador como enmienda. Nadie lo hace por su cuenta.
+
+## Enmiendas
+
+(ninguna todavía)
