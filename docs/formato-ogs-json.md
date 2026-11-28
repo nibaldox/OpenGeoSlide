@@ -2630,8 +2630,8 @@ Se rechazan antes de cortar dovelas, con `InvalidModel`:
 | Combinación | Mensaje | Por qué |
 |---|---|---|
 | `bishop` con `analysis.search.non_circular` | `el método bishop no se admite con analysis.search.non_circular (la superficie crítica es una polilínea)` | el FS de Bishop en una superficie no circular depende de un eje de momentos sin significado físico |
-| `tension_crack.depth = "auto"` con un material `hoek_brown` o `shansep` | `analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; use una profundidad fija` | la profundidad de Rankine necesita c y φ fijos |
-| un pilote con `lateral_pressure` (Ito-Matsui) con un material `hoek_brown` o `shansep` | `lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep` | la fórmula de Ito-Matsui necesita c y φ fijos |
+| `tension_crack.depth = "auto"` con un material `hoek_brown`, `shansep`, `barton_bandis` o `shear_normal` (E18b) | `analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal; use una profundidad fija` | la profundidad de Rankine necesita c y φ fijos |
+| un pilote con `lateral_pressure` (Ito-Matsui) con un material `hoek_brown`, `shansep`, `barton_bandis` o `shear_normal` (E18b) | `lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal` | la fórmula de Ito-Matsui necesita c y φ fijos |
 
 La grieta con **profundidad fija** sí se admite (ejemplo arriba). El arrancamiento `interface` de un refuerzo usa su propio
 `friction_angle` y no cambia. Las tres son reglas que relacionan dos partes del documento: **las valida solo el motor**, y el
@@ -2639,14 +2639,14 @@ esquema las acepta.
 
 Con una grieta automática:
 
-<!-- ogs-fragmento base=hb-roca-sa ruta=analysis.tension_crack esperado=error:analysis.tension_crack.depth~"auto"~no~se~admite~con~materiales~hoek_brown~o~shansep;~use~una~profundidad~fija esquema=acepta -->
+<!-- ogs-fragmento base=hb-roca-sa ruta=analysis.tension_crack esperado=error:analysis.tension_crack.depth~"auto"~no~se~admite~con~materiales~hoek_brown,~shansep,~barton_bandis~o~shear_normal;~use~una~profundidad~fija esquema=acepta -->
 ```json
 { "depth": "auto", "water_fill": 0.0 }
 ```
 
 Con un pilote de Ito-Matsui:
 
-<!-- ogs-fragmento base=hb-roca-sa ruta=reinforcements esperado=error:lateral_pressure~(Ito-Matsui)~no~se~admite~con~materiales~hoek_brown~o~shansep esquema=acepta -->
+<!-- ogs-fragmento base=hb-roca-sa ruta=reinforcements esperado=error:lateral_pressure~(Ito-Matsui)~no~se~admite~con~materiales~hoek_brown,~shansep,~barton_bandis~o~shear_normal esquema=acepta -->
 ```json
 [ { "type": "pile", "id": "P1", "x1": 21.0, "y1": 20.0, "x2": 21.0, "y2": 10.0, "spacing": 2.4, "application": "passive",
     "direction": "angle", "angle": 0, "lateral_pressure": { "model": "ito_matsui", "diameter": 0.8, "location": "centroid" } } ]
