@@ -1,7 +1,8 @@
 // M1-1 W-A fase B · el ejemplo de demostración `rajo_estratificado` desde el selector de ejemplos (07_CONTRATOS_M1.md E18h §1, F8.13): está en
 // «Archivo ▸ Ejemplos» como destacado («Rajo con juntas») y en la lista, en la categoría «Con juntas o anisotropía», con el rótulo de su id y
 // el título del archivo; se abre como modelo (macizo Hoek-Brown con dos familias de juntas), se calcula con el motor de la 0.8 y da lo mismo
-// que `ogs analyze examples/rajo_estratificado.ogs.json`; guardado, es el mismo modelo. No es un caso de verificación: no tiene comprobaciones.
+// que `ogs analyze examples/rajo_estratificado.ogs.json`; guardado, es el mismo modelo. No es un caso de verificación: no tiene comprobaciones,
+// la vista «Casos de verificación» no lo lista y su aviso de apertura no habla de comprobaciones (E18j §3 y §4).
 // Uso: ver m1_panel_lib.mjs.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -41,6 +42,10 @@ try { await dlg.waitFor({ state: 'visible', timeout: 1200 }); await dlg.getByRol
 await page.waitForFunction((t) => (document.querySelector('.ea-status strong')?.textContent ?? '').includes(t), model.meta.title.slice(0, 20), { timeout: 15000 });
 const status = (await page.locator('.ea-status strong').first().textContent()).trim();
 step('se abre como modelo, con el título del archivo', status.includes(model.meta.title), { status });
+// E18j §4: el aviso de apertura de una demostración no habla de comprobaciones publicadas (no tiene ninguna que descartar).
+const notices = await page.locator('[data-testid="notices"] li').allInnerTexts();
+const opened = notices.map((t) => t.replace(/\s+/g, ' ').trim()).find((t) => t.includes('abierto como modelo')) ?? '';
+step('el aviso dice «Ejemplo rajo_estratificado abierto como modelo.», sin «se descartan sus comprobaciones publicadas»', opened.includes('Ejemplo rajo_estratificado abierto como modelo.') && !/comprobaciones/.test(opened), { opened, notices });
 
 // 3. El panel muestra el macizo con sus dos familias
 await tab(page, 'Materiales');
@@ -70,22 +75,13 @@ if (HAS_ENGINE) {
   await shot(page, 'm1-panel-ejemplo-resultado');
 } else console.log('PENDIENTE (OGS_V08_ENGINE): calcular el ejemplo y compararlo con la CLI necesita el motor con la 0.8');
 
-// 6. No es un caso de verificación: el archivo no tiene comprobaciones. La vista «Casos de verificación» usa el mismo catálogo, así que lo
-//    lista (al final) y lo calcula, pero no muestra la tabla «Verificación»: no hay valor publicado con el que comparar.
+// 6. No es un caso de verificación: el archivo no tiene comprobaciones, y la vista «Casos de verificación» no lo lista (E18j §3). Sigue en
+//    el selector de ejemplos del editor (paso 1).
 step('el archivo de examples/ no tiene comprobaciones (es un modelo, no un caso)', !('checks' in model) && model.format === 'opengeoslide');
 await lib.showView(page, 'Casos');
-const caseSelect = page.locator('.cases-view select').first();
-const caseOptions = await caseSelect.locator('option').evaluateAll((l) => l.map((o) => o.value));
-step('«Casos de verificación» lo lista al final, después de los casos publicados', caseOptions[caseOptions.length - 1] === KEY && caseOptions.filter((v) => v.startsWith('example:')).length === 1, { n: caseOptions.length, ultimo: caseOptions[caseOptions.length - 1] });
-if (HAS_ENGINE) {
-  await caseSelect.selectOption(KEY);
-  await page.getByRole('button', { name: 'Comprobar caso', exact: true }).click();
-  await page.waitForSelector('#results-title', { timeout: 240000 });
-  await page.getByRole('button', { name: 'Comprobar caso', exact: true }).waitFor({ timeout: 240000 });
-  await page.waitForTimeout(300);
-  const cases = { results: await page.locator('#results-title').count(), checks: await page.locator('#checks-title').count(), error: await page.locator('.cases-view .banner-error').count() };
-  step('«Comprobar caso» lo calcula sin error y no muestra la tabla «Verificación» (no tiene valor publicado)', cases.results === 1 && cases.checks === 0 && cases.error === 0, cases);
-  await shot(page, 'm1-panel-ejemplo-casos');
-} else console.log('PENDIENTE (OGS_V08_ENGINE): «Comprobar caso» con el ejemplo necesita el motor con la 0.8');
+const caseOptions = await page.locator('.cases-view select').first().locator('option').evaluateAll((l) => l.map((o) => ({ value: o.value, id: o.textContent.split(':')[0] })));
+const nIncluidos = Number(/Casos convertidos e incluidos: \*\*(\d+)\*\*/.exec(readFileSync(path.join(REPO, 'verification/cases/INDEX.md'), 'utf8'))?.[1]);
+step('«Casos de verificación» lista solo los casos publicados (los del índice), sin la demostración', caseOptions.length === nIncluidos && !caseOptions.some((o) => o.value.startsWith('example:') || o.id === 'rajo_estratificado'), { n: caseOptions.length, indice: nIncluidos, demos: caseOptions.filter((o) => o.value.startsWith('example:')) });
+await lib.showView(page, 'Lienzo');
 
 await finish(browser, page);

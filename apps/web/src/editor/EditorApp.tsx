@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { loadBuiltinCases } from '../cases';
+import { DEMO_KEY_PREFIX, loadBuiltinCases } from '../cases';
 import type { EngineClient } from '../engine/client';
 import type { MethodKind } from '../engine/types';
 import { loadDraftChain, type Draft } from '../io/draft';
@@ -150,6 +150,16 @@ export function fileStatusText({
  */
 export function docLabelText(input: { fileName: string | null; title: string | null | undefined; example: boolean; dirty: boolean }): string {
   return `${documentTitle(input)} · ${input.dirty ? 'con cambios sin guardar' : 'sin cambios'}`;
+}
+
+/**
+ * Aviso al abrir una entrada del catálogo como modelo. Un caso publicado pierde sus comprobaciones al abrirse; una demostración (clave
+ * `example:`, 07_CONTRATOS_M1.md E18j §4) no tiene ninguna que descartar, y el aviso no lo dice.
+ */
+export function caseOpenedNotice(entry: { key: string; caseData: { id: string } }): string {
+  return entry.key.startsWith(DEMO_KEY_PREFIX)
+    ? `Ejemplo ${entry.caseData.id} abierto como modelo.`
+    : `Caso ${entry.caseData.id} abierto como modelo (se descartan sus comprobaciones publicadas).`;
 }
 
 /** Nodos de la cabecera (los crea `App`) donde el editor muestra el chip de estado y los menús «Archivo» y «Exportar». */
@@ -431,7 +441,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       return;
     }
     loadDoc(opened.doc, null, { saved: true, example: true });
-    notify('info', `Caso ${entry.caseData.id} abierto como modelo (se descartan sus comprobaciones publicadas).`);
+    notify('info', caseOpenedNotice(entry));
   };
 
   // ───────── Importar y exportar ─────────

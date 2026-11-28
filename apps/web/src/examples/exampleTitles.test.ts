@@ -38,6 +38,12 @@ describe('exampleTitles', () => {
       expect(e.source.trim(), id).not.toBe('');
     }
     expect(exampleTitles.V047a?.title).toBe('ACADS 1(a): talud homogéneo seco');
+    // El recorrido `u4p_polish` (paso 5b) aplica su filtro al rótulo entero del selector, con la fuente: «SLOPE/W» en una fuente lo
+    // hacía fallar (07_CONTRATOS_M1.md E18j §1). El nombre de un programa en la fuente no debe traer esas palabras.
+    const inLabel = /\b(slope|dry|water table|homogeneous|layer|wall|cutting|surcharge|earth dam|example)\b/i;
+    for (const id of Object.keys(exampleTitles)) expect(exampleLabel(id, ''), id).not.toMatch(inLabel);
+    expect(exampleTitles['COMPOUND-D']?.source).toBe('GeoStudio, ejemplo «Compound Strength» (Seequent)');
+    expect(exampleTitles['COMPOUND-I']).toBeUndefined();
   });
 
   it('el listado conserva el id y añade la fuente entre paréntesis', () => {

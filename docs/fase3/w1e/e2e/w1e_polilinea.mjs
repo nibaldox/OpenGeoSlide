@@ -183,7 +183,13 @@ await page.getByRole('tab', { name: 'Casos de verificación' }).click();
 const casesBoxes = await page.locator('#mode-cases-panel fieldset input[type="checkbox"]').evaluateAll((els) => els.map((e) => e.closest('label').textContent.trim()));
 step('10 Casos ofrece los cinco métodos con las etiquetas de F3.9', casesBoxes.join('|') === 'Bishop simplificado|Spencer|Morgenstern-Price|Janbu simplificado|Janbu corregido', { casesBoxes });
 const bishopCases = page.locator('#mode-cases-panel').getByRole('checkbox', { name: 'Bishop simplificado' });
-step('10b con un caso circular Bishop está habilitado y marcado', (await bishopCases.isEnabled()) && (await bishopCases.isChecked()));
+// M1 (07_CONTRATOS_M1.md E18j §2): el caso circular se elige por su id. Antes se usaba el primero de la lista, que era HAM1 (círculo fijo); desde
+// M1 el primero es COMPOUND-D, que no es circular (búsqueda con `global`) y deshabilita Bishop. El orden del catálogo no cambia.
+const caseSelect = page.locator('#mode-cases-panel .cases-view select').first();
+const circularCase = await caseSelect.locator('option').evaluateAll((l) => l.find((o) => o.textContent.startsWith('HAM1:'))?.value ?? null);
+await caseSelect.selectOption(circularCase);
+await page.waitForTimeout(200);
+step('10b con un caso circular Bishop está habilitado y marcado', (await bishopCases.isEnabled()) && (await bishopCases.isChecked()), { caso: circularCase });
 const f3 = path.join(process.env.TMPDIR, 'w1e-caso-polilinea.json');
 writeFileSync(f3, JSON.stringify({ id: 'POLI', title: 'Polilínea fija', model: { ...base, analysis: { ...base.analysis, methods: ['spencer'] } }, checks: [] }));
 await page.locator('#mode-cases-panel input[type="file"]').setInputFiles(f3);

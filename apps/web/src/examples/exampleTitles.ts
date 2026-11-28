@@ -194,8 +194,8 @@ export const exampleTitles: Readonly<Record<string, ExampleTitle>> = {
   'ROCPLANE-R1': { title: 'Falla plana de Sau Mau Ping con grieta de tracción', source: 'RocPlane, manual de verificación §1.1; Hoek, 2000' },
   'ROCPLANE-R1-roca': { title: 'Falla plana de Sau Mau Ping con grieta, junta fuera de la ventana (control)', source: 'RocPlane, manual de verificación §1.1; Hoek, 2000' },
   'ROCPLANE-R1-kh0': { title: 'Falla plana de Sau Mau Ping con grieta, sin sismo (control)', source: 'RocPlane, manual de verificación §1.1; Hoek, 2000' },
-  'COMPOUND-I': { title: 'Resistencia compuesta de roca y junta, talud hacia la izquierda', source: 'SLOPE/W, Compound Strength (Seequent)' },
-  'COMPOUND-D': { title: 'Resistencia compuesta de roca y junta, talud hacia la derecha', source: 'SLOPE/W, Compound Strength (Seequent)' },
+  // COMPOUND-I no lleva título: pasó a `verification/pending/M1` (07_CONTRATOS_M1.md E18f) y esta tabla nombra solo los casos publicados.
+  'COMPOUND-D': { title: 'Resistencia compuesta de roca y junta, talud hacia la derecha', source: 'GeoStudio, ejemplo «Compound Strength» (Seequent)' },
   'V098-nc': { title: 'Talud de ejemplo sin carga sísmica, búsqueda no circular', source: 'manual de verificación de un programa comercial' },
   HAM1: { title: 'Talud de roca con Hoek-Brown, ejemplo 1 de Hammah et al., geometría reconstruida', source: 'Hammah et al., 2005' },
   V104a: { title: 'Terraplén sobre arcilla sin exceso de presión de poros (tutorial de B-barra, paso 1)', source: 'tutorial de un programa comercial' },
