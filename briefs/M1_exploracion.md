@@ -208,3 +208,70 @@ trabajo entre escritores con archivos disjuntos.
    plantilla, y cómo se registran en `docs/fase3/iw/e2e/run_regression.sh`.
 5. **Reparto:** una propuesta para una ola web de dos escritores con archivos disjuntos (panel e I/O frente a lienzo y
    salidas), con la lista de archivos compartidos.
+
+## Segunda pasada (XP): casos publicados para juntas y Barton-Bandis
+
+La primera pasada (X38 a X42) dejó sin referencia publicada la ventana de juntas y Barton-Bandis. Estas dos tareas
+buscan referencias que el contrato pueda usar como compuertas. Valen las mismas reglas comunes de arriba.
+
+### X43: los ejemplos y la verificación de SLOPE/W
+
+**Pregunta:** qué ejemplos publicados de SLOPE/W verifican una ventana de juntas, una moduladora por ángulo y
+Barton-Bandis, y si se pueden rearmar.
+
+1. **Descarga** con `curl -L -o` a `$TMPDIR/m1-x43/` y extrae con `pdftotext -layout`. No uses solo `web_extract`, que
+   trunca los PDF largos. Los PDF son:
+   - `https://files.seequent.com/GeoStudio/SlopeW/Rock%20Joint%20and%20Rock%20Mass%20Shear%20Strength%20Models.pdf`
+     (Barton y Choubey muestreado con *Shear/Normal*: JRC = 8, JCS = 4000 kPa, φr = 20°);
+   - `https://files.seequent.com/GeoStudio/SlopeW/Material%20Model%20Compound%20Strength.pdf` (juntas por buzamiento y
+     rumbo con rangos A y B);
+   - `https://files.seequent.com/GeoStudio/SlopeW/Anisotropic%20strength.pdf` (FS 1,247);
+   - el *SLOPE/W Verification Manual*, §2.47 «Compound Strength vs Anisotropic Function» (FS 1,113 y 1,118). Busca su
+     URL en `files.seequent.com` o desde `https://xslope.org/en/latest/verification/geostudio/`.
+2. **Para cada ejemplo:**
+   - la geometría (coordenadas, o «solo figura»);
+   - los materiales con todos sus parámetros;
+   - el agua;
+   - el método, la superficie (buscada o fija) y la búsqueda;
+   - cada FS publicado, con la frase citada.
+
+   Para la ventana de juntas (*Compound Strength*), copia la regla exacta: cómo se mide el ángulo, qué se interpola
+   entre A y B (c y tan φ, o c y φ), y cómo se elige entre varias juntas. Compárala con la regla de Slide2 *Anisotropic
+   Linear* que está en `$TMPDIR/m1-coord/exploracion/X38.md`.
+3. **Rearmado.** Para cada ejemplo con geometría en texto o en tabla, arma el modelo en cSlope
+   (`$TMPDIR/oracle-venv/bin/python`). Corre la variante que cSlope sabe correr:
+   - *Anisotropic Function* con `anisotropic-function`, cuidando la convención de signo de α en marco de deslizamiento
+     (X38 §3.1);
+   - Barton-Bandis muestreado como `shear-normal`.
+
+   Compara con el FS publicado. Si la geometría está solo en una figura con ejes legibles, digitalízala, márcala
+   «digitalizada» y súmale +1 % de tolerancia (política de `tolerance.ts` en X40 §1.3). Deja los JSON y los scripts en
+   `$TMPDIR/m1-x43/`.
+4. **Salida:** una tabla de filas de aceptación candidatas: el caso, la capacidad, el FS publicado, el FS de cSlope, la
+   tolerancia y si es rearmable.
+
+### X44: la falla plana de Hoek y Bray como referencia analítica
+
+**Pregunta:** qué ejemplo resuelto y publicado de falla plana sobre una junta sirve de referencia exacta para una
+superficie fija que sigue la junta.
+
+1. **Fuente:** Hoek, *Practical Rock Engineering*, el capítulo de falla plana o el del ejemplo del talud de Hong Kong
+   (PDF libre en `static.rocscience.cloud`, junto al de X39 S7), o Wyllie y Mah, *Rock Slope Engineering*, si encuentras
+   el ejemplo en una fuente abierta. Descarga con `curl` y extrae con `pdftotext`. Copia:
+   - los datos: H, ψf, ψp, γ, c, φ, la grieta, el agua y kh si lo hay;
+   - las ecuaciones con su número;
+   - cada FS publicado, con la frase citada.
+2. **Recálculo** en Python de cada FS con las ecuaciones de la fuente. Debe coincidir con el publicado al redondeo.
+3. **Modelo ogs v0.6.0** (`$TMPDIR/m1-base/ogs`):
+   - el talud con un solo material que tenga la resistencia de la junta;
+   - una superficie **fija** poligonal que sigue el plano de la junta desde la cresta, o desde la grieta si el ejemplo la
+     tiene, hasta la cara. Lee `docs/formato-ogs-json.md` para la superficie poligonal, la grieta (formato v0.5) y el
+     agua;
+   - Spencer, Morgenstern-Price y Janbu corregido. Bishop no se ofrece en polilíneas.
+
+   Con todas las bases sobre el plano, el FS de un método que cumple el equilibrio de fuerzas debería ser igual a la
+   solución del bloque rígido. Mídelo, explica cualquier diferencia (la grieta, el agua, el Janbu corregido) y di qué
+   métodos dan la solución exacta y con qué tolerancia. Deja los modelos en `$TMPDIR/m1-x44/`.
+4. **Variantes para la compuerta de M1:** el mismo modelo, pero con la roca más resistente y la junta como ventana
+   (formato v0.8, que todavía no existe). Escribe las variantes como especificación: los datos, la ventana, el FS
+   esperado y por qué.

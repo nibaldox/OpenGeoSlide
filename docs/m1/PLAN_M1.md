@@ -71,27 +71,27 @@ Son propuestas del coordinador y se pueden cambiar sin costo hasta que se congel
   | Rol | Agente | Modelo |
   |---|---|---|
   | Exploración, prototipos y tareas simples (ramas, worktrees, commits de briefs y hallazgos, limpieza) | Haiku | `anthropic` / `claude-haiku-5-5` |
-  | Código: motor, web, verificación y documentación | Fable y Opus | `anthropic` / `claude-fable-5-2` y `anthropic` / `claude-opus-5-5` |
+  | Código: motor, web, verificación y documentación | Fable, Opus y Sonnet | `anthropic` / `claude-fable-5-2`, `anthropic` / `claude-opus-5-5` y `anthropic` / `claude-sonnet-5-5` |
   | Revisión adversarial | Antigravity | `agy`, Gemini |
   | Lente cruzada, si Antigravity no autentica | Terra, solo lectura | `openai-codex` / `gpt-6.1-terra` |
   | Plan, contrato, arbitraje, gates e integración | coordinador | Claude Opus |
 
   - Las rutas se comprobaron el 2026-11-28 con una respuesta real («OK»), también la de `agy`.
-  - Las tareas de código se reparten entre Fable y Opus por propiedad de archivos; el contrato fija el reparto de
-    cada ola. Cada corrida se anota en `$TMPDIR/m1-coord/escritores.jsonl` (tarea, agente, duración, commits,
+  - Las tareas de código se reparten entre Fable, Opus y Sonnet por propiedad de archivos; el contrato fija el reparto
+    de cada ola. Cada corrida se anota en `$TMPDIR/m1-coord/escritores.jsonl` (tarea, agente, duración, commits,
     archivos, ediciones fuera de alcance, paradas y gates que reejecutó el coordinador), y el cierre del bloque trae
     la tabla comparativa.
-  - Si una ruta se corta por cuota, la tarea pasa a Sonnet (`anthropic` / `claude-sonnet-5-5`) con una nota de relevo.
+  - Si una ruta se corta por cuota, la tarea pasa a otro de los tres escritores con una nota de relevo.
 
 ## 2. Olas
 
 | Ola | Contenido | Agentes |
 |---|---|---|
 | MX | Exploración X38-X42 en paralelo | 5 × Haiku |
-| XP | Prototipos sobre las dovelas del motor contra el oráculo, con las filas de aceptación (anisotropía y juntas; curvas de σ′n) | Haiku |
+| XP | Segunda pasada: casos publicados para juntas y Barton-Bandis (X43 SLOPE/W, X44 falla plana de Hoek y Bray) | 2 × Haiku |
 | M1-0 | Tipos, esquema 0.8, ganchos y tests RED | un escritor |
-| M1-1 | Motor (leyes nuevas), verificación (casos, batería, oráculo) y web (panel de materiales, lienzo y salidas) | Fable y Opus, archivos disjuntos |
-| M1-2 | Cierre: promoción de casos, documentación, cifras y regresión completa | Fable y Opus |
+| M1-1 | Motor (leyes nuevas), verificación (casos, batería, oráculo) y web (panel de materiales, lienzo y salidas) | Fable, Opus y Sonnet, archivos disjuntos |
+| M1-2 | Cierre: promoción de casos, documentación, cifras y regresión completa | Fable, Opus y Sonnet |
 | RM1 | Revisión adversarial con dos lentes en un clon congelado, olas correctivas y revisión de cierre | Antigravity |
 | Versión | Commit de versión, gates y la espera del «sube» del usuario | coordinador |
 
