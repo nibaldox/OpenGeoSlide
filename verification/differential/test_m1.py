@@ -263,3 +263,92 @@ def test_m1_ogs_mirror_pairs_agree_to_1e9(engine):
     for a, b, method in (("M1-MOD-01", "M1-MOD-02", "bishop"), ("M1-JNT-01", "M1-JNT-03", "bishop"),
                          ("M1-JNT-01", "M1-JNT-03", "spencer")):
         assert math.isclose(fos(a, method), fos(b, method), rel_tol=1e-9), (a, b, method)
+
+
+# ------------------------------------------------------------------ identidades de juntas con ley no lineal (G2, ≤ 1e-9)
+# E1 no pudo probarlas sin la ley de E2: se prueban aquí, en ogs, con los cinco métodos y en dos geometrías (el modelo y su espejo).
+
+ALL_METHODS = ("bishop", "spencer", "morgenstern_price", "janbu_simplified", "janbu_corrected")
+# σ′n mínimo que ogs informa por dovela con ley no lineal, por id de modelo. G2 pide las identidades "sin tracción": en σ′n ≤ 0 la curva da
+# τ = max(0, τ(0)) y la junta Barton-Bandis τ = 0 (F8.2, F8.3), mientras que Mohr-Coulomb da c + σ′n·tan φ; con tracción ya no son iguales.
+MIN_SIGMA: dict[str, float] = {}
+
+
+def _all_methods_fos(exe: str, model: dict, tmp_path) -> dict[str, float]:
+    """FS de los cinco métodos en el círculo fijo del modelo (sin búsqueda), en una sola corrida de ogs."""
+    import subprocess
+    doc = json.loads(json.dumps(model))
+    doc["analysis"]["methods"] = list(ALL_METHODS)
+    doc["analysis"].pop("search", None)
+    path = tmp_path / f"{doc['meta']['id']}.ogs.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    proc = subprocess.run([exe, "analyze", str(path)], capture_output=True, text=True, timeout=run.OGS_TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[:300]
+    out = {}
+    for res in json.loads(proc.stdout)["results"]:
+        assert res["status"] == "converged" and res["fos"] is not None, (doc["meta"]["id"], res["method"], res["status"])
+        out[res["method"]] = res["fos"]
+        for sl in ((res.get("strength") or {}).get("slices", [])):
+            if sl.get("normal_stress") is None:
+                continue
+            MIN_SIGMA[doc["meta"]["id"]] = min(MIN_SIGMA.get(doc["meta"]["id"], math.inf), sl["normal_stress"])
+    assert sorted(out) == sorted(ALL_METHODS)
+    return out
+
+
+def _joint_variant(base_id: str, mid: str, joint_strength: dict, rock: dict | None = None, residual: bool = False,
+                   a: float = 8.0, b: float = 25.0) -> dict:
+    """El modelo `base_id` (junta en contra del talud, o su espejo) con otra ley de junta y una ventana con rampa (a < b)."""
+    model = json.loads(json.dumps({m["meta"]["id"]: m for m in build_m1.models()}[base_id]))
+    model["meta"] = {"id": mid, "title": mid}
+    (material,) = model["materials"]
+    material.update(rock or {})
+    joint = material["joints"][0]
+    joint.update(a=a, b=b, strength=joint_strength)
+    if residual:
+        model["analysis"]["strength_state"] = "residual"
+    return model
+
+
+JOINT_BASES = ("M1-JNT-01", "M1-JNT-03")          # en contra del talud, hacia -x y hacia +x (el espejo)
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_joint_barton_bandis_with_jrc_zero_is_a_mohr_coulomb_joint_0_phi_r(engine, tmp_path, base):
+    """JRC = 0: τ = σ′n·tan φr, la junta Mohr-Coulomb (c = 0, φr); la dovela entra al lazo y converge al mismo FS (≤ 1e-9)."""
+    bb = _joint_variant(base, "T-bb0", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 0.0, "jcs": 5000.0})
+    mc_joint = _joint_variant(base, "T-mc0", {"model": "mohr_coulomb", "cohesion": 0.0, "friction_angle": 18.0})
+    got, ref = _all_methods_fos(engine, bb, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-bb0"] > 0.0, MIN_SIGMA["T-bb0"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+    # el control: con JRC = 8 la junta es más fuerte y el FS cambia (la fila no es ociosa)
+    rough = _joint_variant(base, "T-bb8", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0})
+    assert _all_methods_fos(engine, rough, tmp_path)["bishop"] > 1.001 * ref["bishop"]
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_joint_with_a_straight_curve_is_the_equivalent_mohr_coulomb_joint(engine, tmp_path, base):
+    """Una curva recta (0, c)–(1000, c + 1000·tan φ) es la junta Mohr-Coulomb (c, φ) (≤ 1e-9, todos los métodos)."""
+    c, phi = 4.0, 35.0        # (4, 17) deja una dovela con σ′n = −0,008 kPa y la identidad se rompe en 9e-7 (tracción, F8.3): ver MIN_SIGMA
+    line = _joint_variant(base, "T-sn", {"model": "shear_normal",
+                                         "strength_curve": [[0.0, c], [1000.0, c + 1000.0 * math.tan(math.radians(phi))]]})
+    mc_joint = _joint_variant(base, "T-mcj", {"model": "mohr_coulomb", "cohesion": c, "friction_angle": phi})
+    got, ref = _all_methods_fos(engine, line, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-sn"] > 0.0, MIN_SIGMA["T-sn"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+
+
+@pytest.mark.parametrize("base", JOINT_BASES)
+def test_m1_barton_bandis_joint_in_the_residual_state_has_jrc_zero(engine, tmp_path, base):
+    """F8.6: con `strength_state` residual la junta Barton-Bandis toma JRC = 0 (τ = σ′n·tan φr); la roca Mohr-Coulomb usa su residual."""
+    rock = {"residual": {"cohesion": 20.0, "friction_angle": 30.0}}      # residual igual al pico en la roca: solo cambia la junta
+    residual = _joint_variant(base, "T-res", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0}, rock, residual=True)
+    mc_joint = _joint_variant(base, "T-mcr", {"model": "mohr_coulomb", "cohesion": 0.0, "friction_angle": 18.0})
+    got, ref = _all_methods_fos(engine, residual, tmp_path), _all_methods_fos(engine, mc_joint, tmp_path)
+    assert MIN_SIGMA["T-res"] > 0.0, MIN_SIGMA["T-res"]
+    for method in ALL_METHODS:
+        assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
+    peak = _joint_variant(base, "T-pk", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0}, rock)
+    assert _all_methods_fos(engine, peak, tmp_path)["bishop"] > 1.001 * got["bishop"]      # el pico es más fuerte: la fila no es ociosa
