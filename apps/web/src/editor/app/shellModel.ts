@@ -156,8 +156,14 @@ function materialsSummary(doc: ModelDoc): Summary {
   if (materials.length === 0) return { summary: 'Sin materiales', base: 'empty' };
   const models = modelsPresent(materials);
   const n = count(materials.length, 'material', 'materiales');
+  // v0.8 (F8.4, F8.5): las juntas y la moduladora cambian la resistencia de la base sin cambiar el modelo; el resumen las nombra.
+  const joints = materials.some((m) => (m.joints?.length ?? 0) > 0);
+  const anisotropy = materials.some((m) => (m.anisotropy?.length ?? 0) > 0);
+  const extra = `${joints ? ' · juntas' : ''}${anisotropy ? ' · anisotropía' : ''}`;
+  const modelCount = `${n} · ${count(models.length, 'modelo', 'modelos')}`;
   return {
-    summary: fit(`${n} · ${models.map((m) => materialModelLabel(m)).join(', ')}`, `${n} · ${count(models.length, 'modelo', 'modelos')}`, n),
+    // Si no cabe todo, se acorta primero la lista de modelos y se conserva el aviso de las juntas y de la anisotropía.
+    summary: fit(`${n} · ${models.map((m) => materialModelLabel(m)).join(', ')}${extra}`, `${modelCount}${extra}`, `${n}${extra}`, modelCount, n),
     base: 'done',
   };
 }
@@ -223,8 +229,14 @@ function analysisSummary(doc: ModelDoc): Summary {
   const methods = METHOD_ORDER.filter((m) => requested.includes(m));
   const slices = count(a?.slices ?? 50, 'dovela', 'dovelas');
   if (methods.length === 0) return { summary: 'Sin métodos', base: 'empty' };
+  // v0.8 (F8.6): con el estado «Residual» el cálculo usa otra resistencia; el resumen lo dice. «Pico» es el predeterminado y no se nombra.
+  const state = a?.strength_state === 'residual' ? ' · residual' : '';
   return {
-    summary: fit(`${methods.map((m) => METHOD_SHORT_LABELS[m]).join(' · ')} · ${slices}`, `${count(methods.length, 'método', 'métodos')} · ${slices}`, slices),
+    summary: fit(
+      `${methods.map((m) => METHOD_SHORT_LABELS[m]).join(' · ')} · ${slices}${state}`,
+      `${count(methods.length, 'método', 'métodos')} · ${slices}${state}`,
+      `${slices}${state}`,
+    ),
     base: 'done',
   };
 }

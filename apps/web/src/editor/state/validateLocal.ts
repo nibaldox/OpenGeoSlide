@@ -6,11 +6,11 @@
 // ni `search` son errores; un vértice consecutivo repetido es un aviso (el motor lo acepta). Los rangos numéricos son los de briefs/00_CONTRATOS.md §1 y §4.5, más F1.1 (sismo y cargas).
 // `path` es un puntero JSON. Los números de región y de arista de los textos son de base 1 (como en la UI).
 
-import type { AnalysisSettings, GlobalSpec, Material, Model, Point, Reinforcement } from '../../engine/types';
+import type { AnalysisSettings, GlobalSpec, JointSpec, Material, MaterialModel, Model, Point, Reinforcement, ResidualSpec } from '../../engine/types';
 import { GLOBAL_GENERATED_MAX, GLOBAL_GENERATED_MIN, GLOBAL_SEED_MAX, GLOBAL_SEED_MIN, isGlobalAlgorithm } from '../../engine/globalSearch';
 import type { Issue, ModelDoc } from '../types';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
-import { ENGINE_GATE_FROM, hasNonLinearStrength, isKnownOgsVersion, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
+import { ENGINE_GATE_FROM, OGS_V08, hasNonLinearStrength, isJointModel, isKnownOgsVersion, modelsIntroducedIn, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
 import { isFiniteNumber } from './docUtils';
 import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
 import { geotechAdvisories, validPiezo } from './geotech';
@@ -395,6 +395,329 @@ function validateV06Material(m: Material, base: string, issues: Issue[]): void {
   }
 }
 
+// ───────────────────────── Materiales de la v0.8 (F8.2 a F8.7) ─────────────────────────
+//
+// Los mensajes son los del motor, letra por letra (`crates/ogs-core/src/loads.rs`: `validate_v08_material`, `validate_joint`,
+// `validate_barton_bandis`, `validate_curve`, `validate_anisotropy` y `validate_residual`), y salen en su mismo orden. El motor se detiene en el
+// primer error; aquí se listan todos los de reglas independientes, así que el primero de la lista es el que da el motor.
+// `v08.rules.test.ts` busca cada texto en el código fuente del motor y `parity.v08.test.ts` lo compara con el binario real.
+
+/** Modelos de material que llegaron con la v0.8 (`barton_bandis` y `shear_normal`), de la lista única. */
+const V08_MODELS: readonly MaterialModel[] = modelsIntroducedIn(OGS_V08).map((m) => m.value);
+
+/** Campos de resistencia de los modelos anteriores a la v0.8, en el orden del motor (F3.2, F6.2, F6.3). */
+const PRE_V08_STRENGTH_KEYS = [
+  'cohesion',
+  'friction_angle',
+  'undrained_strength',
+  'strength_datum',
+  'strength_gradient',
+  'strength_limit',
+  'ucs',
+  'gsi',
+  'mi',
+  'disturbance',
+  'shansep',
+] as const;
+
+type V08Key = 'phi_r' | 'jrc' | 'jcs' | 'strength_curve' | 'anisotropy' | 'joints' | 'residual';
+
+/** Campos de la v0.8 que cada modelo prohíbe, en el orden del motor (F8.2 a F8.7). */
+function forbiddenV08Keys(model: MaterialModel): readonly V08Key[] {
+  switch (model) {
+    case 'barton_bandis':
+      return ['strength_curve', 'anisotropy', 'joints', 'residual'];
+    case 'shear_normal':
+      return ['phi_r', 'jrc', 'jcs', 'anisotropy', 'joints', 'residual'];
+    case 'mohr_coulomb':
+      return ['phi_r', 'jrc', 'jcs', 'strength_curve'];
+    case 'undrained':
+    case 'shansep':
+      return ['phi_r', 'jrc', 'jcs', 'strength_curve', 'joints', 'residual'];
+    case 'hoek_brown':
+      return ['phi_r', 'jrc', 'jcs', 'strength_curve', 'anisotropy', 'residual'];
+    default: {
+      const unreachable: never = model;
+      void unreachable;
+      return ['phi_r', 'jrc', 'jcs', 'strength_curve'];
+    }
+  }
+}
+
+/** ¿El modelo admite la moduladora `anisotropy` (F8.4)? Solo Mohr-Coulomb, no drenado y SHANSEP. */
+export function modelAdmitsAnisotropy(model: MaterialModel | null | undefined): boolean {
+  return !forbiddenV08Keys(model ?? 'mohr_coulomb').includes('anisotropy');
+}
+
+/** ¿El modelo admite familias de juntas `joints` (F8.5)? Solo Mohr-Coulomb y Hoek-Brown. */
+export function modelAdmitsJoints(model: MaterialModel | null | undefined): boolean {
+  return !forbiddenV08Keys(model ?? 'mohr_coulomb').includes('joints');
+}
+
+/** ¿El modelo admite la resistencia `residual` (F8.6)? Solo Mohr-Coulomb. */
+export function modelAdmitsResidual(model: MaterialModel | null | undefined): boolean {
+  return !forbiddenV08Keys(model ?? 'mohr_coulomb').includes('residual');
+}
+
+/** Límites de las tablas y de las listas de la v0.8 (F8.3, F8.4, F8.5). */
+export const STRENGTH_CURVE_MIN_POINTS = 2;
+export const STRENGTH_CURVE_MAX_POINTS = 100;
+export const ANISOTROPY_MIN_POINTS = 2;
+export const ANISOTROPY_MAX_POINTS = 50;
+export const JOINTS_MAX = 4;
+
+/** Primera regla que incumple una tabla de pares, con la fila (desde 0) o `null` si la regla es de toda la tabla. */
+export interface PairTableError<R extends string> {
+  rule: R;
+  index: number | null;
+}
+
+export type CurveRule = 'count' | 'finite' | 'negative_sigma' | 'order' | 'negative_tau';
+export type AnisotropyRule = 'count' | 'finite' | 'alpha_range' | 'order' | 'negative_factor';
+
+const pairIsFinite = (p: unknown): p is Point => Array.isArray(p) && isNum(p[0]) && isNum(p[1]);
+
+/**
+ * Primera regla que incumple una curva τ–σ′n (F8.3, `validate_curve`), en el orden del motor: de 2 a 100 pares, finitos, σ′n ≥ 0,
+ * σ′n estrictamente creciente y τ ≥ 0. La usan `validateLocal` (con el texto del motor) y el formulario (con el de la interfaz).
+ */
+export function strengthCurveError(points: unknown): PairTableError<CurveRule> | null {
+  if (!Array.isArray(points) || points.length < STRENGTH_CURVE_MIN_POINTS || points.length > STRENGTH_CURVE_MAX_POINTS) return { rule: 'count', index: null };
+  const bad = points.findIndex((p) => !pairIsFinite(p));
+  if (bad >= 0) return { rule: 'finite', index: bad };
+  const pts = points as Point[];
+  const negative = pts.findIndex((p) => p[0] < 0);
+  if (negative >= 0) return { rule: 'negative_sigma', index: negative };
+  const order = pts.findIndex((p, i) => i > 0 && p[0] <= (pts[i - 1] as Point)[0]);
+  if (order > 0) return { rule: 'order', index: order };
+  const tau = pts.findIndex((p) => p[1] < 0);
+  if (tau >= 0) return { rule: 'negative_tau', index: tau };
+  return null;
+}
+
+/**
+ * Primera regla que incumple la moduladora (F8.4, `validate_anisotropy`), en el orden del motor: de 2 a 50 pares, finitos, α en [−90, 90],
+ * α estrictamente creciente y f ≥ 0.
+ */
+export function anisotropyError(points: unknown): PairTableError<AnisotropyRule> | null {
+  if (!Array.isArray(points) || points.length < ANISOTROPY_MIN_POINTS || points.length > ANISOTROPY_MAX_POINTS) return { rule: 'count', index: null };
+  const bad = points.findIndex((p) => !pairIsFinite(p));
+  if (bad >= 0) return { rule: 'finite', index: bad };
+  const pts = points as Point[];
+  const range = pts.findIndex((p) => !(p[0] >= -90 && p[0] <= 90));
+  if (range >= 0) return { rule: 'alpha_range', index: range };
+  const order = pts.findIndex((p, i) => i > 0 && p[0] <= (pts[i - 1] as Point)[0]);
+  if (order > 0) return { rule: 'order', index: order };
+  const factor = pts.findIndex((p) => p[1] < 0);
+  if (factor >= 0) return { rule: 'negative_factor', index: factor };
+  return null;
+}
+
+/** Textos del motor de las reglas de F8.2 a F8.7. `of` es «del material 'id'» o «de la junta k del material 'id'» (`owner` del motor). */
+export const V08_ENGINE_TEXT = {
+  forbidden: (id: string, model: string, field: string): string => `el material '${id}' con model "${model}" no admite el campo '${field}'`,
+  required: (id: string, model: string, field: string): string => `el material '${id}' con model "${model}" requiere el campo '${field}'`,
+  jointForbidden: (id: string, k: number, model: string, field: string): string => `la junta ${k + 1} del material '${id}' con model "${model}" no admite el campo '${field}'`,
+  jointRequired: (id: string, k: number, model: string, field: string): string => `la junta ${k + 1} del material '${id}' con model "${model}" requiere el campo '${field}'`,
+  phiR: (of: string): string => `el phi_r ${of} debe ser finito y estar en (0, 70)`,
+  jrc: (of: string): string => `el JRC ${of} debe estar en [0, 20]`,
+  jcs: (of: string): string => `el JCS ${of} debe ser finito y > 0`,
+  curve: (of: string, rule: CurveRule, count: number): string => {
+    const head = `la strength_curve ${of}`;
+    switch (rule) {
+      case 'count':
+        return `${head} debe tener de ${STRENGTH_CURVE_MIN_POINTS} a ${STRENGTH_CURVE_MAX_POINTS} pares, no ${count}`;
+      case 'finite':
+        return `${head} tiene valores no finitos`;
+      case 'negative_sigma':
+        return `${head} debe tener σ′n ≥ 0`;
+      case 'order':
+        return `${head} debe tener σ′n estrictamente creciente`;
+      case 'negative_tau':
+        return `${head} debe tener τ ≥ 0`;
+    }
+  },
+  anisotropy: (id: string, rule: AnisotropyRule, count: number): string => {
+    const head = `la anisotropy del material '${id}'`;
+    switch (rule) {
+      case 'count':
+        return `${head} debe tener de ${ANISOTROPY_MIN_POINTS} a ${ANISOTROPY_MAX_POINTS} pares, no ${count}`;
+      case 'finite':
+        return `${head} tiene valores no finitos`;
+      case 'alpha_range':
+        return `${head} debe tener α en [-90, 90]`;
+      case 'order':
+        return `${head} debe tener α estrictamente creciente`;
+      case 'negative_factor':
+        return `${head} debe tener f ≥ 0`;
+    }
+  },
+  jointsAndAnisotropy: (id: string): string => `el material '${id}' no admite joints y anisotropy a la vez`,
+  residualCohesion: (of: string): string => `la cohesión residual ${of} debe ser finita, ≥ 0 y no mayor que la de pico`,
+  residualFriction: (of: string): string => `el ángulo de fricción residual ${of} debe estar en [0, 90) y no ser mayor que el de pico`,
+  residualRequired: (i: number): string => `materials[${i}].residual es obligatorio con analysis.strength_state "residual"`,
+  jointResidualRequired: (i: number, k: number): string => `materials[${i}].joints[${k}].strength.residual es obligatorio con analysis.strength_state "residual"`,
+  jointsCount: (id: string, count: number): string => `el material '${id}' debe tener de 1 a ${JOINTS_MAX} juntas, no ${count}`,
+  jointDip: (of: string): string => `el dip ${of} debe ser finito y estar en [0, 90]`,
+  jointWindow: (of: string): string => `a y b ${of} deben ser finitos, con 0 ≤ a ≤ b ≤ 90`,
+  jointCohesion: (of: string): string => `la cohesión ${of} debe ser ≥ 0`,
+  jointFriction: (of: string): string => `el ángulo de fricción ${of} debe estar en [0, 90)`,
+} as const;
+
+/** «del material 'roca'» o «de la junta 1 del material 'roca'» (las familias se cuentan desde 1 en el texto y desde 0 en las rutas). */
+function ownerText(id: string, joint?: number): string {
+  return joint === undefined ? `del material '${id}'` : `de la junta ${joint + 1} del material '${id}'`;
+}
+
+type Add = (message: string, path: string) => void;
+
+/** F8.2: φr finito en (0, 70), JRC finito en [0, 20] y JCS finito y > 0, de un material o de una junta. */
+function validateBartonBandisValues(v: { phi_r?: unknown; jrc?: unknown; jcs?: unknown }, of: string, base: string, add: Add): void {
+  if (!(isNum(v.phi_r) && v.phi_r > 0 && v.phi_r < 70)) add(V08_ENGINE_TEXT.phiR(of), `${base}/phi_r`);
+  if (!(isNum(v.jrc) && v.jrc >= 0 && v.jrc <= 20)) add(V08_ENGINE_TEXT.jrc(of), `${base}/jrc`);
+  if (!(isNum(v.jcs) && v.jcs > 0)) add(V08_ENGINE_TEXT.jcs(of), `${base}/jcs`);
+}
+
+/** F8.3: la primera regla que incumple la curva, con la ruta de su fila. */
+function validateCurveValues(points: unknown, of: string, base: string, add: Add): void {
+  const e = strengthCurveError(points);
+  if (e) add(V08_ENGINE_TEXT.curve(of, e.rule, Array.isArray(points) ? points.length : 0), `${base}/strength_curve${e.index === null ? '' : `/${e.index}`}`);
+}
+
+/**
+ * F8.6: c_r finita, ≥ 0 y no mayor que la de pico; φ_r en [0, 90) y no mayor que el de pico. Un valor de pico ausente no se compara aquí
+ * (lo señala la regla de F3.2), igual que en el motor.
+ */
+function validateResidualValues(r: ResidualSpec, peakC: unknown, peakPhi: unknown, of: string, base: string, add: Add): void {
+  const raw = r as unknown as Record<string, unknown>;
+  const c = raw.cohesion;
+  const phi = raw.friction_angle;
+  if (!(isNum(c) && c >= 0 && (!isNum(peakC) || c <= peakC))) add(V08_ENGINE_TEXT.residualCohesion(of), `${base}/residual/cohesion`);
+  if (!(isNum(phi) && phi >= 0 && phi < 90 && (!isNum(peakPhi) || phi <= peakPhi))) add(V08_ENGINE_TEXT.residualFriction(of), `${base}/residual/friction_angle`);
+}
+
+/** Una familia de juntas (F8.5, F8.6, `validate_joint`): la geometría, los campos de su ley y la residual que exige el estado «residual». */
+function validateJoint(i: number, id: string, k: number, joint: JointSpec, residualState: boolean, add: Add): void {
+  const base = `/materials/${i}/joints/${k}`;
+  const of = ownerText(id, k);
+  const raw = joint as unknown as Record<string, unknown>;
+  if (!(isNum(raw.dip) && raw.dip >= 0 && raw.dip <= 90)) add(V08_ENGINE_TEXT.jointDip(of), `${base}/dip`);
+  // Una familia sin sentido no llega aquí por los comandos ni al abrir un archivo (`ogsJson.ts`); el motor la rechaza al leer el JSON.
+  if (raw.dip_direction !== 'right' && raw.dip_direction !== 'left') {
+    add(`el dip_direction ${of} debe ser "right" o "left"`, `${base}/dip_direction`);
+  }
+  const a = raw.a;
+  const b = raw.b;
+  if (!(isNum(a) && isNum(b) && a >= 0 && a <= b && b <= 90)) add(V08_ENGINE_TEXT.jointWindow(of), isNum(a) && a >= 0 ? `${base}/b` : `${base}/a`);
+  const s = raw.strength as Record<string, unknown> | null | undefined;
+  const sb = `${base}/strength`;
+  if (typeof s !== 'object' || s === null || !isJointModel(s.model)) {
+    add(`la junta ${k + 1} del material '${id}' requiere el campo 'strength' con una ley reconocida en su campo 'model'`, sb);
+    return;
+  }
+  const model = s.model;
+  const forbidden = (keys: readonly string[]): void => {
+    for (const key of keys) if (isPresent(s[key])) add(V08_ENGINE_TEXT.jointForbidden(id, k, model, key), `${sb}/${key}`);
+  };
+  const required = (key: string): boolean => {
+    if (isPresent(s[key])) return true;
+    add(V08_ENGINE_TEXT.jointRequired(id, k, model, key), `${sb}/${key}`);
+    return false;
+  };
+  if (model === 'mohr_coulomb') {
+    forbidden(['phi_r', 'jrc', 'jcs', 'strength_curve']);
+    const hasC = required('cohesion');
+    const hasPhi = required('friction_angle');
+    if (hasC && !(isNum(s.cohesion) && s.cohesion >= 0)) add(V08_ENGINE_TEXT.jointCohesion(of), `${sb}/cohesion`);
+    if (hasPhi && !(isNum(s.friction_angle) && s.friction_angle >= 0 && s.friction_angle < 90)) add(V08_ENGINE_TEXT.jointFriction(of), `${sb}/friction_angle`);
+    if (isPresent(s.residual)) validateResidualValues(s.residual as ResidualSpec, s.cohesion, s.friction_angle, of, sb, add);
+    else if (residualState) add(V08_ENGINE_TEXT.jointResidualRequired(i, k), `${sb}/residual`);
+  } else if (model === 'barton_bandis') {
+    forbidden(['cohesion', 'friction_angle', 'strength_curve', 'residual']);
+    const present = [required('phi_r'), required('jrc'), required('jcs')];
+    if (present.every(Boolean)) validateBartonBandisValues(s, of, sb, add);
+  } else {
+    forbidden(['cohesion', 'friction_angle', 'phi_r', 'jrc', 'jcs', 'residual']);
+    if (required('strength_curve')) validateCurveValues(s.strength_curve, of, sb, add);
+  }
+}
+
+/**
+ * F8.2 a F8.7 del material `i` (`validate_v08_material`): los campos de la v0.8 que su `model` exige o prohíbe (con el mensaje de F3.2), sus
+ * rangos, la forma de las tablas, `joints` con `anisotropy`, la residual que exige el estado «residual» y cada familia de juntas. Un
+ * material sin campos de la v0.8 y con otro modelo no tiene nada que comprobar aquí. Un `null` cuenta como ausente, como en el motor.
+ */
+function validateV08Material(m: Material, i: number, residualState: boolean, issues: Issue[]): void {
+  const add: Add = (message, path) => {
+    issues.push(error('editor.out_of_range', message, path));
+  };
+  const base = `/materials/${i}`;
+  const model: MaterialModel = m.model ?? 'mohr_coulomb';
+  const isV08Model = V08_MODELS.includes(model);
+  const raw = m as unknown as Record<string, unknown>;
+  // Barton-Bandis y la curva prohíben además todos los campos de resistencia de los demás modelos, que van primero (F8.2, F8.3).
+  for (const key of [...(isV08Model ? PRE_V08_STRENGTH_KEYS : []), ...forbiddenV08Keys(model)]) {
+    if (isPresent(raw[key])) add(V08_ENGINE_TEXT.forbidden(m.id, model, key), `${base}/${key}`);
+  }
+  const required = (key: V08Key): boolean => {
+    if (isPresent(raw[key])) return true;
+    add(V08_ENGINE_TEXT.required(m.id, model, key), `${base}/${key}`);
+    return false;
+  };
+  const of = ownerText(m.id);
+  if (model === 'barton_bandis') {
+    const present = [required('phi_r'), required('jrc'), required('jcs')];
+    if (present.every(Boolean)) validateBartonBandisValues(m, of, base, add);
+  } else if (model === 'shear_normal') {
+    if (required('strength_curve')) validateCurveValues(m.strength_curve, of, base, add);
+  }
+  const joints = isPresent(m.joints);
+  const anisotropy = isPresent(m.anisotropy);
+  if (joints && anisotropy) add(V08_ENGINE_TEXT.jointsAndAnisotropy(m.id), `${base}/anisotropy`);
+  if (anisotropy) {
+    const e = anisotropyError(m.anisotropy);
+    if (e) add(V08_ENGINE_TEXT.anisotropy(m.id, e.rule, Array.isArray(m.anisotropy) ? m.anisotropy.length : 0), `${base}/anisotropy${e.index === null ? '' : `/${e.index}`}`);
+  }
+  if (isPresent(m.residual)) validateResidualValues(m.residual as ResidualSpec, m.cohesion, m.friction_angle, of, base, add);
+  else if (residualState && model === 'mohr_coulomb') add(V08_ENGINE_TEXT.residualRequired(i), `${base}/residual`);
+  if (joints) {
+    const list = m.joints;
+    if (!Array.isArray(list) || list.length < 1 || list.length > JOINTS_MAX) {
+      add(V08_ENGINE_TEXT.jointsCount(m.id, Array.isArray(list) ? list.length : 0), `${base}/joints`);
+      return;
+    }
+    list.forEach((joint, k) => validateJoint(i, m.id, k, joint, residualState, add));
+  }
+}
+
+/** F8.2 a F8.7 de todos los materiales, en el orden de la lista (`validate_v08`). */
+function validateV08(doc: ModelDoc, issues: Issue[]): void {
+  const state: unknown = doc.analysis?.strength_state;
+  // Un estado que no existe no llega aquí por los comandos ni al abrir un archivo (`ogsJson.ts`); el motor lo rechaza al leer el JSON.
+  if (isPresent(state) && state !== 'peak' && state !== 'residual') {
+    issues.push(error('editor.out_of_range', 'analysis.strength_state debe ser "peak" o "residual"', '/analysis/strength_state'));
+  }
+  const residualState = state === 'residual';
+  doc.materials.forEach((m, i) => validateV08Material(m, i, residualState, issues));
+}
+
+/**
+ * Materiales y juntas Mohr-Coulomb sin `residual` (F8.6): con `analysis.strength_state = "residual"` el motor los rechaza. Lo usa el panel
+ * «Análisis» para decir cuáles faltan antes de cambiar el estado.
+ */
+export function missingResidual(doc: Pick<ModelDoc, 'materials'>): { material: Material; index: number; joint: number | null }[] {
+  const out: { material: Material; index: number; joint: number | null }[] = [];
+  (doc.materials ?? []).forEach((m, index) => {
+    if ((m.model ?? 'mohr_coulomb') === 'mohr_coulomb' && !isPresent(m.residual)) out.push({ material: m, index, joint: null });
+    if (Array.isArray(m.joints)) {
+      m.joints.forEach((j, k) => {
+        if (j?.strength?.model === 'mohr_coulomb' && !isPresent(j.strength.residual)) out.push({ material: m, index, joint: k });
+      });
+    }
+  });
+  return out;
+}
+
 /**
  * Reglas de los campos de resistencia propios de cada modelo, con un `switch` exhaustivo: un modelo nuevo en `MaterialModel` no compila hasta que
  * tenga su `case` (X42 §7.3). Antes era un `else` que mandaba todo modelo desconocido a las reglas de Mohr-Coulomb.
@@ -410,7 +733,7 @@ function validateModelFields(m: Material, base: string, label: string, issues: I
       return; // sus campos los valida `validateV06Material`
     case 'barton_bandis':
     case 'shear_normal':
-      return; // W-A: los rangos de F8.2 y F8.3 y sus mensajes (M1-0W solo fija el `case`)
+      return; // sus campos, sus rangos y sus mensajes (F8.2, F8.3) los valida `validateV08Material`
     case 'mohr_coulomb':
     case undefined:
       validateMohrCoulombFields(m, base, label, issues);
@@ -444,7 +767,8 @@ function validateMaterials(doc: ModelDoc, issues: Issue[]): void {
     if (m.unit_weight_sat !== undefined && m.unit_weight_sat !== null && !(isNum(m.unit_weight_sat) && m.unit_weight_sat > 0)) {
       issues.push(error('editor.out_of_range', withValue(under(label, RULE_TEXT.unitWeightSat), m.unit_weight_sat), `${base}/unit_weight_sat`));
     }
-    validateV06Material(m, base, issues);
+    // Barton-Bandis y la curva: `validateV08Material` ya nombra los campos de Hoek-Brown y de SHANSEP que no admiten, en el orden del motor.
+    if (!V08_MODELS.includes(m.model)) validateV06Material(m, base, issues);
     validateModelFields(m, base, label, issues);
     if (m.ru !== undefined && m.ru !== null && !(isNum(m.ru) && m.ru >= 0 && m.ru < 1)) {
       issues.push(error('editor.out_of_range', withValue(under(label, RULE_TEXT.ru), m.ru), `${base}/ru`));
@@ -1126,7 +1450,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
       }
     }
   }
-  validateMaterials(doc, issues);
+  // El orden es el de `loads::validate_document`: después de la puerta de versión van las interacciones de F6.4 y F6.5 (`validate_v06` y
+  // `validate_v07`), luego las reglas de los materiales de la v0.8 (`validate_v08`) y, al resolver los materiales, las de cada modelo.
   const nc = doc.analysis.search?.non_circular;
   if (nc) {
     if (nc.seeds != null && !(Number.isInteger(nc.seeds) && nc.seeds >= 1 && nc.seeds <= 10)) issues.push(error('editor.out_of_range', `analysis.search.non_circular.seeds debe estar en [1, 10], no ${nc.seeds}`, '/analysis/search/non_circular/seeds'));
@@ -1138,6 +1463,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     if (doc.analysis.tension_crack?.depth === 'auto') issues.push(error('editor.out_of_range', 'analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal; use una profundidad fija', '/analysis/tension_crack/depth'));
     if (doc.reinforcements?.some(r => r.type === 'pile' && r.lateral_pressure != null)) issues.push(error('editor.out_of_range', 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal', '/reinforcements'));
   }
+  validateV08(doc, issues);
+  validateMaterials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
   const gwNote = waterUnitWeightDefaultNote(doc);

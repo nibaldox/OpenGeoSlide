@@ -65,10 +65,11 @@ describe('etiquetas y orden de los métodos (F3.9)', () => {
     expect(MATERIAL_MODEL_OPTIONS.map((o) => [o.value, o.label])).toEqual([
       ['mohr_coulomb', 'Mohr-Coulomb'],
       ['undrained', 'No drenado (Su)'],
-      // El selector sale de la lista única `MATERIAL_MODELS` (antes `ModelSelect` agregaba estas dos a mano). Barton-Bandis y la curva
-      // todavía no se ofrecen: W-A quita el filtro de `MATERIAL_MODEL_OPTIONS` cuando tengan panel.
+      // El selector sale de la lista única `MATERIAL_MODELS`, entera y en su orden (F8.11: Barton-Bandis y la curva ya tienen panel).
       ['hoek_brown', 'Hoek-Brown'],
       ['shansep', 'SHANSEP'],
+      ['barton_bandis', 'Barton-Bandis'],
+      ['shear_normal', 'Curva τ–σ′n'],
     ]);
   });
   it('unidades del gradiente de Su', () => {

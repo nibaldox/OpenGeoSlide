@@ -13,7 +13,7 @@
 // convertir: ese redondeo cambia el FS en la 6.ª cifra. Siempre que el modelo usa el agua (piezométrica o grieta con `water_fill > 0`,
 // E15l-14), el γw (explícito o el 9,81 por defecto) se escribe explícito al pasar a imperial, aunque no exista `water`.
 
-import type { Load, Material, PileCapacity, PileReinforcement, Point, Pullout, Reinforcement, SearchSpec, SurfaceSpec, Water } from '../../engine/types';
+import type { JointSpec, JointStrength, Load, Material, PileCapacity, PileReinforcement, Point, Pullout, Reinforcement, ResidualSpec, SearchSpec, SurfaceSpec, Water } from '../../engine/types';
 import type { ModelDoc } from '../types';
 
 export type UnitSystem = 'SI' | 'imperial';
@@ -82,7 +82,8 @@ const optional = (v: number | null | undefined, f: Scale): number | null | undef
 /**
  * Reescribe los valores del documento al sistema `to`. Convierte longitudes (coordenadas, piezométrica, círculo, puntos de la polilínea
  * fija, rangos y ancho mínimo de la búsqueda, x de las cargas, cota de referencia de Su), pesos unitarios (γ, γsat, γw), tensiones (c, q,
- * Su y su límite), la carga lineal p y el gradiente de Su (esfuerzo por longitud). No cambian φ, ru, kh, kv, los ángulos, la tolerancia,
+ * Su y su límite, JCS, las dos columnas de la curva τ–σ′n y las cohesiones de la residual y de las juntas), la carga lineal p y el gradiente
+ * de Su (esfuerzo por longitud). No cambian φ, φr, JRC, la moduladora, el buzamiento ni la ventana de las juntas, ru, kh, kv, los ángulos, la tolerancia,
  * el número de dovelas ni de intentos, ni los puntos (ξ, f) de la función entre dovelas, que son adimensionales. Si ya está en `to`, devuelve el mismo documento.
  */
 export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
@@ -107,6 +108,12 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
     if (typeof m.strength_datum === 'number') out.strength_datum = k.length(m.strength_datum);
     if (typeof m.strength_gradient === 'number') out.strength_gradient = k.stressGradient(m.strength_gradient);
     if (typeof m.unit_weight_sat === 'number') out.unit_weight_sat = k.unitWeight(m.unit_weight_sat);
+    // Leyes de la v0.8 (F8.2 a F8.6): JCS y las dos columnas de la curva τ–σ′n son esfuerzos, igual que la cohesión de la residual y la
+    // resistencia de cada junta. φr, JRC, la moduladora `[α°, f]`, el buzamiento y la ventana A/B no tienen unidad de esfuerzo ni de longitud.
+    if (typeof m.jcs === 'number') out.jcs = k.stress(m.jcs);
+    if (Array.isArray(m.strength_curve)) out.strength_curve = convertCurve(m.strength_curve, k);
+    if (m.residual) out.residual = convertResidual(m.residual, k);
+    if (Array.isArray(m.joints)) out.joints = m.joints.map((j) => convertJoint(j, k));
     return out;
   });
 
@@ -158,6 +165,30 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   if (loads) next.loads = loads;
   if (reinforcements) next.reinforcements = reinforcements;
   return next;
+}
+
+/** Curva τ–σ′n `[[σ′n, τ], …]` (F8.3): las dos columnas son esfuerzos. Una fila que no es un par se deja como está (la señala la validación). */
+function convertCurve(points: readonly Point[], k: Record<keyof typeof UNIT_FACTORS, Scale>): Point[] {
+  return points.map((p): Point => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' ? [k.stress(p[0]), k.stress(p[1])] : p));
+}
+
+/** Residual (F8.6): la cohesión es un esfuerzo; el ángulo de fricción no cambia. */
+function convertResidual(r: ResidualSpec, k: Record<keyof typeof UNIT_FACTORS, Scale>): ResidualSpec {
+  return typeof r.cohesion === 'number' ? { ...r, cohesion: k.stress(r.cohesion) } : { ...r };
+}
+
+/**
+ * Familia de juntas (F8.5): el buzamiento, su sentido y la ventana A/B son ángulos y no cambian. De su resistencia se convierten la cohesión,
+ * JCS, las dos columnas de la curva y la cohesión de la residual. Solo se convierten los campos que existen: no se crea ninguno.
+ */
+function convertJoint(j: JointSpec, k: Record<keyof typeof UNIT_FACTORS, Scale>): JointSpec {
+  if (!j || typeof j !== 'object' || !j.strength || typeof j.strength !== 'object') return j;
+  const s: JointStrength = { ...j.strength };
+  if (typeof s.cohesion === 'number') s.cohesion = k.stress(s.cohesion);
+  if (typeof s.jcs === 'number') s.jcs = k.stress(s.jcs);
+  if (Array.isArray(s.strength_curve)) s.strength_curve = convertCurve(s.strength_curve, k);
+  if (s.residual) s.residual = convertResidual(s.residual, k);
+  return { ...j, strength: s };
 }
 
 /**

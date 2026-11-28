@@ -5,20 +5,26 @@
 import type {
   AnalysisSettings,
   CrackDepth,
+  DipDirection,
   Direction,
   IntersliceFunction,
+  JointModel,
+  JointSpec,
+  JointStrength,
   Load,
   Material,
   MaterialModel,
   MethodKind,
   Point,
+  ResidualSpec,
   SearchSpec,
   CircleSurfaceSpec,
   GlobalSpec,
+  StrengthState,
   SurfaceSpec,
   TensionCrack,
 } from '../../engine/types';
-import { MATERIAL_MODELS, OGS_V08, hasNonLinearStrength, modelsIntroducedIn } from '../../engine/materialModels';
+import { JOINT_MODELS, MATERIAL_MODELS, MATERIAL_MODEL_LABEL, hasNonLinearStrength } from '../../engine/materialModels';
 import {
   GLOBAL_GENERATED_MAX,
   GLOBAL_GENERATED_MIN,
@@ -27,17 +33,29 @@ import {
   isGlobalAlgorithm,
 } from '../../engine/globalSearch';
 import {
+  ANISOTROPY_MAX_POINTS,
+  JOINTS_MAX,
   RULE_TEXT,
   SEARCH_RANGE_LABEL,
+  STRENGTH_CURVE_MAX_POINTS,
+  anisotropyError,
   crackDepthText,
   crackMissingText,
   crackWaterFillText,
   intersliceTableError,
   loadXText,
+  missingResidual,
+  modelAdmitsAnisotropy,
+  modelAdmitsJoints,
+  modelAdmitsResidual,
   rangeExtentText,
   rangeOrderText,
   searchCountText,
   searchProductText,
+  strengthCurveError,
+  type AnisotropyRule,
+  type CurveRule,
+  type PairTableError,
 } from '../state/validateLocal';
 import { bottomAt, checkPolylineAgainstModel, groundPieces } from '../state/polylineGround';
 import { isImperialUnits } from '../state/units';
@@ -159,7 +177,17 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   global_seed: 'Semilla',
   crack_depth: 'Grieta de tracción, profundidad',
   crack_water_fill: 'Grieta de tracción, fracción de agua',
+  phi_r: 'Ángulo de fricción residual φr',
+  jrc: 'Coeficiente de rugosidad JRC',
+  jcs: 'Resistencia de las paredes JCS',
+  residual_cohesion: 'Cohesión residual c_r',
+  residual_friction_angle: 'Ángulo de fricción residual φ_r',
 };
+
+/** Etiqueta en la interfaz del campo `key` (la misma de los mensajes), o la clave si no tiene. */
+export function fieldLabel(key: string): string {
+  return FIELD_LABEL[key] ?? key;
+}
 
 /** Lee un campo y, si falla, anota el error. Devuelve el valor o `null` (vacío opcional o error). */
 export function take(errors: FieldErrors, field: string, text: string, rule: NumberRule): number | null {
@@ -341,18 +369,120 @@ export interface MaterialForm {
   ocr?: string;
   pop?: string;
   ocrRows?: { y: string; ocr: string }[];
+  /** Barton-Bandis (v0.8, F8.2): φr en grados, JRC y JCS en la unidad de esfuerzo del modelo. */
+  phi_r?: string;
+  jrc?: string;
+  jcs?: string;
+  /** Curva τ–σ′n (v0.8, F8.3): `x` es σ′n y `y` es τ. */
+  curveRows?: PairRow[];
+  /** Moduladora «Anisotropía por inclinación de la base» (v0.8, F8.4): `x` es α en grados e `y` el factor f. */
+  anisotropyOn?: boolean;
+  anisotropyRows?: PairRow[];
+  /** Resistencia residual de un material Mohr-Coulomb (v0.8, F8.6). */
+  residualOn?: boolean;
+  residual_cohesion?: string;
+  residual_friction_angle?: string;
+  /** Familias de juntas (v0.8, F8.5): de 0 a 4. */
+  joints?: JointForm[];
+}
+
+/** Fila de una tabla de pares de un material: la curva τ–σ′n (`x` = σ′n, `y` = τ) o la moduladora (`x` = α, `y` = f). Todo texto. */
+export interface PairRow {
+  x: string;
+  y: string;
+}
+
+/** Una familia de juntas en el formulario (v0.8, F8.5). Guarda los campos de las tres leyes: solo se leen los de la ley elegida. */
+export interface JointForm {
+  dip: string;
+  /** `''` = sin elegir todavía: el sentido es obligatorio y no tiene valor por defecto, porque elegirlo mal cambia el resultado sin avisar. */
+  dip_direction: DipDirection | '';
+  a: string;
+  b: string;
+  model: JointModel;
+  cohesion: string;
+  friction_angle: string;
+  residualOn: boolean;
+  residual_cohesion: string;
+  residual_friction_angle: string;
+  phi_r: string;
+  jrc: string;
+  jcs: string;
+  curveRows: PairRow[];
 }
 
 /**
- * Modelos de la lista única (`MATERIAL_MODELS`) que el selector todavía no ofrece: su panel llega con W-A (F8.11). W-A quita este filtro
- * cuando el formulario tenga sus campos, su validación y su conversión de modelo (`switchMaterialModel`).
+ * Opciones del selector de modelo constitutivo, con las etiquetas de F3.9 y F8.11: la lista única `MATERIAL_MODELS` entera y en su orden
+ * (Mohr-Coulomb, no drenado, Hoek-Brown, SHANSEP, Barton-Bandis y la curva τ–σ′n).
  */
-const MODELS_WITHOUT_PANEL: readonly MaterialModel[] = modelsIntroducedIn(OGS_V08).map((m) => m.value);
+export const MATERIAL_MODEL_OPTIONS: ReadonlyArray<{ value: MaterialModel; label: string }> = MATERIAL_MODELS.map((m) => ({ value: m.value, label: m.label }));
 
-/** Opciones del selector de modelo constitutivo, con las etiquetas de F3.9: salen de la lista única `MATERIAL_MODELS`, en su orden. */
-export const MATERIAL_MODEL_OPTIONS: ReadonlyArray<{ value: MaterialModel; label: string }> = MATERIAL_MODELS.filter(
-  (m) => !MODELS_WITHOUT_PANEL.includes(m.value),
-).map((m) => ({ value: m.value, label: m.label }));
+/** Leyes de una familia de juntas, con el rótulo de la lista única (F8.5). */
+export const JOINT_MODEL_OPTIONS: ReadonlyArray<{ value: JointModel; label: string }> = JOINT_MODELS.map((value) => ({ value, label: MATERIAL_MODEL_LABEL[value] }));
+
+/** «Buza hacia»: `right` baja hacia +x (la derecha de la sección) y `left` hacia −x (F8.5). */
+export const DIP_DIRECTION_OPTIONS: ReadonlyArray<{ value: DipDirection; label: string }> = [
+  { value: 'right', label: 'Derecha (baja hacia +x)' },
+  { value: 'left', label: 'Izquierda (baja hacia −x)' },
+];
+
+export function pairsToRows(points: readonly Point[] | null | undefined): PairRow[] {
+  return (points ?? []).map(([x, y]) => ({ x: formatNumber(x), y: formatNumber(y) }));
+}
+
+/** Tabla de partida de una curva τ–σ′n nueva: el origen y una fila por llenar (la resistencia no se inventa). */
+export function defaultCurveRows(): PairRow[] {
+  return [
+    { x: '0', y: '0' },
+    { x: '', y: '' },
+  ];
+}
+
+/** Moduladora de partida: f = 1 en todo el rango, que deja la resistencia como está hasta que el usuario la cambie (F8.4). */
+export const DEFAULT_ANISOTROPY: readonly Point[] = [
+  [-90, 1],
+  [90, 1],
+];
+
+/** Familia de juntas nueva: sin datos. Queda como borrador de la tarjeta hasta que tenga buzamiento, sentido, ventana y resistencia. */
+export function newJointForm(): JointForm {
+  return {
+    dip: '',
+    dip_direction: '',
+    a: '',
+    b: '',
+    model: 'mohr_coulomb',
+    cohesion: '',
+    friction_angle: '',
+    residualOn: false,
+    residual_cohesion: '',
+    residual_friction_angle: '',
+    phi_r: '',
+    jrc: '',
+    jcs: '',
+    curveRows: defaultCurveRows(),
+  };
+}
+
+export function jointToForm(j: JointSpec): JointForm {
+  const s: Partial<JointStrength> = j.strength ?? {};
+  return {
+    dip: formatNumber(j.dip),
+    dip_direction: j.dip_direction === 'right' || j.dip_direction === 'left' ? j.dip_direction : '',
+    a: formatNumber(j.a),
+    b: formatNumber(j.b),
+    model: s.model ?? 'mohr_coulomb',
+    cohesion: formatNumber(s.cohesion),
+    friction_angle: formatNumber(s.friction_angle),
+    residualOn: s.residual !== undefined && s.residual !== null,
+    residual_cohesion: formatNumber(s.residual?.cohesion),
+    residual_friction_angle: formatNumber(s.residual?.friction_angle),
+    phi_r: formatNumber(s.phi_r),
+    jrc: formatNumber(s.jrc),
+    jcs: formatNumber(s.jcs),
+    curveRows: Array.isArray(s.strength_curve) ? pairsToRows(s.strength_curve) : defaultCurveRows(),
+  };
+}
 
 export function materialToForm(m: Material): MaterialForm {
   const variable = m.strength_datum !== undefined && m.strength_datum !== null ? true : m.strength_gradient !== undefined && m.strength_gradient !== null;
@@ -377,6 +507,14 @@ export function materialToForm(m: Material): MaterialForm {
       ocr: formatNumber(m.shansep?.ocr), pop: formatNumber(m.shansep?.pop),
       ocrRows: m.shansep?.ocr_by_elevation?.map(([y, ocr]) => ({ y: formatNumber(y), ocr: formatNumber(ocr) })) ?? [{ y: '0', ocr: '1' }, { y: '1', ocr: '1' }],
     } : {}),
+    // v0.8 (F8.2 a F8.6): cada bloque solo existe en el formulario si el material lo tiene, así un material sin campos nuevos da el formulario de siempre.
+    ...(m.model === 'barton_bandis' ? { phi_r: formatNumber(m.phi_r), jrc: formatNumber(m.jrc), jcs: formatNumber(m.jcs) } : {}),
+    ...(m.model === 'shear_normal' ? { curveRows: Array.isArray(m.strength_curve) ? pairsToRows(m.strength_curve) : defaultCurveRows() } : {}),
+    ...(Array.isArray(m.anisotropy) ? { anisotropyOn: true, anisotropyRows: pairsToRows(m.anisotropy) } : {}),
+    ...(m.residual !== undefined && m.residual !== null
+      ? { residualOn: true, residual_cohesion: formatNumber(m.residual.cohesion), residual_friction_angle: formatNumber(m.residual.friction_angle) }
+      : {}),
+    ...(Array.isArray(m.joints) ? { joints: m.joints.map(jointToForm) } : {}),
   };
 }
 
@@ -508,7 +646,7 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
   });
 
   const readNew = (
-    key: 'ucs' | 'gsi' | 'mi' | 'disturbance' | 'ratio' | 'exponent' | 'ocr' | 'pop',
+    key: 'ucs' | 'gsi' | 'mi' | 'disturbance' | 'ratio' | 'exponent' | 'ocr' | 'pop' | 'phi_r' | 'jrc' | 'jcs',
     required: boolean,
     accept: (n: number) => boolean,
     rangeRule: string,
@@ -544,12 +682,40 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
       if (rows.length < 2 || rows.some((r, i) => i > 0 && r[0] <= rows[i - 1][0])) errors.ocrRows = 'La tabla requiere al menos 2 filas con cota estrictamente creciente';
     }
   }
+  // v0.8 (F8.2, F8.3): Barton-Bandis y la curva τ–σ′n, con los rangos del motor.
+  let phiR: number | null = null, jrc: number | null = null, jcs: number | null = null;
+  let curve: Point[] = [];
+  if (model === 'barton_bandis') {
+    phiR = readNew('phi_r', true, (n) => n > 0 && n < 70, BARTON_BANDIS_RULE.phi_r);
+    jrc = readNew('jrc', true, (n) => n >= 0 && n <= 20, BARTON_BANDIS_RULE.jrc);
+    jcs = readNew('jcs', true, (n) => n > 0, BARTON_BANDIS_RULE.jcs);
+  } else if (model === 'shear_normal') {
+    curve = readPairTable(errors, form.curveRows ?? [], curveTableSpec('curve', 'Curva τ–σ′n'));
+  }
+  // v0.8 (F8.4 a F8.7): la moduladora, la residual y las juntas solo se leen en los modelos que las admiten; en los demás el formulario no las
+  // muestra y no pasan al material.
+  const anisotropy = modelAdmitsAnisotropy(model) && form.anisotropyOn === true ? readPairTable(errors, form.anisotropyRows ?? [], ANISOTROPY_TABLE_SPEC) : null;
+  const residual =
+    modelAdmitsResidual(model) && form.residualOn === true
+      ? readResidual(errors, '', '', { cohesion: form.residual_cohesion ?? '', friction_angle: form.residual_friction_angle ?? '' }, { cohesion, friction })
+      : null;
+  const jointForms = modelAdmitsJoints(model) ? (form.joints ?? []) : [];
+  const joints = jointForms.length > 0 ? jointForms.map((j, k) => jointFromForm(errors, k, j)) : null;
+  if (jointForms.length > JOINTS_MAX) errors.joints = `Juntas: un material admite hasta ${JOINTS_MAX} familias; quite alguna`;
+  else if (joints !== null && anisotropy !== null) errors.joints = JOINTS_AND_ANISOTROPY_TEXT;
   return done(errors, () => {
     const base = { id, name: form.name.trim() === '' ? id : form.name.trim(), model, unit_weight: unitWeight ?? 0, unit_weight_sat: unitWeightSat };
-    if (model === 'hoek_brown') return { ...base, ru, ucs, gsi, mi, disturbance };
-    if (model === 'shansep') return { ...base, ru, shansep: { ratio: ratio ?? 0, ...(exponent !== null ? { exponent } : {}), ...(form.ocrSource === 'pop' ? { pop } : form.ocrSource === 'table' ? { ocr_by_elevation: rows } : { ocr }) } };
+    const extras: Pick<Material, 'anisotropy' | 'joints' | 'residual'> = {
+      ...(anisotropy !== null ? { anisotropy } : {}),
+      ...(joints !== null ? { joints } : {}),
+      ...(residual !== null ? { residual } : {}),
+    };
+    if (model === 'hoek_brown') return { ...base, ru, ucs, gsi, mi, disturbance, ...extras };
+    if (model === 'shansep') return { ...base, ru, shansep: { ratio: ratio ?? 0, ...(exponent !== null ? { exponent } : {}), ...(form.ocrSource === 'pop' ? { pop } : form.ocrSource === 'table' ? { ocr_by_elevation: rows } : { ocr }) }, ...extras };
+    if (model === 'barton_bandis') return { ...base, ru, phi_r: phiR ?? 0, jrc: jrc ?? 0, jcs: jcs ?? 0 };
+    if (model === 'shear_normal') return { ...base, ru, strength_curve: curve };
     if (model === 'undrained') {
-      const out: Material = { ...base, ru, undrained_strength: su ?? 0 };
+      const out: Material = { ...base, ru, undrained_strength: su ?? 0, ...extras };
       if (form.variable === true) {
         out.strength_datum = datum ?? 0;
         out.strength_gradient = gradient ?? 0;
@@ -557,24 +723,476 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
       }
       return out;
     }
-    return { ...base, cohesion: cohesion ?? 0, friction_angle: friction ?? 0, ru };
+    return { ...base, cohesion: cohesion ?? 0, friction_angle: friction ?? 0, ru, ...extras };
   });
 }
 
+// ── Materiales de la v0.8: tablas de pares, residual, juntas y sus textos (F8.2 a F8.7) ──
+
+/** Reglas de los campos de Barton-Bandis (F8.2), sin sujeto (siguen a la etiqueta). */
+export const BARTON_BANDIS_RULE = {
+  phi_r: 'debe ser mayor que 0 y menor que 70',
+  jrc: 'debe estar entre 0 y 20',
+  jcs: 'debe ser mayor que 0',
+} as const;
+
+/** Reglas de una curva τ–σ′n (F8.3), sin sujeto: las mismas de `strengthCurveError`, con las palabras de la interfaz. */
+export const CURVE_RULE_TEXT: Readonly<Record<CurveRule, string>> = {
+  count: `la tabla necesita de 2 a ${STRENGTH_CURVE_MAX_POINTS} filas`,
+  finite: 'todos los valores deben ser números finitos',
+  negative_sigma: 'σ′n debe ser igual o mayor que 0',
+  order: 'σ′n debe ser estrictamente creciente de una fila a la siguiente',
+  negative_tau: 'τ debe ser igual o mayor que 0',
+};
+
+/** Reglas de la moduladora (F8.4), sin sujeto: las mismas de `anisotropyError`. */
+export const ANISOTROPY_RULE_TEXT: Readonly<Record<AnisotropyRule, string>> = {
+  count: `la tabla necesita de 2 a ${ANISOTROPY_MAX_POINTS} filas`,
+  finite: 'todos los valores deben ser números finitos',
+  alpha_range: 'α debe estar entre −90° y 90°',
+  order: 'α debe ser estrictamente creciente de una fila a la siguiente',
+  negative_factor: 'el factor f debe ser igual o mayor que 0',
+};
+
+/** F8.7: `joints` y `anisotropy` no van juntos en un mismo material. */
+export const JOINTS_AND_ANISOTROPY_TEXT =
+  'Un material no admite juntas y anisotropía por inclinación de la base a la vez: quite las familias de juntas o desactive la anisotropía';
+
+/** Reglas de la geometría de una familia de juntas y de su resistencia Mohr-Coulomb (F8.5, F8.6), sin sujeto. */
+export const JOINT_RULE = {
+  dip: 'debe estar entre 0 y 90',
+  window: 'debe estar entre 0 y 90',
+  windowOrder: 'debe ser igual o mayor que el ángulo A (0 ≤ A ≤ B ≤ 90)',
+  direction: 'elija «derecha» o «izquierda»; es obligatorio, también con buzamiento 0° o 90°',
+  cohesion: 'debe ser igual o mayor que 0',
+  friction: 'debe ser igual o mayor que 0 y menor que 90',
+  residualCohesion: 'debe ser igual o mayor que 0 y no mayor que la cohesión de pico',
+  residualFriction: 'debe ser igual o mayor que 0, menor que 90 y no mayor que el ángulo de fricción de pico',
+} as const;
+
+interface PairTableSpec<R extends string> {
+  /** Prefijo de las claves de error: `<prefijo><fila>x`, `<prefijo><fila>y` y `<prefijo>Rows` (la regla de toda la tabla). */
+  prefix: string;
+  /** Sujeto de los mensajes: «Curva τ–σ′n», «Anisotropía», «Familia 2, curva τ–σ′n». */
+  subject: string;
+  columns: readonly [string, string];
+  check: (points: unknown) => PairTableError<R> | null;
+  ruleText: Readonly<Record<R, string>>;
+  /** Reglas cuyo valor culpable está en la segunda columna. */
+  secondColumnRules: readonly R[];
+}
+
+function curveTableSpec(prefix: string, subject: string): PairTableSpec<CurveRule> {
+  return { prefix, subject, columns: ['σ′n', 'τ'], check: strengthCurveError, ruleText: CURVE_RULE_TEXT, secondColumnRules: ['negative_tau'] };
+}
+
+const ANISOTROPY_TABLE_SPEC: PairTableSpec<AnisotropyRule> = {
+  prefix: 'aniso',
+  subject: 'Anisotropía',
+  columns: ['α', 'f'],
+  check: anisotropyError,
+  ruleText: ANISOTROPY_RULE_TEXT,
+  secondColumnRules: ['negative_factor'],
+};
+
 /**
- * El mismo material con otro modelo constitutivo (un solo comando `material/upsert`, un solo paso deshacible). De Mohr-Coulomb a «No
- * drenado», Su parte de la cohesión (si es 0, de un valor típico) y se pierden c y φ; de «No drenado» a Mohr-Coulomb, c parte de Su y
- * φ = 0, que da el mismo FS si Su es constante, y se pierde el perfil con la cota. γ, γsat y ru se conservan.
+ * Tabla de pares del formulario → puntos, con la primera regla que incumple (la misma función que usa `validateLocal`). Cada celda sin número
+ * lleva su error; con todas las celdas válidas, la regla de la tabla va en `<prefijo>Rows` y en la celda culpable.
+ */
+function readPairTable<R extends string>(errors: FieldErrors, rows: readonly PairRow[], spec: PairTableSpec<R>): Point[] {
+  let cellsOk = true;
+  const points = rows.map((row, i): Point => {
+    const cell = (col: 0 | 1): number => {
+      const label = `${spec.subject}, fila ${i + 1}, ${spec.columns[col]}`;
+      const v = take(errors, `${spec.prefix}${i}${col === 0 ? 'x' : 'y'}`, col === 0 ? row.x : row.y, {
+        required: true,
+        missing: `${label}: escriba un número`,
+        accept: finite,
+        range: notANumber(label),
+        label,
+      });
+      if (v === null) cellsOk = false;
+      return v ?? 0;
+    };
+    return [cell(0), cell(1)];
+  });
+  // Con una celda sin número solo se puede juzgar el número de filas: se comprueba con una tabla de la misma longitud que cumple lo demás.
+  const e = spec.check(cellsOk ? points : rows.map((_, i): Point => [i, 0]));
+  if (e) {
+    const text = `${spec.subject}: ${spec.ruleText[e.rule]}`;
+    errors[`${spec.prefix}Rows`] = text;
+    if (e.index !== null) errors[`${spec.prefix}${e.index}${spec.secondColumnRules.includes(e.rule) ? 'y' : 'x'}`] = text;
+  }
+  return points;
+}
+
+/** ¿Hay una fila de la tabla `prefix` con un borrador sin aplicar (celda inválida o tabla que no cumple su regla)? */
+export function pairRowsPending(errors: Readonly<Record<string, string>>, prefix: string): boolean {
+  return Object.keys(errors).some((k) => k === `${prefix}Rows` || (k.startsWith(prefix) && /^\d+[xy]$/.test(k.slice(prefix.length))));
+}
+
+/** Errores de la tabla `prefix` (sus celdas y la regla de la tabla), para listarlos bajo ella. */
+export function pairTableErrors(errors: Readonly<Record<string, string>>, prefix: string): FieldErrors {
+  return Object.fromEntries(Object.entries(errors).filter(([k]) => k === `${prefix}Rows` || (k.startsWith(prefix) && /^\d+[xy]$/.test(k.slice(prefix.length)))));
+}
+
+/** `Sujeto, etiqueta` o la etiqueta sola. */
+function subjectLabel(subject: string, label: string): string {
+  return subject === '' ? label : `${subject}, ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+}
+
+/**
+ * Residual (F8.6): c_r finita, ≥ 0 y no mayor que la de pico; φ_r en [0, 90) y no mayor que el de pico. Si el valor de pico no es válido, su
+ * propio campo lo dice y aquí no se compara. Claves `<prefijo>residual_cohesion` y `<prefijo>residual_friction_angle`.
+ */
+function readResidual(
+  errors: FieldErrors,
+  prefix: string,
+  subject: string,
+  text: { cohesion: string; friction_angle: string },
+  peak: { cohesion: number | null; friction: number | null },
+): ResidualSpec {
+  const cLabel = subjectLabel(subject, FIELD_LABEL.residual_cohesion as string);
+  const phiLabel = subjectLabel(subject, FIELD_LABEL.residual_friction_angle as string);
+  const c = take(errors, `${prefix}residual_cohesion`, text.cohesion, {
+    required: true,
+    missing: `${cLabel}: falta el valor (${JOINT_RULE.residualCohesion})`,
+    accept: (n) => finite(n) && n >= 0 && (peak.cohesion === null || n <= peak.cohesion),
+    range: `${cLabel}: ${JOINT_RULE.residualCohesion}`,
+    label: cLabel,
+  });
+  const phi = take(errors, `${prefix}residual_friction_angle`, text.friction_angle, {
+    required: true,
+    missing: `${phiLabel}: falta el valor (${JOINT_RULE.residualFriction})`,
+    accept: (n) => finite(n) && n >= 0 && n < 90 && (peak.friction === null || n <= peak.friction),
+    range: `${phiLabel}: ${JOINT_RULE.residualFriction}`,
+    label: phiLabel,
+  });
+  return { cohesion: c ?? 0, friction_angle: phi ?? 0 };
+}
+
+/** Clave de error del campo `name` de la familia `k` (base 0): `joint<k>.<campo>`. */
+export function jointErrorKey(k: number, name: string): string {
+  return `joint${k}.${name}`;
+}
+
+/** Sujeto de los mensajes de la familia `k` (base 0): «Familia 2». */
+export function jointSubject(k: number): string {
+  return `Familia ${k + 1}`;
+}
+
+/** Una familia de juntas del formulario → `JointSpec`, con los rangos del motor (F8.5, F8.6). Solo lee los campos de la ley elegida. */
+function jointFromForm(errors: FieldErrors, k: number, j: JointForm): JointSpec {
+  const subject = jointSubject(k);
+  const key = (name: string): string => jointErrorKey(k, name);
+  const num = (name: string, label: string, text: string, accept: (n: number) => boolean, rule: string): number | null => {
+    const full = subjectLabel(subject, label);
+    return take(errors, key(name), text, {
+      required: true,
+      missing: `${full}: falta el valor (${rule})`,
+      accept: (n) => finite(n) && accept(n),
+      range: `${full}: ${rule}`,
+      label: full,
+    });
+  };
+  const dip = num('dip', 'Buzamiento', j.dip, (n) => n >= 0 && n <= 90, JOINT_RULE.dip);
+  if (j.dip_direction !== 'right' && j.dip_direction !== 'left') errors[key('dip_direction')] = `${subject}, buza hacia: ${JOINT_RULE.direction}`;
+  const a = num('a', 'Ángulo A', j.a, (n) => n >= 0 && n <= 90, JOINT_RULE.window);
+  const b = num('b', 'Ángulo B', j.b, (n) => n >= 0 && n <= 90, JOINT_RULE.window);
+  if (a !== null && b !== null && a > b) errors[key('b')] = `${subject}, ángulo B: ${JOINT_RULE.windowOrder}`;
+  let strength: JointStrength;
+  if (j.model === 'barton_bandis') {
+    const phiR = num('phi_r', FIELD_LABEL.phi_r as string, j.phi_r, (n) => n > 0 && n < 70, BARTON_BANDIS_RULE.phi_r);
+    const jrc = num('jrc', FIELD_LABEL.jrc as string, j.jrc, (n) => n >= 0 && n <= 20, BARTON_BANDIS_RULE.jrc);
+    const jcs = num('jcs', FIELD_LABEL.jcs as string, j.jcs, (n) => n > 0, BARTON_BANDIS_RULE.jcs);
+    strength = { model: 'barton_bandis', phi_r: phiR ?? 0, jrc: jrc ?? 0, jcs: jcs ?? 0 };
+  } else if (j.model === 'shear_normal') {
+    strength = { model: 'shear_normal', strength_curve: readPairTable(errors, j.curveRows, curveTableSpec(key('curve'), `${subject}, curva τ–σ′n`)) };
+  } else {
+    const c = num('cohesion', FIELD_LABEL.cohesion as string, j.cohesion, (n) => n >= 0, JOINT_RULE.cohesion);
+    const phi = num('friction_angle', FIELD_LABEL.friction_angle as string, j.friction_angle, (n) => n >= 0 && n < 90, JOINT_RULE.friction);
+    strength = { model: 'mohr_coulomb', cohesion: c ?? 0, friction_angle: phi ?? 0 };
+    if (j.residualOn) {
+      strength.residual = readResidual(errors, `joint${k}.`, subject, { cohesion: j.residual_cohesion, friction_angle: j.residual_friction_angle }, { cohesion: c, friction: phi });
+    }
+  }
+  return { dip: dip ?? 0, dip_direction: j.dip_direction === 'left' ? 'left' : 'right', a: a ?? 0, b: b ?? 0, strength };
+}
+
+/** La familia `k` del formulario como `JointSpec`, o sus errores: para el resumen de su tarjeta, sin depender del resto del material. */
+export function jointFromFormOutcome(k: number, j: JointForm): FormOutcome<JointSpec> {
+  const errors: FieldErrors = {};
+  const value = jointFromForm(errors, k, j);
+  return done(errors, () => value);
+}
+
+/**
+ * Fila nueva después de la `index` de una tabla de pares: entre dos filas, a medio camino (la forma no cambia); después de la última, un paso
+ * más allá (el mismo que el anterior, o 1), sin pasar de `maxX`, con la misma `y`. `null` si no cabe o si las x vecinas no son números.
+ */
+export function insertPairRow(rows: readonly PairRow[], index: number, limits: { maxX?: number } = {}): PairRow[] | null {
+  const a = rows[index];
+  if (!a) return null;
+  const ax = parseNumber(a.x);
+  if (ax.kind !== 'ok') return null;
+  const b = rows[index + 1];
+  let x: number | null;
+  let y = a.y;
+  if (b) {
+    const bx = parseNumber(b.x);
+    if (bx.kind !== 'ok') return null;
+    x = midBetween(ax.value, bx.value, 0);
+    const ay = parseNumber(a.y);
+    const by = parseNumber(b.y);
+    if (ay.kind === 'ok' && by.kind === 'ok') y = formatNumber((ay.value + by.value) / 2);
+  } else {
+    const prev = rows[index - 1];
+    const px = prev ? parseNumber(prev.x) : null;
+    const step = px && px.kind === 'ok' && ax.value > px.value ? ax.value - px.value : 1;
+    const next = limits.maxX !== undefined ? Math.min(ax.value + step, limits.maxX) : ax.value + step;
+    x = next > ax.value ? next : null;
+  }
+  if (x === null) return null;
+  return [...rows.slice(0, index + 1), { x: formatNumber(x), y }, ...rows.slice(index + 1)];
+}
+
+/** Quita la fila `index`; `null` si quedarían menos de `min` (2 por defecto). */
+export function removePairRow(rows: readonly PairRow[], index: number, min = 2): PairRow[] | null {
+  if (rows.length <= min || index < 0 || index >= rows.length) return null;
+  return rows.filter((_, i) => i !== index);
+}
+
+/**
+ * El formulario con otro modelo elegido, para el borrador de la tarjeta: conserva lo escrito y completa lo que el modelo nuevo trae resuelto.
+ * Una curva τ–σ′n nueva parte de su tabla de dos filas (o de la recta equivalente de `switched`) y Barton-Bandis parte del φr de `switched`
+ * (el φ del material, si sirve). `switched` es el material ya convertido por `switchMaterialModel`, cuando existe.
+ */
+export function formForModel(form: MaterialForm, model: MaterialModel, switched?: Material): MaterialForm {
+  const next: MaterialForm = { ...form, model };
+  if (model === 'shear_normal' && (next.curveRows === undefined || next.curveRows.length === 0)) {
+    next.curveRows = Array.isArray(switched?.strength_curve) ? pairsToRows(switched.strength_curve) : defaultCurveRows();
+  }
+  if (model === 'barton_bandis' && (next.phi_r ?? '') === '' && typeof switched?.phi_r === 'number') next.phi_r = formatNumber(switched.phi_r);
+  return next;
+}
+
+/** Activa o desactiva la moduladora. Al activarla sin tabla previa, parte de f = 1 en todo el rango (no cambia la resistencia). */
+export function setAnisotropyOn(form: MaterialForm, on: boolean): MaterialForm {
+  if (!on) return { ...form, anisotropyOn: false };
+  const rows = form.anisotropyRows && form.anisotropyRows.length > 0 ? form.anisotropyRows : pairsToRows(DEFAULT_ANISOTROPY);
+  return { ...form, anisotropyOn: true, anisotropyRows: rows };
+}
+
+/**
+ * Activa o desactiva la residual de un material Mohr-Coulomb. Al activarla, los dos campos quedan vacíos (o con lo que ya se había escrito):
+ * la resistencia residual es un dato de ensayo y no se inventa; la tarjeta queda como borrador hasta que tenga los dos valores.
+ */
+export function setResidualOn(form: MaterialForm, on: boolean): MaterialForm {
+  if (!on) return { ...form, residualOn: false };
+  return { ...form, residualOn: true, residual_cohesion: form.residual_cohesion ?? '', residual_friction_angle: form.residual_friction_angle ?? '' };
+}
+
+/** Lo mismo para la residual de una junta Mohr-Coulomb. */
+export function setJointResidualOn(joint: JointForm, on: boolean): JointForm {
+  return { ...joint, residualOn: on };
+}
+
+/** ¿La familia `k` tiene algún error (un dato que falta o fuera de rango)? */
+export function jointHasErrors(errors: Readonly<Record<string, string>>, k: number): boolean {
+  const prefix = jointErrorKey(k, '');
+  return Object.keys(errors).some((key) => key.startsWith(prefix));
+}
+
+/** Motivo por el que no se puede agregar otra familia de juntas, o `null` si se puede (F8.5: hasta 4; F8.7: no con la moduladora). */
+export function addJointBlockedReason(form: MaterialForm): string | null {
+  if (form.anisotropyOn === true && modelAdmitsAnisotropy(form.model)) return JOINTS_AND_ANISOTROPY_TEXT;
+  if ((form.joints?.length ?? 0) >= JOINTS_MAX) return `Un material admite hasta ${JOINTS_MAX} familias de juntas`;
+  return null;
+}
+
+/** Motivo por el que no se puede activar la moduladora, o `null` si se puede (F8.7: no con juntas). */
+export function anisotropyBlockedReason(form: MaterialForm): string | null {
+  return (form.joints?.length ?? 0) > 0 && modelAdmitsJoints(form.model) ? JOINTS_AND_ANISOTROPY_TEXT : null;
+}
+
+export function addJoint(form: MaterialForm): MaterialForm {
+  return addJointBlockedReason(form) === null ? { ...form, joints: [...(form.joints ?? []), newJointForm()] } : form;
+}
+
+export function removeJoint(form: MaterialForm, index: number): MaterialForm {
+  return { ...form, joints: (form.joints ?? []).filter((_, i) => i !== index) };
+}
+
+/** Texto de la ley de una junta para su resumen: «Barton-Bandis (φr 26°, JRC 6, JCS 40000 kPa)». */
+function jointLawText(s: JointStrength, u: UnitLabels): string {
+  if (s.model === 'barton_bandis') return `Barton-Bandis (φr ${formatNumber(s.phi_r)}°, JRC ${formatNumber(s.jrc)}, JCS ${formatNumber(s.jcs)} ${u.stress})`;
+  if (s.model === 'shear_normal') return `curva τ–σ′n de ${s.strength_curve?.length ?? 0} puntos`;
+  const residual = s.residual ? `; residual: c ${formatNumber(s.residual.cohesion)} ${u.stress}, φ ${formatNumber(s.residual.friction_angle)}°` : '';
+  return `Mohr-Coulomb (c ${formatNumber(s.cohesion)} ${u.stress}, φ ${formatNumber(s.friction_angle)}°${residual})`;
+}
+
+/**
+ * Resumen de una familia de juntas en una frase que se puede leer en voz alta (X42 §2.2): el buzamiento y su sentido, la ventana A/B con lo
+ * que significa (F8.5: rige la junta si δ ≤ A y la roca si δ ≥ B; en medio se interpola; A = B es un escalón) y la ley de la junta.
+ */
+export function jointSummary(joint: JointSpec, index: number, u: UnitLabels): string {
+  const side = joint.dip_direction === 'left' ? 'la izquierda' : 'la derecha';
+  const a = formatNumber(joint.a);
+  const b = formatNumber(joint.b);
+  const window =
+    joint.a === joint.b
+      ? `Rige la junta si el ángulo entre la base de la dovela y la junta es de hasta ${a}°; si es mayor, rige la roca (escalón, sin transición).`
+      : `Rige la junta si el ángulo entre la base de la dovela y la junta es de hasta ${a}°; entre ${a}° y ${b}° la resistencia pasa linealmente de la junta a la roca; desde ${b}° rige la roca.`;
+  return `${jointSubject(index)}: junta a ${formatNumber(joint.dip)}° que buza hacia ${side}. ${window} Ley de la junta: ${jointLawText(joint.strength, u)}.`;
+}
+
+/** Resumen de una familia que todavía no entró al modelo (faltan datos o hay un valor fuera de rango). */
+export function jointSummaryPending(index: number): string {
+  return `${jointSubject(index)}: faltan datos o hay un valor fuera de rango; complete el buzamiento, el sentido, la ventana A y B y la resistencia para que entre al modelo.`;
+}
+
+/** σ′n del segundo punto de la curva recta que equivale a un material lineal: 100 kPa o 2000 psf. Los tramos extremos de la curva se prolongan. */
+function equivalentCurveStress(units?: string): number {
+  return isImperialUnits(units) ? 2000 : 100;
+}
+
+/**
+ * Curva τ–σ′n recta con la misma resistencia que un material Mohr-Coulomb (τ = c + σ′n·tan φ) o no drenado con Su constante (τ = Su).
+ * `null` si el material no es ninguno de los dos o le faltan datos: entonces la curva no se inventa y el cambio queda como borrador.
+ */
+export function equivalentCurve(material: Material, units?: string): Point[] | null {
+  const sigma = equivalentCurveStress(units);
+  if ((material.model ?? 'mohr_coulomb') === 'mohr_coulomb') {
+    const c = material.cohesion;
+    const phi = material.friction_angle;
+    if (typeof c !== 'number' || typeof phi !== 'number' || !(c >= 0) || !(phi >= 0 && phi < 90)) return null;
+    return [
+      [0, c],
+      [sigma, c + sigma * Math.tan((phi * Math.PI) / 180)],
+    ];
+  }
+  if (material.model === 'undrained') {
+    const su = material.undrained_strength;
+    const variable = (material.strength_gradient ?? null) !== null || (material.strength_datum ?? null) !== null;
+    if (typeof su !== 'number' || !(su >= 0) || variable) return null;
+    return [
+      [0, su],
+      [sigma, su],
+    ];
+  }
+  return null;
+}
+
+/** c y φ del primer tramo de una curva τ–σ′n, para volver a Mohr-Coulomb: una curva recta devuelve el c y el φ de los que salió. */
+function firstSegmentMohrCoulomb(curve: readonly Point[] | null | undefined): { cohesion: number; friction_angle: number } | null {
+  const p0 = curve?.[0];
+  const p1 = curve?.[1];
+  if (!p0 || !p1 || !(p1[0] > p0[0])) return null;
+  const slope = (p1[1] - p0[1]) / (p1[0] - p0[0]);
+  if (!Number.isFinite(slope) || slope < 0) return { cohesion: Math.max(0, p0[1]), friction_angle: 0 };
+  const cohesion = Math.max(0, p0[1] - p0[0] * slope);
+  return { cohesion, friction_angle: (Math.atan(slope) * 180) / Math.PI };
+}
+
+// ── Estado de resistencia del análisis (v0.8, F8.6) ──
+
+export const STRENGTH_STATE_OPTIONS: ReadonlyArray<{ value: StrengthState; label: string }> = [
+  { value: 'peak', label: 'Pico' },
+  { value: 'residual', label: 'Residual' },
+];
+
+/** Estado vigente: ausente es «pico» (F8.6). */
+export function strengthStateOf(analysis: Pick<AnalysisSettings, 'strength_state'>): StrengthState {
+  return analysis.strength_state === 'residual' ? 'residual' : 'peak';
+}
+
+/**
+ * Comando que deja el estado pedido, o `null` si ya es el vigente. «Pico» quita el campo (ausente es «pico»): así un modelo sin otros campos de
+ * la v0.8 vuelve a guardarse con su versión mínima.
+ */
+export function strengthStateCommand(doc: ModelDoc, state: StrengthState): EditorCommand | null {
+  if (strengthStateOf(doc.analysis) === state) return null;
+  return { type: 'analysis/patch', patch: { strength_state: state === 'residual' ? 'residual' : undefined } };
+}
+
+/** Nota de F8.6 junto al selector: qué cambia con «Residual» y qué materiales conservan su resistencia. */
+export const STRENGTH_STATE_NOTE =
+  'Con «Residual», cada material Mohr-Coulomb y cada junta Mohr-Coulomb usa su resistencia residual, y Barton-Bandis (en un material o en una junta) ' +
+  'toma JRC = 0, es decir τ = σ′n·tan φr. Los materiales «No drenado (Su)», Hoek-Brown, SHANSEP y «Curva τ–σ′n» conservan su resistencia. ' +
+  'Con «Pico», la resistencia residual se guarda sin usarla.';
+
+/** «el material «a»» o «la familia 2 del material «a»», para las listas de F8.6. */
+/** «del material «x»» o «de la familia 2 de juntas del material «x»»: con la preposición, para que la lista se lea como una frase. */
+function residualOwnerText(m: Material, joint: number | null): string {
+  return joint === null ? `del material «${m.id}»` : `de la familia ${joint + 1} de juntas del material «${m.id}»`;
+}
+
+/**
+ * Qué le falta al modelo para calcular con «Residual» (F8.6): todo material Mohr-Coulomb y toda junta Mohr-Coulomb debe tener su residual.
+ * Con el estado «Residual» es el error que detiene el cálculo; con «Pico», el aviso de lo que faltaría al cambiar. `null` si no falta nada.
+ */
+export function strengthStateMissingText(doc: Pick<ModelDoc, 'materials'>, state: StrengthState = 'residual'): string | null {
+  const missing = missingResidual(doc);
+  if (missing.length === 0) return null;
+  const list = missing.map(({ material, joint }) => residualOwnerText(material, joint)).join('; ');
+  return state === 'residual'
+    ? `Estado de resistencia: con «Residual» falta la resistencia residual ${list}. Defínala en el panel «Materiales» o vuelva a «Pico».`
+    : `Para calcular con «Residual» falta la resistencia residual ${list}. Defínala en el panel «Materiales».`;
+}
+
+/** Materiales del modelo que conservan su resistencia con «Residual» (F8.6), con su modelo; `null` si no hay ninguno. */
+export function strengthStateKeptText(doc: Pick<ModelDoc, 'materials'>): string | null {
+  const kept = (doc.materials ?? []).filter((m) => !modelAdmitsResidual(m.model) && m.model !== 'barton_bandis');
+  if (kept.length === 0) return null;
+  return `En este modelo conservan su resistencia: ${kept.map((m) => `«${m.id}» (${MATERIAL_MODEL_LABEL[m.model] ?? m.model})`).join(', ')}.`;
+}
+
+/**
+ * El mismo material con otro modelo constitutivo (un solo comando `material/upsert`, un solo paso deshacible). γ, γsat y ru se conservan
+ * siempre, y también la moduladora y las juntas cuando el modelo nuevo las admite (F8.4, F8.5); la residual es del par c-φ de pico y no pasa a
+ * otro modelo. De la resistencia se conserva lo que tiene equivalente:
+ * - a «No drenado»: Su parte de la cohesión (si es 0, de un valor típico) y se pierden c y φ;
+ * - a Mohr-Coulomb: desde «No drenado», c = Su y φ = 0 (el mismo FS si Su es constante); desde Barton-Bandis, c = 0 y φ = φr (su resistencia
+ *   sin rugosidad); desde una curva, el c y el φ de su primer tramo;
+ * - a «Curva τ–σ′n»: desde Mohr-Coulomb o «No drenado» con Su constante, la recta equivalente de dos puntos (`equivalentCurve`), que da la
+ *   misma resistencia;
+ * - a Barton-Bandis: φr parte de φ si está en (0, 70); JRC y JCS no tienen equivalente y los escribe el usuario;
+ * - a Hoek-Brown y a SHANSEP: solo lo común.
+ * Un material al que le faltan datos obligatorios no es válido: `planModelChange` lo deja como borrador de la tarjeta. Ningún modelo cae en
+ * la rama de Mohr-Coulomb sin serlo (X42 §7).
  */
 export function switchMaterialModel(material: Material, model: MaterialModel, units?: string): Material {
   if (material.model === model) return material;
-  const common = { id: material.id, name: material.name, model, unit_weight: material.unit_weight, unit_weight_sat: material.unit_weight_sat ?? null, ru: material.ru ?? null };
+  const common: Material = { id: material.id, name: material.name, model, unit_weight: material.unit_weight, unit_weight_sat: material.unit_weight_sat ?? null, ru: material.ru ?? null };
+  if (modelAdmitsAnisotropy(model) && Array.isArray(material.anisotropy)) common.anisotropy = material.anisotropy.map(([x, y]): Point => [x, y]);
+  if (modelAdmitsJoints(model) && Array.isArray(material.joints)) common.joints = structuredClone(material.joints);
   if (model === 'hoek_brown' || model === 'shansep') return common;
-  if (model === 'undrained') {
-    const c = material.cohesion;
-    return { ...common, undrained_strength: typeof c === 'number' && c > 0 ? c : defaultUndrainedStrength(units) };
+  switch (model) {
+    case 'barton_bandis': {
+      const phi = material.friction_angle;
+      return typeof phi === 'number' && phi > 0 && phi < 70 ? { ...common, phi_r: phi } : common;
+    }
+    case 'shear_normal': {
+      const curve = equivalentCurve(material, units);
+      return curve === null ? common : { ...common, strength_curve: curve };
+    }
+    case 'undrained': {
+      const c = material.cohesion;
+      return { ...common, undrained_strength: typeof c === 'number' && c > 0 ? c : defaultUndrainedStrength(units) };
+    }
+    case 'mohr_coulomb': {
+      if (material.model === 'barton_bandis' && typeof material.phi_r === 'number') return { ...common, cohesion: 0, friction_angle: material.phi_r };
+      const fromCurve = material.model === 'shear_normal' ? firstSegmentMohrCoulomb(material.strength_curve) : null;
+      if (fromCurve) return { ...common, ...fromCurve };
+      return { ...common, cohesion: material.undrained_strength ?? 0, friction_angle: 0 };
+    }
+    default: {
+      // Solo compila si el `switch` cubre todos los modelos: uno nuevo no cae en la rama de Mohr-Coulomb.
+      const unreachable: never = model;
+      void unreachable;
+      return common;
+    }
   }
-  return { ...common, cohesion: material.undrained_strength ?? 0, friction_angle: 0 };
 }
 
 /** Cota más alta de las regiones que usan el material (o del modelo, si ninguna); `null` si el modelo no tiene vértices. */
@@ -617,8 +1235,30 @@ export function materialsEqual(a: Material, b: Material): boolean {
     (a.strength_gradient ?? null) === (b.strength_gradient ?? null) &&
     (a.strength_limit ?? null) === (b.strength_limit ?? null) &&
     (a.ucs ?? null) === (b.ucs ?? null) && (a.gsi ?? null) === (b.gsi ?? null) && (a.mi ?? null) === (b.mi ?? null) &&
-    (a.disturbance ?? null) === (b.disturbance ?? null) && JSON.stringify(a.shansep ?? null) === JSON.stringify(b.shansep ?? null)
+    (a.disturbance ?? null) === (b.disturbance ?? null) && JSON.stringify(a.shansep ?? null) === JSON.stringify(b.shansep ?? null) &&
+    // v0.8 (F8.2 a F8.6): sin estas comparaciones un cambio en un campo nuevo no se vería como cambio (sin deshacer ni confirmación).
+    (a.phi_r ?? null) === (b.phi_r ?? null) && (a.jrc ?? null) === (b.jrc ?? null) && (a.jcs ?? null) === (b.jcs ?? null) &&
+    sameCanonical(a.strength_curve, b.strength_curve) && sameCanonical(a.anisotropy, b.anisotropy) &&
+    sameCanonical(a.joints, b.joints) && sameCanonical(a.residual, b.residual)
   );
+}
+
+/** El valor sin las claves `null` o `undefined` (en cualquier nivel): un opcional ausente y uno `null` son lo mismo, como en el motor. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined && v !== null)
+        .sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value ?? null;
+}
+
+function sameCanonical(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 }
 
 export function materialUpsertCommand(material: Material): EditorCommand {
@@ -641,7 +1281,17 @@ export function materialFormsEqual(a: MaterialForm, b: MaterialForm): boolean {
   const rowsA = a.ocrRows ?? [];
   const rowsB = b.ocrRows ?? [];
   if (rowsA.length !== rowsB.length) return false;
-  return rowsA.every((r, i) => r.y === rowsB[i]?.y && r.ocr === rowsB[i]?.ocr);
+  if (!rowsA.every((r, i) => r.y === rowsB[i]?.y && r.ocr === rowsB[i]?.ocr)) return false;
+  // v0.8 (F8.2 a F8.6): los campos nuevos, las casillas de sus bloques, las tablas y las familias de juntas.
+  for (const k of ['phi_r', 'jrc', 'jcs', 'residual_cohesion', 'residual_friction_angle'] as const) {
+    if ((a[k] ?? '') !== (b[k] ?? '')) return false;
+  }
+  if (Boolean(a.anisotropyOn) !== Boolean(b.anisotropyOn) || Boolean(a.residualOn) !== Boolean(b.residualOn)) return false;
+  return (
+    JSON.stringify(a.curveRows ?? []) === JSON.stringify(b.curveRows ?? []) &&
+    JSON.stringify(a.anisotropyRows ?? []) === JSON.stringify(b.anisotropyRows ?? []) &&
+    JSON.stringify(a.joints ?? []) === JSON.stringify(b.joints ?? [])
+  );
 }
 
 /** Qué hace la tarjeta de un material con su borrador (R15B-01, homólogo a `evaluateCard` de refuerzos). */

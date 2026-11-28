@@ -58,7 +58,8 @@ describe('ejemplos destacados', () => {
     expect(FEATURED_EXAMPLES.length).toBeLessThanOrEqual(8);
     const ids = FEATURED_EXAMPLES.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const found = featuredEntries(cases);
+    // Los de siempre existen todos; el de M1 (`M1_FEATURED_EXAMPLES`) solo cuenta cuando su caso ya está en el catálogo.
+    const found = featuredEntries(cases).filter((f) => ids.includes(f.entry.caseData.id));
     expect(found.map((f) => f.entry.caseData.id)).toEqual(ids);
     const kinds = new Set(found.map((f) => exampleKind(f.entry.caseData.model)));
     for (const k of ['homogeneous', 'water', 'layered', 'reinforced', 'nonlinear', 'noncircular']) expect(kinds.has(k as never)).toBe(true);
