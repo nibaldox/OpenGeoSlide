@@ -9,7 +9,7 @@ un recuento propio de una tabla de esos informes, se dice.
 
 | Se compara con | Resultado | Informe |
 |---|---|---|
-| Valores publicados (175 casos, 356 checks; 29 de ellos promovidos: 20 de F3B y 9 del bloque CM) | **356/356** | [`verification/REPORT.md`](../verification/REPORT.md) |
+| Valores publicados (182 casos, 376 checks; 29 de ellos promovidos: 20 de F3B y 9 del bloque CM; 20 checks de 7 casos son del bloque M1, véase [abajo](#resistencia-de-roca-y-discontinuidades-v08)) | **376/376** | [`verification/REPORT.md`](../verification/REPORT.md) |
 | Valores publicados de F3B (v0.6), de `verification/pending/F3B/` (22 checks en 18 casos) | **20/22** promovidos; V002 (E16u) y V009c (E13k) retenidos, y V105a (`aboveWater`, sin archivo de caso) también en `HOLD.json`; véase [abajo](#casos-promovidos-de-verificationpendingf3b) | ídem |
 | cSlope 0.1.0, búsqueda (14 modelos, Bishop y Spencer) | **28/28** | [`verification/differential/REPORT.md`](../verification/differential/REPORT.md) |
 | cSlope 0.1.0, superficie fija (los mismos) | **28/28** | ídem |
@@ -17,13 +17,16 @@ un recuento propio de una tabla de esos informes, se dice.
 | cSlope 0.1.0, refuerzos v0.4 (D24-D27) | **12/12** | ídem |
 | cSlope 0.1.0, grieta, agua embalsada y pilotes de Ito-Matsui v0.5 (D28-D42) | **58/60** (2 explicados por E15f y E15j-7, ninguna falla abierta; D30 fija se corrigió con E15j-8; véase [abajo](#grieta-de-tracción-agua-embalsada-y-pilotes-de-ito-matsui-v05-d28-a-d42)) | ídem |
 | cSlope 0.1.0, Hoek-Brown, SHANSEP y búsqueda no circular v0.6 (F3B-HB-01 a F3B-NC-V034a) | **41/42** (1 explicado por E16t, ninguna falla; véase [abajo](#batería-diferencial-f3b)) | ídem |
-| cSlope 0.1.0 como segundo oráculo de los 356 checks | **355/356** (V027: cSlope no converge) | [`verification/REPORT.md`](../verification/REPORT.md) |
+| cSlope 0.1.0 como segundo oráculo de los 376 checks | **358/376**: 17 sin dato por conversión no soportada (`COMPOUND-D` y 16 de RocPlane, con su motivo en `REPORT.md`) y V027, donde cSlope no converge | [`verification/REPORT.md`](../verification/REPORT.md) |
 | Valores publicados, búsqueda no circular del bloque CM (9 checks de F7.6: V036c, V036d, V039 ×2, V041a, V041b, V051, V098 y V053 con `global`) | **9/9** promovidos y ninguno retenido (`verification/pending/CM/HOLD.json` está vacío); véase [abajo](#búsqueda-global-no-circular-v07) | [`verification/REPORT.md`](../verification/REPORT.md) |
 | Búsqueda global no circular v0.7 (compuertas A1 a A10 y A2b de F7.7) | **todas pasan**: V053 1,0103 (banda ≤ 1,0453) con 48 de 48 semillas en la banda; 0 diferencias de identidad en 202 modelos; costo ≤ 3,81 × el circular (en Chrome, 2,83 × en V053 y 1,94 × en S2) | [`verification/global/REPORT.md`](../verification/global/REPORT.md) |
+| cSlope 0.1.0, resistencia de roca y discontinuidades v0.8 (18 modelos, 66 checks) | **65/66**, con 1 retenido (M1-BB-02 con Spencer en el círculo fijo, E18i); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/differential/README.md`](../verification/differential/README.md) |
+| Valores publicados del bloque M1 (V100, RocPlane y *Compound*; 20 checks en 7 casos) | **20/20**; COMPOUND-I retenido en `verification/pending/M1/` (E18f); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/cases/INDEX.md`](../verification/cases/INDEX.md) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija (máximo 0,116 %); la búsqueda va como diagnóstico; véase [abajo](#xslope-110-como-columna-informativa) | [`verification/xslope/REPORT.md`](../verification/xslope/REPORT.md) |
+| Identidad con la 0.6.0 (salida byte a byte, versión normalizada; base del bloque M1) | **0 diferencias en 228 modelos**; los 4 modelos con campos v0.8 se saltan (y lo mismo con la versión declarada como `"0.8"`) | `verification/tools/identity_vs_baseline.py` |
 | Identidad con la 0.4.0 (salida byte a byte, versión normalizada) | **0 diferencias en 180 modelos** (17 modelos v0.6 de `pending/F3B`, aparte) | `verification/tools/identity_vs_baseline.py` |
-| Web y `ogs` (ida y vuelta; 418 modelos: 356 checks, 56 diferenciales y 6 de frontera) | **418/418**; el test calcula el número a partir del índice de casos | `verification/tools/test_web_roundtrip.py` |
-| Pruebas automáticas (medidas en el commit de la release 0.6.0; véase «Reproducir» abajo; las del bloque CM, en [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)) | `ogs-core` **827** pasan y 3 ignoradas, igual con la característica `parallel`; `ogs-cli` **8**; `pytest verification` **1609** pasan y 1 omitida; wheel `ogs-py` **373** pasan y 2 omitidas; web **4974 de 4974** con el motor real (`OGS_BIN` y `OGS_V07_ENGINE=1`) y **4642** pasan con 332 omitidas sin él (4974 en total); regresión e2e en Chrome, 53 guiones con OK = 1440 y FAIL = 0 | ídem |
+| Web y `ogs` (ida y vuelta; 438 modelos: 376 checks, 56 diferenciales y 6 de frontera) | **438/438** (4 pruebas pasan); el test calcula el número a partir del índice de casos | `verification/tools/test_web_roundtrip.py` |
+| Pruebas automáticas (medidas en `m1-integracion` antes del commit de la versión 0.7.0, sobre el árbol `b0fcc72` y la web en `614a045`; el coordinador las vuelve a medir en ese commit; las del bloque CM, en [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)) | `ogs-core` **922** pasan, 0 fallan y 3 ignoradas, igual con la característica `parallel`; `ogs-cli` **9**; `pytest verification` **1932** pasan, 1 omitida y 1 falla esperada estricta (el retenido de la batería M1); wheel `ogs-py` **373** pasan y 2 omitidas; web, `tsc --noEmit` y `pnpm build` sin errores; vitest sin el motor **5553** pasan y 496 omitidas, y con el motor nuevo (`OGS_V07_ENGINE=1 OGS_V08_ENGINE=1`) **6049** pasan y 0 fallan; regresión e2e en Chrome, 66 guiones con **1780 OK** y 0 FAIL | ídem |
 
 ## Aceptación: casos publicados
 
@@ -753,6 +756,78 @@ OGS_PLAYWRIGHT=<ruta a playwright-core> node verification/global/a7_chrome.mjs <
 `REPORT.json` sin volver a medir. El paso `a9` necesita un Python con el wheel 0.5.1 y el prototipo
 (`--proto-python`, `docs/cm/exploracion/X37_proto/`), y el paso `wasm`, `wasm-bindgen` y Node. `verification/global/robustez.py` repite el barrido de A2b sobre un binario compilado.
 
+## Resistencia de roca y discontinuidades (v0.8)
+
+El bloque M1 agrega al formato las leyes Barton-Bandis y de curva τ–σ′n, la moduladora `anisotropy`, las familias de juntas `joints`, la resistencia residual y `analysis.strength_state`. Saldrá como versión 0.7.0. Qué hace el formato y qué no hace: [formato](formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades) y [límites](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+
+### Casos publicados
+
+Los 7 casos del bloque (20 checks) están en `verification/cases/`, y cumplen su tolerancia. COMPOUND-I, el talud izquierdo, está retenido en `verification/pending/M1/` y no cuenta en esos 20 (véase abajo). Los casos y sus checks por método están en la sección «Curva τ–σ′n, juntas y casos publicados de M1» de [`verification/cases/INDEX.md`](../verification/cases/INDEX.md).
+
+| Caso | Qué es | Fuente | FS de ogs | Publicado | Diferencia |
+|---|---|---|---:|---:|---:|
+| V100 | curva τ–σ′n de potencia (`shear_normal`), círculo, Bishop | Jiang, Baker y Yamagami (2003), ejemplo 1, corpus de cSlope | 1,6678 | 1,66 | +0,47 % |
+| V100-nc | la misma curva, superficie no circular | ídem | 1,5589 | 1,56 | −0,07 % |
+| ROCPLANE-R0 | falla plana sin grieta, U de Hoek | RocPlane, *Verification Manual* §1.1 | 0,8184253889 | 0,8184254 | −1,4·10⁻⁸ |
+| ROCPLANE-R1 | falla plana con grieta de tracción y agua (zw = 0,9·z) | ídem | 1,0654738169 | 1,0654738 | +1,6·10⁻⁸ |
+| COMPOUND-D | *Compound Strength*, talud derecho, Morgenstern-Price | GeoStudio, ejemplo «Compound Strength» (Seequent), texto, después de optimizar | 1,8858 | 1,84 | +2,5 % |
+| COMPOUND-I | el mismo, talud izquierdo | ídem | 1,0554 | 1,12 | −5,8 %, retenido |
+
+- **Controles.** ROCPLANE-R1-roca (junta fuera de la ventana) y ROCPLANE-R1-kh0 (sin sismo) no tienen valor publicado. Se comparan con el modelo de un solo material de la v0.6.0, con tolerancia relativa de 1·10⁻⁹.
+- **Dovela 7 de *Compound*.** τ = 74,989 kPa en ogs, frente a 74,987 kPa publicado. La prueba `e18a_slice_7_of_compound_strength` de `crates/ogs-core/tests/m1_joints.rs` recorre esa dovela.
+- **COMPOUND-I (E18f).** Es Morgenstern-Price con búsqueda no circular y `global`, y está en `verification/pending/M1/` (`HOLD.json`), no en `verification/cases/`. Su FS queda 5,8 % por debajo del publicado (1,12). La aceptación compara a dos lados con la tolerancia del caso (3,45 %), y ahí falla. Por E18f se acepta con un criterio de un lado: FS ≤ publicado·(1 + 3,45 %) = 1,1586 y FS ≥ 0,9·publicado = 1,008. El motivo es que la búsqueda global de ogs encuentra una superficie más crítica que la optimización local de SLOPE/W; eso es conservador, pero no está demostrado. Las 82 bases de esa superficie están gobernadas por una junta. La prueba `test_m1_compound_one_sided_criterion` de `verification/differential/test_m1.py` aplica el criterio a COMPOUND-I y a COMPOUND-D, con la tolerancia del caso sin cambios.
+
+### Batería diferencial M1
+
+La batería tiene 18 modelos v0.8 en `verification/differential/cases_m1/`, cada uno en búsqueda y en su círculo fijo (el crítico de Bishop de cSlope sobre el mismo modelo). Son 66 checks: 33 de búsqueda y 33 de superficie fija. Con Bishop y Spencer, salvo M1-CUR-02, M1-MOD-02 y M1-MOD-03, que solo tienen Bishop. Resultado: **65 OK y 1 retenido**. Es una batería de motor contra motor, sin valores publicados. El criterio E9b no cambia: en superficie fija, |Δ| ≤ 0,5 %; en búsqueda de un lado, FS_ogs ≤ 1,01·FS_cSlope.
+
+| Familia | Modelos | Checks | Qué cubre |
+|---|---:|---:|---|
+| MOD, moduladora sobre Mohr-Coulomb | 6 | 20 | `anisotropy` en `mohr_coulomb`: signo, espejo y ventana. Tres casos de X40 sobre una banda, el talud simple de X38 §3.4 y dos sobre ACADS 1(a) |
+| UND, no drenado | 1 | 4 | `anisotropy` en `undrained` (X38 §3.4) |
+| SHA, SHANSEP | 1 | 4 | `anisotropy` en `shansep` (V047a) |
+| CUR, curva τ–σ′n | 3 | 10 | `shear_normal`: I-8 e I-9 de X40 y V100 |
+| BB, Barton-Bandis muestreado | 3 | 12 | `barton_bandis`, con los tres juegos de X39 §5 |
+| JNT, junta con escalón (a = b) | 4 | 16 | junta Mohr-Coulomb: en contra del talud, a favor, espejo y ancha |
+
+- **Juntas con escalón (E18g §1).** Con 50 dovelas, el FS de una junta con escalón puede saltar hasta 1,8 % entre los dos motores, porque una dovela del borde de la ventana cambia de roca a junta según cómo la corte cada motor. Por eso los cuatro modelos JNT se comparan con 200 dovelas en los dos motores. En el círculo fijo:
+
+  | Modelo | Método | ogs | cSlope | Diferencia |
+  |---|---|---:|---:|---:|
+  | M1-JNT-01 | Bishop | 1,37212 | 1,37158 | +0,04 % |
+  | M1-JNT-01 | Spencer | 1,40798 | 1,40742 | +0,04 % |
+  | M1-JNT-02 | Bishop | 2,05172 | 2,05170 | +0,00 % |
+  | M1-JNT-02 | Spencer | 2,04815 | 2,04813 | +0,00 % |
+  | M1-JNT-03 (espejo de JNT-01) | Bishop | 1,37212 | 1,37158 | +0,04 % |
+  | M1-JNT-03 (espejo de JNT-01) | Spencer | 1,40798 | 1,40742 | +0,04 % |
+  | M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
+  | M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
+
+- **M1-CUR-02, malla de búsqueda 60 × 60 × 60 (E18g §2).** El modelo declara esa malla y `max_radius_factor` 10. Con ella, la búsqueda de ogs con Bishop da 1,10996 frente a 1,11726 de cSlope (−0,65 %). En el círculo fijo, la diferencia es de +0,02 %.
+- **M1-BB-02 con Spencer en el círculo fijo (E18i): retenido.** Es un material único Barton-Bandis (φr 30°, JRC 16, JCS 100 kPa). El círculo fijo sale 0,28 m más allá del pie y deja una dovela que pesa 5·10⁻⁵ del total, con σ′n = 0,2 kPa, bajo el umbral del tope de 70° (0,316 kPa). La raíz de λ existe (≈ 0,4165), pero en esa dovela Φ/F = 0,156, menor que `min_m_alpha` = 0,2. La admisibilidad E11b descarta todo λ ≥ 0,40, y Spencer termina en `not_converged` con `no_lambda_root`. Bishop de ogs da 1,6624, Morgenstern-Price 1,6604 y cSlope, con Spencer, 1,6626; la búsqueda de ogs con Spencer converge en 1,6626. La regla no se relaja: se endureció en R3 porque la versión débil admitía raíces espurias (FS +233 %). El resultado es una falla explícita y no una cifra errónea. Queda en `verification/differential/cases_m1/hold.json` como falla esperada estricta.
+
+### Barton-Bandis frente a cSlope
+
+cSlope 0.1.0 no tiene la ley Barton-Bandis. El conversor `verification/harness/to_cslope.py` la muestrea como una curva τ–σ′n: el punto (0, 0), 200 puntos con espaciado logarítmico entre 10⁻⁶·JCS y 2·JCS, y los nodos exactos de JCS y del tope de 70°. El error de muestreo es ≤ 0,016 % (`barton_bandis_sampling_error`).
+
+### Pruebas del motor
+
+- `crates/ogs-core/tests/m1_format.rs` (19 pruebas): el formato v0.8. Cubre la puerta de versión y el orden del primer campo que falta (E18b), los rangos y las prohibiciones de cada ley (F8.2 a F8.7), la ida y vuelta de los tipos nuevos (F8.9) y las entradas del informe (F8.10). Un modelo con `"version": "0.8"` y sin campos nuevos da la misma salida (`f8_1_version_0_8_without_v08_fields_gives_the_same_output`).
+- `crates/ogs-core/tests/m1_joints.rs` (43 pruebas): la moduladora, δ, el peso t de la roca y la selección de juntas (F8.4 y F8.5). Incluye las identidades G2 (moduladora 1, junta igual a la roca, a = b = 90), el espejo con `dip_direction` invertida y el signo de la moduladora (`x40_the_sign_with_the_search`). También la dovela 7 de *Compound*, los casos RocPlane con sus controles (`e18a_rocplane_r1_controls`) y el determinismo (`g7_two_runs_are_identical_and_the_figures_are_those_of_the_serial_build`).
+- `crates/ogs-core/tests/m1_nonlinear.rs` (24 pruebas): Barton-Bandis y la curva, con τ y la tangente (F8.2 y F8.3). Incluye la tabla de Barton-Choubey (`e18a_barton_choubey_table`), las identidades con Mohr-Coulomb (`g2_jrc_zero_is_mohr_coulomb_without_cohesion`, `g2_a_straight_curve_is_mohr_coulomb`), el espejo (`g3_mirror_of_barton_bandis_and_the_curve`), V100 contra cSlope en sus superficies críticas (`v100_against_cslope_on_its_own_critical_surfaces`), las unidades (`g6_units_of_barton_bandis_and_the_curve`), el determinismo (`g7_two_runs_are_byte_identical`) y el caso retenido BB-02 (`e18i_spencer_on_bb02_fails_explicitly_and_the_others_agree_with_cslope`).
+
+### Identidad con la 0.6.0
+
+Un modelo sin campos v0.8 da la misma salida, byte a byte, que la v0.6.0 con la versión normalizada: **0 diferencias en 228 modelos**. Los 4 modelos con campos v0.8 se saltan y se cubren con la batería diferencial. Lo mismo ocurre con la versión declarada como `"0.8"` (variantes `own@0.8`, `search@0.8` y `fixed@0.8`). Cómo se mide: [«Identidad con una versión anterior»](desarrollo.md#identidad-con-una-versión-anterior) de `desarrollo.md`.
+
+### Web
+
+- **Validación local frente al motor.** `apps/web/src/editor/state/parity.v08.test.ts`: con `OGS_V08_ENGINE=1` y `OGS_BIN`, la validación local y `ogs` dan el mismo veredicto y el mismo mensaje.
+- **Unidades.** `apps/web/src/editor/state/units.v08.test.ts`: el FS en imperial es igual al del SI, campo por campo (G6). Hay una prueba por campo de esfuerzo nuevo; dejar un campo sin convertir cambia el resultado, y así se comprueba que cada prueba mide su campo.
+- **Ida y vuelta.** `apps/web/src/io/ogsJson.v08.test.ts` y `verification/tools/test_web_roundtrip.py`: los 438 modelos dan la misma salida tras guardarlos desde la web.
+- **Identidad de la web.** `apps/web/src/report/identity.v08.mjs`: 0 diferencias.
+- **Recorridos en Chrome.** `docs/m1/e2e/m1_*.mjs` cubren los paneles (Barton-Bandis, curva, moduladora, juntas, residual y estado de resistencia, las cinco capacidades juntas, el ejemplo `rajo_estratificado` desde el selector, Diagnósticos y axe) y el lienzo. `docs/fase3/iw/e2e/run_regression.sh` los corre con `OGS_V08_ENGINE=1`. La regresión completa da **66 guiones, 1780 OK y 0 FAIL**.
+
 ## xslope 1.1.0 como columna informativa
 
 El harness tiene una tercera columna: [xslope](https://github.com/njones61/xslope) 1.1.0 (Apache-2.0) corre los mismos
@@ -920,6 +995,13 @@ uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
 # Batería diferencial (informe verification/differential/REPORT.md)
 uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
   python verification/differential/run.py --ogs target/release/ogs
+
+# Batería diferencial M1 (formato v0.8): las cifras de cSlope que sirven de oráculo, sin escribir nada
+uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
+  python verification/differential/m1_oracle.py --check
+# Con el bloque M1; sale con código 7 si algún check no retenido falla
+uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
+  python verification/differential/run.py --ogs target/release/ogs --require-m1
 
 # Pruebas en Python del importador, el esquema y la ida y vuelta
 uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with jsonschema --with pytest \
