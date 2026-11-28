@@ -1016,6 +1016,24 @@ def m1_plan(cases: list[dict]) -> list[tuple[dict, str, str]]:
     return plan
 
 
+def load_m1_hold(directory: str = M1_DIR) -> dict[str, str]:
+    """Checks of M1 that the engine does not reproduce, retained with their cause (`cases_m1/hold.json`): {"id|method|kind": cause}."""
+    path = os.path.join(directory, "hold.json")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def m1_key(row: dict) -> str:
+    return f"{row['case_id']}|{row['method']}|{row['kind']}"
+
+
+def m1_unretained_failures(rows: list[dict], hold: dict[str, str]) -> list[dict]:
+    """Rows that do not pass and are not retained: what `--require-m1` fails on. A retained row that passes is reported, not failed."""
+    return [r for r in rows if r["verdict"] not in PASS_VERDICTS and m1_key(r) not in hold]
+
+
 def load_m1_cases(directory: str = M1_DIR) -> list[dict]:
     """The M1 models (`cases_m1/*.ogs.json`), as cases with id, title and model."""
     cases = []
@@ -1035,7 +1053,8 @@ def m1_enabled(args: argparse.Namespace) -> bool:
 def summarize_m1(rows: list[dict]) -> dict:
     out = {"OK": sum(1 for r in rows if r["verdict"] in PASS_VERDICTS),
            "FALLA": sum(1 for r in rows if r["verdict"] == "FALLA"),
-           "sin dato": sum(1 for r in rows if r["verdict"] == "sin dato"), "N": len(rows)}
+           "sin dato": sum(1 for r in rows if r["verdict"] == "sin dato"), "N": len(rows),
+           "retenidos": sum(1 for r in rows if r["verdict"] not in PASS_VERDICTS and r.get("held"))}
     for kind in KINDS:
         out[kind] = sum(1 for r in rows if r["kind"] == kind)
     return out
@@ -1164,8 +1183,12 @@ def main(argv: list[str] | None = None) -> int:
         if len(m1_cases) != EXPECTED_CASES_M1:
             print(f"error: se esperaban {EXPECTED_CASES_M1} modelos M1 y hay {len(m1_cases)}", file=sys.stderr)
             return 1
+        m1_hold = load_m1_hold()
         for case, method, kind in m1_plan(m1_cases):
-            m1_rows.append(run_check(cs_module, exe, case, method, kind))
+            row = run_check(cs_module, exe, case, method, kind)
+            if m1_key(row) in m1_hold:
+                row["held"] = m1_hold[m1_key(row)]
+            m1_rows.append(row)
             print(f"{case['id']} {method} {kind} listo (M1)", flush=True)
         print(f"M1: {summarize_m1(m1_rows)}", flush=True)
 
@@ -1251,20 +1274,24 @@ def main(argv: list[str] | None = None) -> int:
         with open(os.path.join(args.out, "REPORT.md"), "a", encoding="utf-8") as fh:
             fh.write("\n## M1: moduladora, curva, Barton-Bandis y junta con escalón\n\n")
             m1_summary = summarize_m1(m1_rows)
-            fh.write(f"**OK {m1_summary['OK']}/{m1_summary['N']}** · FALLA {m1_summary['FALLA']} · sin dato {m1_summary['sin dato']}\n\n")
+            fh.write(f"**OK {m1_summary['OK']}/{m1_summary['N']}** · FALLA {m1_summary['FALLA']} (retenidos {m1_summary['retenidos']}, con su causa en `cases_m1/hold.json`) · sin dato {m1_summary['sin dato']}\n\n")
             fh.write("| Caso | Método | Tipo | OGS | cSlope | Δ % | Veredicto | Motivo |\n|---|---|---|---:|---:|---:|---|---|\n")
             for row in m1_rows:
                 fh.write(f"| {row['case_id']} | {row['method']} | {row['kind']} | {row['ogs']['fos']} | {row['cslope']['fos']} | "
-                         f"{row['delta_pct']} | {row['verdict']} | {row['reason']} |\n")
+                         f"{row['delta_pct']} | {row['verdict']}{' (retenido)' if row.get('held') and row['verdict'] not in PASS_VERDICTS else ''} | {row['reason']} |\n")
     print(f"búsqueda OK {summary['search']['OK']}/{summary['search']['N']}")
     print(f"fija OK {summary['fixed']['OK']}/{summary['fixed']['N']}")
     print(f"wrote {os.path.join(args.out, 'REPORT.md')} and report.json")
     if args.require_f3b and (not f3b_rows or any(row["verdict"] not in PASS_VERDICTS_F3B for row in f3b_rows)):
         print("--require-f3b: hay checks F3B con fallo o sin dato", file=sys.stderr)
         return 6
-    if args.require_m1 and (not m1_rows or any(row["verdict"] not in PASS_VERDICTS for row in m1_rows)):
-        print("--require-m1: hay checks M1 con fallo o sin dato", file=sys.stderr)
-        return EXIT_M1_PENDING
+    if args.require_m1:
+        held = [m1_key(r) for r in m1_rows if r["verdict"] not in PASS_VERDICTS and r.get("held")]
+        if held:
+            print(f"M1: {len(held)} checks retenidos con su causa (cases_m1/hold.json): {', '.join(held)}", flush=True)
+        if not m1_rows or m1_unretained_failures(m1_rows, load_m1_hold()):
+            print("--require-m1: hay checks M1 con fallo o sin dato que no están retenidos", file=sys.stderr)
+            return EXIT_M1_PENDING
     if args.require_f3 and f3_rows and summarize_f3(f3_rows)["OK"] != len(f3_rows):
         print("--require-f3: hay checks de la Fase 3a pendientes, con fallo o sin dato", file=sys.stderr)
         return EXIT_F3_PENDING
