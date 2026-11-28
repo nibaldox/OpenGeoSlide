@@ -2127,3 +2127,246 @@ fn e18a_rocplane_r1_across_the_window() {
     assert!(report(&over_hoek_brown)["results"][0]["strength"]["passes"].is_number());
     println!("RocPlane R1 with δ = 7° (t = {t}): FS = {:?}", fos(&mixed));
 }
+
+// --------------------------------------------------------------------------------------------------- G7 determinism
+
+/// FNV-1a of 64 bits of a text: the digest of a report, to compare the output of two builds byte by byte.
+fn digest(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// `doc` with the coarse circular search in the place of its fixed surface.
+fn searched(mut doc: Value) -> Value {
+    doc["analysis"].as_object_mut().unwrap().remove("surface");
+    doc["analysis"]["search"] = coarse_search()["search"].clone();
+    doc
+}
+
+/// The models of the determinism test: the kinds of base of this file (joints over Mohr-Coulomb and over Hoek-Brown,
+/// the modifier in Mohr-Coulomb, `undrained` and SHANSEP) on a fixed circle, on a fixed polyline and in the circular
+/// search, whose grid is the code that `parallel` changes (`search.rs`).
+fn determinism_models() -> Vec<(&'static str, Value)> {
+    let hoek_brown = json!({"id": "roca", "name": "Roca", "model": "hoek_brown", "unit_weight": 20, "ucs": 3000,
+                            "gsi": 30, "mi": 8, "disturbance": 0.5,
+                            "joints": [mc_joint(30.0, "left", 8.0, 25.0, 0.0, 22.0),
+                                       mc_joint(10.0, "right", 5.0, 5.0, 2.0, 26.0)]});
+    let modifier = json!({"anisotropy": asymmetric_points()});
+    // The search with the loop of σ′n on every circle is the slow one: two methods.
+    let mut hoek_brown_search = searched(with_material(acads(), hoek_brown.clone()));
+    hoek_brown_search["analysis"]["methods"] = json!(["bishop", "spencer"]);
+    vec![
+        ("joints, simple, search", searched(jointed(simple()))),
+        ("joints, wet, search", searched(jointed(wet()))),
+        ("joints over Hoek-Brown, acads, search", hoek_brown_search),
+        (
+            "modifier, wet, search",
+            searched(patch_material(wet(), modifier.clone())),
+        ),
+        ("X40 I-5, search", x40(x40_window(16.7), coarse_search())),
+        ("joints, acads, circle", jointed(acads())),
+        (
+            "joints over Hoek-Brown, acads, circle",
+            with_material(acads(), hoek_brown),
+        ),
+        (
+            "modifier, simple, circle",
+            patch_material(simple(), modifier.clone()),
+        ),
+        (
+            "modifier, undrained, wet, circle",
+            patch_material(
+                with_material(wet(), undrained(&wet(), 30.0, 2.0, 40.0)),
+                modifier.clone(),
+            ),
+        ),
+        (
+            "modifier, shansep, acads, circle",
+            patch_material(with_material(acads(), shansep(&acads(), 0.3)), modifier),
+        ),
+        ("Compound, polyline", compound_slope()),
+        ("RocPlane R1, polyline", rocplane_r1(35.0, "left", 0.08)),
+    ]
+}
+
+/// The FS of every method of the models of [`determinism_models`], in their order, and the candidates of the search
+/// (`evaluated`, `valid`) of the first method, `(0, 0)` on a fixed surface.
+///
+/// Recorded from the serial build (`cargo test -p ogs-core --release --test m1_joints g7`). The build with
+/// `--features parallel` gives the same figures.
+// GOLDEN_START
+const GOLDEN: [(&[f64], (u64, u64)); 12] = [
+    // joints, simple, search
+    (
+        &[
+            0.8080524539359214,
+            0.8080524541706406,
+            0.8080524541706404,
+            0.8080524529970431,
+            0.8080568516899723,
+        ],
+        (2781, 1975),
+    ),
+    // joints, wet, search
+    (
+        &[
+            0.7178700002776721,
+            0.717868026613854,
+            0.7178680266138395,
+            0.7178680266872581,
+            0.7178691770054294,
+        ],
+        (2903, 2482),
+    ),
+    // joints over Hoek-Brown, acads, search
+    (&[0.8080524522754003, 0.808052452301612], (2903, 2049)),
+    // modifier, wet, search
+    (
+        &[
+            0.6837484929966712,
+            0.7010345719084137,
+            0.703852708655464,
+            0.6514779214169932,
+            0.6774471693604989,
+        ],
+        (3290, 3001),
+    ),
+    // X40 I-5, search
+    (
+        &[
+            1.199343195649786,
+            1.1993151720586377,
+            1.1993783504743096,
+            1.1993825366530693,
+            1.2080715172386731,
+        ],
+        (6458, 4832),
+    ),
+    // joints, acads, circle
+    (
+        &[
+            1.454777555733676,
+            1.4951668312038036,
+            1.493401342432765,
+            1.3714050191925389,
+            1.4339545482766236,
+        ],
+        (0, 0),
+    ),
+    // joints over Hoek-Brown, acads, circle
+    (
+        &[
+            1.3629242311102607,
+            1.414666871343967,
+            1.4040568922029335,
+            1.2834223450002056,
+            1.3419590005996,
+        ],
+        (0, 0),
+    ),
+    // modifier, simple, circle
+    (
+        &[
+            1.5694362403309272,
+            1.6049321368304474,
+            1.6079292067486808,
+            1.4582818719913115,
+            1.5365178134149813,
+        ],
+        (0, 0),
+    ),
+    // modifier, undrained, wet, circle
+    (
+        &[
+            1.7474493694089088,
+            1.7474487895562236,
+            1.7474487896298148,
+            1.667084464914612,
+            1.77010868780388,
+        ],
+        (0, 0),
+    ),
+    // modifier, shansep, acads, circle
+    (
+        &[
+            1.1049925239819876,
+            1.1049962161172246,
+            1.104996213391715,
+            1.0554093309765868,
+            1.121838424419541,
+        ],
+        (0, 0),
+    ),
+    // Compound, polyline
+    (
+        &[
+            1.3753438025314344,
+            1.377180211563816,
+            1.2313047200258371,
+            1.3189177977188349,
+        ],
+        (0, 0),
+    ),
+    // RocPlane R1, polyline
+    (
+        &[
+            1.0654738169070963,
+            1.0654738169070963,
+            1.0654738169070963,
+            1.0654738169070963,
+        ],
+        (0, 0),
+    ),
+];
+// GOLDEN_END
+
+/// G7 and F8.8 on the models of this file: two runs give the same report byte by byte, and the figures are the ones of
+/// the serial build, so they are the same with and without `parallel` (the suite runs in both builds). The FS are
+/// compared at 1e-9 relative and the counts of the search exactly, as in `cm_global.rs`; the digest that each model
+/// prints is the one of its whole report, to compare the two builds byte by byte.
+#[test]
+fn g7_two_runs_are_identical_and_the_figures_are_those_of_the_serial_build() {
+    let models = determinism_models();
+    assert_eq!(models.len(), GOLDEN.len());
+    let mut differences = Vec::new();
+    for ((name, doc), (golden_fos, golden_search)) in models.iter().zip(GOLDEN) {
+        let text = doc.to_string();
+        let run = || analyze_json(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (a, b) = (run(), run());
+        assert_eq!(a, b, "{name}: two runs are byte-identical");
+        let out: Value = serde_json::from_str(&a).unwrap();
+        let results = out["results"].as_array().unwrap();
+        let got: Vec<f64> = results.iter().map(|r| num(&r["fos"])).collect();
+        let search = &results[0]["search"];
+        let counts = if search.is_object() {
+            (
+                search["evaluated"].as_u64().unwrap(),
+                search["valid"].as_u64().unwrap(),
+            )
+        } else {
+            (0, 0)
+        };
+        println!(
+            "determinism: {:016x} {name}: (&{got:?}, {counts:?}),",
+            digest(&a)
+        );
+        assert_eq!(
+            doc["analysis"]["search"].is_object(),
+            counts.0 > 0,
+            "{name}"
+        );
+        // Every model is compared before the test fails, so one run shows all the differences.
+        let same_fos = got.len() == golden_fos.len()
+            && got
+                .iter()
+                .zip(golden_fos)
+                .all(|(x, y)| (x - y).abs() <= 1e-9 * y.abs());
+        if !same_fos || counts != golden_search {
+            differences.push(format!(
+                "{name}: {got:?} {counts:?}, and the serial build gave {golden_fos:?} {golden_search:?}"
+            ));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
