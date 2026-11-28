@@ -322,7 +322,7 @@ fn solve_rule(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     #[test]
     fn pass_limit_reports_nonconvergence() {
@@ -436,5 +436,130 @@ mod tests {
             }
         }
         COMPATIBILITY.with(|c| c.set(false));
+    }
+
+    /// Sets `PASS_LIMIT` to `passes` until it is dropped, also when an assert fails; then it is 50 again.
+    struct PassLimit;
+
+    impl PassLimit {
+        fn set(passes: usize) -> Self {
+            PASS_LIMIT.with(|c| c.set(passes));
+            PassLimit
+        }
+    }
+
+    impl Drop for PassLimit {
+        fn drop(&mut self) {
+            PASS_LIMIT.with(|c| c.set(50));
+        }
+    }
+
+    /// The only result of `doc` (one method), as `analyze_json` reports it.
+    fn only_result(doc: &Value) -> Value {
+        let output: Value = serde_json::from_str(
+            &crate::analyze_json(&doc.to_string()).unwrap_or_else(|e| panic!("{e}\n{doc}")),
+        )
+        .unwrap();
+        let results = output["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1, "{output}");
+        results[0].clone()
+    }
+
+    fn assert_converged(result: &Value) {
+        assert_eq!(result["status"], "converged", "{result}");
+        assert!(result["fos"].as_f64().is_some(), "{result}");
+    }
+
+    /// The state of the loop at its pass limit: `not_converged`, no FS, the code `code` among the warnings and not
+    /// `hoek_brown_not_converged`.
+    fn assert_loop_not_converged(result: &Value, code: &str) {
+        assert_eq!(result["status"], "not_converged", "{result}");
+        assert!(result["fos"].is_null(), "{result}");
+        let warnings = result["warnings"].as_array().unwrap();
+        assert!(warnings.iter().any(|w| w == code), "{result}");
+        assert!(
+            !warnings.iter().any(|w| w == "hoek_brown_not_converged"),
+            "{result}"
+        );
+    }
+
+    /// F8.10: a Barton-Bandis base is in the loop, so one pass is not enough and the loop reports
+    /// `nonlinear_not_converged`. The model is M1-BB-02 on its fixed circle, with Bishop (Spencer fails with
+    /// `no_lambda_root`, E18i, and is not used here). The control converges with 50 passes.
+    #[test]
+    fn pass_limit_reports_nonlinear_nonconvergence_barton_bandis() {
+        let mut doc: Value =
+            serde_json::from_str(include_str!("../tests/data/m1_nonlinear/bb02_fixed.json"))
+                .unwrap();
+        doc["analysis"]["methods"] = json!(["bishop"]);
+        {
+            let _normal = PassLimit::set(50);
+            assert_converged(&only_result(&doc));
+        }
+        let _one = PassLimit::set(1);
+        assert_loop_not_converged(&only_result(&doc), "nonlinear_not_converged");
+    }
+
+    /// F8.10: a base of the curve `τ–σ′n` is in the loop, so the loop reports `nonlinear_not_converged` at one pass.
+    /// The model is V100 (curve of Jiang, Baker and Yamagami) on its fixed circle of cSlope, with Bishop. The control
+    /// converges with 50 passes.
+    #[test]
+    fn pass_limit_reports_nonlinear_nonconvergence_curve() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/data/m1_nonlinear/v100_fixed.json"))
+                .unwrap();
+        let mut doc = fixture["model"].clone();
+        doc["analysis"]["surface"] = fixture["circle"].clone();
+        doc["analysis"]["methods"] = json!(["bishop"]);
+        {
+            let _normal = PassLimit::set(50);
+            assert_converged(&only_result(&doc));
+        }
+        let _one = PassLimit::set(1);
+        assert_loop_not_converged(&only_result(&doc), "nonlinear_not_converged");
+    }
+
+    /// F8.10: a Hoek-Brown matrix with a Mohr-Coulomb joint set that governs some bases and not others. The bases the
+    /// joint governs are `Nonlinear::Joint` in the loop, so the code is `nonlinear_not_converged` and not the code of
+    /// pure Hoek-Brown bases. The model is ACADS 1(a) with the rock of F8.10 of `m1_joints.rs` (Hoek-Brown, σci 3000,
+    /// GSI 30, mi 8, D 0.5) and two joint sets, on its critical circle, with Bishop. The control converges with 50
+    /// passes and reports both laws.
+    #[test]
+    fn pass_limit_reports_nonlinear_nonconvergence_joint_on_hoek_brown() {
+        let doc = json!({
+            "format": "opengeoslide", "version": "0.8", "units": "SI",
+            "materials": [{
+                "id": "roca", "name": "Roca", "model": "hoek_brown", "unit_weight": 20.0,
+                "ucs": 3000.0, "gsi": 30.0, "mi": 8.0, "disturbance": 0.5,
+                "joints": [
+                    {"dip": 30.0, "dip_direction": "left", "a": 8.0, "b": 25.0,
+                     "strength": {"model": "mohr_coulomb", "cohesion": 0.0, "friction_angle": 22.0}},
+                    {"dip": 10.0, "dip_direction": "right", "a": 5.0, "b": 5.0,
+                     "strength": {"model": "mohr_coulomb", "cohesion": 2.0, "friction_angle": 26.0}}
+                ]
+            }],
+            "regions": [{"material": "roca", "polygon": [[20,20],[20,25],[30,25],[50,35],[70,35],[70,20]]}],
+            "slope": {"direction": "right_to_left"},
+            "analysis": {"methods": ["bishop"], "slices": 50,
+                         "surface": {"type": "circle", "xc": 29.54334963719809,
+                                     "yc": 53.63784815923435, "r": 28.641487934160704}}
+        });
+        {
+            let _normal = PassLimit::set(50);
+            let result = only_result(&doc);
+            assert_converged(&result);
+            let laws: Vec<&str> = result["strength"]["slices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|e| e["law"].as_str())
+                .collect();
+            assert!(
+                laws.contains(&"joint") && laws.contains(&"hoek_brown"),
+                "a mixed base is needed: {laws:?}"
+            );
+        }
+        let _one = PassLimit::set(1);
+        assert_loop_not_converged(&only_result(&doc), "nonlinear_not_converged");
     }
 }
