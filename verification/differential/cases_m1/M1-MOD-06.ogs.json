@@ -1,0 +1,102 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-MOD-06",
+    "title": "ACADS 1(a) con una moduladora escalonada alrededor de α = +20°",
+    "notes": "Brief V1: segundo modelo sobre ACADS 1(a), con la moduladora de ventana [(−60, 1), (10, 1), (20, 0,7), (30, 1), (60, 1)]: solo las bases entre 10° y 30° pierden resistencia."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "suelo",
+      "name": "suelo",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 3.0,
+      "friction_angle": 19.6,
+      "ru": null,
+      "anisotropy": [
+        [
+          -60.0,
+          1.0
+        ],
+        [
+          10.0,
+          1.0
+        ],
+        [
+          20.0,
+          0.7
+        ],
+        [
+          30.0,
+          1.0
+        ],
+        [
+          60.0,
+          1.0
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "suelo",
+      "polygon": [
+        [
+          20,
+          20
+        ],
+        [
+          20,
+          25
+        ],
+        [
+          30,
+          25
+        ],
+        [
+          50,
+          35
+        ],
+        [
+          70,
+          35
+        ],
+        [
+          70,
+          20
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 25.372265382560727,
+      "yc": 64.32126561915221,
+      "r": 39.59252765245561
+    }
+  }
+}

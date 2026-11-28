@@ -1,0 +1,255 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-CUR-02",
+    "title": "X40 I-9: banda con la curva τ = 3 + 25(1 − exp(−σ′/60)), 0 a 600 kPa",
+    "notes": "X40 I-9, con una ordenada en el origen de 3 kPa sumada a la curva 25(1 − exp(−σ′/60)) de X40 (misma razón que M1-CUR-01: sin ella el crítico es el plano de la banda). La curva con meseta se muestrea cada 20 kPa y cSlope y ogs la leen por tramos."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null
+    },
+    {
+      "id": "banda",
+      "name": "banda",
+      "model": "shear_normal",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "ru": null,
+      "strength_curve": [
+        [
+          0.0,
+          3.0
+        ],
+        [
+          20.0,
+          10.0867
+        ],
+        [
+          40.0,
+          15.1646
+        ],
+        [
+          60.0,
+          18.803
+        ],
+        [
+          80.0,
+          21.4101
+        ],
+        [
+          100.0,
+          23.2781
+        ],
+        [
+          120.0,
+          24.6166
+        ],
+        [
+          140.0,
+          25.5757
+        ],
+        [
+          160.0,
+          26.2629
+        ],
+        [
+          180.0,
+          26.7553
+        ],
+        [
+          200.0,
+          27.1082
+        ],
+        [
+          220.0,
+          27.361
+        ],
+        [
+          240.0,
+          27.5421
+        ],
+        [
+          260.0,
+          27.6719
+        ],
+        [
+          280.0,
+          27.7649
+        ],
+        [
+          300.0,
+          27.8316
+        ],
+        [
+          320.0,
+          27.8793
+        ],
+        [
+          340.0,
+          27.9135
+        ],
+        [
+          360.0,
+          27.938
+        ],
+        [
+          380.0,
+          27.9556
+        ],
+        [
+          400.0,
+          27.9682
+        ],
+        [
+          420.0,
+          27.9772
+        ],
+        [
+          440.0,
+          27.9837
+        ],
+        [
+          460.0,
+          27.9883
+        ],
+        [
+          480.0,
+          27.9916
+        ],
+        [
+          500.0,
+          27.994
+        ],
+        [
+          520.0,
+          27.9957
+        ],
+        [
+          540.0,
+          27.9969
+        ],
+        [
+          560.0,
+          27.9978
+        ],
+        [
+          580.0,
+          27.9984
+        ],
+        [
+          600.0,
+          27.9989
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          20,
+          10
+        ],
+        [
+          32.5,
+          16.25
+        ],
+        [
+          61.6667,
+          25
+        ],
+        [
+          70,
+          25
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "banda",
+      "polygon": [
+        [
+          32.5,
+          16.25
+        ],
+        [
+          61.6667,
+          25
+        ],
+        [
+          56.6667,
+          25
+        ],
+        [
+          40,
+          20
+        ]
+      ]
+    },
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          40,
+          20
+        ],
+        [
+          50,
+          25
+        ],
+        [
+          56.6667,
+          25
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 18.0330991498453,
+      "yc": 99.86858830651673,
+      "r": 84.24911838163226
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-SHA-01",
+    "title": "V047a con SHANSEP (S = 0,25, m = 0,8, POP 40 kPa) y la moduladora [(−45, 0,82), (0, 1), (60, 1,5)]",
+    "notes": "SHANSEP sobre V047a (S 0,25, m 0,8, POP 40 kPa, γ 20) con una moduladora: el factor multiplica Su (cSlope: `anisotropy` del modelo shansep). Desviación declarada de la fila X30 (OCR 1): con OCR 1 la Su es casi nula bajo la superficie y el crítico de cSlope es una superficie somera de radio 257 m (su límite); con POP 40 kPa el crítico es un círculo de radio ~27 m."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "suelo",
+      "name": "suelo",
+      "model": "shansep",
+      "unit_weight": 20.0,
+      "unit_weight_sat": 20.0,
+      "shansep": {
+        "ratio": 0.25,
+        "exponent": 0.8,
+        "pop": 40.0
+      },
+      "anisotropy": [
+        [
+          -45.0,
+          0.82
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          60.0,
+          1.5
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "suelo",
+      "polygon": [
+        [
+          20,
+          20
+        ],
+        [
+          20,
+          25
+        ],
+        [
+          30,
+          25
+        ],
+        [
+          50,
+          35
+        ],
+        [
+          70,
+          35
+        ],
+        [
+          70,
+          20
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 33.309535202996614,
+      "yc": 51.624914392078296,
+      "r": 26.83610863116155
+    }
+  }
+}

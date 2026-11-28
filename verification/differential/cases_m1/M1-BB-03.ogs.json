@@ -1,0 +1,81 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-BB-03",
+    "title": "Barton-Bandis muestreado: φr 25, JRC 4, JCS 100",
+    "notes": "X39 §5, juego 3 de los tres de la exploración: talud simple de cSlope, γ 19, φr 25°, JRC 4, JCS 100 kPa. El conversor lo muestrea como shear-normal (0, 0) más 200 puntos log entre 1e-6·JCS y 2·JCS, con los nodos de JCS y del tope de 70°."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "junta",
+      "name": "junta",
+      "model": "barton_bandis",
+      "unit_weight": 19.0,
+      "unit_weight_sat": null,
+      "ru": null,
+      "phi_r": 25.0,
+      "jrc": 4.0,
+      "jcs": 100.0
+    }
+  ],
+  "regions": [
+    {
+      "material": "junta",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          15
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          35,
+          5
+        ],
+        [
+          50,
+          5
+        ],
+        [
+          50,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 43.190403451886866,
+      "yc": 47.48145635625269,
+      "r": 43.26378165732808
+    }
+  }
+}

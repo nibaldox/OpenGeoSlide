@@ -1,0 +1,93 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-JNT-01",
+    "title": "Junta con escalón en contra del talud: dip 30° `left`, desliza hacia −x",
+    "notes": "Roca MC c 20, φ 30 con una familia de juntas (a = b = 12°, c 10, φ 15: f = 0,5). Buza hacia la cara: α_j = +30° en el marco del deslizamiento, la base crítica cae en la ventana (en contra del talud)."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null,
+      "joints": [
+        {
+          "dip": 30.0,
+          "dip_direction": "left",
+          "a": 12.0,
+          "b": 12.0,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 10.0,
+            "friction_angle": 15.0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          20,
+          10
+        ],
+        [
+          50,
+          25
+        ],
+        [
+          70,
+          25
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 14.269360617643855,
+      "yc": 69.08694243727459,
+      "r": 59.364152797272766
+    }
+  }
+}

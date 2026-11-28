@@ -1,0 +1,140 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-CUR-01",
+    "title": "X40 I-8: banda con shear_normal recta (c = 3, φ = 16°)",
+    "notes": "X40 I-8, con la recta (c = 3, φ = 16°) en lugar de (c = 0, φ = 12°) de X40: con la recta de X40 el crítico de cSlope es el plano de la banda (radio 2,4e5 m), que ni es un círculo ni lo alcanza la búsqueda de ogs. La recta es Mohr-Coulomb (X39 §5). Roca MC c 20, φ 30."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null
+    },
+    {
+      "id": "banda",
+      "name": "banda",
+      "model": "shear_normal",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "ru": null,
+      "strength_curve": [
+        [
+          0.0,
+          3.0
+        ],
+        [
+          1000.0,
+          289.745385759
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          20,
+          10
+        ],
+        [
+          32.5,
+          16.25
+        ],
+        [
+          61.6667,
+          25
+        ],
+        [
+          70,
+          25
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "banda",
+      "polygon": [
+        [
+          32.5,
+          16.25
+        ],
+        [
+          61.6667,
+          25
+        ],
+        [
+          56.6667,
+          25
+        ],
+        [
+          40,
+          20
+        ]
+      ]
+    },
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          40,
+          20
+        ],
+        [
+          50,
+          25
+        ],
+        [
+          56.6667,
+          25
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 9.926051133769164,
+      "yc": 120.24972240794955,
+      "r": 106.10024685233854
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-UND-01",
+    "title": "X38 §3.4: talud simple no drenado, Su = 30 kPa con moduladora [(−45, 0,82), (0, 1), (60, 1,5)]",
+    "notes": "X38 §3.4 (`undrained_aniso`). Su 30 kPa, γ 19; el factor multiplica Su (cSlope: `anisotropy` del modelo undrained)."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "arcilla",
+      "name": "arcilla",
+      "model": "undrained",
+      "unit_weight": 19.0,
+      "unit_weight_sat": null,
+      "undrained_strength": 30.0,
+      "ru": null,
+      "anisotropy": [
+        [
+          -45.0,
+          0.82
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          60.0,
+          1.5
+        ]
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "arcilla",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          15
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          35,
+          5
+        ],
+        [
+          50,
+          5
+        ],
+        [
+          50,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 24.967858320132855,
+      "yc": 25.245171376579727,
+      "r": 25.24517081236821
+    }
+  }
+}

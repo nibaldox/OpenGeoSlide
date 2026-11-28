@@ -1,0 +1,93 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "meta": {
+    "id": "M1-JNT-03",
+    "title": "Espejo de M1-JNT-01: dip 30° `right`, desliza hacia +x",
+    "notes": "El espejo de M1-JNT-01 (x → 70 − x, `dip_direction` invertida): α_j = +30° otra vez (F8.13: α_j = s·β, s = −1 de izquierda a derecha). El FS es el de M1-JNT-01 (G3)."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "roca",
+      "name": "roca",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": null,
+      "cohesion": 20.0,
+      "friction_angle": 30.0,
+      "ru": null,
+      "joints": [
+        {
+          "dip": 30.0,
+          "dip_direction": "right",
+          "a": 12.0,
+          "b": 12.0,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 10.0,
+            "friction_angle": 15.0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          25
+        ],
+        [
+          20,
+          25
+        ],
+        [
+          50,
+          10
+        ],
+        [
+          70,
+          10
+        ],
+        [
+          70,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "refine": true
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 55.730639382356145,
+      "yc": 69.08694243727459,
+      "r": 59.364152797272766
+    }
+  }
+}
