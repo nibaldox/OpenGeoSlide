@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18j), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18k), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -1085,6 +1085,17 @@ Las caras entre dovelas, la profundidad automática de la grieta de tracción, e
 
 Con a = b, la resistencia pasa de la junta a la roca en un ángulo exacto de la base, así que qué dovelas caen dentro de la ventana depende de cómo corta el talud cada motor. En un modelo de prueba, una dovela del borde de la ventana tiene la base a 17,975° en ogs y a 18,000° en cSlope, y cambia de material en un motor y no en el otro. Con 50 dovelas, el FS de los dos motores difiere hasta 1,8 %.
 
+Con 200 dovelas en los dos motores, en el círculo fijo de la batería, coinciden a 0,23 % o menos:
+
+| Modelo | Método | ogs | cSlope | Diferencia |
+|---|---|---:|---:|---:|
+| M1-JNT-01 y M1-JNT-03 (su espejo) | Bishop | 1,37212 | 1,37158 | +0,04 % |
+| M1-JNT-01 y M1-JNT-03 (su espejo) | Spencer | 1,40798 | 1,40742 | +0,04 % |
+| M1-JNT-02 | Bishop | 2,05172 | 2,05170 | +0,00 % |
+| M1-JNT-02 | Spencer | 2,04815 | 2,04813 | +0,00 % |
+| M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
+| M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
+
 **Recomendación:** use una ventana con a < b, o 100 dovelas o más.
 
 ### 4. Spencer junto al pie con σ′n casi nulo
@@ -1125,9 +1136,10 @@ Detalle de las dos convenciones en [`formato-ogs-json.md`](formato-ogs-json.md#v
 ### 11. Verificación con límites
 
 - **Barton-Bandis no existe en cSlope.** Se compara como una curva muestreada, con un error de muestreo de ≤ 0,016 %.
-- **COMPOUND-I** (*Compound Strength* de GeoStudio, talud hacia la izquierda, Morgenstern-Price) da 1,0554 frente a 1,12 («después de optimizar»): −5,8 %, del lado conservador. Está en `verification/pending/M1/` y se acepta con un criterio de un lado (FS ≤ publicado y FS ≥ 0,9 × 1,12 = 1,008). La causa probable es que la búsqueda de ogs encuentra una superficie más crítica. **Es una hipótesis, no un hecho comprobado.**
+- **COMPOUND-I** (*Compound Strength* de GeoStudio, talud hacia la izquierda, Morgenstern-Price) da 1,0554 frente a 1,12 («después de optimizar»): −5,8 %, del lado conservador. Está en `verification/pending/M1/` y se acepta con un criterio de un lado (FS ≤ publicado·(1 + 3,45 %) = 1,1586 y FS ≥ 0,9 × 1,12 = 1,008; E18f). La causa probable es que la búsqueda de ogs encuentra una superficie más crítica. **Es una hipótesis, no un hecho comprobado.**
 - **COMPOUND-D** (talud hacia la derecha) da 1,8858 frente a 1,84 (+2,5 %). Cae dentro de la tolerancia del caso (3,45 %), pero del lado no conservador: aquí ogs da un FS mayor que el publicado.
 - **Identidades con leyes no lineales:** las identidades de una curva recta o de Barton-Bandis frente a Mohr-Coulomb valen solo si σ′n > 0 en todas las dovelas no lineales. En tracción, las leyes nuevas dan τ = 0 o τ = max(0, τ(0)), y Mohr-Coulomb da c + σ′n·tan φ; las pruebas de identidad usan modelos sin tracción.
+- **La búsqueda por malla es sensible a la malla con una curva de meseta (M1-CUR-02, E18k §2).** Con una malla de 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989; con 60 × 60 × 60, ogs da 1,10996 y cSlope 1,11726. El mínimo que encuentra cada motor coincide a +0,007 %, pero una sola malla puede dejar el FS del orden de 1 % sobre el mínimo, en cualquiera de los dos motores. Con una curva τ–σ′n de meseta conviene repetir la búsqueda con una malla más fina.
 - La batería diferencial M1 da **65 de 66** checks en 18 modelos contra cSlope 0.1.0; el retenido es M1-BB-02 con Spencer (véase la sección 4).
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
