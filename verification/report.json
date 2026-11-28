@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T05:09:05-03:00",
+  "generated_at": "2026-11-28T13:42:51-03:00",
   "harness_version": "1",
   "cases_dir": "verification/cases",
   "engines": {
@@ -19,10 +19,40 @@
   },
   "cases": [
     {
+      "id": "COMPOUND-D",
+      "title": "SLOPE/W Compound Strength, talud derecho",
+      "path": "verification/cases/COMPOUND-D.json",
+      "n_checks": 1
+    },
+    {
       "id": "HAM1",
       "title": "Hammah et al. (2005), ejemplo 1",
       "path": "verification/cases/HAM1.json",
       "n_checks": 2
+    },
+    {
+      "id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "path": "verification/cases/ROCPLANE-R0.json",
+      "n_checks": 4
+    },
+    {
+      "id": "ROCPLANE-R1-kh0",
+      "title": "RocPlane §1.1, con grieta, sin sismo (control)",
+      "path": "verification/cases/ROCPLANE-R1-kh0.json",
+      "n_checks": 4
+    },
+    {
+      "id": "ROCPLANE-R1-roca",
+      "title": "RocPlane §1.1, con grieta, junta fuera de la ventana (control)",
+      "path": "verification/cases/ROCPLANE-R1-roca.json",
+      "n_checks": 4
+    },
+    {
+      "id": "ROCPLANE-R1",
+      "title": "RocPlane §1.1, con grieta de tracción (Hoek)",
+      "path": "verification/cases/ROCPLANE-R1.json",
+      "n_checks": 4
     },
     {
       "id": "V001-nc",
@@ -1027,6 +1057,18 @@
       "n_checks": 1
     },
     {
+      "id": "V100-nc",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3, non-circular search",
+      "path": "verification/cases/V100-nc.json",
+      "n_checks": 2
+    },
+    {
+      "id": "V100",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3",
+      "path": "verification/cases/V100.json",
+      "n_checks": 1
+    },
+    {
       "id": "V101",
       "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
       "path": "verification/cases/V101.json",
@@ -1070,25 +1112,60 @@
     }
   ],
   "summary": {
-    "checks": 356,
+    "checks": 376,
     "ogs": {
-      "OK": 356,
+      "OK": 376,
       "FALLA": 0,
       "sin dato": 0,
       "no convergido": 0
     },
     "cslope": {
-      "OK": 355,
+      "OK": 358,
       "FALLA": 0,
-      "sin dato": 0,
+      "sin dato": 17,
       "no convergido": 1
     },
     "cslope_reproduces": {
-      "n": 355,
-      "N": 356
+      "n": 358,
+      "N": 376
     }
   },
   "checks": [
+    {
+      "case_id": "COMPOUND-D",
+      "title": "SLOPE/W Compound Strength, talud derecho",
+      "source_path": "verification/cases/COMPOUND-D.json",
+      "method": "morgenstern_price",
+      "kind": "search",
+      "published": 1.84,
+      "published_by": "SLOPE/W, Compound Strength, talud derecho, después de optimizar (texto)",
+      "tolerance": 0.0345,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.8857979181420197,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "hoek_brown_low_confinement",
+          "non_circular_large_change"
+        ],
+        "err_pct": 2.4890172903271526,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: el material 'macizo': joints sobre hoek_brown no tiene conversión a cSlope (F8.13: solo una junta Mohr-Coulomb con escalón sobre una roca Mohr-Coulomb)",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
     {
       "case_id": "HAM1",
       "title": "Hammah et al. (2005), ejemplo 1",
@@ -1168,6 +1245,548 @@
         ]
       },
       "estado": "OK"
+    },
+    {
+      "case_id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R0.json",
+      "method": "spencer",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 0.8184253888876646,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [],
+        "err_pct": -1.3577701016121202e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R0.json",
+      "method": "morgenstern_price",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 0.8184253888876646,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": -1.3577701016121202e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R0.json",
+      "method": "janbu_simplified",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 0.8184253888876646,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": -1.3577701016121202e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R0",
+      "title": "RocPlane §1.1, sin grieta, U de Hoek por ru (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R0.json",
+      "method": "janbu_corrected",
+      "kind": "fixed",
+      "published": 0.8184254,
+      "published_by": "RocPlane Verification Manual §1.1, sin grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 0.8184253888876646,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": -1.3577701016121202e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-kh0",
+      "title": "RocPlane §1.1, con grieta, sin sismo (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-kh0.json",
+      "method": "spencer",
+      "kind": "fixed",
+      "published": 1.2354560855723127,
+      "published_by": "ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.2354560855723127,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-kh0",
+      "title": "RocPlane §1.1, con grieta, sin sismo (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-kh0.json",
+      "method": "morgenstern_price",
+      "kind": "fixed",
+      "published": 1.2354560855723127,
+      "published_by": "ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.2354560855723127,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-kh0",
+      "title": "RocPlane §1.1, con grieta, sin sismo (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-kh0.json",
+      "method": "janbu_simplified",
+      "kind": "fixed",
+      "published": 1.2354560855723127,
+      "published_by": "ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.2354560855723127,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-kh0",
+      "title": "RocPlane §1.1, con grieta, sin sismo (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-kh0.json",
+      "method": "janbu_corrected",
+      "kind": "fixed",
+      "published": 1.2354560855723127,
+      "published_by": "ogs v0.6.0, modelo de un solo material (junta c = 100, φ = 35°, kh = 0; X44 V4)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.2354560855723127,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-roca",
+      "title": "RocPlane §1.1, con grieta, junta fuera de la ventana (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-roca.json",
+      "method": "spencer",
+      "kind": "fixed",
+      "published": 3.254362208310207,
+      "published_by": "ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 3.254362208310207,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-roca",
+      "title": "RocPlane §1.1, con grieta, junta fuera de la ventana (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-roca.json",
+      "method": "morgenstern_price",
+      "kind": "fixed",
+      "published": 3.254362208310207,
+      "published_by": "ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 3.254362208310207,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-roca",
+      "title": "RocPlane §1.1, con grieta, junta fuera de la ventana (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-roca.json",
+      "method": "janbu_simplified",
+      "kind": "fixed",
+      "published": 3.254362208310207,
+      "published_by": "ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 3.254362208310207,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1-roca",
+      "title": "RocPlane §1.1, con grieta, junta fuera de la ventana (control)",
+      "source_path": "verification/cases/ROCPLANE-R1-roca.json",
+      "method": "janbu_corrected",
+      "kind": "fixed",
+      "published": 3.254362208310207,
+      "published_by": "ogs v0.6.0, modelo de un solo material (roca c = 500, φ = 45°; X44 V2)",
+      "tolerance": 1e-09,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 3.254362208310207,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 0.0,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1",
+      "title": "RocPlane §1.1, con grieta de tracción (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R1.json",
+      "method": "spencer",
+      "kind": "fixed",
+      "published": 1.0654738,
+      "published_by": "RocPlane Verification Manual §1.1, con grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.0654738169070965,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 1.5868148622348148e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1",
+      "title": "RocPlane §1.1, con grieta de tracción (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R1.json",
+      "method": "morgenstern_price",
+      "kind": "fixed",
+      "published": 1.0654738,
+      "published_by": "RocPlane Verification Manual §1.1, con grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.0654738169070965,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 1.5868148622348148e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1",
+      "title": "RocPlane §1.1, con grieta de tracción (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R1.json",
+      "method": "janbu_simplified",
+      "kind": "fixed",
+      "published": 1.0654738,
+      "published_by": "RocPlane Verification Manual §1.1, con grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.0654738169070965,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 1.5868148622348148e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
+    },
+    {
+      "case_id": "ROCPLANE-R1",
+      "title": "RocPlane §1.1, con grieta de tracción (Hoek)",
+      "source_path": "verification/cases/ROCPLANE-R1.json",
+      "method": "janbu_corrected",
+      "kind": "fixed",
+      "published": 1.0654738,
+      "published_by": "RocPlane Verification Manual §1.1, con grieta (Hoek)",
+      "tolerance": 1e-06,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.0654738169070965,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [
+          "negative_effective_normal"
+        ],
+        "err_pct": 1.5868148622348148e-06,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": null,
+        "status": null,
+        "error": "conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel",
+        "err_pct": null,
+        "verdict": "sin dato",
+        "warnings": [],
+        "notes": []
+      },
+      "estado": "OK · cSlope sin dato"
     },
     {
       "case_id": "V001-nc",
@@ -19478,6 +20097,110 @@
         "status": "converged",
         "error": null,
         "err_pct": 0.009428298460502041,
+        "verdict": "OK",
+        "warnings": [],
+        "notes": [
+          "search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance)."
+        ]
+      },
+      "estado": "OK"
+    },
+    {
+      "case_id": "V100-nc",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3, non-circular search",
+      "source_path": "verification/cases/V100-nc.json",
+      "method": "janbu_simplified",
+      "kind": "search",
+      "published": 1.56,
+      "published_by": "Jiang, Baker & Yamagami (dynamic programming)",
+      "tolerance": 0.023205128205128205,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.5589343361775672,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [],
+        "err_pct": -0.06831178348928807,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": 1.5588617935121782,
+        "status": "converged",
+        "error": null,
+        "err_pct": -0.07296195434755215,
+        "verdict": "OK",
+        "warnings": [],
+        "notes": [
+          "búsqueda no circular (F6.4): nonCircularOptimization=true; ogs pide seeds=3, max_vertices=33, pero cSlope 0.1.0 no tiene parámetro equivalente y usa sus valores fijos por defecto (3 semillas, hasta 33 vértices).",
+          "search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance)."
+        ]
+      },
+      "estado": "OK"
+    },
+    {
+      "case_id": "V100-nc",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3, non-circular search",
+      "source_path": "verification/cases/V100-nc.json",
+      "method": "janbu_simplified",
+      "kind": "search",
+      "published": 1.563,
+      "published_by": "Commercial program A",
+      "tolerance": 0.020319897632757516,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.5589343361775672,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [],
+        "err_pct": -0.26011924647682566,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": 1.5588617935121782,
+        "status": "converged",
+        "error": null,
+        "err_pct": -0.26476049186319295,
+        "verdict": "OK",
+        "warnings": [],
+        "notes": [
+          "búsqueda no circular (F6.4): nonCircularOptimization=true; ogs pide seeds=3, max_vertices=33, pero cSlope 0.1.0 no tiene parámetro equivalente y usa sus valores fijos por defecto (3 semillas, hasta 33 vértices).",
+          "search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance)."
+        ]
+      },
+      "estado": "OK"
+    },
+    {
+      "case_id": "V100",
+      "title": "Jiang, Baker & Yamagami (2003) example 1, power-law envelope, rᵤ = 0.3",
+      "source_path": "verification/cases/V100.json",
+      "method": "bishop",
+      "kind": "search",
+      "published": 1.66,
+      "published_by": "Charles & Soares",
+      "tolerance": 0.023012048192771084,
+      "options": {
+        "slices": 50
+      },
+      "ogs": {
+        "fos": 1.6677959360765684,
+        "status": "converged",
+        "error": null,
+        "engine": "ogs-core 0.6.0",
+        "warnings": [],
+        "err_pct": 0.4696347034077396,
+        "verdict": "OK"
+      },
+      "cslope": {
+        "fos": 1.6679793566921066,
+        "status": "converged",
+        "error": null,
+        "err_pct": 0.48068413807871674,
         "verdict": "OK",
         "warnings": [],
         "notes": [

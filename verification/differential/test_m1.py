@@ -370,3 +370,26 @@ def test_m1_barton_bandis_joint_in_the_residual_state_has_jrc_zero(engine, tmp_p
         assert math.isclose(got[method], ref[method], rel_tol=1e-9), (base, method, got[method], ref[method])
     peak = _joint_variant(base, "T-pk", {"model": "barton_bandis", "phi_r": 18.0, "jrc": 8.0, "jcs": 5000.0}, rock)
     assert _all_methods_fos(engine, peak, tmp_path)["bishop"] > 1.001 * got["bishop"]      # el pico es más fuerte: la fila no es ociosa
+
+
+# ------------------------------------------------------------------ Compound Strength: criterio de un lado (E18a §4, E18f)
+
+COMPOUND_CASES = {"COMPOUND-I": ROOT / "verification" / "pending" / "M1" / "COMPOUND-I.json",       # E18f: la aceptación compara a dos lados
+                  "COMPOUND-D": ROOT / "verification" / "cases" / "COMPOUND-D.json"}
+
+
+@pytest.mark.parametrize("cid", sorted(COMPOUND_CASES))
+def test_m1_compound_one_sided_criterion(engine, cid, capsys):
+    """FS ≤ publicado·(1 + 3,45 %) y FS ≥ 0,9·publicado (E18a §4); la tolerancia del caso no cambia. Imprime FS, publicado y Δ con signo."""
+    case = json.loads(COMPOUND_CASES[cid].read_text(encoding="utf-8"))
+    (check,) = case["checks"]
+    assert (check["method"], check["kind"], check["tolerance"]) == ("morgenstern_price", "search", 0.0345)
+    ogs = run.harness_run.run_ogs(engine, case["model"], check, run.OGS_TIMEOUT_S)
+    assert ogs["status"] == "converged" and ogs["fos"] is not None, (ogs["status"], ogs["error"])
+    published, fos = check["published"], ogs["fos"]
+    delta = 100.0 * (fos - published) / published
+    with capsys.disabled():
+        print(f"\n{cid}: FS ogs {fos:.5f} · publicado {published} · Δ {delta:+.2f} % · límites [{0.9 * published:.4f}, {published * 1.0345:.4f}]")
+    assert fos <= published * (1.0 + check["tolerance"]), f"{cid}: FS {fos:.5f} sobre el publicado + 3,45 %: FALLA"
+    assert fos >= 0.9 * published, f"{cid}: FS {fos:.5f} < 0,9·publicado: el coordinador lo investiga antes de aceptar el caso"
+

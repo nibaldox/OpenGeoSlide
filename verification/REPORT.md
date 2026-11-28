@@ -1,6 +1,6 @@
 # Verificación cruzada: publicado vs. ogs vs. cSlope
 
-Generado: 2026-11-28T05:09:05-03:00 · harness v1 · casos: `verification/cases` (175 casos, 356 checks)
+Generado: 2026-11-28T13:42:51-03:00 · harness v1 · casos: `verification/cases` (182 casos, 376 checks)
 
 ## Motores
 
@@ -11,17 +11,34 @@ Generado: 2026-11-28T05:09:05-03:00 · harness v1 · casos: `verification/cases`
 
 | motor | OK | FALLA | sin dato | no convergido |
 |---|---:|---:|---:|---:|
-| ogs | 356 | 0 | 0 | 0 |
-| cSlope | 355 | 0 | 0 | 1 |
+| ogs | 376 | 0 | 0 | 0 |
+| cSlope | 358 | 0 | 17 | 1 |
 
-cSlope reproduce el valor publicado dentro de tolerancia en **355/356** checks.
+cSlope reproduce el valor publicado dentro de tolerancia en **358/376** checks.
 
 ## Tabla
 
 | caso | método | tipo | publicado | ogs | err ogs % | cSlope | err cSlope % | tol % | estado |
 |---|---|---|---:|---:|---:|---:|---:|---:|---|
+| COMPOUND-D | morgenstern_price | search | 1.8400 | 1.8858 | +2.49 | — | — | 3.45 | OK · cSlope sin dato |
 | HAM1 | bishop | fixed | 1.1530 | 1.1502 | -0.24 | 1.1518 | -0.10 | 0.50 | OK |
 | HAM1 | spencer | fixed | 1.1520 | 1.1521 | +0.00 | 1.1530 | +0.09 | 0.50 | OK |
+| ROCPLANE-R0 | spencer | fixed | 0.8184 | 0.8184 | -0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R0 | morgenstern_price | fixed | 0.8184 | 0.8184 | -0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R0 | janbu_simplified | fixed | 0.8184 | 0.8184 | -0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R0 | janbu_corrected | fixed | 0.8184 | 0.8184 | -0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-kh0 | spencer | fixed | 1.2355 | 1.2355 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-kh0 | morgenstern_price | fixed | 1.2355 | 1.2355 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-kh0 | janbu_simplified | fixed | 1.2355 | 1.2355 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-kh0 | janbu_corrected | fixed | 1.2355 | 1.2355 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-roca | spencer | fixed | 3.2544 | 3.2544 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-roca | morgenstern_price | fixed | 3.2544 | 3.2544 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-roca | janbu_simplified | fixed | 3.2544 | 3.2544 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1-roca | janbu_corrected | fixed | 3.2544 | 3.2544 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1 | spencer | fixed | 1.0655 | 1.0655 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1 | morgenstern_price | fixed | 1.0655 | 1.0655 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1 | janbu_simplified | fixed | 1.0655 | 1.0655 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
+| ROCPLANE-R1 | janbu_corrected | fixed | 1.0655 | 1.0655 | +0.00 | — | — | 0.00 | OK · cSlope sin dato |
 | V001-nc | spencer | search | 1.3860 | 1.3839 | -0.15 | 1.3837 | -0.16 | 2.04 | OK |
 | V001 | bishop | search | 1.4090 | 1.4044 | -0.32 | 1.4041 | -0.35 | 2.04 | OK |
 | V001 | morgenstern_price | search | 1.4140 | 1.4013 | -0.90 | 1.4010 | -0.92 | 2.04 | OK |
@@ -358,6 +375,9 @@ cSlope reproduce el valor publicado dentro de tolerancia en **355/356** checks.
 | V097a | bishop | fixed | 1.1730 | 1.1725 | -0.05 | 1.1721 | -0.08 | 1.04 | OK |
 | V098-nc | spencer | search | 1.3600 | 1.3571 | -0.22 | 1.3567 | -0.24 | 2.37 | OK |
 | V098 | spencer | search | 1.3720 | 1.3724 | +0.03 | 1.3721 | +0.01 | 2.04 | OK |
+| V100-nc | janbu_simplified | search | 1.5600 | 1.5589 | -0.07 | 1.5589 | -0.07 | 2.32 | OK |
+| V100-nc | janbu_simplified | search | 1.5630 | 1.5589 | -0.26 | 1.5589 | -0.26 | 2.03 | OK |
+| V100 | bishop | search | 1.6600 | 1.6678 | +0.47 | 1.6680 | +0.48 | 2.30 | OK |
 | V101 | bishop | search | 1.3340 | 1.3339 | -0.01 | 1.3337 | -0.02 | 2.04 | OK |
 | V101 | bishop | search | 1.3400 | 1.3339 | -0.45 | 1.3337 | -0.47 | 2.37 | OK |
 | V101 | bishop | search | 1.3430 | 1.3339 | -0.68 | 1.3337 | -0.69 | 2.04 | OK |
@@ -378,6 +398,26 @@ cSlope reproduce el valor publicado dentro de tolerancia en **355/356** checks.
 | V104a | bishop | search | 2.3000 | 2.3058 | +0.25 | 2.2918 | -0.36 | 2.22 | OK |
 
 Estado: veredicto de ogs (OK / FALLA / sin dato / no convergido). Si cSlope no reproduce el publicado, se añade «revisar conversión» (el fallo puede estar en el conversor, en el publicado o en el motor).
+
+## Errores
+
+- COMPOUND-D morgenstern_price/search cSlope: conversión no soportada: el material 'macizo': joints sobre hoek_brown no tiene conversión a cSlope (F8.13: solo una junta Mohr-Coulomb con escalón sobre una roca Mohr-Coulomb)
+- ROCPLANE-R0 janbu_corrected/fixed cSlope: conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)
+- ROCPLANE-R0 janbu_simplified/fixed cSlope: conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)
+- ROCPLANE-R0 morgenstern_price/fixed cSlope: conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)
+- ROCPLANE-R0 spencer/fixed cSlope: conversión no soportada: material 'roca', junta 1: la ventana con rampa (a=5 < b=10) no tiene conversión a cSlope (F8.13: solo el escalón, a = b)
+- ROCPLANE-R1 janbu_corrected/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1 janbu_simplified/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1 morgenstern_price/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1 spencer/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-kh0 janbu_corrected/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-kh0 janbu_simplified/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-kh0 morgenstern_price/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-kh0 spencer/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-roca janbu_corrected/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-roca janbu_simplified/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-roca morgenstern_price/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
+- ROCPLANE-R1-roca spencer/fixed cSlope: conversión no soportada: water.unit_weight=10.0 (kN/m3) con agua (piezometric_line o grieta con agua): cSlope 0.1.0 ignora waterUnitWeight y usa 9.807; el resultado no sería fiel
 
 ## Comparación por cruce de las fuerzas de los refuerzos
 
@@ -780,6 +820,9 @@ Todos los cruces emparejados (los checks con el mismo círculo y las mismas fuer
 - V098-nc (spencer/search): búsqueda no circular (F6.4): nonCircularOptimization=true; ogs pide seeds=3, max_vertices=33, pero cSlope 0.1.0 no tiene parámetro equivalente y usa sus valores fijos por defecto (3 semillas, hasta 33 vértices).
 - V098-nc (spencer/search): search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance).
 - V098 (spencer/search): search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance).
+- V100-nc (janbu_simplified/search): búsqueda no circular (F6.4): nonCircularOptimization=true; ogs pide seeds=3, max_vertices=33, pero cSlope 0.1.0 no tiene parámetro equivalente y usa sus valores fijos por defecto (3 semillas, hasta 33 vértices).
+- V100-nc (janbu_simplified/search): search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance).
+- V100 (bishop/search): search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance).
 - V101 (bishop/search): search: cSlope's own search (not ogs' grid); iterations taken from the ogs grid size (8000); minFailureDist = min_width (cSlope measures entry-exit distance).
 - V102a-nc (spencer/search): búsqueda no circular (F6.4): nonCircularOptimization=true; ogs pide seeds=3, max_vertices=33, pero cSlope 0.1.0 no tiene parámetro equivalente y usa sus valores fijos por defecto (3 semillas, hasta 33 vértices).
 - V102a-nc (spencer/search): sismo pseudoestático kh=0.432, kv=0: kh en el sentido del deslizamiento, kv>0 hacia abajo (misma convención en cSlope, ltr y rtl).

@@ -341,3 +341,11 @@ env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslo
 env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
   python verification/differential/run.py --ogs <ogs> --require-m1
 ```
+
+### Compound Strength (E18f)
+
+`COMPOUND-I` (Morgenstern-Price, búsqueda no circular con `global`) da 1,05536 frente a 1,12 publicado (−5,77 %): cumple el criterio de un lado de
+E18a §4 (≤ 1,12·1,0345 y ≥ 0,9·1,12) pero la aceptación compara a dos lados, así que el caso está en `verification/pending/M1/` con su motivo en
+`HOLD.json` (arbitrado en E18f). `COMPOUND-D` (1,88580, +2,49 %) se queda en `verification/cases`. `test_m1.py::test_m1_compound_one_sided_criterion`
+prueba los dos con el criterio de un lado, desde su ubicación, e imprime FS, publicado y Δ con signo; las tolerancias del caso no cambiaron.
+
