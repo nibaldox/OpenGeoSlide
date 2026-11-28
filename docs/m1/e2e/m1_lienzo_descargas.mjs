@@ -42,7 +42,7 @@ const idx = Object.fromEntries(header.split(',').map((h, i) => [h, i]));
 const rows = lines.slice(1).map((l) => l.split(','));
 const governed = rows.filter((r) => r[idx.ley] === 'joint');
 const expected = report.results.map((r) => governedOf(r).length);
-step('CSV de dovelas: tantas filas `joint` como dovelas gobernadas (con familia desde 1 y t < 1)', governed.length > 0 && expected.includes(governed.length) && governed.every((r) => Number(r[idx.familia]) >= 1 && Number(r[idx.fraccion_roca]) < 1 && Number(r[idx.fraccion_roca]) >= 0), { filas: governed.length, esperadas: expected });
+step('CSV de dovelas: tantas filas `joint` como dovelas gobernadas de todos los métodos (con familia desde 1 y t < 1)', governed.length > 0 && governed.length === expected.reduce((a, b) => a + b, 0) && governed.every((r) => Number(r[idx.familia]) >= 1 && Number(r[idx.fraccion_roca]) < 1 && Number(r[idx.fraccion_roca]) >= 0), { filas: governed.length, esperadas: expected });
 step('CSV de dovelas: todas las filas tienen el ancho de la cabecera', rows.every((r) => r.length === header.split(',').length));
 
 const pdf = await download(null, 'Informe PDF');
