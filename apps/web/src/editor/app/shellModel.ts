@@ -162,7 +162,8 @@ function materialsSummary(doc: ModelDoc): Summary {
   const extra = `${joints ? ' · juntas' : ''}${anisotropy ? ' · anisotropía' : ''}`;
   const modelCount = `${n} · ${count(models.length, 'modelo', 'modelos')}`;
   return {
-    summary: fit(`${n} · ${models.map((m) => materialModelLabel(m)).join(', ')}${extra}`, `${modelCount}${extra}`, modelCount, n),
+    // Si no cabe todo, se acorta primero la lista de modelos y se conserva el aviso de las juntas y de la anisotropía.
+    summary: fit(`${n} · ${models.map((m) => materialModelLabel(m)).join(', ')}${extra}`, `${modelCount}${extra}`, `${n}${extra}`, modelCount, n),
     base: 'done',
   };
 }
