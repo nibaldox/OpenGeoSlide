@@ -1873,7 +1873,7 @@ def test_barton_bandis_is_sampled_as_zero_plus_200_log_points_and_two_nodes():
 
 @pytest.mark.parametrize("phi_r, jrc, jcs", [(30, 8, 50000), (30, 8, 1000), (30, 16, 100), (25, 4, 100), (20, 8, 4000)])
 def test_barton_bandis_sampling_error_is_measured_and_the_nodes_refine_it(phi_r, jrc, jcs):
-    """X43 §5.1 measured 0.07 %-0.12 % of its own sampling. Here the 200 log points alone have up to 0.69 %; with the two
+    """X43 §5.1 measured 0.07 %-0.12 % of its own sampling. Here the 200 log points alone have 0.14 % to 0.68 %; with the two
     exact nodes (JCS and the 70° cap) the largest relative error of tau over [1e-6·JCS, 2·JCS] is <= 0.02 %."""
     bare = [[0.0, 0.0]] + [[s, barton_bandis_tau(phi_r, jrc, jcs, s)]
                            for s in (jcs * 1e-6 * (2e6) ** (i / 199) for i in range(200))]

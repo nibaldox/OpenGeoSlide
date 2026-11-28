@@ -27,7 +27,7 @@ Barton-Bandis, curve, modulator and joints (schema v0.8, contract F8.13)
   1e-6·JCS and 2·JCS of tau = sigma·tan(min(theta, 70°)), theta = phi_r + JRC·log10(JCS/sigma) (F8.2, same law as ogs).
   Refinement declared (F8.13 lets V1 refine it): the two kinks of the law, sigma = JCS (the roughness term stops) and the
   sigma where theta reaches the 70° cap, are added as exact nodes. Measured error against the formula (relative error of
-  tau over the whole range, ``barton_bandis_sampling_error``): 0.34 % to 0.69 % with the 200 points alone, at most 0.016 %
+  tau over the whole range, ``barton_bandis_sampling_error``): 0.14 % to 0.68 % with the 200 points alone, at most 0.016 %
   with the nodes.
 - ``joints``: a Mohr-Coulomb joint **with a step** (a = b) on a Mohr-Coulomb rock, when c_j/c_r = phi_j/phi_r, is the
   modulator f = c_j/c_r inside the window and 1 outside, with ramps of 0.01°. The window moves to the sliding frame with
