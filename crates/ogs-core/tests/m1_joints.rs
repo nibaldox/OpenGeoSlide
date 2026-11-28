@@ -1,10 +1,11 @@
-//! RED of M1-E1 (contract `briefs/07_CONTRATOS_M1.md`): the modifier `anisotropy` (F8.4) and the joint sets
-//! `joints` (F8.5), in `crates/ogs-core/src/joints.rs`.
+//! M1-E1 (contract `briefs/07_CONTRATOS_M1.md`): the modifier `anisotropy` (F8.4) and the joint sets `joints` (F8.5),
+//! in `crates/ogs-core/src/joints.rs`.
 //!
-//! M1-0 wrote these tests against the stubs `todo!("M1-E1")`: every test below fails at the stub until E1 fills
-//! `joints.rs`, except the stub tests at the end (`#[should_panic(expected = "M1-E1")]`), which pass now and which E1
-//! deletes. E1 makes the rest green **without changing an assertion**; an assertion that is wrong is corrected by the
-//! coordinator with an amendment. Each test names its section of the contract.
+//! The first part of this file is the RED that M1-0 wrote against the stubs `todo!("M1-E1")`: E1 filled `joints.rs`
+//! and those tests are green **without a changed assertion** (an assertion that is wrong is corrected by the coordinator
+//! with an amendment). The stub tests (`#[should_panic(expected = "M1-E1")]`) are gone with the stubs. The second part,
+//! from «M1-E1: tests of the wave M1-1» on, is what `briefs/M1_1_E1_juntas.md` §6 and §7 ask of E1. Each test names its
+//! section of the contract.
 //!
 //! Only Mohr-Coulomb joints and the Hoek-Brown or Mohr-Coulomb matrix are used, so nothing here waits for M1-E2.
 
@@ -563,57 +564,4 @@ fn f8_10_the_report_of_the_joints_and_the_modifier() {
             .iter()
             .all(|e| e["law"] == "anisotropy" && e["factor"].as_f64().unwrap() > 0.9)
     );
-}
-
-// ------------------------------------------------------------------------- stubs: a valid model reaches M1-E1
-
-fn run_model(doc: Value) {
-    let model: Model = serde_json::from_value(doc).expect("valid model");
-    let _ = analyze(&model);
-}
-
-#[test]
-#[should_panic(expected = "M1-E1")]
-fn stub_mohr_coulomb_with_anisotropy() {
-    run_model(patch_material(
-        acads(),
-        json!({"anisotropy": [[-90, 1.0], [90, 0.5]]}),
-    ));
-}
-
-#[test]
-#[should_panic(expected = "M1-E1")]
-fn stub_undrained_with_anisotropy() {
-    run_model(with_material(
-        acads(),
-        json!({"id": "u", "name": "U", "model": "undrained", "unit_weight": 20, "undrained_strength": 30,
-               "anisotropy": [[-90, 1.0], [90, 0.5]]}),
-    ));
-}
-
-#[test]
-#[should_panic(expected = "M1-E1")]
-fn stub_shansep_with_anisotropy() {
-    run_model(with_material(
-        acads(),
-        json!({"id": "s", "name": "S", "model": "shansep", "unit_weight": 18, "shansep": {"ratio": 0.3, "ocr": 2},
-               "anisotropy": [[-90, 1.0], [90, 0.5]]}),
-    ));
-}
-
-#[test]
-#[should_panic(expected = "M1-E1")]
-fn stub_mohr_coulomb_with_joints() {
-    run_model(jointed(acads()));
-}
-
-#[test]
-#[should_panic(expected = "M1-E1")]
-fn stub_hoek_brown_with_joints() {
-    run_model(with_material(
-        acads(),
-        json!({"id": "roca", "name": "Roca", "model": "hoek_brown", "unit_weight": 26, "ucs": 60000, "gsi": 55,
-               "mi": 12, "disturbance": 0.7,
-               "joints": [mc_joint(35.0, "left", 10.0, 20.0, 0.0, 28.0), mc_joint(70.0, "right", 5.0, 5.0, 0.0, 30.0)]}),
-    ));
 }
