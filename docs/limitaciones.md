@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18j), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -28,14 +28,15 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   `non_circular_global_tension_rejected`). Tres de los 24 taludes homogéneos del barrido no tienen círculo semilla elegible
   y quedan sin etapa global. El costo llega a unas 4 veces el circular (mediana 1,56; máximo 3,81 medido). Los detalles están
   [más abajo](#búsqueda-global-no-circular-formato-v07-qué-hace-y-qué-no).
-- **Cuatro modelos de resistencia:** Mohr-Coulomb (peso unitario, cohesión y ángulo de fricción, con `unit_weight_sat`
+- **Seis modelos de resistencia:** Mohr-Coulomb (peso unitario, cohesión y ángulo de fricción, con `unit_weight_sat`
   y `ru` opcionales), **no drenado** (φ = 0, Su constante o lineal con la cota), **Hoek-Brown** (roca fracturada; v0.6) y
-  **SHANSEP** (resistencia no drenada normalizada por σ′v; v0.6), estos dos con sus límites
+  **SHANSEP** (resistencia no drenada normalizada por σ′v; v0.6), **Barton-Bandis** y la **curva τ–σ′n** (v0.8, con sus límites en la [sección nueva](#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)). Hoek-Brown y SHANSEP, con sus límites
   ([Hoek-Brown](#hoek-brown-envolvente-completa-costo-y-no-convergencia-v06), [SHANSEP](#shansep-v06)): Hoek-Brown usa
   la envolvente completa en bajo confinamiento, distinta de la de cSlope (hasta −2,9 % en círculo fijo, siempre del lado
   seguro), y SHANSEP no tiene `aboveWater` (V105a está retenido), tiene φ = 0 y no incluye el sismo en σ′v. Ni
   Hoek-Brown ni SHANSEP se combinan con la grieta de profundidad automática ni con los pilotes de Ito-Matsui
   ([combinaciones](#combinaciones-no-admitidas-v06)).
+- **Resistencia de macizos rocosos, con límites** (formato v0.8, que se publicará con la 0.7.0): una moduladora de anisotropía, hasta cuatro familias de juntas por material y resistencia residual. Tres límites para quien firma un informe: la residual es parcial (solo cambian los materiales y las juntas Mohr-Coulomb, y Barton-Bandis); con juntas de escalón (a = b) el FS depende del número de dovelas; y Spencer puede no converger junto al pie cuando σ′n es casi nulo. Lo pospuesto y la verificación están en la [sección nueva](#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 - **Refuerzos con límites** (formato v0.4: anclajes, clavos, geosintéticos, pilotes y tablestacas). OpenGeoSlide calcula
   la estabilidad **global** con la fuerza del refuerzo incluida en el equilibrio límite. **No** sirve para diseñar
   muros de tierra mecánicamente estabilizada (TEM) ni otras estructuras de contención, y **no** calcula el empuje sobre
