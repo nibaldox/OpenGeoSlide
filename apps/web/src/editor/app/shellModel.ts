@@ -4,6 +4,7 @@
 
 import { convergedFos } from '../../analysis/runner';
 import type { EngineStatus } from '../../engine/client';
+import { modelsPresent } from '../../engine/materialModels';
 import type { AnalysisReport, MethodKind } from '../../engine/types';
 import { materialModelLabel } from '../../render/scene';
 import { pondSummary } from '../../report/crackReport';
@@ -153,7 +154,7 @@ function geometrySummary(doc: ModelDoc, u: { length: string }): Summary {
 function materialsSummary(doc: ModelDoc): Summary {
   const materials = doc.materials ?? [];
   if (materials.length === 0) return { summary: 'Sin materiales', base: 'empty' };
-  const models = (['mohr_coulomb', 'undrained', 'hoek_brown', 'shansep'] as const).filter((m) => materials.some((x) => (x.model ?? 'mohr_coulomb') === m));
+  const models = modelsPresent(materials);
   const n = count(materials.length, 'material', 'materiales');
   return {
     summary: fit(`${n} · ${models.map((m) => materialModelLabel(m)).join(', ')}`, `${n} · ${count(models.length, 'modelo', 'modelos')}`, n),

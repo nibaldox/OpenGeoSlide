@@ -7,6 +7,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { CaseEntry } from '../../cases';
+import { hasNonLinearStrength } from '../../engine/materialModels';
 import type { Model } from '../../engine/types';
 import { exampleTitles } from '../../examples/exampleTitles';
 import './ExamplePicker.css';
@@ -67,7 +68,7 @@ export function exampleKind(model: Model): ExampleKindId {
   const a = model.analysis ?? {};
   const models = new Set(model.materials.map((m) => m.model));
   if ((model.reinforcements?.length ?? 0) > 0) return 'reinforced';
-  if (models.has('hoek_brown') || models.has('shansep')) return 'nonlinear';
+  if (hasNonLinearStrength(model.materials)) return 'nonlinear';
   if (a.search?.non_circular || a.surface?.type === 'polyline') return 'noncircular';
   if (a.tension_crack) return 'crack';
   if (a.seismic || (model.loads?.length ?? 0) > 0) return 'seismic';

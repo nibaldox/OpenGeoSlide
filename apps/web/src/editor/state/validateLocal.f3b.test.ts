@@ -29,8 +29,8 @@ it('rechaza grieta automática e Ito-Matsui antes del cálculo', () => {
   doc.analysis.tension_crack = { depth: 'auto', water_fill: 0 };
   doc.reinforcements = [{ id: 'p', type: 'pile', x1: 0, y1: 10, x2: 0, y2: 0, direction: 'perpendicular', application: 'passive', lateral_pressure: { model: 'ito_matsui', diameter: 1, location: 'centroid' }, spacing: 2 }];
   const texts = validateLocal(doc).map(x => x.text);
-  expect(texts).toContain('analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown o shansep; use una profundidad fija');
-  expect(texts).toContain('lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep');
+  expect(texts).toContain('analysis.tension_crack.depth "auto" no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal; use una profundidad fija');
+  expect(texts).toContain('lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal');
 });
 it('aviso σci con unidades equivalentes', () => {
   const doc = baseDoc(); doc.units = 'SI'; doc.version = '0.6';

@@ -15,7 +15,8 @@ import {
   shansepFixture,
 } from '../report/f3bFixtures';
 import { drawSection } from './drawSection';
-import { MATERIAL_MODEL_LABEL, buildScene, materialModelLabel } from './scene';
+import { MATERIAL_MODEL_LABEL } from '../engine/materialModels';
+import { buildScene, materialModelLabel } from './scene';
 
 function canvasRecorder() {
   const fills: string[] = [];
@@ -147,6 +148,9 @@ describe('F3B-W2: color uniforme de dovelas y leyenda de materiales por modelo',
       undrained: 'No drenado (Su)',
       hoek_brown: 'Hoek-Brown',
       shansep: 'SHANSEP',
+      // M1-0W (F8.11): los dos rótulos nuevos salen de la misma lista única.
+      barton_bandis: 'Barton-Bandis',
+      shear_normal: 'Curva τ–σ′n',
     });
     expect(materialModelLabel(undefined)).toBe('Mohr-Coulomb');
 

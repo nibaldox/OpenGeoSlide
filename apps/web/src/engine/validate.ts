@@ -115,13 +115,37 @@ function isGlobalStats(value: unknown): boolean {
   );
 }
 
-/** Estado de esfuerzo de una dovela `hoek_brown` o `shansep` (v0.6, F6.6). */
+const isOptionalFinite = (v: unknown): boolean => v === undefined || isFiniteNumber(v);
+
+/**
+ * Estado de esfuerzo de una dovela (v0.6, F6.6; v0.8, F8.10): `hoek_brown`, `shansep` (con `factor` opcional), `barton_bandis` y `shear_normal`
+ * (con `normal_stress`), `joint` (`joint` entero ≥ 0, `rock_fraction` en [0, 1] y `normal_stress` opcional) y `anisotropy` (`factor` ≥ 0).
+ */
 function isSliceStrength(value: unknown): boolean {
   if (!isRecord(value)) return false;
   if (!(isFiniteNumber(value.index) && Number.isInteger(value.index) && value.index >= 0)) return false;
-  if (value.law === 'hoek_brown') return isFiniteNumber(value.normal_stress);
-  if (value.law === 'shansep') return isFiniteNumber(value.vertical_stress) && isFiniteNumber(value.ocr);
-  return false;
+  switch (value.law) {
+    case 'hoek_brown':
+    case 'barton_bandis':
+    case 'shear_normal':
+      return isFiniteNumber(value.normal_stress);
+    case 'shansep':
+      return isFiniteNumber(value.vertical_stress) && isFiniteNumber(value.ocr) && isOptionalFinite(value.factor);
+    case 'joint':
+      return (
+        isFiniteNumber(value.joint) &&
+        Number.isInteger(value.joint) &&
+        value.joint >= 0 &&
+        isFiniteNumber(value.rock_fraction) &&
+        value.rock_fraction >= 0 &&
+        value.rock_fraction <= 1 &&
+        isOptionalFinite(value.normal_stress)
+      );
+    case 'anisotropy':
+      return isFiniteNumber(value.factor) && value.factor >= 0;
+    default:
+      return false;
+  }
 }
 
 /** Informe de resistencia por método (v0.6, F6.6): `passes` opcional y arreglo `slices`. */

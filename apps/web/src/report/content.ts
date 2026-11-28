@@ -16,7 +16,7 @@ import { fsMinimum } from '../editor/app/shellModel';
 import { INTERSLICE_LABEL, analyzedPolyline, clipPolylineX, correctionFactorText, intersliceText, methodDetails, refinementWinnerText, resultSurfaceSummary } from './methodInfo';
 import { crackGeometry, type CrackGeometry } from '../render/crack';
 import { pondPolygons } from '../render/pond';
-import { MATERIAL_MODEL_LABEL } from '../render/scene';
+import { MATERIAL_MODEL_LABEL, hasNonLinearStrength } from '../engine/materialModels';
 import { CRACK_CONVENTIONS, POND_CONVENTIONS, crackInputRows, crackRecords, crackTable, pondSummary } from './crackReport';
 import { deriveHoekBrownFromMaterial } from './hoekBrown';
 import { PDF_PALETTE, pdfMaterialColor, type Rgb } from './palette';
@@ -435,7 +435,7 @@ export function buildSectionDrawing(model: ModelDoc, results: MethodReport[]): S
 
   const legend: LegendItem[] = [];
   const seen = new Set<string>();
-  const hasF3bMaterials = model.materials.some((m) => m.model === 'hoek_brown' || m.model === 'shansep');
+  const hasF3bMaterials = hasNonLinearStrength(model.materials);
   for (const r of regions) {
     if (seen.has(r.materialId)) continue;
     seen.add(r.materialId);

@@ -18,6 +18,7 @@ import type {
   SurfaceSpec,
   TensionCrack,
 } from '../../engine/types';
+import { MATERIAL_MODELS, OGS_V08, hasNonLinearStrength, modelsIntroducedIn } from '../../engine/materialModels';
 import {
   GLOBAL_GENERATED_MAX,
   GLOBAL_GENERATED_MIN,
@@ -342,11 +343,16 @@ export interface MaterialForm {
   ocrRows?: { y: string; ocr: string }[];
 }
 
-/** Opciones del selector de modelo constitutivo, con las etiquetas de F3.9. */
-export const MATERIAL_MODEL_OPTIONS: ReadonlyArray<{ value: MaterialModel; label: string }> = [
-  { value: 'mohr_coulomb', label: 'Mohr-Coulomb' },
-  { value: 'undrained', label: 'No drenado (Su)' },
-];
+/**
+ * Modelos de la lista única (`MATERIAL_MODELS`) que el selector todavía no ofrece: su panel llega con W-A (F8.11). W-A quita este filtro
+ * cuando el formulario tenga sus campos, su validación y su conversión de modelo (`switchMaterialModel`).
+ */
+const MODELS_WITHOUT_PANEL: readonly MaterialModel[] = modelsIntroducedIn(OGS_V08).map((m) => m.value);
+
+/** Opciones del selector de modelo constitutivo, con las etiquetas de F3.9: salen de la lista única `MATERIAL_MODELS`, en su orden. */
+export const MATERIAL_MODEL_OPTIONS: ReadonlyArray<{ value: MaterialModel; label: string }> = MATERIAL_MODELS.filter(
+  (m) => !MODELS_WITHOUT_PANEL.includes(m.value),
+).map((m) => ({ value: m.value, label: m.label }));
 
 export function materialToForm(m: Material): MaterialForm {
   const variable = m.strength_datum !== undefined && m.strength_datum !== null ? true : m.strength_gradient !== undefined && m.strength_gradient !== null;
@@ -1851,10 +1857,8 @@ export interface CrackForm {
   water_fill: string;
 }
 
-/** `true` si el modelo incluye al menos un material Hoek-Brown o SHANSEP (reglas F6.5). */
-export function hasNonLinearStrength(materials: readonly Pick<Material, 'model'>[]): boolean {
-  return materials.some((m) => m.model === 'hoek_brown' || m.model === 'shansep');
-}
+// El predicado «ley no lineal» (reglas F6.5 y F8.7) vive en `engine/materialModels.ts`; aquí se reexporta con su nombre de siempre.
+export { hasNonLinearStrength };
 
 /**
  * Formulario inicial al activar la grieta de tracción (F6.5, R15B-10): con Hoek-Brown o SHANSEP

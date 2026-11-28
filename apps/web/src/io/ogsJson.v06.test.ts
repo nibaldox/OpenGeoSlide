@@ -18,6 +18,7 @@ import {
   unknownVersionMessage,
   v06Fields,
   v07Fields,
+  v08Fields,
 } from './ogsJson';
 
 type Json = Record<string, unknown>;
@@ -56,10 +57,11 @@ const errors = (m: unknown) => open(m).issues.filter((i) => i.severity === 'erro
 const saved = (doc: ModelDoc): Json => JSON.parse(saveOgsJson(doc)) as Json;
 
 describe('v0.6: tabla única «campo → versión» y versión mínima (F6.1)', () => {
-  it('la tabla `VERSION_FIELD_TABLE` enumera en orden creciente de la 0.2 a la 0.7 y contiene las puertas v06Fields y v07Fields', () => {
-    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7']);
-    expect(VERSION_FIELD_TABLE.at(-1)?.fields).toBe(v07Fields);
-    expect(VERSION_FIELD_TABLE.at(-2)?.fields).toBe(v06Fields);
+  it('la tabla `VERSION_FIELD_TABLE` enumera en orden creciente de la 0.2 a la 0.8 y contiene las puertas v06Fields, v07Fields y v08Fields', () => {
+    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8']);
+    expect(VERSION_FIELD_TABLE.at(-1)?.fields).toBe(v08Fields);
+    expect(VERSION_FIELD_TABLE.at(-2)?.fields).toBe(v07Fields);
+    expect(VERSION_FIELD_TABLE.at(-3)?.fields).toBe(v06Fields);
     expect(OGS_V06).toBe('0.6');
   });
 
@@ -210,7 +212,7 @@ describe('v0.6: apertura, puerta de versión y orden de F6.1', () => {
     // F6.5 (E16e): Ito-Matsui with hoek_brown or shansep materials is rejected; the file still opens without loss.
     expect(validateLocal(r.doc as ModelDoc).filter((i) => i.severity === 'error')).toContainEqual(
       expect.objectContaining({
-        text: 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown o shansep',
+        text: 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal',
       }),
     );
   });
@@ -274,16 +276,16 @@ describe('v0.6: apertura, puerta de versión y orden de F6.1', () => {
     expect(localErrs[0]?.text).toBe('materials[0].gsi requiere version "0.6"');
   });
 
-  it('versión desconocida "0.8": openOgsJson la rechaza enumerando 0.1 a 0.7 y validateLocal usa el texto exacto del motor', () => {
-    expect(unknownVersionMessage('0.8')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6" o "0.7", no "0.8"');
-    const r = open(model('0.8'));
+  it('versión desconocida "0.9": openOgsJson la rechaza enumerando 0.1 a 0.8 y validateLocal usa el texto exacto del motor', () => {
+    expect(unknownVersionMessage('0.9')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no "0.9"');
+    const r = open(model('0.9'));
     expect(r.doc).toBeNull();
     expect(r.issues[0]?.code).toBe('io.version');
-    expect(r.issues[0]?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6 y 0.7');
+    expect(r.issues[0]?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7 y 0.8');
 
-    const badDoc = { ...baseDoc(), version: '0.8' as ModelDoc['version'] };
+    const badDoc = { ...baseDoc(), version: '0.9' as ModelDoc['version'] };
     const vErr = validateLocal(badDoc).find((i) => i.path === '/version');
-    expect(vErr?.text).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6" o "0.7", no "0.8"');
+    expect(vErr?.text).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no "0.9"');
   });
 });
 

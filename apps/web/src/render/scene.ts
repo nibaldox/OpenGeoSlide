@@ -1,6 +1,7 @@
 // Escena de dibujo: regiones, piezométrica, superficie crítica y dovelas, en metros (mundo).
 
 import { reportCircle } from '../engine/surface';
+import { MATERIAL_MODEL_LABEL, hasNonLinearStrength } from '../engine/materialModels';
 import { analyzedPolyline } from '../report/methodInfo';
 import type { Circle, CrackReport, MaterialModel, MethodReport, Model, Point, Reinforcement, ReinforcementForce, Slice } from '../engine/types';
 import type { Bounds } from '../geometry/viewport';
@@ -10,14 +11,6 @@ import { pondPolygons } from './pond';
 
 /** Número de tonos de material del tema (`--canvas-mat-0` … `--canvas-mat-6`); los materiales siguientes los reciclan. */
 export const MATERIAL_SLOTS = 7;
-
-/** Rótulo legible de cada ley constitutiva para la leyenda de materiales (F6.2, F6.3, F6.13). */
-export const MATERIAL_MODEL_LABEL: Readonly<Record<MaterialModel, string>> = {
-  mohr_coulomb: 'Mohr-Coulomb',
-  undrained: 'No drenado (Su)',
-  hoek_brown: 'Hoek-Brown',
-  shansep: 'SHANSEP',
-};
 
 /** Rótulo del modelo de un material (`Mohr-Coulomb` si se omite). */
 export function materialModelLabel(model: MaterialModel | undefined | null): string {
@@ -79,14 +72,14 @@ export function buildScene(model: Model, method: MethodReport | null): Scene {
     polygon: region.polygon,
     materialIndex: Math.max(0, model.materials.findIndex((m) => m.id === region.material)),
   }));
-  const hasF3bMaterials = model.materials.some((m) => m.model === 'hoek_brown' || m.model === 'shansep');
+  const hasF3bMaterials = hasNonLinearStrength(model.materials);
   const materials: SceneMaterial[] = model.materials.map((m, i) => {
     const matModel: MaterialModel = m.model ?? 'mohr_coulomb';
     const modelLabel = materialModelLabel(matModel);
     const base = m.name || m.id;
     return {
       id: m.id,
-      // Identidad v0.5: el rótulo del modelo solo se agrega cuando el documento usa Hoek-Brown o SHANSEP.
+      // Identidad v0.5: el rótulo del modelo solo se agrega cuando el documento usa una ley no lineal (Hoek-Brown, SHANSEP, Barton-Bandis o la curva τ–σ′n).
       name: hasF3bMaterials ? `${base} · ${modelLabel}` : m.name,
       color: materialColor(i),
       model: matModel,

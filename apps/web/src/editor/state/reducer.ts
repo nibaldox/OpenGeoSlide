@@ -17,7 +17,8 @@ import type {
   Selection,
   UiAction,
 } from '../types';
-import { VERSION_FIELD_TABLE, versionAtLeast } from '../../io/ogsJson';
+import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
+import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
 import { convertDocUnits, isUnitSystem } from './units';
 
@@ -203,6 +204,43 @@ function isOptionalShansep(value: unknown): boolean {
   );
 }
 
+const optionalPointList = (v: unknown): boolean => v === undefined || v === null || isPointList(v);
+
+/** Solo la forma de una `residual` (v0.8, F8.6): `cohesion` y `friction_angle` finitos; los rangos los señala `validateLocal`. */
+function isOptionalResidual(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== 'object' || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  return Object.keys(r).every((k) => k === 'cohesion' || k === 'friction_angle' || r[k] === undefined) && isFiniteNumber(r.cohesion) && isFiniteNumber(r.friction_angle);
+}
+
+/** Solo la forma de la resistencia de una junta (v0.8, F8.5): `model` conocido y los campos de cada ley con su tipo; los rangos son de `validateLocal`. */
+function isJointStrength(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const s = value as Record<string, unknown>;
+  return (
+    isJointModel(s.model) &&
+    optionalFinite(s.cohesion) &&
+    optionalFinite(s.friction_angle) &&
+    optionalFinite(s.phi_r) &&
+    optionalFinite(s.jrc) &&
+    optionalFinite(s.jcs) &&
+    optionalPointList(s.strength_curve) &&
+    isOptionalResidual(s.residual)
+  );
+}
+
+/** Solo la forma de `joints` (v0.8, F8.5): una lista de familias con `dip`, `dip_direction`, `a`, `b` y `strength`. */
+function isOptionalJoints(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (!Array.isArray(value)) return false;
+  return value.every((j) => {
+    if (typeof j !== 'object' || j === null || Array.isArray(j)) return false;
+    const r = j as Record<string, unknown>;
+    return isFiniteNumber(r.dip) && (r.dip_direction === 'right' || r.dip_direction === 'left') && isFiniteNumber(r.a) && isFiniteNumber(r.b) && isJointStrength(r.strength);
+  });
+}
+
 function isOptionalNonCircular(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value !== 'object' || Array.isArray(value)) return false;
@@ -244,7 +282,15 @@ function isMaterial(value: unknown): value is Material {
     optionalFinite(m.gsi) &&
     optionalFinite(m.mi) &&
     optionalFinite(m.disturbance) &&
-    isOptionalShansep(m.shansep);
+    isOptionalShansep(m.shansep) &&
+    // v0.8 (F8.2 a F8.6): solo la forma de los campos nuevos.
+    optionalFinite(m.phi_r) &&
+    optionalFinite(m.jrc) &&
+    optionalFinite(m.jcs) &&
+    optionalPointList(m.strength_curve) &&
+    optionalPointList(m.anisotropy) &&
+    isOptionalJoints(m.joints) &&
+    isOptionalResidual(m.residual);
   if (!common) return false;
   if (m.model === 'mohr_coulomb') return isFiniteNumber(m.cohesion) && isFiniteNumber(m.friction_angle);
   if (m.model === 'undrained') {
@@ -256,6 +302,9 @@ function isMaterial(value: unknown): value is Material {
   if (m.model === 'shansep') {
     return m.shansep !== undefined && m.shansep !== null;
   }
+  // v0.8 (F8.2, F8.3): los campos obligatorios de cada ley; su rango, `validateLocal`.
+  if (m.model === 'barton_bandis') return isFiniteNumber(m.phi_r) && isFiniteNumber(m.jrc) && isFiniteNumber(m.jcs);
+  if (m.model === 'shear_normal') return m.strength_curve !== undefined && m.strength_curve !== null;
   return false;
 }
 

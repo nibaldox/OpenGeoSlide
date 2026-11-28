@@ -72,9 +72,11 @@ describe('tipos congelados v0.2 del editor', () => {
     expect(v06).toBe('0.6');
     const v07: ModelDoc['version'] = '0.7';
     expect(v07).toBe('0.7');
-    // @ts-expect-error la versión solo admite '0.1', '0.2', '0.3', '0.4', '0.5', '0.6' y '0.7'
-    const bad: ModelDoc['version'] = '0.8';
-    expect(bad).toBe('0.8');
+    const v08: ModelDoc['version'] = '0.8';
+    expect(v08).toBe('0.8');
+    // @ts-expect-error la versión solo admite '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7' y '0.8'
+    const bad: ModelDoc['version'] = '0.9';
+    expect(bad).toBe('0.9');
   });
 
   it('el JSON de ejemplo de F1.1 coincide con los tipos', () => {
