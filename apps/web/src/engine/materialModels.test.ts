@@ -128,11 +128,11 @@ describe('materialModels: el predicado «ley no lineal»', () => {
 });
 
 describe('materialModels: el selector sale de la lista única', () => {
-  it('ofrece los modelos de hoy, en el orden de la lista, y todavía no Barton-Bandis ni la curva (W-A quita el filtro)', () => {
-    expect(MATERIAL_MODEL_OPTIONS.map((o) => o.value)).toEqual(['mohr_coulomb', 'undrained', 'hoek_brown', 'shansep']);
+  it('ofrece los seis modelos, en el orden de la lista, con Barton-Bandis y la curva (M1-1 W-A quitó el filtro)', () => {
+    expect(MATERIAL_MODEL_OPTIONS.map((o) => o.value)).toEqual(MATERIAL_MODEL_VALUES);
     for (const o of MATERIAL_MODEL_OPTIONS) expect(o.label).toBe(MATERIAL_MODEL_LABEL[o.value]);
     const missing = MATERIAL_MODEL_VALUES.filter((v) => !MATERIAL_MODEL_OPTIONS.some((o) => o.value === v));
-    expect(missing).toEqual(['barton_bandis', 'shear_normal']);
+    expect(missing).toEqual([]);
   });
 
   it('la validación por modelo cubre los seis: ninguno lanza ni cae en las reglas de Mohr-Coulomb sin serlo', () => {
@@ -203,7 +203,7 @@ const MODEL_LIST_OWNERS = new Set(['engine/materialModels.ts', 'engine/types.ts'
 const ALLOWED_SNIPPETS: { file: string; snippet: string; why: string }[] = [
   { file: 'editor/panels/forms.ts', snippet: "m.model === 'hoek_brown' || m.model === 'shansep'", why: 'materialToForm: carga los campos propios de HB y de SHANSEP (W-A)' },
   { file: 'editor/panels/forms.ts', snippet: "model === 'hoek_brown' || model === 'shansep'", why: 'switchMaterialModel: al pasar a HB o SHANSEP solo se conserva lo común (W-A)' },
-  { file: 'editor/panels/MaterialsPanel.tsx', snippet: "next === 'hoek_brown' || next === 'shansep'", why: 'planModelChange: HB y SHANSEP pasan a borrador porque necesitan más datos (W-A)' },
+  // M1-1 W-A: `planModelChange` (MaterialsPanel.tsx) ya no nombra modelos; decide por la validez del material convertido.
 ];
 
 const MODEL = ALL_MODELS.join('|');

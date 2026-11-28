@@ -8,6 +8,7 @@ import {
   MATERIAL_MODEL_OPTIONS,
   defaultStrengthGradient,
   evaluateMaterialCard,
+  formForModel,
   formatNumber,
   materialFromForm,
   materialRemoveCommand,
@@ -26,7 +27,8 @@ import {
   type UnitLabels,
 } from './forms';
 
-type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows'>;
+/** Campos de texto del formulario (los que no son casillas, selectores ni tablas). */
+type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows' | 'curveRows' | 'anisotropyOn' | 'anisotropyRows' | 'residualOn' | 'joints'>;
 
 interface FieldSpec {
   key: FieldKey;
@@ -209,10 +211,11 @@ function MaterialExtras({ form, setForm, scope, units, errors, commit, index, on
 }
 
 /**
- * Cambio de modelo de un material que ya está en el documento. Hoek-Brown y SHANSEP no se pueden escribir de una vez: sin σci, GSI, mi
- * y D (o sin S y la fuente de OCR) el material no es válido y el reducer rechaza el comando, así que el selector se quedaba en el modelo
- * anterior (hallazgo de la regresión en Chrome, B2a). Para esos dos modelos el cambio es un borrador del formulario de la tarjeta, que se
- * escribe en el modelo con el primer «confirmar» en que el material es válido; el resto de los cambios son un comando, como antes.
+ * Cambio de modelo de un material que ya está en el documento. Si el material convertido (`switchMaterialModel`) es válido tal cual, el cambio
+ * es un comando: un solo paso deshacible. Si le faltan datos obligatorios (σci, GSI, mi y D de Hoek-Brown; S y la fuente de OCR de SHANSEP;
+ * JRC y JCS de Barton-Bandis; una curva τ–σ′n sin equivalente), el reducer rechazaría el comando y el selector se quedaría en el modelo
+ * anterior (hallazgo de la regresión en Chrome, B2a): entonces el cambio es un borrador del formulario de la tarjeta, que se escribe en el
+ * modelo con el primer «confirmar» en que el material es válido. La regla no nombra modelos: uno nuevo sigue el mismo camino (X42 §7).
  */
 export type ModelChange =
   | { kind: 'command'; material: Material }
@@ -221,8 +224,9 @@ export type ModelChange =
 
 export function planModelChange(material: Material, form: MaterialForm, next: MaterialModel, units?: string): ModelChange {
   if (next === material.model) return { kind: 'reset' };
-  if (next === 'hoek_brown' || next === 'shansep') return { kind: 'draft', form: { ...form, model: next } };
-  return { kind: 'command', material: switchMaterialModel(material, next, units) };
+  const switched = switchMaterialModel(material, next, units);
+  const complete = materialFromForm(materialToForm(switched), { otherIds: [], editing: material }).ok;
+  return complete ? { kind: 'command', material: switched } : { kind: 'draft', form: formForModel(form, next, switched) };
 }
 
 /** Selector del modelo constitutivo con el prefijo para lectores de pantalla («Material arcilla: Modelo»), como los demás campos. */
