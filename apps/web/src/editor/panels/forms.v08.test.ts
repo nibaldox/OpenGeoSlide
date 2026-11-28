@@ -623,11 +623,11 @@ describe('estado de resistencia (F8.6)', () => {
     const rock: Material = { ...HB, id: 'roca', joints: [JOINT_BB, { ...JOINT_MC, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 30 } }] };
     const materials = [{ ...MC, id: 'lutita' }, rock, { ...MC, id: 'ok', residual: { cohesion: 1, friction_angle: 2 } }, { ...UNDRAINED, id: 'arcilla' }];
     expect(strengthStateMissingText({ materials })).toBe(
-      'Estado de resistencia: con «Residual» falta la resistencia residual de el material «lutita»; la familia 2 de juntas del material «roca». ' +
+      'Estado de resistencia: con «Residual» falta la resistencia residual del material «lutita»; de la familia 2 de juntas del material «roca». ' +
         'Defínala en el panel «Materiales» o vuelva a «Pico».',
     );
     expect(strengthStateMissingText({ materials }, 'peak')).toBe(
-      'Para calcular con «Residual» falta la resistencia residual de el material «lutita»; la familia 2 de juntas del material «roca». Defínala en el panel «Materiales».',
+      'Para calcular con «Residual» falta la resistencia residual del material «lutita»; de la familia 2 de juntas del material «roca». Defínala en el panel «Materiales».',
     );
     expect(strengthStateMissingText({ materials: [materials[2]!, materials[3]!, BB] })).toBeNull();
   });

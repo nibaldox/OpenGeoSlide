@@ -74,7 +74,7 @@ describe('estado de resistencia en el panel de análisis (F8.6)', () => {
   it('con «Pico», avisa de lo que faltaría para «Residual», sin tono de error', () => {
     const m = mountPanel(createEditorStore(docWith()));
     const note = missing(m)!;
-    expect(clean(textOf(note))).toBe('Para calcular con «Residual» falta la resistencia residual de el material «m1»; el material «m2». Defínala en el panel «Materiales».');
+    expect(clean(textOf(note))).toBe('Para calcular con «Residual» falta la resistencia residual del material «m1»; del material «m2». Defínala en el panel «Materiales».');
     expect(note.props.role).toBeUndefined();
     expect(note.props.className).toBe('ep-note small');
   });
@@ -90,7 +90,7 @@ describe('estado de resistencia en el panel de análisis (F8.6)', () => {
     expect(note.props.role).toBe('alert');
     expect(note.props.className).toBe('ep-error');
     expect(clean(textOf(note))).toBe(
-      'Estado de resistencia: con «Residual» falta la resistencia residual de el material «m1»; el material «m2». Defínala en el panel «Materiales» o vuelva a «Pico».',
+      'Estado de resistencia: con «Residual» falta la resistencia residual del material «m1»; del material «m2». Defínala en el panel «Materiales» o vuelva a «Pico».',
     );
     expect(String(radio(m, 'residual').props['aria-describedby']).split(' ')).toContain(note.props.id);
     // La validación local lo rechaza con el mensaje del motor, uno por material.

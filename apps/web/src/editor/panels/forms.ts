@@ -1122,8 +1122,9 @@ export const STRENGTH_STATE_NOTE =
   'Con «Pico», la resistencia residual se guarda sin usarla.';
 
 /** «el material «a»» o «la familia 2 del material «a»», para las listas de F8.6. */
+/** «del material «x»» o «de la familia 2 de juntas del material «x»»: con la preposición, para que la lista se lea como una frase. */
 function residualOwnerText(m: Material, joint: number | null): string {
-  return joint === null ? `el material «${m.id}»` : `la familia ${joint + 1} de juntas del material «${m.id}»`;
+  return joint === null ? `del material «${m.id}»` : `de la familia ${joint + 1} de juntas del material «${m.id}»`;
 }
 
 /**
@@ -1135,8 +1136,8 @@ export function strengthStateMissingText(doc: Pick<ModelDoc, 'materials'>, state
   if (missing.length === 0) return null;
   const list = missing.map(({ material, joint }) => residualOwnerText(material, joint)).join('; ');
   return state === 'residual'
-    ? `Estado de resistencia: con «Residual» falta la resistencia residual de ${list}. Defínala en el panel «Materiales» o vuelva a «Pico».`
-    : `Para calcular con «Residual» falta la resistencia residual de ${list}. Defínala en el panel «Materiales».`;
+    ? `Estado de resistencia: con «Residual» falta la resistencia residual ${list}. Defínala en el panel «Materiales» o vuelva a «Pico».`
+    : `Para calcular con «Residual» falta la resistencia residual ${list}. Defínala en el panel «Materiales».`;
 }
 
 /** Materiales del modelo que conservan su resistencia con «Residual» (F8.6), con su modelo; `null` si no hay ninguno. */
