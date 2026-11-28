@@ -9,6 +9,9 @@ import {
   hatchSegments,
   interiorPoint,
   jointArrow,
+  jointArrowLabelPos,
+  jointArrowOrigin,
+  JOINT_ARROW_GAP_PX,
   jointDashArray,
   jointLegendLabel,
   jointLineAngle,
@@ -149,6 +152,20 @@ describe('flecha del rumbo', () => {
     expect(a.head[0][0]).toBeCloseTo(a.tip[0] - 8, 12);
     expect(a.head[1][0]).toBeCloseTo(a.tip[0] - 8, 12);
     expect(a.head[0][1]).toBeCloseTo(-a.head[1][1], 12);
+  });
+});
+
+describe('colocación de las flechas de varias familias', () => {
+  it('se reparten en horizontal, centradas en el punto interior, sin cruzarse', () => {
+    expect(jointArrowOrigin([100, 50], 0, 1)).toEqual([100, 50]);
+    expect(jointArrowOrigin([100, 50], 0, 3)).toEqual([100 - JOINT_ARROW_GAP_PX, 50]);
+    expect(jointArrowOrigin([100, 50], 1, 3)).toEqual([100, 50]);
+    expect(jointArrowOrigin([100, 50], 2, 3)).toEqual([100 + JOINT_ARROW_GAP_PX, 50]);
+    // La flecha mide 26 px: dos vecinas separadas 44 px no se tocan, ni siquiera horizontales.
+    expect(JOINT_ARROW_GAP_PX).toBeGreaterThan(26);
+  });
+  it('el número de la familia va sobre la flecha', () => {
+    expect(jointArrowLabelPos([100, 50])).toEqual([100, 34]);
   });
 });
 

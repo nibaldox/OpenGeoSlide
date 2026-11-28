@@ -206,6 +206,19 @@ export interface JointArrow {
   head: [[number, number], [number, number]];
 }
 
+/** Separación horizontal (px) entre las flechas de las familias de una región: no se cruzan ni se tapan. */
+export const JOINT_ARROW_GAP_PX = 44;
+
+/** Origen de la flecha de la familia `k` de `n`: sobre el punto interior de la región, repartidas en horizontal y centradas. */
+export function jointArrowOrigin(center: [number, number], k: number, n: number): [number, number] {
+  return [center[0] + (k - (n - 1) / 2) * JOINT_ARROW_GAP_PX, center[1]];
+}
+
+/** Dónde va el número de la familia: sobre la flecha, para saber a cuál familia de la leyenda corresponde. */
+export function jointArrowLabelPos(origin: [number, number]): [number, number] {
+  return [origin[0], origin[1] - 16];
+}
+
 /**
  * Flecha corta de `length` px que sale de `origin` (pantalla) y apunta hacia donde baja la junta. `dip` 0 da una flecha horizontal en el sentido
  * de `dip_direction`; `dip` 90, una flecha vertical hacia abajo.

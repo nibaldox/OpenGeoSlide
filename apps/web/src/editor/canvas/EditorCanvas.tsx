@@ -7,7 +7,7 @@ import type { CrackReport, MethodReport, Point, ReinforcementForce, ReportSurfac
 import { analyzedPolyline } from '../../report/methodInfo';
 import { screenToWorld, worldToScreen, type Viewport } from '../../geometry/viewport';
 import { materialColor } from '../../render/scene';
-import { JOINT_HATCH_SPACING_PX, JOINT_HATCH_WIDTH_PX, governedBaseShape, governedBases, interiorPoint, jointArrow, jointStroke, jointsDescription, sceneJoints } from '../../render/joints';
+import { JOINT_HATCH_SPACING_PX, JOINT_HATCH_WIDTH_PX, governedBaseShape, governedBases, interiorPoint, jointArrow, jointArrowLabelPos, jointArrowOrigin, jointStroke, jointsDescription, sceneJoints } from '../../render/joints';
 import { axisTitleBaseline } from './axisTitle';
 import { nextPaletteMode, type PaletteMode } from './paletteMode';
 import type { EditorStore, ModelDoc } from '../types';
@@ -901,7 +901,8 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
     const [wx, wy] = interiorPoint(region.polygon);
     const [ox, oy] = worldToScreen(vp, wx, wy);
     // La flecha solo cabe en una región que se ve de cierto tamaño; las de varias familias se apilan en vertical.
-    const arrows = diag < 90 ? [] : families.map((j, k) => jointArrow([ox, oy + (k - (families.length - 1) / 2) * 16], j.dip, j.direction));
+    const origins = families.map((_, k) => jointArrowOrigin([ox, oy], k, families.length));
+    const arrows = diag < 90 ? [] : families.map((j, k) => ({ ...jointArrow(origins[k] as [number, number], j.dip, j.direction), label: jointArrowLabelPos(origins[k] as [number, number]) }));
     return [{ ri, mi, families, points: pointsAttr(vp, region.polygon), arrows }];
   });
   const jointsText = jointsDescription(shown.materials);
@@ -1045,6 +1046,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
                     <polyline points={`${a.head[0][0]},${a.head[0][1]} ${a.tip[0]},${a.tip[1]} ${a.head[1][0]},${a.head[1][1]}`} fill="none" stroke={COLOR_HALO} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
                     <polyline points={`${a.tail[0]},${a.tail[1]} ${a.tip[0]},${a.tip[1]}`} fill="none" stroke={COLOR_JOINT} strokeWidth={2} strokeLinecap="round" />
                     <polyline points={`${a.head[0][0]},${a.head[0][1]} ${a.tip[0]},${a.tip[1]} ${a.head[1][0]},${a.head[1][1]}`} fill="none" stroke={COLOR_JOINT} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    <text x={a.label[0]} y={a.label[1]} dy="0.35em" fontSize={AXIS_FONT_PX} fill={COLOR_JOINT} {...HALO_LABEL} textAnchor="middle">{(r.families[k]?.family ?? 0) + 1}</text>
                   </g>
                 ))}
               </g>

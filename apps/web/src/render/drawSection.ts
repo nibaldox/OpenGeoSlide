@@ -6,7 +6,7 @@ import { lengthUnitOf } from '../editor/canvas/layout';
 import { defaultSectionPalette, type SectionPalette } from '../theme/sectionPalette';
 import { forceShapes, placeReinforcementLabels, reinforcementShapes, type ShapePart } from '../editor/canvas/reinforcements';
 import { crackShape, noCrackLabel } from './crack';
-import { JOINT_HATCH_WIDTH_PX, governedBaseShape, hatchSegments, interiorPoint, jointArrow, jointDashArray } from './joints';
+import { JOINT_HATCH_WIDTH_PX, governedBaseShape, hatchSegments, interiorPoint, jointArrow, jointArrowLabelPos, jointArrowOrigin, jointDashArray } from './joints';
 import { materialSlot, type Scene } from './scene';
 
 const MARGIN_PX = 56;
@@ -335,7 +335,8 @@ function drawJoints(ctx: CanvasRenderingContext2D, vp: Viewport, scene: Scene, p
     const [wx, wy] = interiorPoint(region.polygon);
     const [ox, oy] = worldToScreen(vp, wx, wy);
     joints.forEach((j, k) => {
-      const arrow = jointArrow([ox, oy + (k - (joints.length - 1) / 2) * 16], j.dip, j.direction);
+      const origin = jointArrowOrigin([ox, oy], k, joints.length);
+      const arrow = jointArrow(origin, j.dip, j.direction);
       for (const [color, width] of [[palette.halo, 5], [palette.joint, 2]] as const) {
         ctx.strokeStyle = color;
         ctx.lineWidth = width;
@@ -348,6 +349,16 @@ function drawJoints(ctx: CanvasRenderingContext2D, vp: Viewport, scene: Scene, p
         ctx.lineTo(arrow.head[1][0], arrow.head[1][1]);
         ctx.stroke();
       }
+      // El número de la familia, como en la leyenda.
+      const [lx, ly] = jointArrowLabelPos(origin);
+      ctx.font = AXIS_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = HALO_TEXT_PX;
+      ctx.strokeStyle = palette.halo;
+      ctx.strokeText(String(j.family + 1), lx, ly);
+      ctx.fillStyle = palette.joint;
+      ctx.fillText(String(j.family + 1), lx, ly);
     });
     ctx.lineCap = 'butt';
   }
