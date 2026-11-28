@@ -68,3 +68,26 @@ describe('limitaciones de M1 (F8.12)', () => {
     expect(text).toContain('conservan su resistencia de pico');
   });
 });
+
+describe('ayuda de M1 agregada por el coordinador (E18g §4, E18h §4, E18i §3)', () => {
+  it('juntas: la sensibilidad del escalón a las dovelas y el número de cada familia', () => {
+    const d = entry('joints').definition;
+    expect(d).toContain('Con un escalón el FS depende de la discretización');
+    expect(d).toContain('100 dovelas o más');
+    expect(d).toContain('familia 1 a 4');
+  });
+
+  it('residual: el aviso previo del panel Análisis', () => {
+    expect(entry('residual-strength').definition).toContain('el panel Análisis avisa qué material o junta Mohr-Coulomb no tiene su residual');
+  });
+
+  it('limitaciones: el escalón de las juntas y Spencer con tangente alta cerca del pie', () => {
+    const text = LIMITATIONS.join('\n');
+    expect(text).toContain('Con juntas de escalón (A = B) el FS depende del número de dovelas');
+    const spencer = LIMITATIONS.find((l) => l.startsWith('Spencer con leyes de tangente alta'));
+    expect(spencer).toBeDefined();
+    expect(spencer).toContain('no_lambda_root');
+    expect(spencer).toContain('admisibilidad m_α');
+    expect(spencer).toContain('Bishop y Morgenstern-Price sí convergen');
+  });
+});

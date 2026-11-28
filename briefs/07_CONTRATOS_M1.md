@@ -586,3 +586,128 @@ en sus ramas y corre las del árbol integrado.
 6. **Fase B.** El CLI del árbol integrado queda en `$TMPDIR/m1-coord/ogs-m1-1/ogs`, compilado por el coordinador desde
    el HEAD de `m1-integracion` que se indica en el aviso. V1, W-A y W-B hacen su fase B con `git merge m1-integracion`
    en su rama y con ese binario.
+
+### E18e: fase B de W-B (coordinador, 2026-11-28)
+
+1. **`strength` hasta el lienzo.** En `apps/web/src/editor/EditorApp.tsx`, `canvasResult` agrega
+   `strength: shown.strength`. Sin eso, el lienzo no recibe las bases gobernadas por una junta. Lo hace W-B, porque W-A no
+   toca ese archivo. Es el único cambio que se le autoriza en él.
+2. **Tiempo del test de cálculo de `src/cases.r15.test.ts`.** El test «calcula sin error en ogs-core» corre cada caso no
+   circular con todos sus métodos, salvo Bishop. Pasa a tener un límite propio de 120 s, con un comentario que cita estas
+   cifras del coordinador, medidas con el CLI de `894d022` y una carga de 11:
+   - COMPOUND-D con 4 métodos: 42 s;
+   - COMPOUND-I: 34 s;
+   - V100-nc: 27 s.
+   No es una regresión. El mismo COMPOUND-D sin juntas (Hoek-Brown con búsqueda global) tarda 15,4 s en la v0.6.0 y 15,6 s
+   en `894d022`, con el mismo FS (2,48263). Las juntas suman un 60 %. Lo hace W-B.
+3. **`OGS_BIN` de la web desde la integración de V1.** Los casos v0.8 de `verification/cases` no los lee la v0.6.0. Desde
+   `894d022`, la suite de la web con motor se corre con el CLI del árbol, `$TMPDIR/m1-coord/ogs-m1-1/ogs` o uno nuevo.
+   `OGS_BIN=$TMPDIR/m1-base/ogs` queda solo para los guiones de identidad.
+
+### E18f: arbitraje de *Compound* (coordinador, 2026-11-28)
+
+1. **Cifras medidas por el coordinador** con el CLI de `894d022`, en COMPOUND-I con Morgenstern-Price:
+
+   | Búsqueda | FS | Bases gobernadas por una junta |
+   |---|---|---|
+   | Circular | 2,0415 | 25 de 51 |
+   | No circular sin `global` | 1,5159 | 55 de 83 |
+   | No circular con `global` | **1,0554** | 82 de 82 |
+
+   La superficie de `global` sigue las juntas en toda su base: es el mecanismo escalonado que el ejemplo ilustra. El FS
+   queda 5,8 % bajo el publicado (1,12, «after optimization»), dentro del criterio de un lado de E18a §4:
+   1,0554 ≤ 1,12·1,0345 = 1,1586, y sobre 0,9·1,12 = 1,008. **Se acepta.** Es conservador, y la búsqueda global de ogs
+   encuentra una superficie más crítica que la optimización local de SLOPE/W. COMPOUND-D da 1,8858 frente a 1,84 (+2,5 %).
+2. **Dónde se comprueba.** La aceptación (`acceptance.rs`) y el harness comparan a dos lados y no saben de criterios de un
+   lado. No se les agrega uno en M1, porque tocaría el formato de los casos, la web y el harness.
+   - COMPOUND-I sale de `verification/cases` y pasa a `verification/pending/M1/`, con su motivo en `HOLD.json` e
+     `INDEX.md`.
+   - COMPOUND-D se queda en `verification/cases`: pasa a dos lados, que es más estricto.
+   - `verification/differential/test_m1.py` agrega una prueba de un lado para los dos casos, con `OGS_BIN`:
+     FS ≤ publicado·(1 + 3,45 %) y FS ≥ 0,9·publicado, imprimiendo la desviación con signo. La tolerancia no cambia.
+   - El coordinador quita en la integración el título de COMPOUND-I de `apps/web/src/examples/exampleTitles.ts`.
+
+### E18g: batería M1 en la fase B (coordinador, 2026-11-28)
+
+Con el CLI de `894d022`, `test_m1.py` da 14 fallas frente al oráculo. El coordinador las clasificó en tres grupos.
+
+1. **Juntas con escalón (A = B) en el círculo fijo: M1-JNT-01, 03 y 04.** La diferencia viene de la discretización. Una
+   ley con escalón cambia de valor en un ángulo exacto de la base, así que, con 50 dovelas, cuáles bases quedan dentro
+   de la ventana depende de cómo corta las dovelas cada motor. Las cifras de Bishop:
+
+   | Caso | ogs, 50 dovelas | cSlope, 50 | ogs, 200 | cSlope, 200 |
+   |---|---|---|---|---|
+   | JNT-01 | 1,3860 | 1,3619 | 1,3733 | 1,3742 (−0,07 %) |
+   | JNT-04 | 0,8021 | 0,7957 | 0,7985 | 0,7985 (0,00 %) |
+
+   Desde 100 dovelas los dos motores convergen al mismo valor. Los checks JNT de la batería, en círculo fijo y en
+   búsqueda, se corren y se registran en el oráculo con **200 dovelas en los dos motores** (`options.slices`). Las
+   tolerancias de E9b no cambian. JNT-02 pasa ya con 50.
+2. **Búsquedas de MOD y CUR sobre cSlope** (+1,3 % a +2,9 %, ogs no conservador): es el tope de radio de E18d §5.
+   - Con `max_radius_factor` 10 quedan entre −0,29 % y +0,44 %.
+   - M1-CUR-02 queda en +1,13 % y se debe a la resolución de la malla de búsqueda: en el círculo fijo del oráculo da
+     −0,004 %. Se autoriza una malla de 60 × 60 × 60 en ese modelo, declarada con la cifra medida (+0,007 %).
+3. **M1-BB-02 con Spencer en el círculo fijo: ogs no converge** (`no_lambda_root`), con cualquier número de dovelas.
+   cSlope da 1,6626, y el Bishop de ogs coincide (1,6624 frente a 1,6624). Es una falla del motor. El coordinador se la
+   asigna a E2 (Opus) para el diagnóstico y el arreglo. V1 no la toca ni la oculta: el check queda en rojo hasta el
+   arreglo.
+4. **Para la documentación de la versión.** Con juntas con escalón (A = B), el FS depende de las dovelas: con 50 dovelas
+   puede variar del orden del 1 % al 2 %. La ayuda y `docs/limitaciones.md` recomiendan una ventana A < B o 100
+   dovelas o más.
+5. **G2 y la tracción.** Las identidades de una curva recta y de Barton-Bandis frente a Mohr-Coulomb valen solo cuando
+   σ′n > 0 en todas las dovelas de ley no lineal. En tracción, F8.2 da τ = 0 y F8.3 da τ = max(0, τ(0)), y en cambio
+   Mohr-Coulomb da c + σ′n·tan φ. Las pruebas de identidad usan modelos sin tracción y lo exigen.
+6. **Retenidos de la batería.** `cases_m1/hold.json` lista los checks con una falla conocida y su causa, y `test_m1.py`
+   los trata como xfail estricto. Desde E18g solo queda M1-BB-02 con Spencer en el círculo fijo, hasta el arreglo de E2.
+
+### E18h: cierre de la fase A de W-A (coordinador, 2026-11-28)
+
+1. **El ejemplo `rajo_estratificado` en el selector.** El catálogo de la web (`apps/web/src/cases.ts`) solo lee
+   `verification/cases`. En la fase B, W-A agrega a `cases.ts` el ejemplo `examples/rajo_estratificado.ogs.json` como
+   entrada de demostración, sin checks:
+   - con clave `example:rajo_estratificado`;
+   - con el rótulo de `exampleLabel(meta.id, meta.title)`, que **no** lleva título en `exampleTitles.ts`, porque esa
+     tabla nombra exactamente los casos de `verification/cases`;
+   - en la categoría «Con juntas o anisotropía».
+
+   W-A ajusta los tests que cuentan el catálogo para que sea casos + ejemplos de demostración, sin literales. El ejemplo
+   no entra a `verification/cases`, porque no tiene un valor publicado.
+2. **Foco de Diagnósticos en los campos v0.8.** En la fase B, W-A agrega a `apps/web/src/editor/app/issueNav.ts` las
+   rutas `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `residual`, `joints` (con sus subrutas) y
+   `/analysis/strength_state`, hacia los `data-path` del panel. Lleva un test por ruta.
+3. **Archivos ajenos que tocó W-A en la fase A:**
+   - `engine/materialModels.test.ts` fijaba el filtro que M1-0W dejó para W-A, y su propio texto lo anunciaba;
+   - `editor/panels/hookHarness.ts`, una línea por `useId`.
+
+   Se aceptan los dos.
+4. **Los dos textos de ayuda que pidió W-A** (la numeración de las familias en `joints` y el aviso previo de la residual
+   en `residual-strength`) los agrega el coordinador en `onboarding/helpContent.ts` durante la integración, con su test.
+
+### E18i: Spencer con Barton-Bandis en M1-BB-02 (coordinador, 2026-11-28; resuelve E18g §3)
+
+1. **Diagnóstico de E2**, con cifras y 50 dovelas:
+   - El círculo fijo sale 0,28 m más allá del pie. La dovela 0 pesa 5·10⁻⁵·ΣW, tiene α = −4,3° y σ′n = 0,2 kPa, bajo el
+     umbral del tope (0,316 kPa), así que su tangente es (0, tan 70°).
+   - La raíz de λ (≈ 0,4165) existe, pero esa dovela da ahí Φ/F = 0,156, menor que `min_m_alpha` (0,2). E11b descarta
+     todo λ ≥ 0,40, Spencer termina en `no_lambda_root` y el lazo devuelve ese fallo en la pasada 1, como ya hace con
+     Hoek-Brown.
+   - Una segunda pasada no lo arregla: el σ′n convergido de la dovela 0 sigue bajo el tope con cualquier número de
+     dovelas.
+   - Morgenstern-Price converge, porque el medio seno es casi 0 en el pie. cSlope converge porque no tiene un filtro que
+     dependa de λ. La búsqueda de Spencer converge (1,66262), porque su crítico sale después del tope.
+2. **Decisión: se mantiene E11b sin cambios**, también para las leyes nuevas. E11b se endureció en R3-02 justamente
+   porque el filtro débil (E8b, Φ > 1e-9·F) admitía raíces espurias, con FS +233 % sobre cSlope. El contrato de la Fase
+   3 ya documenta un caso análogo (D10), con «la guarda no se relaja».
+   - La opción de relajar el filtro solo en las bases v0.8 se descarta: reintroduce el riesgo de E8b en esas bases y
+     trata distinto a Barton-Bandis y a Hoek-Brown, que tienen el mismo problema a σ′n bajo.
+   - El resultado es una falla explícita (`not_converged`, `no_lambda_root`), nunca una cifra errónea.
+3. **Qué se hace:**
+   - E2 agrega a `m1_nonlinear.rs` una prueba que fija la conducta, en el modelo `bb02_fixed` con 50 y 200 dovelas:
+     - Spencer da `not_converged` con `no_lambda_root`;
+     - Bishop y Morgenstern-Price convergen a ≤ 0,5 % de cSlope (1,66257);
+     - la búsqueda de Spencer del mismo modelo converge a ≤ 0,5 % de 1,66257.
+   - M1-BB-02 con Spencer en el círculo fijo queda en `cases_m1/hold.json` como xfail estricto, con el motivo «E11b,
+     E18i».
+   - En la ayuda y en `docs/limitaciones.md` va la limitación: con Barton-Bandis o Hoek-Brown, en una superficie que sale
+     muy cerca del pie con σ′n casi nulo, Spencer puede no converger por la admisibilidad m_α. Bishop y
+     Morgenstern-Price sí convergen, y la búsqueda evita esas superficies.
