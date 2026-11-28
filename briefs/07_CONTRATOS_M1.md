@@ -555,3 +555,34 @@ reejecutó las compuertas de la web en `m1-0w` (`$TMPDIR/m1-coord/gates/web_m10w
      V1 puede editar ese archivo.
 6. **`OGS_BIN` de los tests de `verification`.** Con `CARGO_TARGET_DIR` fuera del árbol, todo gate de pytest se corre
    con `OGS_BIN=$CARGO_TARGET_DIR/release/ogs`. La ruta por defecto, `target/release/ogs`, no existe en los worktrees.
+
+### E18d: cierre de la fase A de M1-1 (coordinador, 2026-11-28)
+
+E1 (`ff0acf8` a `8f36d94`), E2 (`52ba83f` y `a9eea25`), V1 en su fase A (`4a256ca` a `0af384c`) y W-B en su fase A
+(`f830a05` a `e616d60`) quedan integrados en `m1-integracion`. El coordinador reprodujo las compuertas de E2, V1 y W-B
+en sus ramas y corre las del árbol integrado.
+
+1. **Corrección de E18c §1.** `joints::select(windows, theta_b_deg) -> (usize, f64)` devuelve el índice de la familia
+   más cercana y su **peso de la roca t**, no δ. Es lo que dicen el docstring del stub, los dos llamadores de
+   `strength.rs` y el RED `f8_5_select_the_closest_set`. La firma no cambia.
+2. **Archivos ajenos que tocó V1** (`verification/tools/test_schema.py` y `test_web_roundtrip.py`, commit `3f8046c`):
+   se aceptan. Son cambios mecánicos para que los recorridos de casos y ejemplos admitan la 0.8, como se hizo con la 0.7
+   en CM-C2V.
+3. **Títulos de los casos nuevos.** `apps/web/src/examples/exampleTitles.ts` tiene que nombrar exactamente los casos de
+   `verification/cases`. El coordinador agrega en la integración los títulos de V100, V100-nc, ROCPLANE-R0,
+   ROCPLANE-R1, ROCPLANE-R1-roca, ROCPLANE-R1-kh0, COMPOUND-I y COMPOUND-D. W-A no los agrega en su rama, porque ahí esos
+   casos no existen.
+4. **Criterio de *Compound* (COMPOUND-I y COMPOUND-D).** El harness compara a dos lados con la tolerancia del caso,
+   3,45 %. En la fase B, V1 reporta el FS de ogs, el publicado y la desviación con signo:
+   - con |Δ| ≤ 3,45 %, PASA;
+   - con FS < publicado·(1 − 3,45 %), el coordinador lo arbitra con el criterio de un lado de E9b: es conservador y se
+     investiga si FS < 0,9·publicado;
+   - con FS > publicado·(1 + 3,45 %), es una FALLA.
+   La tolerancia del caso no se cambia para que pase.
+5. **Tope de radio en la batería M1 (hallazgo de E1 §4).** En los modelos de X40, la búsqueda circular de ogs con
+   `max_radius_factor` 5 queda sobre el crítico de cSlope: +2,8 % en I-3 y +5,8 % en I-5. La v0.6.0 da lo mismo, así que
+   es el tope de radio y no `joints.rs`. En los checks de búsqueda de la batería M1, V1 puede declarar en el modelo un
+   `max_radius_factor` mayor, con la cifra medida. Los checks en el círculo fijo del oráculo no cambian.
+6. **Fase B.** El CLI del árbol integrado queda en `$TMPDIR/m1-coord/ogs-m1-1/ogs`, compilado por el coordinador desde
+   el HEAD de `m1-integracion` que se indica en el aviso. V1, W-A y W-B hacen su fase B con `git merge m1-integracion`
+   en su rama y con ese binario.
