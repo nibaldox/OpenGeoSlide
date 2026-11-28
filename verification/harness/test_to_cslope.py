@@ -1771,7 +1771,7 @@ def v08_model(material: dict | None = None, mirror: bool = False, **analysis) ->
     return model
 
 
-def _fos(model: dict, method: str = "bishop") -> float:
+def _fos08(model: dict, method: str = "bishop") -> float:
     cs = pytest.importorskip("cslope")
     from run import run_cslope
     res = run_cslope(cs, ogs_to_cslope(model, {"method": method, "kind": "fixed"}).document)
@@ -1827,7 +1827,7 @@ def test_shear_normal_keeps_the_points_and_a_straight_line_is_mohr_coulomb():
     assert [i for i in cs.validate(conv.document) if i.get("severity") == "error"] == []
     # X39 §5: a line (c = 5, tan phi = tan 30) is the Mohr-Coulomb material, to 1e-9
     line = v08_model(_mat(model="shear_normal", strength_curve=points))
-    assert _fos(line) == pytest.approx(_fos(v08_model()), rel=1e-9)
+    assert _fos08(line) == pytest.approx(_fos08(v08_model()), rel=1e-9)
 
 
 @pytest.mark.parametrize("curve, why", [
@@ -1888,7 +1888,7 @@ def test_barton_bandis_with_jrc_zero_is_mohr_coulomb_without_cohesion():
     """X39 §5: JRC = 0 is MC(c = 0, phi_r); the sampled line goes through the origin, so cSlope gives the same FS."""
     bb = v08_model(_mat(model="barton_bandis", phi_r=30.0, jrc=0.0, jcs=50000.0))
     mc = v08_model(_mat(model="mohr_coulomb", cohesion=0.0, friction_angle=30.0))
-    assert _fos(bb) == pytest.approx(_fos(mc), rel=1e-9)
+    assert _fos08(bb) == pytest.approx(_fos08(mc), rel=1e-9)
 
 
 def test_barton_bandis_rejects_out_of_range_values():
@@ -1914,19 +1914,19 @@ def test_anisotropy_of_a_mohr_coulomb_material_is_the_same_pairs_and_a_constant_
     for m in (1.0, 0.8, 1.5):
         const = v08_model(dict(MC30, anisotropy=[[-90, m], [90, m]]))
         ref = v08_model(dict(MC30, cohesion=5.0 * m, friction_angle=30.0 * m))
-        assert _fos(const) == pytest.approx(_fos(ref), rel=1e-9)
+        assert _fos08(const) == pytest.approx(_fos08(ref), rel=1e-9)
 
 
 def test_anisotropy_is_in_the_sliding_frame_and_is_not_reflected_with_the_mirror():
     """F8.0, X38 §3.4: the model and its mirror give the same FS with the same function; reflecting the function changes it."""
     pairs = [[-90, 0.5], [0, 1.0], [90, 1.5]]
     reflected = [[-a, f] for a, f in pairs][::-1]
-    ltr = _fos(v08_model(dict(MC30, anisotropy=pairs)))
-    rtl = _fos(v08_model(dict(MC30, anisotropy=pairs), mirror=True))
+    ltr = _fos08(v08_model(dict(MC30, anisotropy=pairs)))
+    rtl = _fos08(v08_model(dict(MC30, anisotropy=pairs), mirror=True))
     assert rtl == pytest.approx(ltr, rel=1e-9)
-    other = _fos(v08_model(dict(MC30, anisotropy=reflected)))
+    other = _fos08(v08_model(dict(MC30, anisotropy=reflected)))
     assert abs(other - ltr) / ltr > 0.05
-    assert _fos(v08_model(dict(MC30, anisotropy=reflected), mirror=True)) == pytest.approx(other, rel=1e-9)
+    assert _fos08(v08_model(dict(MC30, anisotropy=reflected), mirror=True)) == pytest.approx(other, rel=1e-9)
 
 
 def test_anisotropy_of_undrained_and_shansep_goes_to_the_model_key():
@@ -1947,7 +1947,7 @@ def test_anisotropy_of_undrained_and_shansep_goes_to_the_model_key():
     # a modulator of 1 everywhere changes nothing (G2)
     one = v08_model(_mat(model="undrained", undrained_strength=30.0, anisotropy=[[-90, 1.0], [90, 1.0]]))
     plain = v08_model(_mat(model="undrained", undrained_strength=30.0))
-    assert _fos(one) == pytest.approx(_fos(plain), rel=1e-9)
+    assert _fos08(one) == pytest.approx(_fos08(plain), rel=1e-9)
 
 
 @pytest.mark.parametrize("bad, why", [
@@ -2025,14 +2025,14 @@ def test_a_step_joint_becomes_a_modulator_in_the_sliding_frame(direction, mirror
 
 
 def test_a_step_joint_and_its_mirror_give_the_same_fs_and_a_joint_over_the_whole_range_is_the_joint_material():
-    adverse = _fos(v08_model(_joint_material(dip=20.0, direction="right", a=12.0, b=12.0)))
-    mirrored = _fos(v08_model(_joint_material(dip=20.0, direction="left", a=12.0, b=12.0), mirror=True))
+    adverse = _fos08(v08_model(_joint_material(dip=20.0, direction="right", a=12.0, b=12.0)))
+    mirrored = _fos08(v08_model(_joint_material(dip=20.0, direction="left", a=12.0, b=12.0), mirror=True))
     assert mirrored == pytest.approx(adverse, rel=1e-9)
-    assert adverse < _fos(v08_model(dict(MC30, cohesion=20.0)))              # weaker than the rock alone
+    assert adverse < _fos08(v08_model(dict(MC30, cohesion=20.0)))              # weaker than the rock alone
     # a = b = 90: the joint governs every base, so it is MC(c_j, phi_j) (G2: a = b = 90 = the joint in all the bases)
     everywhere = v08_model(_joint_material(a=90.0, b=90.0, f=0.6))
     joint_only = v08_model(dict(MC30, cohesion=12.0, friction_angle=18.0))
-    assert _fos(everywhere) == pytest.approx(_fos(joint_only), rel=1e-9)
+    assert _fos08(everywhere) == pytest.approx(_fos08(joint_only), rel=1e-9)
 
 
 @pytest.mark.parametrize("mutate, why", [
