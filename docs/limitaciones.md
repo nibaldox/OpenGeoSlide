@@ -311,14 +311,15 @@ global no circular, con un pulido final
   `su_by_stress`, `anisotropy`, `yield_from_earlier_stage`, `above_water` y `b_bar`.
 - **V105a** (SHANSEP con `aboveWater`), **V002** (búsqueda no circular con la rama de tracción de E12e) y **V009c** (el
   aviso `interslice_shear_exceeds_strength`, como V009a y V009b): retenidos en `verification/pending/F3B/HOLD.json`, con
-  su causa. Con los de las demás carpetas de `verification/pending/`, son **18 checks en 12 casos**, los mismos antes y
-  después del bloque CM: el lote CM promovió sus 9 checks y no retiene ninguno (`verification/pending/CM/HOLD.json` está
+  su causa. Con los de las demás carpetas de `verification/pending/`, son 18 checks, y el lote M1 agrega **1** (COMPOUND-I): según `verification/pending/INDEX.md`, hay **19 checks** retenidos en total. El lote CM promovió sus 9 checks y no retiene ninguno (`verification/pending/CM/HOLD.json` está
   vacío; véase `verification/pending/INDEX.md`).
 - **El ejemplo 2 de Hammah et al. (2005)**, que no se reprodujo (X23 §3.2). El ejemplo 1 (HAM1) sí, con su geometría reconstruida.
 - **Un pulido sin generador.** El pulido de la v0.7 solo corre si gana la etapa global. El refinamiento de la v0.6 sigue sin
   pulido final (cSlope lo usa y cuesta 3,6 veces más, X29 §5).
 - **El *path search* y el PSO** (enjambre de partículas) como generadores de la búsqueda global: el contrato de la v0.7 los
   dejó fuera (el *path search* no mejoró ningún caso válido y es el más caro, X37).
+
+Lo que queda fuera tras el bloque M1 (formato v0.8) está en [Resistencia de roca y discontinuidades](#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
 ## Refuerzos (formato v0.4): qué hace y qué no
 
@@ -1060,6 +1061,74 @@ Las cifras de abajo son las de [`verification/global/REPORT.md`](../verification
 `non_circular`, y V053 con `global: {}`) pasan a `verification/cases`: **9 de 9 promovidos y ninguno retenido**
 (`verification/pending/CM/HOLD.json` está vacío). El recuento está en
 [Verificación](verificacion.md#búsqueda-global-no-circular-v07).
+
+## Resistencia de roca y discontinuidades (formato v0.8): qué hace y qué no
+
+La v0.8 agrega dos materiales de resistencia no lineal, **Barton-Bandis** y la **curva τ–σ′n**; una **moduladora de anisotropía** que escala la resistencia según la inclinación de la base; **familias de juntas** (hasta cuatro por material Mohr-Coulomb o Hoek-Brown), y la **resistencia residual**, que se elige con `analysis.strength_state`. El formato está en [`formato-ogs-json.md`](formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades). Un modelo sin estos campos da la misma salida, byte a byte, que la v0.6.0. Los métodos de equilibrio límite no cambian: reciben `(c, tan φ)` por dovela, como antes.
+
+### 1. Lo que se pospone
+
+- ***Power Curve*.** Motivo: sin verificación completa; sus casos del manual de Slide2 (#44, #45 y #61) quedaron parciales en X40.
+- **Escala JRCn y JCSn.** Motivo: no aparece en la documentación de Slide2, SLOPE/W ni OGR que se revisó (X39). Los parámetros de la junta se entienden a la escala de la junta de diseño.
+- ***Spline* de la curva τ–σ′n.** Motivo: fuera del alcance de M1 (F8.0). La curva se interpola linealmente entre puntos.
+- **Regla «peor caso» entre varias juntas.** Hoy gobierna la junta más cercana, la de menor ángulo con la base. Motivo: E18a la deja fuera de v0.8; en la fuente de SLOPE/W revisada (X43) solo aparece la regla de menor ángulo.
+- **SMALM** (Snowden). Motivo: sus ecuaciones no se leyeron en una fuente primaria, y sus reglas de lado vienen de OGR, una fuente secundaria (X38).
+- **Juntas sobre `undrained`, `shansep`, `barton_bandis` o `shear_normal`.** Motivo: fuera del alcance de M1 (F8.0).
+- **Moduladora sobre `hoek_brown`, `barton_bandis` o `shear_normal`.** Motivo: fuera del alcance de M1 (F8.0).
+- **Residual de `undrained`, `hoek_brown`, `shansep` y `shear_normal`.** Motivo: fuera del alcance de M1 (F8.0). Esos materiales conservan su resistencia de pico.
+
+### 2. Dónde no actúan las juntas ni la moduladora
+
+Las caras entre dovelas, la profundidad automática de la grieta de tracción, el ordenamiento ρ de la búsqueda global y los pilotes usan la ley de la matriz, sin juntas ni moduladora (F8.0, decisión D-X41-3). Con juntas en el modelo, esas partes del cálculo no las reflejan.
+
+### 3. Juntas con escalón (a = b): el FS depende de las dovelas
+
+Con a = b, la resistencia pasa de la junta a la roca en un ángulo exacto de la base, así que qué dovelas caen dentro de la ventana depende de cómo corta el talud cada motor. En un modelo de prueba, una dovela del borde de la ventana tiene la base a 17,975° en ogs y a 18,000° en cSlope, y cambia de material en un motor y no en el otro. Con 50 dovelas, el FS de los dos motores difiere hasta 1,8 %.
+
+**Recomendación:** use una ventana con a < b, o 100 dovelas o más.
+
+### 4. Spencer junto al pie con σ′n casi nulo
+
+El caso de referencia es M1-BB-02: material único Barton-Bandis (φr 30°, JRC 16, JCS 100 kPa) y una superficie circular que sale 0,28 m más allá del pie. Una dovela de ese pie pesa 5·10⁻⁵ del total y tiene σ′n = 0,2 kPa, por debajo del umbral del tope de 70° (0,316 kPa). La raíz de λ de Spencer existe (≈ 0,4165), pero en ella esa dovela da Φ/F = 0,156, menor que el mínimo de la admisibilidad m_α (0,2). Por eso la regla descarta todo λ ≥ 0,40, y Spencer no converge (`not_converged`, con el aviso `no_lambda_root`).
+
+En el mismo modelo, Bishop da 1,6624 y Morgenstern-Price 1,6604; cSlope, con Spencer, 1,6626. La búsqueda de Spencer converge en 1,6626, porque su círculo crítico sale después del tope.
+
+La admisibilidad no se relaja: una versión más débil admitió raíces espurias, con un FS +233 % sobre cSlope. El resultado es una falla explícita, no un FS erróneo. **Qué hacer:** use Bishop o Morgenstern-Price, o la búsqueda, que evita esas superficies. Vale también para Hoek-Brown, en una superficie que sale muy cerca del pie con σ′n casi nulo. El caso queda como falla esperada en [`verification/differential/cases_m1/hold.json`](../verification/differential/cases_m1/hold.json).
+
+### 5. Barton-Bandis y la curva en tracción
+
+Con σ′n ≤ 0, Barton-Bandis no resiste: τ = 0 (F8.2). La curva conserva solo τ(0) del primer tramo, sin fricción: τ = max(0, τ(0)) (F8.3). El programa avisa con la nota `nonlinear_tension`, una vez por método. cSlope deja cohesión positiva en ese tramo, así que ogs es más conservador en esas dovelas. La diferencia se documenta; no se corrige.
+
+### 6. La curva extrapolada
+
+Fuera del último punto de la curva se extiende el último tramo, y el programa emite `shear_normal_extrapolated`. El resultado depende de esa extensión: agregue puntos hasta cubrir el σ′n del modelo.
+
+### 7. La residual es parcial
+
+Con `analysis.strength_state: "residual"` cambian los materiales y las juntas Mohr-Coulomb, que deben traer su `residual`, y Barton-Bandis, en material o en junta, que toma JRC = 0 (τ = σ′n·tan φr). Los materiales `undrained`, `hoek_brown`, `shansep` y `shear_normal` conservan su resistencia de pico. Un `residual` con `"peak"` se acepta y se guarda sin usarse (F8.6).
+
+### 8. Janbu corregido con juntas
+
+Janbu clasifica el bloque (b₁) con los (c, tan φ) finales de cada dovela (F8.8). Una junta con cohesión 0 puede cambiar la clase del bloque.
+
+### 9. La moduladora multiplica el ángulo φ, no tan φ
+
+La moduladora multiplica c y el ángulo de fricción en grados, no tan φ (F8.0), como cSlope y SLOPE/W. Con otra convención, el FS cambia. En Mohr-Coulomb, φ queda como máximo en 89,9°. Una función traída de SLOPE/W debe revisar el signo de α (E18a §3).
+
+### 10. Las dos convenciones de ángulo
+
+- **Juntas, en el marco del modelo.** El buzamiento y su sentido (`right` o `left`) son datos de la sección. No dependen de hacia dónde desliza el talud, y si el modelo se espeja, el sentido se invierte con él.
+- **Moduladora, en el marco del deslizamiento.** α es positivo donde la base baja en el sentido del deslizamiento (el escarpe) y negativo al pie. En el espejo de un modelo, la moduladora no se refleja: según X38 §3.4, el FS es 1,883898 con el espejo y 1,376301 si se refleja la función.
+
+Detalle de las dos convenciones en [`formato-ogs-json.md`](formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades).
+
+### 11. Verificación con límites
+
+- **Barton-Bandis no existe en cSlope.** Se compara como una curva muestreada, con un error de muestreo de ≤ 0,016 %.
+- **COMPOUND-I** (*Compound Strength* de GeoStudio, talud hacia la izquierda, Morgenstern-Price) da 1,0554 frente a 1,12 («después de optimizar»): −5,8 %, del lado conservador. Está en `verification/pending/M1/` y se acepta con un criterio de un lado (FS ≤ publicado y FS ≥ 0,9 × 1,12 = 1,008). La causa probable es que la búsqueda de ogs encuentra una superficie más crítica. **Es una hipótesis, no un hecho comprobado.**
+- **COMPOUND-D** (talud hacia la derecha) da 1,8858 frente a 1,84 (+2,5 %). Cae dentro de la tolerancia del caso (3,45 %), pero del lado no conservador: aquí ogs da un FS mayor que el publicado.
+- **Identidades con leyes no lineales:** las identidades de una curva recta o de Barton-Bandis frente a Mohr-Coulomb valen solo si σ′n > 0 en todas las dovelas no lineales. En tracción, las leyes nuevas dan τ = 0 o τ = max(0, τ(0)), y Mohr-Coulomb da c + σ′n·tan φ; las pruebas de identidad usan modelos sin tracción.
+- La batería diferencial M1 da **65 de 66** checks en 18 modelos contra cSlope 0.1.0; el retenido es M1-BB-02 con Spencer (véase la sección 4).
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
