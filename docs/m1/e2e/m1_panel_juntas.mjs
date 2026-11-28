@@ -26,7 +26,7 @@ const uphill = crestRight ? 'right' : 'left';
 const base = HAS_ENGINE ? await lib.checkReport(page) : null;
 
 // 1. El bloque y una familia nueva: borrador hasta estar completa
-step('el bloque «Juntas» está en Mohr-Coulomb, con su ayuda (marco del modelo) y sin familias', (await page.locator('[data-testid="joints-block"] legend').first().textContent()) === 'Juntas' && /El buzamiento y su sentido se dan en la sección tal como se dibuja \(el marco del modelo\)/.test(await page.locator('[data-testid="joints-block"]').textContent()) && (await page.locator('[data-testid^="joint-summary-"]').count()) === 0);
+step('el bloque «Juntas» está en Mohr-Coulomb, con su ayuda (marco del modelo) y sin familias', (await page.locator('[data-testid="joints-block"] > .ep-block-title').textContent()) === 'Juntas' && /El buzamiento y su sentido se dan en la sección tal como se dibuja \(el marco del modelo\)/.test(await page.locator('[data-testid="joints-block"]').textContent()) && (await page.locator('[data-testid^="joint-summary-"]').count()) === 0);
 await addFamily().focus();
 await page.keyboard.press('Enter');
 await page.waitForSelector(`[data-path="${J(0, 'dip')}"]`);
@@ -54,8 +54,11 @@ step('con sus datos completos la familia 1 entra al modelo', JSON.stringify(j1) 
 const s1 = await summaryOf(0);
 const side = downhill === 'left' ? 'la izquierda' : 'la derecha';
 step('el resumen de la familia 1 es una frase completa: buzamiento, sentido, ventana y ley', s1.state === 'ok' && s1.text.startsWith(`Familia 1: junta a 30° que buza hacia ${side}. Rige la junta si el ángulo entre la base de la dovela y la junta es de hasta 10°; entre 10° y 25° la resistencia pasa linealmente de la junta a la roca; desde 25° rige la roca. Ley de la junta:`), s1);
-const group = await page.locator('[data-testid="joint-0"]').evaluate((f) => ({ tag: f.tagName, legend: f.querySelector('legend')?.textContent.replace(/\s+/g, ' ').trim(), describedby: f.getAttribute('aria-describedby'), summaryId: f.querySelector('[data-testid="joint-summary-0"]')?.id }));
-step('la familia es un grupo con leyenda, descrito por su resumen (se lee al entrar)', group.tag === 'FIELDSET' && group.legend === 'Familia 1 de 1 de juntas' && group.describedby === group.summaryId && Boolean(group.summaryId), group);
+const group = await page.locator('[data-testid="joint-0"]').evaluate((f) => ({ tag: f.tagName, name: document.getElementById(f.getAttribute('aria-labelledby') ?? '')?.textContent.replace(/\s+/g, ' ').trim() ?? null, legends: f.querySelectorAll('legend').length, describedby: f.getAttribute('aria-describedby'), summaryId: f.querySelector('[data-testid="joint-summary-0"]')?.id }));
+step('la familia es un grupo con nombre («Familia 1 de 1 de juntas»), descrito por su resumen (se lee al entrar)', group.tag === 'FIELDSET' && group.name === 'Familia 1 de 1 de juntas' && group.describedby === group.summaryId && Boolean(group.summaryId), group);
+// Los recorridos de las fases anteriores enumeran los materiales con `fieldset.ep-card legend`: la tarjeta conserva una sola leyenda.
+const legends = await page.$$eval('fieldset.ep-card', (l) => l.map((card) => [...card.querySelectorAll('legend')].map((x) => x.textContent.trim())));
+step('la tarjeta del material conserva una sola leyenda (la suya), con juntas, residual y moduladora a la vista', legends.every((x) => x.length === 1 && x[0].startsWith('Material ')), { legends });
 
 // 3. Familia 2, Barton-Bandis (escalón: A = B)
 await addFamily().click();
@@ -138,12 +141,19 @@ step('ningún aria-describedby ni aria-labelledby apunta a un id que no existe',
 // 8. Quitar una familia
 await page.getByRole('button', { name: `${M}: quitar la familia 4 de juntas`, exact: true }).click();
 await page.waitForTimeout(100);
-step('«Quitar la familia 4» la saca y vuelve a habilitar «Agregar»', (await page.locator('[data-testid^="joint-summary-"]').count()) === 3 && !(await addFamily().isDisabled()) && (await page.locator('[data-testid="joint-2"] legend').textContent()).replace(/\s+/g, ' ').trim() === 'Familia 3 de 3 de juntas');
+step('«Quitar la familia 4» la saca y vuelve a habilitar «Agregar»', (await page.locator('[data-testid^="joint-summary-"]').count()) === 3 && !(await addFamily().isDisabled()) && (await page.locator('[data-testid="joint-2"] > .ep-block-title').textContent()).replace(/\s+/g, ' ').trim() === 'Familia 3 de 3 de juntas');
 
 // 9. Guardar, calcular y reabrir
 const saved = await saveDoc(page, 'm1-juntas-4');
 step('guardado en la versión 0.8 con las tres familias en el material Mohr-Coulomb', saved.doc.version === '0.8' && saved.doc.materials[0].model === 'mohr_coulomb' && JSON.stringify(saved.doc.materials[0].joints) === JSON.stringify([F1, F2, F3]), { version: saved.doc.version });
 const report = await calcAndCompare(page, 'Juntas', saved);
+if (report) {
+  // El lienzo con el resultado: el achurado de las tres familias y las bases gobernadas sobre la superficie crítica.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  step('el lienzo dibuja el achurado de las juntas y marca las bases gobernadas del resultado', (await page.locator('[data-layer="joints"]').count()) === 1 && (await page.locator('[data-governed-base]').count()) > 0, { bases: await page.locator('[data-governed-base]').count() });
+  await shot(page, 'm1-panel-juntas-resultado');
+}
 if (report && base) {
   const governed = (report.results[0]?.strength?.slices ?? []).filter((e) => e.law === 'joint');
   step('el informe marca las bases que gobierna una junta, con su familia y su fracción de roca t < 1', governed.length > 0 && governed.every((e) => Number.isInteger(e.joint) && e.joint >= 0 && e.joint < 3 && e.rock_fraction >= 0 && e.rock_fraction < 1), { n: governed.length, familias: [...new Set(governed.map((e) => e.joint))] });
