@@ -319,6 +319,10 @@ def _joint_variant(base_id: str, mid: str, joint_strength: dict, rock: dict | No
     """El modelo `base_id` (junta en contra del talud, o su espejo) con otra ley de junta y una ventana con rampa (a < b)."""
     model = json.loads(json.dumps({m["meta"]["id"]: m for m in build_m1.models()}[base_id]))
     model["meta"] = {"id": mid, "title": mid}
+    # círculo y dovelas propios de las identidades: el crítico a 200 dovelas de la batería (E18g) deja dovelas en tracción (σ′n < 0), donde la ley
+    # no lineal y Mohr-Coulomb difieren por diseño (F8.2, F8.3); este círculo, el crítico de cSlope a 50 dovelas, tiene σ′n > 0 en todas
+    model["analysis"]["slices"] = 50
+    model["analysis"]["surface"] = {"type": "circle", "xc": IDENTITY_CIRCLES[base_id][0], "yc": IDENTITY_CIRCLES[base_id][1], "r": IDENTITY_CIRCLES[base_id][2]}
     (material,) = model["materials"]
     material.update(rock or {})
     joint = material["joints"][0]
@@ -328,6 +332,8 @@ def _joint_variant(base_id: str, mid: str, joint_strength: dict, rock: dict | No
     return model
 
 
+IDENTITY_CIRCLES = {"M1-JNT-01": (14.269360617643855, 69.08694243727459, 59.364152797272766),
+                    "M1-JNT-03": (55.730639382356145, 69.08694243727459, 59.364152797272766)}
 JOINT_BASES = ("M1-JNT-01", "M1-JNT-03")          # en contra del talud, hacia -x y hacia +x (el espejo)
 
 
