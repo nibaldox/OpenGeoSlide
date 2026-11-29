@@ -18,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "harness"), str(HERE)]
 
 import build_m1  # noqa: E402
-from to_cslope import Conversion, UnsupportedModel, in_ramp, modifier_ramps, ogs_to_cslope, step_window_modifier  # noqa: E402
+from to_cslope import (Conversion, UnsupportedModel, contract_value, inexact_hits, joint_contract,  # noqa: E402
+                       modifier_ramps, modulator_value, ogs_to_cslope, step_window_modifier)
 
 spec = importlib.util.spec_from_file_location("differential_run", HERE / "run.py")
 run = importlib.util.module_from_spec(spec)
@@ -107,14 +108,22 @@ def test_m1_r_minus_is_the_plateau_shrunk_by_one_ramp_and_r_plus_is_the_window()
         ogs_to_cslope(LENTE_A_STEP, {"method": "spencer", "kind": "fixed"}, joint_side="x")
 
 
-def test_m1_in_ramp_is_strictly_open_without_tolerance():
-    """E18o §1: una dovela está en la rampa si su α queda dentro del intervalo abierto. Sin tolerancia angular."""
-    ramps = [(-0.009, 0.001)]
-    assert in_ramp(0.0, ramps) is True
-    assert in_ramp(0.00095, ramps) is True                 # 5·10⁻⁵° del borde: dentro (ya no hay franja de borde)
-    assert in_ramp(0.001, ramps) is False                  # el borde mismo no está en el intervalo abierto
-    assert in_ramp(-0.009, ramps) is False
-    assert in_ramp(40.6, ramps) is False
+def test_m1_modulator_is_interpolated_as_the_engine_and_compared_with_the_contract():
+    """E18p §1: el valor de la moduladora se interpola de sus puntos (exacto en ellos, lineal entre dos, constante fuera);
+    el del contrato es el factor si δ ≤ a y 1 si no, con δ como lo calcula el motor."""
+    pts = [[0.0, 1.0], [10.0, 0.4], [90.0, 0.4]]
+    assert modulator_value(pts, 0.0) == 1.0 and modulator_value(pts, 10.0) == 0.4     # exacta en los puntos
+    assert modulator_value(pts, 5.0) == pytest.approx(0.7, abs=1e-15)                  # lineal entre dos
+    assert modulator_value(pts, -3.0) == 1.0 and modulator_value(pts, 95.0) == 0.4    # constante fuera de la lista
+    # lente A: δ = |θb − β| con θb = −α (ltr) y β = −45 (right): δ ≤ 44,999 es junta, a = 44,999 y factor 0,5
+    window = {**joint_contract(LENTE_A_STEP["materials"][0], "ltr"), "points": []}
+    assert window["sign"] == -1.0 and window["beta"] == -45.0 and window["factor"] == 0.5
+    assert contract_value(window, 0.0) == 1.0          # δ = 45 > 44,999: roca
+    assert contract_value(window, -0.005) == 1.0       # θb = 0,005, δ = 45,005: roca
+    assert contract_value(window, 45.0) == 0.5         # θb = −45, δ = 0: junta
+    assert contract_value(window, -45.0) == 1.0        # θb = 45, δ = |45 + 45| = 90 > a: roca
+    assert contract_value(window, 1.0) == 0.5         # θb = −1, δ = 44 ≤ 44,999: junta
+    assert contract_value(window, -1.0) == 1.0         # θb = 1, δ = 46 > 44,999: roca
 
 
 # ------------------------------------------------------------- (a) edge_44.99995: R− y OK frente a ogs
@@ -125,7 +134,7 @@ def test_m1_edge_44_99995_uses_r_minus_and_is_ok_against_ogs(engine):
     check = {"method": "spencer", "kind": "fixed"}
     ref = medicion.reference(EDGE_44_99995, check, _run_cs)
     assert ref["representation"] == "R−" and ref["reason"] is None
-    assert ref["ramp_plus"] == 8 and ref["ramp_minus"] == 0
+    assert ref["inexact_plus"] == 8 and ref["inexact_minus"] == 0
     ogs = _ogs(engine, EDGE_44_99995, check)
     assert ogs["fos"] == pytest.approx(2.6516334608969454, rel=1e-6)
     verdict, reason = run.evaluate("fixed", ogs, {"fos": ref["cs"]["fos"], "status": "converged", "error": None,
@@ -140,7 +149,7 @@ def test_m1_lente_a_step_44999_uses_r_minus_and_is_ok_against_ogs(engine):
     check = {"method": "spencer", "kind": "fixed"}
     ref = medicion.reference(LENTE_A_STEP, check, _run_cs)
     assert ref["representation"] == "R−" and ref["reason"] is None
-    assert ref["ramp_plus"] >= 1 and ref["ramp_minus"] == 0
+    assert ref["inexact_plus"] >= 1 and ref["inexact_minus"] == 0
     ogs = _ogs(engine, LENTE_A_STEP, check)
     verdict, reason = run.evaluate("fixed", ogs, {"fos": ref["cs"]["fos"], "status": "converged", "error": None,
                                                   "warnings": []})
@@ -161,10 +170,65 @@ def test_m1_a_model_with_slices_in_both_representations_is_inconclusive():
         {"dip": (lo + hi) / 2, "dip_direction": "right", "a": (hi - lo) / 2, "b": (hi - lo) / 2,
          "strength": {"model": "mohr_coulomb", "cohesion": 10, "friction_angle": 20}}]}]}
     ref = medicion.reference(model, {"method": "spencer", "kind": "fixed"}, _run_cs)
-    assert ref["ramp_plus"] >= 1 and ref["ramp_minus"] is not None and ref["ramp_minus"] >= 1
+    assert ref["inexact_plus"] >= 1 and ref["inexact_minus"] is not None and ref["inexact_minus"] >= 1
     assert ref["representation"] is None
     assert ref["reason"] is not None and ref["reason"].startswith("referencia no concluyente")
     assert "R+" in ref["reason"] and "R−" in ref["reason"]
+
+
+# ------------------------------- (E18p §3) el borde δ = a en R− y la dovela en la rampa de R+
+
+def e18p_model(dip: float) -> dict:
+    """Polilínea con un tramo horizontal (α = 0, δ = a con β = −dip) y otro con α = −0,005° (δ = a + 0,005° si a = dip),
+    sobre un talud de 2:1 con juntas de escalón a = b = dip (E18p §3). El último vértice queda sobre el terreno."""
+    import math as _m
+    k = _m.tan(_m.radians(0.005))
+    d = (5.0 / 3.0) / (2.0 / 3.0 + k)
+    x3, y3 = 30.0 + d, 5.0 + k * d
+    assert abs((20.0 - (2.0 / 3.0) * (x3 - 10.0)) - y3) < 1e-9          # el vértice está sobre el terreno
+    return {"format": "opengeoslide", "version": "0.8", "units": "SI",
+            "materials": [{"id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 19, "cohesion": 20,
+                           "friction_angle": 40,
+                           "joints": [{"dip": dip, "dip_direction": "right", "a": dip, "b": dip,
+                                       "strength": {"model": "mohr_coulomb", "cohesion": 10, "friction_angle": 20}}]}],
+            "regions": [{"material": "r", "polygon": [[0, 0], [0, 20], [10, 20], [40, 0]]}],
+            "slope": {"direction": "left_to_right"},
+            "analysis": {"methods": ["spencer"], "slices": 40, "tolerance": 1e-7, "max_iterations": 1000,
+                         "surface": {"type": "polyline", "points": [[10, 20], [20, 5], [30, 5], [x3, y3]]}}}
+
+
+def test_m1_e18p_horizontal_at_delta_a_and_a_slice_in_the_r_plus_ramp_is_inconclusive():
+    """E18p §3: a = b = 45° con bases horizontales en δ = a y un tramo en δ = a + 0,005° (en la rampa de R+): «referencia no
+    concluyente». R+ falla por el tramo (no exacto en R+); R− falla por las horizontales (la moduladora vale 1 en δ = a)."""
+    model = e18p_model(45)
+    check = {"method": "spencer", "kind": "fixed"}
+    ref = medicion.reference(model, check, _run_cs)
+    assert ref["representation"] is None
+    assert ref["reason"] is not None and ref["reason"].startswith("referencia no concluyente")
+    conv_p = ogs_to_cslope(model, check, joint_side="+")
+    hits_p = inexact_hits(conv_p, _run_cs(conv_p.document)["slices"])
+    assert hits_p and all(abs(a + 0.005) < 1e-9 for _, a in hits_p), hits_p      # R+: solo el tramo (α = −0,005°)
+    conv_m = ogs_to_cslope(model, check, joint_side="-")
+    hits_m = inexact_hits(conv_m, _run_cs(conv_m.document)["slices"])
+    assert hits_m and all(abs(a) < 1e-9 for _, a in hits_m), hits_m               # R−: solo las horizontales (α = 0)
+
+
+def test_m1_e18p_r_minus_was_accepted_by_the_open_ramp_rule_of_642ddb6():
+    """E18p §3, la variante de a = b = 30° (el borde inferior de la rampa de R− queda en +1,6·10⁻¹⁵, y así α = 0 no cae
+    dentro). La regla de intervalo abierto de 642ddb6 aceptaba R−; la regla de E18p la rechaza por las horizontales."""
+    model = e18p_model(30)
+    check = {"method": "spencer", "kind": "fixed"}
+    conv_m = ogs_to_cslope(model, check, joint_side="-")
+    cs_m = _run_cs(conv_m.document)
+    old_rule = [s for s in cs_m["slices"] if any(r0 < math.degrees(float(s["alpha"])) < r1
+                                                 for r0, r1 in conv_m.joint_ramps["r"])]
+    assert old_rule == []                                                         # 642ddb6 aceptaba R−
+    new_rule = inexact_hits(conv_m, cs_m["slices"])
+    assert new_rule and all(abs(a) < 1e-9 for _, a in new_rule)                  # E18p: las horizontales, no exactas
+    ref = medicion.reference(model, check, _run_cs)
+    assert ref["representation"] is None and ref["reason"].startswith("referencia no concluyente")
+    conv_p = ogs_to_cslope(model, check, joint_side="+")
+    assert inexact_hits(conv_p, _run_cs(conv_p.document)["slices"])             # R+ falla por el tramo
 
 
 # -------------------------------------------------- la batería: representación y rampa de cada check
@@ -178,8 +242,8 @@ def test_m1_battery_has_no_inconclusive_check_and_r_minus_only_where_expected(ca
     assert minus == ["M1-JNT-04-spencer-search"], minus
     with capsys.disabled():
         for key, _, _, r in rows:
-            if r["ramp_plus"] is not None:
-                print(f"\n{key}: {r['representation']}, en rampa R+ {r['ramp_plus']}, R− {r['ramp_minus']}")
+            if r["inexact_plus"] is not None:
+                print(f"\n{key}: {r['representation']}, no exactas R+ {r['inexact_plus']}, R− {r['inexact_minus']}")
 
 
 # --------------------------------------------------------------------------------------- (c) el cierre
