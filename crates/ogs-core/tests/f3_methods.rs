@@ -125,6 +125,7 @@ fn data_points_interpolate_linearly_between_their_points() {
 /// A slice with the geometry that the face values read: only the width and the soil / air state matter.
 fn strip(width: f64, soil: bool) -> Slice {
     Slice {
+        joint_theta: None,
         x_left: 0.0,
         x_right: width,
         y_base_left: 0.0,
@@ -949,6 +950,7 @@ fn polyline_slices(points: &[[f64; 2]], n: usize) -> Vec<Slice> {
             let height = 0.5 * (ground(xl) - yl + ground(xr) - yr);
             let width = xr - xl;
             Slice {
+                joint_theta: None,
                 x_left: xl,
                 x_right: xr,
                 y_base_left: yl,

@@ -161,6 +161,25 @@ impl Surface {
         matches!(self, Surface::Polyline(_))
     }
 
+    /// E18q §1: the inclination `θb` of the **segment of a polyline** that holds the abscissa `x`, in the frame of the
+    /// model: `atan2` of its two vertices, the same for every base on that segment. `None` on a circle.
+    ///
+    /// The vertices have `x` strictly increasing (validated), so the segment is `[v_k, v_{k+1}]` with
+    /// `v_k.x ≤ x < v_{k+1}.x`, and the last one if `x` is at or beyond the last vertex. A polyline of fewer than two
+    /// vertices has no segment: `None`.
+    pub(crate) fn segment_inclination(&self, x: f64) -> Option<f64> {
+        let Surface::Polyline(p) = self else {
+            return None;
+        };
+        let pts = &p.points;
+        if pts.len() < 2 {
+            return None;
+        }
+        let k = pts.partition_point(|v| v[0] <= x).clamp(1, pts.len() - 1) - 1;
+        let (a, b) = (pts[k], pts[k + 1]);
+        Some((b[1] - a[1]).atan2(b[0] - a[0]))
+    }
+
     /// The surface that is analysed: a circle is itself; a polyline is **extended** at each end, along its end
     /// segment, to its first crossing with the ground, or **trimmed** at the crossing if the end point is already on
     /// or over the ground (`fit_polyline_to_ground` of cSlope, F3.3). The result is what the report emits.

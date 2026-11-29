@@ -110,6 +110,7 @@ fn slices_by(c: Circ, n: usize, material: impl Fn(f64) -> (f64, f64, f64, f64)) 
             let alpha = (yr - yl).atan2(w);
             let (coh, phi_deg, gamma, u) = material(xm);
             Slice {
+                joint_theta: None,
                 x_left: xl,
                 x_right: xr,
                 y_base_left: yl,
@@ -280,6 +281,7 @@ fn bishop_invalid_when_m_alpha_small() {
     let mk = |alpha_deg: f64, weight: f64| {
         let alpha = alpha_deg.to_radians();
         Slice {
+            joint_theta: None,
             x_left: 0.0,
             x_right: 1.0,
             y_base_left: 0.0,
@@ -355,6 +357,7 @@ fn unit_slice(alpha_deg: f64, weight: f64, tan_phi: f64) -> Slice {
 fn synth_slice(alpha_deg: f64, weight: f64, cohesion: f64, tan_phi: f64) -> Slice {
     let alpha = alpha_deg.to_radians();
     Slice {
+        joint_theta: None,
         x_left: 0.0,
         x_right: 1.0,
         y_base_left: 0.0,
@@ -834,6 +837,7 @@ fn notch_slices(c: Circ, n: usize, coh: f64, gamma: f64) -> Vec<Slice> {
             let air = top <= y_base_mid;
             let alpha = (yr - yl).atan2(w);
             Slice {
+                joint_theta: None,
                 x_left: xl,
                 x_right: xr,
                 y_base_left: yl,

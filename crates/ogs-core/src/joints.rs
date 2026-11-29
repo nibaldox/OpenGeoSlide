@@ -9,7 +9,8 @@
 //!   base goes down in the direction of the sliding: the `alpha` of the slice, `slicer.rs`, converted to degrees). It is
 //!   not reflected in the mirror image of a model;
 //! - a joint reads `theta_b_deg`, the inclination of the base in the frame of the **model**,
-//!   `atan((y_right − y_left)/width)` in degrees, counter-clockwise from +x. In the mirror image of a model the
+//!   `atan((y_right − y_left)/width)` in degrees, counter-clockwise from +x; on a polyline it is the inclination of the
+//!   segment that holds the base (E18q §1). In the mirror image of a model the
 //!   `dip_direction` of a joint is reflected with it.
 //!
 //! The callers are `strength::base_law`, `strength::base_note`, `strength::tangent`, `strength::tau` and the SHANSEP

@@ -60,6 +60,7 @@ fn slices() -> Vec<Slice> {
         .map(
             |&(alpha, width, weight, cohesion, tan_phi, base_length, pore_pressure)| {
                 let s = Slice {
+                    joint_theta: None,
                     x_left: x,
                     x_right: x + width,
                     y_base_left: 0.0,
