@@ -190,6 +190,8 @@ class Conversion:
     document: dict
     notes: list[str] = field(default_factory=list)
     orientation: str = "ltr"
+    # E18l §4a: material id -> open intervals (deg, cSlope's α) where the step joint's modulator runs between two plateaus
+    joint_ramps: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- geometry
@@ -1172,6 +1174,8 @@ BB_LOW = 1e-6
 BB_HIGH = 2.0
 BB_CAP_DEG = 70.0                # F8.2: theta = min(theta, 70°)
 JOINT_RAMP_DEG = 0.01            # F8.13: ramps of the step window
+RAMP_EDGE_TOL_DEG = 1e-4         # E18m §1: a menos de 1e-4° de un borde la moduladora difiere de la meseta en menos
+                                # del 1 % del salto; es ruido numérico de una base sobre el borde
 RATIO_TOL = 1e-9                 # c_j/c_r = phi_j/phi_r, relative
 V08_MATERIAL_FIELDS = ("phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual")
 V08_MODELS = ("barton_bandis", "shear_normal")
@@ -1427,6 +1431,46 @@ def _joint_modifier(m: dict, orientation: str | None, notes: list[str]) -> list[
         f"junta con escalón del material {mid} (F8.13): moduladora f = {factor:.12g} en |α − {alpha_j:g}°| ≤ {a:g}° "
         f"(marco del deslizamiento, {orientation}), módulo 180°, con rampas de {JOINT_RAMP_DEG:g}°.")
     return step_window_modifier(alpha_j, a, factor)
+
+
+def modifier_ramps(points: list[list[float]]) -> list[tuple[float, float]]:
+    """Open intervals of a modulator function where its value runs between two plateaus: the ramps of a step window.
+
+    The plateau segments are flat (equal values at both ends); a ramp joins a plateau of 1 to the window factor f.
+    """
+    return [(a0, a1) for (a0, v0), (a1, v1) in zip(points, points[1:]) if v0 != v1 and a1 > a0]
+
+
+def base_in_ramp(alpha: float, ramps: list[tuple[float, float]], tol: float = RAMP_EDGE_TOL_DEG) -> str | None:
+    """Where a base at ``alpha`` (deg) lies against the ramps (E18m §1): "ramp" when it is inside an open ramp
+    more than ``tol`` from both of its edges, "edge" when it is within ``tol`` of an edge of one, None otherwise."""
+    result = None
+    for a0, a1 in ramps:
+        if a0 - tol <= alpha <= a1 + tol:
+            if a0 + tol < alpha < a1 - tol:
+                return "ramp"
+            result = "edge"
+    return result
+
+
+def ramp_hits(conv: Conversion, slices: list[dict] | None) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
+    """(in the ramp, on an edge) of the cSlope slices, each as (material, α in deg) (E18l §4a, E18m §1).
+
+    ``criticalSlices`` gives α in rad. A base in the ramp makes the reference inconclusive; one on an edge is informed.
+    """
+    inside: list[tuple[str, float]] = []
+    edge: list[tuple[str, float]] = []
+    for s in slices or []:
+        name = (s.get("baseMaterial") or {}).get("name")
+        ramps = conv.joint_ramps.get(name) if name is not None else None
+        if ramps:
+            alpha = math.degrees(float(s["alpha"]))
+            where = base_in_ramp(alpha, ramps)
+            if where == "ramp":
+                inside.append((name, alpha))
+            elif where == "edge":
+                edge.append((name, alpha))
+    return inside, edge
 
 
 def v03_features(model: dict) -> list[str]:
@@ -1710,6 +1754,10 @@ def ogs_to_cslope(model: dict, check: dict) -> Conversion:
     slices = int(check.get("options", {}).get("slices", analysis.get("slices", 50)))
     if not CSLOPE_MIN_SLICES <= slices <= CSLOPE_MAX_SLICES:
         raise UnsupportedModel(f"slices={slices} outside cSlope range {CSLOPE_MIN_SLICES}..{CSLOPE_MAX_SLICES}")
+    # E18l §4a, E18m §1: the ramps of the step joints. Nothing is refused here: the bases of cSlope's own slices decide
+    # after the calculation (ramp_hits)
+    joint_ramps = {m["id"]: modifier_ramps(_joint_modifier(m, orientation, []))
+                   for m in model.get("materials", []) if m.get("joints") is not None}
 
     options: dict[str, Any] = {
         "method": METHOD_MAP.get(method, "Morgenstern-Price"),
@@ -1771,4 +1819,4 @@ def ogs_to_cslope(model: dict, check: dict) -> Conversion:
         raise UnsupportedModel(f"unknown check kind {kind!r}")
 
     document = {"format": "cslope-analysis", "formatVersion": 1, "definition": definition, "options": options}
-    return Conversion(document=document, notes=notes, orientation=orientation)
+    return Conversion(document=document, notes=notes, orientation=orientation, joint_ramps=joint_ramps)
