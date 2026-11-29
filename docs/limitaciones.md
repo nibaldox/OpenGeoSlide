@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18q), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18r), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -1196,6 +1196,10 @@ La identidad con la v0.6.0 sigue en 0 diferencias en 228 modelos.
 ### 15. La junta de una polilínea sigue el tramo
 
 En una superficie polilínea, la familia de juntas y el peso t de cada dovela se calculan con la inclinación del tramo original donde está su base, igual para todas las dovelas de ese tramo. En un círculo, se usa la de cada dovela. Con la inclinación de cada dovela, el redondeo podía partir un tramo recto a δ = a en junta y en roca, incluso con números redondos: un brazo a 45° con buzamiento 53° y a = b = 8 dejaba 19 de sus 23 dovelas en junta (E18q §1, RM1C2-02). La α de la dovela y la moduladora no cambian.
+
+Una polilínea fija se ajusta al terreno (E13c): se prolonga a lo largo de su tramo extremo, o se recorta en el primer cruce con el terreno. Cada tramo ajustado toma la inclinación del tramo declarado que contiene su punto medio; una prolongación, la del tramo extremo que prolonga, y un tramo recortado, la de su tramo declarado (E18r §1 y §2). Lo mismo vale para la polilínea ganadora de la búsqueda no circular. Antes de esa corrección, en un modelo con una junta a a 7,3·10⁻¹⁶° del δ del último tramo declarado, las 4 dovelas de ese tramo quedaban como junta y las 11 de su prolongación como roca: el FS de Spencer daba 1,08150, frente a 0,98797 con a + 10⁻¹⁰° (las 15 como junta).
+
+**Límite del borde exacto (E18r §2).** El motor lee los números del archivo con el lector rápido de `serde_json`, que puede quedar a 1 ulp del valor correctamente redondeado (por ejemplo, 36.901954838789756). En el borde exacto δ = a, la clase de una base puede depender de ese último dígito, y otro programa que lea el mismo archivo puede clasificarla distinto. Por eso la medición declara no concluyente |δ − a| ≤ 1·10⁻⁹° (E18q §1) y `joint_step` recomienda A < B; el lector no cambia en la 0.7.0, porque cambiarlo exige volver a medir la identidad con la 0.6.0.
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
