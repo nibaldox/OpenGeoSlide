@@ -1193,6 +1193,10 @@ Si (a) se cumple y (b) no, el lazo sigue con el mismo promedio 0,5. Si en la pas
 
 La identidad con la v0.6.0 sigue en 0 diferencias en 228 modelos.
 
+### 15. La junta de una polilínea sigue el tramo
+
+En una superficie polilínea, la familia de juntas y el peso t de cada dovela se calculan con la inclinación del tramo original donde está su base, igual para todas las dovelas de ese tramo. En un círculo, se usa la de cada dovela. Con la inclinación de cada dovela, el redondeo podía partir un tramo recto a δ = a en junta y en roca, incluso con números redondos: el brazo de 45° con buzamiento 53° y a = b = 8 de arriba dejaba 19 de sus 23 dovelas en junta (E18q §1, RM1C2-02). La α de la dovela y la moduladora no cambian.
+
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
 Los *Known issues* de la web de la 0.5.0 y de la 0.5.1 quedaron corregidos en el bloque CM, publicado con la

@@ -3509,7 +3509,7 @@ los de su dovela 0. El deslizamiento del rajo va hacia −x.
 
 **Cálculo.** Por cada dovela:
 
-1. θb = atan((y_der − y_izq) / ancho), con los extremos de la base.
+1. θb = atan((y_der − y_izq) / ancho), con los extremos de la base. En una superficie polilínea, la familia y el peso t de cada dovela se calculan con la inclinación del tramo original donde está su base (`atan2` de los dos vértices del tramo), igual para todas las dovelas de ese tramo. En un círculo, con la de cada dovela. Así no se parte un tramo recto: con el redondeo de cada dovela, un brazo a 45° con buzamiento 53° hacia la derecha y a = b = 8 dejaba 19 de sus 23 dovelas en junta, con un FS de Janbu de 41,758 en vez de 41,606.
 2. δ = |θb − β|, y si δ > 90°, δ = 180° − δ. Es el ángulo agudo entre la base y la junta.
 3. Gobierna la familia de **menor δ**. En un empate, la de menor índice. En la salida, `joint` cuenta desde 0: la familia 1
    del documento es `joint: 0`.
