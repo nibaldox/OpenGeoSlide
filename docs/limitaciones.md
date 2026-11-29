@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18r), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18s), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -81,6 +81,8 @@ cSlope, que rechaza la polilínea cuando la recta vuelve bajo el terreno en la p
 - No se exige concavidad en la superficie.
 
 Los ejemplos están en [`formato-ogs-json.md`](formato-ogs-json.md#polilínea-fija).
+
+**Tramos extremos diminutos (RM1C3B-01).** Si el ajuste deja un tramo extremo más angosto que 1·10⁻⁹ del ancho del modelo (en la práctica, un tramo casi vertical escrito con un Δx diminuto), el filtro final de nodos descarta su vértice y la primera dovela queda como una cuerda que salta ese vértice. Ya pasaba igual en la 0.6.0, sin juntas y con el mismo FS; se corrige en la versión siguiente. En caras casi verticales, use Δx ≥ 1 mm.
 
 ### ξ en la x del modelo y el espejo solo con f simétrica
 
@@ -1200,6 +1202,8 @@ En una superficie polilínea, la familia de juntas y el peso t de cada dovela se
 Una polilínea fija se ajusta al terreno (E13c): se prolonga a lo largo de su tramo extremo, o se recorta en el primer cruce con el terreno. Cada tramo ajustado toma la inclinación del tramo declarado que contiene su punto medio; una prolongación, la del tramo extremo que prolonga, y un tramo recortado, la de su tramo declarado (E18r §1 y §2). Lo mismo vale para la polilínea ganadora de la búsqueda no circular. Antes de esa corrección, en un modelo con una junta a a 7,3·10⁻¹⁶° del δ del último tramo declarado, las 4 dovelas de ese tramo quedaban como junta y las 11 de su prolongación como roca: el FS de Spencer daba 1,08150, frente a 0,98797 con a + 10⁻¹⁰° (las 15 como junta).
 
 **Límite del borde exacto (E18r §2).** El motor lee los números del archivo con el lector rápido de `serde_json`, que puede quedar a 1 ulp del valor correctamente redondeado (por ejemplo, 36.901954838789756). En el borde exacto δ = a, la clase de una base puede depender de ese último dígito, y otro programa que lea el mismo archivo puede clasificarla distinto. Por eso la medición declara no concluyente |δ − a| ≤ 1·10⁻⁹° (E18q §1) y `joint_step` recomienda A < B; el lector no cambia en la 0.7.0, porque cambiarlo exige volver a medir la identidad con la 0.6.0.
+
+**Tramos cortos (RM1C3B-02).** El error de 1 ulp al leer los números crece como ulp/L en un tramo de longitud L. Con coordenadas de decenas de metros, en tramos de menos de unos 0,4 mm puede cambiar la clase de una base a más de 1·10⁻⁹° del borde, fuera de la banda de la medición; la batería no tiene tramos así (E18s). Para los tramos extremos diminutos de la polilínea, véase [Ajuste de la polilínea al terreno](#ajuste-de-la-polilínea-al-terreno-primer-cruce).
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
