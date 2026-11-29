@@ -28,11 +28,19 @@ const ROUGHNESS_SLOPE: f64 = PI / (180.0 * LN_10);
 /// The total angle θ of Barton-Bandis in degrees at σ > 0, and whether the roughness term varies with σ there (σ < JCS
 /// and the cap not active), which is when the tangent is not simply `(0, tan θ)` (F8.2).
 fn barton_bandis_angle(phi_r: f64, jrc: f64, jcs: f64, sigma: f64) -> (f64, bool) {
-    if sigma >= jcs {
+    // E18l §3: with JRC = 0 the roughness term is 0 and its logarithm is not computed (0·∞ would be NaN).
+    if jrc == 0.0 || sigma >= jcs {
         // The roughness term is not negative (SLOPE/W: «cannot be negative»), so θ = φr from JCS on.
         return (phi_r.min(MAX_TOTAL_ANGLE_DEG), false);
     }
-    let theta = phi_r + jrc * (jcs / sigma).log10();
+    // E18l §3: if JCS/σ′n overflows, the same logarithm is log10(JCS) − log10(σ′n). A finite quotient keeps its bits.
+    let quotient = jcs / sigma;
+    let log = if quotient.is_finite() {
+        quotient.log10()
+    } else {
+        jcs.log10() - sigma.log10()
+    };
+    let theta = phi_r + jrc * log;
     if theta > MAX_TOTAL_ANGLE_DEG {
         (MAX_TOTAL_ANGLE_DEG, false)
     } else {

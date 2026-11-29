@@ -1017,3 +1017,32 @@ fn e18i_spencer_on_bb02_fails_explicitly_and_the_others_agree_with_cslope() {
         );
     }
 }
+
+// --------------------------------------------------------- E18l §3: Barton-Bandis with extreme numbers
+
+/// E18l §3 (RM1-A-06): with JRC 0 and JCS 1e308 under a unit weight of 0,001 the stress is so small that JCS/σ′n
+/// overflows, and the term of roughness must not be NaN. φr 30 gives the FS of Mohr-Coulomb with c 0 and φ 30 on the
+/// same surface, to 1e-12, with the five methods, on the simple slope and on ACADS 1(a).
+#[test]
+fn e18l_s3_barton_bandis_with_extreme_numbers_is_mohr_coulomb() {
+    for (name, model) in [("simple", simple()), ("acads", acads())] {
+        let mut bb = with_material(model.clone(), barton_bandis(30.0, 0.0, 1e308));
+        bb["materials"][0]["unit_weight"] = json!(0.001);
+        let mut mc = with_material(model, mohr_coulomb(0.0, 30.0));
+        mc["materials"][0]["unit_weight"] = json!(0.001);
+        assert_same_fos(&bb, &mc, 1e-12, name);
+    }
+}
+
+/// E18l §3: with JRC > 0 and JCS/σ′n that overflows, the logarithm is log10(JCS) − log10(σ′n). φr 30, JRC 0,1,
+/// JCS 1e308 and σ′n 1e-10: θ = 30 + 0,1·318 = 61,8°, so τ = σ′n·tan 61,8°. (Without the fallback the quotient is ∞
+/// and θ is capped at 70°.)
+#[test]
+fn e18l_s3_overflowing_quotient_uses_the_difference_of_logarithms() {
+    let tau = barton_bandis_tau(30.0, 0.1, 1e308, 1e-10);
+    let expected = 1e-10 * 61.8_f64.to_radians().tan();
+    assert!(
+        (tau / expected - 1.0).abs() <= 1e-9,
+        "τ = {tau}, expected {expected}"
+    );
+}
