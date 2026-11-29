@@ -24,7 +24,6 @@ import { readFile, writeFile, mkdir, rm, symlink } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { e18nPdfCause, excepcionesResumen } from './identity.e18n.mjs';
 
 const root = resolve(process.cwd()); // apps/web
 const repo = resolve(root, '../..');
@@ -93,7 +92,7 @@ const SAMPLES = [
 const normalize = (b) => Buffer.from(b).toString('latin1').replace(/\/CreationDate \(D:[^)]+\)/g, '/CreationDate (D:FIXED)').replace(/\/ID \[\s*<[0-9a-fA-F]+>\s*<[0-9a-fA-F]+>\s*\]/g, '/ID [<FIXED> <FIXED>]');
 
 /** Todo lo que produce un árbol para un modelo, con el camino completo de la aplicación. */
-async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText }) {
+async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText, previous = false }) {
   const opened = m.json.openOgsJson(jsonText);
   const doc = opened.doc;
   const run = { revision: 1, doc, json: jsonText, sha256: sha(hashText), report, elapsedMs: 10, checkedAt: FIXED };
@@ -103,7 +102,7 @@ async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText }
     const ev = m.runner.evaluateCheck(c, m.runner.convergedFos(r));
     return { method: c.method, published: c.published, fos: ev.fos, ok: ev.ok };
   });
-  const pdfOf = (compress) => frozen(async () => Buffer.from(await (await m.pdf.buildReportPdfWith(input, { loadFont, compress })).arrayBuffer()));
+  const pdfOf = (compress, previousRules = false) => frozen(async () => Buffer.from(await (await m.pdf.buildReportPdfWith(input, { loadFont, compress, previousRules })).arrayBuffer()));
   return {
     opened: JSON.stringify(opened),
     saved: m.json.saveOgsJson(doc),
@@ -118,9 +117,14 @@ async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText }
     forces: m.reportInput.reinforcementForcesCsv({ report, doc }),
     pdf: await pdfOf(false),
     pdfZ: await pdfOf(true),
+    // E18o §2: el árbol actual con las reglas anteriores (sin repetir encabezados ni abreviar el pie); solo si `previous`.
+    pdfPrev: previous ? await pdfOf(false, true) : null,
+    pdfZPrev: previous ? await pdfOf(true, true) : null,
   };
 }
 
+let e18nDecision; // E18o §2: decisión de la excepción E18n (identityE18n.ts), cargada desde el árbol actual.
+let excepcionesResumen;
 let failures = 0;
 let excepted = 0;
 let exceptedE18n = 0; // E18n: excepciones del PDF (RM1-B-05, RM1-B-03); cuentan también en `excepted`.
@@ -134,7 +138,7 @@ const figureException = (now, report) => {
   const governing = now.content.primaryResult(report.results);
   return first && governing && first.method !== governing.method ? `la figura dibuja ${governing.method} (FS ${governing.fos}), el método que rige, y no ${first.method} (FS ${first.fos}), el primer convergido` : null;
 };
-// E18n (RM1-B-05 y RM1-B-03): la causa de un PDF (`e18n`) se verifica con el texto del PDF (identity.e18n.mjs); tiene prioridad sobre la de la figura.
+// E18n (RM1-B-05 y RM1-B-03, E18o §2): la excepción de un PDF (`e18n`) exige que el árbol actual con las reglas anteriores sea igual, byte a byte, a la base (identityE18n.ts); el texto solo nombra la causa. Tiene prioridad sobre la de la figura.
 const line = (name, key, equal, a, b, extra = '', e18n = null) => {
   const figure = !equal && !e18n && figureCause && (key === 'structured' || key.startsWith('PDF'));
   const label = equal ? 'IGUAL' : e18n ? `EXCEPCIÓN E18n (${e18n.join('; ')})` : figure ? 'EXCEPCIÓN E17f §2 (RCM-B-06: ' + figureCause + ')' : 'DIFERENTE';
@@ -149,6 +153,7 @@ const line = (name, key, equal, a, b, extra = '', e18n = null) => {
 try {
   const old = await modules(baseWeb);
   const now = await modules(root);
+  ({ e18nDecision, excepcionesResumen } = await now.load('report/identityE18n.ts'));
   for (const [name, path, nested, mutate] of SAMPLES) {
     const raw = JSON.parse(await readFile(resolve(repo, path), 'utf8'));
     const model = nested ? raw.model : raw;
@@ -167,14 +172,14 @@ try {
       await frozen(async () => (await m.pdf.buildReportPdfWith(inp, { loadFont, compress: false })).arrayBuffer());
     }
     const a = await pipeline(old, { jsonText, report, caseChecks });
-    const b = await pipeline(now, { jsonText, report, caseChecks });
+    const b = await pipeline(now, { jsonText, report, caseChecks, previous: true });
     figureCause = figureException(now, report);
     console.log(`== ${name}: ${report.results.length} métodos, ${withWarnings} con avisos, ${caseChecks.length} comprobaciones, versión ${model.version}`);
     for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'slicesCsv', 'surface', 'forces']) line(name, k, a[k] === b[k], a[k], b[k]);
     for (const k of ['pdf', 'pdfZ']) {
       const rawEq = a[k].equals(b[k]);
       const norm = normalize(a[k]) === normalize(b[k]);
-      const e18n = rawEq ? null : e18nPdfCause(a[k], b[k], JSON.parse(b.structured));
+      const e18n = rawEq ? null : e18nDecision(a[k], b[k], b[k === 'pdf' ? 'pdfPrev' : 'pdfZPrev'], JSON.parse(b.structured));
       line(name, `PDF ${k === 'pdf' ? 'sin comprimir' : 'comprimido'} (reloj y azar fijos)`, rawEq, a[k], b[k], `; con metadatos normalizados ${norm ? 'IGUAL' : 'DIFERENTE'}; ${a[k].length}/${b[k].length} bytes`, e18n);
     }
     // F8.1, variante `@0.8`: el mismo modelo con la versión cambiada a «0.8». La base no la abre (rechaza la 0.8), así que se compara el árbol actual
