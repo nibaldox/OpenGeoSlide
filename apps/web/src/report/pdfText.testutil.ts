@@ -1,12 +1,12 @@
 // Utilidad de pruebas: el texto de un PDF generado por jsPDF con fuentes incrustadas (decodifica los `Tj` con el `ToUnicode` de cada fuente).
 
-function pdfObject(pdf: string, n: number): string {
+export function pdfObject(pdf: string, n: number): string {
   const m = new RegExp(`\\n${n} 0 obj\\n([\\s\\S]*?)endobj`).exec(pdf);
   if (!m) throw new Error(`objeto ${n} no encontrado`);
   return m[1] as string;
 }
 
-function parseToUnicode(stream: string): Map<number, string> {
+export function parseToUnicode(stream: string): Map<number, string> {
   const map = new Map<number, string>();
   for (const block of stream.matchAll(/beginbfchar\n([\s\S]*?)endbfchar/g)) {
     for (const m of (block[1] as string).matchAll(/<([0-9a-f]{4})><([0-9a-f]{4})>/g)) {

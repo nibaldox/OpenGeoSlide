@@ -338,6 +338,8 @@ class Writer {
         this.doc.setFillColor(...P.tableHeaderBg);
         this.doc.rect(MARGIN, this.y, CONTENT_W, h, 'F');
       }
+      // E18q §3 (RM1C2-01): el encabezado repetido deja la negrita; la fila que sigue vuelve a su fuente y tamaño antes de dibujar su texto.
+      this.font(bold ? 'bold' : 'normal', size);
       let x = MARGIN;
       wrapped.forEach((lines, i) => {
         lines.forEach((t, k) => this.doc.text(t, x + 1, this.y + lh * (k + 1) + 0.2));
