@@ -36,7 +36,7 @@ Los commits de la tabla son los de `git log --merges m1-integracion` desde `45b7
 
 **El informe.** El PDF repite encabezados en las tablas que pasan de página y abrevia el título largo (RM1-B-05 y RM1-B-03, E18n).
 
-**Identidad.** La salida del motor no cambia: el CLI da 0 diferencias frente a la 0.6.0 en 228 modelos (4 con campos v0.8 saltados, porque el binario base no los lee; 26 con agua sobre el terreno, incluidos). En la web, la salida conserva sus excepciones declaradas: las 15 de figura de E17f §2, que vienen de la 0.4.0, y las 2 del PDF de `no_circular_v06` por encabezados repetidos y título abreviado (E18n). Esas 2 se deciden por bytes (E18o §2).
+**Identidad.** La salida del motor no cambia: el CLI da 0 diferencias frente a la 0.6.0 en 228 modelos (4 con campos v0.8 saltados, porque el binario base no los lee; 26 con agua sobre el terreno, incluidos). En la web, la salida conserva sus excepciones declaradas: las 15 de figura de E17f §2, que vienen de la 0.4.0, y las 2 del PDF de `no_circular_v06` por encabezados repetidos y título abreviado (E18n). Esas 2 se deciden por bytes (E18o §2), y las 15 de E17f §2 también, con `previousRules` (E18q §4 bis): las 15 de hoy lo cumplen.
 
 **El ejemplo del rajo.** `examples/rajo_estratificado.ogs.json`: macizo Hoek-Brown con una estratificación Barton-Bandis y una familia Mohr-Coulomb. Es una demostración sin valor publicado, fuera de «Casos de verificación».
 
