@@ -2469,3 +2469,238 @@ fn e18l_s2_notes_come_in_a_fixed_order() {
         assert!(step < tie, "{warnings:?}");
     }
 }
+
+// -------------------------------------------------- E18q §1: on a polyline, the joint reads the segment, not the chord
+
+/// `boundary-threshold` (RM1C2-02): the rock with one joint set that dips 15° to the left, with a = b = `a_deg`, and the
+/// polyline (12, 15)–(19, 9)–(25, 4)–(30, 4)–(38, 5). Its segment (30, 4)–(38, 5) has δ = 15° − atan(1/8), which is
+/// 7.874983651098202° in the rounding of the engine, a little below a = 7.874983651098203°.
+fn boundary_threshold(a_deg: f64) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(15.0, "left", a_deg, a_deg, 0.0, 0.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[0, 0], [0, 15], [15, 15], [35, 5], [50, 5], [50, 0]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["spencer"], "slices": 40, "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[12, 15], [19, 9], [25, 4], [30, 4], [38, 5]]}
+        }
+    })
+}
+
+/// The soil bases of `out` whose base lies in `[lo, hi]`, as `(index, c, t)`: `t` is the rock fraction of its joint
+/// entry, and `None` when the rock governs (no entry).
+fn bases_in(out: &Value, lo: f64, hi: f64) -> Vec<(usize, f64, Option<f64>)> {
+    let r = &out["results"][0];
+    let entries = entries_by_index(r);
+    r["slices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            is_soil(s) && num(&s["x_left"]) >= lo - 1e-9 && num(&s["x_right"]) <= hi + 1e-9
+        })
+        .map(|(i, s)| {
+            let t = entries
+                .get(&(i as u64))
+                .filter(|e| e["law"] == "joint")
+                .map(|e| num(&e["rock_fraction"]));
+            (i, num(&s["cohesion"]), t)
+        })
+        .collect()
+}
+
+/// Every soil base in `[lo, hi]` is the joint (t = 0, c = 0), and there are `n` of them.
+fn assert_all_joint(out: &Value, lo: f64, hi: f64, n: usize, what: &str) {
+    let bases = bases_in(out, lo, hi);
+    assert_eq!(bases.len(), n, "{what}: {bases:?}");
+    for (i, c, t) in bases {
+        assert_eq!(t, Some(0.0), "{what}: slice {i} is not the joint");
+        assert_eq!(c, 0.0, "{what}: slice {i}");
+    }
+}
+
+/// Every soil base in `[lo, hi]` is the rock (no joint entry, c = 2), and there are `n` of them.
+fn assert_all_rock(out: &Value, lo: f64, hi: f64, n: usize, what: &str) {
+    let bases = bases_in(out, lo, hi);
+    assert_eq!(bases.len(), n, "{what}: {bases:?}");
+    for (i, c, t) in bases {
+        assert_eq!(t, None, "{what}: slice {i} is a joint");
+        assert_eq!(c, 2.0, "{what}: slice {i}");
+    }
+}
+
+/// E18q §1, `boundary-threshold`: all the 14 bases of the segment (30, 4)–(38, 5) are the joint, as they are on the
+/// one segment (one inclination for all of them), and the FS is that of a + 1e-12° (0.9879677143273957). Before E18q,
+/// 13 of those 14 bases were the joint and the 14th, which read its own chord, was the rock (FS 1.0265339575).
+#[test]
+fn e18q_s1_a_segment_of_a_polyline_governs_all_its_bases() {
+    let doc = boundary_threshold(7.874983651098203);
+    let out = report(&doc);
+    assert_eq!(out["results"][0]["status"], "converged");
+    let f = fos(&doc)[0];
+    assert!(near(f, 0.9879677143273957, 1e-9), "FS {f}");
+    assert_all_joint(&out, 30.0, 38.0, 14, "the segment (30, 4)–(38, 5)");
+    assert_same_fos(
+        &doc,
+        &boundary_threshold(7.874983651098203 + 1e-12),
+        1e-9,
+        "boundary-threshold with a + 1e-12",
+    );
+}
+
+/// E18q §1, the mirror image of `boundary-threshold` (slope `right_to_left`, the polyline and the regions reflected,
+/// the `dip_direction` reflected): the same FS, and the same 14 bases of the joint on the reflected segment.
+#[test]
+fn e18q_s1_the_mirror_of_the_segment_gives_the_same() {
+    let doc = boundary_threshold(7.874983651098203);
+    let mirror = reflect(&doc, true);
+    assert_same_fos(&doc, &mirror, 1e-9, "boundary-threshold: mirror");
+    assert_all_joint(
+        &report(&mirror),
+        -38.0,
+        -30.0,
+        14,
+        "the reflected segment (-38, 5)–(-30, 4)",
+    );
+}
+
+/// Two 45° arms, (6, 10)–(10, 6) (θb = −45°) and (10, 6)–(14, 10) (θb = +45°), extended to the ground at both ends,
+/// with one joint set that dips 53° in `direction` (`left` or `right`), a = b = 8°, φ = 20°. With `left`, the arm that
+/// rises to the right has δ = 8° = a: it is the joint, and the other arm, with δ = 82°, is the rock. With `right`, the
+/// falling arm has δ = 8° = a instead.
+fn arm_45(direction: &str) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(53.0, direction, 8.0, 8.0, 0.0, 20.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[-20, -10], [-20, 20], [20, 20], [60, -10]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["janbu_simplified", "janbu_corrected"], "slices": 40,
+            "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[6, 10], [10, 6], [14, 10]]}
+        }
+    })
+}
+
+/// E18q §1, the 45° segment with a = b = 8 and a joint at 53°: it keeps the classes of 0.7.0, where every base of each
+/// arm had the same class (21 joint bases on the rising arm, 23 rock bases on the other), and the same FS, to 1e-12.
+/// The FS of 0.7.0 are the reference (Janbu converges on this surface; Spencer and Morgenstern-Price do not).
+#[test]
+fn e18q_s1_a_45_degree_segment_with_a_equal_b_keeps_its_class() {
+    let doc = arm_45("left");
+    let out = report(&doc);
+    let fa = fos(&doc);
+    assert!(
+        near(fa[0], 41.69234946836643, 1e-12) && near(fa[1], 44.88235464691752, 1e-12),
+        "FS {fa:?}"
+    );
+    assert_all_joint(&out, 10.0, 22.3, 21, "the rising arm (δ = 8° = a)");
+    assert_all_rock(&out, -4.0, 10.0, 23, "the falling arm (δ = 82°)");
+}
+
+/// E18q §1, the mirror of the 45° arm (`dip_direction` `right`, the same 40 slices). Now the falling arm has δ = 8° = a,
+/// and its 23 bases are the joint, all of them, while the rising arm (δ = 82°) keeps its 21 bases in the rock.
+/// The 0.7.0 engine gave 19 of the 23 falling bases the joint and 4 the rock (the rounding of each chord at δ = a), and
+/// Janbu simplified 41.75772734519127; the 0.7.0 classes are the defect RM1C2-02, not a reference to keep.
+#[test]
+fn e18q_s1_the_mirror_arm_is_the_joint_on_every_falling_base() {
+    let doc = arm_45("right");
+    let out = report(&doc);
+    let fa = fos(&doc);
+    assert!(
+        near(fa[0], 41.60574173146829, 1e-12) && near(fa[1], 44.78912029547905, 1e-12),
+        "FS {fa:?}"
+    );
+    assert_all_joint(&out, -4.0, 10.0, 23, "the falling arm (δ = 8° = a)");
+    assert_all_rock(&out, 10.0, 22.3, 21, "the rising arm (δ = 82°)");
+}
+
+/// The non-circular search of `f3b_noncircular`, with the rock (c 5, φ 25) and the joint sets `joints`, if any.
+fn nc_model(joints: Option<Value>) -> Value {
+    let mut rock = json!({"id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20.0,
+                          "cohesion": 5.0, "friction_angle": 25.0});
+    if let Some(j) = joints {
+        rock["joints"] = j;
+    }
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [rock],
+        "regions": [{"material": "r", "polygon": [[0, 0], [50, 0], [50, 15], [30, 15], [20, 5], [0, 5]]}],
+        "slope": {"direction": "right_to_left"},
+        "analysis": {
+            "methods": ["spencer"], "slices": 30, "tolerance": 1e-5, "max_iterations": 1000, "min_m_alpha": 0.2,
+            "search": {"type": "circular_entry_exit", "n_entry": 10, "n_exit": 10, "n_radius": 10,
+                       "non_circular": {"seeds": 3, "max_vertices": 17}}
+        }
+    })
+}
+
+/// E18q §1 on the non-circular search. The candidates of the search are polylines that go through the same slicer
+/// (`evaluate_surface` → `slice_surface_cracked`), so each base reads the inclination of its own segment of the refined
+/// polyline, and the bases of one segment share a class. The joint has the strength of the rock, so the FS and the
+/// search cannot move, and a = b is δ of segment 8 of the refined polyline, computed from its vertices. In 0.7.0 that
+/// segment had 1 joint base and 2 rock bases (segments 5 and 11 too); with E18q, all of them are one class.
+#[test]
+fn e18q_s1_non_circular_polyline_has_one_class_per_segment() {
+    let plain = report(&nc_model(None));
+    let r0 = &plain["results"][0];
+    assert!(num(&r0["search"]["non_circular"]["evaluated"]) > 0.0);
+    let pts: Vec<[f64; 2]> = r0["surface"]["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| [num(&p[0]), num(&p[1])])
+        .collect();
+    let k = 8;
+    let theta = (pts[k + 1][1] - pts[k][1])
+        .atan2(pts[k + 1][0] - pts[k][0])
+        .to_degrees();
+    let a = delta(theta, 30.0, DipDirection::Left);
+    let joint = json!([{"dip": 30.0, "dip_direction": "left", "a": a, "b": a,
+                        "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 25.0}}]);
+    let out = report(&nc_model(Some(joint)));
+    let r = &out["results"][0];
+    assert_eq!(
+        r["surface"]["points"], r0["surface"]["points"],
+        "the search returns the same polyline"
+    );
+    assert!(near(num(&r["fos"]), num(&r0["fos"]), 1e-12));
+    // The class of every soil base, by its segment: the joint (rock fraction) or the rock (no entry).
+    let ents = entries_by_index(r);
+    let mut classes: Vec<Vec<Option<f64>>> = vec![Vec::new(); pts.len() - 1];
+    for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+        if !is_soil(s) {
+            continue;
+        }
+        let xm = 0.5 * (num(&s["x_left"]) + num(&s["x_right"]));
+        let j = (0..pts.len() - 1)
+            .find(|&j| pts[j][0] <= xm && xm <= pts[j + 1][0])
+            .unwrap_or_else(|| panic!("the base at x = {xm} is not on the polyline"));
+        let t = ents
+            .get(&(i as u64))
+            .filter(|e| e["law"] == "joint")
+            .map(|e| num(&e["rock_fraction"]));
+        classes[j].push(t);
+    }
+    for (j, c) in classes.iter().enumerate() {
+        assert!(
+            c.windows(2).all(|w| w[0] == w[1]),
+            "segment {j} has mixed classes: {c:?}"
+        );
+    }
+    assert!(
+        classes[k].len() >= 2 && classes[k].iter().all(|t| *t == Some(0.0)),
+        "segment {k}, with δ = a: {:?}",
+        classes[k]
+    );
+}

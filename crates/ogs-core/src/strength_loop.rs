@@ -18,7 +18,7 @@ use crate::hoek_brown;
 use crate::methods::{self, MethodResult, SolveOptions, SolveStatus, solve_with};
 use crate::model::{IntersliceFunction, IntersliceSpec, MethodKind};
 use crate::report::{SliceStrength, StrengthReport};
-use crate::slicer::{Slice, model_frame_inclination};
+use crate::slicer::Slice;
 use crate::strength::{self, BaseLaw, BaseNote, JointNotes, Nonlinear, Part};
 
 /// Code of the state `NotConverged` of the loop over Hoek-Brown bases only (F6.7).
@@ -290,7 +290,7 @@ fn solve_rule(
         }
         let m = &pm.materials[s.material];
         let y = 0.5 * (s.y_base_left + s.y_base_right);
-        let theta_b = model_frame_inclination(pm.sliding, s.alpha);
+        let theta_b = s.joint_theta_b(pm.sliding);
         if let BaseLaw::Nonlinear(law) = strength::base_law(m, y, s.alpha, theta_b) {
             members.push((i, law));
         }

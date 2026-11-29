@@ -90,6 +90,21 @@ pub struct Slice {
     /// never serialized, so the report is the same.
     #[serde(skip)]
     pub crossing: bool,
+    /// E18q §1: the inclination `θb` (radians, frame of the model) of the **segment of the polyline** that holds the
+    /// base, `atan2` of its two vertices, which is the one `joints::select` reads. It is the same for every slice of
+    /// that segment. `None` on a circle, where the joints read the inclination of the base itself. Not serialized.
+    #[serde(skip)]
+    pub joint_theta: Option<f64>,
+}
+
+impl Slice {
+    /// The inclination `θb` that `joints::select` reads for this base (E18q §1): the segment's on a polyline, and on a
+    /// circle `model_frame_inclination(sliding, alpha)`, as before.
+    #[inline]
+    pub(crate) fn joint_theta_b(&self, sliding: Sliding) -> f64 {
+        self.joint_theta
+            .unwrap_or_else(|| model_frame_inclination(sliding, self.alpha))
+    }
 }
 
 /// The inclination `θb` of the base of a slice in the frame of the model, `atan((y_right − y_left)/width)` (F8.5), from
@@ -147,6 +162,7 @@ pub(crate) const ZERO_SLICE: Slice = Slice {
     passive_h_moment_base: 0.0,
     passive_driving_extra: 0.0,
     crossing: false,
+    joint_theta: None,
 };
 
 /// Reasons a circle cannot be sliced.
@@ -735,6 +751,10 @@ fn slice_span(
         let slope = (yr - yl) / width;
         let alpha = sign * slope.atan();
         let base_length = width / alpha.cos();
+        // E18q §1: on a polyline the joints read the inclination of the segment that holds the base, the same for
+        // all its slices; on a circle `None`, and the joints read `sign·α` as before.
+        let joint_theta = surface.segment_inclination(xm);
+        let theta_b = joint_theta.unwrap_or(sign * alpha);
 
         // Air slice (E2): the base lies on or above the ground. It carries no soil, so weight,
         // cohesion, tan φ and pore pressure are zero. Its material is the region nearest below the
@@ -758,6 +778,7 @@ fn slice_span(
                 tan_phi: 0.0,
                 pore_pressure: 0.0,
                 material: nearest.map_or(0, |&(_, _, mat)| mat),
+                joint_theta,
                 ..ZERO_SLICE
             });
             air_flags.push(true);
@@ -790,6 +811,7 @@ fn slice_span(
                 tan_phi: 0.0,
                 pore_pressure: 0.0,
                 material: 0,
+                joint_theta,
                 ..ZERO_SLICE
             });
             air_flags.push(false);
@@ -801,7 +823,7 @@ fn slice_span(
         // `atan(slope)` exactly, the inclination in the frame of the model). Without modifier or joints it is the
         // `(c, tan φ)` of `strength::resolve`, bit for bit; a nonlinear law leaves `(0, 0)` for the loop.
         let (cohesion, tan_phi) =
-            crate::strength::base_law(m, y_base_mid, alpha, sign * alpha).fixed_or_zero();
+            crate::strength::base_law(m, y_base_mid, alpha, theta_b).fixed_or_zero();
 
         let weight = width * col;
         let sigma_v = col;
@@ -846,6 +868,7 @@ fn slice_span(
             tan_phi,
             pore_pressure,
             material: mat,
+            joint_theta,
             ..extra
         });
         air_flags.push(false);
@@ -1006,7 +1029,7 @@ pub(crate) fn resolve_contact(
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
     let sigma = sigma_v * slice.alpha.cos().powi(2);
     // F8.8: each candidate is evaluated with its base law, at the α and the θb of the slice.
-    let theta_b = model_frame_inclination(pm.sliding, slice.alpha);
+    let theta_b = slice.joint_theta_b(pm.sliding);
     let pressure = |mat: usize| {
         let m = &pm.materials[mat];
         if mat == above {

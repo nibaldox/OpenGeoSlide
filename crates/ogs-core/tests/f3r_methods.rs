@@ -93,6 +93,7 @@ fn hand_slices(n: usize) -> Vec<Slice> {
                 (8.0, 12.0)
             };
             Slice {
+                joint_theta: None,
                 x_left: xl,
                 x_right: xr,
                 y_base_left: yl,
