@@ -1,7 +1,8 @@
 import { reportCircle } from '../engine/surface';
 import { globalAlgorithmLabel, globalWinnerLabel } from '../engine/globalSearch';
-import type { AnalysisReport, MethodKind, Reinforcement, SolveStatus, TensionCrack } from '../engine/types';
+import type { AnalysisReport, MethodKind, Reinforcement, SliceStrength, SolveStatus, TensionCrack } from '../engine/types';
 import { describeResultWarnings } from '../engine/warnings';
+import { isNewLoopLaw } from '../render/joints';
 import { convergedFos } from '../analysis/runner';
 import { correctionFactorText, methodDetails, refinementWinnerText, resultSurfaceSummary } from '../report/methodInfo';
 import { formatFs } from './formatFs';
@@ -24,6 +25,15 @@ const numberFormat = (digits: number) =>
 export function formatNumber(value: number | null | undefined, digits = 3): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return numberFormat(digits).format(value);
+}
+
+/**
+ * Rótulo de las pasadas del lazo en la celda del método (B-02): «Lazo de σ′n» si alguna dovela tiene una ley del lazo nuevo
+ * (Barton-Bandis, curva o junta, `isNewLoopLaw`, como el CSV y el PDF), y «Hoek-Brown» en los demás casos.
+ */
+export function passesText(passes: number, slices: readonly { law: SliceStrength['law'] }[] | undefined): string {
+  const label = (slices ?? []).some((s) => isNewLoopLaw(s.law)) ? 'Lazo de σ′n' : 'Hoek-Brown';
+  return `${label}: ${passes} ${passes === 1 ? 'pasada' : 'pasadas'}`;
 }
 
 interface Props {
@@ -111,9 +121,7 @@ export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, len
                 {typeof r.strength?.passes === 'number' && (
                   <>
                     <br />
-                    <span className="muted small">
-                      Hoek-Brown: {r.strength.passes} {r.strength.passes === 1 ? 'pasada' : 'pasadas'}
-                    </span>
+                    <span className="muted small">{passesText(r.strength.passes, r.strength.slices)}</span>
                   </>
                 )}
               </td>

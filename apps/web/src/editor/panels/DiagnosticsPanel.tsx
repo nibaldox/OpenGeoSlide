@@ -24,6 +24,13 @@ export function diagnosticsTargetFor(issue: Pick<Issue, 'path' | 'code'> & { tex
   const base = issueTargetFor(issue, doc);
   if (base) return base;
   if (issue.path === '/materials') {
+    // E18l §2: las notas de juntas (`joint_step`, `joint_tie`) llevan al primer material con familias, a su primera familia.
+    if (issue.code === 'joint_step' || issue.code === 'joint_tie') {
+      const k = doc.materials.findIndex((m) => (m.joints ?? []).length > 0);
+      if (k >= 0) {
+        return { tab: 'materials', selection: { kind: 'material', materialId: doc.materials[k]!.id }, fieldPath: `/materials/${k}/joints/0/dip` };
+      }
+    }
     const wantedModel = issue.code.startsWith('hoek_brown_') ? 'hoek_brown' : issue.code.startsWith('shansep_') ? 'shansep' : null;
     const idx = wantedModel ? doc.materials.findIndex((m) => m.model === wantedModel) : -1;
     const targetIdx = idx >= 0 ? idx : doc.materials.length > 0 ? 0 : -1;

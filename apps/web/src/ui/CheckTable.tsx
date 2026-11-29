@@ -1,4 +1,5 @@
 import { hasBlockingWarning, type CheckRow } from './checkRow';
+import { formatCheckPercent, formatPublished } from './checkNumbers';
 import { formatNumber, METHOD_LABELS } from './ResultsTable';
 import './checkTable.css';
 
@@ -26,12 +27,12 @@ export function CheckTable({ rows }: { rows: CheckRow[] }) {
             <td>{METHOD_LABELS[row.check.method]}</td>
             <td>{row.check.kind === 'fixed' ? 'Fija' : 'Búsqueda'}</td>
             <td className="num">
-              {formatNumber(row.check.published)}
+              {formatPublished(row.check.published)}
               {row.check.published_by ? <span className="muted"> ({row.check.published_by})</span> : null}
             </td>
             <td className="num">{formatNumber(row.fos)}</td>
-            <td className="num">{row.errorRel === null ? '—' : formatNumber(row.errorRel * 100, 2)}</td>
-            <td className="num">{formatNumber(row.check.tolerance * 100, 2)}</td>
+            <td className="num">{formatCheckPercent(row.errorRel === null ? null : row.errorRel * 100)}</td>
+            <td className="num">{formatCheckPercent(row.check.tolerance * 100)}</td>
             <td>
               {/* Un FS dentro de la tolerancia pero con un aviso del motor no es «Cumple» sin más (R10B-06). */}
               {row.ok && hasBlockingWarning(row) ? (

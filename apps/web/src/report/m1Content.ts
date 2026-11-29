@@ -54,8 +54,7 @@ export const ANISOTROPY_REPORT_NOTE =
 
 export const JOINTS_REPORT_NOTE =
   'Juntas: el buzamiento está en el marco del modelo, no depende del sentido del deslizamiento, y «Buza hacia» dice hacia dónde baja la junta; en el espejo de un modelo se invierte. ' +
-  'En cada dovela gobierna la familia cuyo ángulo agudo δ con la base es menor (la de menor índice si empatan). Con δ ≤ A la base tiene la resistencia de la junta; con δ ≥ B, la de la roca; ' +
-  'entre A y B se interpola linealmente la resistencia; con A = B hay un escalón. Las caras entre dovelas, la profundidad automática de la grieta, el ranking de la búsqueda global y los pilotes ' +
+  'En cada dovela gobierna la familia cuyo ángulo agudo δ con la base es menor (la de menor índice si empatan). Con δ ≤ A la base tiene la resistencia de la junta; con δ ≥ B, la de la roca, y entre A y B se interpola linealmente. Con A = B hay un escalón: δ ≤ A es junta y δ > A es roca. Las caras entre dovelas, la profundidad automática de la grieta, el ranking de la búsqueda global y los pilotes ' +
   'usan la ley de la roca, sin juntas. Una junta con c = 0 puede cambiar la clase del bloque de Janbu.';
 
 export const RESIDUAL_REPORT_NOTE =

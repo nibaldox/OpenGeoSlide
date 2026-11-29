@@ -168,6 +168,8 @@ export const ENGINE_WARNING_CODES = [
   'nonlinear_not_converged', // F8.10: el lazo de resistencia no lineal no convergió en 50 pasadas y alguna dovela no es de Hoek-Brown puro (aviso)
   'nonlinear_tension', // F8.10: σ′n ≤ 0 en una dovela de Barton-Bandis, de curva o de una junta no lineal (nota)
   'shear_normal_extrapolated', // F8.10: σ′n mayor que el último punto de la curva τ–σ′n (nota)
+  'joint_step', // E18l §2 (F8.10): una familia con A = B gobierna parte de la base (aviso informativo)
+  'joint_tie', // E18l §2 (F8.10): dos familias del mismo material empatan en δ en parte de la base (aviso informativo)
 ] as const;
 
 /**
@@ -175,7 +177,13 @@ export const ENGINE_WARNING_CODES = [
  * `non_circular_not_refined` (E16x). Lleva las notas de la búsqueda global (F7.2) hasta que el coordinador las agregue a la
  * lista de E6; entonces se vacía de nuevo.
  */
-export const PENDING_E6_WARNING_CODES = ['non_circular_global_no_candidates', 'non_circular_global_tension_rejected'] as const;
+export const PENDING_E6_WARNING_CODES = [
+  'non_circular_global_no_candidates',
+  'non_circular_global_tension_rejected',
+  // E18l §2: `joint_step` y `joint_tie` entran en la lista de E6 con la entrega del coordinador (el contrato todavía no los lista).
+  'joint_step',
+  'joint_tie',
+] as const;
 
 /**
  * Texto de la nota de γw por defecto (E15m-6 adaptado a la web, E15m-9): el campo se llama «γw» y vive en la pestaña «Agua». Lo usan el
@@ -367,6 +375,15 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'aviso',
     text: 'En alguna parte de la etapa global (generación, refinamiento o pulido) la búsqueda encontró una superficie con un FS menor en la rama con tracción (λ negativo o normal efectiva negativa) y no la tomó, porque ese FS no es fiable: el resultado es la mejor superficie elegible. La nota cubre toda la etapa global; «Rechazados por tracción» cuenta solo los candidatos de la generación, así que puede ser 0 aunque esta nota salga. Compare con la búsqueda circular y revise la normal efectiva N′ por dovela (presión de poros y grieta de tracción) antes de aceptarlo. Esas superficies suelen tener un FS más alto cuando otro programa las evalúa, así que el FS informado no es necesariamente un límite superior.',
   },
+  // E18l §2 (RM1-B-06, RM1-C-01, RM1-A-07 y RM1-C-02): notas informativas de las juntas. No cambian el estado ni el FS; en la web son avisos.
+  joint_step: {
+    severity: 'aviso',
+    text: 'Una familia de juntas con A = B (escalón) gobierna parte de la base. Con un escalón, el FS puede cambiar varios por ciento con el número de dovelas, y no se acerca de forma monótona. Use A < B, o compare el FS con varias particiones (por ejemplo, 50, 100, 200, 400 y 800 dovelas).',
+  },
+  joint_tie: {
+    severity: 'aviso',
+    text: 'En parte de la base, dos familias de juntas forman el mismo ángulo con la base, y gobierna la primera de la lista aunque la otra tenga otra resistencia. El FS depende del orden de las familias: si una es más débil, revise cuál corresponde y compare el resultado con las familias en el otro orden.',
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -413,6 +430,8 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   nonlinear_not_converged: '/materials',
   nonlinear_tension: '/materials',
   shear_normal_extrapolated: '/materials',
+  joint_step: '/materials', // E18l §2: el panel de materiales (la familia con A = B está en «Juntas»)
+  joint_tie: '/materials',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',
