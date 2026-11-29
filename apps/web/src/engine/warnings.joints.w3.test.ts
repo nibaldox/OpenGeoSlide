@@ -24,11 +24,11 @@ describe('joint_step y joint_tie: textos, severidad y ruta (E18l §2)', () => {
     expect(warningPath('joint_tie')).toBe('/materials');
   });
 
-  it('están en la lista de códigos del motor, y pendientes de la lista E6 hasta que el coordinador la actualice', () => {
+  it('están en la lista de códigos del motor y en la lista E6 (ya no son pendientes)', () => {
     expect(ENGINE_WARNING_CODES).toContain('joint_step');
     expect(ENGINE_WARNING_CODES).toContain('joint_tie');
-    expect(PENDING_E6_WARNING_CODES).toContain('joint_step');
-    expect(PENDING_E6_WARNING_CODES).toContain('joint_tie');
+    expect(PENDING_E6_WARNING_CODES as readonly string[]).not.toContain('joint_step');
+    expect(PENDING_E6_WARNING_CODES as readonly string[]).not.toContain('joint_tie');
   });
 
   it('sin voseo, y sin la sugerencia de 100 dovelas en la nota', () => {

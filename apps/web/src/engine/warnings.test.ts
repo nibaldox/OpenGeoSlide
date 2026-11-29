@@ -78,6 +78,7 @@ describe('describeWarning', () => {
     // G3 (E15i-8): `ito_matsui_spacing_range` ya está en la lista de E6 (integrado en F3G): la coincidencia es exacta.
     // R13 (E15m-6): `water_unit_weight_default` ya está en E6 (integrado): la coincidencia es exacta.
     // F7.2: los dos códigos de la búsqueda global figuran en `PENDING_E6_WARNING_CODES` hasta que E6 los incorpore.
+    // E18m / RM1: `joint_step` y `joint_tie` ya están en E6 (`00_CONTRATOS.md`), así que no son pendientes.
     expect([...ENGINE_WARNING_CODES].sort()).toEqual([...fromContract, ...PENDING_E6_WARNING_CODES].sort());
     expect(ENGINE_WARNING_CODES).toContain('water_unit_weight_default');
   });

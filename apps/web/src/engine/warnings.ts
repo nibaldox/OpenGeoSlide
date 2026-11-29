@@ -177,13 +177,7 @@ export const ENGINE_WARNING_CODES = [
  * `non_circular_not_refined` (E16x). Lleva las notas de la búsqueda global (F7.2) hasta que el coordinador las agregue a la
  * lista de E6; entonces se vacía de nuevo.
  */
-export const PENDING_E6_WARNING_CODES = [
-  'non_circular_global_no_candidates',
-  'non_circular_global_tension_rejected',
-  // E18l §2: `joint_step` y `joint_tie` entran en la lista de E6 con la entrega del coordinador (el contrato todavía no los lista).
-  'joint_step',
-  'joint_tie',
-] as const;
+export const PENDING_E6_WARNING_CODES = ['non_circular_global_no_candidates', 'non_circular_global_tension_rejected'] as const;
 
 /**
  * Texto de la nota de γw por defecto (E15m-6 adaptado a la web, E15m-9): el campo se llama «γw» y vive en la pestaña «Agua». Lo usan el
