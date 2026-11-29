@@ -38,7 +38,7 @@ impl<E: FnMut(&Surface) -> Option<f64>> Optimizer<'_, E> {
             return None;
         }
         self.used += 1;
-        (self.eval)(&Surface::Polyline(Polyline { points: p.to_vec() }))
+        (self.eval)(&Surface::Polyline(Polyline::declared(p.to_vec())))
             .filter(|f| f.is_finite() && *f > 0.0)
     }
     fn moved(&self, points: &[Point], k: usize, t: f64, dirs: &[Point]) -> Option<Point> {
@@ -217,7 +217,7 @@ pub(crate) fn refine(
                 if stats.polyline_fos.is_none_or(|v| f < v) {
                     stats.polyline_fos = Some(f);
                     if f < seed_fos {
-                        best_surface = Surface::Polyline(Polyline { points: p.clone() });
+                        best_surface = Surface::Polyline(Polyline::declared(p.clone()));
                     }
                 }
             }
@@ -350,7 +350,7 @@ mod tests {
             [40.0, pm.top_at(40.0).unwrap()],
         ];
         assert!(!search_polyline_admissible(&pm, &points));
-        let surface = Surface::Polyline(Polyline { points });
+        let surface = Surface::Polyline(Polyline::declared(points));
         assert!(surface.fit_to_ground(&pm).is_ok());
     }
 

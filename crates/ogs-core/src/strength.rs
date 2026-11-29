@@ -231,7 +231,7 @@ pub(crate) enum BaseNote {
 /// The law of a slice base (F8.8, F8.9): material `m`, elevation `y` of the midpoint of the base, `alpha` (the
 /// inclination of the base in the frame of the sliding, radians, positive driving: the `alpha` of the slice) and
 /// `theta_b` (its inclination in the frame of the model, `atan((y_right − y_left)/width)`, radians; on a polyline, the
-/// inclination of the segment that holds the base, E18q §1).
+/// inclination of the declared segment that holds the base, E18q §1 and E18r).
 ///
 /// - **Joints** (F8.5): the governing set and `t` come from `joints::select` on `theta_b` in degrees. With `t ≥ 1` the
 ///   base is the matrix, on the path of today. With `t < 1`: two linear laws give `Fixed` with

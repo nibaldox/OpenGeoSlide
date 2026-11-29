@@ -90,16 +90,17 @@ pub struct Slice {
     /// never serialized, so the report is the same.
     #[serde(skip)]
     pub crossing: bool,
-    /// E18q §1: the inclination `θb` (radians, frame of the model) of the **segment of the polyline** that holds the
-    /// base, `atan2` of its two vertices, which is the one `joints::select` reads. It is the same for every slice of
-    /// that segment. `None` on a circle, where the joints read the inclination of the base itself. Not serialized.
+    /// E18q §1 and E18r: the inclination `θb` (radians, frame of the model) of the **declared** segment of the polyline
+    /// that holds the base, which is the one `joints::select` reads. A prolonged or trimmed segment has the inclination
+    /// of the declared segment it comes from. It is the same for every slice of that segment. `None` on a circle, where
+    /// the joints read the inclination of the base itself. Not serialized.
     #[serde(skip)]
     pub joint_theta: Option<f64>,
 }
 
 impl Slice {
-    /// The inclination `θb` that `joints::select` reads for this base (E18q §1): the segment's on a polyline, and on a
-    /// circle `model_frame_inclination(sliding, alpha)`, as before.
+    /// The inclination `θb` that `joints::select` reads for this base (E18q §1, E18r): the declared segment's on a
+    /// polyline, and on a circle `model_frame_inclination(sliding, alpha)`, as before.
     #[inline]
     pub(crate) fn joint_theta_b(&self, sliding: Sliding) -> f64 {
         self.joint_theta
@@ -1613,17 +1614,15 @@ mod tests {
             ]),
             "right_to_left",
         );
-        let surface = Surface::Polyline(crate::surface::Polyline {
-            points: vec![
-                [3.0, 19.0],
-                [8.0, 18.0],
-                [14.0, 13.5],
-                [20.0, 13.5],
-                [26.0, 13.5],
-                [32.0, 18.0],
-                [37.0, 19.0],
-            ],
-        });
+        let surface = Surface::Polyline(crate::surface::Polyline::declared(vec![
+            [3.0, 19.0],
+            [8.0, 18.0],
+            [14.0, 13.5],
+            [20.0, 13.5],
+            [26.0, 13.5],
+            [32.0, 18.0],
+            [37.0, 19.0],
+        ]));
         let (built, tramo) = build_slices_with(&pm, &surface, 50, &LoadCase::default())
             .expect("the notch is air, not an error (E2)");
         assert_eq!((tramo.p, tramo.q), (3.0, 37.0));
