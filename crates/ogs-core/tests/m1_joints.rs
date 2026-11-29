@@ -2469,3 +2469,140 @@ fn e18l_s2_notes_come_in_a_fixed_order() {
         assert!(step < tie, "{warnings:?}");
     }
 }
+
+// -------------------------------------------------- E18q §1: on a polyline, the joint reads the segment, not the chord
+
+/// `boundary-threshold` (RM1C2-02): the rock with one joint set that dips 15° to the left, with a = b = `a_deg`, and the
+/// polyline (12, 15)–(19, 9)–(25, 4)–(30, 4)–(38, 5). Its segment (30, 4)–(38, 5) has δ = 15° − atan(1/8), which is
+/// 7.874983651098202° in the rounding of the engine, a little below a = 7.874983651098203°.
+fn boundary_threshold(a_deg: f64) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(15.0, "left", a_deg, a_deg, 0.0, 0.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[0, 0], [0, 15], [15, 15], [35, 5], [50, 5], [50, 0]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["spencer"], "slices": 40, "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[12, 15], [19, 9], [25, 4], [30, 4], [38, 5]]}
+        }
+    })
+}
+
+/// The soil bases of `out` whose base lies in `[lo, hi]`, as `(index, c, t)`: `t` is the rock fraction of its joint
+/// entry, and `None` when the rock governs (no entry).
+fn bases_in(out: &Value, lo: f64, hi: f64) -> Vec<(usize, f64, Option<f64>)> {
+    let r = &out["results"][0];
+    let entries = entries_by_index(r);
+    r["slices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            is_soil(s) && num(&s["x_left"]) >= lo - 1e-9 && num(&s["x_right"]) <= hi + 1e-9
+        })
+        .map(|(i, s)| {
+            let t = entries
+                .get(&(i as u64))
+                .filter(|e| e["law"] == "joint")
+                .map(|e| num(&e["rock_fraction"]));
+            (i, num(&s["cohesion"]), t)
+        })
+        .collect()
+}
+
+/// Every soil base in `[lo, hi]` is the joint (t = 0, c = 0), and there are `n` of them.
+fn assert_all_joint(out: &Value, lo: f64, hi: f64, n: usize, what: &str) {
+    let bases = bases_in(out, lo, hi);
+    assert_eq!(bases.len(), n, "{what}: {bases:?}");
+    for (i, c, t) in bases {
+        assert_eq!(t, Some(0.0), "{what}: slice {i} is not the joint");
+        assert_eq!(c, 0.0, "{what}: slice {i}");
+    }
+}
+
+/// Every soil base in `[lo, hi]` is the rock (no joint entry, c = 2), and there are `n` of them.
+fn assert_all_rock(out: &Value, lo: f64, hi: f64, n: usize, what: &str) {
+    let bases = bases_in(out, lo, hi);
+    assert_eq!(bases.len(), n, "{what}: {bases:?}");
+    for (i, c, t) in bases {
+        assert_eq!(t, None, "{what}: slice {i} is a joint");
+        assert_eq!(c, 2.0, "{what}: slice {i}");
+    }
+}
+
+/// E18q §1, `boundary-threshold`: all the 14 bases of the segment (30, 4)–(38, 5) are the joint, as they are on the
+/// one segment (one inclination for all of them), and the FS is that of a + 1e-12° (0.9879677143273957). Before E18q,
+/// 13 of those 14 bases were the joint and the 14th, which read its own chord, was the rock (FS 1.0265339575).
+#[test]
+fn e18q_s1_a_segment_of_a_polyline_governs_all_its_bases() {
+    let doc = boundary_threshold(7.874983651098203);
+    let out = report(&doc);
+    assert_eq!(out["results"][0]["status"], "converged");
+    let f = fos(&doc)[0];
+    assert!(near(f, 0.9879677143273957, 1e-9), "FS {f}");
+    assert_all_joint(&out, 30.0, 38.0, 14, "the segment (30, 4)–(38, 5)");
+    assert_same_fos(
+        &doc,
+        &boundary_threshold(7.874983651098203 + 1e-12),
+        1e-9,
+        "boundary-threshold with a + 1e-12",
+    );
+}
+
+/// E18q §1, the mirror image of `boundary-threshold` (slope `right_to_left`, the polyline and the regions reflected,
+/// the `dip_direction` reflected): the same FS, and the same 14 bases of the joint on the reflected segment.
+#[test]
+fn e18q_s1_the_mirror_of_the_segment_gives_the_same() {
+    let doc = boundary_threshold(7.874983651098203);
+    let mirror = reflect(&doc, true);
+    assert_same_fos(&doc, &mirror, 1e-9, "boundary-threshold: mirror");
+    assert_all_joint(
+        &report(&mirror),
+        -38.0,
+        -30.0,
+        14,
+        "the reflected segment (-38, 5)–(-30, 4)",
+    );
+}
+
+/// Two 45° arms, (6, 10)–(10, 6) (θb = −45°) and (10, 6)–(14, 10) (θb = +45°), extended to the ground at both ends,
+/// with one joint set that dips 53° to the left, a = b = 8°, φ = 20°. The arm that rises to the right has δ = 8° = a:
+/// it is the joint, and the other arm, with δ = 82°, is the rock.
+fn arm_45() -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(53.0, "left", 8.0, 8.0, 0.0, 20.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[-20, -10], [-20, 20], [20, 20], [60, -10]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["janbu_simplified", "janbu_corrected"], "slices": 40,
+            "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[6, 10], [10, 6], [14, 10]]}
+        }
+    })
+}
+
+/// E18q §1, the 45° segment with a = b = 8 and a joint at 53°: it keeps the classes of 0.7.0, where every base of each
+/// arm had the same class (21 joint bases on the rising arm, 23 rock bases on the other), and the same FS, to 1e-12.
+/// The FS of 0.7.0 are the reference (Janbu converges on this surface; Spencer and Morgenstern-Price do not).
+#[test]
+fn e18q_s1_a_45_degree_segment_with_a_equal_b_keeps_its_class() {
+    let doc = arm_45();
+    let out = report(&doc);
+    let fa = fos(&doc);
+    assert!(
+        near(fa[0], 41.69234946836643, 1e-12) && near(fa[1], 44.88235464691752, 1e-12),
+        "FS {fa:?}"
+    );
+    assert_all_joint(&out, 10.0, 22.3, 21, "the rising arm (δ = 8° = a)");
+    assert_all_rock(&out, -4.0, 10.0, 23, "the falling arm (δ = 82°)");
+}
