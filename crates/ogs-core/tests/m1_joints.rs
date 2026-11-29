@@ -2571,15 +2571,16 @@ fn e18q_s1_the_mirror_of_the_segment_gives_the_same() {
 }
 
 /// Two 45° arms, (6, 10)–(10, 6) (θb = −45°) and (10, 6)–(14, 10) (θb = +45°), extended to the ground at both ends,
-/// with one joint set that dips 53° to the left, a = b = 8°, φ = 20°. The arm that rises to the right has δ = 8° = a:
-/// it is the joint, and the other arm, with δ = 82°, is the rock.
-fn arm_45() -> Value {
+/// with one joint set that dips 53° in `direction` (`left` or `right`), a = b = 8°, φ = 20°. With `left`, the arm that
+/// rises to the right has δ = 8° = a: it is the joint, and the other arm, with δ = 82°, is the rock. With `right`, the
+/// falling arm has δ = 8° = a instead.
+fn arm_45(direction: &str) -> Value {
     json!({
         "format": "opengeoslide", "version": "0.8", "units": "SI",
         "materials": [{
             "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
             "cohesion": 2, "friction_angle": 20,
-            "joints": [mc_joint(53.0, "left", 8.0, 8.0, 0.0, 20.0)]
+            "joints": [mc_joint(53.0, direction, 8.0, 8.0, 0.0, 20.0)]
         }],
         "regions": [{"material": "r", "polygon": [[-20, -10], [-20, 20], [20, 20], [60, -10]]}],
         "slope": {"direction": "left_to_right"},
@@ -2596,7 +2597,7 @@ fn arm_45() -> Value {
 /// The FS of 0.7.0 are the reference (Janbu converges on this surface; Spencer and Morgenstern-Price do not).
 #[test]
 fn e18q_s1_a_45_degree_segment_with_a_equal_b_keeps_its_class() {
-    let doc = arm_45();
+    let doc = arm_45("left");
     let out = report(&doc);
     let fa = fos(&doc);
     assert!(
@@ -2605,4 +2606,21 @@ fn e18q_s1_a_45_degree_segment_with_a_equal_b_keeps_its_class() {
     );
     assert_all_joint(&out, 10.0, 22.3, 21, "the rising arm (δ = 8° = a)");
     assert_all_rock(&out, -4.0, 10.0, 23, "the falling arm (δ = 82°)");
+}
+
+/// E18q §1, the mirror of the 45° arm (`dip_direction` `right`, the same 40 slices). Now the falling arm has δ = 8° = a,
+/// and its 23 bases are the joint, all of them, while the rising arm (δ = 82°) keeps its 21 bases in the rock.
+/// The 0.7.0 engine gave 19 of the 23 falling bases the joint and 4 the rock (the rounding of each chord at δ = a), and
+/// Janbu simplified 41.75772734519127; the 0.7.0 classes are the defect RM1C2-02, not a reference to keep.
+#[test]
+fn e18q_s1_the_mirror_arm_is_the_joint_on_every_falling_base() {
+    let doc = arm_45("right");
+    let out = report(&doc);
+    let fa = fos(&doc);
+    assert!(
+        near(fa[0], 41.60574173146829, 1e-12) && near(fa[1], 44.78912029547905, 1e-12),
+        "FS {fa:?}"
+    );
+    assert_all_joint(&out, -4.0, 10.0, 23, "the falling arm (δ = 8° = a)");
+    assert_all_rock(&out, 10.0, 22.3, 21, "the rising arm (δ = 82°)");
 }
