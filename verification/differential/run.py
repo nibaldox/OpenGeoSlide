@@ -66,7 +66,7 @@ harness_run = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(harness_run)  # type: ignore[union-attr]
 run_ogs = harness_run.run_ogs
 run_cslope = harness_run.run_cslope
-# E18l §4, E18m §1: the M1 classification (rampa, borde, cierre) lives in m1_medicion.py, next to the battery
+# E18l §4, E18o §1, E18p §1: the M1 classification (representación, no exactas, cierre) lives in m1_medicion.py
 _m1_spec = importlib.util.spec_from_file_location("m1_medicion", os.path.join(HERE, "m1_medicion.py"))
 m1_medicion = importlib.util.module_from_spec(_m1_spec)
 _m1_spec.loader.exec_module(m1_medicion)  # type: ignore[union-attr]
@@ -305,8 +305,9 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1
             verdict, reason = VERDICT_INCONCLUSIVE, m1_ref["reason"]
         elif m1_ref["representation"] == "R−":
             reason = (f"{reason} " if reason else "") + "(representación R−)"
-        m1_info = {"representacion": m1_ref["representation"] or "no concluyente",
-                   "en_rampa_R+": m1_ref["ramp_plus"], "en_rampa_R-": m1_ref["ramp_minus"],
+        label = m1_ref["representation"] or ("no concluyente" if m1_ref["reason"] else "sin junta")
+        m1_info = {"representacion": label,
+                   "no_exactas_R+": m1_ref["inexact_plus"], "no_exactas_R-": m1_ref["inexact_minus"],
                    "cierre": m1_ref["closure"]["max"] if m1_ref["closure"] else None}
     return {
         "case_id": case["id"],

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Medición de la batería M1 (E18l §4, E18o §1): referencia de cada check, cierre del oráculo y muestreo de Barton-Bandis.
 
-- Representación del escalón (E18o §1). Se corre cSlope con R+ (las rampas están del lado de la roca de cada borde:
-  δ en (a; a + 0,01°)). Si ninguna dovela crítica de cSlope tiene la base dentro (abierto) de una rampa de R+, la
-  referencia es R+. Si alguna la tiene, se corre con R− (las rampas del lado de la junta: δ en (a − 0,01°; a)); si
-  ninguna dovela de R− cae dentro de una rampa de R−, la referencia es R−. Si las dos corridas tienen dovelas en rampa,
-  el check es «referencia no concluyente». No hay tolerancia angular.
+- Representación del escalón (E18o §1, E18p §1). Se corre cSlope con R+ (las rampas están del lado de la roca de cada
+  borde: δ en (a; a + 0,01°)). Una dovela crítica es «no exacta» cuando el valor de la moduladora en su α, interpolado
+  como cSlope, no es el del contrato (el factor si δ ≤ a, con δ como lo calcula el motor; 1 si no). Si ninguna dovela de
+  R+ es no exacta, la referencia es R+. Si alguna lo es, se corre con R− (las rampas del lado de la junta: δ en
+  (a − 0,01°; a)); si ninguna dovela de R− es no exacta, la referencia es R−. Si las dos corridas tienen dovelas no
+  exactas, el check es «referencia no concluyente». Sin tolerancia.
 - Cierre (E18l §4c): en la superficie fija con ley no lineal, el cierre por dovela de cSlope (c + σ′n·tan φ contra τ de
   la ley del modelo) es ≤ 1e-3; por encima, «referencia no concluyente».
 - Muestreo (E18l §4d): en las σ′n de las dovelas del lazo de ogs, el error del muestreo de Barton-Bandis es ≤ 0,02 %.
@@ -31,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "harness"), str(HERE)]
 
 from to_cslope import (BB_LOW, UnsupportedModel, barton_bandis_points, barton_bandis_tau,  # noqa: E402
-                       ogs_to_cslope, piecewise_linear, ramp_hits)
+                       inexact_hits, ogs_to_cslope, piecewise_linear)
 
 CLOSURE_MAX_REL = 1e-3        # E18l §4c: cierre relativo por encima del cual la referencia no es concluyente
 BB_SAMPLING_MAX_REL = 2e-4    # E18l §4d: el muestreo de Barton-Bandis, ≤ 0,02 % en las σ′n del lazo de ogs
@@ -99,27 +100,27 @@ def closure_max(rows: list[dict]) -> dict | None:
 
 
 def classify(conv, model: dict, check: dict, cs: dict) -> dict:
-    """Ramp hits, closure and the closure reason of one converted check (E18l §4a, §4c).
+    """Inexact slices, closure and the closure reason of one converted check (E18l §4c, E18p §1).
 
     ``cs`` is the result of ``run_cslope`` (with its ``slices``). ``reason`` is None unless the closure of a fixed
-    surface is above 1e-3. Representation and ramps of the reference: :func:`reference`.
+    surface is above 1e-3. Representation and exactness of the reference: :func:`reference`.
     """
     slices = cs.get("slices")
-    inside = ramp_hits(conv, slices)
+    inexact = inexact_hits(conv, slices)
     closure = None
     if check.get("kind") == "fixed":
         rows, tension = closure_rows(model, slices)
         closure = {"max": closure_max(rows), "rows": len(rows), "tension": tension}
     reason = None
-    if inside:
-        name, alpha = inside[0]
-        reason = (f"referencia no concluyente: {len(inside)} dovelas críticas de cSlope con la base en la rampa de la "
-                  f"moduladora de la junta del material '{name}' (α = {alpha:.9g}°)")
+    if inexact:
+        name, alpha = inexact[0]
+        reason = (f"referencia no concluyente: {len(inexact)} dovelas críticas de cSlope no exactas (la moduladora de la "
+                  f"junta del material '{name}' no es la del contrato en α = {alpha:.9g}°)")
     elif closure and closure["max"] is not None and closure["max"]["rel"] > CLOSURE_MAX_REL:
         best = closure["max"]
         reason = (f"referencia no concluyente: el cierre de cSlope con la ley del modelo es {best['rel']:.3g} (> 1e-3) "
                   f"en el material '{best['material']}', σ′n = {best['sigma']:.6g}")
-    return {"ramp": inside, "closure": closure, "reason": reason}
+    return {"inexact": inexact, "closure": closure, "reason": reason}
 
 
 def reference(model: dict, check: dict, run_cs: Callable[[dict], dict]) -> dict:
@@ -127,38 +128,38 @@ def reference(model: dict, check: dict, run_cs: Callable[[dict], dict]) -> dict:
 
     ``run_cs(document) -> result`` runs cSlope (``run_cslope``). Returns a dict with ``conv`` (the converted check of the
     representation used), ``cs`` (its cSlope result), ``representation`` (``R+``, ``R−``, or None when the reference is
-    not concluyente or the model has no step joint), ``ramp_plus`` and ``ramp_minus`` (dovelas en rampa de cada
-    representación; ``ramp_minus`` None when R− was not run), ``closure`` and ``reason`` (None unless the reference is
+    not concluyente or the model has no step joint), ``inexact_plus`` and ``inexact_minus`` (dovelas no exactas de cada
+    representación; ``inexact_minus`` None when R− was not run), ``closure`` and ``reason`` (None unless the reference is
     «referencia no concluyente»). Raises UnsupportedModel when R+ cannot be converted, as ``ogs_to_cslope`` does.
     """
     conv_p = ogs_to_cslope(model, check, joint_side="+")
     cs_p = run_cs(conv_p.document)
     if not has_joints(model):
         c = classify(conv_p, model, check, cs_p)
-        return {"conv": conv_p, "cs": cs_p, "representation": None, "ramp_plus": None, "ramp_minus": None,
+        return {"conv": conv_p, "cs": cs_p, "representation": None, "inexact_plus": None, "inexact_minus": None,
                 "closure": c["closure"], "reason": c["reason"]}
-    hits_p = ramp_hits(conv_p, cs_p.get("slices"))
+    hits_p = inexact_hits(conv_p, cs_p.get("slices"))
     if not hits_p:
         c = classify(conv_p, model, check, cs_p)
-        return {"conv": conv_p, "cs": cs_p, "representation": REP_PLUS, "ramp_plus": 0, "ramp_minus": None,
+        return {"conv": conv_p, "cs": cs_p, "representation": REP_PLUS, "inexact_plus": 0, "inexact_minus": None,
                 "closure": c["closure"], "reason": c["reason"]}
     try:
         conv_m = ogs_to_cslope(model, check, joint_side="-")
     except UnsupportedModel as exc:
-        reason = (f"referencia no concluyente: {len(hits_p)} dovelas de cSlope en la rampa de R+ y R− no se puede "
+        reason = (f"referencia no concluyente: {len(hits_p)} dovelas de cSlope no exactas en R+ y R− no se puede "
                   f"construir ({exc})")
-        return {"conv": conv_p, "cs": cs_p, "representation": None, "ramp_plus": len(hits_p), "ramp_minus": None,
+        return {"conv": conv_p, "cs": cs_p, "representation": None, "inexact_plus": len(hits_p), "inexact_minus": None,
                 "closure": None, "reason": reason}
     cs_m = run_cs(conv_m.document)
-    hits_m = ramp_hits(conv_m, cs_m.get("slices"))
+    hits_m = inexact_hits(conv_m, cs_m.get("slices"))
     if hits_m:
         n_p, (name, alpha) = len(hits_p), hits_m[0]
-        reason = (f"referencia no concluyente: dovelas de cSlope en la rampa de R+ ({n_p}) y en la de R− ({len(hits_m)}; "
+        reason = (f"referencia no concluyente: dovelas de cSlope no exactas en R+ ({n_p}) y en R− ({len(hits_m)}; "
                   f"material '{name}', α = {alpha:.9g}°)")
-        return {"conv": conv_p, "cs": cs_p, "representation": None, "ramp_plus": n_p, "ramp_minus": len(hits_m),
+        return {"conv": conv_p, "cs": cs_p, "representation": None, "inexact_plus": n_p, "inexact_minus": len(hits_m),
                 "closure": None, "reason": reason}
     c = classify(conv_m, model, check, cs_m)
-    return {"conv": conv_m, "cs": cs_m, "representation": REP_MINUS, "ramp_plus": len(hits_p), "ramp_minus": 0,
+    return {"conv": conv_m, "cs": cs_m, "representation": REP_MINUS, "inexact_plus": len(hits_p), "inexact_minus": 0,
             "closure": c["closure"], "reason": c["reason"]}
 
 
@@ -236,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
         cl = ref["closure"]["max"] if ref["closure"] else None
         cl_txt = f"cierre {cl['rel']:.3e} ({cl['material']})" if cl else "cierre –"
         rep = ref["representation"] or ("no concluyente" if ref["reason"] else "sin junta")
-        dovelas = "" if ref["ramp_plus"] is None else f", en rampa R+ {ref['ramp_plus']}, R− {ref['ramp_minus']}"
+        dovelas = "" if ref["inexact_plus"] is None else f", no exactas R+ {ref['inexact_plus']}, R− {ref['inexact_minus']}"
         print(f"  {key}: {rep}{dovelas}, {cl_txt}{'  ← ' + ref['reason'] if ref['reason'] else ''}")
 
     if not args.ogs:
