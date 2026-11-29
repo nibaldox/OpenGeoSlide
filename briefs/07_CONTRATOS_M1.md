@@ -987,3 +987,50 @@ el título abreviado), que valen para todos los PDF.
    título, y la cuenta aparte, como las de E17f §2.
 3. **Comprobación:** con las reglas anteriores (sin repetir encabezados y sin abreviar el título), los guiones deben dar
    0 diferencias. Así se demuestra que no hay otra causa.
+
+### E18o: hallazgos de la confirmación RM1C (coordinador, 2026-11-29)
+
+La confirmación (Terra, sobre `6d2e815`) se cortó a los 22 minutos por el límite de uso del proveedor, con el informe
+parcial en «NO CONFIRMADAS». Lo que alcanzó a medir:
+
+- **Confirmado:** RM1-A-01 (`scaled_positive`: cierre relativo 0,0797 → 4,5·10⁻⁵, 0,9998617 en 30 pasadas; `weighted`:
+  0,0302 → 1,05·10⁻⁵, 1,3116115 en 33), RM1-A-04 (la inyección con FS 1000 falla) y RM1-A-06 (JRC 0 y JCS 1e308 dan el
+  FS de Mohr-Coulomb, 1,4423562). Sin efectos secundarios del cierre: 24 modelos razonables (Hoek-Brown, Barton-Bandis y
+  curvas monótonas, con y sin `ru`) × 5 métodos, todos `converged` antes y después y sin pasadas extra; 250 modelos
+  Hoek-Brown idénticos; los dos ejemplos del repositorio, con el mismo FS. Las notas `joint_step` y `joint_tie` salen
+  donde corresponde y no con familias idénticas ni con buzamientos distintos.
+- **Dos hallazgos nuevos,** reproducidos por el coordinador:
+
+1. **RM1C-01, MEDIA: la tolerancia de borde de E18m §1 está del lado equivocado.** El escalón está en δ = a (δ ≤ a es
+   junta y δ > a es roca), y la rampa del conversor queda entera del lado de la roca, en δ ∈ (a; a + 0,01°). En toda la
+   rampa el contrato dice roca. Junto al borde δ = a la moduladora del conversor vale casi lo de la junta, que es la
+   **mayor** discrepancia, no ruido: E18m §1 razonó mal. En `edge_44.99995` de la confirmación (a = b = 44,99995°, 8 bases
+   horizontales con δ = a + 5·10⁻⁵°), ogs da 2,65163 (roca, correcto) y cSlope 2,03802 (casi junta). El check sale FALLA,
+   y las dovelas cuentan «en el borde». Al revés, un error de ogs del mismo tipo (junta en δ apenas mayor que a) pasaría
+   el check. **Reemplaza a E18m §1:**
+   - Hay dos representaciones del escalón. **R+**, la de hoy: cada rampa del lado de la roca de su borde. **R−**: cada
+     rampa del lado de la junta, en δ ∈ (a − 0,01°; a). Toda dovela queda exacta en al menos una de las dos: una con
+     δ = a es junta en las dos, una en (a; a + 0,01°) es exacta en R− y una en (a − 0,01°; a) es exacta en R+.
+   - **Procedimiento por check.** Se corre cSlope con R+. Si ninguna de sus dovelas tiene δ dentro (abierto) de una rampa
+     de R+, la referencia es esa. Si no, se corre con R−, y si ninguna de las dovelas de esa corrida tiene δ dentro de una
+     rampa de R−, la referencia es la de R−. Si las dos corridas tienen dovelas en rampa, el check es «referencia no
+     concluyente». **No hay tolerancia angular.** Cada check informa la representación usada.
+   - **La batería.** Se espera que solo cambie la búsqueda de Spencer de M1-JNT-04 (su dovela en α = 45,0000099°, dentro
+     de la rampa de R+), a R−, sin cambiar su veredicto. `oracle.json` se regenera solo en los checks que cambien de
+     representación, informando el FS de antes y el de ahora. Si cambia otro check o un veredicto, PARA e informa.
+   - **Pruebas.** `edge_44.99995` usa R− y queda OK frente a ogs. `step_44.999` de la lente A también pasa a R− y queda
+     OK (reemplaza la prueba de E18m §1, que lo esperaba no concluyente). Un modelo con dovelas en las rampas de las dos
+     representaciones queda no concluyente.
+2. **RM1C-02, MEDIA: la excepción E18n compara solo el texto del PDF.** `identity.e18n.mjs` acepta una diferencia si el
+   texto de `pdftotext` difiere solo en encabezados repetidos o en un pie con «…». Un cambio del dibujo, que no es texto,
+   pasa entonces como excepción si viene junto con un encabezado repetido: el sondeo `pdf_probe2.mjs` de la confirmación
+   mueve una línea de la figura de 80 a 250 puntos y la excepción lo acepta. **Reemplaza a E18n §2:**
+   - `pdf.ts` recibe una opción, solo para los guiones de identidad e inalcanzable desde la interfaz, que dibuja con las
+     reglas anteriores: sin repetir encabezados y sin abreviar el pie. Por defecto, el comportamiento de hoy.
+   - Una diferencia del PDF es excepción E18n **solo si** el PDF del árbol actual dibujado con esa opción es igual, byte a
+     byte, al de la base (sin comprimir y comprimido, con el reloj y el azar fijos). El análisis del texto se conserva
+     solo para nombrar la causa.
+   - Prueba: el sondeo de la confirmación (un encabezado repetido más un cambio de la figura) da DIFERENTE.
+
+3. **Lo que falta confirmar,** cuando vuelva la cuota (la pasada se repite sobre el commit con estas correcciones): las
+   dos correcciones de arriba y, en Chrome, RM1-B-02 a B-05, B-07 y C-05.
