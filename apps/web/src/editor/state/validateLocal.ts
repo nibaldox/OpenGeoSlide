@@ -297,6 +297,69 @@ function crackFixedSearchNote(doc: ModelDoc, existing: readonly Issue[]): Issue 
   return { source: 'local', severity: 'nota', code: 'editor.crack_fixed_search', text: CRACK_FIXED_SEARCH_TEXT, path: '/analysis/tension_crack/depth' };
 }
 
+/** Texto del aviso local de escalón (E18l §5, RM1-B-06 y RM1-C-01): una familia con A = B. */
+export const JOINT_STEP_LOCAL_TEXT = 'Escalón (A = B): el FS puede cambiar varios por ciento con el número de dovelas. Use A < B, o compare varias particiones.';
+
+/** Texto del aviso local de empate (E18l §5, RM1-A-07 y RM1-C-02): dos familias del mismo material con el mismo buzamiento y el mismo sentido. */
+export function jointTieLocalText(n: number, m: number): string {
+  return `Las familias ${n} y ${m} tienen la misma orientación: gobierna la de menor número, y la otra no se usa.`;
+}
+
+/** Texto del aviso local de curva que baja (E18l §5): entre dos puntos la τ cae al crecer σ′n. */
+export function curveDescendsLocalText(x: number, y: number): string {
+  return `La curva baja entre σ′n = ${fmt(x)} y σ′n = ${fmt(y)}. Con una curva que baja, el resultado del lazo puede no ser único, y el FS puede cambiar con el número de dovelas.`;
+}
+
+/** Primer tramo de una curva válida (`strengthCurveError` = null) en que τ baja: el índice del punto de llegada, o `null`. */
+function firstDescent(points: unknown): number | null {
+  if (strengthCurveError(points) !== null) return null;
+  const pts = points as Point[];
+  const i = pts.findIndex((p, n) => n > 0 && p[1] < (pts[n - 1] as Point)[1]);
+  return i > 0 ? i : null;
+}
+
+/**
+ * Avisos locales de la resistencia de las juntas y de las curvas τ–σ′n (E18l §5): una familia con A = B (escalón), dos familias del mismo
+ * material con el mismo buzamiento y sentido, y una curva que baja entre dos puntos. Son avisos del editor, antes de calcular: no bloquean.
+ */
+function strengthShapeAdvisories(doc: ModelDoc): Issue[] {
+  const out: Issue[] = [];
+  const materials = Array.isArray(doc.materials) ? doc.materials : [];
+  materials.forEach((m, k) => {
+    if (!m) return;
+    const joints = Array.isArray(m.joints) ? m.joints : [];
+    joints.forEach((j, jj) => {
+      if (j && isNum(j.a) && isNum(j.b) && j.a === j.b) {
+        out.push(warning('editor.joint_step', JOINT_STEP_LOCAL_TEXT, `/materials/${k}/joints/${jj}/b`));
+      }
+    });
+    for (let i = 0; i < joints.length; i++) {
+      for (let j = i + 1; j < joints.length; j++) {
+        const first = joints[i];
+        const later = joints[j];
+        if (first && later && isNum(first.dip) && isNum(later.dip) && first.dip === later.dip && first.dip_direction === later.dip_direction) {
+          out.push(warning('editor.joint_tie', jointTieLocalText(i + 1, j + 1), `/materials/${k}/joints/${j}/dip`));
+        }
+      }
+    }
+    if (m.model === 'shear_normal') {
+      const i = firstDescent(m.strength_curve);
+      if (i !== null) {
+        const pts = m.strength_curve as Point[];
+        out.push(warning('editor.curve_descends', curveDescendsLocalText(pts[i - 1]![0], pts[i]![0]), `/materials/${k}/strength_curve/${i}/1`));
+      }
+    }
+    joints.forEach((j, jj) => {
+      if (!j || j.strength?.model !== 'shear_normal') return;
+      const i = firstDescent(j.strength.strength_curve);
+      if (i === null) return;
+      const pts = j.strength.strength_curve as Point[];
+      out.push(warning('editor.curve_descends', curveDescendsLocalText(pts[i - 1]![0], pts[i]![0]), `/materials/${k}/joints/${jj}/strength/strength_curve/${i}/1`));
+    });
+  });
+  return out;
+}
+
 function isNum(v: unknown): v is number {
   return isFiniteNumber(v);
 }
@@ -1473,6 +1536,7 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   validateReinforcements(doc, tol, issues);
   validateAnalysis(doc, extent, tol, issues);
   for (const a of geotechAdvisories(doc)) issues.push(warning(a.code, a.text, a.path));
+  for (const a of strengthShapeAdvisories(doc)) issues.push(a);
   const crackNote = crackFixedSearchNote(doc, issues);
   if (crackNote) issues.push(crackNote);
   return issues;
