@@ -281,12 +281,17 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1
 
     cs: dict = {"fos": None, "status": None, "error": None, "warnings": []}
     notes: list[str] = []
-    conv = None
+    m1_ref = None
     t0 = time.perf_counter()
     try:
-        conv = ogs_to_cslope(model, check)
+        if m1:
+            # E18o §1: R+, and R− when a critical slice of R+ is in one of its ramps (medicion.reference)
+            m1_ref = m1_medicion.reference(model, check, lambda doc: run_cslope(cs_module, doc))
+            conv, cs = m1_ref["conv"], m1_ref["cs"]
+        else:
+            conv = ogs_to_cslope(model, check)
+            cs = run_cslope(cs_module, conv.document)
         notes = conv.notes
-        cs = run_cslope(cs_module, conv.document)
     except UnsupportedModel as exc:
         cs["error"] = f"conversión no soportada: {exc}"
     except Exception as exc:  # keep the battery running; the failure is recorded
@@ -295,12 +300,14 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1
 
     verdict, reason = evaluate(kind, ogs, cs)
     m1_info = None
-    if m1 and conv is not None:
-        m1_info = m1_medicion.classify(conv, model, check, cs)
-        if m1_info["reason"] and cs["fos"] is not None:
-            verdict, reason = VERDICT_INCONCLUSIVE, m1_info["reason"]
-        elif m1_info["edge"]:
-            reason = f"{reason} (dovelas en el borde de la rampa: {len(m1_info['edge'])})".strip()
+    if m1_ref is not None:
+        if m1_ref["reason"] and cs["fos"] is not None:
+            verdict, reason = VERDICT_INCONCLUSIVE, m1_ref["reason"]
+        elif m1_ref["representation"] == "R−":
+            reason = (f"{reason} " if reason else "") + "(representación R−)"
+        m1_info = {"representacion": m1_ref["representation"] or "no concluyente",
+                   "en_rampa_R+": m1_ref["ramp_plus"], "en_rampa_R-": m1_ref["ramp_minus"],
+                   "cierre": m1_ref["closure"]["max"] if m1_ref["closure"] else None}
     return {
         "case_id": case["id"],
         "title": case["title"],
@@ -315,8 +322,7 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1
         "verdict": verdict,
         "reason": reason,
         "notes": notes,
-        "m1": None if m1_info is None else {"en_rampa": len(m1_info["ramp"]), "en_borde": len(m1_info["edge"]),
-                                             "cierre": m1_info["closure"]["max"] if m1_info["closure"] else None},
+        "m1": m1_info,
     }
 
 

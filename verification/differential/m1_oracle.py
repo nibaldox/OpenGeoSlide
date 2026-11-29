@@ -54,14 +54,24 @@ def write_circles() -> int:
 
 
 def build_oracle() -> dict:
+    """Rows: the cSlope FS of each check in its reference representation (E18o §1). A row has the field
+    ``representacion`` only when it is R− ("R−"); without it the row is R+, as before E18o. A check with no reference
+    (no solution, or «referencia no concluyente») goes to ``no_solution`` with its cause."""
     rows, no_solution = [], []
     for case, method, kind in run.m1_plan(cases()):
-        result = run.run_cslope(cslope, ogs_to_cslope(case["model"], {"method": method, "kind": kind}).document)
+        check = {"method": method, "kind": kind}
+        ref = run.m1_medicion.reference(case["model"], check, lambda doc: run.run_cslope(cslope, doc))
+        result = ref["cs"]
         key = {"id": case["id"], "method": method, "kind": kind}
-        if run.cslope_declares_no_solution(result):
+        if ref["reason"] and result["fos"] is not None:
+            no_solution.append({**key, "status": "referencia no concluyente", "reason": ref["reason"]})
+        elif run.cslope_declares_no_solution(result):
             no_solution.append({**key, "status": result["status"], "reason": run.cslope_no_solution_text(result)})
         else:
-            rows.append({**key, "fos": result["fos"], "converged": True})
+            row = {**key, "fos": result["fos"], "converged": True}
+            if ref["representation"] == "R−":
+                row["representacion"] = "R−"
+            rows.append(row)
     return {"source": f"cslope {cslope.__version__} mediante ogs_to_cslope", "fixed_max_rel": run.FIXED_MAX_REL,
             "search_max_rel": run.SEARCH_MAX_REL, "no_solution": no_solution, "rows": rows}
 
