@@ -72,8 +72,11 @@ describe('limitaciones de M1 (F8.12)', () => {
 describe('ayuda de M1 agregada por el coordinador (E18g §4, E18h §4, E18i §3)', () => {
   it('juntas: la sensibilidad del escalón a las dovelas y el número de cada familia', () => {
     const d = entry('joints').definition;
-    expect(d).toContain('Con un escalón el FS depende de la discretización');
-    expect(d).toContain('100 dovelas o más');
+    // B-06 / E18l §5: la ayuda ya no recomienda 100 dovelas; el escalón cambia varios por ciento y no es monótono.
+    expect(d).toContain('Con A = B, el FS puede cambiar varios por ciento con el número de dovelas, y no se acerca de forma monótona');
+    expect(d).toContain('(en el ejemplo del rajo con A = B = 8°: 1,391 con 50 dovelas, 1,333 con 75 y 1,358 desde 400)');
+    expect(d).toContain('Use A < B; si necesita un escalón, compare el FS con varias particiones, por ejemplo 50, 100, 200, 400 y 800 dovelas');
+    expect(d).not.toContain('100 dovelas o más');
     expect(d).toContain('familia 1 a 4');
   });
 
