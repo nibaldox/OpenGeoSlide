@@ -328,6 +328,37 @@ pub(crate) fn base_note(m: &ResolvedMaterial, alpha: f64, theta_b: f64) -> Optio
     }
 }
 
+/// The informative notes of E18l §2 that a base raises (`joint_step`, `joint_tie`), see [`joint_notes`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct JointNotes {
+    /// `joint_step`: the set that governs the base (`joints::select`) has `a = b`, and it governs (`t < 1`).
+    pub(crate) step: bool,
+    /// `joint_tie`: the governing set and another of the material have δ within 1e-9° and differ in `a`, `b` or law.
+    pub(crate) tie: bool,
+}
+
+/// The notes of E18l §2 of a base at the angle `theta_b` (radians, as in [`base_law`]), from the joint sets of its
+/// material. The governing set is `joints::select`; its rule does not change (the lowest index on a tie).
+pub(crate) fn joint_notes(m: &ResolvedMaterial, theta_b: f64) -> JointNotes {
+    if m.joint_windows.is_empty() {
+        return JointNotes::default();
+    }
+    let theta_deg = theta_b.to_degrees();
+    let (k, t) = crate::joints::select(&m.joint_windows, theta_deg);
+    let governing = m.joint_windows[k];
+    let step = t < 1.0 && governing.a == governing.b;
+    let delta_k = crate::joints::delta(theta_deg, governing.dip, governing.dip_direction);
+    let tie = m.joint_windows.iter().enumerate().any(|(j, other)| {
+        j != k
+            && (crate::joints::delta(theta_deg, other.dip, other.dip_direction) - delta_k).abs()
+                <= 1e-9
+            && (other.a != governing.a
+                || other.b != governing.b
+                || m.joint_laws[j] != m.joint_laws[k])
+    });
+    JointNotes { step, tie }
+}
+
 /// The tangent `(c, tan φ)` of a nonlinear base law at the effective normal stress `sigma` (F8.8):
 ///
 /// - Hoek-Brown: `hoek_brown::tangent` with the rule of the product (`compatibility = false`). The loop calls

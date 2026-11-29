@@ -114,6 +114,8 @@ OGS_INFORMATIVE_WARNINGS = (
     "non_circular_not_refined",   # E16x
     "nonlinear_tension",   # F8.10, E18c
     "shear_normal_extrapolated",   # F8.10, E18c
+    "joint_step",   # E18l §2: a family of joints with A = B governs part of a base
+    "joint_tie",   # E18l §2: two families of the same orientation govern the same part of a base
 )
 
 
