@@ -1,8 +1,8 @@
 // M1 W3 (E18l §2, RM1-B-06, RM1-C-01, RM1-A-07 y RM1-C-02): las notas `joint_step` y `joint_tie` son avisos de la web con sus textos,
 // llevan al panel de materiales y no cambian ningún caso publicado. Las pruebas no dependen del motor: el CLI de hoy no las emite.
 import { describe, expect, it } from 'vitest';
-import { issueTarget } from '../editor/app/issueNav';
 import { issuesFromReport } from '../editor/app/diagnostics';
+import { diagnosticsTargetFor } from '../editor/panels/DiagnosticsPanel';
 import { loadCaseDoc } from '../report/fixtures';
 import type { AnalysisReport, MethodReport, VerificationCheck } from './types';
 import { describeWarning, ENGINE_WARNING_CODES, PENDING_E6_WARNING_CODES, warningPath } from './warnings';
@@ -50,9 +50,21 @@ describe('joint_step y joint_tie: textos, severidad y ruta (E18l §2)', () => {
     expect(issues.find((i) => i.code === 'joint_tie')).toMatchObject({ severity: 'aviso', path: '/materials' });
   });
 
-  it('issueTarget lleva /materials (sin índice) al panel de materiales, sin campo ni selección', () => {
+  it('la nota lleva al panel de materiales: al primer material con familias, en su primera familia (diagnosticsTargetFor)', () => {
     const doc = loadCaseDoc('V047a');
-    expect(issueTarget('/materials', doc)).toMatchObject({ tab: 'materials', fieldPath: null });
+    const withJoints = { ...doc, materials: doc.materials.map((m, k) => (k === 0 ? { ...m, joints: [] } : m)) } as typeof doc;
+    const issue = { code: 'joint_step', path: '/materials' };
+    const target = diagnosticsTargetFor(issue, withJoints);
+    // Sin familias en ningún material, el destino es el panel con el primer material (la regla general de `/materials`).
+    expect(target).toMatchObject({ tab: 'materials', fieldPath: '/materials/0/name' });
+    const fam = { dip: 35, dip_direction: 'right' as const, a: 5, b: 15, strength: { model: 'mohr_coulomb' as const, cohesion: 0, friction_angle: 30 } };
+    const k = withJoints.materials.findIndex((m) => m.model === 'mohr_coulomb' || m.model === 'hoek_brown');
+    const ok = { ...withJoints, materials: withJoints.materials.map((m, i) => (i === k ? { ...m, joints: [fam] } : m)) } as typeof doc;
+    expect(diagnosticsTargetFor(issue, ok)).toEqual({
+      tab: 'materials',
+      selection: { kind: 'material', materialId: ok.materials[k]!.id },
+      fieldPath: `/materials/${k}/joints/0/dip`,
+    });
   });
 
   it('como aviso, la nota cambia la insignia de un caso que cumple: «Cumple, con aviso» (el caso publicado sin la nota sigue en «Cumple»)', () => {
