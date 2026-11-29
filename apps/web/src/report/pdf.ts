@@ -313,12 +313,21 @@ class Writer {
     this.ensure((title ? this.lineHeight(10) + 3 : 0) + rowHeight(header, true) + (rows[0] ? rowHeight(rows[0], false) : 0) + 1);
     if (title) this.paragraph(title, 10, 'bold');
 
-    const drawRow = (cells: string[], bold: boolean, fill: boolean): void => {
+    const drawRow = (cells: string[], bold: boolean, fill: boolean, continued = false): void => {
       this.font(bold ? 'bold' : 'normal', size);
       const wrapped = cells.map((c, i) => this.wrap(c, (widths[i] as number) - 2));
       const n = Math.max(...wrapped.map((w) => w.length));
       const h = lh * n + 1.5;
-      this.ensure(h);
+      // B-05 (RM1-B-05): una fila de datos que pasa a la página siguiente lleva la cabecera de nuevo, con su regla y sus unidades.
+      if (continued && this.y + h > BOTTOM) {
+        this.ensure(h);
+        this.doc.setDrawColor(...P.tableTopRule);
+        this.doc.setLineWidth(0.3);
+        this.doc.line(MARGIN, this.y, MARGIN + CONTENT_W, this.y);
+        drawRow(header, true, true);
+      } else {
+        this.ensure(h);
+      }
       if (fill) {
         this.doc.setFillColor(...P.tableHeaderBg);
         this.doc.rect(MARGIN, this.y, CONTENT_W, h, 'F');
@@ -338,7 +347,7 @@ class Writer {
     this.doc.setLineWidth(0.3);
     this.doc.line(MARGIN, this.y, MARGIN + CONTENT_W, this.y);
     drawRow(header, true, true);
-    for (const row of rows) drawRow(row, false, false);
+    for (const row of rows) drawRow(row, false, false, true);
     this.y += 4;
   }
 
@@ -837,17 +846,35 @@ function draw(doc: jsPDF, content: ReportContent): void {
     for (const b of section.blocks) w.block(b);
   });
 
-  // Pie de página.
+  // Pie de página. B-03 (RM1-B-03): el título se abrevia con «…» para que no pise el número de página, que va a la derecha.
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
     doc.setFont(FONT, 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...P.inkMuted);
-    doc.text(`OpenGeoSlide · ${content.title}`, MARGIN, PAGE_H - 9);
-    doc.text(`Página ${p} de ${total}`, PAGE_W - MARGIN, PAGE_H - 9, { align: 'right' });
+    const right = `Página ${p} de ${total}`;
+    const left = `OpenGeoSlide · ${fitFooterText(doc, content.title, CONTENT_W - doc.getTextWidth(right) - FOOTER_GAP_MM, 'OpenGeoSlide · ')}`;
+    doc.text(left, MARGIN, PAGE_H - 9);
+    doc.text(right, PAGE_W - MARGIN, PAGE_H - 9, { align: 'right' });
     doc.setTextColor(...P.ink);
   }
+}
+
+/** Hueco mínimo (mm) entre el título del pie y el número de página. */
+const FOOTER_GAP_MM = 4;
+
+/**
+ * El texto del pie abreviado con «…» para que, con `prefix` delante, quepa en `maxWidth` mm con la fuente ya fijada (B-03). Un texto que cabe
+ * vuelve tal cual; el corte se hace por caracteres (no por unidades de código), así que un par sustituto no se parte.
+ */
+export function fitFooterText(doc: jsPDF, text: string, maxWidth: number, prefix = ''): string {
+  const fits = (s: string): boolean => doc.getTextWidth(prefix + s) <= maxWidth;
+  if (fits(text)) return text;
+  const chars = Array.from(text);
+  let cut = chars.length;
+  while (cut > 0 && !fits(`${chars.slice(0, cut).join('').trimEnd()}…`)) cut -= 1;
+  return cut > 0 ? `${chars.slice(0, cut).join('').trimEnd()}…` : '…';
 }
 
 /** Genera el PDF. `jspdf` y las fuentes se cargan aquí, no al arrancar la aplicación. */
