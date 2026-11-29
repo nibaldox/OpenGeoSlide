@@ -456,8 +456,9 @@
       "id": "M1-JNT-04",
       "method": "spencer",
       "kind": "search",
-      "fos": 0.796558866464903,
-      "converged": true
+      "fos": 0.7965919245314161,
+      "converged": true,
+      "representacion": "R−"
     },
     {
       "id": "M1-JNT-04",
