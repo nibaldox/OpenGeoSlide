@@ -1183,3 +1183,32 @@ la clase de una base puede depender de ese último dígito, y otro programa que 
 distinto. No se cambia en la 0.7.0: es el lector de todas las versiones anteriores, y cambiarlo exige volver a medir la
 identidad con la 0.6.0. Queda declarado: la medición vuelve no concluyente |δ − a| ≤ 1·10⁻⁹° (E18q §1), y el aviso
 `joint_step` recomienda A < B.
+
+### E18s · Arbitraje de la revisión RM1C-3b (Terra, solo el motor)
+
+**Coordinador, 2026-11-29. La revisión se hizo sobre `7ada10b` y dio «no confirmadas», con dos hallazgos nuevos que el
+coordinador reprodujo. Las decisiones sobre RM1C3B-01 son del usuario.**
+
+- **Confirmado con ejecuciones propias:**
+  - RM1C3-01 (E18r), en la prolongación, el recorte, las dos puntas a la vez, el espejo y la polilínea ganadora de la
+    búsqueda no circular;
+  - RM1C2-02 (E18q §1), con una clase por tramo en el brazo a 45° con 15, 40, 80 y 120 dovelas;
+  - los círculos dan lo mismo, bit a bit, en los tres binarios de la 0.7.0;
+  - las polilíneas sin juntas dan lo mismo que en la 0.6.0;
+  - t sigue la regla del contrato con A < B, con dos materiales y dos familias.
+- **RM1C3B-01, MEDIA y preexistente** (el revisor la dio ALTA). El filtro final de nodos de las dovelas descarta un vértice
+  que queda a menos de `min_width` (1·10⁻⁹ del ancho del modelo) de un extremo de la superficie. Ese filtro existe
+  desde la 0.1, y las polilíneas, desde la 0.3. La primera dovela queda como una cuerda que salta ese vértice.
+  - Solo se alcanza cuando el ajuste de E13c deja un tramo extremo más angosto que `min_width`. En la práctica, eso es
+    un tramo casi vertical escrito con un Δx diminuto (el modelo de la pasada usa 1·10⁻⁷ m).
+  - Sin juntas, la 0.6.0 da lo mismo: FS 1,006886762681208, con la misma cuerda. M1 no lo vuelve más alcanzable: la
+    junta de esa dovela es la del tramo de su punto medio.
+  - **Decisión del usuario:** se declara en la 0.7.0 y se corrige en la versión siguiente, con su medición de identidad
+    frente a la 0.6.0. Recomendación: en caras casi verticales, usar Δx ≥ 1 mm.
+- **RM1C3B-02, MEDIA, se declara.** El error de 1 ulp del lector (E18r §2) se amplifica como ulp/L en un tramo de
+  longitud L. Con coordenadas de decenas de metros, supera la banda de 1·10⁻⁹° de la medición en tramos de menos de unos
+  0,4 mm. En el modelo de la pasada (un tramo de 2·10⁻⁷ m), la clase de una base cambia a 5·10⁻⁷° del borde. La banda no
+  cambia, y la batería no tiene tramos así. cSlope no encuentra superficie en ese modelo, así que no hubo una falsa
+  aceptación.
+- **El PDF y la identidad** (RM1C2-01, 03 y 04) siguen sin confirmación externa. La decisión de cómo revisarlos está
+  pendiente del usuario, porque Antigravity no tiene cuota.
