@@ -194,6 +194,8 @@ class Conversion:
     joint_ramps: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # E18o §1: the representation of the step, "+" (R+, rock-side ramps) or "-" (R−, joint-side ramps)
     joint_side: str = "+"
+    # E18p §1: material id -> its step window: the modifier points of this representation and the contract's parts
+    joint_windows: dict[str, dict] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- geometry
@@ -1454,24 +1456,58 @@ def modifier_ramps(points: list[list[float]]) -> list[tuple[float, float]]:
     return [(a0, a1) for (a0, v0), (a1, v1) in zip(points, points[1:]) if v0 != v1 and a1 > a0]
 
 
-def in_ramp(alpha: float, ramps: list[tuple[float, float]]) -> bool:
-    """True when the base at ``alpha`` (deg) lies strictly inside one of the open ramps (E18o §1: no tolerance)."""
-    return any(a0 < alpha < a1 for a0, a1 in ramps)
+def modulator_value(points: list[list[float]], alpha: float) -> float:
+    """The value of a modifier function at ``alpha`` (deg), interpolated between its points as the engine does (E18p §1).
+
+    Same rule as ``joints::modifier`` and as cSlope: exact at a point, linear between two, the first or last value
+    beyond the list.
+    """
+    k = next((i for i, p in enumerate(points) if p[0] >= alpha), len(points))
+    if k == 0:
+        return float(points[0][1])
+    if k == len(points):
+        return float(points[-1][1])
+    x1, f1 = points[k]
+    if x1 == alpha:
+        return float(f1)
+    x0, f0 = points[k - 1]
+    return float(f0 + (alpha - x0) / (x1 - x0) * (f1 - f0))
 
 
-def ramp_hits(conv: Conversion, slices: list[dict] | None) -> list[tuple[str, float]]:
-    """(material, α in deg) of the cSlope slices (``criticalSlices``, α in rad) whose base lies in a ramp of ``conv``.
+def joint_contract(m: dict, orientation: str) -> dict:
+    """The parts of the contract of a step joint (F8.13, E18p §1): the value of the modulator is the factor if δ ≤ a and 1
+    if not. δ is computed as the engine does (``joints::delta``): θb = sign·α in the model frame, β = −dip for ``right``
+    and +dip for ``left``, |θb − β|, and 180° − δ when that is above 90°.
+    """
+    joint = m["joints"][0]
+    return {"sign": 1.0 if orientation == "rtl" else -1.0,
+            "beta": -float(joint["dip"]) if joint["dip_direction"] == "right" else float(joint["dip"]),
+            "a": float(joint["a"]),
+            "factor": float(joint["strength"]["friction_angle"]) / float(m["friction_angle"])}
 
-    The ramps are those of the representation of ``conv`` (``conv.joint_side``). E18l §4a, E18o §1.
+
+def contract_value(window: dict, alpha: float) -> float:
+    """The value the contract gives the modulator at a base of inclination ``alpha`` (deg, sliding frame), E18p §1."""
+    between = abs(window["sign"] * alpha - window["beta"])
+    if between > 90.0:
+        between = 180.0 - between
+    return window["factor"] if between <= window["a"] else 1.0
+
+
+def inexact_hits(conv: Conversion, slices: list[dict] | None) -> list[tuple[str, float]]:
+    """(material, α in deg) of the cSlope slices (``criticalSlices``, α in rad) whose base is not exact in the representation
+    of ``conv`` (E18p §1): the modulator, interpolated at α as cSlope does, is not the contract's value. Compared without
+    tolerance, so the open ramps and the edges of the windows are covered in both representations.
     """
     hits: list[tuple[str, float]] = []
     for s in slices or []:
         name = (s.get("baseMaterial") or {}).get("name")
-        ramps = conv.joint_ramps.get(name) if name is not None else None
-        if ramps:
-            alpha = math.degrees(float(s["alpha"]))
-            if in_ramp(alpha, ramps):
-                hits.append((name, alpha))
+        window = conv.joint_windows.get(name) if name is not None else None
+        if window is None:
+            continue
+        alpha = math.degrees(float(s["alpha"]))
+        if modulator_value(window["points"], alpha) != contract_value(window, alpha):
+            hits.append((name, alpha))
     return hits
 
 
@@ -1760,9 +1796,11 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
     if not CSLOPE_MIN_SLICES <= slices <= CSLOPE_MAX_SLICES:
         raise UnsupportedModel(f"slices={slices} outside cSlope range {CSLOPE_MIN_SLICES}..{CSLOPE_MAX_SLICES}")
     # E18l §4a, E18o §1: the ramps of the step joints in this representation. Nothing is refused here: the bases of
-    # cSlope's own slices decide after the calculation (ramp_hits)
-    joint_ramps = {m["id"]: modifier_ramps(_joint_modifier(m, orientation, [], joint_side))
-                   for m in model.get("materials", []) if m.get("joints") is not None}
+    # cSlope's own slices decide after the calculation (inexact_hits, E18p §1)
+    joint_windows = {m["id"]: {**joint_contract(m, orientation),
+                               "points": _joint_modifier(m, orientation, [], joint_side)}
+                     for m in model.get("materials", []) if m.get("joints") is not None}
+    joint_ramps = {mid: modifier_ramps(w["points"]) for mid, w in joint_windows.items()}
 
     options: dict[str, Any] = {
         "method": METHOD_MAP.get(method, "Morgenstern-Price"),
@@ -1825,4 +1863,4 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
 
     document = {"format": "cslope-analysis", "formatVersion": 1, "definition": definition, "options": options}
     return Conversion(document=document, notes=notes, orientation=orientation, joint_ramps=joint_ramps,
-                      joint_side=joint_side)
+                      joint_side=joint_side, joint_windows=joint_windows)
