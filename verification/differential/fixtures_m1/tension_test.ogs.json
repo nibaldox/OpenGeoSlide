@@ -1,0 +1,92 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "units": "SI",
+  "materials": [
+    {
+      "id": "r",
+      "name": "R",
+      "model": "shear_normal",
+      "unit_weight": 19,
+      "strength_curve": [
+        [
+          0,
+          3
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          20,
+          18
+        ],
+        [
+          50,
+          28
+        ],
+        [
+          100,
+          40
+        ],
+        [
+          400,
+          90
+        ]
+      ],
+      "ru": 0.65
+    }
+  ],
+  "regions": [
+    {
+      "material": "r",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          15
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          35,
+          5
+        ],
+        [
+          50,
+          5
+        ],
+        [
+          50,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer",
+      "morgenstern_price",
+      "janbu_simplified",
+      "janbu_corrected"
+    ],
+    "slices": 40,
+    "tolerance": 1e-07,
+    "max_iterations": 1000,
+    "surface": {
+      "type": "circle",
+      "xc": 32,
+      "yc": 31,
+      "r": 26
+    }
+  }
+}

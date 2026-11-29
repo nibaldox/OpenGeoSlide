@@ -56,14 +56,18 @@ def write_circles() -> int:
 def build_oracle() -> dict:
     """Rows: the cSlope FS of each check in its reference representation (E18o §1). A row has the field
     ``representacion`` only when it is R− ("R−"); without it the row is R+, as before E18o. A check with no reference
-    (no solution, or «referencia no concluyente») goes to ``no_solution`` with its cause."""
+    (no solution, or «referencia no concluyente») goes to ``no_solution`` with its cause, except a check retained for
+    its tension cause (E18q §2 quater, hold.json): its row keeps cSlope's FS, as the retained checks of E18l §4b do."""
     rows, no_solution = [], []
+    hold_tension = run.load_m1_hold_tension()
     for case, method, kind in run.m1_plan(cases()):
         check = {"method": method, "kind": kind}
         ref = run.m1_medicion.reference(case["model"], check, lambda doc: run.run_cslope(cslope, doc))
         result = ref["cs"]
         key = {"id": case["id"], "method": method, "kind": kind}
-        if ref["reason"] and result["fos"] is not None:
+        retained = run.m1_medicion.tension_cause_matches(ref["tension"], hold_tension[f"{case['id']}|{method}|{kind}"]) \
+            if f"{case['id']}|{method}|{kind}" in hold_tension else False
+        if ref["reason"] and result["fos"] is not None and not retained:
             no_solution.append({**key, "status": "referencia no concluyente", "reason": ref["reason"]})
         elif run.cslope_declares_no_solution(result):
             no_solution.append({**key, "status": result["status"], "reason": run.cslope_no_solution_text(result)})

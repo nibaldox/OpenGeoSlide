@@ -308,7 +308,8 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1
         label = m1_ref["representation"] or ("no concluyente" if m1_ref["reason"] else "sin junta")
         m1_info = {"representacion": label,
                    "no_exactas_R+": m1_ref["inexact_plus"], "no_exactas_R-": m1_ref["inexact_minus"],
-                   "cierre": m1_ref["closure"]["max"] if m1_ref["closure"] else None}
+                   "cierre": m1_ref["closure"]["max"] if m1_ref["closure"] else None,
+                   "tension": m1_ref["tension"]}
     return {
         "case_id": case["id"],
         "title": case["title"],
@@ -1042,8 +1043,7 @@ def m1_plan(cases: list[dict]) -> list[tuple[dict, str, str]]:
     return plan
 
 
-def load_m1_hold(directory: str = M1_DIR) -> dict[str, str]:
-    """Checks of M1 that the engine does not reproduce, retained with their cause (`cases_m1/hold.json`): {"id|method|kind": cause}."""
+def _hold_entries(directory: str = M1_DIR) -> dict:
     path = os.path.join(directory, "hold.json")
     if not os.path.isfile(path):
         return {}
@@ -1051,13 +1051,35 @@ def load_m1_hold(directory: str = M1_DIR) -> dict[str, str]:
         return json.load(fh)
 
 
+def load_m1_hold(directory: str = M1_DIR) -> dict[str, str]:
+    """Checks of M1 that the engine does not reproduce, retained with their cause (`cases_m1/hold.json`): {"id|method|kind": cause}.
+    An entry is the cause text, or an object with ``causa`` (the text) and ``tension`` (E18q §2 quater, see below)."""
+    return {k: (v["causa"] if isinstance(v, dict) else v) for k, v in _hold_entries(directory).items()}
+
+
+def load_m1_hold_tension(directory: str = M1_DIR) -> dict[str, dict]:
+    """The retained checks whose cause is the tension rule of E18q §2: {"id|method|kind": {material, sigma, resist, tau}}.
+    Only those entries are accepted on the cause's figures (``m1_medicion.tension_cause_matches``)."""
+    return {k: v["tension"] for k, v in _hold_entries(directory).items() if isinstance(v, dict) and "tension" in v}
+
+
 def m1_key(row: dict) -> str:
     return f"{row['case_id']}|{row['method']}|{row['kind']}"
 
 
+def m1_held_ok(row: dict, hold_tension: dict[str, dict]) -> bool:
+    """A check listed in hold.json is retained only when its cause is the recorded one (E18q §2 quater). A check whose
+    entry names the tension rule is held only with that tension cause, to its figures; the others (BB-02, E18l §4b) are
+    held by their entry and their oracle test."""
+    spec = hold_tension.get(m1_key(row))
+    if spec is None:
+        return True
+    return m1_medicion.tension_cause_matches((row.get("m1") or {}).get("tension"), spec)
+
+
 def m1_unretained_failures(rows: list[dict], hold: dict[str, str]) -> list[dict]:
     """Rows that do not pass and are not retained: what `--require-m1` fails on. A retained row that passes is reported, not failed."""
-    return [r for r in rows if r["verdict"] not in PASS_VERDICTS and m1_key(r) not in hold]
+    return [r for r in rows if r["verdict"] not in PASS_VERDICTS and not (r.get("held") and m1_key(r) in hold)]
 
 
 def load_m1_cases(directory: str = M1_DIR) -> list[dict]:
@@ -1210,9 +1232,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: se esperaban {EXPECTED_CASES_M1} modelos M1 y hay {len(m1_cases)}", file=sys.stderr)
             return 1
         m1_hold = load_m1_hold()
+        m1_hold_tension = load_m1_hold_tension()
         for case, method, kind in m1_plan(m1_cases):
             row = run_check(cs_module, exe, case, method, kind, m1=True)
-            if m1_key(row) in m1_hold:
+            if m1_key(row) in m1_hold and m1_held_ok(row, m1_hold_tension):
                 row["held"] = m1_hold[m1_key(row)]
             m1_rows.append(row)
             print(f"{case['id']} {method} {kind} listo (M1)", flush=True)

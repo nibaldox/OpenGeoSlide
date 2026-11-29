@@ -1,3 +1,11 @@
 {
+  "M1-CUR-02|bishop|fixed": {
+    "causa": "E18q §2 quater (ley de tracción): en la superficie fija de Bishop, cSlope aplica 2,80591 en la dovela de material banda con σ′n = −0,547769 kPa, y el contrato da τ = 3 (F8.3: τ(0) = 3, acotado a ≥ 0 en tracción). Error relativo 0,0155 frente al límite de 1e-3 de E18q §2. cSlope interpola la curva en tracción y no aplica la regla del contrato; no se corrige sin tocar el motor. Retenido (xfail estricto): la referencia es no concluyente; el FS de cSlope (1,117258) queda en oracle.json sin cambio.",
+    "tension": {"material": "banda", "sigma": -0.547769, "resist": 2.80591, "tau": 3}
+  },
+  "M1-CUR-02|bishop|search": {
+    "causa": "E18q §2 quater (ley de tracción): en la búsqueda de Bishop, el círculo crítico de cSlope es el mismo que el fijo (FS 1,117258); cSlope aplica 2,80591 en la dovela de material banda con σ′n = −0,547769 kPa, y el contrato da τ = 3. Error relativo 0,0155 frente al límite de 1e-3 de E18q §2. Retenido (xfail estricto) con la misma causa que M1-CUR-02 Bishop fijo.",
+    "tension": {"material": "banda", "sigma": -0.547769, "resist": 2.80591, "tau": 3}
+  },
   "M1-BB-02|spencer|fixed": "E11b (admisibilidad m_α) en una dovela del pie con σ′n 0,2 kPa bajo el tope de 70°; ver E18i. Retenido de forma permanente (xfail estricto): el motor mantiene la admisibilidad E11b y no se arregla. Medido en la fase B: ogs, Spencer, círculo fijo, `not_converged` con aviso `no_lambda_root` en la primera pasada del lazo; cSlope da 1,66257; Bishop (1,66243), Morgenstern-Price (1,66045) y Janbu sí convergen en el mismo modelo, y la búsqueda de Spencer da 1,66262. No cambia con 30 a 100 dovelas, `max_iterations` 2000 ni `tolerance` 1e-4."
 }
