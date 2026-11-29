@@ -1069,12 +1069,16 @@ def m1_key(row: dict) -> str:
 
 def m1_held_ok(row: dict, hold_tension: dict[str, dict]) -> bool:
     """A check listed in hold.json is retained only when its cause is the recorded one (E18q §2 quater). A check whose
-    entry names the tension rule is held only with that tension cause, to its figures; the others (BB-02, E18l §4b) are
-    held by their entry and their oracle test."""
+    entry names the tension rule is held only with that tension cause, to its figures, and with the FS of ogs inside the
+    criterion of the check against cSlope's FS (search: ogs ≤ 1,01·cSlope; fixed: |Δ| ≤ 0,5 %): the reference is
+    inconclusive, the ogs FS is still watched. The others (BB-02, E18l §4b) are held by their entry and their oracle test."""
     spec = hold_tension.get(m1_key(row))
     if spec is None:
         return True
-    return m1_medicion.tension_cause_matches((row.get("m1") or {}).get("tension"), spec)
+    if not m1_medicion.tension_cause_matches((row.get("m1") or {}).get("tension"), spec):
+        return False
+    verdict, _ = evaluate(row["kind"], row["ogs"], row["cslope"])
+    return verdict in PASS_VERDICTS
 
 
 def m1_unretained_failures(rows: list[dict], hold: dict[str, str]) -> list[dict]:

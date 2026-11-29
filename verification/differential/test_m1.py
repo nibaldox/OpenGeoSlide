@@ -276,12 +276,19 @@ def is_retained_tension_cause(case_id: str, method: str, kind: str) -> bool:
 
 
 def check_against_oracle(case_id: str, method: str, kind: str, ogs: dict) -> None:
-    """El criterio E9b del check contra el oráculo. Un retenido exacto lanza RetainedFailure; el resto, AssertionError."""
+    """El criterio E9b del check contra el oráculo. Un retenido exacto lanza RetainedFailure; el resto, AssertionError.
+    E18q §2 quater (corregido): un retenido por la ley de tracción se acepta solo si el FS de ogs cumple el criterio del
+    check frente al FS de cSlope (búsqueda: ogs ≤ 1,01·cSlope; fija: |Δ| ≤ 0,5 %); fuera de criterio es AssertionError."""
     key = f"{case_id}|{method}|{kind}"
-    if is_retained_cause(key, ogs) or is_retained_tension_cause(case_id, method, kind):
+    if is_retained_cause(key, ogs):
         raise RetainedFailure(run.load_m1_hold()[key])
     ref = oracle_fos(case_id, method, kind)
     verdict, reason = run.evaluate(kind, ogs, {"fos": ref, "status": "converged", "error": None, "warnings": []})
+    if is_retained_tension_cause(case_id, method, kind):
+        if verdict in run.PASS_VERDICTS:
+            raise RetainedFailure(run.load_m1_hold()[key])
+        raise AssertionError(f"{case_id} {method} {kind}: retenido por tracción, pero ogs {ogs['fos']} sale del criterio "
+                             f"frente a cSlope {ref}: {reason}")
     assert verdict in run.PASS_VERDICTS, f"{case_id} {method} {kind}: ogs {ogs['fos']} frente a cSlope {ref}: {reason}"
 
 
@@ -346,12 +353,31 @@ def test_m1_retained_tension_classifier_accepts_only_the_recorded_cause():
     assert match({**exact, "resist": 2.9}, spec) is False
     assert match({**exact, "tau": 2.0}, spec) is False
     assert match(None, spec) is False                        # sin causa de tracción: la referencia no es esta
-    row = {"case_id": "M1-CUR-02", "method": "bishop", "kind": "fixed", "verdict": "FALLA", "m1": {"tension": None}}
-    assert run.m1_held_ok(row, run.load_m1_hold_tension()) is False
+    ok_ogs = {"fos": 1.117437365446303, "status": "converged", "error": None, "warnings": []}
+    cs_ref = {"fos": 1.1172578397418003, "status": "converged", "error": None, "warnings": []}
+    row = {"case_id": "M1-CUR-02", "method": "bishop", "kind": "fixed", "verdict": "referencia no concluyente",
+           "m1": {"tension": None}, "ogs": ok_ogs, "cslope": cs_ref}
+    assert run.m1_held_ok(row, run.load_m1_hold_tension()) is False          # sin causa de tracción
     row["m1"] = {"tension": exact}
-    assert run.m1_held_ok(row, run.load_m1_hold_tension()) is True
+    assert run.m1_held_ok(row, run.load_m1_hold_tension()) is True           # causa exacta y ogs en criterio
+    row["ogs"] = {**ok_ogs, "fos": 1000.0}                                   # FS de ogs inyectado fuera del criterio
+    assert run.m1_held_ok(row, run.load_m1_hold_tension()) is False
     # una causa distinta del retenido de BB-02 (sin entrada de tracción) se mantiene por su entrada, como en E18l §4b
     assert run.m1_held_ok({"case_id": "M1-BB-02", "method": "spencer", "kind": "fixed", "m1": {}}, {}) is True
+
+
+def test_m1_cur02_retained_tension_needs_ogs_inside_the_check_criterion():
+    """E18q §2 quater (corregido): el retenido de CUR-02 por la ley de tracción exige, además, que el FS de ogs cumpla el
+    criterio del check frente a cSlope (búsqueda ogs ≤ 1,01·cSlope; fija |Δ| ≤ 0,5 %). Con la causa exacta y un FS de ogs
+    inyectado fuera del criterio (1000), no se acepta: AssertionError, no RetainedFailure. BB-02 no cambia (su causa es ogs)."""
+    for kind in ("fixed", "search"):
+        ref = oracle_fos("M1-CUR-02", "bishop", kind)
+        with pytest.raises(RetainedFailure):                                  # FS de ogs en el criterio: retenido
+            check_against_oracle("M1-CUR-02", "bishop", kind,
+                                 {"error": None, "status": "converged", "fos": ref, "warnings": []})
+        with pytest.raises(AssertionError, match="sale del criterio"):        # FS inyectado fuera: no se acepta
+            check_against_oracle("M1-CUR-02", "bishop", kind,
+                                 {"error": None, "status": "converged", "fos": 1000.0, "warnings": []})
 
 
 def test_m1_ogs_mirror_pairs_agree_to_1e9(engine):
