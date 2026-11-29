@@ -27,10 +27,32 @@ pub const POLYLINE_MIN_DX_FRACTION: f64 = 1e-9;
 
 /// Polyline `[[x, y], …]` with `x` strictly increasing (validated by [`validate_polyline`]).
 ///
-/// The one in a `Surface` that is analysed is the **fitted** one (see [`Surface::fit_to_ground`]).
+/// The one in a `Surface` that is analysed is the **fitted** one (see [`Surface::fit_to_ground`]). `segment_theta` has
+/// one entry per segment: the inclination `θb` (radians, frame of the model) of the **declared** segment that the
+/// segment comes from (E18q §1, E18r). The joints read it, not the chord of the fitted vertices, so a prolonged end
+/// segment has the inclination of the declared end segment, and a trimmed one that of its declared segment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Polyline {
     pub points: Vec<Point>,
+    segment_theta: Vec<f64>,
+}
+
+impl Polyline {
+    /// A declared polyline: each segment has the inclination of its own two vertices, `atan2(Δy, Δx)` (E18q §1).
+    pub fn declared(points: Vec<Point>) -> Self {
+        let segment_theta = segment_angles(&points);
+        Polyline {
+            points,
+            segment_theta,
+        }
+    }
+}
+
+/// `atan2(Δy, Δx)` of each segment of `pts`, the inclination `θb` in the frame of the model.
+fn segment_angles(pts: &[Point]) -> Vec<f64> {
+    pts.windows(2)
+        .map(|w| (w[1][1] - w[0][1]).atan2(w[1][0] - w[0][0]))
+        .collect()
 }
 
 /// The slip surface: a circle (fixed, or the result of the search) or a fixed polyline.
@@ -46,9 +68,9 @@ impl Surface {
     pub fn from_spec(spec: &SurfaceSpec) -> Self {
         match spec {
             SurfaceSpec::Circle(c) => Surface::Circle(*c),
-            SurfaceSpec::Polyline { points } => Surface::Polyline(Polyline {
-                points: points.clone(),
-            }),
+            SurfaceSpec::Polyline { points } => {
+                Surface::Polyline(Polyline::declared(points.clone()))
+            }
         }
     }
 
@@ -161,12 +183,12 @@ impl Surface {
         matches!(self, Surface::Polyline(_))
     }
 
-    /// E18q §1: the inclination `θb` of the **segment of a polyline** that holds the abscissa `x`, in the frame of the
-    /// model: `atan2` of its two vertices, the same for every base on that segment. `None` on a circle.
+    /// E18q §1 and E18r: the inclination `θb` of the segment of a polyline that holds the abscissa `x`, in the frame of
+    /// the model, as the joints read it: that of the **declared** segment the segment comes from (see [`Polyline`]).
+    /// The same for every base on that segment. `None` on a circle, and on a polyline of fewer than two vertices.
     ///
     /// The vertices have `x` strictly increasing (validated), so the segment is `[v_k, v_{k+1}]` with
-    /// `v_k.x ≤ x < v_{k+1}.x`, and the last one if `x` is at or beyond the last vertex. A polyline of fewer than two
-    /// vertices has no segment: `None`.
+    /// `v_k.x ≤ x < v_{k+1}.x`, and the last one if `x` is at or beyond the last vertex.
     pub(crate) fn segment_inclination(&self, x: f64) -> Option<f64> {
         let Surface::Polyline(p) = self else {
             return None;
@@ -176,8 +198,7 @@ impl Surface {
             return None;
         }
         let k = pts.partition_point(|v| v[0] <= x).clamp(1, pts.len() - 1) - 1;
-        let (a, b) = (pts[k], pts[k + 1]);
-        Some((b[1] - a[1]).atan2(b[0] - a[0]))
+        Some(p.segment_theta[k])
     }
 
     /// The surface that is analysed: a circle is itself; a polyline is **extended** at each end, along its end
@@ -193,9 +214,13 @@ impl Surface {
     pub(crate) fn fit_to_ground(&self, pm: &PreparedModel) -> Result<Surface, &'static str> {
         match self {
             Surface::Circle(_) => Ok(self.clone()),
-            Surface::Polyline(p) => {
-                fit_polyline(pm, &p.points).map(|points| Surface::Polyline(Polyline { points }))
-            }
+            Surface::Polyline(p) => fit_polyline(pm, &p.points).map(|points| {
+                let segment_theta = inherited_theta(&points, &p.points, &p.segment_theta);
+                Surface::Polyline(Polyline {
+                    points,
+                    segment_theta,
+                })
+            }),
         }
     }
 
@@ -307,9 +332,7 @@ pub(crate) fn search_polyline_admissible(pm: &PreparedModel, points: &[Point]) -
             return false;
         }
     }
-    let s = Surface::Polyline(Polyline {
-        points: points.to_vec(),
-    });
+    let s = Surface::Polyline(Polyline::declared(points.to_vec()));
     s.fit_to_ground(pm).is_ok()
 }
 
@@ -549,6 +572,25 @@ fn fit_start(pts: &[Point], pieces: &[GroundPiece], tol: f64) -> Result<Vec<Poin
         }
     }
     Err(POLYLINE_NO_GROUND_CROSSING)
+}
+
+/// E18r: the inclination of each segment of a fitted polyline, from the **declared** segment it comes from. A segment
+/// of the fitted polyline lies within one declared segment: the prolonged end segments are the first and the last of
+/// the declared ones, and a trimmed segment is the declared one that the trim cuts. Its midpoint tells which one, and
+/// an abscissa beyond the declared ends counts as the end segment. The inclination is the declared one, not the one of
+/// the fitted vertices, which carry the rounding of the crossing with the ground.
+fn inherited_theta(fitted: &[Point], declared: &[Point], declared_theta: &[f64]) -> Vec<f64> {
+    fitted
+        .windows(2)
+        .map(|w| {
+            let xm = 0.5 * (w[0][0] + w[1][0]);
+            let j = declared
+                .partition_point(|v| v[0] <= xm)
+                .clamp(1, declared.len() - 1)
+                - 1;
+            declared_theta[j]
+        })
+        .collect()
 }
 
 /// `fit_to_ground` of a polyline (F3.3): see [`Surface::fit_to_ground`].
@@ -791,9 +833,7 @@ mod tests {
     }
 
     fn polyline(points: &[[f64; 2]]) -> Surface {
-        Surface::Polyline(Polyline {
-            points: points.to_vec(),
-        })
+        Surface::Polyline(Polyline::declared(points.to_vec()))
     }
 
     fn fitted_points(pm: &PreparedModel, points: &[[f64; 2]]) -> Vec<[f64; 2]> {
@@ -1122,6 +1162,34 @@ mod tests {
             SurfaceOut::Polyline {
                 points: vec![[0.0, 1.0], [2.0, 3.0]]
             }
+        );
+    }
+}
+
+#[cfg(test)]
+mod e18r_tests {
+    use super::inherited_theta;
+
+    /// E18r: a fitted segment takes the inclination of the declared segment it lies in. The prolonged start segment and
+    /// the prolonged end segment take those of the declared end segments, a kept segment its own, and a trimmed one
+    /// that of the declared segment that the trim cuts.
+    #[test]
+    fn inherited_inclination_follows_the_declared_segment() {
+        let declared = [[0.0, 0.0], [10.0, 1.0], [20.0, 1.0]];
+        let theta = [0.1, 0.2];
+        // Prolonged at the start (x < 0), kept to x = 10, trimmed at x = 15 (inside the second declared segment),
+        // and prolonged at the end beyond x = 20 from the declared end.
+        let fitted = [
+            [-2.0, -0.2],
+            [0.0, 0.0],
+            [10.0, 1.0],
+            [15.0, 1.5],
+            [20.0, 1.0],
+            [25.0, 0.0],
+        ];
+        assert_eq!(
+            inherited_theta(&fitted, &declared, &theta),
+            vec![0.1, 0.1, 0.2, 0.2, 0.2]
         );
     }
 }

@@ -431,9 +431,7 @@ pub(crate) fn run<E: FnMut(&Surface) -> Option<(f64, bool)>>(
             let idx = stats.generated;
             stats.generated += 1;
             stats.evaluated += 1;
-            let f = guarded(&Surface::Polyline(Polyline {
-                points: points.clone(),
-            }));
+            let f = guarded(&Surface::Polyline(Polyline::declared(points.clone())));
             if let Some(f) = f {
                 candidates.push((f, idx, points));
             }
@@ -457,7 +455,7 @@ pub(crate) fn run<E: FnMut(&Surface) -> Option<(f64, bool)>>(
             }
             stats.evaluated += 1;
             generation_phase.set(false);
-            let f = guarded(&Surface::Polyline(Polyline { points: p.clone() }));
+            let f = guarded(&Surface::Polyline(Polyline::declared(p.clone())));
             generation_phase.set(true);
             if let Some(f) = f {
                 #[cfg(test)]
@@ -481,7 +479,7 @@ pub(crate) fn run<E: FnMut(&Surface) -> Option<(f64, bool)>>(
                 let idx = stats.generated;
                 stats.generated += 1;
                 stats.evaluated += 1;
-                if let Some(f) = guarded(&Surface::Polyline(Polyline { points: q.clone() })) {
+                if let Some(f) = guarded(&Surface::Polyline(Polyline::declared(q.clone()))) {
                     candidates.push((f, idx, q.clone()));
                     let df = f - current_f;
                     if df <= 0.0 || rng.uniform(0.0, 1.0) < (-df / t).exp() {
@@ -558,7 +556,7 @@ pub(crate) fn run<E: FnMut(&Surface) -> Option<(f64, bool)>>(
                 stats.evaluated += used;
                 stats.polish_evaluated = used;
             }
-            winner = Some(Surface::Polyline(Polyline { points: p }));
+            winner = Some(Surface::Polyline(Polyline::declared(p)));
         }
         stats.global_fos = Some(f);
     }

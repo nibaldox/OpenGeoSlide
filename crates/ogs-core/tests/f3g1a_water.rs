@@ -114,9 +114,7 @@ fn terms_of(doc: &Value) -> Vec<PondTerms> {
     let surface = match &r.surface {
         ogs_core::report::SurfaceOut::Circle(c) => Surface::Circle(*c),
         ogs_core::report::SurfaceOut::Polyline { points } => {
-            Surface::Polyline(ogs_core::surface::Polyline {
-                points: points.clone(),
-            })
+            Surface::Polyline(ogs_core::surface::Polyline::declared(points.clone()))
         }
     };
     water::ponded_terms(&pm, &surface, &r.slices, water::sliding_sign(&pm))

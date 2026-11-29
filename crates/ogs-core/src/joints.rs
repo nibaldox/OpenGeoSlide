@@ -10,7 +10,7 @@
 //!   not reflected in the mirror image of a model;
 //! - a joint reads `theta_b_deg`, the inclination of the base in the frame of the **model**,
 //!   `atan((y_right − y_left)/width)` in degrees, counter-clockwise from +x; on a polyline it is the inclination of the
-//!   segment that holds the base (E18q §1). In the mirror image of a model the
+//!   declared segment that holds the base (E18q §1, E18r). In the mirror image of a model the
 //!   `dip_direction` of a joint is reflected with it.
 //!
 //! The callers are `strength::base_law`, `strength::base_note`, `strength::tangent`, `strength::tau` and the SHANSEP
