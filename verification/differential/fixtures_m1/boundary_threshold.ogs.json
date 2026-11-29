@@ -1,0 +1,95 @@
+{
+  "format": "opengeoslide",
+  "version": "0.8",
+  "units": "SI",
+  "materials": [
+    {
+      "id": "r",
+      "name": "R",
+      "model": "mohr_coulomb",
+      "unit_weight": 20,
+      "cohesion": 2,
+      "friction_angle": 20,
+      "joints": [
+        {
+          "dip": 15,
+          "dip_direction": "left",
+          "a": 7.874983651098203,
+          "b": 7.874983651098203,
+          "strength": {
+            "model": "mohr_coulomb",
+            "cohesion": 0,
+            "friction_angle": 0
+          }
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "material": "r",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          15
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          35,
+          5
+        ],
+        [
+          50,
+          5
+        ],
+        [
+          50,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "spencer"
+    ],
+    "slices": 40,
+    "tolerance": 1e-07,
+    "max_iterations": 1000,
+    "surface": {
+      "type": "polyline",
+      "points": [
+        [
+          12,
+          15
+        ],
+        [
+          19,
+          9
+        ],
+        [
+          25,
+          4
+        ],
+        [
+          30,
+          4
+        ],
+        [
+          38,
+          5
+        ]
+      ]
+    }
+  }
+}

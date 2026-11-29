@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import sys
 from pathlib import Path
@@ -233,11 +234,17 @@ def test_m1_e18p_r_minus_was_accepted_by_the_open_ramp_rule_of_642ddb6():
 
 # -------------------------------------------------- la batería: representación y rampa de cada check
 
-def test_m1_battery_has_no_inconclusive_check_and_r_minus_only_where_expected(capsys):
-    """E18o §1: en la batería, ningún check queda no concluyente, y R− solo aparece en M1-JNT-04 búsqueda Spencer."""
+def test_m1_battery_inconclusive_are_only_the_two_retained_tension_causes_and_r_minus_only_where_expected(capsys):
+    """E18o §1, E18q §2 quater: en la batería, los únicos checks no concluyentes son M1-CUR-02 Bishop (búsqueda y fijo),
+    cada uno por su causa de tracción con las cifras de hold.json; R− solo aparece en M1-JNT-04 búsqueda Spencer."""
     rows = _battery()
     inconclusive = [key for key, _, _, r in rows if r["reason"]]
-    assert inconclusive == [], f"no concluyentes: {inconclusive}"
+    assert sorted(inconclusive) == ["M1-CUR-02-bishop-fixed", "M1-CUR-02-bishop-search"], f"no concluyentes: {inconclusive}"
+    spec = run.load_m1_hold_tension()
+    for _, case, check, r in rows:
+        if r["reason"]:
+            held = f"{case['id']}|{check['method']}|{check['kind']}"
+            assert medicion.tension_cause_matches(r["tension"], spec[held]), held
     minus = [key for key, _, _, r in rows if r["representation"] == "R−"]
     assert minus == ["M1-JNT-04-spencer-search"], minus
     with capsys.disabled():
@@ -281,7 +288,52 @@ def test_m1_closure_above_1e3_is_inconclusive():
     # en búsqueda el cierre no clasifica: la regla de cierre es de la superficie fija (E18l §4c)
     search = medicion.classify(Conversion(document={}), model, {"method": "spencer", "kind": "search"},
                                {"fos": 1.0, "slices": [model_slice(math.degrees(math.atan(0.5015)))]})
-    assert search["closure"] is None and search["reason"] is None
+    assert search["closure"]["max"] is None and search["reason"] is None
+
+
+# ----------------------------------- (E18q) la referencia exacta en tracción y el borde numérico
+
+FIXTURES = HERE / "fixtures_m1"
+
+
+def test_m1_numeric_edge_boundary_threshold_is_inconclusive(capsys):
+    """E18q §1: `boundary-threshold` tiene 13 bases de cSlope en R+ con |δ − a| ≤ 1e-9° (8,9·10⁻¹⁶° en α = −7,125°). La
+    referencia es no concluyente «(borde numérico)», sin representación; la tolerancia es la única angular de la medición."""
+    model = json.loads((FIXTURES / "boundary_threshold.ogs.json").read_text(encoding="utf-8"))
+    ref = medicion.reference(model, {"method": "spencer", "kind": "fixed"}, _run_cs)
+    assert ref["reason"] is not None and ref["reason"].startswith("referencia no concluyente (borde numérico)")
+    assert ref["representation"] is None and ref["tension"] is None
+    assert "13 bases" in ref["reason"] and "α = -7.1250163489°" in ref["reason"]
+    assert medicion.BOUNDARY_EPS_DEG == 1e-9
+
+
+def test_m1_tension_test_ru_065_is_inconclusive_by_the_contract_tension_rule():
+    """E18q §2: `tension-test` (ru = 0,65, Bishop fijo). En la dovela con σ′n = −1,215 cSlope aplica 1,906 y el contrato da
+    τ = 3 (F8.3, τ(0) = 3): error relativo 0,0817 > 1e-3. La referencia es no concluyente por tracción, y el retenido no
+    se confunde con el borde ni con el cierre."""
+    model = json.loads((FIXTURES / "tension_test.ogs.json").read_text(encoding="utf-8"))
+    ref = medicion.reference(model, {"method": "bishop", "kind": "fixed"}, _run_cs)
+    assert ref["reason"] is not None and ref["reason"].startswith("referencia no concluyente: en tracción")
+    assert ref["tension"]["material"] == "r" and ref["tension"]["tau"] == pytest.approx(3.0)
+    assert ref["tension"]["sigma"] == pytest.approx(-1.2153544, abs=1e-6)
+    assert ref["tension"]["resist"] == pytest.approx(1.906181, abs=1e-6)
+    assert ref["tension"]["rel"] == pytest.approx(0.0817, abs=1e-3)
+    assert ref["representation"] is None and ref["closure"]["max"] is not None   # la tracción es la única causa
+
+
+def test_m1_cur02_bishop_retained_cause_is_exactly_the_tension_law():
+    """E18q §2 quater: M1-CUR-02 Bishop, búsqueda y fijo, quedan no concluyentes por una sola causa: la dovela de tracción
+    (banda, σ′n −0,547769, cSlope 2,80591 frente a τ = 3). Su cierre y su representación no son la causa."""
+    cases = {m["meta"]["id"]: m for m in build_m1.models()}
+    spec = run.load_m1_hold_tension()
+    for kind in ("fixed", "search"):
+        ref = medicion.reference(cases["M1-CUR-02"], {"method": "bishop", "kind": kind}, _run_cs)
+        key = f"M1-CUR-02|bishop|{kind}"
+        assert ref["reason"].startswith("referencia no concluyente: en tracción"), key
+        assert medicion.tension_cause_matches(ref["tension"], spec[key]), key
+        assert ref["tension"]["material"] == "banda" and ref["tension"]["tau"] == pytest.approx(3.0)
+        assert f"{ref['tension']['sigma']:.6g}" == "-0.547769" and f"{ref['tension']['resist']:.6g}" == "2.80591"
+        assert ref["inexact_plus"] is None and ref["representation"] is None
 
 
 # -------------------------------------------------------------------------- (d) muestreo de Barton-Bandis

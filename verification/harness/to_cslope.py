@@ -1486,12 +1486,16 @@ def joint_contract(m: dict, orientation: str) -> dict:
             "factor": float(joint["strength"]["friction_angle"]) / float(m["friction_angle"])}
 
 
+def delta_deg(window: dict, alpha: float) -> float:
+    """δ of a base of inclination ``alpha`` (deg, sliding frame) against the joint of ``window``, as ``joints::delta``
+    computes it (F8.5, E18p §1): in [0, 90]."""
+    between = abs(window["sign"] * alpha - window["beta"])
+    return 180.0 - between if between > 90.0 else between
+
+
 def contract_value(window: dict, alpha: float) -> float:
     """The value the contract gives the modulator at a base of inclination ``alpha`` (deg, sliding frame), E18p §1."""
-    between = abs(window["sign"] * alpha - window["beta"])
-    if between > 90.0:
-        between = 180.0 - between
-    return window["factor"] if between <= window["a"] else 1.0
+    return window["factor"] if delta_deg(window, alpha) <= window["a"] else 1.0
 
 
 def inexact_hits(conv: Conversion, slices: list[dict] | None) -> list[tuple[str, float]]:
