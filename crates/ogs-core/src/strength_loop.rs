@@ -9,6 +9,9 @@
 //! Codes (F8.10): `hoek_brown_not_converged` when the loop does not converge and every base of the loop is pure
 //! Hoek-Brown, `nonlinear_not_converged` otherwise; the notes `hoek_brown_low_confinement` (pure Hoek-Brown bases),
 //! `nonlinear_tension` and `shear_normal_extrapolated`, once per method.
+//!
+//! E18l §1: the loop converges when the FS is stable (`|F − F_old| ≤ 1e-6·|F|`) **and** the law of every base of the
+//! loop closes at its σ′n of the pass: `|c + σ′n·tanφ − τ(σ′n)| ≤ 1e-4·max(|τ|, τ̄)` (1e-12 when `τ̄ = 0`).
 use crate::geometry::PreparedModel;
 use crate::hoek_brown;
 use crate::methods::{self, MethodResult, SolveOptions, SolveStatus, solve_with};
@@ -208,6 +211,42 @@ fn entries(
     out
 }
 
+/// E18l §1, condition (b): the law of every base of the loop closes at the σ′n of the pass `ns` (N′/ℓ). With `c` and
+/// `tan φ` the values of the pass (`slices`, before the update), `|c + σ′n·tanφ − τ(σ′n)| ≤ 1e-4·max(|τ|, τ̄)`, with
+/// `τ̄` the mean of `|τ|` over the bases of the loop; with `τ̄ = 0` the bound is 1e-12. A NaN does not close.
+///
+/// The compatibility tangent (test only, the call of before v0.8) is the envelope at s3 = 0 for σ′n ≤ σ_zero, which is
+/// not the tangent at σ′n: in that mode (`compatibility`) the pure Hoek-Brown bases are not asked to close, so its
+/// oracle keeps the rule of before v0.8. Production always has `compatibility = false`.
+fn closes(
+    slices: &[Slice],
+    members: &[(usize, Nonlinear)],
+    ns: &[f64],
+    compatibility: bool,
+) -> bool {
+    let at: Vec<(usize, f64, f64)> = members
+        .iter()
+        .filter(|(_, law)| !(compatibility && matches!(law, Nonlinear::HoekBrown(_))))
+        .map(|&(i, law)| {
+            let sn = ns[i] / slices[i].base_length;
+            (i, sn, strength::tau(&law, sn))
+        })
+        .collect();
+    if at.is_empty() {
+        return true;
+    }
+    let mean = at.iter().map(|&(_, _, tau)| tau.abs()).sum::<f64>() / at.len() as f64;
+    at.iter().all(|&(i, sn, tau)| {
+        let residual = (slices[i].cohesion + sn * slices[i].tan_phi - tau).abs();
+        let bound = if mean == 0.0 {
+            1e-12
+        } else {
+            1e-4 * tau.abs().max(mean)
+        };
+        residual <= bound
+    })
+}
+
 /// The tangent of a base of the loop at `sn`: `hoek_brown::tangent` with `compatibility` on a pure Hoek-Brown base
 /// (the call of before v0.8), `strength::tangent` on the others (F8.8).
 fn tangent_of(law: &Nonlinear, sn: f64, compatibility: bool) -> (f64, f64) {
@@ -284,7 +323,9 @@ fn solve_rule(
         }
         report.slices = entries(slices, &members, &notes, Some(&ns));
         let f = result.fos / result.correction_factor.unwrap_or(1.0);
-        if previous.is_some_and(|old| (f - old).abs() <= 1e-6 * f.abs()) {
+        // E18l §1: (a) the FS is stable and (b) the law of every base closes at the σ′n of this pass.
+        let stable = previous.is_some_and(|old| (f - old).abs() <= 1e-6 * f.abs());
+        if stable && closes(slices, &members, &ns, compatibility) {
             flags.push(&mut result.warnings);
             return (result, report);
         }
