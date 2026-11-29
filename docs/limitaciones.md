@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18k), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18m), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -1096,7 +1096,18 @@ Con 200 dovelas en los dos motores, en el círculo fijo de la batería, coincide
 | M1-JNT-04 | Bishop | 0,79861 | 0,79721 | +0,18 % |
 | M1-JNT-04 | Spencer | 0,79838 | 0,79655 | +0,23 % |
 
-**Recomendación:** use una ventana con a < b, o 100 dovelas o más.
+El FS con un escalón tampoco se acerca de forma monótona al aumentar las dovelas. En el círculo fijo, con Bishop:
+
+| Modelo (círculo fijo, Bishop) | 50 | 75 | 100 | 150 | 200 | 300 | 400 a 1600 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Rajo, A = B = 8° (lente C) | 1,39057 | 1,33329 | 1,34738 | 1,36160 | 1,34735 | 1,36158 | 1,35801 |
+| Junta, A = B = 3° (lente B) | 1,00370 | — | 0,99450 | — | 0,99447 | — | 0,99456 a 0,99563 |
+
+Con A < B, en la misma superficie, el FS converge: el rajo con A = 8° y B = 12° da 1,04145, 1,04199 y 1,04200 con 50, 200 y 1600 dovelas; la junta de la lente B con A = 3° y B = 6° da 0,97629, 0,97676 y 0,97673 en tres particiones.
+
+El motor emite la nota `joint_step` cuando una base del resultado la gobierna una familia con A = B ([formato](formato-ogs-json.md#avisos-y-estados-nuevos)). La web la muestra como aviso, y Diagnósticos la anticipa antes de calcular: «Escalón (A = B): el FS puede cambiar varios por ciento con el número de dovelas. Use A < B, o compare varias particiones.»
+
+**Recomendación:** use A < B. Si necesita un escalón, compare el FS con varias particiones, por ejemplo 50, 100, 200, 400 y 800 dovelas.
 
 ### 4. Spencer junto al pie con σ′n casi nulo
 
@@ -1135,12 +1146,50 @@ Detalle de las dos convenciones en [`formato-ogs-json.md`](formato-ogs-json.md#v
 
 ### 11. Verificación con límites
 
-- **Barton-Bandis no existe en cSlope.** Se compara como una curva muestreada, con un error de muestreo de ≤ 0,016 %.
+- **Barton-Bandis no existe en cSlope.** Se compara como una curva muestreada. El error de muestreo, medido en las σ′n del lazo de ogs, es de 0,0077 % (M1-BB-01), 0,0147 % (M1-BB-02) y 0,0048 % (M1-BB-03), y ninguna dovela queda bajo el primer nodo del muestreo. Esas son las medidas de los modelos de la batería; no son una cota general del conversor.
+- **La rampa del conversor.** Si una dovela crítica de cSlope cae dentro de la rampa de 0,01° de la moduladora del conversor, el check es «referencia no concluyente». La detección usa las dovelas reales de cSlope, después del cálculo. En la batería ninguna dovela cae en la rampa (0 en todos los checks). Hay dovelas a menos de 1e-4° de un borde, que se informan y no cambian la clasificación: una en cada check de M1-JNT-01, M1-JNT-03 y M1-JNT-04 (por ejemplo, α = 18,0000107° y 44,9999496°; 18,000067° y 45,0000099° en la búsqueda de Spencer), y ninguna en M1-JNT-02.
+- **El cierre del oráculo.** En los checks de superficie fija con leyes no lineales, el cierre de cSlope por dovela contra la ley es, como máximo por modelo, de 2,2·10⁻¹⁶ (CUR-01), 9,95·10⁻⁴ (CUR-02, con Bishop), 1,45·10⁻⁴ (CUR-03), 2,9·10⁻⁴ (BB-01), 9,3·10⁻⁴ (BB-02) y 2,7·10⁻⁴ (BB-03). Ninguno pasa de 1·10⁻³; un check que no cierre a 1·10⁻³ se clasifica como «referencia no concluyente».
 - **COMPOUND-I** (*Compound Strength* de GeoStudio, talud hacia la izquierda, Morgenstern-Price) da 1,0554 frente a 1,12 («después de optimizar»): −5,8 %, del lado conservador. Está en `verification/pending/M1/` y se acepta con un criterio de un lado (FS ≤ publicado·(1 + 3,45 %) = 1,1586 y FS ≥ 0,9 × 1,12 = 1,008; E18f). La causa probable es que la búsqueda de ogs encuentra una superficie más crítica. **Es una hipótesis, no un hecho comprobado.**
 - **COMPOUND-D** (talud hacia la derecha) da 1,8858 frente a 1,84 (+2,5 %). Cae dentro de la tolerancia del caso (3,45 %), pero del lado no conservador: aquí ogs da un FS mayor que el publicado.
 - **Identidades con leyes no lineales:** las identidades de una curva recta o de Barton-Bandis frente a Mohr-Coulomb valen solo si σ′n > 0 en todas las dovelas no lineales. En tracción, las leyes nuevas dan τ = 0 o τ = max(0, τ(0)), y Mohr-Coulomb da c + σ′n·tan φ; las pruebas de identidad usan modelos sin tracción.
 - **La búsqueda por malla es sensible a la malla con una curva de meseta (M1-CUR-02, E18k §2).** Con una malla de 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989; con 60 × 60 × 60, ogs da 1,10996 y cSlope 1,11726. El mínimo que encuentra cada motor coincide a +0,007 %, pero una sola malla puede dejar el FS del orden de 1 % sobre el mínimo, en cualquiera de los dos motores. Con una curva τ–σ′n de meseta conviene repetir la búsqueda con una malla más fina.
 - La batería diferencial M1 da **65 de 66** checks en 18 modelos contra cSlope 0.1.0; el retenido es M1-BB-02 con Spencer (véase la sección 4).
+
+### 12. Dos familias con la misma orientación
+
+Si dos familias de un mismo material forman el mismo ángulo con la base (δ a 1e-9° o menos) y difieren en a, en b o en su ley, la regla de selección no las separa: gobierna la de menor índice (E18a). El FS depende entonces del orden en que el modelo declara las familias. Invertir el orden de dos familias de igual orientación cambia el FS de 0,89990 a 0,14015 (lente C) y de 2,68272 a 0,62444 (lente A).
+
+El motor emite la nota `joint_tie` en ese caso. La web la muestra como aviso, y Diagnósticos avisa antes de calcular cuando dos familias del mismo material tienen el mismo buzamiento y el mismo sentido: «Las familias N y M tienen la misma orientación: gobierna la de menor número, y la otra no se usa.»
+
+**Recomendación:** ponga primero la familia que corresponda al modelo, o compare el resultado con los dos órdenes.
+
+### 13. Curvas τ–σ′n que bajan
+
+Con una curva τ–σ′n que baja en algún tramo, el punto fijo del lazo de σ′n puede no ser único. El FS puede cambiar con el número de dovelas aunque cada resultado converja. El caso de referencia es `weighted`, de la lente A: una curva de 10 puntos con un tramo casi nulo entre σ′n = 50 y 65, en el círculo fijo y con Bishop.
+
+| Dovelas | 39 | 40 | 41 |
+|---|---:|---:|---:|
+| ogs | 1,22281 | 1,31161 | 1,29844 |
+| cSlope | 1,21321 | 1,21533 | — |
+
+Con 40 dovelas, la versión anterior del lazo se detenía en la pasada 6 con 1,30969; con el cierre de la sección 14, el lazo llega a 1,31161. Ese punto fijo existe, pero no es el de cSlope. La unicidad no se resuelve en la v0.8: se documenta y se avisa.
+
+La web avisa en Diagnósticos, antes de calcular: «La curva baja entre σ′n = X y σ′n = Y. Con una curva que baja, el resultado del lazo puede no ser único, y el FS puede cambiar con el número de dovelas.»
+
+**Recomendación:** use curvas que no bajen, es decir, con τ no decreciente al crecer σ′n.
+
+### 14. Cierre del lazo de σ′n
+
+Antes de la v0.7.0, el lazo de σ′n se detenía solo por la variación del FS. Con una curva que baja, eso podía dar un resultado cuya ley no cerraba en una dovela: `scaled_positive` daba 1,00005 en 13 pasadas, con una dovela 9,5 % por encima de su ley según la revisión.
+
+Ahora la convergencia exige dos condiciones, que valen para todas las leyes no lineales, también Hoek-Brown:
+
+- (a) |F − F_anterior| ≤ 1e-6 · |F|;
+- (b) el cierre de la ley en cada dovela del lazo: |c + σ′n · tan φ − τ(σ′n)| ≤ 1e-4 · max(|τ(σ′n)|, τ̄), donde τ̄ es la media de |τ(σ′n)| en las dovelas del lazo. Si τ̄ = 0, la tolerancia es 1e-12.
+
+Si (a) se cumple y (b) no, el lazo sigue con el mismo promedio 0,5. Si en la pasada 50 no se cumplen las dos, el resultado es `not_converged`. Con `scaled_positive` y `weighted` de la lente A, en el círculo fijo y con 40 dovelas, el lazo ahora converge: 0,9998617 en 30 pasadas y 1,3116115 en 33, a 1e-4 o menos de los puntos fijos continuados (0,9998622 y 1,3116126). En la batería M1 solo cambió M1-CUR-02 con Morgenstern-Price, de 6 a 10 pasadas, con una diferencia relativa de 9,6·10⁻⁸.
+
+La identidad con la v0.6.0 sigue en 0 diferencias en 228 modelos.
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
