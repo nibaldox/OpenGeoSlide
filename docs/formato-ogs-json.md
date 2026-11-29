@@ -3533,8 +3533,9 @@ bases dadas para mostrar los casos. Las familias son las del ejemplo: la 1, `"le
 En las dovelas 0 y 50 del rajo, el `rock_fraction` de la salida es 0 y 0,0251: coincide con t calculado con la regla.
 
 **Con a = b hay un escalón.** El peso t salta de 0 a 1 en un ángulo exacto de la base, y el FS depende de cómo se
-parten las dovelas: con 50 dovelas puede variar del orden del 1 % al 2 %. Se recomienda una ventana con a < b, o 100
-dovelas o más.
+parten las dovelas: con 50 dovelas puede variar del orden del 1 % al 2 %, y no se acerca de forma monótona. Use A < B.
+Si necesita un escalón, compare el FS con varias particiones (por ejemplo, 50, 100, 200, 400 y 800 dovelas). El motor
+avisa con la nota `joint_step` ([Avisos y estados nuevos](#avisos-y-estados-nuevos)); la web la muestra como aviso.
 
 **Límites.** Las caras entre dovelas, la profundidad automática de la grieta, el orden de la búsqueda global y los pilotes
 usan la ley de la matriz, sin juntas ni moduladora. La regla «peor caso» entre varias juntas no está en la v0.8; véase
@@ -3791,6 +3792,15 @@ Fragmentos de rechazo de las juntas:
 }
 ```
 
+**Una nota `joint_step`.** Con a = b en la familia 1 (`b` pasa de 20° a 10°, igual que `a`), la familia gobierna las
+bases con δ ≤ 10° y el escalón entra en el cálculo. El motor emite `joint_step`, y el FS pasa de 1,0227 a 1,0304 con
+Bishop y de 1,0241 a 1,0315 con Spencer:
+
+<!-- ogs-fragmento base=rajo-juntas ruta=materials.0.joints.0.b esperado=ok esquema=acepta estado=converged fos=bishop:1.0304,spencer:1.0315 avisos=joint_step -->
+```json
+10.0
+```
+
 ### Pico y residual (`residual` y `analysis.strength_state`)
 
 - **`residual`** es `{ "cohesion": c_r, "friction_angle": φ_r }`. Los dos campos son obligatorios, finitos y están en el
@@ -3899,7 +3909,10 @@ El lazo de σ′n es el de Hoek-Brown ([El lazo por dovela](#el-lazo-por-dovela)
   juntas con alguna parte no lineal;
 - la primera pasada usa σ′n = max(0, (W/b) · cos²α − u); las siguientes, σ′n = N′/ℓ;
 - c y tan φ se promedian con peso 0,5 entre pasadas;
-- la convergencia es |F − F_anterior| ≤ 1e-6 · |F|, y el máximo son 50 pasadas.
+- la convergencia pide dos condiciones: (a) |F − F_anterior| ≤ 1e-6 · |F|, y (b) el cierre de la ley en cada dovela del
+  lazo: |c + σ′n · tan φ − τ(σ′n)| ≤ 1e-4 · max(|τ(σ′n)|, τ̄), con τ̄ la media de |τ(σ′n)| en esas dovelas y 1e-12 si
+  τ̄ = 0. Si (a) se cumple y (b) no, el lazo sigue con el mismo promedio. El máximo son 50 pasadas; si en la última no se
+  cumplen las dos, el estado es `not_converged`.
 
 Janbu clasifica el bloque b₁ con los (c, tan φ) finales de cada dovela. Una familia con c = 0 puede cambiar esa clasificación.
 
@@ -3966,6 +3979,8 @@ Recorte real de la salida de Bishop para `mod-talud`, con la entrada de la modul
 | `nonlinear_not_converged` | estado `not_converged` | el lazo no converge en 50 pasadas y alguna dovela del lazo no es de Hoek-Brown puro. Si todas lo son, sigue saliendo `hoek_brown_not_converged`, como antes |
 | `nonlinear_tension` | nota, una vez por método | en la última pasada, alguna dovela de Barton-Bandis, de curva o de una familia no lineal tiene σ′n ≤ 0 |
 | `shear_normal_extrapolated` | nota, una vez por método | en la última pasada, alguna dovela de curva, propia o de una familia, tiene σ′n mayor que el último punto de su curva |
+| `joint_step` | nota | alguna base del resultado la gobierna una familia con a = b (según la regla de selección de familias); no cambia el estado ni el FS |
+| `joint_tie` | nota | en alguna base, la familia que gobierna y otra del mismo material tienen δ a 1e-9° o menos, y las dos difieren en a, en b o en su ley. Gobierna la de menor índice |
 
 Esta página no tiene un ejemplo que dispare `nonlinear_not_converged`.
 
