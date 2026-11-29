@@ -2624,3 +2624,83 @@ fn e18q_s1_the_mirror_arm_is_the_joint_on_every_falling_base() {
     assert_all_joint(&out, -4.0, 10.0, 23, "the falling arm (δ = 8° = a)");
     assert_all_rock(&out, 10.0, 22.3, 21, "the rising arm (δ = 82°)");
 }
+
+/// The non-circular search of `f3b_noncircular`, with the rock (c 5, φ 25) and the joint sets `joints`, if any.
+fn nc_model(joints: Option<Value>) -> Value {
+    let mut rock = json!({"id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20.0,
+                          "cohesion": 5.0, "friction_angle": 25.0});
+    if let Some(j) = joints {
+        rock["joints"] = j;
+    }
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [rock],
+        "regions": [{"material": "r", "polygon": [[0, 0], [50, 0], [50, 15], [30, 15], [20, 5], [0, 5]]}],
+        "slope": {"direction": "right_to_left"},
+        "analysis": {
+            "methods": ["spencer"], "slices": 30, "tolerance": 1e-5, "max_iterations": 1000, "min_m_alpha": 0.2,
+            "search": {"type": "circular_entry_exit", "n_entry": 10, "n_exit": 10, "n_radius": 10,
+                       "non_circular": {"seeds": 3, "max_vertices": 17}}
+        }
+    })
+}
+
+/// E18q §1 on the non-circular search. The candidates of the search are polylines that go through the same slicer
+/// (`evaluate_surface` → `slice_surface_cracked`), so each base reads the inclination of its own segment of the refined
+/// polyline, and the bases of one segment share a class. The joint has the strength of the rock, so the FS and the
+/// search cannot move, and a = b is δ of segment 8 of the refined polyline, computed from its vertices. In 0.7.0 that
+/// segment had 1 joint base and 2 rock bases (segments 5 and 11 too); with E18q, all of them are one class.
+#[test]
+fn e18q_s1_non_circular_polyline_has_one_class_per_segment() {
+    let plain = report(&nc_model(None));
+    let r0 = &plain["results"][0];
+    assert!(num(&r0["search"]["non_circular"]["evaluated"]) > 0.0);
+    let pts: Vec<[f64; 2]> = r0["surface"]["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| [num(&p[0]), num(&p[1])])
+        .collect();
+    let k = 8;
+    let theta = (pts[k + 1][1] - pts[k][1])
+        .atan2(pts[k + 1][0] - pts[k][0])
+        .to_degrees();
+    let a = delta(theta, 30.0, DipDirection::Left);
+    let joint = json!([{"dip": 30.0, "dip_direction": "left", "a": a, "b": a,
+                        "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 25.0}}]);
+    let out = report(&nc_model(Some(joint)));
+    let r = &out["results"][0];
+    assert_eq!(
+        r["surface"]["points"], r0["surface"]["points"],
+        "the search returns the same polyline"
+    );
+    assert!(near(num(&r["fos"]), num(&r0["fos"]), 1e-12));
+    // The class of every soil base, by its segment: the joint (rock fraction) or the rock (no entry).
+    let ents = entries_by_index(r);
+    let mut classes: Vec<Vec<Option<f64>>> = vec![Vec::new(); pts.len() - 1];
+    for (i, s) in r["slices"].as_array().unwrap().iter().enumerate() {
+        if !is_soil(s) {
+            continue;
+        }
+        let xm = 0.5 * (num(&s["x_left"]) + num(&s["x_right"]));
+        let j = (0..pts.len() - 1)
+            .find(|&j| pts[j][0] <= xm && xm <= pts[j + 1][0])
+            .unwrap_or_else(|| panic!("the base at x = {xm} is not on the polyline"));
+        let t = ents
+            .get(&(i as u64))
+            .filter(|e| e["law"] == "joint")
+            .map(|e| num(&e["rock_fraction"]));
+        classes[j].push(t);
+    }
+    for (j, c) in classes.iter().enumerate() {
+        assert!(
+            c.windows(2).all(|w| w[0] == w[1]),
+            "segment {j} has mixed classes: {c:?}"
+        );
+    }
+    assert!(
+        classes[k].len() >= 2 && classes[k].iter().all(|t| *t == Some(0.0)),
+        "segment {k}, with δ = a: {:?}",
+        classes[k]
+    );
+}
