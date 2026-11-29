@@ -5,7 +5,7 @@ import { issueTarget } from '../editor/app/issueNav';
 import { issuesFromReport } from '../editor/app/diagnostics';
 import { loadCaseDoc } from '../report/fixtures';
 import type { AnalysisReport, MethodReport, VerificationCheck } from './types';
-import { describeResultWarnings, describeWarning, ENGINE_WARNING_CODES, PENDING_E6_WARNING_CODES, warningPath } from './warnings';
+import { describeWarning, ENGINE_WARNING_CODES, PENDING_E6_WARNING_CODES, warningPath } from './warnings';
 import { checkRowFromResult, hasBlockingWarning } from '../ui/checkRow';
 
 const JOINT_STEP_TEXT =
