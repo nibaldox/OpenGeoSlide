@@ -314,7 +314,9 @@ de motor contra motor: no tiene valores publicados (los casos publicados están 
   (0, 0) y 200 puntos logarítmicos entre 1e-6·JCS y 2·JCS, más los nodos exactos de JCS y del tope de 70° (error medido ≤ 0,016 % en los juegos de
   parámetros del conversor, `to_cslope.barton_bandis_sampling_error`; en los σ′n de las dovelas de la batería, ≤ 0,0147 %,
   E18m §2), y pasa la junta con escalón a una moduladora (`to_cslope.joint_window_alpha`,
-  `step_window_modifier`).
+  `step_window_modifier`) en una de dos representaciones: R+, con rampas de 0,01° del lado de la roca, o R−, del lado de la junta.
+  Cada check usa R+ si todas sus dovelas de cSlope son exactas (la moduladora da el valor del contrato), si no R−, y si las dos
+  fallan queda «referencia no concluyente» (`to_cslope.inexact_hits`; E18o §1 y E18p).
 - **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
   crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
   alcanza ogs (`max_radius_factor`); se usan 0,8, la recta (c 3, φ 16°) y POP 40 kPa, con círculos de 25 a 110 m. `test_m1.py` exige radios < 500 m.
