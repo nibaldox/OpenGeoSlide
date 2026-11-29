@@ -188,6 +188,8 @@ def run_cslope(cs, document: dict) -> dict:
     res["forces"] = [{k: f.get(k) for k in ("index", "pile", "x", "y", "fx", "fy", "force", "passive")}
                      for f in crit.get("reinforcementForces") or []]
     res["surface"] = {"xc": crit.get("cx"), "yc": crit.get("cy"), "r": crit.get("radius")}
+    # E18l §4a: the critical slices (criticalSlices of cSlope), for the post-calculation checks of the M1 battery
+    res["slices"] = list(result.get("criticalSlices") or [])
     res["warnings"] += [f"{w.get('code')}: {w.get('message')}" for w in result.get("warnings") or []]
     return res
 

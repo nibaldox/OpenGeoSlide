@@ -66,6 +66,10 @@ harness_run = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(harness_run)  # type: ignore[union-attr]
 run_ogs = harness_run.run_ogs
 run_cslope = harness_run.run_cslope
+# E18l §4, E18m §1: the M1 classification (rampa, borde, cierre) lives in m1_medicion.py, next to the battery
+_m1_spec = importlib.util.spec_from_file_location("m1_medicion", os.path.join(HERE, "m1_medicion.py"))
+m1_medicion = importlib.util.module_from_spec(_m1_spec)
+_m1_spec.loader.exec_module(m1_medicion)  # type: ignore[union-attr]
 OGS_TIMEOUT_S = harness_run.OGS_TIMEOUT_S
 
 # Default binary: the release build of this worktree (cargo build --release -p ogs-cli), not another checkout.
@@ -92,6 +96,9 @@ PASS_VERDICTS = (VERDICT_OK, VERDICT_BOTH_NO_SOLUTION)
 # failure: an explicit state with its cause. It is not in PASS_VERDICTS (it does not count as OK).
 VERDICT_EXPLAINED = "explicado (E15f, E15j-7)"
 EXPLAINED_VERDICTS = (VERDICT_EXPLAINED,)
+# E18l §4a, §4c, E18m §1: a check whose cSlope reference has a critical slice in a joint ramp, or (fixed, nonlinear
+# laws) a closure above 1e-3. Not in PASS_VERDICTS: an M1 check with it fails --require-m1 unless it is retained.
+VERDICT_INCONCLUSIVE = "referencia no concluyente"
 TANGENT_BASE_MAX = 1e-6    # E15f: the limit of cSlope's search; a circle farther under the bottom is a real failure
 # Informative ogs warnings (contract §4.5 / E5, E7d, E10a, E11a′): notes, not warnings. Any other code is a warning
 # that the report lists. One source (E16z): test_f3b.py compares this list with INFORMATIVE_WARNINGS in
@@ -264,7 +271,7 @@ def non_informative_warnings(warnings: list[str]) -> list[str]:
     return out
 
 
-def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str) -> dict:
+def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str, m1: bool = False) -> dict:
     check = {"method": method, "kind": kind}
     model = case["model"]
 
@@ -274,6 +281,7 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str) ->
 
     cs: dict = {"fos": None, "status": None, "error": None, "warnings": []}
     notes: list[str] = []
+    conv = None
     t0 = time.perf_counter()
     try:
         conv = ogs_to_cslope(model, check)
@@ -286,6 +294,13 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str) ->
     cs_s = time.perf_counter() - t0
 
     verdict, reason = evaluate(kind, ogs, cs)
+    m1_info = None
+    if m1 and conv is not None:
+        m1_info = m1_medicion.classify(conv, model, check, cs)
+        if m1_info["reason"] and cs["fos"] is not None:
+            verdict, reason = VERDICT_INCONCLUSIVE, m1_info["reason"]
+        elif m1_info["edge"]:
+            reason = f"{reason} (dovelas en el borde de la rampa: {len(m1_info['edge'])})".strip()
     return {
         "case_id": case["id"],
         "title": case["title"],
@@ -300,6 +315,8 @@ def run_check(cs_module, ogs_binary: str, case: dict, method: str, kind: str) ->
         "verdict": verdict,
         "reason": reason,
         "notes": notes,
+        "m1": None if m1_info is None else {"en_rampa": len(m1_info["ramp"]), "en_borde": len(m1_info["edge"]),
+                                             "cierre": m1_info["closure"]["max"] if m1_info["closure"] else None},
     }
 
 
@@ -1187,7 +1204,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         m1_hold = load_m1_hold()
         for case, method, kind in m1_plan(m1_cases):
-            row = run_check(cs_module, exe, case, method, kind)
+            row = run_check(cs_module, exe, case, method, kind, m1=True)
             if m1_key(row) in m1_hold:
                 row["held"] = m1_hold[m1_key(row)]
             m1_rows.append(row)
