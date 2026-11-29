@@ -1,3 +1,4 @@
+// E18q §4 bis: la identidad cubre lo que no cambió; lo nuevo (la figura con la regla anterior, el encabezado repetido y el pie) se cubre con sus pruebas.
 // E18o §2 · excepción E18n de la identidad del PDF (RM1-B-05 y RM1-B-03), para los guiones de identidad y sus pruebas. Solo Node: lo carga
 // `ssrLoadModule` en los guiones y lo importa `identityE18n.test.ts`; la aplicación no lo usa.
 //
@@ -17,6 +18,8 @@ export interface ContentLike {
 }
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** Causa sin nombre: lo que se dice cuando el texto (`pdftotext`) no está disponible (E18q §5). */
+const GENERIC_CAUSE = 'RM1-B-05/B-03 (causa sin nombre en el texto)';
 const FOOTER = 'OpenGeoSlide ·';
 
 /** Igualdad byte a byte. */
@@ -114,12 +117,20 @@ export function e18nCauseNames(basePdf: Uint8Array, nowPdf: Uint8Array, content:
 
 /**
  * Decisión de la excepción E18n para un par de PDF (uncompressed o comprimido). `basePdf` es el de la v0.6.0; `nowPdf` el del árbol actual
- * con las reglas de hoy; `nowPreviousPdf` el del mismo árbol con `previousRules`. Excepción solo si `nowPreviousPdf` es igual a `basePdf`.
- * Devuelve las causas para nombrarlas, o `null` (la línea sale DIFERENTE).
+ * con las reglas de hoy; `nowPreviousPdf` el del mismo árbol con `previousRules`. Excepción solo si `nowPreviousPdf` es igual a `basePdf`
+ * (E18o §2) y el texto nombra la causa. Devuelve las causas, o `null` (la línea sale DIFERENTE): sin causa nombrable en el texto (p. ej., cambia
+ * solo la figura, o solo un gráfico) no es E18n, de modo que una pasada que pinta un trazo no entra por aquí (E18q §4).
+ * E18q §5 (RM1C2-04): sin `pdftotext` no hay texto que nombre la causa; se captura el error después de comparar los bytes y se devuelve la causa
+ * genérica, porque la igualdad de bytes ya decide la excepción.
  */
 export function e18nDecision(basePdf: Uint8Array, nowPdf: Uint8Array, nowPreviousPdf: Uint8Array, content: ContentLike): string[] | null {
   if (!bytesEqual(basePdf, nowPreviousPdf)) return null;
-  return e18nCauseNames(basePdf, nowPdf, content) ?? ['RM1-B-05/B-03 (causa sin nombre en el texto)'];
+  try {
+    return e18nCauseNames(basePdf, nowPdf, content);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [GENERIC_CAUSE];
+    throw err;
+  }
 }
 
 /** Texto del resumen de excepciones: E17f §2 (figura) y E18n (PDF), solo de las que aparecieron. */
