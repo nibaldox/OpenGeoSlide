@@ -172,6 +172,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     return { tab: 'geometry', selection, fieldPath: `/regions/${k}/polygon/${vertex}/x` };
   }
   if (a === 'materials') {
+    // Sin índice (`/materials`, la ruta de las notas de juntas y de las leyes no lineales, E18l §2): el panel de materiales, sin campo.
+    if (b === undefined) return { tab: 'materials', selection, fieldPath: null };
     const k = index(b);
     if (k === null || k >= doc.materials.length) return null;
     const material = doc.materials[k]!;
