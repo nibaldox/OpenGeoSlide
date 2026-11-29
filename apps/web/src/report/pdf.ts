@@ -30,6 +30,11 @@ export interface BuildPdfOptions {
   loadFont?: FontLoader;
   /** Comprime los flujos del PDF (por defecto sí). Las pruebas lo desactivan para leer el texto. */
   compress?: boolean;
+  /**
+   * Dibuja con las reglas anteriores a RM1-B-05 y RM1-B-03 (E18o §2): sin repetir encabezados en las continuaciones de una tabla y con el
+   * pie sin abreviar. Por defecto, apagada (el PDF de hoy). Solo la usan los guiones de identidad y sus pruebas; la interfaz no la pasa.
+   */
+  previousRules?: boolean;
 }
 
 const FONT = 'DejaVuSans';
@@ -208,7 +213,8 @@ export function layoutLoadLabels(anchors: { cx: number; half: number }[], x0: nu
 class Writer {
   y = MARGIN;
 
-  constructor(readonly doc: jsPDF) {}
+  /** `previousRules`: sin cabecera repetida en las continuaciones (E18o §2; ver `BuildPdfOptions`). */
+  constructor(readonly doc: jsPDF, readonly previousRules = false) {}
 
   font(style: 'normal' | 'bold', size: number): void {
     this.doc.setFont(FONT, style);
@@ -347,7 +353,7 @@ class Writer {
     this.doc.setLineWidth(0.3);
     this.doc.line(MARGIN, this.y, MARGIN + CONTENT_W, this.y);
     drawRow(header, true, true);
-    for (const row of rows) drawRow(row, false, false, true);
+    for (const row of rows) drawRow(row, false, false, !this.previousRules);
     this.y += 4;
   }
 
@@ -827,8 +833,8 @@ class Writer {
   }
 }
 
-function draw(doc: jsPDF, content: ReportContent): void {
-  const w = new Writer(doc);
+function draw(doc: jsPDF, content: ReportContent, previousRules = false): void {
+  const w = new Writer(doc, previousRules);
   let number = 0;
   content.sections.forEach((section: ReportSection) => {
     if (section.id === 'cover') {
@@ -854,7 +860,8 @@ function draw(doc: jsPDF, content: ReportContent): void {
     doc.setFontSize(8);
     doc.setTextColor(...P.inkMuted);
     const right = `Página ${p} de ${total}`;
-    const left = `OpenGeoSlide · ${fitFooterText(doc, content.title, CONTENT_W - doc.getTextWidth(right) - FOOTER_GAP_MM, 'OpenGeoSlide · ')}`;
+    // E18o §2: con `previousRules` el pie va sin abreviar (las reglas anteriores a RM1-B-03).
+    const left = previousRules ? `OpenGeoSlide · ${content.title}` : `OpenGeoSlide · ${fitFooterText(doc, content.title, CONTENT_W - doc.getTextWidth(right) - FOOTER_GAP_MM, 'OpenGeoSlide · ')}`;
     doc.text(left, MARGIN, PAGE_H - 9);
     doc.text(right, PAGE_W - MARGIN, PAGE_H - 9, { align: 'right' });
     doc.setTextColor(...P.ink);
@@ -891,7 +898,7 @@ export async function buildReportPdfWith(input: ReportInput, options: BuildPdfOp
   registerFonts(doc, regular, bold);
   doc.setProperties({ title: content.title, subject: 'Informe de estabilidad de taludes', creator: 'OpenGeoSlide' });
 
-  draw(doc, content);
+  draw(doc, content, options.previousRules === true);
   return new Blob([doc.output('arraybuffer')], { type: 'application/pdf' });
 }
 
