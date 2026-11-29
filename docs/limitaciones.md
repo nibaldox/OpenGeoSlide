@@ -1103,7 +1103,7 @@ El FS con un escalón tampoco se acerca de forma monótona al aumentar las dovel
 | Rajo, A = B = 8° (lente C) | 1,39057 | 1,33329 | 1,34738 | 1,36160 | 1,34735 | 1,36158 | 1,35801 |
 | Junta, A = B = 3° (lente B) | 1,00370 | — | 0,99450 | — | 0,99447 | — | 0,99456 a 0,99563 |
 
-Con A < B, en la misma superficie, el FS converge: el rajo con A = 8° y B = 12° da 1,04145, 1,04199 y 1,04200 con 50, 200 y 1600 dovelas; la junta de la lente B con A = 3° y B = 6° da 0,97629, 0,97676 y 0,97673 en tres particiones.
+Con A < B, en la misma superficie, el FS converge: el rajo con A = 8° y B = 12° da 1,04145, 1,04199 y 1,04200 con 50, 200 y 1600 dovelas; la junta de la lente B con A = 3° y B = 6° da 0,97629, 0,97676 y 0,97673 con las mismas 50, 200 y 1600 dovelas.
 
 El motor emite la nota `joint_step` cuando una base del resultado la gobierna una familia con A = B ([formato](formato-ogs-json.md#avisos-y-estados-nuevos)). La web la muestra como aviso, y Diagnósticos la anticipa antes de calcular: «Escalón (A = B): el FS puede cambiar varios por ciento con el número de dovelas. Use A < B, o compare varias particiones.»
 

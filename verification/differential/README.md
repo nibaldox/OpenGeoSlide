@@ -311,8 +311,9 @@ de motor contra motor: no tiene valores publicados (los casos publicados están 
 
 - **Oráculo.** `m1_oracle.py` convierte cada check con `ogs_to_cslope` y lo corre con cSlope 0.1.0; escribe `cases_m1/oracle.json`
   (`--circles` escribe antes los círculos; `--check` lo reproduce sin escribir y falla si difiere). El conversor muestrea Barton-Bandis
-  (0, 0) y 200 puntos logarítmicos entre 1e-6·JCS y 2·JCS, más los nodos exactos de JCS y del tope de 70° (error medido ≤ 0,016 %,
-  `to_cslope.barton_bandis_sampling_error`), y pasa la junta con escalón a una moduladora (`to_cslope.joint_window_alpha`,
+  (0, 0) y 200 puntos logarítmicos entre 1e-6·JCS y 2·JCS, más los nodos exactos de JCS y del tope de 70° (error medido ≤ 0,016 % en los juegos de
+  parámetros del conversor, `to_cslope.barton_bandis_sampling_error`; en los σ′n de las dovelas de la batería, ≤ 0,0147 %,
+  E18m §2), y pasa la junta con escalón a una moduladora (`to_cslope.joint_window_alpha`,
   `step_window_modifier`).
 - **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
   crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
