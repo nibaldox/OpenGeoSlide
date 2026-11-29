@@ -1,9 +1,10 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { DipDirection, JointModel, MaterialModel } from '../../engine/types';
 import { STRENGTH_CURVE_MAX_POINTS, ANISOTROPY_MAX_POINTS, JOINTS_MAX, modelAdmitsAnisotropy, modelAdmitsJoints, modelAdmitsResidual } from '../state/validateLocal';
 import { LabeledField } from './Fields';
 import { describedByIds } from './fieldA11y';
 import { PairTable } from './PairTable';
+import { focusAfterRemove } from './removeFocus';
 import { AnisotropyChart, BartonBandisChart, CurveChart } from './StrengthChart';
 import {
   DIP_DIRECTION_OPTIONS,
@@ -208,7 +209,7 @@ const ANISOTROPY_COLUMNS = [
 ] as const;
 
 /** Una familia de juntas: resumen en una frase, geometría (buzamiento, sentido y ventana) y la ley con sus campos (F8.5). */
-function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, onStructure, onRemove, onCommit, onReset, onFocus }: {
+function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, onStructure, onRemove, removeRef, onCommit, onReset, onFocus }: {
   joint: JointForm;
   k: number;
   count: number;
@@ -221,6 +222,8 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
   /** Cambio que se confirma de una vez (listas, casillas, filas de la curva). */
   onStructure: (joint: JointForm) => void;
   onRemove: () => void;
+  /** El botón «Quitar» de la familia, para llevar el foco al que ocupa su lugar (B-07). */
+  removeRef?: (el: HTMLButtonElement | null) => void;
   onCommit: () => void;
   onReset?: () => void;
   onFocus?: () => void;
@@ -346,7 +349,7 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
       </div>
       <div className="ep-actions">
         {/* El nombre accesible contiene el texto visible (WCAG 2.5.3): quien dicta «Quitar la familia 2» activa este botón. */}
-        <button type="button" aria-label={`${scope}: quitar la familia ${k + 1} de juntas`} onClick={onRemove}>
+        <button type="button" ref={removeRef} aria-label={`${scope}: quitar la familia ${k + 1} de juntas`} onClick={onRemove}>
           Quitar la familia {k + 1}
         </button>
       </div>
@@ -378,6 +381,18 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
   const jointsBlocked = addJointBlockedReason(form);
   const anisoOn = form.anisotropyOn === true;
   const residualOn = form.residualOn === true;
+  // B-07: al quitar una familia, el foco va a la que ocupó su lugar, si no hay a la anterior, y si no queda ninguna, al botón de agregar.
+  const pendingRemove = useRef<number | null>(null);
+  const removeButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const addJointButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const removed = pendingRemove.current;
+    if (removed === null) return;
+    pendingRemove.current = null;
+    const target = focusAfterRemove(joints.length, removed);
+    if (target.kind === 'item') removeButtons.current[target.index]?.focus();
+    else addJointButton.current?.focus();
+  });
 
   return (
     <>
@@ -522,7 +537,13 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
               basePath={basePath ? `${basePath}/joints` : undefined}
               onChange={(j) => setForm(setJoint(k, j))}
               onStructure={(j) => update(setJoint(k, j))}
-              onRemove={() => update(removeJoint(form, k))}
+              onRemove={() => {
+                pendingRemove.current = k;
+                update(removeJoint(form, k));
+              }}
+              removeRef={(el) => {
+                removeButtons.current[k] = el;
+              }}
               onCommit={commitNow}
               onReset={onReset}
               onFocus={onFocus}
@@ -532,6 +553,7 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
             {/* `data-path` de la lista: Diagnósticos trae aquí el foco cuando el material no tiene familias (E18h §2). */}
             <button
               type="button"
+              ref={addJointButton}
               data-path={basePath ? `${basePath}/joints` : undefined}
               disabled={jointsBlocked !== null}
               title={jointsBlocked ?? 'Agregar una familia de juntas'}

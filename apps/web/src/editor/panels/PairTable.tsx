@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { ErrorList, RowsPendingNote, TextInput } from './Fields';
 import { ROWS_PENDING_REASON, insertPairRow, pairRowsPending, pairTableErrors, removePairRow, type PairRow } from './forms';
+import { focusAfterRemove } from './removeFocus';
 import './m1.css';
 
 // Tabla editable de pares numéricos de un material (F8.11): la curva τ–σ′n `[σ′n, τ]` y la moduladora `[α, f]`. Sigue la plantilla de la
@@ -43,6 +44,19 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
   const rowsReason = rowsPending ? ROWS_PENDING_REASON : undefined;
   const rowsDescribedBy = rowsPending ? pendingNoteId : undefined;
   const full = rows.length >= max;
+  // B-07: al quitar una fila, el foco va a la que ocupó su lugar (ver `focusAfterRemove`); la fila quitada ya no existe al volver a pintar.
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const pendingRemove = useRef<number | null>(null);
+  useEffect(() => {
+    const removed = pendingRemove.current;
+    if (removed === null) return;
+    pendingRemove.current = null;
+    const target = focusAfterRemove(rows.length, removed);
+    if (target.kind !== 'item') return;
+    // El primer valor de la fila: siempre enfocable (el botón «Quitar» puede estar deshabilitado al llegar al mínimo).
+    const input = bodyRef.current?.querySelectorAll('tr')[target.index]?.querySelector('input');
+    input?.focus();
+  });
 
   return (
     <>
@@ -61,7 +75,7 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={bodyRef}>
             {rows.map((row, i) => {
               const inserted = full ? null : insertPairRow(rows, i, { maxX });
               const remaining = removePairRow(rows, i, min);
@@ -111,7 +125,11 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
                       title={rowsReason ?? (remaining === null ? `Mínimo ${min} filas` : 'Quitar la fila')}
                       aria-describedby={rowsDescribedBy}
                       aria-label={`${scope}: ${caption}, quitar la fila ${i + 1}`}
-                      onClick={() => remaining && onStructure(remaining)}
+                      onClick={() => {
+                        if (!remaining) return;
+                        pendingRemove.current = i;
+                        onStructure(remaining);
+                      }}
                     >
                       Quitar
                     </button>
