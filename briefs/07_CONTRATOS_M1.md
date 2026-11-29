@@ -1034,3 +1034,21 @@ parcial en «NO CONFIRMADAS». Lo que alcanzó a medir:
 
 3. **Lo que falta confirmar,** cuando vuelva la cuota (la pasada se repite sobre el commit con estas correcciones): las
    dos correcciones de arriba y, en Chrome, RM1-B-02 a B-05, B-07 y C-05.
+
+### E18p: el borde δ = a en la representación R− (coordinador, 2026-11-29)
+
+V2 encontró, al implementarla, un error en E18o §1: con R−, en δ = a la moduladora ya vale 1 (roca), y el contrato dice
+junta (δ ≤ a). No es cierto que una dovela con δ = a sea exacta en las dos representaciones: solo lo es en R+. Y el
+caso no es raro, porque una base horizontal con buzamiento igual a a cae justo en δ = a. Con la regla de E18o §1
+(intervalo abierto), en R− esa dovela no se marca, y la referencia queda mal sin aviso. **Reemplaza la definición de
+«dovela en rampa» de E18o §1:**
+
+1. **Dovela no exacta.** Una dovela de cSlope es no exacta en una representación cuando el valor de la moduladora en su
+   α no es el del contrato. El valor de la moduladora se calcula interpolando sus puntos, como lo hace cSlope. El del
+   contrato es el factor de la junta si δ ≤ a, con δ calculado como lo calcula el motor, y 1 si no. Se comparan los dos
+   valores sin tolerancia. Así quedan cubiertas las rampas abiertas y los extremos, en las dos representaciones.
+2. **El procedimiento es el de E18o §1, con «no exacta» en vez de «en rampa».** Se usa R+ si ninguna dovela de su
+   corrida es no exacta; si no, R− con la misma condición; y si las dos fallan, la referencia no es concluyente.
+3. **Prueba nueva.** Un modelo con bases horizontales en δ = a y con otra dovela dentro de la rampa de R+ (por ejemplo,
+   buzamiento 45°, a = b = 45° y un tramo de la polilínea a δ = a + 0,005°) queda no concluyente: R+ falla por la
+   dovela en la rampa y R− por las horizontales. Con la regla de E18o §1, ese modelo se aceptaba en R−.
