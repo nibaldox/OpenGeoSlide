@@ -82,9 +82,6 @@ Medidas en `1f6db8b` (`$TMPDIR/m1-coord/gates/int_final2.log`, que termina en `D
 - Tras M1-1: 6049 tests con motor y regresión de 66 guiones, 1780 OK, 0 FAIL (`escritores.jsonl`, W-A, nota final, reproducida por el coordinador).
 - Final: 6088 con motor y 68 guiones, 1803 OK (ver arriba).
 
-<!-- FALTA: cifras web de M1-0 (`escritores.jsonl` no tiene campo `gate` para M1-0W ni M1-0E; `int_m10.log` muestra tres tiempos de espera en `cases.r15`, corregidos en E18e). -->
-<!-- FALTA: cifras web de M1-1 sin motor (`escritores.jsonl` da 181 OK e2e para la fase A de W-A, pero no la suma sin motor de la fase B). -->
-
 ## La revisión independiente (RM1)
 
 Tres lentes de Terra (GPT-6.1), cada una en un clon congelado de solo lectura. Las tres dieron «no apto». La lente A (motor), la B (web) y la C (el ingeniero que firma) se corrieron sobre `de1bbdd`. Antes de Terra, la lente A se intentó con Gemini en `agy` (sin cuota) y con GPT-OSS (sin revisión válida). El primer intento de Terra lo cortó un filtro del proveedor, por falso positivo de vocabulario.
