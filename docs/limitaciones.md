@@ -1119,7 +1119,7 @@ La admisibilidad no se relaja: una versión más débil admitió raíces espuria
 
 ### 5. Barton-Bandis y la curva en tracción
 
-Con σ′n ≤ 0, Barton-Bandis no resiste: τ = 0 (F8.2). La curva conserva solo τ(0) del primer tramo, sin fricción: τ = max(0, τ(0)) (F8.3). El programa avisa con la nota `nonlinear_tension`, una vez por método. cSlope deja cohesión positiva en ese tramo, así que ogs es más conservador en esas dovelas. No siempre: en M1-CUR-02 con Bishop, cSlope aplica menos que el contrato (2,80591 frente a 3, véase la sección 11), y ahí ogs da más resistencia. La diferencia se documenta; no se corrige.
+Con σ′n ≤ 0, Barton-Bandis no resiste: τ = 0 (F8.2). La curva conserva solo τ(0) del primer tramo, sin fricción: τ = max(0, τ(0)) (F8.3). El programa avisa con la nota `nonlinear_tension`, una vez por método. cSlope no tiene esa regla: en tracción prolonga el primer tramo de la curva (c + σ′n·tan φ), lo que puede dar más o menos que el contrato según la curva. En M1-CUR-02 con Bishop da menos (2,80591 frente a 3, véase la sección 11), y ahí ogs da más resistencia que cSlope. La medición compara las dos en cada dovela en tracción y, si difieren, la referencia no es concluyente (E18q §2). La regla del contrato no cambia.
 
 ### 6. La curva extrapolada
 
