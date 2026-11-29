@@ -2704,3 +2704,144 @@ fn e18q_s1_non_circular_polyline_has_one_class_per_segment() {
         classes[k]
     );
 }
+
+// ------------------------------------------------ E18r: the prolonged and the trimmed segments inherit the declared one
+
+/// RM1C3-01 (`fit-unsafe.json`): the `boundary-threshold` ground with the polyline of the model, whose last declared
+/// segment (30, 4)–(31.766314941769135, 4.220789367721142) is prolonged to the flat ground at (38, 5). The joint dips 15°
+/// to the left with a = b = `a_deg`. Its δ, from the declared vertices, is 7.874983651098188 (a little below a).
+fn fit_unsafe(a_deg: f64) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(15.0, "left", a_deg, a_deg, 0.0, 0.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[0, 0], [0, 15], [15, 15], [35, 5], [50, 5], [50, 0]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["spencer"], "slices": 40, "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[12, 15], [19, 9], [25, 4], [30, 4], [31.766314941769135, 4.220789367721142]]}
+        }
+    })
+}
+
+/// E18r (a): `fit-unsafe` with a = 7.874983651098189 (its δ is a little below). Its 4 bases of the declared segment and
+/// its 11 of the prolonged one are all the joint, and the FS is that of `fit-unsafe-plus` (a above δ, all the joint):
+/// 0.9879707907144794, not the 1.0814952556159099 of the 0.7.0 engine, where the prolonged bases read the rock.
+/// Without E18r the 15 bases are not all the joint, so this test fails there.
+#[test]
+fn e18r_a_prolonged_segment_keeps_the_joint_of_its_declared_one() {
+    let doc = fit_unsafe(7.874983651098189);
+    let declared = [[30.0_f64, 4.0_f64], [31.766314941769135, 4.220789367721142]];
+    let delta_declared = delta(
+        (declared[1][1] - declared[0][1])
+            .atan2(declared[1][0] - declared[0][0])
+            .to_degrees(),
+        15.0,
+        DipDirection::Left,
+    );
+    assert!(delta_declared <= 7.874983651098189, "{delta_declared}");
+    let out = report(&doc);
+    assert_all_joint(
+        &out,
+        30.0,
+        38.0,
+        15,
+        "the declared segment and its prolongation",
+    );
+    assert!(
+        near(fos(&doc)[0], 0.9879707907144794, 1e-12),
+        "{:?}",
+        fos(&doc)
+    );
+    // The mirror image (`right_to_left`, `dip_direction` right): the same 15 bases and the same FS.
+    let mirror = reflect(&doc, true);
+    assert_all_joint(&report(&mirror), -38.0, -30.0, 15, "the mirror image");
+    assert_same_fos(&doc, &mirror, 1e-12, "fit-unsafe: mirror");
+}
+
+/// E18r (b): a trimmed polyline. The last vertex (40, 5.2) is over the flat ground y = 5, so the segment from (30, 4) is
+/// cut at (38.333…, 5). With a = the δ of the declared segment, its 14 bases are the joint. The trimmed segment keeps its
+/// declared inclination, and 0.7.0 and the E18q engine (the fitted chord, rounded) read the rock on all 14.
+#[test]
+fn e18r_b_a_trimmed_segment_keeps_the_joint_of_its_declared_one() {
+    let declared_theta = (5.2_f64 - 4.0).atan2(40.0 - 30.0);
+    let a = delta(declared_theta.to_degrees(), 15.0, DipDirection::Left);
+    let doc = boundary_threshold_to(40.0, 5.2, a);
+    let out = report(&doc);
+    let end = out["results"][0]["surface"]["points"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert!(near(num(&end[0]), 38.333333333333336, 1e-12), "{end}");
+    assert!(near(num(&end[1]), 5.0, 1e-12), "{end}");
+    assert_all_joint(
+        &out,
+        30.0,
+        38.4,
+        14,
+        "the trimmed segment (30, 4)–(38.33, 5)",
+    );
+}
+
+/// `boundary-threshold` with its last vertex at (`x`, `y`) and the joint at `a`.
+fn boundary_threshold_to(x: f64, y: f64, a: f64) -> Value {
+    let mut doc = boundary_threshold(a);
+    doc["analysis"]["surface"]["points"][4] = json!([x, y]);
+    doc
+}
+
+/// E18r (c): a prolonged polyline with two prolonged ends, on round coordinates: the segment (6, 14)–(17, 11), whose
+/// ends are under the ground, with a joint dipping 27° to the right and a = its δ. Its own 11 units of length, and the
+/// prolongations to the left (x ≈ −16) and to the right (x ≈ 40.9), are all the joint (43 bases). Without E18r the right
+/// prolongation reads the rock, so the bases are not in one class (16 of the 43).
+#[test]
+fn e18r_c_round_polyline_prolonged_at_both_ends_has_one_class() {
+    let theta = (11.0_f64 - 14.0).atan2(17.0 - 6.0);
+    let a = delta(theta.to_degrees(), 27.0, DipDirection::Right);
+    let doc = json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{
+            "id": "r", "name": "R", "model": "mohr_coulomb", "unit_weight": 20,
+            "cohesion": 2, "friction_angle": 20,
+            "joints": [mc_joint(27.0, "right", a, a, 0.0, 20.0)]
+        }],
+        "regions": [{"material": "r", "polygon": [[-20, -10], [-20, 20], [20, 20], [60, -10]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {
+            "methods": ["janbu_simplified"], "slices": 40, "tolerance": 1e-7, "max_iterations": 1000,
+            "surface": {"type": "polyline", "points": [[6, 14], [17, 11]]}
+        }
+    });
+    let out = report(&doc);
+    let points = out["results"][0]["surface"]["points"].as_array().unwrap();
+    assert_eq!(
+        points.len(),
+        4,
+        "the polyline is prolonged at both ends: {points:?}"
+    );
+    let bases = bases_in(&out, -100.0, 100.0);
+    assert_eq!(bases.len(), 43, "{bases:?}");
+    for (i, c, t) in bases {
+        assert_eq!(t, Some(0.0), "slice {i} is not the joint (c = {c})");
+    }
+    // The same FS as a joint a little above δ: all the joint, so the same classes.
+    assert_same_fos(
+        &doc,
+        &with_a(&doc, a + 1e-9),
+        1e-12,
+        "round polyline: a + 1e-9",
+    );
+}
+
+/// `doc` with the joint of its only material at `a`.
+fn with_a(doc: &Value, a: f64) -> Value {
+    let mut d = doc.clone();
+    d["materials"][0]["joints"][0]["a"] = json!(a);
+    d["materials"][0]["joints"][0]["b"] = json!(a);
+    d
+}
