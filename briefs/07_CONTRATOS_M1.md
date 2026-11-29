@@ -791,3 +791,153 @@ historia de la medición.
    - D2: la tabla de juntas de este punto 1 y el criterio completo del punto 3.
    - D3: las secciones de `verificacion.md` que quedaron con las cifras de la v0.6.0, la línea de M1-CUR-02 con las
      cuatro cifras, y el texto de `meta.notes` de M1-CUR-02.
+
+### E18l: arbitraje de la revisión RM1 y tanda de correcciones (coordinador, 2026-11-29)
+
+La revisión RM1 la hicieron tres lentes de Terra (GPT-6.1), en clones congelados en `de1bbdd`: A, el motor; B, la web;
+C, el ingeniero que firma. Las tres dieron «NO APTO». El coordinador reprodujo con el CLI cada hallazgo ALTA antes de
+aceptarlo. Esta enmienda fija el arbitraje y la tanda de correcciones; manda sobre F8.8, F8.10 y E18a a E18k donde
+difiere.
+
+0. **Arbitraje.**
+
+   | Hallazgo | Revisor | Decisión | Dónde |
+   |---|---|---|---|
+   | RM1-A-01, el lazo termina solo por ΔFS | ALTA | ALTA, reproducido | §1 |
+   | RM1-B-06 y RM1-C-01, escalón A = B sin aviso | ALTA | ALTA, reproducido (dos lentes por separado) | §2 |
+   | RM1-A-07 y RM1-C-02, empate de familias por orden | ALTA | MEDIA: es la regla contratada (E18a); se avisa | §2 |
+   | RM1-A-02, rampa de 0,01° del conversor | ALTA | MEDIA: afecta la referencia, no el FS de ogs; se mide en la batería | §4 |
+   | RM1-A-03, cota del muestreo de Barton-Bandis | MEDIA | MEDIA | §4 y §6 |
+   | RM1-A-04, el `xfail` del retenido acepta cualquier falla | MEDIA | MEDIA | §4 |
+   | RM1-A-05, cierre del oráculo sin comprobar | MEDIA | MEDIA | §4 |
+   | RM1-A-06, Barton-Bandis con números extremos | BAJA | BAJA | §3 |
+   | RM1-B-02, «Hoek-Brown: N pasadas» con otras leyes | MEDIA | MEDIA | §5 |
+   | RM1-B-04, la tabla de verificación redondea a cero | MEDIA | MEDIA | §5 |
+   | RM1-B-05, el PDF no repite encabezados | MEDIA | MEDIA | §5 |
+   | RM1-B-07, el foco cae en el cuerpo al quitar | MEDIA | MEDIA | §5 |
+   | RM1-B-03, el título se monta sobre el número de página | BAJA | BAJA | §5 |
+   | RM1-C-05, el PDF es ambiguo con A = B en δ = A | MEDIA | MEDIA | §5 |
+   | RM1-B-01 y RM1-C-04, el motor dice 0.6.0 | MEDIA | Se resuelve con la subida a 0.7.0 | §8 |
+   | RM1-C-03, el PDF y el CSV no reproducen la geometría | MEDIA | Fuera de alcance: ya pasaba en la 0.6.0 | §7 |
+
+   **Hallazgo del coordinador al reproducir RM1-A-01.** Con una curva que baja en algún tramo (`weighted.json` de la
+   lente A: 10 puntos, con un tramo casi nulo entre σ′n = 50 y 65), el FS de Bishop en el círculo fijo cambia con las
+   dovelas: 1,22281 con 39 dovelas, 1,30969 con 40 (se detiene en la pasada 6) y 1,29844 con 41, y cSlope da 1,21321 y
+   1,21533 con 39 y 40. Seguir el lazo con 40 dovelas lleva a 1,31161 con un cierre de 1e-13: el punto fijo existe,
+   pero no es el de cSlope. **Con una curva que baja, el punto fijo del lazo puede no ser único.** Se documenta y
+   se avisa (§5 y §6); no se resuelve en la v0.8.
+
+1. **El lazo de σ′n exige cierre de la ley (enmienda de F8.8; RM1-A-01).** La convergencia pide las dos condiciones:
+   - (a) la de hoy: |F − F_anterior| ≤ 1e-6·|F|;
+   - (b) **el cierre de la ley en cada dovela del lazo:**
+     |c_i + σ′n,i·tanφ_i − τ_i(σ′n,i)| ≤ 1e-4·max(|τ_i(σ′n,i)|, τ̄).
+     Aquí c_i y tanφ_i son los de la dovela en esa pasada, σ′n,i = N′/ℓ de esa pasada, τ_i la ley de la base (con las
+     reglas de σ′n ≤ 0 de F8.2 y F8.3) y τ̄ la media de |τ_i(σ′n,i)| en las dovelas del lazo. Si τ̄ = 0, el cierre pide
+     |…| ≤ 1e-12.
+
+   Si (a) se cumple y (b) no, el lazo sigue con el mismo promedio 0,5. Si en la pasada 50 no se cumplen las dos, el
+   resultado es `not_converged` con los códigos de hoy (`hoek_brown_not_converged` o `nonlinear_not_converged`). No
+   cambian 1e-6, las 50 pasadas ni el promedio 0,5.
+
+   **Identidad.** El cierre (b) vale para todas las dovelas del lazo, también las de Hoek-Brown puro, **solo si** la
+   identidad sigue en 0 diferencias en los 228 modelos. Si cambia algún modelo v0.1 a v0.7, el cierre (b) vale solo para
+   las dovelas que no son de Hoek-Brown puro, y el escritor informa el mayor residuo de cierre medido en los modelos
+   Hoek-Brown del corpus de identidad, para documentarlo.
+
+   **Regresión.** `scaled_positive.json` y `weighted.json` de la lente A, en el círculo fijo y con 40 dovelas, entran
+   como pruebas. Cada uno debe dar `converged` cumpliendo (b), con el FS a 1e-4 o menos del punto fijo continuado
+   (0,9998622 y 1,3116126), o `not_converged`. El escritor informa cuál de los dos.
+
+2. **Dos notas nuevas de las juntas (F8.10; RM1-B-06, RM1-C-01, RM1-A-07 y RM1-C-02).** Son informativas: no cambian
+   el estado ni el FS.
+   - **`joint_step`:** alguna base del resultado la gobierna (según `joints::select`) una familia con a = b.
+   - **`joint_tie`:** en alguna base, la familia que gobierna y otra del mismo material tienen δ a 1e-9° o menos, y las
+     dos difieren en a, en b o en su ley. La regla de E18a no cambia: gobierna la de menor índice.
+
+   Entran en la lista de notas informativas del motor y en `OGS_INFORMATIVE_WARNINGS` de
+   `verification/differential/run.py`, para que los checks no cambien. En la web van como avisos, con estos textos:
+   - `joint_step`: «Una familia de juntas con A = B (escalón) gobierna parte de la base. Con un escalón, el FS puede
+     cambiar varios por ciento con el número de dovelas, y no se acerca de forma monótona. Use A < B, o compare el FS
+     con varias particiones (por ejemplo, 50, 100, 200, 400 y 800 dovelas).»
+   - `joint_tie`: «En parte de la base, dos familias de juntas forman el mismo ángulo con la base, y gobierna la primera
+     de la lista aunque la otra tenga otra resistencia. El FS depende del orden de las familias: si una es más débil,
+     revise cuál corresponde y compare el resultado con las familias en el otro orden.»
+
+   Cifras de referencia, medidas por el coordinador en el círculo fijo y con Bishop:
+
+   | Modelo | Dato | 50 | 75 | 100 | 150 | 200 | 300 | 400 a 1600 |
+   |---|---|---|---|---|---|---|---|---|
+   | Rajo con A = B = 8° (lente C) | FS | 1,39057 | 1,33329 | 1,34738 | 1,36160 | 1,34735 | 1,36158 | 1,35801 |
+   | Junta A = B = 3° (lente B) | FS | 1,00370 | — | 0,99450 | — | 0,99447 | — | 0,99456 a 0,99563 |
+
+   Con A < B, en la misma superficie, el FS converge: el rajo con A = 8° y B = 12° da 1,04145, 1,04199 y 1,04200 con 50,
+   200 y 1600 dovelas; la junta de la lente B con A = 3° y B = 6° da 0,97629, 0,97676 y 0,97673. El empate: invertir dos
+   familias de igual orientación cambia el FS de 0,89990 a 0,14015 (lente C) y de 2,68272 a 0,62444 (lente A).
+
+3. **Barton-Bandis con números extremos (RM1-A-06).** En `nonlinear.rs`, con JRC = 0 el término de rugosidad es 0
+   (τ = σ′n·tan φr, con su tangente) sin calcular el logaritmo. Si JCS/σ′n no es finito, el logaritmo se calcula como
+   log10(JCS) − log10(σ′n). Con cocientes finitos, la aritmética no cambia: los bits de hoy se conservan.
+
+4. **La medición (RM1-A-02 a RM1-A-05).** No cambia ninguna tolerancia, y `oracle.json` debe reproducirse sin
+   diferencias.
+   - **(a) La rampa del conversor.** El conversor detecta las bases de una superficie fija cuyo δ cae dentro de una
+     rampa (donde la moduladora del conversor está entre 0 y 1 y ogs tiene un escalón), y entonces marca la conversión
+     como no equivalente. En una búsqueda, revisa las dovelas críticas de cSlope después del cálculo y, si alguna cae en
+     una rampa, marca el check como «referencia no concluyente». Se mide en la batería; se espera 0. Si hay alguna,
+     PARA e informa.
+   - **(b) El retenido.** El `xfail` estricto de M1-BB-02 solo cubre la causa exacta: Spencer, `not_converged`,
+     `no_lambda_root`. Cualquier otro resultado falla. Una prueba unitaria del clasificador lo demuestra con la
+     inyección de la lente A (`converged`, FS 1000), que debe fallar.
+   - **(c) El cierre del oráculo.** En los checks de superficie fija de la batería con leyes no lineales se mide el
+     cierre de cSlope por dovela contra la ley y se informa el mayor. Un check cuyo oráculo no cierra a 1e-3 relativo es
+     «referencia no concluyente». Se espera 0 en la batería; si hay alguno, PARA e informa antes de cambiar la
+     clasificación.
+   - **(d) El muestreo de Barton-Bandis.** Para cada modelo Barton-Bandis de la batería, se mide el error relativo del
+     muestreo del conversor en los σ′n de las dovelas del lazo de ogs; debe ser ≤ 0,02 %. Se informa si alguna dovela
+     queda bajo el primer nodo del muestreo. La documentación deja de decir «≤ 0,016 %» como cota general: dice que es
+     la medida en los modelos de la batería.
+
+5. **La web (RM1-B-02 a B-05, B-07 y C-05; las notas de §2 y las curvas que bajan).**
+   - B-02: la tabla de resultados dice «Lazo de σ′n: N pasadas» cuando alguna dovela tiene una ley del lazo nuevo
+     (`isNewLoopLaw`), y «Hoek-Brown: N pasadas» en los demás casos, como hoy.
+   - B-04: la tabla de verificación muestra el error y la tolerancia con precisión adaptativa: un valor no nulo nunca se
+     muestra como 0. El publicado se muestra con todos sus decimales. RocPlane R0 debe mostrar 0,8184254, un error de
+     1,36·10⁻⁶ % y una tolerancia de 0,0001 %.
+   - B-05: en el PDF, las páginas de continuación de una tabla repiten los encabezados con sus unidades.
+   - B-07: al quitar una fila de la curva o una familia, el foco va a la que ocupó su lugar; si no hay, a la anterior;
+     si no queda ninguna, al botón de agregar.
+   - B-03: el pie del PDF reserva el espacio del número de página y abrevia el título con «…».
+   - C-05: en la nota de juntas del PDF, «Con δ ≤ A la base tiene la resistencia de la junta; con δ ≥ B, la de la roca;
+     entre A y B se interpola linealmente la resistencia; con A = B hay un escalón.» pasa a «Con δ ≤ A la base tiene la
+     resistencia de la junta; con δ ≥ B, la de la roca, y entre A y B se interpola linealmente. Con A = B hay un
+     escalón: δ ≤ A es junta y δ > A es roca.»
+   - Las notas `joint_step` y `joint_tie` (§2), con sus textos y la ruta al panel de materiales.
+   - Diagnósticos agrega tres avisos locales, antes de calcular:
+     - una familia con A = B: «Escalón (A = B): el FS puede cambiar varios por ciento con el número de dovelas. Use
+       A < B, o compare varias particiones.»;
+     - dos familias del mismo material con el mismo buzamiento y el mismo sentido: «Las familias N y M tienen la misma
+       orientación: gobierna la de menor número, y la otra no se usa.»;
+     - una curva τ–σ′n que baja entre dos puntos: «La curva baja entre σ′n = X y σ′n = Y. Con una curva que baja, el
+       resultado del lazo puede no ser único, y el FS puede cambiar con el número de dovelas.»
+   - La ayuda del escalón (`helpContent.ts`) deja de recomendar «100 dovelas o más»: «Con A = B, el FS puede cambiar
+     varios por ciento con el número de dovelas, y no se acerca de forma monótona (en el ejemplo del rajo con
+     A = B = 8°: 1,391 con 50 dovelas, 1,333 con 75 y 1,358 desde 400). Use A < B; si necesita un escalón, compare
+     el FS con varias particiones, por ejemplo 50, 100, 200, 400 y 800 dovelas.»
+
+6. **La documentación (después de §1 a §4).**
+   - `docs/limitaciones.md`: el escalón con las cifras de §2 y la recomendación nueva; el empate; las curvas que bajan
+     (§0); el cierre del lazo (§1); el muestreo y el cierre del oráculo, con las cifras de §4.
+   - `docs/formato-ogs-json.md`: las notas `joint_step` y `joint_tie`, y los fragmentos cuyos avisos cambien.
+   - `docs/verificacion.md`: las mediciones nuevas de §4.
+   - El CHANGELOG es del coordinador.
+
+7. **Fuera de alcance (backlog).**
+   - RM1-C-03: un paquete de reproducción con el `.ogs.json` adjunto al PDF. Ya pasaba en la 0.6.0; el PDF lleva el
+     SHA-256 del modelo.
+   - La regla de peor caso entre familias (E18a §1), que sigue pospuesta.
+   - La unicidad del punto fijo con curvas que bajan: se documenta y se avisa, pero no se resuelve.
+
+8. **La versión (RM1-B-01 y RM1-C-04).** `VERSION` es `CARGO_PKG_VERSION`: el motor dirá 0.7.0 con la subida de
+   versión, en el commit de la versión, y el PDF ya lleva el SHA-256 del modelo.
+
+9. **Después de la tanda,** una pasada corta de confirmación con Terra, solo sobre los hallazgos corregidos.
