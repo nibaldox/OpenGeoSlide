@@ -1052,3 +1052,102 @@ caso no es raro, porque una base horizontal con buzamiento igual a a cae justo e
 3. **Prueba nueva.** Un modelo con bases horizontales en δ = a y con otra dovela dentro de la rampa de R+ (por ejemplo,
    buzamiento 45°, a = b = 45° y un tramo de la polilínea a δ = a + 0,005°) queda no concluyente: R+ falla por la
    dovela en la rampa y R− por las horizontales. Con la regla de E18o §1, ese modelo se aceptaba en R−.
+
+### E18q: hallazgos de la segunda pasada RM1C-2 (coordinador, 2026-11-29)
+
+La segunda pasada (Terra, sobre el commit de la versión `4c6e068`, 26 minutos) dio «no confirmadas». Confirmó con
+ejecuciones propias, en el CLI y en Chrome:
+- RM1-B-01 y C-04: el CLI, la salida, la web y el PDF dicen 0.7.0;
+- B-02, B-03, B-04, B-06/C-01, B-07, A-07/C-02 y C-05;
+- A-03;
+- `edge_44.99995` y `step_44.999` con R−;
+- E18o §2 en su prueba;
+- un barrido de 140 combinaciones de espejo, con un |ΔFS| relativo máximo de 6,84·10⁻⁶.
+
+Quedan cinco hallazgos nuevos, todos reproducidos por el coordinador o leídos en el código:
+
+1. **RM1C2-02, ALTA: las dovelas de un mismo tramo recto se clasifican distinto en el borde δ = a.** El motor calcula
+   la inclinación de cada dovela con sus extremos interpolados, y el redondeo cambia el último dígito de una dovela a
+   otra. Con A = B y un tramo cuyo δ es igual a a, unas dovelas quedan como junta y otras como roca. Ejemplo
+   `boundary-threshold` de la pasada: el tramo (30, 4)–(38, 5) tiene δ = 7,874983651098202° < a = 7,874983651098203°,
+   así que es junta entero; una de sus 14 dovelas sale roca. El FS da 1,02653, frente a 0,98797 con a + 10⁻¹²° y
+   0,98797 en cSlope. **También pasa con números redondos** (E3, reproducido por el coordinador): un brazo a 45° con
+   buzamiento 53° hacia la derecha y a = b = 8 (δ = 8° exacto), con 40 dovelas, deja 19 de las 23 dovelas del brazo
+   como junta y 4 como roca. El FS de Janbu pasa de 41,75773 a 41,60574 al corregirlo. Una primera versión de esta
+   enmienda la había bajado a MEDIA porque «las geometrías redondas son exactas»: era falso. La corrección:
+   - **Motor:** en una superficie polilínea, la junta de una dovela se elige con la inclinación del **tramo original**
+     de la polilínea donde está su base (`atan2` de los dos vértices del tramo), igual para todas sus dovelas. El
+     `alpha` de la dovela y todo lo demás no cambian, de modo que la identidad con la 0.6.0 sigue siendo de 0
+     diferencias. En un círculo, la inclinación sigue siendo la de cada dovela. Prueba: con `boundary-threshold`, las
+     14 dovelas del tramo son junta y el FS es el de a + 10⁻¹²° (0,9879677).
+   - **Medición:** un check con una junta A = B es «referencia no concluyente (borde numérico)» si alguna base de
+     cSlope tiene |δ − a| ≤ 1·10⁻⁹°. Es la única tolerancia angular del contrato, y no esconde ninguna física: a esa
+     distancia los dos programas pueden redondear hacia lados distintos. E18o §1 rechazó una tolerancia de 10⁻⁴°, que
+     sí escondía una discrepancia real.
+2. **RM1C2-05, MEDIA: la medición del cierre deja fuera las dovelas en tracción.** `m1_medicion.py` las cuenta, pero no
+   compara su resistencia con la regla de tracción del contrato (F8.2 y F8.3). Una curva con τ(0) = 3 y ru = 0,65 da
+   «OK» aunque cSlope aplica 1,906 en una dovela con σ′n = −1,215, donde el contrato da 3. **Corrección:** en las
+   dovelas con σ′n ≤ 0 de una ley no lineal, se compara lo que cSlope aplica con la regla de tracción del contrato. Si
+   difiere en más de 1·10⁻³ relativo, o si no se puede medir, la referencia no es concluyente.
+3. **RM1C2-01, BAJA: la primera fila de cada continuación sale en negrita.** Al repetir el encabezado, `pdf.ts` no
+   restablece la fuente de los datos. **Corrección:** restablecerla, con una prueba del estilo de esa fila. Con
+   `previousRules` no se repite el encabezado, de modo que E18n §3 se mantiene.
+4. **RM1C2-03, MEDIA: la excepción E17f §2 (RCM-B-06, de la 0.6.0) acepta cualquier diferencia** del PDF o del informe
+   estructurado cuando el método de la figura cambia. La pasada pintó de blanco un trazo negro y la excepción lo aceptó.
+   **Corrección, como E18o §2:** `previousRules` también dibuja la figura con la regla anterior a RCM-B-06 (el primer
+   método convergido), en el PDF y en el informe estructurado. La excepción E17f vale solo si esa salida es igual byte
+   a byte a la de la base. Prueba negativa: la inyección de la pasada da DIFERENTE.
+5. **RM1C2-04, BAJA: sin `pdftotext`, `identityE18n.ts` se cae con `ENOENT`** en vez de dar la causa genérica que
+   documenta. **Corrección:** capturar el error después de comparar los bytes, con una prueba con `pdftotext` ausente.
+
+**Sin cambios de tolerancias ni de veredictos de la batería.** Si una corrección cambia un FS de la batería, de los
+casos publicados o de la identidad, o un veredicto, el escritor PARA.
+
+**E18q §2 bis (coordinador, 2026-11-29): la referencia se hace exacta en tracción.** Con la regla de §2, la batería
+tiene una sola dovela en tracción con ley no lineal: M1-CUR-02 con Bishop, en la búsqueda y en el círculo fijo. Ahí
+cSlope aplica 2,80591 con σ′n = −0,547769, y el contrato da 3. Esos dos checks quedarían no concluyentes. En vez de
+retenerlos, el conversor representa la ley del contrato en tracción: agrega a la curva que recibe cSlope (`shear_normal`
+y el muestreo de Barton-Bandis) un punto lejano con σ′n negativo y τ igual a la regla de tracción (τ(0) acotado a ≥ 0
+en la curva, F8.3, y 0 en Barton-Bandis, F8.2). Con ese tramo plano, la regla de tangente de cSlope da en tracción lo
+mismo que el contrato, y nada cambia para σ′n ≥ 0. `oracle.json` se regenera solo en los checks con dovelas en
+tracción, y su veredicto no puede cambiar. La regla de §2 se mantiene como red para lo que no pueda representarse.
+
+**E18q §2 ter (coordinador, 2026-11-29): el cierre del oráculo en tracción.** Con el ancla, la ley de cSlope en tracción
+es la del contrato, pero su lazo no cierra: promedia c y tan φ en cada pasada y se detiene cuando F converge a 1e-4,
+antes de que la tangente del tramo plano llegue a 0. En M1-CUR-02 con Bishop alcanza una sola pasada, con
+tan φ = 0,177 y una resistencia de 2,8955 frente a 3 (0,84 %). El FS de cSlope pasa de 1,117258 sin ancla a 1,117319
+con el ancla. **Por eso, en los checks con dovelas en tracción de una ley no lineal, cSlope corre con una tolerancia más
+estricta,** la mayor entre 1e-6 y 1e-9 con la que esa dovela cierre a ≤ 1e-4 relativo, la cota del motor (E18l §1). La
+tolerancia de los demás checks no cambia. Si con 1e-9 no cierra, el check se retiene con su causa.
+
+**E18q §2 quater (coordinador, 2026-11-29): CUR-02 Bishop se retiene.** El lazo de tangentes de cSlope compara contra
+una constante fija, `HB_TOLERANCE = 1e-4` (`solvers.rs`). `analysis.tolerance` solo gobierna su solver de λ, y la
+tolerancia del lazo no se puede ajustar desde el conversor: con el ancla y tolerancias de 1e-5 a 1e-9, CUR-02 fijo da
+lo mismo (φ = 10,046699° y resistencia 2,895498 frente a 3). **Se quita el ancla de §2 bis**, que no vuelve exacta la
+referencia. M1-CUR-02 Bishop, en la búsqueda y en el círculo fijo, queda «referencia no concluyente» por la ley de
+tracción (§2): una dovela con σ′n = −0,547769, donde cSlope aplica 2,80591 y el contrato da 3. Esos dos checks se
+retienen con esa causa exacta, como M1-BB-02 (E18i), en `cases_m1/hold.json`, y quedan como xfail estricto. La
+sensibilidad medida es chica: el FS de cSlope pasa de 1,117258 a 1,117319 cuando la resistencia de esa dovela sube de
+2,806 a 2,896. Pero la referencia no es exacta, y se declara así. La batería M1 queda con 63 OK y 3 retenidos.
+
+**E18q §4 bis (coordinador, 2026-11-29): qué prueba la identidad y qué no.** W3 mostró que la prueba negativa de §4 no
+se puede cumplir por identidad. La inyección de la pasada cambia el PDF por defecto después de generarlo, y no toca
+ningún camino de código. La comparación por bytes con `previousRules` prueba que todo lo que no es la regla nueva quedó
+igual que en la base: un defecto en código común aparece en las dos salidas y da DIFERENTE. Lo que solo dibuja la
+regla nueva (la figura del método que rige, el encabezado repetido, el pie abreviado) no tiene contra qué compararse en
+la base, y se prueba con pruebas propias. RM1C2-01 es justo un defecto de esa clase. Por eso:
+
+1. **§4 se aplica como lo hizo W3:** la excepción E17f vale solo si la salida con `previousRules` es igual byte a byte
+   a la de la base. Las 15 de hoy lo cumplen.
+2. **La prueba negativa se reemplaza por tres:**
+   - (a) un defecto inyectado en código común (una primitiva de dibujo que usan las dos reglas) da DIFERENTE;
+   - (b) cuando la regla nueva y la anterior eligen lo mismo, las dos salidas son iguales byte a byte: un modelo donde
+     el método que rige es el primero que converge, y un informe sin tablas que pasen de página y con un título corto;
+   - (c) la figura de un método es la misma, en sus operaciones de dibujo, la elija la regla nueva o la anterior.
+3. **Los documentos de identidad** (`docs/verificacion.md` y los comentarios de los guiones) dicen esto con una frase:
+   la identidad cubre lo que no cambió, y lo nuevo se cubre con sus pruebas.
+
+**E18q §2 quinquies (coordinador, 2026-11-29).** El retenido de CUR-02 Bishop exige, además de la causa exacta de
+tracción, que la comparación de FS pase con el criterio del check: búsqueda de un lado, FS_ogs ≤ 1,01·FS_cSlope (hoy
+1,109958 frente a 1,117258, −0,65 %), y fija |Δ| ≤ 0,5 % (hoy 1,117437 frente a 1,117258, +0,016 %). Así, el FS de
+ogs sigue vigilado aunque la referencia no sea exacta.
