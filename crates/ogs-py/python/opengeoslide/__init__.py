@@ -135,7 +135,7 @@ externas de un muro, y no comprueba que el perfil resista ``shear`` o ``moment``
 ``structural_checks_not_covered`` sale siempre que hay un ``pile`` o una ``sheet_pile``. Véanse
 ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
-Formato v0.8 (``"version": "0.8"``): los materiales ``barton_bandis`` (``phi_r`` en (0, 70), ``jrc`` en [0, 20] y ``jcs``
+Formato v0.8 (``"version": "0.8"``), publicado en la 0.7.0: los materiales ``barton_bandis`` (``phi_r`` en (0, 70), ``jrc`` en [0, 20] y ``jcs``
 > 0) y ``shear_normal`` (``strength_curve``, de 2 a 100 pares ``[σ′n, τ]`` con σ′n ≥ 0 estrictamente creciente y τ ≥ 0);
 la moduladora ``anisotropy`` (de 2 a 50 pares ``[α, f]`` con α en [-90, 90] estrictamente creciente y f ≥ 0, en
 ``mohr_coulomb``, ``undrained`` y ``shansep``); las familias de juntas ``joints`` (de 1 a 4 objetos ``{"dip",

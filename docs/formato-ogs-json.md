@@ -27,9 +27,8 @@ los leen. El motor acepta ocho versiones:
 > hasta el formato v0.6 y no lee `analysis.search.non_circular.global`
 > ([v0.7: búsqueda global no circular](#v07-búsqueda-global-no-circular)).
 >
-> **La v0.8 se publica con la 0.7.0.** La 0.6.0 llega hasta el formato v0.7 y no lee los campos de la v0.8
-> ([v0.8: resistencia de roca y discontinuidades](#v08-resistencia-de-roca-y-discontinuidades)). Véase el
-> [registro de cambios](../CHANGELOG.md).
+> **La v0.8 se publicó con la 0.7.0** (véase el [registro de cambios](../CHANGELOG.md#070---2026-11-29)). La 0.6.0 llega
+> hasta el formato v0.7 y no lee los campos de la v0.8 ([v0.8: resistencia de roca y discontinuidades](#v08-resistencia-de-roca-y-discontinuidades)).
 
 - **Un modelo sin campos nuevos da el mismo resultado en las ocho versiones**, bit a bit: `fos`, `status`,
   `iterations`, `lambda`, `warnings` y superficie. Un modelo con `reinforcements` ausente o vacío es idéntico byte a byte

@@ -1,10 +1,10 @@
 # Verificación cruzada: publicado vs. ogs vs. cSlope
 
-Generado: 2026-11-28T13:42:51-03:00 · harness v1 · casos: `verification/cases` (182 casos, 376 checks)
+Generado: 2026-11-29T14:30:27-03:00 · harness v1 · casos: `verification/cases` (182 casos, 376 checks)
 
 ## Motores
 
-- **ogs**: binario `target/release/ogs` · versión: ogs-core 0.6.0
+- **ogs**: binario `target/release/ogs` · versión: ogs-core 0.7.0
 - **cSlope**: cslope 0.1.0 · motor 0.1.0+a80f9a024954 · esquema 0.1.0 · Python 3.13.14
 
 ## Resumen

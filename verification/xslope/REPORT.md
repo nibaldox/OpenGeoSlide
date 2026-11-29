@@ -1,13 +1,13 @@
 # Verificación cruzada: publicado vs. ogs vs. xslope (columna informativa)
 
-Generado: 2026-11-28T05:21:10-03:00 · informe v1 · casos: `verification/cases` (175 casos, 356 checks)
+Generado: 2026-11-29T14:34:28-03:00 · informe v1 · casos: `verification/cases` (182 casos, 376 checks)
 
 xslope **no es un juez**: los criterios de aceptación siguen siendo el publicado y ogs. En superficie fija el veredicto es la concordancia de xslope con ogs (|xslope − ogs| / ogs ≤ 0.5 %); en búsqueda cada motor halla su superficie y la fila es solo un diagnóstico.
 
 ## Motores
 
 - **xslope**: `xslope==1.1.0` (versión fijada) · Python 3.13.14
-- **ogs**: `ogs-core 0.6.0`
+- **ogs**: `ogs-core 0.7.0`
 
 ## Resumen
 
@@ -15,18 +15,19 @@ xslope **no es un juez**: los criterios de aceptación siguen siendo el publicad
 |---|---:|
 | convertido, búsqueda | 102 |
 | convertido, superficie fija | 80 |
-| Unsupported: método morgenstern_price | 44 |
-| Unsupported: grieta de tracción | 27 |
+| Unsupported: método morgenstern_price | 49 |
+| Unsupported: método janbu_corrected | 29 |
+| Unsupported: grieta de tracción | 28 |
 | Unsupported: búsqueda no circular | 25 |
-| Unsupported: método janbu_corrected | 25 |
 | Unsupported: refuerzos | 21 |
-| Unsupported: método janbu_simplified | 11 |
-| Unsupported: sismo | 10 |
+| Unsupported: método janbu_simplified | 17 |
+| Unsupported: sismo | 13 |
 | Unsupported: cargas | 6 |
 | Unsupported: material hoek_brown | 2 |
 | Unsupported: ventana de búsqueda de ancho cero | 2 |
+| Unsupported: material shear_normal | 1 |
 | Unsupported: undrained con gradiente: bases sobre el datum | 1 |
-| **total** | **356** |
+| **total** | **376** |
 
 | superficie | filas | mediana \|xs − ogs\| % | máximo \|xs − ogs\| % | en | concordancia | discrepancia | sin dato |
 |---|---:|---:|---:|---|---:|---:|---:|

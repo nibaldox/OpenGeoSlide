@@ -26,7 +26,7 @@ un recuento propio de una tabla de esos informes, se dice.
 | Identidad con la 0.6.0 (salida byte a byte, versión normalizada; base del bloque M1) | **0 diferencias en 228 modelos**; los 4 modelos con campos v0.8 se saltan (y lo mismo con la versión declarada como `"0.8"`) | `verification/tools/identity_vs_baseline.py` |
 | Identidad con la 0.4.0 (salida byte a byte, versión normalizada) | **0 diferencias en 180 modelos** (17 modelos v0.6 de `pending/F3B`, aparte) | `verification/tools/identity_vs_baseline.py` |
 | Web y `ogs` (ida y vuelta; 438 modelos: 376 checks, 56 diferenciales y 6 de frontera) | **438/438** (4 pruebas pasan); el test calcula el número a partir del índice de casos | `verification/tools/test_web_roundtrip.py` |
-| Pruebas automáticas (medidas en `m1-integracion` antes del commit de la versión 0.7.0, sobre el árbol `b0fcc72` y la web en `614a045`; el coordinador las vuelve a medir en ese commit; las del bloque CM, en [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)) | `ogs-core` **922** pasan, 0 fallan y 3 ignoradas, igual con la característica `parallel`; `ogs-cli` **9**; `pytest verification` **1932** pasan, 1 omitida y 1 falla esperada estricta (el retenido de la batería M1); wheel `ogs-py` **373** pasan y 2 omitidas; web, `tsc --noEmit` y `pnpm build` sin errores; vitest sin el motor **5553** pasan y 496 omitidas, y con el motor nuevo (`OGS_V07_ENGINE=1 OGS_V08_ENGINE=1`) **6049** pasan y 0 fallan; regresión e2e en Chrome, 66 guiones con **1780 OK** y 0 FAIL | ídem |
+| Pruebas automáticas (medidas en el commit de la release 0.7.0; véase «Reproducir» abajo; las del bloque CM, en [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)) | `ogs-core` **932** pasan, 0 fallan y 3 ignoradas, igual con la característica `parallel`; `ogs-cli` **9**; `pytest verification` **1945** pasan, 1 omitida y 1 falla esperada (xfail, el retenido de la batería M1); wheel `ogs-py` **373** pasan y 2 omitidas; web, `tsc --noEmit` y `pnpm build` sin errores; vitest sin el motor **5592** pasan y 496 omitidas, y con el motor nuevo (`OGS_V07_ENGINE=1 OGS_V08_ENGINE=1`) **6088** pasan y 0 fallan; regresión e2e en Chrome, 68 guiones con **1803 OK** y 0 FAIL | ídem |
 
 ## Aceptación: casos publicados
 
@@ -760,7 +760,7 @@ OGS_PLAYWRIGHT=<ruta a playwright-core> node verification/global/a7_chrome.mjs <
 
 ## Resistencia de roca y discontinuidades (v0.8)
 
-El bloque M1 agrega al formato las leyes Barton-Bandis y de curva τ–σ′n, la moduladora `anisotropy`, las familias de juntas `joints`, la resistencia residual y `analysis.strength_state`. Saldrá como versión 0.7.0. Qué hace el formato y qué no hace: [formato](formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades) y [límites](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+El bloque M1 agrega al formato las leyes Barton-Bandis y de curva τ–σ′n, la moduladora `anisotropy`, las familias de juntas `joints`, la resistencia residual y `analysis.strength_state`. Se publicó con la 0.7.0. Qué hace el formato y qué no hace: [formato](formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades) y [límites](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
 ### Casos publicados
 

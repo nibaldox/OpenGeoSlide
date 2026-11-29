@@ -23,16 +23,16 @@
 OpenGeoSlide calcula el **factor de seguridad (FS) de un talud en 2D** por equilibrio límite, con **Bishop simplificado**,
 **Spencer**, **Morgenstern-Price** y **Janbu**. Usted dibuja o importa la sección (estratos Mohr-Coulomb, no drenados,
 Hoek-Brown o SHANSEP, línea piezométrica, sismo pseudoestático y cargas), el programa busca la superficie de falla circular
-con el menor FS (y, desde el formato v0.6, puede refinarla a una polilínea no circular; con el formato v0.7, todavía sin
-publicar, también **genera superficies no circulares propias**, con una búsqueda global) o analiza la polilínea que usted
+con el menor FS (y, desde el formato v0.6, puede refinarla a una polilínea no circular; con el formato v0.7, publicado con la
+0.6.0, también **genera superficies no circulares propias**, con una búsqueda global) o analiza la polilínea que usted
 fija, y entrega el FS, las dovelas, los avisos del cálculo y un informe PDF.
 
 Está pensado para ingeniería geotécnica (minería a rajo abierto, botaderos, obras civiles), para docencia y para
 investigación. Es software libre (Apache-2.0).
 
-La versión publicada es la **0.6.0**: el motor (Bishop, Spencer, Morgenstern-Price y Janbu simplificado y corregido,
-con material no drenado, superficie polilínea fija, sismo pseudoestático y cargas), el formato v0.7 con la **búsqueda
-global no circular**, el formato v0.6 con los materiales
+La versión publicada es la **0.7.0**: el motor (Bishop, Spencer, Morgenstern-Price y Janbu simplificado y corregido,
+con material no drenado, superficie polilínea fija, sismo pseudoestático y cargas), el formato v0.8 con la **resistencia de
+roca y discontinuidades**, el formato v0.7 con la **búsqueda global no circular**, el formato v0.6 con los materiales
 **Hoek-Brown** y **SHANSEP** y la **búsqueda no circular**, el formato v0.5 con **grieta de tracción**, **agua embalsada**
 y pilotes de **Ito-Matsui**, el formato v0.4 con **refuerzos** (anclajes, clavos de suelo, geosintéticos, pilotes y
 tablestacas, activos y pasivos, con su fuerza en cada cruce con la superficie de falla), la CLI, el editor web (PWA), el
@@ -82,7 +82,7 @@ filtro, una guía de primera visita que parte del modelo abierto, y un recuadro 
 Una revisión adversarial con dos lentes (el motor y la web) dio «apto con correcciones» en las dos, y sus hallazgos altos están
 corregidos ([cierre del bloque](docs/cm/CIERRE_CM.md)).
 
-El formato **v0.8**, todavía sin publicar (saldrá con la 0.7.0), agrega la resistencia de **roca y discontinuidades**: los materiales **Barton-Bandis** y **curva τ–σ′n** (una tabla de pares σ′n–τ), una **moduladora de anisotropía** que multiplica c y φ según la inclinación de la base, hasta **cuatro familias de juntas** por material Mohr-Coulomb o Hoek-Brown (cada una con su buzamiento, su sentido y su ventana de transición) y la **resistencia residual**, que se elige con `analysis.strength_state`. Un modelo sin campos v0.8 da la misma salida, byte a byte, que la 0.6.0. Los límites están en [Limitaciones conocidas](#limitaciones-conocidas) y en [`docs/limitaciones.md`](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no); el formato, en [`docs/formato-ogs-json.md`](docs/formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades).
+El formato **v0.8**, publicado con la **0.7.0** (véase el [registro de cambios](CHANGELOG.md#070---2026-11-29)), agrega la resistencia de **roca y discontinuidades**: los materiales **Barton-Bandis** y **curva τ–σ′n** (una tabla de pares σ′n–τ), una **moduladora de anisotropía** que multiplica c y φ según la inclinación de la base, hasta **cuatro familias de juntas** por material Mohr-Coulomb o Hoek-Brown (cada una con su buzamiento, su sentido y su ventana de transición) y la **resistencia residual**, que se elige con `analysis.strength_state`. Un modelo sin campos v0.8 da la misma salida, byte a byte, que la 0.6.0. Los límites están en [Limitaciones conocidas](#limitaciones-conocidas) y en [`docs/limitaciones.md`](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no); el formato, en [`docs/formato-ogs-json.md`](docs/formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades).
 
 ## Por qué es distinto
 
@@ -121,12 +121,12 @@ oscuro y unidades SI o imperiales. Para compilarla en local, véase [`docs/desar
 ### Python
 
 OpenGeoSlide aún **no está en PyPI ni en crates.io**: se instala desde los assets del
-[Release v0.6.0](https://github.com/nibaldox/OpenGeoSlide/releases/tag/v0.6.0). El wheel es `abi3` y sirve para
+[Release v0.7.0](https://github.com/nibaldox/OpenGeoSlide/releases/tag/v0.7.0). El wheel es `abi3` y sirve para
 CPython 3.11 o superior; este es el de Linux x86-64:
 
 ```sh
-WHL=opengeoslide-0.6.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-pip install "https://github.com/nibaldox/OpenGeoSlide/releases/download/v0.6.0/$WHL"
+WHL=opengeoslide-0.7.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+pip install "https://github.com/nibaldox/OpenGeoSlide/releases/download/v0.7.0/$WHL"
 ```
 
 Para macOS (`macosx_11_0_arm64` o `macosx_10_12_x86_64`) y Windows (`win_amd64`), cambie `WHL` por el nombre del `.whl` de
@@ -135,7 +135,7 @@ su plataforma, que figura en la página del release. También sirve descargarlo 
 ```python
 # desde la raíz del repositorio, donde está examples/
 import json, opengeoslide
-print(opengeoslide.version())                    # 0.6.0, la versión de ogs-core
+print(opengeoslide.version())                    # 0.7.0, la versión de ogs-core
 report = opengeoslide.analyze(json.load(open("examples/acads1a.ogs.json")))
 for r in report["results"]:
     print(r["method"], round(r["fos"], 4), r["status"])
@@ -317,7 +317,7 @@ El detalle completo, con los avisos y los casos numéricos conocidos del motor, 
 ## In English
 
 OpenGeoSlide is free software (Apache-2.0) for 2D limit-equilibrium slope stability (simplified Bishop, Spencer,
-Morgenstern-Price and Janbu; circular search with an optional non-circular refinement and, in the v0.7 format released with 0.6.0, an optional global non-circular search, plus fixed polyline surfaces; Mohr-Coulomb, undrained, Hoek-Brown and SHANSEP strength;
+Morgenstern-Price and Janbu; circular search with an optional non-circular refinement and, in the v0.7 format released with 0.6.0, an optional global non-circular search, plus fixed polyline surfaces; Mohr-Coulomb, undrained, Hoek-Brown and SHANSEP strength and, in the v0.8 format released with 0.7.0, Barton-Bandis and τ–σ′n curves, an anisotropy modulator, up to four joint families and residual strength;
 pseudo-static seismic loads and surface loads; reinforcements in the v0.4 format: anchors, soil nails,
 geosynthetics, piles and sheet piles; the v0.5 format adds the tension crack and ponded water, which changes
 the result of models with water above the ground compared with v0.3.0 (as does an imperial model with water and no `water.unit_weight`, which now takes γw of 62.45 pcf instead of 9.81), and the soil-pressure force of a pile after Ito and Matsui, rigid vertical piles only, S/D 2 to 8). One Rust engine powers a web app that

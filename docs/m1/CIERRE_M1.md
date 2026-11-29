@@ -2,7 +2,7 @@
 
 Bloque M1, 29-nov-2026. Rama `m1-integracion` sobre `main` `45b7e2e` (v0.6.0). Plan: [`PLAN_M1.md`](PLAN_M1.md). Contrato: [`briefs/07_CONTRATOS_M1.md`](../../briefs/07_CONTRATOS_M1.md), con F8.0 a F8.15 y las enmiendas E18a a E18t. Exploración: [`exploracion/X38.md`](exploracion/X38.md) a [`X44.md`](exploracion/X44.md).
 
-El formato es la **v0.8**. La versión del programa que sale con el bloque es la **0.7.0** (propuesta; el usuario elige el número al publicar). `Cargo.toml` sigue en 0.6.0. **Nada de este bloque está publicado.**
+El formato es la **v0.8**, publicado con la **0.7.0** (véase el [registro de cambios](../../CHANGELOG.md#070---2026-11-29)).
 
 ## Olas
 

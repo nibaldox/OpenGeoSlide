@@ -1,10 +1,10 @@
 # Batería diferencial: ogs vs cSlope 0.1.0 (W9)
 
-Generado: 2026-11-28T05:10:13-03:00 · casos: 14 · checks: 56 (búsqueda + superficie fija, bishop y spencer)
+Generado: 2026-11-29T14:32:04-03:00 · casos: 14 · checks: 56 (búsqueda + superficie fija, bishop y spencer)
 
 ## Motores
 
-- **ogs**: `target/release/ogs` · versión: ogs-core 0.6.0
+- **ogs**: `target/release/ogs` · versión: ogs-core 0.7.0
 - **cSlope**: cslope 0.1.0 · motor 0.1.0+a80f9a024954 · esquema 0.1.0 · Python 3.13.14
 
 ## Criterio (E9b, briefs/00_CONTRATOS.md §4.4.6)
@@ -24,7 +24,7 @@ Generado: 2026-11-28T05:10:13-03:00 · casos: 14 · checks: 56 (búsqueda + supe
 | búsqueda | 28 | 0 | 0 | 0 |
 | fija | 28 | 1 | 0 | 0 |
 
-Tiempo total: ogs 4.2 s · cSlope 1.797 s.
+Tiempo total: ogs 4.299 s · cSlope 1.807 s.
 
 ## Tabla de línea base
 
@@ -72,61 +72,61 @@ Ninguno.
 
 | caso | método | tipo | ogs s | cSlope s |
 |---|---|---|---:|---:|
-| D01 | bishop | search | 0.050 | 0.051 |
-| D01 | bishop | fixed | 0.001 | 0.001 |
-| D01 | spencer | search | 0.125 | 0.077 |
-| D01 | spencer | fixed | 0.001 | 0.001 |
-| D02 | bishop | search | 0.043 | 0.043 |
+| D01 | bishop | search | 0.052 | 0.051 |
+| D01 | bishop | fixed | 0.002 | 0.001 |
+| D01 | spencer | search | 0.125 | 0.076 |
+| D01 | spencer | fixed | 0.002 | 0.001 |
+| D02 | bishop | search | 0.045 | 0.044 |
 | D02 | bishop | fixed | 0.001 | 0.001 |
-| D02 | spencer | search | 0.157 | 0.076 |
+| D02 | spencer | search | 0.160 | 0.076 |
 | D02 | spencer | fixed | 0.002 | 0.001 |
-| D03 | bishop | search | 0.061 | 0.045 |
+| D03 | bishop | search | 0.064 | 0.046 |
 | D03 | bishop | fixed | 0.002 | 0.001 |
-| D03 | spencer | search | 0.173 | 0.082 |
+| D03 | spencer | search | 0.174 | 0.082 |
 | D03 | spencer | fixed | 0.002 | 0.001 |
-| D04 | bishop | search | 0.135 | 0.034 |
-| D04 | bishop | fixed | 0.001 | 0.001 |
-| D04 | spencer | search | 0.414 | 0.059 |
-| D04 | spencer | fixed | 0.001 | 0.001 |
-| D05 | bishop | search | 0.048 | 0.047 |
-| D05 | bishop | fixed | 0.001 | 0.001 |
-| D05 | spencer | search | 0.136 | 0.079 |
-| D05 | spencer | fixed | 0.001 | 0.001 |
-| D06 | bishop | search | 0.048 | 0.046 |
-| D06 | bishop | fixed | 0.001 | 0.001 |
-| D06 | spencer | search | 0.126 | 0.074 |
+| D04 | bishop | search | 0.144 | 0.033 |
+| D04 | bishop | fixed | 0.002 | 0.001 |
+| D04 | spencer | search | 0.421 | 0.059 |
+| D04 | spencer | fixed | 0.002 | 0.001 |
+| D05 | bishop | search | 0.051 | 0.047 |
+| D05 | bishop | fixed | 0.002 | 0.001 |
+| D05 | spencer | search | 0.138 | 0.077 |
+| D05 | spencer | fixed | 0.002 | 0.001 |
+| D06 | bishop | search | 0.050 | 0.044 |
+| D06 | bishop | fixed | 0.002 | 0.001 |
+| D06 | spencer | search | 0.130 | 0.074 |
 | D06 | spencer | fixed | 0.002 | 0.001 |
-| D07 | bishop | search | 0.035 | 0.041 |
-| D07 | bishop | fixed | 0.001 | 0.001 |
-| D07 | spencer | search | 0.140 | 0.071 |
-| D07 | spencer | fixed | 0.001 | 0.001 |
-| D08 | bishop | search | 0.072 | 0.044 |
-| D08 | bishop | fixed | 0.001 | 0.035 |
-| D08 | spencer | search | 0.258 | 0.063 |
-| D08 | spencer | fixed | 0.001 | 0.035 |
-| D09 | bishop | search | 0.079 | 0.046 |
-| D09 | bishop | fixed | 0.001 | 0.001 |
-| D09 | spencer | search | 0.329 | 0.169 |
+| D07 | bishop | search | 0.039 | 0.042 |
+| D07 | bishop | fixed | 0.002 | 0.001 |
+| D07 | spencer | search | 0.143 | 0.073 |
+| D07 | spencer | fixed | 0.002 | 0.001 |
+| D08 | bishop | search | 0.074 | 0.045 |
+| D08 | bishop | fixed | 0.002 | 0.034 |
+| D08 | spencer | search | 0.261 | 0.063 |
+| D08 | spencer | fixed | 0.002 | 0.035 |
+| D09 | bishop | search | 0.084 | 0.046 |
+| D09 | bishop | fixed | 0.002 | 0.001 |
+| D09 | spencer | search | 0.331 | 0.170 |
 | D09 | spencer | fixed | 0.002 | 0.001 |
-| D10 | bishop | search | 0.042 | 0.047 |
-| D10 | bishop | fixed | 0.001 | 0.001 |
-| D10 | spencer | search | 0.145 | 0.078 |
+| D10 | bishop | search | 0.045 | 0.047 |
+| D10 | bishop | fixed | 0.002 | 0.001 |
+| D10 | spencer | search | 0.149 | 0.079 |
 | D10 | spencer | fixed | 0.002 | 0.001 |
-| D11 | bishop | search | 0.205 | 0.032 |
-| D11 | bishop | fixed | 0.001 | 0.001 |
-| D11 | spencer | search | 0.462 | 0.059 |
+| D11 | bishop | search | 0.211 | 0.034 |
+| D11 | bishop | fixed | 0.002 | 0.001 |
+| D11 | spencer | search | 0.470 | 0.062 |
 | D11 | spencer | fixed | 0.002 | 0.001 |
-| D12 | bishop | search | 0.051 | 0.047 |
-| D12 | bishop | fixed | 0.001 | 0.001 |
-| D12 | spencer | search | 0.156 | 0.078 |
+| D12 | bishop | search | 0.053 | 0.049 |
+| D12 | bishop | fixed | 0.002 | 0.001 |
+| D12 | spencer | search | 0.156 | 0.079 |
 | D12 | spencer | fixed | 0.002 | 0.001 |
-| D13 | bishop | search | 0.059 | 0.038 |
+| D13 | bishop | search | 0.062 | 0.038 |
 | D13 | bishop | fixed | 0.002 | 0.001 |
-| D13 | spencer | search | 0.196 | 0.057 |
+| D13 | spencer | search | 0.198 | 0.056 |
 | D13 | spencer | fixed | 0.002 | 0.001 |
-| D14 | bishop | search | 0.100 | 0.051 |
-| D14 | bishop | fixed | 0.002 | 0.001 |
-| D14 | spencer | search | 0.314 | 0.074 |
+| D14 | bishop | search | 0.103 | 0.052 |
+| D14 | bishop | fixed | 0.001 | 0.001 |
+| D14 | spencer | search | 0.320 | 0.077 |
 | D14 | spencer | fixed | 0.002 | 0.001 |
 
 ## Notas de conversión
@@ -415,3 +415,76 @@ uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely \
 | F3B-SH-POP | bishop | fixed | 0.8040681163068664 | 0.8040642710227669 |  | OK |  |
 | F3B-SH-POP | spencer | search | 0.8031332389616765 | 0.8031259296941016 |  | OK |  |
 | F3B-SH-POP | spencer | fixed | 0.804069636715796 | 0.8040642710227669 |  | OK |  |
+
+## M1: moduladora, curva, Barton-Bandis y junta con escalón
+
+**OK 63/66** · FALLA 1 (retenidos 3, con su causa en `cases_m1/hold.json`) · sin dato 0
+
+| Caso | Método | Tipo | OGS | cSlope | Δ % | Veredicto | Motivo |
+|---|---|---|---:|---:|---:|---|---|
+| M1-BB-01 | bishop | search | 3.1750047936876746 | 3.1749723841605686 | 0.001 | OK |  |
+| M1-BB-01 | bishop | fixed | 3.1750164417029505 | 3.1749723841605686 | 0.0014 | OK |  |
+| M1-BB-01 | spencer | search | 3.174340340230875 | 3.174279811842716 | 0.0019 | OK |  |
+| M1-BB-01 | spencer | fixed | 3.1743914269998683 | 3.174410543447272 | -0.0006 | OK |  |
+| M1-BB-02 | bishop | search | 1.6624185845185533 | 1.6624104316744954 | 0.0005 | OK |  |
+| M1-BB-02 | bishop | fixed | 1.6624254651415624 | 1.6624104316744954 | 0.0009 | OK |  |
+| M1-BB-02 | spencer | search | 1.6626176977589302 | 1.6623991438878651 | 0.0131 | OK |  |
+| M1-BB-02 | spencer | fixed | None | 1.6625658171199167 | None | FALLA (retenido) | ogs no válido (status not_converged, FS None) |
+| M1-BB-03 | bishop | search | 1.092841187413163 | 1.092872788965397 | -0.0029 | OK |  |
+| M1-BB-03 | bishop | fixed | 1.0928427467408384 | 1.092872788965397 | -0.0027 | OK |  |
+| M1-BB-03 | spencer | search | 1.0927189550525758 | 1.0926901601031707 | 0.0026 | OK |  |
+| M1-BB-03 | spencer | fixed | 1.0927304937362146 | 1.0926971035454036 | 0.0031 | OK |  |
+| M1-CUR-01 | bishop | search | 1.0653287818917634 | 1.063233406691622 | 0.1971 | OK |  |
+| M1-CUR-01 | bishop | fixed | 1.0632519079227036 | 1.063233406691622 | 0.0017 | OK |  |
+| M1-CUR-01 | spencer | search | 1.0652831556871347 | 1.0631787762094138 | 0.1979 | OK |  |
+| M1-CUR-01 | spencer | fixed | 1.063196722541902 | 1.0631787762094138 | 0.0017 | OK |  |
+| M1-CUR-02 | bishop | search | 1.1099583200308867 | 1.1172578397418003 | -0.6533 | referencia no concluyente (retenido) | referencia no concluyente: en tracción, cSlope aplica 2.80591 con σ′n = -0.547769 y el contrato da 3 (material 'banda', error relativo 0.0155; E18q §2) |
+| M1-CUR-02 | bishop | fixed | 1.117437365446303 | 1.1172578397418003 | 0.0161 | referencia no concluyente (retenido) | referencia no concluyente: en tracción, cSlope aplica 2.80591 con σ′n = -0.547769 y el contrato da 3 (material 'banda', error relativo 0.0155; E18q §2) |
+| M1-CUR-03 | bishop | search | 1.6677959360765684 | 1.6679793566921066 | -0.011 | OK |  |
+| M1-CUR-03 | bishop | fixed | 1.6678164671857414 | 1.6679793566921066 | -0.0098 | OK |  |
+| M1-CUR-03 | spencer | search | 1.669118677890444 | 1.6692316423674076 | -0.0068 | OK |  |
+| M1-CUR-03 | spencer | fixed | 1.6691199521737612 | 1.6692392938078857 | -0.0071 | OK |  |
+| M1-JNT-01 | bishop | search | 1.3727497178918011 | 1.3715764900103777 | 0.0855 | OK |  |
+| M1-JNT-01 | bishop | fixed | 1.3721205111624388 | 1.3715764900103777 | 0.0397 | OK |  |
+| M1-JNT-01 | spencer | search | 1.4077080993113276 | 1.4074114236589814 | 0.0211 | OK |  |
+| M1-JNT-01 | spencer | fixed | 1.4079839512163113 | 1.4074173021597698 | 0.0403 | OK |  |
+| M1-JNT-02 | bishop | search | 2.0517171739825395 | 2.051699507664316 | 0.0009 | OK |  |
+| M1-JNT-02 | bishop | fixed | 2.051721141210373 | 2.051699507664316 | 0.0011 | OK |  |
+| M1-JNT-02 | spencer | search | 2.0481182719621045 | 2.0480974671619774 | 0.001 | OK |  |
+| M1-JNT-02 | spencer | fixed | 2.048150393849441 | 2.048125419513823 | 0.0012 | OK |  |
+| M1-JNT-03 | bishop | search | 1.3716022077658563 | 1.371576490010386 | 0.0019 | OK |  |
+| M1-JNT-03 | bishop | fixed | 1.3721205111624382 | 1.371576490010386 | 0.0397 | OK |  |
+| M1-JNT-03 | spencer | search | 1.4077299168122084 | 1.4074114236589796 | 0.0226 | OK |  |
+| M1-JNT-03 | spencer | fixed | 1.4079839512163108 | 1.4074173021597791 | 0.0403 | OK |  |
+| M1-JNT-04 | bishop | search | 0.7973641832530016 | 0.7972118441043715 | 0.0191 | OK |  |
+| M1-JNT-04 | bishop | fixed | 0.7986095471916452 | 0.7972118441043715 | 0.1753 | OK |  |
+| M1-JNT-04 | spencer | search | 0.796712743208295 | 0.7965919245314161 | 0.0152 | OK | (representación R−) |
+| M1-JNT-04 | spencer | fixed | 0.7983842411085277 | 0.7965486059761888 | 0.2304 | OK |  |
+| M1-MOD-01 | bishop | search | 1.3346132589045576 | 1.3311188769270357 | 0.2625 | OK |  |
+| M1-MOD-01 | bishop | fixed | 1.331142277148596 | 1.3311188769270357 | 0.0018 | OK |  |
+| M1-MOD-01 | spencer | search | 1.3339692285438902 | 1.330565812065387 | 0.2558 | OK |  |
+| M1-MOD-01 | spencer | fixed | 1.3305901996906075 | 1.330565812065387 | 0.0018 | OK |  |
+| M1-MOD-02 | bishop | search | 1.334613258904561 | 1.331118876927046 | 0.2625 | OK |  |
+| M1-MOD-02 | bishop | fixed | 1.3311422771486034 | 1.331118876927046 | 0.0018 | OK |  |
+| M1-MOD-03 | bishop | search | 1.4656470582548535 | 1.4592048118407526 | 0.4415 | OK |  |
+| M1-MOD-03 | bishop | fixed | 1.4592394617184503 | 1.4592048118407526 | 0.0024 | OK |  |
+| M1-MOD-04 | bishop | search | 1.8838506495167051 | 1.8837855838733317 | 0.0035 | OK |  |
+| M1-MOD-04 | bishop | fixed | 1.8838596550682718 | 1.8837855838733317 | 0.0039 | OK |  |
+| M1-MOD-04 | spencer | search | 1.8734515419488793 | 1.8733653483369221 | 0.0046 | OK |  |
+| M1-MOD-04 | spencer | fixed | 1.8737371685012303 | 1.8736331191860809 | 0.0056 | OK |  |
+| M1-MOD-05 | bishop | search | 1.1272021500726883 | 1.1271628492676296 | 0.0035 | OK |  |
+| M1-MOD-05 | bishop | fixed | 1.127200881493078 | 1.1271628492676296 | 0.0034 | OK |  |
+| M1-MOD-05 | spencer | search | 1.1217090365654927 | 1.121670320303917 | 0.0035 | OK |  |
+| M1-MOD-05 | spencer | fixed | 1.1218525946443991 | 1.1217994356631193 | 0.0047 | OK |  |
+| M1-MOD-06 | bishop | search | 0.8878553884568381 | 0.8877615028627399 | 0.0106 | OK |  |
+| M1-MOD-06 | bishop | fixed | 0.8879492064848796 | 0.8877615028627399 | 0.0211 | OK |  |
+| M1-MOD-06 | spencer | search | 0.887439580500639 | 0.8872976898628308 | 0.016 | OK |  |
+| M1-MOD-06 | spencer | fixed | 0.887484256420638 | 0.8872976486978881 | 0.021 | OK |  |
+| M1-SHA-01 | bishop | search | 1.3011358579902015 | 1.3011521815819889 | -0.0013 | OK |  |
+| M1-SHA-01 | bishop | fixed | 1.3011353261214806 | 1.3011521815819889 | -0.0013 | OK |  |
+| M1-SHA-01 | spencer | search | 1.301139356156981 | 1.3011521815819889 | -0.001 | OK |  |
+| M1-SHA-01 | spencer | fixed | 1.3011388075061494 | 1.3011521815819889 | -0.001 | OK |  |
+| M1-UND-01 | bishop | search | 1.1434486542039328 | 1.1419589898981783 | 0.1304 | OK |  |
+| M1-UND-01 | bishop | fixed | 1.1425617268752557 | 1.1419589898981783 | 0.0528 | OK |  |
+| M1-UND-01 | spencer | search | 1.1434363234745417 | 1.1419589898981783 | 0.1294 | OK |  |
+| M1-UND-01 | spencer | fixed | 1.142553533966752 | 1.1419589898981783 | 0.0521 | OK |  |

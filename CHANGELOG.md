@@ -8,6 +8,147 @@ API pueden cambiar entre versiones menores.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+Bloque M1, «Resistencia de macizos rocosos y discontinuidades»: formato v0.8 con Barton-Bandis, la curva τ–σ′n, la
+moduladora de anisotropía, las familias de juntas y la resistencia residual, en el motor, la web, el informe y la
+verificación. **Sin campos v0.8, la salida del motor es la de la 0.6.0 byte a byte:** 0 diferencias en 228 modelos, con la
+versión del motor normalizada (`verification/tools/identity_vs_baseline.py`), también con el documento declarado como
+`"0.8"`. En la web, la identidad conserva las 15 excepciones de figura de la 0.6.0 y declara 2 del PDF (más abajo), y las 17 se
+deciden por bytes contra la salida dibujada con las reglas anteriores.
+El contrato es `briefs/07_CONTRATOS_M1.md` (F8.0 a F8.15 y las enmiendas E18a a E18t); el plan, `docs/m1/PLAN_M1.md`; y la
+exploración, `docs/m1/exploracion/X38.md` a `X44.md`. Una revisión independiente con tres lentes (el motor, la web y el
+ingeniero que firma) dio «no apto» en las tres; sus hallazgos se arbitraron en E18l y están corregidos (en «Fixed»). Dos
+pasadas de confirmación los volvieron a medir. La primera encontró dos defectos más de las herramientas de verificación
+(E18o y E18p), y la segunda, cinco, entre ellos uno del motor (E18q). Una tercera pasada se cortó a los 13 minutos por
+el filtro de contenido del proveedor, y alcanzó a encontrar otro caso del mismo defecto del motor (E18r). Todos están
+corregidos. Una última revisión del motor confirmó esas correcciones y encontró dos casos límite, que se declaran más
+abajo (E18s), y una del PDF y la identidad confirmó las suyas y mejoró dos de sus pruebas (E18t). El cierre del bloque está en
+`docs/m1/CIERRE_M1.md`.
+
+### Added
+- **Formato `.ogs.json` v0.8 (F8.1 a F8.7).** Esquema `schema/ogs-0.8.schema.json`. Exige `"version": "0.8"` para
+  cualquiera de sus campos, y con 0.8 quedan abiertas todas las puertas anteriores. Detalle en
+  [`docs/formato-ogs-json.md`](docs/formato-ogs-json.md#v08-resistencia-de-roca-y-discontinuidades).
+  - **`barton_bandis`** (φr, JRC, JCS): τ = σ′n·tan(φr + JRC·log10(JCS/σ′n)), con un tope de 70°, el término de
+    rugosidad nulo desde JCS y sin tracción.
+  - **`shear_normal`**, una curva τ–σ′n lineal por tramos de 2 a 100 puntos, con la regla de tangente de cSlope y la
+    extensión del último tramo (nota `shear_normal_extrapolated`).
+  - **La moduladora `anisotropy`**, una tabla [α, f] que multiplica c y φ en grados (o Su) en `mohr_coulomb`,
+    `undrained` y `shansep`, con α en el marco del deslizamiento.
+  - **Las juntas `joints`**, de 1 a 4 familias por material Mohr-Coulomb o Hoek-Brown, con buzamiento, sentido, ventana
+    a ≤ b y ley propia (Mohr-Coulomb, Barton-Bandis o curva). En cada dovela gobierna la familia de menor ángulo δ con la
+    base, y la resistencia combina la junta y la roca con el peso t.
+  - **La resistencia `residual`** y `analysis.strength_state` («peak» o «residual»).
+- **El lazo de σ′n generalizado (F8.8).** El punto fijo de Hoek-Brown pasa a toda ley no lineal, y la convergencia exige,
+  además de |ΔF| ≤ 1e-6·F, que la ley de cada dovela del lazo cierre a 1e-4 (E18l §1). Notas nuevas: `nonlinear_tension`,
+  `shear_normal_extrapolated`, `joint_step`, `joint_tie`, y el aviso `nonlinear_not_converged`.
+- **La web.** Los paneles de materiales y de análisis de la v0.8, con gráficos y tablas de puntos, validación local con los
+  mensajes del motor y unidades SI e imperial; el lienzo con el achurado de juntas por familia, su leyenda y las bases
+  gobernadas por una junta; el informe PDF y el CSV de dovelas con la ley de cada base, la familia y la fracción de roca;
+  Diagnósticos lleva el foco a los campos nuevos y avisa antes de calcular de un escalón (A = B), de dos familias con la
+  misma orientación y de una curva que baja; la ayuda de cada campo nuevo.
+- **El ejemplo de demostración «Rajo con juntas»** (`examples/rajo_estratificado.ogs.json`): macizo Hoek-Brown con una
+  estratificación Barton-Bandis y una familia Mohr-Coulomb. No tiene valor publicado ni comprobaciones, y está en el
+  selector, fuera de «Casos de verificación».
+- **Verificación (F8.13 y F8.14).**
+  - **Casos publicados:** V100 y V100-nc (Jiang, Baker y Yamagami), RocPlane R0 y R1 (a 1,6·10⁻⁸ del publicado) con dos
+    controles, y *Compound Strength* derecho (+2,5 %): 20 checks en 7 casos. *Compound* izquierdo (−5,8 %) queda en
+    `verification/pending/M1/` con un criterio de un lado (E18f).
+  - **La batería diferencial M1:** 18 modelos y 66 checks contra cSlope 0.1.0 en búsqueda y en superficie fija, con
+    63 OK y 3 retenidos por su causa exacta: M1-BB-02 con Spencer (`no_lambda_root`, E18i) y M1-CUR-02 con Bishop, en la
+    búsqueda y en el círculo fijo (la referencia no es concluyente por la ley de tracción de cSlope, E18q §2; el FS de
+    ogs sigue dentro del criterio). Mide además la rampa del conversor, el borde numérico δ = a (|δ − a| ≤ 1·10⁻⁹°), la
+    ley de cada dovela en tracción, el cierre de cSlope por dovela (≤ 9,95·10⁻⁴) y el muestreo de Barton-Bandis
+    (≤ 0,0147 %) (E18m §2 y E18q).
+- **Accesibilidad de los paneles nuevos:** el nombre accesible de los botones de las familias contiene su texto visible
+  (WCAG 2.5.3).
+- **Documentación.** `docs/formato-ogs-json.md` con la sección de la v0.8 (sus ejemplos y fragmentos, validados con
+  `docs/tools/validar_ejemplos.py` contra el esquema 0.8: 20 ejemplos y 159 fragmentos); `docs/limitaciones.md`,
+  `docs/verificacion.md`, `docs/desarrollo.md` y `docs/m1/CIERRE_M1.md`; y el README con las capturas del editor
+  regeneradas.
+- **Pruebas medidas en el commit de versión:** `ogs-core` **941** pasan y 3 ignoradas, igual con la característica
+  `parallel`; aceptación **376 checks** y 0 fallas; `ogs-cli` **9**; `pytest verification` **1948** pasan, 1 omitida y
+  3 fallas esperadas estrictas (los retenidos M1-BB-02 y M1-CUR-02); wheel `ogs-py` **373** pasan y 2 omitidas; web
+  **6100 de 6100** con el motor real (`OGS_BIN`, `OGS_V07_ENGINE=1` y `OGS_V08_ENGINE=1`) y **5604** pasan con 496
+  omitidas sin él; identidad con la 0.6.0, 0 diferencias en 228 modelos; regresión e2e en Chrome, 68 guiones con OK = 1803 y FAIL = 0.
+  El informe de la búsqueda global (`verification/global/`) sigue siendo el medido con la 0.6.0: el bloque M1 no cambia
+  esa búsqueda.
+
+### Changed
+- **El motor acepta la versión 0.8** (de 0.1 a 0.8), y `validar_ejemplos.py` usa el esquema 0.8 por defecto.
+- **Las cifras de verificación pasan a 182 casos y 376 checks** (antes, 175 y 356); cSlope reproduce 358 de 376. La ida y
+  vuelta de la web, a 438 modelos.
+- **El PDF repite los encabezados de una tabla en sus páginas de continuación y abrevia con «…» un título que no cabe en
+  el pie (RM1-B-05 y RM1-B-03).** **Cambio deliberado frente a la v0.6.0:** cambia el PDF de un modelo de los guiones de
+  identidad (`no_circular_v06`, por la tabla de vértices de la polilínea crítica); está declarado en los guiones, y la
+  excepción solo vale si el mismo PDF dibujado con las reglas anteriores es igual byte a byte al de la 0.6.0 (E18n y
+  E18o §2, RM1C-02).
+- **La tabla de verificación de la web muestra el error y la tolerancia con precisión adaptativa** (RM1-B-04): un valor no
+  nulo nunca se ve como 0, y el publicado lleva todos sus decimales.
+
+### Fixed
+Hallazgos de la revisión RM1 (arbitraje en E18l):
+- **El lazo de σ′n terminaba solo porque el FS dejaba de moverse (RM1-A-01).** Con una curva τ–σ′n irregular, una dovela
+  podía quedar 9,5 % sobre su ley con el resultado «convergido», y en otro modelo el lazo se detenía en la pasada 6 con
+  1,30969 cuando el punto fijo es 1,31161. Ahora exige el cierre de la ley en cada dovela. La identidad con la 0.6.0 no
+  cambia, y en la batería M1 solo cambió un resultado, en 9,6·10⁻⁸.
+- **Una junta con escalón (A = B) no tenía aviso (RM1-B-06 y RM1-C-01).** Con un escalón, el FS cambia varios por ciento
+  con el número de dovelas y sin acercarse de forma monótona (el rajo con A = B = 8°: 1,391 con 50 dovelas, 1,333 con 75 y
+  1,358 desde 400); un modelo de la revisión cruzaba FS = 1. Ahora el motor emite `joint_step`, la web lo muestra como aviso
+  y la recomendación es usar A < B o comparar varias particiones, no «100 dovelas o más».
+- **Un empate entre familias dependía en silencio de su orden (RM1-A-07 y RM1-C-02).** Gobierna la de menor índice (la
+  regla no cambia), y ahora el motor emite `joint_tie`.
+- **La medición (RM1-A-02 a A-05, RM1C-01).** El conversor representa un escalón con rampas de 0,01°, del lado de la roca
+  (R+) o del lado de la junta (R−). Cada check usa la representación en la que todas las dovelas reales de cSlope dan el
+  valor del contrato, y si ninguna lo logra es «referencia no concluyente» (E18o §1 y E18p). Una primera regla, con una
+  tolerancia de 1e-4° en el borde, escondía justo la peor discrepancia y se reemplazó. Además, el `xfail` del retenido
+  acepta solo su causa exacta, y se miden el cierre del oráculo y el muestreo de Barton-Bandis.
+- **Barton-Bandis con números extremos (RM1-A-06):** con JRC = 0 no se calcula el logaritmo, y un cociente JCS/σ′n que
+  desborda usa la diferencia de logaritmos.
+- **La web (RM1-B-02, B-07 y C-05):** la tabla de resultados decía «Hoek-Brown: N pasadas» con cualquier ley; al quitar con
+  el teclado una fila de la curva o una familia, el foco caía en el cuerpo de la página; y la nota de juntas del PDF era
+  ambigua con A = B en δ = A (ahora: δ ≤ A es junta y δ > A es roca).
+
+Hallazgos de la segunda pasada de confirmación (E18q):
+- **En una polilínea, las dovelas de un mismo tramo recto podían clasificarse distinto en el borde δ = a (RM1C2-02).** El
+  motor calculaba la inclinación de cada dovela con sus extremos interpolados, y el redondeo partía el tramo en junta y
+  roca, incluso con números redondos: un brazo a 45° con buzamiento 53° y a = b = 8 dejaba 19 de 23 dovelas en junta, con
+  un FS de Janbu de 41,758 en vez de 41,606. Ahora la familia y el peso t se calculan con la inclinación del tramo
+  original, igual para todas sus dovelas; en un círculo, con la de cada dovela, como antes. Lo mismo vale para la
+  prolongación con que una polilínea fija se ajusta al terreno, que toma la inclinación del tramo extremo que prolonga,
+  y para un tramo recortado (RM1C3-01, E18r): antes, en un modelo con a a 7,3·10⁻¹⁶° del δ del último tramo, las 4
+  dovelas del tramo quedaban como junta y las 11 de su prolongación como roca, con un FS de Spencer de 1,0815 en vez de
+  0,9880.
+- **La medición (RM1C2-02 y RM1C2-05):** una base de cSlope a 1·10⁻⁹° o menos de un borde δ = a vuelve la referencia no
+  concluyente, y en las dovelas en tracción de una ley no lineal se compara lo que aplica cSlope con la regla del
+  contrato.
+- **El PDF (RM1C2-01):** la primera fila de una tabla, después del encabezado repetido, salía en negrita.
+- **Los guiones de identidad (RM1C2-03 y RM1C2-04):** la excepción por la figura del método que rige aceptaba cualquier
+  diferencia del informe; ahora vale solo si la salida dibujada con la regla anterior es igual byte a byte a la de la
+  0.6.0. Sin `pdftotext`, el guion terminaba con un error en vez de dar la causa.
+
+### Known issues
+- **Limitaciones del formato v0.8** ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)):
+  el escalón depende de la partición; con dos familias de la misma orientación gobierna la primera; con una curva que
+  baja, el punto fijo del lazo puede no ser único y el FS cambia con las dovelas; Spencer puede no converger con
+  Barton-Bandis cerca del pie (M1-BB-02); en M1-CUR-02 con Bishop, cSlope no da una referencia exacta en la dovela en
+  tracción, porque su lazo de tangentes se detiene a 1e-4; en el borde exacto δ = a, la clase de una base puede
+  depender del último dígito con que se leen los números del archivo (E18r §2); la residual es parcial; las juntas no
+  actúan en las caras entre dovelas ni en el ranking de la búsqueda global.
+- **Dos casos límite de tramos diminutos (E18s), declarados:** si el ajuste al terreno deja un tramo extremo más angosto
+  que 1·10⁻⁹ del ancho del modelo (un tramo casi vertical escrito con un Δx diminuto), la primera dovela es una cuerda que
+  salta ese vértice; ya pasaba igual en la 0.6.0, y se corrige en la versión siguiente. En caras casi verticales, use
+  Δx ≥ 1 mm. En tramos de menos de unos 0,4 mm, el último dígito con que se leen los números puede cambiar la clase de
+  una base lejos del borde exacto.
+- **Se pospone:** la *Power Curve*, las escalas JRCn y JCSn, el *spline* de la curva, SMALM, la regla «peor caso» entre
+  familias y las juntas o la moduladora sobre las leyes que no las admiten.
+- **El informe no es un paquete de reproducción (RM1-C-03).** El PDF y el CSV no traen todas las coordenadas del modelo;
+  el PDF lleva el SHA-256 del `.ogs.json`, que hay que conservar junto al informe. Ya pasaba en la 0.6.0.
+- **Siguen retenidos** *Compound* izquierdo (`verification/pending/M1/`) y los demás de `verification/pending/`.
+- Siguen vigentes los problemas conocidos de la [0.6.0](#060---2026-11-28), entre ellos la compuerta de los 5 minutos,
+  que espera la prueba humana.
+
 ## [0.6.0] - 2026-11-28
 
 Bloque CM, «Cierre del MVP»: búsqueda global no circular (formato v0.7), correcciones de la web y cuatro verificaciones nuevas.
@@ -1173,7 +1314,8 @@ Hito de cierre de la Fase 0 (spike), incluido en 0.1.0 (primer release). Marcado
 ### Known issues
 - Las limitaciones conocidas están en el README y en `docs/fase0_cierre.md` (backlog de la Fase 1).
 
-[Unreleased]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nibaldox/OpenGeoSlide/compare/v0.4.0...v0.5.0
