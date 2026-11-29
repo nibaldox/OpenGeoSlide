@@ -243,13 +243,43 @@ def _plan_ids() -> list[str]:
     return [f"{case['id']}-{method}-{kind}" for case, method, kind in run.m1_plan(m1_cases())]
 
 
+class RetainedFailure(Exception):
+    """El fallo retenido de `hold.json` (E18l §4b): el único que el `xfail` acepta. Cualquier otro resultado es un fallo."""
+
+
+# E18l §4b: la causa exacta de cada retenido. M1-BB-02 con Spencer en el círculo fijo: `not_converged` sin FS y con el
+# aviso `no_lambda_root` (E18i). Otro resultado, aunque sea `converged` con FS 1000, no es la causa retenida.
+RETAINED_CAUSE = {"M1-BB-02|spencer|fixed": ("not_converged", "no_lambda_root")}
+
+
+def is_retained_cause(key: str, ogs: dict) -> bool:
+    """True when the ogs result is exactly the retained cause of `key` (status, no FS and the only warning of the cause)."""
+    if key not in RETAINED_CAUSE:
+        return False
+    status, warning = RETAINED_CAUSE[key]
+    return (ogs.get("error") is None and ogs.get("status") == status and ogs.get("fos") is None
+            and list(ogs.get("warnings") or []) == [warning])
+
+
+def check_against_oracle(case_id: str, method: str, kind: str, ogs: dict) -> None:
+    """El criterio E9b del check contra el oráculo. Un retenido exacto lanza RetainedFailure; el resto, AssertionError."""
+    key = f"{case_id}|{method}|{kind}"
+    if is_retained_cause(key, ogs):
+        raise RetainedFailure(run.load_m1_hold()[key])
+    ref = oracle_fos(case_id, method, kind)
+    verdict, reason = run.evaluate(kind, ogs, {"fos": ref, "status": "converged", "error": None, "warnings": []})
+    assert verdict in run.PASS_VERDICTS, f"{case_id} {method} {kind}: ogs {ogs['fos']} frente a cSlope {ref}: {reason}"
+
+
 def _plan_params() -> list:
-    """Un parámetro por check; los retenidos (`cases_m1/hold.json`) van como xfail estricto con su causa: si dejan de fallar, el test avisa."""
+    """Un parámetro por check; los retenidos (`cases_m1/hold.json`) van como xfail estricto que solo acepta su causa exacta
+    (`raises=RetainedFailure`, E18l §4b): otro fallo de ese check sale como falla, y si la causa deja de salir, el test avisa."""
     hold = run.load_m1_hold()
     params = []
     for i, (case, method, kind) in enumerate(run.m1_plan(m1_cases())):
         key = f"{case['id']}|{method}|{kind}"
-        marks = [pytest.mark.xfail(reason="retenido: " + hold[key][:160], strict=True)] if key in hold else []
+        marks = ([pytest.mark.xfail(reason="retenido: " + hold[key][:160], strict=True, raises=RetainedFailure)]
+                 if key in hold else [])
         params.append(pytest.param(i, id=f"{case['id']}-{method}-{kind}", marks=marks))
     return params
 
@@ -265,9 +295,25 @@ def test_m1_hold_lists_only_checks_of_the_plan_and_each_one_has_a_cause():
 def test_m1_ogs_against_the_recorded_oracle_with_the_e9b_criteria(engine, index):
     case, method, kind = run.m1_plan(m1_cases())[index]
     ogs = run.harness_run.run_ogs(engine, case["model"], {"method": method, "kind": kind}, run.OGS_TIMEOUT_S)
-    ref = oracle_fos(case["id"], method, kind)
-    verdict, reason = run.evaluate(kind, ogs, {"fos": ref, "status": "converged", "error": None, "warnings": []})
-    assert verdict in run.PASS_VERDICTS, f"{case['id']} {method} {kind}: ogs {ogs['fos']} frente a cSlope {ref}: {reason}"
+    check_against_oracle(case["id"], method, kind, ogs)
+
+
+def test_m1_retained_classifier_accepts_only_the_exact_cause():
+    """E18l §4b: tres entradas. La causa exacta se acepta (RetainedFailure); `converged` con FS 1000 (la inyección de la
+    lente A) y `not_converged` con otra causa fallan (AssertionError)."""
+    key = "M1-BB-02|spencer|fixed"
+    exact = {"error": None, "status": "not_converged", "fos": None, "warnings": ["no_lambda_root"]}
+    injected = {"error": None, "status": "converged", "fos": 1000.0, "warnings": []}
+    other = {"error": None, "status": "not_converged", "fos": None, "warnings": ["nonlinear_not_converged"]}
+    assert is_retained_cause(key, exact) is True
+    assert is_retained_cause(key, injected) is False
+    assert is_retained_cause(key, other) is False
+    with pytest.raises(RetainedFailure):
+        check_against_oracle("M1-BB-02", "spencer", "fixed", exact)
+    with pytest.raises(AssertionError):
+        check_against_oracle("M1-BB-02", "spencer", "fixed", injected)
+    with pytest.raises(AssertionError):
+        check_against_oracle("M1-BB-02", "spencer", "fixed", other)
 
 
 def test_m1_ogs_mirror_pairs_agree_to_1e9(engine):
