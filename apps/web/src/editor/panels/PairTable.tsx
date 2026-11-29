@@ -44,7 +44,8 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
   const rowsReason = rowsPending ? ROWS_PENDING_REASON : undefined;
   const rowsDescribedBy = rowsPending ? pendingNoteId : undefined;
   const full = rows.length >= max;
-  // B-07: al quitar una fila, el foco va a la que ocupó su lugar (ver `focusAfterRemove`); la fila quitada ya no existe al volver a pintar.
+  // B-07: al quitar una fila, el foco va a la que ocupó su lugar (ver `focusAfterRemove`), a su botón «Quitar»; si está deshabilitado (en el
+  // mínimo), a su «Agregar», y si tampoco, a su primer valor. Foco en un botón y no en un campo: Ctrl+Z sigue deshaciendo en la aplicación.
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const pendingRemove = useRef<number | null>(null);
   useEffect(() => {
@@ -53,9 +54,12 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
     pendingRemove.current = null;
     const target = focusAfterRemove(rows.length, removed);
     if (target.kind !== 'item') return;
-    // El primer valor de la fila: siempre enfocable (el botón «Quitar» puede estar deshabilitado al llegar al mínimo).
-    const input = bodyRef.current?.querySelectorAll('tr')[target.index]?.querySelector('input');
-    input?.focus();
+    const tr = bodyRef.current?.querySelectorAll('tr')[target.index];
+    // En cada fila: «Agregar» y luego «Quitar».
+    const [add, remove] = Array.from(tr?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    if (remove && !remove.disabled) remove.focus();
+    else if (add && !add.disabled) add.focus();
+    else tr?.querySelector('input')?.focus();
   });
 
   return (
