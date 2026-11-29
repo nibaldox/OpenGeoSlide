@@ -1,3 +1,4 @@
+// E18q §4 bis: la identidad cubre lo que no cambió; lo nuevo (la figura con la regla anterior, el encabezado repetido y el pie) se cubre con sus pruebas.
 // E18o §2 · excepción E18n de la identidad del PDF (RM1-B-05 y RM1-B-03), para los guiones de identidad y sus pruebas. Solo Node: lo carga
 // `ssrLoadModule` en los guiones y lo importa `identityE18n.test.ts`; la aplicación no lo usa.
 //
