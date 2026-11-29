@@ -810,13 +810,23 @@ La batería tiene 18 modelos v0.8 en `verification/differential/cases_m1/`, cada
 
 ### Barton-Bandis frente a cSlope
 
-cSlope 0.1.0 no tiene la ley Barton-Bandis. El conversor `verification/harness/to_cslope.py` la muestrea como una curva τ–σ′n: el punto (0, 0), 200 puntos con espaciado logarítmico entre 10⁻⁶·JCS y 2·JCS, y los nodos exactos de JCS y del tope de 70°. El error de muestreo es ≤ 0,016 % (`barton_bandis_sampling_error`).
+cSlope 0.1.0 no tiene la ley Barton-Bandis. El conversor `verification/harness/to_cslope.py` la muestrea como una curva τ–σ′n: el punto (0, 0), 200 puntos con espaciado logarítmico entre 10⁻⁶·JCS y 2·JCS, y los nodos exactos de JCS y del tope de 70°. En los modelos de la batería, el error de muestreo medido en las σ′n del lazo de ogs es como máximo 0,0147 % (M1-BB-02), y la prueba lo exige ≤ 0,02 %. Es la medida de esos modelos, no una cota general del conversor (`barton_bandis_sampling_error`).
+
+### Medición de la tanda RM1-F (E18l §4 y E18m §2)
+
+`verification/differential/test_m1_medicion.py` (7 pruebas) mide la batería con `OGS_BIN`; sin ese binario, las pruebas se omiten. Son mediciones: no cambian ninguna tolerancia, y `oracle.json` se reproduce sin diferencias.
+
+- **Rampa del conversor.** Las dovelas críticas de cSlope se miran después del cálculo, en la superficie fija y en la búsqueda. Una dovela está en la rampa si su α queda dentro del intervalo abierto de la rampa a más de 1e-4° de sus dos bordes. En la batería hay 0 dovelas en la rampa en todos los checks. Hay una dovela en el borde (a menos de 1e-4°) en cada check de M1-JNT-01, M1-JNT-03 y M1-JNT-04, y ninguna en M1-JNT-02: α = 18,0000107° en JNT-01 y JNT-03 (18,000067° en la búsqueda de Spencer) y α = 44,9999496° en JNT-04 (45,0000099° en la búsqueda de Spencer).
+- **Cierre del oráculo.** Máximo relativo por modelo en superficie fija: CUR-01 2,2·10⁻¹⁶, CUR-02 9,95·10⁻⁴ (Bishop), CUR-03 1,45·10⁻⁴, BB-01 2,9·10⁻⁴, BB-02 9,3·10⁻⁴ y BB-03 2,7·10⁻⁴. Ninguno pasa de 1e-3. La prueba imprime los cinco mayores; CUR-01 y CUR-03 no salen en esa impresión.
+- **Muestreo de Barton-Bandis** en las σ′n del lazo de ogs: BB-01 0,0077 %, BB-02 0,0147 % y BB-03 0,0048 %, sin dovelas bajo el primer nodo.
+- **Retenido.** `test_m1_retained_classifier_accepts_only_the_exact_cause` (`verification/differential/test_m1.py`) comprueba el `xfail` estricto con `raises=RetainedFailure`: solo la causa exacta de M1-BB-02 (Spencer, `not_converged`, `no_lambda_root`) cuenta como retenido. Cualquier otro fallo del check sale como falla. La inyección de la lente A (`converged`, FS 1000) debe fallar.
 
 ### Pruebas del motor
 
 - `crates/ogs-core/tests/m1_format.rs` (19 pruebas): el formato v0.8. Cubre la puerta de versión y el orden del primer campo que falta (E18b), los rangos y las prohibiciones de cada ley (F8.2 a F8.7), la ida y vuelta de los tipos nuevos (F8.9) y las entradas del informe (F8.10). Un modelo con `"version": "0.8"` y sin campos nuevos da la misma salida (`f8_1_version_0_8_without_v08_fields_gives_the_same_output`).
 - `crates/ogs-core/tests/m1_joints.rs` (43 pruebas): la moduladora, δ, el peso t de la roca y la selección de juntas (F8.4 y F8.5). Incluye las identidades G2 (moduladora 1, junta igual a la roca, a = b = 90), el espejo con `dip_direction` invertida y el signo de la moduladora (`x40_the_sign_with_the_search`). También la dovela 7 de *Compound*, los casos RocPlane con sus controles (`e18a_rocplane_r1_controls`) y el determinismo (`g7_two_runs_are_identical_and_the_figures_are_those_of_the_serial_build`).
 - `crates/ogs-core/tests/m1_nonlinear.rs` (24 pruebas): Barton-Bandis y la curva, con τ y la tangente (F8.2 y F8.3). Incluye la tabla de Barton-Choubey (`e18a_barton_choubey_table`), las identidades con Mohr-Coulomb (`g2_jrc_zero_is_mohr_coulomb_without_cohesion`, `g2_a_straight_curve_is_mohr_coulomb`), el espejo (`g3_mirror_of_barton_bandis_and_the_curve`), V100 contra cSlope en sus superficies críticas (`v100_against_cslope_on_its_own_critical_surfaces`), las unidades (`g6_units_of_barton_bandis_and_the_curve`), el determinismo (`g7_two_runs_are_byte_identical`) y el caso retenido BB-02 (`e18i_spencer_on_bb02_fails_explicitly_and_the_others_agree_with_cslope`).
+- Tanda RM1-F (E18l §1, §2 y §3). En `crates/ogs-core/tests/m1_nonlinear.rs`, el cierre del lazo con las curvas de la lente A: `e18l_s1_regression_scaled_positive` y `e18l_s1_regression_weighted`; y, con Barton-Bandis y números extremos, `e18l_s3_barton_bandis_with_extreme_numbers_is_mohr_coulomb` y `e18l_s3_overflowing_quotient_uses_the_difference_of_logarithms`. En `crates/ogs-core/tests/m1_joints.rs`, las notas de juntas: `e18l_s2_joint_step_with_a_equal_b_and_not_with_a_below_b`, `e18l_s2_joint_tie_with_the_same_orientation_and_another_law_or_window` y `e18l_s2_notes_come_in_a_fixed_order`.
 
 ### Identidad con la 0.6.0
 
