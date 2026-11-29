@@ -1151,3 +1151,35 @@ la base, y se prueba con pruebas propias. RM1C2-01 es justo un defecto de esa cl
 tracción, que la comparación de FS pase con el criterio del check: búsqueda de un lado, FS_ogs ≤ 1,01·FS_cSlope (hoy
 1,109958 frente a 1,117258, −0,65 %), y fija |Δ| ≤ 0,5 % (hoy 1,117437 frente a 1,117258, +0,016 %). Así, el FS de
 ogs sigue vigilado aunque la referencia no sea exacta.
+
+### E18r · La prolongación y el recorte de una polilínea heredan la inclinación del tramo declarado (RM1C3-01)
+
+**Coordinador, 2026-11-29. Hallazgo de la tercera pasada RM1C-3 (Terra), reproducido por el coordinador con los dos
+binarios. Severidad ALTA, como RM1C2-02, del que es un caso que E18q §1 no cubrió.**
+
+E13c ajusta una polilínea fija al terreno: la **prolonga** a lo largo de su tramo extremo hasta el primer cruce con el
+terreno, o la **recorta** en ese cruce, y el informe lleva la polilínea ajustada. La corrección de E18q §1 toma la
+inclinación de cada tramo de la polilínea ajustada. La prolongación es un tramo nuevo, y su inclinación sale de sus
+extremos, ya redondeados, así que puede diferir en el último dígito de la del tramo declarado que prolonga. Ejemplo de
+la pasada, `fit-unsafe.json`: una junta A = B con a a 7,3·10⁻¹⁶° sobre el δ del último tramo declarado, que se
+prolonga hasta el terreno. Las 4 dovelas del tramo declarado quedan como junta, y las 11 de su prolongación como roca.
+El FS de Spencer da 1,08150, frente a 0,98797 con a + 10⁻¹⁰° (las 15 como junta); con la 0.7.0 anterior daba 1,12412.
+El espejo da lo mismo.
+
+**Regla.** Cada tramo de la polilínea ajustada lleva la inclinación del tramo declarado del que sale: la prolongación
+de un extremo, la del tramo extremo que prolonga; un tramo recortado, la suya, aunque cambie su extremo; un tramo
+declarado intacto, la suya. La inclinación de un tramo declarado se calcula una vez, con sus dos vértices declarados.
+Vale para toda polilínea que pase por el ajuste de E13c, incluidas las de la búsqueda no circular si pasan por él.
+Los círculos no cambian. En la medición no cambia nada: el borde numérico de E18q §1 ya vuelve no concluyente la
+referencia de estos casos.
+
+**E18r §2 (coordinador, 2026-11-29): la regla quedó así, y un límite del borde exacto.** Cada tramo de la polilínea
+ajustada toma la inclinación del tramo declarado que contiene su punto medio; una abscisa más allá de los extremos
+declarados cuenta como el tramo extremo. La búsqueda no circular pasa por el ajuste solo con su ganador, y recibe la
+misma regla. Las prolongaciones de E13c son colineales con su tramo extremo (a ≤ 2,2·10⁻¹⁶ rad en unos 270 casos
+muestreados por E3). **Límite:** el motor lee los números del `.ogs.json` con el lector rápido de `serde_json`, que
+puede quedar a 1 ulp del valor correctamente redondeado (por ejemplo, 36.901954838789756). En el borde exacto δ = a,
+la clase de una base puede depender de ese último dígito, y otro programa que lea el mismo archivo puede clasificarla
+distinto. No se cambia en la 0.7.0: es el lector de todas las versiones anteriores, y cambiarlo exige volver a medir la
+identidad con la 0.6.0. Queda declarado: la medición vuelve no concluyente |δ − a| ≤ 1·10⁻⁹° (E18q §1), y el aviso
+`joint_step` recomienda A < B.
