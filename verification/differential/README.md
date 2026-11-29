@@ -320,10 +320,13 @@ de motor contra motor: no tiene valores publicados (los casos publicados están 
 - **Desviaciones de X40/X39 declaradas** (en `meta.notes` de cada modelo): con la ventana 0,6 de I-5, la recta (0, 12°) de I-8 y OCR 1 de SHANSEP el
   crítico de cSlope es el plano de la banda o una superficie somera de radio 2,4e5 m (el límite de su búsqueda), que ni es un círculo ni la
   alcanza ogs (`max_radius_factor`); se usan 0,8, la recta (c 3, φ 16°) y POP 40 kPa, con círculos de 25 a 110 m. `test_m1.py` exige radios < 500 m.
-- **Fase B (CLI de `m1-integracion` 894d022) y E18g:** 65 de 66 pasan; 1 retenido con su causa en `cases_m1/hold.json`, que `run.py` lee: no
-  hace fallar `--require-m1` (código 7 solo con un fallo no retenido) y los tests lo marcan `xfail` estricto.
-  Es Spencer fijo de BB-02: E11b (admisibilidad m_α) en una dovela del pie con σ′n 0,2 kPa bajo el tope de 70° (`no_lambda_root` en la primera pasada
-  del lazo); retenido de forma permanente, ver E18i.
+- **Estado (E18g, E18i y E18q §2 quater):** 63 de 66 pasan; 3 retenidos con su causa en `cases_m1/hold.json`, que `run.py` lee: no
+  hacen fallar `--require-m1` (código 7 solo con un fallo no retenido) y los tests los marcan `xfail` estricto.
+  - M1-BB-02, Spencer fijo: E11b (admisibilidad m_α) en una dovela del pie con σ′n 0,2 kPa bajo el tope de 70° (`no_lambda_root` en la primera pasada
+    del lazo); retenido de forma permanente, ver E18i.
+  - M1-CUR-02, Bishop, búsqueda y fijo: la referencia no es concluyente por la ley de tracción (E18q §2). Una dovela tiene σ′n = −0,547769, donde
+    cSlope aplica 2,80591 y el contrato da 3. El FS de ogs sigue vigilado con el criterio del check: búsqueda, 1,109958 frente a 1,117258
+    (−0,65 %, criterio de un lado); fija, 1,117437 frente a 1,117258 (+0,016 %, |Δ| ≤ 0,5 %) (E18q §2 quinquies).
   **Tope de radio (E18d §5):** MOD-01, -02, -03, CUR-01 y CUR-02 declaran `max_radius_factor` 10, con la cifra medida en su `meta.notes` (con 5,
   ogs quedaba +1,3 % a +2,9 % sobre cSlope; con 10, +0,26 % a +0,44 %, y CUR-02 +1,13 %).
   **Juntas con escalón (E18g §1):** los cuatro modelos JNT se corren con 200 dovelas en los dos motores: a 50 dovelas la dovela del borde de la ventana

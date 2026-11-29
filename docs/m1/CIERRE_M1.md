@@ -1,6 +1,6 @@
 # Cierre del bloque M1: resistencia de macizos rocosos y discontinuidades (formato v0.8)
 
-Bloque M1, 29-nov-2026. Rama `m1-integracion` sobre `main` `45b7e2e` (v0.6.0). Plan: [`PLAN_M1.md`](PLAN_M1.md). Contrato: [`briefs/07_CONTRATOS_M1.md`](../../briefs/07_CONTRATOS_M1.md), con F8.0 a F8.15 y las enmiendas E18a a E18p. Exploración: [`exploracion/X38.md`](exploracion/X38.md) a [`X44.md`](exploracion/X44.md).
+Bloque M1, 29-nov-2026. Rama `m1-integracion` sobre `main` `45b7e2e` (v0.6.0). Plan: [`PLAN_M1.md`](PLAN_M1.md). Contrato: [`briefs/07_CONTRATOS_M1.md`](../../briefs/07_CONTRATOS_M1.md), con F8.0 a F8.15 y las enmiendas E18a a E18q. Exploración: [`exploracion/X38.md`](exploracion/X38.md) a [`X44.md`](exploracion/X44.md).
 
 El formato es la **v0.8**. La versión del programa que sale con el bloque es la **0.7.0** (propuesta; el usuario elige el número al publicar). `Cargo.toml` sigue en 0.6.0. **Nada de este bloque está publicado.**
 
@@ -15,6 +15,7 @@ El formato es la **v0.8**. La versión del programa que sale con el bloque es la
 | E18l | Arbitraje de la revisión y tanda de correcciones | Coordinador | `1cdddfa` |
 | RM1-F | Correcciones: motor (E3), medición (V2), web (W3) y documentación (D5) | Haiku, en las cuatro | `11fe8c8`, `ed029a0`, `82dcb2e`, `8b6143f`, `9cfbdcc`, `2b1720f`, `eff4cc0`; contrato `4989d68` |
 | RM1C | Confirmación de las correcciones con Terra. Se cortó por el límite de uso del proveedor | Terra (`gpt-6.1-terra`) | `263a30b` (E18o), `1f6db8b` (E18p) |
+| RM1C2-F | Correcciones de la segunda pasada RM1C-2 (E18q): motor, medición, PDF e identidad, y documentación | E3, V2, W3 y D7: Haiku (`claude-haiku-5-5`) | <!-- SHA --> |
 
 **Reparto de modelos.** Por decisión del usuario, del 28-nov-2026, los subagentes usaron solo Haiku (`claude-haiku-5-5`) desde la tanda de M1-2 en adelante (`escritores.jsonl`, 15:22). Las revisiones las hizo Terra (GPT-6.1), también por decisión del usuario («Usa terra»; GPT-OSS quedó descartado y Gemini en `agy` no tenía cuota). Esto reemplaza el reparto de D6 de [`PLAN_M1.md`](PLAN_M1.md) (documentación y código a Fable, Opus y Sonnet; revisión con Antigravity).
 
@@ -36,11 +37,11 @@ Los commits de la tabla son los de `git log --merges m1-integracion` desde `45b7
 
 **El informe.** El PDF repite encabezados en las tablas que pasan de página y abrevia el título largo (RM1-B-05 y RM1-B-03, E18n).
 
-**Identidad.** La salida del motor no cambia: el CLI da 0 diferencias frente a la 0.6.0 en 228 modelos (4 con campos v0.8 saltados, porque el binario base no los lee; 26 con agua sobre el terreno, incluidos). En la web, la salida conserva sus excepciones declaradas: las 15 de figura de E17f §2, que vienen de la 0.4.0, y las 2 del PDF de `no_circular_v06` por encabezados repetidos y título abreviado (E18n). Esas 2 se deciden por bytes (E18o §2).
+**Identidad.** La salida del motor no cambia: el CLI da 0 diferencias frente a la 0.6.0 en 228 modelos (4 con campos v0.8 saltados, porque el binario base no los lee; 26 con agua sobre el terreno, incluidos). En la web, la salida conserva sus excepciones declaradas: las 15 de figura de E17f §2, que vienen de la 0.4.0, y las 2 del PDF de `no_circular_v06` por encabezados repetidos y título abreviado (E18n). Esas 2 se deciden por bytes (E18o §2), y las 15 de E17f §2 también, con `previousRules` (E18q §4 bis): las 15 de hoy lo cumplen.
 
 **El ejemplo del rajo.** `examples/rajo_estratificado.ogs.json`: macizo Hoek-Brown con una estratificación Barton-Bandis y una familia Mohr-Coulomb. Es una demostración sin valor publicado, fuera de «Casos de verificación».
 
-**La verificación.** 182 casos y 376 checks (antes, 175 y 356). Casos publicados nuevos: V100 y V100-nc, RocPlane R0 y R1 (con dos controles) y *Compound Strength* derecho (+2,5 %), 20 checks en 7 casos. *Compound* izquierdo (−5,8 %) queda en `verification/pending/M1/` (E18f). La batería diferencial M1 tiene 18 modelos y 66 checks, con 65 OK y 1 retenido (M1-BB-02, Spencer, E18i). Detalle en [`verificacion.md`](../verificacion.md#resistencia-de-roca-y-discontinuidades-v08).
+**La verificación.** 182 casos y 376 checks (antes, 175 y 356). Casos publicados nuevos: V100 y V100-nc, RocPlane R0 y R1 (con dos controles) y *Compound Strength* derecho (+2,5 %), 20 checks en 7 casos. *Compound* izquierdo (−5,8 %) queda en `verification/pending/M1/` (E18f). La batería diferencial M1 tiene 18 modelos y 66 checks, con 63 OK y 3 retenidos (M1-BB-02, Spencer, E18i; M1-CUR-02, Bishop, E18q §2 quater). Detalle en [`verificacion.md`](../verificacion.md#resistencia-de-roca-y-discontinuidades-v08).
 
 ## Puertas
 
@@ -133,6 +134,7 @@ Una línea por enmienda:
 - **E18n:** excepciones de identidad del PDF (encabezados en continuaciones y título abreviado), declaradas en los guiones.
 - **E18o:** hallazgos de la confirmación RM1C: representaciones R+ y R− del escalón (reemplaza E18m §1), y opción de reglas anteriores en `pdf.ts` con comparación por bytes (reemplaza E18n §2).
 - **E18p:** el borde δ = a en R−: una dovela no exacta se define por el valor de la moduladora, sin tolerancia angular (reemplaza la definición de E18o §1).
+- **E18q:** segunda pasada RM1C-2: la junta de una polilínea sigue el tramo, borde numérico y tracción en la medición, PDF (negrita y `previousRules`), identidad por bytes y `identityE18n.ts` sin `pdftotext`; M1-CUR-02 con Bishop queda retenido (63 OK y 3 retenidos).
 
 ## Tanda RM1-F y confirmación RM1C
 
@@ -155,7 +157,15 @@ Hallazgos nuevos:
 - **RM1C-01 (MEDIA):** la tolerancia de borde de E18m §1 está del lado equivocado. En `edge_44.99995`, ogs da 2,65163 (roca, correcto) y cSlope 2,03802. Lo corrigen E18o §1 (R+ y R−) y E18p (dovela no exacta). Lo identificó Terra en `RM1C_parcial.md`.
 - **RM1C-02 (MEDIA):** la excepción E18n solo comparaba el texto del PDF. Un cambio de la figura pasaba si venía con un encabezado repetido. Lo identificó el coordinador con el sondeo `pdf_probe2.mjs`, cuyo registro está en `$TMPDIR/rm1c/pdf-probe2.log`: una línea de la figura pasa de 80 a 250 puntos, con el texto igual. La confirmación lo dejó en el registro sin pasarlo a su informe, porque se cortó antes. Lo corrige E18o §2: opción de reglas anteriores en `pdf.ts` y comparación por bytes.
 
-<!-- RM1C: segunda pasada pendiente; el coordinador la completa -->
+**Segunda pasada RM1C-2** (Terra, sobre `4c6e068`, 26 minutos, «no confirmadas»). Confirmó, con ejecuciones propias en el CLI y en Chrome: RM1-B-01 y C-04 (el CLI, la salida, la web y el PDF dicen 0.7.0); B-02, B-03, B-04, B-06/C-01, B-07, A-07/C-02 y C-05; A-03; `edge_44.99995` y `step_44.999` con R−; la prueba de E18o §2; y un barrido de 140 combinaciones de espejo, con |ΔFS| relativo máximo de 6,84·10⁻⁶.
+
+Cinco hallazgos nuevos, con su corrección (E18q):
+
+- **RM1C2-02 (ALTA):** las dovelas de un mismo tramo recto se clasifican distinto en δ = a. Corrección: en una polilínea, la junta se elige con la inclinación del tramo original.
+- **RM1C2-05 (MEDIA):** la medición no comparaba las dovelas en tracción con la regla del contrato. Corrección: se compara, con tolerancia de 1·10⁻³ relativo.
+- **RM1C2-03 (MEDIA):** la excepción E17f §2 aceptaba cualquier diferencia de la figura. Corrección: `previousRules` dibuja la figura con la regla anterior, y la excepción vale solo si la salida es igual byte a byte.
+- **RM1C2-01 (BAJA):** la primera fila de cada continuación salía en negrita. Corrección: `pdf.ts` restablece la fuente de los datos.
+- **RM1C2-04 (BAJA):** sin `pdftotext`, `identityE18n.ts` se caía con `ENOENT`. Corrección: captura el error después de comparar los bytes.
 
 ## Pendiente
 

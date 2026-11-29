@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18p), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, que se publicará con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18q), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -1119,7 +1119,7 @@ La admisibilidad no se relaja: una versión más débil admitió raíces espuria
 
 ### 5. Barton-Bandis y la curva en tracción
 
-Con σ′n ≤ 0, Barton-Bandis no resiste: τ = 0 (F8.2). La curva conserva solo τ(0) del primer tramo, sin fricción: τ = max(0, τ(0)) (F8.3). El programa avisa con la nota `nonlinear_tension`, una vez por método. cSlope deja cohesión positiva en ese tramo, así que ogs es más conservador en esas dovelas. La diferencia se documenta; no se corrige.
+Con σ′n ≤ 0, Barton-Bandis no resiste: τ = 0 (F8.2). La curva conserva solo τ(0) del primer tramo, sin fricción: τ = max(0, τ(0)) (F8.3). El programa avisa con la nota `nonlinear_tension`, una vez por método. cSlope no tiene esa regla: en tracción prolonga el primer tramo de la curva (c + σ′n·tan φ), lo que puede dar más o menos que el contrato según la curva. En M1-CUR-02 con Bishop da menos (2,80591 frente a 3, véase la sección 11), y ahí ogs da más resistencia que cSlope. La medición compara las dos en cada dovela en tracción y, si difieren, la referencia no es concluyente (E18q §2). La regla del contrato no cambia.
 
 ### 6. La curva extrapolada
 
@@ -1153,7 +1153,9 @@ Detalle de las dos convenciones en [`formato-ogs-json.md`](formato-ogs-json.md#v
 - **COMPOUND-D** (talud hacia la derecha) da 1,8858 frente a 1,84 (+2,5 %). Cae dentro de la tolerancia del caso (3,45 %), pero del lado no conservador: aquí ogs da un FS mayor que el publicado.
 - **Identidades con leyes no lineales:** las identidades de una curva recta o de Barton-Bandis frente a Mohr-Coulomb valen solo si σ′n > 0 en todas las dovelas no lineales. En tracción, las leyes nuevas dan τ = 0 o τ = max(0, τ(0)), y Mohr-Coulomb da c + σ′n·tan φ; las pruebas de identidad usan modelos sin tracción.
 - **La búsqueda por malla es sensible a la malla con una curva de meseta (M1-CUR-02, E18k §2).** Con una malla de 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989; con 60 × 60 × 60, ogs da 1,10996 y cSlope 1,11726. El mínimo que encuentra cada motor coincide a +0,007 %, pero una sola malla puede dejar el FS del orden de 1 % sobre el mínimo, en cualquiera de los dos motores. Con una curva τ–σ′n de meseta conviene repetir la búsqueda con una malla más fina.
-- La batería diferencial M1 da **65 de 66** checks en 18 modelos contra cSlope 0.1.0; el retenido es M1-BB-02 con Spencer (véase la sección 4).
+- La batería diferencial M1 da **63 de 66** checks en 18 modelos contra cSlope 0.1.0, con 3 retenidos: M1-BB-02 con Spencer (véase la sección 4) y M1-CUR-02 con Bishop, en la búsqueda y en el círculo fijo, por la ley de tracción (véase más abajo).
+- **El borde numérico.** Un check con una junta A = B es «referencia no concluyente (borde numérico)» si alguna base de cSlope tiene |δ − a| ≤ 1·10⁻⁹°. Es la única tolerancia angular del contrato (E18q §1). En la batería no hay ninguna base en ese caso.
+- **La tracción en la medición.** En las dovelas con σ′n ≤ 0 de una ley no lineal, se compara lo que aplica cSlope con la regla del contrato (F8.2 y F8.3). Si difiere en más de 1·10⁻³ relativo, o no se puede medir, la referencia es no concluyente (E18q §2). Con esa regla, M1-CUR-02 con Bishop queda retenido en la búsqueda y en el círculo fijo: cSlope aplica 2,80591 en una dovela con σ′n = −0,547769, donde el contrato da 3. No se pudo volver exacta, porque el lazo de tangentes de cSlope compara contra una constante fija, `HB_TOLERANCE = 1e-4`, que el conversor no controla (E18q §2 ter y §2 quater). El FS de ogs sigue vigilado con el criterio del check: en la búsqueda, 1,109958 frente a 1,117258 (−0,65 %); en el círculo fijo, 1,117437 frente a 1,117258 (+0,016 %) (E18q §2 quinquies). La sensibilidad de cSlope a esa dovela es chica: su FS pasa de 1,117258 a 1,117319 cuando la resistencia de la dovela sube de 2,806 a 2,896.
 
 ### 12. Dos familias con la misma orientación
 
@@ -1190,6 +1192,10 @@ Ahora la convergencia exige dos condiciones, que valen para todas las leyes no l
 Si (a) se cumple y (b) no, el lazo sigue con el mismo promedio 0,5. Si en la pasada 50 no se cumplen las dos, el resultado es `not_converged`. Con `scaled_positive` y `weighted` de la lente A, en el círculo fijo y con 40 dovelas, el lazo ahora converge: 0,9998617 en 30 pasadas y 1,3116115 en 33, a 1e-4 o menos de los puntos fijos continuados (0,9998622 y 1,3116126). En la batería M1 solo cambió M1-CUR-02 con Morgenstern-Price, de 6 a 10 pasadas, con una diferencia relativa de 9,6·10⁻⁸.
 
 La identidad con la v0.6.0 sigue en 0 diferencias en 228 modelos.
+
+### 15. La junta de una polilínea sigue el tramo
+
+En una superficie polilínea, la familia de juntas y el peso t de cada dovela se calculan con la inclinación del tramo original donde está su base, igual para todas las dovelas de ese tramo. En un círculo, se usa la de cada dovela. Con la inclinación de cada dovela, el redondeo podía partir un tramo recto a δ = a en junta y en roca, incluso con números redondos: un brazo a 45° con buzamiento 53° y a = b = 8 dejaba 19 de sus 23 dovelas en junta (E18q §1, RM1C2-02). La α de la dovela y la moduladora no cambian.
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
