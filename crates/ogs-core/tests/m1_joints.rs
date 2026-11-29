@@ -2370,3 +2370,102 @@ fn g7_two_runs_are_identical_and_the_figures_are_those_of_the_serial_build() {
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
+
+// ------------------------------------------------------------ E18l §2: the notes joint_step and joint_tie
+
+/// The warnings of every method of the report of `doc`, in the order of `analysis.methods`.
+fn warnings_by_method(doc: &Value) -> Vec<Vec<String>> {
+    report(doc)["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            assert_eq!(r["status"], "converged", "{r}");
+            r["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|w| w.as_str().unwrap().to_owned())
+                .collect()
+        })
+        .collect()
+}
+
+/// The simple slope with the Mohr-Coulomb matrix and the joint sets `sets` (E18l §2). Its bases have θb from −4° to
+/// 53°, so a set that dips 40° to the left (β = +40°) governs the bases with θb between about 32° and 48°.
+fn with_joint_sets(sets: Vec<Value>) -> Value {
+    patch_material(simple(), json!({"joints": sets}))
+}
+
+/// E18l §2, `joint_step`: a model with A = B emits it on every method, and the same model with A < B does not. The
+/// joint governs some bases of both (rock fraction 0, read from `strength.slices`), so the note is the only difference.
+#[test]
+fn e18l_s2_joint_step_with_a_equal_b_and_not_with_a_below_b() {
+    let joint_governs = |doc: &Value| {
+        report(doc)["results"][0]["strength"]["slices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["law"] == "joint" && e["rock_fraction"] == 0.0)
+    };
+    let step = with_joint_sets(vec![mc_joint(40.0, "left", 8.0, 8.0, 0.0, 20.0)]);
+    let below = with_joint_sets(vec![mc_joint(40.0, "left", 8.0, 12.0, 0.0, 20.0)]);
+    assert!(joint_governs(&step) && joint_governs(&below));
+    for warnings in warnings_by_method(&step) {
+        assert!(warnings.iter().any(|w| w == "joint_step"), "{warnings:?}");
+    }
+    for warnings in warnings_by_method(&below) {
+        assert!(!warnings.iter().any(|w| w == "joint_step"), "{warnings:?}");
+    }
+}
+
+/// E18l §2, `joint_tie`: two sets of the same orientation (δ equal on every base) and a different law emit it, and so
+/// does a different window; two identical sets do not. The three keep A < B, so `joint_step` is not in play.
+#[test]
+fn e18l_s2_joint_tie_with_the_same_orientation_and_another_law_or_window() {
+    let other_law = with_joint_sets(vec![
+        mc_joint(40.0, "left", 8.0, 12.0, 0.0, 20.0),
+        mc_joint(40.0, "left", 8.0, 12.0, 0.0, 25.0),
+    ]);
+    let other_window = with_joint_sets(vec![
+        mc_joint(40.0, "left", 8.0, 12.0, 0.0, 20.0),
+        mc_joint(40.0, "left", 0.0, 90.0, 0.0, 20.0),
+    ]);
+    let identical = with_joint_sets(vec![
+        mc_joint(40.0, "left", 8.0, 12.0, 0.0, 20.0),
+        mc_joint(40.0, "left", 8.0, 12.0, 0.0, 20.0),
+    ]);
+    for (what, doc, expect) in [
+        ("another law", &other_law, true),
+        ("another window", &other_window, true),
+        ("identical", &identical, false),
+    ] {
+        for warnings in warnings_by_method(doc) {
+            assert_eq!(
+                warnings.iter().any(|w| w == "joint_tie"),
+                expect,
+                "{what}: {warnings:?}"
+            );
+            assert!(
+                !warnings.iter().any(|w| w == "joint_step"),
+                "{what}: {warnings:?}"
+            );
+        }
+    }
+}
+
+/// E18l §2: both notes in one method come in the fixed order `joint_step`, then `joint_tie`. The sets are the step
+/// (A = B = 8) and a second set of the same orientation and another law, both with A = B.
+#[test]
+fn e18l_s2_notes_come_in_a_fixed_order() {
+    let both = with_joint_sets(vec![
+        mc_joint(40.0, "left", 8.0, 8.0, 0.0, 20.0),
+        mc_joint(40.0, "left", 8.0, 8.0, 0.0, 25.0),
+    ]);
+    for warnings in warnings_by_method(&both) {
+        let at = |code: &str| warnings.iter().position(|w| w == code);
+        let (step, tie) = (at("joint_step"), at("joint_tie"));
+        assert!(step.is_some() && tie.is_some(), "{warnings:?}");
+        assert!(step < tie, "{warnings:?}");
+    }
+}

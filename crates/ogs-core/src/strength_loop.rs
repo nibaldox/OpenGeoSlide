@@ -8,14 +8,18 @@
 //!
 //! Codes (F8.10): `hoek_brown_not_converged` when the loop does not converge and every base of the loop is pure
 //! Hoek-Brown, `nonlinear_not_converged` otherwise; the notes `hoek_brown_low_confinement` (pure Hoek-Brown bases),
-//! `nonlinear_tension` and `shear_normal_extrapolated`, once per method.
+//! `nonlinear_tension` and `shear_normal_extrapolated`, once per method, and the notes `joint_step` and `joint_tie`
+//! of E18l §2 (from the joint sets, on every method).
+//!
+//! E18l §1: the loop converges when the FS is stable (`|F − F_old| ≤ 1e-6·|F|`) **and** the law of every base of the
+//! loop closes at its σ′n of the pass: `|c + σ′n·tanφ − τ(σ′n)| ≤ 1e-4·max(|τ|, τ̄)` (1e-12 when `τ̄ = 0`).
 use crate::geometry::PreparedModel;
 use crate::hoek_brown;
 use crate::methods::{self, MethodResult, SolveOptions, SolveStatus, solve_with};
 use crate::model::{IntersliceFunction, IntersliceSpec, MethodKind};
 use crate::report::{SliceStrength, StrengthReport};
 use crate::slicer::{Slice, model_frame_inclination};
-use crate::strength::{self, BaseLaw, BaseNote, Nonlinear, Part};
+use crate::strength::{self, BaseLaw, BaseNote, JointNotes, Nonlinear, Part};
 
 /// Code of the state `NotConverged` of the loop over Hoek-Brown bases only (F6.7).
 const HOEK_BROWN_NOT_CONVERGED: &str = "hoek_brown_not_converged";
@@ -27,6 +31,10 @@ const HOEK_BROWN_LOW_CONFINEMENT: &str = "hoek_brown_low_confinement";
 pub const NONLINEAR_TENSION: &str = "nonlinear_tension";
 /// Note of F8.10: in the last pass, a base of a curve (its own or of a joint) has σ′n over the last point of the curve.
 pub const SHEAR_NORMAL_EXTRAPOLATED: &str = "shear_normal_extrapolated";
+/// Note of E18l §2: a family of joints with `a = b` governs part of the base (a step).
+pub const JOINT_STEP: &str = "joint_step";
+/// Note of E18l §2: two families of the same orientation and another `a`, `b` or law govern the same part of the base.
+pub const JOINT_TIE: &str = "joint_tie";
 
 fn normals(slices: &[Slice], result: &MethodResult, spec: Option<&IntersliceSpec>) -> Vec<f64> {
     let f = result.fos / result.correction_factor.unwrap_or(1.0);
@@ -208,6 +216,51 @@ fn entries(
     out
 }
 
+/// E18l §1, condition (b): the law of every base of the loop closes at the σ′n of the pass `ns` (N′/ℓ). With `c` and
+/// `tan φ` the values of the pass (`slices`, before the update), `|c + σ′n·tanφ − τ(σ′n)| ≤ 1e-4·max(|τ|, τ̄)`, with
+/// `τ̄` the mean of `|τ|` over the bases of the loop; with `τ̄ = 0` the bound is 1e-12. A NaN does not close.
+///
+/// The compatibility tangent (test only, the call of before v0.8) is the envelope at s3 = 0 for σ′n ≤ σ_zero, which is
+/// not the tangent at σ′n: in that mode (`compatibility`) the pure Hoek-Brown bases are not asked to close, so its
+/// oracle keeps the rule of before v0.8. Production always has `compatibility = false`.
+fn closes(
+    slices: &[Slice],
+    members: &[(usize, Nonlinear)],
+    ns: &[f64],
+    compatibility: bool,
+) -> bool {
+    let at: Vec<(usize, f64, f64)> = members
+        .iter()
+        .filter(|(_, law)| !(compatibility && matches!(law, Nonlinear::HoekBrown(_))))
+        .map(|&(i, law)| {
+            let sn = ns[i] / slices[i].base_length;
+            (i, sn, strength::tau(&law, sn))
+        })
+        .collect();
+    if at.is_empty() {
+        return true;
+    }
+    let mean = at.iter().map(|&(_, _, tau)| tau.abs()).sum::<f64>() / at.len() as f64;
+    at.iter().all(|&(i, sn, tau)| {
+        let residual = (slices[i].cohesion + sn * slices[i].tan_phi - tau).abs();
+        let bound = if mean == 0.0 {
+            1e-12
+        } else {
+            1e-4 * tau.abs().max(mean)
+        };
+        residual <= bound
+    })
+}
+
+/// Pushes `joint_step` and then `joint_tie` (E18l §2), once each, when the notes of the bases raise them.
+fn push_joint_notes(notes: JointNotes, warnings: &mut Vec<String>) {
+    for (on, code) in [(notes.step, JOINT_STEP), (notes.tie, JOINT_TIE)] {
+        if on && !warnings.iter().any(|w| w == code) {
+            warnings.push(code.to_owned());
+        }
+    }
+}
+
 /// The tangent of a base of the loop at `sn`: `hoek_brown::tangent` with `compatibility` on a pure Hoek-Brown base
 /// (the call of before v0.8), `strength::tangent` on the others (F8.8).
 fn tangent_of(law: &Nonlinear, sn: f64, compatibility: bool) -> (f64, f64) {
@@ -230,6 +283,7 @@ fn solve_rule(
     // material with `joints` or `anisotropy` has notes, and only those reach `joints`.
     let mut members: Vec<(usize, Nonlinear)> = Vec::new();
     let mut notes: Vec<(usize, BaseNote)> = Vec::new();
+    let mut joints = JointNotes::default();
     for (i, s) in slices.iter().enumerate() {
         if methods::is_inert(s) {
             continue;
@@ -245,10 +299,17 @@ fn solve_rule(
         {
             notes.push((i, note));
         }
+        let own = strength::joint_notes(m, theta_b);
+        joints = JointNotes {
+            step: joints.step || own.step,
+            tie: joints.tie || own.tie,
+        };
     }
     if members.is_empty() {
+        let mut result = solve_with(slices, method, opts, interslice);
+        push_joint_notes(joints, &mut result.warnings);
         return (
-            solve_with(slices, method, opts, interslice),
+            result,
             StrengthReport {
                 passes: None,
                 slices: entries(slices, &members, &notes, None),
@@ -274,6 +335,7 @@ fn solve_rule(
         };
         if result.status != SolveStatus::Converged {
             applied.push(&mut result.warnings);
+            push_joint_notes(joints, &mut result.warnings);
             report.slices = entries(slices, &members, &notes, None);
             return (result, report);
         }
@@ -284,8 +346,11 @@ fn solve_rule(
         }
         report.slices = entries(slices, &members, &notes, Some(&ns));
         let f = result.fos / result.correction_factor.unwrap_or(1.0);
-        if previous.is_some_and(|old| (f - old).abs() <= 1e-6 * f.abs()) {
+        // E18l §1: (a) the FS is stable and (b) the law of every base closes at the σ′n of this pass.
+        let stable = previous.is_some_and(|old| (f - old).abs() <= 1e-6 * f.abs());
+        if stable && closes(slices, &members, &ns, compatibility) {
             flags.push(&mut result.warnings);
+            push_joint_notes(joints, &mut result.warnings);
             return (result, report);
         }
         if pass == max_passes {
@@ -305,6 +370,7 @@ fn solve_rule(
                     || w == SHEAR_NORMAL_EXTRAPOLATED
             });
             applied.or(flags).push(&mut result.warnings);
+            push_joint_notes(joints, &mut result.warnings);
             return (result, report);
         }
         applied = flags;

@@ -1017,3 +1017,162 @@ fn e18i_spencer_on_bb02_fails_explicitly_and_the_others_agree_with_cslope() {
         );
     }
 }
+
+// ------------------------------------------------------------ E18l §1: the closure (b) of the law of the loop
+
+/// One material with the curve `points` (the regression models of E18l §1, lente A): the fixed circle and 40 slices,
+/// with Bishop.
+fn e18l_curve_model(points: &Value) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.8", "units": "SI",
+        "materials": [{"id": "r", "name": "R", "model": "shear_normal", "unit_weight": 19,
+                       "strength_curve": points}],
+        "regions": [{"material": "r", "polygon": [[0,0],[0,15],[15,15],[35,5],[50,5],[50,0]]}],
+        "slope": {"direction": "left_to_right"},
+        "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-07, "max_iterations": 1000,
+                     "surface": {"type": "circle", "xc": 32, "yc": 31, "r": 26}}
+    })
+}
+
+/// E18l §1, the regression of `doc` (one method, Bishop, a curve). Either the state is `not_converged` with
+/// `nonlinear_not_converged`, or it is `converged` with the FS within 1e-4 relative of `expected` and the closure (b)
+/// for every base of the loop, read from the output: `|c + σ′n·tanφ − τ(σ′n)| ≤ 1e-4·max(|τ|, τ̄)`, with `c`, `tanφ`
+/// and `σ′n` of the last pass (`slices` and `strength.slices`), and `τ̄` the mean of `|τ|` over the bases of the loop
+/// (1e-12 when it is 0). Returns the state.
+fn e18l_closure(doc: &Value, points: &Value, expected: f64, name: &str) -> &'static str {
+    let out = report(doc);
+    let r = &out["results"][0];
+    let warnings: Vec<&str> = r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w.as_str().unwrap())
+        .collect();
+    match r["status"].as_str().unwrap() {
+        "not_converged" => {
+            assert!(r["fos"].is_null(), "{name}: {r}");
+            assert!(warnings.contains(&"nonlinear_not_converged"), "{name}: {r}");
+            "not_converged"
+        }
+        "converged" => {
+            let fos = r["fos"].as_f64().unwrap();
+            assert!(
+                (fos / expected - 1.0).abs() <= 1e-4,
+                "{name}: FS {fos} is not {expected} within 1e-4 relative"
+            );
+            let curve: Vec<[f64; 2]> = serde_json::from_value(points.clone()).unwrap();
+            let slices = r["slices"].as_array().unwrap();
+            let rows: Vec<(f64, f64, f64, f64)> = r["strength"]["slices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| {
+                    assert_eq!(e["law"], "shear_normal", "{name}: {e}");
+                    let i = e["index"].as_u64().unwrap() as usize;
+                    let sn = e["normal_stress"].as_f64().unwrap();
+                    let (c, t) = (
+                        slices[i]["cohesion"].as_f64().unwrap(),
+                        slices[i]["tan_phi"].as_f64().unwrap(),
+                    );
+                    (sn, c, t, shear_normal_tau(&curve, sn))
+                })
+                .collect();
+            assert_eq!(
+                rows.len(),
+                slices.len(),
+                "{name}: every base is a base of the loop"
+            );
+            let mean = rows.iter().map(|row| row.3.abs()).sum::<f64>() / rows.len() as f64;
+            let mut worst = 0.0_f64;
+            for (k, &(sn, c, t, tau)) in rows.iter().enumerate() {
+                let residual = (c + sn * t - tau).abs();
+                let bound = if mean == 0.0 {
+                    1e-12
+                } else {
+                    1e-4 * tau.abs().max(mean)
+                };
+                assert!(
+                    residual <= bound,
+                    "{name}, base {k}: |c + σ′n·tanφ − τ| = {residual:e} > {bound:e} \
+                     (σ′n {sn}, c {c}, tanφ {t}, τ {tau})"
+                );
+                worst = worst.max(residual / bound);
+            }
+            println!(
+                "{name}: converged, FS {fos}, closure ok (worst residual / bound {worst:.3e})"
+            );
+            "converged"
+        }
+        other => panic!("{name}: state {other}: {r}"),
+    }
+}
+
+/// E18l §1, regression: `scaled_positive.json` of the lente A. Its continued fixed point is 0,9998622 (the state
+/// must be that FS with the closure (b), or `not_converged`).
+#[test]
+fn e18l_s1_regression_scaled_positive() {
+    let points = json!([
+        [0, 3.749305739163741],
+        [10, 30.57554850133318],
+        [20, 26.881964928144278],
+        [40, 31.500536456515405],
+        [60, 10.135065959879563],
+        [100, 35.37243096082378],
+        [200, 39.86682166216528],
+        [400, 43.33433244768487]
+    ]);
+    e18l_closure(
+        &e18l_curve_model(&points),
+        &points,
+        0.9998622,
+        "scaled_positive",
+    );
+}
+
+/// E18l §1, regression: `weighted.json` of the lente A, whose curve falls between σ′n = 50 and 65. Its continued
+/// fixed point is 1,3116126 (the state must be that FS with the closure (b), or `not_converged`).
+#[test]
+fn e18l_s1_regression_weighted() {
+    let points = json!([
+        [0, 4.357],
+        [10, 50.472],
+        [20, 46.047],
+        [35, 44.186],
+        [50, 0.754],
+        [65, 0.616],
+        [80, 57.102],
+        [100, 44.281],
+        [150, 55.186],
+        [250, 41.496]
+    ]);
+    e18l_closure(&e18l_curve_model(&points), &points, 1.3116126, "weighted");
+}
+
+// --------------------------------------------------------- E18l §3: Barton-Bandis with extreme numbers
+
+/// E18l §3 (RM1-A-06): with JRC 0 and JCS 1e308 under a unit weight of 0,001 the stress is so small that JCS/σ′n
+/// overflows, and the term of roughness must not be NaN. φr 30 gives the FS of Mohr-Coulomb with c 0 and φ 30 on the
+/// same surface, to 1e-12, with the five methods, on the simple slope and on ACADS 1(a).
+#[test]
+fn e18l_s3_barton_bandis_with_extreme_numbers_is_mohr_coulomb() {
+    for (name, model) in [("simple", simple()), ("acads", acads())] {
+        let mut bb = with_material(model.clone(), barton_bandis(30.0, 0.0, 1e308));
+        bb["materials"][0]["unit_weight"] = json!(0.001);
+        let mut mc = with_material(model, mohr_coulomb(0.0, 30.0));
+        mc["materials"][0]["unit_weight"] = json!(0.001);
+        assert_same_fos(&bb, &mc, 1e-12, name);
+    }
+}
+
+/// E18l §3: with JRC > 0 and JCS/σ′n that overflows, the logarithm is log10(JCS) − log10(σ′n). φr 30, JRC 0,1,
+/// JCS 1e308 and σ′n 1e-10: θ = 30 + 0,1·318 = 61,8°, so τ = σ′n·tan 61,8°. (Without the fallback the quotient is ∞
+/// and θ is capped at 70°.)
+#[test]
+fn e18l_s3_overflowing_quotient_uses_the_difference_of_logarithms() {
+    let tau = barton_bandis_tau(30.0, 0.1, 1e308, 1e-10);
+    let expected = 1e-10 * 61.8_f64.to_radians().tan();
+    assert!(
+        (tau / expected - 1.0).abs() <= 1e-9,
+        "τ = {tau}, expected {expected}"
+    );
+}
