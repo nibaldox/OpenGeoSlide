@@ -40,7 +40,7 @@ Los commits de la tabla son los de `git log --merges m1-integracion` desde `45b7
 
 **El ejemplo del rajo.** `examples/rajo_estratificado.ogs.json`: macizo Hoek-Brown con una estratificación Barton-Bandis y una familia Mohr-Coulomb. Es una demostración sin valor publicado, fuera de «Casos de verificación».
 
-**La verificación.** 182 casos y 376 checks (antes, 175 y 356). Casos publicados nuevos: V100 y V100-nc, RocPlane R0 y R1 (con dos controles) y *Compound Strength* derecho (+2,5 %), 20 checks en 7 casos. *Compound* izquierdo (−5,8 %) queda en `verification/pending/M1/` (E18f). La batería diferencial M1 tiene 18 modelos y 66 checks, con 65 OK y 1 retenido (M1-BB-02, Spencer, E18i). Detalle en [`verificacion.md`](../verificacion.md#resistencia-de-roca-y-discontinuidades-v08).
+**La verificación.** 182 casos y 376 checks (antes, 175 y 356). Casos publicados nuevos: V100 y V100-nc, RocPlane R0 y R1 (con dos controles) y *Compound Strength* derecho (+2,5 %), 20 checks en 7 casos. *Compound* izquierdo (−5,8 %) queda en `verification/pending/M1/` (E18f). La batería diferencial M1 tiene 18 modelos y 66 checks, con 63 OK y 3 retenidos (M1-BB-02, Spencer, E18i; M1-CUR-02, Bishop, E18q §2 quater). Detalle en [`verificacion.md`](../verificacion.md#resistencia-de-roca-y-discontinuidades-v08).
 
 ## Puertas
 

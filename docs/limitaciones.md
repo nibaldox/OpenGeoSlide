@@ -1153,7 +1153,7 @@ Detalle de las dos convenciones en [`formato-ogs-json.md`](formato-ogs-json.md#v
 - **COMPOUND-D** (talud hacia la derecha) da 1,8858 frente a 1,84 (+2,5 %). Cae dentro de la tolerancia del caso (3,45 %), pero del lado no conservador: aquí ogs da un FS mayor que el publicado.
 - **Identidades con leyes no lineales:** las identidades de una curva recta o de Barton-Bandis frente a Mohr-Coulomb valen solo si σ′n > 0 en todas las dovelas no lineales. En tracción, las leyes nuevas dan τ = 0 o τ = max(0, τ(0)), y Mohr-Coulomb da c + σ′n·tan φ; las pruebas de identidad usan modelos sin tracción.
 - **La búsqueda por malla es sensible a la malla con una curva de meseta (M1-CUR-02, E18k §2).** Con una malla de 20 × 20 × 20, ogs da 1,12244 y cSlope 1,10989; con 60 × 60 × 60, ogs da 1,10996 y cSlope 1,11726. El mínimo que encuentra cada motor coincide a +0,007 %, pero una sola malla puede dejar el FS del orden de 1 % sobre el mínimo, en cualquiera de los dos motores. Con una curva τ–σ′n de meseta conviene repetir la búsqueda con una malla más fina.
-- La batería diferencial M1 da **65 de 66** checks en 18 modelos contra cSlope 0.1.0; el retenido es M1-BB-02 con Spencer (véase la sección 4).
+- La batería diferencial M1 da **63 de 66** checks en 18 modelos contra cSlope 0.1.0, con 3 retenidos: M1-BB-02 con Spencer (véase la sección 4) y M1-CUR-02 con Bishop, en la búsqueda y en el círculo fijo, por la ley de tracción (véase más abajo).
 
 ### 12. Dos familias con la misma orientación
 
