@@ -970,3 +970,20 @@ difiere.
      CUR-03 1,45·10⁻⁴, BB-01 2,9·10⁻⁴, BB-02 9,3·10⁻⁴ y BB-03 2,7·10⁻⁴. Ninguno pasa de 1e-3.
    - **Muestreo de Barton-Bandis** en las σ′n del lazo de ogs: BB-01 0,0077 %, BB-02 0,0147 % y BB-03 0,0048 %, sin
      dovelas bajo el primer nodo.
+
+### E18n: la identidad de la web y las correcciones del PDF (coordinador, 2026-11-29)
+
+Las compuertas de `4989d68` dan todo en verde salvo dos cosas de la web. La primera es la prueba que compara la lista
+de E6 con `warnings.ts`, que W3 arregla en su tanda 2. La segunda: los guiones de identidad `identity.v07.mjs` e
+`identity.v08.mjs` dan 2 diferencias cada uno. Las dos son el PDF, sin comprimir y comprimido, del modelo
+`no_circular_v06`: 354 101 bytes frente a 354 767. El motor no es la causa (la identidad del CLI da 0 diferencias en 228
+modelos), sino las correcciones del PDF de RM1-B-05 (encabezados repetidos en las continuaciones) o RM1-B-03 (el pie con
+el título abreviado), que valen para todos los PDF.
+
+1. **Son excepciones declaradas de la identidad,** como RCM-B-06 (E17f §2): las dos correcciones mejoran también los
+   PDF de los modelos sin campos v0.8, y no se restringen a la v0.8.
+2. **Una excepción solo vale donde su causa existe:** una tabla que pasa de página (B-05) o un título que no cabe en el
+   pie (B-03). El guion la informa como `EXCEPCIÓN E18n (RM1-B-05: …)` o `(RM1-B-03: …)`, con el modelo y la tabla o el
+   título, y la cuenta aparte, como las de E17f §2.
+3. **Comprobación:** con las reglas anteriores (sin repetir encabezados y sin abreviar el título), los guiones deben dar
+   0 diferencias. Así se demuestra que no hay otra causa.
