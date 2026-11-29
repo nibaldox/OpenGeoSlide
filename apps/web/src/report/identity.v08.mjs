@@ -24,6 +24,7 @@ import { readFile, writeFile, mkdir, rm, symlink } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { e18nPdfCause, excepcionesResumen } from './identity.e18n.mjs';
 
 const root = resolve(process.cwd()); // apps/web
 const repo = resolve(root, '../..');
@@ -122,6 +123,7 @@ async function pipeline(m, { jsonText, report, caseChecks, hashText = jsonText }
 
 let failures = 0;
 let excepted = 0;
+let exceptedE18n = 0; // E18n: excepciones del PDF (RM1-B-05, RM1-B-03); cuentan también en `excepted`.
 // CM-W3A · E17f §2 (RCM-B-06): el informe dibuja la superficie del método que rige (el primero de `fsMinimum(report).methods` con dovelas), como el
 // lienzo y el HUD, y no la del primer método convergido del arreglo. Con varios métodos y el mínimo en otro que el primero, cambian `structured` (el
 // dibujo y su leyenda) y el PDF frente a v0.4.0 / b75f38a: es una excepción declarada, y solo vale donde la causa existe (el primero convergido no es el
@@ -132,10 +134,15 @@ const figureException = (now, report) => {
   const governing = now.content.primaryResult(report.results);
   return first && governing && first.method !== governing.method ? `la figura dibuja ${governing.method} (FS ${governing.fos}), el método que rige, y no ${first.method} (FS ${first.fos}), el primer convergido` : null;
 };
-const line = (name, key, equal, a, b, extra = '') => {
-  const excepcion = !equal && figureCause && (key === 'structured' || key.startsWith('PDF'));
-  console.log(`${name} ${key}: ${equal ? 'IGUAL' : excepcion ? 'EXCEPCIÓN E17f §2 (RCM-B-06: ' + figureCause + ')' : 'DIFERENTE'} sha256=${sha(a).slice(0, 16)}/${sha(b).slice(0, 16)}${extra}`);
-  if (excepcion) excepted += 1;
+// E18n (RM1-B-05 y RM1-B-03): la causa de un PDF (`e18n`) se verifica con el texto del PDF (identity.e18n.mjs); tiene prioridad sobre la de la figura.
+const line = (name, key, equal, a, b, extra = '', e18n = null) => {
+  const figure = !equal && !e18n && figureCause && (key === 'structured' || key.startsWith('PDF'));
+  const label = equal ? 'IGUAL' : e18n ? `EXCEPCIÓN E18n (${e18n.join('; ')})` : figure ? 'EXCEPCIÓN E17f §2 (RCM-B-06: ' + figureCause + ')' : 'DIFERENTE';
+  console.log(`${name} ${key}: ${label} sha256=${sha(a).slice(0, 16)}/${sha(b).slice(0, 16)}${extra}`);
+  if (!equal && e18n) {
+    excepted += 1;
+    exceptedE18n += 1;
+  } else if (figure) excepted += 1;
   else if (!equal) failures += 1;
 };
 
@@ -167,7 +174,8 @@ try {
     for (const k of ['pdf', 'pdfZ']) {
       const rawEq = a[k].equals(b[k]);
       const norm = normalize(a[k]) === normalize(b[k]);
-      line(name, `PDF ${k === 'pdf' ? 'sin comprimir' : 'comprimido'} (reloj y azar fijos)`, rawEq, a[k], b[k], `; con metadatos normalizados ${norm ? 'IGUAL' : 'DIFERENTE'}; ${a[k].length}/${b[k].length} bytes`);
+      const e18n = rawEq ? null : e18nPdfCause(a[k], b[k], JSON.parse(b.structured));
+      line(name, `PDF ${k === 'pdf' ? 'sin comprimir' : 'comprimido'} (reloj y azar fijos)`, rawEq, a[k], b[k], `; con metadatos normalizados ${norm ? 'IGUAL' : 'DIFERENTE'}; ${a[k].length}/${b[k].length} bytes`, e18n);
     }
     // F8.1, variante `@0.8`: el mismo modelo con la versión cambiada a «0.8». La base no la abre (rechaza la 0.8), así que se compara el árbol actual
     // consigo mismo: la salida es la misma, byte a byte, y el archivo que se guarda vuelve a la versión del original. El informe es el del original
@@ -296,5 +304,5 @@ if (failures > 0) {
   console.log(`RESULTADO: ${failures} diferencias contra ${baseRef}`);
   process.exitCode = 1;
 } else {
-  console.log(`RESULTADO: todo IGUAL contra ${baseRef} (${baseSha.slice(0, 7)})${excepted > 0 ? `, salvo ${excepted} excepciones declaradas (E17f §2, RCM-B-06)` : ''}`);
+  console.log(`RESULTADO: todo IGUAL contra ${baseRef} (${baseSha.slice(0, 7)})${excepted > 0 ? `, salvo ${excepted} excepciones declaradas (${excepcionesResumen(excepted, exceptedE18n)})` : ''}`);
 }
