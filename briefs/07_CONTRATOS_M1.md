@@ -941,3 +941,32 @@ difiere.
    versión, en el commit de la versión, y el PDF ya lleva el SHA-256 del modelo.
 
 9. **Después de la tanda,** una pasada corta de confirmación con Terra, solo sobre los hallazgos corregidos.
+
+### E18m: precisiones de la tanda de correcciones RM1-F (coordinador, 2026-11-29)
+
+1. **La rampa del conversor (precisa E18l §4 (a)).** V2 midió la batería y paró, como pedía E18l: en M1-JNT-04, cuya
+   ventana en el marco del deslizamiento está en α = 45° (buzamiento 20° más a = b = 25°), la búsqueda de cSlope deja una
+   dovela crítica en α = 45,0000099°, a 9,9·10⁻⁶° dentro de la rampa (45; 45,01). En la superficie fija, la estimación
+   previa con 200 dovelas iguales pone una base en 45,0016°, pero las dovelas reales de cSlope quedan en 44,99995°.
+   Se decide:
+   - **La detección usa las dovelas reales de cSlope, después del cálculo,** en la superficie fija y en la búsqueda. Se
+     elimina la estimación previa: cada motor divide la superficie a su modo, y solo las dovelas de cSlope dicen qué
+     resistencia usó la referencia.
+   - **Una dovela está en la rampa si su α queda dentro del intervalo abierto a más de 1e-4° de sus dos bordes.** A
+     menos de 1e-4° de un borde, la moduladora del conversor difiere de la meseta en menos del 1 % del salto, y la dovela
+     cuenta como dovela en el borde: es el ruido numérico de una base que geométricamente está sobre el borde, donde
+     la regla de ogs (δ ≤ a es junta) coincide con la meseta de la junta. Cada check informa también sus dovelas en el
+     borde.
+   - Un check con alguna dovela en la rampa es «referencia no concluyente». En la batería se espera 0; las dovelas en
+     el borde se informan y no cambian la clasificación.
+   - La prueba con `step_44.999` de la lente A sigue valiendo: en el marco del deslizamiento, su tramo horizontal tiene
+     α = 0° y la rampa de la junta es (−0,009°; 0,001°), así que sus 8 dovelas quedan 1e-3° dentro de la rampa, y la
+     referencia queda no concluyente. (V2 corrigió la primera redacción, que confundía α con δ = 45°.)
+2. **Cifras de la medición (E18l §4, medidas por V2 en la batería).**
+   - **Rampa:** 0 dovelas en la rampa en todos los checks. En el borde (a menos de 1e-4°): JNT-01 y JNT-03, una en
+     cada uno de sus 4 checks (α = 18,0000107°; 18,000067° en la búsqueda de Spencer); JNT-04, una en cada check
+     (α = 44,9999496°, y 45,0000099° en la búsqueda de Spencer); JNT-02, ninguna.
+   - **Cierre del oráculo,** máximo relativo por modelo en superficie fija: CUR-01 2,2·10⁻¹⁶, CUR-02 9,95·10⁻⁴ (Bishop),
+     CUR-03 1,45·10⁻⁴, BB-01 2,9·10⁻⁴, BB-02 9,3·10⁻⁴ y BB-03 2,7·10⁻⁴. Ninguno pasa de 1e-3.
+   - **Muestreo de Barton-Bandis** en las σ′n del lazo de ogs: BB-01 0,0077 %, BB-02 0,0147 % y BB-03 0,0048 %, sin
+     dovelas bajo el primer nodo.
