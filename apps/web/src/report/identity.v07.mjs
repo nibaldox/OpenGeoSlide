@@ -1,3 +1,4 @@
+// E18q §4 bis: la identidad cubre lo que no cambió; lo nuevo (la figura con la regla anterior, el encabezado repetido y el pie) se cubre con sus pruebas.
 // CM-C1W · Identidad de la web con la búsqueda global (formato 0.7):
 //
 //   cd apps/web && OGS_BIN=$CARGO_TARGET_DIR/release/ogs node src/report/identity.v07.mjs
@@ -102,6 +103,8 @@ async function pipeline(m, { jsonText, report, caseChecks, previous = false }) {
     input: JSON.stringify(input),
     diagnostics: JSON.stringify(m.diagnostics.issuesFromReport(report)),
     structured: JSON.stringify(m.content.buildReportContent(input)),
+    // E18q §4: el informe con la regla anterior a RCM-B-06 (la figura del primer método convergido); solo si `previous`.
+    structuredPrev: previous ? JSON.stringify(m.content.buildReportContent(input, { previousRules: true })) : null,
     csv: m.csv.resultsToCsv(report.results, { units: doc.units }),
     modelCsv: m.csv.modelToCsv(doc, { units: doc.units }),
     exportable: JSON.stringify(m.reportInput.exportAvailability(run, true)),
@@ -115,6 +118,7 @@ async function pipeline(m, { jsonText, report, caseChecks, previous = false }) {
   };
 }
 
+let bytesEqual;
 let e18nDecision; // E18o §2: decisión de la excepción E18n (identityE18n.ts), cargada desde el árbol actual.
 let excepcionesResumen;
 let failures = 0;
@@ -131,8 +135,8 @@ const figureException = (now, report) => {
   return first && governing && first.method !== governing.method ? `la figura dibuja ${governing.method} (FS ${governing.fos}), el método que rige, y no ${first.method} (FS ${first.fos}), el primer convergido` : null;
 };
 // E18n (RM1-B-05 y RM1-B-03, E18o §2): la excepción de un PDF (`e18n`) exige que el árbol actual con las reglas anteriores sea igual, byte a byte, a la base (identityE18n.ts); el texto solo nombra la causa. Tiene prioridad sobre la de la figura.
-const line = (name, key, equal, a, b, extra = '', e18n = null) => {
-  const figure = !equal && !e18n && figureCause && (key === 'structured' || key.startsWith('PDF'));
+const line = (name, key, equal, a, b, extra = '', e18n = null, figureOk = false) => {
+  const figure = !equal && !e18n && figureOk;
   const label = equal ? 'IGUAL' : e18n ? `EXCEPCIÓN E18n (${e18n.join('; ')})` : figure ? 'EXCEPCIÓN E17f §2 (RCM-B-06: ' + figureCause + ')' : 'DIFERENTE';
   console.log(`${name} ${key}: ${label} sha256=${sha(a).slice(0, 16)}/${sha(b).slice(0, 16)}${extra}`);
   if (!equal && e18n) {
@@ -145,7 +149,7 @@ const line = (name, key, equal, a, b, extra = '', e18n = null) => {
 try {
   const old = await modules(baseWeb);
   const now = await modules(root);
-  ({ e18nDecision, excepcionesResumen } = await now.load('report/identityE18n.ts'));
+  ({ bytesEqual, e18nDecision, excepcionesResumen } = await now.load('report/identityE18n.ts'));
   for (const [name, path, nested, mutate] of SAMPLES) {
     const raw = JSON.parse(await readFile(resolve(repo, path), 'utf8'));
     const model = nested ? raw.model : raw;
@@ -167,12 +171,16 @@ try {
     const b = await pipeline(now, { jsonText, report, caseChecks, previous: true });
     figureCause = figureException(now, report);
     console.log(`== ${name}: ${report.results.length} métodos, ${withWarnings} con avisos, ${caseChecks.length} comprobaciones, versión ${model.version}`);
-    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'surface', 'forces']) line(name, k, a[k] === b[k], a[k], b[k]);
+    // E18q §4: la excepción de la figura vale solo si la regla anterior (informe y PDF) es igual a la base y la figura cambia el informe.
+    const figOk = figureCause !== null && a.structured === b.structuredPrev && b.structured !== b.structuredPrev;
+    for (const k of ['opened', 'saved', 'input', 'diagnostics', 'structured', 'csv', 'modelCsv', 'exportable', 'surface', 'forces']) line(name, k, a[k] === b[k], a[k], b[k], '', null, k === 'structured' && figOk);
     for (const k of ['pdf', 'pdfZ']) {
       const rawEq = a[k].equals(b[k]);
       const norm = normalize(a[k]) === normalize(b[k]);
-      const e18n = rawEq ? null : e18nDecision(a[k], b[k], b[k === 'pdf' ? 'pdfPrev' : 'pdfZPrev'], JSON.parse(b.structured));
-      line(name, `PDF ${k === 'pdf' ? 'sin comprimir' : 'comprimido'} (reloj y azar fijos)`, rawEq, a[k], b[k], `; con metadatos normalizados ${norm ? 'IGUAL' : 'DIFERENTE'}; ${a[k].length}/${b[k].length} bytes`, e18n);
+      const prevPdf = b[k === 'pdf' ? 'pdfPrev' : 'pdfZPrev'];
+      const e18n = rawEq ? null : e18nDecision(a[k], b[k], prevPdf, JSON.parse(b.structured));
+      const figure = figOk && !rawEq && bytesEqual(a[k], prevPdf);
+      line(name, `PDF ${k === 'pdf' ? 'sin comprimir' : 'comprimido'} (reloj y azar fijos)`, rawEq, a[k], b[k], `; con metadatos normalizados ${norm ? 'IGUAL' : 'DIFERENTE'}; ${a[k].length}/${b[k].length} bytes`, e18n, figure);
     }
   }
 

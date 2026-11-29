@@ -895,7 +895,8 @@ export async function buildReportPdfWith(input: ReportInput, options: BuildPdfOp
     loadFont('DejaVuSans-Bold.ttf'),
   ]);
 
-  const content = buildReportContent(input);
+  // E18q §4: `previousRules` dibuja la figura con la regla anterior a RCM-B-06 (igual que el informe estructurado).
+  const content = buildReportContent(input, { previousRules: options.previousRules === true });
   const doc = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: options.compress ?? true });
   registerFonts(doc, regular, bold);
   doc.setProperties({ title: content.title, subject: 'Informe de estabilidad de taludes', creator: 'OpenGeoSlide' });

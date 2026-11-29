@@ -265,7 +265,9 @@ export function baseSurfacePoints(slices: readonly Slice[]): Point[] {
  * arreglo, que con varios métodos dibujaba otra superficie que la que el HUD nombra. Sin ningún método convergido con dovelas, la
  * regla de siempre (el primero con dovelas, o el primero).
  */
-export function primaryResult(results: MethodReport[]): MethodReport | undefined {
+export function primaryResult(results: MethodReport[], previousRules = false): MethodReport | undefined {
+  // E18q §4 (RM1C2-03): con `previousRules` (E18o §2) la figura usa la regla anterior a RCM-B-06 (bdeeaad): el primer método convergido con dovelas.
+  if (previousRules) return results.find((r) => r.status === 'converged' && r.slices.length > 0) ?? results.find((r) => r.slices.length > 0) ?? results[0];
   // `fsMinimum` solo lee `results`; el resto del informe (tiempos, versión) no interviene en la elección.
   const governing = fsMinimum({ results } as AnalysisReport).methods;
   for (const method of governing) {
@@ -348,7 +350,7 @@ export function surfaceLegendLabel(res: MethodReport | undefined, methodLabel: s
   return res.search == null ? `Superficie fija, círculo (${methodLabel})` : `Superficie crítica (${methodLabel})`;
 }
 
-export function buildSectionDrawing(model: ModelDoc, results: MethodReport[]): SectionDrawing {
+export function buildSectionDrawing(model: ModelDoc, results: MethodReport[], previousRules = false): SectionDrawing {
   const regions: DrawingRegion[] = model.regions.map((region) => {
     const idx = Math.max(0, model.materials.findIndex((m) => m.id === region.material));
     return { polygon: region.polygon, materialId: region.material, color: pdfMaterialColor(idx) };
@@ -413,7 +415,7 @@ export function buildSectionDrawing(model: ModelDoc, results: MethodReport[]): S
     : null;
 
   let surface: DrawingSurface | null = null;
-  const res = primaryResult(results);
+  const res = primaryResult(results, previousRules);
   if (res) {
     let points: Point[];
     const sliceLines: [Point, Point][] = [];
@@ -962,7 +964,8 @@ function warningsSection(input: ReportInput): ReportSection {
 }
 
 /** Secciones del informe, en el orden de X3 §2.9. Sin comprobaciones publicadas, la sección 6 se omite. */
-export function buildReportContent(input: ReportInput): ReportContent {
+/** `options.previousRules` (E18o §2, E18q §4): la figura con la regla anterior a RCM-B-06; por defecto, la de hoy. Solo lo usan los guiones de identidad. */
+export function buildReportContent(input: ReportInput, options: { previousRules?: boolean } = {}): ReportContent {
   const { model } = input;
   const title = model.meta.title || model.meta.id || 'Sin título';
 
@@ -986,7 +989,7 @@ export function buildReportContent(input: ReportInput): ReportContent {
     ],
   };
 
-  const drawing = buildSectionDrawing(model, input.results);
+  const drawing = buildSectionDrawing(model, input.results, options.previousRules === true);
   const sections: ReportSection[] = [
     cover,
     modelSection(model),
