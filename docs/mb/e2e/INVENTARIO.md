@@ -112,4 +112,5 @@ de los cuatro tipos, tema por omisión.
 | Comprobación nueva | Qué mide |
 |---|---|
 | N · Notación con guion bajo | Ningún texto visible ni nombre accesible con «X_y» entre letras, en los cuatro tipos, sus pasos y vistas, y en los dos temas. |
+| H · Alto del lienzo | Hueco HUD→figuras del berlinés a 1440 × 900 (≤ 24 px) y muro del voladizo a 1024 × 768 (≥ 45 % de la tarjeta). |
 | Aviso de la línea de avisos del HUD | Sin «Ver en Resultados»: la línea de avisos es texto y el único enlace es «Ver tabla de resultados» (prueba vitest `canvasLinks.test.ts`). |

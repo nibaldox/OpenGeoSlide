@@ -204,7 +204,8 @@ describe('figura del muro: pesos dentro de su pieza, cotas y rótulos W/O sin ch
   });
 
   it('con una losa o llave tan delgada que no cabe una flecha legible (< 12 px), el peso va como punto', () => {
-    const fig = retainingFigure(SINTETICO_S2, 560, 640);
+    // Losa de 0,20 m (MB-P2E): a 1:75 mide 10 px; con 0,50 m, el voladizo a 560 px ya caía en una escala donde la flecha cabe.
+    const fig = retainingFigure({ ...SINTETICO_S2, baseThickness: 0.2 }, 560, 640);
     expect(fig.points.length).toBeGreaterThan(0);
   });
 

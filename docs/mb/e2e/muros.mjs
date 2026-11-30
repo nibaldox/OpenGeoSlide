@@ -2317,6 +2317,56 @@ async function notacion(browser) {
   );
 }
 
+/**
+ * Alto del lienzo (MB-P2E, punto 4), con getBoundingClientRect:
+ * - berlinés a 1440 × 900, oscuro: el hueco vertical entre el HUD compacto y el borde superior de las figuras, 24 px o menos;
+ * - voladizo a 1024 × 768, claro y oscuro: el muro (del vástago a la base de la losa) ≥ 45 % del alto de la tarjeta.
+ */
+async function alturaLienzo(browser) {
+  {
+    const { ctx, page, errors } = await openContext(browser, 'dark', 1440, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'fhwa_ejemplo_1');
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="wall-canvas"]');
+        const hud = document.querySelector('[data-testid="result-summary"]').getBoundingClientRect();
+        const figs = [...card.querySelectorAll('svg[role="img"]')].map((s) => s.getBoundingClientRect());
+        const top = Math.min(...figs.map((r) => r.top));
+        return { figuras: figs.length, hudInferior: Math.round(hud.bottom), figurasSuperior: Math.round(top), hueco: Math.round(top - hud.bottom) };
+      });
+      check(`altura: berlinés a 1440 × 900 (oscuro), hueco entre el HUD compacto y las figuras ≤ 24 px (medido: ${m.hueco} px)`, m.figuras === 2 && m.hueco <= 24, m);
+    } catch (error) {
+      check('altura: berlinés a 1440 × 900, sin excepciones', false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check('altura: berlinés a 1440 × 900, sin errores de página ni de consola', errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  for (const theme of ['light', 'dark']) {
+    const tag = `${themeTag(theme)} 1024×768`;
+    const { ctx, page, errors } = await openContext(browser, theme, 1024, 768);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'craig_ejemplo_6_4');
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="wall-canvas"]').getBoundingClientRect();
+        const concreto = [...document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"] rect.fig-concrete')].map((r) => r.getBoundingClientRect());
+        const alto = Math.max(...concreto.map((r) => r.bottom)) - Math.min(...concreto.map((r) => r.top));
+        return { tarjeta: Math.round(card.height), muro: Math.round(alto), proporcion: Math.round((alto / card.height) * 1000) / 1000 };
+      });
+      check(`altura: voladizo a 1024 × 768 (${tag}), el muro ocupa 45 % o más del alto de la tarjeta (medido: ${(m.proporcion * 100).toFixed(1)} %)`, m.proporcion >= 0.45, m);
+    } catch (error) {
+      check(`altura: voladizo a 1024 × 768 (${tag}), sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`altura: voladizo a 1024 × 768 (${tag}), sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
 try {
@@ -2334,6 +2384,7 @@ try {
     await draftRecovery(browser, theme, tag);
     for (const width of [1440, 390]) await w11(browser, theme, width);
     await labelClearanceFigures(browser, theme, 1440);
+    await labelClearanceFigures(browser, theme, 1280);
     await labelClearanceFigures(browser, theme, 1024);
     await labelClearanceFigures(browser, theme, 390);
     for (const width of [1440, 1024]) {
@@ -2355,6 +2406,7 @@ try {
   await hudCompacto(browser);
   await wPlus(browser);
   await notacion(browser);
+  await alturaLienzo(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });

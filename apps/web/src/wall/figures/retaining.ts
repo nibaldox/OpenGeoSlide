@@ -6,7 +6,7 @@
 // izquierda, `x < 0` es el frente); `y` hacia arriba, en metros. La base ocupa `y` de 0 a `e`, el vástago de `e` a
 // `H = h_v + e`, la llave de `−d_k` a 0. `B = puntera + t + talón`. Escala declarada a 96 px por pulgada.
 
-import { displayText, formatDecimal, scaleFor, type ScaleChoice } from './draw';
+import { CANTILEVER_SCALE_DENOMINATORS, displayText, formatDecimal, scaleFor, type ScaleChoice } from './draw';
 
 export type WeightPart = 'stem' | 'base' | 'key' | 'soil_over_heel';
 
@@ -544,6 +544,7 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
     box.y1 - box.y0,
     Math.max(1, maxWidthPx - frame.left - frame.right),
     Math.max(1, maxHeightPx - frame.top - frame.bottom),
+    CANTILEVER_SCALE_DENOMINATORS,
   );
   const k = scale.pxPerMeter;
   const px = (x: number): number => frame.left + (x - box.x0) * k;

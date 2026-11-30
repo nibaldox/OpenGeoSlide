@@ -5,6 +5,12 @@ export const DPI = 96;
 export const INCH_M = 0.0254;
 /** Denominadores de escala normalizados, de mayor a menor detalle (como en WA). */
 export const SCALE_DENOMINATORS: readonly number[] = [50, 100, 200, 250, 500];
+/**
+ * Denominadores del voladizo (MB-P2E, punto 4): los de arriba con 1:75 entre 1:50 y 1:100. Solo el muro en voladizo los usa:
+ * a 1024 × 768 el muro llegaba a 39 % del alto de la tarjeta con 1:100, y 1:75 lo lleva a ~52 %. La tablestaca y el resto
+ * siguen con `SCALE_DENOMINATORS`.
+ */
+export const CANTILEVER_SCALE_DENOMINATORS: readonly number[] = [50, 75, 100, 200, 250, 500];
 /** Longitudes redondas, en metros, para la barra de escala. */
 export const BAR_LENGTHS_M: readonly number[] = [0.5, 1, 2, 5, 10, 20, 50, 100];
 /** Fracción máxima del ancho de la figura que puede ocupar la barra. */
@@ -39,13 +45,19 @@ function barFor(pxPerMeter: number, widthPx: number): { meters: number; px: numb
 }
 
 /** Mayor escala normalizada que hace caber la caja (metros) en el área (px). Si ni 1:500 cabe, `fits: false`. */
-export function scaleFor(boxWidthM: number, boxHeightM: number, pxWidth: number, pxHeight: number): ScaleChoice {
+export function scaleFor(
+  boxWidthM: number,
+  boxHeightM: number,
+  pxWidth: number,
+  pxHeight: number,
+  denominators: readonly number[] = SCALE_DENOMINATORS,
+): ScaleChoice {
   for (const name of [boxWidthM, boxHeightM, pxWidth, pxHeight]) {
     if (!Number.isFinite(name) || name <= 0) throw new RangeError('scaleFor: las medidas deben ser finitas y mayores que 0');
   }
-  let chosen = SCALE_DENOMINATORS[SCALE_DENOMINATORS.length - 1];
+  let chosen = denominators[denominators.length - 1];
   let fits = false;
-  for (const denominator of SCALE_DENOMINATORS) {
+  for (const denominator of denominators) {
     const k = pxPerMeterAt(denominator);
     if (boxWidthM * k <= pxWidth && boxHeightM * k <= pxHeight) {
       chosen = denominator;

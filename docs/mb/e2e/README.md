@@ -52,6 +52,9 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   accesible (CDP) de los cuatro tipos, sus pasos y sus vistas, en los dos temas, tienen «X_y» entre letras, ni el
   borrador inválido de k_v. Las excepciones están en `NOTACION_EXCEPCIONES` con su motivo (rutas de campo del
   `.ogw.json`) y `contenedor: 'textbox'` (el textarea «Documento .ogw.json», vista Informe).
+- **H · Alto del lienzo (MB-P2E, punto 4).** Con `getBoundingClientRect`: berlinés a 1440 × 900 (oscuro), hueco entre
+  el HUD compacto y las figuras, 24 px o menos; voladizo a 1024 × 768 (claro y oscuro), muro (de `rect.fig-concrete`)
+  de 45 % o más del alto de la tarjeta.
 
 ### W01–W12 (PLAN_A.md, documento de muro) y W+ (brief)
 

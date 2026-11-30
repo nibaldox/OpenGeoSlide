@@ -44,7 +44,7 @@ const PHONE_FIG_H = 480;
  * Pie bajo el dibujo del voladizo (el pie de la figura en el lienzo: una o dos líneas de caption), px. Con 60 px, a 1024 × 768
  * el muro caía a 1:100 (39 % del alto de la tarjeta); con 36 px cabe 1:75 (MB-P2E, punto 4).
  */
-const CANTILEVER_PIE_PX = 60;
+const CANTILEVER_PIE_PX = 36;
 /** Pie bajo la sección del berlinés (leyenda de seis filas y caption), px. */
 const SECTION_PIE_PX = 160;
 
