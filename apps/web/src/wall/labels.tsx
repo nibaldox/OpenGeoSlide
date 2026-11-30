@@ -1,8 +1,9 @@
 // Rótulos y regiones de la herramienta de muros (MB-F0A, U-09 y U-13): un rótulo sin código del contrato (el código va en
 // `title`) y el contenedor enfocable de una tabla que puede desplazarse. Solo pinta; la lógica está en methods.ts.
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { splitCode } from './methods';
+import { useScrollable } from './scrollable';
 
 /** Subíndices: lo que sigue a «_» (hasta el primer carácter que no es letra, cifra o coma entre ellas) va en `<sub>`. */
 const SUBSCRIPT = /_([\p{L}\p{N}]+(?:,[\p{L}\p{N}]+)*)/gu;
@@ -36,12 +37,21 @@ export function Label({ text }: { text: string }) {
 }
 
 /**
- * Contenedor de una tabla o bloque con desplazamiento propio (U-09): recibe el foco del teclado y tiene nombre accesible
- * (axe `scrollable-region-focusable`). `name` es el título de la tabla, sin códigos, y debe ser único en la página.
+ * Contenedor de una tabla o bloque con desplazamiento propio (U-09). Solo si desborda, recibe `role=region`, `tabIndex=0` y
+ * su nombre accesible (axe `scrollable-region-focusable`); una tabla angosta no suma paradas de tabulación. `name` es el
+ * título de la tabla, sin códigos, y debe ser único en la página.
  */
 export function ScrollRegion({ name, children }: { name: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const scrollable = useScrollable(ref);
   return (
-    <div className="table-scroll wall-scroll" role="region" aria-label={splitCode(name).text} tabIndex={0}>
+    <div
+      ref={ref}
+      className="table-scroll wall-scroll"
+      role={scrollable ? 'region' : undefined}
+      aria-label={scrollable ? splitCode(name).text : undefined}
+      tabIndex={scrollable ? 0 : undefined}
+    >
       {children}
     </div>
   );
