@@ -150,8 +150,25 @@ fn check_cases(name: &str, block: &Value) -> [Case; 3] {
     );
     assert_eq!(out[0].wedge_angle, None, "{name}: Rankine no lleva θ");
     assert_eq!(out[1].wedge_angle, None, "{name}: MV-4a no lleva θ");
-    assert!(out[2].wedge_angle.is_some(), "{name}: la cuña lleva θ");
+    // MB-E11: la cuña solo existe con pasivo (D_p > 1e-12); sin él, θ = null.
+    if o.passive_depth > NO_WEDGE_DEPTH {
+        assert!(out[2].wedge_angle.is_some(), "{name}: la cuña lleva θ");
+    } else {
+        assert_eq!(out[2].wedge_angle, None, "{name}: sin pasivo no hay cuña");
+    }
     out
+}
+
+/// Umbral de MB-E11: con `D_p` menor o igual que esto no hay cuña pasiva.
+const NO_WEDGE_DEPTH: f64 = 1e-12;
+
+/// MB-E11: con `D_p = 0` no hay cuña. El caso de la cuña da `wedge_angle` nulo y `P_Ph = P_Pv = 0` en los tres casos.
+fn assert_no_wedge(name: &str, out: &[Case; 3]) {
+    assert_eq!(out[2].wedge_angle, None, "{name}: sin cuña, θ = null");
+    for case in out {
+        assert_eq!(case.passive_h, 0.0, "{name} {:?}: P_Ph nulo", case.id);
+        assert_eq!(case.passive_v, 0.0, "{name} {:?}: P_Pv nulo", case.id);
+    }
 }
 
 /// Magnitud publicada de una clave de `comparacion` (O12 a O14), a partir del caso de Rankine.
@@ -467,11 +484,8 @@ fn craig_6_4_published_and_calculated() {
     let fx = fixture();
     let craig = block(&fx, "craig_ejemplo_6_4");
     let out = check_cases("Craig 6.4", craig);
-    // Ejemplo (a) con pasivo despreciado: D_p = 0 y el pasivo es nulo en los tres casos (MV-3, MV-4a y MV-4b).
-    for case in &out {
-        assert_eq!(case.passive_h, 0.0, "{:?}: pasivo nulo", case.id);
-        assert_eq!(case.passive_v, 0.0, "{:?}: pasivo vertical nulo", case.id);
-    }
+    // Ejemplo (a) con pasivo despreciado: D_p = 0, sin cuña y con pasivo nulo en los tres casos (MV-3, MV-4a, MV-4b).
+    assert_no_wedge("Craig 6.4", &out);
     // V = W: el peso de la sobrecarga sobre el talón no entra (D14, como Craig).
     same(
         "N = W (sin peso de la sobrecarga)",
@@ -486,6 +500,7 @@ fn bs8110_3_16_published_and_calculated() {
     let fx = fixture();
     let bs = block(&fx, "bs8110_ejemplo_3_16");
     let out = check_cases("BS 8110 3.16", bs);
+    assert_no_wedge("BS 8110 3.16", &out);
     check_published("BS 8110 3.16", bs, &out[0], 2);
 }
 
@@ -494,5 +509,41 @@ fn asdip_2_0_published_and_calculated() {
     let fx = fixture();
     let asdip = block(&fx, "asdip_ejemplo_2");
     let out = check_cases("ASDIP 2.0", asdip);
+    assert_no_wedge("ASDIP 2.0", &out);
     check_published("ASDIP 2.0", asdip, &out[0], 2);
+}
+
+#[test]
+fn wedge_case_needs_a_passive_depth_above_1e_minus_12() {
+    // MB-E11: D_p ≤ 1e-12 no tiene cuña (θ = null, sin búsqueda); por encima del umbral, sí hay θ y pasivo.
+    let fx = fixture();
+    let s2 = block(&fx, "sintetico_s2_muro");
+    let (g, backfill, foundation, mut o) = inputs(s2);
+    for depth in [0.0, 1e-13, NO_WEDGE_DEPTH] {
+        o.passive_depth = depth;
+        let out = cases(&g, &backfill, &foundation, &o);
+        assert_eq!(out[2].wedge_angle, None, "D_p = {depth}: sin cuña");
+        assert_eq!(out[2].passive_h, 0.0, "D_p = {depth}: P_Ph nulo");
+        assert_eq!(out[2].passive_v, 0.0, "D_p = {depth}: P_Pv nulo");
+    }
+    o.passive_depth = 1e-9;
+    let out = cases(&g, &backfill, &foundation, &o);
+    assert!(out[2].wedge_angle.is_some(), "D_p = 1e-9 lleva cuña");
+    assert!(out[2].passive_h.is_finite() && out[2].passive_h > 0.0);
+}
+
+#[test]
+fn s2_base_width_and_height_are_exact() {
+    // P2.3: B = toe + espesor del vástago + talón = 0,8 + 0,4 + 1,6 = 2,8; H = h del vástago + losa = 3,6 + 0,5 = 4,1.
+    let fx = fixture();
+    let s2 = block(&fx, "sintetico_s2_muro");
+    let g = geometry(&s2["entradas"]);
+    assert!(
+        (g.base_width() - 2.8).abs() <= 1e-12,
+        "B = {}",
+        g.base_width()
+    );
+    assert!((g.height() - 4.1).abs() <= 1e-12, "H = {}", g.height());
+    assert!((g.base_width() - num(s2, "B")).abs() <= 1e-12);
+    assert!((g.height() - num(s2, "H")).abs() <= 1e-12);
 }

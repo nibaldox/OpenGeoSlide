@@ -24,6 +24,18 @@ pub struct Geometry {
     pub unit_weight: f64,
 }
 
+impl Geometry {
+    /// `B`, m: `toe + stem.thickness + heel` (MV-1, origin `O` at the lower edge of the toe).
+    pub fn base_width(&self) -> f64 {
+        todo!("MB2-V3")
+    }
+
+    /// `H`, m: `stem.height + base.thickness`.
+    pub fn height(&self) -> f64 {
+        todo!("MB2-V3")
+    }
+}
+
 /// A soil layer: `γ` kN/m³, `φ′` degrees, `c′` kPa.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Soil {
