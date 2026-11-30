@@ -1,0 +1,59 @@
+/*
+ * Aviso de «Calcular» con datos que faltan (MB-E23): va en el HUD del Lienzo (el hueco de mensajes). Con el aviso, el HUD
+ * se ensancha hasta 640 px (o el ancho de la tarjeta); el aviso no tiene altura propia: si la lista no cabe, el HUD se
+ * desplaza (su `overflow` de siempre). Solo tokens del tema (`var(--ui-*)`); el tono es de aviso, sin rojo de error.
+ */
+
+div.rs.wall-hud[data-notice='yes'] {
+  width: min(640px, calc(100% - 32px));
+}
+
+.wall-missing {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--ui-warn-border);
+  background: var(--ui-warn-bg);
+  color: var(--ui-warn-ink);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.wall-missing-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wall-missing-go {
+  justify-self: start;
+}
+
+/* Los grupos de pasos en columnas: dos en el HUD de 640 px, una en el teléfono. */
+.wall-missing-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px 20px;
+  min-width: 0;
+}
+
+.wall-missing-group {
+  min-width: 0;
+}
+
+.wall-missing-step {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wall-missing-list {
+  margin: 2px 0 0 1.1em;
+  padding: 0;
+}
+
+/* Subsección del formulario dentro de un paso («Estrato 2: cimentación…»): un nivel más bajo que el paso. */
+.wall-missing-sub {
+  margin: 2px 0 0;
+  font-weight: 500;
+  font-style: italic;
+}

@@ -97,7 +97,7 @@ export function exportAvailability(run: EngineRun | null, current: boolean): Exp
   const canExport = run !== null && current;
   const blockedTitle =
     run === null
-      ? 'Pulse «Calcular» para calcular el modelo antes de exportar.'
+      ? 'Pulse «Calcular» antes de exportar.'
       : !current
         ? 'El modelo cambió desde el último cálculo: pulse «Calcular» para exportar el resultado actual.'
         : undefined;

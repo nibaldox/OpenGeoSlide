@@ -193,7 +193,7 @@ export function ResultSummary({
         </p>
       ) : !run || !min || !pill ? (
         <>
-          {errorLine ?? <p className="rs-empty muted">Sin resultados. Pulse «Calcular» para calcular el factor de seguridad (FS).</p>}
+          {errorLine ?? <p className="rs-empty muted">Sin resultados. Pulse «Calcular» para obtener el factor de seguridad (FS).</p>}
           {advisoriesLine}
         </>
       ) : (

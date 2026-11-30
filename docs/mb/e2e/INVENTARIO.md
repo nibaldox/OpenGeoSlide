@@ -105,4 +105,18 @@ W03 `scrollWidth ≤ innerWidth` a 320–1440 · W04 fuentes (A04) · W05 primar
 tipo (A07) · W08 pasos y resumen ≤ 40 · W09 vistas y nodo `svg` · W10 FS mínimo del HUD igual al de la tabla · W11 axe
 por vista · W12 objetivos ≥ 24 px a 1440, ≥ 40 px a 390, nombres y emojis (A12, A14, A15) · W+ un solo «Calcular» (A11),
 deshacer y rehacer, selección de caso, «Ir al campo», exportaciones bloqueadas con cambios sin calcular, Archivo ▸ Nuevo
-de los cuatro tipos, tema por omisión.
+de los cuatro tipos, tema por omisión · V validación local (MB-E23): chip «Faltan N datos» con el N de los pasos, Ctrl+Intro
+sin motor, aviso sin rutas, «Ir al primer dato», documento nuevo con id «muro-nuevo» (muro y talud), mismo tipo vacía, error
+de esquema traducido.
+
+## Pulido de la fase 2 (MB-P2E)
+
+| Comprobación nueva | Qué mide |
+|---|---|
+| N · Notación con guion bajo | Ningún texto visible ni nombre accesible con «X_y» entre letras, en los cuatro tipos, sus pasos y vistas, y en los dos temas. |
+| N · Subíndice separado (P2-E2) | Ningún texto visible ni nombre accesible con una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»); los respaldos «D mín», «M máx», «PAE» no cuentan. |
+| H · Alto del lienzo | Hueco HUD→figuras del berlinés a 1440 × 900 (≤ 24 px) y muro del voladizo a 1024 × 768 (≥ 45 % de la tarjeta). |
+| H2 · Alto útil del berlinés (P2-E2) | A 1440 × 900, 1280 × 800 y 1920 × 1080: bloque de figuras ≥ 75 % del alto útil, hueco inferior ≤ 120 px (la serie normalizada manda), sin desplazamiento y profundidad alineada entre el diagrama y la sección (±1,5 px). |
+| N · Documento nuevo con aviso (P2-Y) | El estado «Nuevo ▸ Muro ▸ tipo + Ctrl+Intro» en los 4 tipos y los dos temas: ni el aviso de faltantes ni el formulario de cada paso (con el aviso a la vista) tienen notación con guion bajo; en el aviso, «γ_c» lleva `<sub>`. |
+| V · Faltantes por subsección (P2-Y) | En el aviso, dentro de cada grupo (paso y subsección del formulario) los rótulos son únicos; los grupos suman los N datos; el berlinés y el voladizo titulan sus dos estratos con los nombres que el formulario muestra. |
+| Aviso de la línea de avisos del HUD | Sin «Ver en Resultados»: la línea de avisos es texto y el único enlace es «Ver tabla de resultados» (prueba vitest `canvasLinks.test.ts`). |

@@ -415,7 +415,7 @@ async function draftBlocking(page, tag) {
   const blocked = await exportState(page);
   check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar e Informe (JSON)`, blocked.calcular === true && blocked.guardar === true && blocked.informe === true && blocked.informeMenu === true, blocked);
   const alert = await draftAlert(page);
-  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k_v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
+  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical kᵥ»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
   await page.locator('.ua-notices').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, `${safe(tag)}-borrador-invalido.png`) });
 
@@ -431,7 +431,7 @@ async function draftBlocking(page, tag) {
   // El bloqueo sobrevive a cambiar de vista (MB-E16 punto 8: «también al cambiar de pestaña»).
   await goView(page, 'report');
   const inReport = await exportState(page);
-  const alertInReport = (await draftAlert(page)).includes('k_v');
+  const alertInReport = (await draftAlert(page)).includes('kᵥ');
   await goView(page, 'canvas');
   check(`${tag}: el bloqueo sigue al cambiar de vista`, inReport.calcular === true && inReport.informe === true && alertInReport, { enInforme: inReport });
 
@@ -1437,7 +1437,7 @@ async function runTheme(browser, theme) {
     const pae = await page.evaluate(() => {
       const table = document.querySelector('table.wall-seismic');
       if (!table) return null;
-      const col = [...table.querySelectorAll('thead th')].findIndex((th) => th.textContent.trim().startsWith('P_AE'));
+      const col = [...table.querySelectorAll('thead th')].findIndex((th) => th.textContent.trim().startsWith('PAE'));
       const tr = [...table.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent.trim() === '0,150');
       return tr && col >= 0 ? tr.querySelectorAll('td')[col]?.textContent.trim() ?? null : null;
     });
@@ -1887,7 +1887,7 @@ async function w11(browser, theme, width) {
         const seismic = await page.evaluate(() => {
           const table = document.querySelector('table.wall-seismic');
           const box = table?.parentElement;
-          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
+          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por kₕ"]');
           return { desborda: box ? box.scrollWidth > box.clientWidth + 1 : false, enfocable: region !== null && region.tabIndex === 0 };
         });
         check(`${tag}: el barrido sísmico ${seismic.desborda ? 'desborda y es una región enfocable con nombre' : 'cabe y no es región'}`, seismic.desborda === seismic.enfocable, seismic);
@@ -2178,6 +2178,306 @@ async function hudCompacto(browser) {
 }
 
 /** Modo sin conexión: tras una carga en línea con el service worker activo, la página abre sin red y calcula FHWA. */
+// ── V · validación local antes de calcular (MB-E23) ────────────────────────────────────────────────────────────
+// «Calcular» con datos obligatorios que faltan no llama al motor: el chip dice «Faltan N datos» (o «Falta 1 dato»), el
+// Lienzo lista los rótulos (solo rótulos; la ruta JSON va en el title) y lleva al primer dato; un error de esquema del
+// motor se traduce. Un documento nuevo nace con meta propia (id «muro-nuevo», título del tipo), desde el muro y desde el
+// talud, y «Nuevo ▸ Muro ▸ mismo tipo» lo vacía. El grupo falla en la base (c393ff7).
+
+/** Id del DOM de un campo (`fieldId` de `wall/formFields.tsx`). */
+const fieldIdOf = (p) => `wf-${p.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+/** Texto del chip para N faltantes: «Falta 1 dato» o «Faltan N datos» (`missingText` de `wall/state/summaries.ts`). */
+const chipFor = (n) => (n === 1 ? 'Falta 1 dato' : `Faltan ${n} datos`);
+/** Faltantes que dicen los resúmenes de los pasos («Faltan N datos» o «Falta 1 dato»), sumados. */
+const faltanOf = (texts) => texts.reduce((n, t) => n + (Number(/^Faltan (\d+) datos$/.exec(t)?.[1] ?? (t === 'Falta 1 dato' ? 1 : 0))), 0);
+/** Resúmenes de todos los pasos (el `span.ua-step-sub` de cada uno, esté o no activo). */
+const stepSubs = (page) => page.evaluate(() => [...document.querySelectorAll('.ua-step-sub')].map((n) => n.textContent.trim()));
+/** Texto visible del armazón (sin paneles ocultos ni el JSON del editor). */
+const visibleAppText = (page) => page.evaluate(() => document.querySelector('[data-testid="wall-app"]')?.innerText ?? '');
+const ENGLISH_ERROR = /missing field|unknown field|invalid type|expected/;
+/** Una ruta JSON del documento en el texto visible: `wall.`, `ground.`, `meta.`… (el aviso solo muestra rótulos). */
+const ROUTE_TEXT = /\b(wall|ground|meta|interface|seismic|stability|anchors|pile|optimization|design)\.[a-z_]/;
+/** Documento que muestra la página, leído del JSON de la vista «Informe» (el textarea existe aunque su panel esté oculto). */
+const docJson = async (page) => JSON.parse(await page.locator('#wall-json-text').inputValue());
+/** Texto visible del aviso de faltantes (o «» si no hay). */
+const missingText = (page) => page.locator('[data-testid="wall-missing"]').innerText().catch(() => '');
+/** Ítems del aviso: su rótulo (texto) y su ruta (`title`). */
+const missingItems = (page) =>
+  page.locator('[data-testid="wall-missing"] li').evaluateAll((els) => els.map((el) => ({ label: el.textContent.trim(), path: el.getAttribute('title') ?? '' })));
+
+/** Un tipo nuevo desde el muro: chip con N de los pasos, aviso, Ctrl+Intro sin motor, identidad, axe y foco al primer dato. */
+async function validationKind(browser, theme, k) {
+  const tag = `${themeTag(theme)} ${k.key} 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    // Desde el ejemplo del FHWA (berlinés, con su identificador): el nuevo de cada tipo no lo hereda (MB-E23.3).
+    await newKind(page, k.title);
+    const subs = await stepSubs(page);
+    const n = faltanOf(subs);
+    const chip = await chipText(page);
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos» con el N de los pasos (sin «Listo para calcular»)`, n > 0 && chip === chipFor(n), { chip, pasos: subs, n });
+    const doc = await docJson(page);
+    check(`V ${tag}: el documento nuevo tiene id «muro-nuevo» y el título del tipo (no los del FHWA)`, doc.meta?.id === 'muro-nuevo' && doc.meta?.title === k.title, { meta: doc.meta });
+    const notice = await page.locator('.ua-notices').innerText().catch(() => '');
+    check(`V ${tag}: el aviso dice «Documento nuevo de tipo «${k.title}». Complete los N datos que faltan o abra un ejemplo desde «Archivo».»`, notice.includes(`Documento nuevo de tipo «${k.title}». Complete los ${n} datos que faltan o abra un ejemplo desde «Archivo».`), { aviso: notice.slice(0, 220) });
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="run-status"]');
+      window.__chipSeen = [];
+      new MutationObserver(() => window.__chipSeen.push(el.textContent.trim())).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(500);
+    const seen = [...new Set(await page.evaluate(() => window.__chipSeen))];
+    const after = await chipText(page);
+    check(`V ${tag}: Ctrl+Intro no llama al motor (el chip no pasa por «Calculando…» ni por «Error de cálculo»)`, !seen.some((t) => /Calculando|Error de cálculo/.test(t)) && after === chip, { vistos: seen, despues: after });
+    const box = page.locator('[data-testid="wall-missing"]');
+    const heading = ((await box.locator('.wall-missing-title').textContent().catch(() => '')) ?? '').trim();
+    const items = await missingItems(page);
+    check(`V ${tag}: se ve el aviso «Faltan N datos para calcular:» con los N rótulos`, heading === `Faltan ${n} datos para calcular:` && items.length === n, { encabezado: heading, rotulos: items.length, n });
+    const visibleBox = await missingText(page);
+    check(`V ${tag}: en el aviso no hay rutas JSON visibles (solo rótulos; la ruta va en el title)`, !ROUTE_TEXT.test(visibleBox) && items.every((i) => i.path.length > 0 && !i.label.includes(i.path)), { muestra: visibleBox.match(ROUTE_TEXT)?.[0] ?? null, ejemplo: items[0] ?? null });
+    // P2-Y: dentro de cada grupo del aviso (paso y subsección del formulario) los rótulos son únicos; «Peso unitario γ» del
+    // relleno y el de la cimentación van bajo el título de su estrato, no juntos en una misma lista.
+    const grupos = await page.locator('[data-testid="wall-missing"] .wall-missing-group').evaluateAll((els) =>
+      els.map((g) => ({
+        paso: g.querySelector('.wall-missing-step')?.textContent.trim() ?? '',
+        secciones: [...g.querySelectorAll('.wall-missing-section')].map((sec) => ({
+          titulo: sec.querySelector('.wall-missing-sub')?.textContent.trim() ?? null,
+          rotulos: [...sec.querySelectorAll('li')].map((li) => li.textContent.trim()),
+        })),
+      })),
+    );
+    const repetidos = grupos.flatMap((g) => g.secciones.filter((sec) => new Set(sec.rotulos).size !== sec.rotulos.length).map((sec) => `${g.paso} · ${sec.titulo ?? '(sin subsección)'}`));
+    const sinGrupo = grupos.reduce((n, g) => n + g.secciones.reduce((m, sec) => m + sec.rotulos.length, 0), 0);
+    check(`V ${tag}: ningún rótulo se repite dentro de un mismo grupo del aviso (paso y subsección) y los grupos suman los N datos`, repetidos.length === 0 && sinGrupo === n, { repetidos, suma: sinGrupo, n });
+    const estratos = { berlines: ['Estrato 1: retenido, sobre el fondo', 'Estrato 2: bajo el fondo de la excavación'], voladizo: ['Estrato 1: relleno, detrás del muro', 'Estrato 2: cimentación, bajo la base'] }[k.key];
+    if (estratos) {
+      const titulos = grupos.flatMap((g) => g.secciones.map((sec) => sec.titulo));
+      check(`V ${tag}: el aviso titula los dos estratos con los nombres que muestra el formulario`, estratos.every((t) => titulos.includes(t)), { titulos });
+      // El título del aviso es el que el formulario pinta sobre esos campos (paso «Terreno» o «Relleno y cimentación»).
+      const [paso, ruta] = k.key === 'berlines' ? ['terreno', 'ground.below_subgrade.unit_weight'] : ['relleno', 'ground.foundation.unit_weight'];
+      await goStep(page, paso);
+      const enFormulario = await page.locator('.wall-subhead').allTextContents();
+      check(`V ${tag}: esos títulos son los del formulario («${estratos[1]}»)`, estratos.every((t) => enFormulario.map((x) => x.trim()).includes(t)) && (await page.locator(`#${fieldIdOf(ruta)}`).count()) === 1, { formulario: enFormulario });
+    }
+    const calcEnabled = await page.evaluate(() => !document.querySelector('.ua-check')?.disabled);
+    check(`V ${tag}: «Calcular» sigue habilitado con datos que faltan (como en el talud)`, calcEnabled === true, {});
+    await shot(page, `V-${safe(tag)}-aviso`);
+    const bad = await axeViolations(page);
+    check(`V ${tag}: axe sin violaciones serias ni críticas con el aviso visible`, bad.length === 0, { violaciones: bad });
+    await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
+    await page.waitForTimeout(250);
+    const focus = await page.evaluate(() => document.activeElement?.id ?? '');
+    check(`V ${tag}: «Ir al primer dato que falta» lleva el foco a su campo (${items[0]?.path})`, focus === fieldIdOf(items[0]?.path ?? ''), { foco: focus, esperado: fieldIdOf(items[0]?.path ?? '') });
+  } catch (error) {
+    check(`V ${tag}: recorrido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** «Ir al primer dato» con la barra plegada (1440) y a 390: el foco queda en el campo y es visible. */
+async function validationFocus(browser, theme, width, collapse) {
+  const tag = `${themeTag(theme)} ${width}px${collapse ? ' barra plegada' : ''}`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
+  try {
+    await gotoWall(page);
+    await newKind(page, 'Muro en voladizo');
+    if (collapse) {
+      await page.locator('button[aria-label="Contraer panel"]').click();
+      await page.waitForTimeout(150);
+    }
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(300);
+    const box = page.locator('[data-testid="wall-missing"]');
+    const [first] = await missingItems(page);
+    const firstPath = first?.path ?? '';
+    await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
+    await page.waitForTimeout(300);
+    const info = await page.evaluate((id) => {
+      const el = document.getElementById(id);
+      return { foco: document.activeElement?.id ?? '', visible: !!el && el.getClientRects().length > 0, lateral: !document.getElementById('ua-side')?.hidden };
+    }, fieldIdOf(firstPath));
+    check(`V ${tag}: «Ir al primer dato que falta» abre el paso, despliega la barra si está plegada y enfoca «${firstPath}» (visible)`, info.foco === fieldIdOf(firstPath) && info.visible && info.lateral, info);
+    if (width === 390) {
+      await shot(page, `V-${safe(tag)}-aviso`);
+      const bad = await axeViolations(page);
+      check(`V ${tag}: axe sin violaciones serias ni críticas con el aviso visible`, bad.length === 0, { violaciones: bad });
+    }
+  } catch (error) {
+    check(`V ${tag}: recorrido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Craig completo: «Listo para calcular», «Calcular» da 1,380; con un dato menos, el resultado anterior sigue. */
+const CRAIG_FILL = [
+  { step: 'geometria', fill: [['meta.id', 'craig-6-4'], ['meta.title', 'Craig, ejemplo 6.4 (a)'], ['wall.unit_weight', '23,5'], ['wall.stem.height', '5'], ['wall.stem.thickness', '0,3'], ['wall.base.thickness', '0,4'], ['wall.base.toe', '0,95'], ['wall.base.heel', '1,75']] },
+  { step: 'relleno', fill: [['ground.backfill.unit_weight', '17'], ['ground.backfill.friction_angle', '36'], ['ground.backfill.cohesion', '0'], ['ground.foundation.unit_weight', '17'], ['ground.foundation.friction_angle', '36'], ['ground.foundation.cohesion', '0'], ['ground.front_cover', '0']] },
+  { step: 'agua', fill: [['ground.surcharge', '10']] },
+  { step: 'interfaz', fill: [['interface.wall_friction_ratio', '0,75'], ['interface.base_friction_ratio', '0,75']] },
+  { step: 'teorias', check: ['stability.theories.rankine'] },
+];
+
+async function validationCraig(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await newKind(page, 'Muro en voladizo');
+    for (const s of CRAIG_FILL) {
+      await goStep(page, s.step);
+      for (const [path, value] of s.fill ?? []) await page.fill(`#${fieldIdOf(path)}`, value);
+      for (const id of s.check ?? []) await page.check(`#${fieldIdOf(id)}`);
+    }
+    await page.waitForTimeout(200);
+    check(`V ${tag}: con la plantilla completa (datos del ejemplo de Craig) el chip dice «Listo para calcular»`, (await chipText(page)) === 'Listo para calcular', { chip: await chipText(page), pasos: await stepSubs(page) });
+    const calc = await calcNow(page);
+    const chip = await chipText(page);
+    check(`V ${tag}: «Calcular» da el FS de Craig (1,380)`, calc && chip.includes('Calculado · FS mín. 1,380'), { chip, vigente: calc });
+    check(`V ${tag}: sin aviso de faltantes tras calcular`, (await page.locator('[data-testid="wall-missing"]').count()) === 0, {});
+    // Cambio sin calcular con un dato menos: el resultado anterior sigue; el aviso dice «Falta 1 dato para calcular:».
+    await goStep(page, 'geometria');
+    await page.fill('#wf-wall-unit-weight', '');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(300);
+    await goView(page, 'canvas');
+    const hud = await page.evaluate(() => ({ state: document.querySelector('[data-testid="result-summary"]')?.dataset.state ?? null, text: document.querySelector('[data-testid="result-summary"]')?.textContent.replace(/\s+/g, ' ') ?? '' }));
+    const box = (await page.locator('[data-testid="wall-missing"] .wall-missing-title').textContent().catch(() => '')) ?? '';
+    check(`V ${tag}: con un dato menos, «Calcular» no borra el resultado anterior y el aviso dice «Falta 1 dato para calcular:»`, hud.state === 'stale' && hud.text.includes('1,380') && box.trim() === 'Falta 1 dato para calcular:' && (await chipText(page)) === 'Resultados desactualizados', { hud, aviso: box, chip: await chipText(page) });
+  } catch (error) {
+    check(`V ${tag}: plantilla de Craig sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: plantilla de Craig, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** «Nuevo ▸ Muro ▸ mismo tipo» (MB-E23.4): con el ejemplo de Craig calculado, el documento se vacía (sin diálogo si no hay cambios;
+ * con cambios sin guardar, el diálogo de descarte). El documento nuevo tiene id «muro-nuevo» y título del tipo. */
+async function validationSameKind(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await pickExample(page, 'craig_ejemplo_6_4');
+    await calcNow(page);
+    const before = await chipText(page);
+    const askedClean = await newKindAsked(page, 'Muro en voladizo');
+    const cleanDoc = await docJson(page);
+    const clean = { chip: await chipText(page), backfillVacio: Object.keys(cleanDoc.ground?.backfill ?? {}).length === 0, meta: cleanDoc.meta, confirmo: askedClean };
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ mismo tipo» sin cambios no pide confirmación y vacía el documento (id «muro-nuevo», título del tipo)`, before === 'Calculado · FS mín. 1,380' && !askedClean && clean.backfillVacio && clean.meta?.id === 'muro-nuevo' && clean.meta?.title === 'Muro en voladizo' && clean.chip === chipFor(16), clean);
+    // Con cambios sin guardar: pide confirmación; «Descartar cambios» vacía el documento.
+    await goStep(page, 'geometria');
+    await page.fill('#wf-wall-unit-weight', '24');
+    await page.waitForTimeout(150);
+    const askedDirty = await newKindAsked(page, 'Muro en voladizo');
+    const dirtyDoc = await docJson(page);
+    const dirty = { confirmo: askedDirty, unitWeight: dirtyDoc.wall?.unit_weight ?? null, chip: await chipText(page), notice: (await page.locator('.ua-notices').innerText()).includes('Complete los 16 datos que faltan') };
+    check(`V ${tag}: con cambios sin guardar, «Nuevo ▸ Muro ▸ mismo tipo» pide confirmación y, al descartar, vacía el documento`, askedDirty && dirty.unitWeight === null && dirty.chip === chipFor(16) && dirty.notice, dirty);
+    await shot(page, `V-${safe(tag)}-mismo-tipo`);
+  } catch (error) {
+    check(`V ${tag}: mismo tipo sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: mismo tipo, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** «Nuevo ▸ Muro ▸ <tipo>» desde el talud (MB-E23.3, `initial.newKind`): el muro nuevo lleva id «muro-nuevo», su título y el aviso. */
+async function validationFromSlope(browser, theme) {
+  const tag = `${themeTag(theme)} desde el talud 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await page.goto(BASE);
+    await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+    await page.getByRole('button', { name: 'Archivo', exact: true }).click();
+    await muroFromMenu(page);
+    await tipoGroupOf(page).getByRole('button', { name: 'Empuje sísmico', exact: true }).click();
+    await page.waitForSelector('[data-testid="wall-app"]', { timeout: 20000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.querySelector('[data-testid="engine-status"]')?.textContent ?? ''), null, { timeout: 60000 });
+    const doc = await docJson(page);
+    const notice = await page.locator('.ua-notices').innerText().catch(() => '');
+    check(`V ${tag}: el muro nuevo desde el talud tiene id «muro-nuevo» y título «Empuje sísmico»`, doc.meta?.id === 'muro-nuevo' && doc.meta?.title === 'Empuje sísmico', { meta: doc.meta });
+    // Los obligatorios cuentan aunque falte su bloque (la interfaz del empuje): 5 datos, como dice el chip.
+    const chip = await chipText(page);
+    check(`V ${tag}: el aviso del muro nuevo desde el talud es el mismo que desde el muro (con el N del chip)`, chip === 'Faltan 5 datos' && notice.includes('Documento nuevo de tipo «Empuje sísmico». Complete los 5 datos que faltan o abra un ejemplo desde «Archivo».'), { chip, aviso: notice.slice(0, 200) });
+  } catch (error) {
+    check(`V ${tag}: desde el talud sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: desde el talud, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Abre «Muro» del menú Archivo (el disclosure del talud y del muro tienen el mismo nombre). */
+async function muroFromMenu(page) {
+  const b = page.getByRole('button', { name: 'Muro', exact: true });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
+/** El grupo «Tipo de muro» del menú abierto. */
+const tipoGroupOf = (page) => page.getByRole('group', { name: 'Tipo de muro' });
+
+/** Igual que `newKind`, pero devuelve si la página pidió confirmación (el diálogo de descarte). */
+async function newKindAsked(page, title) {
+  await openMenu(page, 'Archivo');
+  await openMuro(page);
+  await menuButton(page, title).click();
+  const asked = await answerDiscard(page, 'Descartar cambios', 2500);
+  await closeMenus(page);
+  await page.waitForTimeout(200);
+  return asked;
+}
+
+/** Un JSON con un campo desconocido: el error del motor se traduce en el Lienzo y en Resultados. */
+async function validationUnknownField(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await pickExample(page, 'craig_ejemplo_6_4');
+    await goView(page, 'report');
+    const doc = JSON.parse(await page.locator('#wall-json-text').inputValue());
+    doc.wall.foo = 1;
+    await page.fill('#wall-json-text', JSON.stringify(doc, null, 2));
+    await calcNow(page);
+    await goView(page, 'canvas');
+    const hudError = (await page.locator('[data-testid="rs-engine-error"]').textContent().catch(() => '')) ?? '';
+    check(`V ${tag}: un campo desconocido muestra «campo desconocido «foo»» en el Lienzo`, hudError.includes('campo desconocido «foo»'), { texto: hudError.trim() });
+    const shown = await visibleAppText(page);
+    check(`V ${tag}: en el Lienzo no queda «missing field», «unknown field», «invalid type» ni «expected»`, !ENGLISH_ERROR.test(shown), { muestra: shown.match(ENGLISH_ERROR)?.[0] ?? null });
+    await goView(page, 'results');
+    const resError = (await page.locator('[data-testid="wall-error"]').textContent().catch(() => '')) ?? '';
+    const resShown = await visibleAppText(page);
+    check(`V ${tag}: en Resultados el error es el traducido, sin inglés`, resError.includes('campo desconocido «foo»') && !ENGLISH_ERROR.test(resShown), { texto: resError.trim() });
+    await shot(page, `V-${safe(tag)}-desconocido`);
+  } catch (error) {
+    check(`V ${tag}: campo desconocido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: campo desconocido, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+async function wValidation(browser) {
+  const started = Date.now();
+  for (const theme of ['light', 'dark']) {
+    for (const k of KINDS) await validationKind(browser, theme, k);
+    await validationFocus(browser, theme, 1440, false);
+    await validationFocus(browser, theme, 1440, true);
+    await validationFocus(browser, theme, 390, false);
+    await validationCraig(browser, theme);
+    await validationSameKind(browser, theme);
+    await validationFromSlope(browser, theme);
+    await validationUnknownField(browser, theme);
+  }
+  return { segundos: Math.round((Date.now() - started) / 100) / 10 };
+}
+
 async function runOffline(browser) {
   const started = Date.now();
   const { ctx, page, errors } = await openContext(browser, 'light');
@@ -2214,9 +2514,302 @@ async function runOffline(browser) {
   return { segundos: Math.round((Date.now() - started) / 100) / 10 };
 }
 
+/**
+ * Notación con guion bajo (MB-P2E, punto 2): ni el texto visible ni un nombre accesible de la página de muros muestran
+ * «X_y» entre letras (los símbolos llevan subíndice real en HTML y subíndice Unicode o forma legible en texto plano).
+ * Recorre los cuatro tipos, cada paso y cada vista, en los dos temas. Las excepciones van aquí, con su motivo.
+ */
+const NOTACION = /[A-Za-zΑ-ωΔ′]_[A-Za-z0-9áéíóú]/;
+const NOTACION_EXCEPCIONES = [
+  {
+    // Rutas de campo del documento (`pile.embedment.length_step`, `design.passive_factor_of_safety`…): son nombres de
+    // campo del .ogw.json, que el contrato fija y el punto 2 manda no cambiar; aparecen en avisos, errores y «Ir al campo».
+    motivo: 'rutas de campo del .ogw.json',
+    patron: /\b[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+/g,
+  },
+  {
+    // El textarea «Documento .ogw.json» (vista Informe) muestra el documento: sus claves y valores no son notación.
+    motivo: 'texto del documento .ogw.json (textarea de la vista Informe)',
+    contenedor: 'textbox',
+  },
+];
+/**
+ * MB-P2E2 (punto 1): una letra seguida de un espacio y de un subíndice que sí tiene forma Unicode es un respaldo mal
+ * elegido («k v» en vez de «kᵥ», «γ sat» en vez de «γₛₐₜ»). Los respaldos legítimos («D mín», «M máx», «L f1», «f y»)
+ * no tienen subíndice Unicode y no casan.
+ */
+const SUBINDICE_SEPARADO = /(?<![\p{L}\p{N}])(?:k [vhi]|γ sat|FS p|δ a|D p|p [es]|k h,lím)(?![\p{L}\p{N}])/u;
+/** Texto con las excepciones quitadas; `null` si no queda notación entre letras. */
+function notacionEn(texto) {
+  let limpio = texto;
+  for (const { patron } of NOTACION_EXCEPCIONES) limpio = limpio.replace(patron, '');
+  return NOTACION.test(limpio) ? limpio : null;
+}
+
+/**
+ * Nombres accesibles visibles (CDP), sin lo que cuelga de un contenedor de NOTACION_EXCEPCIONES (`contenedor`).
+ */
+async function nombresAccesibles(cdp) {
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const porId = new Map(nodes.map((n) => [n.nodeId, n]));
+  const contenedores = new Set(NOTACION_EXCEPCIONES.filter((e) => e.contenedor).map((e) => e.contenedor));
+  const excluido = (n) => {
+    for (let p = n.parentId ? porId.get(n.parentId) : undefined; p; p = p.parentId ? porId.get(p.parentId) : undefined) {
+      if (contenedores.has(p.role?.value)) return true;
+    }
+    return false;
+  };
+  return nodes
+    .filter((n) => !n.ignored && typeof n.name?.value === 'string' && n.name.value.trim() !== '' && !excluido(n))
+    .map((n) => n.name.value);
+}
+
+/** Hallazgos de notación en lo visible de la página (innerText) y en sus nombres accesibles, en el estado actual. */
+async function notacionEnPagina(page, cdp, donde) {
+  const hallazgos = [];
+  const texto = await page.locator('[data-testid="wall-app"]').evaluate((el) => el.innerText);
+  for (const linea of texto.split('\n')) {
+    if (notacionEn(linea) !== null) hallazgos.push({ donde, tipo: 'texto', linea: linea.trim().slice(0, 160) });
+    if (SUBINDICE_SEPARADO.test(linea)) hallazgos.push({ donde, tipo: 'texto', regla: 'separado', linea: linea.trim().slice(0, 160) });
+  }
+  for (const nombre of await nombresAccesibles(cdp)) {
+    if (notacionEn(nombre) !== null) hallazgos.push({ donde, tipo: 'nombre', nombre: nombre.slice(0, 160) });
+  }
+  // «Letra + espacio + subíndice Unicode»: en los atributos de texto plano (aria-label, title) y en las opciones de menú, que son
+  // los que pasan por plainSub. No en los nombres accesibles del árbol: el de un control con `<sub>` en su texto sale con un
+  // espacio entre la base y el subíndice («k h») sin que la página lo tenga, y los subíndices HTML ya son reales.
+  const planos = await page.locator('[data-testid="wall-app"]').evaluate((el) =>
+    [...el.querySelectorAll('[aria-label],[title],option')].flatMap((n) => [n.getAttribute('aria-label'), n.getAttribute('title'), n.localName === 'option' ? n.textContent : null]).filter(Boolean),
+  );
+  for (const plano of planos) {
+    if (SUBINDICE_SEPARADO.test(plano)) hallazgos.push({ donde, tipo: 'atributo', regla: 'separado', nombre: plano.slice(0, 160) });
+  }
+  return hallazgos;
+}
+
+async function notacion(browser) {
+  const hallazgos = [];
+  let estados = 0;
+  for (const theme of ['light', 'dark']) {
+    for (const kind of KINDS) {
+      const tag = `${themeTag(theme)} ${kind.key}`;
+      const { ctx, page, errors } = await openContext(browser, theme);
+      try {
+        await gotoWall(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
+        await calculate(page, kind.file);
+        for (const label of kind.steps) {
+          await goStep(page, STEP_IDS[kind.key][label]);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, paso ${label}`)));
+        }
+        for (const [id, nombre] of kind.views) {
+          await goView(page, id);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, vista ${nombre}`)));
+        }
+        if (kind.key === 'sismo') {
+          // Un borrador inválido en k_v también dice el campo: el aviso de borrador no puede traer la notación.
+          await goStep(page, STEP_IDS[kind.key].Sismo);
+          await page.fill('#wf-seismic-kv', '-');
+          await page.waitForTimeout(200);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, borrador inválido de k_v`)));
+        }
+      } catch (error) {
+        check(`${tag}: notación, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`${tag}: notación, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+  // P2-Y: el documento nuevo con el aviso de faltantes a la vista, en los cuatro tipos: ni el aviso ni el formulario de cada
+  // paso (con el aviso presente) tienen notación con guion bajo («γ_c»); los rótulos del aviso salen del formulario.
+  let conAviso = 0;
+  for (const theme of ['light', 'dark']) {
+    for (const kind of KINDS) {
+      const tag = `${themeTag(theme)} ${kind.key} documento nuevo con aviso`;
+      const { ctx, page, errors } = await openContext(browser, theme);
+      try {
+        await gotoWall(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
+        await newKind(page, kind.title);
+        await page.keyboard.press('Control+Enter');
+        await page.waitForSelector('[data-testid="wall-missing"]', { timeout: 4000 });
+        const rotulos = await missingItems(page);
+        check(`${tag}: el aviso está a la vista con sus rótulos (el estado que se recorre no es vacío)`, rotulos.length > 0, { rotulos: rotulos.length });
+        estados += 1;
+        conAviso += 1;
+        hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, Lienzo`)));
+        for (const label of kind.steps) {
+          await goStep(page, STEP_IDS[kind.key][label]);
+          estados += 1;
+          conAviso += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, paso ${label}`)));
+        }
+        // Los símbolos del aviso son subíndices reales: «γ<sub>c</sub>», no «γ_c».
+        const sub = await page.locator('[data-testid="wall-missing"] sub').count();
+        if (kind.key === 'voladizo') check(`${tag}: en el aviso «γ_c» se ve con subíndice real (<sub>)`, sub > 0, { sub });
+      } catch (error) {
+        check(`${tag}: notación, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`${tag}: notación, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+  check('notación: el recorrido incluye el documento nuevo con aviso en los 4 tipos y los dos temas (estados con aviso: 8 + sus pasos)', conAviso >= 8 * 5, { conAviso });
+  const separados = hallazgos.filter((h) => h.regla === 'separado');
+  const guion = hallazgos.filter((h) => h.regla !== 'separado');
+  const unicos = [...new Set(guion.map((h) => h.linea ?? h.nombre))];
+  check(
+    'notación: ningún texto visible ni nombre accesible de la página de muros tiene «X_y» entre letras (4 tipos, sus pasos y vistas, claro y oscuro)',
+    guion.length === 0,
+    { estados, hallazgos: guion.length, distintos: unicos.length, ejemplos: guion.slice(0, 8) },
+  );
+  check(
+    'notación: ningún texto visible, aria-label, title u opción tiene una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»)',
+    separados.length === 0,
+    { estados, hallazgos: separados.length, distintos: [...new Set(separados.map((h) => h.linea ?? h.nombre))].length, ejemplos: separados.slice(0, 8) },
+  );
+}
+
+/**
+ * Alto del lienzo (MB-P2E, punto 4), con getBoundingClientRect:
+ * - berlinés a 1440 × 900, oscuro: el hueco vertical entre el HUD compacto y el borde superior de las figuras, 24 px o menos;
+ * - voladizo a 1024 × 768, claro y oscuro: el muro (del vástago a la base de la losa) ≥ 45 % del alto de la tarjeta.
+ */
+async function alturaLienzo(browser) {
+  {
+    const { ctx, page, errors } = await openContext(browser, 'dark', 1440, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'fhwa_ejemplo_1');
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="wall-canvas"]');
+        const hud = document.querySelector('[data-testid="result-summary"]').getBoundingClientRect();
+        const figs = [...card.querySelectorAll('svg[role="img"]')].map((s) => s.getBoundingClientRect());
+        const top = Math.min(...figs.map((r) => r.top));
+        return { figuras: figs.length, hudInferior: Math.round(hud.bottom), figurasSuperior: Math.round(top), hueco: Math.round(top - hud.bottom) };
+      });
+      check(`altura: berlinés a 1440 × 900 (oscuro), hueco entre el HUD compacto y las figuras ≤ 24 px (medido: ${m.hueco} px)`, m.figuras === 2 && m.hueco <= 24, m);
+    } catch (error) {
+      check('altura: berlinés a 1440 × 900, sin excepciones', false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check('altura: berlinés a 1440 × 900, sin errores de página ni de consola', errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  for (const theme of ['light', 'dark']) {
+    const tag = `${themeTag(theme)} 1024×768`;
+    const { ctx, page, errors } = await openContext(browser, theme, 1024, 768);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'craig_ejemplo_6_4');
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="wall-canvas"]').getBoundingClientRect();
+        const concreto = [...document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"] rect.fig-concrete')].map((r) => r.getBoundingClientRect());
+        const alto = Math.max(...concreto.map((r) => r.bottom)) - Math.min(...concreto.map((r) => r.top));
+        return { tarjeta: Math.round(card.height), muro: Math.round(alto), proporcion: Math.round((alto / card.height) * 1000) / 1000 };
+      });
+      check(`altura: voladizo a 1024 × 768 (${tag}), el muro ocupa 45 % o más del alto de la tarjeta (medido: ${(m.proporcion * 100).toFixed(1)} %)`, m.proporcion >= 0.45, m);
+    } catch (error) {
+      check(`altura: voladizo a 1024 × 768 (${tag}), sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`altura: voladizo a 1024 × 768 (${tag}), sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+}
+
+/**
+ * Alto útil del berlinés (MB-P2E2, punto 2), con getBoundingClientRect, a 1440 × 900, 1280 × 800 y 1920 × 1080 (FHWA, claro y
+ * oscuro):
+ * - el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 75 % o más del alto útil de la tarjeta (de la base del
+ *   HUD al borde inferior) y el hueco bajo el último elemento es de 120 px o menos (la serie normalizada manda);
+ * - la tarjeta no se desplaza (ni el hueco de las figuras, ni la página);
+ * - el diagrama de presiones y la sección usan la misma escala de profundidad, con z = 0 a la misma altura (±1,5 px en z = 0 y
+ *   en z = H: el muro del diagrama contra la línea del terreno y la del fondo de la sección).
+ */
+// Criterio (decisión del coordinador del 30-nov): la serie de escalas normalizadas (`BERLIN_SCALES`) manda sobre el porcentaje de
+// alto; con esa serie las figuras llenan 75 % o más del alto útil y dejan 120 px o menos bajo el último elemento (antes, con
+// escalas intermedias como 1:85 o 1:225, 85 % y 48 px).
+const BERLIN_ALTO = { fraccion: 0.75, huecoMax: 120, alineacionPx: 1.5 };
+async function medirBerlines(page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-testid="wall-canvas"]');
+    const c = card.getBoundingClientRect();
+    const hud = document.querySelector('[data-testid="result-summary"]').getBoundingClientRect();
+    const figuras = [...card.querySelectorAll('figure.fig')];
+    const cajas = figuras.flatMap((f) => [f, ...f.querySelectorAll('*')]).map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0);
+    const top = Math.min(...figuras.map((f) => f.getBoundingClientRect().top));
+    const bottom = Math.max(...cajas.map((r) => r.bottom));
+    const util = c.bottom - hud.bottom;
+    const y = (sel) => card.querySelector(sel)?.getBoundingClientRect();
+    const muro = y('figure.fig-pressure line.fig-wall');
+    const terreno = y('figure.fig-section line.fig-ground');
+    const fondo = y('figure.fig-section line.fig-floor');
+    const escala = card.querySelector('figure.fig-section .fig-scale')?.textContent?.trim() ?? null;
+    const stage = card.querySelector('.wall-stage');
+    return {
+      figuras: figuras.length,
+      escala,
+      escenario: [stage.clientWidth, stage.clientHeight],
+      tarjeta: Math.round(c.height),
+      util: Math.round(util),
+      bloque: Math.round(bottom - top),
+      fraccion: Math.round(((bottom - top) / util) * 1000) / 1000,
+      huecoSuperior: Math.round(top - hud.bottom),
+      hueco: Math.round(c.bottom - bottom),
+      desplaza: stage.scrollHeight > stage.clientHeight + 1 || document.documentElement.scrollHeight > document.documentElement.clientHeight,
+      regiones: card.querySelectorAll('[role="region"]').length,
+      z0: muro && terreno ? Math.round((muro.top - terreno.top) * 10) / 10 : null,
+      zH: muro && fondo ? Math.round((muro.bottom - fondo.top) * 10) / 10 : null,
+    };
+  });
+}
+
+async function alturaBerlines(browser) {
+  for (const [width, height] of [[1440, 900], [1280, 800], [1920, 1080]]) {
+    for (const theme of ['light', 'dark']) {
+      const tag = `${themeTag(theme)} ${width}×${height}`;
+      const { ctx, page, errors } = await openContext(browser, theme, width, height);
+      try {
+        await gotoWall(page);
+        await calculate(page, 'fhwa_ejemplo_1');
+        await page.waitForTimeout(400);
+        const m = await medirBerlines(page);
+        await shot(page, `altura-berlines-${theme}-${width}`);
+        check(
+          `altura berlinés (${tag}): el bloque de figuras ocupa ${BERLIN_ALTO.fraccion * 100} % o más del alto útil (medido: ${(m.fraccion * 100).toFixed(1)} %, ${m.escala})`,
+          m.figuras === 2 && m.fraccion >= BERLIN_ALTO.fraccion,
+          m,
+        );
+        check(`altura berlinés (${tag}): hueco bajo el último elemento de ${BERLIN_ALTO.huecoMax} px o menos (medido: ${m.hueco} px)`, m.hueco <= BERLIN_ALTO.huecoMax, m);
+        check(`altura berlinés (${tag}): la tarjeta no se desplaza`, !m.desplaza && m.regiones === 0, m);
+        check(
+          `altura berlinés (${tag}): profundidad alineada, z = 0 (${m.z0} px) y z = H (${m.zH} px) a ${BERLIN_ALTO.alineacionPx} px o menos entre el diagrama y la sección`,
+          m.z0 !== null && m.zH !== null && Math.abs(m.z0) <= BERLIN_ALTO.alineacionPx && Math.abs(m.zH) <= BERLIN_ALTO.alineacionPx,
+          m,
+        );
+      } catch (error) {
+        check(`altura berlinés (${tag}): sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`altura berlinés (${tag}): sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
-try {
+async function recorridoCompleto() {
   await editorOverflow(browser);
   await w06Theme(browser);
   for (const theme of ['light', 'dark']) {
@@ -2231,6 +2824,7 @@ try {
     await draftRecovery(browser, theme, tag);
     for (const width of [1440, 390]) await w11(browser, theme, width);
     await labelClearanceFigures(browser, theme, 1440);
+    await labelClearanceFigures(browser, theme, 1280);
     await labelClearanceFigures(browser, theme, 1024);
     await labelClearanceFigures(browser, theme, 390);
     for (const width of [1440, 1024]) {
@@ -2251,9 +2845,28 @@ try {
   await w10(browser);
   await hudCompacto(browser);
   await wPlus(browser);
+  await notacion(browser);
+  await alturaLienzo(browser);
+  await alturaBerlines(browser);
+  // V · validación local antes de calcular (MB-E23): chip, aviso, traducción de errores y Craig.
+  timing.push({ parte: 'V · validación local', ...(await wValidation(browser)) });
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
+}
+
+try {
+  // OGS_SOLO=altura | notacion | validacion: solo esos grupos (para iterar); sin la variable, todo el guion.
+  if (process.env.OGS_SOLO === 'altura') {
+    await alturaLienzo(browser);
+    await alturaBerlines(browser);
+  } else if (process.env.OGS_SOLO === 'notacion') {
+    await notacion(browser);
+  } else if (process.env.OGS_SOLO === 'validacion') {
+    await wValidation(browser);
+  } else {
+    await recorridoCompleto();
+  }
 } finally {
   await browser.close();
 }

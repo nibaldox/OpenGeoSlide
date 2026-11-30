@@ -46,7 +46,9 @@ function Equations({ ids }: { ids: readonly string[] }) {
 function Block({ id, title, equations, children }: { id: string; title: string; equations: readonly string[]; children: ReactNode }) {
   return (
     <section className="wall-block" aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
+      <h3 id={id}>
+        <Sub text={title} />
+      </h3>
       <Equations ids={equations} />
       {children}
     </section>
@@ -173,7 +175,7 @@ function SweepTable({ opt, rows, showAll, onShowAll, feasibleOnly, onFeasibleOnl
                 return (
                   <th key={col.key} scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     <button type="button" className="wall-sort" onClick={() => choose(col.key)}>
-                      {col.label}
+                      <Sub text={col.label} />
                       {col.unit ? <span className="wall-unit"> ({col.unit})</span> : null}
                       <span aria-hidden="true" className="wall-sort-mark">
                         {active ? (direction === 'asc' ? ' ▲' : ' ▼') : ''}
@@ -396,7 +398,9 @@ export function Results({ report, doc, link, onOpenSweep }: { report: WallReport
                 </td>
                   <td className="num">{row.value || NO_VALUE}</td>
                   <td>{row.kind}</td>
-                  <td className="wall-source">{row.source}</td>
+                  <td className="wall-source">
+                    <Sub text={row.source} />
+                  </td>
                 </tr>
               ))}
             </tbody>

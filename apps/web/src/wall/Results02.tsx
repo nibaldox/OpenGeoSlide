@@ -59,7 +59,9 @@ function Equations({ ids }: { ids: readonly string[] }) {
 function Block({ id, title, equations, children }: { id: string; title: string; equations: readonly string[]; children: ReactNode }) {
   return (
     <section className="wall-block" aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
+      <h3 id={id}>
+        <Sub text={title} />
+      </h3>
       <Equations ids={equations} />
       {children}
     </section>
@@ -92,7 +94,9 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
                   <Label text={row.value || NO_VALUE} />
                 </td>
                 <td>{row.kind}</td>
-                <td className="wall-source">{row.source}</td>
+                <td className="wall-source">
+                  <Sub text={row.source} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -118,12 +122,14 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
       <ValueTable caption="Magnitudes del barrido que no son por fila" rows={seismicStaticRows(table)} />
       <ScrollRegion name="Barrido sísmico por k_h">
         <table className="wall-table wall-seismic">
-          <caption>Barrido sísmico por k_h (sin solución de Mononobe-Okabe: φ &lt; ψ)</caption>
+          <caption>
+            <Sub text="Barrido sísmico por k_h (sin solución de Mononobe-Okabe: φ < ψ)" />
+          </caption>
           <thead>
             <tr>
               {columns.map((column) => (
                 <th key={column.key} scope="col" className={column.key === 'status' ? undefined : 'num'}>
-                  {column.label}
+                  <Sub text={column.label} />
                 </th>
               ))}
             </tr>
@@ -141,7 +147,9 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
           </tbody>
         </table>
       </ScrollRegion>
-      <p className="wall-meta">El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico.</p>
+      <p className="wall-meta">
+        <Sub text="El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico." />
+      </p>
       {note ? (
         <p className="wall-meta wall-note">
           <Sym text={note} />

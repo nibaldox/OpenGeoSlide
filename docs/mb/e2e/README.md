@@ -48,6 +48,23 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
 - **S · Sin conexión** (se omite con `OGS_MUROS_SIN_CONEXION=0`). Con el service worker activo, la página abre sin red y
   calcula FHWA.
 - **K · Errores.** Cada bloque comprueba que no hubo errores de página ni de consola ni respuestas HTTP ≥ 400.
+- **N · Notación con guion bajo (MB-P2E, punto 2).** Ni el texto visible (`innerText` de `wall-app`) ni un nombre
+  accesible (CDP) de los cuatro tipos, sus pasos y sus vistas, en los dos temas, tienen «X_y» entre letras, ni el
+  borrador inválido de k_v. Las excepciones están en `NOTACION_EXCEPCIONES` con su motivo (rutas de campo del
+  `.ogw.json`) y `contenedor: 'textbox'` (el textarea «Documento .ogw.json», vista Informe).
+- **H · Alto del lienzo (MB-P2E, punto 4).** Con `getBoundingClientRect`: berlinés a 1440 × 900 (oscuro), hueco entre
+  el HUD compacto y las figuras, 24 px o menos; voladizo a 1024 × 768 (claro y oscuro), muro (de `rect.fig-concrete`)
+  de 45 % o más del alto de la tarjeta.
+- **N2 · Subíndice separado (MB-P2E2, punto 1).** Dentro del grupo N: ningún texto visible ni nombre accesible tiene una
+  letra, un espacio y un subíndice con forma Unicode (`SUBINDICE_SEPARADO`: «k v», «γ sat», «FS p»…), en el texto
+  visible y en los `aria-label`, `title` y opciones de menú (los que pasan por `plainSub`); no en el árbol de accesibilidad,
+  que separa la base del `<sub>` de un texto HTML. Los respaldos legítimos («D mín», «M máx», «PAE») no casan.
+- **H2 · Alto útil del berlinés (MB-P2E2, punto 2).** `alturaBerlines`, con `getBoundingClientRect`, FHWA en claro y oscuro
+  a 1440 × 900, 1280 × 800 y 1920 × 1080: el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 75 % o más del alto
+  útil (de la base del HUD al borde inferior de la tarjeta), el hueco bajo el último elemento es de 120 px o menos (la serie de escalas normalizadas manda sobre el porcentaje, decisión del coordinador del 30-nov), la tarjeta
+  no se desplaza y la profundidad está alineada (z = 0 y z = H del muro del diagrama contra el terreno y el fondo de la
+  sección, ±1,5 px).
+- `OGS_SOLO=altura` o `OGS_SOLO=notacion` corre solo ese grupo (para iterar); sin la variable, todo el guion.
 
 ### W01–W12 (PLAN_A.md, documento de muro) y W+ (brief)
 
@@ -76,6 +93,15 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   Alternativas (CSV) quedan bloqueados. **HUD compacto** (P1-U2): bajo 1200 px, y siempre en el berlinés, el resumen
   `result-summary` es una línea con un botón (`wall-hud-pill`, `aria-expanded`) y el cuerpo va oculto; el botón lo
   despliega. Se mide a 1024 (voladizo), 1440 (berlinés) y 390 (tablestaca). A 1440, el voladizo no tiene botón.
+
+- **V · validación local (MB-E23).** Para los cuatro tipos, en los dos temas: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos»
+  con el N de los pasos; Ctrl+Intro no llama al motor (el chip no pasa por «Calculando…» ni por «Error de cálculo»); el
+  aviso «Faltan N datos para calcular:» lista N rótulos (solo rótulos visibles, sin rutas JSON: la ruta va en `title`);
+  «Ir al primer dato que falta» enfoca el campo (también con la barra plegada y a 390); axe sin violaciones con el aviso
+  visible. Un documento nuevo nace con id «muro-nuevo» y el título del tipo, desde el muro (sobre el ejemplo FHWA) y desde el
+  talud; «Nuevo ▸ Muro ▸ mismo tipo» vacía el documento (con diálogo si hay cambios sin guardar). La plantilla del voladizo con
+  los datos de Craig da «Listo para calcular» y 1,380; con un dato menos, el resultado anterior sigue. Un campo desconocido
+  muestra el texto traducido, sin «missing field», «unknown field», «invalid type» ni «expected».
 
 ## Fallas conocidas del producto
 

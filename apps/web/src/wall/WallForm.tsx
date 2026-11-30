@@ -16,10 +16,12 @@ import {
   type Doc,
 } from './form';
 import { table6Cite } from './results';
-import { ScrollRegion } from './labels';
+import { ScrollRegion, Sub } from './labels';
+import { plainSub } from './plainSub';
 import { NO_VALUE } from './format';
 import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
 import { stepOfPath } from './state/steps';
+import { fieldLabelOf, subsectionTitle } from './fieldLabels';
 import type { WallCatalogEntry, WallSoilName, WallDensityName } from './types';
 
 // ── Terreno ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -28,9 +30,9 @@ function SoilFields({ ctx, base, title }: { ctx: FormContext; base: 'ground.reta
   return (
     <>
       <p className="wall-subhead">{title}</p>
-      <NumberField ctx={ctx} path={`${base}.unit_weight`} label="Peso unitario γ" unit="kN/m³" required />
-      <NumberField ctx={ctx} path={`${base}.friction_angle`} label="Ángulo de fricción φ′" unit="°" required />
-      <NumberField ctx={ctx} path={`${base}.cohesion`} label="Cohesión c′" unit="kPa" hint="Solo arena sin cohesión (0) en la versión 0.1." required />
+      <NumberField ctx={ctx} path={`${base}.unit_weight`} label={fieldLabelOf('soldier_pile_lagging', `${base}.unit_weight`)} unit="kN/m³" required />
+      <NumberField ctx={ctx} path={`${base}.friction_angle`} label={fieldLabelOf('soldier_pile_lagging', `${base}.friction_angle`)} unit="°" required />
+      <NumberField ctx={ctx} path={`${base}.cohesion`} label={fieldLabelOf('soldier_pile_lagging', `${base}.cohesion`)} unit="kPa" hint="Solo arena sin cohesión (0) en la versión 0.1." required />
     </>
   );
 }
@@ -39,8 +41,8 @@ function GroundSection({ ctx }: { ctx: FormContext }) {
   const eff = effective(ctx.doc);
   return (
     <Section id="wf-sec-terreno" title="Terreno">
-      <SoilFields ctx={ctx} base="ground.retained" title="Estrato 1: retenido, sobre el fondo" />
-      <SoilFields ctx={ctx} base="ground.below_subgrade" title="Estrato 2: bajo el fondo de la excavación" />
+      <SoilFields ctx={ctx} base="ground.retained" title={subsectionTitle('soldier_pile_lagging', 'ground.retained')} />
+      <SoilFields ctx={ctx} base="ground.below_subgrade" title={subsectionTitle('soldier_pile_lagging', 'ground.below_subgrade')} />
       <NumberField
         ctx={ctx}
         path="ground.surcharge"
@@ -65,11 +67,11 @@ function GroundSection({ ctx }: { ctx: FormContext }) {
 function WallSection({ ctx }: { ctx: FormContext }) {
   return (
     <Section id="wf-sec-muro" title="Muro y documento" note="Unidades SI: m, kN, kN/m³, kPa, MPa y grados.">
-      <TextField ctx={ctx} path="meta.id" label="Identificador" required hint="Sin espacios ni acentos: sale en el nombre del archivo." />
-      <TextField ctx={ctx} path="meta.title" label="Título" required />
-      <NumberField ctx={ctx} path="wall.height" label="Altura de la excavación H" unit="m" required />
-      <NumberField ctx={ctx} path="wall.shaft_diameter" label="Diámetro de la perforación b" unit="m" required />
-      <NumberField ctx={ctx} path="wall.length" label="Longitud del muro L" unit="m" required />
+      <TextField ctx={ctx} path="meta.id" label={fieldLabelOf('soldier_pile_lagging', 'meta.id')} required hint="Sin espacios ni acentos: sale en el nombre del archivo." />
+      <TextField ctx={ctx} path="meta.title" label={fieldLabelOf('soldier_pile_lagging', 'meta.title')} required />
+      <NumberField ctx={ctx} path="wall.height" label={fieldLabelOf('soldier_pile_lagging', 'wall.height')} unit="m" required />
+      <NumberField ctx={ctx} path="wall.shaft_diameter" label={fieldLabelOf('soldier_pile_lagging', 'wall.shaft_diameter')} unit="m" required />
+      <NumberField ctx={ctx} path="wall.length" label={fieldLabelOf('soldier_pile_lagging', 'wall.length')} unit="m" required />
     </Section>
   );
 }
@@ -104,7 +106,9 @@ function TransferField({ ctx }: { ctx: FormContext }) {
   return (
     <>
       <div className="wall-field wall-span">
-        <label htmlFor={fieldId('anchors.bond.mode')}>Transferencia última del bulbo q_u</label>
+        <label htmlFor={fieldId('anchors.bond.mode')}>
+          <Sub text="Transferencia última del bulbo q_u" />
+        </label>
         <select id={fieldId('anchors.bond.mode')} className="wall-input" value={isTable ? 'table' : 'number'} onChange={(e) => setMode(e.target.value)}>
           <option value="number">Número (kN/m)</option>
           <option value="table">Fila de la tabla 6 de FHWA</option>
@@ -158,7 +162,7 @@ function TransferField({ ctx }: { ctx: FormContext }) {
           <NumberField ctx={ctx} path="anchors.bond.ultimate_transfer.spt_n" label="N del SPT corregido (opcional)" hint="Solo para el aviso de densidad; entero ≥ 0." integer />
         </>
       ) : (
-        <NumberField ctx={ctx} path="anchors.bond.ultimate_transfer" label="Transferencia última q_u" unit="kN/m" required />
+        <NumberField ctx={ctx} path="anchors.bond.ultimate_transfer" label={fieldLabelOf('soldier_pile_lagging', 'anchors.bond.ultimate_transfer')} unit="kN/m" required />
       )}
     </>
   );
@@ -177,10 +181,10 @@ function AnchorsSection({ ctx }: { ctx: FormContext }) {
   const marginMode = typeof margin === 'number' ? 'meters' : 'auto';
   return (
     <Section id="wf-sec-anclajes" title="Anclajes" note="Dos filas: la fila 1 es la superior.">
-      <NumberField ctx={ctx} path="anchors.rows[0].depth" label="Profundidad de la fila 1, z₁" unit="m" required />
-      <NumberField ctx={ctx} path="anchors.rows[1].depth" label="Profundidad de la fila 2, z₂" unit="m" required />
-      <NumberField ctx={ctx} path="anchors.inclination" label="Inclinación θ bajo la horizontal" unit="°" required />
-      <NumberField ctx={ctx} path="anchors.spacing" label="Separación entre pilas s" unit="m" required />
+      <NumberField ctx={ctx} path="anchors.rows[0].depth" label={fieldLabelOf('soldier_pile_lagging', 'anchors.rows[0].depth')} unit="m" required />
+      <NumberField ctx={ctx} path="anchors.rows[1].depth" label={fieldLabelOf('soldier_pile_lagging', 'anchors.rows[1].depth')} unit="m" required />
+      <NumberField ctx={ctx} path="anchors.inclination" label={fieldLabelOf('soldier_pile_lagging', 'anchors.inclination')} unit="°" required />
+      <NumberField ctx={ctx} path="anchors.spacing" label={fieldLabelOf('soldier_pile_lagging', 'anchors.spacing')} unit="m" required />
       <SelectField
         ctx={ctx}
         path="anchors.tendon.type"
@@ -193,13 +197,13 @@ function AnchorsSection({ ctx }: { ctx: FormContext }) {
         onPick={(value) => ctx.onSet('anchors.tendon', value === 'bar' ? { type: 'bar' } : { type: 'strand', strand_smts: getAt(ctx.doc, 'anchors.tendon.strand_smts') })}
       />
       {tendonType === 'strand' ? (
-        <NumberField ctx={ctx} path="anchors.tendon.strand_smts" label="Carga de rotura especificada del torón SMTS" unit="kN" required />
+        <NumberField ctx={ctx} path="anchors.tendon.strand_smts" label={fieldLabelOf('soldier_pile_lagging', 'anchors.tendon.strand_smts')} unit="kN" required />
       ) : null}
       <TransferField ctx={ctx} />
-      <NumberField ctx={ctx} path="anchors.bond.factor_of_safety" label="Factor de seguridad del bulbo FS_b" required />
-      <NumberField ctx={ctx} path="anchors.bond.min_length" label="Longitud mínima del bulbo" unit="m" required />
-      <NumberField ctx={ctx} path="anchors.bond.max_length" label="Longitud máxima del bulbo" unit="m" required />
-      <NumberField ctx={ctx} path="anchors.bond.length_step" label="Paso de redondeo del bulbo Δ_b" unit="m" required />
+      <NumberField ctx={ctx} path="anchors.bond.factor_of_safety" label={fieldLabelOf('soldier_pile_lagging', 'anchors.bond.factor_of_safety')} required />
+      <NumberField ctx={ctx} path="anchors.bond.min_length" label={fieldLabelOf('soldier_pile_lagging', 'anchors.bond.min_length')} unit="m" required />
+      <NumberField ctx={ctx} path="anchors.bond.max_length" label={fieldLabelOf('soldier_pile_lagging', 'anchors.bond.max_length')} unit="m" required />
+      <NumberField ctx={ctx} path="anchors.bond.length_step" label={fieldLabelOf('soldier_pile_lagging', 'anchors.bond.length_step')} unit="m" required />
       <TextField ctx={ctx} path="anchors.bond.justification" label="Justificación de q_u (opcional)" hint="Se copia a las hipótesis del informe." />
       <NumberField
         ctx={ctx}
@@ -225,7 +229,7 @@ function AnchorsSection({ ctx }: { ctx: FormContext }) {
         </select>
         {marginMode === 'meters' ? <NumberField ctx={ctx} path="anchors.unbonded.margin" label="Margen χ" unit="m" /> : null}
       </div>
-      <NumberField ctx={ctx} path="anchors.min_cover" label="Recubrimiento mínimo del bulbo superior c_mín" unit="m" required />
+      <NumberField ctx={ctx} path="anchors.min_cover" label={fieldLabelOf('soldier_pile_lagging', 'anchors.min_cover')} unit="m" required />
     </Section>
   );
 }
@@ -252,7 +256,7 @@ function CatalogCell({
   onText: (text: string) => void;
 }) {
   useDraftReport(ctx, draftKey, label, numeric && shown.trim() !== '' && parseDecimal(shown) === null ? shown : null);
-  return <input className="wall-input wall-input-compact" type="text" aria-label={label} value={shown} onChange={(event) => onText(event.target.value)} />;
+  return <input className="wall-input wall-input-compact" type="text" aria-label={plainSub(label)} value={shown} onChange={(event) => onText(event.target.value)} />;
 }
 
 function CatalogEditor({ ctx }: { ctx: FormContext }) {
@@ -269,7 +273,7 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
       </p>
       {issues.map((issue, i) => (
         <p key={i} className="wall-issue">
-          {issue.message}
+          <Sub text={issue.message} />
         </p>
       ))}
       <ScrollRegion name="Perfiles del catálogo propio">
@@ -278,9 +282,9 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
           <thead>
             <tr>
               <th scope="col">Identificador</th>
-              <th scope="col">S_x (cm³)</th>
+              <th scope="col"><Sub text="S_x (cm³)" /></th>
               <th scope="col">d (mm)</th>
-              <th scope="col">b_f (mm)</th>
+              <th scope="col"><Sub text="b_f (mm)" /></th>
               <th scope="col">
                 <span className="visually-hidden">Quitar</span>
               </th>
@@ -343,9 +347,9 @@ function PilesSection({ ctx }: { ctx: FormContext }) {
   const eff = effective(ctx.doc);
   return (
     <Section id="wf-sec-pilas" title="Pilas">
-      <NumberField ctx={ctx} path="pile.steel_yield" label="Límite elástico del acero f_y" unit="MPa" required />
-      <NumberField ctx={ctx} path="pile.allowable_ratio" label="Fracción admisible en flexión r" hint="0,55 en FHWA; máximo 1." required />
-      <NumberField ctx={ctx} path="pile.radial_clearance" label="Holgura radial de la perforación" unit="m" required />
+      <NumberField ctx={ctx} path="pile.steel_yield" label={fieldLabelOf('soldier_pile_lagging', 'pile.steel_yield')} unit="MPa" required />
+      <NumberField ctx={ctx} path="pile.allowable_ratio" label={fieldLabelOf('soldier_pile_lagging', 'pile.allowable_ratio')} hint="0,55 en FHWA; máximo 1." required />
+      <NumberField ctx={ctx} path="pile.radial_clearance" label={fieldLabelOf('soldier_pile_lagging', 'pile.radial_clearance')} unit="m" required />
       <div className="wall-field">
         <label htmlFor={fieldId('pile.catalog.mode')}>Catálogo de perfiles</label>
         <select
@@ -385,8 +389,8 @@ function PilesSection({ ctx }: { ctx: FormContext }) {
         </label>
         {eff.activePressureIsDefault ? <p className="wall-meta">Sin escribir: por omisión sí. El informe trae también la variante sin activo.</p> : null}
       </div>
-      <NumberField ctx={ctx} path="pile.embedment.factor_of_safety" label="Factor de seguridad del pasivo FS_p" required />
-      <NumberField ctx={ctx} path="pile.embedment.length_step" label="Paso de redondeo del empotramiento Δ_D" unit="m" required />
+      <NumberField ctx={ctx} path="pile.embedment.factor_of_safety" label={fieldLabelOf('soldier_pile_lagging', 'pile.embedment.factor_of_safety')} required />
+      <NumberField ctx={ctx} path="pile.embedment.length_step" label={fieldLabelOf('soldier_pile_lagging', 'pile.embedment.length_step')} unit="m" required />
     </Section>
   );
 }
@@ -417,12 +421,12 @@ function OptimizationSection({ ctx }: { ctx: FormContext }) {
       </div>
       {enabled ? (
         <>
-          <NumberField ctx={ctx} path="optimization.spacing.from" label="Separación s: desde" unit="m" required />
-          <NumberField ctx={ctx} path="optimization.spacing.to" label="Separación s: hasta" unit="m" required />
-          <NumberField ctx={ctx} path="optimization.spacing.step" label="Separación s: paso" unit="m" required />
-          <NumberField ctx={ctx} path="optimization.inclination.from" label="Inclinación θ: desde" unit="°" required />
-          <NumberField ctx={ctx} path="optimization.inclination.to" label="Inclinación θ: hasta" unit="°" required />
-          <NumberField ctx={ctx} path="optimization.inclination.step" label="Inclinación θ: paso" unit="°" required />
+          <NumberField ctx={ctx} path="optimization.spacing.from" label={fieldLabelOf('soldier_pile_lagging', 'optimization.spacing.from')} unit="m" required />
+          <NumberField ctx={ctx} path="optimization.spacing.to" label={fieldLabelOf('soldier_pile_lagging', 'optimization.spacing.to')} unit="m" required />
+          <NumberField ctx={ctx} path="optimization.spacing.step" label={fieldLabelOf('soldier_pile_lagging', 'optimization.spacing.step')} unit="m" required />
+          <NumberField ctx={ctx} path="optimization.inclination.from" label={fieldLabelOf('soldier_pile_lagging', 'optimization.inclination.from')} unit="°" required />
+          <NumberField ctx={ctx} path="optimization.inclination.to" label={fieldLabelOf('soldier_pile_lagging', 'optimization.inclination.to')} unit="°" required />
+          <NumberField ctx={ctx} path="optimization.inclination.step" label={fieldLabelOf('soldier_pile_lagging', 'optimization.inclination.step')} unit="°" required />
           <SelectField
             ctx={ctx}
             path="optimization.objective.embedment"
@@ -460,7 +464,7 @@ export function WallForm({ ctx, step }: { ctx: FormContext; step: string }) {
           <ul className="wall-issue-list">
             {mine.map((issue, i) => (
               <li key={i}>
-                <code>{issue.path || NO_VALUE}</code>: {issue.message}
+                <code>{issue.path || NO_VALUE}</code>: <Sub text={issue.message} />
               </li>
             ))}
           </ul>
