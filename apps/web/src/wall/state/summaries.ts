@@ -39,6 +39,11 @@ function plural(n: number, one: string, many: string): string {
   return `${num(n, 0)} ${n === 1 ? one : many}`;
 }
 
+/** «Falta 1 dato» o «Faltan N datos»: el texto del resumen de un paso y del chip (MB-E23.1). */
+export function missingText(n: number): string {
+  return n === 1 ? 'Falta 1 dato' : `Faltan ${num(n, 0)} datos`;
+}
+
 /** Recorta en el último espacio, o en el carácter si no hay ninguno razonable, y añade «…». */
 function clip(text: string, max = SUMMARY_MAX_CHARS): string {
   if (text.length <= max) return text;

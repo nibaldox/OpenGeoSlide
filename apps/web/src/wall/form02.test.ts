@@ -20,6 +20,7 @@ import {
   setSeismicOn,
   setTheory,
   setWaterMode,
+  KIND_TITLES,
   skeletonOf,
   theoryOn,
   validateDocument,
@@ -43,34 +44,33 @@ const s3 = (): Doc => example('sintetico_s3_tablestaca');
 const messageAt = (issues: Issue[], path: string): string | undefined => issuesAt(issues, path)[0]?.message;
 
 describe('esqueletos de los cuatro tipos', () => {
-  const previous = { meta: { id: 'mi-muro', title: 'Mi muro' }, format: 'x', version: '0.1' } as Doc;
   it.each<WallKind>(['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'])(
-    '%s: formato, unidades y versión del tipo; conserva meta; sin datos inventados',
+    '%s: formato, unidades y versión del tipo; meta propia del tipo (MB-E23.3); sin datos inventados',
     (kind) => {
-      const doc = skeletonOf(kind, previous);
+      const doc = skeletonOf(kind);
       expect(doc.format).toBe('opengeoslide-wall');
       expect(doc.units).toBe('SI');
       expect(doc.version).toBe(kind === 'soldier_pile_lagging' ? '0.1' : '0.2');
       expect(getAt(doc, 'wall.type')).toBe(kind);
-      expect(doc.meta).toEqual({ id: 'mi-muro', title: 'Mi muro' });
+      expect(doc.meta).toEqual({ id: 'muro-nuevo', title: KIND_TITLES[kind] });
     },
   );
 
   it('el esqueleto de un tipo nuevo no trae valores numéricos (quedan «obligatorio»)', () => {
-    const doc = skeletonOf('cantilever_retaining', previous);
+    const doc = skeletonOf('cantilever_retaining');
     expect(getAt(doc, 'wall.stem.height')).toBeUndefined();
     expect(getAt(doc, 'stability.theories')).toEqual([]);
     expect(getAt(doc, 'ground.water')).toBe('none');
   });
 
   it('el empuje sísmico nace con el barrido inicial y los dos métodos', () => {
-    const doc = skeletonOf('earth_thrust', previous);
+    const doc = skeletonOf('earth_thrust');
     expect(getAt(doc, 'seismic.kh')).toEqual({ from: 0, to: 0.5, step: 0.05 });
     expect(getAt(doc, 'seismic.methods')).toEqual(['mononobe_okabe', 'seed_whitman']);
   });
 
   it('el esqueleto de la Parte 1 se valida como la Parte 1', () => {
-    const doc = skeletonOf('soldier_pile_lagging', previous);
+    const doc = skeletonOf('soldier_pile_lagging');
     expect(validateDocument(doc).some((i) => i.path === 'wall.type')).toBe(false);
   });
 });
@@ -186,7 +186,7 @@ describe('roce: un conmutador por par, nunca los dos', () => {
   });
 
   it('sin φ′ ni valor, el cambio de modo deja el campo vacío', () => {
-    const bare = setAt(skeletonOf('cantilever_retaining', {}), 'interface', {});
+    const bare = setAt(skeletonOf('cantilever_retaining'), 'interface', {});
     expect(getAt(setFrictionMode(bare, 'wall', 'angle'), 'interface.wall_friction')).toBeUndefined();
   });
 });

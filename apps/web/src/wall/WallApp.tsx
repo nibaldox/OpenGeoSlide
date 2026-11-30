@@ -36,9 +36,9 @@ import { detectDocumentFormat, notWallNotice } from './documentFormat';
 import { parseWallError } from './format';
 import { fieldId, type FormContext } from './formFields';
 import { parseDocumentText, setAt, type Doc } from './form';
-import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
+import { skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
-import { wallStart, type WallInitial } from './start';
+import { newDocumentNotice, wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
 import { missingFields } from './state/steps';
 import { WallForm } from './WallForm';
@@ -324,17 +324,15 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     replaceDocument(parsed.doc, null, true);
   }
 
-  /** Un documento nuevo del tipo elegido. Se conservan `meta` (identificador y título); el resto queda por escribir. */
+  /**
+   * Un documento nuevo del tipo elegido, también si ya es de ese tipo (MB-E23.4): con cambios sin guardar, pide confirmación.
+   * Nace con `meta` propia del tipo (MB-E23.3); el resto queda por escribir.
+   */
   async function chooseKind(next: WallKind) {
-    const snapshot = store.getState().doc;
-    if (next === wallKind(snapshot)) return;
     if (!(await leaveDocument())) return;
     setExample('');
-    const skeleton = skeletonOf(next, snapshot);
-    replaceDocument(skeleton, null, false);
-    const count = missingFields(next, skeleton).length;
-    const todo = count === 1 ? 'Complete el dato que falta' : `Complete los ${count} datos que faltan`;
-    setNotice(`Documento nuevo de tipo «${KIND_TITLES[next]}». Se conservan el identificador y el título. ${todo} o abra un ejemplo desde «Archivo».`);
+    replaceDocument(skeletonOf(next), null, false);
+    setNotice(newDocumentNotice(next));
   }
 
   /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). */

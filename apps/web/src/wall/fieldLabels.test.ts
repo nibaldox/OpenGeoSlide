@@ -37,7 +37,7 @@ describe('rótulos de los campos obligatorios', () => {
         expect(fieldLabelOf(kind, path)).not.toBe(path);
         expect(fieldLabelOf(kind, path).trim()).not.toBe('');
       }
-      const docs: Doc[] = [skeletonOf(kind, {}), ...examplesOf(kind)];
+      const docs: Doc[] = [skeletonOf(kind), ...examplesOf(kind)];
       for (const example of examplesOf(kind)) {
         for (const path of labelledPaths(kind)) if (!path.includes('.list')) docs.push(setAt(example, path, undefined));
       }
@@ -49,7 +49,7 @@ describe('rótulos de los campos obligatorios', () => {
     });
 
     it(`${kind}: el formulario muestra el mismo rótulo que la lista en cada campo que falta`, () => {
-      const docs: Doc[] = [skeletonOf(kind, {})];
+      const docs: Doc[] = [skeletonOf(kind)];
       for (const example of examplesOf(kind)) {
         docs.push(setAt(example, 'stability.theories', undefined));
         for (const path of labelledPaths(kind)) if (!path.includes('.list')) docs.push(setAt(example, path, undefined));
@@ -69,14 +69,14 @@ describe('rótulos de los campos obligatorios', () => {
   }
 
   it('la leyenda de las teorías es el rótulo de su grupo', () => {
-    const doc = setAt(skeletonOf('cantilever_retaining', {}), 'stability.theories', []);
+    const doc = setAt(skeletonOf('cantilever_retaining'), 'stability.theories', []);
     expect(renderStep('cantilever_retaining', doc, 'teorias')).toContain(`<legend>${fieldLabelOf('cantilever_retaining', 'stability.theories')}</legend>`);
   });
 
   it('el orden de los pasos de la lista es el del tipo', () => {
     for (const kind of WALL_KINDS) {
       const order = wallSteps(kind).map((s) => s.id);
-      const indexes = missingFields(kind, skeletonOf(kind, {})).map((f) => order.indexOf(f.step));
+      const indexes = missingFields(kind, skeletonOf(kind)).map((f) => order.indexOf(f.step));
       expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
     }
   });

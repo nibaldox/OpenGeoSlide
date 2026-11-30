@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from './examples';
 import { KIND_TITLES } from './form02';
-import { wallStart } from './start';
+import { newDocumentText, wallStart } from './start';
 import { wallKind } from './types';
 
 const craig = WALL_EXAMPLES.find((e) => e.file === 'craig_ejemplo_6_4')!;
@@ -42,7 +42,22 @@ describe('wallStart (MB-E20.3)', () => {
     expect(start.saved).toBe(false);
     expect(start.fileName).toBeNull();
     expect(start.example).toBe('');
-    expect(start.notice).toBe(`Documento nuevo de tipo «${KIND_TITLES.cantilever_sheet_pile}».`);
+    expect(start.notice).toBe(`Documento nuevo de tipo «${KIND_TITLES.cantilever_sheet_pile}». Complete los 4 datos que faltan o abra un ejemplo desde «Archivo».`);
+  });
+
+  it('un documento nuevo nace con meta propia del tipo, sin el identificador del ejemplo (MB-E23.3)', () => {
+    for (const kind of ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as const) {
+      expect(wallStart({ newKind: kind }).doc.meta).toEqual({ id: 'muro-nuevo', title: KIND_TITLES[kind] });
+    }
+  });
+
+  it('el aviso de un documento nuevo dice el tipo y los datos que faltan, con «el dato» si es uno (MB-E23.5)', () => {
+    expect(newDocumentText('cantilever_retaining', 16)).toBe(
+      'Documento nuevo de tipo «Muro en voladizo». Complete los 16 datos que faltan o abra un ejemplo desde «Archivo».',
+    );
+    expect(newDocumentText('cantilever_sheet_pile', 1)).toBe(
+      'Documento nuevo de tipo «Tablestaca en voladizo». Complete el dato que falta o abra un ejemplo desde «Archivo».',
+    );
   });
 
   it('un texto que no es de muro no se abre: arranca con el ejemplo y dice por qué', () => {

@@ -90,7 +90,7 @@ describe('forma de los resúmenes', () => {
   const cases: Array<[string, Doc]> = [
     ...WALL_EXAMPLES.map((e): [string, Doc] => [e.file, parse(e.file)]),
     ...(['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as WallKind[]).map(
-      (kind): [string, Doc] => [`esqueleto ${kind}`, skeletonOf(kind, {})],
+      (kind): [string, Doc] => [`esqueleto ${kind}`, skeletonOf(kind)],
     ),
   ];
 
@@ -174,20 +174,20 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
   it('un paso obligatorio con campos sin rellenar está en «empty» y dice cuántos faltan', () => {
     const doc = drop(parse('fhwa_ejemplo_1'), 'ground.below_subgrade.cohesion');
     const states = wallStepStates('soldier_pile_lagging', doc, validateDocument(doc));
-    expect(states.terreno).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    expect(states.terreno).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
   });
 
   it('un paso opcional con datos a medias está en «empty»', () => {
     const doc = drop(parse('fhwa_ejemplo_1'), 'optimization.spacing.step');
     const states = wallStepStates('soldier_pile_lagging', doc, []);
-    expect(states.optimizacion).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    expect(states.optimizacion).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     const off = wallStepStates('soldier_pile_lagging', drop(parse('fhwa_ejemplo_1'), 'optimization'), []);
     expect(off.optimizacion).toEqual({ summary: 'Sin barrido', status: 'optional', errorCount: 0 });
   });
 
   it('el torón pide su carga de rotura SMTS; la barra, no', () => {
     const strand = wallStepStates('soldier_pile_lagging', drop(parse('fhwa_ejemplo_1'), 'anchors.tendon.strand_smts'), []);
-    expect(strand.anclajes).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    expect(strand.anclajes).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     const bar = wallStepStates(
       'soldier_pile_lagging',
       setAt(drop(parse('fhwa_ejemplo_1'), 'anchors.tendon.strand_smts'), 'anchors.tendon', { type: 'bar' }),
@@ -210,22 +210,29 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
   it('una llave sin offset deja «Geometría» con un dato que falta, aunque el motor no lo diga', () => {
     const doc = drop(parse('sintetico_s2_muro'), 'wall.key.offset');
     const states = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
-    expect(states.geometria).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    expect(states.geometria).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
+  });
+
+  it('un solo dato que falta dice «Falta 1 dato» en el paso y en el chip; dos o más, «Faltan N datos» (MB-E23 gramática)', () => {
+    const one = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
+    expect(wallStepStates('cantilever_retaining', one, []).teorias.summary).toBe('Falta 1 dato');
+    const two = drop(drop(parse('craig_ejemplo_6_4'), 'wall.stem.height'), 'wall.stem.thickness');
+    expect(wallStepStates('cantilever_retaining', two, []).geometria.summary).toBe('Faltan 2 datos');
   });
 
   it('sin teorías: «empty» con «Faltan 1 dato» (la teoría es obligatoria, MB-E23); con la incidencia del motor, «error»', () => {
     const doc = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
-    expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     const withIssue = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
-    expect(withIssue.teorias).toEqual({ summary: 'Faltan 1 dato', status: 'error', errorCount: 1 });
+    expect(withIssue.teorias).toEqual({ summary: 'Falta 1 dato', status: 'error', errorCount: 1 });
   });
 
   it('la tablestaca con nivel freático pide γ_sat; sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
     const level = drop(parse('das_tablestaca'), 'ground.soil.unit_weight_sat');
     const states = wallStepStates('cantilever_sheet_pile', level, validateDocument(level));
-    expect(states.suelo).toEqual({ summary: 'Faltan 1 dato', status: 'error', errorCount: 1 });
+    expect(states.suelo).toEqual({ summary: 'Falta 1 dato', status: 'error', errorCount: 1 });
     expect(wallStepStates('cantilever_sheet_pile', level, []).suelo).toEqual({
-      summary: 'Faltan 1 dato',
+      summary: 'Falta 1 dato',
       status: 'empty',
       errorCount: 0,
     });
@@ -238,7 +245,7 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
     // incremento 0) y el barrido sísmico inicial del empuje sísmico ya están completos.
     const complete: Record<string, string> = { 'cantilever_sheet_pile diseno': 'done', 'earth_thrust sismo': 'done' };
     for (const kind of ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as WallKind[]) {
-      const doc = skeletonOf(kind, {});
+      const doc = skeletonOf(kind);
       const states = wallStepStates(kind, doc, validateDocument(doc));
       for (const step of wallSteps(kind)) {
         // Con una incidencia del esqueleto (p. ej. torón sin SMTS, que validateLocal ya marca), el paso está en «error».

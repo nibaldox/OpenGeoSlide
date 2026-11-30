@@ -18,7 +18,7 @@ const drop = (doc: Doc, path: string): Doc => setAt(doc, path, undefined);
 
 /** Documentos de prueba de un tipo: el nuevo, los ejemplos y cada ejemplo con un campo menos (solo rutas de documento). */
 function variantsOf(kind: WallKind): Doc[] {
-  const out: Doc[] = [skeletonOf(kind, {})];
+  const out: Doc[] = [skeletonOf(kind)];
   for (const example of examplesOf(kind)) {
     out.push(example);
     for (const path of labelledPaths(kind)) {
@@ -35,8 +35,8 @@ function countsFromSummaries(kind: WallKind, doc: Doc): Record<string, number> {
   return Object.fromEntries(
     wallSteps(kind).map((step) => {
       const summary = states[step.id]?.summary ?? '';
-      // El resumen de un paso dice «Faltan 1 dato» (no «Falta»: ese es el chip).
-      const match = /^Faltan (\d+) datos?$/.exec(summary);
+      // «Falta 1 dato» o «Faltan N datos»: el texto que ve el usuario en el paso.
+      const match = /^Faltan (\d+) datos$/.exec(summary) ?? /^Falta (1) dato$/.exec(summary);
       return [step.id, match ? Number(match[1]) : 0];
     }),
   );
@@ -72,7 +72,7 @@ describe('forma de la lista', () => {
   it('todo paso obligatorio cuenta sus campos aunque su bloque falte: el documento nuevo los tiene todos activos', () => {
     for (const kind of WALL_KINDS) {
       for (const rule of wallStepRules(kind)) {
-        if (!rule.optional) expect(rule.counted(skeletonOf(kind, {}))).toBe(true);
+        if (!rule.optional) expect(rule.counted(skeletonOf(kind))).toBe(true);
       }
     }
     // Sin el bloque del empuje (interfaz) y sin las teorías, sus campos obligatorios se cuentan igual.
@@ -83,20 +83,18 @@ describe('forma de la lista', () => {
   });
 
   it('sale en el orden de los pasos y, dentro de cada paso, en el del formulario', () => {
-    const doc = skeletonOf('cantilever_retaining', {});
+    const doc = skeletonOf('cantilever_retaining');
     const list = missingFields('cantilever_retaining', doc);
-    expect(list[0]).toEqual({ step: 'geometria', stepLabel: 'Geometría', path: 'meta.id', label: 'Identificador' });
+    expect(list[0]).toEqual({ step: 'geometria', stepLabel: 'Geometría', path: 'wall.unit_weight', label: 'Peso unitario del concreto γ_c' });
     const stepOrder = wallSteps('cantilever_retaining').map((s) => s.id);
     const steps = list.map((f) => stepOrder.indexOf(f.step));
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
-    expect(list.map((f) => f.path).slice(0, 4)).toEqual(['meta.id', 'meta.title', 'wall.unit_weight', 'wall.stem.height']);
+    expect(list.map((f) => f.path).slice(0, 4)).toEqual(['wall.unit_weight', 'wall.stem.height', 'wall.stem.thickness', 'wall.base.thickness']);
   });
 
-  it('un documento nuevo de muro en voladizo pide los datos de la geometría y de la losa (el chip dice «Faltan N datos»)', () => {
-    const list = missingFields('cantilever_retaining', skeletonOf('cantilever_retaining', {}));
+  it('un documento nuevo de muro en voladizo pide 16 datos: identificador y título ya vienen (MB-E23.3)', () => {
+    const list = missingFields('cantilever_retaining', skeletonOf('cantilever_retaining'));
     expect(list.filter((f) => f.step === 'geometria').map((f) => f.path)).toEqual([
-      'meta.id',
-      'meta.title',
       'wall.unit_weight',
       'wall.stem.height',
       'wall.stem.thickness',
@@ -104,7 +102,7 @@ describe('forma de la lista', () => {
       'wall.base.toe',
       'wall.base.heel',
     ]);
-    expect(list.length).toBeGreaterThanOrEqual(8);
+    expect(list).toHaveLength(16);
   });
 
   it('con llave, la profundidad, el ancho y la distancia a la puntera también son obligatorios (en la geometría)', () => {
@@ -126,7 +124,7 @@ describe('forma de la lista', () => {
   });
 
   it('la teoría es obligatoria: sin ninguna, el paso «Teorías» la pide (y el motor la rechazaría)', () => {
-    const doc = setAt(skeletonOf('cantilever_retaining', {}), 'stability.theories', []);
+    const doc = setAt(skeletonOf('cantilever_retaining'), 'stability.theories', []);
     expect(missingFields('cantilever_retaining', doc).filter((f) => f.step === 'teorias')).toEqual([
       { step: 'teorias', stepLabel: 'Teorías', path: 'stability.theories', label: 'Teorías de empuje' },
     ]);
