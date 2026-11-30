@@ -1,0 +1,98 @@
+# Inventario de `muros.mjs` (MB-P1E, modelo A, fase 1, ola 3)
+
+Qué comprobaba el guion para la página antigua, qué pasa a cada comprobación en el armazón y por qué. Se conserva
+(sin cambio de criterio), se traduce (mismo criterio sobre el DOM del armazón) o ya no aplica (con el motivo).
+Las comprobaciones nuevas (W01–W12, W+) están al final.
+
+## Cifras
+
+| Comprobación (versión anterior) | Estado | Cómo queda |
+|---|---|---|
+| FHWA calcula; T_H1 = 168,5 | se conserva | C: `valueOf` en `#wa-view-results-panel` |
+| Ningún código MB/MV/EM/TV como texto en resultados | se conserva | C: `codeLeaks` sobre el panel de Resultados |
+| CSV: 30 columnas y 46 líneas | se traduce | X: menú «Exportar ▸ Alternativas (CSV)» |
+| Guardar, volver a abrir y guardar: JSON igual | se traduce | X: menú «Archivo ▸ Guardar» |
+| Craig: FS al volcamiento = 2,58 (fila «FS al volcamiento») | se traduce | C: columna de la tabla de casos, caso por omisión, **2,584** (tres decimales) y **1,380** al deslizamiento |
+| S2: subíndices M_W y P_Av en la tabla de casos | se traduce | C: tabla de fuerzas por caso (P_Ah, M_R con `<sub>`, sin `_`) |
+| S2: selector «Caso de la figura» cambia la figura | se traduce | C y W+: botones `.wall-case-pick` por fila; el HUD y la figura siguen la fila |
+| S2: «mín.» en cada FS (tres marcas) | se traduce en dos | C: deslizamiento y volcamiento marcan su mínimo (pasa); cada columna de FS marca su mínimo (**falla**: «Sin pasivo» sin marca, defecto) |
+| S2: «FS estáticos» y nota «informa empujes» | se conserva | C |
+| Kramer: P_AE de k_h = 0,15 = 72,34 | se conserva | C |
+| Kramer: nota de k_v (Kramer 1996, k_h = 0) | se conserva | C |
+| Das: ficha 5,40 y M_máx 209,6 | se conserva | C (la página muestra 5,403 y 209,58; se compara redondeado) |
+| Exportar informe (JSON) descarga `{ document, report }` | se traduce | X: pie «Informe (JSON)» (`.ua-report-btn`) |
+| Broms: FHWA con MB-19 y MB-20 de referencia; sin activo, una fila | se conserva | C: filas en Resultados, códigos en `title` |
+
+## Figuras, rótulos y N ≤ 0
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| `section[data-figures] svg[role=img]` con `aria-label`, no más anchas que su hueco | se traduce | F: `[data-testid=wall-canvas] svg[role=img]` y hueco `.wall-fig-slot` |
+| Todos los hijos del SVG dentro de su figura | se conserva | F: `shapesInside` sobre el lienzo |
+| Rótulos móviles ≥ 4 px, guías sin cruzar textos, fijos frente a flechas (1440, 1024, 390; cuatro documentos) | se conserva | R. Se añaden las formas cortas del hueco estrecho (H, B, D_p, recub., N, q) |
+| «relleno» y «terreno del frente» no cruzan líneas | se conserva | R |
+| Flechas de fuerzas: rótulo completo, sin repetidas en «Rótulo sin sitio», sin cruces | se conserva | R |
+| negative-3-1 y contacto-no-aviso5: calcula, figura a la vista a 1440 × 900 | se conserva | N |
+| negative-3-1 y contacto: la leyenda dice «Rótulo sin sitio…» | se traduce | N: la leyenda compacta de P1-U2 dice «Fuerzas del caso, valores en Resultados. Rótulo sin sitio…» |
+| N ≤ 0: sin flecha de N, «sin contacto» | se conserva | N |
+| S2 a 1280 y 1440: la tabla de casos cabe sin desplazamiento | se conserva | T |
+
+## Borrador, bloqueo y desactualizado (MB-E16 puntos 8, 9 y 14)
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| Borrador k_v = «-»: Calcular, Guardar y los dos exportar deshabilitados | se traduce | B: Calcular, Guardar, Informe (JSON); el CSV pasa al berlinés (Kramer no exporta CSV) |
+| El aviso nombra el campo («Coeficiente vertical k_v») | se traduce | B: `[role=alert]` (banner del borrador) |
+| El bloqueo sobrevive a cambiar de pestaña (JSON / Formulario) | se traduce | B: cambio de vista (Informe) y de paso, que pide confirmación |
+| Resultado viejo: exportar deshabilitados y «Recalcula para exportar» | se traduce | B: `title` «Hay cambios sin calcular…» y chip «Cambios sin calcular» |
+| Recalcular habilita los exportar | se conserva | B |
+| Captura del aviso de borrador | se conserva | B |
+
+## Vistas, pestañas y desplazamiento
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| Desplazamiento de documento a 1366 y 1440 px (rueda, End) | ya no aplica | sustituido por W02: sin desplazamiento de página desde 768 px |
+| Desplazamiento de documento a 390 px | se traduce | D: apilado; la página es más alta que la ventana, la rueda la mueve, End llega al final |
+| Pestañas «Formulario» y «JSON» | ya no aplica | el JSON está en la vista «Informe»; las pestañas son los pasos y las vistas |
+| `#wall-kind` (select de tipo) | ya no aplica | el tipo se elige en «Archivo ▸ Nuevo: <tipo>» |
+| `.wall-status`, `section[data-figures]` como señales de cálculo | se traduce | HUD `data-state` (`current` o `error`) y `[data-testid=wall-canvas]` |
+| Enlace «Muros» del editor | se conserva | E |
+| Editor con `overflow: hidden` a 1366 × 768 | se conserva | E |
+
+## Integración UX de la fase 0 (MB-F0A)
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| Confirmación «Descartar los cambios sin guardar» al elegir ejemplo, abrir archivo; «Seguir editando» conserva | se conserva | U |
+| Cambiar de tipo con cambios pide confirmación; «Seguir editando» deja el tipo | se traduce | U: «Archivo ▸ Nuevo: Muro en voladizo» en lugar del select de tipo |
+| Autoguardado `ogs.wall.draft.v1`; recuperar, descartar, cuenta como cambio sin guardar | se conserva | U |
+| Subtítulo «Muro en voladizo · ogs-wall» | se traduce | W07: «Diseño de muros · <tipo>» |
+| «Calcular» mide 40 px | se conserva | U |
+| Ctrl+Intro (con y sin foco), Ctrl+S, Ctrl+O | se conserva | U. El resultado «Documento cambiado» pasa a «Cambios sin calcular» |
+| `title` con el atajo en Calcular, Guardar y Abrir | se conserva | U. Guardar y Abrir están en el menú Archivo |
+| Región del barrido sísmico enfocable solo si desborda (U-09) | se conserva | W11 y Resultados |
+| Códigos del contrato fuera del texto (U-13) | se conserva | C |
+
+## Accesibilidad
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| axe (sin serias ni críticas) en berlinés, voladizo, sismo, tablestaca, JSON; 1440 y 390 | se traduce | W11: axe en cada vista de cada tipo, 2 temas, 1440 y 390; etiquetas wcag2a…wcag22aa |
+| axe del aviso de recuperación y de la confirmación | se conserva | U |
+
+## Carga, errores y sin conexión
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| Sin errores de página ni de consola en cada bloque | se conserva | K |
+| Modo sin conexión: abre la página y calcula FHWA | se traduce | S: el encabezado (subtítulo «Diseño de muros · …») en lugar del h1 |
+
+## Comprobaciones nuevas (PLAN_A W01–W12 y brief W+)
+
+W01 errores (cuatro tipos, vistas, temas) · W02 sin desplazamiento desde 768 px y dato clave en viewport a 1280 y 1440 ·
+W03 `scrollWidth ≤ innerWidth` a 320–1440 · W04 fuentes (A04) · W05 primario (A05) · W06 tema (A06) · W07 cabecera con
+tipo (A07) · W08 pasos y resumen ≤ 40 · W09 vistas y nodo `svg` · W10 FS mínimo del HUD igual al de la tabla · W11 axe
+por vista · W12 objetivos ≥ 24 px a 1440, ≥ 40 px a 390, nombres y emojis (A12, A14, A15) · W+ un solo «Calcular» (A11),
+deshacer y rehacer, selección de caso, «Ir al campo», exportaciones bloqueadas con cambios sin calcular, Archivo ▸ Nuevo
+de los cuatro tipos, tema por omisión.

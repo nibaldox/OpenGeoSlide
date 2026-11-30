@@ -1,8 +1,11 @@
-// Guion e2e de la página de muros («Diseño de muros», ?herramienta=muros), MB-WE. Chrome headless con playwright-core (la
-// carpeta OGS_Q lo tiene instalado, sin dependencias del repo). Recorre los cuatro tipos en tema claro y en oscuro: abrir,
-// calcular, CSV, guardar y volver a abrir, las cifras de cada tipo y las figuras a escala. Después, la integración UX
-// (MB-F0A): confirmación al reemplazar, borrador y recuperación, axe por estados, subtítulo por tipo, botón primario,
-// atajos de teclado y los pendientes visuales; y, al final, el modo sin conexión (se omite con OGS_MUROS_SIN_CONEXION=0).
+// Guion e2e de la página de muros («Diseño de muros», ?herramienta=muros) en el armazón del editor (MB-P1E, modelo A,
+// fase 1, ola 3). Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, sin dependencias del repo).
+// Recorre los cuatro tipos en tema claro y en oscuro: cifras de los ejemplos publicados, CSV, guardar y volver a abrir,
+// figuras a escala, MB-E16 (borradores, desactualizado, figuras robustas, rótulos de Broms, k_v), la integración UX de
+// la fase 0 (MB-F0A: confirmación al reemplazar, borrador y recuperación, subtítulo por tipo, atajos, reglas de rótulos
+// y flechas medidas en Chrome) y, por último, W01–W12 de PLAN_A.md más las comprobaciones complementarias del brief
+// (W+: deshacer y rehacer, selección de caso, «Ir al campo», exportaciones bloqueadas, un solo «Calcular»). Al final,
+// el modo sin conexión (se omite con OGS_MUROS_SIN_CONEXION=0). Lista completa por grupo: README.md.
 //
 // Uso (lo lanza run.sh, que construye la web y la sirve con vite preview):
 //   OGS_URL=http://127.0.0.1:5195/ OUT=<carpeta> OGS_Q=<carpeta con playwright-core> node docs/mb/e2e/muros.mjs
@@ -20,10 +23,11 @@ import { fileURLToPath } from 'node:url';
 
 const TMP = process.env.TMPDIR ?? os.tmpdir();
 const Q = process.env.OGS_Q ?? path.join(TMP, 'mb-e2e', 'Q');
-const { chromium } = createRequire(path.join(Q, 'x.js'))('playwright-core');
+const requireQ = createRequire(path.join(Q, 'x.js'));
+const { chromium } = requireQ('playwright-core');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** axe-core (aceptación de accesibilidad): la carpeta OGS_Q lo tiene; OGS_AXE apunta a otro axe.min.js. */
-const AXE = process.env.OGS_AXE ?? createRequire(path.join(Q, 'x.js')).resolve('axe-core/axe.min.js');
+const AXE = process.env.OGS_AXE ?? requireQ.resolve('axe-core/axe.min.js');
 /** Documentos de prueba del guion (copias de los del revisor, sin rutas absolutas). */
 const NEGATIVE_DOC = path.join(HERE, 'negative-3-1.ogw.json');
 const CONTACTO_DOC = path.join(HERE, 'contacto-no-aviso5.ogw.json');
@@ -44,6 +48,33 @@ const CSV_HEADER = [
   'profile', 'drilled_total', 'drilled_total_adopted', 'objective',
 ];
 
+/**
+ * Los cuatro tipos: ejemplo publicado, título del tipo (subtítulo «Diseño de muros · <título>» y «Nuevo: <título>»),
+ * pasos con su nombre exacto (`wallSteps`, en orden) y vistas (`id`, nombre exacto de la pestaña).
+ */
+const KINDS = [
+  {
+    key: 'berlines', file: 'fhwa_ejemplo_1', title: 'Muro berlinés anclado',
+    steps: ['Terreno', 'Muro y documento', 'Anclajes', 'Pilas', 'Optimización'],
+    views: [['canvas', 'Lienzo'], ['results', 'Resultados'], ['alternatives', 'Alternativas'], ['report', 'Informe']],
+  },
+  {
+    key: 'voladizo', file: 'craig_ejemplo_6_4', title: 'Muro en voladizo',
+    steps: ['Geometría', 'Relleno y cimentación', 'Agua y sobrecarga', 'Interfaz y pasivo', 'Sismo', 'Teorías'],
+    views: [['canvas', 'Lienzo'], ['results', 'Resultados'], ['report', 'Informe']],
+  },
+  {
+    key: 'sismo', file: 'kramer_ejemplo_11_1', title: 'Empuje sísmico',
+    steps: ['Muro y documento', 'Terreno', 'Interfaz', 'Sismo'],
+    views: [['canvas', 'Lienzo'], ['results', 'Resultados'], ['report', 'Informe']],
+  },
+  {
+    key: 'tablestaca', file: 'das_tablestaca', title: 'Tablestaca en voladizo',
+    steps: ['Muro y documento', 'Suelo', 'Agua', 'Diseño'],
+    views: [['canvas', 'Lienzo'], ['results', 'Resultados'], ['report', 'Informe']],
+  },
+];
+const KIND_BY_FILE = Object.fromEntries(KINDS.map((k) => [k.file, k]));
 const results = [];
 let failed = 0;
 let passed = 0;
@@ -63,7 +94,12 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(OUT, `${safe(name)}.png`), fullPage: true });
 }
 
-/** Un contexto de Chrome con el tema fijado (localStorage y `data-theme`) y la guía de primera visita cerrada. */
+const themeTag = (theme) => (theme === 'dark' ? 'oscuro' : 'claro');
+
+/**
+ * Un contexto de Chrome. `theme` fija el tema (localStorage `ogs.theme.v1` y `colorScheme`) en cada carga; `null` no toca
+ * el almacenamiento del tema (W06: el tema por omisión y su persistencia). La guía de primera visita queda cerrada.
+ */
 async function openContext(browser, theme, width = 1280, height = 900) {
   const ctx = await browser.newContext({
     viewport: { width, height },
@@ -73,7 +109,7 @@ async function openContext(browser, theme, width = 1280, height = 900) {
   await ctx.addInitScript((t) => {
     try {
       localStorage.setItem('ogs.onboarding.v1', 'seen');
-      localStorage.setItem('ogs.theme.v1', t);
+      if (t !== null) localStorage.setItem('ogs.theme.v1', t);
     } catch {
       /* sin almacenamiento: el guion sigue con el tema por omisión */
     }
@@ -90,27 +126,43 @@ async function openContext(browser, theme, width = 1280, height = 900) {
   return { ctx, page, errors };
 }
 
-/** Valor (3.ª celda) de la fila de una tabla cuya magnitud (2.ª celda) es `label`; `null` si no hay fila. */
-async function valueOf(page, label, startsWith = false) {
-  return page.evaluate(
-    ({ label: wanted, startsWith: prefix }) => {
-      for (const tr of document.querySelectorAll('table tbody tr')) {
-        const magnitude = tr.querySelectorAll('td')[1]?.textContent.trim() ?? '';
-        if (prefix ? magnitude.startsWith(wanted) : magnitude === wanted) return tr.querySelectorAll('td')[2]?.textContent.trim() ?? null;
-      }
-      return null;
-    },
-    { label, startsWith },
-  );
+/** Abre la página de muros y espera a que el motor diga su versión (el armazón siempre está en el DOM). */
+async function gotoWall(page) {
+  await page.goto(WALL);
+  await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+  await page.waitForFunction(() => /Motor ogs-wall/.test(document.querySelector('[data-testid="engine-status"]')?.textContent ?? ''), null, {
+    timeout: 60000,
+  });
 }
 
-/**
- * Si el cambio de ejemplo o la apertura reemplazan un documento con cambios sin guardar, la página pide confirmación
- * (U-01). El guion la acepta («Descartar cambios») salvo que `answer` diga otra cosa, y devuelve si la hubo.
- */
-async function answerDiscard(page, answer = 'Descartar cambios') {
+/** Subtítulo de la cabecera («Diseño de muros · <tipo>»). */
+const subtitle = (page) => page.locator('header .app-sub').first().textContent().then((t) => (t ?? '').replace(/\s+/g, ' ').trim());
+
+/** Valor de un select o campo, por id (lee aunque el panel esté oculto). */
+const valueById = (page, id) => page.locator(`#${id}`).inputValue();
+
+/** Cierra cualquier menú desplegable (popover) abierto. */
+async function closeMenus(page) {
+  await page.evaluate(() => {
+    for (const p of document.querySelectorAll('[popover]')) {
+      if (p.matches(':popover-open')) p.hidePopover();
+    }
+  });
+}
+
+/** Abre un menú de la cabecera («Archivo» o «Exportar»). */
+async function openMenu(page, name) {
+  await page.locator('.ua-menus').getByRole('button', { name, exact: true }).click();
+  await page.waitForTimeout(120);
+}
+
+/** Pulsa un elemento de un menú abierto (`exact`). */
+const menuButton = (page, name) => page.locator('.ua-menus').getByRole('button', { name, exact: true });
+
+/** Si una acción reemplaza un documento con cambios sin guardar, la página pide confirmación (U-01). Acepta por omisión. */
+async function answerDiscard(page, answer = 'Descartar cambios', wait = 800) {
   const dialog = page.getByRole('alertdialog');
-  const asked = await dialog.waitFor({ state: 'visible', timeout: 800 }).then(
+  const asked = await dialog.waitFor({ state: 'visible', timeout: wait }).then(
     () => true,
     () => false,
   );
@@ -118,44 +170,139 @@ async function answerDiscard(page, answer = 'Descartar cambios') {
   return asked;
 }
 
-/** Elige un ejemplo (con la confirmación si hay cambios sin guardar). */
+/** Título del diálogo de confirmación abierto, o `null` si no hay ninguno visible. */
+async function dialogTitle(page) {
+  const dialog = page.getByRole('alertdialog');
+  if ((await dialog.count()) === 0) return null;
+  if (!(await dialog.first().isVisible().catch(() => false))) return null;
+  return (await dialog.locator('h2').first().textContent())?.trim() ?? null;
+}
+
+/** Cancela la confirmación abierta («Seguir editando») y espera a que se cierre. */
+async function keepEditing(page) {
+  // El diálogo de reemplazo dice «Seguir editando»; el de cambio de paso, «Seguir en este paso». Sin el botón correcto el
+  // diálogo queda abierto y tapa las pestañas: por eso se espera a que desaparezca.
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: /^Seguir (editando|en este paso)$/ }).first().click().catch(() => {});
+  await dialog.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+}
+
+/** Elige un ejemplo publicado en «Archivo» (con la confirmación si hay cambios sin guardar). */
 async function pickExample(page, file) {
+  await openMenu(page, 'Archivo');
   await page.selectOption('#wall-example', file);
   await answerDiscard(page);
+  await closeMenus(page);
 }
 
-/** Elige un archivo en el campo oculto (con la confirmación si hay cambios sin guardar). */
+/** Abre un archivo en el campo oculto del armazón (con la confirmación si hay cambios sin guardar). */
 async function pickFile(page, file) {
-  await page.setInputFiles('input[type="file"]', file);
+  await page.setInputFiles('[data-testid="file-open"]', file);
   await answerDiscard(page);
 }
 
-/** Elige un ejemplo y pulsa «Calcular». `true` si el informe se muestra (`.wall-status`). */
-async function calculate(page, file) {
-  await pickExample(page, file);
-  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-  try {
-    await page.waitForSelector('.wall-status', { timeout: 60000 });
-    await page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled, null, { timeout: 60000 });
-    return true;
-  } catch {
-    return false;
-  }
+/** «Archivo ▸ Nuevo: <tipo>» (con la confirmación si hay cambios sin guardar); espera a que el subtítulo cambie. */
+async function newKind(page, title) {
+  await openMenu(page, 'Archivo');
+  await menuButton(page, `Nuevo: ${title}`).click();
+  await answerDiscard(page, 'Descartar cambios', 2500);
+  await closeMenus(page);
+  await page.waitForFunction((t) => (document.querySelector('header .app-sub')?.textContent ?? '').replace(/\s+/g, ' ').trim() === `Diseño de muros · ${t}`, title, { timeout: 4000 }).catch(() => {});
 }
 
-/**
- * Figuras a escala de la página: `svg[role=img]` dentro de `section[data-figures]`. Comprueba que haya `expected`, que cada
- * una tenga `aria-label` no vacío y que su SVG (renderizado) no sea más ancho que su contenedor.
+/** Espera al resultado del último «Calcular»: la HUD sale de «busy» con un resultado vigente (`current`) o un error. */
+async function settle(page) {
+  return page
+    .waitForFunction(
+      () => {
+        const state = document.querySelector('[data-testid="result-summary"]')?.dataset.state;
+        return (state === 'current' || state === 'error') && document.querySelector('[data-testid="calc-progress"]') === null;
+      },
+      null,
+      { timeout: 60000 },
+    )
+    .then(() => true, () => false);
+}
+
+/** Pulsa «Calcular» (el del pie o el compacto) y espera. `true` si el resultado vale (HUD `current`). */
+async function calcNow(page) {
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await settle(page);
+  return (await page.locator('[data-testid="result-summary"]').getAttribute('data-state').catch(() => null)) === 'current';
+}
+
+/** Elige un ejemplo y pulsa «Calcular». `true` si el resultado vale. */
+async function calculate(page, file) {
+  await pickExample(page, file);
+  return calcNow(page);
+}
+
+/** Pestaña de un paso de la barra «Modelo» (el id es `wa-tab-<paso>`). */
+async function goStep(page, id) {
+  await page.locator(`#wa-tab-${id}`).click();
+  await page.waitForTimeout(120);
+}
+
+/** Pestaña de una vista (`wa-view-<id>`). Las vistas van montadas; esto solo muestra la elegida. */
+async function goView(page, id) {
+  await page.locator(`#wa-view-${id}`).click();
+  await page.waitForTimeout(120);
+}
+
+/** Texto del chip de estado de la cabecera (`data-testid="run-status"`). */
+const chipText = (page) => page.evaluate(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() ?? null);
+
+/** Estado de los botones de exportar y calcular: `disabled` de cada uno y el `title` del informe. */
+async function exportState(page) {
+  return page.evaluate(() => {
+    const menu = (name) => [...document.querySelectorAll('.ua-menus button')].find((b) => b.textContent.trim() === name);
+    const foot = document.querySelector('.ua-report-btn');
+    const calc = document.querySelector('.ua-check');
+    const informeMenu = menu('Informe (JSON)');
+    const csv = menu('Alternativas (CSV)');
+    return {
+      calcular: calc ? calc.disabled : null,
+      guardar: menu('Guardar')?.disabled ?? null,
+      informe: foot ? foot.disabled : null,
+      informeTitle: foot?.title ?? '',
+      informeMenu: informeMenu ? informeMenu.disabled : null,
+      csv: csv ? csv.disabled : null,
+      csvTitle: csv?.title ?? '',
+    };
+  });
+}
+
+/** Texto de los avisos con `role=alert` de la página (el borrador inválido los nombra). */
+const draftAlert = (page) => page.locator('[role="alert"]').allTextContents().then((t) => t.join(' | '));
+
+/** Descarga el informe (`{ document, report }`) desde el pie y lo lee. */
+async function reportDownload(page) {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator('.ua-report-btn').click()]);
+  return download;
+}
+
+/** Fondo visible de la página: el primer ancestro del área principal con color de fondo (el `body` puede ser transparente). */
+const FONDO_JS = `(() => { for (let n = document.querySelector('.ua-main') ?? document.body; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return null; })()`;
+
+/** Espera a que haya `n` figuras del lienzo dibujadas (tras volver de otra vista, el lienzo se vuelve a medir y a pintar). */
+async function waitFigures(page, n = 1) {
+  await page.waitForFunction((k) => document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]').length >= k, n, { timeout: 8000 }).catch(() => {});
+}
+
+/** Figuras a escala del Lienzo: `svg[role=img]` dentro de la tarjeta del lienzo (`[data-testid="wall-canvas"]`). Comprueba
+ * que haya `expected`, que cada una tenga `aria-label` no vacío y que su SVG no sea más ancho que su hueco (`.wall-fig-slot`).
  */
 async function figures(page, tag, expected) {
+  await goView(page, 'canvas');
+  await waitFigures(page, expected);
   const list = await page.evaluate(() =>
-    [...document.querySelectorAll('section[data-figures]')].flatMap((sec) => {
-      const container = sec.getBoundingClientRect().width;
-      return [...sec.querySelectorAll('svg[role="img"]')].map((svg) => ({
+    [...document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]')].map((svg) => {
+      const slot = svg.closest('.wall-fig-slot') ?? svg.parentElement;
+      return {
         label: svg.getAttribute('aria-label') ?? '',
         width: Math.round(svg.getBoundingClientRect().width * 10) / 10,
-        container: Math.round(container * 10) / 10,
-      }));
+        container: Math.round((slot?.getBoundingClientRect().width ?? 0) * 10) / 10,
+      };
     }),
   );
   check(`${tag}: ${expected} figura(s) con role=img y aria-label`, list.length === expected && list.every((f) => f.label.trim() !== ''), {
@@ -169,13 +316,12 @@ async function figures(page, tag, expected) {
 }
 
 /**
- * Todo lo que pinta cada figura de la página (`line`, `path`, `polygon`, `polyline`, `rect`, `circle` y `text`, fuera de
- * `<defs>`) cae dentro de su `svg[role=img]`: se mide `getBoundingClientRect` de cada hijo contra el de su SVG, con 0,5 px
- * de tolerancia. Así una cota, una flecha o un rótulo que se sale del dibujo falla aunque no sea un texto (MB-E16, cota de D_p).
+ * Todo lo que pinta cada figura del lienzo (`line`, `path`, `polygon`, `polyline`, `rect`, `circle` y `text`, fuera de
+ * `<defs>`) cae dentro de su `svg[role=img]`, con 0,5 px de tolerancia (MB-E16, cota de D_p).
  */
 async function shapesInside(page, tag) {
   const r = await page.evaluate(() => {
-    const svgs = [...document.querySelectorAll('section[data-figures] svg[role="img"]')];
+    const svgs = [...document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]')];
     const outside = [];
     let elements = 0;
     for (const svg of svgs) {
@@ -195,7 +341,36 @@ async function shapesInside(page, tag) {
   check(`${tag}: todos los hijos del SVG (líneas, flechas, rótulos…) dentro de su figura (${r.elementos} elementos)`, r.figuras > 0 && r.fuera === 0, r);
 }
 
-/** Abre la página de muros (desde el enlace «Muros» del editor) con el tema del contexto. */
+/** Valor (3.ª celda) de la fila de una tabla de Resultados cuya magnitud (2.ª celda) es `label`; `null` si no hay fila. */
+async function valueOf(page, label, startsWith = false) {
+  return page.evaluate(
+    ({ label: wanted, startsWith: prefix }) => {
+      for (const tr of document.querySelectorAll('#wa-view-results-panel table tbody tr')) {
+        const magnitude = tr.querySelectorAll('td')[1]?.textContent.trim() ?? '';
+        if (prefix ? magnitude.startsWith(wanted) : magnitude === wanted) return tr.querySelectorAll('td')[2]?.textContent.trim() ?? null;
+      }
+      return null;
+    },
+    { label, startsWith },
+  );
+}
+
+/** Códigos del contrato (MB-n, MV-n, EM-n, TV-n) escritos como texto en los resultados (U-13). El `title` no cuenta. */
+async function codeLeaks(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector('#wa-view-results-panel') ?? document.body;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest('.wall-source, script, style')) continue; // la columna «Fuente» cita el contrato
+      for (const m of node.textContent.matchAll(/\b(?:MB|MV|EM|TV)-\d+[a-z]?\b/g)) hits.push(m[0]);
+    }
+    return hits;
+  });
+}
+
+/** Abre la página de muros desde el enlace «Muros» del editor (el enlace sigue en la fase 1). */
 async function openWallFromEditor(page, theme, tag) {
   await page.goto(BASE);
   await page.waitForSelector('[data-layer="regions"] polygon', { timeout: 60000 });
@@ -209,126 +384,128 @@ async function openWallFromEditor(page, theme, tag) {
   check(`${tag}: el enlace «Muros» existe`, (await link.count()) === 1 && text === 'Muros', { texto: text });
   await link.click();
   await page.waitForURL(/herramienta=muros/);
-  await page.waitForSelector('#wall-kind', { timeout: 60000 });
-  await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
-  const h1 = (await page.locator('h1').first().textContent())?.trim();
-  check(`${tag}: la página de muros se abre desde el enlace`, h1 === 'Diseño de muros', { h1 });
-}
-
-/** `true` si el botón de ese texto exacto está deshabilitado; `null` si no existe. */
-async function disabledOf(page, name) {
-  return page.evaluate((wanted) => {
-    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === wanted);
-    return button ? button.disabled : null;
-  }, name);
-}
-
-/** Texto del primer aviso de la página con `role="alert"` que habla de un número (el borrador inválido), o ''. */
-async function draftAlert(page) {
-  return (await page.locator('.wall-issue[role="alert"]').allTextContents()).join(' | ');
+  await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+  await page.waitForFunction(() => /Motor ogs-wall/.test(document.querySelector('[data-testid="engine-status"]')?.textContent ?? ''), null, {
+    timeout: 60000,
+  });
+  const sub = await subtitle(page);
+  check(`${tag}: la página de muros se abre desde el enlace («Diseño de muros · …»)`, sub.startsWith('Diseño de muros · '), { subtitulo: sub });
 }
 
 /**
- * Borrador inválido (MB-E16 punto 8) y resultado desactualizado (punto 9), con Kramer: «-» en k_v bloquea Calcular,
- * Guardar y los dos exportar; el aviso nombra el campo; el bloqueo sobrevive al cambio de pestaña; corregido el campo,
- * el resultado viejo deja los exportar deshabilitados hasta recalcular.
+ * Borrador inválido (MB-E16 punto 8) y resultado desactualizado (punto 9), con Kramer: «-» en k_v bloquea Calcular, Guardar
+ * y el informe; el aviso nombra el campo; el bloqueo sobrevive a cambiar de vista; al cambiar de paso con el borrador
+ * pide confirmación; corregido el campo, el resultado viejo deja el informe deshabilitado («Hay cambios sin calcular»)
+ * hasta recalcular. Después, lo mismo con el CSV del berlinés (MB-E16 punto 8 y 9: «Alternativas (CSV)»).
  */
 async function draftBlocking(page, tag) {
   await pickExample(page, 'kramer_ejemplo_11_1');
-  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-  await page.waitForSelector('.wall-status', { timeout: 60000 });
-  const clean = {
-    calcular: await disabledOf(page, 'Calcular'),
-    guardar: await disabledOf(page, 'Guardar'),
-    csv: await disabledOf(page, 'Exportar CSV'),
-    informe: await disabledOf(page, 'Exportar informe (JSON)'),
-  };
-  check(`${tag}: con el documento válido, Calcular, Guardar y los dos exportar están habilitados`, !clean.calcular && !clean.guardar && clean.csv === false && clean.informe === false, clean);
+  await calcNow(page);
+  const clean = await exportState(page);
+  check(`${tag}: con el documento válido, Calcular, Guardar e Informe (JSON) están habilitados`, clean.calcular === false && clean.guardar === false && clean.informe === false && clean.informeMenu === false, clean);
 
+  await goStep(page, 'sismo');
   await page.fill('#wf-seismic-kv', '-');
   await page.waitForTimeout(300);
-  const blocked = {
-    calcular: await disabledOf(page, 'Calcular'),
-    guardar: await disabledOf(page, 'Guardar'),
-    csv: await disabledOf(page, 'Exportar CSV'),
-    informe: await disabledOf(page, 'Exportar informe (JSON)'),
-  };
-  check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar y los dos exportar`, blocked.calcular === true && blocked.guardar === true && blocked.csv === true && blocked.informe === true, blocked);
+  const blocked = await exportState(page);
+  check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar e Informe (JSON)`, blocked.calcular === true && blocked.guardar === true && blocked.informe === true && blocked.informeMenu === true, blocked);
   const alert = await draftAlert(page);
   check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k_v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
-  // Captura del viewport desde la barra de herramientas: el aviso queda debajo de los botones, a la vista.
-  await page.locator('.wall-toolbar').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.locator('.ua-notices').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, `${safe(tag)}-borrador-invalido.png`) });
 
-  await page.getByRole('tab', { name: 'JSON' }).click();
-  const inJson = await disabledOf(page, 'Calcular');
-  await page.getByRole('tab', { name: 'Formulario' }).click();
-  check(`${tag}: el bloqueo sigue al cambiar de pestaña`, inJson === true && (await disabledOf(page, 'Calcular')) === true && (await draftAlert(page)).includes('k_v'), { enJson: inJson });
+  // Cambiar de paso con un borrador inválido pide confirmación; «Seguir editando» deja el paso y el campo como estaban.
+  await page.locator('#wa-tab-muro').click();
+  const asked = await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+  const stepTitle = asked ? await dialogTitle(page) : null;
+  await keepEditing(page);
+  const stillSismo = (await page.locator('#wa-tab-sismo').getAttribute('aria-selected')) === 'true';
+  const cerrado = !(await page.getByRole('alertdialog').isVisible().catch(() => false));
+  check(`${tag}: cambiar de paso con un borrador inválido pide confirmación, y «Seguir en este paso» cierra el diálogo y se queda en el paso`, asked && stillSismo && cerrado, { titulo: stepTitle, pasoSismo: stillSismo, cerrado });
+
+  // El bloqueo sobrevive a cambiar de vista (MB-E16 punto 8: «también al cambiar de pestaña»).
+  await goView(page, 'report');
+  const inReport = await exportState(page);
+  const alertInReport = (await draftAlert(page)).includes('k_v');
+  await goView(page, 'canvas');
+  check(`${tag}: el bloqueo sigue al cambiar de vista`, inReport.calcular === true && inReport.informe === true && alertInReport, { enInforme: inReport });
 
   await page.fill('#wf-seismic-kv', '0,05');
   await page.waitForTimeout(300);
-  const stale = {
-    calcular: await disabledOf(page, 'Calcular'),
-    csv: await disabledOf(page, 'Exportar CSV'),
-    informe: await disabledOf(page, 'Exportar informe (JSON)'),
-    recalcula: await page.getByText('Recalcula para exportar', { exact: true }).count(),
-  };
-  check(`${tag}: con el documento corregido, el resultado viejo deja los exportar deshabilitados («Recalcula para exportar»)`, stale.calcular === false && stale.csv === true && stale.informe === true && stale.recalcula === 1, stale);
+  const stale = { ...(await exportState(page)), chip: await chipText(page) };
+  check(
+    `${tag}: con el documento corregido, el resultado viejo deja Informe (JSON) deshabilitado y lo dice («Hay cambios sin calcular»)`,
+    stale.calcular === false && stale.informe === true && stale.informeTitle.includes('Hay cambios sin calcular') && stale.chip === 'Cambios sin calcular',
+    stale,
+  );
+  await calcNow(page);
+  const fresh = await exportState(page);
+  check(`${tag}: recalcular habilita Informe (JSON) (k_v = 0,05)`, fresh.informe === false && fresh.informeMenu === false, fresh);
 
-  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled && document.querySelector('.wall-status') !== null, null, {
-    timeout: 60000,
-  });
-  const fresh = { csv: await disabledOf(page, 'Exportar CSV'), informe: await disabledOf(page, 'Exportar informe (JSON)') };
-  check(`${tag}: recalcular habilita los dos exportar (k_v = 0,05)`, fresh.csv === false && fresh.informe === false, fresh);
+  // Lo mismo con el CSV del berlinés (el único tipo que exporta «Alternativas (CSV)»).
+  await pickExample(page, 'fhwa_ejemplo_1');
+  await calcNow(page);
+  await goStep(page, 'terreno');
+  const v0 = await valueById(page, 'wf-ground-retained-unit-weight');
+  await page.fill('#wf-ground-retained-unit-weight', '-');
+  await page.waitForTimeout(300);
+  const csvBlocked = await exportState(page);
+  check(`${tag}: berlinés con un borrador inválido: Calcular, Guardar, Informe (JSON) y Alternativas (CSV) deshabilitados`, csvBlocked.calcular === true && csvBlocked.guardar === true && csvBlocked.informe === true && csvBlocked.informeMenu === true && csvBlocked.csv === true, csvBlocked);
+  // Corregido a otro valor válido: el documento cambia respecto del calculado y el resultado queda desactualizado. (Volver al
+  // mismo valor calculado no cambia el documento: el resultado sigue vigente, y así lo muestra el producto.)
+  await page.fill('#wf-ground-retained-unit-weight', v0 === '19,5' ? '18' : '19,5');
+  await page.waitForTimeout(300);
+  const csvStale = await exportState(page);
+  check(`${tag}: berlinés corregido sin calcular: Alternativas (CSV) deshabilitado y «Hay cambios sin calcular»`, csvStale.csv === true && csvStale.csvTitle.includes('Hay cambios sin calcular') && csvStale.calcular === false, csvStale);
+  await calcNow(page);
+  const csvFresh = await exportState(page);
+  check(`${tag}: berlinés recalculado: Alternativas (CSV) habilitado`, csvFresh.csv === false, csvFresh);
 }
 
-/** «Exportar informe (JSON)» descarga `{ document, report }` con el documento calculado (Kramer, k_v = 0,05). */
+/** «Informe (JSON)» descarga `{ document, report }` con el documento calculado (Kramer, k_v = 0,05). */
 async function reportExport(page, tag) {
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Exportar informe (JSON)', exact: true }).click(),
-  ]);
+  await goView(page, 'report');
+  const download = await reportDownload(page);
   const file = path.join(OUT, `${safe(tag)}-informe.json`);
   await download.saveAs(file);
   const data = JSON.parse(readFileSync(file, 'utf8'));
   check(
-    `${tag}: «Exportar informe (JSON)» descarga { document, report } con el documento calculado`,
+    `${tag}: «Informe (JSON)» descarga { document, report } con el documento calculado`,
     Object.keys(data).join(',') === 'document,report' && data.document?.seismic?.kv === 0.05 && data.report?.wall_type === 'earth_thrust',
     { nombre: download.suggestedFilename(), claves: Object.keys(data) },
   );
+  await goView(page, 'canvas');
 }
 
 /** Broms (MB-E16 punto 11; U-13): con empuje activo, la fila de MB-19 y la de MB-20 de referencia; sin él, una sola fila de MB-20. */
 async function bromsRows(page, tag) {
   const labelsNow = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('table.wall-table tbody tr')].map((tr) => tr.querySelectorAll('td')[1]?.textContent.trim() ?? '').filter((t) => /Empotramiento/.test(t)),
+      [...document.querySelectorAll('#wa-view-results-panel table tbody tr')]
+        .map((tr) => tr.querySelectorAll('td')[1]?.textContent.trim() ?? '')
+        .filter((t) => /Empotramiento/.test(t)),
     );
   await pickExample(page, 'fhwa_ejemplo_1');
-  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-  await page.waitForSelector('.wall-status', { timeout: 60000 });
+  await calcNow(page);
+  await goView(page, 'results');
   const withActive = await labelsNow();
   // U-13: el rótulo dice el método; el código va en title.
   const titles = await page.evaluate(() =>
-    [...document.querySelectorAll('table.wall-table tbody tr')]
+    [...document.querySelectorAll('#wa-view-results-panel table tbody tr')]
       .map((tr) => tr.querySelectorAll('td')[1]?.querySelector('[title]'))
       .filter((el) => el && /Empotramiento/.test(el.textContent))
       .map((el) => el.getAttribute('title')),
   );
   check(
     `${tag}: Broms con empuje activo: «Empotramiento mínimo con empuje activo» y «… sin empuje activo (referencia)», con MB-19 y MB-20 en title`,
-    withActive.some((l) => l === 'Empotramiento mínimo con empuje activo') &&
-      withActive.some((l) => l === 'Empotramiento mínimo sin empuje activo (referencia)') &&
-      titles.includes('MB-19') &&
-      titles.includes('MB-20'),
+    withActive.some((l) => l === 'Empotramiento mínimo con empuje activo') && withActive.some((l) => l === 'Empotramiento mínimo sin empuje activo (referencia)') && titles.includes('MB-19') && titles.includes('MB-20'),
     { filas: withActive, titles },
   );
 
   await pickFile(page, BROMS_NO_ACTIVE_DOC);
   await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-  await page.waitForSelector('.wall-status', { timeout: 60000 });
+  await calcNow(page);
+  await goView(page, 'results');
   const withoutActive = await labelsNow();
   check(
     `${tag}: Broms sin empuje activo: «Empotramiento mínimo (Broms sin empuje activo)» y ninguna fila «con empuje activo»`,
@@ -342,6 +519,7 @@ async function bromsRows(page, tag) {
  * horizontal o vertical del dibujo (flechas, cotas, bordes). Mide las cajas renderizadas, con 1 px de tolerancia.
  */
 async function labelsClear(page, tag) {
+  await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
   const r = await page.evaluate(() => {
     const svg = document.querySelector('figure.fig-retaining svg');
     if (!svg) return null;
@@ -372,14 +550,12 @@ async function labelsClear(page, tag) {
 async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = 'negative-3-1') {
   const { ctx, page, errors } = await openContext(browser, theme, 1440);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     await pickFile(page, file);
     await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-    await page.waitForSelector('.wall-status', { timeout: 60000 });
+    await calcNow(page);
     await page.waitForTimeout(500);
+    await goView(page, 'canvas');
     const state = await page.evaluate(() => ({
       caracteres: document.body.innerText.length,
       figura: document.querySelector('figure.fig-retaining svg[role="img"]')?.getAttribute('aria-label')?.slice(0, 40) ?? null,
@@ -396,7 +572,7 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
       return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
     });
     check(`${tag}: a 1440 × 900, la figura de ${name} (o su mensaje) está a la vista`, inView, { figura: state.figura, mensaje: state.mensaje });
-    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio en el dibujo`, state.leyenda.every((t) => t.startsWith('Rótulo sin sitio en el dibujo: ')), {
+    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio (en el lienzo compacto, la línea «Fuerzas del caso» lo dice una vez)`, state.leyenda.every((t) => t.includes('Rótulo sin sitio en el dibujo: ') || t.startsWith('Fuerzas del caso, valores en Resultados')), {
       leyenda: state.leyenda,
     });
     await shapesInside(page, `${tag}: ${name}`);
@@ -425,17 +601,16 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
 }
 
 /**
- * La tabla de casos de S2 cabe sin desplazamiento horizontal a 1280 y 1440 px (MB-E16, revisión web, punto 2): su bloque no
- * desborda y la página tampoco. A 320 px la tabla se desplaza (respaldo), y no se mide aquí.
+ * La tabla de casos de S2 cabe sin desplazamiento horizontal a 1280 y 1440 px (MB-E16, revisión web, punto 2): su bloque
+ * (`.wall-block`) no desborda y la página tampoco.
  */
 async function casesFit(browser, theme, tag) {
   for (const width of [1280, 1440]) {
     const { ctx, page, errors } = await openContext(browser, theme, width);
     try {
-      await page.goto(WALL);
-      await page.waitForSelector('#wall-kind', { timeout: 60000 });
-      await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+      await gotoWall(page);
       const ok = await calculate(page, 'sintetico_s2_muro');
+      await goView(page, 'results');
       const m = await page.evaluate(() => {
         const table = document.querySelector('table.wall-cases');
         const block = table?.closest('.wall-block');
@@ -452,46 +627,31 @@ async function casesFit(browser, theme, tag) {
 }
 
 /**
- * Desplazamiento de la página de muros (MB-FS): con FHWA calculado, el documento es más alto que la ventana, la rueda y
- * `End` lo desplazan, y la última sección de resultados queda en el viewport. El editor (`/`) sigue con `overflow: hidden`.
+ * Desplazamiento de la página a 390 px: por debajo de 768 px el armazón se apila y la página es más alta que la ventana;
+ * la rueda la desplaza y `End` llega al final. (Por encima de 768 px no hay desplazamiento de página: W02.)
  */
-async function scrollPage(browser, theme, width, height) {
-  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}×${height}`;
-  const { ctx, page, errors } = await openContext(browser, theme, width, height);
+async function stacked390(browser, theme) {
+  const tag = `${themeTag(theme)} 390×844`;
+  const { ctx, page, errors } = await openContext(browser, theme, 390, 844);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    check(`${tag}: FHWA calcula (desplazamiento)`, await calculate(page, 'fhwa_ejemplo_1'), {});
-    const before = await page.evaluate(() => {
-      const se = document.scrollingElement;
-      return {
-        scrollHeight: se.scrollHeight,
-        clientHeight: se.clientHeight,
-        htmlOverflow: getComputedStyle(document.documentElement).overflow,
-        bodyOverflow: getComputedStyle(document.body).overflow,
-      };
-    });
-    check(`${tag}: el documento es más alto que la ventana`, before.scrollHeight > before.clientHeight, before);
-    await page.mouse.move(Math.round(width / 2), Math.round(height / 2));
+    await gotoWall(page);
+    check(`${tag}: FHWA calcula (apilado)`, await calculate(page, 'fhwa_ejemplo_1'), {});
+    const before = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ch: document.scrollingElement.clientHeight }));
+    check(`${tag}: apilado, la página es más alta que la ventana`, before.sh > before.ch, before);
+    await page.mouse.move(195, 420);
     await page.mouse.wheel(0, 2000);
     await page.waitForTimeout(400);
     const afterWheel = await page.evaluate(() => window.scrollY);
     check(`${tag}: la rueda desplaza la página`, afterWheel > 0, { scrollY: afterWheel });
     await page.keyboard.press('End');
     await page.waitForTimeout(400);
-    const end = await page.evaluate(() => {
-      const sections = [...document.querySelectorAll('section.wall-block, section[data-figures]')];
-      const last = sections.at(-1);
-      if (!last) return null;
-      const r = last.getBoundingClientRect();
-      return { secciones: sections.length, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, scrollY: scrollY };
-    });
-    check(`${tag}: tras End, la última sección de resultados está en el viewport`, end !== null && end.top < end.vh && end.bottom > 0, end ?? {});
-    await page.screenshot({ path: path.join(OUT, `${safe(`scroll-${tag}`)}.png`) });
-    check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    const end = await page.evaluate(() => ({ bottom: Math.round(window.scrollY + innerHeight), sh: document.scrollingElement.scrollHeight }));
+    check(`${tag}: End llega al final de la página`, end.bottom >= end.sh - 2, end);
+    await shot(page, `scroll-${safe(tag)}`);
   } catch (error) {
     check(`${tag}: el desplazamiento termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
+    check(`${tag}: desplazamiento apilado, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
 }
@@ -513,100 +673,51 @@ async function editorOverflow(browser) {
 
 /**
  * Ensayos de la integración UX (MB-F0A: U-01, U-02, U-09, U-13, U-14, U-16, U-17, U-19 y los pendientes visuales de MB-E16).
- * Cada uno es una comprobación más del guion; con `b9c291a` fallan (no hay diálogo, ni borrador, ni subtítulo por tipo…).
  */
 
-/** Título de la confirmación de «Descartar los cambios sin guardar» (el diálogo del editor). */
-const DISCARD_TITLE = 'Descartar los cambios sin guardar';
-
-/** Título del diálogo de confirmación abierto, o `null` si no hay ninguno visible. */
-async function dialogTitle(page) {
-  const dialog = page.getByRole('alertdialog');
-  if ((await dialog.count()) === 0) return null;
-  if (!(await dialog.first().isVisible().catch(() => false))) return null;
-  return (await dialog.locator('h2').first().textContent())?.trim() ?? null;
-}
-
-/** Cancela la confirmación abierta («Seguir editando») y espera a que se cierre. */
-async function keepEditing(page) {
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Seguir editando', exact: true }).click().catch(() => {});
-  await page.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
-}
-
-/** Valor de un select o campo, por id. */
-const valueById = (page, id) => page.locator(`#${id}`).inputValue();
-
-/** Subtítulo de la cabecera («Muro en voladizo · ogs-wall»). */
-const subtitle = (page) => page.locator('header .app-sub').first().textContent().then((t) => (t ?? '').trim());
-
-/**
- * axe-core (el mismo que el de la aceptación del editor): sin violaciones «serious» ni «critical» en el estado actual.
- * `tag` nombra el estado en la comprobación.
- */
-async function axeSerious(page, tag) {
-  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE });
-  const found = await page.evaluate(async () => {
-    const r = await window.axe.run(document, { resultTypes: ['violations'] });
-    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact}, ${v.nodes.length})`);
-  });
-  check(`${tag}: axe sin violaciones serias ni críticas`, found.length === 0, { violaciones: found });
-}
-
-/** Códigos del contrato (MB-n, MV-n, EM-n, TV-n) escritos como texto en los resultados (U-13). El `title` no cuenta. */
-async function codeLeaks(page) {
-  return page.evaluate(() => {
-    const root = document.querySelector('.wall-result') ?? document.body;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const hits = [];
-    let node;
-    while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest('.wall-source, script, style')) continue; // la columna «Fuente» cita el contrato
-      for (const m of node.textContent.matchAll(/\b(?:MB|MV|EM|TV)-\d+[a-z]?\b/g)) hits.push(m[0]);
-    }
-    return hits;
-  });
-}
-
-/**
- * Confirmación al reemplazar (U-01): con cambios sin guardar, elegir otro ejemplo, cambiar de tipo o abrir un archivo pide
- * «Descartar los cambios sin guardar». «Seguir editando» deja todo igual (también el `<select>`); aceptar reemplaza.
- */
+/** Confirmación al reemplazar (U-01): con cambios sin guardar, elegir otro ejemplo, cambiar de tipo o abrir un archivo pide
+ * «Descartar los cambios sin guardar». «Seguir editando» deja todo igual (también el `<select>`); aceptar reemplaza. */
 async function replaceConfirm(browser, theme, tag) {
+  const DISCARD_TITLE = 'Descartar los cambios sin guardar';
   const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     await pickExample(page, 'kramer_ejemplo_11_1');
     check(`${tag}: sin cambios, elegir otro ejemplo no pregunta`, (await dialogTitle(page)) === null && (await valueById(page, 'wall-example')) === 'kramer_ejemplo_11_1', {
       ejemplo: await valueById(page, 'wall-example'),
     });
 
+    await goStep(page, 'sismo');
     await page.fill('#wf-seismic-kv', '0,05');
     await page.waitForTimeout(200);
+    await openMenu(page, 'Archivo');
     await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
     await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     const title = await dialogTitle(page);
     check(`${tag}: con cambios sin guardar, elegir otro ejemplo pide «${DISCARD_TITLE}»`, title === DISCARD_TITLE, { titulo: title });
     const message = (await page.getByRole('alertdialog').locator('p').first().textContent()) ?? '';
-    check(`${tag}: el diálogo usa el texto propio de muros y dice cómo conservar los cambios (Ctrl+S)`, message.startsWith('El documento de muro tiene cambios que no se han guardado en un archivo.') && message.includes('Ctrl+S'), { mensaje: message.slice(0, 80) });
+    check(`${tag}: el diálogo usa el texto propio de muros y dice cómo conservar los cambios (Ctrl+S)`, message.startsWith('El documento de muro tiene cambios que no se han guardado en un archivo.') && message.includes('Ctrl+S'), {
+      mensaje: message.slice(0, 80),
+    });
     await shot(page, `${tag}-confirmacion-cambiar-ejemplo`);
     await keepEditing(page);
+    await closeMenus(page);
     const kept = { ejemplo: await valueById(page, 'wall-example'), kv: await valueById(page, 'wf-seismic-kv') };
     check(`${tag}: «Seguir editando» deja el ejemplo (select) y el campo como estaban`, kept.ejemplo === 'kramer_ejemplo_11_1' && kept.kv === '0,05', kept);
 
-    await page.selectOption('#wall-kind', 'cantilever_retaining').catch(() => {});
+    // Cambiar de tipo con cambios (Archivo ▸ Nuevo): pide confirmación; «Seguir editando» deja el tipo.
+    const subBefore = await subtitle(page);
+    await openMenu(page, 'Archivo');
+    await menuButton(page, 'Nuevo: Muro en voladizo').click();
     await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     const kindTitle = await dialogTitle(page);
     await keepEditing(page);
-    const kind = await valueById(page, 'wall-kind');
-    check(`${tag}: cambiar de tipo con cambios pide confirmación, y «Seguir editando» deja el tipo`, kindTitle === DISCARD_TITLE && kind === 'earth_thrust', {
-      titulo: kindTitle,
-      tipo: kind,
-    });
+    await closeMenus(page);
+    const subAfter = await subtitle(page);
+    check(`${tag}: nuevo tipo con cambios pide confirmación, y «Seguir editando» deja el tipo`, kindTitle === DISCARD_TITLE && subAfter === subBefore, { titulo: kindTitle, subtitulo: subAfter });
 
     // Sin `pickFile`: ese acepta el descarte. Aquí se elige el archivo a mano y se contesta «Seguir editando».
-    await page.setInputFiles('input[type="file"]', BROMS_NO_ACTIVE_DOC);
+    await page.setInputFiles('[data-testid="file-open"]', BROMS_NO_ACTIVE_DOC);
     await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     const openTitle = await dialogTitle(page);
     if (openTitle !== null) await axeSerious(page, `${tag}: confirmación al abrir un archivo`);
@@ -634,12 +745,12 @@ async function replaceConfirm(browser, theme, tag) {
  * «Recuperar el borrador» (el documento vuelve al formulario y cuenta como cambio sin guardar) o «Descartarlo».
  */
 async function draftRecovery(browser, theme, tag) {
+  const DISCARD_TITLE = 'Descartar los cambios sin guardar';
   const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     await pickExample(page, 'kramer_ejemplo_11_1');
+    await goStep(page, 'sismo');
     await page.fill('#wf-seismic-kv', '0,05');
     await page.waitForTimeout(1600);
     const stored = await page.evaluate(() => localStorage.getItem('ogs.wall.draft.v1'));
@@ -648,7 +759,7 @@ async function draftRecovery(browser, theme, tag) {
     });
 
     await page.reload();
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await gotoWall(page);
     const recover = page.getByRole('button', { name: 'Recuperar el borrador', exact: true });
     const offered = await recover.isVisible({ timeout: 5000 }).catch(() => false);
     check(`${tag}: al recargar, el aviso ofrece «Recuperar el borrador»`, offered, {});
@@ -656,27 +767,30 @@ async function draftRecovery(browser, theme, tag) {
       await shot(page, `${tag}-recuperacion`);
       await axeSerious(page, `${tag}: aviso de recuperación`).catch(() => {});
       await recover.click();
+      await goStep(page, 'sismo');
       const kv = await valueById(page, 'wf-seismic-kv');
       const ejemplo = await valueById(page, 'wall-example');
       check(`${tag}: «Recuperar el borrador» devuelve el valor editado (k_v = 0,05)`, kv === '0,05' && ejemplo === '', { kv, ejemplo });
       check(`${tag}: tras recuperar, el aviso desaparece`, !(await recover.isVisible().catch(() => false)), {});
       // Cuenta como cambio sin guardar: elegir otro ejemplo pide confirmación.
+      await openMenu(page, 'Archivo');
       await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
       await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
       check(`${tag}: lo recuperado es un cambio sin guardar (elegir otro ejemplo pregunta)`, (await dialogTitle(page)) === DISCARD_TITLE, {});
       await keepEditing(page);
+      await closeMenus(page);
     }
 
     // Recargar otra vez: el borrador sigue ofreciéndose; «Descartarlo» lo quita y no vuelve.
     await page.reload();
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await gotoWall(page);
     const again = await page.getByRole('button', { name: 'Recuperar el borrador', exact: true }).isVisible({ timeout: 3000 }).catch(() => false);
     check(`${tag}: al recargar otra vez, el borrador se ofrece de nuevo`, again, {});
     if (again) {
       await page.getByRole('button', { name: 'Descartarlo', exact: true }).click();
       const gone = !(await page.getByRole('button', { name: 'Descartarlo', exact: true }).isVisible().catch(() => false));
       await page.reload();
-      await page.waitForSelector('#wall-kind', { timeout: 60000 });
+      await gotoWall(page);
       const none = !(await page.getByRole('button', { name: 'Recuperar el borrador', exact: true }).isVisible({ timeout: 2000 }).catch(() => false));
       check(`${tag}: «Descartarlo» quita el aviso y el borrador no vuelve a ofrecerse`, gone && none, { gone, none });
     }
@@ -689,47 +803,39 @@ async function draftRecovery(browser, theme, tag) {
 }
 
 /**
- * Subtítulo por tipo (U-14), altura del botón primario (U-17: 40 px, como «Comprobar» del editor), atajos (U-19: Ctrl+Intro
- * calcula, también con el foco en un campo; Ctrl+S descarga; Ctrl+O abre el selector) y los `title` con el atajo.
+ * Subtítulo por tipo (U-14), altura del botón primario (U-17: 40 px), atajos (U-19: Ctrl+Intro calcula, también con el foco
+ * en un campo; Ctrl+S descarga; Ctrl+O abre el selector) y los `title` con el atajo.
  */
 async function subtitleAndShortcuts(browser, theme, tag) {
   const { ctx, page, errors } = await openContext(browser, theme);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
-    for (const [file, text] of [
-      ['fhwa_ejemplo_1', 'Muro berlinés anclado · ogs-wall'],
-      ['craig_ejemplo_6_4', 'Muro en voladizo · ogs-wall'],
-      ['kramer_ejemplo_11_1', 'Empuje sísmico · ogs-wall'],
-      ['das_tablestaca', 'Tablestaca en voladizo · ogs-wall'],
-    ]) {
-      await pickExample(page, file);
+    await gotoWall(page);
+    for (const k of KINDS) {
+      await pickExample(page, k.file);
       const sub = await subtitle(page);
-      check(`${tag}: subtítulo de ${file} = «${text}»`, sub === text, { subtitulo: sub });
+      check(`${tag}: subtítulo de ${k.file} = «Diseño de muros · ${k.title}»`, sub === `Diseño de muros · ${k.title}`, { subtitulo: sub });
     }
-    const primary = await page.getByRole('button', { name: 'Calcular', exact: true }).evaluate((el) => ({
-      altura: Math.round(el.getBoundingClientRect().height),
-      clase: el.className,
-    }));
+    const primary = await page.locator('.ua-check').evaluate((el) => ({ altura: Math.round(el.getBoundingClientRect().height), clase: el.className }));
     check(`${tag}: «Calcular» mide 40 px (botón primario del editor)`, primary.altura === 40 && /gs-btn-lg/.test(primary.clase), primary);
 
     // Ctrl+Intro sin foco en un campo.
     await pickExample(page, 'fhwa_ejemplo_1');
     await page.locator('h2').first().click();
     await page.keyboard.press('Control+Enter');
-    const byKey = await page.waitForSelector('.wall-status', { timeout: 60000 }).then(() => true, () => false);
+    const byKey = await page.waitForFunction(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() !== 'Sin calcular', null, { timeout: 60000 }).then(() => true, () => false);
     check(`${tag}: Ctrl+Intro calcula (sin foco en un campo)`, byKey, {});
 
     // Ctrl+Intro con el foco en un campo: el resultado viejo (documento cambiado) deja de estar desactualizado.
     await calculate(page, 'kramer_ejemplo_11_1');
+    await goStep(page, 'sismo');
     await page.fill('#wf-seismic-kv', '0,06');
     await page.waitForTimeout(200);
-    const staleBefore = (await page.getByText('Documento cambiado: pulse «Calcular»').count()) > 0;
+    const staleBefore = (await chipText(page)) === 'Cambios sin calcular';
     await page.locator('#wf-seismic-kv').focus();
     await page.keyboard.press('Control+Enter');
-    await page.waitForTimeout(1200);
-    const staleAfter = (await page.getByText('Documento cambiado: pulse «Calcular»').count()) > 0;
+    await settle(page);
+    await page.waitForTimeout(300);
+    const staleAfter = (await chipText(page)) === 'Cambios sin calcular';
     check(`${tag}: Ctrl+Intro con el foco en un campo calcula`, staleBefore && !staleAfter, { antes: staleBefore, despues: staleAfter });
 
     await page.locator('h2').first().click();
@@ -742,8 +848,8 @@ async function subtitleAndShortcuts(browser, theme, tag) {
     check(`${tag}: Ctrl+O abre el selector de archivos`, chooser !== null, {});
 
     const titles = await page.evaluate(() => {
-      const byText = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
-      return { calcular: byText('Calcular')?.title ?? null, guardar: byText('Guardar')?.title ?? null, abrir: byText('Abrir…')?.title ?? null };
+      const menu = (t) => [...document.querySelectorAll('.ua-menus button')].find((b) => b.textContent.trim() === t);
+      return { calcular: document.querySelector('.ua-check')?.title ?? null, guardar: menu('Guardar')?.title ?? null, abrir: menu('Abrir…')?.title ?? null };
     });
     check(`${tag}: los botones dicen su atajo en title (Ctrl+Intro, Ctrl+S, Ctrl+O)`, titles.calcular === 'Ctrl+Intro' && titles.guardar === 'Ctrl+S' && titles.abrir === 'Ctrl+O', titles);
   } catch (error) {
@@ -757,140 +863,137 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 /**
  * Rótulos móviles de la figura del muro, medidos en Chrome (MB-F0A, pendiente visual de MB-E16): cada rótulo queda a al
  * menos MIN_CLEARANCE_PX de cada línea del dibujo (incluidas las guías), salvo la flecha o cota de la que es rótulo; y
- * ninguna guía pasa por la caja de un texto. Caja del texto: `getBBox()`; línea: su geometría menos medio trazo.
- * Distancias en unidades del SVG (a 1440 y a 390 por igual; a 390 el SVG se reduce en pantalla).
+ * ninguna guía pasa por la caja de un texto. Distancias en unidades del SVG (a 1440 y a 390 por igual).
  */
 const MIN_CLEARANCE_PX = 4;
 /** px: la punta de flecha (marcador de 6 unidades escaladas por el trazo) se mide como un ensanche de la línea. */
 const ARROW_HEAD_PX = 4;
 
 async function labelClearance(page, checkFixedArrows = true) {
-  return page.evaluate(([minimum, ARROW_HEAD_PX, checkFixedArrows]) => {
-    const svg = document.querySelector('figure.fig-retaining svg');
-    if (!svg) return null;
-    // Rótulo → clase de la flecha o cota de la que es rótulo (esa línea no cuenta contra él). El texto del SVG trae los
-    // subíndices sin «_» (PAh, Pqh, Dp).
-    const OWN = [
-      [/^PAh|^PAv/, 'fig-force-active'],
-      [/^Pqh|^Pqv|^q = /, 'fig-force-surcharge'],
-      [/^PPh|^PPv/, 'fig-force-passive'],
-      [/^N = |^sin contacto/, 'fig-force-normal'],
-      [/^Dp = |^recubrimiento/, 'fig-dim'],
-    ];
-    const FIXED = /^(H = |B = |O$|W\d$)/; // los fijos no se miden contra las líneas (MB-F0A: no se mueven)
-    const HALO = 0; // se mide la caja de getBBox() (sin halo), tal como pide MB-F0A
-    const texts = [...svg.querySelectorAll('text')];
-    const guides = [...svg.querySelectorAll('line.fig-guide-label')];
-    const drawn = [...svg.querySelectorAll('line, path, polyline')].filter((el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'));
-    const samples = (el) => {
-      if (el.tagName === 'line') {
-        const x1 = +el.getAttribute('x1');
-        const y1 = +el.getAttribute('y1');
-        const x2 = +el.getAttribute('x2');
-        const y2 = +el.getAttribute('y2');
-        const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
-        return Array.from({ length: n + 1 }, (_, i) => [x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n]);
-      }
-      const length = el.getTotalLength();
-      const n = Math.max(2, Math.ceil(length));
-      return Array.from({ length: n + 1 }, (_, i) => {
-        const p = el.getPointAtLength((length * i) / n);
-        return [p.x, p.y];
-      });
-    };
-    const segOf = (el) => (el.tagName === 'line'
-      ? [+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')]
-      : null);
-    const halfStroke = (el) => (parseFloat(getComputedStyle(el).strokeWidth) || 1) / 2;
-    const distToRect = (x, y, r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
-    // ¿El segmento corta el rectángulo? (Liang–Barsky)
-    const segHitsRect = ([x1, y1, x2, y2], r) => {
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const p = [-dx, dx, -dy, dy];
-      const q = [x1 - r.x0, r.x1 - x1, y1 - r.y0, r.y1 - y1];
-      let t0 = 0;
-      let t1 = 1;
-      for (let i = 0; i < 4; i += 1) {
-        if (p[i] === 0) {
-          if (q[i] < 0) return false;
-        } else {
-          const t = q[i] / p[i];
-          if (p[i] < 0) t0 = Math.max(t0, t);
-          else t1 = Math.min(t1, t);
+  return page.evaluate(
+    ([minimum, ARROW_HEAD, withFixedArrows]) => {
+      const svg = document.querySelector('figure.fig-retaining svg');
+      if (!svg) return null;
+      // Rótulo → clase de la flecha o cota de la que es rótulo (esa línea no cuenta contra él). El texto del SVG trae los
+      // subíndices sin «_» (PAh, Pqh, Dp).
+      const OWN = [
+        [/^PAh|^PAv/, 'fig-force-active'],
+        [/^Pqh|^Pqv|^q( = |$)/, 'fig-force-surcharge'],
+        [/^PPh|^PPv/, 'fig-force-passive'],
+        [/^N( = |$)|^sin contacto/, 'fig-force-normal'],
+        [/^D_?p( = |$)|^recub/, 'fig-dim'],
+      ];
+      const FIXED = /^(H|B)( = .*)?$|^O$|^W\d$/; // los fijos no se miden contra las líneas (MB-F0A: no se mueven); H y B van a veces sin valor (hueco estrecho)
+      const texts = [...svg.querySelectorAll('text')];
+      const guides = [...svg.querySelectorAll('line.fig-guide-label')];
+      const drawn = [...svg.querySelectorAll('line, path, polyline')].filter((el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'));
+      const samples = (el) => {
+        if (el.tagName === 'line') {
+          const x1 = +el.getAttribute('x1');
+          const y1 = +el.getAttribute('y1');
+          const x2 = +el.getAttribute('x2');
+          const y2 = +el.getAttribute('y2');
+          const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+          return Array.from({ length: n + 1 }, (_, i) => [x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n]);
         }
-      }
-      return t0 <= t1;
-    };
-    const boxOf = (t) => {
-      const bb = t.getBBox();
-      return { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
-    };
-    const out = [];
-    const problems = [];
-    for (const t of texts) {
-      const text = t.textContent.trim();
-      const id = t.getAttribute('data-label');
-      const rect = { x0: boxOf(t).x0 - HALO, y0: boxOf(t).y0 - HALO, x1: boxOf(t).x1 + HALO, y1: boxOf(t).y1 + HALO };
-      // 1) Guías: ninguna pasa por un texto (ni el propio ni otro), con la caja de glifos sin halo.
-      for (const g of guides) {
-        const seg = segOf(g);
-        if (seg && segHitsRect(seg, boxOf(t))) problems.push({ texto: text, guia_de: g.getAttribute('data-label'), tipo: 'guía cruza texto' });
-      }
-      if (FIXED.test(text)) {
-        if (!checkFixedArrows) continue;
-        // 2b) Rótulos fijos (H, B, O, W): frente a las flechas de fuerzas (cuerpo y punta), que no pueden tocarlos.
-        // Un W_n va junto a su propia flecha de peso (la más cercana): esa no cuenta.
-        const ownWeight = /^W\d$/.test(text)
-          ? drawn
-              .filter((el) => (el.getAttribute('class') ?? '') === 'fig-force-weight')
-              .reduce((best, el) => {
-                const dist = Math.min(...samples(el).map(([x, y]) => distToRect(x, y, boxOf(t))));
-                return best === null || dist < best.dist ? { el, dist } : best;
-              }, null)?.el ?? null
-          : null;
-        for (const el of drawn) {
-          const cls = el.getAttribute('class') ?? '';
-          if (!cls.startsWith('fig-force-') || el === ownWeight) continue;
-          const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD_PX : 0);
+        const length = el.getTotalLength();
+        const n = Math.max(2, Math.ceil(length));
+        return Array.from({ length: n + 1 }, (_, i) => {
+          const p = el.getPointAtLength((length * i) / n);
+          return [p.x, p.y];
+        });
+      };
+      const segOf = (el) => (el.tagName === 'line' ? [+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')] : null);
+      const halfStroke = (el) => (parseFloat(getComputedStyle(el).strokeWidth) || 1) / 2;
+      const distToRect = (x, y, r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+      // ¿El segmento corta el rectángulo? (Liang–Barsky)
+      const segHitsRect = ([x1, y1, x2, y2], r) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const p = [-dx, dx, -dy, dy];
+        const q = [x1 - r.x0, r.x1 - x1, y1 - r.y0, r.y1 - y1];
+        let t0 = 0;
+        let t1 = 1;
+        for (let i = 0; i < 4; i += 1) {
+          if (p[i] === 0) {
+            if (q[i] < 0) return false;
+          } else {
+            const t = q[i] / p[i];
+            if (p[i] < 0) t0 = Math.max(t0, t);
+            else t1 = Math.min(t1, t);
+          }
+        }
+        return t0 <= t1;
+      };
+      const boxOf = (t) => {
+        const bb = t.getBBox();
+        return { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
+      };
+      const out = [];
+      const problems = [];
+      for (const t of texts) {
+        const text = t.textContent.trim();
+        const id = t.getAttribute('data-label');
+        const rect = boxOf(t);
+        // 1) Guías: ninguna pasa por un texto (ni el propio ni otro), con la caja de glifos sin halo.
+        for (const g of guides) {
+          const seg = segOf(g);
+          if (seg && segHitsRect(seg, rect)) problems.push({ texto: text, guia_de: g.getAttribute('data-label'), tipo: 'guía cruza texto' });
+        }
+        if (FIXED.test(text)) {
+          if (!withFixedArrows) continue;
+          // 2b) Rótulos fijos (H, B, O, W): frente a las flechas de fuerzas (cuerpo y punta), que no pueden tocarlos.
+          // Un W_n va junto a su propia flecha de peso (la más cercana): esa no cuenta.
+          const ownWeight = /^W\d$/.test(text)
+            ? drawn
+                .filter((el) => (el.getAttribute('class') ?? '') === 'fig-force-weight')
+                .reduce((best, el) => {
+                  const dist = Math.min(...samples(el).map(([x, y]) => distToRect(x, y, rect)));
+                  return best === null || dist < best.dist ? { el, dist } : best;
+                }, null)?.el ?? null
+            : null;
+          for (const el of drawn) {
+            const cls = el.getAttribute('class') ?? '';
+            if (!cls.startsWith('fig-force-') || el === ownWeight) continue;
+            const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD : 0);
+            for (const [x, y] of samples(el)) {
+              const d = distToRect(x, y, rect) - w;
+              if (d < minimum) problems.push({ texto: text, flecha: cls, libre: Math.round(d * 10) / 10 });
+            }
+          }
+          continue;
+        }
+        // 2) Rótulos móviles: a ≥ minimum px de las líneas del dibujo, salvo su flecha; su propia guía tampoco cuenta.
+        const own = OWN.find(([re]) => re.test(text))?.[1] ?? null;
+        const ownGuide = guides.find((g) => g.getAttribute('data-label') === id) ?? null;
+        let free = Infinity;
+        let by = null;
+        for (const el of [...drawn, ...guides.filter((g) => g !== ownGuide)]) {
+          const cls = el.getAttribute('class') ?? el.tagName;
+          if (own !== null && cls === own) continue;
+          const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD : 0);
           for (const [x, y] of samples(el)) {
             const d = distToRect(x, y, rect) - w;
-            if (d < minimum) problems.push({ texto: text, flecha: cls, libre: Math.round(d * 10) / 10 });
+            if (d < free) {
+              free = d;
+              by = cls;
+            }
           }
         }
-        continue;
+        out.push({ texto: text, libre: free === Infinity ? null : Math.round(free * 10) / 10, contra: by });
       }
-      // 2) Rótulos móviles: a ≥ minimum px de las líneas del dibujo, salvo su flecha; su propia guía tampoco cuenta.
-      const own = OWN.find(([re]) => re.test(text))?.[1] ?? null;
-      const ownGuide = guides.find((g) => g.getAttribute('data-label') === id) ?? null;
-      let free = Infinity;
-      let by = null;
-      for (const el of [...drawn, ...guides.filter((g) => g !== ownGuide)]) {
-        const cls = el.getAttribute('class') ?? el.tagName;
-        if (own !== null && cls === own) continue;
-        const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD_PX : 0);
-        for (const [x, y] of samples(el)) {
-          const d = distToRect(x, y, rect) - w;
-          if (d < free) {
-            free = d;
-            by = cls;
-          }
-        }
-      }
-      out.push({ texto: text, libre: free === Infinity ? null : Math.round(free * 10) / 10, contra: by });
-    }
-    return { labels: out, problems, minimum };
-  }, [MIN_CLEARANCE_PX, ARROW_HEAD_PX, checkFixedArrows]);
+      return { labels: out, problems, minimum };
+    },
+    [MIN_CLEARANCE_PX, ARROW_HEAD_PX, checkFixedArrows],
+  );
 }
 
-/** Tres figuras del muro en voladizo (negative-3-1, contacto-no-aviso5, Craig 6.4) a 1440 o 390 px, en un tema. */
+/** Tres figuras del muro en voladizo (negative-3-1, contacto-no-aviso5, Craig 6.4, S2) a 1440, 1024 o 390 px, en un tema. */
 async function labelClearanceFigures(browser, theme, width) {
-  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
+  const tag = `${themeTag(theme)} ${width}px`;
   const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     for (const [name, load] of [
       ['negative-3-1', () => pickFile(page, NEGATIVE_DOC)],
       ['contacto-no-aviso5', () => pickFile(page, CONTACTO_DOC)],
@@ -898,10 +1001,10 @@ async function labelClearanceFigures(browser, theme, width) {
       ['sintetico_s2_muro', () => pickExample(page, 'sintetico_s2_muro')],
     ]) {
       await load();
-      await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-      await page.waitForFunction(() => !/Calculando/.test(document.body.innerText) && document.querySelector('figure.fig-retaining') !== null, null, {
-        timeout: 60000,
-      });
+      await calcNow(page);
+      await goView(page, 'canvas');
+      await waitFigures(page, 1);
+      await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(300);
       // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
       const measured = await labelClearance(page, width >= 1024);
@@ -930,7 +1033,6 @@ async function labelClearanceFigures(browser, theme, width) {
   }
 }
 
-
 /** Flechas de fuerzas del muro y su rótulo completo («P_Ah = 52,0 kN/m») dentro del dibujo (MB-F0A, reglas 1–3 y 6). */
 const FORCE_LABEL_RE = {
   'fig-force-active': /^PAh = /,
@@ -942,17 +1044,14 @@ const FORCE_LABEL_RE = {
 };
 
 async function forceArrowsInDrawing(browser, theme, width, load, name) {
-  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
+  const tag = `${themeTag(theme)} ${width}px`;
   const { ctx, page, errors } = await openContext(browser, theme, width, 900);
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     await load(page);
-    await page.getByRole('button', { name: 'Calcular', exact: true }).click();
-    await page.waitForFunction(() => !/Calculando/.test(document.body.innerText) && document.querySelector('figure.fig-retaining') !== null, null, {
-      timeout: 60000,
-    });
+    await calcNow(page);
+    await goView(page, 'canvas');
+    await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(300);
     const r = await page.evaluate((reList) => {
       const fig = document.querySelector('figure.fig-retaining');
@@ -1016,75 +1115,130 @@ async function forceArrowsInDrawing(browser, theme, width, load, name) {
   }
 }
 
-/**
- * U-09 (MB-F0A): cada región con desplazamiento es enfocable (`tabindex=0`, `role=region`, con nombre) si y solo si desborda.
- * Una tabla que cabe no suma parada de tabulación.
- */
+/** Inyecta en la página la biblioteca de medidas (A12, A14, A15 y A11 del contrato UA): `window.__q`. */
+function installLib() {
+  const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const vis = (el) => {
+    if (!el.getClientRects().length) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility === 'visible' || cs.visibility === '';
+  };
+  const txt = (n, forced) => {
+    if (n.nodeType === 3) return n.nodeValue;
+    if (n.nodeType !== 1) return '';
+    if (!forced) {
+      if (n.getAttribute('aria-hidden') === 'true') return '';
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return '';
+    }
+    if (n instanceof SVGElement) {
+      const t = n.querySelector(':scope > title');
+      return t ? t.textContent : '';
+    }
+    if (n.tagName === 'IMG') return n.getAttribute('alt') ?? '';
+    return [...n.childNodes].map((c) => txt(c, forced)).join(n.tagName === 'DIV' || n.tagName === 'P' ? ' ' : '');
+  };
+  const accName = (el) => {
+    const lb = el.getAttribute('aria-labelledby');
+    if (lb) {
+      const s = norm(lb.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((e) => txt(e, true)).join(' '));
+      if (s) return s;
+    }
+    const al = el.getAttribute('aria-label');
+    if (al && norm(al)) return norm(al);
+    const t = norm(txt(el, false));
+    if (t) return t;
+    return norm(el.getAttribute('title') ?? '');
+  };
+  const desc = (el) => {
+    const cls = typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/)[0]}` : '';
+    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls}[${(accName(el) || el.textContent || '').trim().slice(0, 28)}]`;
+  };
+  // Emojis y dingbats (A12): ⚠ ▾ ✓ ✕ ↵ ▶ ⏸ y similares.
+  const EMOJI = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u{1F000}-\u{1FAFF}]/u;
+  const allVisible = (sel) => [...document.querySelectorAll(sel)].filter((e) => vis(e) && !e.closest('svg'));
+  const TARGETS = 'button, a[href], [role=tab], [role=button], [role=menuitem], select, textarea, summary, input:not([type=hidden]):not([type=file])';
+  window.__q = {
+    vis,
+    accName,
+    desc,
+    /** Botones visibles con nombre «Calcular» (A11: uno solo visible). */
+    calcularVisibles() {
+      return allVisible('button, [role=button]').filter((e) => accName(e) === 'Calcular').map(desc);
+    },
+    /** Emojis, botones sin nombre y objetivos menores que `min` px del estado actual de la página (A12, A14, A15). */
+    sweep(min = 24) {
+      const emoji = [];
+      for (const el of allVisible('button, [role=tab], [role=button], [role=menuitem], summary, h1, h2, h3, h4, h5, h6, [role=heading]')) {
+        const m = el.textContent.match(EMOJI);
+        if (m) emoji.push(`${desc(el)} «${m[0]}» U+${m[0].codePointAt(0).toString(16).toUpperCase()}`);
+      }
+      const unnamed = allVisible('button, [role=button]').filter((e) => !accName(e)).map(desc);
+      const small = [];
+      for (const el of allVisible(TARGETS)) {
+        if (el.matches('a[href]') && el.closest('p, li, dd') && el.parentElement && norm(el.parentElement.textContent) !== norm(el.textContent)) continue; // enlace en línea (WCAG 2.5.8)
+        let r = el.getBoundingClientRect();
+        if (r.width <= 1 && r.height <= 1) continue; // texto solo para lectores
+        if (el.matches('input[type=checkbox], input[type=radio]')) {
+          const lab = el.closest('label') ?? (el.id ? document.querySelector(`label[for="${el.id}"]`) : null);
+          if (lab) {
+            const lr = lab.getBoundingClientRect();
+            if (lr.width * lr.height > r.width * r.height) r = lr;
+          }
+        }
+        if (r.width + 0.5 < min || r.height + 0.5 < min) small.push(`${desc(el)} ${Math.round(r.width * 10) / 10}×${Math.round(r.height * 10) / 10}`);
+      }
+      return { emoji, unnamed, small };
+    },
+  };
+}
+
+/** Axe (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa): violaciones serias o críticas del documento actual. */
+async function axeViolations(page) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE });
+  return page.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      resultTypes: ['violations'],
+    });
+    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact}, ${v.nodes.length})`);
+  });
+}
+
+/** Axe (configuración por omisión de axe-core), para los estados de la fase 0 (MB-F0A). */
+async function axeSerious(page, tag) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => {
+    const r = await window.axe.run(document, { resultTypes: ['violations'] });
+    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact}, ${v.nodes.length})`);
+  });
+  check(`${tag}: axe sin violaciones serias ni críticas`, found.length === 0, { violaciones: found });
+}
+
+/** U-09: cada región con desplazamiento es enfocable (`tabindex=0`, `role=region`, con nombre) si y solo si desborda. */
 async function regionsHonest(page, tag) {
   const regions = await page.evaluate(() =>
-    [...document.querySelectorAll('.wall-scroll')].map((el) => ({
+    [...document.querySelectorAll('#wa-view-results-panel .wall-scroll, #wa-view-alternatives-panel .wall-scroll, #wa-view-report-panel .wall-scroll')].map((el) => ({
       desborda: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
       enfocable: el.tabIndex === 0 && el.getAttribute('role') === 'region' && (el.getAttribute('aria-label') ?? '').trim() !== '',
       nombre: el.getAttribute('aria-label'),
     })),
   );
   const bad = regions.filter((r) => r.desborda !== r.enfocable);
-  check(`${tag}: ${regions.length} regiones con desplazamiento; enfocables con nombre solo si desbordan`, bad.length === 0, {
+  check(`${tag}: ${regions.length} regiones con desplazamiento; enfocables con nombre solo si desbordan (U-09)`, bad.length === 0, {
     desbordan: regions.filter((r) => r.desborda).length,
     malas: bad.slice(0, 3),
   });
 }
 
-/**
- * Axe en los estados de la herramienta (U-09 y el resto): berlinés, voladizo, sismo, tablestaca y la pestaña JSON. Sin
- * violaciones serias ni críticas en cada uno; el barrido sísmico es una región enfocable con nombre.
- */
-async function axeStates(browser, theme, width) {
-  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
-  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
-  try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
-    for (const [file, label] of [
-      ['fhwa_ejemplo_1', 'berlinés'],
-      ['craig_ejemplo_6_4', 'voladizo'],
-      ['kramer_ejemplo_11_1', 'sismo'],
-      ['das_tablestaca', 'tablestaca'],
-    ]) {
-      if (await calculate(page, file)) {
-        await axeSerious(page, `${tag}: ${label} calculado`);
-        await regionsHonest(page, `${tag}: ${label} calculado`);
-      } else check(`${tag}: ${label} calcula para el axe`, false, {});
-      if (file === 'kramer_ejemplo_11_1') {
-        // U-09: el barrido sísmico, si desborda, es una región enfocable con nombre; si cabe, no lo es. A 390 px desborda.
-        const seismic = await page.evaluate(() => {
-          const table = document.querySelector('table.wall-seismic');
-          const box = table?.parentElement;
-          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
-          return {
-            desborda: box ? box.scrollWidth > box.clientWidth + 1 : false,
-            enfocable: region !== null && region.tabIndex === 0,
-          };
-        });
-        check(`${tag}: el barrido sísmico ${seismic.desborda ? 'desborda y es una región enfocable con nombre' : 'cabe y no es región'}`, seismic.desborda === seismic.enfocable, seismic);
-        if (width === 390) check(`${tag}: a 390 px, el barrido sísmico desborda`, seismic.desborda, seismic);
-      }
-    }
-    await page.getByRole('tab', { name: 'JSON' }).click();
-    await axeSerious(page, `${tag}: pestaña JSON`);
-    await page.getByRole('tab', { name: 'Formulario' }).click();
-  } catch (error) {
-    check(`${tag}: el axe por estados termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
-  } finally {
-    check(`${tag}: axe por estados, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
-    await ctx.close();
-  }
-}
+/** Códigos del contrato (MB-n, MV-n, EM-n, TV-n) y `title`: ver `codeLeaks`. Cuenta los mismos casos del recorrido. */
 
-/** Tema claro u oscuro: el recorrido completo (cifras, CSV, guardar, figuras). */
+/**
+ * Tema claro u oscuro: el recorrido de cifras (ejemplos, CSV, guardar, figuras, MB-E16 y Broms), en el orden de la versión
+ * anterior del guion.
+ */
 async function runTheme(browser, theme) {
-  const tag = theme === 'dark' ? 'oscuro' : 'claro';
+  const tag = themeTag(theme);
   const started = Date.now();
   const { ctx, page, errors } = await openContext(browser, theme);
   try {
@@ -1094,18 +1248,22 @@ async function runTheme(browser, theme) {
 
     // 2. FHWA (berlinés): T_H1 = 168,5; CSV; guardar y volver a abrir; figuras de la Parte 1.
     check(`${tag}: FHWA calcula`, await calculate(page, 'fhwa_ejemplo_1'), {});
+    await goView(page, 'results');
     const th1 = await valueOf(page, 'Carga horizontal, zona 1');
     check(`${tag}: FHWA, T_H1 = 168,5`, th1 === '168,5', { valor: th1 });
-    await shot(page, `${tag}-02-fhwa`);
-    await figures(page, `${tag}: FHWA (berlinés, Parte 1)`, 2);
     // U-13: ningún código del contrato como texto en los resultados (van en title).
     const leaks = await codeLeaks(page);
     check(`${tag}: FHWA, ningún código del contrato (MB-n, MV-n, EM-n, TV-n) como texto en los resultados`, leaks.length === 0, { codigos: leaks.slice(0, 5) });
+    await shot(page, `${tag}-02-fhwa`);
+    await figures(page, `${tag}: FHWA (berlinés, Parte 1)`, 2);
 
+    // Alternativas (CSV): cabecera de 30 columnas y 46 líneas.
+    await openMenu(page, 'Exportar');
     const [csvDownload] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Exportar CSV', exact: true }).click(),
+      menuButton(page, 'Alternativas (CSV)').click(),
     ]);
+    await closeMenus(page);
     const csvFile = path.join(OUT, `${tag}-fhwa-alternativas.csv`);
     await csvDownload.saveAs(csvFile);
     const csv = readFileSync(csvFile, 'utf8');
@@ -1114,19 +1272,18 @@ async function runTheme(browser, theme) {
     // Cabecera + 45 registros = 46 líneas (las alternativas del optimizador de FHWA).
     check(`${tag}: CSV con 46 líneas (cabecera y 45 registros)`, lines.length === 46, { lineas: lines.length, registros: lines.length - 1 });
 
-    const [saveDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Guardar', exact: true }).click(),
-    ]);
+    // Guardar, volver a abrir y guardar otra vez: el JSON es igual.
+    await openMenu(page, 'Archivo');
+    const [saveDownload] = await Promise.all([page.waitForEvent('download'), menuButton(page, 'Guardar').click()]);
+    await closeMenus(page);
     const savedFile = path.join(OUT, `${tag}-guardado.ogw.json`);
     await saveDownload.saveAs(savedFile);
     const saved = readFileSync(savedFile, 'utf8');
     await pickFile(page, savedFile);
     await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
-    const [againDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Guardar', exact: true }).click(),
-    ]);
+    await openMenu(page, 'Archivo');
+    const [againDownload] = await Promise.all([page.waitForEvent('download'), menuButton(page, 'Guardar').click()]);
+    await closeMenus(page);
     const againFile = path.join(OUT, `${tag}-guardado-de-nuevo.ogw.json`);
     await againDownload.saveAs(againFile);
     const again = readFileSync(againFile, 'utf8');
@@ -1134,77 +1291,75 @@ async function runTheme(browser, theme) {
       bytes: saved.length,
     });
 
-    // 3. Craig (muro en voladizo): FS al volcamiento 2,58 en la tabla de casos (el caso por omisión).
+    // 3. Craig (muro en voladizo): FS al deslizamiento 1,380 y al volcamiento 2,584 (tres decimales; caso por omisión).
     check(`${tag}: Craig calcula`, await calculate(page, 'craig_ejemplo_6_4'), {});
-    const fsVolc = await page.evaluate(() => {
-      const table = [...document.querySelectorAll('table')].find((t) => t.querySelector('caption')?.textContent.startsWith('Casos del informe'));
-      if (!table) return null;
-      const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
-      const idx = heads.findIndex((h) => h.includes('(por omisión)'));
-      const tr = [...table.querySelectorAll('tbody tr')].find((r) => (r.querySelector('td')?.textContent ?? '').includes('FS al volcamiento'));
-      return { caso: heads[idx] ?? null, valor: tr ? tr.querySelectorAll('td')[idx]?.textContent.trim() ?? null : null };
+    await goView(page, 'results');
+    const craig = await page.evaluate(() => {
+      const table = document.querySelector('#wa-view-results-panel table.wall-cases');
+      const def = table ? [...table.querySelectorAll('tbody tr')].find((r) => /\(por omisión\)/.test(r.textContent)) : null;
+      const cells = def ? [...def.querySelectorAll('td')].map((td) => td.textContent.trim()) : [];
+      return { caso: cells[0] ?? null, desl: cells[1] ?? null, volc: cells[3] ?? null };
     });
-    // La celda puede llevar «mín.» (MB-E16 punto 13): el valor es el texto sin esa marca.
-    const fsVolcValue = fsVolc?.valor?.replace(/ mín\.$/, '') ?? null;
-    check(`${tag}: Craig, FS al volcamiento = 2,58 (caso por omisión)`, fsVolcValue === '2,58' && fsVolc?.caso !== null, fsVolc ?? {});
+    check(`${tag}: Craig, FS al deslizamiento = 1,380 y al volcamiento = 2,584 (caso por omisión, tres decimales)`, craig.desl === '1,380' && craig.volc === '2,584' && craig.caso !== null, craig);
     await shot(page, `${tag}-03-craig`);
     await figures(page, `${tag}: Craig`, 1);
 
-    // 4. S2 (muro en voladizo con sismo): el selector de caso cambia la figura del muro.
+    // 4. S2 (muro en voladizo con sismo): elegir un caso en la tabla cambia el HUD y la figura.
     check(`${tag}: S2 calcula`, await calculate(page, 'sintetico_s2_muro'), {});
+    await goView(page, 'results');
     const leaksS2 = await codeLeaks(page);
     check(`${tag}: S2, ningún código del contrato como texto en los resultados`, leaksS2.length === 0, { codigos: leaksS2.slice(0, 5) });
-    const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
-    await labelsClear(page, `${tag}: S2 (voladizo)`);
-    // Pendiente visual de MB-E16: los símbolos con subíndice se ven como subíndice, no con guion bajo (M_W, P_Av…).
-    const caseText = await page.evaluate(() => {
-      const table = document.querySelector('table.wall-cases');
+    // Pendiente visual de MB-E16: los símbolos con subíndice se ven como subíndice, no con guion bajo (P_Ah, M_R…).
+    const forces = await page.evaluate(() => {
+      const table = [...document.querySelectorAll('#wa-view-results-panel table')].find((t) => /Fuerzas y momentos de cada caso/.test(t.querySelector('caption')?.textContent ?? ''));
       return table ? { guion: /_/.test(table.textContent), subindices: table.querySelectorAll('sub').length } : null;
     });
-    check(`${tag}: S2, la tabla de casos muestra M_W y P_Av con subíndice (sin guion bajo)`, caseText !== null && !caseText.guion && caseText.subindices > 0, caseText ?? {});
-    const caseSelect = page.getByLabel('Caso de la figura');
-    const options = await caseSelect.locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
-    const current = await caseSelect.inputValue();
-    const other = options.find((o) => o.value !== current);
-    check(`${tag}: S2, el selector de caso ofrece los casos del informe`, options.length >= 2 && other !== undefined, { casos: options.map((o) => o.label) });
-    if (other) {
-      await caseSelect.selectOption(other.value);
-      const after = await page.evaluate(() => document.querySelector('section[data-figures] svg[role="img"]')?.getAttribute('aria-label') ?? '');
-      check(`${tag}: S2, el selector cambia la figura del muro`, after.includes(`Caso ${other.label}`) && !(s2Figures[0]?.label ?? '').includes(`Caso ${other.label}`), {
-        caso: other.label,
-      });
-    }
-    await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-voladizo.png`) });
-    await page.locator('section[data-figures]').first().locator('svg[role="img"]').nth(1).screenshot({
-      path: path.join(OUT, `${safe(tag)}-fig-sismo-voladizo.png`),
+    check(`${tag}: S2, la tabla de fuerzas por caso muestra P_Ah y M_R con subíndice (sin guion bajo)`, forces !== null && !forces.guion && forces.subindices > 0, forces ?? {});
+    const cases = page.locator('table.wall-cases .wall-case-pick');
+    const caseCount = await cases.count();
+    check(`${tag}: S2, la tabla de casos ofrece los casos del informe (un botón por caso)`, caseCount >= 2, { casos: caseCount });
+    const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
+    await goView(page, 'canvas');
+    await labelsClear(page, `${tag}: S2 (voladizo)`);
+    await goView(page, 'results');
+    const hudBefore = await page.evaluate(() => document.querySelector('[data-testid="result-summary"]')?.textContent ?? '');
+    await cases.nth(1).click();
+    await page.waitForTimeout(300);
+    const otherLabel = (await cases.nth(1).textContent())?.trim() ?? '';
+    await goView(page, 'canvas');
+    await page.waitForTimeout(250);
+    await waitFigures(page, 2);
+    const after = await page.evaluate(() => document.querySelector('[data-testid="wall-canvas"] svg[role="img"]')?.getAttribute('aria-label') ?? '');
+    const hudAfter = await page.evaluate(() => document.querySelector('[data-testid="result-summary"]')?.textContent ?? '');
+    check(`${tag}: S2, elegir otro caso en la tabla cambia la figura del muro y el HUD`, after.includes(`Caso ${otherLabel}`) && hudAfter !== hudBefore && !(s2Figures[0]?.label ?? '').includes(`Caso ${otherLabel}`), {
+      caso: otherLabel,
     });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-voladizo.png`), timeout: 4000 }).catch(() => {});
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').nth(1).screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo-voladizo.png`), timeout: 4000 }).catch(() => {});
 
-    // S2 tiene tres casos: en cada FS, una celda «mín.» (MB-E16 punto 13); el encabezado dice «FS estáticos» y una nota
-    // dice que el barrido sísmico informa empujes.
-    const minimos = await page.evaluate(() => {
-      const table = [...document.querySelectorAll('table')].find((t) => t.querySelector('caption')?.textContent.startsWith('Casos del informe'));
-      if (!table) return null;
-      return [...table.querySelectorAll('tbody tr')]
-        .filter((r) => /FS/.test(r.querySelector('td')?.textContent ?? ''))
-        .map((r) => [...r.querySelectorAll('td')].slice(2).filter((td) => td.textContent.includes('mín.')).length);
+    // S2 tiene tres casos. El encabezado dice «FS estáticos» y una nota dice que el barrido sísmico informa empujes.
+    await goView(page, 'results');
+    const marks = await page.evaluate(() => {
+      const table = document.querySelector('table.wall-cases');
+      const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
+      const count = (re) => rows.reduce((n, r) => n + [...r.querySelectorAll('.wall-tag')].filter((c) => re.test(c.textContent)).length, 0);
+      return { desliz: count(/mín\. desliz\./), sinPasivo: count(/mín\. sin pasivo/), volc: count(/mín\. volc\./), columnasFS: table ? table.querySelectorAll('thead th').length - 1 : 0 };
     });
-    check(`${tag}: S2, cada FS marca un «mín.» (tres FS, una marca cada uno)`, Array.isArray(minimos) && minimos.length === 3 && minimos.every((n) => n === 1), {
-      marcas: minimos,
-    });
+    check(`${tag}: S2, deslizamiento y volcamiento marcan su mínimo («mín. desliz.» y «mín. volc.»)`, marks.desliz === 1 && marks.volc === 1, marks);
+    check(`${tag}: S2, cada columna de FS marca su mínimo («mín.» en las tres: deslizamiento, sin pasivo y volcamiento; MB-E16 punto 13)`, marks.desliz === 1 && marks.sinPasivo === 1 && marks.volc === 1, { ...marks, columnasFS: marks.columnasFS });
     const heading = await page.evaluate(() => [...document.querySelectorAll('h3')].some((h) => h.textContent.includes('FS estáticos')));
     const sismicNote = await page.evaluate(() => [...document.querySelectorAll('p')].some((p) => p.textContent.includes('informa empujes')));
-    check(`${tag}: S2, el encabezado dice «FS estáticos» y una nota dice que el barrido sísmico informa empujes`, heading && sismicNote, {
-      heading,
-      sismicNote,
-    });
+    check(`${tag}: S2, el encabezado dice «FS estáticos» y una nota dice que el barrido sísmico informa empujes`, heading && sismicNote, { heading, sismicNote });
     await page
-      .locator('table')
+      .locator('section.wall-block')
       .filter({ has: page.locator('caption', { hasText: 'Casos del informe' }) })
       .first()
-      .screenshot({ path: path.join(OUT, `${safe(tag)}-casos-minimos.png`) });
+      .screenshot({ path: path.join(OUT, `${safe(tag)}-casos-minimos.png`) })
+      .catch(() => {});
 
     // 5. Kramer (empuje sísmico): P_AE de la fila k_h = 0,15 = 72,34; nota de k_v (k_v = 0,075).
     check(`${tag}: Kramer calcula`, await calculate(page, 'kramer_ejemplo_11_1'), {});
+    await goView(page, 'results');
     const pae = await page.evaluate(() => {
       const table = document.querySelector('table.wall-seismic');
       if (!table) return null;
@@ -1214,15 +1369,16 @@ async function runTheme(browser, theme) {
     });
     check(`${tag}: Kramer, P_AE de la fila 0,15 = 72,34`, pae === '72,34', { valor: pae });
     // El texto de la nota con sus subíndices como <sub> (textContent: «Con kv ≠ 0», «por eso en kh = 0»).
-    const note = (await page.locator('.wall-note').textContent()) ?? '';
+    const note = (await page.locator('.wall-note').first().textContent()) ?? '';
     check(`${tag}: Kramer, con k_v ≠ 0 hay nota bajo la tabla sísmica`, note.startsWith('Con kv ≠ 0') && note.includes('Kramer (1996)') && note.includes('por eso en kh = 0'), {
       nota: note.slice(0, 40),
     });
     await figures(page, `${tag}: Kramer (empuje sísmico)`, 1);
-    await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`) });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`), timeout: 4000 }).catch(() => {});
 
     // 6. Das (tablestaca en voladizo): ficha 5,40 y M_máx 209,6.
     check(`${tag}: Das calcula`, await calculate(page, 'das_tablestaca'), {});
+    await goView(page, 'results');
     // La página muestra 5,403 y 209,58; el brief pide 5,40 (a dos decimales) y 209,6 (a uno): se compara redondeado así.
     const ficha = await valueOf(page, 'Ficha adoptada, D·(1 + incremento)', true);
     const mmax = await valueOf(page, 'Momento máximo por metro de muro');
@@ -1230,10 +1386,15 @@ async function runTheme(browser, theme) {
     check(`${tag}: Das, ficha 5,40 y M_máx 209,6`, round(ficha, 2) === 5.4 && round(mmax, 1) === 209.6, { ficha, M_max: mmax });
     await figures(page, `${tag}: Das (tablestaca)`, 1);
     await shot(page, `${tag}-06-das`);
-    await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-tablestaca.png`) });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-tablestaca.png`), timeout: 4000 }).catch(() => {});
 
     // 7. Borrador inválido, resultado desactualizado y el informe JSON (Kramer; MB-E16 puntos 8, 9 y 14).
     await draftBlocking(page, tag);
+    await pickExample(page, 'kramer_ejemplo_11_1');
+    await calcNow(page);
+    await goStep(page, 'sismo');
+    await page.fill('#wf-seismic-kv', '0,05');
+    await calcNow(page);
     await reportExport(page, tag);
 
     // 8. Broms: la fila de empotramiento según active_pressure (MB-E16 punto 11).
@@ -1245,11 +1406,701 @@ async function runTheme(browser, theme) {
     check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
-  // 9. negative-3-1 a 1440 × 900 (N < 0; MB-E16 puntos 1 y 10), en su propio contexto.
+  // 9. negative-3-1 a 1440 × 900 (N < 0; MB-E16 puntos 1 y 10) y contacto-no-aviso5, en su propio contexto.
   await negativeFigure(browser, theme, tag);
   await negativeFigure(browser, theme, tag, CONTACTO_DOC, 'contacto-no-aviso5');
   await casesFit(browser, theme, tag);
   return { tema: theme, segundos: Math.round((Date.now() - started) / 100) / 10 };
+}
+
+/** W01: los cuatro tipos y todas sus vistas, sin errores de consola ni HTTP ≥ 400, en un tema. */
+async function w01(browser, theme) {
+  const tag = themeTag(theme);
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  const visited = [];
+  try {
+    await gotoWall(page);
+    for (const k of KINDS) {
+      await pickExample(page, k.file);
+      await calcNow(page);
+      for (const [id] of k.views) {
+        await goView(page, id);
+        visited.push(`${k.key}/${id}`);
+      }
+    }
+    await goView(page, 'canvas');
+  } catch (error) {
+    check(`W01 ${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`W01 ${tag}: los cuatro tipos y sus ${visited.length} vistas sin errores de consola ni HTTP ≥ 400`, errors.length === 0, {
+      vistas: visited.length,
+      errores: errors.slice(0, 4),
+    });
+    await ctx.close();
+  }
+}
+
+/** Despliega el HUD compacto (la píldora `wall-hud-pill`) si está plegado; con el HUD de cuerpo fijo no hace nada. */
+async function expandHud(page) {
+  const pill = page.locator('[data-testid="wall-hud-pill"][aria-expanded="false"]');
+  if ((await pill.count()) > 0) {
+    await pill.first().click();
+    await page.waitForTimeout(150);
+  }
+}
+
+/**
+ * Dato clave del HUD, medido en el viewport: con HUD compacto (bajo 1200 px, o siempre en el berlinés) es la píldora que lo
+ * resume (`data-testid="wall-hud-pill"`); si no, la primera cifra del cuerpo (`.wall-hud-value`). `ok`: dentro del viewport.
+ */
+async function hudKey(page) {
+  return page.evaluate(() => {
+    const pill = document.querySelector('[data-testid="wall-hud-pill"]');
+    const target = pill ?? document.querySelector('[data-testid="result-summary"] .wall-hud-value');
+    if (!target) return { ok: false, dato: null, compacto: pill !== null };
+    const b = target.getBoundingClientRect();
+    return {
+      ok: b.height > 0 && b.top >= 0 && b.bottom <= innerHeight,
+      compacto: pill !== null,
+      top: Math.round(b.top),
+      bottom: Math.round(b.bottom),
+      ih: innerHeight,
+      dato: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 60),
+    };
+  });
+}
+
+/** W02: sin desplazamiento de página desde 768 px (en las vistas de los cuatro tipos) y el FS clave en el viewport a 1440 y 1280. */
+async function w02(browser, theme) {
+  const tag = themeTag(theme);
+  for (const [w, h] of [[768, 1024], [1024, 768], [1280, 800], [1366, 768], [1440, 900]]) {
+    const { ctx, page } = await openContext(browser, theme, w, h);
+    const scrolls = [];
+    const clave = [];
+    try {
+      await gotoWall(page);
+      for (const k of KINDS) {
+        await pickExample(page, k.file);
+        await calcNow(page);
+        for (const [id] of k.views) {
+          await goView(page, id);
+          const m = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ch: document.scrollingElement.clientHeight }));
+          if (m.sh > m.ch + 1) scrolls.push(`${k.key}/${id}: ${m.sh} > ${m.ch}`);
+        }
+        await goView(page, 'canvas');
+        clave.push({
+          tipo: k.key,
+          ...(await hudKey(page)),
+        });
+      }
+    } catch (error) {
+      scrolls.push(`excepción: ${String(error?.message ?? error).slice(0, 120)}`);
+    } finally {
+      await ctx.close();
+    }
+    check(`W02 ${tag} ${w}×${h}: sin desplazamiento de página en las vistas de los cuatro tipos`, scrolls.length === 0, { desplazadas: scrolls.slice(0, 4) });
+    if (w === 1280 || w === 1440) {
+      check(`W02 ${tag} ${w}×${h}: el dato clave del HUD (la píldora si es compacto) en el viewport tras «Calcular», en los cuatro tipos`, clave.length === KINDS.length && clave.every((c) => c.ok), {
+        datos: clave.map((c) => `${c.tipo}${c.compacto ? ' (compacto)' : ''}: ${c.dato ?? '—'} (${c.top ?? '—'}…${c.bottom ?? '—'} de ${c.ih ?? '—'})`),
+      });
+    }
+  }
+}
+
+/** W03: `scrollWidth ≤ innerWidth` en 320, 390, 768, 1024, 1280 y 1440, en las vistas de los cuatro tipos (oscuro). */
+async function w03(browser) {
+  for (const w of [320, 390, 768, 1024, 1280, 1440]) {
+    const { ctx, page } = await openContext(browser, 'dark', w, 900);
+    const fails = [];
+    try {
+      await gotoWall(page);
+      for (const k of KINDS) {
+        await pickExample(page, k.file);
+        await calcNow(page);
+        for (const [id] of k.views) {
+          await goView(page, id);
+          const o = await page.evaluate(() => {
+            const se = document.scrollingElement;
+            const sw = Math.max(se.scrollWidth, document.body.scrollWidth);
+            const wide = sw > innerWidth
+              ? [...document.querySelectorAll('body *')]
+                  .filter((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('svg'))
+                  .slice(0, 3)
+                  .map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} →${Math.round(e.getBoundingClientRect().right)}`)
+              : [];
+            return { sw, iw: innerWidth, wide };
+          });
+          if (o.sw > o.iw) fails.push(`${k.key}/${id}: ${o.sw} > ${o.iw} (${o.wide.join(', ')})`);
+        }
+      }
+    } catch (error) {
+      fails.push(`excepción: ${String(error?.message ?? error).slice(0, 120)}`);
+    } finally {
+      check(`W03 oscuro ${w} px: scrollWidth ≤ innerWidth en las vistas de los cuatro tipos`, fails.length === 0, { desbordan: fails.slice(0, 4) });
+      await ctx.close();
+    }
+  }
+}
+
+/** W04 (fuentes como A04) y W05 (primario como A05), en un tema, con el ejemplo del voladizo calculado. */
+async function w04w05(browser, theme) {
+  const tag = themeTag(theme);
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await calculate(page, 'craig_ejemplo_6_4');
+    await expandHud(page); // si el HUD es compacto, las cifras están en el cuerpo plegado: se despliega antes de leerlas
+    const f = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const fams = [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family.replace(/["']/g, ''));
+      const first = (el) => (el ? getComputedStyle(el).fontFamily.split(',')[0].trim().replace(/^["']+|["']+$/g, '') : null);
+      const hud = document.querySelector('[data-testid="result-summary"] .wall-hud-value');
+      return { body: first(document.body), fams, hud: hud ? { f: first(hud), n: getComputedStyle(hud).fontVariantNumeric, t: hud.textContent.trim() } : null };
+    });
+    const fails = [];
+    if (!/^Outfit/.test(f.body ?? '')) fails.push(`la familia del body es «${f.body}»`);
+    if (!f.fams.includes('Outfit Variable')) fails.push('«Outfit Variable» no está cargada en document.fonts');
+    if (!f.fams.includes('JetBrains Mono Variable')) fails.push('«JetBrains Mono Variable» no está cargada en document.fonts');
+    if (!f.hud) fails.push('no hay dato de FS en el HUD');
+    else {
+      if (!/^JetBrains Mono/.test(f.hud.f ?? '')) fails.push(`el FS del HUD va en «${f.hud.f}»`);
+      if (!/tabular-nums/.test(f.hud.n ?? '')) fails.push(`el FS del HUD no usa tabular-nums (${f.hud.n})`);
+    }
+    check(`W04 ${tag}: fuentes como A04 (Outfit en el cuerpo; Outfit y JetBrains Mono cargadas; FS del HUD en mono tabular)`, fails.length === 0, {
+      fallos: fails,
+      cuerpo: f.body,
+      hud: f.hud,
+    });
+
+    const btn = await page.locator('.ua-check').evaluate((b) => {
+      const cs = getComputedStyle(b);
+      return { bg: cs.backgroundColor, color: cs.color, disabled: b.disabled };
+    });
+    const wantBg = theme === 'dark' ? 'rgb(44, 119, 195)' : 'rgb(47, 109, 168)';
+    check(`W05 ${tag}: primario como A05 (fondo de «Calcular» ${wantBg}, texto blanco)`, btn.bg === wantBg && btn.color === 'rgb(255, 255, 255)', btn);
+  } catch (error) {
+    check(`W04-W05 ${tag}: medidas de fuentes y primario sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`W04-W05 ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** W06: tema como A06. Sin preferencia guardada, el tema es oscuro (aunque el sistema esté en claro); el botón cambia y persiste. */
+async function w06Theme(browser) {
+  const { ctx, page, errors } = await openContext(browser, null, 1440, 900);
+  try {
+    await page.goto(BASE);
+    await page.waitForSelector('[data-layer="regions"] polygon', { timeout: 60000 });
+    await page.goto(WALL);
+    await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+    const st = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), stored: localStorage.getItem('ogs.theme.v1') }));
+    const fails = [];
+    if (st.stored !== null) fails.push(`localStorage tenía ogs.theme.v1=${st.stored}`);
+    if (st.theme !== 'dark') fails.push(`data-theme=${st.theme} con el sistema en claro y sin preferencia (se esperaba dark)`);
+    const bgBefore = await page.evaluate(FONDO_JS);
+    const toggle = page.getByRole('button', { name: /^Cambiar a tema (claro|oscuro)$/ });
+    if ((await toggle.count()) === 0) fails.push('no existe el botón «Cambiar a tema claro/oscuro»');
+    else {
+      const name0 = await toggle.first().getAttribute('aria-label');
+      if (name0 !== 'Cambiar a tema claro') fails.push(`en oscuro el botón se llama «${name0}»`);
+      await page.evaluate(() => {
+        window.__noReload = 1;
+      });
+      await toggle.first().click();
+      await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', null, { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), stored: localStorage.getItem('ogs.theme.v1'), noReload: window.__noReload === 1 }));
+      after.bg = await page.evaluate(FONDO_JS);
+      if (after.theme !== 'light') fails.push(`tras pulsar, data-theme=${after.theme}`);
+      if (after.stored !== 'light') fails.push(`localStorage ogs.theme.v1=${after.stored} (se esperaba light)`);
+      if (!after.noReload) fails.push('la página se recargó al cambiar de tema');
+      if (after.bg === bgBefore) fails.push(`el fondo de la página no cambió (${bgBefore})`);
+      await page.reload();
+      await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+      const rl = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+      if (rl !== 'light') fails.push(`tras recargar, data-theme=${rl}`);
+    }
+    check('W06 sin preferencia: tema oscuro; el botón cambia a claro, sin recargar, y persiste al recargar', fails.length === 0, { fallos: fails, inicial: st });
+  } catch (error) {
+    check('W06 tema: el recorrido termina sin excepciones', false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check('W06 tema: sin errores de página ni de consola', errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** W07 (cabecera como A07, con el tipo del documento) y W08 (pasos del tipo y resumen ≤ 40, A08), en los cuatro tipos y en «Archivo ▸ Nuevo». */
+async function w07w08(browser) {
+  const tag = 'claro 1440';
+  const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+  const readHeader = () =>
+    page.evaluate(() => {
+      const chip = document.querySelector('header .gs-chip[data-tone]');
+      return {
+        marca: !!document.querySelector('header .app-brand svg'),
+        h1: [...document.querySelectorAll('header h1')].map((h) => h.textContent.trim()),
+        sub: (document.querySelector('header .app-sub')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        chip: chip ? { alto: Math.round(chip.getBoundingClientRect().height), title: chip.getAttribute('title') ?? '', role: chip.getAttribute('role') } : null,
+      };
+    });
+  const readSteps = () =>
+    page.evaluate(() => {
+      const tl = document.querySelector('#ua-side [role="tablist"][aria-label="Pasos del documento"]');
+      if (!tl) return null;
+      const tabs = [...tl.querySelectorAll('[role="tab"]')];
+      return {
+        nombres: tabs.map((t) => t.textContent.replace(/\s+/g, ' ').trim()),
+        resumenes: tabs.map((t) => (t.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean).map((id) => (document.getElementById(id)?.textContent ?? '').replace(/\s+/g, ' ').trim())),
+      };
+    });
+  const checkSteps = (label, expected, s) => {
+    const largos = [];
+    const vacios = [];
+    s.resumenes.forEach((d, i) => {
+      const textos = d.filter((x) => x.length);
+      if (textos.length === 0) vacios.push(s.nombres[i]);
+      else if (textos.some((x) => x.length > 40)) largos.push(`${s.nombres[i]} (${textos.map((x) => x.length).join('/')})`);
+    });
+    const exacto = JSON.stringify(s.nombres) === JSON.stringify(expected);
+    check(`W08 ${label}: ${expected.length} pasos con su nombre exacto; resumen de cada paso no vacío y ≤ 40 caracteres en aria-describedby`, exacto && vacios.length === 0 && largos.length === 0, {
+      nombres: s.nombres,
+      sinResumen: vacios,
+      largos,
+    });
+  };
+  try {
+    await gotoWall(page);
+    for (const k of KINDS) {
+      await pickExample(page, k.file);
+      const h = await readHeader();
+      check(`W07 ${tag} ${k.key}: cabecera como A07 (marca, «OpenGeoSlide», chip ≤ 26 px con title) y subtítulo del tipo`, h.marca && h.h1.includes('OpenGeoSlide') && h.chip !== null && h.chip.alto <= 26 && h.chip.title.trim() !== '' && h.chip.role !== 'status' && h.sub === `Diseño de muros · ${k.title}`, h);
+      checkSteps(`${tag} ${k.key}`, k.steps, await readSteps());
+    }
+    // «Archivo ▸ Nuevo» (cuatro tipos): cada plantilla trae su subtítulo y sus pasos.
+    for (const k of KINDS) {
+      await newKind(page, k.title);
+      const h = await readHeader();
+      check(`W07 ${tag}: «Archivo ▸ Nuevo: ${k.title}» pone el subtítulo del tipo`, h.sub === `Diseño de muros · ${k.title}`, { subtitulo: h.sub });
+      checkSteps(`${tag}, nuevo ${k.key}`, k.steps, await readSteps());
+    }
+  } catch (error) {
+    check(`W07-W08 ${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`W07-W08 ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** W09: las vistas del tipo con su nombre exacto, y el lienzo conserva su nodo `svg` al ir y volver de cada vista. */
+async function w09(browser) {
+  const tag = 'claro 1440';
+  const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+  try {
+    await gotoWall(page);
+    for (const k of KINDS) {
+      await pickExample(page, k.file);
+      await calcNow(page);
+      const names = await page.evaluate(() => {
+        const tl = document.querySelector('[role="tablist"][aria-label="Vistas"]');
+        return tl ? [...tl.querySelectorAll('[role="tab"]')].map((t) => ({ nombre: t.textContent.replace(/\s+/g, ' ').trim(), controla: t.getAttribute('aria-controls') })) : null;
+      });
+      const wantNames = k.views.map(([, label]) => label);
+      const panels = await page.evaluate((ids) => ids.every((id) => id !== null && document.getElementById(id) !== null), names?.map((n) => n.controla) ?? []);
+      const namesOk = names !== null && JSON.stringify(names.map((n) => n.nombre)) === JSON.stringify(wantNames);
+      check(`W09 ${tag} ${k.key}: vistas ${wantNames.join(', ')}, con su panel`, namesOk && panels && names.length > 0, { nombres: names?.map((n) => n.nombre) ?? null, paneles: panels });
+
+      await goView(page, 'canvas');
+      await waitFigures(page, 1);
+      await page.waitForFunction(() => document.querySelector('[data-testid="wall-canvas"] svg[role="img"]') !== null, null, { timeout: 8000 }).catch(() => {});
+      await page.evaluate(() => {
+        window.__svgLienzo = document.querySelector('[data-testid="wall-canvas"] svg[role="img"]');
+      });
+      const same = [];
+      for (const [id] of k.views.filter(([v]) => v !== 'canvas')) {
+        await goView(page, id);
+        await goView(page, 'canvas');
+        same.push(
+          await page.evaluate(() => {
+            const now = document.querySelector('[data-testid="wall-canvas"] svg[role="img"]');
+            return now !== null && now === window.__svgLienzo && now.isConnected;
+          }),
+        );
+      }
+      check(`W09 ${tag} ${k.key}: la figura del lienzo conserva su nodo svg al ir y volver de cada vista`, same.length > 0 && same.every(Boolean), { vistas: same.length, iguales: same.filter(Boolean).length });
+    }
+  } catch (error) {
+    check(`W09 ${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`W09 ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** W10: el FS mínimo del HUD es el mínimo de la tabla de casos (voladizo y S2), con el caso que lo da. */
+async function w10(browser) {
+  const tag = 'claro 1440';
+  for (const [file, label] of [
+    ['craig_ejemplo_6_4', 'Craig (voladizo)'],
+    ['sintetico_s2_muro', 'S2 (voladizo con sismo)'],
+  ]) {
+    const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, file);
+      // El HUD está en el Lienzo: ahí se despliega la píldora compacta (si la hay) antes de leer sus cifras.
+      await goView(page, 'canvas');
+      await expandHud(page);
+      await goView(page, 'results');
+      const data = await page.evaluate(() => {
+        const table = document.querySelector('table.wall-cases');
+        const rows = table
+          ? [...table.querySelectorAll('tbody tr')].map((tr) => {
+              const tds = [...tr.querySelectorAll('td')];
+              return { caso: tds[0]?.querySelector('.wall-case-pick')?.textContent.trim() ?? '', desl: tds[1]?.textContent.trim() ?? '', volc: tds[3]?.textContent.trim() ?? '', marcas: [...tr.querySelectorAll('.wall-tag')].map((c) => c.textContent.trim()) };
+            })
+          : [];
+        const hud = [...document.querySelectorAll('[data-testid="result-summary"] .wall-hud-line')].map((l) => ({
+          texto: l.textContent.replace(/\s+/g, ' ').trim(),
+          valor: l.querySelector('.wall-hud-value')?.textContent.trim() ?? null,
+        }));
+        return { rows, hud };
+      });
+      const num = (s) => Number(String(s).replace(',', '.'));
+      const minOf = (key) => data.rows.reduce((best, r) => (best === null || num(r[key]) < num(best[key]) ? r : best), null);
+      const hudDesl = data.hud.find((l) => l.texto.startsWith('FS al deslizamiento (mínimo)'));
+      const hudVolc = data.hud.find((l) => l.texto.startsWith('FS al volcamiento (mínimo)'));
+      const mDesl = minOf('desl');
+      const mVolc = minOf('volc');
+      const okDesl = !!hudDesl && !!mDesl && hudDesl.valor === mDesl.desl && mDesl.caso !== '' && hudDesl.texto.includes(`Caso: ${mDesl.caso}`);
+      const okVolc = !!hudVolc && !!mVolc && hudVolc.valor === mVolc.volc && mVolc.caso !== '' && hudVolc.texto.includes(`Caso: ${mVolc.caso}`);
+      check(`W10 ${tag} ${label}: FS mínimo del HUD igual al mínimo de la tabla de casos (deslizamiento y volcamiento, con su caso)`, okDesl && okVolc, {
+        hudDesl: hudDesl?.valor ?? null,
+        minTablaDesl: mDesl?.desl ?? null,
+        hudVolc: hudVolc?.valor ?? null,
+        minTablaVolc: mVolc?.volc ?? null,
+        casos: data.rows.map((r) => `${r.caso}: ${r.desl} | ${r.volc}`),
+      });
+    } catch (error) {
+      check(`W10 ${tag} ${label}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W10 ${tag} ${label}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+}
+
+/** W11: axe sin violaciones serias ni críticas en cada vista de cada tipo, en los dos temas, a 1440 y 390 px. U-09 en Resultados. */
+async function w11(browser, theme, width) {
+  const tag = `${themeTag(theme)} ${width}px`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
+  try {
+    await gotoWall(page);
+    for (const k of KINDS) {
+      await pickExample(page, k.file);
+      await calcNow(page);
+      const bad = [];
+      for (const [id, label] of k.views) {
+        await goView(page, id);
+        await page.waitForTimeout(150);
+        for (const v of await axeViolations(page)) bad.push(`${label}: ${v}`);
+        if (id === 'results') await regionsHonest(page, `${tag} ${k.key}`);
+      }
+      check(`W11 ${tag} ${k.title}: axe sin violaciones serias ni críticas en sus ${k.views.length} vistas`, bad.length === 0, { violaciones: bad.slice(0, 4) });
+      if (k.key === 'sismo') {
+        await goView(page, 'results');
+        // U-09: el barrido sísmico, si desborda, es una región enfocable con nombre; si cabe, no lo es. A 390 px desborda.
+        const seismic = await page.evaluate(() => {
+          const table = document.querySelector('table.wall-seismic');
+          const box = table?.parentElement;
+          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
+          return { desborda: box ? box.scrollWidth > box.clientWidth + 1 : false, enfocable: region !== null && region.tabIndex === 0 };
+        });
+        check(`${tag}: el barrido sísmico ${seismic.desborda ? 'desborda y es una región enfocable con nombre' : 'cabe y no es región'}`, seismic.desborda === seismic.enfocable, seismic);
+        if (width === 390) check(`${tag}: a 390 px, el barrido sísmico desborda`, seismic.desborda, seismic);
+      }
+    }
+  } catch (error) {
+    check(`W11 ${tag}: el axe por vistas termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`W11 ${tag}: axe por vistas, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
+ * W12 (objetivos y nombres como A14 y A15): a 1440, todos los objetivos ≥ 24 px, todo botón visible con nombre y sin
+ * emojis (A12) en pasos, vistas y menús de los cuatro tipos; a 390, cabecera y pie de acción ≥ 40 px de alto. W+: un solo
+ * «Calcular» visible (A11), a 1440 y a 390.
+ */
+async function w12(browser, theme) {
+  const tag = themeTag(theme);
+  const acc = { emoji: [], unnamed: [], small: [] };
+  {
+    const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+    try {
+      await gotoWall(page);
+      await page.evaluate(installLib);
+      const sweep = async (where) => {
+        const s = await page.evaluate(() => window.__q.sweep(24));
+        acc.emoji.push(...s.emoji.map((x) => `${where}: ${x}`));
+        acc.unnamed.push(...s.unnamed.map((x) => `${where}: ${x}`));
+        acc.small.push(...s.small.map((x) => `${where}: ${x}`));
+      };
+      for (const k of KINDS) {
+        await pickExample(page, k.file);
+        await calcNow(page);
+        await goView(page, 'canvas');
+        for (const step of k.steps) {
+          await goStep(page, STEP_IDS[k.key][step]);
+          await sweep(`${k.key}/paso ${step}`);
+        }
+        await goStep(page, STEP_IDS[k.key][k.steps[0]]);
+        for (const [id, label] of k.views) {
+          await goView(page, id);
+          await sweep(`${k.key}/vista ${label}`);
+        }
+        await goView(page, 'canvas');
+        for (const menu of ['Archivo', 'Exportar']) {
+          await openMenu(page, menu);
+          await sweep(`${k.key}/menú ${menu}`);
+          await closeMenus(page);
+        }
+      }
+    } catch (error) {
+      acc.small.push(`excepción: ${String(error?.message ?? error).slice(0, 120)}`);
+    } finally {
+      check(`W12 ${tag} 1440: objetivos ≥ 24 px, botones con nombre y sin emojis en pasos, vistas y menús de los cuatro tipos (${acc.small.length} objetivos pequeños, ${acc.unnamed.length} sin nombre, ${acc.emoji.length} con emoji)`, acc.small.length === 0 && acc.unnamed.length === 0 && acc.emoji.length === 0, {
+        pequeños: acc.small.slice(0, 6),
+        sinNombre: acc.unnamed.slice(0, 4),
+        emoji: acc.emoji.slice(0, 4),
+      });
+      check(`W12 ${tag} 1440: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  {
+    const { ctx, page, errors } = await openContext(browser, theme, 390, 844);
+    try {
+      await gotoWall(page);
+      await page.evaluate(installLib);
+      await calculate(page, 'craig_ejemplo_6_4');
+      const h = await page.evaluate(() => {
+        const vis = (el) => el.getClientRects().length > 0;
+        const headerControls = [...document.querySelectorAll('header button, header a.gs-btn, header .dd-trigger, header summary')].filter(vis);
+        const foot = [...document.querySelectorAll('.ua-actions button')].filter(vis);
+        const small = [...headerControls, ...foot].filter((e) => e.getBoundingClientRect().height + 0.5 < 40).map((e) => `${(e.textContent.trim() || e.getAttribute('aria-label') || '').slice(0, 24)} ${Math.round(e.getBoundingClientRect().height)}`);
+        return { cabecera: headerControls.length, pie: foot.length, pequeños: small };
+      });
+      check(`W12 ${tag} 390: cabecera (${h.cabecera}) y pie de acción (${h.pie}) ≥ 40 px de alto`, h.cabecera > 0 && h.pie > 0 && h.pequeños.length === 0, { pequeños: h.pequeños.slice(0, 4) });
+      const one = await page.evaluate(() => window.__q.calcularVisibles());
+      check(`W+ ${tag} 390: un solo control visible «Calcular» (A11)`, one.length === 1, { visibles: one });
+    } catch (error) {
+      check(`W12 ${tag} 390: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W12 ${tag} 390: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  {
+    const { ctx, page } = await openContext(browser, theme, 1440, 900);
+    try {
+      await gotoWall(page);
+      await page.evaluate(installLib);
+      await calculate(page, 'fhwa_ejemplo_1');
+      const one = await page.evaluate(() => window.__q.calcularVisibles());
+      check(`W+ ${tag} 1440: un solo control visible «Calcular» (A11)`, one.length === 1, { visibles: one });
+    } catch (error) {
+      check(`W+ ${tag} 1440: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
+/** Identificadores de los pasos (`wa-tab-<id>`) por tipo: el orden del tipo y su nombre visible. */
+const STEP_IDS = {
+  berlines: { Terreno: 'terreno', 'Muro y documento': 'muro', Anclajes: 'anclajes', Pilas: 'pilas', Optimización: 'optimizacion' },
+  voladizo: { Geometría: 'geometria', 'Relleno y cimentación': 'relleno', 'Agua y sobrecarga': 'agua', 'Interfaz y pasivo': 'interfaz', Sismo: 'sismo', Teorías: 'teorias' },
+  sismo: { 'Muro y documento': 'muro', Terreno: 'terreno', Interfaz: 'interfaz', Sismo: 'sismo' },
+  tablestaca: { 'Muro y documento': 'muro', Suelo: 'suelo', Agua: 'agua', 'Diseño': 'diseno' },
+};
+
+/**
+ * W+ (brief): deshacer y rehacer (Ctrl+Z, Ctrl+Y, Ctrl+Mayús+Z); selección de caso (HUD y figura siguen la fila); «Ir al
+ * campo» desde un error del motor enfoca el campo en su paso; exportaciones bloqueadas con cambios sin calcular.
+ */
+async function wPlus(browser) {
+  const tag = 'claro 1440';
+  // Deshacer y rehacer: devuelven el valor; la revisión sube (diseño del store), así que el resultado queda desactualizado.
+  {
+    const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+    try {
+      await gotoWall(page);
+      await pickExample(page, 'fhwa_ejemplo_1');
+      await calcNow(page);
+      await goStep(page, 'terreno');
+      const v0 = await valueById(page, 'wf-ground-retained-unit-weight');
+      await page.fill('#wf-ground-retained-unit-weight', '19,5');
+      await page.locator('h2').first().click();
+      await page.waitForTimeout(150);
+      const edited = { valor: await valueById(page, 'wf-ground-retained-unit-weight'), chip: await chipText(page) };
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(200);
+      const undone = { valor: await valueById(page, 'wf-ground-retained-unit-weight'), chip: await chipText(page) };
+      await page.keyboard.press('Control+y');
+      await page.waitForTimeout(200);
+      const redone = { valor: await valueById(page, 'wf-ground-retained-unit-weight') };
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Control+Shift+z');
+      await page.waitForTimeout(200);
+      const redoneShift = { valor: await valueById(page, 'wf-ground-retained-unit-weight') };
+      check(`W+ ${tag}: deshacer (Ctrl+Z) devuelve el valor y rehacer (Ctrl+Y, Ctrl+Mayús+Z) lo vuelve a poner; la revisión sube y el resultado queda «Cambios sin calcular»`, edited.valor === '19,5' && undone.valor === v0 && redone.valor === '19,5' && redoneShift.valor === '19,5' && undone.chip === 'Cambios sin calcular', {
+        original: v0,
+        editado: edited,
+        deshecho: undone,
+        rehecho: redone,
+        rehechoMayus: redoneShift,
+      });
+      // Exportaciones bloqueadas con cambios sin calcular (MB-E16 punto 9): el menú y el pie lo dicen.
+      const blocked = await exportState(page);
+      check(`W+ ${tag}: con cambios sin calcular, Informe (JSON) y Alternativas (CSV) están bloqueados y dicen «Hay cambios sin calcular»`, blocked.informe === true && blocked.csv === true && blocked.informeTitle.includes('Hay cambios sin calcular') && blocked.csvTitle.includes('Hay cambios sin calcular'), blocked);
+    } catch (error) {
+      check(`W+ ${tag}: deshacer y rehacer sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W+ ${tag}: deshacer y rehacer, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  // Selección de caso: la fila elegida cambia el HUD y la figura (S2).
+  {
+    const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'sintetico_s2_muro');
+      await goView(page, 'results');
+      const picks = page.locator('table.wall-cases .wall-case-pick');
+      const names = await picks.allTextContents();
+      await picks.nth(2).click();
+      await page.waitForTimeout(250);
+      await goView(page, 'canvas');
+      const figAfter = await page.evaluate(() => document.querySelector('[data-testid="wall-canvas"] svg[role="img"]')?.getAttribute('aria-label') ?? '');
+      const hudAfter = await page.evaluate(() => document.querySelector('[data-testid="result-summary"]')?.textContent.replace(/\s+/g, ' ') ?? '');
+      const pressed = await page.evaluate(() => [...document.querySelectorAll('table.wall-cases .wall-case-pick')].map((b) => b.getAttribute('aria-pressed')));
+      check(`W+ ${tag}: elegir un caso en la tabla cambia el HUD («Caso: ${names[2]?.trim()}») y la figura del lienzo`, figAfter.includes(`Caso ${names[2]?.trim()}`) && hudAfter.includes(`Caso: ${names[2]?.trim()}`) && pressed[2] === 'true', {
+        caso: names[2]?.trim(),
+        pulsado: pressed,
+      });
+    } catch (error) {
+      check(`W+ ${tag}: selección de caso sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W+ ${tag}: selección de caso, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  // «Ir al campo» desde un error del motor: Das con FS_p = 20 (TV-6, K_P/FS_p ≤ K_A) enfoca el campo en su paso.
+  {
+    const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'das_tablestaca');
+      await goStep(page, 'diseno');
+      await page.fill('#wf-design-passive-factor-of-safety', '20');
+      await page.waitForTimeout(200);
+      await calcNow(page);
+      const state = await chipText(page);
+      const link = page.locator('button.wall-path-link').first();
+      const hasLink = (await link.count()) > 0;
+      // Otro paso activo antes del salto: el campo tiene que llevarnos de vuelta a su paso.
+      await goStep(page, 'muro');
+      if (hasLink) await link.click();
+      await page.waitForTimeout(400);
+      const jump = await page.evaluate(() => ({
+        activo: document.activeElement?.id ?? null,
+        paso: document.querySelector('#ua-side [role="tab"][aria-selected="true"]')?.id ?? null,
+      }));
+      check(`W+ ${tag}: «Ir al campo» desde un error del motor (design.passive_factor_of_safety) enfoca el campo en su paso`, state === 'Error de cálculo' && hasLink && jump.activo === 'wf-design-passive-factor-of-safety' && jump.paso === 'wa-tab-diseno', {
+        chip: state,
+        enlace: hasLink,
+        ...jump,
+      });
+      await shot(page, `${tag}-ir-al-campo`);
+    } catch (error) {
+      check(`W+ ${tag}: «Ir al campo» sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W+ ${tag}: «Ir al campo», sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+}
+
+/**
+ * HUD compacto (P1-U2): bajo 1200 px, y siempre en el berlinés, `result-summary` es una línea con un botón
+ * (`wall-hud-pill`, con `aria-expanded`) que despliega el cuerpo, que va oculto hasta entonces. A 1440 px el voladizo no
+ * es compacto: sin botón y con el cuerpo a la vista.
+ */
+async function hudCompacto(browser) {
+  const casos = [
+    [1024, 'craig_ejemplo_6_4', 'voladizo a 1024 px', /FS desliz\. 1,380 · volc\. 2,584/],
+    [1440, 'fhwa_ejemplo_1', 'berlinés a 1440 px', /Factible/],
+    [390, 'das_tablestaca', 'tablestaca a 390 px', /ficha 5,40 m/],
+  ];
+  for (const [w, file, nombre, dato] of casos) {
+    const { ctx, page, errors } = await openContext(browser, 'light', w, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, file);
+      await page.waitForTimeout(300);
+      const antes = await page.evaluate(() => {
+        const pill = document.querySelector('[data-testid="wall-hud-pill"]');
+        const body = document.querySelector('[data-testid="result-summary"] .wall-hud-body');
+        const texto = pill?.querySelector('.wall-hud-pill-text');
+        const st = texto ? getComputedStyle(texto) : null;
+        const lh = st ? parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.2 : 0;
+        return {
+          pill: pill !== null,
+          expandido: pill?.getAttribute('aria-expanded') ?? null,
+          alto: pill ? Math.round(pill.getBoundingClientRect().height) : null,
+          lineas: texto && lh ? Math.round(texto.getBoundingClientRect().height / lh) : null,
+          dato: pill ? pill.textContent.replace(/\s+/g, ' ').trim() : null,
+          cuerpoVisible: body ? getComputedStyle(body).display !== 'none' : null,
+        };
+      });
+      const plegado = antes.pill && antes.expandido === 'false' && antes.cuerpoVisible === false && antes.lineas === 1 && antes.alto <= 56 && dato.test(antes.dato ?? '');
+      check(`W+ HUD compacto, ${nombre}: el resumen es una línea con un botón que lo despliega (cuerpo oculto)`, plegado, antes);
+      await page.locator('[data-testid="wall-hud-pill"]').click();
+      await page.waitForTimeout(200);
+      const desplegado = await page.evaluate(() => ({
+        expandido: document.querySelector('[data-testid="wall-hud-pill"]')?.getAttribute('aria-expanded') ?? null,
+        cuerpoVisible: getComputedStyle(document.querySelector('[data-testid="result-summary"] .wall-hud-body')).display !== 'none',
+        valorVisible: [...document.querySelectorAll('[data-testid="result-summary"] .wall-hud-value')].some((v) => v.getClientRects().length > 0),
+      }));
+      check(`W+ HUD compacto, ${nombre}: el botón despliega el cuerpo con las cifras (aria-expanded=true)`, desplegado.expandido === 'true' && desplegado.cuerpoVisible && desplegado.valorVisible, desplegado);
+    } catch (error) {
+      check(`W+ HUD compacto, ${nombre}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W+ HUD compacto, ${nombre}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+  try {
+    await gotoWall(page);
+    await calculate(page, 'craig_ejemplo_6_4');
+    await page.waitForTimeout(300);
+    const sinBoton = await page.evaluate(() => ({
+      pill: document.querySelector('[data-testid="wall-hud-pill"]') !== null,
+      cuerpoVisible: getComputedStyle(document.querySelector('[data-testid="result-summary"] .wall-hud-body')).display !== 'none',
+      valorVisible: [...document.querySelectorAll('[data-testid="result-summary"] .wall-hud-value')].some((v) => v.getClientRects().length > 0),
+    }));
+    check('W+ HUD no compacto, voladizo a 1440 px: sin botón y con el cuerpo a la vista', !sinBoton.pill && sinBoton.cuerpoVisible && sinBoton.valorVisible, sinBoton);
+  } catch (error) {
+    check('W+ HUD no compacto, voladizo a 1440 px: sin excepciones', false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check('W+ HUD no compacto, voladizo a 1440 px: sin errores de página ni de consola', errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
 }
 
 /** Modo sin conexión: tras una carga en línea con el service worker activo, la página abre sin red y calcula FHWA. */
@@ -1257,9 +2108,7 @@ async function runOffline(browser) {
   const started = Date.now();
   const { ctx, page, errors } = await openContext(browser, 'light');
   try {
-    await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await gotoWall(page);
     const controlled = await page.evaluate(async () => {
       if (!('serviceWorker' in navigator)) return false;
       await navigator.serviceWorker.ready;
@@ -1273,10 +2122,11 @@ async function runOffline(browser) {
     check('sin conexión: el service worker controla la página', active, {});
     await ctx.setOffline(true);
     await page.goto(WALL);
-    await page.waitForSelector('#wall-kind', { timeout: 60000 });
-    const h1 = (await page.locator('h1').first().textContent())?.trim();
-    check('sin conexión: /?herramienta=muros abre la herramienta', h1 === 'Diseño de muros', { h1 });
+    await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+    const sub = await subtitle(page);
+    check('sin conexión: /?herramienta=muros abre la herramienta', sub.startsWith('Diseño de muros · '), { subtitulo: sub });
     const calc = await calculate(page, 'fhwa_ejemplo_1');
+    await goView(page, 'results');
     const th1 = calc ? await valueOf(page, 'Carga horizontal, zona 1') : null;
     check('sin conexión: calcula FHWA (T_H1 = 168,5)', calc && th1 === '168,5', { calculo: calc, valor: th1 });
     await shot(page, 'sin-conexion-fhwa');
@@ -1294,18 +2144,17 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 const timing = [];
 try {
   await editorOverflow(browser);
+  await w06Theme(browser);
   for (const theme of ['light', 'dark']) {
-    for (const [w, h] of [[1366, 768], [1440, 900], [390, 844]]) await scrollPage(browser, theme, w, h);
+    await stacked390(browser, theme);
+    timing.push({ parte: themeTag(theme), ...(await runTheme(browser, theme)) });
   }
-  timing.push({ parte: 'claro', ...(await runTheme(browser, 'light')) });
-  timing.push({ parte: 'oscuro', ...(await runTheme(browser, 'dark')) });
-  // Integración UX (MB-F0A): confirmación, borrador, axe por estados, en los dos temas; subtítulo, primario y atajos.
+  // Integración UX (MB-F0A): confirmación, borrador, axe, rótulos y flechas de la figura, en los dos temas.
   for (const theme of ['light', 'dark']) {
-    const tag = theme === 'dark' ? 'oscuro' : 'claro';
+    const tag = themeTag(theme);
     await replaceConfirm(browser, theme, tag);
     await draftRecovery(browser, theme, tag);
-    await axeStates(browser, theme, 1440);
-    await axeStates(browser, theme, 390);
+    for (const width of [1440, 390]) await w11(browser, theme, width);
     await labelClearanceFigures(browser, theme, 1440);
     await labelClearanceFigures(browser, theme, 1024);
     await labelClearanceFigures(browser, theme, 390);
@@ -1315,8 +2164,18 @@ try {
       await forceArrowsInDrawing(browser, theme, width, (page) => pickExample(page, 'craig_ejemplo_6_4'), 'craig_ejemplo_6_4');
       await forceArrowsInDrawing(browser, theme, width, (page) => pickExample(page, 'sintetico_s2_muro'), 'sintetico_s2_muro');
     }
+    await w01(browser, theme);
+    await w02(browser, theme);
+    await w04w05(browser, theme);
+    await w12(browser, theme);
   }
   await subtitleAndShortcuts(browser, 'light', 'claro');
+  await w03(browser);
+  await w07w08(browser);
+  await w09(browser);
+  await w10(browser);
+  await hudCompacto(browser);
+  await wPlus(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
