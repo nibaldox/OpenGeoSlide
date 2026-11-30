@@ -776,7 +776,11 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // Reacción N en el centro de la base. Con N ≤ 0 no hay contacto en la base: no hay flecha, y el rótulo lo dice (MB-F0A).
   // La cola de N no pasa de la cota B (que está a 0,5 m bajo la base): si no, la cruza y su rótulo queda entre ambas.
-  const normalTail = Math.max(8, Math.min(NORMAL_TAIL, 0.5 * g.scale.pxPerMeter - 6));
+  // La cola de N tampoco llega al rótulo de B (fijo bajo la cota, en su mismo eje): la punta queda por encima de la caja
+  // del rótulo con la holgura de obstáculo y la cabeza de la flecha (MB-P1U2).
+  const bLabelTop = dimY + 15 - LABEL_FONT;
+  const normalRoom = bLabelTop - OBSTACLE_CLEAR - ARROW_HEAD_PX - py(g.normalAt.y);
+  const normalTail = Math.max(2, Math.min(NORMAL_TAIL, 0.5 * g.scale.pxPerMeter - 6, normalRoom));
   const nx = px(g.normalAt.x);
   const ny = py(g.normalAt.y);
   if (f.normal > 0) {
