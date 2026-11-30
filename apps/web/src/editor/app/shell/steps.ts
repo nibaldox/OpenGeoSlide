@@ -39,6 +39,6 @@ export function panelOrder(activeIndex: number): number {
 }
 
 /** Índice del paso en la lista; −1 si no existe. */
-export function stepIndex(order: readonly PanelTabId[], id: PanelTabId): number {
+export function stepIndex<Id extends string>(order: readonly Id[], id: Id): number {
   return order.indexOf(id);
 }

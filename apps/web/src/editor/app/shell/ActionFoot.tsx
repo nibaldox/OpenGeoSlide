@@ -81,7 +81,7 @@ export function CollapsedActions({ check, busy, onCancel, engineFailed, onRestar
 
 export interface ActionFootProps {
   check: CheckButtonProps;
-  /** Hay un resultado y no corresponde al modelo actual (o hay borradores): «Hay cambios sin calcular». */
+  /** Hay un resultado y no corresponde al modelo actual (o hay borradores). */
   stale: boolean;
   busy: boolean;
   onCancel: () => void;
@@ -95,14 +95,40 @@ export interface ActionFootProps {
   /** Texto de `export-hint` (visible con un resultado obsoleto o tras intentar exportar). */
   exportHint?: string;
   hidden: boolean;
+  /** Rótulo del informe. Por omisión «Informe PDF». */
+  reportLabel?: string;
+  /** Rótulo del informe mientras se genera. Por omisión «Generando…». */
+  reportBusyLabel?: string;
+  /** Aviso de resultado obsoleto. Por omisión «Hay cambios sin calcular». */
+  staleLabel?: string;
+  /** Nombre accesible de la sección. Por omisión «Cálculo e informe». */
+  ariaLabel?: string;
 }
 
-export function ActionFoot({ check, stale, busy, onCancel, engineFailed, onRestartEngine, reportBusy, reportDisabled, reportTitle, reportDescribedBy, onReport, exportHint, hidden }: ActionFootProps) {
+export function ActionFoot({
+  check,
+  stale,
+  busy,
+  onCancel,
+  engineFailed,
+  onRestartEngine,
+  reportBusy,
+  reportDisabled,
+  reportTitle,
+  reportDescribedBy,
+  onReport,
+  exportHint,
+  hidden,
+  reportLabel = 'Informe PDF',
+  reportBusyLabel = 'Generando…',
+  staleLabel = 'Hay cambios sin calcular',
+  ariaLabel = 'Cálculo e informe',
+}: ActionFootProps) {
   return (
-    <section className="ua-actions" aria-label="Cálculo e informe" hidden={hidden} data-swap={busy || engineFailed ? 'true' : undefined}>
+    <section className="ua-actions" aria-label={ariaLabel} hidden={hidden} data-swap={busy || engineFailed ? 'true' : undefined}>
       {stale ? (
         <p className="gs-chip ua-stale-chip" data-tone="warn">
-          Hay cambios sin calcular
+          {staleLabel}
         </p>
       ) : null}
       <CheckButton {...check} variant="foot" />
@@ -118,7 +144,7 @@ export function ActionFoot({ check, stale, busy, onCancel, engineFailed, onResta
       ) : null}
       <button type="button" className="gs-btn ua-report-btn" onClick={onReport} disabled={reportDisabled} title={reportTitle} aria-describedby={reportDescribedBy}>
         <IconPdf size={16} />
-        <span>{reportBusy ? 'Generando…' : 'Informe PDF'}</span>
+        <span>{reportBusy ? reportBusyLabel : reportLabel}</span>
       </button>
       {exportHint ? <ExportHint text={exportHint} /> : null}
     </section>

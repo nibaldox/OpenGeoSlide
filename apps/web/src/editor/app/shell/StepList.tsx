@@ -38,24 +38,32 @@ function BadgeMark({ status, number }: { status: StepStatus; number: number }) {
   return <>{number}</>;
 }
 
-export interface StepListProps {
-  order: readonly PanelTabId[];
-  states: Readonly<Record<PanelTabId, StepState>>;
-  active: PanelTabId;
+export interface StepListProps<Id extends string = PanelTabId> {
+  order: readonly Id[];
+  states: Readonly<Record<Id, StepState>>;
+  active: Id;
   /** Único camino para cambiar de paso (confirma si hay borradores sin aplicar). */
-  onSelect: (id: PanelTabId) => void;
+  onSelect: (id: Id) => void;
   /** Panel activo (el formulario del paso). */
   children: ReactNode;
+  /** Rótulo de cada paso (nombre accesible de su pestaña). Por omisión, `STEP_LABELS`. */
+  labels?: Readonly<Record<Id, string>>;
+  /** Prefijo de los `id`: pestañas `${idPrefix}-tab-${id}`, panel `${idPrefix}-tabpanel`. Por omisión `ea`. */
+  idPrefix?: string;
+  /** Nombre accesible del tablist. Por omisión «Paneles del modelo». */
+  ariaLabel?: string;
 }
 
-export function StepList({ order, states, active, onSelect, children }: StepListProps) {
+export function StepList<Id extends string = PanelTabId>({ order, states, active, onSelect, children, labels, idPrefix = 'ea', ariaLabel = 'Paneles del modelo' }: StepListProps<Id>) {
   const tablistRef = useRef<HTMLDivElement>(null);
   const keys = useRovingTabIndex(tablistRef, { selector: '[role="tab"]', orientation: 'vertical', activateOnFocus: true });
   const base = useId();
+  const names: Readonly<Record<string, string>> = labels ?? STEP_LABELS;
+  const panelId = `${idPrefix}-tabpanel`;
   const activeIndex = Math.max(0, stepIndex(order, active));
   return (
     <div className="ua-steps" data-testid="ua-steps">
-      <div className="ua-tablist" role="tablist" aria-label="Paneles del modelo" aria-orientation="vertical" ref={tablistRef} onKeyDown={keys.onKeyDown}>
+      <div className="ua-tablist" role="tablist" aria-label={ariaLabel} aria-orientation="vertical" ref={tablistRef} onKeyDown={keys.onKeyDown}>
         {order.map((id, i) => {
           const state = states[id];
           const titleId = `${base}-${id}-t`;
@@ -68,16 +76,16 @@ export function StepList({ order, states, active, onSelect, children }: StepList
               <button
                 type="button"
                 role="tab"
-                id={`ea-tab-${id}`}
+                id={`${idPrefix}-tab-${id}`}
                 className={selected ? 'ua-step ea-tab ea-tab-active' : 'ua-step ea-tab'}
                 aria-selected={selected}
-                aria-controls="ea-tabpanel"
+                aria-controls={panelId}
                 aria-describedby={`${subId} ${statusId}`}
                 data-status={state.status}
                 onClick={() => onSelect(id)}
               >
                 <span id={titleId} className="ua-step-title">
-                  {STEP_LABELS[id]}
+                  {names[id]}
                 </span>
               </button>
               <div className="ua-step-deco" aria-hidden="true">
@@ -100,7 +108,7 @@ export function StepList({ order, states, active, onSelect, children }: StepList
           );
         })}
       </div>
-      <div id="ea-tabpanel" className="ua-panel" role="tabpanel" aria-labelledby={`ea-tab-${active}`} style={{ order: panelOrder(activeIndex) }}>
+      <div id={panelId} className="ua-panel" role="tabpanel" aria-labelledby={`${idPrefix}-tab-${active}`} style={{ order: panelOrder(activeIndex) }}>
         {children}
       </div>
     </div>
