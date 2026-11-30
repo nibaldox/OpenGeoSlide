@@ -1,0 +1,46 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "asdip-2-0",
+    "title": "ASDIP, Cantilever Stability Example (2.0), en SI"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 23.5631196,
+    "stem": {
+      "height": 2.4384,
+      "thickness": 0.3048
+    },
+    "base": {
+      "thickness": 0.3048,
+      "toe": 0.3048,
+      "heel": 1.2192
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19.635933,
+      "friction_angle": 32.0,
+      "cohesion": 0.0
+    },
+    "foundation": {
+      "unit_weight": 19.635933,
+      "friction_angle": 33.0,
+      "cohesion": 0.0
+    },
+    "front_cover": 0.0,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6666666666666666,
+    "base_friction_ratio": 0.6666666666666666,
+    "base_adhesion": 0.0
+  },
+  "stability": {
+    "theories": [
+      "rankine"
+    ]
+  }
+}

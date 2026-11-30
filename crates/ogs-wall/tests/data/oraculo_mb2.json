@@ -1,0 +1,1003 @@
+{
+ "kramer_ejemplo_11_1": {
+  "fuente": "Kramer, S. L. (1996). Geotechnical Earthquake Engineering, ejemplo 11.1. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro (extracto en el material del curso).",
+  "entradas": {
+   "H": 5.0,
+   "densidad": 1.76,
+   "phi": 34.0,
+   "delta": 17.0,
+   "kh": 0.15,
+   "kv": 0.075
+  },
+  "comparacion": {
+   "KA": {
+    "calculado": 0.2564375133125481,
+    "publicado": 0.256,
+    "tolerancia_relativa": 0.005
+   },
+   "PA": {
+    "calculado": 55.34434412311414,
+    "publicado": 55.3,
+    "tolerancia_relativa": 0.005
+   },
+   "KAE": {
+    "calculado": 0.3623428669553488,
+    "publicado": 0.362,
+    "tolerancia_relativa": 0.005
+   },
+   "PAE": {
+    "calculado": 72.33577473033064,
+    "publicado": 72.3,
+    "tolerancia_relativa": 0.005
+   },
+   "dPAE": {
+    "calculado": 16.9914306072165,
+    "publicado": 17.0,
+    "tolerancia_relativa": 0.02
+   },
+   "altura_resultante": {
+    "calculado": 1.9798621898235171,
+    "publicado": 1.98,
+    "tolerancia_relativa": 0.01
+   },
+   "M_volcante": {
+    "calculado": 136.95705686853927,
+    "publicado": 137.0,
+    "tolerancia_relativa": 0.01
+   }
+  }
+ },
+ "das_tablestaca_en_arena": {
+  "fuente": "Das, B. M. Principles of Foundation Engineering, capítulo de tablestacas, ejemplo de tablestaca en voladizo en suelo granular (ejemplo 9.1 en la 7.ª edición). Cifras leídas de una transcripción docente del ejemplo; confirmar el número de ejemplo con el libro.",
+  "entradas": {
+   "L1": 2.0,
+   "L2": 3.0,
+   "gamma": 15.9,
+   "gamma_sat": 19.33,
+   "phi": 32.0,
+   "gamma_w": 9.81
+  },
+  "comparacion": {
+   "Ka": {
+    "calculado": 0.3072585245224685,
+    "publicado": 0.307,
+    "tolerancia_relativa": 0.002
+   },
+   "Kp": {
+    "calculado": 3.254588303299862,
+    "publicado": 3.25,
+    "tolerancia_relativa": 0.002
+   },
+   "sigma1": {
+    "calculado": 9.770821079814498,
+    "publicado": 9.763,
+    "tolerancia_relativa": 0.002
+   },
+   "sigma2": {
+    "calculado": 18.546124540176198,
+    "publicado": 18.53,
+    "tolerancia_relativa": 0.002
+   },
+   "L3": {
+    "calculado": 0.6609787407152238,
+    "publicado": 0.66,
+    "tolerancia_relativa": 0.01
+   },
+   "P": {
+    "calculado": 58.37553653165723,
+    "publicado": 58.32,
+    "tolerancia_relativa": 0.005
+   },
+   "zbar": {
+    "calculado": 2.2302585185611443,
+    "publicado": 2.23,
+    "tolerancia_relativa": 0.005
+   },
+   "sigma5": {
+    "calculado": 214.99307452735587,
+    "publicado": 214.66,
+    "tolerancia_relativa": 0.005
+   },
+   "A1": {
+    "calculado": 7.66229361588423,
+    "publicado": 7.66,
+    "tolerancia_relativa": 0.005
+   },
+   "A2": {
+    "calculado": 16.64390360010114,
+    "publicado": 16.65,
+    "tolerancia_relativa": 0.005
+   },
+   "A3": {
+    "calculado": 151.32816890318975,
+    "publicado": 151.93,
+    "tolerancia_relativa": 0.01
+   },
+   "A4": {
+    "calculado": 230.63316879617074,
+    "publicado": 230.72,
+    "tolerancia_relativa": 0.01
+   },
+   "L4": {
+    "calculado": 4.7417000239807905,
+    "publicado": 4.8,
+    "tolerancia_relativa": 0.015
+   },
+   "D": {
+    "calculado": 5.402678764696014,
+    "publicado": 5.46,
+    "tolerancia_relativa": 0.015
+   },
+   "z_prima": {
+    "calculado": 2.0398470285845662,
+    "publicado": 2.04,
+    "tolerancia_relativa": 0.005
+   },
+   "Mmax": {
+    "calculado": 209.57731411605974,
+    "publicado": 209.39,
+    "tolerancia_relativa": 0.005
+   }
+  },
+  "L4_raiz_de_la_cuartica_publicada": 4.746935994191155,
+  "nota": "L4 y D se comparan con 1,5 %: el libro redondea L4 a 4,8 m por tanteo, y la raíz de su cuártica es 4,75 m.",
+  "residuos": {
+   "fuerza": -3.8902214782865485e-13,
+   "momento_al_pie": 2.2737367544323206e-13,
+   "corte_en_z_Mmax": -1.2434497875801753e-14,
+   "Mmax_numerico": 209.57731411605968
+  }
+ },
+ "sintetico_s2_muro": {
+  "nota": "Datos inventados. Solo regresión entre dos implementaciones.",
+  "entradas": {
+   "stem_h": 3.6,
+   "stem_t": 0.4,
+   "base_t": 0.5,
+   "toe": 0.8,
+   "heel": 1.6,
+   "key_d": 0.4,
+   "key_w": 0.4,
+   "key_offset": 0.8,
+   "gamma_c": 24.0,
+   "front_cover": 0.5,
+   "relleno": {
+    "gamma": 19.0,
+    "phi": 34.0,
+    "c": 0.0
+   },
+   "fundacion": {
+    "gamma": 19.5,
+    "phi": 30.0,
+    "c": 8.0
+   }
+  },
+  "B": 2.8000000000000003,
+  "H": 4.1,
+  "D_pasivo": 0.9,
+  "pesos": [
+   {
+    "parte": "vastago",
+    "W": 34.56000000000001,
+    "brazo": 1.0
+   },
+   {
+    "parte": "losa",
+    "W": 33.6,
+    "brazo": 1.4000000000000001
+   },
+   {
+    "parte": "llave",
+    "W": 3.8400000000000007,
+    "brazo": 1.0
+   },
+   {
+    "parte": "suelo_sobre_talon",
+    "W": 109.44000000000001,
+    "brazo": 2.0
+   }
+  ],
+  "W": 181.44000000000003,
+  "M_W": 304.32000000000005,
+  "delta_activo": 22.666666666666664,
+  "delta_base": 20.0,
+  "K_A_rankine": 0.28271491971777274,
+  "K_P_rankine": 2.9999999999999982,
+  "K_A_coulomb": 0.25426050980321574,
+  "K_P_coulomb": 6.105357772952885,
+  "K_Ph_coulomb": 5.7371596465017145,
+  "adhesion_estados_correspondientes": 5.043319505534474,
+  "rankine": {
+   "PA_h": 45.148159104329714,
+   "PA_v": 0.0,
+   "PP_h": 48.63403162899181,
+   "PP_v": 0.0,
+   "N": 181.44000000000003,
+   "FS_deslizamiento": 2.5399217423076377,
+   "FS_deslizamiento_sin_pasivo": 1.462712115297003,
+   "M_resistente": 304.32000000000005,
+   "M_volcante": 61.702484109250605,
+   "FS_volcamiento": 4.932054266424187
+  },
+  "coulomb_estados_correspondientes": {
+   "PA_h": 37.46796819954584,
+   "PA_v": 15.647584594747281,
+   "PP_h": 104.38522688565044,
+   "PP_v": 42.5321030384819,
+   "N": 154.55548155626542,
+   "FS_deslizamiento": 4.287364098829284,
+   "FS_deslizamiento_sin_pasivo": 1.9145424153738781,
+   "M_resistente": 348.1332368652924,
+   "M_volcante": 51.20622320604597,
+   "FS_volcamiento": 6.798650926948035
+  },
+  "coulomb_cuna_sin_adhesion": {
+   "PA_h": 37.46796819954584,
+   "PA_v": 15.647584594747281,
+   "PP_h": 95.60203663082183,
+   "PP_v": 34.79629566884628,
+   "N": 162.29128892590103,
+   "FS_deslizamiento": 4.128092408342035,
+   "FS_deslizamiento_sin_pasivo": 1.9145424153738781,
+   "M_resistente": 348.1332368652924,
+   "M_volcante": 51.20622320604597,
+   "FS_volcamiento": 6.798650926948035
+  },
+  "cuna_pasiva": {
+   "con_adhesion": {
+    "PP_h": 104.38522688565048,
+    "PP_v": 42.532103038481914,
+    "theta": 18.10597960989805
+   },
+   "sin_adhesion": {
+    "PP_h": 95.60203663082183,
+    "PP_v": 34.79629566884628,
+    "theta": 19.179783833505113
+   }
+  },
+  "sismo": {
+   "entradas": {
+    "H": 4.1,
+    "gamma": 19.0,
+    "phi": 34.0,
+    "delta": 22.666666666666668,
+    "kv": 0.05
+   },
+   "PA_coulomb": 40.60413211302455,
+   "kh_limite": 0.6407830910003054,
+   "filas": [
+    {
+     "kh": 0.0,
+     "psi": 0.0,
+     "KAE": 0.2542605098032158,
+     "PAE": 38.57392550737331,
+     "dPAE": -2.0302066056512373,
+     "dPAE_horizontal": -1.8733984099773013,
+     "dPAE_seed_whitman": 0.0
+    },
+    {
+     "kh": 0.05,
+     "psi": 3.0127875041833403,
+     "KAE": 0.2856246696872049,
+     "PAE": 43.33219004441327,
+     "dPAE": 2.7280579313887188,
+     "dPAE_horizontal": 2.5173494051115055,
+     "dPAE_seed_whitman": 5.9885625000000005
+    },
+    {
+     "kh": 0.1,
+     "psi": 6.009005957494526,
+     "KAE": 0.3209902332975467,
+     "PAE": 48.69750854112913,
+     "dPAE": 8.093376428104584,
+     "dPAE_horizontal": 7.4682638158865045,
+     "dPAE_seed_whitman": 11.977125000000001
+    },
+    {
+     "kh": 0.15,
+     "psi": 8.972626614896393,
+     "KAE": 0.3610857467160107,
+     "PAE": 54.78040890572265,
+     "dPAE": 14.176276792698104,
+     "dPAE_horizontal": 13.081335825089432,
+     "dPAE_seed_whitman": 17.965687499999998
+    },
+    {
+     "kh": 0.2,
+     "psi": 11.888658039627977,
+     "KAE": 0.40685026908002675,
+     "PAE": 61.72335603469812,
+     "dPAE": 21.119223921673573,
+     "dPAE_horizontal": 19.488026688853438,
+     "dPAE_seed_whitman": 23.954250000000002
+    },
+    {
+     "kh": 0.25,
+     "psi": 14.743562836470735,
+     "KAE": 0.4595238155137752,
+     "PAE": 69.7144729325487,
+     "dPAE": 29.110340819524154,
+     "dPAE_horizontal": 26.861929250644117,
+     "dPAE_seed_whitman": 29.9428125
+    },
+    {
+     "kh": 0.3,
+     "psi": 17.52556837372287,
+     "KAE": 0.520793367261299,
+     "PAE": 79.00969194555347,
+     "dPAE": 38.40555983252892,
+     "dPAE_horizontal": 35.43920826790358,
+     "dPAE_seed_whitman": 35.931374999999996
+    },
+    {
+     "kh": 0.35,
+     "psi": 20.224859431168078,
+     "KAE": 0.5930423008070204,
+     "PAE": 89.97059571600825,
+     "dPAE": 49.3664636029837,
+     "dPAE_horizontal": 45.55351862347322,
+     "dPAE_seed_whitman": 41.919937499999996
+    },
+    {
+     "kh": 0.4,
+     "psi": 22.833654177917545,
+     "KAE": 0.6798086561326792,
+     "PAE": 103.13394117405277,
+     "dPAE": 62.52980906102822,
+     "dPAE_horizontal": 57.700159454233486,
+     "dPAE_seed_whitman": 47.908500000000004
+    },
+    {
+     "kh": 0.45,
+     "psi": 25.346175941946694,
+     "KAE": 0.7867134423496984,
+     "PAE": 119.35249301723331,
+     "dPAE": 78.74836090420877,
+     "dPAE_horizontal": 72.66602999695223,
+     "dPAE_seed_whitman": 53.8970625
+    },
+    {
+     "kh": 0.5,
+     "psi": 27.758540601060023,
+     "KAE": 0.923621570930671,
+     "PAE": 140.1228594312848,
+     "dPAE": 99.51872731826026,
+     "dPAE_horizontal": 91.83214407934057,
+     "dPAE_seed_whitman": 59.885625
+    },
+    {
+     "kh": 0.55,
+     "psi": 30.068582821862453,
+     "KAE": 1.1108989798687856,
+     "PAE": 168.5347619606384,
+     "dPAE": 127.93062984761386,
+     "dPAE_horizontal": 118.04958070611546,
+     "dPAE_seed_whitman": 65.8741875
+    },
+    {
+     "kh": 0.6,
+     "psi": 32.27564431457763,
+     "KAE": 1.4069552754885197,
+     "PAE": 213.44953658318215,
+     "dPAE": 172.8454044701576,
+     "dPAE_horizontal": 159.49524792448773,
+     "dPAE_seed_whitman": 71.86274999999999
+    },
+    {
+     "kh": 0.65,
+     "psi": 34.38034472384487,
+     "KAE": null,
+     "PAE": null,
+     "dPAE": null,
+     "dPAE_horizontal": null,
+     "dPAE_seed_whitman": 77.8513125
+    },
+    {
+     "kh": 0.7,
+     "psi": 36.384351815835885,
+     "KAE": null,
+     "PAE": null,
+     "dPAE": null,
+     "dPAE_horizontal": null,
+     "dPAE_seed_whitman": 83.83987499999999
+    }
+   ]
+  }
+ },
+ "sintetico_s3_tablestaca": {
+  "nota": "Datos inventados. Solo regresión entre dos implementaciones.",
+  "entradas": {
+   "L1": 1.5,
+   "L2": 3.0,
+   "gamma": 17.0,
+   "gamma_sat": 19.5,
+   "phi": 34.0,
+   "gamma_w": 9.81
+  },
+  "fs_1": {
+   "Ka": 0.28271491971777274,
+   "Kp": 3.537132037454107,
+   "gamma_sumergido": 9.69,
+   "sigma1": 7.2092304528032045,
+   "sigma2": 15.427753168998859,
+   "L3": 0.4892216739251287,
+   "P": 43.13619388742616,
+   "zbar": 1.951523695266489,
+   "sigma5": 208.44904845286948,
+   "A1": 6.610022295218679,
+   "A2": 10.942960131237289,
+   "A3": 86.28307682107477,
+   "A4": 113.35425412801983,
+   "L4": 3.880384572459314,
+   "D": 4.369606246384443,
+   "sigma3": 122.3690988675522,
+   "sigma4": 330.81814732042164,
+   "L5": 0.8574088941933183,
+   "z_prima": 1.654007265041276,
+   "z_Mmax_desde_coronamiento": 6.643228938966405,
+   "Mmax": 131.74635654560961,
+   "largo_total": 8.869606246384443,
+   "diagrama": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.5,
+     7.2092304528032045
+    ],
+    [
+     4.5,
+     15.427753168998859
+    ],
+    [
+     4.989221673925129,
+     0.0
+    ],
+    [
+     8.012197352191125,
+     -95.33045056240128
+    ],
+    [
+     8.869606246384443,
+     330.81814732042164
+    ]
+   ],
+   "residuos": {
+    "fuerza": 4.929390229335695e-14,
+    "momento_al_pie": 1.4921397450962104e-13,
+    "corte_en_z_Mmax": 2.0872192862952943e-14,
+    "Mmax_numerico": 131.74635654560961
+   }
+  },
+  "fs_pasivo_1_5": {
+   "Ka": 0.28271491971777274,
+   "Kp": 2.3580880249694047,
+   "gamma_sumergido": 9.69,
+   "sigma1": 7.2092304528032045,
+   "sigma2": 15.427753168998859,
+   "L3": 0.7671542943101413,
+   "P": 45.28013181988268,
+   "zbar": 2.140389684392281,
+   "sigma5": 144.10861669157927,
+   "A1": 7.165887535988703,
+   "A2": 18.012654048603203,
+   "A3": 154.63863822395732,
+   "A4": 227.48423426984206,
+   "L4": 4.897187203496083,
+   "D": 5.664341497806224,
+   "sigma3": 98.48422404499156,
+   "sigma4": 242.59284073657085,
+   "L5": 1.1485246548327415,
+   "z_prima": 2.122065859522461,
+   "z_Mmax_desde_coronamiento": 7.389220153832602,
+   "Mmax": 160.97540828829938,
+   "largo_total": 10.164341497806223,
+   "diagrama": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.5,
+     7.2092304528032045
+    ],
+    [
+     4.5,
+     15.427753168998859
+    ],
+    [
+     5.267154294310141,
+     0.0
+    ],
+    [
+     9.015816842973482,
+     -75.38697357700977
+    ],
+    [
+     10.164341497806223,
+     242.59284073657085
+    ]
+   ],
+   "residuos": {
+    "fuerza": -7.194245199571014e-14,
+    "momento_al_pie": 1.4210854715202004e-13,
+    "corte_en_z_Mmax": 1.3322676295501878e-14,
+    "Mmax_numerico": 160.97540828829938
+   }
+  }
+ },
+ "craig_ejemplo_6_4": {
+  "fuente": "Craig, R. F. Soil Mechanics, 7.ª ed., ejemplo 6.4 (a), pp. 189-190, enfoque tradicional (tabla 6.3). Pasivo despreciado, como en el libro.",
+  "entradas": {
+   "stem_h": 5.0,
+   "stem_t": 0.3,
+   "base_t": 0.4,
+   "toe": 0.95,
+   "heel": 1.75,
+   "key_d": 0.0,
+   "key_w": 0.0,
+   "key_offset": 0.0,
+   "gamma_c": 23.5,
+   "front_cover": 0.0,
+   "relleno": {
+    "gamma": 17.0,
+    "phi": 36.0,
+    "c": 0.0
+   },
+   "fundacion": {
+    "gamma": 17.0,
+    "phi": 36.0,
+    "c": 0.0
+   },
+   "delta_a": 27.0,
+   "delta_b": 27.0,
+   "sobrecarga": 10.0
+  },
+  "B": 3.0,
+  "H": 5.4,
+  "D_pasivo": 0.0,
+  "pesos": [
+   {
+    "parte": "vastago",
+    "W": 35.25,
+    "brazo": 1.0999999999999999
+   },
+   {
+    "parte": "losa",
+    "W": 28.200000000000003,
+    "brazo": 1.5
+   },
+   {
+    "parte": "llave",
+    "W": 0.0,
+    "brazo": 0.0
+   },
+   {
+    "parte": "suelo_sobre_talon",
+    "W": 148.75,
+    "brazo": 2.125
+   }
+  ],
+  "W": 212.2,
+  "M_W": 397.16875,
+  "delta_activo": 27.0,
+  "delta_base": 27.0,
+  "K_A_rankine": 0.2596161836824997,
+  "K_P_rankine": 3.851839996319182,
+  "K_A_coulomb": 0.2353546475227287,
+  "K_P_coulomb": 13.492703619877632,
+  "K_Ph_coulomb": 12.022086954250979,
+  "adhesion_estados_correspondientes": 0.0,
+  "rankine": {
+   "PA_h": 64.3484672875444,
+   "PA_v": 0.0,
+   "PQ_h": 14.019273918854987,
+   "PQ_v": 0.0,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 212.2,
+   "FS_deslizamiento": 1.379665902299718,
+   "FS_deslizamiento_sin_pasivo": 1.379665902299718,
+   "M_resistente": 397.16875,
+   "M_volcante": 153.6792806984884,
+   "FS_volcamiento": 2.584400110378097
+  },
+  "coulomb_estados_correspondientes": {
+   "PA_h": 51.97686820361792,
+   "PA_v": 26.4835371347611,
+   "PQ_h": 11.323936427803469,
+   "PQ_v": 5.769833798422898,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 244.45337093318398,
+   "FS_deslizamiento": 1.9676718871174022,
+   "FS_deslizamiento_sin_pasivo": 1.9676718871174022,
+   "M_resistente": 493.928862799552,
+   "M_volcante": 124.13299112158161,
+   "FS_volcamiento": 3.9790297352601063
+  },
+  "coulomb_cuna_sin_adhesion": {
+   "PA_h": 51.97686820361792,
+   "PA_v": 26.4835371347611,
+   "PQ_h": 11.323936427803469,
+   "PQ_v": 5.769833798422898,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 244.45337093318398,
+   "FS_deslizamiento": 1.9676718871174022,
+   "FS_deslizamiento_sin_pasivo": 1.9676718871174022,
+   "M_resistente": 493.928862799552,
+   "M_volcante": 124.13299112158161,
+   "FS_volcamiento": 3.9790297352601063
+  },
+  "cuna_pasiva": {
+   "con_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 26.999942704220487
+   },
+   "sin_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 26.999942704220487
+   }
+  },
+  "comparacion": {
+   "V": {
+    "calculado": 212.2,
+    "publicado": 212.3,
+    "tolerancia_relativa": 0.002
+   },
+   "M_V": {
+    "calculado": 397.16875,
+    "publicado": 397.3,
+    "tolerancia_relativa": 0.002
+   },
+   "P_A": {
+    "calculado": 64.3484672875444,
+    "publicado": 64.4,
+    "tolerancia_relativa": 0.005
+   },
+   "H_total": {
+    "calculado": 78.36774120639939,
+    "publicado": 78.4,
+    "tolerancia_relativa": 0.005
+   },
+   "M_H": {
+    "calculado": 153.6792806984884,
+    "publicado": 153.8,
+    "tolerancia_relativa": 0.005
+   },
+   "P_q": {
+    "calculado": 14.019273918854987,
+    "publicado": 14.0,
+    "tolerancia_relativa": 0.01
+   },
+   "FS_volcamiento": {
+    "calculado": 2.584400110378097,
+    "publicado": 2.58,
+    "tolerancia_relativa": 0.01
+   },
+   "FS_deslizamiento_sin_pasivo": {
+    "calculado": 1.379665902299718,
+    "publicado": 1.38,
+    "tolerancia_relativa": 0.01
+   }
+  }
+ },
+ "bs8110_ejemplo_3_16": {
+  "fuente": "«Design of reinforced concrete elements to BS 8110», ejemplo 3.16, pp. 125-126 (capítulo «Retaining walls»). Fuente secundaria: autor y título exacto por confirmar.",
+  "entradas": {
+   "stem_h": 5.0,
+   "stem_t": 0.4,
+   "base_t": 0.4,
+   "toe": 0.7,
+   "heel": 2.9,
+   "key_d": 0.0,
+   "key_w": 0.0,
+   "key_offset": 0.0,
+   "gamma_c": 24.0,
+   "front_cover": 0.0,
+   "relleno": {
+    "gamma": 19.0,
+    "phi": 30.0,
+    "c": 0.0
+   },
+   "fundacion": {
+    "gamma": 19.0,
+    "phi": 30.0,
+    "c": 0.0
+   },
+   "delta_a": 21.80140948635181,
+   "delta_b": 21.80140948635181,
+   "sobrecarga": 0.0
+  },
+  "B": 4.0,
+  "H": 5.4,
+  "D_pasivo": 0.0,
+  "pesos": [
+   {
+    "parte": "vastago",
+    "W": 48.00000000000001,
+    "brazo": 0.8999999999999999
+   },
+   {
+    "parte": "losa",
+    "W": 38.400000000000006,
+    "brazo": 2.0
+   },
+   {
+    "parte": "llave",
+    "W": 0.0,
+    "brazo": 0.0
+   },
+   {
+    "parte": "suelo_sobre_talon",
+    "W": 275.5,
+    "brazo": 2.55
+   }
+  ],
+  "W": 361.90000000000003,
+  "M_W": 822.525,
+  "delta_activo": 21.80140948635181,
+  "delta_base": 21.80140948635181,
+  "K_A_rankine": 0.3333333333333333,
+  "K_P_rankine": 2.9999999999999982,
+  "K_A_coulomb": 0.29650841445096704,
+  "K_P_coulomb": 6.61455513955785,
+  "K_Ph_coulomb": 6.141460267654757,
+  "adhesion_estados_correspondientes": 0.0,
+  "rankine": {
+   "PA_h": 92.34,
+   "PA_v": 0.0,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 361.90000000000003,
+   "FS_deslizamiento": 1.5676846437080356,
+   "FS_deslizamiento_sin_pasivo": 1.5676846437080356,
+   "M_resistente": 822.525,
+   "M_volcante": 166.21200000000002,
+   "FS_volcamiento": 4.948649916973503
+  },
+  "coulomb_estados_correspondientes": {
+   "PA_h": 76.26392497996147,
+   "PA_v": 30.50556999198459,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 392.40556999198463,
+   "FS_deslizamiento": 2.0581451589075184,
+   "FS_deslizamiento_sin_pasivo": 2.0581451589075184,
+   "M_resistente": 944.5472799679384,
+   "M_volcante": 137.27506496393065,
+   "FS_volcamiento": 6.880690824776666
+  },
+  "coulomb_cuna_sin_adhesion": {
+   "PA_h": 76.26392497996147,
+   "PA_v": 30.50556999198459,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 392.40556999198463,
+   "FS_deslizamiento": 2.0581451589075184,
+   "FS_deslizamiento_sin_pasivo": 2.0581451589075184,
+   "M_resistente": 944.5472799679384,
+   "M_volcante": 137.27506496393065,
+   "FS_volcamiento": 6.880690824776666
+  },
+  "cuna_pasiva": {
+   "con_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 38.19853321786868
+   },
+   "sin_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 38.19853321786868
+   }
+  },
+  "comparacion": {
+   "FS_deslizamiento_sin_pasivo": {
+    "calculado": 1.5676846437080356,
+    "publicado": 1.56,
+    "tolerancia_relativa": 0.01
+   },
+   "FS_volcamiento": {
+    "calculado": 4.948649916973503,
+    "publicado": 4.94,
+    "tolerancia_relativa": 0.01
+   }
+  }
+ },
+ "asdip_ejemplo_2": {
+  "fuente": "ASDIP, «Cantilever Stability Example» (2.0), manual de software; en unidades de EE. UU. (convertidas a SI aquí).",
+  "entradas": {
+   "stem_h": 2.4384,
+   "stem_t": 0.3048,
+   "base_t": 0.3048,
+   "toe": 0.3048,
+   "heel": 1.2192,
+   "key_d": 0.0,
+   "key_w": 0.0,
+   "key_offset": 0.0,
+   "gamma_c": 23.5631196,
+   "front_cover": 0.0,
+   "relleno": {
+    "gamma": 19.635933,
+    "phi": 32.0,
+    "c": 0.0
+   },
+   "fundacion": {
+    "gamma": 19.635933,
+    "phi": 33.0,
+    "c": 0.0
+   },
+   "delta_a": 21.333333333333332,
+   "delta_b": 22.0,
+   "sobrecarga": 0.0
+  },
+  "B": 1.8288000000000002,
+  "H": 2.7432000000000003,
+  "D_pasivo": 0.0,
+  "pesos": [
+   {
+    "parte": "vastago",
+    "W": 17.512683541788675,
+    "brazo": 0.45720000000000005
+   },
+   {
+    "parte": "losa",
+    "W": 13.134512656341506,
+    "brazo": 0.9144000000000001
+   },
+   {
+    "parte": "llave",
+    "W": 0.0,
+    "brazo": 0.0
+   },
+   {
+    "parte": "suelo_sobre_talon",
+    "W": 58.37561180596225,
+    "brazo": 1.2192
+   }
+  ],
+  "W": 89.02280800409244,
+  "M_W": 91.18854320209364,
+  "delta_activo": 21.333333333333332,
+  "delta_base": 22.0,
+  "K_A_rankine": 0.3072585245224685,
+  "K_P_rankine": 3.3921199966404694,
+  "K_A_coulomb": 0.2750223195625446,
+  "K_P_coulomb": 8.084282893560264,
+  "K_Ph_coulomb": 7.495616574659548,
+  "adhesion_estados_correspondientes": 0.0,
+  "rankine": {
+   "PA_h": 22.700761757489136,
+   "PA_v": 0.0,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 89.02280800409244,
+   "FS_deslizamiento": 1.584420360663682,
+   "FS_deslizamiento_sin_pasivo": 1.584420360663682,
+   "M_resistente": 91.18854320209364,
+   "M_volcante": 20.757576551048068,
+   "FS_volcamiento": 4.39302454107965
+  },
+  "coulomb_estados_correspondientes": {
+   "PA_h": 18.92682835270653,
+   "PA_v": 7.39194988177326,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 96.4147578858657,
+   "FS_deslizamiento": 2.058141491934982,
+   "FS_deslizamiento_sin_pasivo": 2.058141491934982,
+   "M_resistente": 104.70694114588058,
+   "M_volcante": 17.30669184571485,
+   "FS_volcamiento": 6.0500840992211975
+  },
+  "coulomb_cuna_sin_adhesion": {
+   "PA_h": 18.92682835270653,
+   "PA_v": 7.39194988177326,
+   "PP_h": 0.0,
+   "PP_v": 0.0,
+   "N": 96.4147578858657,
+   "FS_deslizamiento": 2.058141491934982,
+   "FS_deslizamiento_sin_pasivo": 2.058141491934982,
+   "M_resistente": 104.70694114588058,
+   "M_volcante": 17.30669184571485,
+   "FS_volcamiento": 6.0500840992211975
+  },
+  "cuna_pasiva": {
+   "con_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 34.99994270422049
+   },
+   "sin_adhesion": {
+    "PP_h": 0.0,
+    "PP_v": 0.0,
+    "theta": 34.99994270422049
+   }
+  },
+  "comparacion": {
+   "FS_volcamiento": {
+    "calculado": 4.39302454107965,
+    "publicado": 4.4,
+    "tolerancia_relativa": 0.01
+   },
+   "FS_deslizamiento_sin_pasivo": {
+    "calculado": 1.584420360663682,
+    "publicado": 1.58,
+    "tolerancia_relativa": 0.01
+   }
+  }
+ },
+ "sintetico_s3_seco": {
+  "nota": "Datos inventados. Solo regresión entre dos implementaciones.",
+  "entradas": {
+   "L1": 4.5,
+   "L2": 0.0,
+   "gamma": 17.0,
+   "gamma_sat": 17.0,
+   "gamma_sub": 17.0,
+   "phi": 34.0,
+   "fs_pasivo": 1.0
+  },
+  "fs_1": {
+   "Ka": 0.28271491971777274,
+   "Kp": 3.537132037454107,
+   "gamma_sumergido": 17.0,
+   "sigma1": 21.627691358409614,
+   "sigma2": 21.627691358409614,
+   "L3": 0.3909201226224159,
+   "P": 52.889655435356254,
+   "zbar": 1.7606134150816106,
+   "sigma5": 292.2182922236488,
+   "A1": 5.281840245244831,
+   "A2": 7.647836376287985,
+   "A3": 50.493312451656585,
+   "A4": 56.99510954198096,
+   "L4": 3.2930203922193835,
+   "D": 3.683940514841799,
+   "sigma3": 182.18665286939088,
+   "sigma4": 474.4049450930397,
+   "L5": 0.7526216505844799,
+   "z_prima": 1.3827360898132355,
+   "z_Mmax_desde_coronamiento": 6.273656212435651,
+   "Mmax": 141.87319377736816,
+   "largo_total": 8.1839405148418,
+   "diagrama": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     4.5,
+     21.627691358409614
+    ],
+    [
+     4.5,
+     21.627691358409614
+    ],
+    [
+     4.890920122622416,
+     0.0
+    ],
+    [
+     7.431318864257319,
+     -140.54779156109208
+    ],
+    [
+     8.1839405148418,
+     474.4049450930397
+    ]
+   ],
+   "residuos": {
+    "fuerza": 1.7141843500212417e-13,
+    "momento_al_pie": 6.217248937900877e-14,
+    "corte_en_z_Mmax": 2.930988785010413e-14,
+    "Mmax_numerico": 141.87319377736816
+   }
+  }
+ }
+}

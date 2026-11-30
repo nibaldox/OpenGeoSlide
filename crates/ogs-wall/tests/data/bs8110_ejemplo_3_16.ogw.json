@@ -1,0 +1,46 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "bs8110-3-16",
+    "title": "BS 8110, ejemplo 3.16 (fuente secundaria)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24.0,
+    "stem": {
+      "height": 5.0,
+      "thickness": 0.4
+    },
+    "base": {
+      "thickness": 0.4,
+      "toe": 0.7,
+      "heel": 2.9
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19.0,
+      "friction_angle": 30.0,
+      "cohesion": 0.0
+    },
+    "foundation": {
+      "unit_weight": 19.0,
+      "friction_angle": 30.0,
+      "cohesion": 0.0
+    },
+    "front_cover": 0.0,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction": 21.80140948635181,
+    "base_friction": 21.80140948635181,
+    "base_adhesion": 0.0
+  },
+  "stability": {
+    "theories": [
+      "rankine"
+    ]
+  }
+}

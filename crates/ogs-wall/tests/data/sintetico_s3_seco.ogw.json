@@ -1,0 +1,27 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "sintetico-s3-seco",
+    "title": "Caso sintético S3 sin agua: tablestaca en voladizo"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_sheet_pile",
+    "retained_height": 4.5
+  },
+  "ground": {
+    "soil": {
+      "unit_weight": 17.0,
+      "unit_weight_sat": 17.0,
+      "friction_angle": 34.0,
+      "cohesion": 0.0
+    },
+    "water": "none"
+  },
+  "design": {
+    "theory": "rankine",
+    "passive_factor_of_safety": 1.0,
+    "embedment_increase": 0.0
+  }
+}
