@@ -10,7 +10,7 @@ API pueden cambiar entre versiones menores.
 
 Bloque MB, «Diseño de muros de contención»: el formato `.ogw.json` v0.1 y v0.2 en el crate `ogs-wall`, con la CLI, el
 binding de Python, el WebAssembly del crate y una herramienta web propia. **No cambia ningún cálculo de talud:** `ogs-core`, el
-formato `.ogs.json` y el WebAssembly del editor dan la misma salida byte a byte que en la 0.7.0. El contrato es `briefs/08_CONTRATOS_MB.md` (con las enmiendas MB-E1 a MB-E15); las guías,
+formato `.ogs.json` y el WebAssembly del editor dan la misma salida byte a byte que en la 0.7.0. El contrato es `briefs/08_CONTRATOS_MB.md` (con las enmiendas MB-E1 a MB-E16); las guías,
 [`docs/muro-anclado.md`](docs/muro-anclado.md) y [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md). Las cifras están
 en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v01-y-v02).
 
@@ -38,6 +38,17 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   EM-4 y Rankine, y tolerancia de 0,1 %), y el oráculo Python público (`verification/wall/`).
 - **Validador de las guías**: `docs/tools/validar_ejemplos_muro.py` comprueba cada ejemplo y fragmento de
   `muro-anclado.md` y `empujes-y-muros.md` contra su esquema y contra `ogs wall`, y sus cifras contra las publicadas.
+- **Resguardos del cálculo (MB-E16, tras una revisión técnica independiente)**: si la normal en la base del muro en
+  voladizo sale `N ≤ 0`, el FS al deslizamiento de ese caso es `null` y el informe avisa `base_contact_lost`; el pasivo de
+  Coulomb sin solución finita (`sin(φ′₂ + δ)·sin φ′₂ ≥ cos δ`) y la tablestaca con `K_P/FS_p ≤ K_A` se rechazan con su
+  ruta; la tablestaca comprueba su equilibrio y su geometría antes de entregar un resultado; con `k_v ≠ 0`, los avisos
+  `kramer_resultant_convention` y `seismic_resultant_outside_wall` marcan cuándo la convención de Kramer baja la resultante
+  bajo `H/3` o fuera del muro. Broms con empuje activo incluye la sobrecarga en la presión activa bajo el fondo de la
+  excavación (FHWA §5.5.3); `spt_n` acepta un entero escrito con punto decimal (`8.0`).
+- **Web, en la misma revisión**: un campo con un número inválido bloquea calcular, guardar y exportar; un resultado
+  desactualizado no se exporta; una figura que no puede dibujarse no deja la página en blanco; la tabla de casos marca el
+  menor FS de cada comprobación; el sentido de `k_v` (positivo hacia arriba) está a la vista; «Exportar informe (JSON)»
+  descarga el documento y el informe juntos; las grillas grandes muestran las 200 primeras alternativas.
 
 ### Changed
 - **CI**: el job `wasm` comprueba que existe `ogs_wall_wasm_bg.wasm`, además de `ogs_wasm_bg.wasm`. El job `oracle` corre
