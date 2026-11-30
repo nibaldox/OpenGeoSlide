@@ -26,6 +26,7 @@ describe.skipIf(!wallWasmBuilt)('HUD del muro: un solo enlace de resultados (MB-
       onSelectCase: () => undefined,
       onGoToField: () => undefined,
       onViewChange: () => undefined,
+      missingNotice: null,
     };
     const html = renderToStaticMarkup(createElement(WallCanvasView, props));
     expect(html.split('Ver tabla de resultados').length - 1).toBe(1);

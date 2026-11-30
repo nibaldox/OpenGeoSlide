@@ -10,6 +10,7 @@ import { missingFields, wallSteps } from './state/steps';
 import { wallKind, WALL_KINDS, type WallKind } from './types';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
+import { Sub } from './labels';
 
 // Una sola fuente de rótulos (MB-E23, punto 1): el formulario muestra en cada campo obligatorio el rótulo de
 // `fieldLabelOf`, y la lista de faltantes lo mismo. Sin DOM: se renderiza el formulario con `renderToStaticMarkup`.
@@ -23,11 +24,14 @@ function renderStep(kind: WallKind, doc: Doc, step: string): string {
   return renderToStaticMarkup(createElement(WallForm02, { ctx, kind, step, onReplace: () => undefined }));
 }
 
-/** Texto visible de la etiqueta de un campo del formulario (sin la unidad, que va en su `span`). */
+/** Rótulo con subíndices reales, como lo pinta el formulario (HTML): `γ_c` → «γ<sub>c</sub>». */
+const subHtml = (text: string): string => renderToStaticMarkup(createElement(Sub, { text }));
+
+/** HTML de la etiqueta de un campo del formulario (sin la unidad, que va en su `span`). */
 function labelTextOf(markup: string, id: string): string | null {
   const match = new RegExp(`<label[^>]*for="${id}"[^>]*>([\\s\\S]*?)</label>`).exec(markup);
   if (!match) return null;
-  return (match[1] ?? '').replace(/<span[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim();
+  return (match[1] ?? '').replace(/<span[\s\S]*?<\/span>/g, '').trim();
 }
 
 describe('rótulos de los campos obligatorios', () => {
@@ -60,7 +64,8 @@ describe('rótulos de los campos obligatorios', () => {
           if (field.path === 'stability.theories') continue; // su rótulo es la leyenda del grupo, no un campo
           const markup = renderStep(kind, doc, field.step);
           const shown = labelTextOf(markup, fieldId(field.path));
-          expect(shown, `${kind} ${field.path} en el paso ${field.step}`).toBe(field.label);
+          expect(shown, `${kind} ${field.path} en el paso ${field.step}`).toBe(subHtml(field.label));
+          expect(shown).not.toMatch(/_/);
           checked += 1;
         }
       }
