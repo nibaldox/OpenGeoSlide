@@ -18,6 +18,8 @@ const TOL: f64 = 1e-9;
 
 /// Inputs of S1 (§3, caso sintético S1) that the pile checks use.
 const H: f64 = 8.0;
+/// Surcharge of S1, kPa (MB-E16 point 4: it enters the active pressure below the excavation).
+const Q: f64 = 10.0;
 const B: f64 = 0.6;
 const GAMMA1: f64 = 19.0;
 const GAMMA2: f64 = 20.0;
@@ -109,7 +111,7 @@ fn broms_with_active_pressure_matches_fixture_on_s1() {
     let root = fixture();
     let inicial = &root["sintetico_s1"]["inicial"];
     let r_pile = num(inicial, &["R_pila"]);
-    let d = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
+    let d = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, true);
     let expected = num(inicial, &["D_min"]);
     assert!(close(d, expected, TOL), "D_min = {d}, fixture {expected}");
 }
@@ -119,7 +121,7 @@ fn broms_without_active_pressure_matches_fixture_on_s1() {
     let root = fixture();
     let inicial = &root["sintetico_s1"]["inicial_broms_clase"];
     let r_pile = num(inicial, &["R_pila"]);
-    let d = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, false);
+    let d = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, false);
     let expected = num(inicial, &["D_min"]);
     assert!(
         close(d, expected, TOL),
@@ -129,14 +131,14 @@ fn broms_without_active_pressure_matches_fixture_on_s1() {
 
 #[test]
 fn broms_with_active_pressure_satisfies_mb19_residual() {
-    // (3·K_P/FS)·γ₂·b·D²/2 − (R·s + b·K_A·(γ₁·H·D + γ₂·D²/2)) = 0, relative to R·s.
+    // (3·K_P/FS)·γ₂·b·D²/2 − (R·s + b·K_A·((γ₁·H + q)·D + γ₂·D²/2)) = 0, relative to R·s (MB-E16 point 4).
     let root = fixture();
     let r_pile = num(&root["sintetico_s1"]["inicial"], &["R_pila"]);
-    let d = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
+    let d = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, true);
     let ka = rankine_ka(PHI2);
     let kp = rankine_kp(PHI2);
     let residual = (3.0 * kp / FS_PASSIVE) * GAMMA2 * B * d * d / 2.0
-        - (r_pile + B * ka * (GAMMA1 * H * d + GAMMA2 * d * d / 2.0));
+        - (r_pile + B * ka * ((GAMMA1 * H + Q) * d + GAMMA2 * d * d / 2.0));
     assert!(residual.abs() <= TOL * r_pile, "residuo MB-19 = {residual}");
 }
 
@@ -145,7 +147,7 @@ fn broms_without_active_pressure_satisfies_mb20_residual() {
     // 1,5·K_P·γ₂·b·D²/FS − R·s = 0, relative to R·s.
     let root = fixture();
     let r_pile = num(&root["sintetico_s1"]["inicial_broms_clase"], &["R_pila"]);
-    let d = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, false);
+    let d = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, false);
     let kp = rankine_kp(PHI2);
     let residual = 1.5 * kp * GAMMA2 * B * d * d / FS_PASSIVE - r_pile;
     assert!(residual.abs() <= TOL * r_pile, "residuo MB-20 = {residual}");
@@ -156,15 +158,15 @@ fn broms_fs_at_minimum_embedment_equals_factor_of_safety() {
     // By construction of MB-19 and MB-20, the factor of safety of the minimum embedment is FS_p.
     let root = fixture();
     let r_pile = num(&root["sintetico_s1"]["inicial"], &["R_pila"]);
-    let d_active = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
-    let fs_active = pile::broms_fs(d_active, r_pile, B, GAMMA1, H, GAMMA2, PHI2, true);
+    let d_active = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, true);
+    let fs_active = pile::broms_fs(d_active, r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, true);
     assert!(
         close(fs_active, FS_PASSIVE, TOL),
         "FS con activo = {fs_active}"
     );
 
-    let d_plain = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, false);
-    let fs_plain = pile::broms_fs(d_plain, r_pile, B, GAMMA1, H, GAMMA2, PHI2, false);
+    let d_plain = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, false);
+    let fs_plain = pile::broms_fs(d_plain, r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, false);
     assert!(
         close(fs_plain, FS_PASSIVE, TOL),
         "FS sin activo = {fs_plain}"
@@ -184,6 +186,7 @@ fn broms_fs_of_adopted_embedment_matches_fixture_with_and_without_active() {
         B,
         GAMMA1,
         H,
+        Q,
         GAMMA2,
         PHI2,
         true,
@@ -200,6 +203,7 @@ fn broms_fs_of_adopted_embedment_matches_fixture_with_and_without_active() {
         B,
         GAMMA1,
         H,
+        Q,
         GAMMA2,
         PHI2,
         false,
@@ -223,7 +227,7 @@ fn broms_minimum_embedment_grows_with_spacing_on_s1() {
     let mut previous_d = f64::NEG_INFINITY;
     for s in spacings {
         let rs = r * s;
-        let d = pile::broms(rs, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
+        let d = pile::broms(rs, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, true);
         assert!(rs > previous_rs, "R·s no crece en s = {s}");
         assert!(
             d > previous_d,
@@ -330,7 +334,7 @@ fn s1_pile_columns_of_all_45_alternatives_match_fixture() {
             "fila {i}: S_req_cm3 = {s_req}"
         );
 
-        let d_min = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
+        let d_min = pile::broms(r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, FS_PASSIVE, true);
         assert!(
             close(d_min, num(row, &["D_min"]), TOL),
             "fila {i}: D_min = {d_min}"
@@ -341,7 +345,7 @@ fn s1_pile_columns_of_all_45_alternatives_match_fixture() {
             close(d_adopted, num(row, &["D_adoptado"]), TOL),
             "fila {i}: D_adoptado"
         );
-        let fs = pile::broms_fs(d_adopted, r_pile, B, GAMMA1, H, GAMMA2, PHI2, true);
+        let fs = pile::broms_fs(d_adopted, r_pile, B, GAMMA1, H, Q, GAMMA2, PHI2, true);
         assert!(
             close(fs, num(row, &["FS_D_adoptado"]), TOL),
             "fila {i}: FS_D_adoptado = {fs}"

@@ -374,13 +374,19 @@ fn bond_density_mismatch_when_the_spt_is_outside_the_row() {
 
 #[test]
 fn embedment_governed_by_step_when_the_adopted_embedment_is_half_a_step_above() {
-    // S1 with a step of one metre: D_mín = 1,4754 m is adopted as 2,0 m, 0,525 m above, more than the half step.
+    // S1 with a step of one metre: D_mín (1,4967 m with its surcharge) is adopted as 2,0 m, more than the half step above.
     let one_metre = edit(S1, |v| v["pile"]["embedment"]["length_step"] = json!(1.0));
     let rep = report_of(&one_metre);
+    // D_mín of S1 with its surcharge (MB-E16 point 4), read from the fixture.
     let d_min = rep.design.embedment_min;
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("data/oraculo_mb.json")).expect("el fixture es JSON");
+    let expected = fixture["sintetico_s1"]["inicial"]["D_min"]
+        .as_f64()
+        .expect("D_min del fixture");
     assert!(
-        (d_min - 1.4753663804251507).abs() <= 1e-9 * 1.4753663804251507,
-        "D_mín de S1: {d_min}"
+        (d_min - expected).abs() <= 1e-9 * expected,
+        "D_mín de S1: {d_min} frente al fixture {expected}"
     );
     assert_eq!(rep.design.embedment_adopted, 2.0);
     let warnings = warnings_of(&one_metre);

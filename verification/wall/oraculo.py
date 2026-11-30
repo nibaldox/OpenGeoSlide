@@ -96,15 +96,16 @@ class Wall:
             cover = self.z1 + (Lf[0] + Lb[0] / 2) * m.sin(t)
         Rs = self.R * s
         if broms == "fhwa":  # pasivo sobre 3b con FS, menos el activo sobre b bajo el fondo (FHWA §5.5.3)
+            # MB-E16 punto 4: la presión activa bajo el fondo incluye la sobrecarga, K_A2·(q + γ₁·H + γ₂·z).
             A = self.b * self.g2 / 2 * (3 * self.Kp2 / fs_passive - self.Ka2)
-            B = self.b * self.Ka2 * self.g1 * self.H
+            B = self.b * self.Ka2 * (self.g1 * self.H + self.qs)
             D = (B + m.sqrt(B * B + 4 * A * Rs)) / (2 * A)
         elif broms == "sin_activo":  # MB-20: pasivo sin activo bajo el fondo (FHWA §5.5.2.1, Broms 1965)
             D = m.sqrt(fs_passive * Rs / (1.5 * self.Kp2 * self.g2 * self.b))
         else:
             raise ValueError(broms)
         D_adopt = ceil_step(D, 0.5)
-        active = self.b * self.Ka2 * (self.g1 * self.H * D_adopt + self.g2 * D_adopt ** 2 / 2)
+        active = self.b * self.Ka2 * ((self.g1 * self.H + self.qs) * D_adopt + self.g2 * D_adopt ** 2 / 2)
         fs_adopt = 1.5 * self.Kp2 * self.g2 * self.b * D_adopt ** 2 / (Rs + (active if broms == "fhwa" else 0.0))
         M = self.Mmax * s
         S_req = 1000 * M / (fb_ratio * fy)  # cm³

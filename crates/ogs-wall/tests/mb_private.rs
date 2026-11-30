@@ -388,6 +388,7 @@ fn regresion_privada_del_bloque() {
         num(e, &["b"]),
         0.0,
         0.0,
+        0.0,
         num(e, &["gamma"]),
         phi,
         num(e, &["FS"]),
