@@ -96,6 +96,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ogs-wall"
+version = "0.7.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "ogs-wasm"
 version = "0.7.0"
 dependencies = [

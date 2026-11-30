@@ -1,0 +1,19 @@
+[package]
+name = "ogs-wall"
+description = "Diseño de muros berlineses anclados (OpenGeoSlide)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/ogs-wall"
+readme.workspace = true
+keywords = ["geotechnics", "retaining-wall", "ground-anchors", "soldier-pile"]
+categories = ["science"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
