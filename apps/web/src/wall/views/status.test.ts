@@ -9,7 +9,7 @@ import { realReport } from './testReports';
 // Chip de estado y geometría del lienzo (MB-P1U2): el texto del chip con su FS (de informes reales del motor), el tono
 // (nunca «ok» junto a un FS) y el hueco de la figura con el HUD superpuesto.
 
-const ok = (report: WallAnyReport, current = true): WallRun => ({ kind: 'ok', revision: 1, report, text: '{}' });
+const ok = (report: WallAnyReport): WallRun => ({ kind: 'ok', revision: 1, report, text: '{}' });
 
 describe('chip de estado (sin el motor)', () => {
   it('sin calcular, calculando y con error', () => {
@@ -22,7 +22,7 @@ describe('chip de estado (sin el motor)', () => {
   });
 
   it('un resultado de otra versión dice «Cambios sin calcular» y tono de aviso, sin mirar el informe', () => {
-    expect(wallRunStatus(ok({} as WallAnyReport, false), false)).toMatchObject({ text: 'Cambios sin calcular', tone: 'warn' });
+    expect(wallRunStatus(ok({} as WallAnyReport), false)).toMatchObject({ text: 'Cambios sin calcular', tone: 'warn' });
   });
 });
 

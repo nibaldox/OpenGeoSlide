@@ -21,6 +21,7 @@ import { CASE_LABEL } from '../results02';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { caseFor, hudOf, reachable, STALE_NOTE_TEXT } from './runModel';
 import { hudInStage, stageFor, type HudBox, type StageRect } from './stage';
+import { useScrollable } from '../scrollable';
 import type { WallRun, WallViewProps } from './types';
 
 /** Separación entre dos figuras del mismo lienzo (px). */
@@ -71,7 +72,8 @@ function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selected
       specs.push({
         key: 'cantilever',
         name: 'muro en voladizo',
-        render: (w, h, covered) => <RetainingDrawing input={input} caseName={label} maxWidthPx={w} maxHeightPx={h} covered={covered} compact />,
+        // El pie (caption y leyenda sin sitio) ocupa unos 36 px bajo el dibujo: el dibujo se mide sin ellos.
+        render: (w, h, covered) => <RetainingDrawing input={input} caseName={label} maxWidthPx={w} maxHeightPx={h - 36} covered={covered} compact />,
       });
     }
     if (r.seismic) {
@@ -109,6 +111,8 @@ export function WallCanvasView(props: WallViewProps) {
   const hudRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [geo, setGeo] = useState<Geo | null>(null);
+  // Si la figura desborda su hueco (dos figuras en un hueco bajo), el hueco es una región enfocable con nombre (axe).
+  const scrollable = useScrollable(stageRef);
 
   // Antes de pintar: se mide la tarjeta y el HUD, y se vuelve a medir cuando cambian de tamaño (el HUD cambia con el cálculo).
   useLayoutEffect(() => {
@@ -207,7 +211,16 @@ export function WallCanvasView(props: WallViewProps) {
         ) : null}
       </div>
 
-      <div ref={stageRef} className="wall-stage" data-direction={horizontal ? 'row' : 'column'} data-state={state} style={stageStyle}>
+      <div
+        ref={stageRef}
+        className="wall-stage"
+        data-direction={horizontal ? 'row' : 'column'}
+        data-state={state}
+        style={stageStyle}
+        role={scrollable ? 'region' : undefined}
+        aria-label={scrollable ? 'Figura a escala' : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+      >
         {run.kind !== 'ok' || specs.length === 0 ? (
           <p className="wall-stage-note muted">
             {run.kind === 'ok' ? 'Este documento no tiene figura a escala.' : 'La figura a escala sale del cálculo: pulse «Calcular».'}

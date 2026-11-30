@@ -6,6 +6,7 @@ import { SweepSection } from '../Results';
 import { reportKind, type WallReport } from '../types';
 import type { FieldLink } from '../labels';
 import { noResultNote } from './ResultsView';
+import { ViewBody } from './ViewBody';
 import type { WallExports, WallViewProps } from './types';
 
 export function WallAlternativesView(props: WallViewProps & { exports: WallExports }) {
@@ -15,7 +16,7 @@ export function WallAlternativesView(props: WallViewProps & { exports: WallExpor
   const hint = ex.blocked;
   const empty = noResultNote(run, link);
   return (
-    <div className="ua-scroll wall-view-body" data-testid="wall-alternatives">
+    <ViewBody name="Alternativas del barrido" testId="wall-alternatives">
       {csv ? (
         <div className="wall-view-bar">
           <button type="button" className="gs-btn" disabled={hint !== null} title={hint ?? 'Alternativas en CSV'} aria-describedby={hint !== null ? 'wall-alt-hint' : undefined} onClick={csv}>
@@ -40,6 +41,6 @@ export function WallAlternativesView(props: WallViewProps & { exports: WallExpor
         </>
       ) : null}
       {run.kind === 'ok' && reportKind(run.report) !== 'soldier_pile_lagging' ? <p className="muted wall-view-note">Este tipo no tiene barrido de alternativas.</p> : null}
-    </div>
+    </ViewBody>
   );
 }

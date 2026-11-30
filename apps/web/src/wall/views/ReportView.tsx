@@ -4,6 +4,7 @@
 import { getAt } from '../form';
 import { IconDoc } from '../../ui/icons';
 import { KIND_HUD_TITLE } from './runModel';
+import { ViewBody } from './ViewBody';
 import type { WallKind } from '../types';
 import type { WallExports, WallJsonEditor, WallViewProps } from './types';
 
@@ -22,7 +23,7 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
   const warnings = run.kind === 'ok' ? run.report.warnings.length : 0;
   const hint = ex.blocked;
   return (
-    <div className="ua-scroll wall-view-body wall-report" data-testid="wall-report">
+    <ViewBody name="Informe" testId="wall-report">
       <section className="gs-card ua-card wall-report-card" aria-labelledby="wall-report-title">
         <h3 id="wall-report-title">{typeof title === 'string' && title !== '' ? title : 'Informe sin título'}</h3>
         <p className="muted small">{KIND_HUD_TITLE[kind]}</p>
@@ -79,6 +80,6 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
           </p>
         ) : null}
       </section>
-    </div>
+    </ViewBody>
   );
 }

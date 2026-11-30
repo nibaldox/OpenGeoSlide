@@ -8,6 +8,7 @@ import { RetainingResults, SheetResults, ThrustResults } from '../Results02';
 import type { WallErrorView } from '../format';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { reachable } from './runModel';
+import { ViewBody } from './ViewBody';
 import type { WallRun, WallViewProps } from './types';
 
 /** Un error del motor o del documento, con «Ir al campo» si la ruta del error lo permite. */
@@ -37,12 +38,12 @@ export function WallResultsView(props: WallViewProps) {
   const { kind, doc, run, current, selectedCase, onSelectCase, onGoToField, onViewChange } = props;
   const link: FieldLink = { reachable: (path) => reachable(kind, path), go: onGoToField };
   const empty = noResultNote(run, link);
-  if (empty !== null || run.kind !== 'ok') return <div className="ua-scroll wall-view-body">{empty}</div>;
+  if (empty !== null || run.kind !== 'ok') return <ViewBody name="Resultados" testId="wall-results">{empty}</ViewBody>;
 
   const report = run.report;
   const rk = reportKind(report);
   return (
-    <div className="ua-scroll wall-view-body" data-kind={rk ?? undefined} data-current={current ? 'yes' : 'no'}>
+    <ViewBody name="Resultados" testId="wall-results">
       {!current ? (
         <p className="banner" role="status" data-testid="wall-results-stale">
           Desactualizado: estas tablas son de una versión anterior del documento. Pulse «Calcular».
@@ -56,6 +57,6 @@ export function WallResultsView(props: WallViewProps) {
       {rk === 'soldier_pile_lagging' ? (
         <Results report={report as WallReport} doc={doc} link={link} onOpenSweep={() => onViewChange('alternatives')} />
       ) : null}
-    </div>
+    </ViewBody>
   );
 }
