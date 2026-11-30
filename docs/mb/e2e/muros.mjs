@@ -761,9 +761,11 @@ async function subtitleAndShortcuts(browser, theme, tag) {
  * Distancias en unidades del SVG (a 1440 y a 390 por igual; a 390 el SVG se reduce en pantalla).
  */
 const MIN_CLEARANCE_PX = 4;
+/** px: la punta de flecha (marcador de 6 unidades escaladas por el trazo) se mide como un ensanche de la línea. */
+const ARROW_HEAD_PX = 4;
 
-async function labelClearance(page) {
-  return page.evaluate((minimum) => {
+async function labelClearance(page, checkFixedArrows = true) {
+  return page.evaluate(([minimum, ARROW_HEAD_PX, checkFixedArrows]) => {
     const svg = document.querySelector('figure.fig-retaining svg');
     if (!svg) return null;
     // Rótulo → clase de la flecha o cota de la que es rótulo (esa línea no cuenta contra él). El texto del SVG trae los
@@ -835,7 +837,29 @@ async function labelClearance(page) {
         const seg = segOf(g);
         if (seg && segHitsRect(seg, boxOf(t))) problems.push({ texto: text, guia_de: g.getAttribute('data-label'), tipo: 'guía cruza texto' });
       }
-      if (FIXED.test(text)) continue;
+      if (FIXED.test(text)) {
+        if (!checkFixedArrows) continue;
+        // 2b) Rótulos fijos (H, B, O, W): frente a las flechas de fuerzas (cuerpo y punta), que no pueden tocarlos.
+        // Un W_n va junto a su propia flecha de peso (la más cercana): esa no cuenta.
+        const ownWeight = /^W\d$/.test(text)
+          ? drawn
+              .filter((el) => (el.getAttribute('class') ?? '') === 'fig-force-weight')
+              .reduce((best, el) => {
+                const dist = Math.min(...samples(el).map(([x, y]) => distToRect(x, y, boxOf(t))));
+                return best === null || dist < best.dist ? { el, dist } : best;
+              }, null)?.el ?? null
+          : null;
+        for (const el of drawn) {
+          const cls = el.getAttribute('class') ?? '';
+          if (!cls.startsWith('fig-force-') || el === ownWeight) continue;
+          const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD_PX : 0);
+          for (const [x, y] of samples(el)) {
+            const d = distToRect(x, y, rect) - w;
+            if (d < minimum) problems.push({ texto: text, flecha: cls, libre: Math.round(d * 10) / 10 });
+          }
+        }
+        continue;
+      }
       // 2) Rótulos móviles: a ≥ minimum px de las líneas del dibujo, salvo su flecha; su propia guía tampoco cuenta.
       const own = OWN.find(([re]) => re.test(text))?.[1] ?? null;
       const ownGuide = guides.find((g) => g.getAttribute('data-label') === id) ?? null;
@@ -844,7 +868,7 @@ async function labelClearance(page) {
       for (const el of [...drawn, ...guides.filter((g) => g !== ownGuide)]) {
         const cls = el.getAttribute('class') ?? el.tagName;
         if (own !== null && cls === own) continue;
-        const w = halfStroke(el);
+        const w = halfStroke(el) + (el.getAttribute('marker-end') || el.getAttribute('marker-start') ? ARROW_HEAD_PX : 0);
         for (const [x, y] of samples(el)) {
           const d = distToRect(x, y, rect) - w;
           if (d < free) {
@@ -856,7 +880,7 @@ async function labelClearance(page) {
       out.push({ texto: text, libre: free === Infinity ? null : Math.round(free * 10) / 10, contra: by });
     }
     return { labels: out, problems, minimum };
-  }, MIN_CLEARANCE_PX);
+  }, [MIN_CLEARANCE_PX, ARROW_HEAD_PX, checkFixedArrows]);
 }
 
 /** Tres figuras del muro en voladizo (negative-3-1, contacto-no-aviso5, Craig 6.4) a 1440 o 390 px, en un tema. */
@@ -871,6 +895,7 @@ async function labelClearanceFigures(browser, theme, width) {
       ['negative-3-1', () => pickFile(page, NEGATIVE_DOC)],
       ['contacto-no-aviso5', () => pickFile(page, CONTACTO_DOC)],
       ['craig_ejemplo_6_4', () => pickExample(page, 'craig_ejemplo_6_4')],
+      ['sintetico_s2_muro', () => pickExample(page, 'sintetico_s2_muro')],
     ]) {
       await load();
       await page.getByRole('button', { name: 'Calcular', exact: true }).click();
@@ -878,7 +903,8 @@ async function labelClearanceFigures(browser, theme, width) {
         timeout: 60000,
       });
       await page.waitForTimeout(300);
-      const measured = await labelClearance(page);
+      // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
+      const measured = await labelClearance(page, width >= 1024);
       if (measured === null) {
         check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
         continue;
@@ -889,12 +915,87 @@ async function labelClearanceFigures(browser, theme, width) {
         peor: labels.reduce((m, l) => (l.libre !== null && (m === null || l.libre < m.libre) ? l : m), null),
         malos: bad.slice(0, 4),
       });
-      check(`${tag}: ${name}: ninguna guía pasa por un texto de la figura`, problems.length === 0, { malos: problems.slice(0, 4) });
+      const guideProblems = problems.filter((p) => p.tipo);
+      const arrowProblems = problems.filter((p) => p.flecha);
+      check(`${tag}: ${name}: ninguna guía pasa por un texto de la figura`, guideProblems.length === 0, { malos: guideProblems.slice(0, 4) });
+      check(`${tag}: ${name}: ningún rótulo fijo (H, B, O, W) a menos de ${MIN_CLEARANCE_PX} px de una flecha de fuerzas`, arrowProblems.length === 0, {
+        malos: arrowProblems.slice(0, 4),
+      });
     }
   } catch (error) {
     check(`${tag}: rótulos de la figura medidos en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
     check(`${tag}: rótulos de la figura, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+
+/** Flechas de fuerzas del muro y su rótulo completo («P_Ah = 52,0 kN/m») dentro del dibujo (MB-F0A, reglas 1–3 y 6). */
+const FORCE_LABEL_RE = {
+  'fig-force-active': /^PAh = /,
+  'fig-force-passive-h': /^PPh = /,
+  'fig-force-passive-v': /^PPv = /,
+  'fig-force-surcharge-h': /^Pqh = /,
+  'fig-force-surcharge-v': /^q = /,
+  'fig-force-normal': /^N = /,
+};
+
+async function forceArrowsInDrawing(browser, theme, width, load, name) {
+  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, 900);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await load(page);
+    await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+    await page.waitForFunction(() => !/Calculando/.test(document.body.innerText) && document.querySelector('figure.fig-retaining') !== null, null, {
+      timeout: 60000,
+    });
+    await page.waitForTimeout(300);
+    const r = await page.evaluate((reList) => {
+      const fig = document.querySelector('figure.fig-retaining');
+      const svg = fig?.querySelector('svg');
+      if (!svg) return null;
+      const texts = [...svg.querySelectorAll('text')].map((t) => t.textContent.trim());
+      const arrows = [...svg.querySelectorAll('line')].filter((l) => (l.getAttribute('class') ?? '').startsWith('fig-force-'));
+      const kinds = arrows.map((l) => {
+        const c = l.getAttribute('class');
+        const horizontal = Math.abs(+l.getAttribute('y1') - +l.getAttribute('y2')) < 0.5;
+        if (c === 'fig-force-active') return 'fig-force-active';
+        if (c === 'fig-force-passive') return horizontal ? 'fig-force-passive-h' : 'fig-force-passive-v';
+        if (c === 'fig-force-surcharge') return horizontal ? 'fig-force-surcharge-h' : 'fig-force-surcharge-v';
+        if (c === 'fig-force-normal') return 'fig-force-normal';
+        return null; // pesos (W1…W4): rótulos fijos
+      });
+      const missing = [];
+      const counted = new Set();
+      kinds.forEach((k) => {
+        if (k === null || counted.has(k)) return;
+        counted.add(k);
+        const ok = texts.some((t) => reList[k] && new RegExp(reList[k]).test(t));
+        if (!ok) missing.push(k);
+      });
+      // Líneas «Rótulo sin sitio» que repiten una fuerza que ya está en «Fuerzas del caso».
+      const overflow = [...fig.querySelectorAll('li.fig-legend-overflow')].map((li) => li.textContent.trim());
+      const forceOverflow = overflow.filter((t) => /kN\/m/.test(t));
+      return { arrows: counted.size, missing, forceOverflow, overflow: overflow.length };
+    }, Object.fromEntries(Object.entries(FORCE_LABEL_RE).map(([k, re]) => [k, re.source])));
+    if (r === null) {
+      check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
+    } else {
+      check(`${tag}: ${name}: ${r.arrows} tipos de flecha de fuerzas, cada una con su rótulo completo dentro del dibujo`, r.missing.length === 0, {
+        sin_rotulo: r.missing,
+      });
+      check(`${tag}: ${name}: ninguna fuerza repetida en «Rótulo sin sitio» (ya está en «Fuerzas del caso»)`, r.forceOverflow.length === 0, {
+        repetidas: r.forceOverflow.slice(0, 3),
+      });
+    }
+  } catch (error) {
+    check(`${tag}: ${name}: flechas de fuerzas medidas en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: ${name}: flechas, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
 }
@@ -1190,7 +1291,14 @@ try {
     await axeStates(browser, theme, 1440);
     await axeStates(browser, theme, 390);
     await labelClearanceFigures(browser, theme, 1440);
+    await labelClearanceFigures(browser, theme, 1024);
     await labelClearanceFigures(browser, theme, 390);
+    for (const width of [1440, 1024]) {
+      await forceArrowsInDrawing(browser, theme, width, (page) => pickFile(page, NEGATIVE_DOC), 'negative-3-1');
+      await forceArrowsInDrawing(browser, theme, width, (page) => pickFile(page, CONTACTO_DOC), 'contacto-no-aviso5');
+      await forceArrowsInDrawing(browser, theme, width, (page) => pickExample(page, 'craig_ejemplo_6_4'), 'craig_ejemplo_6_4');
+      await forceArrowsInDrawing(browser, theme, width, (page) => pickExample(page, 'sintetico_s2_muro'), 'sintetico_s2_muro');
+    }
   }
   await subtitleAndShortcuts(browser, 'light', 'claro');
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
