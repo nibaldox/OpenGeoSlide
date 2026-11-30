@@ -5,7 +5,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
+import { DISCARD_CONFIRM } from '../editor/app/discard';
 import { BrandMark } from '../ui/BrandMark';
+import { ConfirmHost, useConfirm } from '../ui/ConfirmDialog';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
 import { draftMessage, withDraft, type DraftMap } from './drafts';
@@ -160,6 +162,9 @@ export default function WallPage() {
   const [drafts, setDrafts] = useState<DraftMap>({});
   // Cambia al elegir un ejemplo, un tipo o abrir un archivo: el formulario se monta de nuevo (sus borradores se van).
   const [epoch, setEpoch] = useState(0);
+  // Texto del último documento abierto, cargado de ejemplo o guardado: lo que se compara para saber si hay cambios sin guardar.
+  const [baseline, setBaseline] = useState(() => serializeWall(docOf(WALL_EXAMPLES[0].text)));
+  const confirm = useConfirm();
   // Cada cálculo lleva un número: un resultado tardío de un documento anterior no se muestra.
   const runId = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -218,22 +223,38 @@ export default function WallPage() {
     setNotice(null);
   }
 
-  function chooseExample(file: string) {
-    const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
-    if (!chosen) return;
-    const parsed = parseDocumentText(chosen.text);
-    if (!parsed.ok) return;
-    setExampleFile(file);
+  /** Hay cambios sin guardar: el texto difiere del último abierto, cargado de ejemplo o guardado, o hay JSON sin válido. */
+  const dirty = currentText !== baseline || jsonError !== null;
+
+  /** Pregunta antes de reemplazar un documento con cambios sin guardar (el mismo diálogo del editor). `true` si se puede seguir. */
+  async function discardOk(): Promise<boolean> {
+    return dirty ? confirm(DISCARD_CONFIRM) : true;
+  }
+
+  /** Un documento cargado (ejemplo, tipo, abrir): reemplaza el formulario y el JSON, y es la nueva referencia de «sin cambios». */
+  function replaceDocument(next: Doc, loadedText: string) {
     runId.current += 1;
     setOutcome({ kind: 'idle' });
     setDrafts({});
     setEpoch((e) => e + 1);
-    changed(parsed.doc);
+    setBaseline(loadedText);
+    changed(next);
+  }
+
+  async function chooseExample(file: string) {
+    const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
+    if (!chosen) return;
+    const parsed = parseDocumentText(chosen.text);
+    if (!parsed.ok) return;
+    if (!(await discardOk())) return;
+    setExampleFile(file);
+    replaceDocument(parsed.doc, serializeWall(parsed.doc));
   }
 
   /** Un documento nuevo del tipo elegido. Se conservan `meta` (identificador y título); el resto queda por escribir. */
-  function chooseKind(next: WallKind) {
+  async function chooseKind(next: WallKind) {
     if (next === kind) return;
+    if (!(await discardOk())) return;
     setExampleFile('');
     runId.current += 1;
     setOutcome({ kind: 'idle' });
@@ -249,11 +270,8 @@ export default function WallPage() {
       setNotice(`No se pudo abrir «${file.name}»: ${opened.message}.`);
       return;
     }
-    runId.current += 1;
-    setOutcome({ kind: 'idle' });
-    setDrafts({});
-    setEpoch((e) => e + 1);
-    changed(opened.doc);
+    if (!(await discardOk())) return;
+    replaceDocument(opened.doc, serializeWall(opened.doc));
     setNotice(`Documento abierto: ${file.name}.`);
   }
 
@@ -263,7 +281,9 @@ export default function WallPage() {
       setNotice(`Corrija el JSON antes de guardar: ${jsonError}.`);
       return;
     }
-    download(wallFileName(doc), serializeWall(doc), 'application/json');
+    const text = serializeWall(doc);
+    download(wallFileName(doc), text, 'application/json');
+    setBaseline(text);
     setNotice(`Guardado: ${wallFileName(doc)}.`);
   }
 
@@ -342,7 +362,7 @@ export default function WallPage() {
           <div className="wall-toolbar">
             <div className="wall-field">
               <label htmlFor="wall-kind">Tipo de muro</label>
-              <select id="wall-kind" value={kind ?? ''} onChange={(event) => chooseKind(event.target.value as WallKind)}>
+              <select id="wall-kind" value={kind ?? ''} onChange={(event) => void chooseKind(event.target.value as WallKind)}>
                 {kind === null ? (
                   <option value="" disabled>
                     Tipo no admitido
@@ -357,7 +377,7 @@ export default function WallPage() {
             </div>
             <div className="wall-field">
               <label htmlFor="wall-example">Ejemplo</label>
-              <select id="wall-example" value={exampleFile} onChange={(event) => chooseExample(event.target.value)}>
+              <select id="wall-example" value={exampleFile} onChange={(event) => void chooseExample(event.target.value)}>
                 {exampleFile === '' ? (
                   <option value="" disabled>
                     Documento nuevo o editado
@@ -472,6 +492,7 @@ export default function WallPage() {
           />
         </section>
       </main>
+      <ConfirmHost />
     </div>
   );
 }

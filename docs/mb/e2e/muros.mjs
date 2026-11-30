@@ -98,9 +98,35 @@ async function valueOf(page, label, startsWith = false) {
   );
 }
 
+/**
+ * Si el cambio de ejemplo o la apertura reemplazan un documento con cambios sin guardar, la página pide confirmación
+ * (U-01). El guion la acepta («Descartar cambios») salvo que `answer` diga otra cosa, y devuelve si la hubo.
+ */
+async function answerDiscard(page, answer = 'Descartar cambios') {
+  const dialog = page.getByRole('alertdialog');
+  const asked = await dialog.waitFor({ state: 'visible', timeout: 800 }).then(
+    () => true,
+    () => false,
+  );
+  if (asked) await dialog.getByRole('button', { name: answer, exact: true }).click();
+  return asked;
+}
+
+/** Elige un ejemplo (con la confirmación si hay cambios sin guardar). */
+async function pickExample(page, file) {
+  await page.selectOption('#wall-example', file);
+  await answerDiscard(page);
+}
+
+/** Elige un archivo en el campo oculto (con la confirmación si hay cambios sin guardar). */
+async function pickFile(page, file) {
+  await page.setInputFiles('input[type="file"]', file);
+  await answerDiscard(page);
+}
+
 /** Elige un ejemplo y pulsa «Calcular». `true` si el informe se muestra (`.wall-status`). */
 async function calculate(page, file) {
-  await page.selectOption('#wall-example', file);
+  await pickExample(page, file);
   await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   try {
     await page.waitForSelector('.wall-status', { timeout: 60000 });
@@ -202,7 +228,7 @@ async function draftAlert(page) {
  * el resultado viejo deja los exportar deshabilitados hasta recalcular.
  */
 async function draftBlocking(page, tag) {
-  await page.selectOption('#wall-example', 'kramer_ejemplo_11_1');
+  await pickExample(page, 'kramer_ejemplo_11_1');
   await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('.wall-status', { timeout: 60000 });
   const clean = {
@@ -273,7 +299,7 @@ async function bromsRows(page, tag) {
     page.evaluate(() =>
       [...document.querySelectorAll('table.wall-table tbody tr')].map((tr) => tr.querySelectorAll('td')[1]?.textContent.trim() ?? '').filter((t) => /Empotramiento/.test(t)),
     );
-  await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
+  await pickExample(page, 'fhwa_ejemplo_1');
   await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('.wall-status', { timeout: 60000 });
   const withActive = await labelsNow();
@@ -283,7 +309,7 @@ async function bromsRows(page, tag) {
     { filas: withActive },
   );
 
-  await page.setInputFiles('input[type="file"]', BROMS_NO_ACTIVE_DOC);
+  await pickFile(page, BROMS_NO_ACTIVE_DOC);
   await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
   await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('.wall-status', { timeout: 60000 });
@@ -305,7 +331,7 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
     await page.goto(WALL);
     await page.waitForSelector('#wall-kind', { timeout: 60000 });
     await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
-    await page.setInputFiles('input[type="file"]', file);
+    await pickFile(page, file);
     await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: 'Calcular', exact: true }).click();
     await page.waitForSelector('.wall-status', { timeout: 60000 });
@@ -462,7 +488,7 @@ async function runTheme(browser, theme) {
     const savedFile = path.join(OUT, `${tag}-guardado.ogw.json`);
     await saveDownload.saveAs(savedFile);
     const saved = readFileSync(savedFile, 'utf8');
-    await page.setInputFiles('input[type="file"]', savedFile);
+    await pickFile(page, savedFile);
     await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
     const [againDownload] = await Promise.all([
       page.waitForEvent('download'),
