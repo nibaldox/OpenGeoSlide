@@ -1419,6 +1419,36 @@ async function w01(browser, theme) {
   }
 }
 
+/** Despliega el HUD compacto (la píldora `wall-hud-pill`) si está plegado; con el HUD de cuerpo fijo no hace nada. */
+async function expandHud(page) {
+  const pill = page.locator('[data-testid="wall-hud-pill"][aria-expanded="false"]');
+  if ((await pill.count()) > 0) {
+    await pill.first().click();
+    await page.waitForTimeout(150);
+  }
+}
+
+/**
+ * Dato clave del HUD, medido en el viewport: con HUD compacto (bajo 1200 px, o siempre en el berlinés) es la píldora que lo
+ * resume (`data-testid="wall-hud-pill"`); si no, la primera cifra del cuerpo (`.wall-hud-value`). `ok`: dentro del viewport.
+ */
+async function hudKey(page) {
+  return page.evaluate(() => {
+    const pill = document.querySelector('[data-testid="wall-hud-pill"]');
+    const target = pill ?? document.querySelector('[data-testid="result-summary"] .wall-hud-value');
+    if (!target) return { ok: false, dato: null, compacto: pill !== null };
+    const b = target.getBoundingClientRect();
+    return {
+      ok: b.height > 0 && b.top >= 0 && b.bottom <= innerHeight,
+      compacto: pill !== null,
+      top: Math.round(b.top),
+      bottom: Math.round(b.bottom),
+      ih: innerHeight,
+      dato: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 60),
+    };
+  });
+}
+
 /** W02: sin desplazamiento de página desde 768 px (en las vistas de los cuatro tipos) y el FS clave en el viewport a 1440 y 1280. */
 async function w02(browser, theme) {
   const tag = themeTag(theme);
@@ -1439,12 +1469,7 @@ async function w02(browser, theme) {
         await goView(page, 'canvas');
         clave.push({
           tipo: k.key,
-          ...(await page.evaluate(() => {
-            const v = document.querySelector('[data-testid="result-summary"] .wall-hud-value');
-            if (!v) return { ok: false, dato: null };
-            const b = v.getBoundingClientRect();
-            return { ok: b.top >= 0 && b.bottom <= innerHeight && b.height > 0, top: Math.round(b.top), bottom: Math.round(b.bottom), ih: innerHeight, dato: v.textContent.trim() };
-          })),
+          ...(await hudKey(page)),
         });
       }
     } catch (error) {
@@ -1454,8 +1479,8 @@ async function w02(browser, theme) {
     }
     check(`W02 ${tag} ${w}×${h}: sin desplazamiento de página en las vistas de los cuatro tipos`, scrolls.length === 0, { desplazadas: scrolls.slice(0, 4) });
     if (w === 1280 || w === 1440) {
-      check(`W02 ${tag} ${w}×${h}: el FS clave (primer dato del HUD) en el viewport tras «Calcular», en los cuatro tipos`, clave.length === KINDS.length && clave.every((c) => c.ok), {
-        datos: clave.map((c) => `${c.tipo}: ${c.dato ?? '—'} (${c.top ?? '—'}…${c.bottom ?? '—'} de ${c.ih ?? '—'})`),
+      check(`W02 ${tag} ${w}×${h}: el dato clave del HUD (la píldora si es compacto) en el viewport tras «Calcular», en los cuatro tipos`, clave.length === KINDS.length && clave.every((c) => c.ok), {
+        datos: clave.map((c) => `${c.tipo}${c.compacto ? ' (compacto)' : ''}: ${c.dato ?? '—'} (${c.top ?? '—'}…${c.bottom ?? '—'} de ${c.ih ?? '—'})`),
       });
     }
   }
@@ -1698,6 +1723,9 @@ async function w10(browser) {
     try {
       await gotoWall(page);
       await calculate(page, file);
+      // El HUD está en el Lienzo: ahí se despliega la píldora compacta (si la hay) antes de leer sus cifras.
+      await goView(page, 'canvas');
+      await expandHud(page);
       await goView(page, 'results');
       const data = await page.evaluate(() => {
         const table = document.querySelector('table.wall-cases');
