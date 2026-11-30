@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { describeAnalysis, effectiveCaseMethods } from './App';
+import { describeAnalysis, effectiveCaseMethods } from './slope/CasesView';
 import { runModel } from './analysis/runner';
 import { methodDisabledReason } from './editor/panels/forms';
 import { validateLocal } from './editor/state/validateLocal';

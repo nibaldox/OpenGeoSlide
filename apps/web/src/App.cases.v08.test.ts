@@ -2,7 +2,7 @@
 // comprobaciones; siguen en el catálogo del editor (el selector de ejemplos).
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { verificationCases } from './App';
+import { verificationCases } from './slope/CasesView';
 import { DEMO_KEY_PREFIX, loadBuiltinCases, loadDemoExamples, type CaseEntry } from './cases';
 import type { Model } from './engine/types';
 
@@ -47,8 +47,9 @@ describe('«Casos de verificación» lista solo casos publicados', () => {
   });
 
   it('la vista usa esa lista, no el catálogo entero', () => {
-    const src = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
-    const view = src.slice(src.indexOf('function CasesView('), src.indexOf('export default function App('));
+    // La vista vive en `slope/CasesView.tsx` (módulo diferido con el editor): el cuerpo de `CasesView` es el que importa.
+    const src = readFileSync(new URL('./slope/CasesView.tsx', import.meta.url), 'utf8');
+    const view = src.slice(src.indexOf('export function CasesView('));
     expect(view).toContain('useState<CaseEntry[]>(() => verificationCases())');
     expect(view).not.toContain('loadBuiltinCases');
   });
