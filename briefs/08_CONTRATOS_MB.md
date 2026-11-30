@@ -959,3 +959,46 @@ amplía solo en lo que sigue**; `src/engine/**`, `.ogs.json`, `ogs-core` y el WA
      `stepOfPath(kind, path)` dice a qué paso pertenece una ruta, para llevar al campo desde un error.
 4. **FS con tres decimales** en todo FS del muro (deslizamiento, volcamiento, de la ficha), como el editor (UX9-05). Se
    aplica en la ola 2 junto con el HUD.
+
+### MB-E19 · Modelo A, fase 1, ola 2: la herramienta de muros en el armazón (P1-U1 composición, P1-U2 vistas)
+
+La página `?herramienta=muros` adopta el armazón del editor con los componentes genéricos de MB-E18. El contrato entre
+las dos tareas es `apps/web/src/wall/views/types.ts` (lo escribe el coordinador; cambiarlo es una enmienda) y los nombres
+exportados por `apps/web/src/wall/views/index.tsx` (esqueleto del coordinador que P1-U2 reemplaza).
+
+1. **Estructura** (P1-U1). `WallPage` es el anfitrión de la fase 1: monta la misma rejilla que `App`
+   (`div.app.ua-app[lang=es]`, «Saltar al contenido», `header.app-header.ua-header` con la marca, «OpenGeoSlide», el
+   subtítulo «Diseño de muros · <tipo>», la ranura del chip, un enlace «Taludes» al editor con el patrón de «Ayuda», el
+   tema y la ranura de menús) y dentro `WallApp`, que recibe `headerSlots` como `EditorApp` y pinta: chip y menús
+   «Archivo» y «Exportar» por portal; `aside#ua-side` «Modelo» con `StepList` (`idPrefix='wa'`, pasos de `wallSteps`,
+   panel del paso activo); `ActionFoot` con «Calcular» y el informe; `main#main-content.ua-main` con avisos, título de la
+   vista, rótulo del documento, deshacer y rehacer, `ViewTabs` con `wallViews(kind)` y los paneles de las vistas (todos
+   montados; los ocultos con `hidden`); y `footer.ua-status` con el archivo, el motor y los borradores. En la fase 2,
+   `App` montará `WallApp` con el mismo contrato.
+2. **Sin desplazamiento de página** desde 768 px, como el editor (`shell.css`): desaparece `html.ogs-wall-tool` y su regla;
+   la barra lateral y las vistas se desplazan por dentro. Bajo 768 px se apila como el editor.
+3. **Formulario por pasos.** Los campos de `WallForm`/`WallForm02` se reparten por los pasos de `wallSteps(kind)` (P1-W):
+   cada paso muestra solo sus campos. Los nombres accesibles de los campos no cambian. El editor JSON del documento pasa a
+   la vista «Informe» (`WallJsonEditor`).
+4. **Archivo y Exportar.** Archivo: «Nuevo ▸» con los cuatro tipos (plantilla del tipo), «Abrir…» (Ctrl+O), «Guardar»
+   (Ctrl+S), los ejemplos publicados. Exportar: «Informe (JSON)» y, en el berlinés, «Alternativas (CSV)». Bloqueadas con
+   cambios sin calcular o campos inválidos, con la pista `export-hint` como el editor.
+5. **Estado.** El store de P1-W lleva el documento, el historial (Ctrl+Z, Ctrl+Y y Ctrl+Mayús+Z), la revisión y el
+   guardado; un resultado vale si su `revision` es la actual y no hay borradores. El borrador en `localStorage` (U-02) y
+   la confirmación al reemplazar (U-01) siguen como en la fase 0.
+6. **Vistas** (P1-U2). Lienzo: `section.ua-canvas-card` con la figura a escala del tipo (voladizo `RetainingDrawing`,
+   berlinés su sección y diagrama de presiones, tablestaca `SheetPileDiagram`, empuje sísmico `SeismicChart`), que cabe en
+   la tarjeta sin desplazar a 1024 px o más, y el HUD (`div.rs[role=group][aria-label="Resumen del cálculo"]`,
+   `data-testid="result-summary"`) con el dato clave del tipo: voladizo, FS mínimos al deslizamiento y al volcamiento con
+   su caso; berlinés, factibilidad, cargas de diseño y pila; tablestaca, ficha y momento máximo; empuje sísmico, ΔP_AE y
+   empuje estático. «Desactualizado» si no vale; nunca un veredicto verde; avisos del motor con su conteo y enlace a
+   Resultados; con sismo en el voladizo, la línea «El sismo da el empuje ΔP_AE, no un FS». Resultados: las tablas de hoy
+   sin las figuras, la tabla de casos con selección (el HUD y la figura siguen el caso elegido). Alternativas: el barrido
+   del berlinés. Informe: título, contenido, exportaciones y el editor JSON.
+7. **FS con tres decimales** en todo FS del muro (MB-E18 punto 4), en el HUD, las tablas, el chip y el CSV.
+8. **Carga diferida intacta**: la ruta de muros no descarga el editor (`carga_diferida.mjs` en verde) y la ruta del talud
+   no descarga el código de muros. `ActionFoot` admite `reportIcon?` (por omisión el ícono PDF, el HTML del editor no
+   cambia: la prueba dorada `generic.test.ts` sigue igual).
+9. **e2e.** `docs/mb/e2e/muros.mjs` se reescribe para el armazón en la ola 3 (P1-E) con W01–W12 de `PLAN_A.md`; las
+   tareas de la ola 2 entregan sus propias sondas y capturas. La ola 2 se integra en una rama `mb-p1` y pasa a
+   `mb-integracion` recién con la ola 3 en verde.
