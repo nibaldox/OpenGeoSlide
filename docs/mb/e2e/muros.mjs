@@ -160,9 +160,9 @@ async function openMenu(page, name) {
 const menuButton = (page, name) => page.locator('.ua-menus').getByRole('button', { name, exact: true });
 
 /** Si una acción reemplaza un documento con cambios sin guardar, la página pide confirmación (U-01). Acepta por omisión. */
-async function answerDiscard(page, answer = 'Descartar cambios') {
+async function answerDiscard(page, answer = 'Descartar cambios', wait = 800) {
   const dialog = page.getByRole('alertdialog');
-  const asked = await dialog.waitFor({ state: 'visible', timeout: 800 }).then(
+  const asked = await dialog.waitFor({ state: 'visible', timeout: wait }).then(
     () => true,
     () => false,
   );
@@ -198,12 +198,13 @@ async function pickFile(page, file) {
   await answerDiscard(page);
 }
 
-/** «Archivo ▸ Nuevo: <tipo>» (con la confirmación si hay cambios sin guardar). */
+/** «Archivo ▸ Nuevo: <tipo>» (con la confirmación si hay cambios sin guardar); espera a que el subtítulo cambie. */
 async function newKind(page, title) {
   await openMenu(page, 'Archivo');
   await menuButton(page, `Nuevo: ${title}`).click();
-  await answerDiscard(page);
+  await answerDiscard(page, 'Descartar cambios', 2500);
   await closeMenus(page);
+  await page.waitForFunction((t) => (document.querySelector('header .app-sub')?.textContent ?? '').replace(/\s+/g, ' ').trim() === `Diseño de muros · ${t}`, title, { timeout: 4000 }).catch(() => {});
 }
 
 /** Espera al resultado del último «Calcular»: la HUD sale de «busy» con un resultado vigente (`current`) o un error. */
@@ -277,12 +278,20 @@ async function reportDownload(page) {
   return download;
 }
 
-/**
- * Figuras a escala del Lienzo: `svg[role=img]` dentro de la tarjeta del lienzo (`[data-testid="wall-canvas"]`). Comprueba
+/** Fondo visible de la página: el primer ancestro del área principal con color de fondo (el `body` puede ser transparente). */
+const FONDO_JS = `(() => { for (let n = document.querySelector('.ua-main') ?? document.body; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return null; })()`;
+
+/** Espera a que haya `n` figuras del lienzo dibujadas (tras volver de otra vista, el lienzo se vuelve a medir y a pintar). */
+async function waitFigures(page, n = 1) {
+  await page.waitForFunction((k) => document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]').length >= k, n, { timeout: 8000 }).catch(() => {});
+}
+
+/** Figuras a escala del Lienzo: `svg[role=img]` dentro de la tarjeta del lienzo (`[data-testid="wall-canvas"]`). Comprueba
  * que haya `expected`, que cada una tenga `aria-label` no vacío y que su SVG no sea más ancho que su hueco (`.wall-fig-slot`).
  */
 async function figures(page, tag, expected) {
   await goView(page, 'canvas');
+  await waitFigures(page, expected);
   const list = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]')].map((svg) => {
       const slot = svg.closest('.wall-fig-slot') ?? svg.parentElement;
@@ -504,6 +513,7 @@ async function bromsRows(page, tag) {
  * horizontal o vertical del dibujo (flechas, cotas, bordes). Mide las cajas renderizadas, con 1 px de tolerancia.
  */
 async function labelsClear(page, tag) {
+  await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
   const r = await page.evaluate(() => {
     const svg = document.querySelector('figure.fig-retaining svg');
     if (!svg) return null;
@@ -556,7 +566,7 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
       return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
     });
     check(`${tag}: a 1440 × 900, la figura de ${name} (o su mensaje) está a la vista`, inView, { figura: state.figura, mensaje: state.mensaje });
-    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio en el dibujo`, state.leyenda.every((t) => t.startsWith('Rótulo sin sitio en el dibujo: ')), {
+    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio (en el lienzo compacto, la línea «Fuerzas del caso» lo dice una vez)`, state.leyenda.every((t) => t.includes('Rótulo sin sitio en el dibujo: ') || t.startsWith('Fuerzas del caso, valores en Resultados')), {
       leyenda: state.leyenda,
     });
     await shapesInside(page, `${tag}: ${name}`);
@@ -862,12 +872,12 @@ async function labelClearance(page, checkFixedArrows = true) {
       // subíndices sin «_» (PAh, Pqh, Dp).
       const OWN = [
         [/^PAh|^PAv/, 'fig-force-active'],
-        [/^Pqh|^Pqv|^q = /, 'fig-force-surcharge'],
+        [/^Pqh|^Pqv|^q( = |$)/, 'fig-force-surcharge'],
         [/^PPh|^PPv/, 'fig-force-passive'],
-        [/^N = |^sin contacto/, 'fig-force-normal'],
-        [/^Dp = |^recubrimiento/, 'fig-dim'],
+        [/^N( = |$)|^sin contacto/, 'fig-force-normal'],
+        [/^D_?p( = |$)|^recub/, 'fig-dim'],
       ];
-      const FIXED = /^(H = |B = |O$|W\d$)/; // los fijos no se miden contra las líneas (MB-F0A: no se mueven)
+      const FIXED = /^(H|B)( = .*)?$|^O$|^W\d$/; // los fijos no se miden contra las líneas (MB-F0A: no se mueven); H y B van a veces sin valor (hueco estrecho)
       const texts = [...svg.querySelectorAll('text')];
       const guides = [...svg.querySelectorAll('line.fig-guide-label')];
       const drawn = [...svg.querySelectorAll('line, path, polyline')].filter((el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'));
@@ -987,6 +997,8 @@ async function labelClearanceFigures(browser, theme, width) {
       await load();
       await calcNow(page);
       await goView(page, 'canvas');
+      await waitFigures(page, 1);
+      await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(300);
       // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
       const measured = await labelClearance(page, width >= 1024);
@@ -1033,6 +1045,7 @@ async function forceArrowsInDrawing(browser, theme, width, load, name) {
     await load(page);
     await calcNow(page);
     await goView(page, 'canvas');
+    await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(300);
     const r = await page.evaluate((reList) => {
       const fig = document.querySelector('figure.fig-retaining');
@@ -1308,6 +1321,8 @@ async function runTheme(browser, theme) {
     await page.waitForTimeout(300);
     const otherLabel = (await cases.nth(1).textContent())?.trim() ?? '';
     await goView(page, 'canvas');
+    await page.waitForTimeout(250);
+    await waitFigures(page, 2);
     const after = await page.evaluate(() => document.querySelector('[data-testid="wall-canvas"] svg[role="img"]')?.getAttribute('aria-label') ?? '');
     const hudAfter = await page.evaluate(() => document.querySelector('[data-testid="result-summary"]')?.textContent ?? '');
     check(`${tag}: S2, elegir otro caso en la tabla cambia la figura del muro y el HUD`, after.includes(`Caso ${otherLabel}`) && hudAfter !== hudBefore && !(s2Figures[0]?.label ?? '').includes(`Caso ${otherLabel}`), {
@@ -1576,7 +1591,7 @@ async function w06Theme(browser) {
     const fails = [];
     if (st.stored !== null) fails.push(`localStorage tenía ogs.theme.v1=${st.stored}`);
     if (st.theme !== 'dark') fails.push(`data-theme=${st.theme} con el sistema en claro y sin preferencia (se esperaba dark)`);
-    const bgBefore = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const bgBefore = await page.evaluate(FONDO_JS);
     const toggle = page.getByRole('button', { name: /^Cambiar a tema (claro|oscuro)$/ });
     if ((await toggle.count()) === 0) fails.push('no existe el botón «Cambiar a tema claro/oscuro»');
     else {
@@ -1588,7 +1603,8 @@ async function w06Theme(browser) {
       await toggle.first().click();
       await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', null, { timeout: 3000 }).catch(() => {});
       await page.waitForTimeout(300);
-      const after = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), stored: localStorage.getItem('ogs.theme.v1'), noReload: window.__noReload === 1, bg: getComputedStyle(document.body).backgroundColor }));
+      const after = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), stored: localStorage.getItem('ogs.theme.v1'), noReload: window.__noReload === 1 }));
+      after.bg = await page.evaluate(FONDO_JS);
       if (after.theme !== 'light') fails.push(`tras pulsar, data-theme=${after.theme}`);
       if (after.stored !== 'light') fails.push(`localStorage ogs.theme.v1=${after.stored} (se esperaba light)`);
       if (!after.noReload) fails.push('la página se recargó al cambiar de tema');
@@ -1688,6 +1704,8 @@ async function w09(browser) {
       check(`W09 ${tag} ${k.key}: vistas ${wantNames.join(', ')}, con su panel`, namesOk && panels && names.length > 0, { nombres: names?.map((n) => n.nombre) ?? null, paneles: panels });
 
       await goView(page, 'canvas');
+      await waitFigures(page, 1);
+      await page.waitForFunction(() => document.querySelector('[data-testid="wall-canvas"] svg[role="img"]') !== null, null, { timeout: 8000 }).catch(() => {});
       await page.evaluate(() => {
         window.__svgLienzo = document.querySelector('[data-testid="wall-canvas"] svg[role="img"]');
       });
