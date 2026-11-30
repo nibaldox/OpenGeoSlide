@@ -10,7 +10,7 @@ import type { MethodKind } from '../engine/types';
 import { loadDraftChain, type Draft } from '../io/draft';
 import { parseCsv } from '../io/csv';
 import { parseDxf, type DxfParseResult } from '../io/dxf';
-import { sha256Hex } from '../io/ogsJson';
+import { sha256Hex, openOgsJson } from '../io/ogsJson';
 import type { CsvImportResult } from '../io/types';
 import { buildReportPdf } from '../report/pdf';
 import './app/editor-app.css';
@@ -66,7 +66,12 @@ import { toolStatusText } from './app/shell/tools';
 import { useIsDesktop } from './app/shell/useMedia';
 import { ViewTabs } from './app/shell/ViewTabs';
 import { shortcutDisposition, viewTitle, type ViewId } from './app/shell/views';
-import { readOpenFile, readTextFile } from './app/openFile';
+import { openReadText, readTextFile } from './app/openFile';
+import { NewWallMenu } from './app/NewWallMenu';
+import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
+import type { WallExample } from '../wall/examples';
+import { WALL_EXAMPLE_GROUPS } from '../wall/examples';
+import type { WallKind } from '../wall/types';
 import { baseFileName, buildReportInput, exportAvailability, hasExportableSurface, hasReinforcementForces, reinforcementForcesCsv, resultCaption, resultsCsv, slicesCsv, surfaceCoordsCsv } from './app/reportInput';
 import { createSingleFlight } from './app/singleFlight';
 import { ExamplePicker } from './app/ExamplePicker';
@@ -181,14 +186,25 @@ export interface EditorAppProps {
   sessionBanners?: ReactNode;
   /** Vista «Casos de verificación» (`CasesView`), que vive en `App`. */
   casesView?: ReactNode;
+  /** Un `.ogs.json` que llega del muro («Abrir» allí): el editor arranca con él en vez del modelo inicial (MB-E20 punto 3). */
+  initialOpen?: SlopeOpen;
+  /**
+   * Cambio al muro (MB-E20 punto 2): «Archivo ▸ Nuevo ▸ Muro ▸ <tipo>», un ejemplo de muro del selector o «Abrir» con un
+   * `.ogw.json`. El editor confirma antes el descarte de sus cambios y borra su borrador; `App` hace el cambio.
+   */
+  onSwitchToWall?: (init: WallInitial) => void;
 }
 
 /**
  * Con la vista «Casos de verificación» el editor sigue montado pero oculto (conserva modelo, historial y resultados) y sus
  * atajos de teclado no actúan (R7-07): `shortcutActsIn(view, action)`.
  */
-export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot, sessionBanners, casesView }: EditorAppProps) {
-  const [store] = useState<EditorStoreWithSave>(() => createEditorStore(initialDoc().doc, null));
+export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot, sessionBanners, casesView, initialOpen, onSwitchToWall }: EditorAppProps) {
+  // El `.ogs.json` que llega del muro se lee una sola vez, al montarse. Con texto válido, es el documento de arranque; con
+  // errores, el editor arranca con el modelo inicial y muestra los avisos (como un archivo abierto).
+  const [opening] = useState(() => (initialOpen ? openOgsJson(initialOpen.text) : null));
+  const openedDoc = initialOpen && opening?.doc ? opening.doc : null;
+  const [store] = useState<EditorStoreWithSave>(() => (openedDoc ? createEditorStore(openedDoc, initialOpen!.fileName) : createEditorStore(initialDoc().doc, null)));
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -203,6 +219,10 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       first = addNotice(first, { id: k + 1, kind: 'aviso', text: i.text });
     });
     if (draftStorage.issue) first = addNotice(first, { id: first.length + 1, kind: 'aviso', text: draftStorage.issue.text });
+    if (initialOpen && opening) {
+      for (const i of opening.issues) first = addNotice(first, { id: first.length + 1, kind: i.severity === 'error' ? 'error' : 'aviso', text: `${initialOpen.fileName}: ${i.text}` });
+      if (openedDoc) first = addNotice(first, { id: first.length + 1, kind: 'info', text: `Abierto «${initialOpen.fileName}» desde el muro.` });
+    }
     return first;
   });
   const noticeId = useRef(100);
@@ -243,7 +263,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   }, []);
   const [reportBusy, setReportBusy] = useState(false);
   // El modelo de partida y los de «Ejemplos» son ejemplos hasta que se guardan con nombre propio (UX-11).
-  const [isExample, setIsExample] = useState(true);
+  const [isExample, setIsExample] = useState(() => openedDoc === null);
   const saveFlight = useRef(createSingleFlight());
   const engineStatus = useSyncExternalStore(
     useCallback((listener: () => void) => client.subscribe(listener), [client]),
@@ -399,12 +419,51 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }, 50);
   }, []);
 
+  // ───────── Muro: cambio de documento (MB-E20 punto 2) ─────────
+
+  /**
+   * Pasa al muro: se borra el borrador del talud (el descarte ya está confirmado, o no había cambios) y `App` cambia de
+   * documento. El talud se desmonta después: su borrador no se vuelve a escribir.
+   */
+  const goToWall = useCallback(
+    (init: WallInitial): void => {
+      clearOwnDraft(draftStorage.storage);
+      onSwitchToWall?.(init);
+    },
+    [draftStorage, onSwitchToWall],
+  );
+  /** «Archivo ▸ Nuevo ▸ Muro ▸ <tipo>»: confirma el descarte del talud y abre un muro nuevo con la plantilla del tipo. */
+  const newWall = useCallback(
+    (kind: WallKind): void => {
+      void runIfDiscarded(confirmDiscard, () => goToWall({ newKind: kind }));
+    },
+    [confirmDiscard, goToWall],
+  );
+  /** Un ejemplo de muro del selector: confirma el descarte y abre el documento publicado. */
+  const openWallExample = useCallback(
+    (example: WallExample): void => {
+      void runIfDiscarded(confirmDiscard, () => goToWall({ text: example.text, fileName: null }));
+    },
+    [confirmDiscard, goToWall],
+  );
+
   const onOpenFile = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const read = await readTextFile(file);
+    if (!read.ok) {
+      notify(read.notice.kind, read.notice.text);
+      return;
+    }
+    // Un `.ogw.json` pasa al muro: con el mismo descarte que al abrir otro archivo (`confirmDiscard` va antes de cualquier aviso).
+    if (isWallDocumentText(read.text)) {
+      const text = read.text;
+      void runIfDiscarded(confirmDiscard, () => goToWall({ text, fileName: file.name }));
+      return;
+    }
     // La confirmación de descarte va antes de los avisos del archivo: si se cancela, no queda ruido (R7-28).
-    const opened = await readOpenFile(file, confirmDiscard);
+    const opened = await openReadText(file.name, read.text, confirmDiscard);
     for (const n of opened.notices) notify(n.kind, n.text);
     if (!opened.doc) return;
     loadDoc(opened.doc, file.name, { saved: true, example: false });
@@ -843,6 +902,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
         <span id="ea-new-hint" className="dd-note">
           Modelo vacío: sin regiones, para dibujarlas.
         </span>
+        {onSwitchToWall ? <NewWallMenu onNew={newWall} /> : null}
         <button type="button" onClick={() => setSlopeOpen(true)}>
           Talud simple…
         </button>
@@ -866,7 +926,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
           Importar CSV
         </button>
         <hr />
-        <ExamplePicker cases={cases} onOpen={(key) => void onCase(key)} />
+        <ExamplePicker cases={cases} onOpen={(key) => void onCase(key)} wallGroups={onSwitchToWall ? WALL_EXAMPLE_GROUPS : undefined} onOpenWall={openWallExample} />
       </DropdownMenu>
       <DropdownMenu label="Exportar">
         <button type="button" onClick={exportResults} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>

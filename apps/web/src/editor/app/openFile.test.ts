@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { saveOgsJson } from '../../io/ogsJson';
 import type { Issue } from '../types';
 import { newDoc } from './docTemplates';
-import { readOpenFile, readTextFile } from './openFile';
+import { openReadText, readOpenFile, readTextFile } from './openFile';
 
 const file = (name: string, text: () => Promise<string>) => ({ name, text });
 const aviso: Issue = { source: 'local', severity: 'aviso', code: 'x', text: 'Se ignoró un campo.', path: null };
@@ -64,5 +64,23 @@ describe('readTextFile', () => {
     expect(r).toMatchObject({ ok: false });
     expect(r.ok === false && r.notice.text).toContain('d.dxf');
     expect(r.ok === false && r.notice.kind).toBe('error');
+  });
+});
+
+describe('openReadText (el texto ya leído, como lo usa el editor tras ver que no es un muro)', () => {
+  it('mismo comportamiento que readOpenFile: el descarte va antes de los avisos y el nombre sale en el aviso', async () => {
+    const confirm = vi.fn(() => false);
+    const r = await openReadText('c.ogs.json', 'x', confirm, () => ({ doc: newDoc(), issues: [aviso] }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ doc: null, notices: [] });
+    const ok = await openReadText('c.ogs.json', 'x', () => true, () => ({ doc: newDoc(), issues: [aviso] }));
+    expect(ok.notices).toEqual([{ kind: 'aviso', text: 'c.ogs.json: Se ignoró un campo.' }]);
+  });
+  it('un error al leer el texto no lanza: devuelve el aviso con el nombre', async () => {
+    const r = await openReadText('d.json', 'x', () => true, () => {
+      throw new Error('boom');
+    });
+    expect(r.doc).toBeNull();
+    expect(r.notices).toEqual([{ kind: 'error', text: 'No se pudo abrir «d.json»: boom' }]);
   });
 });

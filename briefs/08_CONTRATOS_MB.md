@@ -1062,3 +1062,37 @@ control visible con nombre "Calcular"».
      anterior contiene únicamente «Comprobar» → «Calcular».
    - Un guion nuevo o una comprobación agregada verifica que en el talud y en el muro, en los dos temas y a 1440 y 390,
      no queda ningún texto visible ni nombre accesible con «Comprobar» o «Comprobando».
+
+### MB-E22 · Menú «Archivo» y chip de estado coherentes entre talud y muro
+
+Corrige MB-E20 punto 2 a partir de la revisión visual de la fase 2: el bloque «Nuevo» del talud mezclaba una acción
+(«Nuevo» = modelo vacío) con un encabezado, los tipos de muro no tenían sangría y parecían del mismo nivel que «Talud
+simple…» y «Abrir», y el muro usaba otros nombres («Nuevo: Talud», «Nuevo: <tipo>», «Abrir…»). Además, «Nuevo: Talud»
+abría el ejemplo inicial del editor «sin cambios», que no es un documento nuevo.
+
+1. **Bloque «Nuevo» idéntico en los dos menús**, con el mismo componente, orden y nombres:
+   - El rótulo de sección «Nuevo» va con el estilo de los rótulos de sección del menú («Ejemplos destacados»). No es un
+     botón.
+   - «Talud vacío», con la nota «sin regiones, para dibujarlas». Es el antiguo ítem «Nuevo» del talud.
+   - «Talud simple…», que abre el diálogo de talud simple.
+   - «Muro», un disclosure con `aria-expanded`. Debajo van los cuatro tipos, con sus títulos y sin «Nuevo:». Llevan una
+     sangría de al menos 16 px más que «Muro» y una guía vertical que los agrupa. El grupo conserva
+     `role="group"` y `aria-label="Tipo de muro"`.
+   - Desde el muro, «Talud vacío» y «Talud simple…» cambian al talud (tras confirmar el descarte). Llegan,
+     respectivamente, al modelo vacío y al modelo vacío con el diálogo de talud simple abierto. Desde el talud, los tipos
+     de muro funcionan como en MB-E20.
+2. **Contrato.**
+   - `SlopeOpen` pasa a ser `{ text: string; fileName: string } | { newSlope: 'empty' | 'simple' }`.
+   - `onSwitchToSlope(open: SlopeOpen)` ya no recibe `null`.
+   - `EditorApp` con `initialOpen.newSlope` arranca con el modelo vacío y, con `'simple'`, abre además el diálogo. Si se
+     cancela, queda el modelo vacío.
+   - `WallInitial` se define una sola vez, en `wall/start.ts`; `appKind.ts` lo reexporta.
+3. **Mismos nombres para lo mismo.** «Abrir», sin puntos suspensivos (igual que «Importar DXF»: el selector de archivos del
+   sistema no es un diálogo de la app), y «Guardar», en los dos menús.
+4. **Carga diferida.** El bloque «Nuevo» vive en un módulo liviano compartido (`ui/NewDocumentItems.tsx`). Solo depende de
+   `appKind` y `wall/types`, nunca del editor ni de `WallApp`, para que MB-E20 punto 4 siga valiendo.
+5. **Chip de estado con el mismo vocabulario.**
+   - Sin resultado y sin problemas, el muro dice «Listo para calcular», como el talud; hoy dice «Sin calcular».
+   - Con un resultado de una versión anterior dice «Resultados desactualizados»; hoy dice «Cambios sin calcular».
+   - «Calculando…», «Calculado · …» y «Error de cálculo» no cambian.
+6. **Objetivos y A12.** El bloque cumple 24 px a 1440 y no desborda a 390 ni a 320. Ningún nombre lleva dingbats.

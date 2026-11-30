@@ -177,7 +177,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
       examples: [...d.querySelectorAll('[data-testid="help-example-files"] a')].map((a) => ({ text: a.textContent, href: a.href, download: a.getAttribute('download') })),
     };
   });
-  step('6 «Ayuda» abre un <dialog> modal con índice, glosario (cantidad de términos = la de helpContent.ts), atajos y enlaces', helpInfo.modal && helpInfo.index.length === 6 && helpInfo.terms.length === glossaryCountFromSource() && glossaryCountFromSource() > 0 &&
+  step('6 «Ayuda» abre un <dialog> modal con índice (7 secciones, con «Diseño de muros» desde MB-E20), glosario (cantidad de términos = la de helpContent.ts), atajos y enlaces', helpInfo.modal && helpInfo.index.length === 7 && helpInfo.index.includes('Diseño de muros') && helpInfo.terms.length === glossaryCountFromSource() && glossaryCountFromSource() > 0 &&
      helpInfo.kbd >= 16 && helpInfo.links.length === 4, helpInfo);
   await shot(page, 'o-ayuda-claro-1440');
   // CM-WC: la Ayuda ofrece un DXF y un CSV de ejemplo, con la ruta bajo la base de la app (Pages sirve bajo /OpenGeoSlide/).

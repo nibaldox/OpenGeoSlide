@@ -12,6 +12,7 @@ import {
   QUICK_START,
   SHORTCUTS,
   SHORTCUTS_CAPTION,
+  WALL_HELP,
   type GlossaryTable,
   type Shortcut,
   EXAMPLE_FILES,
@@ -83,7 +84,7 @@ function ShortcutTable({ id, caption, rows }: { id: string; caption: string; row
   );
 }
 
-export function HelpDialog({ onClose, onStartTour }: { onClose: () => void; onStartTour: () => void }) {
+export function HelpDialog({ onClose, onStartTour }: { onClose: () => void; onStartTour?: () => void }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -170,12 +171,42 @@ export function HelpDialog({ onClose, onStartTour }: { onClose: () => void; onSt
               </li>
             ))}
           </ul>
-          <p>
-            <button type="button" className="primary" onClick={onStartTour} data-testid="help-start-tour">
-              Recorrido guiado
-            </button>{' '}
-            <span className="muted small">Repite la guía de primera visita sobre la propia aplicación.</span>
-          </p>
+          {onStartTour ? (
+            <p>
+              <button type="button" className="primary" onClick={onStartTour} data-testid="help-start-tour">
+                Recorrido guiado
+              </button>{' '}
+              <span className="muted small">Repite la guía de primera visita sobre la propia aplicación.</span>
+            </p>
+          ) : null}
+        </section>
+
+        <section>
+          <h3 id="help-muros" tabIndex={-1}>
+            Diseño de muros
+          </h3>
+          <p>{WALL_HELP.intro}</p>
+          <h4>Tipos de muro</h4>
+          <ul>
+            {WALL_HELP.types.map((t) => (
+              <li key={t.title}>
+                <strong>{t.title}.</strong> {t.body}
+              </li>
+            ))}
+          </ul>
+          <h4>Cambiar de documento</h4>
+          <ul>
+            {WALL_HELP.changing.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <h4>Sentido de k_v</h4>
+          <ul>
+            {WALL_HELP.kv.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="muted small">{WALL_HELP.calculate}</p>
         </section>
 
         <section>

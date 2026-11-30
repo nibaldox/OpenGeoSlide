@@ -7,6 +7,7 @@ import {
   clearWallDraft,
   createMemoryWallStorage,
   createWallDraftSaver,
+  dropWallDraft,
   loadWallDraft,
   resolveWallStorage,
   saveWallDraft,
@@ -195,5 +196,20 @@ describe('borrador de muros: autoguardado con retardo', () => {
     expect(saver.flush()).toBeNull();
     expect(t.count()).toBe(0);
     expect(loadWallDraft(s).draft?.doc).toEqual(doc('3'));
+  });
+});
+
+describe('borrador de muros: cambio de documento (MB-E20.2)', () => {
+  it('dropWallDraft borra el borrador y descarta lo pendiente: un guardado tardío no lo vuelve a escribir', () => {
+    const s = createMemoryWallStorage();
+    const saver = createWallDraftSaver({ storage: s, setTimer: () => 1, clearTimer: () => undefined });
+    saver.schedule(doc('uno'), 'x.ogw.json');
+    saver.flush();
+    expect(loadWallDraft(s).draft?.doc).toEqual(doc('uno'));
+    saver.schedule(doc('dos'), 'x.ogw.json');
+    dropWallDraft(saver, s);
+    expect(loadWallDraft(s).draft).toBeNull();
+    expect(saver.flush()).toBeNull();
+    expect(loadWallDraft(s).draft).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 // (`StepList`, `idPrefix='wa'`) con sus campos; el pie de acción tiene «Calcular» y el informe; el área principal lleva avisos,
 // el título de la vista, deshacer y rehacer, las vistas (todas montadas, las ocultas con `hidden`) y la barra de estado.
 // El documento vive en el store de `wall/state` (historial, revisión, guardado); la lógica pura de este armazón está en
-// `wall/panels/model.ts`. En la fase 2, `App` montará este componente con el mismo contrato.
+// `wall/panels/model.ts`. `App` lo monta con `initial` y `onSwitchToSlope` (MB-E20): el muro y el talud son un solo documento activo.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -30,12 +30,14 @@ import { IconCollapse, IconDoc, IconRedo, IconUndo } from '../ui/icons';
 import { WALL_EXAMPLES } from './examples';
 import { withDraft, type DraftMap } from './drafts';
 import { WALL_DISCARD_CONFIRM, WALL_STEP_DRAFT_CONFIRM } from './confirm';
-import { clearWallDraft, createWallDraftSaver, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
+import { clearWallDraft, createWallDraftSaver, dropWallDraft, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
+import { detectDocumentFormat, notWallNotice } from './documentFormat';
 import { parseWallError } from './format';
 import { fieldId, type FormContext } from './formFields';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
-import { alternativesFileName, openWallText, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
+import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
+import { wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
@@ -69,7 +71,20 @@ export interface WallAppProps {
   headerSlots?: WallHeaderSlots;
   /** Avisa del tipo del documento que se ve (la cabecera pone su subtítulo «Diseño de muros · <tipo>»). */
   onKindChange?: (kind: WallKind | null) => void;
+  /**
+   * Con qué documento arranca (MB-E20.3): el texto de un `.ogw.json` o un tipo nuevo. Se lee una vez, al montar; sin él,
+   * el borrador (si lo hay, se ofrece) o el ejemplo por omisión.
+   */
+  initial?: WallInitial;
+  /**
+   * Cambio al editor de taludes (MB-E20.2): `null` para «Nuevo: Talud» (el modelo inicial del editor) y `{ text, fileName }`
+   * para un `.ogs.json` abierto. Se llama después de confirmar el descarte del muro. Sin esta prop, esas dos opciones no
+   * aparecen en el menú y un `.ogs.json` solo avisa.
+   */
+  onSwitchToSlope?: (open: { text: string; fileName: string } | null) => void;
 }
+
+export type { WallInitial } from './start';
 
 type EngineState = { kind: 'checking' } | { kind: 'ready'; version: string } | { kind: 'unavailable'; message: string };
 
@@ -81,18 +96,13 @@ interface WallBoot {
   notice: string | null;
 }
 
-/** Lectura sin efectos (StrictMode puede llamarla dos veces): el borrador se borra después, al quedar sin cambios. */
-function bootDraft(): WallBoot {
+/** Lectura sin efectos (StrictMode puede llamarla dos veces): el borrador se borra después, al quedar sin cambios. Un borrador igual
+ * al documento con el que se arranca no se ofrece. */
+function bootDraft(start: Doc): WallBoot {
   const { storage, persistent } = resolveWallStorage();
   const loaded = loadWallDraft(storage);
-  const initial = serializeWall(docOf(WALL_EXAMPLES[0].text));
-  const offer = loaded.draft !== null && serializeWall(loaded.draft.doc) !== initial ? loaded.draft : null;
+  const offer = loaded.draft !== null && serializeWall(loaded.draft.doc) !== serializeWall(start) ? loaded.draft : null;
   return { storage, persistent, offer, notice: loaded.notice };
-}
-
-function docOf(text: string): Doc {
-  const parsed = parseDocumentText(text);
-  return parsed.ok ? parsed.doc : {};
 }
 
 function titleOf(doc: Doc): string | null {
@@ -136,10 +146,12 @@ function failureOf(error: unknown, revision: number): WallRun {
 
 const noop = (): void => undefined;
 
-export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
+export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }: WallAppProps) {
   // ───────── Documento (store de `wall/state`) ─────────
-  const [boot] = useState(bootDraft);
-  const [store] = useState(() => createWallStore(docOf(WALL_EXAMPLES[0].text), null, true));
+  // `initial` se lee una vez, al montar: para otro documento, el armazón monta el componente de nuevo.
+  const [start] = useState(() => wallStart(initial));
+  const [boot] = useState(() => bootDraft(start.doc));
+  const [store] = useState(() => createWallStore(start.doc, start.fileName, start.saved));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const doc = state.doc;
   const kind = wallKind(doc);
@@ -210,8 +222,8 @@ export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
   }
 
   // ───────── Archivo: ejemplos, nuevo, abrir, guardar, borrador ─────────
-  const [example, setExample] = useState<string>(WALL_EXAMPLES[0].file); // '' = documento nuevo o editado
-  const [notice, setNotice] = useState<string | null>(boot.notice);
+  const [example, setExample] = useState<string>(start.example); // '' = documento nuevo o editado
+  const [notice, setNotice] = useState<string | null>(start.notice ?? boot.notice);
   const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0); // cambia al cargar otro documento: los formularios se montan de nuevo
@@ -272,9 +284,16 @@ export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
     store.load(next, fileName, { saved });
   }
 
-  /** Pregunta antes de reemplazar un documento con cambios sin guardar (el diálogo del editor). `true` si se puede seguir. */
-  async function discardOk(): Promise<boolean> {
-    return dirtyAll ? confirm(WALL_DISCARD_CONFIRM) : true;
+  /**
+   * Antes de reemplazar el documento o de cambiar de tipo: con cambios sin guardar, pide la misma confirmación que al abrir
+   * otro archivo (el diálogo del editor); si se acepta, borra el borrador de este muro (MB-E20.2). `true` si se puede seguir.
+   */
+  async function leaveDocument(): Promise<boolean> {
+    if (!dirtyAll) return true;
+    if (!(await confirm(WALL_DISCARD_CONFIRM))) return false;
+    dropWallDraft(saver, boot.storage);
+    setOffer(null);
+    return true;
   }
 
   async function chooseExample(file: string) {
@@ -282,7 +301,7 @@ export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
     if (!chosen) return;
     const parsed = parseDocumentText(chosen.text);
     if (!parsed.ok) return;
-    if (!(await discardOk())) return;
+    if (!(await leaveDocument())) return;
     setExample(file);
     replaceDocument(parsed.doc, null, true);
   }
@@ -291,21 +310,35 @@ export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
   async function chooseKind(next: WallKind) {
     const snapshot = store.getState().doc;
     if (next === wallKind(snapshot)) return;
-    if (!(await discardOk())) return;
+    if (!(await leaveDocument())) return;
     setExample('');
     replaceDocument(skeletonOf(next, snapshot), null, false);
     setNotice(`Documento nuevo de tipo «${KIND_TITLES[next]}». Se conservan el identificador y el título.`);
   }
 
+  /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). */
+  async function switchToSlope(open: { text: string; fileName: string } | null) {
+    if (!onSwitchToSlope) return;
+    if (!(await leaveDocument())) return;
+    onSwitchToSlope(open);
+  }
+
+  /** «Abrir»: un `.ogw.json` reemplaza el documento; un `.ogs.json`, cambia al editor de taludes (MB-E20.2). */
   async function openFile(file: File) {
-    const opened = openWallText(await file.text());
-    if (!opened.ok) {
-      setNotice(`No se pudo abrir «${file.name}»: ${opened.message}.`);
+    const text = await file.text();
+    const detected = detectDocumentFormat(text);
+    if (detected.kind === 'slope') {
+      if (onSwitchToSlope) await switchToSlope({ text, fileName: file.name });
+      else setNotice(notWallNotice(file.name, detected));
       return;
     }
-    if (!(await discardOk())) return;
+    if (detected.kind !== 'wall') {
+      setNotice(notWallNotice(file.name, detected));
+      return;
+    }
+    if (!(await leaveDocument())) return;
     setExample('');
-    replaceDocument(opened.doc, file.name, true);
+    replaceDocument(detected.doc, file.name, true);
     setNotice(`Documento abierto: ${file.name}.`);
   }
 
@@ -573,6 +606,7 @@ export function WallApp({ headerSlots, onKindChange }: WallAppProps) {
       exports={wallExports}
       onExportOpen={() => setExportAttempted(true)}
       onNew={(k) => void chooseKind(k)}
+      onNewSlope={onSwitchToSlope ? () => void switchToSlope(null) : undefined}
       onOpen={() => fileInput.current?.click()}
       onSave={save}
       onPickExample={(file) => void chooseExample(file)}

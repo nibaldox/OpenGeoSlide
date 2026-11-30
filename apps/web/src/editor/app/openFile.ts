@@ -39,13 +39,23 @@ export async function readOpenFile(
 ): Promise<{ doc: ModelDoc | null; notices: FileNotice[] }> {
   const read = await readTextFile(file);
   if (!read.ok) return { doc: null, notices: [read.notice] };
+  return openReadText(file.name, read.text, confirmDiscard, open);
+}
+
+/** Lo mismo que `readOpenFile` con el texto ya leído (el editor lo lee antes para ver si el archivo es un muro). */
+export async function openReadText(
+  name: string,
+  text: string,
+  confirmDiscard: () => boolean | Promise<boolean>,
+  open: (text: string) => OpenOgsResult = openOgsJson,
+): Promise<{ doc: ModelDoc | null; notices: FileNotice[] }> {
   let opened: OpenOgsResult;
   try {
-    opened = open(read.text);
+    opened = open(text);
   } catch (err) {
-    return { doc: null, notices: [{ kind: 'error', text: `No se pudo abrir «${file.name}»: ${reason(err)}` }] };
+    return { doc: null, notices: [{ kind: 'error', text: `No se pudo abrir «${name}»: ${reason(err)}` }] };
   }
-  const notices: FileNotice[] = opened.issues.map((i) => ({ kind: i.severity === 'error' ? 'error' : 'aviso', text: `${file.name}: ${i.text}` }));
+  const notices: FileNotice[] = opened.issues.map((i) => ({ kind: i.severity === 'error' ? 'error' : 'aviso', text: `${name}: ${i.text}` }));
   if (!opened.doc) return { doc: null, notices };
   if (!(await confirmDiscard())) return { doc: null, notices: [] };
   return { doc: opened.doc, notices };
