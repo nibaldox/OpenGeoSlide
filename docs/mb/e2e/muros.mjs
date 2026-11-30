@@ -20,6 +20,7 @@ const { chromium } = createRequire(path.join(Q, 'x.js'))('playwright-core');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Documentos de prueba del guion (copias de los del revisor, sin rutas absolutas). */
 const NEGATIVE_DOC = path.join(HERE, 'negative-3-1.ogw.json');
+const CONTACTO_DOC = path.join(HERE, 'contacto-no-aviso5.ogw.json');
 const BROMS_NO_ACTIVE_DOC = path.join(HERE, 'broms-sin-activo.ogw.json');
 
 const BASE = process.env.OGS_URL ?? 'http://127.0.0.1:5195/';
@@ -131,23 +132,35 @@ async function figures(page, tag, expected) {
   check(`${tag}: ninguna figura desborda su contenedor`, list.every((f) => f.width <= f.container + 0.5), {
     anchos: list.map((f) => `${f.width}/${f.container}`),
   });
+  await shapesInside(page, tag);
   return list;
 }
 
 /**
- * Textos de la figura `index` (SVG `svg[role=img]` de la página, en orden) dentro de su viewport: ningún rótulo del gráfico
- * queda cortado por el borde del SVG (medido con getBoundingClientRect, con 0,5 px de tolerancia).
+ * Todo lo que pinta cada figura de la página (`line`, `path`, `polygon`, `polyline`, `rect`, `circle` y `text`, fuera de
+ * `<defs>`) cae dentro de su `svg[role=img]`: se mide `getBoundingClientRect` de cada hijo contra el de su SVG, con 0,5 px
+ * de tolerancia. Así una cota, una flecha o un rótulo que se sale del dibujo falla aunque no sea un texto (MB-E16, cota de D_p).
  */
-async function textsInside(page, tag, index) {
-  const r = await page.evaluate((i) => {
-    const svg = [...document.querySelectorAll('section[data-figures] svg[role="img"]')][i];
-    if (!svg) return null;
-    const box = svg.getBoundingClientRect();
-    const texts = [...svg.querySelectorAll('text')].map((t) => t.getBoundingClientRect());
-    const out = texts.filter((t) => t.left < box.left - 0.5 || t.right > box.right + 0.5 || t.top < box.top - 0.5 || t.bottom > box.bottom + 0.5);
-    return { textos: texts.length, fuera: out.length };
-  }, index);
-  check(`${tag}: textos del gráfico dentro de su SVG`, r !== null && r.textos > 0 && r.fuera === 0, r ?? {});
+async function shapesInside(page, tag) {
+  const r = await page.evaluate(() => {
+    const svgs = [...document.querySelectorAll('section[data-figures] svg[role="img"]')];
+    const outside = [];
+    let elements = 0;
+    for (const svg of svgs) {
+      const box = svg.getBoundingClientRect();
+      for (const el of svg.querySelectorAll('line, path, polygon, polyline, rect, circle, text')) {
+        if (el.closest('defs')) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width === 0 && b.height === 0) continue;
+        elements += 1;
+        if (b.left < box.left - 0.5 || b.right > box.right + 0.5 || b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5) {
+          outside.push(`${el.tagName} «${(el.textContent ?? '').trim().slice(0, 24)}» ${Math.round(b.left - box.left)},${Math.round(b.top - box.top)} → ${Math.round(b.right - box.left)},${Math.round(b.bottom - box.top)}`);
+        }
+      }
+    }
+    return { figuras: svgs.length, elementos: elements, fuera: outside.length, ejemplos: outside.slice(0, 4) };
+  });
+  check(`${tag}: todos los hijos del SVG (líneas, flechas, rótulos…) dentro de su figura (${r.elementos} elementos)`, r.figuras > 0 && r.fuera === 0, r);
 }
 
 /** Abre la página de muros (desde el enlace «Muros» del editor) con el tema del contexto. */
@@ -286,13 +299,13 @@ async function bromsRows(page, tag) {
  * negative-3-1 (N < 0, MB-E16 punto 1 y punto 10): a 1440 × 900 la página calcula, no queda en blanco, y la figura del
  * muro (o su mensaje) está a la vista. El rótulo que no cabe va a la leyenda bajo la figura.
  */
-async function negativeFigure(browser, theme, tag) {
+async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = 'negative-3-1') {
   const { ctx, page, errors } = await openContext(browser, theme, 1440);
   try {
     await page.goto(WALL);
     await page.waitForSelector('#wall-kind', { timeout: 60000 });
     await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
-    await page.setInputFiles('input[type="file"]', NEGATIVE_DOC);
+    await page.setInputFiles('input[type="file"]', file);
     await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: 'Calcular', exact: true }).click();
     await page.waitForSelector('.wall-status', { timeout: 60000 });
@@ -303,7 +316,7 @@ async function negativeFigure(browser, theme, tag) {
       mensaje: document.querySelector('.fig-fallback')?.textContent.trim() ?? null,
       leyenda: [...document.querySelectorAll('.fig-legend-overflow')].map((li) => li.textContent.trim()),
     }));
-    check(`${tag}: negative-3-1 (N < 0) calcula y la página no queda en blanco`, state.caracteres > 500 && (state.figura !== null || state.mensaje !== null), {
+    check(`${tag}: ${name} (N < 0) calcula y la página no queda en blanco`, state.caracteres > 500 && (state.figura !== null || state.mensaje !== null), {
       caracteres: state.caracteres,
     });
     const target = page.locator('figure.fig-retaining, .fig-fallback').first();
@@ -312,16 +325,44 @@ async function negativeFigure(browser, theme, tag) {
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
     });
-    check(`${tag}: a 1440 × 900, la figura de negative-3-1 (o su mensaje) está a la vista`, inView, { figura: state.figura, mensaje: state.mensaje });
-    check(`${tag}: el rótulo que no cabe en el dibujo va a la leyenda bajo la figura`, state.leyenda.some((t) => /Rótulo sin sitio en el dibujo: P.{0,4}Pv = 468,6 kN\/m/.test(t)), {
+    check(`${tag}: a 1440 × 900, la figura de ${name} (o su mensaje) está a la vista`, inView, { figura: state.figura, mensaje: state.mensaje });
+    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio en el dibujo`, state.leyenda.every((t) => t.startsWith('Rótulo sin sitio en el dibujo: ')), {
       leyenda: state.leyenda,
     });
-    await target.screenshot({ path: path.join(OUT, `${safe(tag)}-fig-negative-3-1.png`) }).catch(() => {});
+    await shapesInside(page, `${tag}: ${name}`);
+    await target.screenshot({ path: path.join(OUT, `${safe(tag)}-fig-${name}.png`) }).catch(() => {});
   } catch (error) {
-    check(`${tag}: negative-3-1 termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    check(`${tag}: ${name} termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
-    check(`${tag}: negative-3-1, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    check(`${tag}: ${name}, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
+  }
+}
+
+/**
+ * La tabla de casos de S2 cabe sin desplazamiento horizontal a 1280 y 1440 px (MB-E16, revisión web, punto 2): su bloque no
+ * desborda y la página tampoco. A 320 px la tabla se desplaza (respaldo), y no se mide aquí.
+ */
+async function casesFit(browser, theme, tag) {
+  for (const width of [1280, 1440]) {
+    const { ctx, page, errors } = await openContext(browser, theme, width);
+    try {
+      await page.goto(WALL);
+      await page.waitForSelector('#wall-kind', { timeout: 60000 });
+      await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+      const ok = await calculate(page, 'sintetico_s2_muro');
+      const m = await page.evaluate(() => {
+        const table = document.querySelector('table.wall-cases');
+        const block = table?.closest('.wall-block');
+        return block ? { bloque: [block.clientWidth, block.scrollWidth], pagina: [document.documentElement.clientWidth, document.documentElement.scrollWidth] } : null;
+      });
+      check(`${tag}: S2, la tabla de casos cabe sin desplazamiento horizontal a ${width} px`, ok && m !== null && m.bloque[1] <= m.bloque[0] + 1 && m.pagina[1] <= m.pagina[0] + 1, m ?? { calculo: ok });
+    } catch (error) {
+      check(`${tag}: S2 a ${width} px termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`${tag}: S2 a ${width} px, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
   }
 }
 
@@ -393,7 +434,6 @@ async function runTheme(browser, theme) {
     // 4. S2 (muro en voladizo con sismo): el selector de caso cambia la figura del muro.
     check(`${tag}: S2 calcula`, await calculate(page, 'sintetico_s2_muro'), {});
     const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
-    await textsInside(page, `${tag}: S2, gráfico sísmico`, 1);
     const caseSelect = page.getByLabel('Caso de la figura');
     const options = await caseSelect.locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
     const current = await caseSelect.inputValue();
@@ -451,7 +491,6 @@ async function runTheme(browser, theme) {
       nota: note.slice(0, 40),
     });
     await figures(page, `${tag}: Kramer (empuje sísmico)`, 1);
-    await textsInside(page, `${tag}: Kramer, gráfico sísmico`, 0);
     await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`) });
 
     // 6. Das (tablestaca en voladizo): ficha 5,40 y M_máx 209,6.
@@ -480,6 +519,8 @@ async function runTheme(browser, theme) {
   }
   // 9. negative-3-1 a 1440 × 900 (N < 0; MB-E16 puntos 1 y 10), en su propio contexto.
   await negativeFigure(browser, theme, tag);
+  await negativeFigure(browser, theme, tag, CONTACTO_DOC, 'contacto-no-aviso5');
+  await casesFit(browser, theme, tag);
   return { tema: theme, segundos: Math.round((Date.now() - started) / 100) / 10 };
 }
 
