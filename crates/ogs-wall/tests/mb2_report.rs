@@ -178,11 +178,11 @@ fn s2_weights_coefficients_and_cases_match_the_oracle() {
 
     compare_case(case(st, "rankine"), &block["rankine"], "rankine");
     compare_case(
-        case(st, "coulomb_estados_correspondientes"),
+        case(st, "coulomb_corresponding_states"),
         &block["coulomb_estados_correspondientes"],
         "estados correspondientes",
     );
-    let wedge = case(st, "coulomb_cuna_sin_adhesion");
+    let wedge = case(st, "coulomb_wedge_without_adhesion");
     compare_case(
         wedge,
         &block["coulomb_cuna_sin_adhesion"],
@@ -193,7 +193,7 @@ fn s2_weights_coefficients_and_cases_match_the_oracle() {
         &block["cuna_pasiva"]["sin_adhesion"]["theta"],
         "theta de la cuña",
     );
-    assert_eq!(st["default_case"], "coulomb_estados_correspondientes");
+    assert_eq!(st["default_case"], "coulomb_corresponding_states");
 }
 
 #[test]
@@ -311,13 +311,13 @@ fn only_coulomb_gives_its_two_cases_and_the_coulomb_default() {
     assert_eq!(
         ids,
         [
-            "coulomb_estados_correspondientes",
-            "coulomb_cuna_sin_adhesion"
+            "coulomb_corresponding_states",
+            "coulomb_wedge_without_adhesion"
         ]
     );
     assert_eq!(
         r["stability"]["default_case"],
-        "coulomb_estados_correspondientes"
+        "coulomb_corresponding_states"
     );
 }
 
@@ -327,7 +327,10 @@ fn wedge_without_adhesion_changes_the_default_case() {
         d["stability"]["passive"]["coulomb_cohesion"] = json!("wedge_without_adhesion");
     });
     let r = report(&input);
-    assert_eq!(r["stability"]["default_case"], "coulomb_cuna_sin_adhesion");
+    assert_eq!(
+        r["stability"]["default_case"],
+        "coulomb_wedge_without_adhesion"
+    );
     assert_eq!(r["stability"]["cases"].as_array().expect("cases").len(), 3);
 }
 
@@ -707,4 +710,28 @@ fn wall_types_with_text_cells_keep_the_id_column_unguarded_when_plain() {
     assert!(lines[1].starts_with("rankine,"), "{}", lines[1]);
     assert!(lines[1].ends_with(","), "sin ángulo de cuña: celda vacía");
     assert_eq!(lines.len(), 5, "cabecera, tres casos y el final");
+}
+
+#[test]
+fn s2_case_ids_are_the_english_texts_and_the_default_is_corresponding_states() {
+    // MB-E15: los `id` del informe son los textos en inglés; las claves del oráculo no cambian.
+    let r = report(S2);
+    let ids: Vec<&str> = r["stability"]["cases"]
+        .as_array()
+        .expect("cases es una lista")
+        .iter()
+        .map(|c| c["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "rankine",
+            "coulomb_corresponding_states",
+            "coulomb_wedge_without_adhesion"
+        ]
+    );
+    assert_eq!(
+        r["stability"]["default_case"],
+        "coulomb_corresponding_states"
+    );
 }

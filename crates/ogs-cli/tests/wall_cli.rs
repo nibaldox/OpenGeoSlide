@@ -266,7 +266,7 @@ fn csv_of_s2_has_its_three_cases_and_not_the_sweep() {
         lines[0]
     );
     assert!(lines[1].starts_with("rankine,"));
-    assert!(lines[3].starts_with("coulomb_cuna_sin_adhesion,"));
+    assert!(lines[3].starts_with("coulomb_wedge_without_adhesion,"));
 }
 
 #[test]

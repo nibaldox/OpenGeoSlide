@@ -118,8 +118,8 @@ fn case_ids_serialize_to_the_three_texts_of_the_report() {
         texts,
         vec![
             json!("rankine"),
-            json!("coulomb_estados_correspondientes"),
-            json!("coulomb_cuna_sin_adhesion"),
+            json!("coulomb_corresponding_states"),
+            json!("coulomb_wedge_without_adhesion"),
         ]
     );
 }

@@ -129,8 +129,8 @@ fn same_case(name: &str, case: &Case, want: &Value) {
     }
 }
 
-/// Los tres casos de un bloque contra `cases`, en su orden (P2.6): `rankine`, `coulomb_estados_correspondientes`
-/// y `coulomb_cuna_sin_adhesion`. Solo el de la cuña trae `wedge_angle`.
+/// Los tres casos de un bloque contra `cases`, en su orden (P2.6): `rankine`, `coulomb_corresponding_states`
+/// y `coulomb_wedge_without_adhesion` (las claves del oráculo son coulomb_estados_correspondientes y coulomb_cuna_sin_adhesion). Solo el de la cuña trae `wedge_angle`.
 fn check_cases(name: &str, block: &Value) -> [Case; 3] {
     let (g, backfill, foundation, o) = inputs(block);
     let out = cases(&g, &backfill, &foundation, &o);
@@ -139,12 +139,12 @@ fn check_cases(name: &str, block: &Value) -> [Case; 3] {
     assert_eq!(out[2].id, CaseId::CoulombWedgeWithoutAdhesion);
     same_case(&format!("{name} rankine"), &out[0], &block["rankine"]);
     same_case(
-        &format!("{name} coulomb_estados_correspondientes"),
+        &format!("{name} coulomb_corresponding_states"),
         &out[1],
         &block["coulomb_estados_correspondientes"],
     );
     same_case(
-        &format!("{name} coulomb_cuna_sin_adhesion"),
+        &format!("{name} coulomb_wedge_without_adhesion"),
         &out[2],
         &block["coulomb_cuna_sin_adhesion"],
     );

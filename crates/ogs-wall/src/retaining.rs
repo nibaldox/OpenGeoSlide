@@ -69,9 +69,9 @@ pub struct Options {
 pub enum CaseId {
     #[serde(rename = "rankine")]
     Rankine,
-    #[serde(rename = "coulomb_estados_correspondientes")]
+    #[serde(rename = "coulomb_corresponding_states")]
     CoulombCorrespondingStates,
-    #[serde(rename = "coulomb_cuna_sin_adhesion")]
+    #[serde(rename = "coulomb_wedge_without_adhesion")]
     CoulombWedgeWithoutAdhesion,
 }
 
@@ -170,8 +170,8 @@ fn assemble(
     }
 }
 
-/// The three cases of MV-2 to MV-6, in the order `rankine`, `coulomb_estados_correspondientes`,
-/// `coulomb_cuna_sin_adhesion`. The uniform surcharge adds `K_A·q·H` at mid-height of the heel and no weight (D14).
+/// The three cases of MV-2 to MV-6, in the order `rankine`, `coulomb_corresponding_states`,
+/// `coulomb_wedge_without_adhesion`. The uniform surcharge adds `K_A·q·H` at mid-height of the heel and no weight (D14).
 ///
 /// `ρ` (`passive_reduction`) multiplies only `P_Ph` in the numerator of the sliding factor (MV-5). `N`, `P_Ph` and
 /// `P_Pv` are reported unreduced, and the overturning factor does not use it (MB-E11).
