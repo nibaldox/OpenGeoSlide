@@ -6,9 +6,10 @@ use std::env;
 use std::fs;
 use std::process::ExitCode;
 
-const USAGE: &str = "uso: ogs --version | ogs analyze <archivo.ogs.json> | \
+const USAGE: &str = "uso: ogs --version | ogs analyze <archivo.ogs.json> | ogs wall <archivo.ogw.json> [--csv] | \
 ogs bench <caso.json> [--reps N] \
 [--method bishop|spencer|morgenstern_price|janbu_simplified|janbu_corrected|all] (all = los cinco métodos)\n\
+ogs wall calcula un muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1; docs/muro-anclado.md): imprime el informe JSON, o con --csv la tabla de alternativas (RFC 4180)\n\
 el modelo es un .ogs.json v0.1 a v0.8; analysis.search.non_circular.global pide \"version\": \"0.7\" \
 (algorithm, generated, seed, polish); con un material model \"barton_bandis\" (phi_r, jrc, jcs) o model \"shear_normal\" \
 (strength_curve, pares [σ′n, τ]), con anisotropy (pares [α, f]), joints (familias de juntas: dip, dip_direction, a, b y \
@@ -38,6 +39,10 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["analyze", path] => run_analyze(path),
+        ["wall", path] if !path.starts_with("--") => run_wall(path, false),
+        ["wall", path, "--csv"] | ["wall", "--csv", path] if !path.starts_with("--") => {
+            run_wall(path, true)
+        }
         ["bench", rest @ ..] => bench::run(rest),
         _ => {
             eprintln!("{USAGE}");
@@ -66,9 +71,63 @@ fn run_analyze(path: &str) -> ExitCode {
     }
 }
 
+fn run_wall(path: &str, csv: bool) -> ExitCode {
+    let input = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) => {
+            eprintln!("ogs: no se puede leer {path}: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    if csv {
+        // `alternatives_csv` already ends every record with CRLF: `print!` keeps the file exact.
+        match wall_csv(&input) {
+            Ok(table) => {
+                print!("{table}");
+                ExitCode::SUCCESS
+            }
+            Err(msg) => {
+                eprintln!("ogs: {msg}");
+                ExitCode::from(2)
+            }
+        }
+    } else {
+        match ogs_wall::design_json(&input) {
+            Ok(json) => {
+                println!("{json}");
+                ExitCode::SUCCESS
+            }
+            Err(msg) => {
+                eprintln!("ogs: {msg}");
+                ExitCode::from(2)
+            }
+        }
+    }
+}
+
+fn wall_csv(input: &str) -> Result<String, String> {
+    let doc = ogs_wall::parse(input).map_err(|e| e.to_string())?;
+    let report = ogs_wall::design(&doc).map_err(|e| e.to_string())?;
+    Ok(ogs_wall::csv::alternatives_csv(&report))
+}
+
 #[cfg(test)]
 mod tests {
     use super::USAGE;
+
+    /// C1: the help lists the wall command, its CSV option, the format and the public doc.
+    #[test]
+    fn usage_lists_the_wall_command() {
+        for field in [
+            "ogs wall <archivo.ogw.json> [--csv]",
+            "muro berlinés",
+            ".ogw.json v0.1",
+            "docs/muro-anclado.md",
+            "RFC 4180",
+        ] {
+            assert!(USAGE.contains(field), "USAGE does not mention {field}");
+        }
+    }
 
     /// E15l-25 (B-12a): the help lists what the v0.5 format adds and drops the note from before Ito-Matsui.
     #[test]
