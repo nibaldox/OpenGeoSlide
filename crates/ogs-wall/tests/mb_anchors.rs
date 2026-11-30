@@ -74,10 +74,18 @@ fn fhwa_figure_a3_geometric_free_lengths() {
 fn fhwa_row_two_is_raised_to_the_minimum_free_length() {
     // Fila 2 de FHWA con tramo libre mínimo de 4,5 m: el adoptado es el mínimo, no el geométrico (MB-13).
     let row2 = unbonded(10.0, 6.25, 33.0, 15.0, 2.0, 4.5);
-    assert!(row2.geometric < 4.5, "el geométrico debe quedar bajo el mínimo");
+    assert!(
+        row2.geometric < 4.5,
+        "el geométrico debe quedar bajo el mínimo"
+    );
     assert_close(row2.adopted, 4.5, REL_EXACT, "L_f adoptado de la fila 2");
     let row1 = unbonded(10.0, 2.5, 33.0, 15.0, 2.0, 4.5);
-    assert_close(row1.adopted, row1.geometric, REL_EXACT, "L_f adoptado de la fila 1 sobre el mínimo");
+    assert_close(
+        row1.adopted,
+        row1.geometric,
+        REL_EXACT,
+        "L_f adoptado de la fila 1 sobre el mínimo",
+    );
 }
 
 #[test]
@@ -87,7 +95,12 @@ fn free_length_is_crossing_length_plus_margin_term() {
     let alpha_plus_theta = (critical_angle(phi) + theta).to_radians();
     let cross = crossing_length(h, z, phi, theta);
     let geom = unbonded(h, z, phi, theta, chi, 0.0).geometric;
-    assert_close(geom, cross + chi / alpha_plus_theta.sin(), REL_EXACT, "L_f,geom = L_cruce + χ/sin(α+θ)");
+    assert_close(
+        geom,
+        cross + chi / alpha_plus_theta.sin(),
+        REL_EXACT,
+        "L_f,geom = L_cruce + χ/sin(α+θ)",
+    );
 }
 
 #[test]
@@ -109,8 +122,16 @@ fn bond_at_exactly_the_maximum_is_not_exceeded() {
     assert_close(b.adopted, 12.0, REL_EXACT, "bulbo adoptado en el techo");
     assert!(!b.exceeds_max);
     let above = bond(601.0, 2.0, 100.0, 4.5, 12.0, Some(0.5));
-    assert!(above.exceeds_max, "12,02 m con paso 0,5 sube a 12,5 y supera el máximo");
-    assert_close(above.adopted, 12.5, REL_EXACT, "bulbo adoptado sobre el techo");
+    assert!(
+        above.exceeds_max,
+        "12,02 m con paso 0,5 sube a 12,5 y supera el máximo"
+    );
+    assert_close(
+        above.adopted,
+        12.5,
+        REL_EXACT,
+        "bulbo adoptado sobre el techo",
+    );
 }
 
 #[test]
@@ -120,7 +141,10 @@ fn s1_bond_at_3_6_m_and_30_deg_exceeds_the_maximum() {
     let th2 = num(&fx["sintetico_s1"]["presiones"]["TH2"]);
     let dl = th2 * 3.6 / 30f64.to_radians().cos();
     let b = bond(dl, 2.0, 75.0, S1_BOND_MIN, S1_BOND_MAX, Some(S1_BOND_STEP));
-    assert!(b.exceeds_max, "S1 a 3,6 m y 30° debe exceder el bulbo máximo");
+    assert!(
+        b.exceeds_max,
+        "S1 a 3,6 m y 30° debe exceder el bulbo máximo"
+    );
     assert!(b.required > S1_BOND_MAX);
 }
 
@@ -141,19 +165,46 @@ fn s1_initial_design_cover_governs_the_first_free_length() {
     let z1 = pair(&s1["z"])[0];
     let phi1 = num(&s1["phi"][0]);
     let dl1 = th1 * 2.4 / 15f64.to_radians().cos();
-    let lb1 = bond(dl1, num(&s1["fs_bulbo"]), num(&s1["q_ult"]), S1_BOND_MIN, S1_BOND_MAX, Some(S1_BOND_STEP)).adopted;
+    let lb1 = bond(
+        dl1,
+        num(&s1["fs_bulbo"]),
+        num(&s1["q_ult"]),
+        S1_BOND_MIN,
+        S1_BOND_MAX,
+        Some(S1_BOND_STEP),
+    )
+    .adopted;
     let lf1 = unbonded(h, z1, phi1, 15.0, margin_auto(h), S1_FREE_MIN).adopted;
-    let (lf1_fixed, cover) = cover_fix(z1, lf1, lb1, 15.0, S1_COVER_MIN).expect("con θ 15° el recubrimiento es alcanzable");
-    assert_close(lb1, num(&init["Lb"][0]), REL_FIXTURE, "bulbo 1 del diseño inicial");
-    assert_close(lf1_fixed, num(&init["Lf"][0]), REL_FIXTURE, "L_f1 del diseño inicial (recubrimiento)");
-    assert_close(cover, num(&init["recubrimiento"]), REL_FIXTURE, "recubrimiento del diseño inicial");
+    let (lf1_fixed, cover) = cover_fix(z1, lf1, lb1, 15.0, S1_COVER_MIN)
+        .expect("con θ 15° el recubrimiento es alcanzable");
+    assert_close(
+        lb1,
+        num(&init["Lb"][0]),
+        REL_FIXTURE,
+        "bulbo 1 del diseño inicial",
+    );
+    assert_close(
+        lf1_fixed,
+        num(&init["Lf"][0]),
+        REL_FIXTURE,
+        "L_f1 del diseño inicial (recubrimiento)",
+    );
+    assert_close(
+        cover,
+        num(&init["recubrimiento"]),
+        REL_FIXTURE,
+        "recubrimiento del diseño inicial",
+    );
     assert!(lf1_fixed > lf1, "el recubrimiento debe gobernar");
 }
 
 #[test]
 fn theta_zero_unreachable_cover_is_an_error() {
     // MB-E4: con θ = 0, c = z₁; z₁ 1,8 < c_mín 4,5 es inviable.
-    assert_eq!(cover_fix(1.8, 5.0, 8.0, 0.0, 4.5), Err(CoverError::Unreachable { cover: 1.8 }));
+    assert_eq!(
+        cover_fix(1.8, 5.0, 8.0, 0.0, 4.5),
+        Err(CoverError::Unreachable { cover: 1.8 })
+    );
 }
 
 #[test]
@@ -177,7 +228,9 @@ fn s1_all_forty_five_alternatives_match_the_fixture() {
     let q_ult = num(&e["q_ult"]);
     let th = [num(&s1["presiones"]["TH1"]), num(&s1["presiones"]["TH2"])];
     let chi = margin_auto(h);
-    let alts = s1["alternativas"].as_array().expect("lista de alternativas");
+    let alts = s1["alternativas"]
+        .as_array()
+        .expect("lista de alternativas");
     assert_eq!(alts.len(), 45);
 
     let mut cover_governs = 0;
@@ -203,7 +256,12 @@ fn s1_all_forty_five_alternatives_match_the_fixture() {
         let mut bonds = Vec::with_capacity(2);
         for (i, zi) in z.iter().enumerate() {
             assert_close(dl[i], fx_dl[i], REL_FIXTURE, &format!("DL{} {who}", i + 1));
-            assert_close(dl[i] * sin, fx_v[i], REL_FIXTURE, &format!("V{} {who}", i + 1));
+            assert_close(
+                dl[i] * sin,
+                fx_v[i],
+                REL_FIXTURE,
+                &format!("V{} {who}", i + 1),
+            );
             assert_close(
                 crossing_length(h, *zi, phi1, theta),
                 fx_lcruce[i],
@@ -211,11 +269,33 @@ fn s1_all_forty_five_alternatives_match_the_fixture() {
                 &format!("L_cruce{} {who}", i + 1),
             );
             let ub = unbonded(h, *zi, phi1, theta, chi, S1_FREE_MIN);
-            assert_close(ub.geometric, fx_lf_geom[i], REL_FIXTURE, &format!("Lf_geom{} {who}", i + 1));
+            assert_close(
+                ub.geometric,
+                fx_lf_geom[i],
+                REL_FIXTURE,
+                &format!("Lf_geom{} {who}", i + 1),
+            );
             free[i] = ub.adopted;
-            let bd = bond(dl[i], fs, q_ult, S1_BOND_MIN, S1_BOND_MAX, Some(S1_BOND_STEP));
-            assert_close(bd.required, fx_lb_req[i], REL_FIXTURE, &format!("Lb_req{} {who}", i + 1));
-            assert_close(bd.adopted, fx_lb[i], REL_FIXTURE, &format!("Lb{} {who}", i + 1));
+            let bd = bond(
+                dl[i],
+                fs,
+                q_ult,
+                S1_BOND_MIN,
+                S1_BOND_MAX,
+                Some(S1_BOND_STEP),
+            );
+            assert_close(
+                bd.required,
+                fx_lb_req[i],
+                REL_FIXTURE,
+                &format!("Lb_req{} {who}", i + 1),
+            );
+            assert_close(
+                bd.adopted,
+                fx_lb[i],
+                REL_FIXTURE,
+                &format!("Lb{} {who}", i + 1),
+            );
             assert_eq!(
                 strands(dl[i], S1_SMTS) as f64,
                 num(&alt["torones"][i]),
@@ -232,7 +312,12 @@ fn s1_all_forty_five_alternatives_match_the_fixture() {
         }
         assert_close(lf1, fx_lf[0], REL_FIXTURE, &format!("Lf1 {who}"));
         assert_close(free[1], fx_lf[1], REL_FIXTURE, &format!("Lf2 {who}"));
-        assert_close(cover, num(&alt["recubrimiento"]), REL_FIXTURE, &format!("recubrimiento {who}"));
+        assert_close(
+            cover,
+            num(&alt["recubrimiento"]),
+            REL_FIXTURE,
+            &format!("recubrimiento {who}"),
+        );
 
         let exceeds = bonds[0].exceeds_max || bonds[1].exceeds_max;
         let razones = alt["razones"].as_array().expect("razones");
@@ -243,7 +328,14 @@ fn s1_all_forty_five_alternatives_match_the_fixture() {
         }
     }
 
-    assert_eq!(45 - bond_exceeds, num(&s1["factibles"]) as usize, "alternativas viables");
+    assert_eq!(
+        45 - bond_exceeds,
+        num(&s1["factibles"]) as usize,
+        "alternativas viables"
+    );
     assert_eq!(bond_exceeds, 9, "inviables por bulbo");
-    assert_eq!(cover_governs, 17, "alternativas donde gobierna el recubrimiento");
+    assert_eq!(
+        cover_governs, 17,
+        "alternativas donde gobierna el recubrimiento"
+    );
 }
