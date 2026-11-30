@@ -1,7 +1,8 @@
 //! Private regression of the MB block (contract §6.3). Ignored unless `OGS_MB_PRIVADO` names the manifest.
 //!
-//! This file holds no figure, name or datum of the case: the manifest gives the oracle, the block and the document,
-//! and every expected value is read from the oracle. Manifest, oracle and document live outside the repository.
+//! This file holds no figure, name or datum of the case: the manifest gives the oracle, the block, the document,
+//! the Broms block and the variants (`variantes`, each with its `regla` and its `cambios`), and every expected value
+//! is read from the oracle. Manifest, oracle and document live outside the repository.
 //!
 //! Run it with `OGS_MB_PRIVADO=<manifest> cargo test -p ogs-wall --release --test mb_private -- --ignored`.
 
@@ -124,24 +125,17 @@ fn set(doc: &mut Value, path: &[&str], value: Value) {
         .insert(last.to_string(), value);
 }
 
-/// The document of the manifest changed for one variant of the block (§6.3). `memoria` and `bulbo_sin_redondeo`
-/// keep the document as it is; the second one is checked on the sensitivity block.
-fn variant_text(name: &str, doc_text: &str) -> String {
+/// The document of the manifest with the `cambios` of one variant applied: each one sets its `valor` at its `ruta`.
+fn variant_text(cambios: &Value, doc_text: &str) -> String {
     let mut doc: Value = serde_json::from_str(doc_text).expect("el documento es JSON");
-    match name {
-        "memoria" | "bulbo_sin_redondeo" => {}
-        "broms_clase" => set(
-            &mut doc,
-            &["pile", "embedment", "active_pressure"],
-            json!(false),
-        ),
-        "conteo_lineal" => set(
-            &mut doc,
-            &["optimization", "objective", "count"],
-            json!("linear"),
-        ),
-        "barras_lf_3m" => set(&mut doc, &["anchors", "unbonded", "min_length"], json!(3.0)),
-        other => panic!("variante sin modificación conocida: {other}"),
+    for change in cambios.as_array().expect("cambios es un arreglo") {
+        let path: Vec<&str> = change["ruta"]
+            .as_array()
+            .expect("ruta es un arreglo")
+            .iter()
+            .map(|key| key.as_str().expect("cada paso de la ruta es texto"))
+            .collect();
+        set(&mut doc, &path, change["valor"].clone());
     }
     serde_json::to_string(&doc).expect("un Value siempre se serializa")
 }
@@ -193,7 +187,8 @@ fn assert_alternatives_match(alts: &[Value], oracle_rows: &[Value]) {
     }
 }
 
-/// The optimum, the feasible count, the ranking and the near tie of the base document, against the block.
+/// The optimum, the feasible count, the comparison, the near tie and the warning `optimum_near_tie` of the base
+/// document, against the block.
 fn assert_sweep_matches(rep: &Value, block: &Value) {
     let opt = &rep["optimization"];
     assert_eq!(opt["feasible"], block["factibles"], "factibles");
@@ -231,7 +226,8 @@ fn assert_sweep_matches(rep: &Value, block: &Value) {
         "ahorro en porcentaje del diseño"
     );
 
-    // MB-24: from the oracle's own objectives, the gap between the two best; below 0,5 % the near tie has two entries.
+    // MB-24: from the oracle's own objectives, the gap between the two best. Below 0,5 % the near tie has two or
+    // more entries, the optimum first, and the report carries the warning `optimum_near_tie`; otherwise it does not.
     let mut totals: Vec<f64> = block["alternativas"]
         .as_array()
         .expect("alternativas")
@@ -242,6 +238,16 @@ fn assert_sweep_matches(rep: &Value, block: &Value) {
     totals.sort_by(f64::total_cmp);
     let gap = (totals[1] - totals[0]) / totals[0];
     let near = opt["near_tie"].as_array().expect("near_tie");
+    let warned = rep["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .any(|w| w["code"] == json!("optimum_near_tie"));
+    assert_eq!(
+        warned,
+        gap < NEAR_TIE_GAP,
+        "el aviso optimum_near_tie sigue a la brecha del oráculo ({gap})"
+    );
     if gap < NEAR_TIE_GAP {
         assert!(
             near.len() >= 2,
@@ -255,21 +261,24 @@ fn assert_sweep_matches(rep: &Value, block: &Value) {
     }
 }
 
-/// The variant of the block against the report of its document (§6.3).
-fn assert_variant(name: &str, rep: &Value, expected: &Value) {
-    let (total, feasible, ranking) = if name == "bulbo_sin_redondeo" {
-        let sens = &rep["optimization"]["sensitivity"];
-        (
-            &sens["design_objective"],
-            &sens["feasible"],
-            &sens["ranking"],
-        )
-    } else {
-        (
+/// A variant against the report of its document (§6.3). The `regla` of the manifest says where the result is read:
+/// `documento` (the design and the optimization) or `sensibilidad` (the sensitivity block).
+fn assert_variant(name: &str, regla: &str, rep: &Value, expected: &Value) {
+    let (total, feasible, ranking) = match regla {
+        "documento" => (
             &rep["design"]["objective"],
             &rep["optimization"]["feasible"],
             &rep["optimization"]["ranking"],
-        )
+        ),
+        "sensibilidad" => {
+            let sens = &rep["optimization"]["sensitivity"];
+            (
+                &sens["design_objective"],
+                &sens["feasible"],
+                &sens["ranking"],
+            )
+        }
+        other => panic!("{name}: regla desconocida en el manifiesto: «{other}»"),
     };
     assert!(
         same(total, &expected["inicial_total"], TOL),
@@ -306,6 +315,12 @@ fn assert_variant(name: &str, rep: &Value, expected: &Value) {
     }
 }
 
+fn sorted_keys(map: &serde_json::Map<String, Value>) -> Vec<String> {
+    let mut keys: Vec<String> = map.keys().cloned().collect();
+    keys.sort();
+    keys
+}
+
 // --- the regression -------------------------------------------------------------------------------------------------
 
 #[test]
@@ -322,7 +337,7 @@ fn regresion_privada_del_bloque() {
     let doc_text = std::fs::read_to_string(folder.join(text(&manifest, "documento")))
         .expect("el documento del manifiesto se lee");
 
-    // 1. The document of the block: 45 alternatives, optimum, comparison and near tie.
+    // 1. The document of the block: 45 alternatives, optimum, comparison, near tie and its warning.
     let base = report(&doc_text);
     assert_alternatives_match(
         base["optimization"]["alternatives"]
@@ -332,16 +347,33 @@ fn regresion_privada_del_bloque() {
     );
     assert_sweep_matches(&base, block);
 
-    // 2. The variants of the block, each against its own report.
-    let variants = block["variantes"].as_object().expect("variantes");
-    assert!(!variants.is_empty(), "el bloque trae variantes");
-    for (name, expected) in variants {
-        let rep = if name == "bulbo_sin_redondeo" {
-            base.clone()
-        } else {
-            report(&variant_text(name, &doc_text))
-        };
-        assert_variant(name, &rep, expected);
+    // 2. The variants come from the manifest, with their changes and their rule; the oracle gives the expected
+    //    values. Both must name the same variants.
+    let manifest_variants = manifest["variantes"]
+        .as_object()
+        .expect("el manifiesto trae variantes");
+    let oracle_variants = block["variantes"]
+        .as_object()
+        .expect("el bloque del oráculo trae variantes");
+    assert!(
+        !manifest_variants.is_empty(),
+        "el manifiesto trae variantes"
+    );
+    assert_eq!(
+        sorted_keys(manifest_variants),
+        sorted_keys(oracle_variants),
+        "el manifiesto y el oráculo traen las mismas variantes"
+    );
+    for (name, spec) in manifest_variants {
+        let regla = text(spec, "regla");
+        let cambios = &spec["cambios"];
+        // The sensitivity is read from the report of the document without changes (§6.3).
+        assert!(
+            regla != "sensibilidad" || cambios.as_array().is_some_and(Vec::is_empty),
+            "{name}: la sensibilidad se lee del informe sin cambios"
+        );
+        let rep = report(&variant_text(cambios, &doc_text));
+        assert_variant(name, regla, &rep, &oracle_variants[name]);
     }
 
     // 3. Broms without active pressure (MB-20, §6.3): φ from K_P, with 1e-9 against the computed value and 2 %

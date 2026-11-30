@@ -396,17 +396,18 @@ pub fn run(doc: &crate::model::SoldierPileDocument) -> Result<Report, WallError>
         Some(opt) => Some(sweep::optimize(&inp, opt, &design, rules)?),
         None => None,
     };
-    let report = Report {
+    let mut report = Report {
         engine: format!("ogs-wall {}", crate::VERSION),
         document_version: doc.version.clone(),
         wall_type: "soldier_pile_lagging".to_string(),
-        assumptions: Vec::new(),
+        assumptions: crate::report::assumptions(doc),
         pressure: pressure_report(&inp),
         loads: loads_report(&inp),
         design,
         optimization,
         warnings: Vec::new(),
     };
+    report.warnings = crate::report::warnings(doc, &report);
     ensure_finite(&report)?;
     Ok(report)
 }
