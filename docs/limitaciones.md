@@ -1216,7 +1216,8 @@ motivo.
 
 No se revisan la capacidad de soporte, la excentricidad de la resultante, el diseño estructural (hormigón, acero,
 entablado, placa, cabeza de anclaje), la estabilidad global, las etapas constructivas, el pandeo, las conexiones ni la
-deflexión. Un muro que pasa el informe no está diseñado: el informe calcula las presiones, las cargas y los factores de
+deflexión. En el muro berlinés tampoco se revisan la protección contra la corrosión de los anclajes, los ensayos de carga
+y de aceptación de los anclajes ni la vida útil; el aviso `structural_checks_not_covered` lo dice. Un muro que pasa el informe no está diseñado: el informe calcula las presiones, las cargas y los factores de
 seguridad que describe cada guía, y el resto lo decide quien firma.
 
 ### Admisión estrecha
@@ -1230,7 +1231,17 @@ resumen:
   entra solo en el deslizamiento (D16).
 - **Empuje sísmico:** muro vertical, relleno horizontal sin cohesión, sin agua. Mononobe-Okabe y Seed y Whitman; la
   sobrecarga no entra en el barrido (aviso `surcharge_not_in_seismic`).
-- **Tablestaca:** arena homogénea sin cohesión, con Rankine, y el agua igual a ambos lados o sin agua.
+- **Tablestaca:** arena homogénea sin cohesión, con Rankine, y el agua igual a ambos lados o sin agua. Sin
+  empotramiento finito (`K_P/FS_p ≤ K_A`) el motor no da resultado.
+
+### Resultante y contacto que el informe marca, no corrige
+
+- **Sin contacto bajo la base** (`N ≤ 0`), `fs_sliding` va `null`: el motor no inventa un factor de deslizamiento con
+  una fricción que supone contacto. El aviso `base_contact_lost` lo dice por caso; el factor sin pasivo
+  (`fs_sliding_without_passive`) sí se calcula.
+- **Con `ΔP_AE < 0`** (sismo con `k_v` grande) la altura de la resultante es la de la convención de Kramer (EM-5): queda
+  bajo `H/3`. El aviso `kramer_resultant_convention` lo dice. Si la altura cae fuera de `(0, H]`, el informe la deja
+  `null` (aviso `seismic_resultant_outside_wall`) y no da un momento volcante con esa altura.
 
 ### Lo que el oráculo no cubre
 
