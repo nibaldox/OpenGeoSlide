@@ -10,8 +10,8 @@ antigua está en [INVENTARIO.md](INVENTARIO.md).
 
 Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `FAIL` y queda en `resumen.json`.
 
-- **E · Editor y enlace.** El editor carga con el tema; el enlace «Muros» existe y lleva a la página con su subtítulo;
-  `html` del editor sigue con `overflow: hidden` a 1366 × 768.
+- **E · Editor.** `html` del editor sigue con `overflow: hidden` a 1366 × 768. Desde MB-E20.1 el editor no tiene enlace
+  «Muros»: la página se abre con `?herramienta=muros` (`openWall`) o con «Archivo ▸ Nuevo ▸ Muro» del editor.
 - **C · Cifras de los ejemplos.** FHWA: T_H1 = 168,5 y ningún código del contrato (MB-n, MV-n, EM-n, TV-n) como texto
   en Resultados. Craig: FS al deslizamiento 1,380 y al volcamiento 2,584 (tres decimales, caso por omisión). S2: la
   tabla de fuerzas por caso con subíndices (sin guion bajo); la tabla de casos ofrece un botón por caso; elegir otro caso
@@ -38,6 +38,10 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   otro tipo o abrir un archivo (con «Seguir editando» y con aceptar). Borrador `ogs.wall.draft.v1`, recuperación y
   descarte. Subtítulo «Diseño de muros · <tipo>»; «Calcular» de 40 px; atajos Ctrl+Intro, Ctrl+S, Ctrl+O y sus `title`.
   Región del barrido sísmico enfocable solo si desborda (U-09).
+- **M · Cambio de documento desde el muro (MB-E20.2).** Un formato desconocido se nombra en el aviso y el documento no
+  cambia. Sin editor de taludes, un `.ogs.json` avisa de que es un talud y no cambia. Con el editor integrado, «Nuevo:
+  Talud» y abrir un `.ogs.json` vuelven a la cabecera de taludes (con confirmación si hay cambios sin guardar). Esas dos
+  últimas son `PEND` mientras el menú no tiene «Nuevo: Talud»: dependen de `App` (documento único, MB-E20).
 - **A · Axe.** Ya no es un grupo aparte: W11 corre axe en cada vista de cada tipo.
 - **D · Apilado a 390 px.** Por debajo de 768 px el armazón se apila: la página es más alta que la ventana, la rueda la
   desplaza y `End` llega al final.

@@ -203,3 +203,12 @@ export function createWallDraftSaver(options: WallDraftSaverOptions): WallDraftS
     },
   };
 }
+
+/**
+ * Borra el borrador de muros al cambiar de documento con confirmación (MB-E20.2). Lo pendiente del guardado se descarta
+ * antes, para que un guardado en curso no lo vuelva a escribir.
+ */
+export function dropWallDraft(saver: WallDraftSaver, storage: WallDraftStorage): void {
+  saver.cancel();
+  clearWallDraft(storage);
+}

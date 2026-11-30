@@ -87,6 +87,17 @@ function check(name, ok, data = {}) {
   console.log(ok ? 'OK  ' : 'FAIL', name, JSON.stringify(data));
 }
 
+let pending = 0;
+/**
+ * Comprobación que depende de otra tarea (el armazón del documento único, MB-E20: App monta el talud al cambiar de
+ * documento). No falla aquí: se cuenta, se nombra y el coordinador la cierra al integrar.
+ */
+function pend(name, reason) {
+  pending += 1;
+  results.push({ name, pend: true, motivo: reason });
+  console.log('PEND', name, JSON.stringify({ motivo: reason }));
+}
+
 /** Nombre de archivo seguro para una captura o una descarga. */
 const safe = (s) => s.replace(/[^\p{L}\p{N}_-]+/gu, '-');
 
@@ -370,26 +381,13 @@ async function codeLeaks(page) {
   });
 }
 
-/** Abre la página de muros desde el enlace «Muros» del editor (el enlace sigue en la fase 1). */
-async function openWallFromEditor(page, theme, tag) {
-  await page.goto(BASE);
-  await page.waitForSelector('[data-layer="regions"] polygon', { timeout: 60000 });
-  await page.waitForFunction(() => /ogs-core/.test(document.querySelector('[data-testid="engine-banner"]')?.textContent ?? ''), null, {
-    timeout: 60000,
-  });
+/** Abre la página de muros (`?herramienta=muros`) con su tema y su subtítulo («Diseño de muros · …»). MB-E20.1: ya no hay enlace «Muros» en el editor. */
+async function openWall(page, theme, tag) {
+  await gotoWall(page);
   const theme0 = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-  check(`${tag}: el editor carga y el tema es ${theme}`, theme0 === theme, { tema: theme0 });
-  const link = page.locator('a[href="?herramienta=muros"]');
-  const text = (await link.textContent())?.trim() ?? '';
-  check(`${tag}: el enlace «Muros» existe`, (await link.count()) === 1 && text === 'Muros', { texto: text });
-  await link.click();
-  await page.waitForURL(/herramienta=muros/);
-  await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
-  await page.waitForFunction(() => /Motor ogs-wall/.test(document.querySelector('[data-testid="engine-status"]')?.textContent ?? ''), null, {
-    timeout: 60000,
-  });
+  check(`${tag}: la página de muros carga con el tema ${theme}`, theme0 === theme, { tema: theme0 });
   const sub = await subtitle(page);
-  check(`${tag}: la página de muros se abre desde el enlace («Diseño de muros · …»)`, sub.startsWith('Diseño de muros · '), { subtitulo: sub });
+  check(`${tag}: la página de muros abre con su subtítulo («Diseño de muros · …»)`, sub.startsWith('Diseño de muros · '), { subtitulo: sub });
 }
 
 /**
@@ -736,6 +734,74 @@ async function replaceConfirm(browser, theme, tag) {
     check(`${tag}: la confirmación al reemplazar termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
     check(`${tag}: confirmación al reemplazar, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Talud de ejemplo del repositorio (formato «opengeoslide»), para probar «Abrir» desde el muro. */
+const SLOPE_DOC = path.join(HERE, '..', '..', '..', 'examples', 'acads1a.ogs.json');
+const MUROS_SUB = 'Diseño de muros · Muro berlinés anclado';
+
+/**
+ * M · Cambio de documento desde el muro (MB-E20.2). Del muro se comprueba aquí: un formato desconocido nombrado en el
+ * aviso (sin cambiar el documento), y que sin editor de taludes un `.ogs.json` avisa y no cambia. Lo que vuelve al editor
+ * (la cabecera de taludes) depende del armazón de `App`: si el menú no tiene «Nuevo: Talud», esas comprobaciones son PEND.
+ */
+async function slopeSwitch(browser, theme, tag) {
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await pickExample(page, 'fhwa_ejemplo_1');
+    await page.setInputFiles('[data-testid="file-open"]', { name: 'extrano.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"otro-formato"}') });
+    await page.waitForTimeout(400);
+    const aviso = await page.locator('.ua-notices').innerText();
+    check(`${tag}: M · formato desconocido: el aviso lo nombra y el documento no cambia`, aviso.includes('«otro-formato»') && (await subtitle(page)) === MUROS_SUB, { aviso: aviso.slice(0, 140) });
+
+    await openMenu(page, 'Archivo');
+    const hasSlope = (await menuButton(page, 'Nuevo: Talud').count()) > 0;
+    await closeMenus(page);
+    if (!hasSlope) {
+      // Sin el editor de taludes (App no monta el documento único): el muro avisa y no cambia.
+      await page.setInputFiles('[data-testid="file-open"]', SLOPE_DOC);
+      await page.waitForTimeout(400);
+      const avisoTalud = await page.locator('.ua-notices').innerText();
+      check(`${tag}: M · sin editor de taludes, un .ogs.json avisa de que es un talud y no cambia`, avisoTalud.includes('«acads1a.ogs.json» es un talud') && (await subtitle(page)) === MUROS_SUB, {
+        aviso: avisoTalud.slice(0, 120),
+      });
+      pend(`${tag}: M · «Archivo ▸ Nuevo ▸ Talud» desde el muro vuelve al editor`, 'App monta el talud con onSwitchToSlope (armazón del documento único, P2-A)');
+      pend(`${tag}: M · abrir un .ogs.json desde el muro vuelve al editor`, 'App monta el talud con onSwitchToSlope (armazón del documento único, P2-A)');
+      return;
+    }
+
+    // Con el editor integrado: la cabecera pasa a la de taludes. Con cambios, pide confirmación («Seguir editando» se queda).
+    const enTaludes = () => page.locator('header .app-sub').first().textContent().then((t) => (t ?? '').replace(/\s+/g, ' ').trim());
+    await gotoWall(page);
+    await pickExample(page, 'kramer_ejemplo_11_1');
+    await goStep(page, 'sismo');
+    await page.fill('#wf-seismic-kv', '0,05');
+    await openMenu(page, 'Archivo');
+    await menuButton(page, 'Nuevo: Talud').click();
+    const titulo = await dialogTitle(page);
+    await keepEditing(page);
+    await closeMenus(page);
+    check(`${tag}: M · «Nuevo: Talud» con cambios pide confirmación y «Seguir editando» se queda en el muro`, titulo === 'Descartar los cambios sin guardar' && (await page.locator('[data-testid="wall-app"]').count()) === 1, { titulo });
+    await openMenu(page, 'Archivo');
+    await menuButton(page, 'Nuevo: Talud').click();
+    await answerDiscard(page);
+    await page.waitForSelector('[data-testid="wall-app"]', { state: 'detached', timeout: 8000 }).catch(() => {});
+    const sub1 = await enTaludes();
+    check(`${tag}: M · «Nuevo: Talud» con «Descartar cambios» vuelve al editor (cabecera de taludes)`, sub1.startsWith('Estabilidad de taludes 2D') && (await page.locator('[data-testid="wall-app"]').count()) === 0, { subtitulo: sub1 });
+
+    // Abrir un .ogs.json desde el muro (sin cambios) vuelve al editor con ese talud.
+    await gotoWall(page);
+    await pickFile(page, SLOPE_DOC);
+    await page.waitForSelector('[data-testid="wall-app"]', { state: 'detached', timeout: 8000 }).catch(() => {});
+    const sub2 = await enTaludes();
+    check(`${tag}: M · abrir un .ogs.json desde el muro vuelve al editor (cabecera de taludes)`, sub2.startsWith('Estabilidad de taludes 2D'), { subtitulo: sub2 });
+  } catch (error) {
+    check(`${tag}: M · el cambio de documento termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: M · cambio de documento, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
 }
@@ -1242,8 +1308,8 @@ async function runTheme(browser, theme) {
   const started = Date.now();
   const { ctx, page, errors } = await openContext(browser, theme);
   try {
-    // 1. Editor y enlace «Muros».
-    await openWallFromEditor(page, theme, tag);
+    // 1. Página de muros (MB-E20.1: se llega desde el editor con «Archivo ▸ Nuevo ▸ Muro»; el enlace «Muros» ya no existe).
+    await openWall(page, theme, tag);
     await shot(page, `${tag}-01-muros`);
 
     // 2. FHWA (berlinés): T_H1 = 168,5; CSV; guardar y volver a abrir; figuras de la Parte 1.
@@ -2153,6 +2219,7 @@ try {
   for (const theme of ['light', 'dark']) {
     const tag = themeTag(theme);
     await replaceConfirm(browser, theme, tag);
+    await slopeSwitch(browser, theme, tag);
     await draftRecovery(browser, theme, tag);
     for (const width of [1440, 390]) await w11(browser, theme, width);
     await labelClearanceFigures(browser, theme, 1440);
@@ -2183,7 +2250,7 @@ try {
   await browser.close();
 }
 
-const summary = { base: BASE, ok: passed, fail: failed, tiempos: timing, pasos: results };
+const summary = { base: BASE, ok: passed, fail: failed, pendientes: pending, tiempos: timing, pasos: results };
 writeFileSync(path.join(OUT, 'resumen.json'), JSON.stringify(summary, null, 2) + '\n');
-console.log(`RESUMEN OK=${passed} FAIL=${failed} tiempos=${JSON.stringify(timing)}`);
+console.log(`RESUMEN OK=${passed} FAIL=${failed} PEND=${pending} tiempos=${JSON.stringify(timing)}`);
 process.exit(failed === 0 ? 0 : 1);

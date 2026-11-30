@@ -57,7 +57,7 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 | Pestañas «Formulario» y «JSON» | ya no aplica | el JSON está en la vista «Informe»; las pestañas son los pasos y las vistas |
 | `#wall-kind` (select de tipo) | ya no aplica | el tipo se elige en «Archivo ▸ Nuevo: <tipo>» |
 | `.wall-status`, `section[data-figures]` como señales de cálculo | se traduce | HUD `data-state` (`current` o `error`) y `[data-testid=wall-canvas]` |
-| Enlace «Muros» del editor | se conserva | E |
+| Enlace «Muros» del editor | ya no aplica | MB-E20.1: el editor no tiene el enlace. Se llega a la página con `?herramienta=muros` (`openWall`) y, en el editor, con «Archivo ▸ Nuevo ▸ Muro» (P2-A) |
 | Editor con `overflow: hidden` a 1366 × 768 | se conserva | E |
 
 ## Integración UX de la fase 0 (MB-F0A)
@@ -87,6 +87,16 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 |---|---|---|
 | Sin errores de página ni de consola en cada bloque | se conserva | K |
 | Modo sin conexión: abre la página y calcula FHWA | se traduce | S: el encabezado (subtítulo «Diseño de muros · …») en lugar del h1 |
+
+## Cambio de documento (MB-E20.2)
+
+| Comprobación | Estado | Cómo queda |
+|---|---|---|
+| Página de muros con su tema y su subtítulo, sin el enlace del editor | se traduce | `openWall` (sustituye a «Enlace Muros del editor», que sale) |
+| Formato desconocido: el aviso lo nombra y el documento no cambia | nuevo | M |
+| Sin editor de taludes, un `.ogs.json` avisa y no cambia | nuevo | M (rama sin `Nuevo: Talud`; con el editor integrado, la rama de cambio se comprueba y esta no corre) |
+| «Nuevo: Talud» con cambios: confirmación, «Seguir editando» se queda; «Descartar» vuelve al editor | nuevo | M: `PEND` si el menú no tiene «Nuevo: Talud» |
+| Abrir un `.ogs.json` desde el muro vuelve al editor | nuevo | M: `PEND` sin el armazón del documento único (P2-A) |
 
 ## Comprobaciones nuevas (PLAN_A W01–W12 y brief W+)
 
