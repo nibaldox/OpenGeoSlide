@@ -222,10 +222,14 @@ describe('validación local: reglas de §5 con sus mensajes y rutas', () => {
   it('el aviso de versión, formato y unidades usa el texto del motor', () => {
     const doc = fhwa();
     const issues = validateLocal({ ...doc, version: '0.9', format: 'otro', units: 'US', wall: { ...(doc.wall as Doc), type: 'sheet' } });
-    expect(messageAt(issues, 'version')).toBe('versión no admitida: "0.9"; este motor lee la 0.1');
+    expect(messageAt(issues, 'version')).toBe('versión no admitida: "0.9"; este motor lee la 0.1 y la 0.2');
     expect(messageAt(issues, 'format')).toBe('se esperaba "opengeoslide-wall"');
     expect(messageAt(issues, 'units')).toBe('solo se admite "SI"');
     expect(messageAt(issues, 'wall.type')).toBe('tipo de muro no admitido: "sheet"');
+  });
+
+  it('la Parte 1 acepta la versión 0.2 del documento (el tipo sigue siendo el muro berlinés)', () => {
+    expect(validateLocal({ ...fhwa(), version: '0.2' }).some((i) => i.path === 'version')).toBe(false);
   });
 
   it('un campo ausente o de otro tipo no genera error local (lo dice el motor)', () => {

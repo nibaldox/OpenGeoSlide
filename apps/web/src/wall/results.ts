@@ -25,8 +25,10 @@ export const EQUATIONS: Readonly<Record<string, string>> = {
   'MB-11': 'L_cr = (H − z)·cos α / sin(α + θ)',
   'MB-12': 'χ = máx(1,5 m; H/5) con «auto», o el dato del documento',
   'MB-13': 'L_f,geom = [(H − z)·cos α + χ] / sin(α + θ); L_f = máx(L_f,mín; L_f,geom)',
-  'MB-14': 'L_b,req = DL·FS_b / q_u; L_b = máx(L_b,mín; ceil_step(L_b,req; Δ_b))',
-  'MB-15': 'c = z₁ + (L_f1 + L_b1/2)·sin θ ≥ c_mín; si no, L_f1 se alarga',
+  'MB-14':
+    'L_b,req = DL·FS_b / q_u; L_b = máx(L_b,mín; ceil_step(L_b,req; Δ_b)); inviable si máx(L_b1; L_b2) > L_b,máx',
+  'MB-15':
+    'con θ > 0: L_f1 = máx(L_f1; (c_mín − z₁)/sin θ − L_b1/2) y c = z₁ + (L_f1 + L_b1/2)·sin θ; con θ = 0, c = z₁; inviable si c < c_mín',
   'MB-16': 'n = ceil_count(DL / (0,6·SMTS))',
   'MB-17': 'M_pila = M_máx·s; S_req = 1000·M_pila / (r·f_y)',
   'MB-18': 'perfil: el primero con S_x ≥ S_req y √(d² + b_f²) ≤ (b − 2·holgura)·1000 mm',

@@ -1,0 +1,69 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "sintetico-s2",
+    "title": "Caso sintético S2: muro en voladizo"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24.0,
+    "stem": {
+      "height": 3.6,
+      "thickness": 0.4
+    },
+    "base": {
+      "thickness": 0.5,
+      "toe": 0.8,
+      "heel": 1.6
+    },
+    "key": {
+      "depth": 0.4,
+      "width": 0.4,
+      "offset": 0.8
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19.0,
+      "friction_angle": 34.0,
+      "cohesion": 0.0
+    },
+    "foundation": {
+      "unit_weight": 19.5,
+      "friction_angle": 30.0,
+      "cohesion": 8.0
+    },
+    "front_cover": 0.5,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6666666666666666,
+    "base_friction_ratio": 0.6666666666666666,
+    "base_adhesion": 0.0
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_key_bottom",
+      "reduction": 1.0,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  },
+  "seismic": {
+    "kh": {
+      "from": 0.0,
+      "to": 0.7,
+      "step": 0.05
+    },
+    "kv": 0.05,
+    "methods": [
+      "mononobe_okabe",
+      "seed_whitman"
+    ]
+  }
+}

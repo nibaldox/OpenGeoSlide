@@ -321,6 +321,23 @@
   align-content: start;
 }
 
+.wall-fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md, 8px);
+}
+
+.wall-fieldset legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-ink-2, var(--ui-ink));
+}
+
 .wall-issue {
   margin: 0;
   font-size: 12.5px;
@@ -343,14 +360,20 @@
 .wall-two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* Cada tabla a su altura: sin esto, la de «Cargas» se estira hasta la altura de «Presiones». */
+  align-items: start;
   gap: 14px;
   min-width: 0;
 }
 
 .wall-block {
   display: grid;
+  /* Una sola columna que no crece con su contenido: una tabla ancha se desplaza, no ensancha el bloque. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
+  /* Una tabla ancha (barrido sísmico, casos) se desplaza dentro de su bloque; no ensancha la página. */
+  overflow-x: auto;
   padding-top: 12px;
   border-top: 1px solid var(--ui-border);
 }
@@ -366,6 +389,9 @@
 .wall-eqs {
   display: grid;
   gap: 3px;
+  min-width: 0;
+  /* Las fórmulas largas (Mononobe-Okabe) se parten en la columna en vez de cortarse. */
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -428,6 +454,12 @@
 .wall-compare td,
 .wall-compare th {
   white-space: normal;
+}
+
+.wall-figures {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 }
 
 .wall-figures:empty {

@@ -309,7 +309,9 @@ export function validateLocal(doc: Doc): Issue[] {
   const format = at('format');
   if (format !== undefined && format !== 'opengeoslide-wall') out.push({ path: 'format', message: 'se esperaba "opengeoslide-wall"' });
   const version = at('version');
-  if (version !== undefined && version !== '0.1') out.push({ path: 'version', message: `versión no admitida: "${String(version)}"; este motor lee la 0.1` });
+  if (version !== undefined && version !== '0.1' && version !== '0.2') {
+    out.push({ path: 'version', message: `versión no admitida: "${String(version)}"; este motor lee la 0.1 y la 0.2` });
+  }
   const units = at('units');
   if (units !== undefined && units !== 'SI') out.push({ path: 'units', message: 'solo se admite "SI"' });
   const wallType = at('wall.type');
