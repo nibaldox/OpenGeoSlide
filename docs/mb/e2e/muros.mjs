@@ -1328,8 +1328,8 @@ async function runTheme(browser, theme) {
     check(`${tag}: S2, elegir otro caso en la tabla cambia la figura del muro y el HUD`, after.includes(`Caso ${otherLabel}`) && hudAfter !== hudBefore && !(s2Figures[0]?.label ?? '').includes(`Caso ${otherLabel}`), {
       caso: otherLabel,
     });
-    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-voladizo.png`) });
-    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').nth(1).screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo-voladizo.png`) });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-voladizo.png`), timeout: 4000 }).catch(() => {});
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').nth(1).screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo-voladizo.png`), timeout: 4000 }).catch(() => {});
 
     // S2 tiene tres casos. El encabezado dice «FS estáticos» y una nota dice que el barrido sísmico informa empujes.
     await goView(page, 'results');
@@ -1368,7 +1368,7 @@ async function runTheme(browser, theme) {
       nota: note.slice(0, 40),
     });
     await figures(page, `${tag}: Kramer (empuje sísmico)`, 1);
-    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`) });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`), timeout: 4000 }).catch(() => {});
 
     // 6. Das (tablestaca en voladizo): ficha 5,40 y M_máx 209,6.
     check(`${tag}: Das calcula`, await calculate(page, 'das_tablestaca'), {});
@@ -1380,7 +1380,7 @@ async function runTheme(browser, theme) {
     check(`${tag}: Das, ficha 5,40 y M_máx 209,6`, round(ficha, 2) === 5.4 && round(mmax, 1) === 209.6, { ficha, M_max: mmax });
     await figures(page, `${tag}: Das (tablestaca)`, 1);
     await shot(page, `${tag}-06-das`);
-    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-tablestaca.png`) });
+    await page.locator('[data-testid="wall-canvas"] svg[role="img"]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-tablestaca.png`), timeout: 4000 }).catch(() => {});
 
     // 7. Borrador inválido, resultado desactualizado y el informe JSON (Kramer; MB-E16 puntos 8, 9 y 14).
     await draftBlocking(page, tag);
