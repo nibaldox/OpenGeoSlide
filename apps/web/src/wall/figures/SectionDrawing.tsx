@@ -10,7 +10,7 @@
 import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
-import { SECTION_PAD, anchorLabelWidth, sectionSize, type BerlinLayout } from './berlinLayout';
+import { BERLIN_SCALES, SECTION_PAD, anchorLabelWidth, sectionSize, type BerlinLayout } from './berlinLayout';
 import { formatDecimal, scaleAt, scaleFor, section, type SectionInput, type XZ } from './geometry';
 
 export interface SectionDrawingProps {
@@ -68,7 +68,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, lay
   const boxH = g.box.z1 - g.box.z0;
   const choice = layout
     ? scaleAt(layout.denominator, boxW, boxH)
-    : scaleFor(boxW, boxH, Math.max(1, maxWidthPx - 2 * PAD - LABEL_W), Math.max(1, maxHeightPx - 2 * PAD));
+    : scaleFor(boxW, boxH, Math.max(1, maxWidthPx - 2 * PAD - LABEL_W), Math.max(1, maxHeightPx - 2 * PAD), BERLIN_SCALES);
   const k = choice.pxPerMeter;
   const padLeft = layout ? SECTION_PAD.left : PAD;
   const padTop = layout ? SECTION_PAD.top : PAD;

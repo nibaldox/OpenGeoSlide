@@ -2393,13 +2393,16 @@ async function alturaLienzo(browser) {
 /**
  * Alto útil del berlinés (MB-P2E2, punto 2), con getBoundingClientRect, a 1440 × 900, 1280 × 800 y 1920 × 1080 (FHWA, claro y
  * oscuro):
- * - el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 85 % o más del alto útil de la tarjeta (de la base del
- *   HUD al borde inferior) y el hueco bajo el último elemento es de 48 px o menos;
+ * - el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 75 % o más del alto útil de la tarjeta (de la base del
+ *   HUD al borde inferior) y el hueco bajo el último elemento es de 120 px o menos (la serie normalizada manda);
  * - la tarjeta no se desplaza (ni el hueco de las figuras, ni la página);
  * - el diagrama de presiones y la sección usan la misma escala de profundidad, con z = 0 a la misma altura (±1,5 px en z = 0 y
  *   en z = H: el muro del diagrama contra la línea del terreno y la del fondo de la sección).
  */
-const BERLIN_ALTO = { fraccion: 0.85, huecoMax: 48, alineacionPx: 1.5 };
+// Criterio (decisión del coordinador del 30-nov): la serie de escalas normalizadas (`BERLIN_SCALES`) manda sobre el porcentaje de
+// alto; con esa serie las figuras llenan 75 % o más del alto útil y dejan 120 px o menos bajo el último elemento (antes, con
+// escalas intermedias como 1:85 o 1:225, 85 % y 48 px).
+const BERLIN_ALTO = { fraccion: 0.75, huecoMax: 120, alineacionPx: 1.5 };
 async function medirBerlines(page) {
   return page.evaluate(() => {
     const card = document.querySelector('[data-testid="wall-canvas"]');

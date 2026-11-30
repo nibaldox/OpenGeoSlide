@@ -60,8 +60,8 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   visible y en los `aria-label`, `title` y opciones de menú (los que pasan por `plainSub`); no en el árbol de accesibilidad,
   que separa la base del `<sub>` de un texto HTML. Los respaldos legítimos («D mín», «M máx», «PAE») no casan.
 - **H2 · Alto útil del berlinés (MB-P2E2, punto 2).** `alturaBerlines`, con `getBoundingClientRect`, FHWA en claro y oscuro
-  a 1440 × 900, 1280 × 800 y 1920 × 1080: el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 85 % o más del alto
-  útil (de la base del HUD al borde inferior de la tarjeta), el hueco bajo el último elemento es de 48 px o menos, la tarjeta
+  a 1440 × 900, 1280 × 800 y 1920 × 1080: el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 75 % o más del alto
+  útil (de la base del HUD al borde inferior de la tarjeta), el hueco bajo el último elemento es de 120 px o menos (la serie de escalas normalizadas manda sobre el porcentaje, decisión del coordinador del 30-nov), la tarjeta
   no se desplaza y la profundidad está alineada (z = 0 y z = H del muro del diagrama contra el terreno y el fondo de la
   sección, ±1,5 px).
 - `OGS_SOLO=altura` o `OGS_SOLO=notacion` corre solo ese grupo (para iterar); sin la variable, todo el guion.

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   anchorLabelWidth,
   BERLIN_SCALES,
+  BERLIN_SIDE_MAX_DENOMINATOR,
   berlinLayout,
   DIAGRAM_MAX_W,
   DIAGRAM_MIN_W,
@@ -36,9 +37,12 @@ const at = (stageWidth: number, stageHeight: number) => berlinLayout({ stageWidt
 const STAGES = { 1440: [1026, 562], 1280: [866, 462], 1920: [1506, 742] } as const;
 
 describe('berlinLayout (MB-P2E2)', () => {
-  it('las escalas van de mayor a menor detalle y no incluyen 1:500', () => {
-    expect([...BERLIN_SCALES]).toEqual([...BERLIN_SCALES].sort((a, b) => a - b));
-    expect(BERLIN_SCALES).not.toContain(500);
+  it('solo escalas normalizadas, de mayor a menor detalle (decisión del coordinador del 30-nov)', () => {
+    expect([...BERLIN_SCALES]).toEqual([20, 25, 50, 75, 100, 125, 150, 200, 250, 500]);
+  });
+
+  it('la sección usa siempre una escala de la serie normalizada', () => {
+    for (const [w, h] of Object.values(STAGES)) expect(BERLIN_SCALES).toContain(at(w, h)!.denominator);
   });
 
   it.each(Object.entries(STAGES))('a %s: cabe lado a lado, con el diagrama entre su mínimo y su máximo y sin pasarse del hueco', (_w, [w, h]) => {
@@ -60,11 +64,17 @@ describe('berlinLayout (MB-P2E2)', () => {
     expect((layout!.sectionHeight + SECTION_PIE_1COL_PX) / STAGES[1440][1]).toBeGreaterThanOrEqual(0.95);
   });
 
-  it('a 1280 × 800 la sección usa 1:225 y a 1920 × 1080, 1:85 con la leyenda en dos columnas', () => {
-    expect(at(...STAGES[1280])?.denominator).toBe(225);
-    const wide = at(...STAGES[1920]);
-    expect(wide?.denominator).toBe(85);
-    expect(wide?.legendColumns).toBe(2);
+  it('a 1280 × 800 la sección usa 1:250 y a 1920 × 1080, 1:100: escalas normalizadas, no 1:225 ni 1:85', () => {
+    expect(at(...STAGES[1280])?.denominator).toBe(250);
+    expect(at(...STAGES[1920])?.denominator).toBe(100);
+  });
+
+  it('con el alto justo, la leyenda en dos columnas conserva la escala (1:100 a 1920 con 680 px de alto)', () => {
+    const layout = at(1506, 680)!;
+    expect(layout.denominator).toBe(100);
+    expect(layout.legendColumns).toBe(2);
+    expect(layout.sectionHeight + SECTION_PIE_1COL_PX + FIT_SLACK_PX).toBeGreaterThan(680);
+    expect(layout.sectionHeight + SECTION_PIE_2COL_PX + FIT_SLACK_PX).toBeLessThanOrEqual(680);
   });
 
   it('es la mayor escala de la lista que cabe: ninguna más detallada cabe en el ancho o en el alto', () => {
@@ -88,18 +98,15 @@ describe('berlinLayout (MB-P2E2)', () => {
     expect(at(616, 600)).toBeNull();
   });
 
-  it('con poco alto (hueco de 300 px) usa la menor escala que cabe en el ancho y avisa de que no cabe en el alto', () => {
-    const layout = at(1016, 300);
+  it('con poco alto (hueco de 150 px) usa la menor escala que cabe en el ancho (1:250) y avisa de que no cabe en el alto', () => {
+    const layout = at(1016, 150);
     expect(layout?.fitsHeight).toBe(false);
     expect(layout?.denominator).toBe(250);
   });
 
-  it('la leyenda en dos columnas gana una escala cuando una columna no cabe en el alto', () => {
-    const [w, h] = STAGES[1920];
-    const layout = at(w, h)!;
-    expect(layout.legendColumns).toBe(2);
-    expect(layout.sectionHeight + SECTION_PIE_1COL_PX + FIT_SLACK_PX).toBeGreaterThan(h);
-    expect(layout.sectionHeight + SECTION_PIE_2COL_PX + FIT_SLACK_PX).toBeLessThanOrEqual(h);
+  it('nunca lado a lado a 1:500 (los rótulos se pisan): con 786 px de hueco (ventana de 1200) es null y va apilado', () => {
+    expect(at(786, 500)).toBeNull();
+    expect(BERLIN_SIDE_MAX_DENOMINATOR).toBe(250);
   });
 
   it('el rótulo más largo de los anclajes fija el ancho de la columna de rótulos', () => {

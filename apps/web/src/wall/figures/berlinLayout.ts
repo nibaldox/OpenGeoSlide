@@ -10,16 +10,16 @@
 import { formatDecimal, scaleAt, type ScaleChoice, type SectionGeometry } from './geometry';
 
 /**
- * Escalas del berlinés lado a lado, de mayor a menor detalle: de 5 en 5 hasta 1:100, de 10 en 10 hasta 1:200 y de 25 en 25
- * hasta 1:250. La lista general (`SCALE_DENOMINATORS`) tiene saltos de hasta el doble y la sección quedaba a un tercio del
- * alto del lienzo; con estos pasos llena el alto y se pasa de él por poco. 1:500 no entra: a esa escala los rótulos se pisan.
+ * Escalas del berlinés lado a lado, de mayor a menor detalle: solo las normalizadas de ingeniería (decisión del coordinador del
+ * 30-nov: la serie normalizada manda sobre el porcentaje de alto que llena la figura; un plano a 1:85 o 1:225 confunde al
+ * compararlo con los planos impresos). Siempre se elige la mayor que cabe.
  */
-export const BERLIN_SCALES: readonly number[] = [
-  ...Array.from({ length: 11 }, (_, i) => 50 + 5 * i),
-  ...Array.from({ length: 10 }, (_, i) => 110 + 10 * i),
-  225,
-  250,
-];
+export const BERLIN_SCALES: readonly number[] = [20, 25, 50, 75, 100, 125, 150, 200, 250, 500];
+/**
+ * Lado a lado solo hasta 1:250: a 1:500 los rótulos de las dos filas de anclajes y «fondo de la excavación» se pisan (se vio a
+ * 1200 px de ventana). Con menos ancho que el de 1:250 el berlinés va apilado, donde la sección sí puede usar 1:500.
+ */
+export const BERLIN_SIDE_MAX_DENOMINATOR = 250;
 /** Márgenes de la sección a escala (px): a la izquierda el rótulo de escala, arriba la cota de z = 0, abajo la barra de escala, a la derecha el borde. */
 export const SECTION_PAD = { left: 24, right: 8, top: 44, bottom: 44 } as const;
 /** Ancho mínimo y máximo del diagrama de presiones (px). Con menos de `DIAGRAM_COMPACT_W` se dibuja con rótulos de dos líneas. */
@@ -84,7 +84,7 @@ export interface BerlinLayout {
 export function berlinLayout(input: BerlinLayoutInput): BerlinLayout | null {
   const { stageWidth, stageHeight, gap, boxWidthM, boxHeightM, labelWidthPx } = input;
   let fallback: BerlinLayout | null = null;
-  for (const denominator of BERLIN_SCALES) {
+  for (const denominator of BERLIN_SCALES.filter((n) => n <= BERLIN_SIDE_MAX_DENOMINATOR)) {
     const choice = scaleAt(denominator, boxWidthM, boxHeightM);
     const size = sectionSize(choice, labelWidthPx);
     const diagramWidth = Math.min(DIAGRAM_MAX_W, Math.floor(stageWidth - gap - size.width));
@@ -94,6 +94,6 @@ export function berlinLayout(input: BerlinLayoutInput): BerlinLayout | null {
     if (size.height + SECTION_PIE_2COL_PX + FIT_SLACK_PX <= stageHeight) return { ...base, legendColumns: 2, fitsHeight: true };
     fallback = { ...base, legendColumns: 1, fitsHeight: false };
   }
-  // Cabe en el ancho pero no en el alto: la menor de las escalas que caben en el ancho (1:250 o la más pequeña posible).
+  // Cabe en el ancho pero no en el alto: la menor de las escalas que caben en el ancho (la más pequeña de la serie que cabe en el ancho).
   return fallback;
 }
