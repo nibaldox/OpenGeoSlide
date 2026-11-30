@@ -651,12 +651,27 @@ sección están en las tablas de §7 y en las pruebas indicadas.
 - **Coherencia de tipos**: `tests/mb2_types.rs` lee los ocho documentos 0.2 y el muro berlinés con `"version": "0.2"`
   (el informe es el de la 0.1 salvo `document_version`), y comprueba cada regla de §2 con su `path` y su mensaje.
 
-### 8.3 Contraste con el motor LEM (O8): pendiente
+### 8.3 Contraste con el motor LEM (O8)
 
-El contraste con `ogs-core` (el motor de equilibrio límite) es la prueba `crates/ogs-wall/tests/mb2_lem_crosscheck.rs`.
-Mide, para el caso sintético S2, si `ogs-core` reproduce `P_AE` del informe (EM-4) con 0,1 % para `k_h` = 0; 0,2; 0,4 y
-0,6, y `P_A` de Rankine. Esa prueba no está en esta versión del repositorio, así que **este documento no afirma su
-resultado**. La especificación fija el valor esperado (`P_A` y 13 `P_AE` con 0,0001 kN/m), pero no es una medida.
+El motor de equilibrio límite (`ogs-core`) calcula el empuje por otro camino. Con Janbu simplificado sobre cuñas planas desde el pie, para cada `k_h` busca el
+ángulo de plano y, en cada plano, la fuerza sobre el muro que da `FS = 1` (bisección); el empuje es el máximo de esas
+fuerzas. La prueba `crates/ogs-wall/tests/mb2_lem_crosscheck.rs` compara ese valor con `P_AE` de
+EM-4 para el caso sintético S2 con `k_h` = 0; 0,2; 0,4 y 0,6, y con `P_A` de Rankine y de Coulomb sin `k_v`. La
+tolerancia es 0,1 %. Es una prueba de la suite por omisión (`ogs-core` es solo una `dev-dependency`): corre en 0,5 s
+en release.
+
+Resultado medido con `cargo test -p ogs-wall --release --test mb2_lem_crosscheck -- --nocapture`:
+
+| `k_h` | `P_AE` con el motor LEM (kN/m) | `P_AE` de EM-4 (kN/m) | Diferencia | Ángulo del plano |
+|---:|---:|---:|---:|---:|
+| 0,0 | 38,5739259720 | 38,5739255074 | +0,000001 % | 58,36° |
+| 0,2 | 61,7233562469 | 61,7233560347 | +0,000000 % | 46,77° |
+| 0,4 | 103,1339416504 | 103,1339411741 | +0,000000 % | 31,31° |
+| 0,6 | 213,4495363235 | 213,4495365832 | −0,000000 % | 9,87° |
+
+Además, Rankine (`δ = 0`, `k_h = 0`): 45,1481599808 kN/m frente a 45,1481591043 (+0,000002 %), con el plano a 62,00°;
+Coulomb estático sin `k_v`: 40,6041326523 frente a 40,6041321130 (+0,000001 %). La diferencia mayor es de 4,8·10⁻⁷ kN/m,
+muy por debajo de la tolerancia. El caso de S2 usa `φ′` = 34°, `δ_a = 2φ′/3` y `k_v` = 0,05.
 
 ### 8.4 Regresión privada
 
