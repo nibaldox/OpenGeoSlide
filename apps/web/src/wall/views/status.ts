@@ -32,9 +32,10 @@ export function wallRunStatus(run: WallRun, current: boolean): WallRunStatus {
   if (run.kind === 'running') return { text: 'Calculando…', tone: 'accent', title: 'Calculando el documento' };
   if (run.kind === 'error') return { text: 'Error de cálculo', tone: 'danger', title: 'El motor no pudo calcular el documento' };
   if (run.kind === 'ok') {
-    if (!current) return { text: 'Cambios sin calcular', tone: 'warn', title: 'El resultado es de una versión anterior' };
+    // MB-E22.5: el mismo vocabulario que el talud («Resultados desactualizados» con un resultado de otra versión).
+    if (!current) return { text: 'Resultados desactualizados', tone: 'warn', title: 'El resultado es de una versión anterior' };
     const { text, title } = calculatedText(run.report);
     return { text, tone: 'neutral', title };
   }
-  return { text: 'Sin calcular', tone: 'neutral', title: 'Sin calcular' };
+  return { text: 'Listo para calcular', tone: 'neutral', title: 'Listo para calcular' };
 }
