@@ -116,21 +116,148 @@ export function allocateColumnWidths(weights: number[], mins: number[], total: n
  * Anchos de las columnas de una tabla, medidos con la fuente activa (DejaVu Sans). Cada columna es al menos tan ancha como
  * la palabra más larga de su cabecera (en negrita) y de los textos cortos de sus celdas, para no partir palabras.
  */
-export function tableColumnWidths(doc: jsPDF, header: string[], rows: string[][], size: number, total: number = CONTENT_W, keepWholeChars: number = KEEP_WHOLE_MAX_CHARS): number[] {
+export function tableColumnWidths(
+  doc: jsPDF,
+  header: string[],
+  rows: string[][],
+  size: number,
+  total: number = CONTENT_W,
+  keepWholeChars: number = KEEP_WHOLE_MAX_CHARS,
+  /** Ancho de un texto con la fuente activa; por omisión `doc.getTextWidth` (el muro mide con subíndices). */
+  measure: (text: string) => number = (text) => doc.getTextWidth(text),
+): number[] {
   const weights = header.map((h, c) => Math.max(h.length * 0.9, ...rows.map((r) => (r[c] ?? '').length), 4));
   doc.setFontSize(size);
   const widest = (texts: string[], style: 'normal' | 'bold', onlyShort: boolean): number => {
     doc.setFont(FONT, style);
     let w = 0;
-    for (const t of texts) for (const word of String(t).split(/\s+/)) if (word !== '' && (!onlyShort || word.length <= keepWholeChars)) w = Math.max(w, doc.getTextWidth(word));
+    for (const t of texts) for (const word of String(t).split(/\s+/)) if (word !== '' && (!onlyShort || word.length <= keepWholeChars)) w = Math.max(w, measure(word));
     return w;
   };
   const mins = header.map((h, c) => Math.max(widest([h], 'bold', false), widest(rows.map((r) => r[c] ?? ''), 'normal', true)) + CELL_PAD);
   return allocateColumnWidths(weights, mins, total);
 }
 
+/** Opciones de `Writer.table`: alineación por columna (por omisión, a la izquierda; las cifras van a la derecha en el muro). */
+export interface TableOptions {
+  align?: ('left' | 'right')[];
+}
+
+// ───────── Texto con subíndices compuestos (MB-E25.3) ─────────
+
+/** Tamaño del subíndice respecto de la base y cuánto baja (en em de la base). */
+export const SUB_SCALE = 0.7;
+export const SUB_DROP_EM = 0.3;
+/** Milímetros por punto tipográfico. */
+const MM_PER_PT = 25.4 / 72;
+/** «_» seguido de letras o cifras (con comas entre ellas: `L_f,geom`): es lo que pasa a subíndice. */
+const SUBSCRIPT = /_([\p{L}\p{N}]+(?:,[\p{L}\p{N}]+)*)/gu;
+
+export interface SubSegment {
+  text: string;
+  sub: boolean;
+}
+
+/**
+ * Parte `text` en tramos de base y de subíndice: `P_Ah = 37,5` → «P», «Ah» (sub), « = 37,5». Un «_» que no abre un subíndice
+ * (al final, o seguido de un espacio) se vuelve espacio: en el papel no queda ningún guion bajo.
+ */
+export function splitSubSegments(text: string): SubSegment[] {
+  const out: SubSegment[] = [];
+  let last = 0;
+  const base = (t: string): void => {
+    const clean = t.replace(/_/g, ' ');
+    if (clean !== '') out.push({ text: clean, sub: false });
+  };
+  for (const m of text.matchAll(SUBSCRIPT)) {
+    const at = m.index ?? 0;
+    base(text.slice(last, at));
+    out.push({ text: m[1] as string, sub: true });
+    last = at + m[0].length;
+  }
+  base(text.slice(last));
+  return out;
+}
+
+/** Ancho (mm) de `text` con subíndices, con la fuente y el tamaño activos del documento. */
+export function subTextWidth(doc: jsPDF, text: string): number {
+  const size = doc.getFontSize();
+  let w = 0;
+  for (const seg of splitSubSegments(text)) {
+    if (seg.sub) {
+      doc.setFontSize(size * SUB_SCALE);
+      w += doc.getTextWidth(seg.text);
+      doc.setFontSize(size);
+    } else w += doc.getTextWidth(seg.text);
+  }
+  return w;
+}
+
+/**
+ * Escribe `text` con subíndices compuestos en `(x, y)` (línea de base de la base): la base en el tamaño activo y cada subíndice
+ * al 70 %, bajado 0,3 em. `align` mueve el conjunto, no cada tramo.
+ */
+export function drawSubText(doc: jsPDF, text: string, x: number, y: number, options: { align?: 'left' | 'center' | 'right'; renderingMode?: 'fill' | 'stroke' } = {}): void {
+  const size = doc.getFontSize();
+  const total = subTextWidth(doc, text);
+  let cx = options.align === 'right' ? x - total : options.align === 'center' ? x - total / 2 : x;
+  const mode = options.renderingMode === undefined ? undefined : { renderingMode: options.renderingMode };
+  for (const seg of splitSubSegments(text)) {
+    if (seg.sub) {
+      doc.setFontSize(size * SUB_SCALE);
+      const w = doc.getTextWidth(seg.text);
+      if (mode) doc.text(seg.text, cx, y + SUB_DROP_EM * size * MM_PER_PT, mode);
+      else doc.text(seg.text, cx, y + SUB_DROP_EM * size * MM_PER_PT);
+      doc.setFontSize(size);
+      cx += w;
+    } else {
+      const w = doc.getTextWidth(seg.text);
+      if (mode) doc.text(seg.text, cx, y, mode);
+      else doc.text(seg.text, cx, y);
+      cx += w;
+    }
+  }
+}
+
+/** Ajuste de líneas con subíndices: palabra a palabra (las partes más largas que el ancho se cortan por caracteres). */
+function wrapSub(doc: jsPDF, text: string, width: number): string[] {
+  const out: string[] = [];
+  const w = (s: string): number => subTextWidth(doc, s);
+  for (const paragraph of String(text).split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(' ')) {
+      const trial = line === '' ? word : `${line} ${word}`;
+      if (w(trial) <= width) {
+        line = trial;
+        continue;
+      }
+      if (line !== '') out.push(line);
+      line = '';
+      let rest = word;
+      while (w(rest) > width && Array.from(rest).length > 1) {
+        let cut = '';
+        for (const ch of rest) {
+          if (cut !== '' && w(cut + ch) > width) break;
+          cut += ch;
+        }
+        out.push(cut);
+        rest = rest.slice(cut.length);
+      }
+      line = rest;
+    }
+    out.push(line === '' ? ' ' : line);
+  }
+  return out;
+}
+
 export class Writer {
   y = MARGIN;
+
+  /**
+   * Texto con subíndices compuestos (MB-E25.3): lo que sigue a «_» pasa a subíndice (70 %, bajado 0,3 em) y no queda ningún
+   * «_» en el papel. Apagado por omisión: el informe del talud no lo usa y su salida no cambia. El del muro lo enciende.
+   */
+  subscripts = false;
 
   /** `previousRules`: sin cabecera repetida en las continuaciones (E18o §2; ver `BuildPdfOptions`). */
   constructor(readonly doc: jsPDF, readonly previousRules = false) {}
@@ -147,8 +274,21 @@ export class Writer {
     }
   }
 
+  /** Escribe `text` en `(x, y)`; con `subscripts` encendido y un «_» en el texto, lo compone con subíndices. */
+  text(text: string, x: number, y: number, options?: { align?: 'left' | 'center' | 'right'; renderingMode?: 'fill' | 'stroke' }): void {
+    if (this.subscripts && text.includes('_')) drawSubText(this.doc, text, x, y, options);
+    else if (options) this.doc.text(text, x, y, options);
+    else this.doc.text(text, x, y);
+  }
+
+  /** Ancho (mm) de `text` con la fuente activa, con los subíndices si están encendidos. */
+  textWidth(text: string): number {
+    return this.subscripts && text.includes('_') ? subTextWidth(this.doc, text) : this.doc.getTextWidth(text);
+  }
+
   /** Ajusta a un ancho en mm; parte las palabras más largas que el ancho. */
   wrap(text: string, width: number): string[] {
+    if (this.subscripts && text.includes('_')) return wrapSub(this.doc, text, width);
     const out: string[] = [];
     for (const paragraph of String(text).split('\n')) {
       const lines = this.doc.splitTextToSize(paragraph === '' ? ' ' : paragraph, width) as string[];
@@ -185,7 +325,7 @@ export class Writer {
     this.y += 3;
     for (const line of lines) {
       this.y += this.lineHeight(size);
-      this.doc.text(line, MARGIN, this.y - 1);
+      this.text(line, MARGIN, this.y - 1);
     }
     this.doc.setDrawColor(...P.headingRule);
     this.doc.setLineWidth(0.2);
@@ -199,7 +339,7 @@ export class Writer {
     for (const line of this.wrap(text, CONTENT_W)) {
       this.ensure(lh);
       this.y += lh;
-      this.doc.text(line, MARGIN, this.y - 1);
+      this.text(line, MARGIN, this.y - 1);
     }
     this.y += 2;
   }
@@ -216,20 +356,21 @@ export class Writer {
       const n = Math.max(l.length, v.length);
       this.ensure(lh * n + 1);
       this.font('bold', size);
-      l.forEach((t, i) => this.doc.text(t, MARGIN, this.y + lh * (i + 1) - 1));
+      l.forEach((t, i) => this.text(t, MARGIN, this.y + lh * (i + 1) - 1));
       this.font('normal', size);
-      v.forEach((t, i) => this.doc.text(t, MARGIN + labelW, this.y + lh * (i + 1) - 1));
+      v.forEach((t, i) => this.text(t, MARGIN + labelW, this.y + lh * (i + 1) - 1));
       this.y += lh * n + 1;
     }
     this.y += 2;
   }
 
-  table(header: string[], rows: string[][], title?: string, keepWholeChars?: number): void {
+  table(header: string[], rows: string[][], title?: string, keepWholeChars?: number, options: TableOptions = {}): void {
+    const align = options.align ?? [];
     // Una tabla de 11 columnas o más (la de fuerzas con Ito-Matsui, E15i-7) baja la letra para que ninguna palabra se parta.
     const size = header.length >= 11 ? 7 : 8.5;
     const lh = this.lineHeight(size);
     // Ancho de columna proporcional al contenido, pero nunca menor que la palabra más larga de la cabecera (B-07).
-    const widths = tableColumnWidths(this.doc, header, rows, size, CONTENT_W, keepWholeChars);
+    const widths = tableColumnWidths(this.doc, header, rows, size, CONTENT_W, keepWholeChars, this.subscripts ? (word) => this.textWidth(word) : undefined);
     // El título, la cabecera y la primera fila van juntos: una cabecera sola al pie de la página, con sus filas en la siguiente, no se lee.
     const rowHeight = (cells: string[], bold: boolean): number => {
       this.font(bold ? 'bold' : 'normal', size);
@@ -261,7 +402,7 @@ export class Writer {
       this.font(bold ? 'bold' : 'normal', size);
       let x = MARGIN;
       wrapped.forEach((lines, i) => {
-        lines.forEach((t, k) => this.doc.text(t, x + 1, this.y + lh * (k + 1) + 0.2));
+        lines.forEach((t, k) => (align[i] === 'right' ? this.text(t, x + (widths[i] as number) - 1, this.y + lh * (k + 1) + 0.2, { align: 'right' }) : this.text(t, x + 1, this.y + lh * (k + 1) + 0.2)));
         x += widths[i] as number;
       });
       this.doc.setDrawColor(...P.tableRule);
@@ -287,7 +428,7 @@ export class Writer {
       const lines = this.wrap(item, CONTENT_W - 4);
       this.ensure(lh * lines.length + 1);
       this.doc.text('•', MARGIN, this.y + lh - 1);
-      lines.forEach((t, i) => this.doc.text(t, MARGIN + 4, this.y + lh * (i + 1) - 1));
+      lines.forEach((t, i) => this.text(t, MARGIN + 4, this.y + lh * (i + 1) - 1));
       this.y += lh * lines.length + 1;
     }
     this.y += 2;
@@ -301,7 +442,7 @@ export class Writer {
       const lines = this.wrap(`${item.severity === 'aviso' ? 'Aviso' : 'Nota'} · ${item.label}: ${item.text}`, CONTENT_W - 4);
       this.ensure(lh * lines.length + 1);
       this.doc.text('•', MARGIN, this.y + lh - 1);
-      lines.forEach((t, i) => this.doc.text(t, MARGIN + 4, this.y + lh * (i + 1) - 1));
+      lines.forEach((t, i) => this.text(t, MARGIN + 4, this.y + lh * (i + 1) - 1));
       this.y += lh * lines.length + 1;
     }
     this.y += 2;
@@ -314,8 +455,8 @@ export class Writer {
     doc.setLineWidth(0.9);
     // Primero el halo (solo trazo) y encima el relleno: con `fillThenStroke` el trazo blanco de 0,9 mm cubre el relleno y el rótulo desaparece
     // (en el PDF de U6-G solo quedaban puntos). El texto va dos veces en el archivo, pero se lee una sola vez como texto seleccionable.
-    doc.text(text, x, y, { align, renderingMode: 'stroke' });
-    doc.text(text, x, y, { align, renderingMode: 'fill' });
+    this.text(text, x, y, { align, renderingMode: 'stroke' });
+    this.text(text, x, y, { align, renderingMode: 'fill' });
     doc.setLineWidth(0.25);
     doc.setDrawColor(...P.frame);
   }
