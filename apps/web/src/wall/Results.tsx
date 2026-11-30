@@ -55,7 +55,7 @@ function Block({ id, title, equations, children }: { id: string; title: string; 
   );
 }
 
-function ValueTable({ caption, rows }: { caption: string; rows: ValueRow[] }) {
+export function ValueTable({ caption, rows }: { caption: string; rows: ValueRow[] }) {
   return (
     <table className="wall-table">
       <caption>{caption}</caption>

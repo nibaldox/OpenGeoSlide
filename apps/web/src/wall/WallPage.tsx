@@ -13,6 +13,7 @@ import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, openWallText, serializeWall, wallFileName } from './io';
 import { Results } from './Results';
+import { Results02 } from './Results02';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
 import { isWallReport, WALL_KINDS, wallKind, type WallAnyReport, type WallKind } from './types';
@@ -136,7 +137,7 @@ function ResultView({ outcome, stale, onCsv }: { outcome: Outcome; stale: boolea
       {isWallReport(outcome.report) ? (
         <Results report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
       ) : (
-        <pre className="wall-json-report">{JSON.stringify(outcome.report, null, 2)}</pre>
+        <Results02 report={outcome.report} />
       )}
     </>
   );
