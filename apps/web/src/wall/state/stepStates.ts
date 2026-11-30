@@ -6,6 +6,7 @@
 // y campos obligatorios sin rellenar es `empty`; uno completo es `done`. A diferencia del talud, el documento de muro
 // no tiene incidencias de aviso (`validateDocument` solo da errores), así que no hay estado `warn`.
 
+import { plainSub } from '../plainSub';
 import type { StepState, StepStatus } from '../../editor/app/shellModel';
 import type { Doc, Issue } from '../form';
 import type { WallKind } from '../types';
@@ -47,7 +48,7 @@ export function wallStepStates(
     const errorCount = errors.get(step.id) ?? 0;
     const base: StepStatus = !active ? (step.optional ? 'optional' : 'empty') : missing > 0 ? 'empty' : 'done';
     const status: StepStatus = errorCount > 0 ? 'error' : drafted.has(step.id) ? 'draft' : base;
-    out[step.id] = { summary: oneLine(summary), status, errorCount };
+    out[step.id] = { summary: plainSub(oneLine(summary)), status, errorCount };
   }
   return out;
 }

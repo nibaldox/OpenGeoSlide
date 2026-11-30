@@ -7,9 +7,11 @@
 // normalizada que cabe en ella, y el dibujo se hace a ese tamaño en píxeles CSS (96 px por pulgada), de modo que la
 // escala declarada es la del papel a 100 %.
 
+import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
-import { formatDecimal, scaleFor, section, type SectionInput, type XZ } from './geometry';
+import { BERLIN_SCALES, SECTION_PAD, anchorLabelWidth, sectionSize, type BerlinLayout } from './berlinLayout';
+import { formatDecimal, scaleAt, scaleFor, section, type SectionInput, type XZ } from './geometry';
 
 export interface SectionDrawingProps {
   input: SectionInput;
@@ -17,6 +19,12 @@ export interface SectionDrawingProps {
   maxWidthPx?: number;
   /** Alto disponible para la figura (px CSS). Por omisión, 560. */
   maxHeightPx?: number;
+  /**
+   * Berlinés lado a lado (MB-P2E2): la escala, la leyenda en columnas y los márgenes los fija `berlinLayout`, y la
+   * profundidad z = 0 queda a `SECTION_PAD.top` px, como en el diagrama de presiones. Sin él, la mayor escala de la lista
+   * que cabe en `maxWidthPx` × `maxHeightPx` (apilado).
+   */
+  layout?: Pick<BerlinLayout, 'denominator' | 'legendColumns'>;
 }
 
 const PAD = 44; // margen alrededor del dibujo para rótulos (px)
@@ -53,25 +61,31 @@ function arcPath(cx: number, cy: number, r: number, from: number, to: number): s
   return `M${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${large} ${sweep} ${x2.toFixed(2)},${y2.toFixed(2)}`;
 }
 
-export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560 }: SectionDrawingProps) {
+export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, layout }: SectionDrawingProps) {
   const id = useId().replace(/:/g, '');
   const g = section(input);
   const boxW = g.box.x1 - g.box.x0;
   const boxH = g.box.z1 - g.box.z0;
-  const choice = scaleFor(boxW, boxH, Math.max(1, maxWidthPx - 2 * PAD - LABEL_W), Math.max(1, maxHeightPx - 2 * PAD));
+  const choice = layout
+    ? scaleAt(layout.denominator, boxW, boxH)
+    : scaleFor(boxW, boxH, Math.max(1, maxWidthPx - 2 * PAD - LABEL_W), Math.max(1, maxHeightPx - 2 * PAD), BERLIN_SCALES);
   const k = choice.pxPerMeter;
+  const padLeft = layout ? SECTION_PAD.left : PAD;
+  const padTop = layout ? SECTION_PAD.top : PAD;
   const frame: Frame = {
     k,
-    px: (x) => PAD + (x - g.box.x0) * k,
-    pz: (z) => PAD + (z - g.box.z0) * k,
+    px: (x) => padLeft + (x - g.box.x0) * k,
+    pz: (z) => padTop + (z - g.box.z0) * k,
   };
-  const width = Math.ceil(choice.widthPx + 2 * PAD + LABEL_W);
-  const height = Math.ceil(choice.heightPx + 2 * PAD);
+  const size = layout
+    ? sectionSize(choice, anchorLabelWidth(g))
+    : { width: Math.ceil(choice.widthPx + 2 * PAD + LABEL_W), height: Math.ceil(choice.heightPx + 2 * PAD) };
+  const { width, height } = size;
   const P = (pt: XZ): [number, number] => [frame.px(pt.x), frame.pz(pt.z)];
   const alphaRad = (input.criticalAngle * Math.PI) / 180;
   const scaleLabel = `Escala 1:${choice.denominator}`;
   const bottomY = frame.pz(g.box.z1);
-  const barX = PAD;
+  const barX = padLeft;
   const barY = bottomY + 16;
   const barLen = choice.bar.px;
 
@@ -98,7 +112,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560 }: S
 
   return (
     <figure className="fig fig-section">
-      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={plainSub(label)}>
         <defs>
           <pattern id={`${id}-soil`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
             <line className="fig-hatch" x1="0" y1="0" x2="0" y2="10" />
@@ -166,7 +180,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560 }: S
                   <Sub base="L" sub="f" /> = {formatDecimal(a.unbonded, 2)} m · <Sub base="L" sub="b" /> = {formatDecimal(a.bond, 2)} m
                 </tspan>
                 <tspan x={tip[0] + 10} dy="14">
-                  <Sub base="L" sub="cr" /> = {formatDecimal(a.crossingLength, 2)} m (cruce con el plano)
+                  <Sub base="L" sub="cr" /> = {formatDecimal(a.crossingLength, 2)} m (cruce)
                 </tspan>
               </text>
               <path className="fig-angle" d={arcPath(origin[0], origin[1], ARC_RADIUS, 0, theta)} />
@@ -191,7 +205,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560 }: S
       <figcaption className="fig-caption">
         <span className="fig-scale-tag">{scaleLabel}</span>, escala declarada a 100 % sobre el papel (96 px por pulgada).
       </figcaption>
-      <ul className="fig-legend" aria-label="Leyenda de la sección">
+      <ul className="fig-legend" data-columns={layout?.legendColumns ?? 1} aria-label="Leyenda de la sección">
         <li>
           <span className="fig-key fig-key-wall" aria-hidden="true" /> Muro (pilas), de 0 a H + D
         </li>

@@ -34,7 +34,7 @@ describe('draftMessage', () => {
   it('con uno, dice el rótulo, el texto y qué hacer', () => {
     const message = draftMessage([{ key: 'k', label: 'Coeficiente vertical k_v', text: '0,' }]);
     expect(message).toBe(
-      '«Coeficiente vertical k_v» tiene «0,», que no es un número válido. Corrija el campo para calcular, guardar o exportar.',
+      '«Coeficiente vertical kᵥ» tiene «0,», que no es un número válido. Corrija el campo para calcular, guardar o exportar.',
     );
   });
 

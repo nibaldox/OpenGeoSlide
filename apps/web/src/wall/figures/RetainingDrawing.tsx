@@ -5,6 +5,7 @@
 // Props: `input` (RetainingFigureInput de retaining.ts, en m, kN/m y kPa), `caseName` (nombre del caso que se dibuja),
 // `maxWidthPx` (720) y `maxHeightPx` (640): el dibujo usa la escala mayor que cabe en ese tamaño.
 
+import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
 import { displayText, formatDecimal } from './draw';
@@ -67,7 +68,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         height={fig.heightPx}
         viewBox={`0 0 ${fig.widthPx} ${fig.heightPx}`}
         role="img"
-        aria-label={ariaLabel}
+        aria-label={plainSub(ariaLabel)}
       >
         <defs>
           {MARKERS.map((m) => (

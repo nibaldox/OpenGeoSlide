@@ -5,6 +5,7 @@
 // Props: `input` (SeismicChartInput de seismic.ts: khLimit y rows con kh, status, deltaPae, deltaPaeHorizontal y
 // deltaPaeSeedWhitman, en kN/m). `maxWidthPx` es el ancho máximo del gráfico (px CSS); el alto es fijo.
 
+import { plainSub } from '../plainSub';
 import './figures.css';
 import { formatDecimal } from './draw';
 import { SymHtml, SymSvg } from './symbols';
@@ -59,7 +60,7 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
 
   return (
     <figure className="fig fig-seismic" style={{ maxWidth: maxWidthPx }}>
-      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" role="img" aria-label={ariaLabel} style={{ maxWidth: VIEW_W }}>
+      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" role="img" aria-label={plainSub(ariaLabel)} style={{ maxWidth: VIEW_W }}>
         {/* Rejilla y ticks de ΔP (kN/m). */}
         {g.y.ticks.map((t, i) => (
           <g key={`y${i}`}>

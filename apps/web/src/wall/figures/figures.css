@@ -182,6 +182,11 @@
   color: var(--ui-ink-2, var(--ui-ink));
 }
 
+.fig-legend[data-columns='2'] {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+
 .fig-key {
   display: inline-block;
   box-sizing: border-box;

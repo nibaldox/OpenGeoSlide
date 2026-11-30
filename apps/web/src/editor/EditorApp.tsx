@@ -407,7 +407,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     (input: SlopeInput): Promise<boolean> =>
       runIfDiscarded(confirmDiscard, () => {
         loadDoc(simpleSlope(input), null, { saved: true, example: false });
-        notify('info', 'Talud simple creado. Pulse «Calcular» para calcular el factor de seguridad.');
+        notify('info', 'Talud simple creado. Pulse «Calcular» para obtener el factor de seguridad (FS).');
       }),
     [confirmDiscard, loadDoc, notify],
   );

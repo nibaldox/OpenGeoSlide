@@ -16,7 +16,8 @@ import {
   type Doc,
 } from './form';
 import { table6Cite } from './results';
-import { ScrollRegion } from './labels';
+import { ScrollRegion, Sub } from './labels';
+import { plainSub } from './plainSub';
 import { NO_VALUE } from './format';
 import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
 import { stepOfPath } from './state/steps';
@@ -104,7 +105,9 @@ function TransferField({ ctx }: { ctx: FormContext }) {
   return (
     <>
       <div className="wall-field wall-span">
-        <label htmlFor={fieldId('anchors.bond.mode')}>Transferencia última del bulbo q_u</label>
+        <label htmlFor={fieldId('anchors.bond.mode')}>
+          <Sub text="Transferencia última del bulbo q_u" />
+        </label>
         <select id={fieldId('anchors.bond.mode')} className="wall-input" value={isTable ? 'table' : 'number'} onChange={(e) => setMode(e.target.value)}>
           <option value="number">Número (kN/m)</option>
           <option value="table">Fila de la tabla 6 de FHWA</option>
@@ -252,7 +255,7 @@ function CatalogCell({
   onText: (text: string) => void;
 }) {
   useDraftReport(ctx, draftKey, label, numeric && shown.trim() !== '' && parseDecimal(shown) === null ? shown : null);
-  return <input className="wall-input wall-input-compact" type="text" aria-label={label} value={shown} onChange={(event) => onText(event.target.value)} />;
+  return <input className="wall-input wall-input-compact" type="text" aria-label={plainSub(label)} value={shown} onChange={(event) => onText(event.target.value)} />;
 }
 
 function CatalogEditor({ ctx }: { ctx: FormContext }) {
@@ -269,7 +272,7 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
       </p>
       {issues.map((issue, i) => (
         <p key={i} className="wall-issue">
-          {issue.message}
+          <Sub text={issue.message} />
         </p>
       ))}
       <ScrollRegion name="Perfiles del catálogo propio">
@@ -278,9 +281,9 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
           <thead>
             <tr>
               <th scope="col">Identificador</th>
-              <th scope="col">S_x (cm³)</th>
+              <th scope="col"><Sub text="S_x (cm³)" /></th>
               <th scope="col">d (mm)</th>
-              <th scope="col">b_f (mm)</th>
+              <th scope="col"><Sub text="b_f (mm)" /></th>
               <th scope="col">
                 <span className="visually-hidden">Quitar</span>
               </th>
@@ -460,7 +463,7 @@ export function WallForm({ ctx, step }: { ctx: FormContext; step: string }) {
           <ul className="wall-issue-list">
             {mine.map((issue, i) => (
               <li key={i}>
-                <code>{issue.path || NO_VALUE}</code>: {issue.message}
+                <code>{issue.path || NO_VALUE}</code>: <Sub text={issue.message} />
               </li>
             ))}
           </ul>

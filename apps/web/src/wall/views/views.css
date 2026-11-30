@@ -37,6 +37,11 @@
 .wall-stage[data-state='stale'] .wall-fig-slot {
   opacity: 0.45;
 }
+/* Berlinés a lado a lado (MB-P2E, punto 4): las figuras empiezan justo bajo el HUD compacto. Centradas en el hueco quedaban
+ * a ~75 px del HUD a 1440 × 900, y la sección (limitada por su ancho) no crece en alto. */
+.wall-canvas-card[data-kind='soldier_pile_lagging'] .wall-stage[data-direction='row'] > .wall-fig-slot > figure {
+  margin-top: 0;
+}
 /* Un hueco por figura: columna con su contenido de arriba abajo, sin recortarlo. Si desborda, se desplaza (FigSlot). */
 .wall-fig-slot {
   display: flex;

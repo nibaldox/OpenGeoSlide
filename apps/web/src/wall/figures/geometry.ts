@@ -306,13 +306,19 @@ function barFor(pxPerMeter: number, widthPx: number): { meters: number; px: numb
  * Escala normalizada más cercana que haga caber la caja (la mayor escala que cabe). La caja y el área disponible se dan
  * en metros y píxeles. Si ni 1:500 cabe, devuelve 1:500 con `fits: false`.
  */
-export function scaleFor(boxWidthM: number, boxHeightM: number, pxWidth: number, pxHeight: number): ScaleChoice {
+export function scaleFor(
+  boxWidthM: number,
+  boxHeightM: number,
+  pxWidth: number,
+  pxHeight: number,
+  denominators: readonly number[] = SCALE_DENOMINATORS,
+): ScaleChoice {
   for (const name of [boxWidthM, boxHeightM, pxWidth, pxHeight]) {
     if (!Number.isFinite(name) || name <= 0) throw new RangeError('scaleFor: las medidas deben ser finitas y mayores que 0');
   }
-  let chosen = SCALE_DENOMINATORS[SCALE_DENOMINATORS.length - 1];
+  let chosen = denominators[denominators.length - 1];
   let fits = false;
-  for (const denominator of SCALE_DENOMINATORS) {
+  for (const denominator of denominators) {
     const k = pxPerMeterAt(denominator);
     if (boxWidthM * k <= pxWidth && boxHeightM * k <= pxHeight) {
       chosen = denominator;
@@ -320,11 +326,16 @@ export function scaleFor(boxWidthM: number, boxHeightM: number, pxWidth: number,
       break;
     }
   }
-  const pxPerMeter = pxPerMeterAt(chosen);
+  return { ...scaleAt(chosen, boxWidthM, boxHeightM), fits };
+}
+
+/** La escala 1:`denominator` aplicada a una caja de `boxWidthM` × `boxHeightM` m (MB-P2E2: el berlinés fija la escala de las dos figuras). */
+export function scaleAt(denominator: number, boxWidthM: number, boxHeightM: number): ScaleChoice {
+  const pxPerMeter = pxPerMeterAt(denominator);
   const widthPx = boxWidthM * pxPerMeter;
   return {
-    denominator: chosen,
-    fits,
+    denominator,
+    fits: true,
     pxPerMeter,
     widthPx,
     heightPx: boxHeightM * pxPerMeter,
