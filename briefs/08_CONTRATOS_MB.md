@@ -771,3 +771,11 @@ la diferencia queda muy por debajo de la tolerancia de 1e-9.
   las de omisión (`minimum`, `ceil`).
 - La prueba privada no nombra las variantes del bloque: las lee del manifiesto (`variantes`, con su `regla` y sus
   `cambios`), que vive fuera del repositorio.
+
+### MB-E11 · Muro en voladizo (ola V)
+
+- `ρ` multiplica solo `P_Ph` en el numerador de MV-5; `N`, `P_Ph` y `P_Pv` se informan sin reducir.
+- Con `D_p ≤ 1e-12` no hay cuña pasiva: el caso MV-4b da `wedge_angle: null` y `P_Ph = P_Pv = 0` sin búsqueda
+  (antes devolvía el extremo del intervalo, sin significado).
+- `Geometry::base_width()` (`B`) y `Geometry::height()` (`H`) son públicas; el bloque `geometry` del informe (X2)
+  las usa. Quien llama resuelve `D_p` desde `passive.depth` y filtra los casos por `stability.theories`.
