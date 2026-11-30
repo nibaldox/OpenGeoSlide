@@ -779,3 +779,22 @@ la diferencia queda muy por debajo de la tolerancia de 1e-9.
   (antes devolvía el extremo del intervalo, sin significado).
 - `Geometry::base_width()` (`B`) y `Geometry::height()` (`H`) son públicas; el bloque `geometry` del informe (X2)
   las usa. Quien llama resuelve `D_p` desde `passive.depth` y filtra los casos por `stability.theories`.
+
+### MB-E12 · El diseño de muros va en un WASM propio (parada de C2 por tamaño)
+
+Agregar `ogs-wall` al módulo del editor (`ogs-wasm`) lo hace crecer 26,9 % (807 857 → 1 025 464 bytes), sobre el
+límite de 10 %. Medición del coordinador: un módulo aparte solo con `ogs-wall` pesa 361 046 bytes (124 886 en gzip -9).
+Decisión: **crate nuevo `crates/ogs-wall-wasm`** (`publish = false`, miembro del workspace y fuera de
+`default-members`, como `ogs-wasm`), con `wall_design_json`, `wall_alternatives_csv` y `version`. `ogs-wasm` no cambia:
+su `.wasm` debe salir **idéntico byte a byte** al de la base. `apps/web/scripts/build-wasm.sh` compila los dos y
+genera `apps/web/src/wasm/ogs_wall_wasm*` junto a `ogs_wasm*`. La web carga el módulo de muros solo cuando lo pide la
+herramienta de muros (W1); el editor no lo descarga. `opt-level = "s"` se midió y no compensa (386 178 bytes, 101 802
+en gzip): el perfil de la raíz no cambia.
+
+### MB-E13 · Fuentes del informe y celdas CSV (revisión del coordinador de M6 y C1)
+
+- Las `source` de `assumptions` citan la fuente técnica y, para las ecuaciones propias, `docs/muro-anclado.md`; nunca
+  el contrato interno del bloque.
+- En los CSV, una celda de **texto** que empiece por `=`, `+`, `-`, `@`, tabulador o retorno de carro lleva `'`
+  delante, como `apps/web/src/io/csv.ts` (las celdas numéricas no cambian). Cada registro termina en CRLF, también el
+  último (RFC 4180 lo permite).
