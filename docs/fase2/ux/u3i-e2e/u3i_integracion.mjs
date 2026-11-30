@@ -88,7 +88,7 @@ await dirtyEdit();
 const regionsBefore = await nRegions();
 const statusBefore = await status();
 await openMenu('Archivo');
-await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
 await page.waitForSelector(CONFIRM);
 const nuevoDlg = await confirmInfo();
 await page.keyboard.press('r'); // con el diálogo abierto, R no cambia de herramienta
@@ -101,7 +101,7 @@ step('3 Nuevo con cambios: diálogo propio (Cancelar es el foco seguro); R y Ctr
 await page.screenshot({ path: path.join(SHOTS, 'u3i-confirm-nuevo-pre.png') });
 
 await openMenu('Archivo');
-await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
 await page.waitForSelector(CONFIRM);
 await page.getByRole('button', { name: 'Descartar cambios' }).click();
 await page.waitForSelector(CONFIRM, { state: 'detached' });

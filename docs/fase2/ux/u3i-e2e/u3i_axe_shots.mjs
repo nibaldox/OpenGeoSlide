@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark']) {
     await axe(p, `${tag} pestaña Proyecto`);
     // 3. Diálogo de descarte (Nuevo con cambios sin guardar)
     await openMenu(p, 'Archivo');
-    await p.getByRole('button', { name: 'Nuevo', exact: true }).click();
+    await p.getByRole('button', { name: 'Talud vacío', exact: true }).click();
     await p.waitForSelector(`dialog${CONFIRM}[open]`);
     await p.waitForTimeout(250);
     await p.screenshot({ path: `${SHOTS}/u3i-confirmar-descartar-${tag}.png` });

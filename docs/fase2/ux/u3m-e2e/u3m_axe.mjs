@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark']) {
     const tag = `${theme}-${w}`;
     // 1. modelo vacío
     await openMenu(p, 'Archivo');
-    await p.getByRole('button', { name: 'Nuevo', exact: true }).click();
+    await p.getByRole('button', { name: 'Talud vacío', exact: true }).click();
     await p.waitForSelector('[data-testid="canvas-empty"]');
     await p.waitForTimeout(300);
     await p.screenshot({ path: `${SHOTS}/u3m-${tag}-1-vacio.png` });

@@ -95,7 +95,7 @@ async function check(page) {
   await clickAt(page, 0.7, 0.15); await clickAt(page, 0.9, 0.15);
   const before = await page.locator('[data-testid="draw-hint"]').textContent();
   await openMenu(page, 'Archivo');
-  await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+  await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
   const asked = await acceptIfAsked(page);
   await page.waitForTimeout(200);
   const hint = await page.locator('[data-testid="draw-hint"]').textContent();

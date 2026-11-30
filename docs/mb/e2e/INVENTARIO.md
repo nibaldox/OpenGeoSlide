@@ -44,7 +44,7 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 | Borrador k_v = «-»: Calcular, Guardar y los dos exportar deshabilitados | se traduce | B: Calcular, Guardar, Informe (JSON); el CSV pasa al berlinés (Kramer no exporta CSV) |
 | El aviso nombra el campo («Coeficiente vertical k_v») | se traduce | B: `[role=alert]` (banner del borrador) |
 | El bloqueo sobrevive a cambiar de pestaña (JSON / Formulario) | se traduce | B: cambio de vista (Informe) y de paso, que pide confirmación |
-| Resultado viejo: exportar deshabilitados y «Recalcula para exportar» | se traduce | B: `title` «Hay cambios sin calcular…» y chip «Cambios sin calcular» |
+| Resultado viejo: exportar deshabilitados y «Recalcula para exportar» | se traduce | B: `title` «Hay cambios sin calcular…» y chip «Resultados desactualizados» (MB-E22) |
 | Recalcular habilita los exportar | se conserva | B |
 | Captura del aviso de borrador | se conserva | B |
 
@@ -55,7 +55,7 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 | Desplazamiento de documento a 1366 y 1440 px (rueda, End) | ya no aplica | sustituido por W02: sin desplazamiento de página desde 768 px |
 | Desplazamiento de documento a 390 px | se traduce | D: apilado; la página es más alta que la ventana, la rueda la mueve, End llega al final |
 | Pestañas «Formulario» y «JSON» | ya no aplica | el JSON está en la vista «Informe»; las pestañas son los pasos y las vistas |
-| `#wall-kind` (select de tipo) | ya no aplica | el tipo se elige en «Archivo ▸ Nuevo: <tipo>» |
+| `#wall-kind` (select de tipo) | ya no aplica | el tipo se elige en «Archivo ▸ Nuevo ▸ Muro ▸ <tipo>» |
 | `.wall-status`, `section[data-figures]` como señales de cálculo | se traduce | HUD `data-state` (`current` o `error`) y `[data-testid=wall-canvas]` |
 | Enlace «Muros» del editor | ya no aplica | MB-E20.1: el editor no tiene el enlace. Se llega a la página con `?herramienta=muros` (`openWall`) y, en el editor, con «Archivo ▸ Nuevo ▸ Muro» (P2-A) |
 | Editor con `overflow: hidden` a 1366 × 768 | se conserva | E |
@@ -65,11 +65,11 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 | Comprobación | Estado | Cómo queda |
 |---|---|---|
 | Confirmación «Descartar los cambios sin guardar» al elegir ejemplo, abrir archivo; «Seguir editando» conserva | se conserva | U |
-| Cambiar de tipo con cambios pide confirmación; «Seguir editando» deja el tipo | se traduce | U: «Archivo ▸ Nuevo: Muro en voladizo» en lugar del select de tipo |
+| Cambiar de tipo con cambios pide confirmación; «Seguir editando» deja el tipo | se traduce | U: «Archivo ▸ Nuevo ▸ Muro ▸ Muro en voladizo» en lugar del select de tipo |
 | Autoguardado `ogs.wall.draft.v1`; recuperar, descartar, cuenta como cambio sin guardar | se conserva | U |
 | Subtítulo «Muro en voladizo · ogs-wall» | se traduce | W07: «Diseño de muros · <tipo>» |
 | «Calcular» mide 40 px | se conserva | U |
-| Ctrl+Intro (con y sin foco), Ctrl+S, Ctrl+O | se conserva | U. El resultado «Documento cambiado» pasa a «Cambios sin calcular» |
+| Ctrl+Intro (con y sin foco), Ctrl+S, Ctrl+O | se conserva | U. El resultado «Documento cambiado» pasa a «Resultados desactualizados» (chip, MB-E22) |
 | `title` con el atajo en Calcular, Guardar y Abrir | se conserva | U. Guardar y Abrir están en el menú Archivo |
 | Región del barrido sísmico enfocable solo si desborda (U-09) | se conserva | W11 y Resultados |
 | Códigos del contrato fuera del texto (U-13) | se conserva | C |
@@ -94,9 +94,9 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 |---|---|---|
 | Página de muros con su tema y su subtítulo, sin el enlace del editor | se traduce | `openWall` (sustituye a «Enlace Muros del editor», que sale) |
 | Formato desconocido: el aviso lo nombra y el documento no cambia | nuevo | M |
-| Sin editor de taludes, un `.ogs.json` avisa y no cambia | nuevo | M (rama sin `Nuevo: Talud`; con el editor integrado, la rama de cambio se comprueba y esta no corre) |
-| «Nuevo: Talud» con cambios: confirmación, «Seguir editando» se queda; «Descartar» vuelve al editor | nuevo | M: `PEND` si el menú no tiene «Nuevo: Talud» |
-| Abrir un `.ogs.json` desde el muro vuelve al editor | nuevo | M: `PEND` sin el armazón del documento único (P2-A) |
+| Sin editor de taludes, un `.ogs.json` avisa y no cambia | nuevo | retirado en MB-E22: el muro siempre tiene el talud (documento único) |
+| «Talud vacío» con cambios: confirmación, «Seguir editando» se queda; «Descartar» vuelve al talud vacío; «Talud simple…» abre su diálogo | nuevo (MB-E22) | M |
+| Abrir un `.ogs.json` desde el muro vuelve al editor | nuevo | M |
 
 ## Comprobaciones nuevas (PLAN_A W01–W12 y brief W+)
 

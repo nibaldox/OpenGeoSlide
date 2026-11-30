@@ -49,7 +49,7 @@ await page.waitForSelector('[data-layer="regions"] polygon');
 
 // 1. Nuevo → modelo vacío con el estado vacío del lienzo
 await openMenu('Archivo');
-await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
 await page.waitForSelector('[data-testid="canvas-empty"]');
 const emptyText = await page.textContent('[data-testid="canvas-empty"]');
 const acts = await page.locator('[data-testid="canvas-empty"] button').allTextContents();
