@@ -1,32 +1,29 @@
-// Página «Diseño de muros» (`?herramienta=muros`, MB-E1). Mínima a propósito: un ejemplo o un documento .ogw.json,
-// «Calcular» (el motor WASM corre en el hilo principal, MB-E14) y el resultado: cargas, diseño, avisos y errores.
-// Sin el módulo WASM generado, lo dice y no muestra ningún informe inventado.
+// Página «Diseño de muros» (`?herramienta=muros`, MB-E1). Parte 1 completa (MB-WB): formulario y JSON sincronizados,
+// abrir y guardar .ogw.json, «Calcular» (motor WASM en el hilo principal, MB-E14), resultados por pregunta, CSV.
+// Toda la lógica vive en form.ts, io.ts y results.ts (puros, con prueba); aquí solo se conectan y se pintan.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
 import { BrandMark } from '../ui/BrandMark';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLES } from './examples';
-import {
-  designRows,
-  feasibilityText,
-  loadRows,
-  parseWallError,
-  type DesignRow,
-  type ValueRow,
-  type WallErrorView,
-  type WallReport,
-} from './format';
+import { parseWallError, type WallErrorView } from './format';
+import { parseDocumentText, setAt, validateLocal, type Doc } from './form';
+import { alternativesFileName, openWallText, serializeWall, wallFileName } from './io';
+import { Results } from './Results';
+import { WallForm } from './WallForm';
+import type { WallReport } from './types';
 import { wallEngine } from './wasm';
 
 type Outcome =
   | { kind: 'idle' }
   | { kind: 'running' }
-  | { kind: 'ok'; report: WallReport }
+  | { kind: 'ok'; report: WallReport; text: string }
   | { kind: 'error'; fatal: boolean; view: WallErrorView };
 
 type EngineState = { kind: 'checking' } | { kind: 'ready'; version: string } | { kind: 'unavailable'; message: string };
+type Tab = 'form' | 'json';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -44,86 +41,27 @@ function failureOf(error: unknown): Outcome {
   return { kind: 'error', fatal: false, view: { kind: 'text', message: messageOf(error) } };
 }
 
-/** Símbolo con subíndice: lo que va después de «_» se escribe como <sub> (p. ej. T_H1, M_máx, FS_D). */
-function Sym({ text }: { text: string }) {
-  const at = text.indexOf('_');
-  if (at < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, at)}
-      <sub>{text.slice(at + 1)}</sub>
-    </>
-  );
+/** Documento de un texto de ejemplo (los ejemplos son JSON objeto; si no lo fuera, un documento vacío). */
+function docOf(text: string): Doc {
+  const parsed = parseDocumentText(text);
+  return parsed.ok ? parsed.doc : {};
 }
 
-function LoadsTable({ rows }: { rows: ValueRow[] }) {
-  return (
-    <table className="wall-table">
-      <caption>Cargas por metro de muro</caption>
-      <thead>
-        <tr>
-          <th scope="col">Símbolo</th>
-          <th scope="col">Magnitud</th>
-          <th scope="col">Valor</th>
-          <th scope="col">Unidad</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.symbol}>
-            <td>
-              <Sym text={row.symbol} />
-            </td>
-            <td>{row.label}</td>
-            <td className="num">{row.value}</td>
-            <td className="wall-unit">{row.unit}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+/** Descarga un texto como archivo (un enlace temporal, liberado al terminar). */
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
-function DesignTable({ rows }: { rows: DesignRow[] }) {
-  return (
-    <table className="wall-table">
-      <caption>Diseño del documento</caption>
-      <thead>
-        <tr>
-          <th scope="col">Magnitud</th>
-          <th scope="col">Unidad</th>
-          <th scope="col">Fila 1</th>
-          <th scope="col">Fila 2</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.symbol}>
-            <td>
-              {row.label} <span className="wall-sym">(<Sym text={row.symbol} />)</span>
-            </td>
-            <td className="wall-unit">{row.unit}</td>
-            {row.values.length === 1 ? (
-              <td className="num" colSpan={2}>
-                {row.values[0]}
-              </td>
-            ) : (
-              row.values.map((value, index) => (
-                <td key={index} className="num">
-                  {value}
-                </td>
-              ))
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function ResultView({ outcome }: { outcome: Outcome }) {
+function ResultView({ outcome, stale, onCsv }: { outcome: Outcome; stale: boolean; onCsv: () => void }) {
   if (outcome.kind === 'idle') {
-    return <p className="wall-meta">Elija un ejemplo o pegue un documento y pulse «Calcular».</p>;
+    return <p className="wall-meta">Elija un ejemplo, abra un documento o edite el formulario, y pulse «Calcular».</p>;
   }
   if (outcome.kind === 'running') {
     return (
@@ -158,45 +96,41 @@ function ResultView({ outcome }: { outcome: Outcome }) {
       </div>
     );
   }
-
-  const report = outcome.report;
   return (
-    <div className="wall-result">
+    <>
       <div className="wall-status">
-        <span className="gs-chip" data-tone={report.design.feasible ? 'ok' : 'nok'}>
-          {feasibilityText(report.design)}
+        <span className="gs-chip" data-tone={outcome.report.design.feasible ? 'ok' : 'nok'}>
+          {outcome.report.design.feasible ? 'Diseño del documento: viable' : 'Diseño del documento: no viable'}
         </span>
         <span className="wall-meta">
-          {report.engine} · documento {report.document_version}
+          {outcome.report.engine} · documento {outcome.report.document_version}
         </span>
+        {stale ? (
+          <span className="gs-chip" data-tone="warn">
+            Documento cambiado: pulse «Calcular»
+          </span>
+        ) : null}
+        <button type="button" className="gs-btn" onClick={onCsv}>
+          Exportar CSV
+        </button>
       </div>
-      {report.warnings.length > 0 ? (
-        <ul className="wall-warnings" aria-label="Avisos">
-          {report.warnings.map((warning, index) => (
-            <li key={index}>
-              {warning.path ? (
-                <>
-                  <code>{warning.path}</code>{' '}
-                </>
-              ) : null}
-              {warning.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <LoadsTable rows={loadRows(report)} />
-      <DesignTable rows={designRows(report.design)} />
-    </div>
+      <Results report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
+    </>
   );
 }
 
 export default function WallPage() {
   const [exampleFile, setExampleFile] = useState(WALL_EXAMPLES[0].file);
-  const [text, setText] = useState(WALL_EXAMPLES[0].text);
+  const [doc, setDoc] = useState<Doc>(() => docOf(WALL_EXAMPLES[0].text));
+  const [jsonText, setJsonText] = useState(WALL_EXAMPLES[0].text);
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('form');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [engine, setEngine] = useState<EngineState>({ kind: 'checking' });
-  // Cada cálculo lleva un número; cambiar el documento lo invalida, así que un resultado tardío no se muestra.
+  const [notice, setNotice] = useState<string | null>(null);
+  // Cada cálculo lleva un número: un resultado tardío de un documento anterior no se muestra.
   const runId = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -213,32 +147,98 @@ export default function WallPage() {
     };
   }, []);
 
-  const example = WALL_EXAMPLES.find((entry) => entry.file === exampleFile) ?? WALL_EXAMPLES[0];
+  const issues = useMemo(() => validateLocal(doc), [doc]);
+  const currentText = useMemo(() => serializeWall(doc), [doc]);
 
-  function changeText(next: string) {
-    runId.current += 1;
-    setText(next);
-    setOutcome({ kind: 'idle' });
+  /** Un cambio en el documento: el JSON se reescribe; un resultado anterior queda marcado como viejo. */
+  function changed(next: Doc) {
+    setDoc(next);
+    setJsonText(serializeWall(next));
+    setJsonError(null);
+    setNotice(null);
+  }
+
+  function setField(path: string, value: unknown) {
+    changed(setAt(doc, path, value));
+  }
+
+  function editJson(text: string) {
+    setJsonText(text);
+    const parsed = parseDocumentText(text);
+    if (parsed.ok) {
+      setDoc(parsed.doc);
+      setJsonError(null);
+    } else {
+      setJsonError(parsed.message);
+    }
+    setNotice(null);
   }
 
   function chooseExample(file: string) {
     const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
     if (!chosen) return;
+    const parsed = parseDocumentText(chosen.text);
+    if (!parsed.ok) return;
     setExampleFile(file);
-    changeText(chosen.text);
+    runId.current += 1;
+    setOutcome({ kind: 'idle' });
+    changed(parsed.doc);
+  }
+
+  async function openFile(file: File) {
+    const opened = openWallText(await file.text());
+    if (!opened.ok) {
+      setNotice(`No se pudo abrir «${file.name}»: ${opened.message}.`);
+      return;
+    }
+    runId.current += 1;
+    setOutcome({ kind: 'idle' });
+    changed(opened.doc);
+    setNotice(`Documento abierto: ${file.name}.`);
+  }
+
+  function save() {
+    if (jsonError) {
+      setNotice(`Corrija el JSON antes de guardar: ${jsonError}.`);
+      return;
+    }
+    download(wallFileName(doc), serializeWall(doc), 'application/json');
+    setNotice(`Guardado: ${wallFileName(doc)}.`);
   }
 
   async function calculate() {
     const id = runId.current + 1;
     runId.current = id;
+    if (jsonError) {
+      setOutcome({ kind: 'error', fatal: false, view: { kind: 'text', message: `${capitalize(jsonError)}. Corrija el JSON y pulse «Calcular».` } });
+      return;
+    }
+    const text = serializeWall(doc);
     setOutcome({ kind: 'running' });
     try {
       const report = JSON.parse(await wallEngine.design(text)) as WallReport;
-      if (runId.current === id) setOutcome({ kind: 'ok', report });
+      if (runId.current === id) setOutcome({ kind: 'ok', report, text });
     } catch (error) {
       if (runId.current === id) setOutcome(failureOf(error));
     }
   }
+
+  async function exportCsv() {
+    if (jsonError) {
+      setNotice(`Corrija el JSON antes de exportar: ${jsonError}.`);
+      return;
+    }
+    try {
+      const csv = await wallEngine.alternativesCsv(serializeWall(doc));
+      download(alternativesFileName(doc), csv, 'text/csv;charset=utf-8');
+      setNotice(`CSV exportado: ${alternativesFileName(doc)}.`);
+    } catch (error) {
+      setNotice(`No se pudo exportar el CSV: ${messageOf(error)}`);
+    }
+  }
+
+  const stale = outcome.kind === 'ok' && outcome.text !== currentText;
+  const canCalculate = outcome.kind !== 'running';
 
   return (
     <div className="wall-page" lang="es">
@@ -267,38 +267,99 @@ export default function WallPage() {
       <main id="main-content" className="wall-main">
         <section className="wall-panel gs-card" aria-labelledby="wall-input-title">
           <h2 id="wall-input-title">Documento</h2>
-          <div className="wall-field">
-            <label htmlFor="wall-example">Ejemplo</label>
-            <select id="wall-example" value={exampleFile} onChange={(event) => chooseExample(event.target.value)}>
-              {WALL_EXAMPLES.map((entry) => (
-                <option key={entry.file} value={entry.file}>
-                  {entry.title}
-                </option>
-              ))}
-            </select>
-            <p className="wall-meta">Fuente: {example.source}</p>
+          <div className="wall-toolbar">
+            <div className="wall-field">
+              <label htmlFor="wall-example">Ejemplo</label>
+              <select id="wall-example" value={exampleFile} onChange={(event) => chooseExample(event.target.value)}>
+                {WALL_EXAMPLES.map((entry) => (
+                  <option key={entry.file} value={entry.file}>
+                    {entry.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="wall-actions">
+              <button type="button" className="gs-btn" onClick={() => fileInput.current?.click()}>
+                Abrir…
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,.ogw.json,application/json"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void openFile(file);
+                }}
+              />
+              <button type="button" className="gs-btn" onClick={save}>
+                Guardar
+              </button>
+              <button type="button" className="gs-btn-primary" onClick={() => void calculate()} disabled={!canCalculate}>
+                Calcular
+              </button>
+              {engine.kind === 'ready' ? <span className="wall-meta">Motor ogs-wall {engine.version}</span> : null}
+            </div>
           </div>
-          <div className="wall-field">
-            <label htmlFor="wall-doc">Documento .ogw.json</label>
-            <textarea
-              id="wall-doc"
-              className="wall-doc"
-              spellCheck={false}
-              value={text}
-              onChange={(event) => changeText(event.target.value)}
-            />
-          </div>
-          <div className="wall-actions">
-            <button type="button" className="gs-btn-primary" onClick={() => void calculate()} disabled={outcome.kind === 'running'}>
-              Calcular
+          {notice ? (
+            <p className="wall-meta" role="status">
+              {notice}
+            </p>
+          ) : null}
+
+          <div className="wall-tabs" role="tablist" aria-label="Vista del documento">
+            <button
+              type="button"
+              role="tab"
+              id="wall-tab-form"
+              aria-selected={tab === 'form'}
+              aria-controls="wall-panel-form"
+              className="wall-tab"
+              onClick={() => setTab('form')}
+            >
+              Formulario
             </button>
-            {engine.kind === 'ready' ? <span className="wall-meta">Motor ogs-wall {engine.version}</span> : null}
+            <button
+              type="button"
+              role="tab"
+              id="wall-tab-json"
+              aria-selected={tab === 'json'}
+              aria-controls="wall-panel-json"
+              className="wall-tab"
+              onClick={() => setTab('json')}
+            >
+              JSON
+            </button>
           </div>
+
+          {tab === 'form' ? (
+            <div role="tabpanel" id="wall-panel-form" aria-labelledby="wall-tab-form">
+              <WallForm ctx={{ doc, issues, onSet: setField }} />
+            </div>
+          ) : (
+            <div role="tabpanel" id="wall-panel-json" aria-labelledby="wall-tab-json" className="wall-json">
+              <label htmlFor="wall-doc">Documento .ogw.json (se sincroniza con el formulario)</label>
+              <textarea
+                id="wall-doc"
+                className="wall-doc"
+                spellCheck={false}
+                value={jsonText}
+                aria-invalid={jsonError !== null || undefined}
+                onChange={(event) => editJson(event.target.value)}
+              />
+              {jsonError ? (
+                <p className="wall-issue" role="alert">
+                  {capitalize(jsonError)}. El formulario conserva el último documento válido.
+                </p>
+              ) : null}
+            </div>
+          )}
         </section>
 
         <section className="wall-panel gs-card" aria-labelledby="wall-result-title" aria-live="polite">
           <h2 id="wall-result-title">Resultado</h2>
-          <ResultView outcome={outcome} />
+          <ResultView outcome={outcome} stale={stale} onCsv={() => void exportCsv()} />
         </section>
       </main>
     </div>
