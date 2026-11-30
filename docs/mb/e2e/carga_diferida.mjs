@@ -1,0 +1,220 @@
+// Guion e2e de la carga diferida (MB-E17 punto 1, U-10, y el banco diferido): `/?herramienta=muros` no descarga el módulo
+// del editor ni el del banco, y `/` sigue cargando el editor con su respaldo accesible («Cargando el editor…») y su
+// motor («ogs-core»).
+// Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, sin dependencias del repo).
+//
+// Uso: OGS_URL=http://127.0.0.1:5213/ OGS_Q=<carpeta con playwright-core> node docs/mb/e2e/carga_diferida.mjs
+// Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_CHROME (por omisión
+// /usr/bin/google-chrome-stable), OUT (por omisión $TMPDIR/carga-diferida: escribe `carga_diferida.json`).
+// Salida: una línea OK/FAIL por comprobación, líneas INFO con cada petición de cada ruta (bytes crudos y en gzip) y un
+// RESUMEN. Código 0 si todo pasa.
+//
+// El módulo del editor se reconoce por un texto que solo usa él (el título de la sección «Sismo» de SeismicPanel.tsx),
+// no por el hash del archivo: cualquier respuesta de script que contenga ese texto es el módulo del editor.
+
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const TMP = process.env.TMPDIR ?? os.tmpdir();
+const Q = process.env.OGS_Q ?? path.join(TMP, 'mb-e2e', 'Q');
+const { chromium } = createRequire(path.join(Q, 'x.js'))('playwright-core');
+const BASE = process.env.OGS_URL ?? 'http://127.0.0.1:5195/';
+const OUT = process.env.OUT ?? path.join(TMP, 'carga-diferida');
+const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
+const WALL = new URL('?herramienta=muros', BASE).toString();
+const EDITOR_TEXT = 'Sismo (pseudoestático)';
+const EDITOR_MARK = Buffer.from(EDITOR_TEXT, 'utf8');
+// El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
+const BENCH_TEXT = 'Benchmark terminado.';
+const BENCH_MARK = Buffer.from(BENCH_TEXT, 'utf8');
+mkdirSync(OUT, { recursive: true });
+
+const results = [];
+let passed = 0;
+let failed = 0;
+
+/** Registra una comprobación y la escribe en la salida. */
+function check(name, ok, data = {}) {
+  if (ok) passed += 1;
+  else failed += 1;
+  results.push({ name, ok, ...data });
+  console.log(ok ? 'OK  ' : 'FAIL', name, JSON.stringify(data));
+}
+
+/**
+ * Abre una página en un contexto limpio (sin service worker ni caché) y registra cada respuesta: ruta, bytes crudos,
+ * bytes en gzip (nivel 9) y si el cuerpo contiene el módulo del editor. `hold` (opcional) retiene la respuesta del
+ * módulo del editor hasta que se libere, para ver el respaldo.
+ */
+async function visit(browser, { label, url, hold = false }) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem('ogs.onboarding.v1', 'seen');
+    } catch {
+      /* sin almacenamiento: la guía de primera visita puede aparecer */
+    }
+  });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  const records = [];
+  const pending = [];
+  page.on('response', (r) => {
+    pending.push(
+      (async () => {
+        const body = await r.body().catch(() => null);
+        if (body === null) return;
+        records.push({
+          path: new URL(r.url()).pathname,
+          type: r.request().resourceType(),
+          status: r.status(),
+          bytes: body.length,
+          gzip: gzipSync(body, { level: 9 }).length,
+          editor: body.includes(EDITOR_MARK),
+          banco: body.includes(BENCH_MARK),
+        });
+      })(),
+    );
+  });
+
+  // La compuerta se crea antes de la ruta: si el respaldo ya se ve cuando la ruta llega a su espera, no se pierde la señal.
+  let openGate = () => {};
+  const gate = new Promise((resolve) => {
+    openGate = resolve;
+  });
+  let held = false;
+  if (hold) {
+    await page.route(/\/assets\/[^?]*\.js(\?.*)?$/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.body();
+      if (!body.includes(EDITOR_MARK)) return route.fulfill({ response: res, body });
+      held = true;
+      await gate;
+      return route.fulfill({ response: res, body });
+    });
+  } else {
+    openGate();
+  }
+
+  let fallback = null;
+  let fallbackInfo = null;
+  try {
+    // `commit`, no `domcontentloaded`: los módulos diferidos retenidos bloquean ese evento.
+    await page.goto(url, { waitUntil: 'commit' });
+    if (hold) {
+      fallback = await page
+        .waitForFunction(
+          () => {
+            const s = document.querySelector('[role="status"]');
+            return s && /Cargando el editor/.test(s.textContent ?? '') ? s.textContent.trim() : null;
+          },
+          null,
+          { timeout: 20000 },
+        )
+        .then(async (h) => {
+          fallbackInfo = await h.jsonValue();
+          return true;
+        })
+        .catch(() => false);
+      openGate();
+    }
+    await page.waitForLoadState('load', { timeout: 60000 });
+    await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    return { page, ctx, records, pending, pageErrors, held, fallback, fallbackInfo, label };
+  } catch (error) {
+    openGate();
+    throw error;
+  }
+}
+
+/** Valor (3.ª celda) de la fila de una tabla cuya magnitud (2.ª celda) es `label`; `null` si no hay fila. */
+async function valueOf(page, label) {
+  return page.evaluate((wanted) => {
+    for (const tr of document.querySelectorAll('table tbody tr')) {
+      const magnitude = tr.querySelectorAll('td')[1]?.textContent.trim() ?? '';
+      if (magnitude === wanted) return tr.querySelectorAll('td')[2]?.textContent.trim() ?? null;
+    }
+    return null;
+  }, label);
+}
+
+/** Tabla de peticiones de una ruta: una línea INFO por respuesta y una de totales. */
+function report(label, records) {
+  const rows = records.map((r) => ({ ...r }));
+  for (const r of rows)
+    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '');
+  const scripts = rows.filter((r) => r.type === 'script' || r.type === 'fetch' || r.path.endsWith('.js') || r.path.endsWith('.wasm'));
+  const total = rows.reduce((acc, r) => ({ bytes: acc.bytes + r.bytes, gzip: acc.gzip + r.gzip }), { bytes: 0, gzip: 0 });
+  console.log('INFO', label, `peticiones=${rows.length}`, `bytes=${total.bytes}`, `gzip=${total.gzip}`, `archivos_js_y_wasm=${scripts.length}`);
+  return {
+    peticiones: rows.length,
+    ...total,
+    editor: rows.filter((r) => r.editor).map((r) => r.path),
+    banco: rows.filter((r) => r.banco).map((r) => r.path),
+  };
+}
+
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+const summary = { base: BASE, rutas: {} };
+try {
+  // 1. /?herramienta=muros: sin el módulo del editor, y la página calcula FHWA.
+  const w = await visit(browser, { label: 'muros', url: WALL });
+  try {
+    await w.page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await w.page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await w.page.selectOption('#wall-example', 'fhwa_ejemplo_1');
+    await w.page.getByRole('button', { name: 'Calcular', exact: true }).click();
+    await w.page.waitForSelector('.wall-status', { timeout: 60000 });
+    await w.page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled, null, { timeout: 60000 });
+    const th1 = await valueOf(w.page, 'Carga horizontal, zona 1');
+    check('muros: la página calcula FHWA (T_H1 = 168,5)', th1 === '168,5', { valor: th1 });
+    await Promise.all(w.pending);
+    const wallRoute = report('muros', w.records);
+    summary.rutas.muros = wallRoute;
+    check('muros: ninguna petición (ni al calcular) es el módulo del editor', wallRoute.editor.length === 0, { editor: wallRoute.editor });
+    check('muros: ninguna petición es el chunk del banco («Benchmark terminado.»)', wallRoute.banco.length === 0, {
+      banco: wallRoute.banco,
+    });
+    check('muros: sin errores de página', w.pageErrors.length === 0, { errores: w.pageErrors.slice(0, 3) });
+  } finally {
+    await w.ctx.close();
+  }
+
+  // 2. /: el editor carga su módulo, muestra su respaldo accesible mientras tanto y arranca con su motor.
+  const e = await visit(browser, { label: 'editor', url: BASE, hold: true });
+  try {
+    await Promise.all(e.pending);
+    const editorRoute = report('editor', e.records);
+    summary.rutas.editor = editorRoute;
+    check('editor: pide su módulo (el que contiene «Sismo»)', editorRoute.editor.length >= 1, { editor: editorRoute.editor });
+    check('editor: mientras carga, el respaldo accesible «Cargando el editor…» es role=status', e.fallback === true, {
+      held: e.held,
+      texto: e.fallbackInfo,
+    });
+    await e.page.waitForFunction(() => /ogs-core/.test(document.querySelector('[data-testid="engine-banner"]')?.textContent ?? ''), null, {
+      timeout: 60000,
+    });
+    const banner = (await e.page.locator('[data-testid="engine-banner"]').textContent())?.trim() ?? '';
+    check('editor: el motor del editor es ogs-core', /ogs-core/.test(banner), { banner });
+    check('editor: tampoco pide el chunk del banco', editorRoute.banco.length === 0, { banco: editorRoute.banco });
+    check('editor: sin errores de página', e.pageErrors.length === 0, { errores: e.pageErrors.slice(0, 3) });
+  } finally {
+    await e.ctx.close();
+  }
+} catch (error) {
+  check('el recorrido termina sin excepciones', false, { error: String(error?.message ?? error).slice(0, 300) });
+} finally {
+  await browser.close();
+}
+
+summary.ok = passed;
+summary.fail = failed;
+summary.pasos = results;
+mkdirSync(OUT, { recursive: true });
+writeFileSync(path.join(OUT, 'carga_diferida.json'), JSON.stringify(summary, null, 2) + '\n');
+console.log(`RESUMEN OK=${passed} FAIL=${failed}`);
+process.exit(failed === 0 ? 0 : 1);

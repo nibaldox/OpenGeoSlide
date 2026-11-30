@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import './App.css';
 import './ui/targets.css';
 import './editor/app/shell/shell.css';
+import './ui/wallLink.css';
 import { blockedMessage, caseBlockers } from './analysis/caseGate';
 import { checkModel, parseUploadedCase, runModel, summarizeTimes, type TimeSummary } from './analysis/runner';
 import { DEMO_KEY_PREFIX, loadBuiltinCases, type CaseEntry } from './cases';
@@ -29,6 +30,7 @@ import { Legend } from './ui/Legend';
 import { EngineIndicator } from './ui/EngineIndicator';
 import { BrandMark } from './ui/BrandMark';
 import { IconHelp } from './ui/icons';
+import { IconWall } from './ui/IconWall';
 import { ThemeToggle } from './ui/ThemeToggle';
 import { MAX_PERF_RUNS, PerformancePanel } from './ui/PerformancePanel';
 import { METHOD_LABELS, ResultsTable } from './ui/ResultsTable';
@@ -524,8 +526,9 @@ export default function App() {
             <IconHelp size={16} />
             <span className="ua-btn-label">Ayuda</span>
           </button>
-          <a className="gs-btn" href="?herramienta=muros" aria-label="Diseño de muros">
-            Muros
+          <a className="gs-btn ua-muros-link" href="?herramienta=muros" title="Diseño de muros">
+            <IconWall size={16} />
+            <span className="ua-btn-label">Muros</span>
           </a>
           <ThemeToggle />
           <div className="ua-menu-slot" ref={setMenuNode} />
