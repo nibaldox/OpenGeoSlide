@@ -1,7 +1,9 @@
 // Menús «Archivo» y «Exportar» de la cabecera de la herramienta de muros (MB-E19 punto 4). Los pinta `WallApp` por portal en el
 // nodo de menús de `WallPage`. Mismos patrones que el editor: `DropdownMenu`, y el ejemplo publicado en un `<select>` dentro del
-// menú (con su nombre accesible y su `id` `wall-example`, que usan los guiones e2e).
+// menú (con su nombre accesible y su `id` `wall-example`, que usan los guiones e2e). Ese `<select>` lleva la clase
+// `ex-select` del selector de ejemplos del editor (`editor/app/ExamplePicker.tsx`) y su hoja: alto mínimo de 32 px (W12).
 
+import '../../editor/app/ExamplePicker.css';
 import { DropdownMenu } from '../../ui/DropdownMenu';
 import { WALL_EXAMPLE_GROUPS } from '../examples';
 import { KIND_TITLES } from '../form02';
@@ -55,7 +57,7 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
         <label className="dd-note" htmlFor="wall-example">
           Ejemplo publicado
         </label>
-        <select id="wall-example" value={example} onChange={(event) => onPickExample(event.target.value)}>
+        <select id="wall-example" className="ex-select" value={example} onChange={(event) => onPickExample(event.target.value)}>
           {example === '' ? (
             <option value="" disabled>
               Documento nuevo o editado
