@@ -9,8 +9,9 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 f="$repo/apps/web/src/editor/EditorApp.tsx"
 cp "$f" "$f.orig"
 trap 'mv "$f.orig" "$f"' EXIT
-# El patrón no fija el inicializador: desde MB-E20 el store puede arrancar con un `.ogs.json` que llega del muro.
-sed -i 's|^  const \[store\] = useState<EditorStoreWithSave>(.*);$|&\n  (window as unknown as { __ogsStore?: unknown }).__ogsStore = store;|' "$f"
+# El gancho va justo después de la declaración del store, sea de una línea o un bloque `useState(() => { … });` (desde
+# MB-E20 el store arranca con un `.ogs.json` del muro, con el modelo vacío o con el inicial).
+perl -0pi -e 's/(^  const \[store\] = useState<EditorStoreWithSave>\((?:[^\n]*\);(?=\n)|.*?\n  \}\);(?=\n)))/$1\n  (window as unknown as { __ogsStore?: unknown }).__ogsStore = store;/sm' "$f"
 grep -q '__ogsStore' "$f"
 cd "$repo/apps/web"
 node_modules/.bin/vite build --outDir "${TMPDIR:?}/f3iw-hook-dist" --emptyOutDir
