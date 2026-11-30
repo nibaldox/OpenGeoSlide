@@ -1,59 +1,112 @@
-# Guion e2e de la página de muros (MB-WE)
+# Guion e2e de la página de muros (MB-P1E)
 
-Recorre «Diseño de muros» (`?herramienta=muros`) en Chrome headless, con el tema claro y con el oscuro:
+`muros.mjs` recorre «Diseño de muros» (`?herramienta=muros`) en el armazón del editor (cabecera, barra «Modelo» con
+los pasos del tipo, vistas Lienzo / Resultados / Alternativas / Informe, pie «Calcular» e informe, barra de estado)
+en Chrome headless, con el tema claro y con el oscuro. Los cuatro tipos son el berlinés (FHWA), el voladizo (Craig y S2),
+el empuje sísmico (Kramer) y la tablestaca (Das). El inventario de lo que se tradujo desde la versión para la página
+antigua está en [INVENTARIO.md](INVENTARIO.md).
 
-1. Abre `/`, comprueba que el editor carga y que el enlace «Muros» existe, y lo sigue.
-2. FHWA (berlinés): «Calcular», T_H1 = 168,5; exporta el CSV (cabecera de 30 columnas y 46 líneas); guarda, vuelve a
-   abrir con el campo de archivo y guarda otra vez: el JSON es igual.
-3. Craig (voladizo): FS al volcamiento = 2,58 en la tabla de casos (caso por omisión). S2 (voladizo con sismo): el
-   selector «Caso de la figura» cambia la figura; la tabla de casos marca «mín.» en cada FS (tres marcas) y el
-   encabezado dice «FS estáticos». Kramer (empuje sísmico): P_AE de k_h = 0,15 = 72,34 y nota de k_v.
-   Das (tablestaca): ficha 5,40 y M_máx 209,6.
-4. Figuras: `svg[role=img]` con `aria-label` no vacío dentro de `section[data-figures]`; el SVG no es más ancho que su
-   contenedor. Capturas de las figuras de la Parte 2 (voladizo, sismo y tablestaca).
-5. Borrador inválido (Kramer, k_v = «-»): Calcular, Guardar y los dos exportar quedan deshabilitados, el aviso nombra el
-   campo y el bloqueo sobrevive al cambio de pestaña. Corregido el campo, el resultado viejo deja los exportar
-   deshabilitados («Recalcula para exportar») hasta recalcular. «Exportar informe (JSON)» descarga `{ document, report }`.
-6. Broms (MB-E16 punto 11): FHWA con empuje activo muestra «(MB-19)» y «(MB-20, referencia)»; `broms-sin-activo.ogw.json`
-   (`active_pressure: false`) muestra una sola fila «Empotramiento mínimo (Broms sin empuje activo, MB-20)».
-7. negative-3-1 (N < 0, `negative-3-1.ogw.json`) a 1440 × 900: calcula, la página no queda en blanco, la figura (o su
-   mensaje) está a la vista, y el rótulo que no cabe va a la leyenda bajo la figura.
-8. Sin conexión (tras una carga en línea con el service worker activo): `/?herramienta=muros` abre y calcula FHWA.
+## Comprobaciones por grupo
 
-Integración UX de la fase 0 (MB-F0A), después de los cuatro tipos en cada tema:
+Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `FAIL` y queda en `resumen.json`.
 
-9. Confirmación al reemplazar (U-01): con cambios sin guardar, elegir otro ejemplo, cambiar de tipo o abrir un archivo pide
-   «Descartar los cambios sin guardar»; «Seguir editando» deja el ejemplo, el tipo y el campo como estaban.
-10. Borrador (U-02): el autoguardado escribe `ogs.wall.draft.v1`; al recargar, «Recuperar el borrador» devuelve el valor
-    editado (y cuenta como cambio sin guardar); «Descartarlo» quita el aviso.
-11. Axe sin violaciones serias ni críticas en berlinés, voladizo, sismo, tablestaca, pestaña JSON, confirmación y aviso de
-    recuperación; el barrido sísmico es una región enfocable con nombre (U-09).
-12. Subtítulo por tipo («Muro en voladizo · ogs-wall», …; U-14); «Calcular» mide 40 px (U-17).
-13. Atajos (U-19): Ctrl+Intro calcula (también con el foco en un campo), Ctrl+S descarga, Ctrl+O abre el selector; los
-    botones dicen su atajo en `title`.
-14. Pendientes visuales de MB-E16: los códigos del contrato no aparecen como texto (U-13); M_W y P_Av con subíndice;
-    «relleno» y «terreno del frente» no cruzan líneas del dibujo; con N ≤ 0, «sin contacto» y sin flecha de N.
+- **E · Editor y enlace.** El editor carga con el tema; el enlace «Muros» existe y lleva a la página con su subtítulo;
+  `html` del editor sigue con `overflow: hidden` a 1366 × 768.
+- **C · Cifras de los ejemplos.** FHWA: T_H1 = 168,5 y ningún código del contrato (MB-n, MV-n, EM-n, TV-n) como texto
+  en Resultados. Craig: FS al deslizamiento 1,380 y al volcamiento 2,584 (tres decimales, caso por omisión). S2: la
+  tabla de fuerzas por caso con subíndices (sin guion bajo); la tabla de casos ofrece un botón por caso; elegir otro caso
+  cambia la figura y el HUD; «FS estáticos» y la nota de barrido sísmico. Kramer: P_AE de k_h = 0,15 = 72,34 y la nota
+  de k_v. Das: ficha 5,40 y M_máx 209,6. Broms (MB-E16 11): con empuje activo, la fila de MB-19 y la de referencia MB-20
+  (en `title`); sin él, una sola fila «Empotramiento mínimo (Broms sin empuje activo)».
+- **F · Figuras.** Cada figura del lienzo con `role=img` y `aria-label`; ninguna desborda su hueco; todos los elementos
+  del SVG (líneas, flechas, rótulos) caen dentro de su figura.
+- **R · Rótulos y flechas (medidos en Chrome).** Rótulos móviles a ≥ 4 px de las líneas del dibujo (incluidas las
+  guías), salvo su flecha o cota; rótulos fijos (H, B, O, W) frente a las flechas; ninguna guía cruza un texto;
+  «relleno» y «terreno del frente» no cruzan líneas; cada tipo de flecha lleva su rótulo completo; ninguna flecha de
+  fuerzas cruza a otra. Se miden a 1440, 1024 y 390 px, en los dos temas. Las formas cortas del hueco estrecho (H, B,
+  D_p, recub., N, q) cuentan como fijas o como rótulo propio de su cota.
+- **N · N ≤ 0 (negative-3-1, contacto-no-aviso5).** Calcula sin página en blanco; la figura o su mensaje está a la vista
+  a 1440 × 900; la leyenda dice lo que no cabe; sin flecha de N y con «sin contacto».
+- **X · Exportaciones.** «Alternativas (CSV)»: cabecera de 30 columnas y 46 líneas. «Guardar», volver a abrir y guardar:
+  el JSON es igual. «Informe (JSON)» descarga `{ document, report }`.
+- **B · Borrador, bloqueo y desactualizado (MB-E16 8, 9, 14).** Un borrador inválido (k_v = «-»; en el berlinés, un campo
+  de terreno) deshabilita Calcular, Guardar e Informe (JSON), y «Alternativas (CSV)» en el berlinés; el aviso nombra el
+  campo; el bloqueo sobrevive al cambio de vista; cambiar de paso con el borrador pide confirmación, y «Seguir en este paso»
+  cierra el diálogo (el de reemplazo dice «Seguir editando»); corregido el campo, el resultado viejo lo dice («Hay cambios
+  sin calcular») hasta recalcular.
+- **U · Integración UX de la fase 0 (MB-F0A).** Confirmación «Descartar los cambios sin guardar» al elegir otro ejemplo,
+  otro tipo o abrir un archivo (con «Seguir editando» y con aceptar). Borrador `ogs.wall.draft.v1`, recuperación y
+  descarte. Subtítulo «Diseño de muros · <tipo>»; «Calcular» de 40 px; atajos Ctrl+Intro, Ctrl+S, Ctrl+O y sus `title`.
+  Región del barrido sísmico enfocable solo si desborda (U-09).
+- **A · Axe.** Ya no es un grupo aparte: W11 corre axe en cada vista de cada tipo.
+- **D · Apilado a 390 px.** Por debajo de 768 px el armazón se apila: la página es más alta que la ventana, la rueda la
+  desplaza y `End` llega al final.
+- **T · Tabla de casos de S2.** Cabe sin desplazamiento horizontal a 1280 y 1440 px.
+- **S · Sin conexión** (se omite con `OGS_MUROS_SIN_CONEXION=0`). Con el service worker activo, la página abre sin red y
+  calcula FHWA.
+- **K · Errores.** Cada bloque comprueba que no hubo errores de página ni de consola ni respuestas HTTP ≥ 400.
 
-Con `b9c291a` fallan las comprobaciones 9 a 14 (y los códigos y subíndices de 1 a 8).
+### W01–W12 (PLAN_A.md, documento de muro) y W+ (brief)
+
+- **W01** Sin errores de consola ni HTTP ≥ 400 en los cuatro tipos y todas sus vistas, en los dos temas.
+- **W02** Sin desplazamiento de página desde 768 px (768 × 1024, 1024 × 768, 1280 × 800, 1366 × 768, 1440 × 900) en las
+  vistas de los cuatro tipos. A 1280 × 800 y 1440 × 900, el dato clave del HUD en el viewport tras «Calcular»: la
+  píldora si el HUD es compacto (bajo 1200 px, o siempre en el berlinés), o la primera cifra del cuerpo.
+- **W03** `scrollWidth ≤ innerWidth` en 320, 390, 768, 1024, 1280 y 1440, en las vistas de los cuatro tipos (tema oscuro).
+- **W04** Fuentes como A04: Outfit en el cuerpo, Outfit y JetBrains Mono cargadas, FS del HUD en mono tabular.
+- **W05** Primario como A05: fondo de «Calcular» `rgb(44, 119, 195)` en oscuro y `rgb(47, 109, 168)` en claro, texto blanco.
+- **W06** Tema como A06, sin preferencia guardada: oscuro por omisión; el botón cambia a claro sin recargar y persiste.
+- **W07** Cabecera como A07 con el tipo: marca, «OpenGeoSlide», chip de una línea (alto ≤ 26) con `title`, y el subtítulo
+  del tipo; también tras «Archivo ▸ Nuevo» de cada tipo.
+- **W08** Pasos del tipo con su nombre exacto en la barra «Modelo»; cada paso con resumen no vacío y ≤ 40 caracteres en
+  `aria-describedby`.
+- **W09** Vistas del tipo con su nombre exacto y su panel; el lienzo conserva su nodo `svg` al ir y volver de cada vista.
+- **W10** El FS mínimo del HUD (deslizamiento y volcamiento) igual al mínimo de la tabla de casos, con su caso (voladizo
+  y S2). El HUD compacto se despliega antes de leer sus cifras.
+- **W11** Axe (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) sin violaciones serias ni críticas en cada vista de cada
+  tipo, en los dos temas, a 1440 y 390 px. U-09 en Resultados.
+- **W12** Objetivos ≥ 24 px a 1440 y nombres accesibles sin emojis (A14, A15, A12) en pasos, vistas y menús de los cuatro
+  tipos; a 390, cabecera y pie ≥ 40 px de alto. Con W+: un solo «Calcular» visible (A11).
+- **W+** (complementarias del brief): deshacer y rehacer con Ctrl+Z, Ctrl+Y y Ctrl+Mayús+Z (devuelven el valor; la revisión
+  sube y el resultado queda «Cambios sin calcular»); elegir un caso en la tabla cambia el HUD y la figura; «Ir al campo»
+  desde un error del motor (Das con FS_p = 20) enfoca el campo en su paso; con cambios sin calcular, Informe (JSON) y
+  Alternativas (CSV) quedan bloqueados. **HUD compacto** (P1-U2): bajo 1200 px, y siempre en el berlinés, el resumen
+  `result-summary` es una línea con un botón (`wall-hud-pill`, `aria-expanded`) y el cuerpo va oculto; el botón lo
+  despliega. Se mide a 1024 (voladizo), 1440 (berlinés) y 390 (tablestaca). A 1440, el voladizo no tiene botón.
+
+## Fallas conocidas del producto
+
+Son defectos de la herramienta, no del guion. Cada uno deja su `FAIL` hasta que se corrija:
+
+- **Lienzo a 1200–1366 px (HUD en flujo):** la figura del voladizo, del empuje sísmico y de la tablestaca desaparece al ir
+  a Resultados y volver. Un redimensionado la recupera. Afecta a las figuras de Craig, S2, Kramer y Das, a «relleno» de
+  S2 y al cambio de caso de S2.
+- **Nodo `svg` del lienzo:** el lienzo desmonta la figura al salir de la vista y monta otra al volver (W09). El contrato
+  pide conservar el nodo.
+- **Objetivos menores de 24 px a 1440:** el selector «Ejemplo publicado» del menú Archivo mide 402 × 20; el botón de orden
+  de la tabla de Alternativas mide 23,2 px de ancho (W12).
+- **Columna «Sin pasivo» de la tabla de casos:** no lleva «mín.» (MB-E16 punto 13 pide una marca en cada columna de FS).
+- **negative-3-1 a 390 px:** el rótulo «Dp» queda a 2,5 px de la guía de otro rótulo (regla de 4 px, MB-F0A).
 
 ## Cómo correrlo
 
 Desde la raíz del repo, con `apps/web/node_modules` disponible (enlace o `pnpm install`):
 
 ```bash
-TMPDIR=<carpeta scratch> bash docs/mb/e2e/run.sh
+OGS_PORT_PREVIEW=5217 TMPDIR=<carpeta scratch> OGS_Q=<carpeta con playwright-core y axe-core> bash docs/mb/e2e/run.sh
 ```
 
 - `run.sh` construye la web con `vite build` (y el WASM con `build-wasm.sh` si falta), la sirve con
   `vite preview --config docs/mb/e2e/vite.preview.config.ts` en el puerto `OGS_PORT_PREVIEW` (5195 por omisión,
   `--strictPort`) y corre `muros.mjs`. Sale con el código de `muros.mjs`: 0 si todo pasa.
-- `playwright-core` no es una dependencia del repo: se instala fuera, p. ej. `npm i playwright-core` en
-  `$TMPDIR/mb-e2e/Q` (o en la carpeta de `OGS_Q`), junto con `axe-core` (para la comprobación de axe; `OGS_AXE` apunta a otro `axe.min.js`). El Chrome es `/usr/bin/google-chrome-stable` (`OGS_CHROME` lo cambia).
+- `playwright-core` y `axe-core` no son dependencias del repo: van en `OGS_Q`. `OGS_AXE` apunta a otro `axe.min.js`;
+  `OGS_CHROME` cambia el Chrome (por omisión `/usr/bin/google-chrome-stable`).
 - Salida en `OUT` (por omisión `$TMPDIR/mb-e2e`): `muros.log`, `resumen.json` (cada comprobación y los tiempos),
   `build.log`, `preview.log` y las capturas.
+- `muros.mjs` acepta `OGS_URL` (por omisión `http://127.0.0.1:5195/`).
 
-Variables: `OGS_PORT_PREVIEW`, `OUT`, `OGS_Q`, `OGS_CHROME`, `OGS_REPO`, `OGS_AXE` y `OGS_MUROS_SIN_CONEXION` (`0` omite la parte sin conexión). `muros.mjs` acepta `OGS_URL` (por omisión
-`http://127.0.0.1:5195/`).
+Variables: `OGS_PORT_PREVIEW`, `OUT`, `OGS_Q`, `OGS_CHROME`, `OGS_REPO`, `OGS_AXE` y `OGS_MUROS_SIN_CONEXION` (`0` omite
+la parte sin conexión).
 
 ## Notas
 
@@ -61,4 +114,5 @@ Variables: `OGS_PORT_PREVIEW`, `OUT`, `OGS_Q`, `OGS_CHROME`, `OGS_REPO`, `OGS_AX
   `Vary: Origin`, el service worker no casa los módulos precacheados sin red y el modo sin conexión falla. No cambia
   la app: solo el servidor del guion.
 - La cabecera del CSV (30 columnas) y «46 líneas» cuentan la cabecera y 45 registros de alternativas.
-- Ficha y M_máx se comparan con el redondeo del brief (5,40 y 209,6); la página muestra 5,403 y 209,58.
+- Ficha y M_máx se comparan redondeados (5,40 y 209,6): la página muestra 5,403 y 209,58.
+- `carga_diferida.mjs` comprueba que la ruta de muros no descarga el editor (se corre aparte, con `OGS_URL` y `OGS_Q`).
