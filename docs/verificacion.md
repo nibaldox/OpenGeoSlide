@@ -23,6 +23,7 @@ un recuento propio de una tabla de esos informes, se dice.
 | cSlope 0.1.0, resistencia de roca y discontinuidades v0.8 (18 modelos, 66 checks) | **63/66**, con 3 retenidos (M1-BB-02 con Spencer en el círculo fijo, E18i; M1-CUR-02 con Bishop, por la ley de tracción, E18q §2 quater); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/differential/README.md`](../verification/differential/README.md) |
 | Valores publicados del bloque M1 (V100, RocPlane y *Compound*; 20 checks en 7 casos) | **20/20**; COMPOUND-I retenido en `verification/pending/M1/` (E18f); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/cases/INDEX.md`](../verification/cases/INDEX.md) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija (máximo 0,116 %); la búsqueda va como diagnóstico; véase [abajo](#xslope-110-como-columna-informativa) | [`verification/xslope/REPORT.md`](../verification/xslope/REPORT.md) |
+| Muros de contención, `.ogw.json` v0.1 y v0.2 (6 casos publicados o de fuente secundaria, O1, O6, O7, O12, O13 y O14; contraste LEM en S2; regresión de S1) | **Cumple**: todas las cifras publicadas dentro de su tolerancia; LEM frente a EM-4 en S2 a 0,000002 % o menos; 244 pruebas de `ogs-wall` y 152 de Python | [abajo](#muros-de-contención-ogwjson-v01-y-v02) |
 | Identidad con la 0.6.0 (salida byte a byte, versión normalizada; base del bloque M1) | **0 diferencias en 228 modelos**; los 4 modelos con campos v0.8 se saltan (y lo mismo con la versión declarada como `"0.8"`) | `verification/tools/identity_vs_baseline.py` |
 | Identidad con la 0.4.0 (salida byte a byte, versión normalizada) | **0 diferencias en 180 modelos** (17 modelos v0.6 de `pending/F3B`, aparte) | `verification/tools/identity_vs_baseline.py` |
 | Web y `ogs` (ida y vuelta; 438 modelos: 376 checks, 56 diferenciales y 6 de frontera) | **438/438** (4 pruebas pasan); el test calcula el número a partir del índice de casos | `verification/tools/test_web_roundtrip.py` |
@@ -938,6 +939,94 @@ env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with xslo
   Morgenstern-Price y Janbu), y **no baja** un modelo 0.4. Antes, con `--method morgenstern_price`, `janbu_simplified`,
   `janbu_corrected` o `all` (el valor por defecto), el motor rechazaba V037 con `InvalidModel: reinforcements requiere
   version "0.4"` (R11B-04). Test: `cargo test -p ogs-cli`.
+
+## Muros de contención (`.ogw.json` v0.1 y v0.2)
+
+Las cifras de esta sección están medidas en la rama `mb-dc` con el binario `ogs 0.7.0` compilado de su código
+(`cargo build --release -p ogs-cli --offline`, commit `0766312` más los cambios de documentación y CI). Los muros no
+tienen identidad con versiones anteriores: son un formato nuevo, y su salida no se compara con ninguna 0.x. Las
+guías de cada tipo, con sus ejemplos y sus fragmentos, están en [`muro-anclado.md`](muro-anclado.md) y
+[`empujes-y-muros.md`](empujes-y-muros.md).
+
+### Valores publicados
+
+Las tolerancias son las de la guía (y las de `docs/tools/validar_ejemplos_muro.py`, en el campo `publicados=`).
+
+| Caso (ID) | Magnitud | Publicado | Calculado | Diferencia | Tolerancia | Fuente de la cifra calculada |
+|---|---|---:|---:|---:|---:|---|
+| Kramer 11.1 (O6) | `P_A`, kN/m | 55,3 | 55,344 | +0,08 % | 0,5 % | `seismic.static_thrust` |
+| Kramer 11.1 (O6) | `K_AE` | 0,362 | 0,36234 | +0,09 % | 0,5 % | `seismic.rows.0.kae` |
+| Kramer 11.1 (O6) | `P_AE`, kN/m | 72,3 | 72,336 | +0,05 % | 0,5 % | `seismic.rows.0.pae` |
+| Kramer 11.1 (O6) | `ΔP_AE`, kN/m | 17 | 16,991 | −0,05 % | 2 % | `seismic.rows.0.delta_pae` |
+| Kramer 11.1 (O6) | `M_volc`, kN·m/m | 137 | 136,96 | −0,03 % | 1 % | `seismic.rows.0.overturning_moment` |
+| Das, tablestaca (O7) | `L₄`, m | 4,8 | 4,7417 | −1,21 % | 1,5 % | `sheet_pile.l4` |
+| Das, tablestaca (O7) | `D`, m | 5,46 | 5,4027 | −1,05 % | 1,5 % | `sheet_pile.embedment` |
+| Das, tablestaca (O7) | `M_máx`, kN·m/m | 209,39 | 209,58 | +0,09 % | 0,5 % | `sheet_pile.max_moment` |
+| Craig 6.4 (O12) | FS al volcamiento | 2,58 | 2,5844 | +0,17 % | 1 % | `stability.cases.0.fs_overturning` |
+| Craig 6.4 (O12) | FS al deslizamiento | 1,38 | 1,3797 | −0,02 % | 1 % | `stability.cases.0.fs_sliding` |
+| BS 8110 3.16 (O13, fuente secundaria) | FS al deslizamiento | 1,56 | 1,5677 | +0,49 % | 1 % | `stability.cases.0.fs_sliding` |
+| BS 8110 3.16 (O13) | FS al volcamiento | 4,94 | 4,9486 | +0,18 % | 1 % | `stability.cases.0.fs_overturning` |
+| ASDIP 2.0 (O14, manual) | FS al volcamiento | 4,4 | 4,3930 | −0,16 % | 1 % | `stability.cases.0.fs_overturning` |
+| ASDIP 2.0 (O14) | FS al deslizamiento | 1,58 | 1,5844 | +0,28 % | 1 % | `stability.cases.0.fs_sliding` |
+
+Las cifras de Kramer, Das y Craig están en las tablas de §7 de `empujes-y-muros.md`. Las de BS 8110 y ASDIP, en su §7.5.
+El muro berlinés FHWA (O1) se comprueba con el validador (ejemplo `fhwa-ejemplo-1`, tabla de §6 de `muro-anclado.md`).
+
+### Contraste con el motor LEM (O8)
+
+Medido con `cargo test -p ogs-wall --release --test mb2_lem_crosscheck -- --nocapture` (3 pruebas, 0,48 s):
+`P_AE` del motor de equilibrio límite frente a EM-4, en el caso S2 (`crates/ogs-wall/tests/data/sintetico_s2_muro.ogw.json`):
+
+| `k_h` | `P_AE` LEM (kN/m) | `P_AE` EM-4 (kN/m) | Diferencia |
+|---:|---:|---:|---:|
+| 0,0 | 38,5739259720 | 38,5739255074 | +0,000001 % |
+| 0,2 | 61,7233562469 | 61,7233560347 | +0,000000 % |
+| 0,4 | 103,1339416504 | 103,1339411741 | +0,000000 % |
+| 0,6 | 213,4495363235 | 213,4495365832 | −0,000000 % |
+
+Rankine y Coulomb estático sin `k_v`: +0,000002 % y +0,000001 %. Tolerancia de la prueba: 0,1 %.
+
+### Regresión de la primera parte (O4, caso sintético S1)
+
+`ogs wall crates/ogs-wall/tests/data/sintetico_s1.ogw.json` da 45 alternativas: 36 factibles y 9 inviables
+(`bond_exceeds_max`). El óptimo es 3,4 m y 15° con 1263,82; el segundo, 3,2 m y 20° con 1322,16 (brecha de 4,62 %).
+La comparación con el fixture `oraculo_mb.json` (1539 magnitudes de las 45 alternativas) se hizo con un script de un
+solo uso que no está en el repositorio: la diferencia relativa máxima es 1,3·10⁻¹³ (`R_pila`, s = 3,4 m, θ = 10°), y
+las 9 alternativas inviables coinciden en factibilidad; sus etiquetas son las del motor (véase
+[limitaciones](limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no)).
+Las pruebas versionadas de esa regresión son `test_oraculo_mb.py` (el fixture se regenera y se compara byte a byte) y
+`crates/ogs-wall/tests/mb_sweep.rs`.
+
+### Pruebas y puertas medidas
+
+| Prueba | Resultado | Comando |
+|---|---|---|
+| `ogs-wall` (todas las pruebas) | **244 pasan**, 0 fallan y 2 ignoradas (las regresiones privadas `mb_private.rs` y `mb2_private.rs`) | `cargo test -p ogs-wall --release --no-fail-fast` |
+| Contraste con LEM (O8) | **3 pasan** | `cargo test -p ogs-wall --release --test mb2_lem_crosscheck` |
+| Esquemas y oráculo Python (`test_schema_wall.py` y `verification/wall`) | **152 pasan** | `OGS_BIN=… python -m pytest -q verification/wall verification/tools/test_schema_wall.py` |
+| `pytest verification` completo, sin la ida y vuelta de la web | **2052 pasan**, 2 omitidas y 3 xfailed | `OGS_BIN=… python -m pytest -q verification --ignore=verification/tools/test_web_roundtrip.py` |
+| Validador de las guías de muro | `muro-anclado.md`: 1 ejemplo y 7 fragmentos; `empujes-y-muros.md`: 3 ejemplos y 12 fragmentos; OK | `docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs` |
+| Validador de `formato-ogs-json.md` (no cambia con esta tarea) | 20 ejemplos y 159 fragmentos; OK | `docs/tools/validar_ejemplos.py --ogs target/release/ogs` |
+| Pruebas de la CI de la web (`src/ci`) | **10 pasan** | `pnpm exec vitest run src/ci` (desde `apps/web`) |
+
+Tiempo y tamaño:
+
+- `ogs wall` sobre `sintetico_s1` (45 alternativas) y sobre `fhwa-ejemplo-1`: cerca de 1 ms en cada caso (`time`, con
+  resolución de 1 ms). El informe JSON pesa 100 691 y 100 643 bytes.
+- `apps/web/scripts/build-wasm.sh` compila y genera `ogs_wasm_bg.wasm` (807 857 bytes; 270 511 con `gzip -9`) y
+  `ogs_wall_wasm_bg.wasm` (507 593 bytes; 170 531 con `gzip -9`). Con la caché de `cargo` caliente, 14,4 s.
+  La CI comprueba ahora que el segundo `.wasm` existe (paso `wasm` de `.github/workflows/ci.yml`).
+
+### Reproducir
+
+```text
+cargo build --release -p ogs-cli
+cargo test -p ogs-wall --release --no-fail-fast
+OGS_BIN=target/release/ogs env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project \
+    --with jsonschema --with pytest python -m pytest -q -p no:cacheprovider verification/wall verification/tools/test_schema_wall.py
+env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with jsonschema \
+    python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
+```
 
 ## Bindings y CLI
 

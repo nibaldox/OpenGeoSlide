@@ -84,6 +84,11 @@ jobs:
         run: >
           uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with jsonschema --with pytest
           python -m pytest -q verification --ignore=verification/tools/test_web_roundtrip.py
+      # Las guías de muro: cada ejemplo y fragmento, contra su esquema y contra `ogs wall` (véase su docstring).
+      - name: Validador de las guías de muro
+        run: >
+          uv run -q --python 3.13 --no-project --with jsonschema
+          python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
       # E12g/R5-02: modelo original frente al texto que guarda la web, mismo código de salida y misma salida byte a byte.
       - name: Ida y vuelta de la web frente al motor real
         run: >
@@ -116,6 +121,7 @@ jobs:
           test "$(wasm-bindgen --version)" = "wasm-bindgen ${WASM_BINDGEN_VERSION}"
       - run: bash apps/web/scripts/build-wasm.sh
       - run: test -s apps/web/src/wasm/ogs_wasm_bg.wasm
+      - run: test -s apps/web/src/wasm/ogs_wall_wasm_bg.wasm
       - uses: actions/upload-artifact@v7
         with:
           name: wasm-bindings

@@ -1205,6 +1205,58 @@ Una polilínea fija se ajusta al terreno (E13c): se prolonga a lo largo de su tr
 
 **Tramos cortos (RM1C3B-02).** El error de 1 ulp al leer los números crece como ulp/L en un tramo de longitud L. Con coordenadas de decenas de metros, en tramos de menos de unos 0,4 mm puede cambiar la clase de una base a más de 1·10⁻⁹° del borde, fuera de la banda de la medición; la batería no tiene tramos así (E18s). Para los tramos extremos diminutos de la polilínea, véase [Ajuste de la polilínea al terreno](#ajuste-de-la-polilínea-al-terreno-primer-cruce).
 
+## Diseño de muros (`.ogw.json` v0.1 y v0.2): qué hace y qué no
+
+Los muros tienen su formato propio, `.ogw.json` (no es el talud `.ogs.json`), y su informe trae siempre el aviso
+`structural_checks_not_covered`. Véanse el muro berlinés en [`muro-anclado.md`](muro-anclado.md) y los tres tipos de la
+v0.2 en [`empujes-y-muros.md`](empujes-y-muros.md). Aquí están los límites que no están en esos documentos, con su
+motivo.
+
+### El diseño no cubre lo que el informe no revisa
+
+No se revisan la capacidad de soporte, la excentricidad de la resultante, el diseño estructural (hormigón, acero,
+entablado, placa, cabeza de anclaje), la estabilidad global, las etapas constructivas, el pandeo, las conexiones ni la
+deflexión. Un muro que pasa el informe no está diseñado: el informe calcula las presiones, las cargas y los factores de
+seguridad que describe cada guía, y el resto lo decide quien firma.
+
+### Admisión estrecha
+
+Cada caso fuera de lo que el método cubre es un error con la ruta del campo; el motor no extrapola. Las listas están en
+[`muro-anclado.md` §1](muro-anclado.md#1-alcance) y [`empujes-y-muros.md` §1.2](empujes-y-muros.md#12-qué-admite). En
+resumen:
+
+- **Muro berlinés:** SI, arena sin cohesión, sin nivel freático, exactamente dos filas de anclajes, terreno horizontal.
+- **Muro en voladizo:** terreno horizontal, relleno sin cohesión, sin agua, φ′ entre 0 y 50° sin incluirlos. El pasivo
+  entra solo en el deslizamiento (D16).
+- **Empuje sísmico:** muro vertical, relleno horizontal sin cohesión, sin agua. Mononobe-Okabe y Seed y Whitman; la
+  sobrecarga no entra en el barrido (aviso `surcharge_not_in_seismic`).
+- **Tablestaca:** arena homogénea sin cohesión, con Rankine, y el agua igual a ambos lados o sin agua.
+
+### Lo que el oráculo no cubre
+
+- **El pasivo de Coulomb con cohesión (MV-4a frente a MV-4b):** no hay ejemplo publicado. El informe trae los dos
+  casos (D10) y no dice cuál es el más conservador.
+- **El contraste LEM (O8)** se mide en un solo caso sintético (S2, §8.3 de [`empujes-y-muros.md`](empujes-y-muros.md)):
+  cubre el empuje sísmico de EM-4 y Rankine y Coulomb estáticos en ese caso, no el muro berlinés ni la tablestaca.
+- **Las fuentes secundarias:** BS 8110, ejemplo 3.16 (título y autor exactos por confirmar) y el manual de ASDIP
+  (en unidades de EE. UU., convertido a SI). Las cifras de Das de la tablestaca salen de una transcripción; el número
+  del ejemplo en el libro está por confirmar.
+- **La regresión privada** contra una segunda implementación no está en el repositorio: no se puede reproducir desde
+  aquí.
+
+### Etiquetas distintas del oráculo público
+
+Para una alternativa inviable por el bulbo, el motor emite `bond_exceeds_max` y el oráculo Python
+(`verification/wall/oraculo.py`) `bulbo_mayor_que_maximo`. Son el mismo criterio (sus nueve alternativas inviables
+coinciden); el informe usa el nombre del motor. Al comparar con el oráculo, hay que traducir la etiqueta.
+
+### El barrido es una grilla
+
+Con `optimization`, el óptimo es el mejor punto de una grilla de separaciones e inclinaciones de la entrada. Con la grilla
+de 2,0 a 3,6 m y de 10° a 30° del caso sintético S1, el óptimo es 3,4 m y 15°, con una brecha de 4,6 % frente a la
+segunda alternativa; el óptimo es el de esa grilla. Un empate a menos de 0,5 % sale como
+`optimum_near_tie`.
+
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
 Los *Known issues* de la web de la 0.5.0 y de la 0.5.1 quedaron corregidos en el bloque CM, publicado con la
