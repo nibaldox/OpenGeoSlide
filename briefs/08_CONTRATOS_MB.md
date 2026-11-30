@@ -1002,3 +1002,31 @@ exportados por `apps/web/src/wall/views/index.tsx` (esqueleto del coordinador qu
 9. **e2e.** `docs/mb/e2e/muros.mjs` se reescribe para el armazón en la ola 3 (P1-E) con W01–W12 de `PLAN_A.md`; las
    tareas de la ola 2 entregan sus propias sondas y capturas. La ola 2 se integra en una rama `mb-p1` y pasa a
    `mb-integracion` recién con la ola 3 en verde.
+
+### MB-E20 · Modelo A, fase 2: un solo documento activo (talud o muro) dentro de `App`
+
+La herramienta de muros deja de ser una página aparte: `App` monta el documento activo, que es un talud (`EditorApp`) o un
+muro (`WallApp`), bajo la misma cabecera. MB-E1 se amplía a lo que sigue. `src/engine/**`, `.ogs.json`, `.ogw.json`,
+`ogs-core` y los dos WASM siguen idénticos. Para el documento de talud valen A01–A17 sin cambios, salvo los ítems nuevos
+del menú «Archivo» y la salida del enlace «Muros» de la cabecera.
+
+1. **Un documento activo.** `App` guarda el tipo activo (`'slope' | 'wall'`) y monta uno solo de los dos; el otro se
+   desmonta. La URL lo refleja con `history.replaceState`: `?herramienta=muros` con un muro activo y sin parámetro con
+   un talud. Así, recargar vuelve al mismo tipo y su borrador ofrece recuperarse. Los enlaces viejos a
+   `?herramienta=muros` siguen abriendo un muro. Desaparecen `WallPage`, el enlace «Muros» de la cabecera del editor y
+   el enlace «Taludes» de la cabecera de muros. El subtítulo de la cabecera dice el tipo: «Estabilidad de taludes 2D ·
+   equilibrio límite» o «Diseño de muros · <tipo>».
+2. **Cambiar de tipo.** Desde el talud: «Archivo ▸ Nuevo ▸ Muro ▸» con los cuatro tipos, los ejemplos de muro en el
+   selector de ejemplos (en su propio grupo) y «Abrir» con un `.ogw.json` (se detecta por `format` y, sin `format`, por
+   `wall.type`). Desde el muro: «Archivo ▸ Nuevo ▸ Talud» (el modelo inicial del editor) y «Abrir» con un `.ogs.json`.
+   Si el documento que se deja tiene cambios sin guardar, se pide la misma confirmación que al abrir otro archivo. Si
+   se confirma, su borrador se borra, como al reemplazar un documento del mismo tipo.
+3. **Contrato entre los dos lados.** `WallAppProps` gana `initial?: { text: string; fileName: string | null } | {
+   newKind: WallKind }` y `onSwitchToSlope?: (open: { text: string; fileName: string } | null) => void`.
+   `EditorAppProps` gana `initialOpen?: { text: string; fileName: string }` y `onSwitchToWall?: (init:
+   WallAppProps['initial']) => void`. Cada lado confirma el descarte antes de llamar al cambio.
+4. **Carga diferida.** Con un muro activo no se descarga el código del editor (el módulo con «Sismo (pseudoestático)»).
+   Con un talud activo no se descarga el código ni el WASM de muros. El JS de la ruta de muros no crece más de un 10 %
+   frente a la fase 1. `carga_diferida.mjs` lo mide.
+5. **Ayuda y guía.** «Ayuda» gana una sección «Diseño de muros», con los cuatro tipos, cómo se cambia de documento y el
+   sentido de `k_v` en cada uno. La guía de primera visita solo se ofrece con un talud activo.
