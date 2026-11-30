@@ -180,8 +180,11 @@ async function dialogTitle(page) {
 
 /** Cancela la confirmación abierta («Seguir editando») y espera a que se cierre. */
 async function keepEditing(page) {
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Seguir editando', exact: true }).click().catch(() => {});
-  await page.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  // El diálogo de reemplazo dice «Seguir editando»; el de cambio de paso, «Seguir en este paso». Sin el botón correcto el
+  // diálogo queda abierto y tapa las pestañas: por eso se espera a que desaparezca.
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: /^Seguir (editando|en este paso)$/ }).first().click().catch(() => {});
+  await dialog.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
 }
 
 /** Elige un ejemplo publicado en «Archivo» (con la confirmación si hay cambios sin guardar). */
@@ -417,7 +420,8 @@ async function draftBlocking(page, tag) {
   const stepTitle = asked ? await dialogTitle(page) : null;
   await keepEditing(page);
   const stillSismo = (await page.locator('#wa-tab-sismo').getAttribute('aria-selected')) === 'true';
-  check(`${tag}: cambiar de paso con un borrador inválido pide confirmación, y «Seguir editando» se queda en el paso`, asked && stillSismo, { titulo: stepTitle, pasoSismo: stillSismo });
+  const cerrado = !(await page.getByRole('alertdialog').isVisible().catch(() => false));
+  check(`${tag}: cambiar de paso con un borrador inválido pide confirmación, y «Seguir en este paso» cierra el diálogo y se queda en el paso`, asked && stillSismo && cerrado, { titulo: stepTitle, pasoSismo: stillSismo, cerrado });
 
   // El bloqueo sobrevive a cambiar de vista (MB-E16 punto 8: «también al cambiar de pestaña»).
   await goView(page, 'report');
@@ -1543,6 +1547,7 @@ async function w04w05(browser, theme) {
   try {
     await gotoWall(page);
     await calculate(page, 'craig_ejemplo_6_4');
+    await expandHud(page); // si el HUD es compacto, las cifras están en el cuerpo plegado: se despliega antes de leerlas
     const f = await page.evaluate(async () => {
       await document.fonts.ready;
       const fams = [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family.replace(/["']/g, ''));
@@ -2028,6 +2033,74 @@ async function wPlus(browser) {
   }
 }
 
+/**
+ * HUD compacto (P1-U2): bajo 1200 px, y siempre en el berlinés, `result-summary` es una línea con un botón
+ * (`wall-hud-pill`, con `aria-expanded`) que despliega el cuerpo, que va oculto hasta entonces. A 1440 px el voladizo no
+ * es compacto: sin botón y con el cuerpo a la vista.
+ */
+async function hudCompacto(browser) {
+  const casos = [
+    [1024, 'craig_ejemplo_6_4', 'voladizo a 1024 px', /FS desliz\. 1,380 · volc\. 2,584/],
+    [1440, 'fhwa_ejemplo_1', 'berlinés a 1440 px', /Factible/],
+    [390, 'das_tablestaca', 'tablestaca a 390 px', /ficha 5,40 m/],
+  ];
+  for (const [w, file, nombre, dato] of casos) {
+    const { ctx, page, errors } = await openContext(browser, 'light', w, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, file);
+      await page.waitForTimeout(300);
+      const antes = await page.evaluate(() => {
+        const pill = document.querySelector('[data-testid="wall-hud-pill"]');
+        const body = document.querySelector('[data-testid="result-summary"] .wall-hud-body');
+        const texto = pill?.querySelector('.wall-hud-pill-text');
+        const st = texto ? getComputedStyle(texto) : null;
+        const lh = st ? parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.2 : 0;
+        return {
+          pill: pill !== null,
+          expandido: pill?.getAttribute('aria-expanded') ?? null,
+          alto: pill ? Math.round(pill.getBoundingClientRect().height) : null,
+          lineas: texto && lh ? Math.round(texto.getBoundingClientRect().height / lh) : null,
+          dato: pill ? pill.textContent.replace(/\s+/g, ' ').trim() : null,
+          cuerpoVisible: body ? getComputedStyle(body).display !== 'none' : null,
+        };
+      });
+      const plegado = antes.pill && antes.expandido === 'false' && antes.cuerpoVisible === false && antes.lineas === 1 && antes.alto <= 56 && dato.test(antes.dato ?? '');
+      check(`W+ HUD compacto, ${nombre}: el resumen es una línea con un botón que lo despliega (cuerpo oculto)`, plegado, antes);
+      await page.locator('[data-testid="wall-hud-pill"]').click();
+      await page.waitForTimeout(200);
+      const desplegado = await page.evaluate(() => ({
+        expandido: document.querySelector('[data-testid="wall-hud-pill"]')?.getAttribute('aria-expanded') ?? null,
+        cuerpoVisible: getComputedStyle(document.querySelector('[data-testid="result-summary"] .wall-hud-body')).display !== 'none',
+        valorVisible: [...document.querySelectorAll('[data-testid="result-summary"] .wall-hud-value')].some((v) => v.getClientRects().length > 0),
+      }));
+      check(`W+ HUD compacto, ${nombre}: el botón despliega el cuerpo con las cifras (aria-expanded=true)`, desplegado.expandido === 'true' && desplegado.cuerpoVisible && desplegado.valorVisible, desplegado);
+    } catch (error) {
+      check(`W+ HUD compacto, ${nombre}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`W+ HUD compacto, ${nombre}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
+  const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+  try {
+    await gotoWall(page);
+    await calculate(page, 'craig_ejemplo_6_4');
+    await page.waitForTimeout(300);
+    const sinBoton = await page.evaluate(() => ({
+      pill: document.querySelector('[data-testid="wall-hud-pill"]') !== null,
+      cuerpoVisible: getComputedStyle(document.querySelector('[data-testid="result-summary"] .wall-hud-body')).display !== 'none',
+      valorVisible: [...document.querySelectorAll('[data-testid="result-summary"] .wall-hud-value')].some((v) => v.getClientRects().length > 0),
+    }));
+    check('W+ HUD no compacto, voladizo a 1440 px: sin botón y con el cuerpo a la vista', !sinBoton.pill && sinBoton.cuerpoVisible && sinBoton.valorVisible, sinBoton);
+  } catch (error) {
+    check('W+ HUD no compacto, voladizo a 1440 px: sin excepciones', false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check('W+ HUD no compacto, voladizo a 1440 px: sin errores de página ni de consola', errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
 /** Modo sin conexión: tras una carga en línea con el service worker activo, la página abre sin red y calcula FHWA. */
 async function runOffline(browser) {
   const started = Date.now();
@@ -2099,6 +2172,7 @@ try {
   await w07w08(browser);
   await w09(browser);
   await w10(browser);
+  await hudCompacto(browser);
   await wPlus(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
