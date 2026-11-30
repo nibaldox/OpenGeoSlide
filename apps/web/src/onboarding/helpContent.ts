@@ -419,7 +419,7 @@ export const WALL_HELP = {
     { title: 'Tablestaca en voladizo', body: 'Tablestaca en arena (Rankine): ficha y momento máximo.' },
   ],
   changing: [
-    'Archivo ▸ Nuevo ▸ Muro abre un documento nuevo con la plantilla del tipo elegido. Desde el muro, Archivo ▸ Nuevo ▸ Talud vuelve al editor con el modelo inicial.',
+    'Archivo ▸ Nuevo ▸ Muro abre un documento nuevo con la plantilla del tipo elegido. Desde el muro, Archivo ▸ Nuevo ▸ Talud vacío (o Talud simple…) vuelve al editor.',
     'El selector de ejemplos de Archivo tiene un grupo «Ejemplos de muro»; elegir uno cambia de documento.',
     'Archivo ▸ Abrir lee un .ogw.json (muro) o un .ogs.json (talud): el archivo decide qué documento se ve.',
     'Si el documento que se deja tiene cambios sin guardar, se pide confirmación. «Seguir editando» lo conserva.',

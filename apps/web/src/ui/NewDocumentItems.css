@@ -1,0 +1,35 @@
+/* Bloque «Nuevo» del menú «Archivo» (ui/NewDocumentItems.tsx, MB-E22.1). Los tipos de muro van sangrados bajo «Muro» y con una
+   guía vertical que los agrupa. Medido en Chrome a 1440: el texto de «Muro» está a 12 px del borde del botón; con 16 px de
+   margen, 1 px de guía y 16 px de relleno, los tipos quedan a ~21 px (la exigencia es 16). */
+
+.nd-new {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Rótulo de sección: los valores de `.ex-heading` («Ejemplos destacados», editor/app/ExamplePicker.css). */
+.nd-heading {
+  padding: 0 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ui-ink-muted);
+}
+
+.nd-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 2px 16px;
+  border-inline-start: 1px solid var(--ui-border);
+}
+
+.nd-kinds button {
+  width: 100%;
+  padding-inline-start: 16px;
+}
+
+.nd-chevron {
+  display: inline-block;
+}

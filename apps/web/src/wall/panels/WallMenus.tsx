@@ -4,11 +4,12 @@
 // `ex-select` del selector de ejemplos del editor (`editor/app/ExamplePicker.tsx`) y su hoja: alto mínimo de 32 px (W12).
 
 import '../../editor/app/ExamplePicker.css';
+import { NewDocumentItems } from '../../ui/NewDocumentItems';
 import { DropdownMenu } from '../../ui/DropdownMenu';
 import { WALL_EXAMPLE_GROUPS } from '../examples';
-import { KIND_TITLES } from '../form02';
-import { WALL_KINDS, type WallKind } from '../types';
+import { type WallKind } from '../types';
 import type { WallExports } from '../views/types';
+import type { SlopeNew } from '../../appKind';
 
 export interface WallMenusProps {
   /** Ejemplo cargado (`''` si el documento es nuevo o se editó desde otro origen). */
@@ -19,9 +20,10 @@ export interface WallMenusProps {
   exports: WallExports;
   /** Se abrió «Exportar» sin resultado válido: es un intento, y la pista de exportación se muestra. */
   onExportOpen: () => void;
+  /** «Muro ▸ <tipo>» del bloque «Nuevo»: documento nuevo con la plantilla del tipo. */
   onNew: (kind: WallKind) => void;
-  /** «Nuevo: Talud» (MB-E20.2): solo si el armazón puede cambiar al editor de taludes. */
-  onNewSlope?: () => void;
+  /** «Talud vacío» y «Talud simple…» del bloque «Nuevo» (MB-E22.1): cambian al editor de taludes, tras confirmar el descarte. */
+  onNewSlope: (kind: SlopeNew) => void;
   onOpen: () => void;
   onSave: () => void;
   onPickExample: (file: string) => void;
@@ -40,25 +42,11 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
       }}
     >
       <DropdownMenu label="Archivo">
-        <span className="dd-note" id="wa-new-hint">
-          Nuevo documento con la plantilla del tipo. Se conservan el identificador y el título.
-        </span>
-        {WALL_KINDS.map((k) => (
-          <button key={k} type="button" onClick={() => onNew(k)} aria-describedby="wa-new-hint">
-            Nuevo: {KIND_TITLES[k]}
-          </button>
-        ))}
-        {onNewSlope ? (
-          <>
-            <hr />
-            <button type="button" onClick={onNewSlope} title="Abre el editor de taludes con su modelo inicial">
-              Nuevo: Talud
-            </button>
-          </>
-        ) : null}
+        {/* El mismo bloque «Nuevo» que el talud (MB-E22.1): mismos nombres, mismo orden. */}
+        <NewDocumentItems onEmptySlope={() => onNewSlope('empty')} onSimpleSlope={() => onNewSlope('simple')} onNewWall={onNew} />
         <hr />
         <button type="button" onClick={onOpen} title="Ctrl+O" aria-keyshortcuts="Control+O">
-          Abrir…
+          Abrir
         </button>
         <button type="button" onClick={onSave} disabled={saveBlocked} title={saveTitle} aria-keyshortcuts="Control+S">
           Guardar
