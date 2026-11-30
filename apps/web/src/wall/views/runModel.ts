@@ -97,6 +97,11 @@ export interface HudLine {
 export interface WallHud {
   /** «Muro en voladizo», «Muro berlinés»… */
   title: string;
+  /**
+   * Una línea con lo esencial, para el HUD compacto (bajo 1200 px y en el berlinés): «FS desliz. 1,380 · volc. 2,584 ·
+   * Rankine · 1 aviso». Sale del mismo informe que las líneas.
+   */
+  compact: string;
   lines: HudLine[];
   /** Veredicto neutral (nunca verde), o `null` si el tipo no tiene uno. */
   verdict: string | null;
@@ -111,6 +116,56 @@ export interface WallHud {
  * separación, carga de diseño y pila. Tablestaca: ficha y momento máximo. Empuje sísmico: ΔP_AE y empuje estático.
  */
 export function hudOf(report: WallAnyReport, selected: string | null): WallHud | null {
+  const body = hudBody(report, selected);
+  if (body === null) return null;
+  return { ...body, compact: hudCompactOf(report, selected, body.warnings) };
+}
+
+type HudBody = Omit<WallHud, 'compact'>;
+
+/** Línea compacta del HUD (MB-P1U2): los datos del informe en una línea, con el número de avisos al final. */
+function hudCompactOf(report: WallAnyReport, selected: string | null, warnings: number): string {
+  const kind = reportKind(report);
+  const avisos = warnings === 0 ? null : warnings === 1 ? '1 aviso' : `${warnings} avisos`;
+  const join = (parts: (string | null)[]): string => parts.filter((p): p is string => p !== null && p !== '').join(' · ');
+  if (kind === 'cantilever_retaining') {
+    const r = report as WallRetainingReport;
+    const chosen = selected === null ? undefined : r.stability.cases.find((c) => c.id === selected);
+    if (chosen !== undefined) {
+      return join([`FS desliz. ${slidingText(chosen.fs_sliding)}`, `volc. ${fsText(chosen.fs_overturning)}`, CASE_LABEL[chosen.id], avisos]);
+    }
+    const ex = retainingExtremes(r.stability.cases);
+    return join([
+      `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`,
+      `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`,
+      ex.sliding ? CASE_LABEL[ex.sliding.caseId] : null,
+      avisos,
+    ]);
+  }
+  if (kind === 'soldier_pile_lagging') {
+    const d = (report as WallReport).design;
+    return join([
+      d.feasible ? 'Factible' : 'No factible',
+      `s ${formatNumber(d.spacing, 2)} m`,
+      `θ ${formatNumber(d.inclination, 1)}°`,
+      `${d.piles} pilas`,
+      `${d.anchors} anclajes`,
+      avisos,
+    ]);
+  }
+  if (kind === 'cantilever_sheet_pile') {
+    const b = (report as WallSheetPileReport).sheet_pile;
+    return join([`ficha ${formatNumber(b.embedment_adopted, 2)} m`, `momento ${formatNumber(b.max_moment, 1)} kN·m/m`, avisos]);
+  }
+  const s = (report as WallEarthThrustReport).seismic;
+  const mononobe = s.methods.includes('mononobe_okabe');
+  const solved = s.rows.filter((row) => (mononobe ? row.status === 'ok' && row.delta_pae !== null : true));
+  const row = solved[solved.length - 1] ?? null;
+  const dp = row === null ? null : mononobe ? row.delta_pae : row.delta_pae_seed_whitman;
+  return join([`ΔP_AE ${dp === null ? 'sin solución' : `${formatNumber(dp, 2)} kN/m`}`, `P_A ${formatNumber(s.static_thrust, 2)} kN/m`, avisos]);
+}
+
+function hudBody(report: WallAnyReport, selected: string | null): HudBody | null {
   const kind = reportKind(report);
   if (kind === null) return null;
   const title = KIND_HUD_TITLE[kind];
