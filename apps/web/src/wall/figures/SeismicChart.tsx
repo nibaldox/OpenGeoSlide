@@ -7,8 +7,9 @@
 
 import './figures.css';
 import { formatDecimal } from './draw';
+import { labelWidth } from './retaining';
 import { SymHtml, SymSvg } from './symbols';
-import { chartMap, seismicChart, type SeismicChartInput, type SeismicSeriesId } from './seismic';
+import { chartMap, NO_SOLUTION_GAP_PX, noSolutionLabelSide, seismicChart, type SeismicChartInput, type SeismicSeriesId } from './seismic';
 
 export interface SeismicChartProps {
   input: SeismicChartInput;
@@ -22,6 +23,8 @@ const LEFT = 78;
 const RIGHT = 28;
 const TOP = 28;
 const BOTTOM = 56;
+/** Tamaño de letra de los números del gráfico (px, el de `.fig-num`): mide el rótulo sin solución. */
+const LABEL_FONT_PX = 11;
 
 /** Decimales que muestra un tick de paso `step` (1 → 0, 0,1 → 1, 0,05 → 2). */
 function decimalsFor(step: number): number {
@@ -29,10 +32,9 @@ function decimalsFor(step: number): number {
   return Math.min(4, Math.ceil(-Math.log10(step) - 1e-9));
 }
 
-const SERIES_LABEL: Record<SeismicSeriesId, string> = {
+const SERIES_LABEL: Record<Exclude<SeismicSeriesId, 'seed_whitman'>, string> = {
   mononobe_okabe: 'Mononobe-Okabe, magnitud',
   mononobe_okabe_horizontal: 'Mononobe-Okabe, componente horizontal',
-  seed_whitman: 'Seed y Whitman (¾·k_h·½γH²)',
 };
 
 export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
@@ -43,6 +45,12 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
   const axisY = VIEW_H - BOTTOM;
   const xDec = decimalsFor(g.x.step);
   const yDec = decimalsFor(g.y.step);
+  // Rótulo de las filas sin solución: a la derecha de su marca si cabe a la derecha de la recta k_h,lím; si no, a la izquierda de la recta.
+  const noSolution = g.noSolutionLabel;
+  const noSolutionSide = noSolution
+    ? noSolutionLabelSide(x(noSolution.x), x(g.limit), labelWidth(noSolution.text, LABEL_FONT_PX), VIEW_W - RIGHT)
+    : 'right';
+  const noSolutionX = noSolution ? (noSolutionSide === 'right' ? x(noSolution.x) + NO_SOLUTION_GAP_PX : x(g.limit) - 6) : 0;
 
   const mo = g.series[0].points;
   const peak = mo.reduce((best, p) => (p.y > best.y ? p : best), mo[0] ?? { x: 0, y: 0 });
@@ -102,9 +110,9 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
             <path key={`ns${i}`} d={`M${x(k) - 5},${axisY - 5} L${x(k) + 5},${axisY + 5} M${x(k) + 5},${axisY - 5} L${x(k) - 5},${axisY + 5}`} />
           ))}
         </g>
-        {g.noSolutionLabel && (
-          <text className="fig-text fig-num fig-halo" x={x(g.noSolutionLabel.x) + 8} y={axisY - 12} textAnchor="end">
-            <SymSvg text={g.noSolutionLabel.text} />
+        {noSolution && (
+          <text className="fig-text fig-num fig-halo" x={noSolutionX} y={axisY - 12} textAnchor={noSolutionSide === 'right' ? 'start' : 'end'}>
+            <SymSvg text={noSolution.text} />
           </text>
         )}
 
@@ -128,7 +136,7 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
           <span className="fig-key fig-key-horiz" aria-hidden="true" /> {SERIES_LABEL.mononobe_okabe_horizontal}
         </li>
         <li>
-          <span className="fig-key fig-key-sw" aria-hidden="true" /> {SERIES_LABEL.seed_whitman}
+          <span className="fig-key fig-key-sw" aria-hidden="true" /> Seed y Whitman (¾·<SymHtml text="k_h" />·½γH²)
         </li>
         <li>
           <span className="fig-key fig-key-limit" aria-hidden="true" /> Límite <SymHtml text="k_h,lím" /> = tan φ′·(1 − <SymHtml text="k_v" />)
