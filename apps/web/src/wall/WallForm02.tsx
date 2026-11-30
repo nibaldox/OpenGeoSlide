@@ -34,6 +34,7 @@ import {
 import { getAt, setAt, type Doc, type Issue } from './form';
 import { NO_VALUE } from './format';
 import { stepOfPath } from './state/steps';
+import { fieldLabelOf } from './fieldLabels';
 import type { WallSeismicMethod, WallTheory } from './types';
 
 
@@ -86,11 +87,11 @@ function IssueList({ issues, paths }: { issues: Issue[]; paths: readonly string[
 
 // ── Documento y muro ────────────────────────────────────────────────────────────────────────────────────────
 
-function DocumentSection({ ctx }: { ctx: FormContext }) {
+function DocumentSection({ ctx, kind }: { ctx: FormContext; kind: Kind02 }) {
   return (
     <Section id="wf2-sec-documento" title="Documento" note="Unidades SI: m, kN/m³, kPa y grados.">
-      <TextField ctx={ctx} path="meta.id" label="Identificador" required hint="Sin espacios ni acentos: sale en el nombre del archivo." />
-      <TextField ctx={ctx} path="meta.title" label="Título" required />
+      <TextField ctx={ctx} path="meta.id" label={fieldLabelOf(kind, 'meta.id')} required hint="Sin espacios ni acentos: sale en el nombre del archivo." />
+      <TextField ctx={ctx} path="meta.title" label={fieldLabelOf(kind, 'meta.title')} required />
     </Section>
   );
 }
@@ -106,12 +107,12 @@ function RetainingWallSection({ ctx, onReplace }: { ctx: FormContext; onReplace:
   const base = isNum(toe) && isNum(stem) && isNum(heel) ? toe + stem + heel : null;
   return (
     <Section id="wf2-sec-muro" title="Muro" note="Puntera, vástago y talón: B = puntera + vástago + talón.">
-      <NumberField ctx={ctx} path="wall.unit_weight" label="Peso unitario del concreto γ_c" unit="kN/m³" required />
-      <NumberField ctx={ctx} path="wall.stem.height" label="Altura del vástago h_v" unit="m" required />
-      <NumberField ctx={ctx} path="wall.stem.thickness" label="Espesor del vástago t" unit="m" required />
-      <NumberField ctx={ctx} path="wall.base.thickness" label="Espesor de la losa e" unit="m" required />
-      <NumberField ctx={ctx} path="wall.base.toe" label="Puntera" unit="m" required hint="0 o más." />
-      <NumberField ctx={ctx} path="wall.base.heel" label="Talón" unit="m" required hint="0 o más." />
+      <NumberField ctx={ctx} path="wall.unit_weight" label={fieldLabelOf('cantilever_retaining', 'wall.unit_weight')} unit="kN/m³" required />
+      <NumberField ctx={ctx} path="wall.stem.height" label={fieldLabelOf('cantilever_retaining', 'wall.stem.height')} unit="m" required />
+      <NumberField ctx={ctx} path="wall.stem.thickness" label={fieldLabelOf('cantilever_retaining', 'wall.stem.thickness')} unit="m" required />
+      <NumberField ctx={ctx} path="wall.base.thickness" label={fieldLabelOf('cantilever_retaining', 'wall.base.thickness')} unit="m" required />
+      <NumberField ctx={ctx} path="wall.base.toe" label={fieldLabelOf('cantilever_retaining', 'wall.base.toe')} unit="m" required hint="0 o más." />
+      <NumberField ctx={ctx} path="wall.base.heel" label={fieldLabelOf('cantilever_retaining', 'wall.base.heel')} unit="m" required hint="0 o más." />
       <p className="wall-meta wall-span">
         {base === null ? `B: ${NO_VALUE}` : `B = ${fmt(base, 2)} m`}
       </p>
@@ -124,9 +125,9 @@ function RetainingWallSection({ ctx, onReplace }: { ctx: FormContext; onReplace:
       />
       {hasKey ? (
         <>
-          <NumberField ctx={ctx} path="wall.key.depth" label="Profundidad de la llave" unit="m" required />
-          <NumberField ctx={ctx} path="wall.key.width" label="Ancho de la llave" unit="m" required />
-          <NumberField ctx={ctx} path="wall.key.offset" label="Distancia de la llave a la puntera" unit="m" required hint="offset + ancho ≤ B." />
+          <NumberField ctx={ctx} path="wall.key.depth" label={fieldLabelOf('cantilever_retaining', 'wall.key.depth')} unit="m" required />
+          <NumberField ctx={ctx} path="wall.key.width" label={fieldLabelOf('cantilever_retaining', 'wall.key.width')} unit="m" required />
+          <NumberField ctx={ctx} path="wall.key.offset" label={fieldLabelOf('cantilever_retaining', 'wall.key.offset')} unit="m" required hint="offset + ancho ≤ B." />
         </>
       ) : null}
     </Section>
@@ -135,13 +136,13 @@ function RetainingWallSection({ ctx, onReplace }: { ctx: FormContext; onReplace:
 
 // ── Terreno (común) ─────────────────────────────────────────────────────────────────────────────────────────
 
-function BackfillFields({ ctx, base, title, cohesionHint }: { ctx: FormContext; base: string; title: string; cohesionHint: string }) {
+function BackfillFields({ ctx, kind, base, title, cohesionHint }: { ctx: FormContext; kind: Kind02; base: string; title: string; cohesionHint: string }) {
   return (
     <>
       <p className="wall-subhead">{title}</p>
-      <NumberField ctx={ctx} path={`${base}.unit_weight`} label="Peso unitario γ" unit="kN/m³" required />
-      <NumberField ctx={ctx} path={`${base}.friction_angle`} label="Ángulo de fricción φ′" unit="°" required />
-      <NumberField ctx={ctx} path={`${base}.cohesion`} label="Cohesión c′" unit="kPa" hint={cohesionHint} required />
+      <NumberField ctx={ctx} path={`${base}.unit_weight`} label={fieldLabelOf(kind, `${base}.unit_weight`)} unit="kN/m³" required />
+      <NumberField ctx={ctx} path={`${base}.friction_angle`} label={fieldLabelOf(kind, `${base}.friction_angle`)} unit="°" required />
+      <NumberField ctx={ctx} path={`${base}.cohesion`} label={fieldLabelOf(kind, `${base}.cohesion`)} unit="kPa" hint={cohesionHint} required />
     </>
   );
 }
@@ -186,7 +187,7 @@ function FrictionPair({ ctx, onReplace, pair }: { ctx: FormContext; onReplace: (
         key={path}
         ctx={ctx}
         path={path}
-        label={mode === 'ratio' ? `Razón ${labels.symbol}/φ′` : `Ángulo ${labels.symbol}`}
+        label={fieldLabelOf('cantilever_retaining', path)}
         unit={mode === 'ratio' ? undefined : '°'}
         hint={mode === 'ratio' ? `Se multiplica por ${labels.phi} para dar el ángulo.` : `Entre 0 y ${labels.phi}.`}
         required
@@ -252,7 +253,7 @@ function TheoriesSection({ ctx, onReplace }: { ctx: FormContext; onReplace: (nex
   return (
     <Section id="wf2-sec-teorias" title="Teorías" note="Una o dos teorías distintas. El informe trae los casos de cada una.">
       <fieldset className="wall-span wall-fieldset">
-        <legend>Teorías de empuje</legend>
+        <legend>{fieldLabelOf('cantilever_retaining', 'stability.theories')}</legend>
         {theories.map((t) => (
           <CheckField
             key={t.id}
@@ -290,7 +291,7 @@ const METHOD_LABELS: { id: WallSeismicMethod; label: string }[] = [
 ];
 
 /** Lista de k_h: el texto se escribe con «;» y coma decimal; solo una lista válida llega al documento. */
-function KhList({ ctx }: { ctx: FormContext }) {
+function KhList({ ctx, kind }: { ctx: FormContext; kind: Kind02 }) {
   const value = getAt(ctx.doc, 'seismic.kh');
   const serialized = JSON.stringify(value);
   const [draft, setDraft] = useState(khListText(value));
@@ -303,7 +304,7 @@ function KhList({ ctx }: { ctx: FormContext }) {
   useDraftReport(ctx, 'seismic.kh.list', 'Valores de k_h', invalid ? draft : null);
   return (
     <div className="wall-field wall-span">
-      <label htmlFor={id}>Valores de k_h (separados por «;»)</label>
+      <label htmlFor={id}>{fieldLabelOf(kind, 'seismic.kh.list')}</label>
       <input
         id={id}
         className="wall-input"
@@ -329,7 +330,7 @@ function KhList({ ctx }: { ctx: FormContext }) {
   );
 }
 
-export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+export function SeismicFields({ ctx, kind, onReplace }: { ctx: FormContext; kind: Kind02; onReplace: (next: Doc) => void }) {
   const mode: KhMode = khModeOf(ctx.doc);
   const from = getAt(ctx.doc, 'seismic.kh.from');
   const to = getAt(ctx.doc, 'seismic.kh.to');
@@ -347,12 +348,12 @@ export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace:
       </div>
       {mode === 'grid' ? (
         <>
-          <NumberField ctx={ctx} path="seismic.kh.from" label="k_h: desde" required />
-          <NumberField ctx={ctx} path="seismic.kh.to" label="k_h: hasta" required hint={count !== undefined ? `${count} valores.` : undefined} />
-          <NumberField ctx={ctx} path="seismic.kh.step" label="k_h: paso" required />
+          <NumberField ctx={ctx} path="seismic.kh.from" label={fieldLabelOf(kind, 'seismic.kh.from')} required />
+          <NumberField ctx={ctx} path="seismic.kh.to" label={fieldLabelOf(kind, 'seismic.kh.to')} required hint={count !== undefined ? `${count} valores.` : undefined} />
+          <NumberField ctx={ctx} path="seismic.kh.step" label={fieldLabelOf(kind, 'seismic.kh.step')} required />
         </>
       ) : (
-        <KhList ctx={ctx} />
+        <KhList ctx={ctx} kind={kind} />
       )}
       <NumberField
         ctx={ctx}
@@ -377,7 +378,7 @@ export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace:
   );
 }
 
-function SeismicSection({ ctx, onReplace, optional }: { ctx: FormContext; onReplace: (next: Doc) => void; optional: boolean }) {
+function SeismicSection({ ctx, kind, onReplace, optional }: { ctx: FormContext; kind: Kind02; onReplace: (next: Doc) => void; optional: boolean }) {
   return (
     <Section
       id="wf2-sec-sismo"
@@ -392,7 +393,7 @@ function SeismicSection({ ctx, onReplace, optional }: { ctx: FormContext; onRepl
           onChange={(on) => onReplace(setSeismicOn(ctx.doc, on))}
         />
       ) : null}
-      {optional && !hasSeismic(ctx.doc) ? null : <SeismicFields ctx={ctx} onReplace={onReplace} />}
+      {optional && !hasSeismic(ctx.doc) ? null : <SeismicFields ctx={ctx} kind={kind} onReplace={onReplace} />}
     </Section>
   );
 }
@@ -402,20 +403,21 @@ export function RetainingForm({ ctx, onReplace, step }: StepFormProps) {
     <>
       {step === 'geometria' ? (
         <>
-          <DocumentSection ctx={ctx} />
+          <DocumentSection ctx={ctx} kind="cantilever_retaining" />
           <RetainingWallSection ctx={ctx} onReplace={onReplace} />
         </>
       ) : null}
       {step === 'relleno' ? (
         <Section id="wf2-sec-terreno" title="Terreno">
-          <BackfillFields ctx={ctx} base="ground.backfill" title="Estrato 1: relleno, detrás del muro" cohesionHint="Solo arena sin cohesión (0)." />
+          <BackfillFields ctx={ctx} kind="cantilever_retaining" base="ground.backfill" title="Estrato 1: relleno, detrás del muro" cohesionHint="Solo arena sin cohesión (0)." />
           <BackfillFields
             ctx={ctx}
+            kind="cantilever_retaining"
             base="ground.foundation"
             title="Estrato 2: cimentación, bajo la base"
             cohesionHint="0 o más (c′₂ entra en la adhesión y en el pasivo)."
           />
-          <NumberField ctx={ctx} path="ground.front_cover" label="Recubrimiento delante del muro" unit="m" required hint="0 o más. Con llave, el pasivo llega bajo la llave." />
+          <NumberField ctx={ctx} path="ground.front_cover" label={fieldLabelOf('cantilever_retaining', 'ground.front_cover')} unit="m" required hint="0 o más. Con llave, el pasivo llega bajo la llave." />
         </Section>
       ) : null}
       {step === 'agua' ? (
@@ -441,7 +443,7 @@ export function RetainingForm({ ctx, onReplace, step }: StepFormProps) {
           <PassiveSection ctx={ctx} onReplace={onReplace} />
         </>
       ) : null}
-      {step === 'sismo' ? <SeismicSection ctx={ctx} onReplace={onReplace} optional /> : null}
+      {step === 'sismo' ? <SeismicSection ctx={ctx} kind="cantilever_retaining" onReplace={onReplace} optional /> : null}
       {step === 'teorias' ? <TheoriesSection ctx={ctx} onReplace={onReplace} /> : null}
     </>
   );
@@ -452,24 +454,24 @@ export function EarthThrustForm({ ctx, onReplace, step }: StepFormProps) {
     <>
       {step === 'muro' ? (
         <>
-          <DocumentSection ctx={ctx} />
+          <DocumentSection ctx={ctx} kind="earth_thrust" />
           <Section id="wf2-sec-muro" title="Muro" note="Muro vertical con relleno horizontal: el empuje sísmico sobre él.">
-            <NumberField ctx={ctx} path="wall.height" label="Altura del muro H" unit="m" required />
+            <NumberField ctx={ctx} path="wall.height" label={fieldLabelOf('earth_thrust', 'wall.height')} unit="m" required />
           </Section>
         </>
       ) : null}
       {step === 'terreno' ? (
         <Section id="wf2-sec-terreno" title="Terreno">
-          <BackfillFields ctx={ctx} base="ground.backfill" title="Relleno" cohesionHint="Solo arena sin cohesión (0)." />
+          <BackfillFields ctx={ctx} kind="earth_thrust" base="ground.backfill" title="Relleno" cohesionHint="Solo arena sin cohesión (0)." />
           <p className="wall-meta wall-span">Sin nivel freático: en la versión 0.2 este tipo solo admite «none».</p>
         </Section>
       ) : null}
       {step === 'interfaz' ? (
         <Section id="wf2-sec-interfaces" title="Interfaz">
-          <NumberField ctx={ctx} path="interface.wall_friction" label="Roce muro–relleno δ" unit="°" required hint="Entre 0 y φ′ del relleno." />
+          <NumberField ctx={ctx} path="interface.wall_friction" label={fieldLabelOf('earth_thrust', 'interface.wall_friction')} unit="°" required hint="Entre 0 y φ′ del relleno." />
         </Section>
       ) : null}
-      {step === 'sismo' ? <SeismicSection ctx={ctx} onReplace={onReplace} optional={false} /> : null}
+      {step === 'sismo' ? <SeismicSection ctx={ctx} kind="earth_thrust" onReplace={onReplace} optional={false} /> : null}
     </>
   );
 }
@@ -489,25 +491,25 @@ export function SheetPileForm({ ctx, onReplace, step }: StepFormProps) {
     <>
       {step === 'muro' ? (
         <>
-          <DocumentSection ctx={ctx} />
+          <DocumentSection ctx={ctx} kind="cantilever_sheet_pile" />
           <Section id="wf2-sec-muro" title="Muro" note="Tablestaca en voladizo: la altura retenida sobre la excavación.">
-            <NumberField ctx={ctx} path="wall.retained_height" label="Altura retenida H" unit="m" required />
+            <NumberField ctx={ctx} path="wall.retained_height" label={fieldLabelOf('cantilever_sheet_pile', 'wall.retained_height')} unit="m" required />
           </Section>
         </>
       ) : null}
       {step === 'suelo' ? (
         <Section id="wf2-sec-suelo" title="Suelo" note="Arena homogénea sin cohesión, Rankine (TV-1).">
-          <NumberField ctx={ctx} path="ground.soil.unit_weight" label="Peso unitario γ (sobre el nivel del agua)" unit="kN/m³" required />
+          <NumberField ctx={ctx} path="ground.soil.unit_weight" label={fieldLabelOf('cantilever_sheet_pile', 'ground.soil.unit_weight')} unit="kN/m³" required />
           <NumberField
             ctx={ctx}
             path="ground.soil.unit_weight_sat"
-            label="Peso unitario saturado γ_sat"
+            label={fieldLabelOf('cantilever_sheet_pile', 'ground.soil.unit_weight_sat')}
             unit="kN/m³"
             required={water === 'level'}
             hint={water === 'level' ? 'Obligatorio con agua; γ′ = γ_sat − γ_w.' : 'Solo se usa con agua.'}
           />
-          <NumberField ctx={ctx} path="ground.soil.friction_angle" label="Ángulo de fricción φ′" unit="°" required />
-          <NumberField ctx={ctx} path="ground.soil.cohesion" label="Cohesión c′" unit="kPa" required hint="Solo arena sin cohesión (0)." />
+          <NumberField ctx={ctx} path="ground.soil.friction_angle" label={fieldLabelOf('cantilever_sheet_pile', 'ground.soil.friction_angle')} unit="°" required />
+          <NumberField ctx={ctx} path="ground.soil.cohesion" label={fieldLabelOf('cantilever_sheet_pile', 'ground.soil.cohesion')} unit="kPa" required hint="Solo arena sin cohesión (0)." />
         </Section>
       ) : null}
       {step === 'agua' ? (
@@ -525,7 +527,7 @@ export function SheetPileForm({ ctx, onReplace, step }: StepFormProps) {
           </div>
           {water === 'level' ? (
             <>
-              <NumberField ctx={ctx} path="ground.water.depth" label="Profundidad del nivel bajo el coronamiento" unit="m" required hint="Entre 0 y H." />
+              <NumberField ctx={ctx} path="ground.water.depth" label={fieldLabelOf('cantilever_sheet_pile', 'ground.water.depth')} unit="m" required hint="Entre 0 y H." />
               <NumberField
                 ctx={ctx}
                 path="ground.water.unit_weight"

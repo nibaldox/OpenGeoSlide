@@ -202,9 +202,9 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
     expect(states.sismo).toEqual({ summary: 'Faltan 3 datos', status: 'empty', errorCount: 0 });
   });
 
-  it('en el empuje sísmico el sismo es obligatorio: sin bloque, «empty» con «Sin sismo»', () => {
+  it('en el empuje sísmico el sismo es obligatorio: sin bloque, «empty» con sus tres datos que faltan (MB-E23)', () => {
     const states = wallStepStates('earth_thrust', drop(parse('kramer_ejemplo_11_1'), 'seismic'), []);
-    expect(states.sismo).toEqual({ summary: 'Sin sismo', status: 'empty', errorCount: 0 });
+    expect(states.sismo).toEqual({ summary: 'Faltan 3 datos', status: 'empty', errorCount: 0 });
   });
 
   it('una llave sin offset deja «Geometría» con un dato que falta, aunque el motor no lo diga', () => {
@@ -213,11 +213,11 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
     expect(states.geometria).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
   });
 
-  it('sin teorías: «empty» con «Sin teorías»; con la incidencia del motor, «error»', () => {
+  it('sin teorías: «empty» con «Faltan 1 dato» (la teoría es obligatoria, MB-E23); con la incidencia del motor, «error»', () => {
     const doc = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
-    expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Sin teorías', status: 'empty', errorCount: 0 });
+    expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
     const withIssue = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
-    expect(withIssue.teorias).toEqual({ summary: 'Sin teorías', status: 'error', errorCount: 1 });
+    expect(withIssue.teorias).toEqual({ summary: 'Faltan 1 dato', status: 'error', errorCount: 1 });
   });
 
   it('la tablestaca con nivel freático pide γ_sat; sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
