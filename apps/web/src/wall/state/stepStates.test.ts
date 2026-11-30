@@ -33,7 +33,7 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
   ],
   craig_ejemplo_6_4: [
     ['Geometría', 'done', 'vástago 5 m · B 3 m'],
-    ['Relleno y cimentación', 'done', 'φ′ 36° / 36° · recubrim. 0 m'],
+    ['Relleno y cimentación', 'done', 'φ′ 36° / 36° · recubrimiento 0 m'],
     ['Agua y sobrecarga', 'done', 'Sobrecarga q 10 kPa'],
     ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,75 · D_p 0 m'],
     ['Sismo', 'optional', 'Sin sismo'],
@@ -41,7 +41,7 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
   ],
   sintetico_s2_muro: [
     ['Geometría', 'done', 'vástago 3,6 m · B 2,8 m · con llave'],
-    ['Relleno y cimentación', 'done', 'φ′ 34° / 30° · recubrim. 0,5 m'],
+    ['Relleno y cimentación', 'done', 'φ′ 34° / 30° · recubrimiento 0,5 m'],
     ['Agua y sobrecarga', 'optional', 'Sin sobrecarga'],
     ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,67 · D_p 0,9 m'],
     ['Sismo', 'done', 'k_h 0–0,7 · k_v 0,05 · 2 métodos'],
@@ -55,15 +55,15 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
   ],
   das_tablestaca: [
     ['Muro y documento', 'done', 'Altura retenida 5 m'],
-    ['Suelo', 'done', 'γ 15,9 / γsat 19,33 kN/m³ · φ′ 32°'],
-    ['Agua', 'done', 'Nivel a 2 m · γw 9,81 kN/m³'],
-    ['Diseño', 'done', 'FS_p 1 · incremento 0 de D'],
+    ['Suelo', 'done', 'γ 15,9 / γ_sat 19,33 kN/m³ · φ′ 32°'],
+    ['Agua', 'done', 'Nivel a 2 m · γ_w 9,81 kN/m³'],
+    ['Diseño', 'done', 'FS_p 1,0 · ficha sin aumento'],
   ],
   sintetico_s3_tablestaca: [
     ['Muro y documento', 'done', 'Altura retenida 4,5 m'],
-    ['Suelo', 'done', 'γ 17 / γsat 19,5 kN/m³ · φ′ 34°'],
-    ['Agua', 'done', 'Nivel a 1,5 m · γw 9,81 kN/m³'],
-    ['Diseño', 'done', 'FS_p 1 · incremento 0 de D'],
+    ['Suelo', 'done', 'γ 17 / γ_sat 19,5 kN/m³ · φ′ 34°'],
+    ['Agua', 'done', 'Nivel a 1,5 m · γ_w 9,81 kN/m³'],
+    ['Diseño', 'done', 'FS_p 1,0 · ficha sin aumento'],
   ],
 };
 
@@ -121,6 +121,30 @@ describe('forma de los resúmenes', () => {
     expect(fit('corto', long)).toBe('corto');
     expect(oneLine('  dos\nlíneas  ')).toBe('dos líneas');
     expect(oneLine('   ')).toBe('—');
+  });
+});
+
+describe('textos del diseño y del recubrimiento', () => {
+  it('el aumento de la ficha: «sin aumento» con 0, y en porcentaje sin decimales si es entero', () => {
+    const doc = (fs: number, increase: number) =>
+      setAt(setAt(parse('das_tablestaca'), 'design.passive_factor_of_safety', fs), 'design.embedment_increase', increase);
+    expect(wallStepStates('cantilever_sheet_pile', doc(1.5, 0.2), []).diseno?.summary).toBe('FS_p 1,5 · ficha + 20 %');
+    expect(wallStepStates('cantilever_sheet_pile', doc(1, 0.125), []).diseno?.summary).toBe('FS_p 1,0 · ficha + 12,5 %');
+    expect(wallStepStates('cantilever_sheet_pile', doc(2, 0), []).diseno?.summary).toBe('FS_p 2,0 · ficha sin aumento');
+  });
+
+  it('el FS_p sin escribir (1 por omisión) se muestra con un decimal', () => {
+    const doc = drop(drop(parse('das_tablestaca'), 'design.passive_factor_of_safety'), 'design.embedment_increase');
+    expect(wallStepStates('cantilever_sheet_pile', doc, []).diseno?.summary).toBe('FS_p 1,0 · ficha sin aumento');
+  });
+
+  it('«recubrimiento» si cabe; si no, la forma abreviada «recubrim.» (no hay símbolo D_f en el formulario)', () => {
+    const fits = wallStepStates('cantilever_retaining', parse('craig_ejemplo_6_4'), []);
+    expect(fits.relleno?.summary).toBe('φ′ 36° / 36° · recubrimiento 0 m');
+    const long = setAt(setAt(setAt(parse('craig_ejemplo_6_4'), 'ground.backfill.friction_angle', 36.25), 'ground.foundation.friction_angle', 36.25), 'ground.front_cover', 0.25);
+    const short = wallStepStates('cantilever_retaining', long, []);
+    expect(short.relleno?.summary).toBe('φ′ 36,25° / 36,25° · recubrim. 0,25 m');
+    expect(short.relleno?.summary.length).toBeLessThanOrEqual(SUMMARY_MAX_CHARS);
   });
 });
 

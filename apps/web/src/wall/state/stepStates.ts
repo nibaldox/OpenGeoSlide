@@ -13,9 +13,14 @@ import { oneLine } from './summaries';
 import { stepOfPath, wallStepRules } from './steps';
 
 /**
- * Resumen y estado de los pasos de un tipo de muro. `issues` es la salida de `validateDocument(doc)`; `draftKeys`, las
- * rutas de los campos con un borrador sin aplicar (p. ej. un número a medio escribir en el catálogo). Una incidencia o
- * un borrador cuya ruta no tiene paso no se muestra bajo ningún paso.
+ * Resumen y estado de los pasos de un tipo de muro.
+ *
+ * - `issues`: la salida de `validateDocument(doc)`. Cada incidencia cuenta como error del paso que contiene su ruta.
+ * - `draftKeys`: **rutas JSON** (p. ej. `pile.catalog[0].depth`, no etiquetas como en el talud) de los campos con un
+ *   borrador sin aplicar, como un número a medio escribir. La ola 2 pasará la ruta de cada campo con borrador. Cada
+ *   ruta cuenta como borrador de su paso.
+ *
+ * Una incidencia o un borrador cuya ruta no tiene paso no se muestra bajo ningún paso.
  */
 export function wallStepStates(
   kind: WallKind,

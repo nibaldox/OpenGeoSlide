@@ -9,17 +9,18 @@ import { coulombCohesionOf, effectiveSheet, frictionModeOf, kvOf, passiveDepthOf
 export const SUMMARY_MAX_CHARS = 40;
 const ELLIPSIS = '…';
 
-const formats = new Map<number, Intl.NumberFormat>();
+const formats = new Map<string, Intl.NumberFormat>();
 
 /**
- * Número con coma decimal y hasta `max` decimales; el agrupado de miles va con punto (1.000). El «es» de `Intl` no
+ * Número con coma decimal, entre `min` y `max` decimales; el agrupado de miles va con punto (1.000). El «es» de `Intl` no
  * agrupa las cifras de cuatro dígitos, así que el agrupado se pone aparte (como `num` de `shellModel.ts`).
  */
-export function num(value: number, max = 2): string {
-  let f = formats.get(max);
+export function num(value: number, max = 2, min = 0): string {
+  const key = `${min}:${max}`;
+  let f = formats.get(key);
   if (!f) {
-    f = new Intl.NumberFormat('es', { minimumFractionDigits: 0, maximumFractionDigits: max, useGrouping: false });
-    formats.set(max, f);
+    f = new Intl.NumberFormat('es', { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: false });
+    formats.set(key, f);
   }
   const text = f.format(Object.is(value, -0) ? 0 : value);
   return text.replace(/^(-?)(\d+)/, (_, sign: string, int: string) => `${sign}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`);
@@ -113,7 +114,9 @@ export function summaryVoladizoGeometria(doc: Doc): string {
 /** Relleno y cimentación: φ′ del relleno y de la cimentación, y el recubrimiento delante del muro. */
 export function summaryVoladizoRelleno(doc: Doc): string {
   const phi = `φ′ ${numAt(doc, 'ground.backfill.friction_angle')}° / ${numAt(doc, 'ground.foundation.friction_angle')}°`;
-  return fit(`${phi} · recubrim. ${numAt(doc, 'ground.front_cover')} m`, phi);
+  // «D_f» no existe en el formulario de muros: si «recubrimiento» no cabe, queda la forma abreviada «recubrim.».
+  const cover = numAt(doc, 'ground.front_cover');
+  return fit(`${phi} · recubrimiento ${cover} m`, `${phi} · recubrim. ${cover} m`, phi);
 }
 
 /** Agua y sobrecarga: la sobrecarga uniforme (el nivel freático de este tipo es siempre «none»). */
@@ -169,18 +172,23 @@ export function summaryTablestacaSuelo(doc: Doc): string {
   const phi = numAt(doc, 'ground.soil.friction_angle');
   const sat = getAt(doc, 'ground.soil.unit_weight_sat');
   const base = `γ ${gamma} kN/m³ · φ′ ${phi}°`;
-  return isNum(sat) ? fit(`γ ${gamma} / γsat ${num(sat)} kN/m³ · φ′ ${phi}°`, base) : base;
+  return isNum(sat) ? fit(`γ ${gamma} / γ_sat ${num(sat)} kN/m³ · φ′ ${phi}°`, base) : base;
 }
 
 /** Agua con nivel: profundidad bajo el coronamiento y γ_w (el efectivo, si no se escribe). */
 export function summaryTablestacaAgua(doc: Doc): string {
-  return `Nivel a ${numAt(doc, 'ground.water.depth')} m · γw ${num(effectiveSheet(doc).waterUnitWeight)} kN/m³`;
+  return `Nivel a ${numAt(doc, 'ground.water.depth')} m · γ_w ${num(effectiveSheet(doc).waterUnitWeight)} kN/m³`;
 }
 
-/** Diseño: factor de seguridad del pasivo y aumento de la ficha (los efectivos, si no se escriben). */
+/**
+ * Diseño: FS_p (al menos un decimal) y el aumento de la ficha: «ficha sin aumento», o «ficha + 20 %» con el aumento en
+ * porcentaje. Los valores son los efectivos (si no se escriben, FS_p 1 y sin aumento).
+ */
 export function summaryTablestacaDiseno(doc: Doc): string {
   const sheet = effectiveSheet(doc);
-  return `FS_p ${num(sheet.fs)} · incremento ${num(sheet.increase)} de D`;
+  const fs = `FS_p ${num(sheet.fs, 2, 1)}`;
+  const increase = sheet.increase > 0 ? `ficha + ${num(sheet.increase * 100)} %` : 'ficha sin aumento';
+  return fit(`${fs} · ${increase}`, fs);
 }
 
 // ── Empuje sísmico (Parte 2) ────────────────────────────────────────────────────────────────────────────────
