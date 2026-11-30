@@ -48,8 +48,8 @@ ruta del campo, nunca una extrapolación.
 Todos los informes de estos tipos traen el aviso `structural_checks_not_covered`, con este texto:
 `no se revisan la capacidad de soporte ni la excentricidad, el diseño estructural ni la estabilidad global`. No
 dimensiona el hormigón ni el acero, no comprueba la capacidad de soporte ni la excentricidad de la resultante, no
-calcula la estabilidad global (talud y superficie de deslizamiento profunda) y no es un diseño estructural del
-entablado, la llave ni la pila de la tablestaca.
+calcula la estabilidad global (talud y superficie de deslizamiento profunda) y no es un diseño estructural del vástago, la
+losa, la llave ni la tablestaca.
 
 ### 1.4 Uso
 
