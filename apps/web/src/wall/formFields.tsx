@@ -25,7 +25,8 @@ export function parseDecimal(text: string): number | null {
 }
 
 export function showDecimal(value: unknown): string {
-  return typeof value === 'number' && Number.isFinite(value) ? String(value).replace('.', ',') : '';
+  // 12 cifras significativas: 17.265600000000003 (el JSON de Kramer) se muestra como 17,2656.
+  return typeof value === 'number' && Number.isFinite(value) ? String(Number(value.toPrecision(12))).replace('.', ',') : '';
 }
 
 function errorsFor(ctx: FormContext, path: string, required: boolean, value: unknown): string[] {

@@ -318,3 +318,14 @@ describe('lectura y escritura sin pérdida (los ejemplos 0.2 se guardan igual)',
     },
   );
 });
+
+describe('números en el campo: coma decimal sin ruido de coma flotante', () => {
+  it('17.265600000000003 (JSON de Kramer) se muestra como 17,2656; los enteros sin coma', async () => {
+    const { showDecimal } = await import('./formFields');
+    expect(showDecimal(17.265600000000003)).toBe('17,2656');
+    expect(showDecimal(5)).toBe('5');
+    expect(showDecimal(0.05)).toBe('0,05');
+    expect(showDecimal(undefined)).toBe('');
+    expect(showDecimal(Number.NaN)).toBe('');
+  });
+});

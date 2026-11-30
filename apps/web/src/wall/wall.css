@@ -387,6 +387,9 @@
 .wall-eqs {
   display: grid;
   gap: 3px;
+  min-width: 0;
+  /* Las fórmulas largas (Mononobe-Okabe) se parten en la columna en vez de cortarse. */
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
   list-style: none;
