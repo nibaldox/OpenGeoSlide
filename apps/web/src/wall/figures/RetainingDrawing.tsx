@@ -113,6 +113,9 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         )}
 
         <circle className="fig-origin" cx={fig.origin.x} cy={fig.origin.y} r={3} />
+        {fig.points.map((p, i) => (
+          <circle key={`wp${i}`} className="fig-weight-point" cx={p.x} cy={p.y} r={2.5} />
+        ))}
 
         {fig.labels.map((l) => (
           <text key={l.id} data-label={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>

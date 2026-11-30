@@ -602,6 +602,8 @@ export interface RetainingFigure {
   labels: PlacedLabel[];
   /** Textos de los rótulos que no caben en el dibujo (salvo fuerzas): se listan bajo la figura, en la leyenda. */
   legend: string[];
+  /** Puntos de aplicación de pesos sin flecha (pieza demasiado delgada). */
+  points: { x: number; y: number }[];
   /** Símbolos de fuerzas sin rótulo en el dibujo (ni completo ni corto): se dicen una vez, en «Fuerzas del caso». */
   forcesOutside: string[];
   geometry: RetainingGeometry;
@@ -618,6 +620,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   const fmt = (v: number, d: number) => formatDecimal(v, d);
   const rects: PxRect[] = [];
   const segments: PxSegment[] = [];
+  /** Puntos de aplicación sin flecha (pieza demasiado delgada para una flecha legible, MB-F0A). */
+  const points: { x: number; y: number }[] = [];
   const requests: LabelRequest[] = [];
   const seg = (cls: string, x1: number, y1: number, x2: number, y2: number, marker: MarkerKind | null = null) => {
     segments.push({ cls, x1, y1, x2, y2, marker });
@@ -655,12 +659,15 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // O.
   const O = { x: px(0), y: py(0) };
-  requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: O.x - 6, y: O.y + 14 }, textAnchor: 'end' });
 
   // Terreno del frente y recubrimiento.
   requests.push({ id: 'front', text: 'terreno del frente', side: 'above', anchor: { x: px(box.x0 / 2), y: py(input.frontCover) - 6 } });
+  // Cotas a la izquierda: ninguna pasa por la cola de P_Ph (MB-F0A). La cota D_p va a la izquierda de la de recubrimiento.
+  const tailX = g.passive ? px(g.passive.x) - LOAD_LEN : px(0);
+  const coverX = Math.min(px(0) - 12, tailX - 12);
+  const dpX = Math.min(px(0) - 34, tailX - 12, coverX - 22);
   if (input.frontCover > 0) {
-    const x = px(0) - 12;
+    const x = coverX;
     seg('fig-dim', x, py(0), x, py(input.frontCover));
     requests.push({
       id: 'cover',
@@ -672,7 +679,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // Pasivo: profundidad, P_Ph y, si lo hay, P_Pv.
   if (g.passive) {
-    const x = px(0) - 34;
+    const x = dpX;
     seg('fig-dim', x, py(g.passive.top), x, py(g.passive.bottom));
     requests.push({
       id: 'Dp',
@@ -727,22 +734,20 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     requests.push({ id: 'qh', text: `P_qh = ${fmt(f.surchargeH, 1)} kN/m`, side: 'right', anchor: sTail });
   }
 
-  // Pesos: flechas en el centro de cada parte, rotuladas W1…W4 junto a la flecha.
+  // Pesos: flechas centradas en su pieza, sin pasar su borde (MB-F0A). Una pieza de menos de 12 px de flecha legible
+  // lleva solo su punto de aplicación, y su rótulo con guía. Los rótulos se eligen al final, cuando están todas las líneas.
+  const pieceLow = (part: WeightPart): number => (part === 'base' ? 0 : part === 'key' ? -(input.key?.depth ?? 0) : input.baseThickness);
+  const pieceHigh = (part: WeightPart): number => (part === 'base' ? input.baseThickness : part === 'key' ? 0 : g.h);
+  const weightLabels: { id: string; text: string; X: number; Y: number; thin: boolean }[] = [];
   for (const w of g.weights) {
     const X = px(w.cx);
     const Y = py(w.cy);
-    // La flecha no baja hasta la cota B ni a su rótulo (a escalas pequeñas, MB-F0A): se acorta si hace falta.
-    const wTop = Y - WEIGHT_LEN / 2;
-    const wBottom = Math.max(wTop + 8, Math.min(Y + WEIGHT_LEN / 2, dimY - 14));
-    seg('fig-force-weight', X, wTop, X, wBottom, 'weight');
-    const left = w.part === 'stem';
-    requests.push({
-      id: `W${WEIGHT_NUMBER[w.part]}`,
-      text: `W${WEIGHT_NUMBER[w.part]}`,
-      side: 'fixed',
-      anchor: { x: left ? X - 6 : X + 6, y: Y + 4 },
-      textAnchor: left ? 'end' : 'start',
-    });
+    const room = Math.min(Y - py(pieceHigh(w.part)), py(pieceLow(w.part)) - Y) - 2;
+    const half = Math.min(WEIGHT_LEN / 2, room);
+    const thin = half < 6;
+    if (thin) points.push({ x: X, y: Y });
+    else seg('fig-force-weight', X, Y - half, X, Y + half, 'weight');
+    weightLabels.push({ id: `W${WEIGHT_NUMBER[w.part]}`, text: `W${WEIGHT_NUMBER[w.part]}`, X, Y, thin });
   }
 
   // Reacción N en el centro de la base. Con N ≤ 0 no hay contacto en la base: no hay flecha, y el rótulo lo dice (MB-F0A).
@@ -759,6 +764,45 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // Relleno.
   requests.push({ id: 'relleno', text: 'relleno', side: 'above', anchor: { x: px((g.b + box.x1) / 2), y: py(g.h) - 6 } });
+
+  // Rótulos de peso y de O: al lado de su flecha o punto que no choque con ninguna línea (MB-F0A). Los fijos no se mueven
+  // por el layout: solo se elige su lado. La cota H, B y D_p no cambian.
+  const clearAt = (text: string, x: number, y: number, ta: TextAnchor): boolean => {
+    const box = boxAt(text, LABEL_FONT, x, y, ta);
+    return !segments.some((sg) =>
+      segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR),
+    );
+  };
+  /** Primera posición (baseline, en orden de preferencia) que no toca ninguna línea, o `null`. */
+  const pickSpot = (text: string, spots: { x: number; y: number; ta: TextAnchor }[]): { x: number; y: number; ta: TextAnchor } | null =>
+    spots.find((o) => clearAt(text, o.x, o.y, o.ta)) ?? null;
+  for (const wl of weightLabels) {
+    // Pieza delgada, o sin posición fija libre: el rótulo es móvil y el layout le busca un hueco con guía (MB-F0A).
+    if (wl.thin) {
+      requests.push({ id: wl.id, text: wl.text, side: 'above', anchor: { x: wl.X, y: wl.Y } });
+      continue;
+    }
+    const pick = pickSpot(wl.text, [
+      { x: wl.X + 10, y: wl.Y + 4, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y + 4, ta: 'end' },
+      { x: wl.X + 10, y: wl.Y - 8, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y - 8, ta: 'end' },
+      { x: wl.X + 10, y: wl.Y + 16, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y + 16, ta: 'end' },
+    ]);
+    if (pick) requests.push({ id: wl.id, text: wl.text, side: 'fixed', anchor: { x: pick.x, y: pick.y }, textAnchor: pick.ta });
+    else requests.push({ id: wl.id, text: wl.text, side: 'above', anchor: { x: wl.X, y: wl.Y } });
+  }
+  const oPick = pickSpot('O', [
+    { x: O.x - 6, y: O.y + 14, ta: 'end' },
+    { x: O.x + 6, y: O.y + 14, ta: 'start' },
+    { x: O.x - 6, y: O.y - 4, ta: 'end' },
+    { x: O.x + 6, y: O.y - 4, ta: 'start' },
+    { x: O.x - 6, y: O.y + 26, ta: 'end' },
+    { x: O.x + 6, y: O.y + 26, ta: 'start' },
+  ]);
+  if (oPick) requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: oPick.x, y: oPick.y }, textAnchor: oPick.ta });
+  else requests.push({ id: 'O', text: 'O', side: 'above', anchor: { x: O.x, y: O.y } });
 
   // Símbolo corto para las fuerzas y la carga q; las fuerzas que no caben ni así van a «Fuerzas del caso» (MB-F0A).
   const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
@@ -806,6 +850,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     labels: layout.placed,
     legend: layout.legend.filter((r) => !r.force).map((r) => r.text),
     forcesOutside: layout.legend.filter((r) => r.force).map((r) => r.short ?? r.text),
+    points,
     geometry: g,
   };
 }

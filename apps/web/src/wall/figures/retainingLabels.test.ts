@@ -187,3 +187,41 @@ describe('figura del muro: fuerzas con su rótulo en el dibujo (MB-F0A, columnas
     for (const t of fig.legend) expect(/kN\/m/.test(t)).toBe(false);
   });
 });
+
+describe('figura del muro: pesos dentro de su pieza, cotas y rótulos W/O sin chocar (MB-F0A, decisiones del coordinador)', () => {
+  const SINTETICO_S2: RetainingFigureInput = {
+    stemHeight: 3.6, stemThickness: 0.4, baseThickness: 0.5, toe: 0.8, heel: 1.6,
+    key: { depth: 0.4, width: 0.4, offset: 0.8 }, frontCover: 0.5, passiveDepth: 0.9, surcharge: 0,
+    weights: [{ part: 'stem', weight: 34.56 }, { part: 'base', weight: 33.6 }, { part: 'key', weight: 3.84 }, { part: 'soil_over_heel', weight: 109.44 }],
+    forces: { activeH: 37.5, activeV: 15.6, surchargeH: 0, surchargeV: 0, passiveH: 104.4, passiveV: 42.5, normal: 154.6 },
+  };
+
+  it('la flecha de la losa (W2) termina dentro de la losa: no pasa su borde inferior ni toca la base', () => {
+    const fig = retainingFigure(CRAIG_64, 560, 640);
+    const slabBottom = fig.geometry.py(0);
+    const w2 = fig.segments.filter((s) => s.cls === 'fig-force-weight').find((s) => Math.abs(s.x1 - fig.geometry.px(fig.geometry.weights.find((w) => w.part === 'base')!.cx)) < 0.5);
+    if (w2) expect(Math.max(w2.y1, w2.y2)).toBeLessThanOrEqual(slabBottom - 2 + 1e-6);
+  });
+
+  it('con una losa o llave tan delgada que no cabe una flecha legible (< 12 px), el peso va como punto', () => {
+    const fig = retainingFigure(SINTETICO_S2, 560, 640);
+    expect(fig.points.length).toBeGreaterThan(0);
+  });
+
+  it('la cota D_p (y la de recubrimiento) quedan a la izquierda de la cola de P_Ph', () => {
+    const fig = retainingFigure(NEG_31, 760, 640);
+    const passiveTail = Math.min(...fig.segments.filter((s) => s.cls === 'fig-force-passive').map((s) => Math.min(s.x1, s.x2)));
+    const dim = fig.segments.find((s) => s.cls === 'fig-dim' && Math.abs(s.x1 - s.x2) < 0.5 && s.x1 < fig.geometry.px(0));
+    expect(dim).toBeDefined();
+    expect(dim!.x1).toBeLessThan(passiveTail);
+  });
+
+  it('el rótulo de cada peso queda sin tocar ninguna línea del dibujo (lado libre)', () => {
+    const fig = retainingFigure(CRAIG_64, 560, 640);
+    const lines = fig.segments.map((s) => ({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, clear: s.marker ? 9 : 5 }));
+    for (const label of fig.labels.filter((l) => /^W\d$/.test(l.text))) {
+      const hits = lines.filter((line) => segmentHitsBox(line, label.box, line.clear));
+      expect(hits.length, `«${label.text}» toca ${hits.length} línea(s)`).toBe(0);
+    }
+  });
+});
