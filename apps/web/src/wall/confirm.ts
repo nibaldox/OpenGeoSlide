@@ -12,3 +12,15 @@ export const WALL_DISCARD_CONFIRM: ConfirmOptions = {
   cancelLabel: 'Seguir editando',
   tone: 'danger',
 };
+
+/** Al cambiar de paso con un campo que tiene texto no válido: ese texto se descarta (MB-E19 punto 3). */
+export const WALL_STEP_DRAFT_CONFIRM: ConfirmOptions = {
+  title: 'Cambiar de paso',
+  message:
+    'Hay campos con un texto que no es un número válido en este paso. Si cambia de paso, ese texto se descarta y cada campo ' +
+    'conserva su último valor válido.',
+  confirmLabel: 'Cambiar de paso',
+  cancelLabel: 'Seguir en este paso',
+  tone: 'danger',
+};
+
