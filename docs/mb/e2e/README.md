@@ -20,6 +20,22 @@ Recorre «Diseño de muros» (`?herramienta=muros`) en Chrome headless, con el t
    mensaje) está a la vista, y el rótulo que no cabe va a la leyenda bajo la figura.
 8. Sin conexión (tras una carga en línea con el service worker activo): `/?herramienta=muros` abre y calcula FHWA.
 
+Integración UX de la fase 0 (MB-F0A), después de los cuatro tipos en cada tema:
+
+9. Confirmación al reemplazar (U-01): con cambios sin guardar, elegir otro ejemplo, cambiar de tipo o abrir un archivo pide
+   «Descartar los cambios sin guardar»; «Seguir editando» deja el ejemplo, el tipo y el campo como estaban.
+10. Borrador (U-02): el autoguardado escribe `ogs.wall.draft.v1`; al recargar, «Recuperar el borrador» devuelve el valor
+    editado (y cuenta como cambio sin guardar); «Descartarlo» quita el aviso.
+11. Axe sin violaciones serias ni críticas en berlinés, voladizo, sismo, tablestaca, pestaña JSON, confirmación y aviso de
+    recuperación; el barrido sísmico es una región enfocable con nombre (U-09).
+12. Subtítulo por tipo («Muro en voladizo · ogs-wall», …; U-14); «Calcular» mide 40 px (U-17).
+13. Atajos (U-19): Ctrl+Intro calcula (también con el foco en un campo), Ctrl+S descarga, Ctrl+O abre el selector; los
+    botones dicen su atajo en `title`.
+14. Pendientes visuales de MB-E16: los códigos del contrato no aparecen como texto (U-13); M_W y P_Av con subíndice;
+    «relleno» y «terreno del frente» no cruzan líneas del dibujo; con N ≤ 0, «sin contacto» y sin flecha de N.
+
+Con `b9c291a` fallan las comprobaciones 9 a 14 (y los códigos y subíndices de 1 a 8).
+
 ## Cómo correrlo
 
 Desde la raíz del repo, con `apps/web/node_modules` disponible (enlace o `pnpm install`):
@@ -32,11 +48,11 @@ TMPDIR=<carpeta scratch> bash docs/mb/e2e/run.sh
   `vite preview --config docs/mb/e2e/vite.preview.config.ts` en el puerto `OGS_PORT_PREVIEW` (5195 por omisión,
   `--strictPort`) y corre `muros.mjs`. Sale con el código de `muros.mjs`: 0 si todo pasa.
 - `playwright-core` no es una dependencia del repo: se instala fuera, p. ej. `npm i playwright-core` en
-  `$TMPDIR/mb-e2e/Q` (o en la carpeta de `OGS_Q`). El Chrome es `/usr/bin/google-chrome-stable` (`OGS_CHROME` lo cambia).
+  `$TMPDIR/mb-e2e/Q` (o en la carpeta de `OGS_Q`), junto con `axe-core` (para la comprobación de axe; `OGS_AXE` apunta a otro `axe.min.js`). El Chrome es `/usr/bin/google-chrome-stable` (`OGS_CHROME` lo cambia).
 - Salida en `OUT` (por omisión `$TMPDIR/mb-e2e`): `muros.log`, `resumen.json` (cada comprobación y los tiempos),
   `build.log`, `preview.log` y las capturas.
 
-Variables: `OGS_PORT_PREVIEW`, `OUT`, `OGS_Q`, `OGS_CHROME`, `OGS_REPO`. `muros.mjs` acepta `OGS_URL` (por omisión
+Variables: `OGS_PORT_PREVIEW`, `OUT`, `OGS_Q`, `OGS_CHROME`, `OGS_REPO`, `OGS_AXE` y `OGS_MUROS_SIN_CONEXION` (`0` omite la parte sin conexión). `muros.mjs` acepta `OGS_URL` (por omisión
 `http://127.0.0.1:5195/`).
 
 ## Notas

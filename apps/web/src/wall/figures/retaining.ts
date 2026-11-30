@@ -207,6 +207,45 @@ export interface LabelFrame {
   right: number;
   /** Altura de línea para apilar rótulos (px). */
   lineHeight: number;
+  /** Líneas del dibujo (px) que un rótulo móvil no cruza (MB-F0A, pendiente visual de MB-E16): flechas, cotas, bordes. */
+  obstacles?: PxLine[];
+}
+
+/** Segmento en px, para `LabelFrame.obstacles`. */
+export interface PxLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** ¿Corta el segmento a la caja, con `pad` px de margen? (Liang-Barsky: exacto, sin muestreo). */
+export function segmentHitsBox(line: PxLine, b: Box, pad = 0): boolean {
+  const x0 = b.x0 - pad;
+  const x1 = b.x1 + pad;
+  const y0 = b.y0 - pad;
+  const y1 = b.y1 + pad;
+  const dx = line.x2 - line.x1;
+  const dy = line.y2 - line.y1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [line.x1 - x0, x1 - line.x1, line.y1 - y0, y1 - line.y1];
+  let t0 = 0;
+  let t1 = 1;
+  for (let i = 0; i < 4; i += 1) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return false;
+    } else {
+      const r = q[i] / p[i];
+      if (p[i] < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return true;
 }
 
 export interface Guide {
@@ -325,7 +364,8 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
     let placed: PlacedLabel | null = null;
     for (const c of candidates(r, frame)) {
       const box = boxAt(r.text, fs, c.x, c.y, c.ta);
-      if (insideFrame(box, frame) && out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) {
+      const crosses = (frame.obstacles ?? []).some((line) => segmentHitsBox(line, box, LABEL_GAP));
+      if (insideFrame(box, frame) && !crosses && out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) {
         placed = place(r, c.x, c.y, c.ta);
         break;
       }
@@ -468,6 +508,9 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
 }
 
 // --- Figura completa en px ---------------------------------------------------------------------------------------------
+
+/** Rótulo de la reacción N cuando no hay contacto en la base (N ≤ 0). */
+export const NO_CONTACT_LABEL = 'sin contacto';
 
 export type MarkerKind = 'dim' | 'weight' | 'active' | 'passive' | 'surcharge' | 'normal';
 
@@ -635,11 +678,15 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     });
   }
 
-  // Reacción N en el centro de la base.
+  // Reacción N en el centro de la base. Con N ≤ 0 no hay contacto en la base: no hay flecha, y el rótulo lo dice (MB-F0A).
   const nx = px(g.normalAt.x);
   const ny = py(g.normalAt.y);
-  seg('fig-force-normal', nx, ny + NORMAL_TAIL, nx, ny, 'normal');
-  requests.push({ id: 'N', text: `N = ${fmt(f.normal, 1)} kN/m`, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+  if (f.normal > 0) {
+    seg('fig-force-normal', nx, ny + NORMAL_TAIL, nx, ny, 'normal');
+    requests.push({ id: 'N', text: `N = ${fmt(f.normal, 1)} kN/m`, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+  } else {
+    requests.push({ id: 'N', text: NO_CONTACT_LABEL, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+  }
 
   // Relleno.
   requests.push({ id: 'relleno', text: 'relleno', side: 'above', anchor: { x: px((g.b + box.x1) / 2), y: py(g.h) - 6 } });
@@ -652,7 +699,19 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     lineHeight: LABEL_LINE,
   };
 
-  const layout = layoutLabels(requests, frame);
+  const obstacles = [
+    ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 })),
+    ...rects.flatMap((r) => {
+      const { x, y, width, height } = r;
+      return [
+        { x1: x, y1: y, x2: x + width, y2: y },
+        { x1: x, y1: y + height, x2: x + width, y2: y + height },
+        { x1: x, y1: y, x2: x, y2: y + height },
+        { x1: x + width, y1: y, x2: x + width, y2: y + height },
+      ];
+    }),
+  ];
+  const layout = layoutLabels(requests, { ...frame, obstacles });
   return {
     widthPx: g.widthPx,
     heightPx: g.heightPx,

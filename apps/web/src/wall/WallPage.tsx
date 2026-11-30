@@ -5,10 +5,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
+import { isEditableTag, runCheckShortcut, shortcutFor } from '../editor/app/shortcuts';
 import { BrandMark } from '../ui/BrandMark';
+import { ConfirmHost, useConfirm } from '../ui/ConfirmDialog';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
 import { draftMessage, withDraft, type DraftMap } from './drafts';
+import { WALL_DISCARD_CONFIRM } from './confirm';
+import { clearWallDraft, createWallDraftSaver, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
 import { parseWallError, type WallErrorView } from './format';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
@@ -32,6 +36,27 @@ type Tab = 'form' | 'json';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Lo que se lee al abrir la página: el almacenamiento, un borrador que ofrecer (si difiere del ejemplo inicial) y su aviso. */
+interface WallBoot {
+  storage: WallDraftStorage;
+  persistent: boolean;
+  offer: WallDraft | null;
+  notice: string | null;
+}
+
+/** Lectura sin efectos (StrictMode puede llamarla dos veces): el borrador se borra después, al quedar sin cambios. */
+function bootDraft(): WallBoot {
+  const { storage, persistent } = resolveWallStorage();
+  const loaded = loadWallDraft(storage);
+  const initial = serializeWall(docOf(WALL_EXAMPLES[0].text));
+  const offer = loaded.draft !== null && serializeWall(loaded.draft.doc) !== initial ? loaded.draft : null;
+  return { storage, persistent, offer, notice: loaded.notice };
+}
+
+function whenOf(savedAt: string): string {
+  return new Date(savedAt).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /** Primera letra en mayúscula, para una frase que empieza el texto del motor en minúscula. */
@@ -155,11 +180,19 @@ export default function WallPage() {
   const [tab, setTab] = useState<Tab>('form');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [engine, setEngine] = useState<EngineState>({ kind: 'checking' });
-  const [notice, setNotice] = useState<string | null>(null);
+  // Borrador (U-02): lo que se lee al abrir (almacenamiento, oferta y aviso), el fallo del último autoguardado.
+  const [boot] = useState(bootDraft);
+  const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
+  const [draftFailure, setDraftFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(boot.notice);
+
   // Borradores inválidos de los campos (MB-E16 punto 8): mientras haya alguno, no se calcula, guarda ni exporta.
   const [drafts, setDrafts] = useState<DraftMap>({});
   // Cambia al elegir un ejemplo, un tipo o abrir un archivo: el formulario se monta de nuevo (sus borradores se van).
   const [epoch, setEpoch] = useState(0);
+  // Texto del último documento abierto, cargado de ejemplo o guardado: lo que se compara para saber si hay cambios sin guardar.
+  const [baseline, setBaseline] = useState(() => serializeWall(docOf(WALL_EXAMPLES[0].text)));
+  const confirm = useConfirm();
   // Cada cálculo lleva un número: un resultado tardío de un documento anterior no se muestra.
   const runId = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -218,22 +251,83 @@ export default function WallPage() {
     setNotice(null);
   }
 
-  function chooseExample(file: string) {
-    const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
-    if (!chosen) return;
-    const parsed = parseDocumentText(chosen.text);
-    if (!parsed.ok) return;
-    setExampleFile(file);
+  /** Hay cambios sin guardar: el texto difiere del último abierto, cargado de ejemplo o guardado, o hay JSON sin válido. */
+  const dirty = currentText !== baseline || jsonError !== null;
+
+  // Autoguardado del borrador (U-02): mientras se ofrece uno no se pisa; sin cambios sin guardar no hay borrador.
+  const saver = useMemo(
+    () => createWallDraftSaver({ storage: boot.storage, onResult: (r) => setDraftFailure(r.ok ? null : r.message) }),
+    [boot.storage],
+  );
+  useEffect(() => {
+    if (offer !== null) return;
+    if (!dirty) {
+      saver.cancel();
+      clearWallDraft(boot.storage);
+      return;
+    }
+    saver.schedule(doc, wallFileName(doc));
+  }, [offer, dirty, doc, saver, boot.storage]);
+
+  // Al ocultar o cerrar la página, lo pendiente se guarda ya (como el editor).
+  useEffect(() => {
+    const flush = () => {
+      saver.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      saver.flush();
+    };
+  }, [saver]);
+
+  // Guardia de salida (como la del editor): avisa solo si el trabajo se perdería, es decir, sin almacenamiento que sobreviva.
+  const leaveWarning = dirty && (!boot.persistent || draftFailure !== null);
+  useEffect(() => {
+    if (!leaveWarning) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [leaveWarning]);
+  const storageNote = draftFailure ?? (boot.persistent ? null : MEMORY_DRAFT_NOTE);
+
+  /** Pregunta antes de reemplazar un documento con cambios sin guardar (el mismo diálogo del editor). `true` si se puede seguir. */
+  async function discardOk(): Promise<boolean> {
+    return dirty ? confirm(WALL_DISCARD_CONFIRM) : true;
+  }
+
+  /** Un documento cargado (ejemplo, tipo, abrir): reemplaza el formulario y el JSON, y es la nueva referencia de «sin cambios». */
+  function replaceDocument(next: Doc, loadedText: string) {
     runId.current += 1;
     setOutcome({ kind: 'idle' });
     setDrafts({});
     setEpoch((e) => e + 1);
-    changed(parsed.doc);
+    setBaseline(loadedText);
+    changed(next);
+  }
+
+  async function chooseExample(file: string) {
+    const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
+    if (!chosen) return;
+    const parsed = parseDocumentText(chosen.text);
+    if (!parsed.ok) return;
+    if (!(await discardOk())) return;
+    setExampleFile(file);
+    replaceDocument(parsed.doc, serializeWall(parsed.doc));
   }
 
   /** Un documento nuevo del tipo elegido. Se conservan `meta` (identificador y título); el resto queda por escribir. */
-  function chooseKind(next: WallKind) {
+  async function chooseKind(next: WallKind) {
     if (next === kind) return;
+    if (!(await discardOk())) return;
     setExampleFile('');
     runId.current += 1;
     setOutcome({ kind: 'idle' });
@@ -249,11 +343,8 @@ export default function WallPage() {
       setNotice(`No se pudo abrir «${file.name}»: ${opened.message}.`);
       return;
     }
-    runId.current += 1;
-    setOutcome({ kind: 'idle' });
-    setDrafts({});
-    setEpoch((e) => e + 1);
-    changed(opened.doc);
+    if (!(await discardOk())) return;
+    replaceDocument(opened.doc, serializeWall(opened.doc));
     setNotice(`Documento abierto: ${file.name}.`);
   }
 
@@ -263,8 +354,29 @@ export default function WallPage() {
       setNotice(`Corrija el JSON antes de guardar: ${jsonError}.`);
       return;
     }
-    download(wallFileName(doc), serializeWall(doc), 'application/json');
+    const text = serializeWall(doc);
+    download(wallFileName(doc), text, 'application/json');
+    setBaseline(text);
     setNotice(`Guardado: ${wallFileName(doc)}.`);
+  }
+
+  /** «Recuperar el borrador»: el documento guardado pasa al formulario. Cuenta como cambio sin guardar (la referencia sigue siendo el ejemplo). */
+  function recoverDraft() {
+    if (offer === null) return;
+    const recovered = offer;
+    setOffer(null);
+    setExampleFile('');
+    runId.current += 1;
+    setOutcome({ kind: 'idle' });
+    setDrafts({});
+    setEpoch((e) => e + 1);
+    changed(recovered.doc);
+    setNotice(`Borrador recuperado de «${recovered.fileName}». Guárdelo con «Guardar» para conservarlo en un archivo.`);
+  }
+
+  function discardDraft() {
+    clearWallDraft(boot.storage);
+    setOffer(null);
   }
 
   async function calculate() {
@@ -312,6 +424,53 @@ export default function WallPage() {
   const stale = outcome.kind === 'ok' && outcome.text !== currentText;
   const canCalculate = outcome.kind !== 'running' && !draftBlock;
 
+  // Atajos del editor (U-19): Ctrl+Intro calcula, Ctrl+S guarda y Ctrl+O abre, también con el foco en un campo.
+  // Se leen por referencia para que el listener (que se monta una vez) use siempre la versión de este render.
+  const shortcutActions = useRef({ check: (): void => undefined, save: (): void => undefined, open: (): void => undefined });
+  shortcutActions.current = {
+    check: () => {
+      if (canCalculate) void calculate();
+    },
+    save,
+    open: () => fileInput.current?.click(),
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const active = document.activeElement;
+      if (active instanceof Element && active.closest('dialog[open]') !== null) return; // dentro de un diálogo, no
+      const inField = active instanceof HTMLElement && isEditableTag(active.tagName, active.isContentEditable);
+      const action = shortcutFor({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        defaultPrevented: event.defaultPrevented,
+        inField,
+      });
+      if (action === 'check') {
+        event.preventDefault();
+        runCheckShortcut({
+          // Con un campo enfocado, se saca el foco (confirma su valor) antes de calcular.
+          commitFocused: () => {
+            if (!inField || !(active instanceof HTMLElement)) return false;
+            active.blur();
+            return true;
+          },
+          check: () => shortcutActions.current.check(),
+        });
+      } else if (action === 'save') {
+        event.preventDefault();
+        shortcutActions.current.save();
+      } else if (action === 'open') {
+        event.preventDefault();
+        shortcutActions.current.open();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div className="wall-page" lang="es">
       <header className="app-header ua-header wall-header">
@@ -319,7 +478,7 @@ export default function WallPage() {
           <BrandMark />
           <div className="ua-brand-text">
             <h1>Diseño de muros</h1>
-            <p className="app-sub">Muro berlinés con anclajes · ogs-wall</p>
+            <p className="app-sub">{kind === null ? 'Tipo no admitido' : KIND_TITLES[kind]} · ogs-wall</p>
           </div>
         </div>
         <div className="ua-header-actions">
@@ -339,10 +498,25 @@ export default function WallPage() {
       <main id="main-content" className="wall-main">
         <section className="wall-panel gs-card" aria-labelledby="wall-input-title">
           <h2 id="wall-input-title">Documento</h2>
+          {offer !== null ? (
+            <div className="wall-draft" role="status">
+              <p className="wall-meta">
+                Hay un borrador guardado de «{offer.fileName}», del {whenOf(offer.savedAt)}. Puede recuperarlo o descartarlo.
+              </p>
+              <div className="wall-actions">
+                <button type="button" className="gs-btn-primary" onClick={recoverDraft}>
+                  Recuperar el borrador
+                </button>
+                <button type="button" className="gs-btn" onClick={discardDraft}>
+                  Descartarlo
+                </button>
+              </div>
+            </div>
+          ) : null}
           <div className="wall-toolbar">
             <div className="wall-field">
               <label htmlFor="wall-kind">Tipo de muro</label>
-              <select id="wall-kind" value={kind ?? ''} onChange={(event) => chooseKind(event.target.value as WallKind)}>
+              <select id="wall-kind" value={kind ?? ''} onChange={(event) => void chooseKind(event.target.value as WallKind)}>
                 {kind === null ? (
                   <option value="" disabled>
                     Tipo no admitido
@@ -357,7 +531,7 @@ export default function WallPage() {
             </div>
             <div className="wall-field">
               <label htmlFor="wall-example">Ejemplo</label>
-              <select id="wall-example" value={exampleFile} onChange={(event) => chooseExample(event.target.value)}>
+              <select id="wall-example" value={exampleFile} onChange={(event) => void chooseExample(event.target.value)}>
                 {exampleFile === '' ? (
                   <option value="" disabled>
                     Documento nuevo o editado
@@ -375,7 +549,7 @@ export default function WallPage() {
               </select>
             </div>
             <div className="wall-actions">
-              <button type="button" className="gs-btn" onClick={() => fileInput.current?.click()}>
+              <button type="button" className="gs-btn" onClick={() => fileInput.current?.click()} title="Ctrl+O" aria-keyshortcuts="Control+O">
                 Abrir…
               </button>
               <input
@@ -389,10 +563,17 @@ export default function WallPage() {
                   if (file) void openFile(file);
                 }}
               />
-              <button type="button" className="gs-btn" onClick={save} disabled={draftBlock}>
+              <button type="button" className="gs-btn" onClick={save} disabled={draftBlock} title="Ctrl+S" aria-keyshortcuts="Control+S">
                 Guardar
               </button>
-              <button type="button" className="gs-btn-primary" onClick={() => void calculate()} disabled={!canCalculate}>
+              <button
+                type="button"
+                className="gs-btn-primary gs-btn-lg"
+                title="Ctrl+Intro"
+                aria-keyshortcuts="Control+Enter"
+                onClick={() => void calculate()}
+                disabled={!canCalculate}
+              >
                 Calcular
               </button>
               {engine.kind === 'ready' ? <span className="wall-meta">Motor ogs-wall {engine.version}</span> : null}
@@ -401,6 +582,11 @@ export default function WallPage() {
           {notice ? (
             <p className="wall-meta" role="status">
               {notice}
+            </p>
+          ) : null}
+          {storageNote ? (
+            <p className="wall-meta" role="status">
+              {storageNote}
             </p>
           ) : null}
           {draftNote ? (
@@ -472,6 +658,7 @@ export default function WallPage() {
           />
         </section>
       </main>
+      <ConfirmHost />
     </div>
   );
 }

@@ -7,6 +7,7 @@
 .wall-page {
   --ua-accent-bright: var(--ui-accent-bright, var(--ui-focus));
   --ua-accent-bg: var(--ui-accent-bg, var(--ui-surface-active));
+  --ua-ink-2: var(--ui-ink-2, var(--ui-ink));
   --ua-border-strong: var(--ui-border-strong, var(--ui-control-border));
   --ua-radius-md: var(--ui-radius-md, 8px);
   --ua-font-mono: var(--ui-font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
@@ -28,6 +29,15 @@
   background: var(--ui-warn-bg, var(--ui-surface-subtle));
   color: var(--ui-warn-ink, var(--ui-ink));
   font-size: 13px;
+}
+
+.wall-draft {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-warn-border, var(--ui-border));
+  border-radius: var(--ui-radius-md, 8px);
+  background: var(--ui-warn-bg, var(--ui-surface-subtle));
 }
 
 .wall-main {
@@ -77,12 +87,19 @@
   box-sizing: border-box;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--ui-border-strong, var(--ui-border));
+  /* Borde de control del editor (U-16): el de ≥ 3:1 sobre el fondo del campo, como `.ep-panel select`. */
+  border: 1px solid var(--ui-control-border);
   border-radius: var(--ui-radius-md, 8px);
   background: var(--ui-surface-sunken, var(--ui-surface));
   color: var(--ui-ink);
   font: inherit;
   font-size: 13px;
+}
+
+.wall-field select {
+  /* Altura de los selects del editor (32 px, como `.ep-panel select`). */
+  height: 32px;
+  padding: 0 10px;
 }
 
 .wall-doc {
@@ -216,22 +233,30 @@
   border-bottom: 1px solid var(--ui-border);
 }
 
+/* Pestañas con el estilo de las vistas del editor (`.ua-view-tab` de shell.css): 40 px, subrayado de 2 px y el acento
+   brillante para la seleccionada. */
 .wall-tab {
-  min-height: 34px;
+  height: 40px;
+  min-height: 40px;
   padding: 0 14px;
   border: 0;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
-  color: var(--ui-ink-muted);
+  color: var(--ua-ink-2, var(--ui-ink-muted));
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
 
-.wall-tab[aria-selected='true'] {
-  border-bottom-color: var(--ui-accent);
+.wall-tab:hover:not([aria-selected='true']) {
   color: var(--ui-ink);
+}
+
+.wall-tab[aria-selected='true'] {
+  border-bottom-color: var(--ua-accent-bright);
+  color: var(--ua-accent-bright);
 }
 
 .wall-tab:focus-visible,
@@ -305,7 +330,7 @@ html.ogs-wall-tool body {
   width: 100%;
   min-height: 32px;
   padding: 6px 8px;
-  border: 1px solid var(--ui-border-strong, var(--ui-border));
+  border: 1px solid var(--ui-control-border);
   border-radius: var(--ui-radius-md, 8px);
   background: var(--ui-surface-sunken, var(--ui-surface));
   color: var(--ui-ink);
@@ -395,8 +420,6 @@ html.ogs-wall-tool body {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
-  /* Una tabla ancha (barrido sísmico, casos) se desplaza dentro de su bloque; no ensancha la página. */
-  overflow-x: auto;
   padding-top: 12px;
   border-top: 1px solid var(--ui-border);
 }
@@ -429,8 +452,10 @@ html.ogs-wall-tool body {
   color: var(--ui-ink-muted);
 }
 
+/* Tabla con desplazamiento propio (U-09): el contenedor `role=region` con `tabIndex=0` es el que se desplaza. */
 .wall-scroll {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .wall-sweep {

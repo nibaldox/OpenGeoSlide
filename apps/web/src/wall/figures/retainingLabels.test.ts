@@ -1,0 +1,109 @@
+// Rótulos de la figura del muro sin cruzar las líneas del dibujo (MB-F0A, pendiente visual de MB-E16): «relleno» y
+// «terreno del frente» no cortan flechas, cotas ni bordes; con N ≤ 0 la base rotula «sin contacto» y no dibuja la flecha.
+
+import { describe, expect, it } from 'vitest';
+import { NO_CONTACT_LABEL, layoutLabels, retainingFigure, segmentHitsBox, type PlacedLabel, type PxLine, type RetainingFigureInput } from './retaining';
+
+const BASE: RetainingFigureInput = {
+  stemHeight: 3.6,
+  stemThickness: 0.4,
+  baseThickness: 0.5,
+  toe: 0.8,
+  heel: 1.6,
+  key: { depth: 0.4, width: 0.4, offset: 0.8 },
+  frontCover: 0.5,
+  passiveDepth: 0.9,
+  surcharge: 10,
+  weights: [
+    { part: 'stem', weight: 34.56 },
+    { part: 'base', weight: 33.6 },
+    { part: 'key', weight: 3.84 },
+    { part: 'soil_over_heel', weight: 109.44 },
+  ],
+  forces: { activeH: 37.468, activeV: 15.6476, surchargeH: 12, surchargeV: 5, passiveH: 104.3852, passiveV: 42.5321, normal: 154.5555 },
+};
+
+/** Lo que pinta un rótulo (caja) y la línea que cruza: el propio punto de anclaje no cuenta. */
+function crossesLine(label: PlacedLabel, line: PxLine): boolean {
+  return segmentHitsBox(line, label.box, 0);
+}
+
+describe('segmentHitsBox (Liang-Barsky)', () => {
+  const box = { x0: 10, y0: 10, x1: 30, y1: 20 };
+  it('un segmento que atraviesa la caja corta', () => {
+    expect(segmentHitsBox({ x1: 0, y1: 15, x2: 40, y2: 15 }, box)).toBe(true);
+    expect(segmentHitsBox({ x1: 20, y1: 0, x2: 20, y2: 40 }, box)).toBe(true);
+    expect(segmentHitsBox({ x1: 0, y1: 0, x2: 40, y2: 40 }, box)).toBe(true);
+  });
+  it('un segmento fuera, o que pasa a un lado, no corta', () => {
+    expect(segmentHitsBox({ x1: 0, y1: 5, x2: 40, y2: 5 }, box)).toBe(false);
+    expect(segmentHitsBox({ x1: 0, y1: 0, x2: 5, y2: 40 }, box)).toBe(false);
+    expect(segmentHitsBox({ x1: 35, y1: 0, x2: 35, y2: 40 }, box)).toBe(false);
+  });
+  it('el margen (pad) cuenta: un segmento a 2 px de la caja corta con pad 3', () => {
+    expect(segmentHitsBox({ x1: 0, y1: 23, x2: 40, y2: 23 }, box, 0)).toBe(false);
+    expect(segmentHitsBox({ x1: 0, y1: 23, x2: 40, y2: 23 }, box, 3)).toBe(true);
+  });
+});
+
+describe('layoutLabels con obstáculos', () => {
+  const frame = { width: 300, height: 200, left: 60, right: 240, lineHeight: 14 };
+
+  it('un rótulo móvil no se coloca sobre una línea del dibujo: elige otra fila', () => {
+    // Una línea horizontal justo encima del punto: sin obstáculos el rótulo iría en la fila 0; con él, a otra fila.
+    const free = layoutLabels([{ id: 'a', text: 'relleno', side: 'above', anchor: { x: 100, y: 100 } }], frame).placed[0];
+    const line: PxLine = { x1: 0, y1: free.box.y0 + 4, x2: 300, y2: free.box.y0 + 4 };
+    const moved = layoutLabels([{ id: 'a', text: 'relleno', side: 'above', anchor: { x: 100, y: 100 } }], { ...frame, obstacles: [line] }).placed[0];
+    expect(crossesLine(moved, line)).toBe(false);
+    expect(moved.y).not.toBe(free.y);
+  });
+
+  it('un rótulo fijo no se mueve, aunque cruce una línea', () => {
+    const line: PxLine = { x1: 0, y1: 100, x2: 300, y2: 100 };
+    const fixed = layoutLabels([{ id: 'h', text: 'H = 3,6 m', side: 'fixed', anchor: { x: 100, y: 100 } }], { ...frame, obstacles: [line] }).placed[0];
+    expect(fixed.x).toBe(100);
+    expect(fixed.y).toBe(100);
+  });
+});
+
+describe('retainingFigure: rótulos y líneas del dibujo', () => {
+  const fig = retainingFigure(BASE, 720, 640);
+  const movable = fig.labels.filter((l) => l.id !== 'O' && !/^W\d$/.test(l.id) && l.id !== 'H' && l.id !== 'B');
+
+  it('«relleno» y «terreno del frente» no cruzan ninguna línea del dibujo (con sobrecarga)', () => {
+    const lines: PxLine[] = fig.segments.map((s) => ({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }));
+    for (const id of ['relleno', 'front']) {
+      const label = fig.labels.find((l) => l.id === id);
+      expect(label, `«${id}» debe estar colocado`).toBeDefined();
+      if (!label) continue;
+      expect(lines.filter((line) => crossesLine(label, line)).length, `«${label.text}» cruza una línea`).toBe(0);
+    }
+  });
+
+  it('ningún rótulo móvil cruza una flecha, una cota o un borde', () => {
+    const lines: PxLine[] = fig.segments.map((s) => ({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }));
+    for (const r of fig.rects) {
+      lines.push({ x1: r.x, y1: r.y, x2: r.x + r.width, y2: r.y }, { x1: r.x, y1: r.y + r.height, x2: r.x + r.width, y2: r.y + r.height });
+      lines.push({ x1: r.x, y1: r.y, x2: r.x, y2: r.y + r.height }, { x1: r.x + r.width, y1: r.y, x2: r.x + r.width, y2: r.y + r.height });
+    }
+    for (const label of movable) {
+      const hits = lines.filter((line) => crossesLine(label, line));
+      expect(hits.length, `«${label.text}» cruza ${hits.length} línea(s)`).toBe(0);
+    }
+  });
+
+  it('con N > 0 hay flecha de N y el rótulo es «N = …»', () => {
+    expect(fig.segments.some((s) => s.cls === 'fig-force-normal')).toBe(true);
+    expect(fig.labels.some((l) => l.text.startsWith('N = '))).toBe(true);
+    expect(fig.labels.some((l) => l.text === NO_CONTACT_LABEL)).toBe(false);
+  });
+
+  it('con N ≤ 0 no hay flecha de N y la base rotula «sin contacto»', () => {
+    for (const normal of [0, -3.1]) {
+      const neg = retainingFigure({ ...BASE, forces: { ...BASE.forces, normal } }, 720, 640);
+      expect(neg.segments.some((s) => s.cls === 'fig-force-normal')).toBe(false);
+      expect(neg.labels.some((l) => l.text === NO_CONTACT_LABEL)).toBe(true);
+      expect(neg.labels.some((l) => l.text.startsWith('N = '))).toBe(false);
+    }
+  });
+});

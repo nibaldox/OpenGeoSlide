@@ -6,6 +6,8 @@ import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchor
 import { NO_VALUE, type DesignRow, type ValueRow } from './format';
 import { getAt, type Doc } from './form';
 import { WallFigures } from './WallFigures';
+import { Label, ScrollRegion, Sub } from './labels';
+import { equationBody, methodName } from './methods';
 import type { WallReport } from './types';
 
 /** Primera letra en mayúscula: los mensajes del motor empiezan en minúscula. */
@@ -38,7 +40,7 @@ function Equations({ ids }: { ids: readonly string[] }) {
     <ul className="wall-eqs" aria-label="Ecuaciones de este bloque">
       {equationRefs(ids).map((eq) => (
         <li key={eq.id}>
-          <code>{eq.id}</code> {eq.text}
+          <span title={eq.id}>{methodName(eq.id)}</span>: <Sub text={equationBody(eq.id, eq.text)} />
         </li>
       ))}
     </ul>
@@ -57,61 +59,73 @@ function Block({ id, title, equations, children }: { id: string; title: string; 
 
 export function ValueTable({ caption, rows }: { caption: string; rows: ValueRow[] }) {
   return (
-    <table className="wall-table">
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Símbolo</th>
-          <th scope="col">Magnitud</th>
-          <th scope="col" className="num">Valor</th>
-          <th scope="col">Unidad</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, i) => (
-          <tr key={`${row.symbol}-${i}`}>
-            <td>
-              <Sym text={row.symbol} />
-            </td>
-            <td>{row.label}</td>
-            <td className="num">{row.value}</td>
-            <td className="wall-unit">{row.unit || ''}</td>
+    <ScrollRegion name={caption}>
+      <table className="wall-table">
+        <caption>
+          <Label text={caption} />
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Símbolo</th>
+            <th scope="col">Magnitud</th>
+            <th scope="col" className="num">Valor</th>
+            <th scope="col">Unidad</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={`${row.symbol}-${i}`}>
+              <td>
+                <Sym text={row.symbol} />
+              </td>
+              <td>
+                <Label text={row.label} />
+              </td>
+              <td className="num">
+                <Label text={row.value} />
+              </td>
+              <td className="wall-unit">{row.unit || ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
 /** Magnitudes por fila: una columna por fila de anclajes. Nunca hay magnitudes de un solo valor en estas columnas. */
 function PerRowTable({ caption, rows }: { caption: string; rows: DesignRow[] }) {
   return (
-    <table className="wall-table">
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Magnitud</th>
-          <th scope="col">Unidad</th>
-          <th scope="col" className="num">Fila 1</th>
-          <th scope="col" className="num">Fila 2</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.symbol}>
-            <td>
-              {row.label} <span className="wall-sym">(<Sym text={row.symbol} />)</span>
-            </td>
-            <td className="wall-unit">{row.unit || ''}</td>
-            {row.values.map((value, index) => (
-              <td key={index} className="num">
-                {value}
-              </td>
-            ))}
+    <ScrollRegion name={caption}>
+      <table className="wall-table">
+        <caption>
+          <Label text={caption} />
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Magnitud</th>
+            <th scope="col">Unidad</th>
+            <th scope="col" className="num">Fila 1</th>
+            <th scope="col" className="num">Fila 2</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.symbol}>
+              <td>
+                <Label text={row.label} /> <span className="wall-sym">(<Sym text={row.symbol} />)</span>
+              </td>
+              <td className="wall-unit">{row.unit || ''}</td>
+              {row.values.map((value, index) => (
+                <td key={index} className="num">
+                  <Label text={value} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
@@ -134,7 +148,7 @@ function SweepTable({ report }: { report: WallReport }) {
 
   return (
     <>
-      <div className="table-scroll wall-scroll" role="region" aria-label="Tabla de alternativas del barrido" tabIndex={0}>
+      <ScrollRegion name="Tabla de alternativas del barrido">
         <table className="wall-table wall-sweep">
           <caption>Alternativas del barrido ({rows.length}; {opt?.feasible ?? 0} viables). Pulse un encabezado para ordenar.</caption>
           <thead>
@@ -161,15 +175,17 @@ function SweepTable({ report }: { report: WallReport }) {
               <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'}>
                 {SWEEP_COLUMNS.map((col) => (
                   <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
-                    {row.texts[col.key]}
+                    <Label text={row.texts[col.key]} />
                   </td>
                 ))}
-                <td>{row.reasons}</td>
+                <td>
+                  <Label text={row.reasons} />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       {ordered.length > SWEEP_VISIBLE ? (
         <p className="wall-meta">
           {showAll
@@ -200,30 +216,34 @@ function SweepBlock({ report, doc }: { report: WallReport; doc: Doc }) {
       <div className="wall-two">
         <ValueTable caption="Óptimo (menor objetivo)" rows={optimumRows(opt)} />
         <div>
-          <table className="wall-table">
-            <caption>Ranking (los tres primeros)</caption>
-            <thead>
-              <tr>
-                <th scope="col">Puesto</th>
-                <th scope="col">s (m)</th>
-                <th scope="col">θ (°)</th>
-                <th scope="col">Objetivo (m)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rankRows(opt.ranking).map((r) => (
-                <tr key={r.position}>
-                  <td className="num">{r.position}</td>
-                  <td className="num">{r.spacing}</td>
-                  <td className="num">{r.inclination}</td>
-                  <td className="num">{r.objective}</td>
+          <ScrollRegion name="Ranking de las alternativas">
+            <table className="wall-table">
+              <caption>Ranking (los tres primeros)</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Puesto</th>
+                  <th scope="col">s (m)</th>
+                  <th scope="col">θ (°)</th>
+                  <th scope="col">Objetivo (m)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rankRows(opt.ranking).map((r) => (
+                  <tr key={r.position}>
+                    <td className="num">{r.position}</td>
+                    <td className="num">{r.spacing}</td>
+                    <td className="num">{r.inclination}</td>
+                    <td className="num">{r.objective}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
           <p className="wall-meta">Brecha entre el primero y el segundo: {gapText(opt)}.</p>
           {report.warnings.some((w) => w.code === 'optimum_near_tie') ? (
-            <p className="wall-meta">Empate cercano (MB-24): {opt.near_tie.length} alternativas a menos de 0,5 % del óptimo.</p>
+            <p className="wall-meta">
+              <Label text="Empate cercano (MB-24)" />: {opt.near_tie.length} alternativas a menos de 0,5 % del óptimo.
+            </p>
           ) : null}
         </div>
       </div>
@@ -240,31 +260,33 @@ function SweepBlock({ report, doc }: { report: WallReport; doc: Doc }) {
 function CompareTable({ report, length }: { report: WallReport; length: number | undefined }) {
   const rows = comparisonRows(report, length);
   return (
-    <table className="wall-table wall-compare">
-      <caption>Diseño del documento y óptimo</caption>
-      <thead>
-        <tr>
-          <th scope="col">Magnitud</th>
-          <th scope="col">Unidad</th>
-          <th scope="col" className="num">Documento</th>
-          <th scope="col" className="num">Óptimo</th>
-          <th scope="col" className="num">Óptimo − documento</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.symbol}>
-            <td>
-              {row.label} <span className="wall-sym">(<Sym text={row.symbol} />)</span>
-            </td>
-            <td className="wall-unit">{row.unit || ''}</td>
-            <td className="num">{row.design}</td>
-            <td className="num">{row.optimum}</td>
-            <td className="num">{row.difference}</td>
+    <ScrollRegion name="Diseño del documento y óptimo">
+      <table className="wall-table wall-compare">
+        <caption>Diseño del documento y óptimo</caption>
+        <thead>
+          <tr>
+            <th scope="col">Magnitud</th>
+            <th scope="col">Unidad</th>
+            <th scope="col" className="num">Documento</th>
+            <th scope="col" className="num">Óptimo</th>
+            <th scope="col" className="num">Óptimo − documento</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.symbol}>
+              <td>
+                <Label text={row.label} /> <span className="wall-sym">(<Sym text={row.symbol} />)</span>
+              </td>
+              <td className="wall-unit">{row.unit || ''}</td>
+              <td className="num">{row.design}</td>
+              <td className="num">{row.optimum}</td>
+              <td className="num">{row.difference}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
@@ -283,7 +305,7 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
                   <code>{warning.path}</code>{' '}
                 </>
               ) : null}
-              {capitalize(warning.message)}
+              <Label text={capitalize(warning.message)} />
             </li>
           ))}
         </ul>
@@ -296,25 +318,29 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
           <ValueTable caption="Presiones aparentes" rows={pressureRows(report)} />
           <ValueTable caption="Cargas por metro de muro" rows={loadRows(report)} />
         </div>
-        <table className="wall-table">
-          <caption>Diagrama aparente (MB-4): vértices</caption>
-          <thead>
-            <tr>
-              <th scope="col">Vértice</th>
-              <th scope="col">z (m)</th>
-              <th scope="col">p (kPa)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {diagramRows(report).map((row) => (
-              <tr key={row.name}>
-                <td>{row.name}</td>
-                <td className="num">{row.z}</td>
-                <td className="num">{row.p}</td>
+        <ScrollRegion name="Diagrama aparente: vértices">
+          <table className="wall-table">
+            <caption>
+              <Label text="Diagrama aparente (MB-4): vértices" />
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Vértice</th>
+                <th scope="col">z (m)</th>
+                <th scope="col">p (kPa)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {diagramRows(report).map((row) => (
+                <tr key={row.name}>
+                  <td>{row.name}</td>
+                  <td className="num">{row.z}</td>
+                  <td className="num">{row.p}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
       </Block>
 
       <Block id="wall-res-2" title="2) Anclajes, por fila" equations={report.design.equations.filter((id) => ['MB-9', 'MB-10', 'MB-11', 'MB-12', 'MB-13', 'MB-14', 'MB-15', 'MB-16'].includes(id))}>
@@ -330,27 +356,31 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
 
       <section className="wall-block" aria-labelledby="wall-hyp">
         <h3 id="wall-hyp">Hipótesis</h3>
-        <table className="wall-table">
-          <caption>Supuestos del informe, con su fuente</caption>
-          <thead>
-            <tr>
-              <th scope="col">Hipótesis</th>
-              <th scope="col">Valor</th>
-              <th scope="col">Tipo</th>
-              <th scope="col">Fuente</th>
-            </tr>
-          </thead>
-          <tbody>
-            {assumptions.map((row) => (
-              <tr key={row.id}>
-                <td>{row.label}</td>
-                <td className="num">{row.value || NO_VALUE}</td>
-                <td>{row.kind}</td>
-                <td className="wall-source">{row.source}</td>
+        <ScrollRegion name="Supuestos del informe, con su fuente">
+          <table className="wall-table">
+            <caption>Supuestos del informe, con su fuente</caption>
+            <thead>
+              <tr>
+                <th scope="col">Hipótesis</th>
+                <th scope="col">Valor</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Fuente</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {assumptions.map((row) => (
+                <tr key={row.id}>
+                  <td>
+                  <Sub text={row.label} />
+                </td>
+                  <td className="num">{row.value || NO_VALUE}</td>
+                  <td>{row.kind}</td>
+                  <td className="wall-source">{row.source}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
       </section>
     </div>
   );
