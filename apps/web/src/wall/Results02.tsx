@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
 import { RetainingDrawing } from './figures/RetainingDrawing';
+import { FigureBoundary } from './figures/FigureBoundary';
 import { SeismicChart } from './figures/SeismicChart';
 import { SheetPileDiagram } from './figures/SheetPileDiagram';
 import { cantileverFigureInput, seismicFigureInput, sheetPileFigureInput } from './figureInputs';
@@ -298,8 +299,16 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
           return (
             <>
               <CaseSelect cases={s.cases} value={caseId} onChange={setPicked} />
-              {drawing ? <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} /> : null}
-              {report.seismic ? <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} /> : null}
+              {drawing ? (
+                <FigureBoundary name="muro en voladizo" resetKey={caseId}>
+                  <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} />
+                </FigureBoundary>
+              ) : null}
+              {report.seismic ? (
+                <FigureBoundary name="gráfico sísmico">
+                  <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
+                </FigureBoundary>
+              ) : null}
             </>
           );
         }}
@@ -337,7 +346,11 @@ export function ThrustResults({ report }: { report: WallEarthThrustReport }) {
     <div className="wall-result" data-kind="earth_thrust">
       <Warnings warnings={report.warnings} />
       <FigureSection kind="earth_thrust">
-        {(maxWidthPx) => <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />}
+        {(maxWidthPx) => (
+          <FigureBoundary name="gráfico sísmico">
+            <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
+          </FigureBoundary>
+        )}
       </FigureSection>
 
       <Block id="wall-e-1" title="1) Empuje sísmico: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
@@ -357,7 +370,11 @@ export function SheetResults({ report, doc }: { report: WallSheetPileReport; doc
       <FigureSection kind="cantilever_sheet_pile">
         {() => {
           const input = sheetPileFigureInput(report, doc);
-          return input ? <SheetPileDiagram input={input} /> : null;
+          return input ? (
+            <FigureBoundary name="tablestaca">
+              <SheetPileDiagram input={input} />
+            </FigureBoundary>
+          ) : null;
         }}
       </FigureSection>
 

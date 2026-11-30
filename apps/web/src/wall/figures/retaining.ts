@@ -288,17 +288,25 @@ function guideFor(r: LabelRequest, box: Box): Guide | null {
   return { x1: r.anchor.x, y1: r.anchor.y, x2, y2 };
 }
 
+/** Resultado de `layoutLabels`: los rótulos colocados, y los que no caben en el dibujo (van a la leyenda bajo la figura). */
+export interface LabelLayout {
+  placed: PlacedLabel[];
+  legend: LabelRequest[];
+}
+
 /**
  * Coloca los rótulos sin que se solapen: primero los fijos (no se mueven); luego, uno a uno y en orden de altura, cada
  * rótulo móvil toma el primer sitio libre junto a su punto (en su columna a izquierda/derecha, o en filas encima/debajo).
- * Si un rótulo no cabe en ningún sitio dentro del marco, lanza un error: nunca se solapa en silencio.
+ * Un rótulo que no cabe en ningún sitio dentro del marco no se dibuja: pasa a `legend` (MB-E16 punto 10), y nunca se
+ * solapa en silencio. Un identificador repetido sí es un error de programa.
  */
-export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): PlacedLabel[] {
+export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): LabelLayout {
   const seen = new Set<string>();
   for (const r of requests) {
     if (seen.has(r.id)) throw new RangeError(`layoutLabels: id repetido «${r.id}»`);
     seen.add(r.id);
   }
+  const legend: LabelRequest[] = [];
   const out: PlacedLabel[] = [];
   const place = (r: LabelRequest, x: number, y: number, ta: TextAnchor): PlacedLabel => {
     const fs = r.fontSize ?? LABEL_FONT;
@@ -322,10 +330,10 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Place
         break;
       }
     }
-    if (!placed) throw new RangeError(`layoutLabels: sin sitio para el rótulo «${r.id}» («${r.text}»)`);
-    out.push(placed);
+    if (placed) out.push(placed);
+    else legend.push(r);
   }
-  return out;
+  return { placed: out, legend };
 }
 
 // --- Geometría en metros y px ------------------------------------------------------------------------------------------
@@ -484,6 +492,8 @@ export interface RetainingFigure {
   origin: { x: number; y: number };
   /** Rótulos colocados sin solaparse, con su guía si se han separado de su punto. */
   labels: PlacedLabel[];
+  /** Textos de los rótulos que no caben en el dibujo: se listan bajo la figura, en la leyenda. */
+  legend: string[];
   geometry: RetainingGeometry;
 }
 
@@ -635,6 +645,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     lineHeight: LABEL_LINE,
   };
 
+  const layout = layoutLabels(requests, frame);
   return {
     widthPx: g.widthPx,
     heightPx: g.heightPx,
@@ -642,7 +653,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     rects,
     segments,
     origin: O,
-    labels: layoutLabels(requests, frame),
+    labels: layout.placed,
+    legend: layout.legend.map((r) => r.text),
     geometry: g,
   };
 }

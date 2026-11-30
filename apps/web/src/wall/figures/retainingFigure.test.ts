@@ -132,7 +132,7 @@ describe('layoutLabels (función pura)', () => {
   const frame = { width: 300, height: 200, left: 120, right: 180, lineHeight: 14 };
 
   it('dos rótulos a la izquierda con el mismo ancla quedan en columna, sin solaparse', () => {
-    const out = layoutLabels(
+    const { placed: out } = layoutLabels(
       [
         { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 100, y: 100 } },
         { id: 'b', text: 'P_Ph = 2,0', side: 'left', anchor: { x: 100, y: 100 } },
@@ -149,7 +149,7 @@ describe('layoutLabels (función pura)', () => {
   });
 
   it('un rótulo fijo no se mueve aunque haya otro en el mismo sitio', () => {
-    const out = layoutLabels(
+    const { placed: out } = layoutLabels(
       [
         { id: 'f', text: 'O', side: 'fixed', anchor: { x: 50, y: 50 }, textAnchor: 'end' },
         { id: 'g', text: 'N = 3', side: 'below', anchor: { x: 50, y: 50 } },
@@ -175,17 +175,43 @@ describe('layoutLabels (función pura)', () => {
     ).toThrow(RangeError);
   });
 
-  it('si un rótulo no cabe en ningún sitio, es un error (no se solapa en silencio)', () => {
-    expect(() =>
-      layoutLabels([{ id: 'x', text: 'MUCHO TEXTO', side: 'left', anchor: { x: 10, y: 10 } }], {
-        width: 20,
-        height: 12,
-        left: 15,
-        right: 18,
-        lineHeight: 14,
-      }),
-    ).toThrow(RangeError);
+  it('si un rótulo no cabe en ningún sitio, no lanza: pasa a la leyenda y no se solapa con los colocados (MB-E16 punto 10)', () => {
+    const tight = { width: 20, height: 12, left: 15, right: 18, lineHeight: 14 };
+    let layout: ReturnType<typeof layoutLabels> | undefined;
+    expect(() => {
+      layout = layoutLabels(
+        [
+          { id: 'x', text: 'MUCHO TEXTO', side: 'left', anchor: { x: 10, y: 10 } },
+          { id: 'y', text: 'N = -224,2 kN/m', side: 'below', anchor: { x: 10, y: 10 } },
+        ],
+        tight,
+      );
+    }).not.toThrow();
+    expect(layout?.legend.map((r) => r.id).sort()).toEqual(['x', 'y']);
+    expect(layout?.placed).toEqual([]);
   });
+
+  it('un rótulo que cabe se coloca y el que no cabe va a la leyenda, sin mover al otro', () => {
+    const frame = { width: 300, height: 200, left: 120, right: 180, lineHeight: 14 };
+    const layout = layoutLabels(
+      [
+        { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 100, y: 100 } },
+        { id: 'fijo', text: 'W1', side: 'fixed', anchor: { x: 50, y: 50 }, textAnchor: 'end' },
+        { id: 'huge', text: 'X'.repeat(200), side: 'left', anchor: { x: 100, y: 100 } },
+      ],
+      frame,
+    );
+    expect(layout.placed.map((l) => l.id).sort()).toEqual(['a', 'fijo']);
+    expect(layout.legend.map((r) => r.id)).toEqual(['huge']);
+    expectLabelsClean(layout.placed, frame.width, frame.height);
+  });
+
+  it('retainingFigure con un marco mínimo no lanza y deja los rótulos sin sitio en legend', () => {
+    const tiny = retainingFigure(S2, 90, 90);
+    expect(tiny.labels.length + tiny.legend.length).toBeGreaterThan(0);
+    expect(tiny.legend.every((text) => text.length > 0)).toBe(true);
+  });
+
 });
 
 describe('retainingFigure: escala y ausencia de solapes (fórmulas)', () => {

@@ -135,7 +135,7 @@ function ResultView({ outcome, stale, onCsv }: { outcome: Outcome; stale: boolea
         </div>
       )}
       {isWallReport(outcome.report) ? (
-        <Results report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
+        <Results key={outcome.text} report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
       ) : (
         <Results02 key={outcome.text} report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
       )}
