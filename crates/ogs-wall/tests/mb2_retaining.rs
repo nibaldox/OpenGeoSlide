@@ -83,7 +83,12 @@ fn options(block: &Value) -> Options {
 /// Entradas completas de un bloque: geometría, relleno, fundación y opciones.
 fn inputs(block: &Value) -> (Geometry, Soil, Soil, Options) {
     let e = &block["entradas"];
-    (geometry(e), soil(&e["relleno"]), soil(&e["fundacion"]), options(block))
+    (
+        geometry(e),
+        soil(&e["relleno"]),
+        soil(&e["fundacion"]),
+        options(block),
+    )
 }
 
 /// Nombre del oráculo (`pesos[].parte`) → nombre del informe (P2.6).
@@ -107,7 +112,10 @@ fn same_case(name: &str, case: &Case, want: &Value) {
         ("PP_v", case.passive_v),
         ("N", case.normal),
         ("FS_deslizamiento", case.fs_sliding),
-        ("FS_deslizamiento_sin_pasivo", case.fs_sliding_without_passive),
+        (
+            "FS_deslizamiento_sin_pasivo",
+            case.fs_sliding_without_passive,
+        ),
         ("M_resistente", case.resisting_moment),
         ("M_volcante", case.overturning_moment),
         ("FS_volcamiento", case.fs_overturning),
@@ -166,7 +174,11 @@ fn check_published(name: &str, block: &Value, case: &Case, keys: usize) {
     let comparacion = block["comparacion"]
         .as_object()
         .unwrap_or_else(|| panic!("{name}: falta comparacion"));
-    assert_eq!(comparacion.len(), keys, "{name}: número de cifras publicadas");
+    assert_eq!(
+        comparacion.len(),
+        keys,
+        "{name}: número de cifras publicadas"
+    );
     for (key, entry) in comparacion {
         let got = published_value(key, case);
         let calculated = num(entry, "calculado");
@@ -203,11 +215,7 @@ fn s2_weights_arms_and_totals_match_the_fixture() {
     same("M_W", moment, num(s2, "M_W"));
 
     // B no tiene función propia: el brazo de la losa es B/2.
-    let base_arm = parts
-        .iter()
-        .find(|p| p.0 == "base")
-        .expect("hay losa")
-        .2;
+    let base_arm = parts.iter().find(|p| p.0 == "base").expect("hay losa").2;
     same("B", 2.0 * base_arm, num(s2, "B"));
 
     // D_pasivo = recubrimiento + profundidad de la llave (MV-3, to_key_bottom).
@@ -256,8 +264,12 @@ fn s2_three_cases_match_the_fixture_in_every_magnitude() {
     let out = check_cases("S2", s2);
 
     // H (MV-6, con la presión de Rankine sin sobrecarga): M_volcante = P_Ah·H/3.
-    same("H", 3.0 * out[0].overturning_moment / out[0].active_h, num(s2, "H"));
-    // Sin sobrecarga, N = W en los tres casos y los campos de sobrecarga son 0.
+    same(
+        "H",
+        3.0 * out[0].overturning_moment / out[0].active_h,
+        num(s2, "H"),
+    );
+    // Rankine sin sobrecarga: N = W (no hay componente vertical del empuje ni de la sobrecarga).
     same("N de Rankine = W", out[0].normal, num(s2, "W"));
     // θ de la cuña (MV-4b, sin adhesión) contra el fixture.
     same(
@@ -310,8 +322,14 @@ fn wedge_without_adhesion_is_the_minimum_over_theta() {
         .map(|i| ph(lo + (hi - lo) * i as f64 / n as f64))
         .fold(f64::INFINITY, f64::min);
     let (p, _, _) = passive_wedge(phi, delta, gamma, c, depth, adhesion);
-    assert!(p <= grid_min * (1.0 + 1e-9), "la cuña no es el mínimo: {p} frente a la grilla {grid_min}");
-    assert!((grid_min - p) <= 1e-6 * p, "la grilla y la cuña difieren: {grid_min} frente a {p}");
+    assert!(
+        p <= grid_min * (1.0 + 1e-9),
+        "la cuña no es el mínimo: {p} frente a la grilla {grid_min}"
+    );
+    assert!(
+        (grid_min - p) <= 1e-6 * p,
+        "la grilla y la cuña difieren: {grid_min} frente a {p}"
+    );
 }
 
 #[test]
@@ -330,9 +348,21 @@ fn zero_foundation_cohesion_makes_both_coulomb_variants_coincide() {
     let (g, backfill, mut foundation, o) = inputs(s2);
     foundation.cohesion = 0.0;
     let out = cases(&g, &backfill, &foundation, &o);
-    same("PP_h: cuña frente a MV-4a con c′₂ = 0", out[2].passive_h, out[1].passive_h);
-    same("PP_v: cuña frente a MV-4a con c′₂ = 0", out[2].passive_v, out[1].passive_v);
-    same("FS: cuña frente a MV-4a con c′₂ = 0", out[2].fs_sliding, out[1].fs_sliding);
+    same(
+        "PP_h: cuña frente a MV-4a con c′₂ = 0",
+        out[2].passive_h,
+        out[1].passive_h,
+    );
+    same(
+        "PP_v: cuña frente a MV-4a con c′₂ = 0",
+        out[2].passive_v,
+        out[1].passive_v,
+    );
+    same(
+        "FS: cuña frente a MV-4a con c′₂ = 0",
+        out[2].fs_sliding,
+        out[1].fs_sliding,
+    );
 }
 
 #[test]
@@ -352,15 +382,31 @@ fn passive_reduction_lowers_the_sliding_factor_and_not_the_overturning() {
     let tan_db = o.delta_base.to_radians().tan();
 
     for (f, r) in full.iter().zip(&reduced) {
-        assert!(r.fs_sliding < f.fs_sliding, "ρ baja el FS al deslizamiento ({:?})", r.id);
+        assert!(
+            r.fs_sliding < f.fs_sliding,
+            "ρ baja el FS al deslizamiento ({:?})",
+            r.id
+        );
         // MV-5: ρ multiplica solo P_Ph en el numerador; N, P_Ph y P_Pv se informan sin reducir.
         let expected = (f.normal * tan_db + o.base_adhesion * b + 0.5 * f.passive_h)
             / (f.active_h + f.surcharge_h);
-        same(&format!("FS con ρ = 0,5 ({:?})", r.id), r.fs_sliding, expected);
+        same(
+            &format!("FS con ρ = 0,5 ({:?})", r.id),
+            r.fs_sliding,
+            expected,
+        );
         same("N sin cambio", r.normal, f.normal);
         same("P_Ph sin cambio", r.passive_h, f.passive_h);
-        same("FS sin pasivo sin cambio", r.fs_sliding_without_passive, f.fs_sliding_without_passive);
-        same("FS de volcamiento sin cambio", r.fs_overturning, f.fs_overturning);
+        same(
+            "FS sin pasivo sin cambio",
+            r.fs_sliding_without_passive,
+            f.fs_sliding_without_passive,
+        );
+        same(
+            "FS de volcamiento sin cambio",
+            r.fs_overturning,
+            f.fs_overturning,
+        );
     }
 }
 
@@ -396,14 +442,22 @@ fn without_key_the_passive_depth_is_the_front_cover() {
     let mut g = geometry(e);
     g.key = None;
     let front = num(e, "front_cover");
-    let (kp, gamma2, c2) = (rankine_kp(30.0), num(&e["fundacion"], "gamma"), num(&e["fundacion"], "c"));
+    let (kp, gamma2, c2) = (
+        rankine_kp(30.0),
+        num(&e["fundacion"], "gamma"),
+        num(&e["fundacion"], "c"),
+    );
     let mut o = options(s2);
     o.passive_depth = front;
     let backfill = soil(&e["relleno"]);
     let foundation = soil(&e["fundacion"]);
     let out = cases(&g, &backfill, &foundation, &o);
     let expected = 0.5 * kp * gamma2 * front * front + 2.0 * c2 * kp.sqrt() * front;
-    same("PP_h de Rankine con D_p = recubrimiento", out[0].passive_h, expected);
+    same(
+        "PP_h de Rankine con D_p = recubrimiento",
+        out[0].passive_h,
+        expected,
+    );
     // Sin llave, el informe no tiene la pieza «llave».
     assert!(weights(&g, &backfill).iter().all(|p| p.0 != "key"));
 }
@@ -419,7 +473,11 @@ fn craig_6_4_published_and_calculated() {
         assert_eq!(case.passive_v, 0.0, "{:?}: pasivo vertical nulo", case.id);
     }
     // V = W: el peso de la sobrecarga sobre el talón no entra (D14, como Craig).
-    same("N = W (sin peso de la sobrecarga)", out[0].normal, num(craig, "W"));
+    same(
+        "N = W (sin peso de la sobrecarga)",
+        out[0].normal,
+        num(craig, "W"),
+    );
     check_published("Craig 6.4", craig, &out[0], 8);
 }
 

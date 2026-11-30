@@ -1,9 +1,14 @@
-//! Cantilever retaining wall of Part 2 (contract MB P2.3, MV-1 to MV-6). Sketch: V1 and V2 fill it in.
+//! Cantilever retaining wall of Part 2 (contract MB P2.3, MV-1 to MV-6).
 //!
 //! The walls are measured from the origin `O` at the lower edge of the toe: `B = toe + stem.thickness + heel`
-//! and `H = stem.height + base.thickness`.
+//! and `H = stem.height + base.thickness`. The passive depth `D_p` and the reduction `ρ` arrive resolved in
+//! `Options` (P2.5); this module does not read the document.
+
+use std::f64::consts::FRAC_PI_2;
 
 use serde::Serialize;
+
+use crate::earth::{coulomb_ka, coulomb_kp, rankine_ka, rankine_kp};
 
 /// Geometry of the wall, m, and the unit weight of concrete, kN/m³.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,19 +83,159 @@ pub struct Case {
 /// Weights and arms of the parts (MV-1): `(part, weight, arm)`, with `part` one of `stem`, `base`, `key`,
 /// `soil_over_heel`. Without key, there is no `key` entry.
 pub fn weights(g: &Geometry, backfill: &Soil) -> Vec<(&'static str, f64, f64)> {
-    let _ = (g, backfill);
-    todo!("MB2-V1")
+    let b = g.toe + g.stem_thickness + g.heel;
+    let mut parts = vec![
+        (
+            "stem",
+            g.unit_weight * g.stem_thickness * g.stem_height,
+            g.toe + g.stem_thickness / 2.0,
+        ),
+        ("base", g.unit_weight * b * g.base_thickness, b / 2.0),
+    ];
+    if let Some((depth, width, offset)) = g.key {
+        parts.push(("key", g.unit_weight * width * depth, offset + width / 2.0));
+    }
+    parts.push((
+        "soil_over_heel",
+        backfill.unit_weight * g.heel * g.stem_height,
+        g.toe + g.stem_thickness + g.heel / 2.0,
+    ));
+    parts
+}
+
+/// Magnitudes shared by the three cases: `W`, `M_W`, `B`, `H`, `tan δ_b`, `c_a` and `ρ`.
+struct Frame {
+    w: f64,
+    mw: f64,
+    b: f64,
+    h: f64,
+    tan_delta_base: f64,
+    base_adhesion: f64,
+    passive_reduction: f64,
+}
+
+/// One case from its forces, each as `(horizontal, vertical)`: MV-5 and MV-6. `ρ` multiplies only `P_Ph` in the
+/// sliding numerator (MV-5); the overturning has no passive term (D16).
+fn assemble(
+    frame: &Frame,
+    id: CaseId,
+    active: (f64, f64),
+    surcharge: (f64, f64),
+    passive: (f64, f64),
+    wedge_angle: Option<f64>,
+) -> Case {
+    let (pah, pav) = active;
+    let (pqh, pqv) = surcharge;
+    let (pph, ppv) = passive;
+    let normal = frame.w + pav + pqv - ppv;
+    let driving = pah + pqh;
+    let fs_sliding = (normal * frame.tan_delta_base
+        + frame.base_adhesion * frame.b
+        + frame.passive_reduction * pph)
+        / driving;
+    let fs_sliding_without_passive =
+        ((frame.w + pav + pqv) * frame.tan_delta_base + frame.base_adhesion * frame.b) / driving;
+    let resisting_moment = frame.mw + (pav + pqv) * frame.b;
+    let overturning_moment = pah * frame.h / 3.0 + pqh * frame.h / 2.0;
+    Case {
+        id,
+        active_h: pah,
+        active_v: pav,
+        surcharge_h: pqh,
+        surcharge_v: pqv,
+        passive_h: pph,
+        passive_v: ppv,
+        normal,
+        fs_sliding,
+        fs_sliding_without_passive,
+        resisting_moment,
+        overturning_moment,
+        fs_overturning: resisting_moment / overturning_moment,
+        wedge_angle,
+    }
 }
 
 /// The three cases of MV-2 to MV-6, in the order `rankine`, `coulomb_estados_correspondientes`,
-/// `coulomb_cuna_sin_adhesion`.
+/// `coulomb_cuna_sin_adhesion`. The uniform surcharge adds `K_A·q·H` at mid-height of the heel and no weight (D14).
 pub fn cases(g: &Geometry, backfill: &Soil, foundation: &Soil, o: &Options) -> [Case; 3] {
-    let _ = (g, backfill, foundation, o);
-    todo!("MB2-V2")
+    let parts = weights(g, backfill);
+    let w: f64 = parts.iter().map(|p| p.1).sum();
+    let mw: f64 = parts.iter().map(|p| p.1 * p.2).sum();
+    let frame = Frame {
+        w,
+        mw,
+        b: g.toe + g.stem_thickness + g.heel,
+        h: g.stem_height + g.base_thickness,
+        tan_delta_base: o.delta_base.to_radians().tan(),
+        base_adhesion: o.base_adhesion,
+        passive_reduction: o.passive_reduction,
+    };
+    let (h, q, dp) = (frame.h, o.surcharge, o.passive_depth);
+    let (gamma1, gamma2, c2) = (
+        backfill.unit_weight,
+        foundation.unit_weight,
+        foundation.cohesion,
+    );
+    let (phi1, phi2) = (backfill.friction_angle, foundation.friction_angle);
+
+    // MV-2, MV-2b y MV-3 con Rankine: empuje horizontal y pasivo con cohesión.
+    let ka_r = rankine_ka(phi1);
+    let kp_r = rankine_kp(phi2);
+    let rankine = assemble(
+        &frame,
+        CaseId::Rankine,
+        (0.5 * ka_r * gamma1 * h * h, 0.0),
+        (ka_r * q * h, 0.0),
+        (
+            0.5 * kp_r * gamma2 * dp * dp + 2.0 * c2 * kp_r.sqrt() * dp,
+            0.0,
+        ),
+        None,
+    );
+
+    // MV-2 y MV-2b con Coulomb: el empuje y la sobrecarga se inclinan δ_a.
+    let da = o.delta_active.to_radians();
+    let db = o.delta_base.to_radians();
+    let ka_c = coulomb_ka(phi1, o.delta_active);
+    let pa_c = 0.5 * ka_c * gamma1 * h * h;
+    let pq_c = ka_c * q * h;
+    let active = (pa_c * da.cos(), pa_c * da.sin());
+    let surcharge = (pq_c * da.cos(), pq_c * da.sin());
+
+    // MV-4a: estados correspondientes, con a = c′₂·tan δ_b / tan φ′₂.
+    let tan_phi2 = phi2.to_radians().tan();
+    let kph = coulomb_kp(phi2, o.delta_base) * db.cos();
+    let adhesion = c2 * frame.tan_delta_base / tan_phi2;
+    let pph_cs = 0.5 * kph * gamma2 * dp * dp + c2 * (kph - 1.0) / tan_phi2 * dp;
+    let ppv_cs = pph_cs * frame.tan_delta_base + adhesion * dp;
+    let coulomb_cs = assemble(
+        &frame,
+        CaseId::CoulombCorrespondingStates,
+        active,
+        surcharge,
+        (pph_cs, ppv_cs),
+        None,
+    );
+
+    // MV-4b: cuña plana sin adhesión, con su θ.
+    let (pph_w, ppv_w, theta) = passive_wedge(phi2, o.delta_base, gamma2, c2, dp, 0.0);
+    let coulomb_wedge = assemble(
+        &frame,
+        CaseId::CoulombWedgeWithoutAdhesion,
+        active,
+        surcharge,
+        (pph_w, ppv_w),
+        Some(theta),
+    );
+
+    [rankine, coulomb_cs, coulomb_wedge]
 }
 
 /// Passive wedge of Coulomb (MV-4a and MV-4b): `(P_Ph, P_Pv, θ°)`. `phi_deg` and `delta_deg` are `φ′₂` and `δ_b`;
 /// `gamma` and `c` are `γ₂` and `c′₂`; `adhesion` is the `a` of MV-4a (use 0 for MV-4b).
+///
+/// The minimum of MV-4b is the golden-section search of 200 steps on `(1e-6, π/2 − φ′₂ − δ_b − 1e-6)`, the search
+/// of the oracle (`oraculo_t1.py`). `P_Pv = P_Ph·tan δ_b + a·D_p`.
 pub fn passive_wedge(
     phi_deg: f64,
     delta_deg: f64,
@@ -99,6 +244,29 @@ pub fn passive_wedge(
     depth: f64,
     adhesion: f64,
 ) -> (f64, f64, f64) {
-    let _ = (phi_deg, delta_deg, gamma, c, depth, adhesion);
-    todo!("MB2-V2")
+    let (f, d) = (phi_deg.to_radians(), delta_deg.to_radians());
+    let ph = |theta: f64| {
+        let t = (theta + f).tan();
+        let w = gamma * depth * depth / (2.0 * theta.tan());
+        let cl = c * depth / theta.sin();
+        ((w + adhesion * depth + cl * theta.sin()) * t + cl * theta.cos()) / (1.0 - d.tan() * t)
+    };
+    let (mut lo, mut hi) = (1e-6, FRAC_PI_2 - f - d - 1e-6);
+    let g = (5f64.sqrt() - 1.0) / 2.0;
+    let mut a = hi - g * (hi - lo);
+    let mut b = lo + g * (hi - lo);
+    for _ in 0..200 {
+        if ph(a) < ph(b) {
+            hi = b;
+            b = a;
+            a = hi - g * (hi - lo);
+        } else {
+            lo = a;
+            a = b;
+            b = lo + g * (hi - lo);
+        }
+    }
+    let theta = (lo + hi) / 2.0;
+    let p = ph(theta);
+    (p, p * d.tan() + adhesion * depth, theta.to_degrees())
 }
