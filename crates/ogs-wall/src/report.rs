@@ -65,8 +65,10 @@ pub enum GovernsMoment {
 pub struct Alternative {
     pub spacing: f64,
     pub inclination: f64,
-    pub piles: u32,
-    pub anchors: u32,
+    /// `N`: `⌈L_muro/s⌉` with `count: "ceil"`, or `L_muro/s` with `"linear"` (MB-E6: a real number).
+    pub piles: f64,
+    /// `2N` (MB-E6: a real number with `count: "linear"`).
+    pub anchors: f64,
     /// kN per anchor.
     pub design_load: [f64; 2],
     /// kN per anchor.
@@ -76,7 +78,7 @@ pub struct Alternative {
     pub crossing_length: [f64; 2],
     pub unbonded_geometric: [f64; 2],
     pub unbonded_length: [f64; 2],
-    pub unbonded_governs: [UnboundedGoverns; 2],
+    pub unbonded_governs: [UnbondedGoverns; 2],
     pub bond_required: [f64; 2],
     pub bond_length: [f64; 2],
     pub anchor_length: [f64; 2],
@@ -110,19 +112,21 @@ pub struct Alternative {
 /// What fixed the free length of an anchor (MB-13 and MB-15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum UnboundedGoverns {
+pub enum UnbondedGoverns {
     Cover,
     Minimum,
     Geometry,
 }
 
-/// Reason of infeasibility (§2.4).
+/// Reason of infeasibility (§2.4). `SpacingBelow3b` is `"spacing_below_3b"` (MB-E6): `snake_case` alone would give
+/// `"spacing_below3b"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     BondExceedsMax,
     CoverBelowMin,
     NoProfile,
+    #[serde(rename = "spacing_below_3b")]
     SpacingBelow3b,
 }
 
