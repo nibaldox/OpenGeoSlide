@@ -242,7 +242,7 @@
                     "spt_n": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "N del SPT corregido por sobrecarga. Opcional; solo se compara con el rango de la fila y genera el aviso bond_density_mismatch."
+                      "description": "N del SPT corregido por sobrecarga. Entero JSON: el motor rechaza 8.0 (la forma con punto decimal no la expresa el esquema). Opcional; solo se compara con el rango de la fila y genera el aviso bond_density_mismatch."
                     }
                   }
                 }
