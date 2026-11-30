@@ -79,3 +79,47 @@ describe.skipIf(!wallWasmBuilt)('guías de la figura del voladizo (motor real)',
     });
   }
 });
+
+// Tamaños reales del hueco de la figura en el lienzo (MB-P1U2, corrección 2): ancho del hueco × alto menos el pie del voladizo
+// (60 px). 722 × 596 es el de 1440 px, 676 × 424 el de 1024 px y 340 × 420 el del teléfono de 390 px.
+const REAL_SIZES = [
+  [722, 596],
+  [676, 424],
+  [340, 420],
+] as const;
+
+describe.skipIf(!wallWasmBuilt)('guías en los tamaños reales del lienzo (motor real)', () => {
+  for (const name of CANTILEVER) {
+    it(`${name}: ninguna guía cruza a otra en 1440, 1024 y 390 px`, async () => {
+      const loaded = await cantileverCase(name);
+      if (loaded === null) return;
+      const { report, doc } = loaded;
+      for (const row of report.stability.cases) {
+        const input = cantileverFigureInput(report, doc, row.id);
+        if (input === null) continue;
+        for (const [w, h] of REAL_SIZES) {
+          const fig = retainingFigure(input, w, h);
+          const guides = fig.labels.flatMap((l) => (l.guide ? [l.guide] : []));
+          for (let i = 0; i < guides.length; i += 1) {
+            for (let j = i + 1; j < guides.length; j += 1) {
+              expect(segmentsCross(guides[i], guides[j]), `${name} ${row.id} ${w}×${h}: guías ${i} y ${j}`).toBe(false);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  it('en 340 px (teléfono) la figura usa rótulos cortos y la base mide al menos 90 px', async () => {
+    const loaded = await cantileverCase('craig_ejemplo_6_4');
+    if (loaded === null) return;
+    const { report, doc } = loaded;
+    const input = cantileverFigureInput(report, doc, report.stability.default_case);
+    if (input === null) return;
+    const fig = retainingFigure(input, 340, 420);
+    expect(fig.scale.denominator).toBe(100);
+    expect(fig.geometry.b * fig.scale.pxPerMeter).toBeGreaterThanOrEqual(90);
+    // Ningún rótulo largo: ni «terreno del frente», ni «recubrimiento», ni cifras con su unidad.
+    for (const l of fig.labels) expect(l.text.length, `rótulo ${l.id}: «${l.text}»`).toBeLessThanOrEqual(8);
+  });
+});

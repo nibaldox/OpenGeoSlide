@@ -142,17 +142,22 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
       </figcaption>
       {compact ? (
         fig.legend.length > 0 || fig.forcesOutside.length > 0 ? (
-          <ul className="fig-legend" aria-label="Rótulos sin sitio en el dibujo">
-            {fig.legend.map((text) => (
-              <li key={`overflow-${text}`} className="fig-legend-overflow">
-                Rótulo sin sitio en el dibujo: <SymHtml text={text} />
-              </li>
-            ))}
-            {fig.forcesOutside.length > 0 ? (
-              <li>
-                Fuerzas sin símbolo en el dibujo: {fig.forcesOutside.join(', ')} (valores en Resultados).
-              </li>
-            ) : null}
+          // Una sola línea, bajo «Fuerzas del caso»: cada rótulo sin sitio se dice una vez (MB-P1U2).
+          <ul className="fig-legend" aria-label="Fuerzas del caso y rótulos sin sitio">
+            <li className="fig-legend-overflow">
+              Fuerzas del caso, valores en Resultados.
+              {fig.legend.length > 0 ? (
+                <>
+                  {' '}Rótulo sin sitio en el dibujo: {fig.legend.map((text, i) => (
+                    <span key={`overflow-${text}`}>
+                      {i > 0 ? ', ' : ''}
+                      <SymHtml text={text} />
+                    </span>
+                  ))}.
+                </>
+              ) : null}
+              {fig.forcesOutside.length > 0 ? <> {' '}Fuerzas sin símbolo en el dibujo: {fig.forcesOutside.join(', ')}.</> : null}
+            </li>
           </ul>
         ) : null
       ) : null}

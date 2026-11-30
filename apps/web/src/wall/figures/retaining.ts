@@ -147,6 +147,25 @@ export function momentOfWeights(input: RetainingFigureInput): number {
 /** Márgenes del SVG en px: columnas de rótulos a izquierda y derecha, arriba y filas bajo el muro. */
 /** Márgenes del marco (px). `bottom`: hueco bajo la cota B, que ya cae 0,5 m bajo la base; el rótulo «B» cabe con 6 px. */
 export const FRAME = { left: 150, right: 150, top: 34, bottom: 32 } as const;
+
+/** Márgenes del marco de la figura (px). */
+export interface FigureFrame {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Marco estrecho (MB-P1U2): en un hueco de menos de `NARROW_PX` no se reservan columnas anchas de rótulos. */
+export const NARROW_FRAME: FigureFrame = { left: 56, right: 56, top: 34, bottom: 32 };
+
+/** Ancho del hueco (px) por debajo del cual la figura usa el marco estrecho y rótulos cortos. */
+export const NARROW_PX = 480;
+
+/** Marco de la figura para un hueco de `maxWidthPx` de ancho. */
+export function frameFor(maxWidthPx: number): FigureFrame {
+  return maxWidthPx < NARROW_PX ? NARROW_FRAME : FRAME;
+}
 /** Tamaño de los rótulos (px) y altura de línea para apilarlos. */
 export const LABEL_FONT = 11;
 export const LABEL_LINE = 16;
@@ -224,6 +243,8 @@ export interface LabelRequest {
   fontSize?: number;
   /** Forma corta del rótulo (solo el símbolo, «P_Ah»): si el completo no cabe, se prueba esta antes que la leyenda (MB-F0A). */
   short?: string;
+  /** Texto completo con su valor, si `text` es la forma corta de un hueco estrecho: lo que dice la leyenda (MB-P1U2). */
+  full?: string;
   /** Rótulo de una fuerza: si no cabe ni en forma corta, se dice en «Fuerzas del caso» y no en la leyenda (MB-F0A). */
   force?: boolean;
 }
@@ -499,6 +520,7 @@ export interface RetainingGeometry {
  * la escala es la mayor normalizada (1:50, 1:100…) que deja el dibujo y sus columnas de rótulos dentro de ellos.
  */
 export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: number, maxHeightPx: number): RetainingGeometry {
+  const frame = frameFor(maxWidthPx);
   const B = baseWidth(input);
   const H = totalHeight(input);
   const e = input.baseThickness;
@@ -518,12 +540,12 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
   const scale = scaleFor(
     box.x1 - box.x0,
     box.y1 - box.y0,
-    Math.max(1, maxWidthPx - FRAME.left - FRAME.right),
-    Math.max(1, maxHeightPx - FRAME.top - FRAME.bottom),
+    Math.max(1, maxWidthPx - frame.left - frame.right),
+    Math.max(1, maxHeightPx - frame.top - frame.bottom),
   );
   const k = scale.pxPerMeter;
-  const px = (x: number): number => FRAME.left + (x - box.x0) * k;
-  const py = (y: number): number => FRAME.top + (box.y1 - y) * k;
+  const px = (x: number): number => frame.left + (x - box.x0) * k;
+  const py = (y: number): number => frame.top + (box.y1 - y) * k;
 
   const soils: Rect[] = [{ x0: box.x0, x1: box.x1, y0: box.y0, y1: 0 }];
   if (fc > 0) soils.push({ x0: box.x0, x1: 0, y0: 0, y1: fc });
@@ -559,8 +581,8 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
     scale,
     px,
     py,
-    widthPx: Math.ceil(scale.widthPx + FRAME.left + FRAME.right),
-    heightPx: Math.ceil(scale.heightPx + FRAME.top + FRAME.bottom),
+    widthPx: Math.ceil(scale.widthPx + frame.left + frame.right),
+    heightPx: Math.ceil(scale.heightPx + frame.top + frame.bottom),
     soils,
     slab: { x0: 0, x1: B, y0: 0, y1: e },
     stem: { x0: input.toe, x1: input.toe + t, y0: e, y1: H },
@@ -639,6 +661,8 @@ function rectEdges(x: number, y: number, width: number, height: number): PxLine[
  */
 export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640, covered: readonly Box[] = []): RetainingFigure {
   const g = retainingGeometry(input, maxWidthPx, maxHeightPx);
+  const narrow = maxWidthPx < NARROW_PX;
+  const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
   const { px, py, box } = g;
   const f = input.forces;
   const fmt = (v: number, d: number) => formatDecimal(v, d);
@@ -833,11 +857,28 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   if (oPick) requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: oPick.x, y: oPick.y }, textAnchor: oPick.ta });
   else requests.push({ id: 'O', text: 'O', side: 'above', anchor: { x: O.x, y: O.y } });
 
+  // Hueco estrecho (MB-P1U2): rótulos cortos desde el inicio. El símbolo o la abreviatura va en el dibujo, y el texto
+  // completo con su valor va a la leyenda si tampoco cabe así. Las fuerzas se nombran por su símbolo, como su forma corta.
+  const shortText = (r: LabelRequest): LabelRequest => {
+    if (!narrow) return r;
+    const text =
+      r.id === 'H' || r.id === 'B' || r.id === 'N' || r.id === 'q'
+        ? r.id
+        : r.id === 'Dp'
+          ? 'D_p'
+          : r.id === 'cover'
+            ? 'recub.'
+            : r.id === 'front'
+              ? 'frente'
+              : FORCE_IDS.has(r.id)
+                ? r.text.split(' = ')[0]
+                : null;
+    return text === null || text === r.text ? r : { ...r, text, short: text, full: r.text };
+  };
   // Símbolo corto para las fuerzas y la carga q; las fuerzas que no caben ni así van a «Fuerzas del caso» (MB-F0A).
-  const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
-  const tagged: LabelRequest[] = requests.map((r) =>
+  const tagged: LabelRequest[] = requests.map(shortText).map((r) =>
     FORCE_IDS.has(r.id)
-      ? { ...r, force: true, short: r.text.includes(' = ') ? r.text.split(' = ')[0] : r.id }
+      ? { ...r, force: true, short: r.short ?? (r.text.includes(' = ') ? r.text.split(' = ')[0] : r.id) }
       : r.id === 'q'
         ? { ...r, short: 'q' }
         : r,
@@ -851,7 +892,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   const frame: LabelFrame = {
     width: widthPx,
     height: g.heightPx,
-    left: FRAME.left - LABEL_GAP - 1,
+    left: frameFor(maxWidthPx).left - LABEL_GAP - 1,
     right: rightCol,
     lineHeight: LABEL_LINE,
   };
@@ -870,7 +911,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     segments,
     origin: O,
     labels: layout.placed,
-    legend: layout.legend.filter((r) => !r.force).map((r) => r.text),
+    legend: layout.legend.filter((r) => !r.force).map((r) => r.full ?? r.text),
     forcesOutside: layout.legend.filter((r) => r.force).map((r) => r.short ?? r.text),
     points,
     geometry: g,
