@@ -922,3 +922,40 @@ de integración. No cambian el motor de muros, el de taludes, los formatos ni el
    bajo 1100 px), para que la cabecera no desborde a 320 px; y `main.tsx` carga también `BenchPage` con `lazy`, para que
    la ruta de muros no descargue el banco de pruebas (868 KB del chunk de entrada). Son los únicos cambios a
    `App.tsx`; el resto del editor sigue igual.
+
+### MB-E18 · Modelo A, fase 1, ola 1: armazón genérico (P1-S) y estado del documento de muro (P1-W)
+
+El usuario eligió el modelo A de integración: el muro es otro tipo de documento dentro del mismo armazón del editor.
+La fase 1 lleva la herramienta de muros (`?herramienta=muros`) al armazón; la fase 2 la monta dentro de `App`. **MB-E1 se
+amplía solo en lo que sigue**; `src/engine/**`, `.ogs.json`, `ogs-core` y el WASM del editor siguen idénticos (MB-E14).
+
+1. **Invariante del talud.** Para el documento de talud siguen valiendo A01–A17 del contrato UA sin cambios: diez pasos,
+   cuatro vistas, un «Comprobar», los mismos nombres accesibles, `id`, clases y `data-testid`. La regresión completa de
+   Chrome sigue en verde.
+2. **P1-S · armazón genérico.** `StepList`, `ViewTabs` y `ActionFoot` (`src/editor/app/shell/`) aceptan por props lo
+   que hoy es fijo, con valores por omisión iguales a los actuales, de modo que `EditorApp` no cambia y su HTML es el
+   mismo carácter por carácter:
+   - `StepList<Id extends string = PanelTabId>`: `order`, `states`, `active`, `onSelect` tipados por `Id`; `labels?`
+     (por omisión `STEP_LABELS`); `idPrefix?` (por omisión `'ea'`: pestañas `${idPrefix}-tab-${id}`, panel
+     `${idPrefix}-tabpanel`); `ariaLabel?` (por omisión «Paneles del modelo»).
+   - `ViewTabs<V extends string = ViewId>`: `views?: readonly ViewTabDef<V>[]`, con `ViewTabDef<V> = { id: V; tabId:
+     string; panelId: string; label: string; number: number; icon: ComponentType<IconProps> }` (por omisión las cuatro
+     vistas del talud con sus íconos).
+   - `ActionFoot`: `reportLabel?` (por omisión «Informe PDF»), `reportBusyLabel?` («Generando…»), `staleLabel?` («Hay
+     cambios sin calcular»), `ariaLabel?` («Cálculo e informe»); `CheckButton` sin cambios (su `label` ya es prop).
+   - Ningún módulo de `src/editor/app/shell/` que importe un componente genérico arrastra código del editor que no sea
+     tipo, ícono o `useRovingTabIndex` (para que muros pueda importarlos sin traer el editor).
+3. **P1-W · estado del documento de muro** (`src/wall/state/`, nuevo, lógica pura probada en Node):
+   - **Store**: documento, `revision` (sube en cada cambio), `savedRevision`, `fileName`, historial `{past, future}`
+     con un máximo de 200 entradas (como `HISTORY_LIMIT` del editor). Acciones: `load(doc, fileName, {saved})` (reinicia
+     el historial), `edit(next, key?)` (las ediciones seguidas con la misma `key`, la ruta del campo, se juntan en una
+     entrada), `undo`, `redo`, `markSaved()`. Selectores `dirty`, `canUndo`, `canRedo`, y `isResultCurrent(resultRevision,
+     state)`.
+   - **Pasos por tipo**: `wallSteps(kind)` devuelve los pasos del tipo (`id`, `label`, prefijos de ruta JSON que les
+     pertenecen, `optional`), entre 4 y 6 por tipo, con los rótulos de la maqueta A como punto de partida. Cada campo
+     editable del formulario de un tipo pertenece a exactamente un paso. `wallStepStates(kind, doc, issues, draftKeys)`
+     devuelve un `StepState` por paso (resumen de una línea, ≤ 40 caracteres, nunca vacío, coma decimal y unidades;
+     estado `error`, `draft`, `warn`, `optional`, `empty` o `done` con las mismas reglas que el talud).
+     `stepOfPath(kind, path)` dice a qué paso pertenece una ruta, para llevar al campo desde un error.
+4. **FS con tres decimales** en todo FS del muro (deslizamiento, volcamiento, de la ficha), como el editor (UX9-05). Se
+   aplica en la ola 2 junto con el HUD.
