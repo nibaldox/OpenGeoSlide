@@ -9,8 +9,10 @@ use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::catalog::Profile;
+use crate::catalog::{self, Profile, Table6Density, Table6Row, Table6Soil};
 use crate::error::WallError;
+use crate::num;
+use crate::pressure::{rankine_ka, rankine_kp};
 
 /// Value of `format`.
 pub const FORMAT: &str = "opengeoslide-wall";
@@ -125,7 +127,11 @@ pub struct Anchors {
     pub tendon: Tendon,
     #[serde(deserialize_with = "object")]
     pub bond: Bond,
-    #[serde(default, deserialize_with = "object_opt", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "object_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unbonded: Option<Unbonded>,
     /// `c_mín`, m.
     pub min_cover: f64,
@@ -367,7 +373,11 @@ pub struct Optimization {
     pub spacing: Grid,
     #[serde(deserialize_with = "object")]
     pub inclination: Grid,
-    #[serde(default, deserialize_with = "object_opt", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "object_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub objective: Option<Objective>,
 }
 
@@ -426,11 +436,283 @@ pub enum CountRule {
     Linear,
 }
 
+/// Message of the depths rule (§5).
+const DEPTHS: &str = "las profundidades deben cumplir 0 < z₁ < z₂ < H";
+/// Message of the Broms rule (§5).
+const BROMS: &str = "con este factor de seguridad el pasivo reducido no supera al activo (3·K_P/FS ≤ K_A): no hay empotramiento finito";
+
 impl SoldierPileDocument {
     /// Rules of contract §5 (step 8), in the order of its table.
     pub fn validate(&self) -> Result<(), WallError> {
-        todo!("MB-M1: reglas del paso 8 de §5")
+        let wall = &self.wall;
+        let ground = &self.ground;
+        let anchors = &self.anchors;
+        let pile = &self.pile;
+        let bond = &anchors.bond;
+
+        // Identification: no row in §5; see the decisions of the report.
+        non_blank("meta.id", &self.meta.id)?;
+        non_blank("meta.title", &self.meta.title)?;
+
+        // Número positivo.
+        positive("wall.height", wall.height)?;
+        positive("wall.shaft_diameter", wall.shaft_diameter)?;
+        positive("wall.length", wall.length)?;
+        positive("ground.retained.unit_weight", ground.retained.unit_weight)?;
+        positive(
+            "ground.below_subgrade.unit_weight",
+            ground.below_subgrade.unit_weight,
+        )?;
+        positive("anchors.spacing", anchors.spacing)?;
+        if let (TendonKind::Strand, Some(smts)) = (anchors.tendon.kind, anchors.tendon.strand_smts)
+        {
+            positive("anchors.tendon.strand_smts", smts)?;
+        }
+        if let Transfer::Number(kn_per_m) = &bond.ultimate_transfer {
+            positive("anchors.bond.ultimate_transfer", *kn_per_m)?;
+        }
+        positive("anchors.bond.factor_of_safety", bond.factor_of_safety)?;
+        positive("anchors.bond.min_length", bond.min_length)?;
+        positive("anchors.bond.length_step", bond.length_step)?;
+        positive("anchors.unbonded.min_length", anchors.unbonded_min_length())?;
+        if let Margin::Meters(margin) = anchors.unbonded_margin() {
+            positive("anchors.unbonded.margin", margin)?;
+        }
+        positive("pile.steel_yield", pile.steel_yield)?;
+        positive(
+            "pile.embedment.factor_of_safety",
+            pile.embedment.factor_of_safety,
+        )?;
+        positive("pile.embedment.length_step", pile.embedment.length_step)?;
+        if let Some(Catalog::Custom(profiles)) = &pile.catalog {
+            for (i, profile) in profiles.iter().enumerate() {
+                positive(
+                    &format!("pile.catalog[{i}].section_modulus"),
+                    profile.section_modulus,
+                )?;
+                positive(&format!("pile.catalog[{i}].depth"), profile.depth)?;
+                positive(
+                    &format!("pile.catalog[{i}].flange_width"),
+                    profile.flange_width,
+                )?;
+            }
+        }
+        if let Some(optimization) = &self.optimization {
+            positive("optimization.spacing.from", optimization.spacing.from)?;
+        }
+
+        // Número no negativo.
+        if let Some(surcharge) = ground.surcharge {
+            non_negative("ground.surcharge", surcharge)?;
+        }
+        if let Transfer::Table(TableRef {
+            spt_n: Some(spt_n), ..
+        }) = &bond.ultimate_transfer
+        {
+            non_negative("anchors.bond.ultimate_transfer.spt_n", *spt_n as f64)?;
+        }
+        non_negative("anchors.min_cover", anchors.min_cover)?;
+        non_negative("pile.radial_clearance", pile.radial_clearance)?;
+
+        // Suelo: ángulo de fricción, cohesión y agua.
+        friction_angle(
+            "ground.retained.friction_angle",
+            ground.retained.friction_angle,
+        )?;
+        friction_angle(
+            "ground.below_subgrade.friction_angle",
+            ground.below_subgrade.friction_angle,
+        )?;
+        no_cohesion("ground.retained.cohesion", ground.retained.cohesion)?;
+        no_cohesion(
+            "ground.below_subgrade.cohesion",
+            ground.below_subgrade.cohesion,
+        )?;
+        if ground.water != "none" {
+            return Err(invalid(
+                "ground.water",
+                "solo se admite \"none\" en la versión 0.1",
+            ));
+        }
+
+        // Filas y profundidades.
+        let rows = &anchors.rows;
+        if rows.len() != 2 {
+            return Err(invalid(
+                "anchors.rows",
+                format!(
+                    "se requieren exactamente 2 filas de anclajes (hay {})",
+                    rows.len()
+                ),
+            ));
+        }
+        let (z1, z2) = (rows[0].depth, rows[1].depth);
+        if z1 <= 0.0 || z1 >= z2 {
+            return Err(invalid("anchors.rows[0].depth", DEPTHS));
+        }
+        if z2 >= wall.height {
+            return Err(invalid("anchors.rows[1].depth", DEPTHS));
+        }
+
+        // Inclinación, en el documento y en la grilla.
+        angle_range("anchors.inclination", anchors.inclination)?;
+        if let Some(optimization) = &self.optimization {
+            angle_range(
+                "optimization.inclination.from",
+                optimization.inclination.from,
+            )?;
+            angle_range("optimization.inclination.to", optimization.inclination.to)?;
+        }
+
+        // Torón y barra.
+        match (anchors.tendon.kind, anchors.tendon.strand_smts) {
+            (TendonKind::Strand, None) => {
+                return Err(invalid(
+                    "anchors.tendon.strand_smts",
+                    "es obligatorio con type \"strand\"",
+                ));
+            }
+            (TendonKind::Bar, Some(_)) => {
+                return Err(invalid(
+                    "anchors.tendon.strand_smts",
+                    "no corresponde con type \"bar\"",
+                ));
+            }
+            _ => {}
+        }
+
+        // Tabla 6 de FHWA.
+        if let Transfer::Table(table) = &bond.ultimate_transfer {
+            if table6_row(&table.soil, &table.density).is_none() {
+                return Err(invalid(
+                    "anchors.bond.ultimate_transfer",
+                    format!(
+                        "combinación no válida de la tabla 6 de FHWA: soil \"{}\" con density \"{}\"",
+                        table.soil, table.density
+                    ),
+                ));
+            }
+        }
+
+        // Bulbo, carga de rotura, holgura y catálogo.
+        if bond.max_length < bond.min_length {
+            return Err(invalid(
+                "anchors.bond.max_length",
+                "debe ser mayor o igual que min_length",
+            ));
+        }
+        if pile.allowable_ratio <= 0.0 || pile.allowable_ratio > 1.0 {
+            return Err(invalid(
+                "pile.allowable_ratio",
+                "debe ser mayor que 0 y como máximo 1",
+            ));
+        }
+        if wall.shaft_diameter - 2.0 * pile.radial_clearance <= 0.0 {
+            return Err(invalid(
+                "pile.radial_clearance",
+                "la holgura deja sin espacio útil la perforación (b − 2·holgura ≤ 0)",
+            ));
+        }
+        if let Some(Catalog::Custom(profiles)) = &pile.catalog {
+            if profiles.is_empty() {
+                return Err(invalid(
+                    "pile.catalog",
+                    "el catálogo debe tener al menos un perfil",
+                ));
+            }
+            for (i, profile) in profiles.iter().enumerate() {
+                if profiles[..i].iter().any(|earlier| earlier.id == profile.id) {
+                    return Err(invalid(
+                        "pile.catalog",
+                        format!("id repetido: \"{}\"", profile.id),
+                    ));
+                }
+            }
+        }
+
+        // Empotramiento de Broms: el pasivo reducido debe superar al activo.
+        let phi2 = ground.below_subgrade.friction_angle;
+        let fs = pile.embedment.factor_of_safety;
+        if 3.0 * rankine_kp(phi2) / fs - rankine_ka(phi2) <= 0.0 {
+            return Err(invalid("pile.embedment.factor_of_safety", BROMS));
+        }
+
+        // Grillas.
+        if let Some(optimization) = &self.optimization {
+            grid_rule("optimization.spacing", &optimization.spacing)?;
+            grid_rule("optimization.inclination", &optimization.inclination)?;
+        }
+        Ok(())
     }
+}
+
+fn non_blank(path: &str, text: &str) -> Result<(), WallError> {
+    if text.trim().is_empty() {
+        Err(invalid(path, "no puede estar vacío"))
+    } else {
+        Ok(())
+    }
+}
+
+fn positive(path: &str, value: f64) -> Result<(), WallError> {
+    if value > 0.0 {
+        Ok(())
+    } else {
+        Err(invalid(path, "debe ser mayor que 0"))
+    }
+}
+
+fn non_negative(path: &str, value: f64) -> Result<(), WallError> {
+    if value >= 0.0 {
+        Ok(())
+    } else {
+        Err(invalid(path, "debe ser mayor o igual que 0"))
+    }
+}
+
+fn friction_angle(path: &str, degrees: f64) -> Result<(), WallError> {
+    if degrees > 0.0 && degrees < 50.0 {
+        Ok(())
+    } else {
+        Err(invalid(
+            path,
+            "debe estar entre 0 y 50 grados, sin incluirlos",
+        ))
+    }
+}
+
+fn no_cohesion(path: &str, cohesion: f64) -> Result<(), WallError> {
+    if cohesion == 0.0 {
+        Ok(())
+    } else {
+        Err(invalid(
+            path,
+            "solo se admite 0 en la versión 0.1 (arena sin cohesión)",
+        ))
+    }
+}
+
+fn angle_range(path: &str, degrees: f64) -> Result<(), WallError> {
+    if (0.0..=45.0).contains(&degrees) {
+        Ok(())
+    } else {
+        Err(invalid(path, "debe estar entre 0 y 45 grados"))
+    }
+}
+
+/// The grid rules of §2.5 and §5, with the messages of `num::grid`.
+fn grid_rule(path: &str, grid: &Grid) -> Result<(), WallError> {
+    num::grid(grid.from, grid.to, grid.step)
+        .map(|_| ())
+        .map_err(|message| invalid(path, message))
+}
+
+/// Table 6 by the names of the document; `None` for any other combination.
+fn table6_row(soil: &str, density: &str) -> Option<Table6Row> {
+    catalog::table6(
+        Table6Soil::from_name(soil)?,
+        Table6Density::from_name(density)?,
+    )
 }
 
 /// Root keys of the schema (step 7). `deny_unknown_fields` reports an unknown root key with an empty path.
@@ -458,10 +740,16 @@ pub(crate) fn read(input: &str) -> Result<Document, WallError> {
     };
 
     // Steps 3 to 6. A value that is absent is left to the schema, which reports it as a missing field.
-    if obj.get("format").is_some_and(|v| v.as_str() != Some(FORMAT)) {
+    if obj
+        .get("format")
+        .is_some_and(|v| v.as_str() != Some(FORMAT))
+    {
         return Err(invalid("format", format!("se esperaba \"{FORMAT}\"")));
     }
-    if let Some(v) = obj.get("version").filter(|v| v.as_str() != Some(DOCUMENT_VERSION)) {
+    if let Some(v) = obj
+        .get("version")
+        .filter(|v| v.as_str() != Some(DOCUMENT_VERSION))
+    {
         return Err(invalid(
             "version",
             format!(
@@ -531,7 +819,9 @@ fn schema_error(path: &str, error: &serde_json::Error) -> WallError {
 
 /// The value as it goes into a message: a text without quotes, or its JSON form.
 fn shown(value: &Value) -> String {
-    value.as_str().map_or_else(|| value.to_string(), str::to_string)
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_string)
 }
 
 /// Deserializes `T` only from a JSON object: serde would also take an array as the fields in order.

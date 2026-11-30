@@ -9,6 +9,8 @@ pub fn section_modulus_required(m_pile_knm: f64, fy_mpa: f64, ratio: f64) -> f64
 }
 
 /// First profile by increasing `S_x` that meets MB-18; `None` when there is none.
+// The explicit lifetime is part of the frozen signature (contract §7); clippy would elide it.
+#[allow(clippy::needless_lifetimes)]
 pub fn select_profile<'a>(
     s_req_cm3: f64,
     shaft_m: f64,

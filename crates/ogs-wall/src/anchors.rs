@@ -40,7 +40,14 @@ pub fn crossing_length(h: f64, z: f64, phi_deg: f64, theta_deg: f64) -> f64 {
 }
 
 /// Free length, geometric and adopted (MB-13).
-pub fn unbonded(h: f64, z: f64, phi_deg: f64, theta_deg: f64, margin: f64, min_len: f64) -> Unbonded {
+pub fn unbonded(
+    h: f64,
+    z: f64,
+    phi_deg: f64,
+    theta_deg: f64,
+    margin: f64,
+    min_len: f64,
+) -> Unbonded {
     let _ = (h, z, phi_deg, theta_deg, margin, min_len);
     todo!("MB-M3")
 }
