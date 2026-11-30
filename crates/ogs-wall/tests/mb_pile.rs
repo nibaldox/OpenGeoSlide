@@ -74,7 +74,10 @@ fn section_modulus_fhwa_grade_50_matches_published() {
     let m_max = num(comparison, &["M1", "calculado"]).max(num(comparison, &["M23", "calculado"]));
     let s_req = pile::section_modulus_required(m_max * 2.5, 345.0, 0.55);
     // 0,001001 m³ = 1001 cm³ (publicado, 1 %).
-    assert!(close(s_req, 1001.0, 0.01), "S_req = {s_req} cm³, publicado 1001 cm³");
+    assert!(
+        close(s_req, 1001.0, 0.01),
+        "S_req = {s_req} cm³, publicado 1001 cm³"
+    );
 }
 
 #[test]
@@ -84,7 +87,10 @@ fn section_modulus_fhwa_grade_36_matches_published() {
     let m_max = num(comparison, &["M1", "calculado"]).max(num(comparison, &["M23", "calculado"]));
     let s_req = pile::section_modulus_required(m_max * 2.5, 248.0, 0.55);
     // 0,001393 m³ = 1393 cm³ (publicado, 1 %).
-    assert!(close(s_req, 1393.0, 0.01), "S_req = {s_req} cm³, publicado 1393 cm³");
+    assert!(
+        close(s_req, 1393.0, 0.01),
+        "S_req = {s_req} cm³, publicado 1393 cm³"
+    );
 }
 
 // --- MB-19 and MB-20: Broms ------------------------------------------------------------------------------------------
@@ -115,7 +121,10 @@ fn broms_without_active_pressure_matches_fixture_on_s1() {
     let r_pile = num(inicial, &["R_pila"]);
     let d = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, false);
     let expected = num(inicial, &["D_min"]);
-    assert!(close(d, expected, TOL), "D_min sin activo = {d}, fixture {expected}");
+    assert!(
+        close(d, expected, TOL),
+        "D_min sin activo = {d}, fixture {expected}"
+    );
 }
 
 #[test]
@@ -149,11 +158,17 @@ fn broms_fs_at_minimum_embedment_equals_factor_of_safety() {
     let r_pile = num(&root["sintetico_s1"]["inicial"], &["R_pila"]);
     let d_active = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
     let fs_active = pile::broms_fs(d_active, r_pile, B, GAMMA1, H, GAMMA2, PHI2, true);
-    assert!(close(fs_active, FS_PASSIVE, TOL), "FS con activo = {fs_active}");
+    assert!(
+        close(fs_active, FS_PASSIVE, TOL),
+        "FS con activo = {fs_active}"
+    );
 
     let d_plain = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, false);
     let fs_plain = pile::broms_fs(d_plain, r_pile, B, GAMMA1, H, GAMMA2, PHI2, false);
-    assert!(close(fs_plain, FS_PASSIVE, TOL), "FS sin activo = {fs_plain}");
+    assert!(
+        close(fs_plain, FS_PASSIVE, TOL),
+        "FS sin activo = {fs_plain}"
+    );
 }
 
 #[test]
@@ -174,7 +189,10 @@ fn broms_fs_of_adopted_embedment_matches_fixture_with_and_without_active() {
         true,
     );
     let expected_active = num(inicial, &["FS_D_adoptado"]);
-    assert!(close(fs_active, expected_active, TOL), "FS adoptado = {fs_active}");
+    assert!(
+        close(fs_active, expected_active, TOL),
+        "FS adoptado = {fs_active}"
+    );
 
     let fs_plain = pile::broms_fs(
         num(sin_activo, &["D_adoptado"]),
@@ -187,7 +205,10 @@ fn broms_fs_of_adopted_embedment_matches_fixture_with_and_without_active() {
         false,
     );
     let expected_plain = num(sin_activo, &["FS_D_adoptado"]);
-    assert!(close(fs_plain, expected_plain, TOL), "FS adoptado sin activo = {fs_plain}");
+    assert!(
+        close(fs_plain, expected_plain, TOL),
+        "FS adoptado sin activo = {fs_plain}"
+    );
 }
 
 #[test]
@@ -204,7 +225,10 @@ fn broms_minimum_embedment_grows_with_spacing_on_s1() {
         let rs = r * s;
         let d = pile::broms(rs, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
         assert!(rs > previous_rs, "R·s no crece en s = {s}");
-        assert!(d > previous_d, "D_mín no crece en s = {s}: {d} <= {previous_d}");
+        assert!(
+            d > previous_d,
+            "D_mín no crece en s = {s}: {d} <= {previous_d}"
+        );
         previous_rs = rs;
         previous_d = d;
     }
@@ -295,26 +319,45 @@ fn s1_pile_columns_of_all_45_alternatives_match_fixture() {
         let s = num(row, &["s"]);
         let m_pile = m_max * s;
         let r_pile = r * s;
-        assert!(close(r_pile, num(row, &["R_pila"]), TOL), "fila {i}: R_pila");
+        assert!(
+            close(r_pile, num(row, &["R_pila"]), TOL),
+            "fila {i}: R_pila"
+        );
 
         let s_req = pile::section_modulus_required(m_pile, FY, RATIO);
-        assert!(close(s_req, num(row, &["S_req_cm3"]), TOL), "fila {i}: S_req_cm3 = {s_req}");
+        assert!(
+            close(s_req, num(row, &["S_req_cm3"]), TOL),
+            "fila {i}: S_req_cm3 = {s_req}"
+        );
 
         let d_min = pile::broms(r_pile, B, GAMMA1, H, GAMMA2, PHI2, FS_PASSIVE, true);
-        assert!(close(d_min, num(row, &["D_min"]), TOL), "fila {i}: D_min = {d_min}");
+        assert!(
+            close(d_min, num(row, &["D_min"]), TOL),
+            "fila {i}: D_min = {d_min}"
+        );
 
         let d_adopted = num::ceil_step(d_min, STEP_D);
-        assert!(close(d_adopted, num(row, &["D_adoptado"]), TOL), "fila {i}: D_adoptado");
+        assert!(
+            close(d_adopted, num(row, &["D_adoptado"]), TOL),
+            "fila {i}: D_adoptado"
+        );
         let fs = pile::broms_fs(d_adopted, r_pile, B, GAMMA1, H, GAMMA2, PHI2, true);
-        assert!(close(fs, num(row, &["FS_D_adoptado"]), TOL), "fila {i}: FS_D_adoptado = {fs}");
+        assert!(
+            close(fs, num(row, &["FS_D_adoptado"]), TOL),
+            "fila {i}: FS_D_adoptado = {fs}"
+        );
 
         let found = pile::select_profile(s_req, B, CLEARANCE, &catalog);
         match at(row, &["perfil"]) {
             Value::Null => assert!(found.is_none(), "fila {i}: el fixture no trae perfil"),
             Value::String(id) => {
-                let profile = found.unwrap_or_else(|| panic!("fila {i}: sin perfil, el fixture trae {id}"));
+                let profile =
+                    found.unwrap_or_else(|| panic!("fila {i}: sin perfil, el fixture trae {id}"));
                 assert_eq!(&profile.id, id, "fila {i}: perfil");
-                assert!(close(profile.section_modulus, num(row, &["Sx_cm3"]), TOL), "fila {i}: Sx_cm3");
+                assert!(
+                    close(profile.section_modulus, num(row, &["Sx_cm3"]), TOL),
+                    "fila {i}: Sx_cm3"
+                );
             }
             other => panic!("fila {i}: perfil inesperado {other:?}"),
         }
