@@ -27,7 +27,7 @@ import { useIsDesktop } from '../editor/app/shell/useMedia';
 import type { StepState } from '../editor/app/shellModel';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { DropdownMenu } from '../ui/DropdownMenu';
-import { IconCollapse, IconDoc, IconRedo, IconUndo } from '../ui/icons';
+import { IconCollapse, IconRedo, IconUndo } from '../ui/icons';
 import { WALL_EXAMPLES } from './examples';
 import { withDraft, type DraftMap } from './drafts';
 import { WALL_DISCARD_CONFIRM, WALL_STEP_DRAFT_CONFIRM } from './confirm';
@@ -127,8 +127,8 @@ function capitalize(text: string): string {
 }
 
 /** Descarga un texto como archivo (un enlace temporal, liberado al terminar). */
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+function download(name: string, content: string | Blob, type: string) {
+  const url = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type }) : content);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -441,11 +441,31 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     setNotice(`Informe exportado: ${name}.`);
   }
 
+  /** Informe PDF (MB-E25): el módulo del PDF, jsPDF y las fuentes se piden aquí, al pulsar; la ruta no los trae al abrirse. */
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function exportPdf() {
+    if (blocked !== null || run.kind !== 'ok' || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const { buildWallReportPdf } = await import('./report/pdf');
+      const source = example !== '' && !docIsDirty ? WALL_EXAMPLES.find((entry) => entry.file === example)?.source : undefined;
+      const pdf = await buildWallReportPdf({ doc: JSON.parse(run.text) as Doc, report: run.report, generatedAt: new Date().toISOString(), source });
+      download(pdf.fileName, pdf.blob, 'application/pdf');
+      setNotice(`Informe PDF generado: ${pdf.fileName} (${Math.round(pdf.blob.size / 1024)} kB).`);
+    } catch (error) {
+      setNotice(`No se pudo generar el informe PDF: ${messageOf(error)}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   const hintShown = exportHintVisible({ blocked, stale, attempted: exportAttempted });
   const hintText = hintShown ? blocked : null;
   const wallExports: WallExports = {
     blocked,
     onReportJson: exportReport,
+    onReportPdf: () => void exportPdf(),
+    reportPdfBusy: pdfBusy,
     onAlternativesCsv: kind === 'soldier_pile_lagging' ? () => void exportCsv() : null,
   };
 
@@ -647,15 +667,13 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       onCancel={noop}
       engineFailed={false}
       onRestartEngine={noop}
-      reportBusy={false}
+      reportBusy={pdfBusy}
       reportDisabled={blocked !== null}
       reportTitle={blocked ?? undefined}
       reportDescribedBy={hintShown ? 'ea-export-hint' : undefined}
-      onReport={wallExports.onReportJson}
+      onReport={wallExports.onReportPdf ?? noop}
       exportHint={collapsed || hintText === null ? undefined : hintText}
       hidden={collapsed}
-      reportLabel="Informe (JSON)"
-      reportIcon={IconDoc}
     />
   );
 

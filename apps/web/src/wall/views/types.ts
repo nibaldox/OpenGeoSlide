@@ -57,6 +57,10 @@ export interface WallViewProps {
 export interface WallExports {
   blocked: string | null;
   onReportJson: () => void;
+  /** Informe PDF (MB-E25): el módulo, jsPDF y las fuentes se cargan al pulsar. Ausente donde no hay PDF (pruebas de componentes). */
+  onReportPdf?: () => void;
+  /** Se está generando el PDF: el botón lo dice y no admite otro clic. */
+  reportPdfBusy?: boolean;
   /** Alternativas del berlinés en CSV; `null` si el tipo no tiene barrido. */
   onAlternativesCsv: (() => void) | null;
 }
