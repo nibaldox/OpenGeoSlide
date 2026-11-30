@@ -140,3 +140,50 @@ describe('retainingFigure: rótulos y líneas del dibujo', () => {
     }
   });
 });
+
+// --- MB-F0A (ronda de columnas): rótulo corto antes que la leyenda, fuerzas fuera solo en «Fuerzas del caso», cola y N ---
+
+const NEG_31: RetainingFigureInput = {
+  stemHeight: 5, stemThickness: 0.3, baseThickness: 0.4, toe: 0.95, heel: 1.75, key: null, frontCover: 0, passiveDepth: 3, surcharge: 10,
+  weights: [{ part: 'stem', weight: 35.25 }, { part: 'base', weight: 28.2 }, { part: 'soil_over_heel', weight: 148.75 }],
+  forces: { activeH: 51.97686820361792, activeV: 26.4835371347611, surchargeH: 11.323936427803469, surchargeV: 5.769833798422898, passiveH: 919.6896520001999, passiveV: 468.6052833307766, normal: -224.15191239759264 },
+};
+const CRAIG_64: RetainingFigureInput = {
+  stemHeight: 5, stemThickness: 0.3, baseThickness: 0.4, toe: 0.95, heel: 1.75, key: null, frontCover: 0, passiveDepth: 0, surcharge: 10,
+  weights: [{ part: 'stem', weight: 35.25 }, { part: 'base', weight: 28.2 }, { part: 'soil_over_heel', weight: 148.75 }],
+  forces: { activeH: 64.34846728754438, activeV: 0, surchargeH: 14.019273918854987, surchargeV: 0, passiveH: 0, passiveV: 0, normal: 212.2 },
+};
+
+describe('figura del muro: fuerzas con su rótulo en el dibujo (MB-F0A, columnas)', () => {
+  for (const [name, input] of [['negative-3-1', NEG_31], ['Craig 6.4', CRAIG_64]] as const) {
+    it(`${name}: a 560 y 760 px, toda fuerza tiene su rótulo completo en el dibujo y ninguna va a «Fuerzas del caso» como «sin símbolo»`, () => {
+      for (const width of [560, 760]) {
+        const fig = retainingFigure(input, width, 640);
+        expect(fig.forcesOutside, `ancho ${width}`).toEqual([]);
+        expect(fig.legend.filter((t) => /kN\/m/.test(t)), `ancho ${width}`).toEqual([]);
+      }
+    });
+  }
+
+  it('la cola de P_Ah no pasa de la cota H (queda ≥ 10 px antes de su eje)', () => {
+    const fig = retainingFigure(NEG_31, 760, 640);
+    const hx = fig.geometry.px(fig.geometry.box.x1) + 8;
+    const active = fig.segments.find((s) => s.cls === 'fig-force-active');
+    expect(active).toBeDefined();
+    expect(Math.max(active!.x1, active!.x2)).toBeLessThanOrEqual(hx - 10 + 1e-6);
+  });
+
+  it('con N > 0, la cola de N queda por encima de la cota B (no la cruza)', () => {
+    const fig = retainingFigure(CRAIG_64, 560, 640);
+    const dimY = fig.geometry.py(fig.geometry.box.y0 + 0.2);
+    const normal = fig.segments.find((s) => s.cls === 'fig-force-normal');
+    expect(normal).toBeDefined();
+    expect(Math.max(normal!.y1, normal!.y2)).toBeLessThan(dimY - 2);
+  });
+
+  it('un rótulo de fuerza que no cabe ni en forma corta va a «forcesOutside» y no a la leyenda', () => {
+    const fig = retainingFigure(NEG_31, 280, 640);
+    for (const sym of fig.forcesOutside) expect(sym.startsWith('P') || sym === 'N').toBe(true);
+    for (const t of fig.legend) expect(/kN\/m/.test(t)).toBe(false);
+  });
+});

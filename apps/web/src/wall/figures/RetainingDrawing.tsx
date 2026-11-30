@@ -137,6 +137,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
             <span key={it.label}>
               {i > 0 ? ' · ' : ''}
               <SymHtml text={it.label} /> {it.label === 'N' && it.value <= 0 ? 'sin contacto' : formatDecimal(it.value, 1)}
+              {fig.forcesOutside.includes(it.label) ? ' (sin símbolo en el dibujo)' : ''}
             </span>
           ))}
         </li>
