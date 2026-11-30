@@ -343,6 +343,8 @@
 .wall-two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  /* Cada tabla a su altura: sin esto, la de «Cargas» se estira hasta la altura de «Presiones». */
+  align-items: start;
   gap: 14px;
   min-width: 0;
 }
@@ -428,6 +430,12 @@
 .wall-compare td,
 .wall-compare th {
   white-space: normal;
+}
+
+.wall-figures {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 }
 
 .wall-figures:empty {

@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey } from './results';
 import { NO_VALUE, type DesignRow, type ValueRow } from './format';
 import type { Doc } from './form';
+import { WallFigures } from './WallFigures';
 import type { WallReport } from './types';
 
 /** Primera letra en mayúscula: los mensajes del motor empiezan en minúscula. */
@@ -274,8 +275,7 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
         </ul>
       ) : null}
 
-      {/* Hueco de las figuras a escala (WA lo llena): ninguna figura se monta aquí en esta parte. */}
-      <section data-figures className="wall-figures" aria-label="Figuras a escala" />
+      <WallFigures report={report} doc={doc} />
 
       <Block id="wall-res-1" title="1) Presiones y cargas" equations={[...report.pressure.equations, ...report.loads.equations]}>
         <div className="wall-two">
