@@ -755,6 +755,115 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 }
 
 /**
+ * Rótulos móviles de la figura del muro, medidos en Chrome (MB-F0A, pendiente visual de MB-E16): cada rótulo queda a al
+ * menos MIN_CLEARANCE_PX de cada línea del dibujo, salvo la flecha o cota de la que es rótulo. Distancias en unidades del
+ * SVG (lo que mide la página a su tamaño de papel, a 1440 y a 390 por igual). Caja del texto: `getBBox()` más un halo de 2
+ * px (el trazo blanco del texto); línea: su geometría más medio trazo.
+ */
+const MIN_CLEARANCE_PX = 4;
+
+async function labelClearance(page) {
+  return page.evaluate((minimum) => {
+    const svg = document.querySelector('figure.fig-retaining svg');
+    if (!svg) return null;
+    // Rótulo → clase de la flecha o cota de la que es rótulo (esa línea no cuenta contra él). El texto del SVG trae los
+    // subíndices sin «_» (PAh, Pqh, Dp).
+    const OWN = [
+      [/^PAh|^PAv/, 'fig-force-active'],
+      [/^Pqh|^Pqv|^q = /, 'fig-force-surcharge'],
+      [/^PPh|^PPv/, 'fig-force-passive'],
+      [/^N = |^sin contacto/, 'fig-force-normal'],
+      [/^Dp = |^recubrimiento/, 'fig-dim'],
+    ];
+    const FIXED = /^(H = |B = |O$|W\d$)/; // los fijos no se miden (MB-F0A: no se mueven)
+    const HALO = 2;
+    const lines = [...svg.querySelectorAll('line, path, polyline')].filter(
+      (el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'),
+    );
+    const samples = (el) => {
+      if (el.tagName === 'line') {
+        const x1 = +el.getAttribute('x1');
+        const y1 = +el.getAttribute('y1');
+        const x2 = +el.getAttribute('x2');
+        const y2 = +el.getAttribute('y2');
+        const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+        return Array.from({ length: n + 1 }, (_, i) => [x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n]);
+      }
+      const length = el.getTotalLength();
+      const n = Math.max(2, Math.ceil(length / 1));
+      return Array.from({ length: n + 1 }, (_, i) => {
+        const p = el.getPointAtLength((length * i) / n);
+        return [p.x, p.y];
+      });
+    };
+    const halfStroke = (el) => (parseFloat(getComputedStyle(el).strokeWidth) || 1) / 2;
+    const distToRect = (x, y, r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+    const out = [];
+    for (const t of svg.querySelectorAll('text')) {
+      const text = t.textContent.trim();
+      if (FIXED.test(text)) continue;
+      const bb = t.getBBox();
+      const rect = { x0: bb.x - HALO, x1: bb.x + bb.width + HALO, y0: bb.y - HALO, y1: bb.y + bb.height + HALO };
+      const own = OWN.find(([re]) => re.test(text))?.[1] ?? null;
+      let free = Infinity;
+      let by = null;
+      for (const el of lines) {
+        const cls = el.getAttribute('class') ?? el.tagName;
+        if (own !== null && cls === own) continue;
+        const w = halfStroke(el);
+        for (const [x, y] of samples(el)) {
+          const d = distToRect(x, y, rect) - w;
+          if (d < free) {
+            free = d;
+            by = cls;
+          }
+        }
+      }
+      out.push({ texto: text, libre: free === Infinity ? null : Math.round(free * 10) / 10, contra: by });
+    }
+    return out;
+  }, MIN_CLEARANCE_PX);
+}
+
+/** Tres figuras del muro en voladizo (negative-3-1, contacto-no-aviso5, Craig 6.4) a 1440 o 390 px, en un tema. */
+async function labelClearanceFigures(browser, theme, width) {
+  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    for (const [name, load] of [
+      ['negative-3-1', () => pickFile(page, NEGATIVE_DOC)],
+      ['contacto-no-aviso5', () => pickFile(page, CONTACTO_DOC)],
+      ['craig_ejemplo_6_4', () => pickExample(page, 'craig_ejemplo_6_4')],
+    ]) {
+      await load();
+      await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+      await page.waitForFunction(() => !/Calculando/.test(document.body.innerText) && document.querySelector('figure.fig-retaining') !== null, null, {
+        timeout: 60000,
+      });
+      await page.waitForTimeout(300);
+      const labels = await labelClearance(page);
+      if (labels === null) {
+        check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
+        continue;
+      }
+      const bad = labels.filter((l) => l.libre === null || l.libre < MIN_CLEARANCE_PX);
+      check(`${tag}: ${name}: ${labels.length} rótulos móviles a ≥ ${MIN_CLEARANCE_PX} px de las líneas del dibujo`, labels.length > 0 && bad.length === 0, {
+        peor: labels.reduce((m, l) => (l.libre !== null && (m === null || l.libre < m.libre) ? l : m), null),
+        malos: bad.slice(0, 4),
+      });
+    }
+  } catch (error) {
+    check(`${tag}: rótulos de la figura medidos en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: rótulos de la figura, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
  * U-09 (MB-F0A): cada región con desplazamiento es enfocable (`tabindex=0`, `role=region`, con nombre) si y solo si desborda.
  * Una tabla que cabe no suma parada de tabulación.
  */
@@ -1044,6 +1153,8 @@ try {
     await draftRecovery(browser, theme, tag);
     await axeStates(browser, theme, 1440);
     await axeStates(browser, theme, 390);
+    await labelClearanceFigures(browser, theme, 1440);
+    await labelClearanceFigures(browser, theme, 390);
   }
   await subtitleAndShortcuts(browser, 'light', 'claro');
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
