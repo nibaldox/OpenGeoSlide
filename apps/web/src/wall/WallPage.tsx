@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
+import { isEditableTag, runCheckShortcut, shortcutFor } from '../editor/app/shortcuts';
 import { DISCARD_CONFIRM } from '../editor/app/discard';
 import { BrandMark } from '../ui/BrandMark';
 import { ConfirmHost, useConfirm } from '../ui/ConfirmDialog';
@@ -422,6 +423,53 @@ export default function WallPage() {
 
   const stale = outcome.kind === 'ok' && outcome.text !== currentText;
   const canCalculate = outcome.kind !== 'running' && !draftBlock;
+
+  // Atajos del editor (U-19): Ctrl+Intro calcula, Ctrl+S guarda y Ctrl+O abre, también con el foco en un campo.
+  // Se leen por referencia para que el listener (que se monta una vez) use siempre la versión de este render.
+  const shortcutActions = useRef({ check: (): void => undefined, save: (): void => undefined, open: (): void => undefined });
+  shortcutActions.current = {
+    check: () => {
+      if (canCalculate) void calculate();
+    },
+    save,
+    open: () => fileInput.current?.click(),
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const active = document.activeElement;
+      if (active instanceof Element && active.closest('dialog[open]') !== null) return; // dentro de un diálogo, no
+      const inField = active instanceof HTMLElement && isEditableTag(active.tagName, active.isContentEditable);
+      const action = shortcutFor({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        defaultPrevented: event.defaultPrevented,
+        inField,
+      });
+      if (action === 'check') {
+        event.preventDefault();
+        runCheckShortcut({
+          // Con un campo enfocado, se saca el foco (confirma su valor) antes de calcular.
+          commitFocused: () => {
+            if (!inField || !(active instanceof HTMLElement)) return false;
+            active.blur();
+            return true;
+          },
+          check: () => shortcutActions.current.check(),
+        });
+      } else if (action === 'save') {
+        event.preventDefault();
+        shortcutActions.current.save();
+      } else if (action === 'open') {
+        event.preventDefault();
+        shortcutActions.current.open();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="wall-page" lang="es">
