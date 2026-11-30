@@ -1,9 +1,11 @@
-//! Cantilever sheet pile of Part 2 (contract MB P2.4, TV-1 to TV-9). Sketch: S1 and S2 fill it in.
+//! Cantilever sheet pile of Part 2 (contract MB P2.4, TV-1 to TV-9).
 //!
 //! Rankine, sand without cohesion, one water level on both sides between the crest and the excavation floor, or
 //! without water (D13). `total_length` and `embedment_adopted` are not here: the report assembles them.
 
 use serde::Serialize;
+
+use crate::pressure::{rankine_ka, rankine_kp};
 
 /// Input of the solver. Lengths in m, unit weights in kN/m³, the angle in degrees.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,6 +90,160 @@ pub struct SheetPileResult {
 
 /// Solves TV-1 to TV-9 for one input.
 pub fn solve(input: &SheetPileInput) -> SheetPileResult {
-    let _ = input;
-    todo!("MB2-S1")
+    let gamma = input.gamma;
+    let gp = input.gamma_submerged;
+    let l1 = input.l1;
+    let l2 = input.l2;
+    let retained = l1 + l2;
+
+    // TV-1: K_A, K_Pd = K_P / FS_p and k = γ′(K_Pd − K_A).
+    let ka = rankine_ka(input.phi_deg);
+    let kp = rankine_kp(input.phi_deg) / input.fs_passive;
+    let k = gp * (kp - ka);
+
+    // TV-2 and TV-3: σ′₁, σ′₂ and L₃, the depth below the excavation floor of the point of null net pressure.
+    let s1 = ka * gamma * l1;
+    let s2 = ka * (gamma * l1 + gp * l2);
+    let l3 = s2 / k;
+
+    // TV-4: the four areas of the diagram down to L₃, with the arm of each one from the point of null pressure.
+    let areas = [
+        (0.5 * s1 * l1, l3 + l2 + l1 / 3.0),
+        (s1 * l2, l3 + l2 / 2.0),
+        (0.5 * (s2 - s1) * l2, l3 + l2 / 3.0),
+        (0.5 * s2 * l3, 2.0 * l3 / 3.0),
+    ];
+    let p: f64 = areas.iter().map(|(a, _)| a).sum();
+    let zbar = areas.iter().map(|(a, x)| a * x).sum::<f64>() / p;
+
+    // TV-5: σ′₅ at the point of null pressure.
+    let s5 = (gamma * l1 + gp * l2) * kp + gp * l3 * (kp - ka);
+
+    // TV-6: the quartic in L₄, its coefficients and its positive root by bisection (200 steps, `hi` doubled from 1
+    // until the polynomial is not negative).
+    let a1 = s5 / k;
+    let a2 = 8.0 * p / k;
+    let a3 = 6.0 * p * (2.0 * zbar * k + s5) / (k * k);
+    let a4 = p * (6.0 * zbar * s5 + 4.0 * p) / (k * k);
+    let quartic = |x: f64| x.powi(4) + a1 * x.powi(3) - a2 * x.powi(2) - a3 * x - a4;
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    while quartic(hi) < 0.0 {
+        hi *= 2.0;
+    }
+    for _ in 0..200 {
+        let mid = (lo + hi) / 2.0;
+        if quartic(mid) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let l4 = (lo + hi) / 2.0;
+    let d = l3 + l4;
+
+    // TV-7: σ′₃ and σ′₄ at the toe and L₅, the height of the triangle at the bottom of the net pressure.
+    let s3 = k * l4;
+    let s4 = s5 + k * l4;
+    let l5 = (s3 * l4 - 2.0 * p) / (s3 + s4);
+
+    // TV-8: z′ and M_máx, at `L₁ + L₂ + L₃ + z′` from the crest.
+    let zp = (2.0 * p / k).sqrt();
+    let max_moment = p * (zbar + zp) - k * zp.powi(3) / 6.0;
+    let z_max = retained + l3 + zp;
+
+    // TV-9: the net pressure (active minus design passive) by linear pieces. Its kinks are the water level, the
+    // excavation floor, the point of null pressure and the start of the bottom piece; between two kinks it is linear.
+    let total = retained + d;
+    let bottom_break = total - l5;
+    let net = |z: f64| -> f64 {
+        if z <= l1 {
+            ka * gamma * z
+        } else if z <= retained {
+            ka * (gamma * l1 + gp * (z - l1))
+        } else {
+            let y = z - retained;
+            if y <= d - l5 {
+                s2 - k * y
+            } else {
+                let top = s2 - k * (d - l5);
+                top + (s4 - top) * (y - (d - l5)) / l5
+            }
+        }
+    };
+    let kinks = [l1, retained, retained + l3, bottom_break];
+    let nodes_total = nodes(total, &kinks);
+    let nodes_max = nodes(z_max, &kinks);
+    let residuals = Residuals {
+        force: trapezoid(&net, &nodes_total),
+        moment_at_toe: arm_integral(&net, &nodes_total, total),
+        shear_at_max_moment: trapezoid(&net, &nodes_max),
+        max_moment_integrated: arm_integral(&net, &nodes_max, z_max) - max_moment,
+    };
+
+    SheetPileResult {
+        ka,
+        kp_design: kp,
+        gamma_submerged: gp,
+        l1,
+        l2,
+        sigma1: s1,
+        sigma2: s2,
+        l3,
+        p,
+        zbar,
+        sigma5: s5,
+        a1,
+        a2,
+        a3,
+        a4,
+        l4,
+        embedment: d,
+        sigma3: s3,
+        sigma4: s4,
+        l5,
+        z_prime: zp,
+        max_moment,
+        max_moment_depth: z_max,
+        diagram: [
+            [0.0, 0.0],
+            [l1, s1],
+            [retained, s2],
+            [retained + l3, 0.0],
+            [bottom_break, -s3 * (d - l5 - l3) / l4],
+            [total, s4],
+        ],
+        residuals,
+    }
+}
+
+/// The points `0`, the kinks of the net pressure that lie strictly inside `(0, end)`, and `end`, in order and
+/// without repetitions. Between two consecutive points the net pressure is linear.
+fn nodes(end: f64, kinks: &[f64]) -> Vec<f64> {
+    let mut xs: Vec<f64> = std::iter::once(0.0)
+        .chain(kinks.iter().copied().filter(|x| *x > 0.0 && *x < end))
+        .chain(std::iter::once(end))
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    xs.dedup();
+    xs
+}
+
+/// `∫ f dz` of a piecewise linear `f` over the points `xs`: the trapezoid of each linear piece, which is exact.
+fn trapezoid<F: Fn(f64) -> f64>(f: &F, xs: &[f64]) -> f64 {
+    xs.windows(2)
+        .map(|w| (w[1] - w[0]) * (f(w[0]) + f(w[1])) / 2.0)
+        .sum()
+}
+
+/// `∫ f(z)·(c − z) dz` of a piecewise linear `f` over the points `xs`. On each linear piece the integrand is a
+/// product of two linear functions, whose integral is the closed form `(h/6)(2f_a g_a + f_a g_b + f_b g_a + 2f_b g_b)`.
+fn arm_integral<F: Fn(f64) -> f64>(f: &F, xs: &[f64], c: f64) -> f64 {
+    xs.windows(2)
+        .map(|w| {
+            let (u, v) = (w[0], w[1]);
+            let (fu, fv) = (f(u), f(v));
+            let (gu, gv) = (c - u, c - v);
+            (v - u) / 6.0 * (2.0 * fu * gu + fu * gv + fv * gu + 2.0 * fv * gv)
+        })
+        .sum()
 }
