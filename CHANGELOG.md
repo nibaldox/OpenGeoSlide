@@ -8,6 +8,39 @@ API pueden cambiar entre versiones menores.
 
 ## [Unreleased]
 
+Bloque MB, «Diseño de muros de contención»: el formato `.ogw.json` v0.1 y v0.2 en el crate `ogs-wall`, con la CLI, el
+binding de Python y el WebAssembly del crate. **No cambia ningún cálculo de talud:** las entradas de esta sección son
+de documentación y de CI. El contrato es `briefs/08_CONTRATOS_MB.md` (con las enmiendas MB-E1 a MB-E15); las guías,
+[`docs/muro-anclado.md`](docs/muro-anclado.md) y [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md). Las cifras están
+en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v01-y-v02).
+
+### Added
+- **Muro berlinés anclado (`.ogw.json` v0.1, también admitido por la 0.2)**: `wall.type: "soldier_pile_lagging"`, con
+  presiones y cargas tributarias, anclajes (carga de diseño, largo libre, bulbo y torones), pilas (reacción, momento,
+  perfil de catálogo y empotramiento por Broms) y el barrido de separaciones e inclinaciones con su objetivo, el óptimo,
+  el ranking y la sensibilidad al redondeo del bulbo. Guía: [`docs/muro-anclado.md`](docs/muro-anclado.md).
+- **Tres tipos nuevos (`.ogw.json` v0.2)**: `cantilever_retaining` (muro en voladizo con factores de seguridad al
+  deslizamiento y al volcamiento, y empuje sísmico de Mononobe-Okabe y Seed y Whitman sobre el plano del talón),
+  `earth_thrust` (empuje sísmico de un relleno horizontal, con el límite `k_h,lím`) y `cantilever_sheet_pile` (tablestaca
+  en voladizo en arena con Rankine). Guía: [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md).
+- **Interfaz**: `ogs wall <documento>` (informe JSON; `--csv` escribe la tabla del tipo, RFC 4180); un documento no válido
+  sale con código 2 y `InvalidDocument: <ruta>: <mensaje>`. En Python, `opengeoslide.wall_design(doc)`,
+  `wall_design_json(text)` y `wall_version()`, con `ValueError` `InvalidDocument: <ruta>: <mensaje>`. El crate
+  `crates/ogs-wall-wasm` (`wall_design_json`, `wall_alternatives_csv` y `version`) lo compila
+  `apps/web/scripts/build-wasm.sh` a `apps/web/src/wasm/ogs_wall_wasm.js`.
+- **Esquemas**: `schema/ogw-0.1.schema.json` y `schema/ogw-0.2.schema.json`. Campos desconocidos se rechazan.
+- **Ejemplos**: `examples/fhwa-ejemplo-1.ogw.json`, `examples/kramer-ejemplo-11-1.ogw.json`,
+  `examples/das-tablestaca.ogw.json` y `examples/craig-ejemplo-6-4.ogw.json`.
+- **Verificación**: seis casos publicados o de fuente secundaria (FHWA-IF-99-015, Kramer, Das, Craig, BS 8110 y ASDIP),
+  el contraste del empuje sísmico con el motor de equilibrio límite (`ogs-core`, en el caso S2: 0,000002 % o menos frente a
+  EM-4 y Rankine, y tolerancia de 0,1 %), y el oráculo Python público (`verification/wall/`).
+- **Validador de las guías**: `docs/tools/validar_ejemplos_muro.py` comprueba cada ejemplo y fragmento de
+  `muro-anclado.md` y `empujes-y-muros.md` contra su esquema y contra `ogs wall`, y sus cifras contra las publicadas.
+
+### Changed
+- **CI**: el job `wasm` comprueba que existe `ogs_wall_wasm_bg.wasm`, además de `ogs_wasm_bg.wasm`. El job `oracle` corre
+  el validador de las guías de muro tras el pytest de verificación.
+
 ## [0.7.0] - 2026-11-29
 
 Bloque M1, «Resistencia de macizos rocosos y discontinuidades»: formato v0.8 con Barton-Bandis, la curva τ–σ′n, la
