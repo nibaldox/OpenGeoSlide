@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ogw-0.1.schema.json",
+  "title": "Documento de muro (.ogw.json) v0.1",
+  "description": "Formato de muro berlinés con pilas y entablado, anclado en dos filas, versión 0.1 (documentado en docs/muro-anclado.md). Este esquema valida la forma del documento: tipos, campos obligatorios y desconocidos, enumeraciones y cotas. Todos los objetos rechazan campos desconocidos y los arreglos en lugar de objetos. Las reglas que el esquema no puede expresar las valida solo el motor (`ogs wall`, `ogs_wall::parse`), con el mismo `path` y el mismo mensaje: (1) orden de las profundidades 0 < z₁ < z₂ < H; (2) la combinación de `soil` y `density` en la tabla 6 de FHWA (§5.3.6); (3) Broms posible: 3·K_P/FS_p − K_A > 0; (4) `max_length` ≥ `min_length`; (5) holgura: b − 2·holgura > 0; (6) `id` de `pile.catalog` sin repetir; (7) grilla de `optimization`: `from` ≤ `to`, `to − from` múltiplo de `step`, como máximo 6 decimales y como máximo 10 000 alternativas (producto de los dos ejes). El esquema admite, por lo tanto, algunos documentos que el motor rechaza; el motor es la validación completa.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "units", "meta", "wall", "ground", "anchors", "pile"],
+  "properties": {
+    "format": {
+      "const": "opengeoslide-wall",
+      "description": "Identificador del formato."
+    },
+    "version": {
+      "const": "0.1",
+      "description": "Versión del formato. Este esquema solo describe la 0.1."
+    },
+    "units": {
+      "const": "SI",
+      "description": "Único sistema de unidades: m, kN, kN/m³, kPa, MPa, °."
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    },
+    "wall": {
+      "$ref": "#/$defs/wall"
+    },
+    "ground": {
+      "$ref": "#/$defs/ground"
+    },
+    "anchors": {
+      "$ref": "#/$defs/anchors"
+    },
+    "pile": {
+      "$ref": "#/$defs/pile"
+    },
+    "optimization": {
+      "$ref": "#/$defs/optimization",
+      "description": "Opcional. Sin este objeto no hay barrido de alternativas; el informe trae solo el diseño del documento."
+    }
+  },
+  "$defs": {
+    "textoNoVacio": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Texto con al menos un carácter que no sea espacio."
+    },
+    "positivo": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "noNegativo": {
+      "type": "number",
+      "minimum": 0
+    },
+    "anguloFriccion": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 50,
+      "description": "Ángulo de fricción φ′ en grados, entre 0 y 50 sin incluirlos."
+    },
+    "anguloInclinacion": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 45,
+      "description": "Ángulo en grados, entre 0 y 45 incluidos."
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/textoNoVacio",
+          "description": "Identificador del documento. No puede estar vacío."
+        },
+        "title": {
+          "$ref": "#/$defs/textoNoVacio",
+          "description": "Título del documento. No puede estar vacío."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas libres. No afectan al cálculo."
+        }
+      }
+    },
+    "wall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "height", "shaft_diameter", "length"],
+      "properties": {
+        "type": {
+          "const": "soldier_pile_lagging",
+          "description": "Muro berlinés: pilas (perfiles W) y entablado. Define el resto del documento."
+        },
+        "height": {
+          "$ref": "#/$defs/positivo",
+          "description": "Altura de la excavación H, m."
+        },
+        "shaft_diameter": {
+          "$ref": "#/$defs/positivo",
+          "description": "Diámetro de la perforación de la pila b, m. Con la holgura, b − 2·holgura > 0 (regla del motor)."
+        },
+        "length": {
+          "$ref": "#/$defs/positivo",
+          "description": "Longitud del muro L_muro, m."
+        }
+      }
+    },
+    "ground": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["retained", "below_subgrade", "water"],
+      "properties": {
+        "retained": {
+          "$ref": "#/$defs/suelo",
+          "description": "Estrato 1: el suelo retenido sobre el fondo de la excavación (γ₁, φ′₁)."
+        },
+        "below_subgrade": {
+          "$ref": "#/$defs/suelo",
+          "description": "Estrato 2: el suelo bajo el fondo de la excavación (γ₂, φ′₂)."
+        },
+        "surcharge": {
+          "$ref": "#/$defs/noNegativo",
+          "default": 0,
+          "description": "Sobrecarga uniforme q_s en la superficie, kPa. Por omisión 0."
+        },
+        "water": {
+          "const": "none",
+          "description": "Sin nivel freático. Es el único valor de la versión 0.1."
+        }
+      }
+    },
+    "suelo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit_weight", "friction_angle", "cohesion"],
+      "properties": {
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario γ, kN/m³."
+        },
+        "friction_angle": {
+          "$ref": "#/$defs/anguloFriccion",
+          "description": "Ángulo de fricción efectiva φ′, grados."
+        },
+        "cohesion": {
+          "const": 0,
+          "description": "Cohesión, kPa. En la versión 0.1 solo se admite arena sin cohesión (0)."
+        }
+      }
+    },
+    "anchors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows", "inclination", "spacing", "tendon", "bond", "min_cover"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["depth"],
+            "properties": {
+              "depth": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Profundidad de la fila de anclajes desde el coronamiento, m. Regla del motor: 0 < z₁ < z₂ < H."
+              }
+            }
+          },
+          "description": "Exactamente dos filas: z₁ (la superior) y z₂."
+        },
+        "inclination": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Inclinación θ de los anclajes bajo la horizontal, grados. Con θ < 10° el motor avisa (inclination_below_10)."
+        },
+        "spacing": {
+          "$ref": "#/$defs/positivo",
+          "description": "Separación horizontal entre pilas s, m."
+        },
+        "tendon": {
+          "description": "Elemento de anclaje: torón (con su carga de rotura) o barra.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "strand_smts"],
+              "properties": {
+                "type": {
+                  "const": "strand"
+                },
+                "strand_smts": {
+                  "$ref": "#/$defs/positivo",
+                  "description": "Carga de rotura especificada SMTS del torón, kN. Obligatoria con torón."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "bar"
+                }
+              }
+            }
+          ]
+        },
+        "bond": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ultimate_transfer", "factor_of_safety", "min_length", "max_length", "length_step"],
+          "properties": {
+            "ultimate_transfer": {
+              "description": "Transferencia última del bulbo q_u: un número en kN/m, o una fila de la tabla 6 de FHWA-IF-99-015 (§5.3.6). La combinación de soil y density debe existir en la tabla 6: regla del motor, no del esquema.",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/positivo",
+                  "description": "kN/m."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["table", "soil", "density"],
+                  "properties": {
+                    "table": {
+                      "const": "fhwa_table_6"
+                    },
+                    "soil": {
+                      "enum": ["sand_and_gravel", "sand", "sand_and_silt", "silt_clay_low_plasticity"],
+                      "description": "Tipo de suelo de la tabla 6."
+                    },
+                    "density": {
+                      "enum": ["loose", "medium_dense", "dense", "stiff", "hard"],
+                      "description": "Densidad o consistencia de la tabla 6 (rango de N del SPT entre paréntesis en la guía). Solo válidas con el suelo: loose, medium_dense y dense con las tres arenas; stiff y hard con silt_clay_low_plasticity. La combinación se valida en el motor."
+                    },
+                    "spt_n": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "N del SPT corregido por sobrecarga. Opcional; solo se compara con el rango de la fila y genera el aviso bond_density_mismatch."
+                    }
+                  }
+                }
+              ]
+            },
+            "factor_of_safety": {
+              "$ref": "#/$defs/positivo",
+              "description": "Factor de seguridad del bulbo FS_b, adimensional."
+            },
+            "min_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud mínima del bulbo L_b,mín, m."
+            },
+            "max_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud máxima del bulbo L_b,máx, m. Regla del motor: ≥ min_length."
+            },
+            "length_step": {
+              "$ref": "#/$defs/positivo",
+              "description": "Paso de redondeo de la longitud del bulbo Δ_b, m."
+            },
+            "justification": {
+              "type": "string",
+              "description": "Justificación del valor de q_u. Se copia a `assumptions` del informe."
+            }
+          }
+        },
+        "unbonded": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tramo libre. Opcional; por omisión, mínimo 4,5 m con torón o 3,0 m con barra, y margen \"auto\".",
+          "properties": {
+            "min_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud libre mínima L_f,mín, m. Por omisión 4,5 (torón) o 3,0 (barra)."
+            },
+            "margin": {
+              "description": "Margen normal χ al plano crítico. Por omisión \"auto\" (χ = máx(1,5 m; H/5)).",
+              "oneOf": [
+                {
+                  "const": "auto"
+                },
+                {
+                  "$ref": "#/$defs/positivo",
+                  "description": "Margen en metros."
+                }
+              ]
+            }
+          }
+        },
+        "min_cover": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Recubrimiento mínimo del centro del bulbo superior c_mín, m."
+        }
+      }
+    },
+    "pile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steel_yield", "allowable_ratio", "radial_clearance", "embedment"],
+      "properties": {
+        "steel_yield": {
+          "$ref": "#/$defs/positivo",
+          "description": "Límite elástico del acero f_y, MPa."
+        },
+        "allowable_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Fracción r de f_y admisible en flexión (0,55 en FHWA)."
+        },
+        "catalog": {
+          "description": "Catálogo de perfiles. Por omisión \"builtin_w_shapes\" (cinco perfiles W de AISC Shapes Database v16.0). O un catálogo propio: arreglo no vacío de perfiles con id único (regla del motor).",
+          "default": "builtin_w_shapes",
+          "oneOf": [
+            {
+              "const": "builtin_w_shapes"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "section_modulus", "depth", "flange_width"],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Nombre del perfil. Debe ser único en el catálogo (regla del motor)."
+                  },
+                  "section_modulus": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Módulo de sección S_x, cm³."
+                  },
+                  "depth": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Altura del perfil d, mm."
+                  },
+                  "flange_width": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Ancho del ala b_f, mm."
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "radial_clearance": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Holgura radial de la perforación, m. Regla del motor: b − 2·holgura > 0."
+        },
+        "embedment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "factor_of_safety", "length_step"],
+          "properties": {
+            "method": {
+              "const": "broms",
+              "description": "Método del empotramiento: Broms (FHWA §5.5.2.1)."
+            },
+            "active_pressure": {
+              "type": "boolean",
+              "default": true,
+              "description": "Broms con el empuje activo bajo el fondo (FHWA §5.5.3). Por omisión true. El informe trae siempre también la variante sin activo."
+            },
+            "factor_of_safety": {
+              "$ref": "#/$defs/positivo",
+              "description": "Factor de seguridad del pasivo FS_p. Regla del motor: 3·K_P/FS_p − K_A > 0 (si no, no hay empotramiento finito)."
+            },
+            "length_step": {
+              "$ref": "#/$defs/positivo",
+              "description": "Paso de redondeo del empotramiento Δ_D, m."
+            }
+          }
+        }
+      }
+    },
+    "optimization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spacing", "inclination"],
+      "properties": {
+        "spacing": {
+          "$ref": "#/$defs/grillaS",
+          "description": "Grilla de separaciones s, m. Regla del motor: from ≤ to; to − from múltiplo de step; como máximo 6 decimales."
+        },
+        "inclination": {
+          "$ref": "#/$defs/grillaTheta",
+          "description": "Grilla de inclinaciones θ, grados."
+        },
+        "objective": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Función objetivo (MB-23). Por omisión, embedment \"minimum\" y count \"ceil\".",
+          "properties": {
+            "embedment": {
+              "enum": ["minimum", "adopted"],
+              "default": "minimum",
+              "description": "minimum: el empotramiento D_mín; adopted: el D_adopt, redondeado por Δ_D."
+            },
+            "count": {
+              "enum": ["ceil", "linear"],
+              "default": "ceil",
+              "description": "ceil: N = ⌈L_muro/s⌉ pilas; linear: N = L_muro/s."
+            }
+          }
+        }
+      }
+    },
+    "grillaS": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "step"],
+      "properties": {
+        "from": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Primera separación, m (s > 0)."
+        },
+        "to": {
+          "type": "number",
+          "description": "Última separación, m."
+        },
+        "step": {
+          "$ref": "#/$defs/positivo",
+          "description": "Paso, m."
+        }
+      }
+    },
+    "grillaTheta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "step"],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Primera inclinación, grados (0 a 45)."
+        },
+        "to": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Última inclinación, grados (0 a 45)."
+        },
+        "step": {
+          "$ref": "#/$defs/positivo",
+          "description": "Paso, grados."
+        }
+      }
+    }
+  }
+}
