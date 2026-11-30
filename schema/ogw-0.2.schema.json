@@ -743,7 +743,7 @@
           "exclusiveMinimum": -1,
           "exclusiveMaximum": 1,
           "default": 0,
-          "description": "Coeficiente vertical k_v, en (−1, 1), sin incluirlos. Por omisión 0. Positivo hacia abajo en ogs-core; el informe usa k_v hacia arriba (EM-4)."
+          "description": "Coeficiente vertical k_v, en (−1, 1), sin incluirlos. Por omisión 0. Positivo hacia arriba: reduce el peso efectivo del relleno, P_AE = ½·K_AE·γ·H²·(1 − k_v) (EM-4)."
         },
         "methods": {
           "type": "array",

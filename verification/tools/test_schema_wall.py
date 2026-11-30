@@ -23,6 +23,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -434,6 +435,20 @@ def test_02_los_ejemplos_publicos_son_copias_de_los_documentos_de_las_pruebas():
                             ("das-tablestaca.ogw.json", "das_tablestaca.ogw.json"),
                             ("craig-ejemplo-6-4.ogw.json", "craig_ejemplo_6_4.ogw.json")]:
         assert (REPO / "examples" / publico).read_bytes() == (DATA / prueba).read_bytes(), publico
+
+
+def test_02_los_ejemplos_del_documento_son_los_de_examples():
+    # Los bloques `ogw-ejemplo` de docs/empujes-y-muros.md llevan el mismo documento que examples/.
+    texto = (REPO / "docs" / "empujes-y-muros.md").read_text(encoding="utf-8")
+    bloques = dict(re.findall(r"<!-- ogw-ejemplo nombre=(\S+).*?-->\s*```json\n(.*?)```", texto, re.S))
+    equivalencias = {
+        "kramer-11-1": "kramer-ejemplo-11-1.ogw.json",
+        "das-tablestaca": "das-tablestaca.ogw.json",
+        "craig-6-4": "craig-ejemplo-6-4.ogw.json",
+    }
+    assert set(bloques) == set(equivalencias)
+    for nombre, archivo in equivalencias.items():
+        assert json.loads(bloques[nombre]) == _cargar(REPO / "examples" / archivo), nombre
 
 
 @pytest.mark.parametrize("nombre", ["fhwa_ejemplo_1.ogw.json", "sintetico_s1.ogw.json"])
