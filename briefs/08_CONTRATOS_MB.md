@@ -27,7 +27,7 @@ idéntica byte a byte a la de la 0.7.0.
 | D8 | Catálogo: cinco perfiles W de AISC Shapes Database v16.0, con cita, más un catálogo propio en el documento. | Cerrada |
 | D12 | Contraste con `ogs-core` como `dev-dependency` de `ogs-wall` (Parte 2, X4). | Cerrada |
 | P0.2 | `ogs-wall` **se publica** en crates.io junto con `ogs-core` y `ogs-cli` (es dependencia de `ogs-cli`; `release.yml` corre `cargo publish --workspace --dry-run --locked`). No lleva `publish = false`. La dependencia de `ogs-cli` se escribe `ogs-wall = { version = "0.7.0", path = "../ogs-wall" }`. El wheel lo incorpora en la etapa 5. | Cerrada |
-| U1 | El caso académico de las tareas **no entra al repositorio**: el ejemplo público es el de FHWA, y las pruebas del repositorio usan FHWA y los casos sintéticos. La regresión contra el caso académico es privada (§6.3). Ningún archivo versionado nombra el curso ni trae sus cifras. | **Provisional** (recomendación) |
+| U1 | El caso académico **no entra al repositorio**: el ejemplo público es el de FHWA, y las pruebas del repositorio usan FHWA y los casos sintéticos. La regresión contra el caso académico es privada (§6.3). Ningún archivo versionado nombra el curso ni trae sus cifras. | **Provisional** (recomendación) |
 | U3 | El bloque MB va antes del plan RF. | Cerrada (el usuario pidió empezar con este plan) |
 | U4 | Etapa 4: solo la exportación L1 a `.ogs.json`; las brechas del motor G1 a G5 se exploran aparte. | **Provisional** (recomendación) |
 | U5 | La Parte 2 va en este bloque, después de M1. | Cerrada (usuario, 29-nov) |
@@ -302,7 +302,7 @@ en el orden de la tabla.
 ### 6.1 Fixture público
 
 `crates/ogs-wall/tests/data/oraculo_mb.json`, generado por `verification/wall/oraculo.py` (copia del oráculo del
-plan **sin** el caso académico, sin la lámina del curso y sin `--csv`). Debe ser byte a byte igual a la salida
+plan **sin** el caso académico, sin el ejemplo docente de Broms y sin `--csv`). Debe ser byte a byte igual a la salida
 `--publico` del oráculo del plan (`verification/wall/test_oraculo_mb.py` lo regenera y compara). Control del
 coordinador en cada integración (fuera de las pruebas versionadas): ningún archivo versionado nombra el curso ni el
 caso académico, ni trae sus cifras.
@@ -626,8 +626,7 @@ los de la salida `--publico` del oráculo del plan (se comparan bloque por bloqu
 
 **Regresión privada de la Parte 2:** `tests/mb2_private.rs`, con `#[ignore = "requiere OGS_MB2_PRIVADO"]` y el mismo
 diseño que §6.3 (manifiesto `{ "oraculo", "bloque", "documentos": { "muro", "tablestaca" } }`; el archivo de prueba no
-lleva cifras ni nombres del caso). El coordinador mantiene el manifiesto en
-`.hermes/plans/2026-11-29-muro-berlines/tarea1/privado_mb2.json`.
+lleva cifras ni nombres del caso). El coordinador mantiene el manifiesto fuera del repositorio.
 
 ### P2.8 Paquetes y propiedad de la Parte 2
 
