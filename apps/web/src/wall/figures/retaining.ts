@@ -203,11 +203,13 @@ function armLength(full: number, angle: number, room: number): number {
 }
 /**
  * Métrica de la fuente monoespaciada del tema, medida en Chrome (`getBBox()` de 11 px: 11 px sobre la línea de base y 3 px
- * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja: 0,5 em bajo la línea de base (medido, MB-F0A).
+ * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja hasta 9 px bajo la línea de base (`DESCENT_SUB_EM`).
  */
 const ASCENT_EM = 1.0;
 const DESCENT_EM = 0.27;
-const DESCENT_SUB_EM = 0.5;
+// Con subíndice, `getBBox()` de «D_p» a 11 px baja 9 px bajo la línea de base (0,82 em; medido en Chrome con negative-3-1,
+// MB-P1U2). Con 0,5 em la caja quedaba 3,5 px corta y una guía pasaba a 2,5 px del rótulo (regla de 4 px, MB-F0A).
+const DESCENT_SUB_EM = 0.82;
 const GUIDE_MIN = 6; // px: sin guía si el rótulo ya está junto a su punto
 
 /** Ancho estimado de un rótulo (px) con su texto visible: 0,6 · tamaño de fuente · caracteres. */
