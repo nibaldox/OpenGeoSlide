@@ -2178,6 +2178,188 @@ async function hudCompacto(browser) {
 }
 
 /** Modo sin conexión: tras una carga en línea con el service worker activo, la página abre sin red y calcula FHWA. */
+// ── V · validación local antes de calcular (MB-E23) ────────────────────────────────────────────────────────────
+// «Calcular» con datos obligatorios que faltan no llama al motor: el chip dice «Faltan N datos», el Lienzo lista los
+// rótulos y lleva al primer dato; un error de esquema del motor se traduce. El grupo falla en la base (sin validación).
+
+/** Id del DOM de un campo (`fieldId` de `wall/formFields.tsx`). */
+const fieldIdOf = (p) => `wf-${p.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+/** Faltantes que dicen los resúmenes de los pasos («Faltan N datos» o «Faltan 1 dato»), sumados. */
+const faltanOf = (texts) => texts.reduce((n, t) => n + (Number(/^Faltan (\d+) datos?$/.exec(t)?.[1]) || 0), 0);
+/** Resúmenes de todos los pasos (el `span.ua-step-sub` de cada uno, esté o no activo). */
+const stepSubs = (page) => page.evaluate(() => [...document.querySelectorAll('.ua-step-sub')].map((n) => n.textContent.trim()));
+/** Texto visible del armazón (sin paneles ocultos ni el JSON del editor). */
+const visibleAppText = (page) => page.evaluate(() => document.querySelector('[data-testid="wall-app"]')?.innerText ?? '');
+const ENGLISH_ERROR = /missing field|unknown field|invalid type|expected/;
+
+/** Un tipo nuevo: chip «Faltan N datos» con N de los pasos; Ctrl+Intro sin motor; aviso; axe; foco al primer dato. */
+async function validationKind(browser, theme, k) {
+  const tag = `${themeTag(theme)} ${k.key} 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    // «Nuevo» del mismo tipo no hace nada (el documento ya es de ese tipo): primero se pasa a otro tipo.
+    await newKind(page, k.key === 'tablestaca' ? 'Muro en voladizo' : 'Tablestaca en voladizo');
+    await newKind(page, k.title);
+    const subs = await stepSubs(page);
+    const n = faltanOf(subs);
+    const chip = await chipText(page);
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos» con el N de los pasos (sin «Listo para calcular»)`, n > 0 && chip === `Faltan ${n} datos`, { chip, pasos: subs, n });
+    const notice = await page.locator('.ua-notices').innerText().catch(() => '');
+    check(`V ${tag}: el aviso de documento nuevo dice «Complete los N datos que faltan» con el mismo N`, notice.includes(`Complete los ${n} datos que faltan o abra un ejemplo desde «Archivo».`), { aviso: notice.slice(0, 200) });
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="run-status"]');
+      window.__chipSeen = [];
+      new MutationObserver(() => window.__chipSeen.push(el.textContent.trim())).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(500);
+    const seen = [...new Set(await page.evaluate(() => window.__chipSeen))];
+    const after = await chipText(page);
+    check(`V ${tag}: Ctrl+Intro no llama al motor (el chip no pasa por «Calculando…» ni por «Error de cálculo»)`, !seen.some((t) => /Calculando|Error de cálculo/.test(t)) && after === chip, { vistos: seen, despues: after });
+    const box = page.locator('[data-testid="wall-missing"]');
+    const heading = ((await box.locator('.wall-missing-title').textContent().catch(() => '')) ?? '').trim();
+    const items = await box.locator('li').count();
+    check(`V ${tag}: se ve el aviso «Faltan N datos para calcular:» con los N rótulos`, heading === `Faltan ${n} datos para calcular:` && items === n, { encabezado: heading, rotulos: items, n });
+    const calcEnabled = await page.evaluate(() => !document.querySelector('.ua-check')?.disabled);
+    check(`V ${tag}: «Calcular» sigue habilitado con datos que faltan (como en el talud)`, calcEnabled === true, {});
+    const firstPath = (await box.locator('li code').first().textContent())?.trim() ?? '';
+    await shot(page, `V-${safe(tag)}-aviso`);
+    const bad = await axeViolations(page);
+    check(`V ${tag}: axe sin violaciones serias ni críticas con el aviso visible`, bad.length === 0, { violaciones: bad });
+    await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
+    await page.waitForTimeout(250);
+    const focus = await page.evaluate(() => document.activeElement?.id ?? '');
+    check(`V ${tag}: «Ir al primer dato que falta» lleva el foco a su campo (${firstPath})`, focus === fieldIdOf(firstPath), { foco: focus, esperado: fieldIdOf(firstPath) });
+  } catch (error) {
+    check(`V ${tag}: recorrido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** «Ir al primer dato» con la barra plegada (1440) y a 390: el foco queda en el campo y es visible. */
+async function validationFocus(browser, theme, width, collapse) {
+  const tag = `${themeTag(theme)} ${width}px${collapse ? ' barra plegada' : ''}`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
+  try {
+    await gotoWall(page);
+    await newKind(page, 'Muro en voladizo');
+    if (collapse) {
+      await page.locator('button[aria-label="Contraer panel"]').click();
+      await page.waitForTimeout(150);
+    }
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(300);
+    const box = page.locator('[data-testid="wall-missing"]');
+    const firstPath = (await box.locator('li code').first().textContent())?.trim() ?? '';
+    await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
+    await page.waitForTimeout(300);
+    const info = await page.evaluate((id) => {
+      const el = document.getElementById(id);
+      return { foco: document.activeElement?.id ?? '', visible: !!el && el.getClientRects().length > 0, lateral: !document.getElementById('ua-side')?.hidden };
+    }, fieldIdOf(firstPath));
+    check(`V ${tag}: «Ir al primer dato que falta» abre el paso, despliega la barra si está plegada y enfoca «${firstPath}» (visible)`, info.foco === fieldIdOf(firstPath) && info.visible && info.lateral, info);
+    if (width === 390) {
+      await shot(page, `V-${safe(tag)}-aviso`);
+      const bad = await axeViolations(page);
+      check(`V ${tag}: axe sin violaciones serias ni críticas con el aviso visible`, bad.length === 0, { violaciones: bad });
+    }
+  } catch (error) {
+    check(`V ${tag}: recorrido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Craig completo: «Listo para calcular», «Calcular» da 1,380; con cambios sin calcular, el resultado anterior se conserva. */
+const CRAIG_FILL = [
+  { step: 'geometria', fill: [['meta.id', 'craig-6-4'], ['meta.title', 'Craig, ejemplo 6.4 (a)'], ['wall.unit_weight', '23,5'], ['wall.stem.height', '5'], ['wall.stem.thickness', '0,3'], ['wall.base.thickness', '0,4'], ['wall.base.toe', '0,95'], ['wall.base.heel', '1,75']] },
+  { step: 'relleno', fill: [['ground.backfill.unit_weight', '17'], ['ground.backfill.friction_angle', '36'], ['ground.backfill.cohesion', '0'], ['ground.foundation.unit_weight', '17'], ['ground.foundation.friction_angle', '36'], ['ground.foundation.cohesion', '0'], ['ground.front_cover', '0']] },
+  { step: 'agua', fill: [['ground.surcharge', '10']] },
+  { step: 'interfaz', fill: [['interface.wall_friction_ratio', '0,75'], ['interface.base_friction_ratio', '0,75']] },
+  { step: 'teorias', check: ['stability.theories.rankine'] },
+];
+
+async function validationCraig(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await newKind(page, 'Muro en voladizo');
+    for (const s of CRAIG_FILL) {
+      await goStep(page, s.step);
+      for (const [path, value] of s.fill ?? []) await page.fill(`#${fieldIdOf(path)}`, value);
+      for (const id of s.check ?? []) await page.check(`#${fieldIdOf(id)}`);
+    }
+    await page.waitForTimeout(200);
+    check(`V ${tag}: con la plantilla completa (datos del ejemplo de Craig) el chip dice «Listo para calcular»`, (await chipText(page)) === 'Listo para calcular', { chip: await chipText(page), pasos: await stepSubs(page) });
+    const calc = await calcNow(page);
+    const chip = await chipText(page);
+    check(`V ${tag}: «Calcular» da el FS de Craig (1,380)`, calc && chip.includes('Calculado · FS mín. 1,380'), { chip, vigente: calc });
+    check(`V ${tag}: sin aviso de faltantes tras calcular`, (await page.locator('[data-testid="wall-missing"]').count()) === 0, {});
+    // Cambio sin calcular con un dato menos: el resultado anterior sigue; el aviso lista lo que falta.
+    await goStep(page, 'geometria');
+    await page.fill('#wf-wall-unit-weight', '');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(300);
+    await goView(page, 'canvas');
+    const hud = await page.evaluate(() => ({ state: document.querySelector('[data-testid="result-summary"]')?.dataset.state ?? null, text: document.querySelector('[data-testid="result-summary"]')?.textContent.replace(/\s+/g, ' ') ?? '' }));
+    const box = (await page.locator('[data-testid="wall-missing"] .wall-missing-title').textContent().catch(() => '')) ?? '';
+    check(`V ${tag}: con un dato menos, «Calcular» no borra el resultado anterior y el aviso dice «Falta 1 dato para calcular:»`, hud.state === 'stale' && hud.text.includes('1,380') && box.trim() === 'Falta 1 dato para calcular:' && (await chipText(page)) === 'Resultados desactualizados', { hud, aviso: box, chip: await chipText(page) });
+  } catch (error) {
+    check(`V ${tag}: plantilla de Craig sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: plantilla de Craig, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Un JSON con un campo desconocido: el error del motor se traduce en el Lienzo y en Resultados. */
+async function validationUnknownField(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await pickExample(page, 'craig_ejemplo_6_4');
+    await goView(page, 'report');
+    const doc = JSON.parse(await page.locator('#wall-json-text').inputValue());
+    doc.wall.foo = 1;
+    await page.fill('#wall-json-text', JSON.stringify(doc, null, 2));
+    await calcNow(page);
+    await goView(page, 'canvas');
+    const hudError = (await page.locator('[data-testid="rs-engine-error"]').textContent().catch(() => '')) ?? '';
+    check(`V ${tag}: un campo desconocido muestra «campo desconocido «foo»» en el Lienzo`, hudError.includes('campo desconocido «foo»'), { texto: hudError.trim() });
+    const shown = await visibleAppText(page);
+    check(`V ${tag}: en el Lienzo no queda «missing field», «unknown field», «invalid type» ni «expected»`, !ENGLISH_ERROR.test(shown), { muestra: shown.match(ENGLISH_ERROR)?.[0] ?? null });
+    await goView(page, 'results');
+    const resError = (await page.locator('[data-testid="wall-error"]').textContent().catch(() => '')) ?? '';
+    const resShown = await visibleAppText(page);
+    check(`V ${tag}: en Resultados el error es el traducido, sin inglés`, resError.includes('campo desconocido «foo»') && !ENGLISH_ERROR.test(resShown), { texto: resError.trim() });
+    await shot(page, `V-${safe(tag)}-desconocido`);
+  } catch (error) {
+    check(`V ${tag}: campo desconocido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: campo desconocido, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+async function wValidation(browser) {
+  const started = Date.now();
+  for (const theme of ['light', 'dark']) {
+    for (const k of KINDS) await validationKind(browser, theme, k);
+    await validationFocus(browser, theme, 1440, false);
+    await validationFocus(browser, theme, 1440, true);
+    await validationFocus(browser, theme, 390, false);
+    await validationCraig(browser, theme);
+    await validationUnknownField(browser, theme);
+  }
+  return { segundos: Math.round((Date.now() - started) / 100) / 10 };
+}
+
 async function runOffline(browser) {
   const started = Date.now();
   const { ctx, page, errors } = await openContext(browser, 'light');
@@ -2251,6 +2433,8 @@ try {
   await w10(browser);
   await hudCompacto(browser);
   await wPlus(browser);
+  // V · validación local antes de calcular (MB-E23): chip, aviso, traducción de errores y Craig.
+  timing.push({ parte: 'V · validación local', ...(await wValidation(browser)) });
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
