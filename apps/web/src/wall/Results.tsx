@@ -118,7 +118,7 @@ function PerRowTable({ caption, rows }: { caption: string; rows: DesignRow[] }) 
               <td className="wall-unit">{row.unit || ''}</td>
               {row.values.map((value, index) => (
                 <td key={index} className="num">
-                  {value}
+                  <Label text={value} />
                 </td>
               ))}
             </tr>

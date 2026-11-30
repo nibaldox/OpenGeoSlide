@@ -1,11 +1,15 @@
 // Guion e2e de la página de muros («Diseño de muros», ?herramienta=muros), MB-WE. Chrome headless con playwright-core (la
 // carpeta OGS_Q lo tiene instalado, sin dependencias del repo). Recorre los cuatro tipos en tema claro y en oscuro: abrir,
-// calcular, CSV, guardar y volver a abrir, las cifras de cada tipo y las figuras a escala; y, después, el modo sin conexión.
+// calcular, CSV, guardar y volver a abrir, las cifras de cada tipo y las figuras a escala. Después, la integración UX
+// (MB-F0A): confirmación al reemplazar, borrador y recuperación, axe por estados, subtítulo por tipo, botón primario,
+// atajos de teclado y los pendientes visuales; y, al final, el modo sin conexión (se omite con OGS_MUROS_SIN_CONEXION=0).
 //
 // Uso (lo lanza run.sh, que construye la web y la sirve con vite preview):
 //   OGS_URL=http://127.0.0.1:5195/ OUT=<carpeta> OGS_Q=<carpeta con playwright-core> node docs/mb/e2e/muros.mjs
 // Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OUT (por omisión $TMPDIR/mb-e2e), OGS_Q (por omisión
-// $TMPDIR/mb-e2e/Q), OGS_CHROME (ejecutable de Chrome; por omisión /usr/bin/google-chrome-stable).
+// $TMPDIR/mb-e2e/Q), OGS_CHROME (ejecutable de Chrome; por omisión /usr/bin/google-chrome-stable), OGS_AXE (ruta de
+// axe.min.js; por omisión, el axe-core que hay en OGS_Q), OGS_MUROS_SIN_CONEXION (0 omite la parte sin conexión: la
+// regresión del editor la corre así, porque su servidor no es el de run.sh).
 // Salida: una línea OK/FAIL por comprobación y un RESUMEN; `resumen.json` y capturas de cada paso en OUT. Código 0 si todo pasa.
 
 import { createRequire } from 'node:module';
@@ -18,6 +22,8 @@ const TMP = process.env.TMPDIR ?? os.tmpdir();
 const Q = process.env.OGS_Q ?? path.join(TMP, 'mb-e2e', 'Q');
 const { chromium } = createRequire(path.join(Q, 'x.js'))('playwright-core');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** axe-core (aceptación de accesibilidad): la carpeta OGS_Q lo tiene; OGS_AXE apunta a otro axe.min.js. */
+const AXE = process.env.OGS_AXE ?? createRequire(path.join(Q, 'x.js')).resolve('axe-core/axe.min.js');
 /** Documentos de prueba del guion (copias de los del revisor, sin rutas absolutas). */
 const NEGATIVE_DOC = path.join(HERE, 'negative-3-1.ogw.json');
 const CONTACTO_DOC = path.join(HERE, 'contacto-no-aviso5.ogw.json');
@@ -293,7 +299,7 @@ async function reportExport(page, tag) {
   );
 }
 
-/** Broms (MB-E16 punto 11): con empuje activo, «(MB-19)» y «(MB-20, referencia)»; sin él, una sola fila de MB-20. */
+/** Broms (MB-E16 punto 11; U-13): con empuje activo, la fila de MB-19 y la de MB-20 de referencia; sin él, una sola fila de MB-20. */
 async function bromsRows(page, tag) {
   const labelsNow = () =>
     page.evaluate(() =>
@@ -303,10 +309,20 @@ async function bromsRows(page, tag) {
   await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('.wall-status', { timeout: 60000 });
   const withActive = await labelsNow();
+  // U-13: el rótulo dice el método; el código va en title.
+  const titles = await page.evaluate(() =>
+    [...document.querySelectorAll('table.wall-table tbody tr')]
+      .map((tr) => tr.querySelectorAll('td')[1]?.querySelector('[title]'))
+      .filter((el) => el && /Empotramiento/.test(el.textContent))
+      .map((el) => el.getAttribute('title')),
+  );
   check(
-    `${tag}: Broms con empuje activo: «con empuje activo (MB-19)» y «sin empuje activo (MB-20, referencia)»`,
-    withActive.some((l) => l.includes('con empuje activo (MB-19)')) && withActive.some((l) => l.includes('sin empuje activo (MB-20, referencia)')),
-    { filas: withActive },
+    `${tag}: Broms con empuje activo: «Empotramiento mínimo con empuje activo» y «… sin empuje activo (referencia)», con MB-19 y MB-20 en title`,
+    withActive.some((l) => l === 'Empotramiento mínimo con empuje activo') &&
+      withActive.some((l) => l === 'Empotramiento mínimo sin empuje activo (referencia)') &&
+      titles.includes('MB-19') &&
+      titles.includes('MB-20'),
+    { filas: withActive, titles },
   );
 
   await pickFile(page, BROMS_NO_ACTIVE_DOC);
@@ -315,10 +331,38 @@ async function bromsRows(page, tag) {
   await page.waitForSelector('.wall-status', { timeout: 60000 });
   const withoutActive = await labelsNow();
   check(
-    `${tag}: Broms sin empuje activo: «Empotramiento mínimo (Broms sin empuje activo, MB-20)» y ninguna fila «con empuje activo»`,
-    withoutActive.includes('Empotramiento mínimo (Broms sin empuje activo, MB-20)') && !withoutActive.some((l) => l.includes('con empuje activo')),
+    `${tag}: Broms sin empuje activo: «Empotramiento mínimo (Broms sin empuje activo)» y ninguna fila «con empuje activo»`,
+    withoutActive.includes('Empotramiento mínimo (Broms sin empuje activo)') && !withoutActive.some((l) => l.includes('con empuje activo')),
     { filas: withoutActive },
   );
+}
+
+/**
+ * Pendiente visual de MB-E16: en la figura del muro en voladizo, «relleno» y «terreno del frente» no cruzan una línea
+ * horizontal o vertical del dibujo (flechas, cotas, bordes). Mide las cajas renderizadas, con 1 px de tolerancia.
+ */
+async function labelsClear(page, tag) {
+  const r = await page.evaluate(() => {
+    const svg = document.querySelector('figure.fig-retaining svg');
+    if (!svg) return null;
+    const box = (el) => el.getBoundingClientRect();
+    const lines = [...svg.querySelectorAll('line, path, polyline')]
+      .map((el) => ({ el, b: box(el) }))
+      .filter(({ b }) => b.width > 0 || b.height > 0)
+      .filter(({ b }) => b.width < 1.5 || b.height < 1.5); // solo las rectas horizontales y verticales
+    const texts = [...svg.querySelectorAll('text')].filter((t) => ['relleno', 'terreno del frente'].includes(t.textContent.trim()));
+    const cross = [];
+    for (const t of texts) {
+      const tb = box(t);
+      const shrunk = { left: tb.left + 1, right: tb.right - 1, top: tb.top + 1, bottom: tb.bottom - 1 };
+      for (const { b } of lines) {
+        const hit = b.right > shrunk.left && b.left < shrunk.right && b.bottom > shrunk.top && b.top < shrunk.bottom;
+        if (hit) cross.push(`${t.textContent.trim()} x ${Math.round(b.left)},${Math.round(b.top)}`);
+      }
+    }
+    return { textos: texts.map((t) => t.textContent.trim()), cruces: cross };
+  });
+  check(`${tag}: «relleno» y «terreno del frente» no cruzan líneas del dibujo`, r !== null && r.textos.length >= 1 && r.cruces.length === 0, r ?? {});
 }
 
 /**
@@ -356,6 +400,17 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
       leyenda: state.leyenda,
     });
     await shapesInside(page, `${tag}: ${name}`);
+    if (name === 'negative-3-1') {
+      // Pendiente visual de MB-E16: con N ≤ 0 no hay flecha de N y la figura (o su leyenda) dice «sin contacto».
+      const normal = await page.evaluate(() => ({
+        flechas: document.querySelectorAll('figure.fig-retaining .fig-force-normal').length,
+        texto: (document.querySelector('figure.fig-retaining svg')?.textContent ?? '') + ' ' + [...document.querySelectorAll('figure.fig-retaining li')].map((li) => li.textContent).join(' '),
+      }));
+      check(`${tag}: ${name}, N ≤ 0: sin flecha de N y la figura dice «sin contacto»`, normal.flechas === 0 && normal.texto.includes('sin contacto'), {
+        flechas: normal.flechas,
+        sinContacto: normal.texto.includes('sin contacto'),
+      });
+    }
     await target.screenshot({ path: path.join(OUT, `${safe(tag)}-fig-${name}.png`) }).catch(() => {});
   } catch (error) {
     check(`${tag}: ${name} termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
@@ -452,6 +507,286 @@ async function editorOverflow(browser) {
   }
 }
 
+/**
+ * Ensayos de la integración UX (MB-F0A: U-01, U-02, U-09, U-13, U-14, U-16, U-17, U-19 y los pendientes visuales de MB-E16).
+ * Cada uno es una comprobación más del guion; con `b9c291a` fallan (no hay diálogo, ni borrador, ni subtítulo por tipo…).
+ */
+
+/** Título de la confirmación de «Descartar los cambios sin guardar» (el diálogo del editor). */
+const DISCARD_TITLE = 'Descartar los cambios sin guardar';
+
+/** Título del diálogo de confirmación abierto, o `null` si no hay ninguno visible. */
+async function dialogTitle(page) {
+  const dialog = page.getByRole('alertdialog');
+  if ((await dialog.count()) === 0) return null;
+  if (!(await dialog.first().isVisible().catch(() => false))) return null;
+  return (await dialog.locator('h2').first().textContent())?.trim() ?? null;
+}
+
+/** Cancela la confirmación abierta («Seguir editando») y espera a que se cierre. */
+async function keepEditing(page) {
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Seguir editando', exact: true }).click().catch(() => {});
+  await page.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+}
+
+/** Valor de un select o campo, por id. */
+const valueById = (page, id) => page.locator(`#${id}`).inputValue();
+
+/** Subtítulo de la cabecera («Muro en voladizo · ogs-wall»). */
+const subtitle = (page) => page.locator('header .app-sub').first().textContent().then((t) => (t ?? '').trim());
+
+/**
+ * axe-core (el mismo que el de la aceptación del editor): sin violaciones «serious» ni «critical» en el estado actual.
+ * `tag` nombra el estado en la comprobación.
+ */
+async function axeSerious(page, tag) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => {
+    const r = await window.axe.run(document, { resultTypes: ['violations'] });
+    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact}, ${v.nodes.length})`);
+  });
+  check(`${tag}: axe sin violaciones serias ni críticas`, found.length === 0, { violaciones: found });
+}
+
+/** Códigos del contrato (MB-n, MV-n, EM-n, TV-n) escritos como texto en los resultados (U-13). El `title` no cuenta. */
+async function codeLeaks(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector('.wall-result') ?? document.body;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest('.wall-source, script, style')) continue; // la columna «Fuente» cita el contrato
+      for (const m of node.textContent.matchAll(/\b(?:MB|MV|EM|TV)-\d+[a-z]?\b/g)) hits.push(m[0]);
+    }
+    return hits;
+  });
+}
+
+/**
+ * Confirmación al reemplazar (U-01): con cambios sin guardar, elegir otro ejemplo, cambiar de tipo o abrir un archivo pide
+ * «Descartar los cambios sin guardar». «Seguir editando» deja todo igual (también el `<select>`); aceptar reemplaza.
+ */
+async function replaceConfirm(browser, theme, tag) {
+  const { ctx, page, errors } = await openContext(browser, theme);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await pickExample(page, 'kramer_ejemplo_11_1');
+    check(`${tag}: sin cambios, elegir otro ejemplo no pregunta`, (await dialogTitle(page)) === null && (await valueById(page, 'wall-example')) === 'kramer_ejemplo_11_1', {
+      ejemplo: await valueById(page, 'wall-example'),
+    });
+
+    await page.fill('#wf-seismic-kv', '0,05');
+    await page.waitForTimeout(200);
+    await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
+    await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    const title = await dialogTitle(page);
+    check(`${tag}: con cambios sin guardar, elegir otro ejemplo pide «${DISCARD_TITLE}»`, title === DISCARD_TITLE, { titulo: title });
+    await shot(page, `${tag}-confirmacion-cambiar-ejemplo`);
+    await keepEditing(page);
+    const kept = { ejemplo: await valueById(page, 'wall-example'), kv: await valueById(page, 'wf-seismic-kv') };
+    check(`${tag}: «Seguir editando» deja el ejemplo (select) y el campo como estaban`, kept.ejemplo === 'kramer_ejemplo_11_1' && kept.kv === '0,05', kept);
+
+    await page.selectOption('#wall-kind', 'cantilever_retaining').catch(() => {});
+    await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    const kindTitle = await dialogTitle(page);
+    await keepEditing(page);
+    const kind = await valueById(page, 'wall-kind');
+    check(`${tag}: cambiar de tipo con cambios pide confirmación, y «Seguir editando» deja el tipo`, kindTitle === DISCARD_TITLE && kind === 'earth_thrust', {
+      titulo: kindTitle,
+      tipo: kind,
+    });
+
+    // Sin `pickFile`: ese acepta el descarte. Aquí se elige el archivo a mano y se contesta «Seguir editando».
+    await page.setInputFiles('input[type="file"]', BROMS_NO_ACTIVE_DOC);
+    await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    const openTitle = await dialogTitle(page);
+    if (openTitle !== null) await axeSerious(page, `${tag}: confirmación al abrir un archivo`);
+    await keepEditing(page);
+    const kvAfterOpen = await valueById(page, 'wf-seismic-kv');
+    check(`${tag}: abrir un archivo con cambios pide confirmación, y «Seguir editando» conserva el documento`, openTitle === DISCARD_TITLE && kvAfterOpen === '0,05', {
+      titulo: openTitle,
+      kv: kvAfterOpen,
+    });
+
+    await pickExample(page, 'fhwa_ejemplo_1');
+    check(`${tag}: con el diálogo aceptado, el ejemplo se reemplaza`, (await valueById(page, 'wall-example')) === 'fhwa_ejemplo_1', {
+      ejemplo: await valueById(page, 'wall-example'),
+    });
+  } catch (error) {
+    check(`${tag}: la confirmación al reemplazar termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: confirmación al reemplazar, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
+ * Borrador y recuperación (U-02): con cambios, el autoguardado (1 s) sobrevive a recargar; al abrir, el aviso ofrece
+ * «Recuperar el borrador» (el documento vuelve al formulario y cuenta como cambio sin guardar) o «Descartarlo».
+ */
+async function draftRecovery(browser, theme, tag) {
+  const { ctx, page, errors } = await openContext(browser, theme);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await pickExample(page, 'kramer_ejemplo_11_1');
+    await page.fill('#wf-seismic-kv', '0,05');
+    await page.waitForTimeout(1600);
+    const stored = await page.evaluate(() => localStorage.getItem('ogs.wall.draft.v1'));
+    check(`${tag}: el autoguardado escribe el borrador en ogs.wall.draft.v1`, typeof stored === 'string' && stored.includes('0.05'), {
+      bytes: stored?.length ?? 0,
+    });
+
+    await page.reload();
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    const recover = page.getByRole('button', { name: 'Recuperar el borrador', exact: true });
+    const offered = await recover.isVisible({ timeout: 5000 }).catch(() => false);
+    check(`${tag}: al recargar, el aviso ofrece «Recuperar el borrador»`, offered, {});
+    if (offered) {
+      await shot(page, `${tag}-recuperacion`);
+      await axeSerious(page, `${tag}: aviso de recuperación`).catch(() => {});
+      await recover.click();
+      const kv = await valueById(page, 'wf-seismic-kv');
+      const ejemplo = await valueById(page, 'wall-example');
+      check(`${tag}: «Recuperar el borrador» devuelve el valor editado (k_v = 0,05)`, kv === '0,05' && ejemplo === '', { kv, ejemplo });
+      check(`${tag}: tras recuperar, el aviso desaparece`, !(await recover.isVisible().catch(() => false)), {});
+      // Cuenta como cambio sin guardar: elegir otro ejemplo pide confirmación.
+      await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
+      await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+      check(`${tag}: lo recuperado es un cambio sin guardar (elegir otro ejemplo pregunta)`, (await dialogTitle(page)) === DISCARD_TITLE, {});
+      await keepEditing(page);
+    }
+
+    // Recargar otra vez: el borrador sigue ofreciéndose; «Descartarlo» lo quita y no vuelve.
+    await page.reload();
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    const again = await page.getByRole('button', { name: 'Recuperar el borrador', exact: true }).isVisible({ timeout: 3000 }).catch(() => false);
+    check(`${tag}: al recargar otra vez, el borrador se ofrece de nuevo`, again, {});
+    if (again) {
+      await page.getByRole('button', { name: 'Descartarlo', exact: true }).click();
+      const gone = !(await page.getByRole('button', { name: 'Descartarlo', exact: true }).isVisible().catch(() => false));
+      await page.reload();
+      await page.waitForSelector('#wall-kind', { timeout: 60000 });
+      const none = !(await page.getByRole('button', { name: 'Recuperar el borrador', exact: true }).isVisible({ timeout: 2000 }).catch(() => false));
+      check(`${tag}: «Descartarlo» quita el aviso y el borrador no vuelve a ofrecerse`, gone && none, { gone, none });
+    }
+  } catch (error) {
+    check(`${tag}: la recuperación del borrador termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: recuperación del borrador, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
+ * Subtítulo por tipo (U-14), altura del botón primario (U-17: 40 px, como «Comprobar» del editor), atajos (U-19: Ctrl+Intro
+ * calcula, también con el foco en un campo; Ctrl+S descarga; Ctrl+O abre el selector) y los `title` con el atajo.
+ */
+async function subtitleAndShortcuts(browser, theme, tag) {
+  const { ctx, page, errors } = await openContext(browser, theme);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    for (const [file, text] of [
+      ['fhwa_ejemplo_1', 'Muro berlinés anclado · ogs-wall'],
+      ['craig_ejemplo_6_4', 'Muro en voladizo · ogs-wall'],
+      ['kramer_ejemplo_11_1', 'Empuje sísmico · ogs-wall'],
+      ['das_tablestaca', 'Tablestaca en voladizo · ogs-wall'],
+    ]) {
+      await pickExample(page, file);
+      const sub = await subtitle(page);
+      check(`${tag}: subtítulo de ${file} = «${text}»`, sub === text, { subtitulo: sub });
+    }
+    const primary = await page.getByRole('button', { name: 'Calcular', exact: true }).evaluate((el) => ({
+      altura: Math.round(el.getBoundingClientRect().height),
+      clase: el.className,
+    }));
+    check(`${tag}: «Calcular» mide 40 px (botón primario del editor)`, primary.altura === 40 && /gs-btn-lg/.test(primary.clase), primary);
+
+    // Ctrl+Intro sin foco en un campo.
+    await pickExample(page, 'fhwa_ejemplo_1');
+    await page.locator('h2').first().click();
+    await page.keyboard.press('Control+Enter');
+    const byKey = await page.waitForSelector('.wall-status', { timeout: 60000 }).then(() => true, () => false);
+    check(`${tag}: Ctrl+Intro calcula (sin foco en un campo)`, byKey, {});
+
+    // Ctrl+Intro con el foco en un campo: el resultado viejo (documento cambiado) deja de estar desactualizado.
+    await calculate(page, 'kramer_ejemplo_11_1');
+    await page.fill('#wf-seismic-kv', '0,06');
+    await page.waitForTimeout(200);
+    const staleBefore = (await page.getByText('Documento cambiado: pulse «Calcular»').count()) > 0;
+    await page.locator('#wf-seismic-kv').focus();
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1200);
+    const staleAfter = (await page.getByText('Documento cambiado: pulse «Calcular»').count()) > 0;
+    check(`${tag}: Ctrl+Intro con el foco en un campo calcula`, staleBefore && !staleAfter, { antes: staleBefore, despues: staleAfter });
+
+    await page.locator('h2').first().click();
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.keyboard.press('Control+s')]);
+    check(`${tag}: Ctrl+S descarga el documento`, download !== null && download.suggestedFilename().endsWith('.ogw.json'), {
+      nombre: download ? download.suggestedFilename() : null,
+    });
+
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), page.keyboard.press('Control+o')]);
+    check(`${tag}: Ctrl+O abre el selector de archivos`, chooser !== null, {});
+
+    const titles = await page.evaluate(() => {
+      const byText = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+      return { calcular: byText('Calcular')?.title ?? null, guardar: byText('Guardar')?.title ?? null, abrir: byText('Abrir…')?.title ?? null };
+    });
+    check(`${tag}: los botones dicen su atajo en title (Ctrl+Intro, Ctrl+S, Ctrl+O)`, titles.calcular === 'Ctrl+Intro' && titles.guardar === 'Ctrl+S' && titles.abrir === 'Ctrl+O', titles);
+  } catch (error) {
+    check(`${tag}: subtítulo y atajos terminan sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: subtítulo y atajos, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
+ * Axe en los estados de la herramienta (U-09 y el resto): berlinés, voladizo, sismo, tablestaca y la pestaña JSON. Sin
+ * violaciones serias ni críticas en cada uno; el barrido sísmico es una región enfocable con nombre.
+ */
+async function axeStates(browser, theme) {
+  const tag = theme === 'dark' ? 'oscuro' : 'claro';
+  const { ctx, page, errors } = await openContext(browser, theme);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    for (const [file, label] of [
+      ['fhwa_ejemplo_1', 'berlinés'],
+      ['craig_ejemplo_6_4', 'voladizo'],
+      ['kramer_ejemplo_11_1', 'sismo'],
+      ['das_tablestaca', 'tablestaca'],
+    ]) {
+      if (await calculate(page, file)) await axeSerious(page, `${tag}: ${label} calculado`);
+      else check(`${tag}: ${label} calcula para el axe`, false, {});
+      if (file === 'kramer_ejemplo_11_1') {
+        // U-09: la tabla del barrido sísmico (con desplazamiento) está en una región enfocable con nombre.
+        const region = await page.evaluate(() => {
+          const r = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
+          return r ? { tabIndex: r.tabIndex, nombre: r.getAttribute('aria-label') } : null;
+        });
+        check(`${tag}: el barrido sísmico está en una región enfocable con nombre`, region !== null && region.tabIndex === 0, region ?? {});
+      }
+    }
+    await page.getByRole('tab', { name: 'JSON' }).click();
+    await axeSerious(page, `${tag}: pestaña JSON`);
+    await page.getByRole('tab', { name: 'Formulario' }).click();
+  } catch (error) {
+    check(`${tag}: el axe por estados termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: axe por estados, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
 /** Tema claro u oscuro: el recorrido completo (cifras, CSV, guardar, figuras). */
 async function runTheme(browser, theme) {
   const tag = theme === 'dark' ? 'oscuro' : 'claro';
@@ -468,6 +803,9 @@ async function runTheme(browser, theme) {
     check(`${tag}: FHWA, T_H1 = 168,5`, th1 === '168,5', { valor: th1 });
     await shot(page, `${tag}-02-fhwa`);
     await figures(page, `${tag}: FHWA (berlinés, Parte 1)`, 2);
+    // U-13: ningún código del contrato como texto en los resultados (van en title).
+    const leaks = await codeLeaks(page);
+    check(`${tag}: FHWA, ningún código del contrato (MB-n, MV-n, EM-n, TV-n) como texto en los resultados`, leaks.length === 0, { codigos: leaks.slice(0, 5) });
 
     const [csvDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -519,7 +857,16 @@ async function runTheme(browser, theme) {
 
     // 4. S2 (muro en voladizo con sismo): el selector de caso cambia la figura del muro.
     check(`${tag}: S2 calcula`, await calculate(page, 'sintetico_s2_muro'), {});
+    const leaksS2 = await codeLeaks(page);
+    check(`${tag}: S2, ningún código del contrato como texto en los resultados`, leaksS2.length === 0, { codigos: leaksS2.slice(0, 5) });
     const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
+    await labelsClear(page, `${tag}: S2 (voladizo)`);
+    // Pendiente visual de MB-E16: los símbolos con subíndice se ven como subíndice, no con guion bajo (M_W, P_Av…).
+    const caseText = await page.evaluate(() => {
+      const table = document.querySelector('table.wall-cases');
+      return table ? { guion: /_/.test(table.textContent), subindices: table.querySelectorAll('sub').length } : null;
+    });
+    check(`${tag}: S2, la tabla de casos muestra M_W y P_Av con subíndice (sin guion bajo)`, caseText !== null && !caseText.guion && caseText.subindices > 0, caseText ?? {});
     const caseSelect = page.getByLabel('Caso de la figura');
     const options = await caseSelect.locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
     const current = await caseSelect.inputValue();
@@ -657,7 +1004,17 @@ try {
   }
   timing.push({ parte: 'claro', ...(await runTheme(browser, 'light')) });
   timing.push({ parte: 'oscuro', ...(await runTheme(browser, 'dark')) });
-  timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
+  // Integración UX (MB-F0A): confirmación, borrador, axe por estados, en los dos temas; subtítulo, primario y atajos.
+  for (const theme of ['light', 'dark']) {
+    const tag = theme === 'dark' ? 'oscuro' : 'claro';
+    await replaceConfirm(browser, theme, tag);
+    await draftRecovery(browser, theme, tag);
+    await axeStates(browser, theme);
+  }
+  await subtitleAndShortcuts(browser, 'light', 'claro');
+  // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
+  // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
+  if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
 } finally {
   await browser.close();
 }

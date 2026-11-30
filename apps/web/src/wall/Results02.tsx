@@ -117,7 +117,9 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
                 <td>
                   <Sub text={row.label} />
                 </td>
-                <td className="num">{row.value || NO_VALUE}</td>
+                <td className="num">
+                  <Label text={row.value || NO_VALUE} />
+                </td>
                 <td>{row.kind}</td>
                 <td className="wall-source">{row.source}</td>
               </tr>
@@ -155,7 +157,7 @@ function CaseTable({ grid }: { grid: CaseGrid }) {
               <td className="wall-unit">{row.unit}</td>
               {row.values.map((value, index) => (
                 <td key={index} className="num">
-                  {value}
+                  <Label text={value} />
                   {row.min === index ? <span className="wall-meta"> mín.</span> : null}
                 </td>
               ))}
