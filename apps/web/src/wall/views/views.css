@@ -1,0 +1,179 @@
+/*
+ * Vistas del muro (MB-P1U2): lienzo con HUD flotante, figura en su hueco, tablas con caso elegido y barrido, e informe.
+ * Solo tokens del tema (`var(--ui-*)`, `var(--ua-*)`); las clases del editor (`ua-canvas-card`, `rs`, `gs-card`, `gs-chip`) se
+ * reutilizan tal cual. En ventanas estrechas (≤ 760 px) el HUD va estático debajo de la figura, como el editor.
+ */
+
+/* ───────── Lienzo: tarjeta, hueco de la figura y HUD ───────── */
+
+.wall-canvas-card {
+  display: block;
+}
+
+/* Hueco de la figura: sobre la tarjeta, ocupa todo hasta que el HUD (medido en `WallCanvasView`) lo reduce. */
+.wall-stage {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.wall-stage[data-direction='row'] {
+  flex-direction: row;
+}
+.wall-stage[data-state='stale'] .wall-fig-slot {
+  opacity: 0.45;
+}
+.wall-fig-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.wall-fig-slot > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+.wall-stage-note {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+}
+
+/* HUD: la tarjeta flotante del editor (`div.rs`), más estrecha para dejar sitio a la figura. */
+div.rs.wall-hud {
+  width: min(300px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+}
+.wall-hud-lines {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.wall-hud-line {
+  display: grid;
+  gap: 2px;
+}
+.wall-hud-line dt {
+  margin: 0;
+  color: var(--ui-ink-muted);
+  font-size: 12px;
+}
+.wall-hud-line dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.wall-hud-value {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+/* Desactualizado: la cifra va tachada (la maqueta A), como el HUD del editor cuando no vale. */
+.wall-hud-value[data-tone='stale'] {
+  color: var(--ui-ink-muted);
+  text-decoration: line-through;
+}
+.wall-hud-detail {
+  color: var(--ui-ink-muted);
+  font-size: 12px;
+}
+.rs-verdict {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+/* ───────── Tablas: caso elegido, mínimos y barrido ───────── */
+
+.wall-case-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wall-case-pick[aria-pressed='true'] {
+  font-weight: 600;
+  text-decoration: none;
+}
+.wall-cases tr[data-selected='yes'] td {
+  background: var(--ui-surface-active, var(--ui-surface-subtle));
+}
+.wall-tag {
+  margin-left: 6px;
+  font-size: 11px;
+}
+.wall-case-bar,
+.wall-view-bar,
+.wall-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.wall-sweep-filter {
+  margin: 4px 0 8px;
+}
+.wall-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wall-sweep tr[data-optimum='yes'] td {
+  background: var(--ui-surface-active, var(--ui-surface-subtle));
+  font-weight: 600;
+}
+.wall-view-note {
+  margin: 0;
+}
+.wall-export-hint {
+  margin: 0;
+  color: var(--ui-ink-muted);
+}
+.wall-report-card h3,
+.wall-json-card h3 {
+  margin-top: 0;
+}
+.wall-report-contents {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+/* ───────── Estrecho (≤ 760 px): la figura arriba y el HUD estático debajo; la página se apila y sí se desplaza ───────── */
+
+@media (max-width: 760px) {
+  .wall-canvas-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: visible;
+  }
+  .wall-stage {
+    position: relative;
+    inset: auto;
+    order: 0;
+    width: 100%;
+    height: 440px;
+  }
+  div.rs.wall-hud {
+    position: static;
+    order: 1;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    box-shadow: none;
+  }
+}
