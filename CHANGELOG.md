@@ -9,8 +9,8 @@ API pueden cambiar entre versiones menores.
 ## [Unreleased]
 
 Bloque MB, «Diseño de muros de contención»: el formato `.ogw.json` v0.1 y v0.2 en el crate `ogs-wall`, con la CLI, el
-binding de Python y el WebAssembly del crate. **No cambia ningún cálculo de talud:** las entradas de esta sección son
-de documentación y de CI. El contrato es `briefs/08_CONTRATOS_MB.md` (con las enmiendas MB-E1 a MB-E15); las guías,
+binding de Python, el WebAssembly del crate y una herramienta web propia. **No cambia ningún cálculo de talud:** `ogs-core`, el
+formato `.ogs.json` y el WebAssembly del editor dan la misma salida byte a byte que en la 0.7.0. El contrato es `briefs/08_CONTRATOS_MB.md` (con las enmiendas MB-E1 a MB-E15); las guías,
 [`docs/muro-anclado.md`](docs/muro-anclado.md) y [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md). Las cifras están
 en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v01-y-v02).
 
@@ -28,6 +28,8 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   `wall_design_json(text)` y `wall_version()`, con `ValueError` `InvalidDocument: <ruta>: <mensaje>`. El crate
   `crates/ogs-wall-wasm` (`wall_design_json`, `wall_alternatives_csv` y `version`) lo compila
   `apps/web/scripts/build-wasm.sh` a `apps/web/src/wasm/ogs_wall_wasm.js`.
+- **Herramienta web**: el botón «Muros» de la cabecera del editor abre `?herramienta=muros`, que carga su propio
+  WebAssembly solo al abrirse (el editor no lo descarga) y calcula en el navegador, sin servidor.
 - **Esquemas**: `schema/ogw-0.1.schema.json` y `schema/ogw-0.2.schema.json`. Campos desconocidos se rechazan.
 - **Ejemplos**: `examples/fhwa-ejemplo-1.ogw.json`, `examples/kramer-ejemplo-11-1.ogw.json`,
   `examples/das-tablestaca.ogw.json` y `examples/craig-ejemplo-6-4.ogw.json`.
