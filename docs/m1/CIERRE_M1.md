@@ -1,6 +1,6 @@
 # Cierre del bloque M1: resistencia de macizos rocosos y discontinuidades (formato v0.8)
 
-Bloque M1, 29-nov-2026. Rama `m1-integracion` sobre `main` `45b7e2e` (v0.6.0). Plan: [`PLAN_M1.md`](PLAN_M1.md). Contrato: [`briefs/07_CONTRATOS_M1.md`](../../briefs/07_CONTRATOS_M1.md), con F8.0 a F8.15 y las enmiendas E18a a E18s. Exploración: [`exploracion/X38.md`](exploracion/X38.md) a [`X44.md`](exploracion/X44.md).
+Bloque M1, 29-nov-2026. Rama `m1-integracion` sobre `main` `45b7e2e` (v0.6.0). Plan: [`PLAN_M1.md`](PLAN_M1.md). Contrato: [`briefs/07_CONTRATOS_M1.md`](../../briefs/07_CONTRATOS_M1.md), con F8.0 a F8.15 y las enmiendas E18a a E18t. Exploración: [`exploracion/X38.md`](exploracion/X38.md) a [`X44.md`](exploracion/X44.md).
 
 El formato es la **v0.8**. La versión del programa que sale con el bloque es la **0.7.0** (propuesta; el usuario elige el número al publicar). `Cargo.toml` sigue en 0.6.0. **Nada de este bloque está publicado.**
 
@@ -17,6 +17,7 @@ El formato es la **v0.8**. La versión del programa que sale con el bloque es la
 | RM1C | Confirmación de las correcciones con Terra. Se cortó por el límite de uso del proveedor | Terra (`gpt-6.1-terra`) | `263a30b` (E18o), `1f6db8b` (E18p) |
 | RM1C2-F | Correcciones de la segunda pasada RM1C-2 (E18q): motor, medición, PDF e identidad, y documentación | E3, V2, W3 y D7: Haiku (`claude-haiku-5-5`) | `08f3d1d` |
 | RM1C3-F | Corrección de la tercera pasada (E18r): la prolongación y el recorte de la polilínea | E3 y D7: Haiku (`claude-haiku-5-5`) | `ebedf0c` |
+| RM1C3-F2 | Correcciones de las revisiones RM1C-3b y RM1C-3p (E18s y E18t): casos límite declarados y pruebas de §4 bis | W3 y D7: Haiku (`claude-haiku-5-5`) | <!-- SHA --> |
 
 **Reparto de modelos.** Por decisión del usuario, del 28-nov-2026, los subagentes usaron solo Haiku (`claude-haiku-5-5`) desde la tanda de M1-2 en adelante (`escritores.jsonl`, 15:22). Las revisiones las hizo Terra (GPT-6.1), también por decisión del usuario («Usa terra»; GPT-OSS quedó descartado y Gemini en `agy` no tenía cuota). Esto reemplaza el reparto de D6 de [`PLAN_M1.md`](PLAN_M1.md) (documentación y código a Fable, Opus y Sonnet; revisión con Antigravity).
 
@@ -138,6 +139,7 @@ Una línea por enmienda:
 - **E18q:** segunda pasada RM1C-2: la junta de una polilínea sigue el tramo, borde numérico y tracción en la medición, PDF (negrita y `previousRules`), identidad por bytes y `identityE18n.ts` sin `pdftotext`; M1-CUR-02 con Bishop queda retenido (63 OK y 3 retenidos).
 - **E18r:** tercera pasada RM1C-3 (RM1C3-01): la prolongación y el recorte de una polilínea fija heredan la inclinación del tramo declarado que contiene su punto medio, también en la búsqueda no circular; límite del borde exacto (1 ulp del lector de `serde_json`), declarado y no cambiado en la 0.7.0.
 - **E18s:** arbitraje de la revisión RM1C-3b (solo el motor): RM1C3B-01, tramos extremos más angostos que 1·10⁻⁹ del ancho, y RM1C3B-02, el 1 ulp en tramos cortos, se declaran y no se corrigen en la 0.7.0 (decisión del usuario).
+- **E18t:** arbitraje de la revisión RM1C-3p (el PDF y la identidad): RM1C3P-01 y RM1C3P-02 (MEDIA) se corrigen en las pruebas de §4 bis, con controles positivos y con cada método de la figura; el código del informe no cambia.
 
 ## Tanda RM1-F y confirmación RM1C
 
@@ -172,7 +174,9 @@ Cinco hallazgos nuevos, con su corrección (E18q):
 
 **Tercera pasada RM1C-3** (Terra, sobre `6dbfd6c`). Se cortó a los 13 minutos por el filtro de contenido del proveedor, antes de terminar el informe. Confirmó RM1C2-05 y encontró RM1C3-01 (ALTA), la prolongación y el recorte de la polilínea, que E18q §1 no cubría; lo corrige E18r. RM1C2-01, 03 y 04 (el PDF y la identidad) quedaron sin confirmación externa: los cubren sus propias pruebas, `pdf.e18q.test.ts`, `pdf.e18q4bis.test.ts` e `identityE18n.test.ts`.
 
-**Revisión del motor RM1C-3b** (Terra, sobre `7ada10b`, 16 minutos, «no confirmadas»). Confirmó con ejecuciones propias: RM1C3-01 (E18r), en la prolongación, el recorte, las dos puntas a la vez, el espejo y la polilínea ganadora de la búsqueda no circular; RM1C2-02 (E18q §1), con una clase por tramo en el brazo a 45° con 15, 40, 80 y 120 dovelas; que los círculos dan lo mismo, bit a bit, en los tres binarios de la 0.7.0; que las polilíneas sin juntas dan lo mismo que en la 0.6.0; y que t sigue la regla del contrato con A < B. Encontró dos casos límite, que el usuario decidió declarar y no corregir (E18s). RM1C3B-01 (MEDIA y preexistente; el revisor la dio ALTA): un tramo extremo más angosto que 1·10⁻⁹ del ancho deja la primera dovela como cuerda; se corrige en la versión siguiente. RM1C3B-02 (MEDIA): el error de 1 ulp al leer los números en tramos cortos, que la banda de la medición no cubre; la batería no tiene tramos así. <!-- RM1C3P: revisión del PDF y la identidad, pendiente de la decisión del usuario (Antigravity sin cuota) -->
+**Revisión del motor RM1C-3b** (Terra, sobre `7ada10b`, 16 minutos, «no confirmadas»). Confirmó con ejecuciones propias: RM1C3-01 (E18r), en la prolongación, el recorte, las dos puntas a la vez, el espejo y la polilínea ganadora de la búsqueda no circular; RM1C2-02 (E18q §1), con una clase por tramo en el brazo a 45° con 15, 40, 80 y 120 dovelas; que los círculos dan lo mismo, bit a bit, en los tres binarios de la 0.7.0; que las polilíneas sin juntas dan lo mismo que en la 0.6.0; y que t sigue la regla del contrato con A < B. Encontró dos casos límite, que el usuario decidió declarar y no corregir (E18s). RM1C3B-01 (MEDIA y preexistente; el revisor la dio ALTA): un tramo extremo más angosto que 1·10⁻⁹ del ancho deja la primera dovela como cuerda; se corrige en la versión siguiente. RM1C3B-02 (MEDIA): el error de 1 ulp al leer los números en tramos cortos, que la banda de la medición no cubre; la batería no tiene tramos así.
+
+**Revisión del PDF y la identidad RM1C-3p** (Terra, sobre `626ed9c`, 13 minutos, «confirmadas con observaciones»). Confirmó con ejecuciones propias: RM1C2-04, sin `pdftotext` los guiones terminan con la causa genérica después de comparar los bytes; y RM1C2-01, la primera fila de cada continuación sale en la fuente normal, en el modelo de la pasada anterior y en 7 continuaciones de 4 tablas de un caso propio. En RM1C2-03, la excepción de la figura funciona por bytes en los tres guiones: un defecto común de dibujo da 18 diferencias y código 1. La interfaz no genera informes con `previousRules`. Dos hallazgos de la prueba de §4 bis, RM1C3P-01 y RM1C3P-02 (MEDIA), se corrigen en las pruebas (E18t), sin cambiar el código del informe: la prueba (a) pasaba por construcción, y la (c) cubría solo la figura de `bishop`.
 
 ## Pendiente
 
