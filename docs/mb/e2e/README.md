@@ -86,7 +86,15 @@ Son defectos de la herramienta, no del guion. Cada uno deja su `FAIL` hasta que 
 - **Objetivos menores de 24 px a 1440:** el selector «Ejemplo publicado» del menú Archivo mide 402 × 20; el botón de orden
   de la tabla de Alternativas mide 23,2 px de ancho (W12).
 - **Columna «Sin pasivo» de la tabla de casos:** no lleva «mín.» (MB-E16 punto 13 pide una marca en cada columna de FS).
+  `Results02.tsx` solo emite «mín. desliz.» y «mín. volc.».
+- **HUD compacto a 390 px (tablestaca):** la píldora parte en dos líneas («ficha 5,40 m · momento 209,6 / kN·m/m · 1 aviso»);
+  el contrato de P1-U2 pide una línea (W+).
 - **negative-3-1 a 390 px:** el rótulo «Dp» queda a 2,5 px de la guía de otro rótulo (regla de 4 px, MB-F0A).
+
+Capturas de estos defectos (corrida final): `$OUT/defectos/` (`lienzo-1280-voladizo-tras-resultados.png`,
+`hud-compacto-390-tablestaca-dos-lineas.png`, `tabla-casos-s2-sin-pasivo-sin-marca.png`).
+
+W09 se corre solo en el tema claro (el nodo `svg` no depende del tema; no se ha medido en oscuro).
 
 ## Cómo correrlo
 
