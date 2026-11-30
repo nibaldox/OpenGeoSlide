@@ -2,7 +2,7 @@
 //! `null`), una fila por alternativa y los números que se leen de vuelta exactamente. Los casos son el sintético S1 y
 //! modificaciones suyas en memoria; no hay datos del caso académico.
 
-use ogs_wall::report::{Reason, Report};
+use ogs_wall::report::{Output, Reason, Report};
 use ogs_wall::{csv::alternatives_csv, design, parse};
 use serde_json::{Value, json};
 
@@ -63,7 +63,10 @@ fn read_csv(text: &str) -> Vec<Vec<String>> {
 }
 
 fn report_of(input: &str) -> Report {
-    design(&parse(input).expect("el documento es válido")).expect("el diseño corre")
+    match design(&parse(input).expect("el documento es válido")).expect("el diseño corre") {
+        Output::SoldierPile(report) => report,
+        other => panic!("se esperaba el informe de un muro berlinés, llegó {other:?}"),
+    }
 }
 
 /// S1 with `edit` applied to the JSON value.

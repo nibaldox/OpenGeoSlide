@@ -3,7 +3,9 @@
 
 use ogs_wall::catalog::{self, Table6Density, Table6Soil};
 use ogs_wall::error::WallError;
-use ogs_wall::model::{AutoWord, CountRule, Document, EmbedmentChoice, Margin, Transfer};
+use ogs_wall::model::{
+    AutoWord, CountRule, Document, EmbedmentChoice, Margin, SoldierPileDocument, Transfer,
+};
 use ogs_wall::{num, parse, pressure};
 use serde_json::{Value, json};
 
@@ -16,6 +18,14 @@ fn edit(mutate: impl FnOnce(&mut Value)) -> String {
     let mut doc: Value = serde_json::from_str(FHWA).expect("el ejemplo FHWA es JSON");
     mutate(&mut doc);
     serde_json::to_string(&doc).expect("un Value siempre se serializa")
+}
+
+/// The soldier-pile document of a parsed value: every document of this file is a soldier pile.
+fn soldier(doc: Document) -> SoldierPileDocument {
+    match doc {
+        Document::SoldierPile(doc) => doc,
+        other => panic!("se esperaba un muro berlinés, llegó {other:?}"),
+    }
 }
 
 /// `parse` must fail with this `path` and this `message`.
@@ -48,7 +58,7 @@ fn expect_schema(input: &str, path: &str) {
 
 #[test]
 fn fhwa_example_reads_with_its_values_and_defaults() {
-    let Document::SoldierPile(doc) = parse(FHWA).expect("el ejemplo FHWA es válido");
+    let doc = soldier(parse(FHWA).expect("el ejemplo FHWA es válido"));
     assert_eq!(doc.format, "opengeoslide-wall");
     assert_eq!(doc.version, "0.1");
     assert_eq!(doc.wall.height, 10.0);
@@ -65,7 +75,7 @@ fn fhwa_example_reads_with_its_values_and_defaults() {
 
 #[test]
 fn sintetico_s1_reads_with_its_own_values() {
-    let Document::SoldierPile(doc) = parse(S1).expect("el caso S1 es válido");
+    let doc = soldier(parse(S1).expect("el caso S1 es válido"));
     assert_eq!(doc.meta.id, "sintetico-s1");
     assert_eq!(doc.wall.height, 8.0);
     assert_eq!(doc.ground.surcharge(), 10.0);
@@ -81,7 +91,7 @@ fn document_without_optimization_is_valid() {
     let input = edit(|d| {
         d.as_object_mut().expect("raíz").remove("optimization");
     });
-    let Document::SoldierPile(doc) = parse(&input).expect("sin optimización es válido");
+    let doc = soldier(parse(&input).expect("sin optimización es válido"));
     assert!(doc.optimization.is_none());
 }
 
@@ -172,12 +182,12 @@ fn rule_units_only_si() {
 }
 
 #[test]
-fn rule_version_only_0_1() {
+fn rule_version_is_0_1_or_0_2() {
     let input = edit(|d| d["version"] = json!("0.9"));
     expect_invalid(
         &input,
         "version",
-        "versión no admitida: \"0.9\"; este motor lee la 0.1",
+        "versión no admitida: \"0.9\"; este motor lee la 0.1 y la 0.2",
     );
 }
 
@@ -430,7 +440,7 @@ fn rule_custom_catalog_reads_and_replaces_the_builtin_one() {
         d["pile"]["catalog"] =
             json!([{"id": "A", "section_modulus": 500.0, "depth": 300.0, "flange_width": 150.0}]);
     });
-    let Document::SoldierPile(doc) = parse(&input).expect("un catálogo propio válido");
+    let doc = soldier(parse(&input).expect("un catálogo propio válido"));
     let profiles = doc.pile.profiles();
     assert_eq!(profiles.len(), 1);
     assert_eq!(profiles[0].id, "A");
@@ -497,7 +507,7 @@ fn rule_margin_in_meters_is_positive() {
     let input = edit(|d| d["anchors"]["unbonded"]["margin"] = json!(0.0));
     expect_invalid(&input, "anchors.unbonded.margin", "debe ser mayor que 0");
     let ok = edit(|d| d["anchors"]["unbonded"]["margin"] = json!(1.5));
-    let Document::SoldierPile(doc) = parse(&ok).expect("un margen en metros válido");
+    let doc = soldier(parse(&ok).expect("un margen en metros válido"));
     assert_eq!(doc.anchors.unbonded_margin(), Margin::Meters(1.5));
 }
 
@@ -510,8 +520,7 @@ fn bar_tendon_defaults_to_3_m_of_free_length_and_auto_margin() {
             .expect("anclajes")
             .remove("unbonded");
     });
-    let Document::SoldierPile(doc) =
-        parse(&input).expect("una barra sin tramo libre explícito es válida");
+    let doc = soldier(parse(&input).expect("una barra sin tramo libre explícito es válida"));
     assert_eq!(doc.anchors.unbonded_min_length(), 3.0);
     assert_eq!(doc.anchors.unbonded_margin(), Margin::Auto(AutoWord::Auto));
 }
