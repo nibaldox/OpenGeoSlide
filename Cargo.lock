@@ -93,6 +93,7 @@ name = "ogs-py"
 version = "0.7.0"
 dependencies = [
  "ogs-core",
+ "ogs-wall",
  "pyo3",
 ]
 
