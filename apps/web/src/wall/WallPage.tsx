@@ -11,6 +11,7 @@ import { ConfirmHost, useConfirm } from '../ui/ConfirmDialog';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
 import { draftMessage, withDraft, type DraftMap } from './drafts';
+import { clearWallDraft, createWallDraftSaver, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
 import { parseWallError, type WallErrorView } from './format';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
@@ -34,6 +35,27 @@ type Tab = 'form' | 'json';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Lo que se lee al abrir la página: el almacenamiento, un borrador que ofrecer (si difiere del ejemplo inicial) y su aviso. */
+interface WallBoot {
+  storage: WallDraftStorage;
+  persistent: boolean;
+  offer: WallDraft | null;
+  notice: string | null;
+}
+
+/** Lectura sin efectos (StrictMode puede llamarla dos veces): el borrador se borra después, al quedar sin cambios. */
+function bootDraft(): WallBoot {
+  const { storage, persistent } = resolveWallStorage();
+  const loaded = loadWallDraft(storage);
+  const initial = serializeWall(docOf(WALL_EXAMPLES[0].text));
+  const offer = loaded.draft !== null && serializeWall(loaded.draft.doc) !== initial ? loaded.draft : null;
+  return { storage, persistent, offer, notice: loaded.notice };
+}
+
+function whenOf(savedAt: string): string {
+  return new Date(savedAt).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /** Primera letra en mayúscula, para una frase que empieza el texto del motor en minúscula. */
@@ -157,7 +179,12 @@ export default function WallPage() {
   const [tab, setTab] = useState<Tab>('form');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [engine, setEngine] = useState<EngineState>({ kind: 'checking' });
-  const [notice, setNotice] = useState<string | null>(null);
+  // Borrador (U-02): lo que se lee al abrir (almacenamiento, oferta y aviso), el fallo del último autoguardado.
+  const [boot] = useState(bootDraft);
+  const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
+  const [draftFailure, setDraftFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(boot.notice);
+
   // Borradores inválidos de los campos (MB-E16 punto 8): mientras haya alguno, no se calcula, guarda ni exporta.
   const [drafts, setDrafts] = useState<DraftMap>({});
   // Cambia al elegir un ejemplo, un tipo o abrir un archivo: el formulario se monta de nuevo (sus borradores se van).
@@ -226,6 +253,51 @@ export default function WallPage() {
   /** Hay cambios sin guardar: el texto difiere del último abierto, cargado de ejemplo o guardado, o hay JSON sin válido. */
   const dirty = currentText !== baseline || jsonError !== null;
 
+  // Autoguardado del borrador (U-02): mientras se ofrece uno no se pisa; sin cambios sin guardar no hay borrador.
+  const saver = useMemo(
+    () => createWallDraftSaver({ storage: boot.storage, onResult: (r) => setDraftFailure(r.ok ? null : r.message) }),
+    [boot.storage],
+  );
+  useEffect(() => {
+    if (offer !== null) return;
+    if (!dirty) {
+      saver.cancel();
+      clearWallDraft(boot.storage);
+      return;
+    }
+    saver.schedule(doc, wallFileName(doc));
+  }, [offer, dirty, doc, saver, boot.storage]);
+
+  // Al ocultar o cerrar la página, lo pendiente se guarda ya (como el editor).
+  useEffect(() => {
+    const flush = () => {
+      saver.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      saver.flush();
+    };
+  }, [saver]);
+
+  // Guardia de salida (como la del editor): avisa solo si el trabajo se perdería, es decir, sin almacenamiento que sobreviva.
+  const leaveWarning = dirty && (!boot.persistent || draftFailure !== null);
+  useEffect(() => {
+    if (!leaveWarning) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [leaveWarning]);
+  const storageNote = draftFailure ?? (boot.persistent ? null : MEMORY_DRAFT_NOTE);
+
   /** Pregunta antes de reemplazar un documento con cambios sin guardar (el mismo diálogo del editor). `true` si se puede seguir. */
   async function discardOk(): Promise<boolean> {
     return dirty ? confirm(DISCARD_CONFIRM) : true;
@@ -285,6 +357,25 @@ export default function WallPage() {
     download(wallFileName(doc), text, 'application/json');
     setBaseline(text);
     setNotice(`Guardado: ${wallFileName(doc)}.`);
+  }
+
+  /** «Recuperar el borrador»: el documento guardado pasa al formulario. Cuenta como cambio sin guardar (la referencia sigue siendo el ejemplo). */
+  function recoverDraft() {
+    if (offer === null) return;
+    const recovered = offer;
+    setOffer(null);
+    setExampleFile('');
+    runId.current += 1;
+    setOutcome({ kind: 'idle' });
+    setDrafts({});
+    setEpoch((e) => e + 1);
+    changed(recovered.doc);
+    setNotice(`Borrador recuperado de «${recovered.fileName}». Guárdelo con «Guardar» para conservarlo en un archivo.`);
+  }
+
+  function discardDraft() {
+    clearWallDraft(boot.storage);
+    setOffer(null);
   }
 
   async function calculate() {
@@ -359,6 +450,21 @@ export default function WallPage() {
       <main id="main-content" className="wall-main">
         <section className="wall-panel gs-card" aria-labelledby="wall-input-title">
           <h2 id="wall-input-title">Documento</h2>
+          {offer !== null ? (
+            <div className="wall-draft" role="status">
+              <p className="wall-meta">
+                Hay un borrador guardado de «{offer.fileName}», del {whenOf(offer.savedAt)}. Puede recuperarlo o descartarlo.
+              </p>
+              <div className="wall-actions">
+                <button type="button" className="gs-btn-primary" onClick={recoverDraft}>
+                  Recuperar el borrador
+                </button>
+                <button type="button" className="gs-btn" onClick={discardDraft}>
+                  Descartarlo
+                </button>
+              </div>
+            </div>
+          ) : null}
           <div className="wall-toolbar">
             <div className="wall-field">
               <label htmlFor="wall-kind">Tipo de muro</label>
@@ -421,6 +527,11 @@ export default function WallPage() {
           {notice ? (
             <p className="wall-meta" role="status">
               {notice}
+            </p>
+          ) : null}
+          {storageNote ? (
+            <p className="wall-meta" role="status">
+              {storageNote}
             </p>
           ) : null}
           {draftNote ? (
