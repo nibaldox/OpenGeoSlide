@@ -440,6 +440,37 @@ print(r["method"], round(r["fos"], 4), nc["seeds"], nc["evaluated"], round(nc["s
   `negative_effective_normal_major`) y dar un FS menor que el real: compare con Janbu o Bishop circular y revise N′. Véanse
   [Limitaciones](../../docs/limitaciones.md#hoek-brown-shansep-y-búsqueda-no-circular-formato-v06-qué-hace-y-qué-no).
 
+## Diseño de muros
+
+El paquete también diseña los muros del formato `.ogw.json` 0.1 y 0.2, con el crate `ogs-wall`: el muro berlinés
+anclado (`soldier_pile_lagging`), el muro en voladizo (`cantilever_retaining`), el empuje sísmico de un relleno
+(`earth_thrust`) y la tablestaca en voladizo (`cantilever_sheet_pile`). Es un motor aparte del de taludes: tiene su
+propio esquema y su propio informe. Las guías son [`docs/muro-anclado.md`](../../docs/muro-anclado.md) (berlinés) y
+[`docs/empujes-y-muros.md`](../../docs/empujes-y-muros.md) (los otros tres tipos), con los esquemas
+`schema/ogw-0.1.schema.json` y `schema/ogw-0.2.schema.json`.
+
+```python
+import json
+import opengeoslide
+
+doc = json.load(open("examples/fhwa-ejemplo-1.ogw.json"))   # FHWA-IF-99-015, ejemplo 1
+report = opengeoslide.wall_design(doc)                       # dict en, dict fuera
+print(report["wall_type"], report["loads"]["th"][0])         # soldier_pile_lagging 168.49...
+print(opengeoslide.wall_version())                           # "0.7.0": versión de ogs-wall
+```
+
+- `wall_design_json(text: str) -> str` recibe el documento como texto y devuelve el informe como texto JSON, el mismo
+  que escribe `ogs wall` (más el salto de línea final de la CLI).
+- `wall_design(doc: dict) -> dict` serializa el `dict` con `allow_nan=False`: un NaN o un infinito se rechaza antes del
+  motor con `ValueError` (`InvalidDocument`, con la ruta del valor).
+- Un documento que el motor rechaza es `ValueError` con `InvalidDocument: <ruta>: <mensaje>`, por ejemplo
+  `InvalidDocument: anchors.rows: se requieren exactamente 2 filas de anclajes (hay 3)`; un texto que no es JSON es
+  `ValueError` con `Json: ...`. Un pánico del motor es `RuntimeError`, como en `analyze`.
+- El informe trae `engine`, `document_version`, `wall_type`, `assumptions` (métodos, hipótesis y datos con su fuente),
+  las secciones de su tipo (`loads`, `design`, `pressure` y `optimization` en el berlinés; `stability` en el voladizo;
+  `seismic` en el empuje; `sheet_pile` en la tablestaca) y `warnings`. `structural_checks_not_covered` sale siempre y
+  dice qué no se revisa: etapas constructivas, conexiones, estabilidad global y, según el tipo, la capacidad de soporte.
+
 ## Pánicos
 
 Un pánico de Rust dentro del motor **no** aborta el intérprete. `analyze_json` lo captura con
@@ -474,7 +505,9 @@ Ito-Matsui de X22 y la de `ru` con piezométrica; se leen de `crates/ogs-core/te
 la compuerta de versión, los rechazos con su ruta y la salida siempre finita); y las reproducciones de las revisiones R12
 y R13 (`docs/fase3/r12/repro/` y `docs/fase3/r13/repro/`): E15l-1, -5, -6, -7 y -11, y E15m-1, -2, -6, -7 y -15 corren sin marcas
 (E15m-15 revisa E15l-2: la grieta sobre una discontinuidad toma profundidad y agua de `d(x_c)`, como cSlope, y el informe
-trae `tension_crack.face_height`). Los tests usan el wheel instalado, no el código fuente.
+trae `tension_crack.face_height`). Los tests usan el wheel instalado, no el código fuente. `tests/test_wall.py` cubre `wall_design`: FHWA, Craig, Kramer y Das
+contra sus cifras publicadas, un documento inválido, NaN e infinitos, y la igualdad byte a byte con `ogs wall` (si
+`OGS_BIN` está definido).
 `OGS_PY_TEST_HOOKS` fija qué build se espera:
 `1` exige el hook, `0` exige que no exista; sin definir, los tests de pánico se omiten si el hook no está.
 
