@@ -338,7 +338,7 @@ export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace:
         ctx={ctx}
         path="seismic.kv"
         label="Coeficiente vertical k_v"
-        hint={`Por omisión 0; entre −1 y 1, sin incluirlos. Efectivo: ${fmt(kvOf(ctx.doc), 3)}.`}
+        hint={`Positivo hacia arriba (reduce el peso efectivo); en el editor de taludes, k_v positivo es hacia abajo. Por omisión 0; entre −1 y 1, sin incluirlos. Efectivo: ${fmt(kvOf(ctx.doc), 3)}.`}
       />
       <fieldset className="wall-span wall-fieldset">
         <legend>Métodos del barrido</legend>

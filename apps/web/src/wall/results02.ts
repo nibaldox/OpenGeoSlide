@@ -177,7 +177,7 @@ export function seismicStaticRows(table: WallSeismicTable): ValueRow[] {
   return [
     { symbol: 'H', label: 'Altura del muro', unit: 'm', value: fmt(table.height, 2) },
     { symbol: 'δ', label: 'Roce muro–relleno', unit: '°', value: fmt(table.delta, 2) },
-    { symbol: 'k_v', label: 'Coeficiente vertical', unit: '—', value: fmt(table.kv, 3) },
+    { symbol: 'k_v', label: 'Coeficiente vertical, positivo hacia arriba (reduce el peso efectivo)', unit: '—', value: fmt(table.kv, 3) },
     { symbol: 'P_A', label: 'Empuje activo estático (EM-5, sin k_v)', unit: 'kN/m', value: fmt(table.static_thrust, 2) },
     { symbol: 'k_h,lím', label: 'Límite de Mononobe-Okabe, tan φ·(1 − k_v)', unit: '—', value: fmt(table.kh_limit, 4) },
   ];

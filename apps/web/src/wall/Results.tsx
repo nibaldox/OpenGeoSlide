@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey } from './results';
 import { NO_VALUE, type DesignRow, type ValueRow } from './format';
-import type { Doc } from './form';
+import { getAt, type Doc } from './form';
 import { WallFigures } from './WallFigures';
 import type { WallReport } from './types';
 
@@ -309,7 +309,7 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
       </Block>
 
       <Block id="wall-res-3" title="3) Pilas" equations={report.design.equations.filter((id) => ['MB-17', 'MB-18', 'MB-19', 'MB-20', 'MB-21', 'MB-22'].includes(id))}>
-        <ValueTable caption="Momento, módulo de sección, perfil y empotramiento" rows={pileRows(report)} />
+        <ValueTable caption="Momento, módulo de sección, perfil y empotramiento" rows={pileRows(report, getAt(doc, 'pile.embedment.active_pressure') !== false)} />
       </Block>
 
       <SweepBlock report={report} doc={doc} />
