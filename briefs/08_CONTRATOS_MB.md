@@ -17,13 +17,13 @@ idéntica byte a byte a la de la 0.7.0.
 
 | ID | Decisión | Estado |
 |---|---|---|
-| D1 | El diseño vive en un crate nuevo, `crates/ogs-wall`, que no depende de `ogs-core` (salvo como `dev-dependency`, D12). | Cerrada (coordinador) |
+| D1 | El diseño vive en un crate nuevo, `crates/ogs-wall`, que no depende de `ogs-core` (salvo como `dev-dependency`, D12 en §P2.1). | Cerrada (coordinador) |
 | D2 | Documento propio: `"format": "opengeoslide-wall"`, extensión `.ogw.json`, versión 0.1 (Parte 1) y 0.2 (Parte 2), esquema `schema/ogw-0.1.schema.json` (y luego `ogw-0.2`). | Cerrada |
 | D3 | Alcance de la v0.1: arena seca sin cohesión, terreno horizontal, muro vertical, exactamente dos filas de anclajes, sobrecarga uniforme opcional, unidades SI. Lo demás es un error con ruta, nunca una extrapolación. | Cerrada |
 | D4 | Interfaces: CLI y WASM en la etapa 2; Python en el cierre. | Cerrada |
 | D5/U2 | Broms por omisión **con** el empuje activo bajo el fondo (FHWA §5.5.3); el informe trae siempre también la variante sin activo. | **Provisional** (recomendación; el usuario no respondió aún) |
 | D6 | Función objetivo: `N·(H + D_mín + ΣL)`, `N = ⌈L_muro/s⌉`; desempate por menor `s` y luego menor `θ`. Opciones `embedment: "adopted"` y `count: "linear"`. | Cerrada |
-| D7 | Integración en la web. | `[condicional X45]` |
+| D7 | Integración en la web: conmutador `?herramienta=muros` en `apps/web/src/main.tsx`, sin tocar `src/editor/**`. | Cerrada por MB-E1 (evidencia X45) |
 | D8 | Catálogo: cinco perfiles W de AISC Shapes Database v16.0, con cita, más un catálogo propio en el documento. | Cerrada |
 | D12 | Contraste con `ogs-core` como `dev-dependency` de `ogs-wall` (Parte 2, X4). | Cerrada |
 | P0.2 | `ogs-wall` **se publica** en crates.io junto con `ogs-core` y `ogs-cli` (es dependencia de `ogs-cli`; `release.yml` corre `cargo publish --workspace --dry-run --locked`). No lleva `publish = false`. La dependencia de `ogs-cli` se escribe `ogs-wall = { version = "0.7.0", path = "../ogs-wall" }`. El wheel lo incorpora en la etapa 5. | Cerrada |
@@ -69,7 +69,7 @@ enmienda; el escritor que lo note se detiene y lo informa.
 | MB-12 | Margen normal al plano: `χ = máx(1,5 m; H/5)` con `margin: "auto"`, o el número del documento | FHWA §5.3.4 y fig. A-3 |
 | MB-13 | `L_f,geom = [(H − z)·cos α + χ] / sin(α + θ)`; `L_f = máx(L_f,mín; L_f,geom)` | FHWA §5.3.4 |
 | MB-14 | `L_b,req = DL·FS_b / q_u`; `L_b = máx(L_b,mín; ceil_step(L_b,req; Δ_b))`; la alternativa es inviable (`bond_exceeds_max`) si `máx(L_b1, L_b2) > L_b,máx + 1e-9` | FHWA §5.3.6 y tabla 6 |
-| MB-15 | Recubrimiento del centro del bulbo superior: con `θ > 0`, `L_f1 ← máx(L_f1; (c_mín − z₁)/sin θ − L_b1/2)` y `c = z₁ + (L_f1 + L_b1/2)·sin θ`. Con `θ = 0`: `c = z₁`, sin corrección. Inviable (`cover_below_min`) si `c < c_mín − 1e-9` | FHWA §5.3.7 |
+| MB-15 | Recubrimiento del centro del bulbo superior (MB-E4): con `θ > 0`, `L_f1 ← máx(L_f1; (c_mín − z₁)/sin θ − L_b1/2)` y `c = z₁ + (L_f1 + L_b1/2)·sin θ`. Con `θ = 0`: `c = z₁`, sin corrección. Inviable (`cover_below_min`) si `c < c_mín − 1e-9` | FHWA §5.3.7 |
 | MB-16 | Torones por anclaje: `n = ceil_count(DL / (0,6·SMTS))`; con `tendon.type = "bar"` no se calcula (`null`) | FHWA §5.3.8 |
 
 - La corrección de MB-15 alarga el tramo libre y no el bulbo, y se aplica después de MB-13 (orden del oráculo:
@@ -431,9 +431,237 @@ mm = in·25,4. El `id` va en ASCII (`W14x30`).
 La identidad del motor LEM (`verification/tools/identity_vs_baseline.py`) y las puertas completas las corre el
 coordinador en cada integración.
 
-## P2. Parte 2
+## P2. Parte 2: muro en voladizo, empujes sísmicos y tablestaca en voladizo (paquete T0.1)
 
-`[pendiente: paquete T0.1, después de X46]`. Mientras tanto rige el plan, §12.
+Congelada con la exploración X46 (`docs/mb/exploracion/X46.md`). Especificación ejecutable:
+`verification/wall/oraculo_t1.py` (copia pública del oráculo de la Parte 2, paquete T0.3). Donde este texto y el código
+difieran, manda el código y el coordinador lo corrige con una enmienda.
+
+### P2.1 Decisiones
+
+| ID | Decisión |
+|---|---|
+| D9 | Tres valores nuevos de `wall.type` en el formato 0.2: `cantilever_retaining`, `earth_thrust` y `cantilever_sheet_pile`. Un documento 0.2 de tipo `soldier_pile_lagging` da el mismo informe que el 0.1 (salvo `document_version`); un tipo nuevo con `"version": "0.1"` es un error con `path` `version`. |
+| D10 | Pasivo de Coulomb con cohesión: el informe trae siempre los dos casos (MV-4a y MV-4b); `stability.passive.coulomb_cohesion` solo marca cuál es el caso por omisión (`default_case`). |
+| D11 | `ΔP_AE` se informa como magnitud (`P_AE − P_A`) y como componente horizontal; Seed y Whitman se informa aparte. |
+| D12 | `ogs-core` entra como `dev-dependency` de `ogs-wall` solo para la prueba de contraste X4. |
+| D13 | Tablestaca: arena homogénea sin cohesión, Rankine, con el agua al mismo nivel a ambos lados entre el coronamiento y el fondo de la excavación, o sin agua. |
+| D14 (nueva, de X46) | **Sobrecarga uniforme en el muro en voladizo** (`ground.surcharge`, kPa): agrega el empuje `K_A·q·H` a media altura del plano del talón y **no** cuenta el peso de la sobrecarga sobre el talón, como Craig (7.ª ed., ejemplo 6.4, tabla 6.3). Habilita el único ejemplo de libro verificado con FS de deslizamiento y de volcamiento (O12). En el barrido sísmico la sobrecarga no entra: aviso `surcharge_not_in_seismic`. |
+| D15 (nueva) | Roce en las interfaces del muro en voladizo: `interface.wall_friction_ratio` (`δ_a = r_w·φ′₁`) **o** `interface.wall_friction` (grados), y `interface.base_friction_ratio` (`δ_b = r_b·φ′₂`) **o** `interface.base_friction` (grados); exactamente uno de cada par. El pasivo de Coulomb usa `δ_p = δ_b`, como el oráculo. |
+| D16 (nueva) | Sin el momento del pasivo en el volcamiento: el campo `passive.in_overturning` del plan **no** existe en la v0.2 (no hay oráculo para el brazo del pasivo con llave). El pasivo entra solo en el deslizamiento. |
+
+### P2.2 Empujes
+
+| Ec. | Expresión | Fuente |
+|---|---|---|
+| EM-1 | Rankine: `K_A`, `K_P` de MB-1 (`pressure::rankine_ka`, `rankine_kp`) | Rankine |
+| EM-2 | Coulomb activo: `K_A = cos²φ / {cos δ·[1 + √(sin(φ+δ)·sin φ / cos δ)]²}` | Coulomb, muro vertical y relleno horizontal |
+| EM-3 | Coulomb pasivo: igual con `1 − √(…)` | Ídem |
+| EM-4 | Mononobe-Okabe: `ψ = atan[k_h/(1 − k_v)]`; si `φ < ψ`, sin solución (`None`); si no, `K_AE = cos²(φ − ψ) / {cos ψ·cos(δ + ψ)·[1 + √(sin(φ+δ)·sin(φ−ψ)/cos(δ+ψ))]²}` y `P_AE = ½·K_AE·γ·H²·(1 − k_v)` | Kramer (1996) |
+| EM-5 | `P_A = ½·K_A(Coulomb)·γ·H²` (sin `k_v`); `ΔP_AE = P_AE − P_A`; horizontal `ΔP_AE·cos δ`; altura de la resultante `h = (P_A·H/3 + ΔP_AE·0,6H)/P_AE`; momento volcante `P_AE·cos δ·h`; límite `k_h,lím = tan φ·(1 − k_v)` | Kramer (1996), ej. 11.1 |
+| EM-6 | Seed y Whitman: `ΔP_AE ≈ ½·γ·H²·¾·k_h` (sin `k_v`) | Seed y Whitman (1970) |
+
+Firmas (`src/earth.rs`, paquete E1): `pub use crate::pressure::{rankine_ka, rankine_kp};`,
+`pub fn coulomb_ka(phi_deg, delta_deg) -> f64`, `pub fn coulomb_kp(phi_deg, delta_deg) -> f64`,
+`pub fn mononobe_okabe_kae(phi_deg, delta_deg, kh, kv) -> Option<f64>`, `pub fn seed_whitman_delta_kae(kh) -> f64`
+(`0,75·k_h`). Barrido (`src/seismic.rs`, E2): `pub fn sweep(height, gamma, phi_deg, delta_deg, kh: &[f64], kv) ->
+SeismicTable` con `static_thrust`, `kh_limit` y una fila por `k_h` (§P2.6).
+
+### P2.3 Muro en voladizo
+
+Origen `O`: arista inferior de la puntera. `B = toe + stem.thickness + heel` (en ese orden, como el oráculo) y
+`H = stem.height + base.thickness`.
+
+| Ec. | Expresión |
+|---|---|
+| MV-1 | Pesos y brazos: vástago `γ_c·t·h_v` en `toe + t/2`; losa `γ_c·B·e` en `B/2`; llave `γ_c·w_k·d_k` en `offset + w_k/2`; suelo sobre el talón `γ₁·heel·h_v` en `toe + t + heel/2`. `W = Σ`, `M_W = Σ W·x` |
+| MV-2 | Activo en el plano vertical del talón, altura `H`. Rankine: `P_Ah = ½K_A γ₁ H²`, `P_Av = 0`. Coulomb: `P_A = ½K_A,c(φ′₁, δ_a) γ₁ H²`, `P_Ah = P_A cos δ_a`, `P_Av = P_A sin δ_a`, `P_Av` en `x = B` |
+| MV-2b | Sobrecarga (D14): Rankine `P_qh = K_A·q·H`, `P_qv = 0`; Coulomb `P_q = K_A,c·q·H`, `P_qh = P_q cos δ_a`, `P_qv = P_q sin δ_a` en `x = B`; brazo de `P_qh`: `H/2` |
+| MV-3 | Profundidad del pasivo `D_p`: `"to_key_bottom"` → `front_cover + key.depth` (0 sin llave); `"to_base_bottom"` → `front_cover`; un número → ese número. Rankine: `P_Ph = ½K_P γ₂ D_p² + 2c′₂√K_P·D_p`, `P_Pv = 0` |
+| MV-4a | Coulomb, estados correspondientes: `K_Ph = K_P,c(φ′₂, δ_b)·cos δ_b`; `P_Ph = ½K_Ph γ₂ D_p² + c′₂(K_Ph − 1)/tan φ′₂·D_p`; adhesión `a = c′₂·tan δ_b/tan φ′₂`; `P_Pv = P_Ph tan δ_b + a·D_p` (hacia arriba sobre el muro) |
+| MV-4b | Coulomb, cuña plana: `P_Ph = mín_θ Ph(θ)` con `Ph(θ) = [(W_c + a·D_p + C sin θ)·tan(θ+φ′₂) + C cos θ]/[1 − tan δ_b·tan(θ+φ′₂)]`, `W_c = γ₂D_p²/(2 tan θ)`, `C = c′₂D_p/sin θ`, `a = 0`, en `θ ∈ (1e-6, π/2 − φ′₂ − δ_b − 1e-6)` (sección áurea de 200 pasos o cualquier minimizador que dé el mismo mínimo con 1e-9); `P_Pv = P_Ph tan δ_b + a·D_p`. Con `a` de MV-4a, la cuña reproduce MV-4a (prueba). `wedge_angle` en grados |
+| MV-5 | `N = W + P_Av + P_qv − P_Pv`; `FS_desl = (N tan δ_b + c_a·B + ρ·P_Ph)/(P_Ah + P_qh)`; sin pasivo: `((W + P_Av + P_qv) tan δ_b + c_a·B)/(P_Ah + P_qh)`. `ρ = passive.reduction` (0 < ρ ≤ 1, por omisión 1) multiplica solo a `P_Ph`; `c_a = interface.base_adhesion` (kPa, por omisión 0) |
+| MV-6 | `FS_volc = (M_W + (P_Av + P_qv)·B)/(P_Ah·H/3 + P_qh·H/2)` (sin pasivo, D16) |
+
+Con `D_p = 0` el pasivo es nulo en los tres casos. Casos del informe, siempre en este orden: `rankine`,
+`coulomb_corresponding_states` y `coulomb_wedge_without_adhesion`, filtrados por `stability.theories`.
+
+### P2.4 Tablestaca en voladizo
+
+Con agua: `L₁ = water.depth`, `L₂ = retained_height − L₁`, `γ′ = γ_sat − γ_w`. Sin agua (`"water": "none"`):
+`L₁ = retained_height`, `L₂ = 0` y `γ′ = γ` (equivale al oráculo con `γ_sat = γ + γ_w`).
+
+| Ec. | Expresión |
+|---|---|
+| TV-1 | `K_A`, `K_P` de Rankine; `K_Pd = K_P/FS_p`; `k = γ′·(K_Pd − K_A)` |
+| TV-2 | `σ′₁ = K_A γ L₁`; `σ′₂ = K_A(γL₁ + γ′L₂)` |
+| TV-3 | `L₃ = σ′₂/k` |
+| TV-4 | `P` = área del diagrama hasta `L₃` (cuatro triángulos y rectángulos del oráculo, `sheet_pile`, lista `areas`); `z̄` = distancia de su resultante al punto de presión nula |
+| TV-5 | `σ′₅ = (γL₁ + γ′L₂)K_Pd + γ′L₃(K_Pd − K_A)` |
+| TV-6 | `L₄⁴ + A₁L₄³ − A₂L₄² − A₃L₄ − A₄ = 0`; `A₁ = σ′₅/k`, `A₂ = 8P/k`, `A₃ = 6P(2z̄k + σ′₅)/k²`, `A₄ = P(6z̄σ′₅ + 4P)/k²`; raíz positiva por bisección (200 pasos) en `[0, hi]`, con `hi` duplicado desde 1 hasta que el polinomio sea ≥ 0; `D = L₃ + L₄` |
+| TV-7 | `σ′₃ = kL₄`; `σ′₄ = σ′₅ + kL₄`; `L₅ = (σ′₃L₄ − 2P)/(σ′₃ + σ′₄)` |
+| TV-8 | `z′ = √(2P/k)`; `M_máx = P(z̄ + z′) − kz′³/6`, a `L₁ + L₂ + L₃ + z′` del coronamiento |
+| TV-9 | Residuos de la presión neta por tramos (oráculo, `net`): fuerza, momento al pie, corte en la profundidad de `M_máx` y `M_máx` integrado. Se integran **exactamente** por tramos lineales; deben ser menores que `1e-9·P` (fuerzas) y `1e-9·P·(H + D)` (momentos), y el integrado igual a TV-8 con 1e-9 |
+
+`D_adopt = D·(1 + embedment_increase)`; `total_length = retained_height + D_adopt`. Diagrama (seis puntos del
+oráculo, `diagrama`): `(0, 0)`, `(L₁, σ′₁)`, `(L₁+L₂, σ′₂)`, `(L₁+L₂+L₃, 0)`, `(H + D − L₅, −σ′₃·(D − L₅ − L₃)/L₄)` y
+`(H + D, σ′₄)`; presión positiva hacia la excavación. Sin agua, el punto `(L₁, σ′₁)` coincide con `(L₁+L₂, σ′₂)`
+y se informa igual (seis puntos).
+
+### P2.5 Formato 0.2
+
+`"version": "0.2"`. Campos comunes (`format`, `units`, `meta`) como en la 0.1. Los objetos rechazan campos
+desconocidos y arreglos posicionales.
+
+**`cantilever_retaining`**
+
+| Campo | Unidad | Obligatorio / omisión | Regla |
+|---|---|---|---|
+| `wall.unit_weight` | kN/m³ | obligatorio | `> 0` |
+| `wall.stem.height`, `wall.stem.thickness` | m | obligatorios | `> 0` |
+| `wall.base.thickness`, `toe`, `heel` | m | obligatorios | espesor `> 0`; `toe`, `heel` `≥ 0` |
+| `wall.key.depth`, `width`, `offset` | m | `key` opcional | `depth`, `width` `> 0`; `offset ≥ 0` y `offset + width ≤ B` |
+| `ground.backfill` | `{ unit_weight, friction_angle, cohesion }` | obligatorio | `γ > 0`; `0 < φ < 50`; `cohesion = 0` |
+| `ground.foundation` | ídem | obligatorio | `γ > 0`; `0 < φ < 50`; `cohesion ≥ 0` |
+| `ground.front_cover` | m | obligatorio | `≥ 0` |
+| `ground.surcharge` | kPa | por omisión 0 | `≥ 0` |
+| `ground.water` | `"none"` | obligatorio | |
+| `interface.wall_friction_ratio` o `wall_friction` | — o ° | uno de los dos | razón en `[0, 1]`; ángulo en `[0, φ′₁]` |
+| `interface.base_friction_ratio` o `base_friction` | — o ° | uno de los dos | razón en `[0, 1]`; ángulo en `[0, φ′₂]` |
+| `interface.base_adhesion` | kPa | por omisión 0 | `≥ 0` |
+| `stability.theories` | `["rankine"｜"coulomb", …]` | obligatorio | no vacío, sin repetidos |
+| `stability.passive.depth` | `"to_key_bottom"｜"to_base_bottom"` o m | por omisión `"to_key_bottom"` | número `≥ 0` |
+| `stability.passive.reduction` | — (`ρ`) | por omisión 1 | `0 < ρ ≤ 1` |
+| `stability.passive.coulomb_cohesion` | `"corresponding_states"｜"wedge_without_adhesion"` | por omisión `"corresponding_states"` | |
+| `seismic` | objeto | opcional | ver `earth_thrust` |
+
+**`earth_thrust`**: `wall.height` (m, `> 0`); `ground.backfill` (como arriba); `ground.water: "none"`;
+`interface.wall_friction` (°, `[0, φ′₁]`); `seismic` obligatorio.
+
+**`seismic`** (en los dos tipos): `kh` como grilla `{ from, to, step }` (§2.5) o como arreglo no vacío de números
+`≥ 0`; `kv` en `(−1, 1)` (por omisión 0); `methods` subconjunto no vacío de `["mononobe_okabe", "seed_whitman"]`. En
+el muro en voladizo el barrido usa `H` del plano del talón, `γ₁` y `δ_a`.
+
+**`cantilever_sheet_pile`**: `wall.retained_height` (m, `> 0`); `ground.soil` `{ unit_weight, unit_weight_sat,
+friction_angle, cohesion }` (`γ > 0`; `γ_sat > γ_w` con agua; `0 < φ < 50`; `cohesion = 0`); `ground.water`
+`"none"` o `{ depth (m, en [0, retained_height]), unit_weight (kN/m³, por omisión 9,81, > 0) }`; `design.theory`
+`"rankine"`; `design.passive_factor_of_safety` (`≥ 1`, por omisión 1); `design.embedment_increase` (`≥ 0`, por
+omisión 0). Sin agua, `unit_weight_sat` es opcional y no se usa.
+
+Mensajes de error nuevos (además de los de §5, que se reutilizan con su texto): `version` →
+`el tipo "<t>" pide "version": "0.2"`; un par de roce con los dos o ninguno →
+`indique exactamente uno de wall_friction_ratio y wall_friction` (ídem `base_…`); la llave →
+`la llave debe quedar bajo la losa (offset + width ≤ B)`; `kv` → `debe estar entre −1 y 1, sin incluirlos`; el agua
+de la tablestaca → `debe estar entre 0 y retained_height`; `theories` vacío o repetido →
+`indique una o dos teorías distintas`.
+
+### P2.6 Informe 0.2
+
+Comunes: `engine`, `document_version`, `wall_type`, `assumptions`, `warnings`. Según el tipo, uno o dos bloques:
+- `stability` (`cantilever_retaining`): `geometry { b, h, passive_depth }`, `weights [{ part: "stem"｜"base"｜"key"｜"soil_over_heel", weight, arm, moment }]`
+  (sin la llave si no hay), `total_weight`, `resisting_moment_of_weights`, `coefficients { ka_rankine, kp_rankine,
+  ka_coulomb, kp_coulomb, kph_coulomb, delta_active, delta_base, adhesion_corresponding_states }`, `default_case` y
+  `cases [{ id, active_h, active_v, surcharge_h, surcharge_v, passive_h, passive_v, normal, fs_sliding,
+  fs_sliding_without_passive, resisting_moment, overturning_moment, fs_overturning, wedge_angle (null salvo MV-4b) }]`.
+- `seismic` (`earth_thrust`, y `cantilever_retaining` con `seismic`): `height`, `delta`, `kv`, `static_thrust`
+  (`P_A`), `kh_limit`, `rows [{ kh, psi, kae, pae, delta_pae, delta_pae_horizontal, delta_pae_seed_whitman,
+  resultant_height, overturning_moment, status: "ok"｜"no_solution" }]` (con `no_solution`, los campos de
+  Mononobe-Okabe van `null` y el de Seed y Whitman se informa igual); `methods` indica qué columnas son del documento.
+- `sheet_pile` (`cantilever_sheet_pile`): `ka, kp_design, gamma_submerged, l1, l2, sigma1, sigma2, l3, p, zbar, sigma5,
+  a1, a2, a3, a4, l4, embedment, sigma3, sigma4, l5, z_prime, max_moment, max_moment_depth, embedment_adopted,
+  total_length, diagram [[z, p]; 6], residuals { force, moment_at_toe, shear_at_max_moment, max_moment_integrated }`.
+
+Correspondencia con el oráculo: `PA_h, PA_v, PP_h, PP_v, N, FS_deslizamiento, FS_deslizamiento_sin_pasivo,
+M_resistente, M_volcante, FS_volcamiento` → `active_h, active_v, passive_h, passive_v, normal, fs_sliding,
+fs_sliding_without_passive, resisting_moment, overturning_moment, fs_overturning`; `PQ_h, PQ_v` →
+`surcharge_h, surcharge_v` (el oráculo solo las escribe con sobrecarga); `rankine`, `coulomb_estados_correspondientes`,
+`coulomb_cuna_sin_adhesion` → los tres `id`; en el barrido `kh, psi, KAE, PAE, dPAE, dPAE_horizontal,
+dPAE_seed_whitman` → `kh, psi, kae, pae, delta_pae, delta_pae_horizontal, delta_pae_seed_whitman`; en la tablestaca
+`Ka, Kp, gamma_sumergido, sigma1 … sigma5, L3, P, zbar, A1 … A4, L4, D, L5, z_prima, z_Mmax_desde_coronamiento, Mmax,
+largo_total, diagrama` → los campos de arriba (`largo_total` = `total_length` con incremento 0).
+
+**Avisos nuevos:** `structural_checks_not_covered` (siempre; en estos tipos: sin capacidad de soporte ni
+excentricidad, sin diseño estructural y sin estabilidad global), `coulomb_passive_with_wall_friction` (se usa EM-3 con
+`δ_b > φ′₂/3`), `mononobe_okabe_no_solution` (alguna fila `no_solution`), `seismic_near_limit` (algún `k_h > 0,8·k_h,lím`
+con solución) y `surcharge_not_in_seismic` (D14).
+
+### P2.7 Oráculos
+
+Fixture público `crates/ogs-wall/tests/data/oraculo_mb2.json`, generado por `verification/wall/oraculo_t1.py`. Sus
+bloques `kramer_ejemplo_11_1`, `das_tablestaca_en_arena`, `sintetico_s2_muro` y `sintetico_s3_tablestaca` son byte a byte
+los de la salida `--publico` del oráculo del plan (se comparan bloque por bloque). Bloques nuevos de T0.3:
+`craig_ejemplo_6_4`, `bs8110_ejemplo_3_16`, `asdip_ejemplo_2`, `sintetico_s3_seco`.
+
+- **O6, publicado: Kramer (1996), ejemplo 11.1**: `K_A` 0,256, `P_A` 55,3, `K_AE` 0,362, `P_AE` 72,3 (0,5 %);
+  `ΔP_AE` 17 (2 %); altura 1,98 m y momento 137 kN·m/m (1 %).
+- **O7, publicado: Das, *Principles of Foundation Engineering*, tablestaca en voladizo en suelo granular** (ejemplo 9.1
+  de la 7.ª ed., 14.1 de la 8.ª y 18.1 de la 9.ª según X46; cifras de transcripciones docentes): las 16 de la tabla del
+  plan con sus tolerancias; `L₄` frente a la raíz de la cuártica publicada (4,747 m) con 0,3 %.
+- **O8, método independiente:** el motor LEM reproduce `P_A` y 13 `P_AE` con 0,0001 kN/m (X4, D12).
+- **O12, publicado: Craig, *Soil Mechanics*, 7.ª ed., ejemplo 6.4 (a), pp. 189-190** (vástago 5,00 × 0,30; losa 0,40;
+  puntera 0,95; talón 1,75; `γ_c` 23,5; relleno 17 kN/m³ y 36°; sobrecarga 10 kPa; `δ_b` = 27°; pasivo nulo):
+  `V` 212,3 y `M_V` 397,3 (0,2 %); `P_A` 64,4, `H` 78,4 y `M_H` 153,8 (0,5 %); `P_q` 14,0 (1 %); **FS al volcamiento
+  2,58 y al deslizamiento 1,38** (1 %). Calculado (X46): 2,5844 y 1,3797.
+- **O13, publicado (fuente secundaria): «Design of reinforced concrete elements to BS 8110», ejemplo 3.16,
+  pp. 125-126** (autor por confirmar; relleno 19 kN/m³ y 30°, vástago 5,0 × 0,4, losa 4,0 × 0,4, puntera 0,7, talón 2,9,
+  `μ` = 0,4, es decir `base_friction` = atan 0,4 = 21,80140948635181°): FS al deslizamiento 1,56 y al volcamiento 4,94
+  (1 %; el texto redondea a 4,9).
+- **O14, publicado (manual de software): ASDIP, *Cantilever Stability Example* (2.0)** (en unidades de EE. UU.; el
+  fixture lo convierte a SI con 1 ft = 0,3048 m y 1 pcf = 0,157087464 kN/m³): FS al volcamiento 4,4 y al deslizamiento
+  1,58 (1 %).
+- **O10, regresión: S2 y S3** con `1e-9`. S2: `W` = 181,44, `M_W` = 304,32; casos (`passive_h`, `passive_v`, `normal`,
+  `fs_sliding`, `fs_overturning`): Rankine 48,63403162899181 / 0 / 181,44 / 2,5399217423076377 / 4,932054266424187;
+  estados correspondientes 104,38522688565044 / 42,5321030384819 / 154,55548155626542 / 4,287364098829284 /
+  6,798650926948035; cuña sin adhesión 95,60203663082183 / 34,79629566884628 / 162,29128892590103 /
+  4,128092408342035 / 6,798650926948035; adhesión 5,043319505534474; con `k_v` = 0,05, `k_h,lím` =
+  0,6407830910003054 y las filas 0,65 y 0,70 sin solución. S3 con `FS_p` = 1: `L₃` = 0,4892216739251287, `P` =
+  43,13619388742616, `L₄` = 3,880384572459314, `D` = 4,369606246384443, `L₅` = 0,8574088941933183, `M_máx` =
+  131,74635654560961 a 6,643228938966405 m; con `FS_p` = 1,5: `D` = 5,664341497806224, `M_máx` = 160,97540828829938
+  a 7,389220153832602 m. `sintetico_s3_seco`: el mismo S3 sin agua.
+- **O11, propiedades:** Coulomb con `δ = 0` es Rankine; Mononobe-Okabe con `k_h = 0` es Coulomb; `K_AE` crece con
+  `k_h`; la cuña con la adhesión de MV-4a reproduce MV-4a; con `c′₂ = 0` MV-4a y MV-4b coinciden; los residuos de TV-9
+  son nulos; reducir el pasivo aumenta la ficha.
+- **Sin oráculo:** el pasivo de Coulomb con cohesión (MV-4a frente a MV-4b): X46 no encontró un ejemplo publicado.
+
+**Regresión privada de la Parte 2:** `tests/mb2_private.rs`, con `#[ignore = "requiere OGS_MB2_PRIVADO"]` y el mismo
+diseño que §6.3 (manifiesto `{ "oraculo", "bloque", "documentos": { "muro", "tablestaca" } }`; el archivo de prueba no
+lleva cifras ni nombres del caso). El coordinador mantiene el manifiesto en
+`.hermes/plans/2026-11-29-muro-berlines/tarea1/privado_mb2.json`.
+
+### P2.8 Paquetes y propiedad de la Parte 2
+
+| Paquete | Dueño único de | Depende de |
+|---|---|---|
+| T0.3 | `verification/wall/oraculo_t1.py`, `verification/wall/test_oraculo_mb2.py`, `crates/ogs-wall/tests/data/oraculo_mb2.json`, `tests/data/*.ogw.json` de la Parte 2 | contrato |
+| P2-0 | `src/lib.rs` (solo las cuatro líneas `pub mod`), los esbozos de `src/{earth, seismic, retaining, sheet_pile}.rs` con las firmas de esta sección y `todo!("MB2-<paquete>")` | M1 |
+| E1 | `src/earth.rs`, `tests/mb2_earth.rs` | P2-0 |
+| E2 | `src/seismic.rs`, `tests/mb2_seismic.rs` | E1 |
+| V1+V2 | `src/retaining.rs`, `tests/mb2_retaining.rs` | E1 (para Coulomb; V1 no) |
+| S1+S2 | `src/sheet_pile.rs`, `tests/mb2_sheet_pile.rs` | P2-0 |
+| X1 | `src/model.rs` (tipos y validación 0.2), `src/error.rs`, `tests/mb2_types.rs` | M6 |
+| X2 | `src/report.rs` y `src/lib.rs` (despacho por tipo), texto de uso de la CLI | X1 |
+| X3 | `schema/ogw-0.2.schema.json`, `docs/empujes-y-muros.md`, sus ejemplos en `examples/` | X2 |
+| X4 | `tests/mb2_private.rs`, `tests/mb2_lem_crosscheck.rs`, `crates/ogs-wall/Cargo.toml` (`[dev-dependencies] ogs-core`) | X2 |
+
+Firmas de los esbozos de P2-0 (los dueños las implementan sin cambiarlas):
+
+```rust
+// src/retaining.rs (V1+V2)
+pub struct Geometry { pub stem_height: f64, pub stem_thickness: f64, pub base_thickness: f64, pub toe: f64, pub heel: f64,
+                      pub key: Option<(f64, f64, f64)> /* (depth, width, offset) */, pub unit_weight: f64 }
+pub struct Soil { pub unit_weight: f64, pub friction_angle: f64, pub cohesion: f64 }
+pub struct Options { pub delta_active: f64, pub delta_base: f64, pub base_adhesion: f64, pub surcharge: f64,
+                     pub passive_depth: f64, pub passive_reduction: f64 }
+pub fn weights(g: &Geometry, backfill: &Soil) -> Vec<(&'static str, f64, f64)>;   // (part, weight, arm), MV-1
+pub fn cases(g: &Geometry, backfill: &Soil, foundation: &Soil, o: &Options) -> [Case; 3]; // MV-2 a MV-6
+pub fn passive_wedge(phi_deg: f64, delta_deg: f64, gamma: f64, c: f64, depth: f64, adhesion: f64) -> (f64, f64, f64); // (P_Ph, P_Pv, θ°)
+// src/sheet_pile.rs (S1+S2)
+pub struct SheetPileInput { pub l1: f64, pub l2: f64, pub gamma: f64, pub gamma_submerged: f64, pub phi_deg: f64, pub fs_passive: f64 }
+pub fn solve(input: &SheetPileInput) -> SheetPileResult;   // TV-1 a TV-9, con los campos de §P2.6
+```
+
+`Case` y `SheetPileResult` llevan los campos de §P2.6 con esos nombres (`retaining::Case { id, active_h, … }`);
+`SeismicTable` y su fila, los del bloque `seismic`. P2-0 los define como `struct` con `Serialize`.
 
 ## Herramientas
 
@@ -446,4 +674,44 @@ coordinador en cada integración.
 
 ## Enmiendas
 
-(ninguna todavía)
+### MB-E1 · Cierra D7: la web monta el diseño de muros con un conmutador en `main.tsx` (evidencia X45)
+
+- `apps/web/src/main.tsx`: con `?herramienta=muros` monta `WallPage`, cargada con
+  `React.lazy(() => import('./wall/WallPage'))`; sin el parámetro, `App` como hoy. `App` conserva su importación
+  estática, así el arranque del editor no cambia. X45 midió además la carga diferida de `App` (la ruta de muros no
+  descarga el editor), pero cambia el arranque por omisión y exige la regresión completa: queda como mejora aparte.
+- Cero cambios en `src/editor/**`, `vite.config.ts`, `build/*` y `src/pwa/*`. X45 midió que una segunda entrada de
+  Vite (`wall.html`) sirve el editor sin conexión, porque `build/sw-template.js` responde `index.html` a toda
+  navegación; el conmutador funciona sin conexión.
+- El enlace a la herramienta va en la cabecera de `src/App.tsx`, junto a «Ayuda» (líneas 512-527), y no en
+  `onboarding/helpContent.ts`, que es del plan RF.
+- Motor en la web: `'wall'` en `engine/protocol.ts` con su `case` (hoy un tipo sin `case` cae en «Petición
+  desconocida» sin error), `engine/client.ts` con un cambio aditivo de `send` (el plan RF construye `study.ts` sobre
+  él), `engine/engine.ts`, `wasmEngine.ts` y `mockEngine.ts`, que rechaza con «El diseño de muros necesita el motor
+  WASM» y nunca inventa un informe.
+- El PDF de muros (W5) importa `report/pdf.ts` sin modificarlo; un cambio ahí se coordina con el plan RF.
+- Dueños en la etapa 3: la web, `src/wall/**`, `src/main.tsx` y la línea del enlace en `src/App.tsx`; el motor web,
+  los cinco archivos de `src/engine/` y sus pruebas.
+
+### MB-E2 · `rankine_ka` y `rankine_kp` completos desde M1
+
+M1 implementa completas `pressure::rankine_ka` y `pressure::rankine_kp` (MB-1) en lugar de esbozarlas, para que la
+Parte 2 (`earth.rs`, que las reexporta) corra en paralelo con M2. El resto de `pressure.rs` sigue siendo de M2.
+
+### MB-E3 · Congela la Parte 2 (paquete T0.1, evidencia X46)
+
+Reemplaza el marcador de §P2 por las secciones P2.1 a P2.8. Novedades frente al plan: sobrecarga uniforme en el muro
+en voladizo (D14) para usar el ejemplo 6.4 de Craig, el único ejemplo de libro verificado con FS de deslizamiento y
+de volcamiento; roce de las interfaces como razón o como ángulo (D15); sin el momento del pasivo en el volcamiento
+(D16); y tres oráculos publicados nuevos de FS (O12 a O14).
+
+### MB-E4 · `θ = 0` en MB-15 y la holgura del perfil (parada de P0.5)
+
+- **MB-15 con `θ = 0` se queda como está en §2.2** (`c = z₁`, sin corrección; inviable si `z₁ < c_mín − 1e-9`). Es una
+  extensión deliberada del dominio del oráculo: `oraculo.py` divide por `sin θ` y falla con `θ = 0`, pero su grilla
+  empieza en 10° y nunca lo evalúa. La copia pública `verification/wall/oraculo.py` agrega esa misma rama para
+  `θ = 0`, sin cambiar ningún número del fixture (que no tiene `θ = 0`).
+- **Holgura:** sin cambio. El parámetro `clearance_mm` de `Wall.design` es la holgura total del diámetro,
+  `2·radial_clearance·1000`; con la holgura radial de 0,05 m de FHWA y de S1 da los 100 mm del oráculo. La copia
+  pública lo documenta en un comentario.
+- Regla general: donde el contrato extiende el dominio del oráculo, lo dice en el texto; en lo demás, manda el código.
