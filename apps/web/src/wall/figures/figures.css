@@ -219,3 +219,197 @@
   border-radius: 50%;
   background: var(--ui-err-ink);
 }
+
+/* Figuras de la Parte 2 (WC): muro en voladizo, gráfico ΔP_AE frente a k_h y tablestaca. */
+
+.fig-concrete {
+  fill: var(--ui-surface-sunken);
+  stroke: var(--ui-ink);
+  stroke-width: 1.5;
+}
+
+.fig-heel-plane {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 6 3;
+}
+
+.fig-origin {
+  fill: var(--ui-ink);
+  stroke: var(--ui-bg);
+  stroke-width: 1;
+}
+
+.fig-dim-tick {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+}
+
+.fig-force-weight {
+  stroke: var(--ui-ink);
+  stroke-width: 1.75;
+}
+
+.fig-force-active {
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.fig-force-passive {
+  stroke: var(--ui-ok-ink);
+  stroke-width: 2;
+}
+
+.fig-force-surcharge {
+  stroke: var(--ui-info-ink);
+  stroke-width: 1.5;
+}
+
+.fig-force-normal {
+  stroke: var(--ui-ink-2, var(--ui-ink));
+  stroke-width: 2;
+}
+
+.fig-arrowhead-weight {
+  fill: var(--ui-ink);
+}
+
+.fig-arrowhead-active {
+  fill: var(--ui-accent);
+}
+
+.fig-arrowhead-passive {
+  fill: var(--ui-ok-ink);
+}
+
+.fig-arrowhead-surcharge {
+  fill: var(--ui-info-ink);
+}
+
+.fig-arrowhead-normal {
+  fill: var(--ui-ink-2, var(--ui-ink));
+}
+
+/* Gráfico ΔP_AE frente a k_h */
+
+.fig-grid {
+  stroke: var(--ui-border);
+  stroke-width: 1;
+}
+
+.fig-zero {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+}
+
+.fig-series {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.fig-series-mo {
+  stroke: var(--ui-accent);
+}
+
+.fig-series-horiz {
+  stroke: var(--ui-accent);
+  stroke-dasharray: 6 3;
+}
+
+.fig-series-sw {
+  stroke: var(--ui-ok-ink);
+}
+
+.fig-point {
+  stroke: none;
+}
+
+.fig-point-mononobe-okabe,
+.fig-point-mononobe-okabe-horizontal {
+  fill: var(--ui-accent);
+}
+
+.fig-point-seed-whitman {
+  fill: var(--ui-ok-ink);
+}
+
+.fig-limit {
+  stroke: var(--ui-err-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 8 4;
+}
+
+.fig-nosol path {
+  fill: none;
+  stroke: var(--ui-err-ink);
+  stroke-width: 2;
+}
+
+/* Tablestaca */
+
+.fig-point-net {
+  fill: var(--ui-accent);
+  stroke: none;
+}
+
+.fig-moment {
+  stroke: var(--ui-err-ink);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+
+.fig-water {
+  stroke: var(--ui-info-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 10 4;
+}
+
+/* Leyenda de las figuras de la Parte 2 */
+
+.fig-key-heel {
+  border-top: 1.25px dashed var(--ui-ink-muted);
+}
+
+.fig-key-passive {
+  border-top: 2px solid var(--ui-ok-ink);
+}
+
+.fig-key-weight {
+  border-top: 2px solid var(--ui-ink);
+}
+
+.fig-key-mo {
+  border-top: 2px solid var(--ui-accent);
+}
+
+.fig-key-horiz {
+  border-top: 2px dashed var(--ui-accent);
+}
+
+.fig-key-sw {
+  border-top: 2px solid var(--ui-ok-ink);
+}
+
+.fig-key-limit {
+  border-top: 1.75px dashed var(--ui-err-ink);
+}
+
+.fig-key-nosol {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-err-ink);
+}
+
+.fig-key-pressure {
+  border-top: 2px solid var(--ui-accent);
+}
+
+.fig-key-water {
+  border-top: 1.5px dashed var(--ui-info-ink);
+}
+
+.fig-key-moment {
+  border-top: 1.25px dashed var(--ui-err-ink);
+}
