@@ -806,3 +806,15 @@ La web lo llama desde el hilo principal en `apps/web/src/wall/wasm.ts`, que carg
 simulado y nunca se inventa un informe). **`src/engine/**` no cambia** (se importan `EngineError`, `EngineFatalError`
 e `isFatalWasmError`); así no hay cruce con el plan RF. El precache de la PWA incluye el `.wasm` de muros (todo
 `dist/` se precachea): se descarga en segundo plano, no en la carga del editor.
+
+### MB-E15 · Resultados de X12: tamaño del WASM de muros, mensaje de versión e `id` de los casos
+
+- **Tamaño.** Con la Parte 2, `ogs_wall_wasm_bg.wasm` pasa de 365 297 a 507 593 bytes (128 745 → 170 539 en gzip -9,
+  +32,5 %). Se acepta: es un módulo que solo descarga la herramienta de muros (MB-E12, MB-E14) y el del editor sigue
+  idéntico byte a byte. Desde aquí, la puerta de tamaño del módulo de muros vuelve a ser 10 % sobre 507 593 bytes.
+- **Versión.** El mensaje de §5 para una versión desconocida pasa a decir que el motor lee la 0.1 y la 0.2.
+- **`id` de los casos del muro** (corrección del coordinador): son `rankine`, `coulomb_corresponding_states` y
+  `coulomb_wedge_without_adhesion` (§P2.3), en inglés como el resto de los códigos del informe y como los valores de
+  `stability.passive.coulomb_cohesion`. P2-0 los había serializado con las claves del oráculo
+  (`coulomb_estados_correspondientes`, `coulomb_cuna_sin_adhesion`); la tabla de correspondencia de §P2.6 sigue
+  diciendo qué clave del oráculo va con cada `id`.
