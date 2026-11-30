@@ -969,6 +969,21 @@ async function forceArrowsInDrawing(browser, theme, width, load, name) {
         if (c === 'fig-force-normal') return 'fig-force-normal';
         return null; // pesos (W1…W4): rótulos fijos
       });
+      // Ninguna flecha de fuerzas cruza a otra (MB-F0A): pares de segmentos con cruce propio.
+      const force = arrows.map((l) => [+l.getAttribute('x1'), +l.getAttribute('y1'), +l.getAttribute('x2'), +l.getAttribute('y2'), l.getAttribute('class')]);
+      const orient = (ax, ay, bx, by, cx, cy) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+      const crossings = [];
+      for (let i = 0; i < force.length; i += 1) {
+        for (let j = i + 1; j < force.length; j += 1) {
+          const [ax, ay, bx, by] = force[i];
+          const [cx, cy, dx, dy] = force[j];
+          const o1 = orient(ax, ay, bx, by, cx, cy);
+          const o2 = orient(ax, ay, bx, by, dx, dy);
+          const o3 = orient(cx, cy, dx, dy, ax, ay);
+          const o4 = orient(cx, cy, dx, dy, bx, by);
+          if (o1 * o2 < 0 && o3 * o4 < 0) crossings.push(`${force[i][4]} x ${force[j][4]}`);
+        }
+      }
       const missing = [];
       const counted = new Set();
       kinds.forEach((k) => {
@@ -980,7 +995,7 @@ async function forceArrowsInDrawing(browser, theme, width, load, name) {
       // Líneas «Rótulo sin sitio» que repiten una fuerza que ya está en «Fuerzas del caso».
       const overflow = [...fig.querySelectorAll('li.fig-legend-overflow')].map((li) => li.textContent.trim());
       const forceOverflow = overflow.filter((t) => /kN\/m/.test(t));
-      return { arrows: counted.size, missing, forceOverflow, overflow: overflow.length };
+      return { arrows: counted.size, missing, forceOverflow, overflow: overflow.length, crossings };
     }, Object.fromEntries(Object.entries(FORCE_LABEL_RE).map(([k, re]) => [k, re.source])));
     if (r === null) {
       check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
@@ -991,6 +1006,7 @@ async function forceArrowsInDrawing(browser, theme, width, load, name) {
       check(`${tag}: ${name}: ninguna fuerza repetida en «Rótulo sin sitio» (ya está en «Fuerzas del caso»)`, r.forceOverflow.length === 0, {
         repetidas: r.forceOverflow.slice(0, 3),
       });
+      check(`${tag}: ${name}: ninguna flecha de fuerzas cruza a otra (pesos, N, empujes)`, r.crossings.length === 0, { cruces: r.crossings.slice(0, 4) });
     }
   } catch (error) {
     check(`${tag}: ${name}: flechas de fuerzas medidas en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
