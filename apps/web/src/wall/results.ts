@@ -184,24 +184,40 @@ export function anchorScalarRows(report: WallReport): ValueRow[] {
 
 // ── Bloque 3: pilas ────────────────────────────────────────────────────────────────────────────────────────
 
-/** Pilas (MB-17 a MB-22): momento, reacción, S_req, perfil, D_mín con y sin activo, D_adopt y su FS. */
-export function pileRows(report: WallReport): ValueRow[] {
+/**
+ * Pilas (MB-17 a MB-22): momento, reacción, S_req, perfil, empotramiento mínimo, D_adopt y su FS. Con `activePressure`
+ * (`pile.embedment.active_pressure`, por omisión true) sale una sola fila de Broms: la que se usa (MB-19 con empuje
+ * activo, o MB-20 sin él). Con empuje activo, la de MB-20 va como referencia (MB-E16 punto 11).
+ */
+export function pileRows(report: WallReport, activePressure = true): ValueRow[] {
   const d = report.design;
   const profile = d.profile
     ? `${d.profile} (S_x ${fmt(d.profile_section_modulus, 0)} cm³, diagonal ${fmt(d.profile_diagonal, 1)} mm)`
     : NO_VALUE;
+  const embedment: ValueRow[] = activePressure
+    ? [
+        { symbol: 'D_mín', label: 'Empotramiento mínimo con empuje activo (MB-19)', unit: 'm', value: fmt(d.embedment_min, 3) },
+        {
+          symbol: 'D_mín, sin activo',
+          label: 'Empotramiento mínimo sin empuje activo (MB-20, referencia)',
+          unit: 'm',
+          value: fmt(d.embedment_min_without_active, 3),
+        },
+      ]
+    : [
+        {
+          symbol: 'D_mín',
+          label: 'Empotramiento mínimo (Broms sin empuje activo, MB-20)',
+          unit: 'm',
+          value: fmt(d.embedment_min_without_active, 3),
+        },
+      ];
   return [
     { symbol: 'M_pila', label: 'Momento por pila (MB-17)', unit: 'kN·m', value: fmt(d.pile_moment, 1) },
     { symbol: 'R_pila', label: 'Reacción por pila (R·s)', unit: 'kN', value: fmt(d.pile_reaction, 1) },
     { symbol: 'S_req', label: 'Módulo de sección requerido (MB-17)', unit: 'cm³', value: fmt(d.section_modulus_required, 0) },
     { symbol: 'perfil', label: 'Perfil de la pila (MB-18)', unit: '', value: profile },
-    { symbol: 'D_mín', label: 'Empotramiento mínimo con empuje activo (MB-19)', unit: 'm', value: fmt(d.embedment_min, 3) },
-    {
-      symbol: 'D_mín, sin activo',
-      label: 'Empotramiento mínimo sin empuje activo (MB-20)',
-      unit: 'm',
-      value: fmt(d.embedment_min_without_active, 3),
-    },
+    ...embedment,
     { symbol: 'D_adopt', label: 'Empotramiento adoptado (MB-21)', unit: 'm', value: fmt(d.embedment_adopted, 2) },
     { symbol: 'FS_D', label: 'Factor de seguridad del empotramiento adoptado (MB-21)', unit: '', value: fmt(d.embedment_fs, 2) },
   ];
@@ -305,6 +321,14 @@ function sweepRow(alt: WallAlternative, index: number): SweepRow {
 /** Filas del barrido en su orden. */
 export function sweepRowsOf(opt: WallOptimizationReport): SweepRow[] {
   return opt.alternatives.map(sweepRow);
+}
+
+/** Filas de la tabla de alternativas que se muestran de entrada (MB-E16 punto 15). El CSV y el informe traen todas. */
+export const SWEEP_VISIBLE = 200;
+
+/** Las filas que muestra la tabla: las primeras `SWEEP_VISIBLE` del orden elegido, o todas si `showAll`. */
+export function visibleSweepRows<T>(ordered: readonly T[], showAll: boolean): T[] {
+  return showAll ? [...ordered] : ordered.slice(0, SWEEP_VISIBLE);
 }
 
 /**

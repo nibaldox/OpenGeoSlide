@@ -6,11 +6,19 @@ Recorre «Diseño de muros» (`?herramienta=muros`) en Chrome headless, con el t
 2. FHWA (berlinés): «Calcular», T_H1 = 168,5; exporta el CSV (cabecera de 30 columnas y 46 líneas); guarda, vuelve a
    abrir con el campo de archivo y guarda otra vez: el JSON es igual.
 3. Craig (voladizo): FS al volcamiento = 2,58 en la tabla de casos (caso por omisión). S2 (voladizo con sismo): el
-   selector «Caso de la figura» cambia la figura. Kramer (empuje sísmico): P_AE de k_h = 0,15 = 72,34 y nota de k_v.
+   selector «Caso de la figura» cambia la figura; la tabla de casos marca «mín.» en cada FS (tres marcas) y el
+   encabezado dice «FS estáticos». Kramer (empuje sísmico): P_AE de k_h = 0,15 = 72,34 y nota de k_v.
    Das (tablestaca): ficha 5,40 y M_máx 209,6.
 4. Figuras: `svg[role=img]` con `aria-label` no vacío dentro de `section[data-figures]`; el SVG no es más ancho que su
    contenedor. Capturas de las figuras de la Parte 2 (voladizo, sismo y tablestaca).
-5. Sin conexión (tras una carga en línea con el service worker activo): `/?herramienta=muros` abre y calcula FHWA.
+5. Borrador inválido (Kramer, k_v = «-»): Calcular, Guardar y los dos exportar quedan deshabilitados, el aviso nombra el
+   campo y el bloqueo sobrevive al cambio de pestaña. Corregido el campo, el resultado viejo deja los exportar
+   deshabilitados («Recalcula para exportar») hasta recalcular. «Exportar informe (JSON)» descarga `{ document, report }`.
+6. Broms (MB-E16 punto 11): FHWA con empuje activo muestra «(MB-19)» y «(MB-20, referencia)»; `broms-sin-activo.ogw.json`
+   (`active_pressure: false`) muestra una sola fila «Empotramiento mínimo (Broms sin empuje activo, MB-20)».
+7. negative-3-1 (N < 0, `negative-3-1.ogw.json`) a 1440 × 900: calcula, la página no queda en blanco, la figura (o su
+   mensaje) está a la vista, y el rótulo que no cabe va a la leyenda bajo la figura.
+8. Sin conexión (tras una carga en línea con el service worker activo): `/?herramienta=muros` abre y calcula FHWA.
 
 ## Cómo correrlo
 

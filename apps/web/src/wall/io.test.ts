@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alternativesFileName, fileSlug, openWallText, serializeWall, wallFileName } from './io';
+import { alternativesFileName, fileSlug, openWallText, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
 import { loadRealWallModule, wallWasmBuilt } from './realWasm';
 import { WALL_EXAMPLES } from './examples';
 
@@ -115,5 +115,21 @@ describe.skipIf(!wallWasmBuilt)('exportar CSV: la tabla del motor tal cual (RFC 
     const records = csv.split('\r\n').filter((line) => line.length > 0);
     expect(records).toHaveLength(46);
     expect(records[0]?.startsWith('spacing,inclination,feasible,reasons,')).toBe(true);
+  });
+});
+
+describe('exportar el informe JSON (MB-E16 punto 14)', () => {
+  it('el nombre es el slug del identificador con -informe.json', () => {
+    expect(reportFileName({ meta: { id: 'Muro Berlinés 1' } })).toBe('muro-berlines-1-informe.json');
+    expect(reportFileName({})).toBe('muro-informe.json');
+  });
+
+  it('el texto es { document, report } con sangría de 2 espacios y fin de línea', () => {
+    const document = { meta: { id: 'x' }, wall: { type: 'cantilever_retaining' } };
+    const report = { engine: 'ogs-wall 0.0.0', warnings: [] };
+    const text = serializeReport(document, report);
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(text)).toEqual({ document, report });
+    expect(text.startsWith('{\n  "document": {\n    "meta"')).toBe(true);
   });
 });

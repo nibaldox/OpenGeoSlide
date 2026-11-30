@@ -3,7 +3,7 @@
 // la Parte 1 (formFields.tsx). Los cambios de modo reescriben varias rutas a la vez: salen por `onReplace(documento)`.
 
 import { useEffect, useState } from 'react';
-import { NumberField, Section, SelectField, TextField, fieldId, type FormContext } from './formFields';
+import { NumberField, Section, SelectField, TextField, fieldId, useDraftReport, type FormContext } from './formFields';
 import {
   coulombCohesionOf,
   effectiveSheet,
@@ -281,6 +281,7 @@ function KhList({ ctx }: { ctx: FormContext }) {
   }, [serialized]);
   const id = fieldId('seismic.kh.list');
   const invalid = draft.trim() !== '' && parseKhList(draft) === null;
+  useDraftReport(ctx, 'seismic.kh.list', 'Valores de k_h', invalid ? draft : null);
   return (
     <div className="wall-field wall-span">
       <label htmlFor={id}>Valores de k_h (separados por «;»)</label>
@@ -338,7 +339,7 @@ export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace:
         ctx={ctx}
         path="seismic.kv"
         label="Coeficiente vertical k_v"
-        hint={`Por omisión 0; entre −1 y 1, sin incluirlos. Efectivo: ${fmt(kvOf(ctx.doc), 3)}.`}
+        hint={`Positivo hacia arriba (reduce el peso efectivo); en el editor de taludes, k_v positivo es hacia abajo. Por omisión 0; entre −1 y 1, sin incluirlos. Efectivo: ${fmt(kvOf(ctx.doc), 3)}.`}
       />
       <fieldset className="wall-span wall-fieldset">
         <legend>Métodos del barrido</legend>

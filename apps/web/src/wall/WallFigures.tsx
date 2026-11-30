@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PressureDiagram } from './figures/PressureDiagram';
+import { FigureBoundary } from './figures/FigureBoundary';
 import { SectionDrawing } from './figures/SectionDrawing';
 import { pressureFigureInput, sectionFigureInput } from './figureInputs';
 import { figureWidthPx } from './figureWidth';
@@ -31,8 +32,16 @@ export function WallFigures({ report, doc }: { report: WallReport; doc: Doc }) {
 
   return (
     <section ref={ref} data-figures className="wall-figures" aria-label="Figuras a escala">
-      {pressure ? <PressureDiagram input={pressure} /> : null}
-      {section ? <SectionDrawing input={section} maxWidthPx={maxWidthPx} /> : null}
+      {pressure ? (
+        <FigureBoundary name="diagrama aparente">
+          <PressureDiagram input={pressure} />
+        </FigureBoundary>
+      ) : null}
+      {section ? (
+        <FigureBoundary name="sección del muro">
+          <SectionDrawing input={section} maxWidthPx={maxWidthPx} />
+        </FigureBoundary>
+      ) : null}
     </section>
   );
 }

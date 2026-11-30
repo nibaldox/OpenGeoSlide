@@ -126,6 +126,11 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         sitúa su resultante.
       </figcaption>
       <ul className="fig-legend" aria-label="Fuerzas, pesos y dimensiones del muro">
+        {fig.legend.map((text) => (
+          <li key={`overflow-${text}`} className="fig-legend-overflow">
+            Rótulo sin sitio en el dibujo: <SymHtml text={text} />
+          </li>
+        ))}
         <li>
           Fuerzas del caso, kN/m:{' '}
           {forceItems.map((it, i) => (

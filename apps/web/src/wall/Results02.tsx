@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
 import { RetainingDrawing } from './figures/RetainingDrawing';
+import { FigureBoundary } from './figures/FigureBoundary';
 import { SeismicChart } from './figures/SeismicChart';
 import { SheetPileDiagram } from './figures/SheetPileDiagram';
 import { cantileverFigureInput, seismicFigureInput, sheetPileFigureInput } from './figureInputs';
@@ -124,7 +125,7 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
 
 function CaseTable({ grid }: { grid: CaseGrid }) {
   return (
-    <table className="wall-table">
+    <table className="wall-table wall-cases">
       <caption>Casos del informe, en su orden (el caso por omisión va marcado)</caption>
       <thead>
         <tr>
@@ -148,6 +149,7 @@ function CaseTable({ grid }: { grid: CaseGrid }) {
             {row.values.map((value, index) => (
               <td key={index} className="num">
                 {value}
+                {row.min === index ? <span className="wall-meta"> mín.</span> : null}
               </td>
             ))}
           </tr>
@@ -195,6 +197,7 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
           ))}
         </tbody>
       </table>
+      <p className="wall-meta">El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico.</p>
       {note ? (
         <p className="wall-meta wall-note">
           <Sym text={note} />
@@ -298,8 +301,16 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
           return (
             <>
               <CaseSelect cases={s.cases} value={caseId} onChange={setPicked} />
-              {drawing ? <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} /> : null}
-              {report.seismic ? <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} /> : null}
+              {drawing ? (
+                <FigureBoundary name="muro en voladizo" resetKey={caseId}>
+                  <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} />
+                </FigureBoundary>
+              ) : null}
+              {report.seismic ? (
+                <FigureBoundary name="gráfico sísmico">
+                  <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
+                </FigureBoundary>
+              ) : null}
             </>
           );
         }}
@@ -317,8 +328,12 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
         <ValueTable caption="Coeficientes, roces y adhesión" rows={coefficientRows(s.coefficients)} />
       </Block>
 
-      <Block id="wall-r-3" title="3) Casos de equilibrio" equations={caseEquations(s.cases)}>
+      <Block id="wall-r-3" title="3) Casos de equilibrio y FS estáticos" equations={caseEquations(s.cases)}>
         <CaseTable grid={grid} />
+        <p className="wall-meta">
+          FS estáticos: «mín.» marca, en cada FS, el caso con el menor valor (sin contacto no cuenta). El caso por omisión es el
+          marcado en la cabecera.
+        </p>
       </Block>
 
       {report.seismic ? (
@@ -337,7 +352,11 @@ export function ThrustResults({ report }: { report: WallEarthThrustReport }) {
     <div className="wall-result" data-kind="earth_thrust">
       <Warnings warnings={report.warnings} />
       <FigureSection kind="earth_thrust">
-        {(maxWidthPx) => <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />}
+        {(maxWidthPx) => (
+          <FigureBoundary name="gráfico sísmico">
+            <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
+          </FigureBoundary>
+        )}
       </FigureSection>
 
       <Block id="wall-e-1" title="1) Empuje sísmico: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
@@ -357,7 +376,11 @@ export function SheetResults({ report, doc }: { report: WallSheetPileReport; doc
       <FigureSection kind="cantilever_sheet_pile">
         {() => {
           const input = sheetPileFigureInput(report, doc);
-          return input ? <SheetPileDiagram input={input} /> : null;
+          return input ? (
+            <FigureBoundary name="tablestaca">
+              <SheetPileDiagram input={input} />
+            </FigureBoundary>
+          ) : null;
         }}
       </FigureSection>
 

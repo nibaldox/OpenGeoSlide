@@ -272,7 +272,10 @@ export type WallWarningCode =
   | 'coulomb_passive_with_wall_friction'
   | 'mononobe_okabe_no_solution'
   | 'seismic_near_limit'
-  | 'surcharge_not_in_seismic';
+  | 'surcharge_not_in_seismic'
+  | 'base_contact_lost'
+  | 'kramer_resultant_convention'
+  | 'seismic_resultant_outside_wall';
 export type WallAssumptionKind = 'given' | 'assumption' | 'method' | 'reference';
 
 export interface WallAssumption {
@@ -423,7 +426,8 @@ export interface WallRetainingCase {
   passive_h: number;
   passive_v: number;
   normal: number;
-  fs_sliding: number;
+  /** FS al deslizamiento con pasivo (MV-5); `null` si N ≤ 0 («sin contacto en la base», MB-E16 punto 1). */
+  fs_sliding: number | null;
   fs_sliding_without_passive: number;
   resisting_moment: number;
   overturning_moment: number;
@@ -660,9 +664,18 @@ export function isWallReport(x: unknown): x is WallReport {
 const CASE_IDS: readonly string[] = ['rankine', 'coulomb_corresponding_states', 'coulomb_wedge_without_adhesion'];
 const WEIGHT_PARTS: readonly string[] = ['stem', 'base', 'key', 'soil_over_heel'];
 const SEISMIC_METHODS: readonly string[] = ['mononobe_okabe', 'seed_whitman'];
-const WARNING_CODES_02: readonly string[] = [...WARNING_CODES, 'coulomb_passive_with_wall_friction', 'mononobe_okabe_no_solution', 'seismic_near_limit', 'surcharge_not_in_seismic'];
+const WARNING_CODES_02: readonly string[] = [
+  ...WARNING_CODES,
+  'coulomb_passive_with_wall_friction',
+  'mononobe_okabe_no_solution',
+  'seismic_near_limit',
+  'surcharge_not_in_seismic',
+  'base_contact_lost',
+  'kramer_resultant_convention',
+  'seismic_resultant_outside_wall',
+];
 const COEFFICIENT_KEYS = ['ka_rankine', 'kp_rankine', 'ka_coulomb', 'kp_coulomb', 'kph_coulomb', 'delta_active', 'delta_base', 'adhesion_corresponding_states'] as const;
-const CASE_NUMS = ['active_h', 'active_v', 'surcharge_h', 'surcharge_v', 'passive_h', 'passive_v', 'normal', 'fs_sliding', 'fs_sliding_without_passive', 'resisting_moment', 'overturning_moment', 'fs_overturning'] as const;
+const CASE_NUMS = ['active_h', 'active_v', 'surcharge_h', 'surcharge_v', 'passive_h', 'passive_v', 'normal', 'fs_sliding_without_passive', 'resisting_moment', 'overturning_moment', 'fs_overturning'] as const;
 const SHEET_NUMS = ['ka', 'kp_design', 'gamma_submerged', 'l1', 'l2', 'sigma1', 'sigma2', 'l3', 'p', 'zbar', 'sigma5', 'a1', 'a2', 'a3', 'a4', 'l4', 'embedment', 'sigma3', 'sigma4', 'l5', 'z_prime', 'max_moment', 'max_moment_depth', 'embedment_adopted', 'total_length'] as const;
 
 const isWarningList02 = (x: unknown): boolean => isArrOf(x, (w) => isObj(w) && isStr(w.code) && WARNING_CODES_02.includes(w.code) && isStr(w.message) && isStr(w.path));
@@ -675,6 +688,7 @@ function isCaseRow(x: unknown): boolean {
     isStr(x.id) &&
     CASE_IDS.includes(x.id) &&
     hasNums(x, CASE_NUMS) &&
+    isNumOrNull(x.fs_sliding) &&
     (x.wedge_angle === null || isNum(x.wedge_angle))
   );
 }

@@ -1,0 +1,53 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "craig-6-4",
+    "title": "Craig, Soil Mechanics, ejemplo 6.4 (a)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 23.5,
+    "stem": {
+      "height": 5.0,
+      "thickness": 0.3
+    },
+    "base": {
+      "thickness": 0.4,
+      "toe": 0.95,
+      "heel": 1.75
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 17.0,
+      "friction_angle": 36.0,
+      "cohesion": 0.0
+    },
+    "foundation": {
+      "unit_weight": 17.0,
+      "friction_angle": 36.0,
+      "cohesion": 8
+    },
+    "front_cover": 5,
+    "surcharge": 10.0,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.75,
+    "base_friction_ratio": 0.3333333333333333,
+    "base_adhesion": 0.0
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_base_bottom",
+      "reduction": 0.5,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  }
+}

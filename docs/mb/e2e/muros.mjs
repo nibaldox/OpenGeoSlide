@@ -12,10 +12,16 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const TMP = process.env.TMPDIR ?? os.tmpdir();
 const Q = process.env.OGS_Q ?? path.join(TMP, 'mb-e2e', 'Q');
 const { chromium } = createRequire(path.join(Q, 'x.js'))('playwright-core');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** Documentos de prueba del guion (copias de los del revisor, sin rutas absolutas). */
+const NEGATIVE_DOC = path.join(HERE, 'negative-3-1.ogw.json');
+const CONTACTO_DOC = path.join(HERE, 'contacto-no-aviso5.ogw.json');
+const BROMS_NO_ACTIVE_DOC = path.join(HERE, 'broms-sin-activo.ogw.json');
 
 const BASE = process.env.OGS_URL ?? 'http://127.0.0.1:5195/';
 const OUT = process.env.OUT ?? path.join(TMP, 'mb-e2e');
@@ -52,9 +58,9 @@ async function shot(page, name) {
 }
 
 /** Un contexto de Chrome con el tema fijado (localStorage y `data-theme`) y la guía de primera visita cerrada. */
-async function openContext(browser, theme) {
+async function openContext(browser, theme, width = 1280) {
   const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width, height: 900 },
     acceptDownloads: true,
     colorScheme: theme === 'dark' ? 'dark' : 'light',
   });
@@ -126,23 +132,35 @@ async function figures(page, tag, expected) {
   check(`${tag}: ninguna figura desborda su contenedor`, list.every((f) => f.width <= f.container + 0.5), {
     anchos: list.map((f) => `${f.width}/${f.container}`),
   });
+  await shapesInside(page, tag);
   return list;
 }
 
 /**
- * Textos de la figura `index` (SVG `svg[role=img]` de la página, en orden) dentro de su viewport: ningún rótulo del gráfico
- * queda cortado por el borde del SVG (medido con getBoundingClientRect, con 0,5 px de tolerancia).
+ * Todo lo que pinta cada figura de la página (`line`, `path`, `polygon`, `polyline`, `rect`, `circle` y `text`, fuera de
+ * `<defs>`) cae dentro de su `svg[role=img]`: se mide `getBoundingClientRect` de cada hijo contra el de su SVG, con 0,5 px
+ * de tolerancia. Así una cota, una flecha o un rótulo que se sale del dibujo falla aunque no sea un texto (MB-E16, cota de D_p).
  */
-async function textsInside(page, tag, index) {
-  const r = await page.evaluate((i) => {
-    const svg = [...document.querySelectorAll('section[data-figures] svg[role="img"]')][i];
-    if (!svg) return null;
-    const box = svg.getBoundingClientRect();
-    const texts = [...svg.querySelectorAll('text')].map((t) => t.getBoundingClientRect());
-    const out = texts.filter((t) => t.left < box.left - 0.5 || t.right > box.right + 0.5 || t.top < box.top - 0.5 || t.bottom > box.bottom + 0.5);
-    return { textos: texts.length, fuera: out.length };
-  }, index);
-  check(`${tag}: textos del gráfico dentro de su SVG`, r !== null && r.textos > 0 && r.fuera === 0, r ?? {});
+async function shapesInside(page, tag) {
+  const r = await page.evaluate(() => {
+    const svgs = [...document.querySelectorAll('section[data-figures] svg[role="img"]')];
+    const outside = [];
+    let elements = 0;
+    for (const svg of svgs) {
+      const box = svg.getBoundingClientRect();
+      for (const el of svg.querySelectorAll('line, path, polygon, polyline, rect, circle, text')) {
+        if (el.closest('defs')) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width === 0 && b.height === 0) continue;
+        elements += 1;
+        if (b.left < box.left - 0.5 || b.right > box.right + 0.5 || b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5) {
+          outside.push(`${el.tagName} «${(el.textContent ?? '').trim().slice(0, 24)}» ${Math.round(b.left - box.left)},${Math.round(b.top - box.top)} → ${Math.round(b.right - box.left)},${Math.round(b.bottom - box.top)}`);
+        }
+      }
+    }
+    return { figuras: svgs.length, elementos: elements, fuera: outside.length, ejemplos: outside.slice(0, 4) };
+  });
+  check(`${tag}: todos los hijos del SVG (líneas, flechas, rótulos…) dentro de su figura (${r.elementos} elementos)`, r.figuras > 0 && r.fuera === 0, r);
 }
 
 /** Abre la página de muros (desde el enlace «Muros» del editor) con el tema del contexto. */
@@ -163,6 +181,189 @@ async function openWallFromEditor(page, theme, tag) {
   await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
   const h1 = (await page.locator('h1').first().textContent())?.trim();
   check(`${tag}: la página de muros se abre desde el enlace`, h1 === 'Diseño de muros', { h1 });
+}
+
+/** `true` si el botón de ese texto exacto está deshabilitado; `null` si no existe. */
+async function disabledOf(page, name) {
+  return page.evaluate((wanted) => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === wanted);
+    return button ? button.disabled : null;
+  }, name);
+}
+
+/** Texto del primer aviso de la página con `role="alert"` que habla de un número (el borrador inválido), o ''. */
+async function draftAlert(page) {
+  return (await page.locator('.wall-issue[role="alert"]').allTextContents()).join(' | ');
+}
+
+/**
+ * Borrador inválido (MB-E16 punto 8) y resultado desactualizado (punto 9), con Kramer: «-» en k_v bloquea Calcular,
+ * Guardar y los dos exportar; el aviso nombra el campo; el bloqueo sobrevive al cambio de pestaña; corregido el campo,
+ * el resultado viejo deja los exportar deshabilitados hasta recalcular.
+ */
+async function draftBlocking(page, tag) {
+  await page.selectOption('#wall-example', 'kramer_ejemplo_11_1');
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await page.waitForSelector('.wall-status', { timeout: 60000 });
+  const clean = {
+    calcular: await disabledOf(page, 'Calcular'),
+    guardar: await disabledOf(page, 'Guardar'),
+    csv: await disabledOf(page, 'Exportar CSV'),
+    informe: await disabledOf(page, 'Exportar informe (JSON)'),
+  };
+  check(`${tag}: con el documento válido, Calcular, Guardar y los dos exportar están habilitados`, !clean.calcular && !clean.guardar && clean.csv === false && clean.informe === false, clean);
+
+  await page.fill('#wf-seismic-kv', '-');
+  await page.waitForTimeout(300);
+  const blocked = {
+    calcular: await disabledOf(page, 'Calcular'),
+    guardar: await disabledOf(page, 'Guardar'),
+    csv: await disabledOf(page, 'Exportar CSV'),
+    informe: await disabledOf(page, 'Exportar informe (JSON)'),
+  };
+  check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar y los dos exportar`, blocked.calcular === true && blocked.guardar === true && blocked.csv === true && blocked.informe === true, blocked);
+  const alert = await draftAlert(page);
+  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k_v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
+  // Captura del viewport desde la barra de herramientas: el aviso queda debajo de los botones, a la vista.
+  await page.locator('.wall-toolbar').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: path.join(OUT, `${safe(tag)}-borrador-invalido.png`) });
+
+  await page.getByRole('tab', { name: 'JSON' }).click();
+  const inJson = await disabledOf(page, 'Calcular');
+  await page.getByRole('tab', { name: 'Formulario' }).click();
+  check(`${tag}: el bloqueo sigue al cambiar de pestaña`, inJson === true && (await disabledOf(page, 'Calcular')) === true && (await draftAlert(page)).includes('k_v'), { enJson: inJson });
+
+  await page.fill('#wf-seismic-kv', '0,05');
+  await page.waitForTimeout(300);
+  const stale = {
+    calcular: await disabledOf(page, 'Calcular'),
+    csv: await disabledOf(page, 'Exportar CSV'),
+    informe: await disabledOf(page, 'Exportar informe (JSON)'),
+    recalcula: await page.getByText('Recalcula para exportar', { exact: true }).count(),
+  };
+  check(`${tag}: con el documento corregido, el resultado viejo deja los exportar deshabilitados («Recalcula para exportar»)`, stale.calcular === false && stale.csv === true && stale.informe === true && stale.recalcula === 1, stale);
+
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled && document.querySelector('.wall-status') !== null, null, {
+    timeout: 60000,
+  });
+  const fresh = { csv: await disabledOf(page, 'Exportar CSV'), informe: await disabledOf(page, 'Exportar informe (JSON)') };
+  check(`${tag}: recalcular habilita los dos exportar (k_v = 0,05)`, fresh.csv === false && fresh.informe === false, fresh);
+}
+
+/** «Exportar informe (JSON)» descarga `{ document, report }` con el documento calculado (Kramer, k_v = 0,05). */
+async function reportExport(page, tag) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Exportar informe (JSON)', exact: true }).click(),
+  ]);
+  const file = path.join(OUT, `${safe(tag)}-informe.json`);
+  await download.saveAs(file);
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  check(
+    `${tag}: «Exportar informe (JSON)» descarga { document, report } con el documento calculado`,
+    Object.keys(data).join(',') === 'document,report' && data.document?.seismic?.kv === 0.05 && data.report?.wall_type === 'earth_thrust',
+    { nombre: download.suggestedFilename(), claves: Object.keys(data) },
+  );
+}
+
+/** Broms (MB-E16 punto 11): con empuje activo, «(MB-19)» y «(MB-20, referencia)»; sin él, una sola fila de MB-20. */
+async function bromsRows(page, tag) {
+  const labelsNow = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('table.wall-table tbody tr')].map((tr) => tr.querySelectorAll('td')[1]?.textContent.trim() ?? '').filter((t) => /Empotramiento/.test(t)),
+    );
+  await page.selectOption('#wall-example', 'fhwa_ejemplo_1');
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await page.waitForSelector('.wall-status', { timeout: 60000 });
+  const withActive = await labelsNow();
+  check(
+    `${tag}: Broms con empuje activo: «con empuje activo (MB-19)» y «sin empuje activo (MB-20, referencia)»`,
+    withActive.some((l) => l.includes('con empuje activo (MB-19)')) && withActive.some((l) => l.includes('sin empuje activo (MB-20, referencia)')),
+    { filas: withActive },
+  );
+
+  await page.setInputFiles('input[type="file"]', BROMS_NO_ACTIVE_DOC);
+  await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await page.waitForSelector('.wall-status', { timeout: 60000 });
+  const withoutActive = await labelsNow();
+  check(
+    `${tag}: Broms sin empuje activo: «Empotramiento mínimo (Broms sin empuje activo, MB-20)» y ninguna fila «con empuje activo»`,
+    withoutActive.includes('Empotramiento mínimo (Broms sin empuje activo, MB-20)') && !withoutActive.some((l) => l.includes('con empuje activo')),
+    { filas: withoutActive },
+  );
+}
+
+/**
+ * negative-3-1 (N < 0, MB-E16 punto 1 y punto 10): a 1440 × 900 la página calcula, no queda en blanco, y la figura del
+ * muro (o su mensaje) está a la vista. El rótulo que no cabe va a la leyenda bajo la figura.
+ */
+async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = 'negative-3-1') {
+  const { ctx, page, errors } = await openContext(browser, theme, 1440);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await page.setInputFiles('input[type="file"]', file);
+    await page.getByText('Documento abierto:').waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+    await page.waitForSelector('.wall-status', { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const state = await page.evaluate(() => ({
+      caracteres: document.body.innerText.length,
+      figura: document.querySelector('figure.fig-retaining svg[role="img"]')?.getAttribute('aria-label')?.slice(0, 40) ?? null,
+      mensaje: document.querySelector('.fig-fallback')?.textContent.trim() ?? null,
+      leyenda: [...document.querySelectorAll('.fig-legend-overflow')].map((li) => li.textContent.trim()),
+    }));
+    check(`${tag}: ${name} (N < 0) calcula y la página no queda en blanco`, state.caracteres > 500 && (state.figura !== null || state.mensaje !== null), {
+      caracteres: state.caracteres,
+    });
+    const target = page.locator('figure.fig-retaining, .fig-fallback').first();
+    await target.scrollIntoViewIfNeeded();
+    const inView = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    });
+    check(`${tag}: a 1440 × 900, la figura de ${name} (o su mensaje) está a la vista`, inView, { figura: state.figura, mensaje: state.mensaje });
+    check(`${tag}: ${name}, lo que queda en la leyenda es un rótulo sin sitio en el dibujo`, state.leyenda.every((t) => t.startsWith('Rótulo sin sitio en el dibujo: ')), {
+      leyenda: state.leyenda,
+    });
+    await shapesInside(page, `${tag}: ${name}`);
+    await target.screenshot({ path: path.join(OUT, `${safe(tag)}-fig-${name}.png`) }).catch(() => {});
+  } catch (error) {
+    check(`${tag}: ${name} termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`${tag}: ${name}, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/**
+ * La tabla de casos de S2 cabe sin desplazamiento horizontal a 1280 y 1440 px (MB-E16, revisión web, punto 2): su bloque no
+ * desborda y la página tampoco. A 320 px la tabla se desplaza (respaldo), y no se mide aquí.
+ */
+async function casesFit(browser, theme, tag) {
+  for (const width of [1280, 1440]) {
+    const { ctx, page, errors } = await openContext(browser, theme, width);
+    try {
+      await page.goto(WALL);
+      await page.waitForSelector('#wall-kind', { timeout: 60000 });
+      await page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+      const ok = await calculate(page, 'sintetico_s2_muro');
+      const m = await page.evaluate(() => {
+        const table = document.querySelector('table.wall-cases');
+        const block = table?.closest('.wall-block');
+        return block ? { bloque: [block.clientWidth, block.scrollWidth], pagina: [document.documentElement.clientWidth, document.documentElement.scrollWidth] } : null;
+      });
+      check(`${tag}: S2, la tabla de casos cabe sin desplazamiento horizontal a ${width} px`, ok && m !== null && m.bloque[1] <= m.bloque[0] + 1 && m.pagina[1] <= m.pagina[0] + 1, m ?? { calculo: ok });
+    } catch (error) {
+      check(`${tag}: S2 a ${width} px termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+    } finally {
+      check(`${tag}: S2 a ${width} px, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+      await ctx.close();
+    }
+  }
 }
 
 /** Tema claro u oscuro: el recorrido completo (cifras, CSV, guardar, figuras). */
@@ -224,14 +425,15 @@ async function runTheme(browser, theme) {
       const tr = [...table.querySelectorAll('tbody tr')].find((r) => (r.querySelector('td')?.textContent ?? '').includes('FS al volcamiento'));
       return { caso: heads[idx] ?? null, valor: tr ? tr.querySelectorAll('td')[idx]?.textContent.trim() ?? null : null };
     });
-    check(`${tag}: Craig, FS al volcamiento = 2,58 (caso por omisión)`, fsVolc?.valor === '2,58', fsVolc ?? {});
+    // La celda puede llevar «mín.» (MB-E16 punto 13): el valor es el texto sin esa marca.
+    const fsVolcValue = fsVolc?.valor?.replace(/ mín\.$/, '') ?? null;
+    check(`${tag}: Craig, FS al volcamiento = 2,58 (caso por omisión)`, fsVolcValue === '2,58' && fsVolc?.caso !== null, fsVolc ?? {});
     await shot(page, `${tag}-03-craig`);
     await figures(page, `${tag}: Craig`, 1);
 
     // 4. S2 (muro en voladizo con sismo): el selector de caso cambia la figura del muro.
     check(`${tag}: S2 calcula`, await calculate(page, 'sintetico_s2_muro'), {});
     const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
-    await textsInside(page, `${tag}: S2, gráfico sísmico`, 1);
     const caseSelect = page.getByLabel('Caso de la figura');
     const options = await caseSelect.locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
     const current = await caseSelect.inputValue();
@@ -249,6 +451,30 @@ async function runTheme(browser, theme) {
       path: path.join(OUT, `${safe(tag)}-fig-sismo-voladizo.png`),
     });
 
+    // S2 tiene tres casos: en cada FS, una celda «mín.» (MB-E16 punto 13); el encabezado dice «FS estáticos» y una nota
+    // dice que el barrido sísmico informa empujes.
+    const minimos = await page.evaluate(() => {
+      const table = [...document.querySelectorAll('table')].find((t) => t.querySelector('caption')?.textContent.startsWith('Casos del informe'));
+      if (!table) return null;
+      return [...table.querySelectorAll('tbody tr')]
+        .filter((r) => /FS/.test(r.querySelector('td')?.textContent ?? ''))
+        .map((r) => [...r.querySelectorAll('td')].slice(2).filter((td) => td.textContent.includes('mín.')).length);
+    });
+    check(`${tag}: S2, cada FS marca un «mín.» (tres FS, una marca cada uno)`, Array.isArray(minimos) && minimos.length === 3 && minimos.every((n) => n === 1), {
+      marcas: minimos,
+    });
+    const heading = await page.evaluate(() => [...document.querySelectorAll('h3')].some((h) => h.textContent.includes('FS estáticos')));
+    const sismicNote = await page.evaluate(() => [...document.querySelectorAll('p')].some((p) => p.textContent.includes('informa empujes')));
+    check(`${tag}: S2, el encabezado dice «FS estáticos» y una nota dice que el barrido sísmico informa empujes`, heading && sismicNote, {
+      heading,
+      sismicNote,
+    });
+    await page
+      .locator('table')
+      .filter({ has: page.locator('caption', { hasText: 'Casos del informe' }) })
+      .first()
+      .screenshot({ path: path.join(OUT, `${safe(tag)}-casos-minimos.png`) });
+
     // 5. Kramer (empuje sísmico): P_AE de la fila k_h = 0,15 = 72,34; nota de k_v (k_v = 0,075).
     check(`${tag}: Kramer calcula`, await calculate(page, 'kramer_ejemplo_11_1'), {});
     const pae = await page.evaluate(() => {
@@ -265,7 +491,6 @@ async function runTheme(browser, theme) {
       nota: note.slice(0, 40),
     });
     await figures(page, `${tag}: Kramer (empuje sísmico)`, 1);
-    await textsInside(page, `${tag}: Kramer, gráfico sísmico`, 0);
     await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`) });
 
     // 6. Das (tablestaca en voladizo): ficha 5,40 y M_máx 209,6.
@@ -278,6 +503,13 @@ async function runTheme(browser, theme) {
     await figures(page, `${tag}: Das (tablestaca)`, 1);
     await shot(page, `${tag}-06-das`);
     await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-tablestaca.png`) });
+
+    // 7. Borrador inválido, resultado desactualizado y el informe JSON (Kramer; MB-E16 puntos 8, 9 y 14).
+    await draftBlocking(page, tag);
+    await reportExport(page, tag);
+
+    // 8. Broms: la fila de empotramiento según active_pressure (MB-E16 punto 11).
+    await bromsRows(page, tag);
   } catch (error) {
     check(`${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
     await shot(page, `${tag}-error`).catch(() => {});
@@ -285,6 +517,10 @@ async function runTheme(browser, theme) {
     check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
+  // 9. negative-3-1 a 1440 × 900 (N < 0; MB-E16 puntos 1 y 10), en su propio contexto.
+  await negativeFigure(browser, theme, tag);
+  await negativeFigure(browser, theme, tag, CONTACTO_DOC, 'contacto-no-aviso5');
+  await casesFit(browser, theme, tag);
   return { tema: theme, segundos: Math.round((Date.now() - started) / 100) / 10 };
 }
 

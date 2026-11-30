@@ -9,6 +9,20 @@ export interface FormContext {
   doc: Doc;
   issues: Issue[];
   onSet: (path: string, value: unknown) => void;
+  /** Avisa de un borrador inválido (texto, o null cuando ya es válido o el campo sale). MB-E16 punto 8. */
+  onDraft?: (key: string, label: string, text: string | null) => void;
+}
+
+/**
+ * Anuncia a la página el borrador inválido de un campo mientras lo haya (`text` no null), y lo retira al cambiar o al
+ * desmontar el campo: no queda un bloqueo sin campo que corregir.
+ */
+export function useDraftReport(ctx: FormContext, key: string, label: string, text: string | null): void {
+  const report = ctx.onDraft;
+  useEffect(() => {
+    report?.(key, label, text);
+    return () => report?.(key, label, null);
+  }, [report, key, label, text]);
 }
 
 /** Identificador del DOM para una ruta del contrato. */
@@ -83,6 +97,9 @@ export function NumberField({ ctx, path, label, unit, hint, required, integer }:
   useEffect(() => {
     setDraft((current) => (parseDecimal(current) === value ? current : showDecimal(value)));
   }, [value]);
+  // Un texto escrito que no es número (y no está vacío) es un borrador inválido: lo avisa la página (MB-E16 punto 8).
+  const invalid = draft.trim() !== '' && parseDecimal(draft) === null ? draft : null;
+  useDraftReport(ctx, path, label, invalid);
   const id = fieldId(path);
   const errors = issuesAt(ctx.issues, path).length > 0 || (required && value === undefined);
   return (
