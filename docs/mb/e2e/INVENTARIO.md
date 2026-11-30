@@ -20,7 +20,8 @@ Las comprobaciones nuevas (W01–W12, W+) están al final.
 | Kramer: P_AE de k_h = 0,15 = 72,34 | se conserva | C |
 | Kramer: nota de k_v (Kramer 1996, k_h = 0) | se conserva | C |
 | Das: ficha 5,40 y M_máx 209,6 | se conserva | C (la página muestra 5,403 y 209,58; se compara redondeado) |
-| Exportar informe (JSON) descarga `{ document, report }` | se traduce | X: pie «Informe (JSON)» (`.ua-report-btn`) |
+| Exportar informe (JSON) descarga `{ document, report }` | se traduce | X: botón «Informe (JSON)» de la vista Informe (desde MB-E25 el pie, `.ua-report-btn`, lleva «Informe PDF»; el JSON sigue también en el menú Exportar) |
+| Informe PDF del muro: descarga %PDF < 1,5 MB, deshabilitado sin resultado y con resultado desactualizado, en los cuatro tipos | nuevo (MB-E25) | P: pie y vista Informe; jsPDF y las fuentes solo al pulsar (`carga_diferida.mjs`) |
 | Broms: FHWA con MB-19 y MB-20 de referencia; sin activo, una fila | se conserva | C: filas en Resultados, códigos en `title` |
 
 ## Figuras, rótulos y N ≤ 0

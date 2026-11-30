@@ -15,7 +15,7 @@
 // el texto de su motor («Motor ogs-wall»), y su WASM por el nombre `ogs_wall_wasm`.
 
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -35,6 +35,14 @@ const WALL_MARK = Buffer.from(WALL_TEXT, 'utf8');
 const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
+// Bytes crudos de la misma ruta en 0ef25a7d (antes del informe PDF del muro, MB-E25): medidos con este guion sobre esa base.
+// El informe PDF del muro no puede sumar más de 2 kB al JS que pide la ruta al abrirse (MB-E25 punto 2): su módulo, jsPDF y
+// las fuentes DejaVu se piden con import() y fetch al pulsar «Informe PDF».
+const MURO_JS_ANTES_PDF = 495240;
+const MURO_PDF_MAX_CRECIMIENTO = 2048;
+// El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
+const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
+const WALL_PDF_MARK = Buffer.from(WALL_PDF_TEXT, 'utf8');
 // El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
 const BENCH_TEXT = 'Benchmark terminado.';
 const BENCH_MARK = Buffer.from(BENCH_TEXT, 'utf8');
@@ -85,6 +93,7 @@ async function visit(browser, { label, url, hold = false }) {
           editor: body.includes(EDITOR_MARK),
           banco: body.includes(BENCH_MARK),
           muro: body.includes(WALL_MARK),
+          pdfMuro: body.includes(WALL_PDF_MARK),
         });
       })(),
     );
@@ -157,6 +166,9 @@ function report(label, records) {
     banco: rows.filter((r) => r.banco).map((r) => r.path),
     muro: rows.filter((r) => r.muro).map((r) => r.path),
     wasmMuros: rows.filter((r) => r.path.includes(WALL_WASM)).map((r) => r.path),
+    pdfMuro: rows.filter((r) => r.pdfMuro).map((r) => r.path),
+    jspdf: rows.filter((r) => /jspdf/i.test(r.path)).map((r) => r.path),
+    fuentes: rows.filter((r) => /\/fonts\/DejaVu/.test(r.path)).map((r) => r.path),
   };
 }
 
@@ -225,6 +237,37 @@ try {
       fase1: MURO_JS_FASE1,
       tope: Math.floor(MURO_JS_FASE1 * 1.1),
     });
+    // MB-E25 punto 2: al abrir la ruta no se pide el módulo del PDF del muro, ni jsPDF, ni las fuentes; y el JS no crece más de 2 kB.
+    check('muros: al abrir (y calcular) no se pide el módulo del PDF del muro, ni jsPDF, ni las fuentes DejaVu', wallRoute.pdfMuro.length === 0 && wallRoute.jspdf.length === 0 && wallRoute.fuentes.length === 0, {
+      pdfMuro: wallRoute.pdfMuro,
+      jspdf: wallRoute.jspdf,
+      fuentes: wallRoute.fuentes,
+    });
+    check('muros: el informe PDF suma como mucho 2 kB al JS de la ruta (MB-E25 punto 2)', wallRoute.js <= MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO, {
+      js: wallRoute.js,
+      antes: MURO_JS_ANTES_PDF,
+      crece: wallRoute.js - MURO_JS_ANTES_PDF,
+      tope: MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO,
+    });
+    // Al pulsar «Informe PDF» sí se piden: el módulo, jsPDF y las dos fuentes; la descarga es un PDF.
+    const antes = w.records.length;
+    const [descarga] = await Promise.all([w.page.waitForEvent('download', { timeout: 60000 }), w.page.locator('.ua-report-btn').click()]);
+    const ruta = await descarga.path();
+    const bytesPdf = ruta ? readFileSync(ruta) : Buffer.alloc(0);
+    await w.page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    await Promise.all(w.pending);
+    const nuevos = w.records.slice(antes);
+    const alPulsar = report('muros-pdf', nuevos);
+    check('muros: al pulsar «Informe PDF» se piden el módulo del PDF, jsPDF y las fuentes DejaVu', alPulsar.pdfMuro.length >= 1 && alPulsar.jspdf.length >= 1 && alPulsar.fuentes.length >= 2, {
+      pdfMuro: alPulsar.pdfMuro,
+      jspdf: alPulsar.jspdf,
+      fuentes: alPulsar.fuentes,
+    });
+    check('muros: la descarga es <meta.id>-informe.pdf, empieza por %PDF y pesa menos de 1,5 MB', /-informe\.pdf$/.test(descarga.suggestedFilename()) && bytesPdf.subarray(0, 4).toString('latin1') === '%PDF' && bytesPdf.length < 1_500_000, {
+      archivo: descarga.suggestedFilename(),
+      bytes: bytesPdf.length,
+    });
+    check('muros: sin errores de página tras generar el PDF', w.pageErrors.length === 0, { errores: w.pageErrors.slice(0, 3) });
   } finally {
     await w.ctx.close();
   }

@@ -3,7 +3,7 @@
 
 import { Sub } from '../labels';
 import { getAt } from '../form';
-import { IconDoc } from '../../ui/icons';
+import { IconDoc, IconPdf } from '../../ui/icons';
 import { KIND_HUD_TITLE } from './runModel';
 import { ViewBody } from './ViewBody';
 import type { WallKind } from '../types';
@@ -39,6 +39,18 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
         </ul>
         {ready ? null : <p className="muted small">El contenido se llena con el cálculo: pulse «Calcular».</p>}
         <div className="wall-report-actions">
+          {ex.onReportPdf ? (
+            <button
+              type="button"
+              className="gs-btn wall-report-pdf"
+              disabled={hint !== null || !ready || ex.reportPdfBusy === true}
+              title={hint ?? undefined}
+              aria-describedby={hint !== null ? 'wall-export-hint' : undefined}
+              onClick={ex.onReportPdf}
+            >
+              <IconPdf size={16} /> {ex.reportPdfBusy ? 'Generando…' : 'Informe PDF'}
+            </button>
+          ) : null}
           <button
             type="button"
             className="gs-btn"

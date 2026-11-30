@@ -293,9 +293,12 @@ async function exportState(page) {
 /** Texto de los avisos con `role=alert` de la página (el borrador inválido los nombra). */
 const draftAlert = (page) => page.locator('[role="alert"]').allTextContents().then((t) => t.join(' | '));
 
-/** Descarga el informe (`{ document, report }`) desde el pie y lo lee. */
+/** Descarga el informe (`{ document, report }`) desde el botón «Informe (JSON)» de la vista Informe (el pie lleva «Informe PDF», MB-E25). */
 async function reportDownload(page) {
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator('.ua-report-btn').click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('[data-testid="wall-report"] button', { hasText: 'Informe (JSON)' }).click(),
+  ]);
   return download;
 }
 
@@ -2807,6 +2810,134 @@ async function alturaBerlines(browser) {
   }
 }
 
+// ── P · informe PDF del muro (MB-E25) ──────────────────────────────────────────────────────────────────────────
+
+/** Tope de peso de un informe PDF del muro (MB-E25.4). */
+const PDF_MAX_BYTES = 1_500_000;
+
+/** «Informe PDF» del pie (`.ua-report-btn`) y de la vista Informe: texto, `disabled` y `title`. */
+async function pdfButtons(page) {
+  return page.evaluate(() => {
+    const read = (b) => (b ? { texto: b.textContent.trim(), disabled: b.disabled, title: b.title } : null);
+    const view = [...document.querySelectorAll('[data-testid="wall-report"] button')].find((b) => /^(Informe PDF|Generando)/.test(b.textContent.trim()));
+    return { foot: read(document.querySelector('.ua-report-btn')), view: read(view) };
+  });
+}
+
+/** Un tipo, en un tema: botón sin resultado y con resultado desactualizado, descarga %PDF < 1,5 MB, y jsPDF solo al pulsar. */
+async function informePdfKind(browser, theme, kind) {
+  const tag = `P ${themeTag(theme)} ${kind.key}`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  const asked = [];
+  page.on('request', (r) => {
+    if (/jspdf|\/fonts\/DejaVu/i.test(r.url())) asked.push(new URL(r.url()).pathname);
+  });
+  try {
+    await gotoWall(page);
+    await pickExample(page, kind.file);
+    let b = await pdfButtons(page);
+    check(
+      `${tag}: sin resultado, «Informe PDF» está deshabilitado en el pie y en la vista Informe, y dice por qué`,
+      b.foot?.texto === 'Informe PDF' && b.foot.disabled === true && b.foot.title.includes('Calcular') && b.view?.disabled === true && b.view.title.includes('Calcular'),
+      b,
+    );
+    check(`${tag}: el chip dice «Listo para calcular»`, (await chipText(page)) === 'Listo para calcular', { chip: await chipText(page) });
+
+    await calcNow(page);
+    b = await pdfButtons(page);
+    check(`${tag}: con el resultado al día, «Informe PDF» está habilitado en el pie y en la vista Informe`, b.foot?.disabled === false && b.view?.disabled === false, b);
+    check(`${tag}: al abrir y calcular no se pide jsPDF ni las fuentes DejaVu`, asked.length === 0, { pedidos: asked });
+
+    const meta = (await docJson(page)).meta ?? {};
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('.ua-report-btn').click()]);
+    const file = path.join(OUT, `${safe(tag)}.pdf`);
+    await download.saveAs(file);
+    const bytes = readFileSync(file);
+    const pages = (bytes.toString('latin1').match(/\/Type \/Page\b(?!s)/g) ?? []).length;
+    check(
+      `${tag}: la descarga existe, empieza por %PDF, pesa menos de 1,5 MB y se llama <meta.id>-informe.pdf`,
+      bytes.subarray(0, 5).toString('latin1') === '%PDF-' && bytes.length > 20000 && bytes.length < PDF_MAX_BYTES && download.suggestedFilename() === `${meta.id}-informe.pdf` && pages >= 2,
+      { nombre: download.suggestedFilename(), bytes: bytes.length, paginas: pages },
+    );
+    const lazy = { jspdf: asked.some((u) => /jspdf/i.test(u)), fuentes: asked.filter((u) => /DejaVu/.test(u)).length };
+    check(`${tag}: al pulsar se piden jsPDF y las dos fuentes DejaVu`, lazy.jspdf && lazy.fuentes === 2, lazy);
+    await page.waitForFunction(() => /Informe PDF generado/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+    check(`${tag}: la página avisa «Informe PDF generado»`, /Informe PDF generado: .+-informe\.pdf/.test(await page.evaluate(() => document.body.innerText)), {});
+
+    // Desde la vista Informe también.
+    await goView(page, 'report');
+    const [download2] = await Promise.all([
+      page.waitForEvent('download', { timeout: 60000 }),
+      page.locator('[data-testid="wall-report"] button', { hasText: 'Informe PDF' }).click(),
+    ]);
+    const file2 = path.join(OUT, `${safe(tag)}-vista.pdf`);
+    await download2.saveAs(file2);
+    check(`${tag}: la vista Informe también descarga el PDF`, readFileSync(file2).subarray(0, 5).toString('latin1') === '%PDF-' && download2.suggestedFilename() === `${meta.id}-informe.pdf`, {
+      nombre: download2.suggestedFilename(),
+    });
+    await shot(page, `${tag}-informe`);
+
+    // Resultado desactualizado: se cambia el primer dato numérico del primer paso; el PDF queda bloqueado hasta recalcular.
+    await goView(page, 'canvas');
+    const field = page.locator('#wa-tabpanel input[inputmode="decimal"]').first();
+    const before = await field.inputValue();
+    const next = String(Number.parseFloat(before.replace(',', '.')) + 1).replace('.', ',');
+    await field.fill(next);
+    await page.waitForTimeout(400);
+    b = await pdfButtons(page);
+    const chip = await chipText(page);
+    check(
+      `${tag}: con el resultado desactualizado, «Informe PDF» está deshabilitado y lo dice («Hay cambios sin calcular»)`,
+      chip === 'Resultados desactualizados' && b.foot?.disabled === true && b.foot.title.includes('Hay cambios sin calcular') && b.view?.disabled === true,
+      { ...b, chip, campo: `${before} → ${next}` },
+    );
+    await calcNow(page);
+    b = await pdfButtons(page);
+    check(`${tag}: al recalcular, «Informe PDF» vuelve a estar habilitado`, b.foot?.disabled === false && b.view?.disabled === false, b);
+    check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+  } catch (error) {
+    check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
+  } finally {
+    await ctx.close();
+  }
+}
+
+/** La vista Informe con el botón nuevo: axe sin violaciones serias y sin desbordar, a 1440 y a 390 (berlinés). */
+async function informePdfView(browser, theme) {
+  for (const width of [1440, 390]) {
+    const tag = `P ${themeTag(theme)} informe ${width}`;
+    const { ctx, page, errors } = await openContext(browser, theme, width, 900);
+    try {
+      await gotoWall(page);
+      await calculate(page, 'fhwa_ejemplo_1');
+      await goView(page, 'report');
+      const b = await pdfButtons(page);
+      check(`${tag}: la vista Informe tiene «Informe PDF» habilitado`, b.view?.disabled === false && b.view.texto === 'Informe PDF', b);
+      const overflow = await page.evaluate(() => ({ ancho: document.documentElement.scrollWidth, ventana: window.innerWidth }));
+      check(`${tag}: la página no desborda en horizontal`, overflow.ancho <= overflow.ventana, overflow);
+      const found = await axeViolations(page);
+      check(`${tag}: axe sin violaciones serias ni críticas en la vista Informe`, found.length === 0, { violaciones: found });
+      await shot(page, `${tag}`);
+      check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    } catch (error) {
+      check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
+/** Grupo P: el informe PDF del muro en los cuatro tipos, en los dos temas. La carga diferida la mide `carga_diferida.mjs`. */
+async function informePdf(browser) {
+  const t0 = Date.now();
+  for (const theme of ['light', 'dark']) {
+    for (const kind of KINDS) await informePdfKind(browser, theme, kind);
+    await informePdfView(browser, theme);
+  }
+  return { duracion: `${((Date.now() - t0) / 1000).toFixed(0)} s` };
+}
+
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
 async function recorridoCompleto() {
@@ -2850,13 +2981,15 @@ async function recorridoCompleto() {
   await alturaBerlines(browser);
   // V · validación local antes de calcular (MB-E23): chip, aviso, traducción de errores y Craig.
   timing.push({ parte: 'V · validación local', ...(await wValidation(browser)) });
+  // P · informe PDF del muro (MB-E25): botón con y sin resultado, descarga %PDF y peso, en los cuatro tipos.
+  timing.push({ parte: 'P · informe PDF', ...(await informePdf(browser)) });
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
 }
 
 try {
-  // OGS_SOLO=altura | notacion | validacion: solo esos grupos (para iterar); sin la variable, todo el guion.
+  // OGS_SOLO=altura | notacion | validacion | pdf: solo esos grupos (para iterar); sin la variable, todo el guion.
   if (process.env.OGS_SOLO === 'altura') {
     await alturaLienzo(browser);
     await alturaBerlines(browser);
@@ -2864,6 +2997,8 @@ try {
     await notacion(browser);
   } else if (process.env.OGS_SOLO === 'validacion') {
     await wValidation(browser);
+  } else if (process.env.OGS_SOLO === 'pdf') {
+    await informePdf(browser);
   } else {
     await recorridoCompleto();
   }
