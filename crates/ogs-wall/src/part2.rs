@@ -221,8 +221,8 @@ pub(crate) fn retaining(doc: &RetainingDocument) -> Result<RetainingReport, Wall
         .collect();
     let default_case = if wants_coulomb {
         match cohesion_case {
-            CoulombCohesion::CorrespondingStates => "coulomb_estados_correspondientes",
-            CoulombCohesion::WedgeWithoutAdhesion => "coulomb_cuna_sin_adhesion",
+            CoulombCohesion::CorrespondingStates => "coulomb_corresponding_states",
+            CoulombCohesion::WedgeWithoutAdhesion => "coulomb_wedge_without_adhesion",
         }
     } else {
         "rankine"

@@ -226,8 +226,8 @@ fn case_id(case: &Case) -> &'static str {
     use crate::retaining::CaseId;
     match case.id {
         CaseId::Rankine => "rankine",
-        CaseId::CoulombCorrespondingStates => "coulomb_estados_correspondientes",
-        CaseId::CoulombWedgeWithoutAdhesion => "coulomb_cuna_sin_adhesion",
+        CaseId::CoulombCorrespondingStates => "coulomb_corresponding_states",
+        CaseId::CoulombWedgeWithoutAdhesion => "coulomb_wedge_without_adhesion",
     }
 }
 
