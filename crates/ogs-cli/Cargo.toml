@@ -23,4 +23,5 @@ parallel = ["ogs-core/parallel"]
 
 [dependencies]
 ogs-core = { version = "0.7.0", path = "../ogs-core" }
+ogs-wall = { version = "0.7.0", path = "../ogs-wall" }
 serde_json = "1"
