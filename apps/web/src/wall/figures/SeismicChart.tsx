@@ -137,9 +137,11 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
         <li>
           <span className="fig-key fig-key-limit" aria-hidden="true" /> Límite <SymHtml text="k_h,lím" /> = tan φ′·(1 − <SymHtml text="k_v" />)
         </li>
-        <li>
-          <span className="fig-key fig-key-nosol" aria-hidden="true" /> Fila sin solución (Mononobe-Okabe): no tiene puntos
-        </li>
+        {g.noSolution.length > 0 ? (
+          <li>
+            <span className="fig-key fig-key-nosol" aria-hidden="true" /> Fila sin solución (Mononobe-Okabe): no tiene puntos
+          </li>
+        ) : null}
       </ul>
     </figure>
   );
