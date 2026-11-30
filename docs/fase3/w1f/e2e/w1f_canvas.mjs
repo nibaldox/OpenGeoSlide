@@ -255,12 +255,12 @@ const histLen = (page) => page.evaluate(() => window.__ogsStore.getState().histo
 for (const scheme of ['light', 'dark']) {
   const { ctx, page } = await newPage(scheme);
   await loadPolyline(page);
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('[data-layer="result"]', { timeout: 15000 });
   await sleep(300);
   const tag = scheme === 'light' ? '' : ' (oscuro)';
   const count = await page.evaluate(() => window.__analyzeCount);
-  step(`28${tag} «Comprobar» respondió el informe falso, sin llegar al WASM`, count === 1, { count });
+  step(`28${tag} «Calcular» respondió el informe falso, sin llegar al WASM`, count === 1, { count });
   const pts = await page.locator('[data-critical-surface]').getAttribute('points');
   step(`29${tag} el resultado se dibuja con la polilínea ajustada del informe (5 puntos) y dovelas`, pts.trim().split(' ').length === 5 && (await page.locator('[data-slice]').count()) === 21, { pts: pts.split(' ').length, dovelas: await page.locator('[data-slice]').count() });
   const legend = await page.locator('ul.legend[aria-label="Leyenda de la sección"]').innerText();
@@ -307,13 +307,13 @@ for (const scheme of ['light', 'dark']) {
   const { ctx, page } = await newPage(scheme);
   // I-W: desde U2 «Casos de verificación» es una pestaña (role=tab), no un botón.
   await page.getByRole('tab', { name: 'Casos de verificación' }).click();
-  await page.waitForSelector('button:has-text("Comprobar caso")');
+  await page.waitForSelector('button:has-text("Calcular caso")');
   // M1 (07_CONTRATOS_M1.md E18j §2): el caso se elige por su id. El informe falso se dibuja sobre el caso elegido, y los pasos 37 a 39 se
   // escribieron con el primero de la lista, que era HAM1; desde M1 el primero es COMPOUND-D, con otra geometría (y otra cuenta de píxeles).
   const caseSelect = page.locator('.cases-view select').first();
   const ham1 = await caseSelect.locator('option').evaluateAll((l) => l.find((o) => o.textContent.startsWith('HAM1:'))?.value ?? null);
   await caseSelect.selectOption(ham1);
-  await page.getByRole('button', { name: 'Comprobar caso' }).click();
+  await page.getByRole('button', { name: 'Calcular caso' }).click();
   await page.waitForSelector('[data-results-table]', { timeout: 15000 });
   await sleep(500);
   const tag = scheme === 'light' ? '' : ' (oscuro)';

@@ -34,7 +34,7 @@ describe('R15B-11: progreso en cálculos largos', () => {
   });
 
   it('formatCasesProgress muestra segundos y método en Casos de verificación', () => {
-    expect(formatCasesProgress(0)).toBe('Comprobando… (0 s)');
-    expect(formatCasesProgress(9, 'spencer')).toBe('Comprobando Spencer… (9 s)');
+    expect(formatCasesProgress(0)).toBe('Calculando… (0 s)');
+    expect(formatCasesProgress(9, 'spencer')).toBe('Calculando Spencer… (9 s)');
   });
 });

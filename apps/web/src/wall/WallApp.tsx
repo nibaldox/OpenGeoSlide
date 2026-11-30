@@ -644,7 +644,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const fileTitle = documentTitle({ fileName: state.fileName, title: titleOf(doc), example: exampleNow });
   const unplaced = kind === null ? [] : unplacedIssues(kind, issues);
   const engineText =
-    engine.kind === 'ready' ? `Motor ogs-wall ${engine.version}` : engine.kind === 'checking' ? 'Motor ogs-wall: comprobando…' : 'Motor de muros no disponible';
+    engine.kind === 'ready' ? `Motor ogs-wall ${engine.version}` : engine.kind === 'checking' ? 'Motor ogs-wall: cargando…' : 'Motor de muros no disponible';
 
   const undoRedo = (
     <>

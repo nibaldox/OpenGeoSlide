@@ -46,7 +46,7 @@ describe('E15m-9: imperial sin γw = nota, no bloqueo', () => {
     expect(only(d, 'editor.water_unit_weight')[0]!.severity).toBe('error');
     expect(only(d, CODE)).toEqual([]);
   });
-  it('«Comprobar caso» (caseGate) ya no bloquea el modelo imperial sin γw, pero sí el 9,81 explícito', () => {
+  it('«Calcular caso» (caseGate) ya no bloquea el modelo imperial sin γw, pero sí el 9,81 explícito', () => {
     const d: ModelDoc = { ...baseDoc(), units: 'imperial', water: piezo };
     expect(caseBlockers(d)).toEqual([]);
     expect(caseBlockers({ ...d, water: { ...piezo, unit_weight: 9.81 } })).toHaveLength(1);

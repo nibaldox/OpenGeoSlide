@@ -15,7 +15,7 @@ const imperial = (units: string, unit_weight?: number): Model =>
     analysis: { surface: { type: 'circle', xc: 50, yc: 90, r: 70 } },
   }) as unknown as Model;
 
-describe('R9-03a: «Comprobar caso» ejecuta la validación local', () => {
+describe('R9-03a: «Calcular caso» ejecuta la validación local', () => {
   it('E15m-9: JSON imperial con piezométrica y sin γw ya no bloquea (lleva una nota); el 9,8 explícito bloquea con el mensaje del editor', () => {
     expect(caseBlockers(imperial('imperial'))).toEqual([]);
     const texts = caseBlockers(imperial('imperial', 9.8));

@@ -88,7 +88,7 @@ for (const theme of ['light', 'dark']) {
     await p.waitForSelector('[data-testid="units-dialog"]');
     await p.getByRole('button', { name: 'Solo cambiar la etiqueta' }).click();
     await p.waitForTimeout(250);
-    await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular', exact: true }).click();
     await p.waitForTimeout(1200);
     await p.screenshot({ path: path.join(SHOTS, `axe-${tag}-gammaw.png`), fullPage: true });
     await axe(p, `${tag} error de γw en Diagnósticos`);

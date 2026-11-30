@@ -78,9 +78,9 @@ async function fsTable() {
   await page.locator('#mode-edit').click();
   return rows;
 }
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForSelector('[data-testid="result-summary"][data-state="current"]'); // UA: el resultado se espera en el HUD (la tabla está en otra vista)
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 const t0 = await fsTable();
 const hasResultLayer = (await page.locator('[data-layer="result"] polygon[data-slice]').count()) > 0;
 const hasCrit = (await page.locator('[data-layer="result"] polyline[data-critical-surface]').count()) === 1;
@@ -92,14 +92,14 @@ const fs0 = t0.map((r) => num(r.fs));
 const before = await page.evaluate(() => window.__analyze);
 // UA: «Comprobar» está en .ua-actions (ya no hay role=toolbar)
 const dbl = await page.evaluate(async () => {
-  const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Comprobar' && b.closest('.ua-actions'));
+  const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Calcular' && b.closest('.ua-actions'));
   btn.click(); btn.click(); btn.click();
   await new Promise((r) => setTimeout(r, 0));
   return { textoTrasClic: btn.textContent.trim(), deshabilitado: btn.disabled };
 });
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 const after = await page.evaluate(() => window.__analyze);
-step('4b triple clic en Comprobar: un solo cálculo, indicador y botón bloqueado', after - before === 1, { calculosLanzados: after - before, ...dbl });
+step('4b triple clic en Calcular: un solo cálculo, indicador y botón bloqueado', after - before === 1, { calculosLanzados: after - before, ...dbl });
 
 // 5. kh = 0,1
 await page.getByRole('tab', { name: 'Sismo' }).click();
@@ -109,9 +109,9 @@ await kh.press('Enter');
 const seismicLabel = await page.locator('[data-layer="seismic"] text').first().textContent().catch(() => null);
 const stale = await page.locator('[data-testid="stale-result"]').count();
 await shot('05a-kh-stale');
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForFunction(() => !document.querySelector('[data-testid="stale-result"]') && document.querySelector('[data-testid="results-panel"] h2')?.textContent === 'Resultados');
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 const t1 = await fsTable();
 const fs1 = t1.map((r) => num(r.fs));
 const lower = fs0.every((v, i) => fs1[i] < v);
@@ -174,7 +174,7 @@ const usaV03 = (parsed.analysis.methods ?? []).some((m) => ['morgenstern_price',
   || parsed.analysis.surface?.type === 'polyline' || (parsed.materials ?? []).some((m) => m.model === 'undrained' || ['undrained_strength', 'strength_datum', 'strength_gradient', 'strength_limit'].some((k) => m[k] != null));
 step('8a guardar .ogs.json', parsed.version === (usaV03 ? '0.3' : '0.2') && parsed.analysis.seismic?.kh === 0.1 && /SHA-256: [0-9a-f]{64}/.test(saveNotice), { archivo: saved.suggestedFilename(), version: parsed.version, seismic: parsed.analysis.seismic, aviso: saveNotice });
 // Deshacer sube la revisión: recalcular para que la exportación esté vigente (E12i).
-await page.getByRole('button', { name: /^Comprobar/ }).first().click();
+await page.getByRole('button', { name: /^Calcular/ }).first().click();
 await page.waitForFunction(() => !document.querySelector('[data-testid="stale-result"]') && ![...document.querySelectorAll('button')].some((b) => /Calculando/.test(b.textContent || '')), null, { timeout: 60000 });
 const dl3 = page.waitForEvent('download', { timeout: 15000 });
 await openMenu(page, 'Exportar');
@@ -208,7 +208,7 @@ step('8c borrador: autoguardado, aviso al recargar y Recuperar', draftKey?.kh ==
 // 9. Modo Casos de verificación
 await page.getByRole('tab', { name: 'Casos de verificación' }).click();
 // U5-S (R7-24): en Casos el botón se llama «Comprobar caso» (un solo verbo con «Comprobar» del editor).
-await page.getByRole('button', { name: 'Comprobar caso' }).click();
+await page.getByRole('button', { name: 'Calcular caso' }).click();
 await page.waitForSelector('#results-title', { timeout: 60000 });
 await page.waitForSelector('#checks-title', { timeout: 60000 }).catch(() => {});
 const checkRows = await page.locator('#checks-title').count();
@@ -235,8 +235,8 @@ const mw = page.getByLabel(/Ancho mínimo/);
 const mwLabel = 'Ancho mínimo';
 const mwOld = await mw.inputValue();
 await mw.fill('1000'); await mw.press('Enter');
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 await page.waitForTimeout(500);
 const diagText = await page.locator('section:has(h2:text("Diagnósticos"))').textContent(); // el código técnico va en un <details> colapsado
 const resultsGone = (await page.locator('[data-testid="results-panel"]').count()) === 0;

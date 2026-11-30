@@ -118,7 +118,7 @@ async function toolsKeepWorking(p, theme, px, py) {
   await p.getByRole('button', { name: 'Seleccionar' }).click();
 }
 async function check(p, withForce = true) {
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('button', { name: 'Calcular' }).click();
   // UA: se espera el resultado vigente en el HUD (el lienzo ya no conserva la flecha de un cálculo desactualizado: con el pilote movido puede no cruzar la superficie) y, si hace falta, la flecha;
   // después se deja un respiro al reencuadre automático del lienzo (deja libre el HUD) antes de medir en píxeles.
   await p.waitForSelector('[data-testid="result-summary"][data-state="current"]', { state: 'attached', timeout: 30000 });
@@ -201,9 +201,9 @@ for (const theme of ['light', 'dark']) {
     await p.waitForSelector('.cases-view');
     await p.locator('.cases-view input[type="file"]').setInputFiles(file);
     await p.waitForTimeout(300);
-    await p.getByRole('button', { name: 'Comprobar caso', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular caso', exact: true }).click();
     await p.waitForSelector('.cases-view #results-title', { timeout: 60000 });
-    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Comprobando/.test(document.body.innerText), null, { timeout: 60000 });
+    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Calculando/.test(document.body.innerText), null, { timeout: 60000 });
     await p.waitForTimeout(600);
     return p.evaluate(() => {
       const c = document.querySelector('.cases-view canvas');
@@ -296,8 +296,8 @@ for (const theme of ['light', 'dark']) {
   // El pilote movido dejó cambios sin guardar: abrir otro archivo pide confirmar el descarte.
   if (await p.locator('[data-testid="confirm-dialog"]').isVisible()) await p.getByRole('button', { name: 'Descartar cambios' }).click();
   await p.waitForTimeout(400);
-  await p.getByRole('tab', { name: 'Refuerzos' }).click(); // «Comprobar» vive en la barra de las pestañas del panel, como en `check`
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('tab', { name: 'Refuerzos' }).click(); // «Calcular» vive en la barra de las pestañas del panel, como en `check`
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-layer="tension-crack"] [data-crack-line]', { state: 'attached', timeout: 30000 });
   {
     const hs = [];

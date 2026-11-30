@@ -45,7 +45,7 @@ export function ResultsView({
         <section className="gs-card ua-card ua-empty" aria-labelledby="ua-results-empty-title" data-testid="results-empty">
           <h2 id="ua-results-empty-title">Sin resultados</h2>
           {/* UA-E3 §1 (B-13d): el botón «Comprobar» es uno solo, el del pie o el de la cabecera del área; aquí no se repite. */}
-          <p className="muted">Calcule el factor de seguridad del modelo con «Comprobar» para ver aquí la tabla por método.</p>
+          <p className="muted">Calcule el factor de seguridad del modelo con «Calcular» para ver aquí la tabla por método.</p>
         </section>
       )}
       {diagnostics}

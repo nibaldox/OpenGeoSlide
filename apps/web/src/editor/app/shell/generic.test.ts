@@ -27,7 +27,7 @@ function states(): Record<PanelTabId, StepState> {
   return out;
 }
 
-const check = { label: 'Comprobar', disabled: false, title: 'Ctrl+Intro', onCheck: noop };
+const check = { label: 'Calcular', disabled: false, title: 'Ctrl+Intro', onCheck: noop };
 const footBase = { check: { ...check, variant: 'foot' as const }, stale: false, busy: false, onCancel: noop, engineFailed: false, onRestartEngine: noop, reportBusy: false, reportDisabled: false, onReport: noop, hidden: false };
 
 /** Las mismas props que pasa `EditorApp` en cada caso; el nombre es la clave del golden. */
@@ -48,13 +48,13 @@ const rendered: Record<string, () => string> = {
         reportTitle: 'Bloqueado',
         reportDescribedBy: 'ea-export-hint',
         reportDisabled: true,
-        exportHint: 'Pulse «Comprobar»',
+        exportHint: 'Pulse «Calcular»',
       }),
     ),
   foot2: () => renderToStaticMarkup(createElement(ActionFoot, { ...footBase, busy: true, engineFailed: true, reportBusy: true, reportDisabled: true, hidden: true })),
   collapsed0: () => renderToStaticMarkup(createElement(CollapsedActions, { check, busy: false, onCancel: noop, engineFailed: false, onRestartEngine: noop })),
   collapsed1: () => renderToStaticMarkup(createElement(CollapsedActions, { check, busy: true, onCancel: noop, engineFailed: true, onRestartEngine: noop })),
-  hint: () => renderToStaticMarkup(createElement(ExportHint, { text: 'Pulse «Comprobar»' })),
+  hint: () => renderToStaticMarkup(createElement(ExportHint, { text: 'Pulse «Calcular»' })),
 };
 
 describe('armazón del editor: HTML idéntico al de antes (golden, MB-E18 punto 2)', () => {

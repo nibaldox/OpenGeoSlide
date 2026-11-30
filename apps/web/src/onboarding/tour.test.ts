@@ -45,12 +45,12 @@ describe('TOUR_STEPS', () => {
       expect(s.target.selector.length).toBeGreaterThan(0);
     }
   });
-  it('CM-WC: siguen el flujo de la primera visita: Comprobar, editar, abrir otro ejemplo, importar, Ayuda', () => {
+  it('CM-WC: siguen el flujo de la primera visita: Calcular, editar, abrir otro ejemplo, importar, Ayuda', () => {
     expect(TOUR_STEPS.map((s) => s.id)).toEqual(['check', 'materials', 'open', 'import', 'help']);
   });
-  it('CM-WC: el paso 1 parte del ejemplo abierto, nombra «Comprobar» y lo señala', () => {
+  it('CM-WC: el paso 1 parte del ejemplo abierto, nombra «Calcular» y lo señala', () => {
     const first = TOUR_STEPS[0]!;
-    expect(first.title).toContain('Comprobar');
+    expect(first.title).toContain('Calcular');
     expect(first.body).toContain('ACADS 1(a)');
     expect(first.body).toContain('factor de seguridad');
     expect(first.body).toContain('Ctrl+Intro');

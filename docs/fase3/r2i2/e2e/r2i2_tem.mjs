@@ -140,7 +140,7 @@ for (const scheme of ['light', 'dark']) {
   await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
   await page.waitForTimeout(250);
   const report2 = await checkReport(page, 180000);
-  step(`(${tag}) 5e tras deshacer y volver a comprobar, el FS es el de antes (1e-12)`, report2.results.every((r, i) => Math.abs(r.fos - rows[i].fos) < 1e-12), { a: rows.map((r) => r.fos), b: report2.results.map((r) => r.fos) });
+  step(`(${tag}) 5e tras deshacer y volver a calcular, el FS es el de antes (1e-12)`, report2.results.every((r, i) => Math.abs(r.fos - rows[i].fos) < 1e-12), { a: rows.map((r) => r.fos), b: report2.results.map((r) => r.fos) });
   step(`(${tag}) sin errores del motor ni de consola`, (await page.evaluate(() => window.__errors.length)) === 0);
   await browser.close();
 }

@@ -39,7 +39,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { scope: 'global', keys: 'Ctrl+Mayús+Z o Ctrl+Y', action: 'Rehacer', probes: [{ key: 'Z', ctrl: true, shift: true }, { key: 'y', ctrl: true }], shortcutAction: 'redo' },
   { scope: 'global', keys: 'Ctrl+S', action: 'Guardar el modelo (.ogs.json)', probes: [{ key: 's', ctrl: true }], shortcutAction: 'save' },
   { scope: 'global', keys: 'Ctrl+O', action: 'Abrir un archivo', probes: [{ key: 'o', ctrl: true }], shortcutAction: 'open' },
-  { scope: 'global', keys: 'Ctrl+Intro', action: 'Comprobar (validar y calcular)', probes: [{ key: 'Enter', ctrl: true }], shortcutAction: 'check' },
+  { scope: 'global', keys: 'Ctrl+Intro', action: 'Calcular (validar y calcular)', probes: [{ key: 'Enter', ctrl: true }], shortcutAction: 'check' },
   { scope: 'global', keys: 'V', action: 'Herramienta «Seleccionar»', probes: [{ key: 'v' }], shortcutAction: 'tool:select' },
   { scope: 'global', keys: 'A', action: 'Herramienta «Agregar vértice»', probes: [{ key: 'a' }], shortcutAction: 'tool:add_vertex' },
   { scope: 'global', keys: 'R', action: 'Herramienta «Dibujar región»: clic o toque (o Espacio) colocan un vértice, Intro cierra la región y Esc cancela', probes: [{ key: 'r' }], shortcutAction: 'tool:draw_region' },
@@ -345,7 +345,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'critical-surface',
     term: 'Superficie crítica',
     definition:
-      'La superficie de deslizamiento con el menor FS entre todas las que se probaron. Es la que se dibuja tras «Comprobar» con una búsqueda. Si el método no convergió, la superficie mostrada es solo la última evaluada y no debe leerse como resultado.',
+      'La superficie de deslizamiento con el menor FS entre todas las que se probaron. Es la que se dibuja tras «Calcular» con una búsqueda. Si el método no convergió, la superficie mostrada es solo la última evaluada y no debe leerse como resultado.',
   },
   {
     id: 'search',
@@ -430,7 +430,7 @@ export const WALL_HELP = {
     'Muro en voladizo y empuje sísmico: k_v positivo hacia arriba; reduce el peso efectivo.',
     'Muro berlinés y tablestaca: el documento no tiene sismo, así que no hay k_v.',
   ],
-  calculate: 'La acción de calcular está en el pie de la barra «Modelo»: «Calcular» en un muro. El talud todavía lo llama «Comprobar».',
+  calculate: 'La acción de calcular está en el pie de la barra «Modelo»: «Calcular», igual en el talud y en el muro.',
 } as const;
 
 /** Índice interno de la ayuda. */

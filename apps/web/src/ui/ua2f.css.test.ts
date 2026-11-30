@@ -73,7 +73,7 @@ describe('F5: tabla de resultados', () => {
   });
 });
 
-describe('F6: la tecla decorativa de «Comprobar»', () => {
+describe('F6: la tecla decorativa de «Calcular»', () => {
   it('se oculta hasta 1099 px y con puntero táctil', () => {
     const css = read('../editor/app/shell/shell.css');
     const m = /@media\s*\(max-width:\s*1099px\),\s*\(pointer:\s*coarse\)\s*\{\s*\.ua-check-wrap \.ua-kbd\s*\{\s*display:\s*none;/.exec(css);

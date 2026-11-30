@@ -159,9 +159,9 @@ export interface CheckButtonState {
 /** Texto y estado del botón «Comprobar» según el cálculo y el estado del motor (R7-14). */
 export function checkButtonState(s: { busy: boolean; engineStatus: EngineStatus }): CheckButtonState {
   if (s.busy) return { label: 'Calculando…', disabled: true, status: null };
-  if (s.engineStatus === 'loading') return { label: 'Comprobar', disabled: true, status: 'Cargando el motor…' };
+  if (s.engineStatus === 'loading') return { label: 'Calcular', disabled: true, status: 'Cargando el motor…' };
   if (s.engineStatus === 'failed') {
-    return { label: 'Comprobar', disabled: true, status: 'El motor no está disponible. Reinícielo o recargue la página.' };
+    return { label: 'Calcular', disabled: true, status: 'El motor no está disponible. Reinícielo o recargue la página.' };
   }
-  return { label: 'Comprobar', disabled: false, status: null };
+  return { label: 'Calcular', disabled: false, status: null };
 }

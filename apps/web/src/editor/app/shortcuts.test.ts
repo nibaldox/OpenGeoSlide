@@ -12,7 +12,7 @@ describe('shortcutFor', () => {
     expect(shortcutFor(k('z', { metaKey: true }))).toBe('undo');
   });
 
-  it('guardar, abrir y comprobar', () => {
+  it('guardar, abrir y calcular', () => {
     expect(shortcutFor(k('s', { ctrlKey: true }))).toBe('save');
     expect(shortcutFor(k('o', { ctrlKey: true }))).toBe('open');
     expect(shortcutFor(k('Enter', { ctrlKey: true }))).toBe('check');

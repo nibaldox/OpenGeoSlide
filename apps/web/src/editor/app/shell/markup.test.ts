@@ -100,7 +100,7 @@ describe('PaletteTools', () => {
 const foot = (over: Partial<ActionFootProps> = {}): string =>
   renderToStaticMarkup(
     createElement(ActionFoot, {
-      check: { label: 'Comprobar', disabled: false, title: 'Ctrl+Intro', onCheck: noop, variant: 'foot' },
+      check: { label: 'Calcular', disabled: false, title: 'Ctrl+Intro', onCheck: noop, variant: 'foot' },
       stale: false,
       busy: false,
       onCancel: noop,
@@ -115,12 +115,12 @@ const foot = (over: Partial<ActionFootProps> = {}): string =>
   );
 
 describe('ActionFoot', () => {
-  it('«Comprobar» con la tecla aria-hidden, «Informe PDF» y sin avisos de más', () => {
+  it('«Calcular» con la tecla aria-hidden, «Informe PDF» y sin avisos de más', () => {
     const html = foot();
-    expect(html).toContain('<span>Comprobar</span>');
+    expect(html).toContain('<span>Calcular</span>');
     // UA-E2: la tecla es un hermano decorativo, fuera del botón.
     const button = html.slice(html.indexOf('<button'), html.indexOf('</button>') + 9);
-    expect(button.replace(/<[^>]+>/g, '')).toBe('Comprobar');
+    expect(button.replace(/<[^>]+>/g, '')).toBe('Calcular');
     expect(html).toMatch(/<\/button><kbd class="gs-kbd ua-kbd" aria-hidden="true">Ctrl Intro<\/kbd>/);
     expect(html).toContain('Informe PDF');
     expect(html).not.toContain('Cancelar cálculo');
@@ -133,7 +133,7 @@ describe('ActionFoot', () => {
     expect(foot({ engineFailed: true })).toContain('Reiniciar el motor');
   });
   it('la pista de exportación conserva su data-testid', () => {
-    expect(foot({ exportHint: 'Pulse «Comprobar»' })).toMatch(/id="ea-export-hint"[^>]*data-testid="export-hint"/);
+    expect(foot({ exportHint: 'Pulse «Calcular»' })).toMatch(/id="ea-export-hint"[^>]*data-testid="export-hint"/);
   });
   it('oculto con la barra plegada', () => {
     expect(foot({ hidden: true })).toContain(' hidden');
@@ -205,10 +205,10 @@ describe('StepList con avisos (UA-E3 §4)', () => {
 
 describe('ResultsView sin cálculo (UA-E3 §1, B-13d)', () => {
   const html = renderToStaticMarkup(createElement(ResultsView, { run: null, current: false, hasDrafts: false, shownMethod: null, onShowMethod: noop, diagnostics: null }));
-  it('no repite «Comprobar» como botón: queda el del pie o el de la cabecera', () => {
+  it('no repite «Calcular» como botón: queda el del pie o el de la cabecera', () => {
     expect(html).toContain('data-testid="results-empty"');
     expect(html).not.toContain('<button');
-    expect(html).toContain('«Comprobar»');
+    expect(html).toContain('«Calcular»');
   });
 });
 
@@ -216,7 +216,7 @@ describe('barra plegada: acciones en la cabecera del área (UA-E3 §2, A-06)', (
   const actions = (over: Record<string, unknown> = {}): string =>
     renderToStaticMarkup(
       createElement(CollapsedActions, {
-        check: { label: 'Comprobar', disabled: false, title: 'Ctrl+Intro', onCheck: noop },
+        check: { label: 'Calcular', disabled: false, title: 'Ctrl+Intro', onCheck: noop },
         busy: false,
         onCancel: noop,
         engineFailed: false,
@@ -224,9 +224,9 @@ describe('barra plegada: acciones en la cabecera del área (UA-E3 §2, A-06)', (
         ...over,
       }),
     );
-  it('«Comprobar» siempre; «Cancelar cálculo» y «Reiniciar el motor» solo cuando corresponden', () => {
+  it('«Calcular» siempre; «Cancelar cálculo» y «Reiniciar el motor» solo cuando corresponden', () => {
     const idle = actions();
-    expect(idle).toContain('<span>Comprobar</span>');
+    expect(idle).toContain('<span>Calcular</span>');
     expect(idle).not.toContain('Cancelar cálculo');
     expect(idle).not.toContain('Reiniciar el motor');
     expect(actions({ busy: true })).toContain('Cancelar cálculo');
@@ -236,7 +236,7 @@ describe('barra plegada: acciones en la cabecera del área (UA-E3 §2, A-06)', (
     expect(actions()).not.toContain('Ctrl Intro');
   });
   it('la pista de bloqueo es un nodo propio con el mismo id y data-testid que en el pie', () => {
-    const html = renderToStaticMarkup(createElement(ExportHint, { text: 'Pulse «Comprobar»' }));
+    const html = renderToStaticMarkup(createElement(ExportHint, { text: 'Pulse «Calcular»' }));
     expect(html).toMatch(/id="ea-export-hint"[^>]*data-testid="export-hint"/);
   });
 });

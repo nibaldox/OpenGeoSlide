@@ -110,7 +110,7 @@ describe('R16B-01: EditorApp enruta Guardar, Ctrl+S y la paleta por saveDocument
   it('el atajo `save` (Ctrl+S y paleta) confirma el campo con foco y llama a onSave', () => {
     expect(src).toMatch(/save: \(\) => \{\s+commitFocusedField\(document\.activeElement\);\s+onSave\(\);\s+\},/);
   });
-  it('el botón «Guardar» se deshabilita con borradores, con el mismo motivo que «Comprobar»', () => {
+  it('el botón «Guardar» se deshabilita con borradores, con el mismo motivo que «Calcular»', () => {
     const start = src.indexOf('onClick={onSave}');
     const block = src.slice(start - 80, start + 330);
     expect(block).toContain('disabled={hasDrafts}');
