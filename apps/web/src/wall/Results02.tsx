@@ -125,7 +125,7 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
 
 function CaseTable({ grid }: { grid: CaseGrid }) {
   return (
-    <table className="wall-table">
+    <table className="wall-table wall-cases">
       <caption>Casos del informe, en su orden (el caso por omisión va marcado)</caption>
       <thead>
         <tr>

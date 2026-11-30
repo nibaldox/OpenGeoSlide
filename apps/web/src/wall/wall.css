@@ -193,6 +193,16 @@
   font-size: 0.75em;
 }
 
+/* Tabla de casos del muro en voladizo (MB-E16, punto 2 de la revisión de la web): los encabezados de caso y los valores
+   se parten en líneas por espacios (nunca dentro de una palabra), la magnitud tiene su columna y los tres casos caben sin
+   desplazamiento a 1280 y 1440 px. Por debajo de ese ancho la tabla se desplaza, como respaldo. */
+.wall-cases thead th,
+.wall-cases .num,
+.wall-cases .wall-unit,
+.wall-cases .wall-meta {
+  white-space: normal;
+}
+
 /* ── Formulario (MB-WB) ─────────────────────────────────────────────────────────────────────────── */
 
 .wall-toolbar {
