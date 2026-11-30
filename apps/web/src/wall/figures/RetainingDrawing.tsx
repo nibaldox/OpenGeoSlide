@@ -108,14 +108,17 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         {fig.labels.map(
           (l) =>
             l.guide && (
-              <line key={`g-${l.id}`} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
+              <line key={`g-${l.id}`} data-label={l.id} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
             ),
         )}
 
         <circle className="fig-origin" cx={fig.origin.x} cy={fig.origin.y} r={3} />
+        {fig.points.map((p, i) => (
+          <circle key={`wp${i}`} className="fig-weight-point" cx={p.x} cy={p.y} r={2.5} />
+        ))}
 
         {fig.labels.map((l) => (
-          <text key={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
+          <text key={l.id} data-label={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
             <SymSvg text={l.text} />
           </text>
         ))}
@@ -137,6 +140,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
             <span key={it.label}>
               {i > 0 ? ' · ' : ''}
               <SymHtml text={it.label} /> {it.label === 'N' && it.value <= 0 ? 'sin contacto' : formatDecimal(it.value, 1)}
+              {fig.forcesOutside.includes(it.label) ? ' (sin símbolo en el dibujo)' : ''}
             </span>
           ))}
         </li>
