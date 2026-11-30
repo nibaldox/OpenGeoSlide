@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { describeAnalysis } from '../../App';
+import { describeAnalysis } from '../../slope/CasesView';
 import type { Model } from '../../engine/types';
 import { geotechAdvisories } from '../state/geotech';
 import { baseDoc, mat } from '../state/testFixtures';

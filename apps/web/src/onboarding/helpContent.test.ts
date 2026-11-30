@@ -10,6 +10,7 @@ import {
   PROFESSIONAL_WARNING,
   QUICK_START,
   SHORTCUTS,
+  WALL_HELP,
   glossaryTerms,
   type KeyProbe,
 } from './helpContent';
@@ -129,8 +130,28 @@ describe('enlaces, advertencia y limitaciones', () => {
 describe('índice interno', () => {
   it('cada sección tiene id único y título', () => {
     expect(new Set(HELP_SECTIONS.map((s) => s.id)).size).toBe(HELP_SECTIONS.length);
-    expect(HELP_SECTIONS.map((s) => s.id)).toEqual(['quick-start', 'glossary', 'shortcuts', 'limits', 'warning', 'links']);
+    expect(HELP_SECTIONS.map((s) => s.id)).toEqual(['quick-start', 'muros', 'glossary', 'shortcuts', 'limits', 'warning', 'links']);
     for (const s of HELP_SECTIONS) expect(s.title.length).toBeGreaterThan(3);
+  });
+});
+
+describe('sección «Diseño de muros» (MB-E20 punto 5)', () => {
+  it('nombra los cuatro tipos con los títulos de la cabecera y el sentido de k_v de cada documento', () => {
+    expect(HELP_SECTIONS.find((s) => s.id === 'muros')?.title).toBe('Diseño de muros');
+    const names = WALL_HELP.types.map((t) => t.title);
+    expect(names).toEqual(['Muro en voladizo', 'Muro berlinés anclado', 'Empuje sísmico', 'Tablestaca en voladizo']);
+    const kv = WALL_HELP.kv.join('\n');
+    expect(kv).toContain('Talud: k_v positivo hacia abajo');
+    expect(kv).toContain('Muro en voladizo y empuje sísmico: k_v positivo hacia arriba');
+    expect(kv).toContain('Muro berlinés y tablestaca');
+  });
+  it('explica cómo se cambia de documento (Nuevo, Ejemplos, Abrir, la dirección) y que el muro calcula con «Calcular»', () => {
+    const text = WALL_HELP.changing.join('\n');
+    expect(text).toContain('Archivo ▸ Nuevo ▸ Muro');
+    expect(text).toContain('Archivo ▸ Nuevo ▸ Talud');
+    expect(text).toContain('.ogw.json');
+    expect(text).toContain('?herramienta=muros');
+    expect(WALL_HELP.calculate).toContain('«Calcular»');
   });
 });
 

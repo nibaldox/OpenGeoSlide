@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { describeAnalysis } from '../App';
+import { describeAnalysis } from '../slope/CasesView';
 import { stepStates } from '../editor/app/shellModel';
 import { resultsCsv } from '../editor/app/reportInput';
 import type { ModelDoc } from '../editor/types';

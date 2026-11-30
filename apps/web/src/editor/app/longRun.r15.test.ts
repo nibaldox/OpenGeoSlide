@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { formatCasesProgress } from '../../App';
+import { formatCasesProgress } from '../../slope/CasesView';
 import { ResultSummary, formatBusyText } from './ResultSummary';
 
 describe('R15B-11: progreso en cálculos largos', () => {
