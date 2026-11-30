@@ -763,3 +763,11 @@ la diferencia queda muy por debajo de la tolerancia de 1e-9.
 - `residuals.max_moment_integrated` es la diferencia `M_integrado − M_máx` (kN·m/m), no el momento integrado; la
   puerta es `|diferencia| ≤ 1e-9·M_máx`.
 - Cada brief fija su `CARGO_TARGET_DIR`: el entorno de los escritores puede heredar el de otro worktree.
+
+### MB-E10 · Resultados de M5 y la regresión privada sin nombres
+
+- `optimization.comparison.savings_ratio` = ahorro / objetivo del diseño del documento (no del óptimo).
+- El objetivo del diseño del documento usa las reglas de `optimization.objective` si existen; sin `optimization`,
+  las de omisión (`minimum`, `ceil`).
+- La prueba privada no nombra las variantes del bloque: las lee del manifiesto (`variantes`, con su `regla` y sus
+  `cambios`), que vive fuera del repositorio.
