@@ -96,6 +96,12 @@
   font-size: 13px;
 }
 
+.wall-field select {
+  /* Altura de los selects del editor (32 px, como `.ep-panel select`). */
+  height: 32px;
+  padding: 0 10px;
+}
+
 .wall-doc {
   min-height: 320px;
   resize: vertical;
