@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_VALUE } from './format';
 import { seismicFigureInput } from './figureInputs';
-import { caseGrid, NO_CONTACT_TEXT, seismicCells, seismicColumns } from './results02';
+import { caseGrid, minIndexOf, NO_CONTACT_TEXT, seismicCells, seismicColumns } from './results02';
 import { isRetainingReport, isSeismicTable, reportKind, type WallRetainingCase, type WallRetainingReport, type WallSeismicRow, type WallSeismicTable } from './types';
 
 const CASE: WallRetainingCase = {
@@ -121,5 +121,44 @@ describe('filas sísmicas con altura y momento null (punto 5 de MB-E16)', () => 
   it('la figura sísmica no depende de la altura ni del momento', () => {
     const input = seismicFigureInput(seismicTable(ROW_NO_HEIGHT));
     expect(input.rows[0]).toEqual({ kh: 0.1, status: 'ok', deltaPae: 20, deltaPaeHorizontal: 19, deltaPaeSeedWhitman: 15 });
+  });
+});
+
+describe('mín. en la tabla de casos (punto 13 de MB-E16)', () => {
+  const at = (fs: number | null, fsNoPassive: number, overturning: number, id: WallRetainingCase['id'] = 'rankine'): WallRetainingCase => ({
+    ...CASE,
+    id,
+    fs_sliding: fs,
+    fs_sliding_without_passive: fsNoPassive,
+    fs_overturning: overturning,
+    wedge_angle: id === 'coulomb_wedge_without_adhesion' ? 30 : null,
+  });
+  const cases: WallRetainingCase[] = [
+    at(1.5, 1.2, 2.0),
+    at(1.2, 0.9, 3.1, 'coulomb_corresponding_states'),
+    at(null, 0.7, 1.4, 'coulomb_wedge_without_adhesion'),
+  ];
+
+  it('en cada FS, «mín.» va en la columna del menor caso; con sin contacto, esa columna no cuenta', () => {
+    const grid = caseGrid(cases, 'rankine');
+    expect(grid.rows.find((r) => r.symbol === 'FS_desl')?.min).toBe(1);
+    expect(grid.rows.find((r) => r.symbol === 'FS_desl sin pasivo')?.min).toBe(2);
+    expect(grid.rows.find((r) => r.symbol === 'FS_volc')?.min).toBe(2);
+  });
+
+  it('las filas que no son FS no llevan «mín.»', () => {
+    const grid = caseGrid(cases, 'rankine');
+    for (const row of grid.rows) {
+      if (!['FS_desl', 'FS_desl sin pasivo', 'FS_volc'].includes(row.symbol)) expect(row.min).toBeUndefined();
+    }
+  });
+
+  it('todos sin contacto: no hay mínimo', () => {
+    expect(minIndexOf([null, null])).toBeNull();
+    expect(minIndexOf([])).toBeNull();
+  });
+
+  it('en empate, la primera columna', () => {
+    expect(minIndexOf([2, 1, 1])).toBe(1);
   });
 });

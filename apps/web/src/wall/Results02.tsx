@@ -149,6 +149,7 @@ function CaseTable({ grid }: { grid: CaseGrid }) {
             {row.values.map((value, index) => (
               <td key={index} className="num">
                 {value}
+                {row.min === index ? <span className="wall-meta"> mín.</span> : null}
               </td>
             ))}
           </tr>
@@ -196,6 +197,7 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
           ))}
         </tbody>
       </table>
+      <p className="wall-meta">El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico.</p>
       {note ? (
         <p className="wall-meta wall-note">
           <Sym text={note} />
@@ -326,8 +328,12 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
         <ValueTable caption="Coeficientes, roces y adhesión" rows={coefficientRows(s.coefficients)} />
       </Block>
 
-      <Block id="wall-r-3" title="3) Casos de equilibrio" equations={caseEquations(s.cases)}>
+      <Block id="wall-r-3" title="3) Casos de equilibrio y FS estáticos" equations={caseEquations(s.cases)}>
         <CaseTable grid={grid} />
+        <p className="wall-meta">
+          FS estáticos: «mín.» marca, en cada FS, el caso con el menor valor (sin contacto no cuenta). El caso por omisión es el
+          marcado en la cabecera.
+        </p>
       </Block>
 
       {report.seismic ? (

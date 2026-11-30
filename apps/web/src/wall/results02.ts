@@ -124,6 +124,19 @@ export interface CaseGridRow {
   label: string;
   unit: string;
   values: string[];
+  /** En las filas de FS: la columna (índice de caso) del menor valor, que se marca «mín.»; `null` si no hay ninguno. */
+  min?: number | null;
+}
+
+/** Índice del menor valor numérico de la fila (el primero, si hay empate); `null` si no hay ninguno. */
+export function minIndexOf(values: readonly (number | null)[]): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
+    if (v === null || !Number.isFinite(v)) continue;
+    if (best === null || v < (values[best] as number)) best = i;
+  }
+  return best;
 }
 
 export interface CaseGrid {
@@ -141,6 +154,13 @@ export function slidingText(value: number | null): string {
 export function caseGrid(cases: readonly WallRetainingCase[], defaultCase: WallCaseId): CaseGrid {
   const columns = cases.map((c) => ({ id: c.id, label: CASE_LABEL[c.id], isDefault: c.id === defaultCase }));
   const pick = (f: (c: WallRetainingCase) => number | null, decimals: number): string[] => cases.map((c) => fmt(f(c), decimals));
+  const fsRow = (symbol: string, label: string, raw: readonly (number | null)[]): CaseGridRow => ({
+    symbol,
+    label,
+    unit: '—',
+    values: raw.map((v) => slidingText(v)),
+    min: minIndexOf(raw),
+  });
   const rows: CaseGridRow[] = [
     { symbol: 'P_Ah', label: 'Activo, componente horizontal', unit: 'kN/m', values: pick((c) => c.active_h, 2) },
     { symbol: 'P_Av', label: 'Activo, componente vertical (en x = B)', unit: 'kN/m', values: pick((c) => c.active_v, 2) },
@@ -149,11 +169,11 @@ export function caseGrid(cases: readonly WallRetainingCase[], defaultCase: WallC
     { symbol: 'P_Ph', label: 'Pasivo, componente horizontal', unit: 'kN/m', values: pick((c) => c.passive_h, 2) },
     { symbol: 'P_Pv', label: 'Pasivo, componente vertical (hacia arriba)', unit: 'kN/m', values: pick((c) => c.passive_v, 2) },
     { symbol: 'N', label: 'Fuerza normal sobre la base', unit: 'kN/m', values: pick((c) => c.normal, 2) },
-    { symbol: 'FS_desl', label: 'FS al deslizamiento, con pasivo (MV-5)', unit: '—', values: cases.map((c) => slidingText(c.fs_sliding)) },
-    { symbol: 'FS_desl sin pasivo', label: 'FS al deslizamiento, sin pasivo', unit: '—', values: pick((c) => c.fs_sliding_without_passive, 2) },
+    fsRow('FS_desl', 'FS al deslizamiento, con pasivo (MV-5)', cases.map((c) => c.fs_sliding)),
+    fsRow('FS_desl sin pasivo', 'FS al deslizamiento, sin pasivo', cases.map((c) => c.fs_sliding_without_passive)),
     { symbol: 'M_R', label: 'Momento resistente, M_W + (P_Av + P_qv)·B', unit: 'kN·m/m', values: pick((c) => c.resisting_moment, 2) },
     { symbol: 'M_V', label: 'Momento volcante (MV-6)', unit: 'kN·m/m', values: pick((c) => c.overturning_moment, 2) },
-    { symbol: 'FS_volc', label: 'FS al volcamiento (MV-6)', unit: '—', values: pick((c) => c.fs_overturning, 2) },
+    fsRow('FS_volc', 'FS al volcamiento (MV-6)', cases.map((c) => c.fs_overturning)),
     { symbol: 'θ', label: 'Ángulo de la cuña (MV-4b)', unit: '°', values: cases.map((c) => (c.wedge_angle === null ? NO_VALUE : fmt(c.wedge_angle, 2))) },
   ];
   return { columns, rows };
