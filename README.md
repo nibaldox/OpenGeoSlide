@@ -169,7 +169,9 @@ también admitido por la v0.2), el **muro en voladizo** con vástago, losa, punt
 el **empuje sísmico** de un relleno con Mononobe-Okabe y Seed y Whitman (`earth_thrust`) y la **tablestaca en voladizo**
 en arena (`cantilever_sheet_pile`), estos tres en la v0.2. Da presiones, cargas, anclajes, pilas o tablestaca, factores de
 seguridad y empotramiento, y el barrido de separaciones e inclinaciones del muro berlinés. Lo leen la CLI `ogs wall`, el
-paquete de Python (`opengeoslide.wall_design`) y el módulo WebAssembly `ogs-wall-wasm`.
+paquete de Python (`opengeoslide.wall_design`) y el módulo WebAssembly `ogs-wall-wasm`. En la aplicación web, el botón
+«Muros» de la cabecera abre la herramienta (`?herramienta=muros`): formulario, figuras a escala, tablas y CSV, todo
+calculado en el navegador.
 
 ```text
 ogs wall examples/fhwa-ejemplo-1.ogw.json          # informe JSON
