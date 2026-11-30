@@ -7,12 +7,16 @@
 pub mod anchors;
 pub mod catalog;
 pub mod design;
+pub mod earth;
 pub mod error;
 pub mod model;
 pub mod num;
 pub mod pile;
 pub mod pressure;
 pub mod report;
+pub mod retaining;
+pub mod seismic;
+pub mod sheet_pile;
 pub mod sweep;
 
 use report::Report;
