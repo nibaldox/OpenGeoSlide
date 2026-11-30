@@ -131,17 +131,6 @@ async function visit(browser, { label, url, hold = false }) {
   }
 }
 
-/** Valor (3.ª celda) de la fila de una tabla cuya magnitud (2.ª celda) es `label`; `null` si no hay fila. */
-async function valueOf(page, label) {
-  return page.evaluate((wanted) => {
-    for (const tr of document.querySelectorAll('table tbody tr')) {
-      const magnitude = tr.querySelectorAll('td')[1]?.textContent.trim() ?? '';
-      if (magnitude === wanted) return tr.querySelectorAll('td')[2]?.textContent.trim() ?? null;
-    }
-    return null;
-  }, label);
-}
-
 /** Tabla de peticiones de una ruta: una línea INFO por respuesta y una de totales. */
 function report(label, records) {
   const rows = records.map((r) => ({ ...r }));
@@ -164,14 +153,18 @@ try {
   // 1. /?herramienta=muros: sin el módulo del editor, y la página calcula FHWA.
   const w = await visit(browser, { label: 'muros', url: WALL });
   try {
-    await w.page.waitForSelector('#wall-kind', { timeout: 60000 });
+    // El armazón de muros (MB-E19): el chip de estado de la cabecera dice «Calculado» tras calcular. La tabla con T_H1 = 168,5
+    // es de la vista «Resultados» (P1-U2): su comprobación vuelve con esa vista.
+    await w.page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
     await w.page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    // Los ejemplos publicados están en el menú «Archivo» (como en el editor): se abre y se elige.
+    await w.page.getByRole('button', { name: 'Archivo', exact: true }).click();
     await w.page.selectOption('#wall-example', 'fhwa_ejemplo_1');
     await w.page.getByRole('button', { name: 'Calcular', exact: true }).click();
-    await w.page.waitForSelector('.wall-status', { timeout: 60000 });
+    await w.page.waitForFunction(() => /^Calculado/.test(document.querySelector('[data-testid="run-status"]')?.textContent ?? ''), null, { timeout: 60000 });
     await w.page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled, null, { timeout: 60000 });
-    const th1 = await valueOf(w.page, 'Carga horizontal, zona 1');
-    check('muros: la página calcula FHWA (T_H1 = 168,5)', th1 === '168,5', { valor: th1 });
+    const chip = ((await w.page.locator('[data-testid="run-status"]').textContent()) ?? '').trim();
+    check('muros: la página calcula FHWA (chip «Calculado»)', /^Calculado/.test(chip), { chip });
     await Promise.all(w.pending);
     const wallRoute = report('muros', w.records);
     summary.rutas.muros = wallRoute;
