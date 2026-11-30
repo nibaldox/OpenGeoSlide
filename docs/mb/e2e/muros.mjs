@@ -572,7 +572,7 @@ async function codeLeaks(page) {
  * «Descartar los cambios sin guardar». «Seguir editando» deja todo igual (también el `<select>`); aceptar reemplaza.
  */
 async function replaceConfirm(browser, theme, tag) {
-  const { ctx, page, errors } = await openContext(browser, theme);
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
   try {
     await page.goto(WALL);
     await page.waitForSelector('#wall-kind', { timeout: 60000 });
@@ -588,6 +588,8 @@ async function replaceConfirm(browser, theme, tag) {
     await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     const title = await dialogTitle(page);
     check(`${tag}: con cambios sin guardar, elegir otro ejemplo pide «${DISCARD_TITLE}»`, title === DISCARD_TITLE, { titulo: title });
+    const message = (await page.getByRole('alertdialog').locator('p').first().textContent()) ?? '';
+    check(`${tag}: el diálogo de muros dice que el documento de muro no tiene historial de deshacer y que se guarda con Ctrl+S`, message.startsWith('El documento de muro tiene cambios que no se han guardado en un archivo.') && message.includes('Ctrl+S'), { mensaje: message.slice(0, 80) });
     await shot(page, `${tag}-confirmacion-cambiar-ejemplo`);
     await keepEditing(page);
     const kept = { ejemplo: await valueById(page, 'wall-example'), kv: await valueById(page, 'wf-seismic-kv') };
@@ -632,7 +634,7 @@ async function replaceConfirm(browser, theme, tag) {
  * «Recuperar el borrador» (el documento vuelve al formulario y cuenta como cambio sin guardar) o «Descartarlo».
  */
 async function draftRecovery(browser, theme, tag) {
-  const { ctx, page, errors } = await openContext(browser, theme);
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
   try {
     await page.goto(WALL);
     await page.waitForSelector('#wall-kind', { timeout: 60000 });
@@ -753,12 +755,31 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 }
 
 /**
+ * U-09 (MB-F0A): cada región con desplazamiento es enfocable (`tabindex=0`, `role=region`, con nombre) si y solo si desborda.
+ * Una tabla que cabe no suma parada de tabulación.
+ */
+async function regionsHonest(page, tag) {
+  const regions = await page.evaluate(() =>
+    [...document.querySelectorAll('.wall-scroll')].map((el) => ({
+      desborda: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+      enfocable: el.tabIndex === 0 && el.getAttribute('role') === 'region' && (el.getAttribute('aria-label') ?? '').trim() !== '',
+      nombre: el.getAttribute('aria-label'),
+    })),
+  );
+  const bad = regions.filter((r) => r.desborda !== r.enfocable);
+  check(`${tag}: ${regions.length} regiones con desplazamiento; enfocables con nombre solo si desbordan`, bad.length === 0, {
+    desbordan: regions.filter((r) => r.desborda).length,
+    malas: bad.slice(0, 3),
+  });
+}
+
+/**
  * Axe en los estados de la herramienta (U-09 y el resto): berlinés, voladizo, sismo, tablestaca y la pestaña JSON. Sin
  * violaciones serias ni críticas en cada uno; el barrido sísmico es una región enfocable con nombre.
  */
-async function axeStates(browser, theme) {
-  const tag = theme === 'dark' ? 'oscuro' : 'claro';
-  const { ctx, page, errors } = await openContext(browser, theme);
+async function axeStates(browser, theme, width) {
+  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}px`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
   try {
     await page.goto(WALL);
     await page.waitForSelector('#wall-kind', { timeout: 60000 });
@@ -769,15 +790,23 @@ async function axeStates(browser, theme) {
       ['kramer_ejemplo_11_1', 'sismo'],
       ['das_tablestaca', 'tablestaca'],
     ]) {
-      if (await calculate(page, file)) await axeSerious(page, `${tag}: ${label} calculado`);
-      else check(`${tag}: ${label} calcula para el axe`, false, {});
+      if (await calculate(page, file)) {
+        await axeSerious(page, `${tag}: ${label} calculado`);
+        await regionsHonest(page, `${tag}: ${label} calculado`);
+      } else check(`${tag}: ${label} calcula para el axe`, false, {});
       if (file === 'kramer_ejemplo_11_1') {
-        // U-09: la tabla del barrido sísmico (con desplazamiento) está en una región enfocable con nombre.
-        const region = await page.evaluate(() => {
-          const r = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
-          return r ? { tabIndex: r.tabIndex, nombre: r.getAttribute('aria-label') } : null;
+        // U-09: el barrido sísmico, si desborda, es una región enfocable con nombre; si cabe, no lo es. A 390 px desborda.
+        const seismic = await page.evaluate(() => {
+          const table = document.querySelector('table.wall-seismic');
+          const box = table?.parentElement;
+          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
+          return {
+            desborda: box ? box.scrollWidth > box.clientWidth + 1 : false,
+            enfocable: region !== null && region.tabIndex === 0,
+          };
         });
-        check(`${tag}: el barrido sísmico está en una región enfocable con nombre`, region !== null && region.tabIndex === 0, region ?? {});
+        check(`${tag}: el barrido sísmico ${seismic.desborda ? 'desborda y es una región enfocable con nombre' : 'cabe y no es región'}`, seismic.desborda === seismic.enfocable, seismic);
+        if (width === 390) check(`${tag}: a 390 px, el barrido sísmico desborda`, seismic.desborda, seismic);
       }
     }
     await page.getByRole('tab', { name: 'JSON' }).click();
@@ -1013,7 +1042,8 @@ try {
     const tag = theme === 'dark' ? 'oscuro' : 'claro';
     await replaceConfirm(browser, theme, tag);
     await draftRecovery(browser, theme, tag);
-    await axeStates(browser, theme);
+    await axeStates(browser, theme, 1440);
+    await axeStates(browser, theme, 390);
   }
   await subtitleAndShortcuts(browser, 'light', 'claro');
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
