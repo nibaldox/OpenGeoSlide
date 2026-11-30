@@ -1096,3 +1096,39 @@ abría el ejemplo inicial del editor «sin cambios», que no es un documento nue
    - Con un resultado de una versión anterior dice «Resultados desactualizados»; hoy dice «Cambios sin calcular».
    - «Calculando…», «Calculado · …» y «Error de cálculo» no cambian.
 6. **Objetivos y A12.** El bloque cumple 24 px a 1440 y no desborda a 390 ni a 320. Ningún nombre lleva dingbats.
+
+### MB-E23 · El muro valida los datos obligatorios antes de calcular
+
+Se encontró al revisar la fase 2 en Chrome, con «Archivo ▸ Nuevo ▸ Muro ▸ Muro en voladizo» seguido de «Calcular»:
+
+- Los pasos dicen «Faltan 8 datos», pero el chip dice «Listo para calcular».
+- «Calcular» manda el documento incompleto al motor.
+- Se ve el error crudo del esquema en inglés: «meta: el documento no coincide con el esquema: missing field `id`».
+
+El talud, en cambio, valida en local antes de llamar al motor (`engineCheck.ts`: `validateLocal` y `localErrorsText`) y su
+chip dice «Modelo con N problemas». El motor y `ogs-wall` no cambian.
+
+1. **Faltantes.** Salen de la misma fuente que los resúmenes de los pasos (`wall/state/steps.ts`): los campos obligatorios
+   y los condicionales (`missingExtra`) de todos los pasos del tipo, no solo del paso activo. Se agrega una función pura
+   que devuelve la lista ordenada por paso, con `{ step, path, label }`. El rótulo es el del formulario. La cuenta de los
+   pasos y la de esta lista tienen que coincidir, y una prueba lo verifica para los 4 tipos.
+2. **Chip.** Sin resultado y con N > 0 faltantes, dice «Faltan N datos» (o «Falta 1 dato»), con tono de aviso. Su `title`
+   lista los rótulos; si son más de 6, muestra los 6 primeros y «y N más». Con 0 faltantes y sin resultado dice «Listo para
+   calcular» (MB-E22). Si hay un resultado y el documento cambió, «Resultados desactualizados» manda, aunque falten datos.
+3. **«Calcular» con faltantes** (botón, Ctrl+Intro y la cabecera plegada):
+   - No llama al motor y no borra el resultado anterior si existe.
+   - Muestra en el área de mensajes del Lienzo (la misma que hoy muestra el error) «Faltan N datos para calcular:», la
+     lista de rótulos agrupada por paso y un botón «Ir al primer dato que falta». Ese botón abre su paso, despliega la
+     barra si está plegada (o la hoja inferior en móvil) y lleva el foco al campo (`wf-<ruta>`).
+   - El mensaje se anuncia una vez en la región viva del armazón.
+   - El botón sigue habilitado, como en el talud.
+4. **Errores del esquema que llegan del motor** (JSON editado a mano o un caso que la lista no cubre): se traducen los
+   patrones de serde.
+   - «missing field `x`» → «falta el campo «x»».
+   - «unknown field `x`, expected …» → «campo desconocido «x»».
+   - «invalid type: X, expected Y» → «tipo no válido: se esperaba Y».
+   - «invalid value: …» → «valor no válido: …».
+   - Se conserva la ruta del documento («meta», «wall.key»…). El texto original queda en el `title` del mensaje.
+   - Ningún texto visible del muro lleva «missing field», «unknown field», «invalid type» ni «expected».
+5. **Documento nuevo.** El aviso «Documento nuevo de tipo «X».» suma «Complete los N datos que faltan o abra un ejemplo
+   desde «Archivo».», con el N real.
