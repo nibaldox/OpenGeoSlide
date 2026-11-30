@@ -1,0 +1,221 @@
+/* Figuras del diseño de muros (WA): sección a escala y diagrama aparente. Solo `var(--ui-…)` para color (la prueba
+   no-hardcoded-colors lo exige). Trazos distintos para cada elemento; la leyenda de SectionDrawing los describe. */
+
+.fig {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.fig-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.fig-text {
+  font-family: var(--ui-font-sans);
+  font-size: 12px;
+  fill: var(--ui-ink);
+}
+
+.fig-num {
+  font-family: var(--ui-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fig-scale {
+  font-weight: 600;
+}
+
+/* Rótulos sobre líneas: halo del color del fondo para que se lean cruzados por un trazo. */
+.fig-halo {
+  paint-order: stroke;
+  stroke: var(--ui-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.fig-axis {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+}
+
+/* Diagrama de presiones */
+.fig-wall {
+  fill: var(--ui-surface-sunken);
+  stroke: var(--ui-ink);
+  stroke-width: 1.5;
+}
+
+.fig-surcharge {
+  fill: var(--ui-info-bg);
+  stroke: var(--ui-info-border);
+  stroke-width: 1;
+}
+
+.fig-soil-pressure {
+  fill: var(--ui-accent-bg);
+  stroke: none;
+}
+
+.fig-total {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 1.75;
+}
+
+.fig-break {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.fig-dim {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+}
+
+.fig-load {
+  stroke: var(--ui-warn-ink);
+  stroke-width: 2;
+}
+
+.fig-arrowhead {
+  fill: var(--ui-warn-ink);
+}
+
+/* Sección */
+.fig-soil {
+  fill: var(--ui-surface-subtle);
+}
+
+.fig-soil-hatch {
+  fill-opacity: 1;
+}
+
+.fig-hatch {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 0.6;
+  stroke-opacity: 0.55;
+}
+
+.fig-ground {
+  stroke: var(--ui-ink);
+  stroke-width: 2;
+}
+
+.fig-floor {
+  stroke: var(--ui-ink);
+  stroke-width: 2;
+}
+
+.fig-guide {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.fig-plane {
+  stroke: var(--ui-err-ink);
+  stroke-width: 1.75;
+  stroke-dasharray: 8 4;
+}
+
+.fig-parallel {
+  stroke: var(--ui-warn-ink);
+  stroke-width: 1.25;
+  stroke-dasharray: 12 3 2 3;
+}
+
+.fig-angle {
+  fill: none;
+  stroke: var(--ui-ink);
+  stroke-width: 1;
+}
+
+.fig-free {
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.fig-bond {
+  stroke: var(--ui-accent);
+  stroke-width: 6;
+  stroke-opacity: 0.45;
+  stroke-linecap: butt;
+}
+
+.fig-cross {
+  fill: var(--ui-err-ink);
+  stroke: none;
+}
+
+.fig-bar {
+  stroke: var(--ui-ink);
+  stroke-width: 2;
+}
+
+/* Pie de figura y leyenda */
+.fig-caption {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ui-ink-muted);
+}
+
+.fig-scale-tag {
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.fig-legend {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--ui-ink-2, var(--ui-ink));
+}
+
+.fig-key {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 26px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.fig-key-wall {
+  height: 10px;
+  border: 1px solid var(--ui-ink);
+  background: var(--ui-surface-sunken);
+}
+
+.fig-key-plane {
+  border-top: 2px dashed var(--ui-err-ink);
+}
+
+.fig-key-parallel {
+  border-top: 1.25px dashed var(--ui-warn-ink);
+}
+
+.fig-key-free {
+  border-top: 2px solid var(--ui-accent);
+}
+
+.fig-key-bond {
+  border-top: 6px solid var(--ui-accent);
+  opacity: 0.45;
+}
+
+.fig-key-cross {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-err-ink);
+}
