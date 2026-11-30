@@ -26,5 +26,6 @@ test-hooks = []
 
 [dependencies]
 ogs-core = { version = "0.7.0", path = "../ogs-core" }
+ogs-wall = { version = "0.7.0", path = "../ogs-wall" }
 # abi3-py311: one wheel (cp311-abi3) for CPython >= 3.11, including 3.13 and 3.14.
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311"] }
