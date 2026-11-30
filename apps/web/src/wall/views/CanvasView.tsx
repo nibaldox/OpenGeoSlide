@@ -333,10 +333,7 @@ export function WallCanvasView(props: WallViewProps) {
             {hud.warnings > 0 ? (
               <p className="rs-advisories small" data-testid="rs-advisories">
                 <IconWarning size={13} />
-                <span>{hud.warnings === 1 ? '1 aviso del motor' : `${hud.warnings} avisos del motor`}</span>{' '}
-                <button type="button" className="rs-advisories-link link-button" onClick={() => onViewChange('results')}>
-                  Ver en Resultados
-                </button>
+                <span>{hud.warnings === 1 ? '1 aviso del motor' : `${hud.warnings} avisos del motor`}</span>
               </p>
             ) : null}
             {state === 'stale' ? (

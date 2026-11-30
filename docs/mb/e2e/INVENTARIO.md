@@ -112,3 +112,4 @@ de los cuatro tipos, tema por omisión.
 | Comprobación nueva | Qué mide |
 |---|---|
 | N · Notación con guion bajo | Ningún texto visible ni nombre accesible con «X_y» entre letras, en los cuatro tipos, sus pasos y vistas, y en los dos temas. |
+| Aviso de la línea de avisos del HUD | Sin «Ver en Resultados»: la línea de avisos es texto y el único enlace es «Ver tabla de resultados» (prueba vitest `canvasLinks.test.ts`). |
