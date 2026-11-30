@@ -21,14 +21,14 @@ export interface TourStep {
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: 'check',
-    title: 'Pulse «Comprobar» para obtener el FS',
-    body: 'Al arrancar está abierto el ejemplo ACADS 1(a). Pulse «Comprobar», al pie de la barra lateral, para obtener su factor de seguridad (FS) con los métodos elegidos en «Análisis»; con otro modelo abierto, calcula el de ese modelo. También funciona con Ctrl+Intro. El FS y los avisos aparecen en el resumen sobre el lienzo.',
+    title: 'Pulse «Calcular» para obtener el FS',
+    body: 'Al arrancar está abierto el ejemplo ACADS 1(a). Pulse «Calcular», al pie de la barra lateral, para obtener su factor de seguridad (FS) con los métodos elegidos en «Análisis»; con otro modelo abierto, calcula el de ese modelo. También funciona con Ctrl+Intro. El FS y los avisos aparecen en el resumen sobre el lienzo.',
     target: { selector: 'button.ea-primary' },
   },
   {
     id: 'materials',
     title: 'Edite geometría, materiales y agua',
-    body: 'En la barra lateral «Modelo», cada paso se abre en línea y muestra un resumen de su estado. Se editan la geometría (regiones y vértices), los materiales (peso unitario, cohesión y ángulo de fricción), el agua (línea piezométrica), la superficie o la búsqueda, el análisis, las cargas, el sismo y los datos del proyecto (título y unidades). Después de editar, vuelva a pulsar «Comprobar».',
+    body: 'En la barra lateral «Modelo», cada paso se abre en línea y muestra un resumen de su estado. Se editan la geometría (regiones y vértices), los materiales (peso unitario, cohesión y ángulo de fricción), el agua (línea piezométrica), la superficie o la búsqueda, el análisis, las cargas, el sismo y los datos del proyecto (título y unidades). Después de editar, vuelva a pulsar «Calcular».',
     // El tablist es `display: contents` (sin caja): se señala el contenedor de los pasos.
     target: { selector: '.ua-steps' },
   },

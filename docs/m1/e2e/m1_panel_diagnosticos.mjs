@@ -38,7 +38,7 @@ await openFile(page, file);
 step('el archivo con errores de rango se abre (la forma es válida): los errores los da la validación', (await page.locator('.ea-status strong').first().textContent()).includes('Las cinco capacidades de M1'));
 
 // 1. «Comprobar» no calcula y Diagnósticos lista las incidencias con el mensaje del motor
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForTimeout(800);
 await page.locator('#view-results').click(); // Diagnósticos vive en la vista «Resultados»
 await page.waitForSelector('.ep-issue', { timeout: 20000 });
@@ -48,7 +48,7 @@ const readIssues = () => page.$$eval('li.ep-issue-item', (l) => l.map((li, i) =>
 }));
 const issues = await readIssues();
 const errors = issues.filter((x) => x.badge === 'Error');
-step('«Comprobar» no calcula: dice cuántos errores hay y remite a Diagnósticos', /No se puede calcular/.test((await page.locator('[data-testid="live-alert"]').textContent()) ?? '') && errors.length >= EXPECTED.length, { errores: errors.length, alerta: (await page.locator('[data-testid="live-alert"]').textContent())?.slice(0, 160) });
+step('«Calcular» no calcula: dice cuántos errores hay y remite a Diagnósticos', /No se puede calcular/.test((await page.locator('[data-testid="live-alert"]').textContent()) ?? '') && errors.length >= EXPECTED.length, { errores: errors.length, alerta: (await page.locator('[data-testid="live-alert"]').textContent())?.slice(0, 160) });
 for (const e of EXPECTED) {
   const found = errors.find((x) => x.path === e.path);
   step(`Diagnósticos lista ${e.path} con el mensaje del motor, como botón`, found !== undefined && found.button && found.text.includes(e.text), { found: found ?? null, rutas: errors.map((x) => x.path) });
@@ -81,9 +81,9 @@ await page.keyboard.type('8');
 await page.keyboard.press('Enter');
 await page.waitForTimeout(200);
 step('con el foco en el JRC, escribir 8 e Intro lo corrige en el modelo (sin tocar el ratón)', (await page.locator('[data-path="/materials/3/jrc"]').inputValue()) === '8' && !(await panelErrors(page)).some((t) => /JRC/.test(t)), { errores: (await panelErrors(page)).filter((t) => /JRC/.test(t)) });
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForTimeout(800);
 const after = (await readIssues()).filter((x) => x.badge === 'Error').map((x) => x.path);
-step('al comprobar de nuevo, la incidencia del JRC ya no está y las demás siguen', !after.includes('/materials/3/jrc') && after.length === EXPECTED.length - 1, { after });
+step('al calcular de nuevo, la incidencia del JRC ya no está y las demás siguen', !after.includes('/materials/3/jrc') && after.length === EXPECTED.length - 1, { after });
 
 await finish(browser, page);

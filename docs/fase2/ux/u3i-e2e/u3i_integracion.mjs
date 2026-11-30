@@ -88,7 +88,7 @@ await dirtyEdit();
 const regionsBefore = await nRegions();
 const statusBefore = await status();
 await openMenu('Archivo');
-await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
 await page.waitForSelector(CONFIRM);
 const nuevoDlg = await confirmInfo();
 await page.keyboard.press('r'); // con el diálogo abierto, R no cambia de herramienta
@@ -101,7 +101,7 @@ step('3 Nuevo con cambios: diálogo propio (Cancelar es el foco seguro); R y Ctr
 await page.screenshot({ path: path.join(SHOTS, 'u3i-confirm-nuevo-pre.png') });
 
 await openMenu('Archivo');
-await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).click();
 await page.waitForSelector(CONFIRM);
 await page.getByRole('button', { name: 'Descartar cambios' }).click();
 await page.waitForSelector(CONFIRM, { state: 'detached' });
@@ -226,7 +226,7 @@ await p2.screenshot({ path: path.join(SHOTS, 'u3i-guia-paso2.png') });
 await p2.getByRole('button', { name: 'Siguiente' }).click();
 await p2.waitForTimeout(300);
 const t3txt = await p2.locator('[data-testid="guided-tour"]').innerText();
-step('9 la guía parte de «Comprobar» (paso 1), menciona Geometría y Proyecto en el paso 2 y «Dibujar región» (R) en el paso 3', /Comprobar/.test(t1) && /geometría/i.test(t2txt) && /proyecto/i.test(t2txt) && /Dibujar región/.test(t3txt) && /tecla R/.test(t3txt), { paso1: t1.slice(0, 160), paso2: t2txt.slice(0, 200), paso3: t3txt.slice(0, 300) });
+step('9 la guía parte de «Calcular» (paso 1), menciona Geometría y Proyecto en el paso 2 y «Dibujar región» (R) en el paso 3', /Calcular/.test(t1) && /geometría/i.test(t2txt) && /proyecto/i.test(t2txt) && /Dibujar región/.test(t3txt) && /tecla R/.test(t3txt), { paso1: t1.slice(0, 160), paso2: t2txt.slice(0, 200), paso3: t3txt.slice(0, 300) });
 await ctx2.close();
 
 step('Ningún diálogo nativo (window.confirm/alert/prompt)', nativeDialogs.length === 0, { nativeDialogs });

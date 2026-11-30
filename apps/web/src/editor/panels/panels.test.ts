@@ -185,9 +185,9 @@ describe('paneles: render con store falso', () => {
     expect(out).toContain('Desactualizado');
   });
 
-  it('DiagnosticsPanel: no duplica «Comprobar» (el botón es el de la barra, UX-18)', () => {
+  it('DiagnosticsPanel: no duplica «Calcular» (el botón es el de la barra, UX-18)', () => {
     const store = createFakeStore(makeDoc());
-    expect(renderToStaticMarkup(createElement(DiagnosticsPanel, { store }))).not.toContain('Comprobar');
+    expect(renderToStaticMarkup(createElement(DiagnosticsPanel, { store }))).not.toContain('Calcular');
   });
 
   it('DiagnosticsPanel: solo es botón la incidencia con destino real; el detalle técnico va colapsado (R7-11)', () => {

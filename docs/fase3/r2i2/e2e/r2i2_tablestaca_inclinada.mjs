@@ -46,10 +46,10 @@ for (const scheme of ['light', 'dark']) {
   const fileState = (await page.locator('[data-testid="file-status"]').innerText()).trim();
   step(`(${tag}) 2d el modelo guardado no cambió: x2 = 42, pasiva, tangente, sin pasos de historial`, saved0.x2 === 42 && saved0.application === 'passive' && saved0.direction === 'tangent' && !('angle' in saved0) && undoOff && /archivo sin cambios/.test(fileState), { saved0, undoOff, fileState });
   // «Validar»: pulsar «Comprobar» (con el error el cálculo se rechaza o no corre) no debe tocar el borrador.
-  const check = page.getByRole('button', { name: 'Comprobar', exact: true }).first();
+  const check = page.getByRole('button', { name: 'Calcular', exact: true }).first();
   if (await check.isEnabled()) await check.click();
   await page.waitForTimeout(900);
-  step(`(${tag}) 2e tras «Comprobar» las dos elecciones siguen en los controles y el aviso sigue`, (await select(page, 'Dirección de la fuerza').inputValue()) === 'angle' && (await select(page, 'Aplicación').inputValue()) === 'active' && (await pendingNote(page).count()) === 1);
+  step(`(${tag}) 2e tras «Calcular» las dos elecciones siguen en los controles y el aviso sigue`, (await select(page, 'Dirección de la fuerza').inputValue()) === 'angle' && (await select(page, 'Aplicación').inputValue()) === 'active' && (await pendingNote(page).count()) === 1);
   await shot(page, `tablestaca-inclinada-${scheme}-2-pendiente`);
   await axe(page, `panel con un cambio pendiente (${tag})`);
 

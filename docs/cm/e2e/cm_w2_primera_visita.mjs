@@ -41,7 +41,7 @@ async function open(w = 1440, h = 900, { seen = true } = {}) {
   return { ctx, page };
 }
 const calc = async (page) => {
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
   await page.waitForFunction(() => document.querySelector('[data-testid="result-summary"]')?.getAttribute('data-state') === 'current', null, { timeout: 60000 });
   await page.waitForTimeout(500);
 };
@@ -165,7 +165,7 @@ for (const [w, h] of [[1440, 900], [390, 844], [320, 568]]) {
   check(JSON.stringify(doc.analysis?.methods) === JSON.stringify(['bishop', 'spencer']), 'B DXF: análisis de un modelo nuevo (Bishop y Spencer)', { methods: doc.analysis?.methods });
   await calc(page);
   const fs0 = await page.locator('[data-testid="fs-min"]').innerText();
-  check(/^\d,\d{3}$/.test(fs0.trim()), 'B DXF: «Comprobar» da un FS', { fs: fs0 });
+  check(/^\d,\d{3}$/.test(fs0.trim()), 'B DXF: «Calcular» da un FS', { fs: fs0 });
   await page.screenshot({ path: path.join(OUT, 'dxf_importado_fs.png') });
   // Un Ctrl+Z devuelve el ejemplo de arranque.
   await page.locator('[data-testid="editor-app"]').press('Control+z').catch(() => {});

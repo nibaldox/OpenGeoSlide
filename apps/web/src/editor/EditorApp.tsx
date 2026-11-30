@@ -67,7 +67,7 @@ import { useIsDesktop } from './app/shell/useMedia';
 import { ViewTabs } from './app/shell/ViewTabs';
 import { shortcutDisposition, viewTitle, type ViewId } from './app/shell/views';
 import { openReadText, readTextFile } from './app/openFile';
-import { NewWallMenu } from './app/NewWallMenu';
+import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
 import { WALL_EXAMPLE_GROUPS } from '../wall/examples';
@@ -95,6 +95,7 @@ import {
 } from './panels';
 import { DocEpochContext } from './panels/useStoreSelector';
 import { exampleLabelFor, isStartDocument, startRestoration } from './app/startDocument';
+import { slopeStart } from './app/slopeStart';
 import { createEditorStore, useEditorStore, useLocalIssues, type EditorStoreWithSave } from './state';
 import type { EditorStore, ModelDoc } from './types';
 
@@ -200,11 +201,16 @@ export interface EditorAppProps {
  * atajos de teclado no actúan (R7-07): `shortcutActsIn(view, action)`.
  */
 export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot, sessionBanners, casesView, initialOpen, onSwitchToWall }: EditorAppProps) {
-  // El `.ogs.json` que llega del muro se lee una sola vez, al montarse. Con texto válido, es el documento de arranque; con
-  // errores, el editor arranca con el modelo inicial y muestra los avisos (como un archivo abierto).
-  const [opening] = useState(() => (initialOpen ? openOgsJson(initialOpen.text) : null));
-  const openedDoc = initialOpen && opening?.doc ? opening.doc : null;
-  const [store] = useState<EditorStoreWithSave>(() => (openedDoc ? createEditorStore(openedDoc, initialOpen!.fileName) : createEditorStore(initialDoc().doc, null)));
+  // Con qué arranca (MB-E22.2): un `.ogs.json` que llega del muro, «Talud vacío» / «Talud simple…» o el modelo inicial. Se lee
+  // una sola vez, al montarse. Con un `.ogs.json` de texto válido, es el documento de arranque; con errores, el editor arranca
+  // con el modelo inicial y muestra los avisos (como un archivo abierto).
+  const [arrival] = useState(() => slopeStart(initialOpen));
+  const [opening] = useState(() => (arrival.from === 'file' ? openOgsJson(arrival.text) : null));
+  const openedDoc = arrival.from === 'file' && opening?.doc ? opening.doc : null;
+  const [store] = useState<EditorStoreWithSave>(() => {
+    if (openedDoc && arrival.from === 'file') return createEditorStore(openedDoc, arrival.fileName);
+    return createEditorStore(arrival.from === 'empty' ? emptyModel() : initialDoc().doc, null);
+  });
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -219,9 +225,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       first = addNotice(first, { id: k + 1, kind: 'aviso', text: i.text });
     });
     if (draftStorage.issue) first = addNotice(first, { id: first.length + 1, kind: 'aviso', text: draftStorage.issue.text });
-    if (initialOpen && opening) {
-      for (const i of opening.issues) first = addNotice(first, { id: first.length + 1, kind: i.severity === 'error' ? 'error' : 'aviso', text: `${initialOpen.fileName}: ${i.text}` });
-      if (openedDoc) first = addNotice(first, { id: first.length + 1, kind: 'info', text: `Abierto «${initialOpen.fileName}» desde el muro.` });
+    if (arrival.from === 'file' && opening) {
+      for (const i of opening.issues) first = addNotice(first, { id: first.length + 1, kind: i.severity === 'error' ? 'error' : 'aviso', text: `${arrival.fileName}: ${i.text}` });
+      if (openedDoc) first = addNotice(first, { id: first.length + 1, kind: 'info', text: `Abierto «${arrival.fileName}» desde el muro.` });
     }
     return first;
   });
@@ -253,7 +259,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   }, [sideCollapsed]);
   const [dxf, setDxf] = useState<{ fileName: string; result: DxfParseResult } | null>(null);
   const [csv, setCsv] = useState<{ fileName: string; result: CsvImportResult } | null>(null);
-  const [slopeOpen, setSlopeOpen] = useState(false);
+  // «Talud simple…» que llega del muro abre el diálogo al montarse (MB-E22.2); si se cancela, queda el modelo vacío.
+  const [slopeOpen, setSlopeOpen] = useState(() => arrival.from === 'empty' && arrival.simpleDialog);
   const [shownMethod, setShownMethod] = useState<MethodKind | null>(null);
   // `true` si el usuario eligió el método mostrado (en Resultados): un nuevo cálculo lo respeta. Si no, se muestra el del FS mínimo (B-05).
   const methodChosen = useRef(false);
@@ -263,7 +270,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   }, []);
   const [reportBusy, setReportBusy] = useState(false);
   // El modelo de partida y los de «Ejemplos» son ejemplos hasta que se guardan con nombre propio (UX-11).
-  const [isExample, setIsExample] = useState(() => openedDoc === null);
+  const [isExample, setIsExample] = useState(() => openedDoc === null && arrival.from !== 'empty');
   const saveFlight = useRef(createSingleFlight());
   const engineStatus = useSyncExternalStore(
     useCallback((listener: () => void) => client.subscribe(listener), [client]),
@@ -281,8 +288,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const fileName = useEditorStore(store, (s) => s.file.name);
   const docDirty = useEditorStore(store, (s) => s.revision !== s.file.savedRevision);
   // RCM-B-09: el documento de arranque, por identidad. Al deshacer hasta él (p. ej. la primera importación) vuelve el rótulo de ejemplo,
-  // el estado limpio y «Reemplazar» por defecto, sin comparar documentos enteros en cada render.
-  const [startDoc] = useState(() => store.getState().doc);
+  // el estado limpio y «Reemplazar» por defecto, sin comparar documentos enteros en cada render. Un «Talud vacío» que llega del muro
+  // no es el de arranque (como «Nuevo» en el talud): su identidad no es la del modelo del store.
+  const [startDoc] = useState(() => (arrival.from === 'empty' ? emptyModel() : store.getState().doc));
   const atStart = useEditorStore(store, (s) => isStartDocument(s, startDoc));
   // Los modelos nuevos que crea «Reemplazar» sobre el arranque: Deshacer y Rehacer cruzan esa frontera y el rótulo la sigue.
   const [freshDocs] = useState(() => new WeakSet<ModelDoc>());
@@ -399,7 +407,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     (input: SlopeInput): Promise<boolean> =>
       runIfDiscarded(confirmDiscard, () => {
         loadDoc(simpleSlope(input), null, { saved: true, example: false });
-        notify('info', 'Talud simple creado. Pulse «Comprobar» para calcular el factor de seguridad.');
+        notify('info', 'Talud simple creado. Pulse «Calcular» para calcular el factor de seguridad.');
       }),
     [confirmDiscard, loadDoc, notify],
   );
@@ -601,7 +609,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }
     if (!engine.run || !engine.current) {
       setExportAttempted(true);
-      notify('aviso', 'El informe necesita un cálculo del modelo actual. Pulse «Comprobar» y después «Informe PDF».');
+      notify('aviso', 'El informe necesita un cálculo del modelo actual. Pulse «Calcular» y después «Informe PDF».');
       return;
     }
     setReportBusy(true);
@@ -896,16 +904,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       }}
     >
       <DropdownMenu label="Archivo">
-        <button type="button" onClick={onNew} aria-describedby="ea-new-hint">
-          Nuevo
-        </button>
-        <span id="ea-new-hint" className="dd-note">
-          Modelo vacío: sin regiones, para dibujarlas.
-        </span>
-        {onSwitchToWall ? <NewWallMenu onNew={newWall} /> : null}
-        <button type="button" onClick={() => setSlopeOpen(true)}>
-          Talud simple…
-        </button>
+        <NewDocumentItems onEmptySlope={onNew} onSimpleSlope={() => setSlopeOpen(true)} onNewWall={onSwitchToWall ? newWall : undefined} />
+        <hr />
         <button type="button" onClick={() => openRef.current?.click()} title="Ctrl+O">
           Abrir
         </button>
@@ -1094,7 +1094,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               <div className="ua-canvas-notes">
                 {engine.run && !engine.current && (
                   <p className="small ea-stale" data-testid="stale-result">
-                    El resultado mostrado es de una versión anterior del modelo. Pulse «Comprobar» para actualizarlo.
+                    El resultado mostrado es de una versión anterior del modelo. Pulse «Calcular» para actualizarlo.
                   </p>
                 )}
                 {canvasResult && shown && (

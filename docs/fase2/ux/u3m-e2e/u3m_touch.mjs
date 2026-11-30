@@ -24,7 +24,7 @@ const nRegions = () => page.locator('[data-layer="regions"] polygon').count();
 await page.goto(URL_);
 await page.waitForSelector('[data-layer="regions"] polygon');
 await page.getByRole('button', { name: 'Archivo', exact: true }).tap();
-await page.getByRole('button', { name: 'Nuevo', exact: true }).tap();
+await page.getByRole('button', { name: 'Talud vacío', exact: true }).tap();
 await page.waitForSelector('[data-testid="canvas-empty"]');
 await page.evaluate(() => document.querySelector('svg.ec-svg').scrollIntoView({ block: 'start' }));
 await sleep(300);

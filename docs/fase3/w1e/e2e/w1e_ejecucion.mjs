@@ -47,7 +47,7 @@ const rows1 = await check(page);
 const web1 = Object.fromEntries(rows1.map((r) => [r[0], num(r[1])]));
 const bishop1 = cli1.results.find((r) => r.method === 'bishop');
 const spencer1 = cli1.results.find((r) => r.method === 'spencer');
-step('5b Comprobar (búsqueda, no drenado): FS de Bishop y Spencer igual que ogs analyze (4 cifras)', cli1.code === 0 && Math.abs(web1['Bishop simplificado'] - bishop1.fos) < 5e-4 && Math.abs(web1['Spencer'] - spencer1.fos) < 5e-4, { web: web1, cli: [bishop1?.fos, spencer1?.fos], filas: rows1.map((r) => r.slice(0, 3)) });
+step('5b Calcular (búsqueda, no drenado): FS de Bishop y Spencer igual que ogs analyze (4 cifras)', cli1.code === 0 && Math.abs(web1['Bishop simplificado'] - bishop1.fos) < 5e-4 && Math.abs(web1['Spencer'] - spencer1.fos) < 5e-4, { web: web1, cli: [bishop1?.fos, spencer1?.fos], filas: rows1.map((r) => r.slice(0, 3)) });
 
 // 6. Superficie fija con el círculo crítico del CLI
 const circ = bishop1.surface;
@@ -117,7 +117,7 @@ const cli4 = cli(saved4.path);
 const dB = Math.abs(cli4.results.find((r) => r.method === 'bishop').fos - cli3.results.find((r) => r.method === 'bishop').fos);
 step('10b FS del modelo imperial convertido = FS del modelo SI (|Δ| < 1e-6, ogs analyze)', cli4.code === 0 && dB < 1e-6, { dB });
 const rows4 = await check(page);
-step('10c Comprobar en imperial muestra el mismo FS que en SI', rows4[0][1] === rows3[0][1], { si: rows3.map((r) => r.slice(0, 2)), imperial: rows4.map((r) => r.slice(0, 2)) });
+step('10c Calcular en imperial muestra el mismo FS que en SI', rows4[0][1] === rows3[0][1], { si: rows3.map((r) => r.slice(0, 2)), imperial: rows4.map((r) => r.slice(0, 2)) });
 await axe(page, 'editor claro (materiales)');
 const failed = summary();
 await browser.close();

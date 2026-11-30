@@ -21,7 +21,7 @@ for (const scheme of ['light', 'dark']) {
   step(`1e${tag} Casos: con polilínea fija Bishop queda deshabilitado, con su explicación`, (await bishop.isDisabled()) && (await page.locator('#cases-bishop-note').isVisible()));
   for (const m of ['Morgenstern-Price', 'Janbu corregido']) await page.locator('#mode-cases-panel').getByRole('checkbox', { name: m, exact: true }).check();
   const n0 = await page.evaluate(() => window.__reports.length);
-  await page.getByRole('button', { name: 'Comprobar caso' }).click();
+  await page.getByRole('button', { name: 'Calcular caso' }).click();
   await page.waitForSelector('[data-results-table]', { timeout: 60000 });
   await page.waitForTimeout(600);
   // Casos envía un `analyze` por método: se reúnen todos los informes nuevos.

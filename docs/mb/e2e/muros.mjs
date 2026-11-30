@@ -49,7 +49,7 @@ const CSV_HEADER = [
 ];
 
 /**
- * Los cuatro tipos: ejemplo publicado, título del tipo (subtítulo «Diseño de muros · <título>» y «Nuevo: <título>»),
+ * Los cuatro tipos: ejemplo publicado, título del tipo (subtítulo «Diseño de muros · <título>» y «Muro ▸ <título>» del bloque «Nuevo»),
  * pasos con su nombre exacto (`wallSteps`, en orden) y vistas (`id`, nombre exacto de la pestaña).
  */
 const KINDS = [
@@ -212,10 +212,17 @@ async function pickFile(page, file) {
   await answerDiscard(page);
 }
 
-/** «Archivo ▸ Nuevo: <tipo>» (con la confirmación si hay cambios sin guardar); espera a que el subtítulo cambie. */
+/** «Muro» del bloque «Nuevo» (MB-E22.1): despliega los cuatro tipos si están plegados (el estado se conserva al reabrir). */
+async function openMuro(page) {
+  const b = menuButton(page, 'Muro');
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
+
+/** «Archivo ▸ Nuevo ▸ Muro ▸ <tipo>» (con la confirmación si hay cambios sin guardar); espera a que el subtítulo cambie. */
 async function newKind(page, title) {
   await openMenu(page, 'Archivo');
-  await menuButton(page, `Nuevo: ${title}`).click();
+  await openMuro(page);
+  await menuButton(page, title).click();
   await answerDiscard(page, 'Descartar cambios', 2500);
   await closeMenus(page);
   await page.waitForFunction((t) => (document.querySelector('header .app-sub')?.textContent ?? '').replace(/\s+/g, ' ').trim() === `Diseño de muros · ${t}`, title, { timeout: 4000 }).catch(() => {});
@@ -433,7 +440,7 @@ async function draftBlocking(page, tag) {
   const stale = { ...(await exportState(page)), chip: await chipText(page) };
   check(
     `${tag}: con el documento corregido, el resultado viejo deja Informe (JSON) deshabilitado y lo dice («Hay cambios sin calcular»)`,
-    stale.calcular === false && stale.informe === true && stale.informeTitle.includes('Hay cambios sin calcular') && stale.chip === 'Cambios sin calcular',
+    stale.calcular === false && stale.informe === true && stale.informeTitle.includes('Hay cambios sin calcular') && stale.chip === 'Resultados desactualizados',
     stale,
   );
   await calcNow(page);
@@ -706,7 +713,8 @@ async function replaceConfirm(browser, theme, tag) {
     // Cambiar de tipo con cambios (Archivo ▸ Nuevo): pide confirmación; «Seguir editando» deja el tipo.
     const subBefore = await subtitle(page);
     await openMenu(page, 'Archivo');
-    await menuButton(page, 'Nuevo: Muro en voladizo').click();
+    await openMuro(page);
+    await menuButton(page, 'Muro en voladizo').click();
     await page.getByRole('alertdialog').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     const kindTitle = await dialogTitle(page);
     await keepEditing(page);
@@ -743,9 +751,10 @@ const SLOPE_DOC = path.join(HERE, '..', '..', '..', 'examples', 'acads1a.ogs.jso
 const MUROS_SUB = 'Diseño de muros · Muro berlinés anclado';
 
 /**
- * M · Cambio de documento desde el muro (MB-E20.2). Del muro se comprueba aquí: un formato desconocido nombrado en el
- * aviso (sin cambiar el documento), y que sin editor de taludes un `.ogs.json` avisa y no cambia. Lo que vuelve al editor
- * (la cabecera de taludes) depende del armazón de `App`: si el menú no tiene «Nuevo: Talud», esas comprobaciones son PEND.
+ * M · Cambio de documento desde el muro (MB-E20.2, MB-E22.2). Del muro se comprueba: un formato desconocido nombrado en el
+ * aviso (sin cambiar el documento); «Talud vacío» y «Talud simple…» llegan al talud (con confirmación si hay cambios: «Seguir
+ * editando» se queda en el muro, «Descartar cambios» cambia; «Talud vacío» con un modelo vacío, «Talud simple…» con su diálogo);
+ * y abrir un `.ogs.json` vuelve al editor con ese talud.
  */
 async function slopeSwitch(browser, theme, tag) {
   const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
@@ -757,47 +766,46 @@ async function slopeSwitch(browser, theme, tag) {
     const aviso = await page.locator('.ua-notices').innerText();
     check(`${tag}: M · formato desconocido: el aviso lo nombra y el documento no cambia`, aviso.includes('«otro-formato»') && (await subtitle(page)) === MUROS_SUB, { aviso: aviso.slice(0, 140) });
 
-    await openMenu(page, 'Archivo');
-    const hasSlope = (await menuButton(page, 'Nuevo: Talud').count()) > 0;
-    await closeMenus(page);
-    if (!hasSlope) {
-      // Sin el editor de taludes (App no monta el documento único): el muro avisa y no cambia.
-      await page.setInputFiles('[data-testid="file-open"]', SLOPE_DOC);
-      await page.waitForTimeout(400);
-      const avisoTalud = await page.locator('.ua-notices').innerText();
-      check(`${tag}: M · sin editor de taludes, un .ogs.json avisa de que es un talud y no cambia`, avisoTalud.includes('«acads1a.ogs.json» es un talud') && (await subtitle(page)) === MUROS_SUB, {
-        aviso: avisoTalud.slice(0, 120),
-      });
-      pend(`${tag}: M · «Archivo ▸ Nuevo ▸ Talud» desde el muro vuelve al editor`, 'App monta el talud con onSwitchToSlope (armazón del documento único, P2-A)');
-      pend(`${tag}: M · abrir un .ogs.json desde el muro vuelve al editor`, 'App monta el talud con onSwitchToSlope (armazón del documento único, P2-A)');
-      return;
-    }
-
-    // Con el editor integrado: la cabecera pasa a la de taludes. Con cambios, pide confirmación («Seguir editando» se queda).
+    // Con cambios, «Talud vacío» pide confirmación; «Seguir editando» se queda en el muro.
     const enTaludes = () => page.locator('header .app-sub').first().textContent().then((t) => (t ?? '').replace(/\s+/g, ' ').trim());
     await gotoWall(page);
     await pickExample(page, 'kramer_ejemplo_11_1');
     await goStep(page, 'sismo');
     await page.fill('#wf-seismic-kv', '0,05');
     await openMenu(page, 'Archivo');
-    await menuButton(page, 'Nuevo: Talud').click();
+    await menuButton(page, 'Talud vacío').click();
     const titulo = await dialogTitle(page);
     await keepEditing(page);
     await closeMenus(page);
-    check(`${tag}: M · «Nuevo: Talud» con cambios pide confirmación y «Seguir editando» se queda en el muro`, titulo === 'Descartar los cambios sin guardar' && (await page.locator('[data-testid="wall-app"]').count()) === 1, { titulo });
+    check(`${tag}: M · «Talud vacío» con cambios pide confirmación y «Seguir editando» se queda en el muro`, titulo === 'Descartar los cambios sin guardar' && (await page.locator('[data-testid="wall-app"]').count()) === 1, { titulo });
     await openMenu(page, 'Archivo');
-    await menuButton(page, 'Nuevo: Talud').click();
+    await menuButton(page, 'Talud vacío').click();
     await answerDiscard(page);
     await page.waitForSelector('[data-testid="wall-app"]', { state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.locator('[data-testid="canvas-empty"]').waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
     const sub1 = await enTaludes();
-    check(`${tag}: M · «Nuevo: Talud» con «Descartar cambios» vuelve al editor (cabecera de taludes)`, sub1.startsWith('Estabilidad de taludes 2D') && (await page.locator('[data-testid="wall-app"]').count()) === 0, { subtitulo: sub1 });
+    const lienzoVacio = (await page.locator('[data-testid="canvas-empty"]').count()) === 1;
+    check(`${tag}: M · «Talud vacío» con «Descartar cambios» vuelve al talud con el modelo vacío`, sub1.startsWith('Estabilidad de taludes 2D') && lienzoVacio && (await page.locator('[data-testid="wall-app"]').count()) === 0, {
+      subtitulo: sub1,
+      lienzoVacio,
+    });
+
+    // «Talud simple…» desde el muro (sin cambios): el talud abre con el diálogo de talud simple.
+    await gotoWall(page);
+    await openMenu(page, 'Archivo');
+    await menuButton(page, 'Talud simple…').click();
+    await page.waitForSelector('[data-testid="wall-app"]', { state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.locator('dialog[open]').waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+    const dialogos = await page.locator('dialog[open]').count();
+    const sub2 = await enTaludes();
+    check(`${tag}: M · «Talud simple…» desde el muro abre el talud con el diálogo de talud simple`, sub2.startsWith('Estabilidad de taludes 2D') && dialogos === 1, { subtitulo: sub2, dialogos });
 
     // Abrir un .ogs.json desde el muro (sin cambios) vuelve al editor con ese talud.
     await gotoWall(page);
     await pickFile(page, SLOPE_DOC);
     await page.waitForSelector('[data-testid="wall-app"]', { state: 'detached', timeout: 8000 }).catch(() => {});
-    const sub2 = await enTaludes();
-    check(`${tag}: M · abrir un .ogs.json desde el muro vuelve al editor (cabecera de taludes)`, sub2.startsWith('Estabilidad de taludes 2D'), { subtitulo: sub2 });
+    const sub3 = await enTaludes();
+    check(`${tag}: M · abrir un .ogs.json desde el muro vuelve al editor (cabecera de taludes)`, sub3.startsWith('Estabilidad de taludes 2D'), { subtitulo: sub3 });
   } catch (error) {
     check(`${tag}: M · el cambio de documento termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
@@ -888,7 +896,7 @@ async function subtitleAndShortcuts(browser, theme, tag) {
     await pickExample(page, 'fhwa_ejemplo_1');
     await page.locator('h2').first().click();
     await page.keyboard.press('Control+Enter');
-    const byKey = await page.waitForFunction(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() !== 'Sin calcular', null, { timeout: 60000 }).then(() => true, () => false);
+    const byKey = await page.waitForFunction(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() !== 'Listo para calcular', null, { timeout: 60000 }).then(() => true, () => false);
     check(`${tag}: Ctrl+Intro calcula (sin foco en un campo)`, byKey, {});
 
     // Ctrl+Intro con el foco en un campo: el resultado viejo (documento cambiado) deja de estar desactualizado.
@@ -896,12 +904,12 @@ async function subtitleAndShortcuts(browser, theme, tag) {
     await goStep(page, 'sismo');
     await page.fill('#wf-seismic-kv', '0,06');
     await page.waitForTimeout(200);
-    const staleBefore = (await chipText(page)) === 'Cambios sin calcular';
+    const staleBefore = (await chipText(page)) === 'Resultados desactualizados';
     await page.locator('#wf-seismic-kv').focus();
     await page.keyboard.press('Control+Enter');
     await settle(page);
     await page.waitForTimeout(300);
-    const staleAfter = (await chipText(page)) === 'Cambios sin calcular';
+    const staleAfter = (await chipText(page)) === 'Resultados desactualizados';
     check(`${tag}: Ctrl+Intro con el foco en un campo calcula`, staleBefore && !staleAfter, { antes: staleBefore, despues: staleAfter });
 
     await page.locator('h2').first().click();
@@ -915,7 +923,7 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 
     const titles = await page.evaluate(() => {
       const menu = (t) => [...document.querySelectorAll('.ua-menus button')].find((b) => b.textContent.trim() === t);
-      return { calcular: document.querySelector('.ua-check')?.title ?? null, guardar: menu('Guardar')?.title ?? null, abrir: menu('Abrir…')?.title ?? null };
+      return { calcular: document.querySelector('.ua-check')?.title ?? null, guardar: menu('Guardar')?.title ?? null, abrir: menu('Abrir')?.title ?? null };
     });
     check(`${tag}: los botones dicen su atajo en title (Ctrl+Intro, Ctrl+S, Ctrl+O)`, titles.calcular === 'Ctrl+Intro' && titles.guardar === 'Ctrl+S' && titles.abrir === 'Ctrl+O', titles);
   } catch (error) {
@@ -1747,7 +1755,7 @@ async function w07w08(browser) {
     for (const k of KINDS) {
       await newKind(page, k.title);
       const h = await readHeader();
-      check(`W07 ${tag}: «Archivo ▸ Nuevo: ${k.title}» pone el subtítulo del tipo`, h.sub === `Diseño de muros · ${k.title}`, { subtitulo: h.sub });
+      check(`W07 ${tag}: «Archivo ▸ Nuevo ▸ Muro ▸ ${k.title}» pone el subtítulo del tipo`, h.sub === `Diseño de muros · ${k.title}`, { subtitulo: h.sub });
       checkSteps(`${tag}, nuevo ${k.key}`, k.steps, await readSteps());
     }
   } catch (error) {
@@ -2022,7 +2030,7 @@ async function wPlus(browser) {
       await page.keyboard.press('Control+Shift+z');
       await page.waitForTimeout(200);
       const redoneShift = { valor: await valueById(page, 'wf-ground-retained-unit-weight') };
-      check(`W+ ${tag}: deshacer (Ctrl+Z) devuelve el valor y rehacer (Ctrl+Y, Ctrl+Mayús+Z) lo vuelve a poner; la revisión sube y el resultado queda «Cambios sin calcular»`, edited.valor === '19,5' && undone.valor === v0 && redone.valor === '19,5' && redoneShift.valor === '19,5' && undone.chip === 'Cambios sin calcular', {
+      check(`W+ ${tag}: deshacer (Ctrl+Z) devuelve el valor y rehacer (Ctrl+Y, Ctrl+Mayús+Z) lo vuelve a poner; la revisión sube y el chip queda «Resultados desactualizados»`, edited.valor === '19,5' && undone.valor === v0 && redone.valor === '19,5' && redoneShift.valor === '19,5' && undone.chip === 'Resultados desactualizados', {
         original: v0,
         editado: edited,
         deshecho: undone,

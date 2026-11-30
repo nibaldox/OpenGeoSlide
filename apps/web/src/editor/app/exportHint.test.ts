@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { exportAvailability } from './reportInput';
 import { visibleExportHint } from './exportHint';
 
-const HINT = 'Pulse «Comprobar» para habilitar las exportaciones del modelo actual.';
+const HINT = 'Pulse «Calcular» para habilitar las exportaciones del modelo actual.';
 
 describe('B-06: la pista de exportación no repite el estado vacío', () => {
   it('estado inicial (sin resultado): no se muestra, para que solo quede el mensaje del resumen', () => {

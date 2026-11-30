@@ -47,7 +47,7 @@ describe('UA4-F: pie de acción móvil en una sola fila', () => {
     expect(r).not.toMatch(/border-top:\s*(0|none)/);
     expect(rule(read('../editor/app/shell/shell.css'), '.ua-actions')).toMatch(/border-top:\s*1px solid/);
   });
-  it('«Comprobar» es flexible, los demás botones miden 40 y el aviso y la pista van en una línea de 12 px encima', () => {
+  it('«Calcular» es flexible, los demás botones miden 40 y el aviso y la pista van en una línea de 12 px encima', () => {
     expect(rule(mobile, '.ua-actions .ua-check-wrap')).toMatch(/flex:\s*1 1 0/);
     const btn = rule(mobile, '.ua-actions .gs-btn');
     expect(btn).toMatch(/min-height:\s*40px/);

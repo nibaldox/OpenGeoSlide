@@ -39,9 +39,8 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   descarte. Subtítulo «Diseño de muros · <tipo>»; «Calcular» de 40 px; atajos Ctrl+Intro, Ctrl+S, Ctrl+O y sus `title`.
   Región del barrido sísmico enfocable solo si desborda (U-09).
 - **M · Cambio de documento desde el muro (MB-E20.2).** Un formato desconocido se nombra en el aviso y el documento no
-  cambia. Sin editor de taludes, un `.ogs.json` avisa de que es un talud y no cambia. Con el editor integrado, «Nuevo:
-  Talud» y abrir un `.ogs.json` vuelven a la cabecera de taludes (con confirmación si hay cambios sin guardar). Esas dos
-  últimas son `PEND` mientras el menú no tiene «Nuevo: Talud»: dependen de `App` (documento único, MB-E20).
+  cambia. Sin editor de taludes, un `.ogs.json` avisa de que es un talud y no cambia. Con el editor integrado, «Talud vacío»,
+  «Talud simple…» y abrir un `.ogs.json` vuelven a la cabecera de taludes (con confirmación si hay cambios sin guardar).
 - **A · Axe.** Ya no es un grupo aparte: W11 corre axe en cada vista de cada tipo.
 - **D · Apilado a 390 px.** Por debajo de 768 px el armazón se apila: la página es más alta que la ventana, la rueda la
   desplaza y `End` llega al final.
@@ -72,7 +71,7 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
 - **W12** Objetivos ≥ 24 px a 1440 y nombres accesibles sin emojis (A14, A15, A12) en pasos, vistas y menús de los cuatro
   tipos; a 390, cabecera y pie ≥ 40 px de alto. Con W+: un solo «Calcular» visible (A11).
 - **W+** (complementarias del brief): deshacer y rehacer con Ctrl+Z, Ctrl+Y y Ctrl+Mayús+Z (devuelven el valor; la revisión
-  sube y el resultado queda «Cambios sin calcular»); elegir un caso en la tabla cambia el HUD y la figura; «Ir al campo»
+  sube y el chip queda «Resultados desactualizados»); elegir un caso en la tabla cambia el HUD y la figura; «Ir al campo»
   desde un error del motor (Das con FS_p = 20) enfoca el campo en su paso; con cambios sin calcular, Informe (JSON) y
   Alternativas (CSV) quedan bloqueados. **HUD compacto** (P1-U2): bajo 1200 px, y siempre en el berlinés, el resumen
   `result-summary` es una línea con un botón (`wall-hud-pill`, `aria-expanded`) y el cuerpo va oculto; el botón lo
@@ -128,3 +127,4 @@ la parte sin conexión).
 - La cabecera del CSV (30 columnas) y «46 líneas» cuentan la cabecera y 45 registros de alternativas.
 - Ficha y M_máx se comparan redondeados (5,40 y 209,6): la página muestra 5,403 y 209,58.
 - `carga_diferida.mjs` comprueba que la ruta de muros no descarga el editor (se corre aparte, con `OGS_URL` y `OGS_Q`).
+- `verbo.mjs` (MB-E21) comprueba el verbo «Calcular»: en el talud (guía, cálculo con el ejemplo abierto, Casos) y en el muro, en claro y oscuro, a 1440 y 390. Falla si queda «Comprobar» o «Comprobando» visible, accesible o en un `title`, o si no hay un «Calcular» visible en el talud y en el muro.

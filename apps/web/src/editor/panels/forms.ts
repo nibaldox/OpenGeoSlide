@@ -1315,7 +1315,7 @@ export function evaluateMaterialCard(form: MaterialForm, material: Material, ctx
 // ── Registro de borradores sin aplicar por store (R15B-01) ──
 
 export const PENDING_DRAFTS_TEXT =
-  'Hay cambios en una tarjeta sin aplicar al modelo. Corrija los errores o descarte los cambios antes de comprobar, exportar o guardar.';
+  'Hay cambios en una tarjeta sin aplicar al modelo. Corrija los errores o descarte los cambios antes de calcular, exportar o guardar.';
 
 /** Aviso completo de un bloqueo por borradores: el motivo y las tarjetas afectadas (R16B-01). */
 export function pendingDraftsNotice(drafts: readonly string[]): string {
@@ -2838,15 +2838,15 @@ export function issueCounts(issues: readonly Issue[]): Record<Issue['severity'],
 export function diagnosticsStatusLabel(status: 'idle' | 'checking' | 'ok' | 'error' | 'stale'): string {
   switch (status) {
     case 'idle':
-      return 'Sin comprobar con el motor';
+      return 'Sin calcular con el motor';
     case 'checking':
-      return 'Comprobando con el motor…';
+      return 'Calculando con el motor…';
     case 'ok':
       return 'El motor aceptó el modelo';
     case 'error':
       return 'El motor rechazó el modelo';
     case 'stale':
-      return 'Desactualizado: el modelo cambió desde la última comprobación';
+      return 'Desactualizado: el modelo cambió desde el último cálculo';
   }
 }
 

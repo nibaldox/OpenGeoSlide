@@ -29,7 +29,7 @@ const axeRun = async (p) => { await p.addScriptTag({ path: AXE }).catch(() => {}
 const casesTab = (p) => p.getByRole('tab', { name: /Casos de verificación/ });
 async function runCase(p, file) {
   await p.locator('.cases-view input[type=file]').setInputFiles(path.join(FX, file));
-  await p.getByRole('button', { name: 'Comprobar caso' }).click();
+  await p.getByRole('button', { name: 'Calcular caso' }).click();
   await p.waitForFunction(() => document.querySelector('.cases-view .banner-error') || document.querySelector('.cases-view .results table'), null, { timeout: 60000 });
   return p.evaluate(() => ({
     banner: document.querySelector('.cases-view .banner-error')?.textContent?.trim().slice(0, 200) ?? null,
@@ -65,7 +65,7 @@ async function runCase(p, file) {
   const bad = [];
   for (const { i } of published) {
     await p.locator('.cases-view select').first().selectOption({ index: i });
-    await p.getByRole('button', { name: 'Comprobar caso' }).click();
+    await p.getByRole('button', { name: 'Calcular caso' }).click();
     await p.waitForFunction(() => document.querySelector('.cases-view .banner-error') || document.querySelector('.cases-view table.checks'), null, { timeout: 120000 });
     const r = await p.evaluate(() => ({ err: document.querySelector('.cases-view .banner-error')?.textContent ?? null, ok: document.querySelectorAll('.cases-view table.checks .badge-ok').length, fail: document.querySelectorAll('.cases-view table.checks .badge-fail').length }));
     if (r.err || r.fail > 0 || r.ok === 0) bad.push({ i, ...r });
@@ -83,11 +83,11 @@ async function runCase(p, file) {
   await p.getByRole('button', { name: 'Crear piezométrica' }).click();
   await p.waitForTimeout(300);
   const gw = await p.locator('[data-path="/water/unit_weight"]').inputValue();
-  await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await p.getByRole('button', { name: 'Calcular', exact: true }).click();
   await p.waitForTimeout(2500);
   const afterCreate = await p.evaluate(() => ({ fs: !!document.querySelector('[data-testid="fs-bishop"]'), gwBlock: /γw/.test(document.querySelector('[data-testid="diagnostics"], aside, body')?.innerText ?? '') }));
   const fsShown = await p.locator('[data-testid="fs-bishop"]').count();
-  step('3a Crear piezométrica en imperial: γw = 62,4 escrito y «Comprobar» calcula', /^62[,.]4$/.test(gw) && fsShown > 0, { gw, fsShown, afterCreate });
+  step('3a Crear piezométrica en imperial: γw = 62,4 escrito y «Calcular» calcula', /^62[,.]4$/.test(gw) && fsShown > 0, { gw, fsShown, afterCreate });
   await p.getByRole('button', { name: /^Deshacer/ }).click();
   await p.waitForTimeout(300);
   const undone = await p.evaluate(() => ({ crear: [...document.querySelectorAll('button')].some((x) => x.textContent?.trim() === 'Crear piezométrica'), gw: document.querySelector('[data-path="/water/unit_weight"]')?.value ?? null }));
@@ -107,7 +107,7 @@ for (const theme of ['light', 'dark']) {
   const ctx = await newCtx(theme); const p = await ctx.newPage(); await ready(p);
   await p.setInputFiles('[data-testid="file-open"]', path.join(FX, 'imp_full.ogs.json'));
   await p.waitForTimeout(600);
-  await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await p.getByRole('button', { name: 'Calcular', exact: true }).click();
   await p.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
   await p.locator('#view-results').click(); // UA: los avisos de Diagnósticos están en la vista «Resultados» (innerText no lee lo oculto)
   const body = await p.evaluate(() => document.body.innerText);
@@ -136,7 +136,7 @@ for (const theme of ['light', 'dark']) {
     // PDF seco imperial (R9-03c)
     await p.setInputFiles('[data-testid="file-open"]', path.join(FX, 'imp_dry.ogs.json'));
     await p.waitForTimeout(600);
-    await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular', exact: true }).click();
     await p.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
     const [d2] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /^Informe PDF/ }).click()]);
     const dry = path.join(OUT, 'informe-imp-dry.pdf'); await d2.saveAs(dry);

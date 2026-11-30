@@ -20,7 +20,7 @@ for (const scheme of ['light', 'dark']) {
   const optLabel = await page.evaluate(([s, id]) => [...document.querySelectorAll(s + ' option')].find((o) => o.textContent.includes(id))?.textContent, [sel, CASE]);
   await page.selectOption(sel, { label: optLabel });
   await page.waitForSelector('[data-handle="circle_center"]');
-  await page.getByRole('button', { name: 'Comprobar' }).first().click();
+  await page.getByRole('button', { name: 'Calcular' }).first().click();
   await page.waitForSelector('[data-layer="result"]', { timeout: 30000 });
   // Un vértice con foco de teclado para ver el anillo
   await page.keyboard.press('Tab');

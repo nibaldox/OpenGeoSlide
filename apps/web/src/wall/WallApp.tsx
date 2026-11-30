@@ -14,6 +14,7 @@ import '../editor/app/docLabel.css';
 import '../editor/app/newModel.css';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
+import type { SlopeOpen } from '../appKind';
 import { editMenuLabel } from '../editor/app/editMenuLabel';
 import { documentTitle } from '../editor/app/docTitle';
 import { isEditableTag, runCheckShortcut, shortcutFor } from '../editor/app/shortcuts';
@@ -77,11 +78,10 @@ export interface WallAppProps {
    */
   initial?: WallInitial;
   /**
-   * Cambio al editor de taludes (MB-E20.2): `null` para «Nuevo: Talud» (el modelo inicial del editor) y `{ text, fileName }`
-   * para un `.ogs.json` abierto. Se llama después de confirmar el descarte del muro. Sin esta prop, esas dos opciones no
-   * aparecen en el menú y un `.ogs.json` solo avisa.
+   * Cambio al editor de taludes (MB-E22.2): «Talud vacío» o «Talud simple…» (`{ newSlope }`) y un `.ogs.json` abierto (`{ text,
+   * fileName }`). Se llama después de confirmar el descarte del muro; el armazón monta el talud con ese arranque.
    */
-  onSwitchToSlope?: (open: { text: string; fileName: string } | null) => void;
+  onSwitchToSlope: (open: SlopeOpen) => void;
 }
 
 export type { WallInitial } from './start';
@@ -317,8 +317,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   }
 
   /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). */
-  async function switchToSlope(open: { text: string; fileName: string } | null) {
-    if (!onSwitchToSlope) return;
+  async function switchToSlope(open: SlopeOpen) {
     if (!(await leaveDocument())) return;
     onSwitchToSlope(open);
   }
@@ -328,8 +327,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     const text = await file.text();
     const detected = detectDocumentFormat(text);
     if (detected.kind === 'slope') {
-      if (onSwitchToSlope) await switchToSlope({ text, fileName: file.name });
-      else setNotice(notWallNotice(file.name, detected));
+      await switchToSlope({ text, fileName: file.name });
       return;
     }
     if (detected.kind !== 'wall') {
@@ -606,7 +604,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       exports={wallExports}
       onExportOpen={() => setExportAttempted(true)}
       onNew={(k) => void chooseKind(k)}
-      onNewSlope={onSwitchToSlope ? () => void switchToSlope(null) : undefined}
+      onNewSlope={(k) => void switchToSlope({ newSlope: k })}
       onOpen={() => fileInput.current?.click()}
       onSave={save}
       onPickExample={(file) => void chooseExample(file)}
@@ -646,7 +644,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const fileTitle = documentTitle({ fileName: state.fileName, title: titleOf(doc), example: exampleNow });
   const unplaced = kind === null ? [] : unplacedIssues(kind, issues);
   const engineText =
-    engine.kind === 'ready' ? `Motor ogs-wall ${engine.version}` : engine.kind === 'checking' ? 'Motor ogs-wall: comprobando…' : 'Motor de muros no disponible';
+    engine.kind === 'ready' ? `Motor ogs-wall ${engine.version}` : engine.kind === 'checking' ? 'Motor ogs-wall: cargando…' : 'Motor de muros no disponible';
 
   const undoRedo = (
     <>

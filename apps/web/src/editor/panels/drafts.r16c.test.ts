@@ -92,7 +92,7 @@ describe('R16c: Geometría (vértice)', () => {
     expect(vertexDraftPending(form, point, ok)).toBe(false);
     expect(vertexDraftPending(form, point, { x: 'error del documento', y: null })).toBe(false);
   });
-  it('registra, bloquea Guardar y Comprobar, y se limpia al restablecer, aplicar o desmontar', async () => {
+  it('registra, bloquea Guardar y Calcular, y se limpia al restablecer, aplicar o desmontar', async () => {
     const store = createEditorStore(newDoc(), null);
     const key = vertexDraftKey(0, 1);
     const label = vertexDraftLabel(0, 1, point);

@@ -28,7 +28,7 @@ const archivo = (p) => p.getByRole('button', { name: /^Archivo/ });
   await p.getByRole('tab', { name: 'Proyecto' }).click();
   await p.locator('[data-path="/meta/title"]').fill('Cambio de prueba'); await p.locator('[data-path="/meta/title"]').blur();
   await archivo(p).click();
-  await p.getByRole('button', { name: /^Nuevo$/ }).first().click();
+  await p.getByRole('button', { name: 'Talud vacío', exact: true }).first().click();
   await p.waitForSelector('[data-testid="confirm-dialog"]');
   const fdlg = await active(p);
   await p.keyboard.press('Escape');
@@ -36,7 +36,7 @@ const archivo = (p) => p.getByRole('button', { name: /^Archivo/ });
   const afterEsc = await active(p);
   step('1a Archivo ▸ Nuevo con cambios, Esc: el foco queda en «Archivo»', afterEsc?.text.startsWith('Archivo'), { enDialogo: fdlg, trasEsc: afterEsc });
   await archivo(p).click();
-  await p.getByRole('button', { name: /^Nuevo$/ }).first().click();
+  await p.getByRole('button', { name: 'Talud vacío', exact: true }).first().click();
   await p.waitForSelector('[data-testid="confirm-dialog"]');
   await p.getByRole('button', { name: 'Descartar cambios' }).click().catch(async () => { await p.locator('[data-testid="confirm-dialog"] .ogs-danger').click(); });
   await p.waitForTimeout(400);
@@ -57,7 +57,7 @@ const archivo = (p) => p.getByRole('button', { name: /^Archivo/ });
   const lastCard = await active(p);
   step('1c eliminar la última tarjeta de región: el foco no cae en <body>', lastCard && lastCard.tag !== 'BODY', { regionesEliminadas: guard, foco: lastCard });
   // 3. incidencia /regions
-  await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await p.getByRole('button', { name: 'Calcular', exact: true }).click();
   await p.locator('#view-results').click(); // UA: Diagnósticos vive en la vista «Resultados»
   await p.waitForSelector('.ep-issue', { timeout: 20000 });
   await p.getByRole('tab', { name: 'Materiales' }).click();
@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark']) {
   const ctx = await newCtx(theme); const p = await ctx.newPage();
   const fontReq = []; p.on('request', (r) => { if (/\/fonts\/DejaVu/.test(r.url())) fontReq.push(r.url().split('/').pop()); });
   await ready(p);
-  await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await p.getByRole('button', { name: 'Calcular', exact: true }).click();
   await p.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
   const download = async (menu, item) => { const [d] = await Promise.all([p.waitForEvent('download'), (async () => { await p.getByRole('button', { name: new RegExp('^' + menu) }).click(); await p.getByRole('button', { name: item }).click(); })()]); const f = path.join(OUT, `${theme}-${d.suggestedFilename()}`); await d.saveAs(f); return f; };
   // W1f (F3.9): el CSV de resultados agrega al final, solo cuando algún método las necesita, las columnas `superficie` (polilínea),
@@ -115,7 +115,7 @@ for (const theme of ['light', 'dark']) {
     // U5-E (R8 A-02): el cambio de unidades abre su propio diálogo con tres opciones; se elige «Convertir los valores» (la recomendada).
     await p.waitForSelector('[data-testid="units-dialog"]');
     await p.locator('[data-testid="units-dialog"] [data-units-choice="convert"]').click(); await p.waitForTimeout(300);
-    await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular', exact: true }).click();
     await p.waitForFunction(() => document.querySelector('[data-testid="fs-bishop"]'), null, { timeout: 60000 });
     await p.waitForTimeout(800);
     const ri = noBom(readFileSync(await download('Exportar', /Exportar resultados/), 'utf8')).split(/\r?\n/);
@@ -142,9 +142,9 @@ for (const theme of ['light', 'dark']) {
   const ax = await p.evaluate(async () => { const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id); });
   step(`7 axe ${theme} (editor con resultados): 0 serious/critical`, ax.length === 0, { ax });
   await p.getByRole('tab', { name: /Casos de verificación/ }).click();
-  const verb = await p.getByRole('button', { name: 'Comprobar caso' }).count();
-  const old = await p.getByRole('button', { name: 'Calcular', exact: true }).count();
-  step(`8 Casos (${theme}): botón «Comprobar caso», sin «Calcular»`, verb === 1 && old === 0, { verb, old });
+  const verb = await p.getByRole('button', { name: 'Calcular caso' }).count();
+  const old = await p.getByRole('button', { name: /^Comprobar/ }).count();
+  step(`8 Casos (${theme}): botón «Calcular caso», sin «Comprobar»`, verb === 1 && old === 0, { verb, old });
   await p.addScriptTag({ path: AXE }).catch(() => {});
   const ax2 = await p.evaluate(async () => { const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id); });
   step(`7b axe ${theme} (Casos): 0 serious/critical`, ax2.length === 0, { ax2 });

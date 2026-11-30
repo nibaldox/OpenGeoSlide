@@ -114,10 +114,10 @@ export function cli(file) {
 }
 
 export async function check(page) {
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
   // UA: el resultado se espera en el HUD (result-summary, data-state=current) y la tabla se lee en la vista «Resultados»; después se vuelve a «Lienzo».
   await page.waitForSelector('[data-testid="result-summary"][data-state="current"]', { state: 'attached', timeout: 60000 });
-  await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+  await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
   await showView(page, 'Resultados');
   await page.waitForSelector('[data-testid="results-panel"] table tbody tr', { timeout: 60000 });
   const rows = await page.$$eval('[data-testid="results-panel"] table tbody tr', (r) => r.map((x) => [...x.querySelectorAll('td')].map((c) => c.textContent.trim())));
@@ -181,9 +181,9 @@ export async function launchTap(opts = {}) {
 /** Pulsa «Comprobar» y espera un informe nuevo del Worker real; devuelve el informe completo (JSON sin redondeos). */
 export async function checkReport(page, timeout = 90000) {
   const n0 = await page.evaluate(() => window.__reports.length + window.__errors.length);
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
   await page.waitForFunction((n) => window.__reports.length + window.__errors.length > n, n0, { timeout });
-  await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+  await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
   await page.waitForTimeout(300);
   return page.evaluate(() => (window.__reports.length ? JSON.parse(window.__reports[window.__reports.length - 1]) : { error: window.__errors[window.__errors.length - 1] }));
 }

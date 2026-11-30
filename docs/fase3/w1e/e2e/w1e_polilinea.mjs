@@ -164,7 +164,7 @@ await page.waitForTimeout(500);
 await tab(page, 'Análisis');
 const diag = await page.locator('main').textContent();
 step('9 abrir polilínea + Bishop: Diagnósticos bloquea con el mensaje del motor', /el método 'bishop' solo admite superficies circulares; use spencer, morgenstern_price o janbu/.test(diag));
-step('9b …y la casilla de Bishop sigue habilitada (para poder desmarcarla), con el aviso «Desmarque Bishop»', (await bishopBox().isEnabled()) && (await page.getByText('Desmarque Bishop para poder comprobar el modelo.').count()) === 1);
+step('9b …y la casilla de Bishop sigue habilitada (para poder desmarcarla), con el aviso «Desmarque Bishop»', (await bishopBox().isEnabled()) && (await page.getByText('Desmarque Bishop para poder calcular el modelo.').count()) === 1);
 await bishopBox().uncheck();
 await page.waitForTimeout(300);
 step('9c al desmarcarla se vuelve a deshabilitar y el error del motor desaparece de Diagnósticos', (await bishopBox().isDisabled()) && !/el método 'bishop' solo admite/.test(await page.locator('main').textContent()));

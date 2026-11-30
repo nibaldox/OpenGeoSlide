@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark']) {
     const tag = `${theme}-${w}`;
     // 1. modelo vacío
     await openMenu(p, 'Archivo');
-    await p.getByRole('button', { name: 'Nuevo', exact: true }).click();
+    await p.getByRole('button', { name: 'Talud vacío', exact: true }).click();
     await p.waitForSelector('[data-testid="canvas-empty"]');
     await p.waitForTimeout(300);
     await p.screenshot({ path: `${SHOTS}/u3m-${tag}-1-vacio.png` });
@@ -69,9 +69,9 @@ for (const theme of ['light', 'dark']) {
     await p.getByRole('button', { name: 'Crear talud' }).click();
     await discardIfAsked(p);
     await p.waitForSelector('dialog[open]', { state: 'detached' });
-    await p.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+    await p.getByRole('button', { name: 'Calcular', exact: true }).first().click();
     await p.waitForSelector('[data-testid="result-summary"][data-state="current"]', { timeout: 60000 }); // UA: el resultado se espera en el HUD (la tabla está en la vista «Resultados»)
-    await p.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+    await p.waitForSelector('button:has-text("Calcular"):not([disabled])');
     await p.waitForTimeout(400);
     await p.screenshot({ path: `${SHOTS}/u3m-${tag}-4-geometria.png`, fullPage: w < 600 });
     await axe(p, `${tag} editor con talud, Geometría y resultados`);

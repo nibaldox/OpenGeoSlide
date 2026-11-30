@@ -65,14 +65,14 @@ step('1c el CLI da el mismo mensaje que el WASM', cliOut.status !== 0 && cliMsg.
 await openFile(page, fF);
 await tab(page, 'Análisis');
 const diag = await page.locator('main').textContent();
-step('1c abierto por la web, Diagnósticos muestra el mensaje y «Comprobar» no calcula', /solo admite superficies circulares/.test(diag), {});
+step('1c abierto por la web, Diagnósticos muestra el mensaje y «Calcular» no calcula', /solo admite superficies circulares/.test(diag), {});
 const n0 = await page.evaluate(() => window.__reports.length + window.__errors.length);
 // La validación local no deshabilita «Comprobar»: al pulsarlo bloquea el cálculo sin llegar al motor y lo dice en pantalla.
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForTimeout(800);
 const n1 = await page.evaluate(() => window.__reports.length + window.__errors.length);
 const alertTxt = await page.locator('[data-testid="live-alert"]').textContent().catch(() => '');
-step('1c «Comprobar» con el modelo forzado no envía nada al motor y avisa', n1 === n0, { n0, n1, alertTxt: String(alertTxt).slice(0, 160) });
+step('1c «Calcular» con el modelo forzado no envía nada al motor y avisa', n1 === n0, { n0, n1, alertTxt: String(alertTxt).slice(0, 160) });
 await shot(page, '1c-forzado');
 const failed = summary();
 await browser.close();

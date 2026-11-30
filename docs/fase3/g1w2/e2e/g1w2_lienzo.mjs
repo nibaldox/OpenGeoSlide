@@ -98,7 +98,7 @@ for (const theme of ['light', 'dark']) {
     if (name === 'agua') await p.screenshot({ path: path.join(SHOTS, `${theme}-${name}-1-sin-calcular.png`) });
 
     // Calcular con el motor real.
-    await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular', exact: true }).click();
     await p.waitForSelector('[data-testid="result-summary"][data-state="current"]', { timeout: 60000 }); // UA: el resultado se espera en el HUD (la tabla está en la vista «Resultados»)
     await p.waitForTimeout(600);
     const legend = await p.locator('ul.legend').innerText();
@@ -187,9 +187,9 @@ for (const theme of ['light', 'dark']) {
     await p.waitForSelector('.cases-view');
     await p.locator('.cases-view input[type="file"]').setInputFiles(modelPaths[name]);
     await p.waitForTimeout(300);
-    await p.getByRole('button', { name: 'Comprobar caso', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular caso', exact: true }).click();
     await p.waitForSelector('.cases-view #results-title', { timeout: 60000 });
-    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Comprobando/.test(document.body.innerText), null, { timeout: 60000 });
+    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Calculando/.test(document.body.innerText), null, { timeout: 60000 });
     await p.waitForTimeout(600);
     const crackCasos = await p.locator('.cases-view [data-testid="crack-results"] tbody tr').allInnerTexts();
     if (sc.crack) {

@@ -285,7 +285,7 @@ describe('curva τ–σ′n: tabla y gráfico (F8.3)', () => {
     expect(curve(store)[4]).toEqual([1000, 360]);
   });
 
-  it('Ctrl+Intro no se cancela en la celda: lo recibe el atajo «Comprobar»', () => {
+  it('Ctrl+Intro no se cancela en la celda: lo recibe el atajo «Calcular»', () => {
     const m = mountPanel(createEditorStore(curveDoc()));
     const e = keyEvent('Enter', { ctrlKey: true });
     m.act(() => cell(m, 0, 0).props.onKeyDown(e));

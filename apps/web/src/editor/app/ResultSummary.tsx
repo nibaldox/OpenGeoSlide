@@ -15,7 +15,7 @@ import './resultSummary.css';
 export const STALE_DRAFTS_TEXT = 'Desactualizado: calculado antes de los cambios sin aplicar.';
 
 /** Nota visible cuando el modelo en memoria cambió tras el último cálculo. */
-export const STALE_MODEL_TEXT = 'Desactualizado: el modelo cambió. Pulse «Comprobar».';
+export const STALE_MODEL_TEXT = 'Desactualizado: el modelo cambió. Pulse «Calcular».';
 
 /** Texto de avance en cálculos largos (R15B-11): contador de segundos y, si se informa, el método en curso. */
 export function formatBusyText(elapsedSeconds: number, activeMethod?: MethodKind | null): string {
@@ -193,7 +193,7 @@ export function ResultSummary({
         </p>
       ) : !run || !min || !pill ? (
         <>
-          {errorLine ?? <p className="rs-empty muted">Sin resultados. Pulse «Comprobar» para calcular el factor de seguridad (FS).</p>}
+          {errorLine ?? <p className="rs-empty muted">Sin resultados. Pulse «Calcular» para calcular el factor de seguridad (FS).</p>}
           {advisoriesLine}
         </>
       ) : (

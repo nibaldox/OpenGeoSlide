@@ -26,11 +26,11 @@ const HelpDialog = lazy(() => import('./ui/HelpDialog').then((m) => ({ default: 
 
 /**
  * Contrato con `WallApp` (MB-E20 punto 3): `initial` lo lee al montarse y `onSwitchToSlope` lo llama tras confirmar el
- * descarte. Se pasa como objeto aparte para que el contrato quede en un solo sitio hasta que `WallAppProps` lo declare.
+ * descarte. Se pasa como objeto aparte para que el contrato quede en un solo sitio (MB-E22.2: siempre dice qué abre el talud).
  */
 interface WallSideContract {
   initial?: WallInitial;
-  onSwitchToSlope?: (open: SlopeOpen | null) => void;
+  onSwitchToSlope: (open: SlopeOpen) => void;
 }
 
 export default function App() {
@@ -95,8 +95,8 @@ export default function App() {
     setWallType(undefined);
     setKind('wall');
   }, []);
-  const switchToSlope = useCallback((open: SlopeOpen | null) => {
-    setSlopeInit(open ?? undefined);
+  const switchToSlope = useCallback((open: SlopeOpen) => {
+    setSlopeInit(open);
     setView(DEFAULT_VIEW);
     setKind('slope');
   }, []);

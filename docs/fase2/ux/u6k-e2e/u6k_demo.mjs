@@ -55,7 +55,7 @@ async function openFile(page, p) {
   await page.waitForTimeout(250);
 }
 async function check(page) {
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="result-summary"]')?.getAttribute('data-state') !== 'busy', null, { timeout: 60000 });
   await page.waitForTimeout(300);
 }
