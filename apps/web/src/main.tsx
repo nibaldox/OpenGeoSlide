@@ -2,12 +2,12 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/fonts.css';
 import './styles/components.css';
-import App from './App';
 import { BenchPage } from './ui/BenchPage';
 import { toolFromSearch } from './wall/tool';
 
-// /?herramienta=muros es la herramienta de diseño de muros (MB-E1). Se carga con import() para que el editor no la
-// descargue; el motor WASM de muros lo pide la propia página al abrirse.
+// El editor (`/`) y la herramienta de muros (`/?herramienta=muros`, MB-E1) se cargan con import(): cada ruta descarga
+// solo su código, y la de muros no descarga el del editor. El motor WASM de muros lo pide la propia página al abrirse.
+const App = lazy(() => import('./App'));
 const WallPage = lazy(() => import('./wall/WallPage'));
 
 // /?bench=1 es la página de benchmark (bench/chrome/run.mjs); sin parámetro, la aplicación.
@@ -22,7 +22,9 @@ createRoot(document.getElementById('root')!).render(
     ) : tool === 'bench' ? (
       <BenchPage />
     ) : (
-      <App />
+      <Suspense fallback={<p role="status">Cargando el editor…</p>}>
+        <App />
+      </Suspense>
     )}
   </StrictMode>,
 );
