@@ -697,7 +697,7 @@ describe('diagnósticos', () => {
 
   it('etiquetas de estado', () => {
     expect(diagnosticsStatusLabel('stale')).toContain('Desactualizado');
-    expect(diagnosticsStatusLabel('checking')).toContain('Comprobando');
+    expect(diagnosticsStatusLabel('checking')).toContain('Calculando');
   });
 });
 

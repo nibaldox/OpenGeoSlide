@@ -97,13 +97,13 @@ export function exportAvailability(run: EngineRun | null, current: boolean): Exp
   const canExport = run !== null && current;
   const blockedTitle =
     run === null
-      ? 'Pulse «Comprobar» para calcular el modelo antes de exportar.'
+      ? 'Pulse «Calcular» para calcular el modelo antes de exportar.'
       : !current
-        ? 'El modelo cambió desde el último cálculo: pulse «Comprobar» para exportar el resultado actual.'
+        ? 'El modelo cambió desde el último cálculo: pulse «Calcular» para exportar el resultado actual.'
         : undefined;
   const canExportSurface = canExport && hasExportableSurface(run.report.results);
   const surfaceTitle = blockedTitle ?? (canExportSurface ? undefined : 'Ningún método convergió: no hay una superficie crítica que exportar.');
-  const unlock = 'Pulse «Comprobar» para habilitar las exportaciones del modelo actual.';
+  const unlock = 'Pulse «Calcular» para habilitar las exportaciones del modelo actual.';
   const hint = run === null ? unlock : !current ? `El modelo cambió desde el último cálculo. ${unlock}` : canExportSurface ? undefined : surfaceTitle;
   return { canExport, canExportSurface, blockedTitle, surfaceTitle, hint };
 }

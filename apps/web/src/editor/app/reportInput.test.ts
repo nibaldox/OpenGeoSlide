@@ -134,7 +134,7 @@ describe('exportAvailability (E12i, R5-04)', () => {
   it('sin cálculo: todo bloqueado, con un title que explica cómo seguir', () => {
     const a = exportAvailability(null, false);
     expect(a).toMatchObject({ canExport: false, canExportSurface: false });
-    expect(a.blockedTitle).toContain('Comprobar');
+    expect(a.blockedTitle).toContain('Calcular');
     expect(a.surfaceTitle).toBe(a.blockedTitle);
   });
 
@@ -177,13 +177,13 @@ describe('baseFileName', () => {
 describe('texto visible de las exportaciones bloqueadas (R7-17)', () => {
   it('sin cálculo: el motivo está en un texto visible, no solo en el title', () => {
     const a = exportAvailability(null, false);
-    expect(a.hint).toBe('Pulse «Comprobar» para habilitar las exportaciones del modelo actual.');
+    expect(a.hint).toBe('Pulse «Calcular» para habilitar las exportaciones del modelo actual.');
   });
   it('resultado obsoleto: el texto dice que el modelo cambió y qué hacer', async () => {
     const run = await makeRun(4);
     const a = exportAvailability(run, false);
     expect(a.hint).toContain('El modelo cambió desde el último cálculo');
-    expect(a.hint).toContain('Pulse «Comprobar» para habilitar las exportaciones del modelo actual.');
+    expect(a.hint).toContain('Pulse «Calcular» para habilitar las exportaciones del modelo actual.');
   });
   it('resultado actual y convergido: sin texto', async () => {
     const run = await makeRun(4);

@@ -397,7 +397,7 @@ export function AnalysisPanel({ store }: { store: EditorStore }) {
         {bishopReason !== null ? (
           <p id={noteId} className={form.methods.includes('bishop') ? 'ep-error' : 'muted small'}>
             {bishopReason}
-            {form.methods.includes('bishop') ? ' Desmarque Bishop para poder comprobar el modelo.' : ''}
+            {form.methods.includes('bishop') ? ' Desmarque Bishop para poder calcular el modelo.' : ''}
           </p>
         ) : null}
         <ErrorList errors={err('methods') ? { methods: err('methods') ?? '' } : {}} />

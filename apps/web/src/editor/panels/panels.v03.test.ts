@@ -180,7 +180,7 @@ describe('AnalysisPanel: los cinco métodos y la función entre dovelas (F3.9)',
   it('un archivo con polilínea y Bishop marcado: sigue habilitado para poder desmarcarlo y el aviso lo dice', () => {
     const out = html(AnalysisPanel, polyDoc(undefined, { methods: ['bishop', 'spencer'] }));
     expect(/<input[^>]*type="checkbox"[^>]*>(?=Bishop simplificado)/.exec(out)?.[0]).not.toContain('disabled');
-    expect(text(out)).toContain('Desmarque Bishop para poder comprobar el modelo.');
+    expect(text(out)).toContain('Desmarque Bishop para poder calcular el modelo.');
   });
 });
 

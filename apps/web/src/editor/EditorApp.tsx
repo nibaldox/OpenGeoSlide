@@ -399,7 +399,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     (input: SlopeInput): Promise<boolean> =>
       runIfDiscarded(confirmDiscard, () => {
         loadDoc(simpleSlope(input), null, { saved: true, example: false });
-        notify('info', 'Talud simple creado. Pulse «Comprobar» para calcular el factor de seguridad.');
+        notify('info', 'Talud simple creado. Pulse «Calcular» para calcular el factor de seguridad.');
       }),
     [confirmDiscard, loadDoc, notify],
   );
@@ -601,7 +601,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }
     if (!engine.run || !engine.current) {
       setExportAttempted(true);
-      notify('aviso', 'El informe necesita un cálculo del modelo actual. Pulse «Comprobar» y después «Informe PDF».');
+      notify('aviso', 'El informe necesita un cálculo del modelo actual. Pulse «Calcular» y después «Informe PDF».');
       return;
     }
     setReportBusy(true);
@@ -1094,7 +1094,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               <div className="ua-canvas-notes">
                 {engine.run && !engine.current && (
                   <p className="small ea-stale" data-testid="stale-result">
-                    El resultado mostrado es de una versión anterior del modelo. Pulse «Comprobar» para actualizarlo.
+                    El resultado mostrado es de una versión anterior del modelo. Pulse «Calcular» para actualizarlo.
                   </p>
                 )}
                 {canvasResult && shown && (

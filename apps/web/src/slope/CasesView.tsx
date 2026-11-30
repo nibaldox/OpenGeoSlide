@@ -43,7 +43,7 @@ export function effectiveCaseMethods(model: Model, selection: Readonly<Record<Me
 /** Texto de avance durante un cálculo largo en Casos de verificación (R15B-11). */
 export function formatCasesProgress(elapsedSeconds: number, activeMethod?: MethodKind | null): string {
   const secs = Math.max(0, Math.floor(elapsedSeconds));
-  return activeMethod ? `Comprobando ${METHOD_LABELS[activeMethod]}… (${secs} s)` : `Comprobando… (${secs} s)`;
+  return activeMethod ? `Calculando ${METHOD_LABELS[activeMethod]}… (${secs} s)` : `Calculando… (${secs} s)`;
 }
 
 interface RunResult {
@@ -338,7 +338,7 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
 
             <div className="ep-actions">
               <button type="button" className="primary" onClick={calcular} disabled={busy || !info || engineStatus !== 'ready'}>
-                {busy ? 'Comprobando…' : 'Comprobar caso'}
+                {busy ? 'Calculando…' : 'Calcular caso'}
               </button>
               {busy && (
                 <button type="button" onClick={cancelar} title="Termina el cálculo y reinicia el motor" data-testid="cases-cancel">
@@ -388,7 +388,7 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
                 )}
               </>
             ) : (
-              <p className="muted">Pulse «Comprobar caso» para ver la sección con la superficie crítica y las dovelas.</p>
+              <p className="muted">Pulse «Calcular caso» para ver la sección con la superficie crítica y las dovelas.</p>
             )}
           </section>
 

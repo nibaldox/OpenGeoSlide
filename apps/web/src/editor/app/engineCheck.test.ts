@@ -255,7 +255,7 @@ describe('createEngineCheck', () => {
 
 describe('checkButtonState', () => {
   it('deshabilitado y con estado visible mientras el motor carga', () => {
-    expect(checkButtonState({ busy: false, engineStatus: 'loading' })).toEqual({ label: 'Comprobar', disabled: true, status: 'Cargando el motor…' });
+    expect(checkButtonState({ busy: false, engineStatus: 'loading' })).toEqual({ label: 'Calcular', disabled: true, status: 'Cargando el motor…' });
   });
   it('deshabilitado con el motor caído, con el motivo', () => {
     const s = checkButtonState({ busy: false, engineStatus: 'failed' });
@@ -263,7 +263,7 @@ describe('checkButtonState', () => {
     expect(s.status).toMatch(/motor no está disponible/i);
   });
   it('habilitado con el motor listo; en cálculo muestra «Calculando…» y sigue bloqueado', () => {
-    expect(checkButtonState({ busy: false, engineStatus: 'ready' })).toEqual({ label: 'Comprobar', disabled: false, status: null });
+    expect(checkButtonState({ busy: false, engineStatus: 'ready' })).toEqual({ label: 'Calcular', disabled: false, status: null });
     expect(checkButtonState({ busy: true, engineStatus: 'ready' })).toEqual({ label: 'Calculando…', disabled: true, status: null });
   });
 });
