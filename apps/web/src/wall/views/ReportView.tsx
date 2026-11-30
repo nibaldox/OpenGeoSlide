@@ -1,6 +1,7 @@
 // Vista «Informe» (MB-E19 punto 6, MB-P1U2): título, contenido del informe, exportaciones (las mismas que el menú
 // «Exportar», bloqueadas con su pista) y el editor JSON del documento («Documento .ogw.json»).
 
+import { Sub } from '../labels';
 import { getAt } from '../form';
 import { IconDoc } from '../../ui/icons';
 import { KIND_HUD_TITLE } from './runModel';
@@ -30,7 +31,9 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
         <h4 className="wall-subhead">Contenido</h4>
         <ul className="wall-report-contents">
           {CONTENTS[kind].map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>
+              <Sub text={item} />
+            </li>
           ))}
           {ready ? <li>Avisos del motor: {warnings}</li> : null}
         </ul>

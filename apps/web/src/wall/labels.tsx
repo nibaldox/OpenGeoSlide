@@ -3,6 +3,7 @@
 
 import { useRef, type ReactNode } from 'react';
 import { splitCode } from './methods';
+import { plainSub } from './plainSub';
 import { useScrollable } from './scrollable';
 
 /** Subíndices: lo que sigue a «_» (hasta el primer carácter que no es letra, cifra o coma entre ellas) va en `<sub>`. */
@@ -49,7 +50,7 @@ export function ScrollRegion({ name, children }: { name: string; children: React
       ref={ref}
       className="table-scroll wall-scroll"
       role={scrollable ? 'region' : undefined}
-      aria-label={scrollable ? splitCode(name).text : undefined}
+      aria-label={scrollable ? plainSub(splitCode(name).text) : undefined}
       tabIndex={scrollable ? 0 : undefined}
     >
       {children}

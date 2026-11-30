@@ -4,6 +4,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { getAt, issuesAt, type Doc, type Issue } from './form';
+import { Sub } from './labels';
+import { plainSub } from './plainSub';
 
 export interface FormContext {
   doc: Doc;
@@ -66,14 +68,16 @@ function FieldShell({ ctx, path, label, unit, hint, required, value, children }:
   return (
     <div className="wall-field">
       <label htmlFor={id}>
-        {label}
+        <Sub text={label} />
         {unit ? <span className="wall-unit"> ({unit})</span> : null}
       </label>
       {children}
-      {hint ? <p className="wall-meta">{hint}</p> : null}
+      {hint ? <p className="wall-meta">
+        <Sub text={hint} />
+      </p> : null}
       {errors.map((message, i) => (
         <p key={i} className="wall-issue" id={`${id}-error-${i}`}>
-          {message}
+          <Sub text={message} />
         </p>
       ))}
     </div>
@@ -192,7 +196,7 @@ export function SelectField({
         )}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {plainSub(option.label)}
           </option>
         ))}
       </select>

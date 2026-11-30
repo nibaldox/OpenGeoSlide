@@ -106,3 +106,9 @@ tipo (A07) · W08 pasos y resumen ≤ 40 · W09 vistas y nodo `svg` · W10 FS m�
 por vista · W12 objetivos ≥ 24 px a 1440, ≥ 40 px a 390, nombres y emojis (A12, A14, A15) · W+ un solo «Calcular» (A11),
 deshacer y rehacer, selección de caso, «Ir al campo», exportaciones bloqueadas con cambios sin calcular, Archivo ▸ Nuevo
 de los cuatro tipos, tema por omisión.
+
+## Pulido de la fase 2 (MB-P2E)
+
+| Comprobación nueva | Qué mide |
+|---|---|
+| N · Notación con guion bajo | Ningún texto visible ni nombre accesible con «X_y» entre letras, en los cuatro tipos, sus pasos y vistas, y en los dos temas. |

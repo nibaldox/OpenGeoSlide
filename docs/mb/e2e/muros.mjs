@@ -415,7 +415,7 @@ async function draftBlocking(page, tag) {
   const blocked = await exportState(page);
   check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar e Informe (JSON)`, blocked.calcular === true && blocked.guardar === true && blocked.informe === true && blocked.informeMenu === true, blocked);
   const alert = await draftAlert(page);
-  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k_v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
+  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
   await page.locator('.ua-notices').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, `${safe(tag)}-borrador-invalido.png`) });
 
@@ -431,7 +431,7 @@ async function draftBlocking(page, tag) {
   // El bloqueo sobrevive a cambiar de vista (MB-E16 punto 8: «también al cambiar de pestaña»).
   await goView(page, 'report');
   const inReport = await exportState(page);
-  const alertInReport = (await draftAlert(page)).includes('k_v');
+  const alertInReport = (await draftAlert(page)).includes('k v');
   await goView(page, 'canvas');
   check(`${tag}: el bloqueo sigue al cambiar de vista`, inReport.calcular === true && inReport.informe === true && alertInReport, { enInforme: inReport });
 
@@ -1437,7 +1437,7 @@ async function runTheme(browser, theme) {
     const pae = await page.evaluate(() => {
       const table = document.querySelector('table.wall-seismic');
       if (!table) return null;
-      const col = [...table.querySelectorAll('thead th')].findIndex((th) => th.textContent.trim().startsWith('P_AE'));
+      const col = [...table.querySelectorAll('thead th')].findIndex((th) => th.textContent.trim().startsWith('PAE'));
       const tr = [...table.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent.trim() === '0,150');
       return tr && col >= 0 ? tr.querySelectorAll('td')[col]?.textContent.trim() ?? null : null;
     });
@@ -1887,7 +1887,7 @@ async function w11(browser, theme, width) {
         const seismic = await page.evaluate(() => {
           const table = document.querySelector('table.wall-seismic');
           const box = table?.parentElement;
-          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por k_h"]');
+          const region = document.querySelector('[role="region"][aria-label="Barrido sísmico por kₕ"]');
           return { desborda: box ? box.scrollWidth > box.clientWidth + 1 : false, enfocable: region !== null && region.tabIndex === 0 };
         });
         check(`${tag}: el barrido sísmico ${seismic.desborda ? 'desborda y es una región enfocable con nombre' : 'cabe y no es región'}`, seismic.desborda === seismic.enfocable, seismic);
@@ -2214,6 +2214,109 @@ async function runOffline(browser) {
   return { segundos: Math.round((Date.now() - started) / 100) / 10 };
 }
 
+/**
+ * Notación con guion bajo (MB-P2E, punto 2): ni el texto visible ni un nombre accesible de la página de muros muestran
+ * «X_y» entre letras (los símbolos llevan subíndice real en HTML y subíndice Unicode o forma legible en texto plano).
+ * Recorre los cuatro tipos, cada paso y cada vista, en los dos temas. Las excepciones van aquí, con su motivo.
+ */
+const NOTACION = /[A-Za-zΑ-ωΔ′]_[A-Za-z0-9áéíóú]/;
+const NOTACION_EXCEPCIONES = [
+  {
+    // Rutas de campo del documento (`pile.embedment.length_step`, `design.passive_factor_of_safety`…): son nombres de
+    // campo del .ogw.json, que el contrato fija y el punto 2 manda no cambiar; aparecen en avisos, errores y «Ir al campo».
+    motivo: 'rutas de campo del .ogw.json',
+    patron: /\b[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+/g,
+  },
+  {
+    // El textarea «Documento .ogw.json» (vista Informe) muestra el documento: sus claves y valores no son notación.
+    motivo: 'texto del documento .ogw.json (textarea de la vista Informe)',
+    contenedor: 'textbox',
+  },
+];
+/** Texto con las excepciones quitadas; `null` si no queda notación entre letras. */
+function notacionEn(texto) {
+  let limpio = texto;
+  for (const { patron } of NOTACION_EXCEPCIONES) limpio = limpio.replace(patron, '');
+  return NOTACION.test(limpio) ? limpio : null;
+}
+
+/**
+ * Nombres accesibles visibles (CDP), sin lo que cuelga de un contenedor de NOTACION_EXCEPCIONES (`contenedor`).
+ */
+async function nombresAccesibles(cdp) {
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const porId = new Map(nodes.map((n) => [n.nodeId, n]));
+  const contenedores = new Set(NOTACION_EXCEPCIONES.filter((e) => e.contenedor).map((e) => e.contenedor));
+  const excluido = (n) => {
+    for (let p = n.parentId ? porId.get(n.parentId) : undefined; p; p = p.parentId ? porId.get(p.parentId) : undefined) {
+      if (contenedores.has(p.role?.value)) return true;
+    }
+    return false;
+  };
+  return nodes
+    .filter((n) => !n.ignored && typeof n.name?.value === 'string' && n.name.value.trim() !== '' && !excluido(n))
+    .map((n) => n.name.value);
+}
+
+/** Hallazgos de notación en lo visible de la página (innerText) y en sus nombres accesibles, en el estado actual. */
+async function notacionEnPagina(page, cdp, donde) {
+  const hallazgos = [];
+  const texto = await page.locator('[data-testid="wall-app"]').evaluate((el) => el.innerText);
+  for (const linea of texto.split('\n')) {
+    if (notacionEn(linea) !== null) hallazgos.push({ donde, tipo: 'texto', linea: linea.trim().slice(0, 160) });
+  }
+  for (const nombre of await nombresAccesibles(cdp)) {
+    if (notacionEn(nombre) !== null) hallazgos.push({ donde, tipo: 'nombre', nombre: nombre.slice(0, 160) });
+  }
+  return hallazgos;
+}
+
+async function notacion(browser) {
+  const hallazgos = [];
+  let estados = 0;
+  for (const theme of ['light', 'dark']) {
+    for (const kind of KINDS) {
+      const tag = `${themeTag(theme)} ${kind.key}`;
+      const { ctx, page, errors } = await openContext(browser, theme);
+      try {
+        await gotoWall(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
+        await calculate(page, kind.file);
+        for (const label of kind.steps) {
+          await goStep(page, STEP_IDS[kind.key][label]);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, paso ${label}`)));
+        }
+        for (const [id, nombre] of kind.views) {
+          await goView(page, id);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, vista ${nombre}`)));
+        }
+        if (kind.key === 'sismo') {
+          // Un borrador inválido en k_v también dice el campo: el aviso de borrador no puede traer la notación.
+          await goStep(page, STEP_IDS[kind.key].Sismo);
+          await page.fill('#wf-seismic-kv', '-');
+          await page.waitForTimeout(200);
+          estados += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, borrador inválido de k_v`)));
+        }
+      } catch (error) {
+        check(`${tag}: notación, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`${tag}: notación, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+  const unicos = [...new Set(hallazgos.map((h) => h.linea ?? h.nombre))];
+  check(
+    'notación: ningún texto visible ni nombre accesible de la página de muros tiene «X_y» entre letras (4 tipos, sus pasos y vistas, claro y oscuro)',
+    hallazgos.length === 0,
+    { estados, hallazgos: hallazgos.length, distintos: unicos.length, ejemplos: hallazgos.slice(0, 8) },
+  );
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
 try {
@@ -2251,6 +2354,7 @@ try {
   await w10(browser);
   await hudCompacto(browser);
   await wPlus(browser);
+  await notacion(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });

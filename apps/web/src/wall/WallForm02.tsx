@@ -2,6 +2,8 @@
 // voladizo. Pinta; la lógica (rutas, modos, omisiones, validación) vive en form02.ts. Las piezas de campo se comparten con
 // la Parte 1 (formFields.tsx). Los cambios de modo reescriben varias rutas a la vez: salen por `onReplace(documento)`.
 
+import { Sub } from './labels';
+import { plainSub } from './plainSub';
 import { useEffect, useState } from 'react';
 import { NumberField, Section, SelectField, TextField, fieldId, useDraftReport, type FormContext } from './formFields';
 import {
@@ -62,9 +64,11 @@ function CheckField({ id, label, checked, onChange, hint }: { id: string; label:
     <div className="wall-field wall-check-field wall-span">
       <label className="wall-check" htmlFor={id}>
         <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        {label}
+        <Sub text={label} />
       </label>
-      {hint ? <p className="wall-meta">{hint}</p> : null}
+      {hint ? <p className="wall-meta">
+        <Sub text={hint} />
+      </p> : null}
     </div>
   );
 }
@@ -77,7 +81,7 @@ function IssueList({ issues, paths }: { issues: Issue[]; paths: readonly string[
     <>
       {mine.map((issue, i) => (
         <p key={i} className="wall-issue" role="alert">
-          {issue.message}
+          <Sub text={issue.message} />
         </p>
       ))}
     </>
@@ -164,21 +168,23 @@ function FrictionPair({ ctx, onReplace, pair }: { ctx: FormContext; onReplace: (
   return (
     <>
       <div className="wall-field">
-        <label htmlFor={selectId}>{labels.title}: se expresa como</label>
+        <label htmlFor={selectId}>
+          <Sub text={`${labels.title}: se expresa como`} />
+        </label>
         <select
           id={selectId}
           className="wall-input"
           value={mode}
           onChange={(e) => onReplace(setFrictionMode(ctx.doc, pair, e.target.value as FrictionMode))}
         >
-          <option value="ratio">Razón {labels.symbol}/φ′ (de 0 a 1)</option>
-          <option value="angle">Ángulo {labels.symbol} (°)</option>
+          <option value="ratio">{plainSub(`Razón ${labels.symbol}/φ′ (de 0 a 1)`)}</option>
+          <option value="angle">{plainSub(`Ángulo ${labels.symbol} (°)`)}</option>
         </select>
         {ctx.issues
           .filter((i) => i.path === 'interface' && i.message.includes(ratioKey))
           .map((i, k) => (
             <p key={k} className="wall-issue" role="alert">
-              {i.message}
+              <Sub text={i.message} />
             </p>
           ))}
       </div>
@@ -209,7 +215,9 @@ function PassiveSection({ ctx, onReplace }: { ctx: FormContext; onReplace: (next
   return (
     <Section id="wf2-sec-pasivo" title="Empuje pasivo" note="Profundidad del pasivo y su reducción; el pasivo de Coulomb con cohesión está en «Teorías».">
       <div className="wall-field">
-        <label htmlFor={fieldId('stability.passive.depth.mode')}>Profundidad del pasivo D_p</label>
+        <label htmlFor={fieldId('stability.passive.depth.mode')}>
+          <Sub text="Profundidad del pasivo D_p" />
+        </label>
         <select
           id={fieldId('stability.passive.depth.mode')}
           className="wall-input"
@@ -303,7 +311,9 @@ function KhList({ ctx }: { ctx: FormContext }) {
   useDraftReport(ctx, 'seismic.kh.list', 'Valores de k_h', invalid ? draft : null);
   return (
     <div className="wall-field wall-span">
-      <label htmlFor={id}>Valores de k_h (separados por «;»)</label>
+      <label htmlFor={id}>
+        <Sub text="Valores de k_h (separados por «;»)" />
+      </label>
       <input
         id={id}
         className="wall-input"
@@ -338,7 +348,9 @@ export function SeismicFields({ ctx, onReplace }: { ctx: FormContext; onReplace:
   return (
     <>
       <div className="wall-field wall-span">
-        <label htmlFor={fieldId('seismic.kh.mode')}>Barrido de k_h</label>
+        <label htmlFor={fieldId('seismic.kh.mode')}>
+          <Sub text="Barrido de k_h" />
+        </label>
         <select id={fieldId('seismic.kh.mode')} className="wall-input" value={mode} onChange={(e) => onReplace(setKhMode(ctx.doc, e.target.value as KhMode))}>
           <option value="grid">Grilla: desde, hasta y paso</option>
           <option value="list">Lista de valores</option>
@@ -577,7 +589,7 @@ export function WallForm02({ ctx, onReplace, kind, step }: WallForm02Props) {
           <ul className="wall-issue-list">
             {mine.map((issue, i) => (
               <li key={i}>
-                <code>{issue.path || NO_VALUE}</code>: {issue.message}
+                <code>{issue.path || NO_VALUE}</code>: <Sub text={issue.message} />
               </li>
             ))}
           </ul>

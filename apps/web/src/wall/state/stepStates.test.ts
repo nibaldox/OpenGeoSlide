@@ -21,21 +21,21 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
     ['Terreno', 'done', 'φ′ 33° / 39° · q 11 kPa'],
     ['Muro y documento', 'done', 'H 10 m · b 0,6 m · L 100 m'],
     ['Anclajes', 'done', '2 filas · θ 15° · s 2,5 m'],
-    ['Pilas', 'done', 'Integrado · f_y 345 MPa'],
+    ['Pilas', 'done', 'Integrado · f y 345 MPa'],
     ['Optimización', 'done', 's 2–3,6 m · θ 10–30°'],
   ],
   sintetico_s1: [
     ['Terreno', 'done', 'φ′ 32° / 36° · q 10 kPa'],
     ['Muro y documento', 'done', 'H 8 m · b 0,6 m · L 100 m'],
     ['Anclajes', 'done', '2 filas · θ 15° · s 2,4 m'],
-    ['Pilas', 'done', 'Integrado · f_y 345 MPa'],
+    ['Pilas', 'done', 'Integrado · f y 345 MPa'],
     ['Optimización', 'done', 's 2–3,6 m · θ 10–30°'],
   ],
   craig_ejemplo_6_4: [
     ['Geometría', 'done', 'vástago 5 m · B 3 m'],
     ['Relleno y cimentación', 'done', 'φ′ 36° / 36° · recubrimiento 0 m'],
     ['Agua y sobrecarga', 'done', 'Sobrecarga q 10 kPa'],
-    ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,75 · D_p 0 m'],
+    ['Interfaz y pasivo', 'done', 'δₐ/φ′ 0,75 · Dₚ 0 m'],
     ['Sismo', 'optional', 'Sin sismo'],
     ['Teorías', 'done', 'Rankine'],
   ],
@@ -43,27 +43,27 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
     ['Geometría', 'done', 'vástago 3,6 m · B 2,8 m · con llave'],
     ['Relleno y cimentación', 'done', 'φ′ 34° / 30° · recubrimiento 0,5 m'],
     ['Agua y sobrecarga', 'optional', 'Sin sobrecarga'],
-    ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,67 · D_p 0,9 m'],
-    ['Sismo', 'done', 'k_h 0–0,7 · k_v 0,05 · 2 métodos'],
+    ['Interfaz y pasivo', 'done', 'δₐ/φ′ 0,67 · Dₚ 0,9 m'],
+    ['Sismo', 'done', 'kₕ 0–0,7 · k v 0,05 · 2 métodos'],
     ['Teorías', 'done', 'Rankine y Coulomb'],
   ],
   kramer_ejemplo_11_1: [
     ['Muro y documento', 'done', 'H 5 m'],
     ['Terreno', 'done', 'γ 17,27 kN/m³ · φ′ 34°'],
     ['Interfaz', 'done', 'δ 17° · φ′ 34°'],
-    ['Sismo', 'done', 'k_h 0,15 · k_v 0,075 · 2 métodos'],
+    ['Sismo', 'done', 'kₕ 0,15 · k v 0,075 · 2 métodos'],
   ],
   das_tablestaca: [
     ['Muro y documento', 'done', 'Altura retenida 5 m'],
-    ['Suelo', 'done', 'γ 15,9 / γ_sat 19,33 kN/m³ · φ′ 32°'],
-    ['Agua', 'done', 'Nivel a 2 m · γ_w 9,81 kN/m³'],
-    ['Diseño', 'done', 'FS_p 1,0 · ficha sin aumento'],
+    ['Suelo', 'done', 'γ 15,9 / γₛₐₜ 19,33 kN/m³ · φ′ 32°'],
+    ['Agua', 'done', 'Nivel a 2 m · γ w 9,81 kN/m³'],
+    ['Diseño', 'done', 'FSₚ 1,0 · ficha sin aumento'],
   ],
   sintetico_s3_tablestaca: [
     ['Muro y documento', 'done', 'Altura retenida 4,5 m'],
-    ['Suelo', 'done', 'γ 17 / γ_sat 19,5 kN/m³ · φ′ 34°'],
-    ['Agua', 'done', 'Nivel a 1,5 m · γ_w 9,81 kN/m³'],
-    ['Diseño', 'done', 'FS_p 1,0 · ficha sin aumento'],
+    ['Suelo', 'done', 'γ 17 / γₛₐₜ 19,5 kN/m³ · φ′ 34°'],
+    ['Agua', 'done', 'Nivel a 1,5 m · γ w 9,81 kN/m³'],
+    ['Diseño', 'done', 'FSₚ 1,0 · ficha sin aumento'],
   ],
 };
 
@@ -128,14 +128,14 @@ describe('textos del diseño y del recubrimiento', () => {
   it('el aumento de la ficha: «sin aumento» con 0, y en porcentaje sin decimales si es entero', () => {
     const doc = (fs: number, increase: number) =>
       setAt(setAt(parse('das_tablestaca'), 'design.passive_factor_of_safety', fs), 'design.embedment_increase', increase);
-    expect(wallStepStates('cantilever_sheet_pile', doc(1.5, 0.2), []).diseno?.summary).toBe('FS_p 1,5 · ficha + 20 %');
-    expect(wallStepStates('cantilever_sheet_pile', doc(1, 0.125), []).diseno?.summary).toBe('FS_p 1,0 · ficha + 12,5 %');
-    expect(wallStepStates('cantilever_sheet_pile', doc(2, 0), []).diseno?.summary).toBe('FS_p 2,0 · ficha sin aumento');
+    expect(wallStepStates('cantilever_sheet_pile', doc(1.5, 0.2), []).diseno?.summary).toBe('FSₚ 1,5 · ficha + 20 %');
+    expect(wallStepStates('cantilever_sheet_pile', doc(1, 0.125), []).diseno?.summary).toBe('FSₚ 1,0 · ficha + 12,5 %');
+    expect(wallStepStates('cantilever_sheet_pile', doc(2, 0), []).diseno?.summary).toBe('FSₚ 2,0 · ficha sin aumento');
   });
 
   it('el FS_p sin escribir (1 por omisión) se muestra con un decimal', () => {
     const doc = drop(drop(parse('das_tablestaca'), 'design.passive_factor_of_safety'), 'design.embedment_increase');
-    expect(wallStepStates('cantilever_sheet_pile', doc, []).diseno?.summary).toBe('FS_p 1,0 · ficha sin aumento');
+    expect(wallStepStates('cantilever_sheet_pile', doc, []).diseno?.summary).toBe('FSₚ 1,0 · ficha sin aumento');
   });
 
   it('«recubrimiento» si cabe; si no, la forma abreviada «recubrim.» (no hay símbolo D_f en el formulario)', () => {

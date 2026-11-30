@@ -48,6 +48,10 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
 - **S · Sin conexión** (se omite con `OGS_MUROS_SIN_CONEXION=0`). Con el service worker activo, la página abre sin red y
   calcula FHWA.
 - **K · Errores.** Cada bloque comprueba que no hubo errores de página ni de consola ni respuestas HTTP ≥ 400.
+- **N · Notación con guion bajo (MB-P2E, punto 2).** Ni el texto visible (`innerText` de `wall-app`) ni un nombre
+  accesible (CDP) de los cuatro tipos, sus pasos y sus vistas, en los dos temas, tienen «X_y» entre letras, ni el
+  borrador inválido de k_v. Las excepciones están en `NOTACION_EXCEPCIONES` con su motivo (rutas de campo del
+  `.ogw.json`) y `contenedor: 'textbox'` (el textarea «Documento .ogw.json», vista Informe).
 
 ### W01–W12 (PLAN_A.md, documento de muro) y W+ (brief)
 

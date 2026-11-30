@@ -7,6 +7,7 @@
 // puntos [z, p]), embedmentAdopted, l3, l4, l5, maxMoment y maxMomentDepth). `maxHeightPx` (560): la escala vertical es
 // la mayor normalizada que hace caber el dibujo entero (incluido el fondo y la barra de 1 m) en ese alto.
 
+import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
 import { formatDecimal, linearMap } from './draw';
@@ -85,7 +86,7 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
 
   return (
     <figure className="fig fig-sheetpile">
-      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${height}`} width="100%" role="img" aria-label={label} style={{ maxWidth: VIEW_W }}>
+      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${height}`} width="100%" role="img" aria-label={plainSub(label)} style={{ maxWidth: VIEW_W }}>
         <defs>
           <marker id={`${id}-dim`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
             <path className="fig-arrowhead fig-arrowhead-dim" d="M0 0L10 5L0 10z" />

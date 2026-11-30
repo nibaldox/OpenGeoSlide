@@ -7,6 +7,7 @@
 // normalizada que cabe en ella, y el dibujo se hace a ese tamaño en píxeles CSS (96 px por pulgada), de modo que la
 // escala declarada es la del papel a 100 %.
 
+import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
 import { formatDecimal, scaleFor, section, type SectionInput, type XZ } from './geometry';
@@ -98,7 +99,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560 }: S
 
   return (
     <figure className="fig fig-section">
-      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={plainSub(label)}>
         <defs>
           <pattern id={`${id}-soil`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
             <line className="fig-hatch" x1="0" y1="0" x2="0" y2="10" />

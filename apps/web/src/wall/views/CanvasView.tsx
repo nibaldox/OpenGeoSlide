@@ -18,7 +18,8 @@ import { SheetPileDiagram } from '../figures/SheetPileDiagram';
 import type { Box } from '../figures/retaining';
 import { cantileverFigureInput, pressureFigureInput, sectionFigureInput, seismicFigureInput, sheetPileFigureInput } from '../figureInputs';
 import type { Doc } from '../form';
-import { PathLink, type FieldLink } from '../labels';
+import { PathLink, Sub, type FieldLink } from '../labels';
+import { plainSub } from '../plainSub';
 import { CASE_LABEL } from '../results02';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { useScrollable } from '../scrollable';
@@ -39,7 +40,10 @@ const BERLIN_SIDE_MIN_W = 960;
 /** Teléfono: la página se apila y la figura tiene un alto fijo (la tarjeta crece con su contenido, sin hueco vacío). */
 const PHONE_QUERY = '(max-width: 760px)';
 const PHONE_FIG_H = 480;
-/** Pie bajo el dibujo del voladizo (caption y leyenda sin sitio), px. */
+/**
+ * Pie bajo el dibujo del voladizo (el pie de la figura en el lienzo: una o dos líneas de caption), px. Con 60 px, a 1024 × 768
+ * el muro caía a 1:100 (39 % del alto de la tarjeta); con 36 px cabe 1:75 (MB-P2E, punto 4).
+ */
 const CANTILEVER_PIE_PX = 60;
 /** Pie bajo la sección del berlinés (leyenda de seis filas y caption), px. */
 const SECTION_PIE_PX = 160;
@@ -275,7 +279,7 @@ export function WallCanvasView(props: WallViewProps) {
             aria-expanded={hudOpen}
             aria-controls={bodyId}
             data-testid="wall-hud-pill"
-            title={hud.compact}
+            title={plainSub(hud.compact)}
             onClick={() => setHudOpen((open) => !open)}
           >
             <span className="gs-mono wall-hud-pill-text">
@@ -300,20 +304,30 @@ export function WallCanvasView(props: WallViewProps) {
             <dl className="wall-hud-lines">
               {hud.lines.map((line) => (
                 <div key={line.label} className="wall-hud-line">
-                  <dt>{line.label}</dt>
+                  <dt>
+                    <Sub text={line.label} />
+                  </dt>
                   <dd>
                     <span className="gs-mono wall-hud-value" data-tone={state === 'stale' ? 'stale' : undefined}>
-                      {line.value}
+                      <Sub text={line.value} />
                     </span>
-                    {line.detail ? <span className="wall-hud-detail">{line.detail}</span> : null}
+                    {line.detail ? (
+                      <span className="wall-hud-detail">
+                        <Sub text={line.detail} />
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
               ))}
             </dl>
-            {hud.verdict ? <p className="rs-verdict small">{hud.verdict}</p> : null}
+            {hud.verdict ? (
+              <p className="rs-verdict small">
+                <Sub text={hud.verdict} />
+              </p>
+            ) : null}
             {hud.notes.map((note) => (
               <p key={note} className="rs-global small">
-                {note}
+                <Sub text={note} />
               </p>
             ))}
             {hud.warnings > 0 ? (

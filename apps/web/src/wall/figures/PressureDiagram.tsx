@@ -5,6 +5,8 @@
 // Las cifras salen del informe (`pressure.breaks`, `pressure.pe`, `pressure.ps`, `loads.th`, `loads.reaction`); quien
 // monta la figura hace esa correspondencia, la figura no importa tipos del informe.
 
+import { Sub } from '../labels';
+import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
 import { formatDecimal, linearMap, pressureDiagram, type Pt, type PressureDiagramInput } from './geometry';
@@ -49,11 +51,12 @@ export function PressureDiagram({ input }: PressureDiagramProps) {
   const toX = linearMap([0, pMax], [WALL_X, WALL_X + PRESSURE_PX]);
   const arrowId = `${id}-arrow`;
   const ticks = [0, input.za, input.zb, input.h];
-  const figureLabel =
+  const figureLabel = plainSub(
     `Diagrama aparente de presiones, en kPa. Presión máxima del suelo p_e ${formatDecimal(input.pe, 1)} kPa; ` +
     `sobrecarga p_s ${formatDecimal(input.ps, 1)} kPa. Cargas: T_H1 ${formatDecimal(input.th[0], 1)} kN/m a ` +
     `${formatDecimal(input.z1, 2)} m; T_H2 ${formatDecimal(input.th[1], 1)} kN/m a ${formatDecimal(input.z2, 2)} m; ` +
-    `R ${formatDecimal(input.reaction, 1)} kN/m en el fondo, a ${formatDecimal(input.h, 2)} m.`;
+    `R ${formatDecimal(input.reaction, 1)} kN/m en el fondo, a ${formatDecimal(input.h, 2)} m.`,
+  );
 
   return (
     <figure className="fig fig-pressure">
@@ -151,7 +154,7 @@ export function PressureDiagram({ input }: PressureDiagramProps) {
         </text>
       </svg>
       <figcaption className="fig-caption">
-        <span title="MB-3 a MB-6">Diagrama aparente de presiones</span>. Los anclajes y el fondo equilibran el diagrama: T_H1 + T_H2 + R =
+        <span title="MB-3 a MB-6">Diagrama aparente de presiones</span>. Los anclajes y el fondo equilibran el diagrama: <Sub text="T_H1 + T_H2 + R" /> =
         área del diagrama ({formatDecimal(g.area, 1)} kN/m).
       </figcaption>
     </figure>
