@@ -589,7 +589,7 @@ async function replaceConfirm(browser, theme, tag) {
     const title = await dialogTitle(page);
     check(`${tag}: con cambios sin guardar, elegir otro ejemplo pide «${DISCARD_TITLE}»`, title === DISCARD_TITLE, { titulo: title });
     const message = (await page.getByRole('alertdialog').locator('p').first().textContent()) ?? '';
-    check(`${tag}: el diálogo de muros dice que el documento de muro no tiene historial de deshacer y que se guarda con Ctrl+S`, message.startsWith('El documento de muro tiene cambios que no se han guardado en un archivo.') && message.includes('Ctrl+S'), { mensaje: message.slice(0, 80) });
+    check(`${tag}: el diálogo usa el texto propio de muros y dice cómo conservar los cambios (Ctrl+S)`, message.startsWith('El documento de muro tiene cambios que no se han guardado en un archivo.') && message.includes('Ctrl+S'), { mensaje: message.slice(0, 80) });
     await shot(page, `${tag}-confirmacion-cambiar-ejemplo`);
     await keepEditing(page);
     const kept = { ejemplo: await valueById(page, 'wall-example'), kv: await valueById(page, 'wf-seismic-kv') };
