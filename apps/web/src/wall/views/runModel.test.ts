@@ -139,3 +139,15 @@ describe('formato del FS', () => {
     expect(fsText(null)).toBe(NO_VALUE);
   });
 });
+
+describe.skipIf(!wallWasmBuilt)('HUD compacto (MB-P1U2): una línea con los datos del informe real', () => {
+  it('el voladizo del ejemplo Craig: FS mínimos, caso y avisos en una línea', async () => {
+    const hud = hudOf(await realReport('craig_ejemplo_6_4'), null);
+    expect(hud?.compact).toBe('FS desliz. 1,380 · volc. 2,584 · Rankine · 1 aviso');
+  });
+
+  it('el berlinés del ejemplo FHWA: factibilidad, separación, θ y anclajes', async () => {
+    const hud = hudOf(await realReport('fhwa_ejemplo_1'), null);
+    expect(hud?.compact).toBe('Factible · s 2,50 m · θ 15,0° · 40 pilas · 80 anclajes · 2 avisos');
+  });
+});
