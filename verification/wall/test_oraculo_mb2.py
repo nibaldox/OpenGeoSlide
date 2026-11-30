@@ -4,6 +4,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +35,9 @@ DOCUMENTOS = {
     "asdip_ejemplo_2": "asdip_ejemplo_2.ogw.json",
     "sintetico_s3_seco": "sintetico_s3_seco.ogw.json",
 }
+# Única excepción a la igualdad exacta. El bloque heredado de S2 pone δ = 2·φ/3 en el barrido sísmico; el documento
+# (razón 2/3 · φ) da el float inmediatamente anterior (1 ulp). El bloque no se toca (debe seguir byte a byte).
+ULP_CONOCIDA = {("sintetico_s2_muro", "sismo.delta")}
 
 
 def _entorno():
@@ -55,20 +59,30 @@ def _cargar_oraculo():
     return modulo
 
 
-# ---------------------------------------------------------------------------- mapeo documento → entradas
-def _cerca(a, b):
-    """Igualdad numérica con tolerancia relativa 1e-9 (los documentos llevan 15 cifras significativas)."""
-    if isinstance(b, dict):
-        return isinstance(a, dict) and all(k in a and _cerca(a[k], v) for k, v in b.items())
-    if isinstance(b, list):
-        return isinstance(a, list) and len(a) == len(b) and all(_cerca(x, y) for x, y in zip(a, b))
-    if isinstance(b, (int, float)) and not isinstance(b, bool):
-        return isinstance(a, (int, float)) and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
-    return a == b
+# ---------------------------------------------------------------------------- comprobación documento → entradas
+# Igualdad exacta (==) de cada número de entrada con el documento. Cuando la entrada es una magnitud derivada
+# (conversión de unidades o ángulo = razón · φ), se compara con la misma operación que usa el oráculo.
+def _suelo(s):
+    return {"gamma": s["unit_weight"], "phi": s["friction_angle"], "c": s["cohesion"]}
+
+
+def _angulo(interface, clave_grados, clave_razon, phi):
+    """Roce en grados, o razón por el ángulo de fricción del suelo (D15)."""
+    if clave_grados in interface:
+        return interface[clave_grados]
+    return interface[clave_razon] * phi
+
+
+def _comparar(nombre, real, esperado):
+    for k, v in esperado.items():
+        assert k in real, f"{nombre}: falta {k} en el documento"
+        assert real[k] == v, f"{nombre}: {k} = {real[k]!r}, entrada {v!r}"
 
 
 def _grilla(g):
     """Grilla {from, to, step} de §2.5 del contrato: enteros con 10^d y valores (F + k·P) / 10^d."""
+    if not isinstance(g, dict):
+        return list(g)
     for d in range(7):
         escala = 10 ** d
         enteros = [round(x * escala) for x in (g["from"], g["to"], g["step"])]
@@ -79,49 +93,34 @@ def _grilla(g):
     raise AssertionError(f"grilla sin escala entera: {g}")
 
 
-def _suelo(s):
-    return {"gamma": s["unit_weight"], "phi": s["friction_angle"], "c": s["cohesion"]}
+def _comprobar_empuje(nombre, doc, e):
+    w, g, i, s = doc["wall"], doc["ground"], doc["interface"], doc["seismic"]
+    # Densidad en Mg/m³ → peso unitario en kN/m³ con la operación del oráculo (densidad · 9,81).
+    assert g["backfill"]["unit_weight"] == e["densidad"] * 9.81, nombre
+    _comparar(nombre, {"H": w["height"], "phi": g["backfill"]["friction_angle"], "delta": i["wall_friction"],
+                       "kh": s["kh"][0], "kv": s["kv"]},
+              {"H": e["H"], "phi": e["phi"], "delta": e["delta"], "kh": e["kh"], "kv": e["kv"]})
+    assert len(s["kh"]) == 1, nombre
 
 
-def _friccion(interface, clave_grados, clave_razon, phi):
-    """Roce en grados, o razón por el ángulo de fricción del suelo (D15)."""
-    if clave_grados in interface:
-        return interface[clave_grados]
-    return interface[clave_razon] * phi
-
-
-def _muro_en_voladizo(doc):
+def _comprobar_muro(nombre, doc, e):
     w, g, i = doc["wall"], doc["ground"], doc.get("interface", {})
     stem, base, key = w["stem"], w["base"], w.get("key", {})
     relleno, fundacion = g["backfill"], g["foundation"]
-    return {"stem_h": stem["height"], "stem_t": stem["thickness"], "base_t": base["thickness"],
+    real = {"stem_h": stem["height"], "stem_t": stem["thickness"], "base_t": base["thickness"],
             "toe": base["toe"], "heel": base["heel"], "key_d": key.get("depth", 0.0),
-            "key_w": key.get("width", 0.0), "key_offset": key.get("offset", 0.0), "gamma_c": w["unit_weight"],
-            "front_cover": g["front_cover"], "relleno": _suelo(relleno), "fundacion": _suelo(fundacion),
-            "delta_a": _friccion(i, "wall_friction", "wall_friction_ratio", relleno["friction_angle"]),
-            "delta_b": _friccion(i, "base_friction", "base_friction_ratio", fundacion["friction_angle"]),
+            "key_w": key.get("width", 0.0), "key_offset": key.get("offset", 0.0),
+            "gamma_c": w["unit_weight"], "front_cover": g["front_cover"],
+            "relleno": _suelo(relleno), "fundacion": _suelo(fundacion),
             "sobrecarga": g.get("surcharge", 0.0)}
+    if "delta_a" in e:
+        real["delta_a"] = _angulo(i, "wall_friction", "wall_friction_ratio", relleno["friction_angle"])
+    if "delta_b" in e:
+        real["delta_b"] = _angulo(i, "base_friction", "base_friction_ratio", fundacion["friction_angle"])
+    _comparar(nombre, real, e)
 
 
-def _sismo_muro(doc):
-    w, g, i, s = doc["wall"], doc["ground"], doc.get("interface", {}), doc["seismic"]
-    relleno = g["backfill"]
-    khs = _grilla(s["kh"]) if isinstance(s["kh"], dict) else list(s["kh"])
-    return {"H": w["stem"]["height"] + w["base"]["thickness"], "gamma": relleno["unit_weight"],
-            "phi": relleno["friction_angle"],
-            "delta": _friccion(i, "wall_friction", "wall_friction_ratio", relleno["friction_angle"]),
-            "kv": s["kv"], "kh": khs}
-
-
-def _empuje_sismico(doc):
-    w, g, s = doc["wall"], doc["ground"], doc["seismic"]
-    kh = s["kh"]
-    return {"H": w["height"], "densidad": g["backfill"]["unit_weight"] / 9.81,
-            "phi": g["backfill"]["friction_angle"], "delta": doc["interface"]["wall_friction"],
-            "kh": kh[0] if len(kh) == 1 else kh, "kv": s["kv"]}
-
-
-def _tablestaca(doc):
+def _comprobar_tablestaca(nombre, doc, e):
     w, g, d = doc["wall"], doc["ground"], doc["design"]
     s, agua = g["soil"], g["water"]
     retenida = w["retained_height"]
@@ -131,13 +130,29 @@ def _tablestaca(doc):
         gw, l1 = agua["unit_weight"], agua["depth"]
         l2 = retenida - l1
         gsub = s["unit_weight_sat"] - gw
-    return {"L1": l1, "L2": l2, "gamma": s["unit_weight"], "gamma_sat": s.get("unit_weight_sat"),
+    real = {"L1": l1, "L2": l2, "gamma": s["unit_weight"], "gamma_sat": s.get("unit_weight_sat"),
             "phi": s["friction_angle"], "gamma_w": gw, "gamma_sub": gsub,
             "fs_pasivo": d["passive_factor_of_safety"]}
+    _comparar(nombre, real, e)
 
 
-MAPEO = {"earth_thrust": _empuje_sismico, "cantilever_retaining": _muro_en_voladizo,
-         "cantilever_sheet_pile": _tablestaca}
+def _comprobar_sismo_muro(nombre, doc, bloque):
+    w, g, i, s = doc["wall"], doc["ground"], doc.get("interface", {}), doc["seismic"]
+    e = bloque["sismo"]["entradas"]
+    relleno = g["backfill"]
+    real = {"H": w["stem"]["height"] + w["base"]["thickness"], "gamma": relleno["unit_weight"],
+            "phi": relleno["friction_angle"], "kv": s["kv"]}
+    _comparar(nombre + " sismo", real, {k: e[k] for k in ("H", "gamma", "phi", "kv")})
+    delta_doc = _angulo(i, "wall_friction", "wall_friction_ratio", relleno["friction_angle"])
+    if (nombre, "sismo.delta") in ULP_CONOCIDA:
+        assert e["delta"] == math.nextafter(delta_doc, math.inf), f"{nombre}: sismo.delta fuera de 1 ulp"
+    else:
+        assert delta_doc == e["delta"], f"{nombre}: sismo.delta = {delta_doc!r}, entrada {e['delta']!r}"
+    assert _grilla(s["kh"]) == [f["kh"] for f in bloque["sismo"]["filas"]], nombre
+
+
+COMPROBACION = {"earth_thrust": _comprobar_empuje, "cantilever_retaining": _comprobar_muro,
+                "cantilever_sheet_pile": _comprobar_tablestaca}
 
 
 # ---------------------------------------------------------------------------- pruebas
@@ -181,15 +196,17 @@ def test_documentos_coinciden_con_las_entradas_de_su_bloque():
         doc = json.loads((DATA / nombre).read_text(encoding="utf-8"))
         assert doc["format"] == "opengeoslide-wall" and doc["version"] == "0.2" and doc["units"] == "SI", nombre
         bloque = datos[clave]
-        mapeado = MAPEO[doc["wall"]["type"]](doc)
-        for k, v in bloque["entradas"].items():
-            assert k in mapeado, f"{nombre}: falta {k} en el documento"
-            assert _cerca(mapeado[k], v), f"{nombre}: {k} = {mapeado[k]} frente a {v}"
+        COMPROBACION[doc["wall"]["type"]](nombre, doc, bloque["entradas"])
         if "sismo" in bloque:
-            sismo = _sismo_muro(doc)
-            for k, v in bloque["sismo"]["entradas"].items():
-                assert _cerca(sismo[k], v), f"{nombre}: sismo.{k} = {sismo[k]} frente a {v}"
-            assert _cerca(sismo["kh"], [f["kh"] for f in bloque["sismo"]["filas"]]), nombre
+            _comprobar_sismo_muro(clave, doc, bloque)
+
+
+def test_numeros_de_los_documentos_con_representacion_mas_corta():
+    # Cada literal decimal de los documentos es exactamente el repr de su float (ida y vuelta más corta).
+    for nombre in DOCUMENTOS.values():
+        texto = (DATA / nombre).read_text(encoding="utf-8")
+        for literal in re.findall(r"-?\d+\.\d+", texto):
+            assert repr(float(literal)) == literal, (nombre, literal)
 
 
 def test_extensiones_con_omision_identica_y_sobrecarga():

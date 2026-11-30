@@ -34,8 +34,8 @@
     "water": "none"
   },
   "interface": {
-    "wall_friction_ratio": 0.666666666667,
-    "base_friction_ratio": 0.666666666667,
+    "wall_friction_ratio": 0.6666666666666666,
+    "base_friction_ratio": 0.6666666666666666,
     "base_adhesion": 0.0
   },
   "stability": {
