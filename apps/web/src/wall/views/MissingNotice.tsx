@@ -1,11 +1,10 @@
 // Aviso de «Calcular» con datos obligatorios que faltan (MB-E23, punto 3): va en el área de mensajes del Lienzo, donde
-// antes iba el error del motor. Lista los rótulos agrupados por paso (los del formulario, en su orden) y lleva a
-// «Ir al primer dato que falta». Su texto de estado es la región viva: se anuncia al aparecer. Solo pinta.
+// antes iba el error del motor. Lista los rótulos del formulario agrupados por paso (solo el rótulo; la ruta JSON va en
+// `title` del ítem) y lleva a «Ir al primer dato que falta». Su texto de estado es la región viva: se anuncia al aparecer.
+// Solo pinta.
 
-import { useRef } from 'react';
 import { Sub } from '../labels';
 import type { MissingField } from '../state/steps';
-import { useScrollable } from '../scrollable';
 import './missing.css';
 
 interface StepGroup {
@@ -32,36 +31,28 @@ export function missingHeadingText(count: number): string {
 
 export function MissingNotice({ missing, onGoToFirst }: { missing: readonly MissingField[]; onGoToFirst: () => void }) {
   const groups = groupByStep(missing);
-  // Con muchos campos el aviso se desplaza dentro del hueco del Lienzo: si desborda, es una región enfocable con nombre.
-  const ref = useRef<HTMLDivElement>(null);
-  const scrollable = useScrollable(ref);
   return (
-    <div
-      ref={ref}
-      className="wall-missing"
-      data-testid="wall-missing"
-      role={scrollable ? 'region' : undefined}
-      aria-label={scrollable ? 'Datos que faltan para calcular' : undefined}
-      tabIndex={scrollable ? 0 : undefined}
-    >
+    <div className="wall-missing" data-testid="wall-missing">
       <p className="wall-missing-title" role="status">
         {missingHeadingText(missing.length)}
       </p>
       <button type="button" className="gs-btn wall-missing-go" onClick={onGoToFirst}>
         Ir al primer dato que falta
       </button>
-      {groups.map((group) => (
-        <div key={group.step} className="wall-missing-group" data-step={group.step}>
-          <p className="wall-missing-step">{group.stepLabel}</p>
-          <ul className="wall-missing-list">
-            {group.items.map((field) => (
-              <li key={field.path}>
-                <Sub text={field.label} /> <code>{field.path}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <div className="wall-missing-groups">
+        {groups.map((group) => (
+          <div key={group.step} className="wall-missing-group" data-step={group.step}>
+            <p className="wall-missing-step">{group.stepLabel}</p>
+            <ul className="wall-missing-list">
+              {group.items.map((field) => (
+                <li key={field.path} title={field.path}>
+                  <Sub text={field.label} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

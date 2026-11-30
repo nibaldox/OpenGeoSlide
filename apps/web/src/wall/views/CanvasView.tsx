@@ -250,6 +250,7 @@ export function WallCanvasView(props: WallViewProps) {
         data-testid="result-summary"
         data-state={state}
         data-compact={compactHud ? 'true' : undefined}
+        data-notice={shownMissing ? 'yes' : undefined}
       >
         {state === 'busy' ? (
           <p className="rs-empty" data-testid="calc-progress">
