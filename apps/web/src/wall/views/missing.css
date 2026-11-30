@@ -1,0 +1,48 @@
+/*
+ * Aviso de «Calcular» con datos que faltan (MB-E23): va en el hueco de mensajes del Lienzo. Solo tokens del tema
+ * (`var(--ui-*)`); el tono es de aviso, sin rojo de error.
+ */
+
+.wall-missing {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border-left: 4px solid var(--ui-warn-border);
+  background: var(--ui-warn-bg);
+  color: var(--ui-warn-ink);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  /* Con muchos campos, el aviso se desplaza dentro del Lienzo (la HUD no debe desbordar: axe). */
+  max-height: 300px;
+  overflow: auto;
+}
+
+.wall-missing-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wall-missing-group {
+  min-width: 0;
+}
+
+.wall-missing-step {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wall-missing-list {
+  margin: 0 0 0 1.1em;
+  padding: 0;
+}
+
+.wall-missing-list code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.wall-missing-go {
+  justify-self: start;
+}

@@ -37,6 +37,29 @@ describe('chip de estado (sin el motor)', () => {
   });
 });
 
+describe('chip de estado con datos que faltan (MB-E23.2)', () => {
+  it('sin resultado y con faltantes: «Faltan N datos» con tono de aviso; uno solo, «Falta 1 dato»', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Identificador', 'Título'])).toMatchObject({ text: 'Faltan 2 datos', tone: 'warn' });
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Identificador'])).toMatchObject({ text: 'Falta 1 dato', tone: 'warn' });
+    expect(wallRunStatus({ kind: 'idle' }, true, [])).toMatchObject({ text: 'Listo para calcular', tone: 'neutral' });
+  });
+
+  it('el title lista los rótulos; con más de seis, los seis primeros y «y N más»', () => {
+    const six = ['A', 'B', 'C', 'D', 'E', 'F'];
+    expect(wallRunStatus({ kind: 'idle' }, true, six).title).toBe('Datos que faltan: A, B, C, D, E, F');
+    expect(wallRunStatus({ kind: 'idle' }, true, [...six, 'G', 'H', 'I']).title).toBe('Datos que faltan: A, B, C, D, E, F y 3 más');
+  });
+
+  it('un resultado de otra versión manda aunque falten datos; calculando y con error no cambian', () => {
+    expect(wallRunStatus(ok({} as WallAnyReport), false, ['Título'])).toMatchObject({ text: 'Resultados desactualizados', tone: 'warn' });
+    expect(wallRunStatus({ kind: 'running', revision: 1 }, true, ['Título'])).toMatchObject({ text: 'Calculando…', tone: 'accent' });
+    expect(wallRunStatus({ kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } }, true, ['Título'])).toMatchObject({
+      text: 'Error de cálculo',
+      tone: 'danger',
+    });
+  });
+});
+
 describe.skipIf(!wallWasmBuilt)('chip de estado (informes reales del motor)', () => {
   it('voladizo vigente (Craig 6.4): «Calculado · FS mín. 1,380», tono neutral, y el título dice de dónde sale', async () => {
     const status = wallRunStatus(ok(await realReport('craig_ejemplo_6_4')), true);

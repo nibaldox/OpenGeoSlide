@@ -19,9 +19,11 @@ import type { Box } from '../figures/retaining';
 import { cantileverFigureInput, pressureFigureInput, sectionFigureInput, seismicFigureInput, sheetPileFigureInput } from '../figureInputs';
 import type { Doc } from '../form';
 import { PathLink, type FieldLink } from '../labels';
+import { wallErrorTitle } from '../format';
 import { CASE_LABEL } from '../results02';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { useScrollable } from '../scrollable';
+import { MissingNotice } from './MissingNotice';
 import { caseFor, hudOf, reachable, STALE_NOTE_TEXT } from './runModel';
 import { hudInStage, stageFor, type HudBox, type StageRect } from './stage';
 import { useMediaQuery } from './useMediaQuery';
@@ -171,7 +173,8 @@ function FigSlot({ name, style, children }: { name: string; style: CSSProperties
 }
 
 export function WallCanvasView(props: WallViewProps) {
-  const { kind, doc, run, current, selectedCase, onGoToField, onViewChange } = props;
+  const { kind, doc, run, current, selectedCase, onGoToField, onViewChange, missingNotice } = props;
+  const shownMissing = missingNotice !== null && missingNotice.length > 0;
   const wide = useMediaQuery(WIDE_QUERY);
   const phone = useMediaQuery(PHONE_QUERY);
   const cardRef = useRef<HTMLElement>(null);
@@ -253,9 +256,10 @@ export function WallCanvasView(props: WallViewProps) {
             <span className="gs-spinner" aria-hidden="true" /> Calculando…
           </p>
         ) : null}
-        {state === 'empty' ? <p className="rs-empty muted">Sin resultados. Pulse «Calcular» para ver el resultado del documento.</p> : null}
+        {missingNotice !== null && missingNotice.length > 0 ? <MissingNotice missing={missingNotice} onGoToFirst={() => onGoToField(missingNotice[0]?.path ?? '')} /> : null}
+        {state === 'empty' && !shownMissing ? <p className="rs-empty muted">Sin resultados. Pulse «Calcular» para ver el resultado del documento.</p> : null}
         {state === 'error' && error ? (
-          <p className="rs-error" data-testid="rs-engine-error" title={error.message}>
+          <p className="rs-error" data-testid="rs-engine-error" title={wallErrorTitle(error)}>
             <IconWarning size={14} />
             <span className="rs-error-text">
               {error.kind === 'document' && error.path ? (

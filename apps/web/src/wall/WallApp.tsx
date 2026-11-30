@@ -40,6 +40,7 @@ import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
 import { wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
+import { missingFields } from './state/steps';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
 import { WallMenus } from './panels/WallMenus';
@@ -201,16 +202,32 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const stale = resultIsStale(run, current);
   const blocked = exportBlockedReason({ ...blockers, run, current });
   const canCalculate = run.kind !== 'running' && draftCount === 0;
+  // Datos obligatorios que faltan (MB-E23): la lista sale del documento en cada cambio; el aviso aparece tras «Calcular».
+  const missingNow = kind === null ? [] : missingFields(kind, doc);
+  const [missingAttempt, setMissingAttempt] = useState(false);
+  // Sin datos que faltan, el aviso ya no tiene sentido: el siguiente hueco vuelve a esperar a «Calcular».
+  useEffect(() => {
+    if (missingNow.length === 0) setMissingAttempt(false);
+  }, [missingNow.length]);
+  const missingNotice = missingAttempt && missingNow.length > 0 ? missingNow : null;
 
   async function calculate() {
     if (draftCount > 0) return;
+    const snapshot = store.getState();
+    // MB-E23.3: con datos obligatorios que faltan, no se llama al motor ni se toca el resultado anterior; el Lienzo lista
+    // lo que falta. Un JSON inválido se avisa primero (es lo que impide leer el documento).
+    const snapshotKind = wallKind(snapshot.doc);
+    if (jsonError === null && snapshotKind !== null && missingFields(snapshotKind, snapshot.doc).length > 0) {
+      setMissingAttempt(true);
+      return;
+    }
     const id = runId.current + 1;
     runId.current = id;
-    const snapshot = store.getState();
     if (jsonError !== null) {
       setRun({ kind: 'error', revision: snapshot.revision, fatal: false, view: { kind: 'text', message: `${capitalize(jsonError)}. Corrija el JSON y pulse «Calcular».` } });
       return;
     }
+    setMissingAttempt(false);
     const text = serializeWall(snapshot.doc);
     setRun({ kind: 'running', revision: snapshot.revision });
     try {
@@ -279,6 +296,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     setEpoch((e) => e + 1);
     setSelectedCase(null);
     setJsonError(null);
+    setMissingAttempt(false);
     setPickedStep('');
     setPickedView('canvas');
     store.load(next, fileName, { saved });
@@ -312,8 +330,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     if (next === wallKind(snapshot)) return;
     if (!(await leaveDocument())) return;
     setExample('');
-    replaceDocument(skeletonOf(next, snapshot), null, false);
-    setNotice(`Documento nuevo de tipo «${KIND_TITLES[next]}». Se conservan el identificador y el título.`);
+    const skeleton = skeletonOf(next, snapshot);
+    replaceDocument(skeleton, null, false);
+    const count = missingFields(next, skeleton).length;
+    const todo = count === 1 ? 'Complete el dato que falta' : `Complete los ${count} datos que faltan`;
+    setNotice(`Documento nuevo de tipo «${KIND_TITLES[next]}». Se conservan el identificador y el título. ${todo} o abra un ejemplo desde «Archivo».`);
   }
 
   /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). */
@@ -516,6 +537,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
           onSelectCase: setSelectedCase,
           onGoToField: goToField,
           onViewChange: setPickedView,
+          missingNotice,
         };
   const jsonEditor: WallJsonEditor = { text: jsonText, error: jsonError, onChange: editJson };
 
@@ -590,7 +612,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     onKindChange?.(kind);
   }, [kind, onKindChange]);
 
-  const status = wallRunStatus(run, current);
+  const status = wallRunStatus(run, current, missingNow.map((m) => m.label));
   const chipEl = (
     <span className="gs-chip ua-chip" data-tone={status.tone} title={status.title} data-testid="run-status">
       <span className="ua-chip-text">{status.text}</span>
