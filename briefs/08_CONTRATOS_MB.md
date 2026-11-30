@@ -892,3 +892,28 @@ sobre el texto anterior del contrato.
 **Fuera de esta ola:** calcular siempre las dos variantes de Broms; un worker para el diseño; validar el pasivo con
 cohesión (MV-4a/MV-4b) contra una fuente numérica externa (no hay ejemplo publicado, X46); un paquete con unidades en
 el CSV. Quedan en `docs/limitaciones.md`.
+
+### MB-E17 · Fase 0 de la integración de la herramienta de muros en la UI principal (análisis UX del 30-nov)
+
+El usuario aprobó la fase 0 del análisis UX de la herramienta de muros (hallazgos U-xx): correcciones que valen con cualquier modelo
+de integración. No cambian el motor de muros, el de taludes, los formatos ni el WASM del editor (idéntico byte a byte).
+**MB-E1 se amplía solo en lo que sigue**; el resto de `src/editor/**`, `src/engine/**`, `vite.config.ts`, `build/*` y
+`src/pwa/*` sigue sin cambios.
+
+1. **Carga diferida del editor (U-10).** `main.tsx` carga `App` con `lazy(() => import('./App'))`, igual que `WallPage`,
+   con un respaldo de `Suspense` accesible («Cargando el editor…», `role="status"`). Así `?herramienta=muros` deja de
+   descargar el chunk del editor. Se mide antes y después: bytes que pide cada ruta y chunks del `dist`.
+2. **Sentido de `k_v` en el editor (U-03).** Solo dos textos descriptivos de `src/editor/**`: la pista del campo `kv`
+   de `SeismicPanel.tsx` («Vertical, positivo hacia abajo; mayor que −1 y menor que 1») y `SEISMIC_HELP` de
+   `panels/forms.ts`, que agrega «En el diseño de muros, k_v positivo es hacia arriba». Los nombres accesibles de los
+   campos no cambian.
+3. **La herramienta de muros entra en la regresión (U-11).** `docs/fase3/iw/e2e/run_regression.sh` corre
+   `docs/mb/e2e/muros.mjs` (sin su parte sin conexión, que necesita el servidor de `docs/mb/e2e/run.sh`; se omite con
+   `OGS_MUROS_SIN_CONEXION=0`) y el guion nuevo de carga diferida.
+4. **Herramienta de muros (`src/wall/**`):** confirmación antes de reemplazar un documento con cambios (U-01, el mismo
+   diálogo de confirmación del editor); borrador en `localStorage` con la clave `ogs.wall.draft.v1`, recuperación al abrir
+   y la misma guardia de salida que el editor (U-02); regiones desplazables enfocables (U-09); métodos por su nombre y los
+   códigos del contrato solo en `title` o en el informe (U-13); subtítulo de la cabecera por tipo (U-14); borde de los
+   campos y controles con los tokens y las clases del editor (U-16, U-17); atajos Ctrl+Intro (Calcular), Ctrl+S
+   (Guardar) y Ctrl+O (Abrir) (U-19). Deshacer y rehacer quedan para la fase 1.
+5. **Tamaño del WASM de muros.** Desde MB-E16 mide 514 086 bytes; la puerta de tamaño pasa a 10 % sobre ese valor.
