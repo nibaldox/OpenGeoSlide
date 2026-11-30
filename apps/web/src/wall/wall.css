@@ -1,0 +1,187 @@
+/* Página «Diseño de muros» (MB-E1, W1). Solo consume tokens (`var(--ui-*)`) y las primitivas `.gs-*` de components.css:
+   ningún color literal. La cabecera reutiliza las clases de la suite (`.ua-header`, `.ua-brand`, `.brand-mark`,
+   `.ua-header-actions` de shell.css). Hasta 860 px todo se apila. */
+
+.wall-page {
+  min-height: 100vh;
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+}
+
+.wall-header {
+  min-height: 68px;
+  box-sizing: border-box;
+  padding-block: 10px;
+}
+
+.wall-notice {
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--ui-warn-border, var(--ui-border));
+  background: var(--ui-warn-bg, var(--ui-surface-subtle));
+  color: var(--ui-warn-ink, var(--ui-ink));
+  font-size: 13px;
+}
+
+.wall-main {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 20px 24px;
+}
+
+@media (max-width: 860px) {
+  .wall-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.wall-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+}
+
+.wall-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.wall-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wall-field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-ink-2, var(--ui-ink));
+}
+
+.wall-field select,
+.wall-doc {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border-strong, var(--ui-border));
+  border-radius: var(--ui-radius-md, 8px);
+  background: var(--ui-surface-sunken, var(--ui-surface));
+  color: var(--ui-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.wall-doc {
+  min-height: 320px;
+  resize: vertical;
+  font-family: var(--ui-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.wall-field select:focus-visible,
+.wall-doc:focus-visible {
+  outline: 2px solid var(--ui-focus, var(--ui-accent));
+  outline-offset: 1px;
+}
+
+.wall-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.wall-meta {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ui-ink-muted);
+}
+
+.wall-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wall-error {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-err-border);
+  border-radius: var(--ui-radius-md, 8px);
+  background: var(--ui-err-bg);
+  color: var(--ui-err-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.wall-error code,
+.wall-warnings code {
+  font-family: var(--ui-font-mono);
+  font-size: 12px;
+}
+
+.wall-warnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ui-ink-2, var(--ui-ink));
+}
+
+.wall-result {
+  display: grid;
+  gap: 14px;
+}
+
+.wall-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wall-table caption {
+  margin-bottom: 6px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.wall-table th,
+.wall-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wall-table th {
+  font-weight: 500;
+  color: var(--ui-ink-muted);
+}
+
+.wall-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wall-table .wall-unit,
+.wall-sym {
+  color: var(--ui-ink-muted);
+  white-space: nowrap;
+}
+
+.wall-table sub {
+  font-size: 0.75em;
+}
