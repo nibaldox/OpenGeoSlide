@@ -16,6 +16,7 @@ import {
   type Doc,
 } from './form';
 import { table6Cite } from './results';
+import { ScrollRegion } from './labels';
 import { NO_VALUE } from './format';
 import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
 import type { WallCatalogEntry, WallSoilName, WallDensityName } from './types';
@@ -270,53 +271,55 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
           {issue.message}
         </p>
       ))}
-      <table className="wall-table">
-        <caption className="visually-hidden">Perfiles del catálogo propio</caption>
-        <thead>
-          <tr>
-            <th scope="col">Identificador</th>
-            <th scope="col">S_x (cm³)</th>
-            <th scope="col">d (mm)</th>
-            <th scope="col">b_f (mm)</th>
-            <th scope="col">
-              <span className="visually-hidden">Quitar</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry, i) => (
-            <tr key={i}>
-              {(['id', 'section_modulus', 'depth', 'flange_width'] as const).map((key) => {
-                const numeric = key !== 'id';
-                const shown = key === 'id' ? String(entry.id ?? '') : typeof entry[key] === 'string' ? (entry[key] as string) : showDecimal(entry[key]);
-                return (
-                  <td key={key}>
-                    <CatalogCell
-                      ctx={ctx}
-                      label={`Perfil ${i + 1}, ${key}`}
-                      draftKey={`pile.catalog[${i}].${key}`}
-                      shown={shown}
-                      numeric={numeric}
-                      onText={(text) => {
-                        // Un número válido entra como número; un texto a medio escribir se guarda tal cual (lo marca el motor).
-                        const parsed = numeric ? parseDecimal(text) : text;
-                        const next = text.trim() === '' ? undefined : (parsed ?? text);
-                        const rows = entries.map((row, j) => (j === i ? { ...row, [key]: next } : row));
-                        setRows(rows);
-                      }}
-                    />
-                  </td>
-                );
-              })}
-              <td>
-                <button type="button" className="gs-btn" onClick={() => setRows(entries.filter((_, j) => j !== i))}>
-                  Quitar
-                </button>
-              </td>
+      <ScrollRegion name="Perfiles del catálogo propio">
+        <table className="wall-table">
+          <caption className="visually-hidden">Perfiles del catálogo propio</caption>
+          <thead>
+            <tr>
+              <th scope="col">Identificador</th>
+              <th scope="col">S_x (cm³)</th>
+              <th scope="col">d (mm)</th>
+              <th scope="col">b_f (mm)</th>
+              <th scope="col">
+                <span className="visually-hidden">Quitar</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {entries.map((entry, i) => (
+              <tr key={i}>
+                {(['id', 'section_modulus', 'depth', 'flange_width'] as const).map((key) => {
+                  const numeric = key !== 'id';
+                  const shown = key === 'id' ? String(entry.id ?? '') : typeof entry[key] === 'string' ? (entry[key] as string) : showDecimal(entry[key]);
+                  return (
+                    <td key={key}>
+                      <CatalogCell
+                        ctx={ctx}
+                        label={`Perfil ${i + 1}, ${key}`}
+                        draftKey={`pile.catalog[${i}].${key}`}
+                        shown={shown}
+                        numeric={numeric}
+                        onText={(text) => {
+                          // Un número válido entra como número; un texto a medio escribir se guarda tal cual (lo marca el motor).
+                          const parsed = numeric ? parseDecimal(text) : text;
+                          const next = text.trim() === '' ? undefined : (parsed ?? text);
+                          const rows = entries.map((row, j) => (j === i ? { ...row, [key]: next } : row));
+                          setRows(rows);
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+                <td>
+                  <button type="button" className="gs-btn" onClick={() => setRows(entries.filter((_, j) => j !== i))}>
+                    Quitar
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
       <div className="wall-actions">
         <button
           type="button"

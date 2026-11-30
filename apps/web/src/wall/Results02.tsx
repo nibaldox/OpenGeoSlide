@@ -6,6 +6,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
+import { Label, ScrollRegion } from './labels';
+import { equationBody, methodName } from './methods';
 import { RetainingDrawing } from './figures/RetainingDrawing';
 import { FigureBoundary } from './figures/FigureBoundary';
 import { SeismicChart } from './figures/SeismicChart';
@@ -58,7 +60,7 @@ function Equations({ ids }: { ids: readonly string[] }) {
     <ul className="wall-eqs" aria-label="Ecuaciones de este bloque">
       {refs.map((eq) => (
         <li key={eq.id}>
-          <code>{eq.id}</code> {eq.text}
+          <span title={eq.id}>{methodName(eq.id)}</span>: {equationBody(eq.id, eq.text)}
         </li>
       ))}
     </ul>
@@ -98,64 +100,68 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
   return (
     <section className="wall-block" aria-labelledby="wall-hyp02">
       <h3 id="wall-hyp02">Hipótesis</h3>
-      <table className="wall-table">
-        <caption>Supuestos del informe, con su fuente</caption>
-        <thead>
-          <tr>
-            <th scope="col">Hipótesis</th>
-            <th scope="col">Valor</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Fuente</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id}>
-              <td>{row.label}</td>
-              <td className="num">{row.value || NO_VALUE}</td>
-              <td>{row.kind}</td>
-              <td className="wall-source">{row.source}</td>
+      <ScrollRegion name="Supuestos del informe, con su fuente">
+        <table className="wall-table">
+          <caption>Supuestos del informe, con su fuente</caption>
+          <thead>
+            <tr>
+              <th scope="col">Hipótesis</th>
+              <th scope="col">Valor</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Fuente</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td>{row.label}</td>
+                <td className="num">{row.value || NO_VALUE}</td>
+                <td>{row.kind}</td>
+                <td className="wall-source">{row.source}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
     </section>
   );
 }
 
 function CaseTable({ grid }: { grid: CaseGrid }) {
   return (
-    <table className="wall-table wall-cases">
-      <caption>Casos del informe, en su orden (el caso por omisión va marcado)</caption>
-      <thead>
-        <tr>
-          <th scope="col">Magnitud</th>
-          <th scope="col">Unidad</th>
-          {grid.columns.map((column) => (
-            <th key={column.id} scope="col" className="num">
-              {column.label}
-              {column.isDefault ? <span className="wall-meta"> (por omisión)</span> : null}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {grid.rows.map((row) => (
-          <tr key={row.symbol}>
-            <td>
-              {row.label} <span className="wall-sym">(<Sym text={row.symbol} />)</span>
-            </td>
-            <td className="wall-unit">{row.unit}</td>
-            {row.values.map((value, index) => (
-              <td key={index} className="num">
-                {value}
-                {row.min === index ? <span className="wall-meta"> mín.</span> : null}
-              </td>
+    <ScrollRegion name="Casos del informe, en su orden">
+      <table className="wall-table wall-cases">
+        <caption>Casos del informe, en su orden (el caso por omisión va marcado)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Magnitud</th>
+            <th scope="col">Unidad</th>
+            {grid.columns.map((column) => (
+              <th key={column.id} scope="col" className="num">
+                {column.label}
+                {column.isDefault ? <span className="wall-meta"> (por omisión)</span> : null}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {grid.rows.map((row) => (
+            <tr key={row.symbol}>
+              <td>
+                <Label text={row.label} /> <span className="wall-sym">(<Sym text={row.symbol} />)</span>
+              </td>
+              <td className="wall-unit">{row.unit}</td>
+              {row.values.map((value, index) => (
+                <td key={index} className="num">
+                  {value}
+                  {row.min === index ? <span className="wall-meta"> mín.</span> : null}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
@@ -174,29 +180,31 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
   return (
     <>
       <ValueTable caption="Magnitudes del barrido que no son por fila" rows={seismicStaticRows(table)} />
-      <table className="wall-table wall-seismic">
-        <caption>Barrido sísmico por k_h (sin solución de Mononobe-Okabe: φ &lt; ψ)</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.key} scope="col" className={column.key === 'status' ? undefined : 'num'}>
-                {column.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, index) => (
-            <tr key={index}>
-              {seismicCells(row, columns).map((cell, j) => (
-                <td key={j} className={columns[j]?.key === 'status' ? undefined : 'num'}>
-                  {cell}
-                </td>
+      <ScrollRegion name="Barrido sísmico por k_h">
+        <table className="wall-table wall-seismic">
+          <caption>Barrido sísmico por k_h (sin solución de Mononobe-Okabe: φ &lt; ψ)</caption>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.key} scope="col" className={column.key === 'status' ? undefined : 'num'}>
+                  {column.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {table.rows.map((row, index) => (
+              <tr key={index}>
+                {seismicCells(row, columns).map((cell, j) => (
+                  <td key={j} className={columns[j]?.key === 'status' ? undefined : 'num'}>
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
       <p className="wall-meta">El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico.</p>
       {note ? (
         <p className="wall-meta wall-note">
@@ -209,61 +217,69 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
 
 function WeightTable({ rows }: { rows: ReturnType<typeof weightTableRows> }) {
   return (
-    <table className="wall-table">
-      <caption>Pesos y momentos por metro de muro (MV-1)</caption>
-      <thead>
-        <tr>
-          <th scope="col">Parte</th>
-          <th scope="col" className="num">
-            W (kN/m)
-          </th>
-          <th scope="col" className="num">
-            Brazo desde O (m)
-          </th>
-          <th scope="col" className="num">
-            M (kN·m/m)
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.part}>
-            <td>{row.part}</td>
-            <td className="num">{row.weight}</td>
-            <td className="num">{row.arm}</td>
-            <td className="num">{row.moment}</td>
+    <ScrollRegion name="Pesos y momentos por metro de muro">
+      <table className="wall-table">
+        <caption>
+          <Label text="Pesos y momentos por metro de muro (MV-1)" />
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Parte</th>
+            <th scope="col" className="num">
+              W (kN/m)
+            </th>
+            <th scope="col" className="num">
+              Brazo desde O (m)
+            </th>
+            <th scope="col" className="num">
+              M (kN·m/m)
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.part}>
+              <td>{row.part}</td>
+              <td className="num">{row.weight}</td>
+              <td className="num">{row.arm}</td>
+              <td className="num">{row.moment}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 
 function DiagramTable({ rows }: { rows: { name: string; z: string; p: string }[] }) {
   return (
-    <table className="wall-table">
-      <caption>Presión neta, seis puntos (TV-9; presión positiva hacia la excavación)</caption>
-      <thead>
-        <tr>
-          <th scope="col">Punto</th>
-          <th scope="col" className="num">
-            z (m)
-          </th>
-          <th scope="col" className="num">
-            p (kPa)
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>
-            <td>{row.name}</td>
-            <td className="num">{row.z}</td>
-            <td className="num">{row.p}</td>
+    <ScrollRegion name="Presión neta, seis puntos">
+      <table className="wall-table">
+        <caption>
+          <Label text="Presión neta, seis puntos (TV-9; presión positiva hacia la excavación)" />
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Punto</th>
+            <th scope="col" className="num">
+              z (m)
+            </th>
+            <th scope="col" className="num">
+              p (kPa)
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              <td>{row.name}</td>
+              <td className="num">{row.z}</td>
+              <td className="num">{row.p}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
   );
 }
 

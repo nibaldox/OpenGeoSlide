@@ -404,8 +404,6 @@ html.ogs-wall-tool body {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
-  /* Una tabla ancha (barrido sísmico, casos) se desplaza dentro de su bloque; no ensancha la página. */
-  overflow-x: auto;
   padding-top: 12px;
   border-top: 1px solid var(--ui-border);
 }
@@ -438,8 +436,10 @@ html.ogs-wall-tool body {
   color: var(--ui-ink-muted);
 }
 
+/* Tabla con desplazamiento propio (U-09): el contenedor `role=region` con `tabIndex=0` es el que se desplaza. */
 .wall-scroll {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .wall-sweep {
