@@ -400,10 +400,15 @@ export function missingFields(kind: WallKind, doc: Doc): MissingField[] {
   const out: MissingField[] = [];
   for (const step of RULES[kind]) {
     if (!step.counted(doc)) continue;
+    const ofStep: MissingField[] = [];
     for (const path of step.missingPaths(doc)) {
       const section = subsectionOf(kind, path);
-      out.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path), ...(section !== null ? { section } : {}) });
+      ofStep.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path), ...(section !== null ? { section } : {}) });
     }
+    // Los campos del paso que no están en una subsección titulada van primero: en la lista, un campo suelto que sigue a una
+    // subsección se leería como parte de ella («Recubrimiento delante del muro» bajo «Estrato 2»). `sort` es estable.
+    ofStep.sort((a, b) => Number(a.section !== undefined) - Number(b.section !== undefined));
+    out.push(...ofStep);
   }
   return out;
 }

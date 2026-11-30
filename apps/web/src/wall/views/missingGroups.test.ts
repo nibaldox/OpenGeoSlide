@@ -67,6 +67,7 @@ describe('faltantes agrupados por subsección del formulario', () => {
   it('voladizo nuevo: «Relleno y cimentación» sale en dos subsecciones con los nombres del formulario', () => {
     const step = groupByStep(missingFields('cantilever_retaining', skeletonOf('cantilever_retaining'))).find((s) => s.step === 'relleno');
     expect(step?.sections.map((s) => [s.title, s.items.map((f) => f.path)])).toEqual([
+      [null, ['ground.front_cover']], // el campo suelto va primero: no se lee como parte del «Estrato 2»
       [
         'Estrato 1: relleno, detrás del muro',
         ['ground.backfill.unit_weight', 'ground.backfill.friction_angle', 'ground.backfill.cohesion'],
@@ -75,7 +76,6 @@ describe('faltantes agrupados por subsección del formulario', () => {
         'Estrato 2: cimentación, bajo la base',
         ['ground.foundation.unit_weight', 'ground.foundation.friction_angle', 'ground.foundation.cohesion'],
       ],
-      [null, ['ground.front_cover']],
     ]);
   });
 
