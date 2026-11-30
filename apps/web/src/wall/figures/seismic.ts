@@ -72,6 +72,19 @@ export function noSolutionText(ks: number[]): string | null {
   return `sin solución: k_h = ${joined}`;
 }
 
+/**
+ * Lado de la recta del límite donde va el rótulo de las filas sin solución (px, eje horizontal). Por omisión, a la derecha
+ * de la marca (arrancando `NO_SOLUTION_GAP_PX` después); si ahí cruzaría la recta k_h,lím, o no cabe antes del borde del
+ * trazado, va a la izquierda de la recta (terminando antes de ella).
+ */
+export function noSolutionLabelSide(markerPx: number, limitPx: number, widthPx: number, plotRightPx: number): 'right' | 'left' {
+  const start = markerPx + NO_SOLUTION_GAP_PX;
+  return start >= limitPx && start + widthPx <= plotRightPx ? 'right' : 'left';
+}
+
+/** Separación (px) entre la marca de una fila sin solución y su rótulo, cuando va a la derecha. */
+export const NO_SOLUTION_GAP_PX = 8;
+
 /** Geometría del gráfico. Solo las filas con `status: "ok"` generan puntos. */
 export function seismicChart(input: SeismicChartInput): SeismicChartGeometry {
   const solved = input.rows.filter((r) => r.status === 'ok');

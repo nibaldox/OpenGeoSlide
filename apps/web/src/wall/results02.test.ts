@@ -11,6 +11,7 @@ import {
   geometryRows,
   seismicCells,
   seismicColumns,
+  seismicKvNote,
   seismicRatio,
   sheetDiagramRows,
   sheetEmbedmentRows,
@@ -206,5 +207,27 @@ describe.skipIf(!wallWasmBuilt)('con el motor real: los informes tienen lo que p
     for (const file of ['craig_ejemplo_6_4', 'sintetico_s2_muro', 'kramer_ejemplo_11_1', 'das_tablestaca', 'sintetico_s3_tablestaca']) {
       expect(Array.isArray(get<WallAnyReport>(file).warnings), file).toBe(true);
     }
+  });
+});
+
+describe('nota de k_v bajo la tabla sísmica', () => {
+  it('con k_v distinto de cero, la nota lleva el texto de MB-WE (ΔP_AE frente al estático sin k_v)', () => {
+    const note = seismicKvNote(0.075);
+    expect(note).toBe(
+      'Con k_v ≠ 0, ΔP_AE = P_AE − P_A compara con el empuje estático sin k_v (P_A con k_h = k_v = 0), como Kramer (1996); por eso en k_h = 0 vale −k_v·P_A.',
+    );
+    expect(seismicKvNote(-0.05)).toBe(note);
+  });
+
+  it('con k_v = 0 no hay nota', () => {
+    expect(seismicKvNote(0)).toBeNull();
+  });
+
+  it('el barrido de Kramer y el de S2 (k_v ≠ 0) muestran la nota; sin WASM se omite', () => {
+    const kramer = get<WallEarthThrustReport>('kramer_ejemplo_11_1');
+    const s2 = get<WallRetainingReport>('sintetico_s2_muro');
+    if (!kramer || !s2) return;
+    expect(seismicKvNote(kramer.seismic.kv)).not.toBeNull();
+    expect(seismicKvNote(s2.seismic?.kv ?? 0)).not.toBeNull();
   });
 });

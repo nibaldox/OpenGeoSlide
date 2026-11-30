@@ -3,7 +3,14 @@
 // números simples y esta capa los arma (y la prueba los contrasta con el informe).
 
 import { getAt, type Doc } from './form';
-import type { WallReport } from './types';
+import type {
+  WallCaseId,
+  WallReport,
+  WallRetainingReport,
+  WallSeismicTable,
+  WallSheetPileReport,
+  WallSheetPileBlock,
+} from './types';
 
 /** Props de `PressureDiagram` (`input`): profundidades en m, presiones en kPa, cargas en kN/m. */
 export interface PressureFigureInput {
@@ -96,5 +103,147 @@ export function sectionFigureInput(report: WallReport, doc: Doc): SectionFigureI
     criticalAngle: alpha,
     margin: d.margin,
     shaftDiameter: shaft,
+  };
+}
+
+// ── Figuras de la Parte 2 (MB-WE): muro en voladizo, empuje sísmico y tablestaca ─────────────────────────────
+
+/** Un número del documento en `path`, o `null` si no es un número finito. */
+function numAt(doc: Doc, path: string): number | null {
+  const v = getAt(doc, path);
+  return isNum(v) ? v : null;
+}
+
+/** Props de `RetainingDrawing` (`input`), sin el nombre del caso: en m, kN/m y kPa. */
+export interface CantileverFigureInput {
+  stemHeight: number;
+  stemThickness: number;
+  baseThickness: number;
+  toe: number;
+  heel: number;
+  key: { depth: number; width: number; offset: number } | null;
+  frontCover: number;
+  passiveDepth: number;
+  surcharge: number;
+  weights: { part: 'stem' | 'base' | 'key' | 'soil_over_heel'; weight: number }[];
+  forces: {
+    activeH: number;
+    activeV: number;
+    surchargeH: number;
+    surchargeV: number;
+    passiveH: number;
+    passiveV: number;
+    normal: number;
+  };
+}
+
+/**
+ * Entrada de la figura del muro en voladizo para el caso `caseId` (el del selector; por omisión, `default_case`). La
+ * geometría sale del documento; el pasivo, los pesos y las fuerzas, del informe. `null` si falta un dato o el informe no
+ * trae ese caso.
+ */
+export function cantileverFigureInput(report: WallRetainingReport, doc: Doc, caseId: WallCaseId): CantileverFigureInput | null {
+  const stability = report.stability;
+  const row = stability.cases.find((c) => c.id === caseId);
+  const stemHeight = numAt(doc, 'wall.stem.height');
+  const stemThickness = numAt(doc, 'wall.stem.thickness');
+  const baseThickness = numAt(doc, 'wall.base.thickness');
+  const toe = numAt(doc, 'wall.base.toe');
+  const heel = numAt(doc, 'wall.base.heel');
+  const frontCover = numAt(doc, 'ground.front_cover');
+  const passiveDepth = stability.geometry.passive_depth;
+  if (!row || [stemHeight, stemThickness, baseThickness, toe, heel, frontCover].some((v) => v === null)) return null;
+
+  let key: CantileverFigureInput['key'] = null;
+  if (getAt(doc, 'wall.key') !== undefined) {
+    const depth = numAt(doc, 'wall.key.depth');
+    const width = numAt(doc, 'wall.key.width');
+    const offset = numAt(doc, 'wall.key.offset');
+    if (depth === null || width === null || offset === null) return null;
+    key = { depth, width, offset };
+  }
+
+  return {
+    stemHeight: stemHeight as number,
+    stemThickness: stemThickness as number,
+    baseThickness: baseThickness as number,
+    toe: toe as number,
+    heel: heel as number,
+    key,
+    frontCover: frontCover as number,
+    passiveDepth,
+    surcharge: numAt(doc, 'ground.surcharge') ?? 0,
+    weights: stability.weights.map((w) => ({ part: w.part, weight: w.weight })),
+    forces: {
+      activeH: row.active_h,
+      activeV: row.active_v,
+      surchargeH: row.surcharge_h,
+      surchargeV: row.surcharge_v,
+      passiveH: row.passive_h,
+      passiveV: row.passive_v,
+      normal: row.normal,
+    },
+  };
+}
+
+/** Una fila del barrido, en las unidades del gráfico (kN/m). */
+export interface SeismicFigureRow {
+  kh: number;
+  status: 'ok' | 'no_solution';
+  deltaPae: number | null;
+  deltaPaeHorizontal: number | null;
+  deltaPaeSeedWhitman: number;
+}
+
+/** Props de `SeismicChart` (`input`): k_h,lím y las filas del barrido. */
+export interface SeismicFigureInput {
+  khLimit: number;
+  rows: SeismicFigureRow[];
+}
+
+/** Entrada del gráfico ΔP_AE frente a k_h, desde el barrido sísmico del informe (muro en voladizo o empuje sísmico). */
+export function seismicFigureInput(table: WallSeismicTable): SeismicFigureInput {
+  return {
+    khLimit: table.kh_limit,
+    rows: table.rows.map((r) => ({
+      kh: r.kh,
+      status: r.status,
+      deltaPae: r.delta_pae,
+      deltaPaeHorizontal: r.delta_pae_horizontal,
+      deltaPaeSeedWhitman: r.delta_pae_seed_whitman,
+    })),
+  };
+}
+
+/** Props de `SheetPileDiagram` (`input`): en m, kPa y kN·m/m. `waterDepth` es `null` sin agua. */
+export interface SheetPileFigureInput {
+  retainedHeight: number;
+  waterDepth: number | null;
+  diagram: WallSheetPileBlock['diagram'];
+  embedmentAdopted: number;
+  l3: number;
+  l4: number;
+  l5: number;
+  maxMoment: number;
+  maxMomentDepth: number;
+}
+
+/** Entrada de la figura de la tablestaca: H y el nivel del agua del documento; el diagrama y las cotas, del informe. */
+export function sheetPileFigureInput(report: WallSheetPileReport, doc: Doc): SheetPileFigureInput | null {
+  const retainedHeight = numAt(doc, 'wall.retained_height');
+  if (retainedHeight === null) return null;
+  const b = report.sheet_pile;
+  const water = getAt(doc, 'ground.water');
+  const waterDepth = typeof water === 'object' && water !== null ? numAt(doc, 'ground.water.depth') : null;
+  return {
+    retainedHeight,
+    waterDepth,
+    diagram: b.diagram,
+    embedmentAdopted: b.embedment_adopted,
+    l3: b.l3,
+    l4: b.l4,
+    l5: b.l5,
+    maxMoment: b.max_moment,
+    maxMomentDepth: b.max_moment_depth,
   };
 }
