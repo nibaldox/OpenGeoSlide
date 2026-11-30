@@ -1,4 +1,4 @@
-//! Report types (contract §4). Data only: `design` fills them in.
+//! Report types (contract §4 and P2.6). Data only: `design` fills them in.
 //!
 //! Every field is always present. The optional ones serialize as `null` when they do not apply, and the
 //! two-row arrays are `[T; 2]`.
@@ -13,8 +13,28 @@ use crate::model::{
     Catalog, CountRule, EmbedmentChoice, Margin, SoldierPileDocument, TableRef, TendonKind,
     Transfer,
 };
+use crate::retaining;
+use crate::seismic::SeismicTable;
+use crate::sheet_pile::Residuals;
 
-/// Full report of one document.
+/// What `design` returns: one report per `wall.type` (P2.6). Untagged: each variant serializes as its own report.
+// The variants differ in size (the soldier pile report is the largest). The value is short-lived and the contract fixes
+// `SoldierPile(Report)`, so the size difference is accepted.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Output {
+    /// `soldier_pile_lagging` (versions 0.1 and 0.2): the report of the first part, unchanged.
+    SoldierPile(Report),
+    /// `cantilever_retaining` (P2.6).
+    Retaining(RetainingReport),
+    /// `earth_thrust` (P2.6).
+    EarthThrust(EarthThrustReport),
+    /// `cantilever_sheet_pile` (P2.6).
+    SheetPile(SheetPileReport),
+}
+
+/// Full report of one soldier-pile document (contract §4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     pub engine: String,
@@ -26,6 +46,144 @@ pub struct Report {
     pub design: Alternative,
     pub optimization: Option<Optimization>,
     pub warnings: Vec<Warning>,
+}
+
+/// Report of `cantilever_retaining` (P2.6): the stability of the cases asked for and, with `seismic`, the sweep.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RetainingReport {
+    pub engine: String,
+    pub document_version: String,
+    pub wall_type: String,
+    pub assumptions: Vec<Assumption>,
+    pub stability: StabilityReport,
+    /// `null` without the `seismic` block of the document.
+    pub seismic: Option<SeismicTable>,
+    pub warnings: Vec<Warning>,
+}
+
+/// The stability block of a cantilever wall (P2.6).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StabilityReport {
+    pub geometry: GeometryReport,
+    /// Weights and arms of the parts (MV-1): without `key` when the wall has none.
+    pub weights: Vec<WeightRow>,
+    /// `W`, kN/m.
+    pub total_weight: f64,
+    /// `M_W`, kN·m/m.
+    pub resisting_moment_of_weights: f64,
+    pub coefficients: Coefficients,
+    /// The case of Coulomb that marks `coulomb_cohesion`, or `"rankine"` when only Rankine was asked for.
+    pub default_case: String,
+    /// Only the cases of the theories asked for, in the order of `retaining::cases`.
+    pub cases: Vec<retaining::Case>,
+}
+
+/// Geometry of the wall (P2.6), m.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GeometryReport {
+    /// `B`: `toe + stem.thickness + heel`.
+    pub b: f64,
+    /// `H`: `stem.height + base.thickness`.
+    pub h: f64,
+    /// `D_p`, resolved from `passive.depth`.
+    pub passive_depth: f64,
+}
+
+/// One part of the weight (MV-1).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WeightRow {
+    /// `"stem"`, `"base"`, `"key"` or `"soil_over_heel"`.
+    pub part: String,
+    /// kN/m.
+    pub weight: f64,
+    /// Arm from the origin `O`, m.
+    pub arm: f64,
+    /// `weight · arm`, kN·m/m.
+    pub moment: f64,
+}
+
+/// The coefficients of the earth pressure and of the base (P2.6).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Coefficients {
+    pub ka_rankine: f64,
+    pub kp_rankine: f64,
+    pub ka_coulomb: f64,
+    pub kp_coulomb: f64,
+    /// `K_Ph = K_P,c·cos δ_b` (MV-4a).
+    pub kph_coulomb: f64,
+    /// `δ_a`, degrees.
+    pub delta_active: f64,
+    /// `δ_b`, degrees.
+    pub delta_base: f64,
+    /// `a = c′₂·tan δ_b / tan φ′₂` (MV-4a), kPa.
+    pub adhesion_corresponding_states: f64,
+}
+
+/// Report of `earth_thrust` (P2.6): the seismic sweep of a backfill against a vertical wall.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EarthThrustReport {
+    pub engine: String,
+    pub document_version: String,
+    pub wall_type: String,
+    pub assumptions: Vec<Assumption>,
+    pub seismic: SeismicTable,
+    pub warnings: Vec<Warning>,
+}
+
+/// Report of `cantilever_sheet_pile` (P2.6).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SheetPileReport {
+    pub engine: String,
+    pub document_version: String,
+    pub wall_type: String,
+    pub assumptions: Vec<Assumption>,
+    pub sheet_pile: SheetPileBlock,
+    pub warnings: Vec<Warning>,
+}
+
+/// The `sheet_pile` block of the report (P2.6), in the order of the contract. Lengths in m, pressures in kPa, forces
+/// in kN/m and moments in kN·m/m.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SheetPileBlock {
+    /// `K_A` (Rankine).
+    pub ka: f64,
+    /// `K_Pd = K_P / FS_p`.
+    pub kp_design: f64,
+    /// `γ′`, kN/m³.
+    pub gamma_submerged: f64,
+    pub l1: f64,
+    pub l2: f64,
+    pub sigma1: f64,
+    pub sigma2: f64,
+    pub l3: f64,
+    /// `P`, kN/m.
+    pub p: f64,
+    /// `z̄`, m.
+    pub zbar: f64,
+    pub sigma5: f64,
+    pub a1: f64,
+    pub a2: f64,
+    pub a3: f64,
+    pub a4: f64,
+    pub l4: f64,
+    /// `D` before the increment of the design, m.
+    pub embedment: f64,
+    pub sigma3: f64,
+    pub sigma4: f64,
+    pub l5: f64,
+    /// `z′`, m.
+    pub z_prime: f64,
+    /// `M_máx`, kN·m/m.
+    pub max_moment: f64,
+    /// Depth of `M_máx` from the crest, m.
+    pub max_moment_depth: f64,
+    /// `D·(1 + embedment_increase)`, m.
+    pub embedment_adopted: f64,
+    /// `retained_height + embedment_adopted`, m.
+    pub total_length: f64,
+    /// Six points `[z, p]` of the net pressure.
+    pub diagram: [[f64; 2]; 6],
+    pub residuals: Residuals,
 }
 
 /// Pressures of the envelope (MB-1 to MB-5).
@@ -250,6 +408,18 @@ pub enum WarningCode {
     BondDensityMismatch,
     #[serde(rename = "embedment_governed_by_step")]
     EmbedmentGovernedByStep,
+    /// P2.6: `coulomb_passive_with_wall_friction`, Coulomb with `δ_b > φ′₂/3`.
+    #[serde(rename = "coulomb_passive_with_wall_friction")]
+    CoulombPassiveWithWallFriction,
+    /// P2.6: `mononobe_okabe_no_solution`, some row of the sweep with `φ′ < ψ`.
+    #[serde(rename = "mononobe_okabe_no_solution")]
+    MononobeOkabeNoSolution,
+    /// P2.6: `seismic_near_limit`, some `k_h > 0,8·k_h,lím` with a solution.
+    #[serde(rename = "seismic_near_limit")]
+    SeismicNearLimit,
+    /// P2.6: `surcharge_not_in_seismic`, a wall with surcharge and `seismic` (D14).
+    #[serde(rename = "surcharge_not_in_seismic")]
+    SurchargeNotInSeismic,
 }
 
 // --- Assumptions and warnings (contract §4 and §5; MB-M6) ------------------------------------------------------------
@@ -263,7 +433,7 @@ const STRUCTURAL: &str = "no se revisan etapas constructivas, pandeo, conexiones
 deformaciones, estabilidad global ni sismo";
 
 /// A number with the decimal comma of the messages (`2,4`, `5`).
-fn es(v: f64) -> String {
+pub(crate) fn es(v: f64) -> String {
     v.to_string().replace('.', ",")
 }
 
@@ -449,7 +619,7 @@ pub fn assumptions(doc: &SoldierPileDocument) -> Vec<Assumption> {
             "objective",
             AssumptionValue::Text(format!("{embedment_name}/{count_name}")),
             AssumptionKind::Method,
-            "MB-23 (§2.4 del contrato del bloque MB)".to_string(),
+            "MB-23, docs/muro-anclado.md".to_string(),
         ),
     ]
 }

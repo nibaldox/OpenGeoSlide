@@ -1,5 +1,5 @@
-//! The `.ogw.json` document, format v0.1 (contract MB §3): serde types, the reading order of §5 and the rules of its
-//! step 8.
+//! The `.ogw.json` document, formats v0.1 and v0.2 (contract MB §3 and P2.5): serde types, the reading order of §5 and
+//! the rules of its step 8.
 //!
 //! Every object rejects unknown fields and rejects arrays in place of objects (`only_object`, as in `ogs-core`).
 //! The fields that have a default stay `Option`, so the document keeps what it brings; the accessor methods
@@ -13,22 +13,29 @@ use crate::catalog::{self, Profile, Table6Density, Table6Row, Table6Soil};
 use crate::error::WallError;
 use crate::num;
 use crate::pressure::{rankine_ka, rankine_kp};
+use crate::report::es;
 
 /// Value of `format`.
 pub const FORMAT: &str = "opengeoslide-wall";
-/// The only version this engine reads.
-pub const DOCUMENT_VERSION: &str = "0.1";
+/// The newest version this engine reads (contract P2.5). The document version of a 0.1 document is kept as it is.
+pub const DOCUMENT_VERSION: &str = "0.2";
+/// Every version this engine reads, from the oldest (D9).
+pub const SUPPORTED_VERSIONS: [&str; 2] = ["0.1", "0.2"];
 /// The only unit system.
 pub const UNITS: &str = "SI";
-/// The only wall type of version 0.1.
-const WALL_TYPE: &str = "soldier_pile_lagging";
 
-/// A parsed document, one variant per `wall.type` (§7).
+/// A parsed document, one variant per `wall.type` (§7 and P2.5).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Document {
-    /// `wall.type` = `"soldier_pile_lagging"`.
+    /// `wall.type` = `"soldier_pile_lagging"` (versions 0.1 and 0.2).
     SoldierPile(SoldierPileDocument),
+    /// `wall.type` = `"cantilever_retaining"` (version 0.2, P2.5).
+    CantileverRetaining(RetainingDocument),
+    /// `wall.type` = `"earth_thrust"` (version 0.2, P2.5).
+    EarthThrust(EarthThrustDocument),
+    /// `wall.type` = `"cantilever_sheet_pile"` (version 0.2, P2.5).
+    CantileverSheetPile(SheetPileDocument),
 }
 
 /// A soldier-pile-and-lagging wall anchored in two rows (format v0.1).
@@ -70,11 +77,26 @@ pub struct Wall {
     pub length: f64,
 }
 
-/// Wall types of the format.
+/// Wall types of the format (`wall.type`): the soldier pile of v0.1 and the three types of v0.2 (P2.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WallType {
     SoldierPileLagging,
+    CantileverRetaining,
+    EarthThrust,
+    CantileverSheetPile,
+}
+
+impl WallType {
+    /// The text of `wall.type` in the document, also used in the messages.
+    pub fn name(self) -> &'static str {
+        match self {
+            WallType::SoldierPileLagging => "soldier_pile_lagging",
+            WallType::CantileverRetaining => "cantilever_retaining",
+            WallType::EarthThrust => "earth_thrust",
+            WallType::CantileverSheetPile => "cantilever_sheet_pile",
+        }
+    }
 }
 
 /// Soil layers (`ground`).
@@ -721,7 +743,7 @@ fn table6_row(soil: &str, density: &str) -> Option<Table6Row> {
     )
 }
 
-/// Root keys of the schema (step 7). `deny_unknown_fields` reports an unknown root key with an empty path.
+/// Root keys of a soldier pile (step 7). `deny_unknown_fields` reports an unknown root key with an empty path.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
@@ -738,6 +760,70 @@ struct RootKeys {
     optimization: Option<IgnoredAny>,
 }
 
+/// Root keys of `cantilever_retaining` (P2.5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RootRetaining {
+    format: IgnoredAny,
+    version: IgnoredAny,
+    units: IgnoredAny,
+    meta: IgnoredAny,
+    wall: IgnoredAny,
+    ground: IgnoredAny,
+    interface: IgnoredAny,
+    stability: IgnoredAny,
+    #[serde(default)]
+    seismic: Option<IgnoredAny>,
+}
+
+/// Root keys of `earth_thrust` (P2.5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RootEarth {
+    format: IgnoredAny,
+    version: IgnoredAny,
+    units: IgnoredAny,
+    meta: IgnoredAny,
+    wall: IgnoredAny,
+    ground: IgnoredAny,
+    interface: IgnoredAny,
+    seismic: IgnoredAny,
+}
+
+/// Root keys of `cantilever_sheet_pile` (P2.5).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RootSheet {
+    format: IgnoredAny,
+    version: IgnoredAny,
+    units: IgnoredAny,
+    meta: IgnoredAny,
+    wall: IgnoredAny,
+    ground: IgnoredAny,
+    design: IgnoredAny,
+}
+
+/// The wall type of the document. A `wall` without `type` is read as the soldier pile, whose schema reports the
+/// missing field; a type that is not one of the four is an error of step 6.
+fn wall_kind(obj: &Map<String, Value>) -> Result<WallType, WallError> {
+    let Some(value) = obj
+        .get("wall")
+        .and_then(Value::as_object)
+        .and_then(|wall| wall.get("type"))
+    else {
+        return Ok(WallType::SoldierPileLagging);
+    };
+    serde_json::from_value::<WallType>(value.clone()).map_err(|_| {
+        invalid(
+            "wall.type",
+            format!("tipo de muro no admitido: \"{}\"", shown(value)),
+        )
+    })
+}
+
 /// Reads a document in the order of §5: JSON, root object, identifying fields, schema by section, then the rules.
 pub(crate) fn read(input: &str) -> Result<Document, WallError> {
     let root: Value = serde_json::from_str(input).map_err(|e| WallError::Json(e.to_string()))?;
@@ -752,14 +838,15 @@ pub(crate) fn read(input: &str) -> Result<Document, WallError> {
     {
         return Err(invalid("format", format!("se esperaba \"{FORMAT}\"")));
     }
-    if let Some(v) = obj
-        .get("version")
-        .filter(|v| v.as_str() != Some(DOCUMENT_VERSION))
-    {
+    if let Some(v) = obj.get("version").filter(|v| {
+        !SUPPORTED_VERSIONS
+            .iter()
+            .any(|known| v.as_str() == Some(known))
+    }) {
         return Err(invalid(
             "version",
             format!(
-                "versión no admitida: \"{}\"; este motor lee la {DOCUMENT_VERSION}",
+                "versión no admitida: \"{}\"; este motor lee la 0.1 y la 0.2",
                 shown(v)
             ),
         ));
@@ -767,38 +854,108 @@ pub(crate) fn read(input: &str) -> Result<Document, WallError> {
     if obj.get("units").is_some_and(|v| v.as_str() != Some(UNITS)) {
         return Err(invalid("units", "solo se admite \"SI\""));
     }
-    let wall_type = obj
-        .get("wall")
-        .and_then(Value::as_object)
-        .and_then(|wall| wall.get("type"));
-    if let Some(v) = wall_type.filter(|v| v.as_str() != Some(WALL_TYPE)) {
+    let kind = wall_kind(obj)?;
+    // D9: the types of version 0.2 do not exist in 0.1.
+    if kind != WallType::SoldierPileLagging
+        && obj.get("version").and_then(Value::as_str) == Some("0.1")
+    {
         return Err(invalid(
-            "wall.type",
-            format!("tipo de muro no admitido: \"{}\"", shown(v)),
+            "version",
+            format!("el tipo \"{}\" pide \"version\": \"0.2\"", kind.name()),
         ));
     }
 
-    // Step 7: root keys, then each section on its own, so that the path is the section.
-    RootKeys::deserialize(&root).map_err(|e| schema_error("", &e))?;
-    let doc = SoldierPileDocument {
-        format: FORMAT.to_string(),
-        version: DOCUMENT_VERSION.to_string(),
-        units: UNITS.to_string(),
-        meta: section(obj, "meta")?,
-        wall: section(obj, "wall")?,
-        ground: section(obj, "ground")?,
-        anchors: section(obj, "anchors")?,
-        pile: section(obj, "pile")?,
-        optimization: if obj.contains_key("optimization") {
-            Some(section(obj, "optimization")?)
-        } else {
-            None
-        },
+    // Step 7: root keys (the set depends on the type), then each section on its own, so that the path is the
+    // section.
+    let root_check = match kind {
+        WallType::SoldierPileLagging => RootKeys::deserialize(&root).map(drop),
+        WallType::CantileverRetaining => RootRetaining::deserialize(&root).map(drop),
+        WallType::EarthThrust => RootEarth::deserialize(&root).map(drop),
+        WallType::CantileverSheetPile => RootSheet::deserialize(&root).map(drop),
     };
+    root_check.map_err(|e| schema_error("", &e))?;
+    let version = obj
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
 
     // Step 8.
-    doc.validate()?;
-    Ok(Document::SoldierPile(doc))
+    match kind {
+        WallType::SoldierPileLagging => {
+            let doc = SoldierPileDocument {
+                format: FORMAT.to_string(),
+                version,
+                units: UNITS.to_string(),
+                meta: section(obj, "meta")?,
+                wall: section(obj, "wall")?,
+                ground: section(obj, "ground")?,
+                anchors: section(obj, "anchors")?,
+                pile: section(obj, "pile")?,
+                optimization: if obj.contains_key("optimization") {
+                    Some(section(obj, "optimization")?)
+                } else {
+                    None
+                },
+            };
+            doc.validate()?;
+            Ok(Document::SoldierPile(doc))
+        }
+        WallType::CantileverRetaining => {
+            let doc = RetainingDocument {
+                format: FORMAT.to_string(),
+                version,
+                units: UNITS.to_string(),
+                meta: section(obj, "meta")?,
+                wall: section(obj, "wall")?,
+                ground: section(obj, "ground")?,
+                interface: section(obj, "interface")?,
+                stability: section(obj, "stability")?,
+                seismic: optional_section(obj, "seismic")?,
+            };
+            doc.validate()?;
+            Ok(Document::CantileverRetaining(doc))
+        }
+        WallType::EarthThrust => {
+            let doc = EarthThrustDocument {
+                format: FORMAT.to_string(),
+                version,
+                units: UNITS.to_string(),
+                meta: section(obj, "meta")?,
+                wall: section(obj, "wall")?,
+                ground: section(obj, "ground")?,
+                interface: section(obj, "interface")?,
+                seismic: section(obj, "seismic")?,
+            };
+            doc.validate()?;
+            Ok(Document::EarthThrust(doc))
+        }
+        WallType::CantileverSheetPile => {
+            let doc = SheetPileDocument {
+                format: FORMAT.to_string(),
+                version,
+                units: UNITS.to_string(),
+                meta: section(obj, "meta")?,
+                wall: section(obj, "wall")?,
+                ground: section(obj, "ground")?,
+                design: section(obj, "design")?,
+            };
+            doc.validate()?;
+            Ok(Document::CantileverSheetPile(doc))
+        }
+    }
+}
+
+/// An optional section: absent is `None`; present must be an object.
+fn optional_section<T: DeserializeOwned>(
+    obj: &Map<String, Value>,
+    key: &str,
+) -> Result<Option<T>, WallError> {
+    if obj.contains_key(key) {
+        section(obj, key).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Deserializes one section of the root object, accepting only an object.
@@ -884,5 +1041,686 @@ struct ObjOnly<T>(T);
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for ObjOnly<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         object::<D, T>(deserializer).map(ObjOnly)
+    }
+}
+
+// --- Format 0.2 (contract P2.5) ---------------------------------------------------------------------------------------
+
+/// Unit weight of water when the document does not give it, kN/m³ (P2.5).
+pub const GAMMA_W_DEFAULT: f64 = 9.81;
+
+/// P2.5: the message of the key that is not under the slab.
+const KEY_UNDER_SLAB: &str = "la llave debe quedar bajo la losa (offset + width ≤ B)";
+/// P2.5: the message of the theories of the stability.
+const THEORIES: &str = "indique una o dos teorías distintas";
+/// P2.5: the message of the methods of the seismic block (the same form as the theories).
+const METHODS: &str = "indique uno o dos métodos distintos";
+/// P2.5: the message of a soil whose cohesion is not zero (sand without cohesion, D13 and P2.5).
+const NO_COHESION: &str = "solo se admite 0 en el relleno (arena sin cohesión)";
+
+/// `cantilever_retaining` (format 0.2): a cantilever retaining wall, checked against sliding and overturning (P2.3
+/// and P2.5).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RetainingDocument {
+    pub format: String,
+    pub version: String,
+    pub units: String,
+    pub meta: Meta,
+    pub wall: RetainingWall,
+    pub ground: RetainingGround,
+    pub interface: RetainingInterface,
+    pub stability: Stability,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seismic: Option<Seismic>,
+}
+
+/// Geometry and concrete of a cantilever wall (`wall`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetainingWall {
+    #[serde(rename = "type")]
+    pub kind: WallType,
+    /// `γ_c` of the concrete, kN/m³.
+    pub unit_weight: f64,
+    #[serde(deserialize_with = "object")]
+    pub stem: Stem,
+    #[serde(deserialize_with = "object")]
+    pub base: Base,
+    #[serde(
+        default,
+        deserialize_with = "object_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub key: Option<Key>,
+}
+
+/// The stem: height and thickness, m.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stem {
+    pub height: f64,
+    pub thickness: f64,
+}
+
+/// The base slab: thickness, toe and heel, m.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Base {
+    pub thickness: f64,
+    pub toe: f64,
+    pub heel: f64,
+}
+
+/// The key under the slab: depth, width and offset from the toe, m.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Key {
+    pub depth: f64,
+    pub width: f64,
+    pub offset: f64,
+}
+
+/// Soils and surcharge of a cantilever wall (`ground`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetainingGround {
+    /// Backfill behind the wall (layer 1).
+    #[serde(deserialize_with = "object")]
+    pub backfill: Soil,
+    /// Foundation under the base (layer 2).
+    #[serde(deserialize_with = "object")]
+    pub foundation: Soil,
+    /// Cover in front of the wall, m.
+    pub front_cover: f64,
+    /// Uniform surcharge, kPa. Absent means 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surcharge: Option<f64>,
+    /// Groundwater. Only `"none"` in version 0.2 for this type.
+    pub water: String,
+}
+
+impl RetainingGround {
+    /// Uniform surcharge `q`, kPa; 0 when the document omits it.
+    pub fn surcharge(&self) -> f64 {
+        self.surcharge.unwrap_or(0.0)
+    }
+}
+
+/// Friction of the interfaces (`interface`): each pair is a ratio or an angle, exactly one of them (D15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetainingInterface {
+    /// `δ_a = r_w·φ′₁`, ratio in `[0, 1]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_friction_ratio: Option<f64>,
+    /// `δ_a`, degrees in `[0, φ′₁]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_friction: Option<f64>,
+    /// `δ_b = r_b·φ′₂`, ratio in `[0, 1]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_friction_ratio: Option<f64>,
+    /// `δ_b`, degrees in `[0, φ′₂]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_friction: Option<f64>,
+    /// `c_a`, kPa. Absent means 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_adhesion: Option<f64>,
+}
+
+/// The stability block (`stability`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stability {
+    /// The theories asked for: one or two different ones.
+    pub theories: Vec<Theory>,
+    /// The passive resistance. Absent means its defaults.
+    #[serde(
+        default,
+        deserialize_with = "object_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub passive: Option<Passive>,
+}
+
+/// Theories of earth pressure of the stability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theory {
+    Rankine,
+    Coulomb,
+}
+
+/// The passive resistance (`stability.passive`); every key has a default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Passive {
+    /// Depth of the passive wedge `D_p`. Default `"to_key_bottom"`.
+    #[serde(default)]
+    pub depth: PassiveDepth,
+    /// `ρ`, reduction of the passive thrust. Default 1.
+    #[serde(default = "default_reduction")]
+    pub reduction: f64,
+    /// Coulomb with cohesion: the case that the report marks as the default. Default `"corresponding_states"`.
+    #[serde(default)]
+    pub coulomb_cohesion: CoulombCohesion,
+}
+
+fn default_reduction() -> f64 {
+    1.0
+}
+
+/// The depth of the passive wedge: a named rule or a number of meters.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum PassiveDepth {
+    /// `"to_key_bottom"` or `"to_base_bottom"`.
+    Rule(DepthRule),
+    /// Meters.
+    Meters(f64),
+}
+
+impl Default for PassiveDepth {
+    fn default() -> Self {
+        PassiveDepth::Rule(DepthRule::ToKeyBottom)
+    }
+}
+
+impl<'de> Deserialize<'de> for PassiveDepth {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        if value.is_string() {
+            serde_json::from_value::<DepthRule>(value)
+                .map(PassiveDepth::Rule)
+                .map_err(D::Error::custom)
+        } else {
+            serde_json::from_value::<f64>(value)
+                .map(PassiveDepth::Meters)
+                .map_err(|_| {
+                    D::Error::custom("expected \"to_key_bottom\", \"to_base_bottom\" or a number")
+                })
+        }
+    }
+}
+
+/// Named depths of the passive wedge (P2.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DepthRule {
+    /// `front_cover + key.depth` (`front_cover` without key).
+    ToKeyBottom,
+    /// `front_cover`.
+    ToBaseBottom,
+}
+
+/// Which Coulomb case marks the default of the report (D10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoulombCohesion {
+    #[default]
+    CorrespondingStates,
+    WedgeWithoutAdhesion,
+}
+
+/// The seismic block of the 0.2 types (P2.5): `kh` as a grid or a list, `kv` and the methods of the document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Seismic {
+    pub kh: KhSpec,
+    /// `k_v` in (−1, 1). Absent means 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv: Option<f64>,
+    /// The methods of the document: one or two different ones.
+    pub methods: Vec<SeismicName>,
+}
+
+impl Seismic {
+    /// `k_v`; 0 when the document omits it.
+    pub fn kv_value(&self) -> f64 {
+        self.kv.unwrap_or(0.0)
+    }
+
+    /// The values of `k_h`, in the order of the document (a grid is expanded by §2.5).
+    pub fn kh_values(&self) -> Result<Vec<f64>, WallError> {
+        match &self.kh {
+            KhSpec::Grid(grid) => num::grid(grid.from, grid.to, grid.step)
+                .map_err(|message| invalid("seismic.kh", message)),
+            KhSpec::List(list) => Ok(list.clone()),
+        }
+    }
+}
+
+/// `k_h` of the sweep: a grid `{ from, to, step }` (§2.5) or a non-empty list of numbers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum KhSpec {
+    Grid(Grid),
+    List(Vec<f64>),
+}
+
+impl<'de> Deserialize<'de> for KhSpec {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::Array(items) => items
+                .into_iter()
+                .map(|item| serde_json::from_value::<f64>(item).map_err(D::Error::custom))
+                .collect::<Result<Vec<f64>, _>>()
+                .map(KhSpec::List),
+            value @ Value::Object(_) => serde_json::from_value::<ObjOnly<Grid>>(value)
+                .map(|grid| KhSpec::Grid(grid.0))
+                .map_err(D::Error::custom),
+            _ => Err(D::Error::custom(
+                "expected a list of numbers or a grid { from, to, step }",
+            )),
+        }
+    }
+}
+
+/// The methods of the seismic block (P2.5 and P2.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeismicName {
+    MononobeOkabe,
+    SeedWhitman,
+}
+
+/// `earth_thrust` (format 0.2): the seismic thrust of a backfill against a vertical wall (P2.5).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EarthThrustDocument {
+    pub format: String,
+    pub version: String,
+    pub units: String,
+    pub meta: Meta,
+    pub wall: EarthWall,
+    pub ground: EarthGround,
+    pub interface: EarthInterface,
+    pub seismic: Seismic,
+}
+
+/// The wall of `earth_thrust`: its height, m.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarthWall {
+    #[serde(rename = "type")]
+    pub kind: WallType,
+    pub height: f64,
+}
+
+/// The ground of `earth_thrust`: the backfill and the water (only `"none"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarthGround {
+    #[serde(deserialize_with = "object")]
+    pub backfill: Soil,
+    pub water: String,
+}
+
+/// The interface of `earth_thrust`: the wall friction in degrees, in `[0, φ′₁]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarthInterface {
+    pub wall_friction: f64,
+}
+
+/// `cantilever_sheet_pile` (format 0.2): a cantilever sheet pile in sand, Rankine (P2.4 and P2.5).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SheetPileDocument {
+    pub format: String,
+    pub version: String,
+    pub units: String,
+    pub meta: Meta,
+    pub wall: SheetWall,
+    pub ground: SheetGround,
+    pub design: SheetDesign,
+}
+
+/// The wall of `cantilever_sheet_pile`: the retained height, m.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetWall {
+    #[serde(rename = "type")]
+    pub kind: WallType,
+    pub retained_height: f64,
+}
+
+/// The ground of `cantilever_sheet_pile`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetGround {
+    #[serde(deserialize_with = "object")]
+    pub soil: SheetSoil,
+    pub water: SheetWater,
+}
+
+/// The retained soil of the sheet pile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetSoil {
+    /// `γ`, kN/m³.
+    pub unit_weight: f64,
+    /// `γ_sat`, kN/m³: required with water, not used without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_weight_sat: Option<f64>,
+    /// `φ′`, degrees.
+    pub friction_angle: f64,
+    /// Cohesion, kPa (0).
+    pub cohesion: f64,
+}
+
+/// Groundwater of the sheet pile: `"none"` or the depth of the level and the unit weight of water.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum SheetWater {
+    /// `"none"`.
+    NoWater,
+    /// An object with the depth of the level.
+    Level(WaterLevel),
+}
+
+impl<'de> Deserialize<'de> for SheetWater {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::String(text) if text == "none" => Ok(SheetWater::NoWater),
+            value @ Value::Object(_) => serde_json::from_value::<ObjOnly<WaterLevel>>(value)
+                .map(|level| SheetWater::Level(level.0))
+                .map_err(D::Error::custom),
+            _ => Err(D::Error::custom(
+                "expected \"none\" or an object with depth and unit_weight",
+            )),
+        }
+    }
+}
+
+/// The water level of the sheet pile: its depth below the crest, m, and `γ_w`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaterLevel {
+    pub depth: f64,
+    /// `γ_w`, kN/m³. Absent means 9,81.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_weight: Option<f64>,
+}
+
+impl WaterLevel {
+    /// `γ_w`, kN/m³: the document's, or 9,81.
+    pub fn unit_weight_value(&self) -> f64 {
+        self.unit_weight.unwrap_or(GAMMA_W_DEFAULT)
+    }
+}
+
+/// The design of the sheet pile (`design`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetDesign {
+    pub theory: SheetTheory,
+    /// `FS_p`, factor of safety of the passive thrust (`≥ 1`). Absent means 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passive_factor_of_safety: Option<f64>,
+    /// Increment of the embedment, fraction (`≥ 0`). Absent means 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedment_increase: Option<f64>,
+}
+
+/// The only theory of the sheet pile in version 0.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetTheory {
+    Rankine,
+}
+
+// --- Rules of P2.5 ------------------------------------------------------------------------------------------------------
+
+/// A friction ratio in `[0, 1]` (P2.5).
+fn ratio_range(path: &str, ratio: f64) -> Result<(), WallError> {
+    if (0.0..=1.0).contains(&ratio) {
+        Ok(())
+    } else {
+        Err(invalid(path, "debe estar entre 0 y 1"))
+    }
+}
+
+/// A friction angle in `[0, φ′]` of the soil next to the interface (P2.5).
+fn angle_within(path: &str, degrees: f64, phi_deg: f64) -> Result<(), WallError> {
+    if (0.0..=phi_deg).contains(&degrees) {
+        Ok(())
+    } else {
+        Err(invalid(
+            path,
+            format!("debe estar entre 0 y {} grados", es(phi_deg)),
+        ))
+    }
+}
+
+/// One pair of an interface: exactly one of the ratio and the angle (P2.5, D15).
+fn friction_pair(
+    ratio_name: &str,
+    angle_name: &str,
+    ratio: Option<f64>,
+    angle: Option<f64>,
+    phi_deg: f64,
+) -> Result<(), WallError> {
+    match (ratio, angle) {
+        (Some(r), None) => ratio_range(&format!("interface.{ratio_name}"), r),
+        (None, Some(a)) => angle_within(&format!("interface.{angle_name}"), a, phi_deg),
+        _ => Err(invalid(
+            "interface",
+            format!("indique exactamente uno de {ratio_name} y {angle_name}"),
+        )),
+    }
+}
+
+/// The backfill (`ground.backfill`, `ground.soil`): γ > 0, 0 < φ′ < 50 and cohesion 0 (P2.5).
+fn backfill_rules(path: &str, soil: &Soil) -> Result<(), WallError> {
+    positive(&format!("{path}.unit_weight"), soil.unit_weight)?;
+    friction_angle(&format!("{path}.friction_angle"), soil.friction_angle)?;
+    if soil.cohesion != 0.0 {
+        return Err(invalid(&format!("{path}.cohesion"), NO_COHESION));
+    }
+    Ok(())
+}
+
+/// The foundation (`ground.foundation`): γ > 0, 0 < φ′ < 50 and cohesion ≥ 0 (P2.5).
+fn foundation_rules(path: &str, soil: &Soil) -> Result<(), WallError> {
+    positive(&format!("{path}.unit_weight"), soil.unit_weight)?;
+    friction_angle(&format!("{path}.friction_angle"), soil.friction_angle)?;
+    non_negative(&format!("{path}.cohesion"), soil.cohesion)
+}
+
+/// `ground.water` of the types that admit only `"none"` (P2.5).
+fn water_none(path: &str, water: &str) -> Result<(), WallError> {
+    if water == "none" {
+        Ok(())
+    } else {
+        Err(invalid(path, "solo se admite \"none\""))
+    }
+}
+
+/// The seismic block (P2.5): `k_h` (grid or list, ≥ 0), `k_v` in (−1, 1) and one or two methods.
+fn seismic_rules(seismic: &Seismic) -> Result<(), WallError> {
+    match &seismic.kh {
+        KhSpec::Grid(grid) => {
+            if grid.from < 0.0 {
+                return Err(invalid("seismic.kh.from", "debe ser mayor o igual que 0"));
+            }
+            seismic.kh_values()?;
+        }
+        KhSpec::List(list) => {
+            if list.is_empty() {
+                return Err(invalid("seismic.kh", "no puede estar vacío"));
+            }
+            for (i, kh) in list.iter().enumerate() {
+                if kh.is_nan() || *kh < 0.0 {
+                    return Err(invalid(
+                        &format!("seismic.kh[{i}]"),
+                        "debe ser mayor o igual que 0",
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(kv) = seismic.kv {
+        if !(kv > -1.0 && kv < 1.0) {
+            return Err(invalid(
+                "seismic.kv",
+                "debe estar entre −1 y 1, sin incluirlos",
+            ));
+        }
+    }
+    let methods = &seismic.methods;
+    let repeated = methods
+        .iter()
+        .enumerate()
+        .any(|(i, m)| methods[..i].contains(m));
+    if methods.is_empty() || repeated {
+        return Err(invalid("seismic.methods", METHODS));
+    }
+    Ok(())
+}
+
+impl RetainingDocument {
+    /// The rules of P2.5 for `cantilever_retaining`, in the order of its table.
+    pub fn validate(&self) -> Result<(), WallError> {
+        let wall = &self.wall;
+        let ground = &self.ground;
+        let interface = &self.interface;
+        non_blank("meta.id", &self.meta.id)?;
+        non_blank("meta.title", &self.meta.title)?;
+
+        positive("wall.unit_weight", wall.unit_weight)?;
+        positive("wall.stem.height", wall.stem.height)?;
+        positive("wall.stem.thickness", wall.stem.thickness)?;
+        positive("wall.base.thickness", wall.base.thickness)?;
+        non_negative("wall.base.toe", wall.base.toe)?;
+        non_negative("wall.base.heel", wall.base.heel)?;
+        let base_width = wall.base.toe + wall.stem.thickness + wall.base.heel;
+        if let Some(key) = &wall.key {
+            positive("wall.key.depth", key.depth)?;
+            positive("wall.key.width", key.width)?;
+            non_negative("wall.key.offset", key.offset)?;
+            if key.offset + key.width > base_width {
+                return Err(invalid("wall.key", KEY_UNDER_SLAB));
+            }
+        }
+
+        backfill_rules("ground.backfill", &ground.backfill)?;
+        foundation_rules("ground.foundation", &ground.foundation)?;
+        non_negative("ground.front_cover", ground.front_cover)?;
+        if let Some(surcharge) = ground.surcharge {
+            non_negative("ground.surcharge", surcharge)?;
+        }
+        water_none("ground.water", &ground.water)?;
+
+        let phi1 = ground.backfill.friction_angle;
+        let phi2 = ground.foundation.friction_angle;
+        friction_pair(
+            "wall_friction_ratio",
+            "wall_friction",
+            interface.wall_friction_ratio,
+            interface.wall_friction,
+            phi1,
+        )?;
+        friction_pair(
+            "base_friction_ratio",
+            "base_friction",
+            interface.base_friction_ratio,
+            interface.base_friction,
+            phi2,
+        )?;
+        if let Some(adhesion) = interface.base_adhesion {
+            non_negative("interface.base_adhesion", adhesion)?;
+        }
+
+        let theories = &self.stability.theories;
+        let repeated = theories
+            .iter()
+            .enumerate()
+            .any(|(i, t)| theories[..i].contains(t));
+        if theories.is_empty() || theories.len() > 2 || repeated {
+            return Err(invalid("stability.theories", THEORIES));
+        }
+        if let Some(passive) = &self.stability.passive {
+            if let PassiveDepth::Meters(depth) = passive.depth {
+                non_negative("stability.passive.depth", depth)?;
+            }
+            if !(passive.reduction > 0.0 && passive.reduction <= 1.0) {
+                return Err(invalid(
+                    "stability.passive.reduction",
+                    "debe ser mayor que 0 y como máximo 1",
+                ));
+            }
+        }
+
+        if let Some(seismic) = &self.seismic {
+            seismic_rules(seismic)?;
+        }
+        Ok(())
+    }
+}
+
+impl EarthThrustDocument {
+    /// The rules of P2.5 for `earth_thrust`.
+    pub fn validate(&self) -> Result<(), WallError> {
+        non_blank("meta.id", &self.meta.id)?;
+        non_blank("meta.title", &self.meta.title)?;
+        positive("wall.height", self.wall.height)?;
+        backfill_rules("ground.backfill", &self.ground.backfill)?;
+        water_none("ground.water", &self.ground.water)?;
+        angle_within(
+            "interface.wall_friction",
+            self.interface.wall_friction,
+            self.ground.backfill.friction_angle,
+        )?;
+        seismic_rules(&self.seismic)
+    }
+}
+
+impl SheetPileDocument {
+    /// The rules of P2.5 for `cantilever_sheet_pile`.
+    pub fn validate(&self) -> Result<(), WallError> {
+        non_blank("meta.id", &self.meta.id)?;
+        non_blank("meta.title", &self.meta.title)?;
+        let height = self.wall.retained_height;
+        positive("wall.retained_height", height)?;
+
+        let soil = &self.ground.soil;
+        positive("ground.soil.unit_weight", soil.unit_weight)?;
+        if let SheetWater::Level(water) = &self.ground.water {
+            positive("ground.water.unit_weight", water.unit_weight_value())?;
+            let Some(sat) = soil.unit_weight_sat else {
+                return Err(invalid(
+                    "ground.soil.unit_weight_sat",
+                    "es obligatorio con agua",
+                ));
+            };
+            let gamma_w = water.unit_weight_value();
+            if sat <= gamma_w {
+                return Err(invalid(
+                    "ground.soil.unit_weight_sat",
+                    format!("debe ser mayor que γ_w = {} kN/m³", es(gamma_w)),
+                ));
+            }
+            if !(water.depth >= 0.0 && water.depth <= height) {
+                return Err(invalid(
+                    "ground.water.depth",
+                    "debe estar entre 0 y retained_height",
+                ));
+            }
+        }
+        friction_angle("ground.soil.friction_angle", soil.friction_angle)?;
+        if soil.cohesion != 0.0 {
+            return Err(invalid("ground.soil.cohesion", NO_COHESION));
+        }
+
+        if let Some(fs) = self.design.passive_factor_of_safety {
+            if fs.is_nan() || fs < 1.0 {
+                return Err(invalid(
+                    "design.passive_factor_of_safety",
+                    "debe ser mayor o igual que 1",
+                ));
+            }
+        }
+        if let Some(increase) = self.design.embedment_increase {
+            non_negative("design.embedment_increase", increase)?;
+        }
+        Ok(())
     }
 }

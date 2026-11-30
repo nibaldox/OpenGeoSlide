@@ -61,13 +61,17 @@ fn edit(text: &str, mutate: impl FnOnce(&mut Value)) -> String {
 fn wall_doc(text: &str) -> SoldierPileDocument {
     match ogs_wall::parse(text).expect("el documento es válido") {
         Document::SoldierPile(doc) => doc,
+        other => panic!("se esperaba un muro berlinés, llegó {other:?}"),
     }
 }
 
 /// The report of a document text, built as `design_json` builds it.
 fn report_of(text: &str) -> Report {
     let doc = ogs_wall::parse(text).expect("el documento es válido");
-    ogs_wall::design(&doc).expect("el diseño es válido")
+    match ogs_wall::design(&doc).expect("el diseño es válido") {
+        ogs_wall::Output::SoldierPile(report) => report,
+        other => panic!("se esperaba el informe de un muro berlinés, llegó {other:?}"),
+    }
 }
 
 /// The warnings of a document text, with the report that the design gives.
