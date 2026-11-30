@@ -6,6 +6,20 @@ import { useRovingTabIndex } from '../../../ui/useRovingTabIndex';
 import { scrollToReveal, tabsEdges, type TabsEdges } from './tabsOverflow';
 import { VIEWS, type ViewId } from './views';
 
+/** Una pestaña de vista: los datos de `ViewDef` más el ícono. */
+export interface ViewTabDef<V extends string = ViewId> {
+  id: V;
+  /** `id` de la pestaña del tablist. */
+  tabId: string;
+  /** `id` del panel que cuelga de la pestaña. */
+  panelId: string;
+  /** Nombre accesible de la pestaña. */
+  label: string;
+  /** Número que se ve en la pestaña (fuera del nombre accesible). */
+  number: number;
+  icon: ComponentType<IconProps>;
+}
+
 const ICONS: Record<ViewId, ComponentType<IconProps>> = {
   canvas: IconCanvas,
   results: IconTable,
@@ -13,7 +27,18 @@ const ICONS: Record<ViewId, ComponentType<IconProps>> = {
   report: IconDoc,
 };
 
-export function ViewTabs({ view, onChange }: { view: ViewId; onChange: (v: ViewId) => void }) {
+/** Las cuatro vistas del talud: Lienzo · Resultados · Casos de verificación · Informe. */
+export const DEFAULT_VIEW_TABS: readonly ViewTabDef<ViewId>[] = VIEWS.map((v) => ({ ...v, icon: ICONS[v.id] }));
+
+export interface ViewTabsProps<V extends string = ViewId> {
+  view: V;
+  onChange: (v: V) => void;
+  /** Pestañas de la vista. Por omisión, las cuatro del talud. */
+  views?: readonly ViewTabDef<V>[];
+}
+
+export function ViewTabs<V extends string = ViewId>({ view, onChange, views }: ViewTabsProps<V>) {
+  const tabs = (views ?? DEFAULT_VIEW_TABS) as readonly ViewTabDef<V>[];
   const ref = useRef<HTMLDivElement>(null);
   const keys = useRovingTabIndex(ref, { selector: '[role="tab"]', orientation: 'horizontal', activateOnFocus: true });
   // UA-E3 §3: si las pestañas no caben, el borde del lado recortado lo dice (no se recortan en silencio).
@@ -53,8 +78,8 @@ export function ViewTabs({ view, onChange }: { view: ViewId; onChange: (v: ViewI
       data-more-start={edges.start ? 'true' : undefined}
       data-more-end={edges.end ? 'true' : undefined}
     >
-      {VIEWS.map((v) => {
-        const Icon = ICONS[v.id];
+      {tabs.map((v) => {
+        const Icon = v.icon;
         const selected = view === v.id;
         return (
           <div key={v.id} className="ua-view-tab-wrap" role="presentation">
