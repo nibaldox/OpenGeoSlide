@@ -10,6 +10,9 @@ use serde::Serialize;
 
 use crate::earth::{coulomb_ka, coulomb_kp, rankine_ka, rankine_kp};
 
+/// MB-E11: with a passive depth `D_p` at or below this value there is no passive wedge (MV-4b is null).
+const NO_WEDGE_DEPTH: f64 = 1e-12;
+
 /// Geometry of the wall, m, and the unit weight of concrete, kN/m³.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Geometry {
@@ -27,12 +30,12 @@ pub struct Geometry {
 impl Geometry {
     /// `B`, m: `toe + stem.thickness + heel` (MV-1, origin `O` at the lower edge of the toe).
     pub fn base_width(&self) -> f64 {
-        todo!("MB2-V3")
+        self.toe + self.stem_thickness + self.heel
     }
 
     /// `H`, m: `stem.height + base.thickness`.
     pub fn height(&self) -> f64 {
-        todo!("MB2-V3")
+        self.stem_height + self.base_thickness
     }
 }
 
@@ -88,14 +91,14 @@ pub struct Case {
     pub resisting_moment: f64,
     pub overturning_moment: f64,
     pub fs_overturning: f64,
-    /// `θ` of the wedge, degrees; `null` except in MV-4b.
+    /// `θ` of the wedge, degrees; `null` except in MV-4b with a passive depth `D_p > 1e-12` (MB-E11).
     pub wedge_angle: Option<f64>,
 }
 
 /// Weights and arms of the parts (MV-1): `(part, weight, arm)`, with `part` one of `stem`, `base`, `key`,
 /// `soil_over_heel`. Without key, there is no `key` entry.
 pub fn weights(g: &Geometry, backfill: &Soil) -> Vec<(&'static str, f64, f64)> {
-    let b = g.toe + g.stem_thickness + g.heel;
+    let b = g.base_width();
     let mut parts = vec![
         (
             "stem",
@@ -169,6 +172,9 @@ fn assemble(
 
 /// The three cases of MV-2 to MV-6, in the order `rankine`, `coulomb_estados_correspondientes`,
 /// `coulomb_cuna_sin_adhesion`. The uniform surcharge adds `K_A·q·H` at mid-height of the heel and no weight (D14).
+///
+/// `ρ` (`passive_reduction`) multiplies only `P_Ph` in the numerator of the sliding factor (MV-5). `N`, `P_Ph` and
+/// `P_Pv` are reported unreduced, and the overturning factor does not use it (MB-E11).
 pub fn cases(g: &Geometry, backfill: &Soil, foundation: &Soil, o: &Options) -> [Case; 3] {
     let parts = weights(g, backfill);
     let w: f64 = parts.iter().map(|p| p.1).sum();
@@ -176,8 +182,8 @@ pub fn cases(g: &Geometry, backfill: &Soil, foundation: &Soil, o: &Options) -> [
     let frame = Frame {
         w,
         mw,
-        b: g.toe + g.stem_thickness + g.heel,
-        h: g.stem_height + g.base_thickness,
+        b: g.base_width(),
+        h: g.height(),
         tan_delta_base: o.delta_base.to_radians().tan(),
         base_adhesion: o.base_adhesion,
         passive_reduction: o.passive_reduction,
@@ -229,16 +235,27 @@ pub fn cases(g: &Geometry, backfill: &Soil, foundation: &Soil, o: &Options) -> [
         None,
     );
 
-    // MV-4b: cuña plana sin adhesión, con su θ.
-    let (pph_w, ppv_w, theta) = passive_wedge(phi2, o.delta_base, gamma2, c2, dp, 0.0);
-    let coulomb_wedge = assemble(
-        &frame,
-        CaseId::CoulombWedgeWithoutAdhesion,
-        active,
-        surcharge,
-        (pph_w, ppv_w),
-        Some(theta),
-    );
+    // MV-4b: cuña plana sin adhesión, con su θ. Con D_p ≤ 1e-12 no hay cuña (MB-E11): sin búsqueda, θ = null.
+    let coulomb_wedge = if dp <= NO_WEDGE_DEPTH {
+        assemble(
+            &frame,
+            CaseId::CoulombWedgeWithoutAdhesion,
+            active,
+            surcharge,
+            (0.0, 0.0),
+            None,
+        )
+    } else {
+        let (pph_w, ppv_w, theta) = passive_wedge(phi2, o.delta_base, gamma2, c2, dp, 0.0);
+        assemble(
+            &frame,
+            CaseId::CoulombWedgeWithoutAdhesion,
+            active,
+            surcharge,
+            (pph_w, ppv_w),
+            Some(theta),
+        )
+    };
 
     [rankine, coulomb_cs, coulomb_wedge]
 }
