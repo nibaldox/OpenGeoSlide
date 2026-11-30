@@ -917,3 +917,8 @@ de integración. No cambian el motor de muros, el de taludes, los formatos ni el
    campos y controles con los tokens y las clases del editor (U-16, U-17); atajos Ctrl+Intro (Calcular), Ctrl+S
    (Guardar) y Ctrl+O (Abrir) (U-19). Deshacer y rehacer quedan para la fase 1.
 5. **Tamaño del WASM de muros.** Desde MB-E16 mide 514 086 bytes; la puerta de tamaño pasa a 10 % sobre ese valor.
+6. **Agregados de la fase 0 tras la regresión de base** (68 guiones, 18 fallas a 320 px): el enlace «Muros» de la
+   cabecera del editor (`App.tsx`) sigue el patrón de «Ayuda» (ícono de 16 px y rótulo `ua-btn-label`, que se oculta
+   bajo 1100 px), para que la cabecera no desborde a 320 px; y `main.tsx` carga también `BenchPage` con `lazy`, para que
+   la ruta de muros no descargue el banco de pruebas (868 KB del chunk de entrada). Son los únicos cambios a
+   `App.tsx`; el resto del editor sigue igual.
