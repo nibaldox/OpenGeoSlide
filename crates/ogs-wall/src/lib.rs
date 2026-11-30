@@ -6,6 +6,7 @@
 
 pub mod anchors;
 pub mod catalog;
+pub mod csv;
 pub mod design;
 pub mod earth;
 pub mod error;
