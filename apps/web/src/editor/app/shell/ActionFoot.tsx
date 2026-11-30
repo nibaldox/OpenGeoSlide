@@ -1,7 +1,8 @@
 // Pie de acción de la barra lateral (contrato UA §2): «Comprobar», «Cancelar cálculo», «Reiniciar el motor», «Informe PDF» y la
 // pista de exportación. Con la barra plegada, `CheckButton` se ofrece también en la cabecera del área.
 
-import { IconPdf, IconPlay } from '../../../ui/icons';
+import type { ComponentType } from 'react';
+import { IconPdf, IconPlay, type IconProps } from '../../../ui/icons';
 
 export interface CheckButtonProps {
   label: string;
@@ -103,6 +104,8 @@ export interface ActionFootProps {
   staleLabel?: string;
   /** Nombre accesible de la sección. Por omisión «Cálculo e informe». */
   ariaLabel?: string;
+  /** Ícono del botón de informe. Por omisión el PDF del editor. */
+  reportIcon?: ComponentType<IconProps>;
 }
 
 export function ActionFoot({
@@ -123,6 +126,7 @@ export function ActionFoot({
   reportBusyLabel = 'Generando…',
   staleLabel = 'Hay cambios sin calcular',
   ariaLabel = 'Cálculo e informe',
+  reportIcon: ReportIcon = IconPdf,
 }: ActionFootProps) {
   return (
     <section className="ua-actions" aria-label={ariaLabel} hidden={hidden} data-swap={busy || engineFailed ? 'true' : undefined}>
@@ -143,7 +147,7 @@ export function ActionFoot({
         </button>
       ) : null}
       <button type="button" className="gs-btn ua-report-btn" onClick={onReport} disabled={reportDisabled} title={reportTitle} aria-describedby={reportDescribedBy}>
-        <IconPdf size={16} />
+        <ReportIcon size={16} />
         <span>{reportBusy ? reportBusyLabel : reportLabel}</span>
       </button>
       {exportHint ? <ExportHint text={exportHint} /> : null}

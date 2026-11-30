@@ -2,9 +2,9 @@
 // sísmicas con altura y momento `null` con `status: "ok"`. Sin WASM: el motor de esta worktree todavía no los produce.
 
 import { describe, expect, it } from 'vitest';
-import { NO_VALUE } from './format';
+import { formatNumber, NO_VALUE } from './format';
 import { seismicFigureInput } from './figureInputs';
-import { caseGrid, minIndexOf, NO_CONTACT_TEXT, seismicCells, seismicColumns } from './results02';
+import { caseForceCells, caseRows, minIndexOf, NO_CONTACT_TEXT, seismicCells, seismicColumns } from './results02';
 import { isRetainingReport, isSeismicTable, reportKind, type WallRetainingCase, type WallRetainingReport, type WallSeismicRow, type WallSeismicTable } from './types';
 
 const CASE: WallRetainingCase = {
@@ -86,19 +86,18 @@ describe('fs_sliding null (punto 1 de MB-E16)', () => {
 
   it('la tabla de casos dice «sin contacto (N ≤ 0)» en el FS al deslizamiento con pasivo, y el resto sigue numérico', () => {
     const report = retaining({}, null);
-    const grid = caseGrid(report.stability.cases, report.stability.default_case);
-    const sliding = grid.rows.find((r) => r.symbol === 'FS_desl');
-    expect(sliding?.values[0]).toBe(NO_CONTACT_TEXT);
+    const c = report.stability.cases[0];
+    const rows = caseRows(report.stability.cases, report.stability.default_case);
+    expect(rows[0]?.sliding).toBe(NO_CONTACT_TEXT);
     expect(NO_CONTACT_TEXT).toBe('sin contacto (N ≤ 0)');
-    const without = grid.rows.find((r) => r.symbol === 'FS_desl sin pasivo');
-    expect(without?.values[0]).toBe('0,80');
-    expect(grid.rows.find((r) => r.symbol === 'N')?.values[0]).toBe('-3,10');
+    expect(rows[0]?.slidingWithoutPassive).toBe(formatNumber(c.fs_sliding_without_passive, 3));
+    expect(caseForceCells(c)[6]).toBe('-3,10');
   });
 
-  it('con fs_sliding numérico, la celda es el número a dos decimales', () => {
-    const report = retaining({ fs_sliding: 1.2345 });
-    const grid = caseGrid(report.stability.cases, report.stability.default_case);
-    expect(grid.rows.find((r) => r.symbol === 'FS_desl')?.values[0]).toBe('1,23');
+  it('con fs_sliding numérico, la celda es el número a tres decimales', () => {
+    const report = retaining({ fs_sliding: 1.2346 });
+    const rows = caseRows(report.stability.cases, report.stability.default_case);
+    expect(rows[0]?.sliding).toBe('1,235');
   });
 });
 
@@ -139,19 +138,24 @@ describe('mín. en la tabla de casos (punto 13 de MB-E16)', () => {
     at(null, 0.7, 1.4, 'coulomb_wedge_without_adhesion'),
   ];
 
-  it('en cada FS, «mín.» va en la columna del menor caso; con sin contacto, esa columna no cuenta', () => {
-    const grid = caseGrid(cases, 'rankine');
-    expect(grid.rows.find((r) => r.symbol === 'FS_desl')?.min).toBe(1);
-    expect(grid.rows.find((r) => r.symbol === 'FS_desl sin pasivo')?.min).toBe(2);
-    expect(grid.rows.find((r) => r.symbol === 'FS_volc')?.min).toBe(2);
+  it('«mín.» va en el caso del menor FS al deslizamiento y al volcamiento; con sin contacto, ese caso no cuenta', () => {
+    const rows = caseRows(cases, 'rankine');
+    expect(rows.findIndex((r) => r.minSliding)).toBe(1);
+    expect(rows.findIndex((r) => r.minOverturning)).toBe(2);
+    expect(rows[2]?.minSliding).toBe(false);
   });
 
-  it('las filas que no son FS no llevan «mín.»', () => {
-    const grid = caseGrid(cases, 'rankine');
-    for (const row of grid.rows) {
-      if (!['FS_desl', 'FS_desl sin pasivo', 'FS_volc'].includes(row.symbol)) expect(row.min).toBeUndefined();
-    }
+  it('la columna «sin pasivo» también marca su mínimo (MB-E16 punto 13): el de 0,7 del tercer caso', () => {
+    const rows = caseRows(cases, 'rankine');
+    expect(rows.findIndex((r) => r.minSlidingWithout)).toBe(2);
+    expect(rows.filter((r) => r.minSlidingWithout)).toHaveLength(1);
   });
+
+  it('sin ningún FS numérico al deslizamiento, no hay «mín.» en esa columna', () => {
+    const none = cases.map((c) => ({ ...c, fs_sliding: null }));
+    expect(caseRows(none, 'rankine').some((r) => r.minSliding)).toBe(false);
+  });
+
 
   it('todos sin contacto: no hay mínimo', () => {
     expect(minIndexOf([null, null])).toBeNull();

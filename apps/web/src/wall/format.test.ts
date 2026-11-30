@@ -139,7 +139,7 @@ describe('designRows', () => {
     expect(byName.S_x.values).toEqual(['1121']);
     expect(byName.D_mín.values).toEqual(['1,70']);
     expect(byName.D.values).toEqual(['2,00']);
-    expect(byName.FS_D.values).toEqual(['1,95']);
+    expect(byName.FS_D.values).toEqual(['1,953']);
   });
 
   it('con tendón de barra, los torones y el perfil sin valor se muestran como «—»', () => {

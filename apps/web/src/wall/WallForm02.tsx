@@ -33,14 +33,23 @@ import {
 } from './form02';
 import { getAt, setAt, type Doc, type Issue } from './form';
 import { NO_VALUE } from './format';
+import { stepOfPath } from './state/steps';
 import type { WallSeismicMethod, WallTheory } from './types';
 
 
+/** Formulario de un paso: `step` es el id de `wallSteps(kind)`; solo se pintan sus campos. */
 export interface WallForm02Props {
   ctx: FormContext;
   /** Reemplaza el documento entero (los cambios de modo tocan varias rutas). */
   onReplace: (next: Doc) => void;
   kind: Kind02;
+  step: string;
+}
+
+interface StepFormProps {
+  ctx: FormContext;
+  onReplace: (next: Doc) => void;
+  step: string;
 }
 
 const isObj = (x: unknown): x is Doc => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -194,28 +203,11 @@ const PASSIVE_OPTIONS: { value: PassiveMode; label: string }[] = [
   { value: 'meters', label: 'Un número de metros' },
 ];
 
-function StabilitySection({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+/** Pasivo del muro (paso «Interfaz y pasivo»): profundidad D_p y reducción ρ. */
+function PassiveSection({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
   const passive = passiveDepthOf(ctx.doc);
-  const coulomb = theoryOn(ctx.doc, 'coulomb');
-  const theories: { id: WallTheory; label: string }[] = [
-    { id: 'rankine', label: 'Rankine (K_A y K_P sin roce en la interfaz)' },
-    { id: 'coulomb', label: 'Coulomb (con el roce de la interfaz)' },
-  ];
   return (
-    <Section id="wf2-sec-estabilidad" title="Estabilidad" note="Una o dos teorías distintas. El informe trae los casos de cada una.">
-      <fieldset className="wall-span wall-fieldset">
-        <legend>Teorías de empuje</legend>
-        {theories.map((t) => (
-          <CheckField
-            key={t.id}
-            id={fieldId(`stability.theories.${t.id}`)}
-            label={t.label}
-            checked={theoryOn(ctx.doc, t.id)}
-            onChange={(on) => onReplace(setTheory(ctx.doc, t.id, on))}
-          />
-        ))}
-        <IssueList issues={ctx.issues} paths={['stability.theories']} />
-      </fieldset>
+    <Section id="wf2-sec-pasivo" title="Empuje pasivo" note="Profundidad del pasivo y su reducción; el pasivo de Coulomb con cohesión está en «Teorías».">
       <div className="wall-field">
         <label htmlFor={fieldId('stability.passive.depth.mode')}>Profundidad del pasivo D_p</label>
         <select
@@ -246,6 +238,32 @@ function StabilitySection({ ctx, onReplace }: { ctx: FormContext; onReplace: (ne
         label="Reducción del pasivo ρ"
         hint="Entre 0 (sin el pasivo) y 1; por omisión 1. Multiplica solo el pasivo del deslizamiento."
       />
+    </Section>
+  );
+}
+
+/** Teorías de empuje y pasivo de Coulomb con cohesión (paso «Teorías»). */
+function TheoriesSection({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+  const coulomb = theoryOn(ctx.doc, 'coulomb');
+  const theories: { id: WallTheory; label: string }[] = [
+    { id: 'rankine', label: 'Rankine (K_A y K_P sin roce en la interfaz)' },
+    { id: 'coulomb', label: 'Coulomb (con el roce de la interfaz)' },
+  ];
+  return (
+    <Section id="wf2-sec-teorias" title="Teorías" note="Una o dos teorías distintas. El informe trae los casos de cada una.">
+      <fieldset className="wall-span wall-fieldset">
+        <legend>Teorías de empuje</legend>
+        {theories.map((t) => (
+          <CheckField
+            key={t.id}
+            id={fieldId(`stability.theories.${t.id}`)}
+            label={t.label}
+            checked={theoryOn(ctx.doc, t.id)}
+            onChange={(on) => onReplace(setTheory(ctx.doc, t.id, on))}
+          />
+        ))}
+        <IssueList issues={ctx.issues} paths={['stability.theories']} />
+      </fieldset>
       {coulomb ? (
         <SelectField
           ctx={ctx}
@@ -262,6 +280,7 @@ function StabilitySection({ ctx, onReplace }: { ctx: FormContext; onReplace: (ne
     </Section>
   );
 }
+
 
 // ── Sismo (común a los tres tipos; opcional en el muro) ─────────────────────────────────────────────────────
 
@@ -378,59 +397,83 @@ function SeismicSection({ ctx, onReplace, optional }: { ctx: FormContext; onRepl
   );
 }
 
-export function RetainingForm({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+export function RetainingForm({ ctx, onReplace, step }: StepFormProps) {
   return (
     <>
-      <DocumentSection ctx={ctx} />
-      <RetainingWallSection ctx={ctx} onReplace={onReplace} />
-      <Section id="wf2-sec-terreno" title="Terreno">
-        <BackfillFields ctx={ctx} base="ground.backfill" title="Estrato 1: relleno, detrás del muro" cohesionHint="Solo arena sin cohesión (0)." />
-        <BackfillFields
-          ctx={ctx}
-          base="ground.foundation"
-          title="Estrato 2: cimentación, bajo la base"
-          cohesionHint="0 o más (c′₂ entra en la adhesión y en el pasivo)."
-        />
-        <NumberField ctx={ctx} path="ground.front_cover" label="Recubrimiento delante del muro" unit="m" required hint="0 o más. Con llave, el pasivo llega bajo la llave." />
-        <NumberField ctx={ctx} path="ground.surcharge" label="Sobrecarga uniforme q" unit="kPa" hint="Por omisión 0. No pesa sobre el talón (D14)." />
-        <SelectField
-          ctx={ctx}
-          path="ground.water"
-          label="Nivel freático"
-          options={[{ value: 'none', label: 'Sin nivel freático' }]}
-          fallback="none"
-          hint="En la versión 0.2 solo se admite «none» para este tipo."
-        />
-      </Section>
-      <Section id="wf2-sec-interfaces" title="Interfaces">
-        <FrictionPair ctx={ctx} onReplace={onReplace} pair="wall" />
-        <FrictionPair ctx={ctx} onReplace={onReplace} pair="base" />
-        <NumberField ctx={ctx} path="interface.base_adhesion" label="Adhesión en la base c_a" unit="kPa" hint="Por omisión 0. Es adhesión, no cohesión del pasivo." />
-      </Section>
-      <StabilitySection ctx={ctx} onReplace={onReplace} />
-      <SeismicSection ctx={ctx} onReplace={onReplace} optional />
+      {step === 'geometria' ? (
+        <>
+          <DocumentSection ctx={ctx} />
+          <RetainingWallSection ctx={ctx} onReplace={onReplace} />
+        </>
+      ) : null}
+      {step === 'relleno' ? (
+        <Section id="wf2-sec-terreno" title="Terreno">
+          <BackfillFields ctx={ctx} base="ground.backfill" title="Estrato 1: relleno, detrás del muro" cohesionHint="Solo arena sin cohesión (0)." />
+          <BackfillFields
+            ctx={ctx}
+            base="ground.foundation"
+            title="Estrato 2: cimentación, bajo la base"
+            cohesionHint="0 o más (c′₂ entra en la adhesión y en el pasivo)."
+          />
+          <NumberField ctx={ctx} path="ground.front_cover" label="Recubrimiento delante del muro" unit="m" required hint="0 o más. Con llave, el pasivo llega bajo la llave." />
+        </Section>
+      ) : null}
+      {step === 'agua' ? (
+        <Section id="wf2-sec-agua" title="Sobrecarga y agua">
+          <NumberField ctx={ctx} path="ground.surcharge" label="Sobrecarga uniforme q" unit="kPa" hint="Por omisión 0. No pesa sobre el talón (D14)." />
+          <SelectField
+            ctx={ctx}
+            path="ground.water"
+            label="Nivel freático"
+            options={[{ value: 'none', label: 'Sin nivel freático' }]}
+            fallback="none"
+            hint="En la versión 0.2 solo se admite «none» para este tipo."
+          />
+        </Section>
+      ) : null}
+      {step === 'interfaz' ? (
+        <>
+          <Section id="wf2-sec-interfaces" title="Interfaces">
+            <FrictionPair ctx={ctx} onReplace={onReplace} pair="wall" />
+            <FrictionPair ctx={ctx} onReplace={onReplace} pair="base" />
+            <NumberField ctx={ctx} path="interface.base_adhesion" label="Adhesión en la base c_a" unit="kPa" hint="Por omisión 0. Es adhesión, no cohesión del pasivo." />
+          </Section>
+          <PassiveSection ctx={ctx} onReplace={onReplace} />
+        </>
+      ) : null}
+      {step === 'sismo' ? <SeismicSection ctx={ctx} onReplace={onReplace} optional /> : null}
+      {step === 'teorias' ? <TheoriesSection ctx={ctx} onReplace={onReplace} /> : null}
     </>
   );
 }
 
-export function EarthThrustForm({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+export function EarthThrustForm({ ctx, onReplace, step }: StepFormProps) {
   return (
     <>
-      <DocumentSection ctx={ctx} />
-      <Section id="wf2-sec-muro" title="Muro" note="Muro vertical con relleno horizontal: el empuje sísmico sobre él.">
-        <NumberField ctx={ctx} path="wall.height" label="Altura del muro H" unit="m" required />
-      </Section>
-      <Section id="wf2-sec-terreno" title="Terreno">
-        <BackfillFields ctx={ctx} base="ground.backfill" title="Relleno" cohesionHint="Solo arena sin cohesión (0)." />
-        <p className="wall-meta wall-span">Sin nivel freático: en la versión 0.2 este tipo solo admite «none».</p>
-      </Section>
-      <Section id="wf2-sec-interfaces" title="Interfaz">
-        <NumberField ctx={ctx} path="interface.wall_friction" label="Roce muro–relleno δ" unit="°" required hint="Entre 0 y φ′ del relleno." />
-      </Section>
-      <SeismicSection ctx={ctx} onReplace={onReplace} optional={false} />
+      {step === 'muro' ? (
+        <>
+          <DocumentSection ctx={ctx} />
+          <Section id="wf2-sec-muro" title="Muro" note="Muro vertical con relleno horizontal: el empuje sísmico sobre él.">
+            <NumberField ctx={ctx} path="wall.height" label="Altura del muro H" unit="m" required />
+          </Section>
+        </>
+      ) : null}
+      {step === 'terreno' ? (
+        <Section id="wf2-sec-terreno" title="Terreno">
+          <BackfillFields ctx={ctx} base="ground.backfill" title="Relleno" cohesionHint="Solo arena sin cohesión (0)." />
+          <p className="wall-meta wall-span">Sin nivel freático: en la versión 0.2 este tipo solo admite «none».</p>
+        </Section>
+      ) : null}
+      {step === 'interfaz' ? (
+        <Section id="wf2-sec-interfaces" title="Interfaz">
+          <NumberField ctx={ctx} path="interface.wall_friction" label="Roce muro–relleno δ" unit="°" required hint="Entre 0 y φ′ del relleno." />
+        </Section>
+      ) : null}
+      {step === 'sismo' ? <SeismicSection ctx={ctx} onReplace={onReplace} optional={false} /> : null}
     </>
   );
 }
+
 
 // ── Tablestaca en voladizo ──────────────────────────────────────────────────────────────────────────────────
 
@@ -439,88 +482,100 @@ const WATER_OPTIONS: { value: WaterMode; label: string }[] = [
   { value: 'level', label: 'Con nivel freático, entre el coronamiento y la excavación' },
 ];
 
-export function SheetPileForm({ ctx, onReplace }: { ctx: FormContext; onReplace: (next: Doc) => void }) {
+export function SheetPileForm({ ctx, onReplace, step }: StepFormProps) {
   const water = waterModeOf(ctx.doc);
   const eff = effectiveSheet(ctx.doc);
   return (
     <>
-      <DocumentSection ctx={ctx} />
-      <Section id="wf2-sec-muro" title="Muro" note="Tablestaca en voladizo: la altura retenida sobre la excavación.">
-        <NumberField ctx={ctx} path="wall.retained_height" label="Altura retenida H" unit="m" required />
-      </Section>
-      <Section id="wf2-sec-suelo" title="Suelo" note="Arena homogénea sin cohesión, Rankine (TV-1).">
-        <NumberField ctx={ctx} path="ground.soil.unit_weight" label="Peso unitario γ (sobre el nivel del agua)" unit="kN/m³" required />
-        <NumberField
-          ctx={ctx}
-          path="ground.soil.unit_weight_sat"
-          label="Peso unitario saturado γ_sat"
-          unit="kN/m³"
-          required={water === 'level'}
-          hint={water === 'level' ? 'Obligatorio con agua; γ′ = γ_sat − γ_w.' : 'Solo se usa con agua.'}
-        />
-        <NumberField ctx={ctx} path="ground.soil.friction_angle" label="Ángulo de fricción φ′" unit="°" required />
-        <NumberField ctx={ctx} path="ground.soil.cohesion" label="Cohesión c′" unit="kPa" required hint="Solo arena sin cohesión (0)." />
-      </Section>
-      <Section id="wf2-sec-agua" title="Agua">
-        <div className="wall-field wall-span">
-          <label htmlFor={fieldId('ground.water.mode')}>Nivel freático</label>
-          <select id={fieldId('ground.water.mode')} className="wall-input" value={water} onChange={(e) => onReplace(setWaterMode(ctx.doc, e.target.value as WaterMode))}>
-            {WATER_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <IssueList issues={ctx.issues} paths={['ground.water']} />
-        </div>
-        {water === 'level' ? (
-          <>
-            <NumberField ctx={ctx} path="ground.water.depth" label="Profundidad del nivel bajo el coronamiento" unit="m" required hint="Entre 0 y H." />
-            <NumberField
-              ctx={ctx}
-              path="ground.water.unit_weight"
-              label="Peso unitario del agua γ_w"
-              unit="kN/m³"
-              hint={eff.waterUnitIsDefault ? `Sin escribir: por omisión ${fmt(eff.waterUnitWeight, 2)} kN/m³.` : undefined}
-            />
-          </>
-        ) : null}
-      </Section>
-      <Section id="wf2-sec-diseno" title="Diseño">
-        <div className="wall-field">
-          <label htmlFor={fieldId('design.theory')}>Teoría de empuje</label>
-          <select id={fieldId('design.theory')} className="wall-input" value="rankine" disabled>
-            <option value="rankine">Rankine (TV-1)</option>
-          </select>
-          <p className="wall-meta">La única teoría de la versión 0.2 para la tablestaca.</p>
-        </div>
-        <NumberField
-          ctx={ctx}
-          path="design.passive_factor_of_safety"
-          label="Factor de seguridad del pasivo FS_p"
-          hint={eff.fsIsDefault ? 'Sin escribir: por omisión 1. Debe ser 1 o más.' : 'Debe ser 1 o más.'}
-        />
-        <NumberField
-          ctx={ctx}
-          path="design.embedment_increase"
-          label="Incremento de la ficha"
-          unit="—"
-          hint={eff.increaseIsDefault ? 'Sin escribir: por omisión 0 (fracción, ≥ 0).' : 'Fracción ≥ 0 de D; 0 si no se aumenta.'}
-        />
-      </Section>
+      {step === 'muro' ? (
+        <>
+          <DocumentSection ctx={ctx} />
+          <Section id="wf2-sec-muro" title="Muro" note="Tablestaca en voladizo: la altura retenida sobre la excavación.">
+            <NumberField ctx={ctx} path="wall.retained_height" label="Altura retenida H" unit="m" required />
+          </Section>
+        </>
+      ) : null}
+      {step === 'suelo' ? (
+        <Section id="wf2-sec-suelo" title="Suelo" note="Arena homogénea sin cohesión, Rankine (TV-1).">
+          <NumberField ctx={ctx} path="ground.soil.unit_weight" label="Peso unitario γ (sobre el nivel del agua)" unit="kN/m³" required />
+          <NumberField
+            ctx={ctx}
+            path="ground.soil.unit_weight_sat"
+            label="Peso unitario saturado γ_sat"
+            unit="kN/m³"
+            required={water === 'level'}
+            hint={water === 'level' ? 'Obligatorio con agua; γ′ = γ_sat − γ_w.' : 'Solo se usa con agua.'}
+          />
+          <NumberField ctx={ctx} path="ground.soil.friction_angle" label="Ángulo de fricción φ′" unit="°" required />
+          <NumberField ctx={ctx} path="ground.soil.cohesion" label="Cohesión c′" unit="kPa" required hint="Solo arena sin cohesión (0)." />
+        </Section>
+      ) : null}
+      {step === 'agua' ? (
+        <Section id="wf2-sec-agua" title="Agua">
+          <div className="wall-field wall-span">
+            <label htmlFor={fieldId('ground.water.mode')}>Nivel freático</label>
+            <select id={fieldId('ground.water.mode')} className="wall-input" value={water} onChange={(e) => onReplace(setWaterMode(ctx.doc, e.target.value as WaterMode))}>
+              {WATER_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <IssueList issues={ctx.issues} paths={['ground.water']} />
+          </div>
+          {water === 'level' ? (
+            <>
+              <NumberField ctx={ctx} path="ground.water.depth" label="Profundidad del nivel bajo el coronamiento" unit="m" required hint="Entre 0 y H." />
+              <NumberField
+                ctx={ctx}
+                path="ground.water.unit_weight"
+                label="Peso unitario del agua γ_w"
+                unit="kN/m³"
+                hint={eff.waterUnitIsDefault ? `Sin escribir: por omisión ${fmt(eff.waterUnitWeight, 2)} kN/m³.` : undefined}
+              />
+            </>
+          ) : null}
+        </Section>
+      ) : null}
+      {step === 'diseno' ? (
+        <Section id="wf2-sec-diseno" title="Diseño">
+          <div className="wall-field">
+            <label htmlFor={fieldId('design.theory')}>Teoría de empuje</label>
+            <select id={fieldId('design.theory')} className="wall-input" value="rankine" disabled>
+              <option value="rankine">Rankine (TV-1)</option>
+            </select>
+            <p className="wall-meta">La única teoría de la versión 0.2 para la tablestaca.</p>
+          </div>
+          <NumberField
+            ctx={ctx}
+            path="design.passive_factor_of_safety"
+            label="Factor de seguridad del pasivo FS_p"
+            hint={eff.fsIsDefault ? 'Sin escribir: por omisión 1. Debe ser 1 o más.' : 'Debe ser 1 o más.'}
+          />
+          <NumberField
+            ctx={ctx}
+            path="design.embedment_increase"
+            label="Incremento de la ficha"
+            unit="—"
+            hint={eff.increaseIsDefault ? 'Sin escribir: por omisión 0 (fracción, ≥ 0).' : 'Fracción ≥ 0 de D; 0 si no se aumenta.'}
+          />
+        </Section>
+      ) : null}
     </>
   );
 }
 
-/** Formulario de un tipo de la versión 0.2 (la Parte 1 usa WallForm). */
-export function WallForm02({ ctx, onReplace, kind }: WallForm02Props) {
+
+/** Formulario de un paso de un tipo de la versión 0.2 (la Parte 1 usa WallForm). Lista arriba los errores del paso. */
+export function WallForm02({ ctx, onReplace, kind, step }: WallForm02Props) {
+  const mine = ctx.issues.filter((issue) => stepOfPath(kind, issue.path) === step);
   return (
     <div className="wall-form">
-      {ctx.issues.length > 0 ? (
+      {mine.length > 0 ? (
         <div className="wall-error" role="alert">
-          <strong>Revise el documento:</strong>
+          <strong>Revise este paso:</strong>
           <ul className="wall-issue-list">
-            {ctx.issues.map((issue, i) => (
+            {mine.map((issue, i) => (
               <li key={i}>
                 <code>{issue.path || NO_VALUE}</code>: {issue.message}
               </li>
@@ -528,9 +583,10 @@ export function WallForm02({ ctx, onReplace, kind }: WallForm02Props) {
           </ul>
         </div>
       ) : null}
-      {kind === 'cantilever_retaining' ? <RetainingForm ctx={ctx} onReplace={onReplace} /> : null}
-      {kind === 'earth_thrust' ? <EarthThrustForm ctx={ctx} onReplace={onReplace} /> : null}
-      {kind === 'cantilever_sheet_pile' ? <SheetPileForm ctx={ctx} onReplace={onReplace} /> : null}
+      {kind === 'cantilever_retaining' ? <RetainingForm ctx={ctx} onReplace={onReplace} step={step} /> : null}
+      {kind === 'earth_thrust' ? <EarthThrustForm ctx={ctx} onReplace={onReplace} step={step} /> : null}
+      {kind === 'cantilever_sheet_pile' ? <SheetPileForm ctx={ctx} onReplace={onReplace} step={step} /> : null}
     </div>
   );
 }
+

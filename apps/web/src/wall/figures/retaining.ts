@@ -147,6 +147,25 @@ export function momentOfWeights(input: RetainingFigureInput): number {
 /** Márgenes del SVG en px: columnas de rótulos a izquierda y derecha, arriba y filas bajo el muro. */
 /** Márgenes del marco (px). `bottom`: hueco bajo la cota B, que ya cae 0,5 m bajo la base; el rótulo «B» cabe con 6 px. */
 export const FRAME = { left: 150, right: 150, top: 34, bottom: 32 } as const;
+
+/** Márgenes del marco de la figura (px). */
+export interface FigureFrame {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Marco estrecho (MB-P1U2): en un hueco de menos de `NARROW_PX` no se reservan columnas anchas de rótulos. */
+export const NARROW_FRAME: FigureFrame = { left: 56, right: 56, top: 34, bottom: 32 };
+
+/** Ancho del hueco (px) por debajo del cual la figura usa el marco estrecho y rótulos cortos. */
+export const NARROW_PX = 480;
+
+/** Marco de la figura para un hueco de `maxWidthPx` de ancho. */
+export function frameFor(maxWidthPx: number): FigureFrame {
+  return maxWidthPx < NARROW_PX ? NARROW_FRAME : FRAME;
+}
 /** Tamaño de los rótulos (px) y altura de línea para apilarlos. */
 export const LABEL_FONT = 11;
 export const LABEL_LINE = 16;
@@ -184,11 +203,13 @@ function armLength(full: number, angle: number, room: number): number {
 }
 /**
  * Métrica de la fuente monoespaciada del tema, medida en Chrome (`getBBox()` de 11 px: 11 px sobre la línea de base y 3 px
- * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja: 0,5 em bajo la línea de base (medido, MB-F0A).
+ * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja hasta 9 px bajo la línea de base (`DESCENT_SUB_EM`).
  */
 const ASCENT_EM = 1.0;
 const DESCENT_EM = 0.27;
-const DESCENT_SUB_EM = 0.5;
+// Con subíndice, `getBBox()` de «D_p» a 11 px baja 9 px bajo la línea de base (0,82 em; medido en Chrome con negative-3-1,
+// MB-P1U2). Con 0,5 em la caja quedaba 3,5 px corta y una guía pasaba a 2,5 px del rótulo (regla de 4 px, MB-F0A).
+const DESCENT_SUB_EM = 0.82;
 const GUIDE_MIN = 6; // px: sin guía si el rótulo ya está junto a su punto
 
 /** Ancho estimado de un rótulo (px) con su texto visible: 0,6 · tamaño de fuente · caracteres. */
@@ -224,6 +245,8 @@ export interface LabelRequest {
   fontSize?: number;
   /** Forma corta del rótulo (solo el símbolo, «P_Ah»): si el completo no cabe, se prueba esta antes que la leyenda (MB-F0A). */
   short?: string;
+  /** Texto completo con su valor, si `text` es la forma corta de un hueco estrecho: lo que dice la leyenda (MB-P1U2). */
+  full?: string;
   /** Rótulo de una fuerza: si no cabe ni en forma corta, se dice en «Fuerzas del caso» y no en la leyenda (MB-F0A). */
   force?: boolean;
 }
@@ -377,6 +400,19 @@ function guideLine(g: Guide): PxLine {
   return { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
 }
 
+/**
+ * ¿Se cortan dos segmentos en un punto interior de ambos? Dos guías que solo comparten un extremo no cuentan. Sirve para
+ * que las guías de los rótulos no se crucen en abanico (MB-P1U2: el orden de los rótulos sigue la altura de su ancla).
+ */
+export function segmentsCross(a: PxLine, b: PxLine): boolean {
+  const side = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const a1 = { x: a.x1, y: a.y1 };
+  const a2 = { x: a.x2, y: a.y2 };
+  const b1 = { x: b.x1, y: b.y1 };
+  const b2 = { x: b.x2, y: b.y2 };
+  return side(a1, a2, b1) * side(a1, a2, b2) < 0 && side(b1, b2, a1) * side(b1, b2, a2) < 0;
+}
+
 /** Resultado de `layoutLabels`: los rótulos colocados, y los que no caben en el dibujo (van a la leyenda bajo la figura). */
 export interface LabelLayout {
   placed: PlacedLabel[];
@@ -414,6 +450,7 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
       if (out.some((p) => p.guide !== null && segmentHitsBox(guideLine(p.guide), box, OBSTACLE_CLEAR))) continue;
       const guide = guideFor(r, box);
       if (guide !== null && guideCrossesText(guide, box, out)) continue;
+      if (guide !== null && out.some((p) => p.guide !== null && segmentsCross(guideLine(guide), guideLine(p.guide)))) continue;
       return place(r, c.x, c.y, c.ta, text);
     }
     return null;
@@ -485,6 +522,7 @@ export interface RetainingGeometry {
  * la escala es la mayor normalizada (1:50, 1:100…) que deja el dibujo y sus columnas de rótulos dentro de ellos.
  */
 export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: number, maxHeightPx: number): RetainingGeometry {
+  const frame = frameFor(maxWidthPx);
   const B = baseWidth(input);
   const H = totalHeight(input);
   const e = input.baseThickness;
@@ -504,12 +542,12 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
   const scale = scaleFor(
     box.x1 - box.x0,
     box.y1 - box.y0,
-    Math.max(1, maxWidthPx - FRAME.left - FRAME.right),
-    Math.max(1, maxHeightPx - FRAME.top - FRAME.bottom),
+    Math.max(1, maxWidthPx - frame.left - frame.right),
+    Math.max(1, maxHeightPx - frame.top - frame.bottom),
   );
   const k = scale.pxPerMeter;
-  const px = (x: number): number => FRAME.left + (x - box.x0) * k;
-  const py = (y: number): number => FRAME.top + (box.y1 - y) * k;
+  const px = (x: number): number => frame.left + (x - box.x0) * k;
+  const py = (y: number): number => frame.top + (box.y1 - y) * k;
 
   const soils: Rect[] = [{ x0: box.x0, x1: box.x1, y0: box.y0, y1: 0 }];
   if (fc > 0) soils.push({ x0: box.x0, x1: 0, y0: 0, y1: fc });
@@ -545,8 +583,8 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
     scale,
     px,
     py,
-    widthPx: Math.ceil(scale.widthPx + FRAME.left + FRAME.right),
-    heightPx: Math.ceil(scale.heightPx + FRAME.top + FRAME.bottom),
+    widthPx: Math.ceil(scale.widthPx + frame.left + frame.right),
+    heightPx: Math.ceil(scale.heightPx + frame.top + frame.bottom),
     soils,
     slab: { x0: 0, x1: B, y0: 0, y1: e },
     stem: { x0: input.toe, x1: input.toe + t, y0: e, y1: H },
@@ -609,12 +647,24 @@ export interface RetainingFigure {
   geometry: RetainingGeometry;
 }
 
+/** Los cuatro lados de un rectángulo, como segmentos (obstáculos para los rótulos). */
+function rectEdges(x: number, y: number, width: number, height: number): PxLine[] {
+  return [
+    { x1: x, y1: y, x2: x + width, y2: y },
+    { x1: x, y1: y + height, x2: x + width, y2: y + height },
+    { x1: x, y1: y, x2: x, y2: y + height },
+    { x1: x + width, y1: y, x2: x + width, y2: y + height },
+  ];
+}
+
 /**
  * Todo lo que pinta la figura del muro, en px: terreno, hormigón, cotas, flechas de fuerzas y rótulos colocados por
- * `layoutLabels`. El componente solo dibuja estas listas.
+ * `layoutLabels`. El componente solo dibuja estas listas. `covered` son cajas (px) que ningún rótulo puede cubrir (el HUD).
  */
-export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640): RetainingFigure {
+export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640, covered: readonly Box[] = []): RetainingFigure {
   const g = retainingGeometry(input, maxWidthPx, maxHeightPx);
+  const narrow = maxWidthPx < NARROW_PX;
+  const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
   const { px, py, box } = g;
   const f = input.forces;
   const fmt = (v: number, d: number) => formatDecimal(v, d);
@@ -752,7 +802,11 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // Reacción N en el centro de la base. Con N ≤ 0 no hay contacto en la base: no hay flecha, y el rótulo lo dice (MB-F0A).
   // La cola de N no pasa de la cota B (que está a 0,5 m bajo la base): si no, la cruza y su rótulo queda entre ambas.
-  const normalTail = Math.max(8, Math.min(NORMAL_TAIL, 0.5 * g.scale.pxPerMeter - 6));
+  // La cola de N tampoco llega al rótulo de B (fijo bajo la cota, en su mismo eje): la punta queda por encima de la caja
+  // del rótulo con la holgura de obstáculo y la cabeza de la flecha (MB-P1U2).
+  const bLabelTop = dimY + 15 - LABEL_FONT;
+  const normalRoom = bLabelTop - OBSTACLE_CLEAR - ARROW_HEAD_PX - py(g.normalAt.y);
+  const normalTail = Math.max(2, Math.min(NORMAL_TAIL, 0.5 * g.scale.pxPerMeter - 6, normalRoom));
   const nx = px(g.normalAt.x);
   const ny = py(g.normalAt.y);
   if (f.normal > 0) {
@@ -769,8 +823,9 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   // por el layout: solo se elige su lado. La cota H, B y D_p no cambian.
   const clearAt = (text: string, x: number, y: number, ta: TextAnchor): boolean => {
     const box = boxAt(text, LABEL_FONT, x, y, ta);
-    return !segments.some((sg) =>
-      segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR),
+    return (
+      !segments.some((sg) => segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR)) &&
+      !covered.some((c) => boxesOverlap(box, c, OBSTACLE_CLEAR))
     );
   };
   /** Primera posición (baseline, en orden de preferencia) que no toca ninguna línea, o `null`. */
@@ -804,11 +859,28 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   if (oPick) requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: oPick.x, y: oPick.y }, textAnchor: oPick.ta });
   else requests.push({ id: 'O', text: 'O', side: 'above', anchor: { x: O.x, y: O.y } });
 
+  // Hueco estrecho (MB-P1U2): rótulos cortos desde el inicio. El símbolo o la abreviatura va en el dibujo, y el texto
+  // completo con su valor va a la leyenda si tampoco cabe así. Las fuerzas se nombran por su símbolo, como su forma corta.
+  const shortText = (r: LabelRequest): LabelRequest => {
+    if (!narrow) return r;
+    const text =
+      r.id === 'H' || r.id === 'B' || r.id === 'N' || r.id === 'q'
+        ? r.id
+        : r.id === 'Dp'
+          ? 'D_p'
+          : r.id === 'cover'
+            ? 'recub.'
+            : r.id === 'front'
+              ? 'frente'
+              : FORCE_IDS.has(r.id)
+                ? r.text.split(' = ')[0]
+                : null;
+    return text === null || text === r.text ? r : { ...r, text, short: text, full: r.text };
+  };
   // Símbolo corto para las fuerzas y la carga q; las fuerzas que no caben ni así van a «Fuerzas del caso» (MB-F0A).
-  const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
-  const tagged: LabelRequest[] = requests.map((r) =>
+  const tagged: LabelRequest[] = requests.map(shortText).map((r) =>
     FORCE_IDS.has(r.id)
-      ? { ...r, force: true, short: r.text.includes(' = ') ? r.text.split(' = ')[0] : r.id }
+      ? { ...r, force: true, short: r.short ?? (r.text.includes(' = ') ? r.text.split(' = ')[0] : r.id) }
       : r.id === 'q'
         ? { ...r, short: 'q' }
         : r,
@@ -822,22 +894,15 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   const frame: LabelFrame = {
     width: widthPx,
     height: g.heightPx,
-    left: FRAME.left - LABEL_GAP - 1,
+    left: frameFor(maxWidthPx).left - LABEL_GAP - 1,
     right: rightCol,
     lineHeight: LABEL_LINE,
   };
 
   const obstacles: PxLine[] = [
     ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, ...(sg.marker ? { clear: OBSTACLE_CLEAR + ARROW_HEAD_PX } : {}) })),
-    ...rects.flatMap((r) => {
-      const { x, y, width, height } = r;
-      return [
-        { x1: x, y1: y, x2: x + width, y2: y },
-        { x1: x, y1: y + height, x2: x + width, y2: y + height },
-        { x1: x, y1: y, x2: x, y2: y + height },
-        { x1: x + width, y1: y, x2: x + width, y2: y + height },
-      ];
-    }),
+    ...rects.flatMap((r) => rectEdges(r.x, r.y, r.width, r.height)),
+    ...covered.flatMap((c) => rectEdges(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0)),
   ];
   const layout = layoutLabels(tagged, { ...frame, obstacles });
   return {
@@ -848,7 +913,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     segments,
     origin: O,
     labels: layout.placed,
-    legend: layout.legend.filter((r) => !r.force).map((r) => r.text),
+    legend: layout.legend.filter((r) => !r.force).map((r) => r.full ?? r.text),
     forcesOutside: layout.legend.filter((r) => r.force).map((r) => r.short ?? r.text),
     points,
     geometry: g,

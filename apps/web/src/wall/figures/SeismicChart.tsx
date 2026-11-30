@@ -21,7 +21,7 @@ const VIEW_H = 360;
 const LEFT = 78;
 const RIGHT = 28;
 const TOP = 28;
-const BOTTOM = 56;
+const BOTTOM = 56; // el título del eje x va a 12 px del borde: con subíndice (k_h) su caja baja 9 px bajo la línea de base
 /** Tamaño de letra de los números del gráfico (px, el de `.fig-num`): mide el rótulo sin solución. */
 const LABEL_FONT_PX = 11;
 
@@ -113,7 +113,7 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
         )}
 
         {/* Rótulos de los ejes con unidades. */}
-        <text className="fig-text" x={(LEFT + VIEW_W - RIGHT) / 2} y={VIEW_H - 8} textAnchor="middle">
+        <text className="fig-text" x={(LEFT + VIEW_W - RIGHT) / 2} y={VIEW_H - 12} textAnchor="middle">
           <SymSvg text="k_h (—)" />
         </text>
         <text className="fig-text" x={16} y={(TOP + axisY) / 2} textAnchor="middle" transform={`rotate(-90 16 ${(TOP + axisY) / 2})`}>
@@ -137,9 +137,11 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
         <li>
           <span className="fig-key fig-key-limit" aria-hidden="true" /> Límite <SymHtml text="k_h,lím" /> = tan φ′·(1 − <SymHtml text="k_v" />)
         </li>
-        <li>
-          <span className="fig-key fig-key-nosol" aria-hidden="true" /> Fila sin solución (Mononobe-Okabe): no tiene puntos
-        </li>
+        {g.noSolution.length > 0 ? (
+          <li>
+            <span className="fig-key fig-key-nosol" aria-hidden="true" /> Fila sin solución (Mononobe-Okabe): no tiene puntos
+          </li>
+        ) : null}
       </ul>
     </figure>
   );

@@ -2,7 +2,7 @@
 // cifras en español. Ningún número se recalcula aquí; las ecuaciones salen del contrato (§P2.2 a §P2.4), porque
 // docs/empujes-y-muros.md todavía no está integrado en esta rama.
 
-import { formatNumber, NO_VALUE, type ValueRow } from './format';
+import { formatNumber, fsText, NO_VALUE, type ValueRow } from './format';
 import type {
   WallAssumption,
   WallCaseId,
@@ -118,14 +118,30 @@ export function coefficientRows(c: WallCoefficients): ValueRow[] {
   ];
 }
 
-/** Las filas magnitud × caso de la tabla comparativa (MV-2 a MV-6). */
-export interface CaseGridRow {
-  symbol: string;
+/** Texto de un FS al deslizamiento: `null` (N ≤ 0, sin contacto en la base) no es un número y se dice así. */
+export const NO_CONTACT_TEXT = 'sin contacto (N ≤ 0)';
+export function slidingText(value: number | null): string {
+  return value === null ? NO_CONTACT_TEXT : fsText(value);
+}
+
+/** Una fila de la tabla de casos (una fila por caso, en el orden del informe): los FS en texto y las marcas de mínimo. */
+export interface CaseRow {
+  id: WallCaseId;
   label: string;
-  unit: string;
-  values: string[];
-  /** En las filas de FS: la columna (índice de caso) del menor valor, que se marca «mín.»; `null` si no hay ninguno. */
-  min?: number | null;
+  /** FS al deslizamiento con pasivo (MV-5); «sin contacto (N ≤ 0)» si no hay contacto en la base. */
+  sliding: string;
+  /** FS al deslizamiento sin pasivo. */
+  slidingWithoutPassive: string;
+  /** FS al volcamiento (MV-6). */
+  overturning: string;
+  /** El caso por omisión del informe. */
+  isDefault: boolean;
+  /** Menor FS al deslizamiento entre los casos (el primero, si hay empate). */
+  minSliding: boolean;
+  /** Menor FS al volcamiento entre los casos. */
+  minOverturning: boolean;
+  /** Menor FS al deslizamiento sin pasivo entre los casos (MB-E16 punto 13: cada columna de FS marca su mínimo). */
+  minSlidingWithout: boolean;
 }
 
 /** Índice del menor valor numérico de la fila (el primero, si hay empate); `null` si no hay ninguno. */
@@ -133,50 +149,46 @@ export function minIndexOf(values: readonly (number | null)[]): number | null {
   let best: number | null = null;
   for (let i = 0; i < values.length; i += 1) {
     const v = values[i];
-    if (v === null || !Number.isFinite(v)) continue;
+    if (v === null || v === undefined || !Number.isFinite(v)) continue;
     if (best === null || v < (values[best] as number)) best = i;
   }
   return best;
 }
 
-export interface CaseGrid {
-  columns: { id: WallCaseId; label: string; isDefault: boolean }[];
-  rows: CaseGridRow[];
+/** Filas de la tabla de casos, en el orden del informe. Las marcas de mínimo salen de `minIndexOf`. */
+export function caseRows(cases: readonly WallRetainingCase[], defaultCase: WallCaseId): CaseRow[] {
+  const minSliding = minIndexOf(cases.map((c) => c.fs_sliding));
+  const minOverturning = minIndexOf(cases.map((c) => c.fs_overturning));
+  const minSlidingWithout = minIndexOf(cases.map((c) => c.fs_sliding_without_passive));
+  return cases.map((c, i) => ({
+    id: c.id,
+    label: CASE_LABEL[c.id],
+    sliding: slidingText(c.fs_sliding),
+    slidingWithoutPassive: fsText(c.fs_sliding_without_passive),
+    overturning: fsText(c.fs_overturning),
+    isDefault: c.id === defaultCase,
+    minSliding: minSliding === i,
+    minOverturning: minOverturning === i,
+    minSlidingWithout: minSlidingWithout === i,
+  }));
 }
 
-/** Texto de un FS al deslizamiento: `null` (N ≤ 0, sin contacto en la base) no es un número y se dice así. */
-export const NO_CONTACT_TEXT = 'sin contacto (N ≤ 0)';
-export function slidingText(value: number | null): string {
-  return value === null ? NO_CONTACT_TEXT : fmt(value, 2);
-}
+/** Columnas de las fuerzas de cada caso: símbolo, unidad y campo del informe. Las fuerzas van en kN/m; los momentos, en kN·m/m. */
+export const CASE_FORCE_COLUMNS: readonly { key: 'active_h' | 'active_v' | 'surcharge_h' | 'surcharge_v' | 'passive_h' | 'passive_v' | 'normal' | 'resisting_moment' | 'overturning_moment'; symbol: string; unit: string }[] = [
+  { key: 'active_h', symbol: 'P_Ah', unit: 'kN/m' },
+  { key: 'active_v', symbol: 'P_Av', unit: 'kN/m' },
+  { key: 'surcharge_h', symbol: 'P_qh', unit: 'kN/m' },
+  { key: 'surcharge_v', symbol: 'P_qv', unit: 'kN/m' },
+  { key: 'passive_h', symbol: 'P_Ph', unit: 'kN/m' },
+  { key: 'passive_v', symbol: 'P_Pv', unit: 'kN/m' },
+  { key: 'normal', symbol: 'N', unit: 'kN/m' },
+  { key: 'resisting_moment', symbol: 'M_R', unit: 'kN·m/m' },
+  { key: 'overturning_moment', symbol: 'M_V', unit: 'kN·m/m' },
+];
 
-/** Tabla comparativa de los casos del informe, en su orden. El caso por omisión va marcado. */
-export function caseGrid(cases: readonly WallRetainingCase[], defaultCase: WallCaseId): CaseGrid {
-  const columns = cases.map((c) => ({ id: c.id, label: CASE_LABEL[c.id], isDefault: c.id === defaultCase }));
-  const pick = (f: (c: WallRetainingCase) => number | null, decimals: number): string[] => cases.map((c) => fmt(f(c), decimals));
-  const fsRow = (symbol: string, label: string, raw: readonly (number | null)[]): CaseGridRow => ({
-    symbol,
-    label,
-    unit: '—',
-    values: raw.map((v) => slidingText(v)),
-    min: minIndexOf(raw),
-  });
-  const rows: CaseGridRow[] = [
-    { symbol: 'P_Ah', label: 'Activo, componente horizontal', unit: 'kN/m', values: pick((c) => c.active_h, 2) },
-    { symbol: 'P_Av', label: 'Activo, componente vertical (en x = B)', unit: 'kN/m', values: pick((c) => c.active_v, 2) },
-    { symbol: 'P_qh', label: 'Sobrecarga, componente horizontal (MV-2b)', unit: 'kN/m', values: pick((c) => c.surcharge_h, 2) },
-    { symbol: 'P_qv', label: 'Sobrecarga, componente vertical (MV-2b)', unit: 'kN/m', values: pick((c) => c.surcharge_v, 2) },
-    { symbol: 'P_Ph', label: 'Pasivo, componente horizontal', unit: 'kN/m', values: pick((c) => c.passive_h, 2) },
-    { symbol: 'P_Pv', label: 'Pasivo, componente vertical (hacia arriba)', unit: 'kN/m', values: pick((c) => c.passive_v, 2) },
-    { symbol: 'N', label: 'Fuerza normal sobre la base', unit: 'kN/m', values: pick((c) => c.normal, 2) },
-    fsRow('FS_desl', 'FS al deslizamiento, con pasivo (MV-5)', cases.map((c) => c.fs_sliding)),
-    fsRow('FS_desl sin pasivo', 'FS al deslizamiento, sin pasivo', cases.map((c) => c.fs_sliding_without_passive)),
-    { symbol: 'M_R', label: 'Momento resistente, M_W + (P_Av + P_qv)·B', unit: 'kN·m/m', values: pick((c) => c.resisting_moment, 2) },
-    { symbol: 'M_V', label: 'Momento volcante (MV-6)', unit: 'kN·m/m', values: pick((c) => c.overturning_moment, 2) },
-    fsRow('FS_volc', 'FS al volcamiento (MV-6)', cases.map((c) => c.fs_overturning)),
-    { symbol: 'θ', label: 'Ángulo de la cuña (MV-4b)', unit: '°', values: cases.map((c) => (c.wedge_angle === null ? NO_VALUE : fmt(c.wedge_angle, 2))) },
-  ];
-  return { columns, rows };
+/** Las celdas de fuerzas de un caso, en el orden de `CASE_FORCE_COLUMNS` (dos decimales). */
+export function caseForceCells(c: WallRetainingCase): string[] {
+  return CASE_FORCE_COLUMNS.map((col) => fmt(c[col.key], 2));
 }
 
 /** Ecuaciones de los casos: las que aplican al informe (MV-2b si hay sobrecarga; MV-4a y MV-4b según los casos). */
