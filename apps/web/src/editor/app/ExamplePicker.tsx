@@ -10,12 +10,24 @@ import type { CaseEntry } from '../../cases';
 import { hasNonLinearStrength } from '../../engine/materialModels';
 import type { Model } from '../../engine/types';
 import { exampleTitles } from '../../examples/exampleTitles';
+import type { WallExample, WallExampleGroup } from '../../wall/examples';
 import './ExamplePicker.css';
 
 /** Nombre accesible del control que elige el caso (lo usan los guiones e2e: no cambiarlo). */
 export const EXAMPLE_SELECT_LABEL = 'Abrir un caso publicado como modelo';
 /** Etiqueta del campo de filtro (RCM-B-11). */
 export const FILTER_LABEL = 'Filtrar ejemplos por id o título';
+/** Nombre accesible del selector de ejemplos de muro (MB-E20 punto 2): abre un `.ogw.json` y cambia de documento. */
+export const WALL_EXAMPLE_SELECT_LABEL = 'Abrir un ejemplo de muro';
+
+/** El ejemplo de muro cuyo `file` es `file` (`undefined` si no existe; el valor vacío de la opción «Elegir…» no existe). */
+export function findWallExample(groups: readonly WallExampleGroup[], file: string): WallExample | undefined {
+  for (const g of groups) {
+    const hit = g.examples.find((ex) => ex.file === file);
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 // ───────────────────────── Destacados ─────────────────────────
 
@@ -149,7 +161,19 @@ export function enterAction(results: readonly CaseEntry[]): { kind: 'open'; key:
 
 // ───────────────────────── Componente ─────────────────────────
 
-export function ExamplePicker({ cases, onOpen }: { cases: readonly CaseEntry[]; onOpen: (key: string) => void }) {
+export function ExamplePicker({
+  cases,
+  onOpen,
+  wallGroups,
+  onOpenWall,
+}: {
+  cases: readonly CaseEntry[];
+  onOpen: (key: string) => void;
+  /** Ejemplos de muro (grupos de `wall/examples`), en su propio selector; sin ellos, no se muestra. */
+  wallGroups?: readonly WallExampleGroup[];
+  /** Un ejemplo de muro elegido: `EditorApp` confirma el descarte y cambia de documento. */
+  onOpenWall?: (example: WallExample) => void;
+}) {
   const base = useId();
   const featuredId = `${base}-featured`;
   const allId = `${base}-all`;
@@ -157,6 +181,8 @@ export function ExamplePicker({ cases, onOpen }: { cases: readonly CaseEntry[]; 
   const countId = `${base}-count`;
   const hintId = `${base}-hint`;
   const selectId = `${base}-select`;
+  const wallHeadId = `${base}-wall`;
+  const wallSelectId = `${base}-wall-select`;
   const selectRef = useRef<HTMLSelectElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -289,6 +315,35 @@ export function ExamplePicker({ cases, onOpen }: { cases: readonly CaseEntry[]; 
           ))}
         </select>
       </div>
+      {wallGroups && wallGroups.length > 0 && onOpenWall ? (
+        <div role="group" aria-labelledby={wallHeadId} className="ex-all">
+          {/* Los ejemplos de muro tienen su propio grupo: abrirlos cambia de documento (MB-E20 punto 2), no abre un caso del talud. */}
+          <span id={wallHeadId} className="ex-heading">
+            Ejemplos de muro
+          </span>
+          <select
+            id={wallSelectId}
+            aria-label={WALL_EXAMPLE_SELECT_LABEL}
+            className="ex-select"
+            value=""
+            onChange={(e) => {
+              const example = findWallExample(wallGroups, e.target.value);
+              if (example) onOpenWall(example);
+            }}
+          >
+            <option value="">Elegir un ejemplo de muro…</option>
+            {wallGroups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.examples.map((ex) => (
+                  <option key={ex.file} value={ex.file}>
+                    {ex.title}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      ) : null}
     </div>
   );
 }

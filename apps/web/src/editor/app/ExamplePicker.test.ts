@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), ...(await import('../panels/hookHarness')).hookOverrides }));
 
 import { loadBuiltinCases } from '../../cases';
+import { WALL_EXAMPLE_GROUPS } from '../../wall/examples';
 import { changeEvent, mount, type HostNode } from '../panels/hookHarness';
 import {
   EXAMPLE_KINDS,
@@ -14,10 +15,12 @@ import {
   FILTER_LABEL,
   FEATURED_EXAMPLES,
   M1_FEATURED_EXAMPLES,
+  WALL_EXAMPLE_SELECT_LABEL,
   enterAction,
   exampleKind,
   featuredEntries,
   filterExamples,
+  findWallExample,
   groupExamples,
   normalizeText,
   resultCountText,
@@ -231,5 +234,52 @@ describe('componente', () => {
     const esc2 = kev('Escape');
     m.act(() => filter(m).props.onKeyDown(esc2));
     expect(esc2.stopped).toBe(false);
+  });
+});
+
+describe('ejemplos de muro (MB-E20 punto 2)', () => {
+  const wallGroups = WALL_EXAMPLE_GROUPS;
+  const wallSelect = (m: ReturnType<typeof mount>) => m.byLabel(WALL_EXAMPLE_SELECT_LABEL);
+
+  it('sin grupos de muro, el menú no tiene selector de muros (el de siempre)', () => {
+    const m = mount(() => createElement(ExamplePicker as never, { cases, onOpen: () => undefined }));
+    expect(m.nodes.filter((n) => n.type === 'select')).toHaveLength(1);
+    expect(() => m.byLabel(WALL_EXAMPLE_SELECT_LABEL)).toThrow();
+  });
+
+  it('con grupos de muro, un selector propio con sus grupos (por tipo) y todos los ejemplos, sin mezclarse con los casos', () => {
+    const m = mount(() => createElement(ExamplePicker as never, { cases, onOpen: () => undefined, wallGroups, onOpenWall: () => undefined }));
+    const sel = wallSelect(m);
+    expect(sel.type).toBe('select');
+    const all = wallGroups.flatMap((g) => g.examples);
+    const labels = (n: HostNode): string[] => {
+      const out: string[] = [];
+      const walk = (x: HostNode | string): void => {
+        if (typeof x === 'string') return;
+        if (x.type === 'option' && x.props.value !== '') out.push(String(x.props.value));
+        x.children.forEach(walk);
+      };
+      walk(n);
+      return out;
+    };
+    expect(labels(sel)).toEqual(all.map((e) => e.file));
+    expect(m.text()).toContain('Ejemplos de muro');
+    // El selector de casos sigue con sus casos y no lista ningún ejemplo de muro.
+    expect(labels(m.byLabel(EXAMPLE_SELECT_LABEL))).not.toContain('fhwa_ejemplo_1');
+  });
+
+  it('elegir un ejemplo de muro llama a onOpenWall con ese ejemplo; la opción vacía no hace nada', () => {
+    const picked: string[] = [];
+    const m = mount(() => createElement(ExamplePicker as never, { cases, onOpen: () => undefined, wallGroups, onOpenWall: (ex: { file: string }) => picked.push(ex.file) }));
+    m.act(() => wallSelect(m).props.onChange(changeEvent('sintetico_s1')));
+    m.act(() => wallSelect(m).props.onChange(changeEvent('')));
+    m.act(() => wallSelect(m).props.onChange(changeEvent('no_existe')));
+    expect(picked).toEqual(['sintetico_s1']);
+  });
+
+  it('findWallExample encuentra un ejemplo por su nombre de archivo y no inventa ninguno', () => {
+    expect(findWallExample(wallGroups, 'kramer_ejemplo_11_1')?.title).toBe('Kramer (1996), ejemplo 11.1');
+    expect(findWallExample(wallGroups, '')).toBeUndefined();
+    expect(findWallExample(wallGroups, 'no_existe')).toBeUndefined();
   });
 });
