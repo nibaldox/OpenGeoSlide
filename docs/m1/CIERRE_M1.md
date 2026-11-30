@@ -17,7 +17,7 @@ El formato es la **v0.8**. La versión del programa que sale con el bloque es la
 | RM1C | Confirmación de las correcciones con Terra. Se cortó por el límite de uso del proveedor | Terra (`gpt-6.1-terra`) | `263a30b` (E18o), `1f6db8b` (E18p) |
 | RM1C2-F | Correcciones de la segunda pasada RM1C-2 (E18q): motor, medición, PDF e identidad, y documentación | E3, V2, W3 y D7: Haiku (`claude-haiku-5-5`) | `08f3d1d` |
 | RM1C3-F | Corrección de la tercera pasada (E18r): la prolongación y el recorte de la polilínea | E3 y D7: Haiku (`claude-haiku-5-5`) | `ebedf0c` |
-| RM1C3-F2 | Correcciones de las revisiones RM1C-3b y RM1C-3p (E18s y E18t): casos límite declarados y pruebas de §4 bis | W3 y D7: Haiku (`claude-haiku-5-5`) | <!-- SHA --> |
+| RM1C3-F2 | Correcciones de las revisiones RM1C-3b y RM1C-3p (E18s y E18t): casos límite declarados y pruebas de §4 bis | W3 y D7: Haiku (`claude-haiku-5-5`) | `75b1240` |
 
 **Reparto de modelos.** Por decisión del usuario, del 28-nov-2026, los subagentes usaron solo Haiku (`claude-haiku-5-5`) desde la tanda de M1-2 en adelante (`escritores.jsonl`, 15:22). Las revisiones las hizo Terra (GPT-6.1), también por decisión del usuario («Usa terra»; GPT-OSS quedó descartado y Gemini en `agy` no tenía cuota). Esto reemplaza el reparto de D6 de [`PLAN_M1.md`](PLAN_M1.md) (documentación y código a Fable, Opus y Sonnet; revisión con Antigravity).
 
