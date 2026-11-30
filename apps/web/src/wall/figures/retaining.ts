@@ -1,0 +1,648 @@
+// Geometría pura de la figura del muro en voladizo (WC, Parte 2): muro a escala, relleno, terreno del frente, plano del
+// talón (H), punto O, pesos con sus brazos (MV-1), fuerzas del caso y rótulos colocados sin solaparse. Sin DOM ni React:
+// `retainingFigure` devuelve en px todo lo que pinta el componente (rectángulos, segmentos, rótulos con su guía).
+//
+// Convenciones (P2.3): origen `O` en la arista inferior de la puntera; `x` hacia el terreno retenido (la puntera a la
+// izquierda, `x < 0` es el frente); `y` hacia arriba, en metros. La base ocupa `y` de 0 a `e`, el vástago de `e` a
+// `H = h_v + e`, la llave de `−d_k` a 0. `B = puntera + t + talón`. Escala declarada a 96 px por pulgada.
+
+import { displayText, formatDecimal, scaleFor, type ScaleChoice } from './draw';
+
+export type WeightPart = 'stem' | 'base' | 'key' | 'soil_over_heel';
+
+/** Número del peso en el dibujo y en la leyenda (W1 vástago, W2 losa, W3 llave, W4 suelo sobre el talón). */
+export const WEIGHT_NUMBER: Record<WeightPart, string> = { stem: '1', base: '2', key: '3', soil_over_heel: '4' };
+
+export interface RetainingKey {
+  /** Profundidad bajo la losa `d_k` (m). */
+  depth: number;
+  /** Ancho `w_k` (m). */
+  width: number;
+  /** Distancia `offset` desde la arista de la puntera, `O` (m). */
+  offset: number;
+}
+
+/** Fuerzas de un caso (kN/m): las del bloque `cases` del informe, sin renombrar. */
+export interface RetainingForces {
+  activeH: number;
+  activeV: number;
+  surchargeH: number;
+  surchargeV: number;
+  passiveH: number;
+  passiveV: number;
+  /** `N`, la reacción normal de la base (kN/m). */
+  normal: number;
+}
+
+/** Peso de una parte del muro (kN/m). Las partes que no existen no se pasan (p. ej. `key` sin llave). */
+export interface RetainingWeight {
+  part: WeightPart;
+  weight: number;
+}
+
+export interface RetainingFigureInput {
+  /** Altura del vástago `h_v` (m). */
+  stemHeight: number;
+  /** Espesor del vástago `t` (m). */
+  stemThickness: number;
+  /** Espesor de la losa `e` (m). */
+  baseThickness: number;
+  /** Puntera `toe` (m). */
+  toe: number;
+  /** Talón `heel` (m). */
+  heel: number;
+  /** Llave, o `null` si no hay. */
+  key: RetainingKey | null;
+  /** Recubrimiento `front_cover` (m): altura de la superficie del terreno del frente sobre `O`. */
+  frontCover: number;
+  /** Profundidad del pasivo `D_p` (m), la que informa el informe (`geometry.passive_depth`). */
+  passiveDepth: number;
+  /** Sobrecarga uniforme `q` (kPa); 0 si no hay. */
+  surcharge: number;
+  /** Pesos del informe (kN/m) de las partes del muro. */
+  weights: RetainingWeight[];
+  /** Fuerzas del caso que se dibuja (kN/m). */
+  forces: RetainingForces;
+}
+
+export interface Rect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+export interface Seg {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
+export interface WeightArm {
+  part: WeightPart;
+  /** Peso (kN/m). */
+  weight: number;
+  /** Brazo `x` desde `O` (m). */
+  arm: number;
+  /** Centro de la parte (m): donde se dibuja su flecha. */
+  cx: number;
+  cy: number;
+  /** `weight · arm` (kN·m/m). */
+  moment: number;
+}
+
+/** Anchura del muro `B = puntera + t + talón` (m). */
+export function baseWidth(input: Pick<RetainingFigureInput, 'toe' | 'stemThickness' | 'heel'>): number {
+  return input.toe + input.stemThickness + input.heel;
+}
+
+/** Altura `H = h_v + e` del plano del talón (m). */
+export function totalHeight(input: Pick<RetainingFigureInput, 'stemHeight' | 'baseThickness'>): number {
+  return input.stemHeight + input.baseThickness;
+}
+
+const ORDER: WeightPart[] = ['stem', 'base', 'key', 'soil_over_heel'];
+
+/**
+ * Brazos y momentos de los pesos (MV-1), con su centro para dibujarlos. Brazos desde `O`:
+ * vástago `toe + t/2`; losa `B/2`; llave `offset + w/2`; suelo sobre el talón `toe + t + heel/2`.
+ */
+export function weightArms(input: RetainingFigureInput): WeightArm[] {
+  const B = baseWidth(input);
+  const H = totalHeight(input);
+  const e = input.baseThickness;
+  const t = input.stemThickness;
+  const byPart = new Map(input.weights.map((w) => [w.part, w.weight]));
+  const out: WeightArm[] = [];
+  for (const part of ORDER) {
+    const weight = byPart.get(part);
+    if (weight === undefined) continue;
+    let arm: number;
+    let cy: number;
+    if (part === 'stem') {
+      arm = input.toe + t / 2;
+      cy = (e + H) / 2;
+    } else if (part === 'base') {
+      arm = B / 2;
+      cy = e / 2;
+    } else if (part === 'key') {
+      if (!input.key) throw new RangeError('weightArms: hay peso de llave sin llave');
+      arm = input.key.offset + input.key.width / 2;
+      cy = -input.key.depth / 2;
+    } else {
+      arm = input.toe + t + input.heel / 2;
+      cy = (e + H) / 2;
+    }
+    out.push({ part, weight, arm, cx: arm, cy, moment: weight * arm });
+  }
+  return out;
+}
+
+/** Suma de los momentos de los pesos respecto de `O` (kN·m/m): debe ser `resisting_moment_of_weights`. */
+export function momentOfWeights(input: RetainingFigureInput): number {
+  return weightArms(input).reduce((sum, row) => sum + row.moment, 0);
+}
+
+// --- Marco y rótulos (px) ---------------------------------------------------------------------------------------------
+
+/** Márgenes del SVG en px: columnas de rótulos a izquierda y derecha, arriba y filas bajo el muro. */
+export const FRAME = { left: 150, right: 150, top: 34, bottom: 96 } as const;
+/** Tamaño de los rótulos (px) y altura de línea para apilarlos. */
+export const LABEL_FONT = 11;
+export const LABEL_LINE = 14;
+/** Ancho de un carácter, en em (fuente monoespaciada del tema): ancho estimado = 0,6 · tamaño · caracteres. */
+const CHAR_EM = 0.6;
+
+const MIN_EXTENT_M = 0.6;
+const MARGIN_PER_H = 0.2;
+const TOP_EXTRA_M = 0.3;
+const BOTTOM_EXTRA_M = 0.7;
+const LOAD_LEN = 56; // px: flechas horizontales de carga
+const FORCE_LEN = 60; // px: flecha inclinada del empuje activo
+const WEIGHT_LEN = 34; // px: flechas de los pesos
+const PASSIVE_TAIL = 36; // px: flecha vertical del pasivo
+const NORMAL_TAIL = 24; // px: flecha de la reacción N
+const HDIM_GAP = 8; // px: cota de H a la derecha del muro
+const LABEL_GAP = 3; // px: separación mínima entre rótulos
+const GUIDE_MIN = 6; // px: sin guía si el rótulo ya está junto a su punto
+
+/** Ancho estimado de un rótulo (px) con su texto visible: 0,6 · tamaño de fuente · caracteres. */
+export function labelWidth(text: string, fontSize = LABEL_FONT): number {
+  return CHAR_EM * fontSize * displayText(text).length;
+}
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Dos cajas se solapan si se cruzan (con `gap` px de margen). Tocarse por el borde no es solape. */
+export function boxesOverlap(a: Box, b: Box, gap = 0): boolean {
+  return a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
+}
+
+export type LabelSide = 'fixed' | 'left' | 'right' | 'above' | 'below';
+export type TextAnchor = 'start' | 'middle' | 'end';
+
+export interface LabelRequest {
+  /** Identificador único del rótulo. */
+  id: string;
+  /** Texto (con «_» para subíndices, ver splitSubscript). */
+  text: string;
+  /** `fixed`: va exactamente en `anchor` (línea de base). El resto se coloca junto a `anchor`, en su columna o fila. */
+  side: LabelSide;
+  anchor: { x: number; y: number };
+  /** Solo para `fixed`: alineación del texto. Por omisión, `start`. */
+  textAnchor?: TextAnchor;
+  fontSize?: number;
+}
+
+export interface LabelFrame {
+  /** Tamaño del dibujo (px): ningún rótulo sale de él. */
+  width: number;
+  height: number;
+  /** Borde derecho de la columna de rótulos a la izquierda, y borde izquierdo de la de la derecha (px). */
+  left: number;
+  right: number;
+  /** Altura de línea para apilar rótulos (px). */
+  lineHeight: number;
+}
+
+export interface Guide {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface PlacedLabel {
+  id: string;
+  text: string;
+  fontSize: number;
+  /** Línea de base donde va el texto (px). */
+  x: number;
+  y: number;
+  textAnchor: TextAnchor;
+  box: Box;
+  /** Línea desde el punto al rótulo, si el rótulo se ha separado de él; si no, `null`. */
+  guide: Guide | null;
+}
+
+function boxAt(text: string, fs: number, x: number, y: number, ta: TextAnchor): Box {
+  const w = labelWidth(text, fs);
+  const x0 = ta === 'start' ? x : ta === 'end' ? x - w : x - w / 2;
+  return { x0, y0: y - 0.8 * fs, x1: x0 + w, y1: y + 0.2 * fs };
+}
+
+function insideFrame(b: Box, frame: LabelFrame): boolean {
+  return b.x0 >= 0 && b.y0 >= 0 && b.x1 <= frame.width && b.y1 <= frame.height;
+}
+
+/** 0, +1, −1, +2, −2… hasta n: el orden de búsqueda que aleja poco al rótulo de su punto. */
+function steps(n: number): number[] {
+  const out = [0];
+  for (let i = 1; i <= n; i += 1) out.push(i, -i);
+  return out;
+}
+
+interface Candidate {
+  x: number;
+  y: number;
+  ta: TextAnchor;
+}
+
+function candidates(r: LabelRequest, frame: LabelFrame): Candidate[] {
+  const lh = frame.lineHeight;
+  const { x, y } = r.anchor;
+  const out: Candidate[] = [];
+  if (r.side === 'left') {
+    for (const j of steps(12)) out.push({ x: frame.left, y: y + j * lh, ta: 'end' });
+  } else if (r.side === 'right') {
+    for (const j of steps(12)) out.push({ x: frame.right, y: y + j * lh, ta: 'start' });
+  } else {
+    // above / below: filas hacia arriba o abajo del punto. El texto arranca a la derecha de la flecha (no la cruza).
+    const dir = r.side === 'above' ? -1 : 1;
+    for (let row = 0; row <= 12; row += 1) {
+      for (const d of steps(10)) out.push({ x: x + LABEL_GAP + 1 + d * lh, y: y + dir * row * lh, ta: 'start' });
+    }
+  }
+  return out;
+}
+
+function guideFor(r: LabelRequest, box: Box): Guide | null {
+  const midY = (box.y0 + box.y1) / 2;
+  let x2: number;
+  let y2: number;
+  if (r.side === 'left') {
+    x2 = box.x1 + LABEL_GAP;
+    y2 = midY;
+  } else if (r.side === 'right' || r.side === 'above' || r.side === 'below') {
+    // La guía llega al borde izquierdo del texto: nunca cruza el propio rótulo.
+    x2 = box.x0 - LABEL_GAP;
+    y2 = midY;
+  } else {
+    return null;
+  }
+  if (Math.hypot(x2 - r.anchor.x, y2 - r.anchor.y) <= GUIDE_MIN) return null;
+  return { x1: r.anchor.x, y1: r.anchor.y, x2, y2 };
+}
+
+/**
+ * Coloca los rótulos sin que se solapen: primero los fijos (no se mueven); luego, uno a uno y en orden de altura, cada
+ * rótulo móvil toma el primer sitio libre junto a su punto (en su columna a izquierda/derecha, o en filas encima/debajo).
+ * Si un rótulo no cabe en ningún sitio dentro del marco, lanza un error: nunca se solapa en silencio.
+ */
+export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): PlacedLabel[] {
+  const seen = new Set<string>();
+  for (const r of requests) {
+    if (seen.has(r.id)) throw new RangeError(`layoutLabels: id repetido «${r.id}»`);
+    seen.add(r.id);
+  }
+  const out: PlacedLabel[] = [];
+  const place = (r: LabelRequest, x: number, y: number, ta: TextAnchor): PlacedLabel => {
+    const fs = r.fontSize ?? LABEL_FONT;
+    const box = boxAt(r.text, fs, x, y, ta);
+    return { id: r.id, text: r.text, fontSize: fs, x, y, textAnchor: ta, box, guide: r.side === 'fixed' ? null : guideFor(r, box) };
+  };
+  for (const r of requests) {
+    if (r.side !== 'fixed') continue;
+    out.push(place(r, r.anchor.x, r.anchor.y, r.textAnchor ?? 'start'));
+  }
+  const movable = requests
+    .filter((r) => r.side !== 'fixed')
+    .sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
+  for (const r of movable) {
+    const fs = r.fontSize ?? LABEL_FONT;
+    let placed: PlacedLabel | null = null;
+    for (const c of candidates(r, frame)) {
+      const box = boxAt(r.text, fs, c.x, c.y, c.ta);
+      if (insideFrame(box, frame) && out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) {
+        placed = place(r, c.x, c.y, c.ta);
+        break;
+      }
+    }
+    if (!placed) throw new RangeError(`layoutLabels: sin sitio para el rótulo «${r.id}» («${r.text}»)`);
+    out.push(placed);
+  }
+  return out;
+}
+
+// --- Geometría en metros y px ------------------------------------------------------------------------------------------
+
+export interface RetainingGeometry {
+  /** `B` y `H` (m), como en el informe. */
+  b: number;
+  h: number;
+  /** Profundidad del pasivo (m) y si hay pasivo (`D_p > 0`). */
+  passiveDepth: number;
+  hasPassive: boolean;
+  /** Caja de la figura en metros. */
+  box: Rect;
+  /** Escala declarada: la mayor 1:N que cabe en el área útil (maxWidthPx − columnas, maxHeightPx − márgenes). */
+  scale: ScaleChoice;
+  /** Mapeo de metros a px del SVG: `x` y `y` (y crece hacia abajo en pantalla). */
+  px: (x: number) => number;
+  py: (y: number) => number;
+  /** Tamaño del SVG (px). */
+  widthPx: number;
+  heightPx: number;
+  /** Zonas de suelo, en orden de pintado. */
+  soils: Rect[];
+  /** Losa, vástago y llave (hormigón). */
+  slab: Rect;
+  stem: Rect;
+  key: Rect | null;
+  /** Terreno del frente y superficie del relleno. */
+  frontGround: Seg[];
+  backfillTop: Seg;
+  /** Plano vertical por el extremo del talón (`x = B`, de 0 a `H`). */
+  plane: Seg;
+  /** Pesos con su centro y brazo. */
+  weights: WeightArm[];
+  /** Punto de aplicación de `P_A` (plano del talón, a `H/3`) y de `P_q` (a `H/2`). */
+  activeAt: { x: number; y: number };
+  surchargeAt: { x: number; y: number };
+  /** Pasivo: profundidad, y la `y` de su resultante (a D_p/3 del fondo de la zona) y su `x`. */
+  passive: { top: number; bottom: number; y: number; x: number } | null;
+  /** Reacción `N`: su posición no la informa el informe; se dibuja en el centro de la base. */
+  normalAt: { x: number; y: number };
+  /** x de las flechas de la sobrecarga (sobre el relleno). */
+  surchargeArrows: number[];
+  /** Ángulo de la fuerza activa desde la horizontal (rad): `atan(P_Av/P_Ah)`, `δ_a` en Coulomb. */
+  activeAngle: number;
+  surchargeAngle: number;
+}
+
+/**
+ * Geometría del muro a escala declarada, en metros y px. `maxWidthPx` y `maxHeightPx` son el tamaño máximo del SVG:
+ * la escala es la mayor normalizada (1:50, 1:100…) que deja el dibujo y sus columnas de rótulos dentro de ellos.
+ */
+export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: number, maxHeightPx: number): RetainingGeometry {
+  const B = baseWidth(input);
+  const H = totalHeight(input);
+  const e = input.baseThickness;
+  const t = input.stemThickness;
+  const fc = input.frontCover;
+  const dk = input.key ? input.key.depth : 0;
+  const margin = Math.max(MIN_EXTENT_M, MARGIN_PER_H * H);
+  const box: Rect = { x0: -margin, x1: B + margin, y0: -(dk + BOTTOM_EXTRA_M), y1: H + TOP_EXTRA_M };
+  const scale = scaleFor(
+    box.x1 - box.x0,
+    box.y1 - box.y0,
+    Math.max(1, maxWidthPx - FRAME.left - FRAME.right),
+    Math.max(1, maxHeightPx - FRAME.top - FRAME.bottom),
+  );
+  const k = scale.pxPerMeter;
+  const px = (x: number): number => FRAME.left + (x - box.x0) * k;
+  const py = (y: number): number => FRAME.top + (box.y1 - y) * k;
+
+  const soils: Rect[] = [{ x0: box.x0, x1: box.x1, y0: box.y0, y1: 0 }];
+  if (fc > 0) soils.push({ x0: box.x0, x1: 0, y0: 0, y1: fc });
+  if (fc > e) soils.push({ x0: 0, x1: input.toe, y0: e, y1: fc });
+  if (input.heel > 0) soils.push({ x0: input.toe + t, x1: B, y0: e, y1: H });
+  soils.push({ x0: B, x1: box.x1, y0: 0, y1: H });
+
+  const key = input.key ? { x0: input.key.offset, x1: input.key.offset + input.key.width, y0: -input.key.depth, y1: 0 } : null;
+  const frontGround: Seg[] = [{ from: { x: box.x0, y: fc }, to: { x: 0, y: fc } }];
+  if (fc > e) frontGround.push({ from: { x: 0, y: fc }, to: { x: input.toe, y: fc } });
+
+  const hasPassive = input.passiveDepth > 0;
+  const passiveX = input.key ? input.key.offset : 0;
+  const passive = hasPassive
+    ? {
+        top: fc,
+        bottom: fc - input.passiveDepth,
+        // Resultante triangular a D_p/3 del fondo de la zona pasiva (indicativo: el informe no la sitúa).
+        y: fc - input.passiveDepth + input.passiveDepth / 3,
+        x: passiveX,
+      }
+    : null;
+
+  const activeAngle = Math.atan2(input.forces.activeV, input.forces.activeH);
+  const surchargeAngle = Math.atan2(input.forces.surchargeV, input.forces.surchargeH);
+  const surchargeArrows = input.surcharge > 0 ? [0, 1, 2, 3, 4].map((i) => input.toe + t + ((box.x1 - (input.toe + t)) * (i + 0.5)) / 5) : [];
+
+  return {
+    b: B,
+    h: H,
+    passiveDepth: input.passiveDepth,
+    hasPassive,
+    box,
+    scale,
+    px,
+    py,
+    widthPx: Math.ceil(scale.widthPx + FRAME.left + FRAME.right),
+    heightPx: Math.ceil(scale.heightPx + FRAME.top + FRAME.bottom),
+    soils,
+    slab: { x0: 0, x1: B, y0: 0, y1: e },
+    stem: { x0: input.toe, x1: input.toe + t, y0: e, y1: H },
+    key,
+    frontGround,
+    backfillTop: { from: { x: input.toe + t, y: H }, to: { x: box.x1, y: H } },
+    plane: { from: { x: B, y: 0 }, to: { x: B, y: H } },
+    weights: weightArms(input),
+    activeAt: { x: B, y: H / 3 },
+    surchargeAt: { x: B, y: H / 2 },
+    passive,
+    normalAt: { x: B / 2, y: 0 },
+    surchargeArrows,
+    activeAngle,
+    surchargeAngle,
+  };
+}
+
+// --- Figura completa en px ---------------------------------------------------------------------------------------------
+
+export type MarkerKind = 'dim' | 'weight' | 'active' | 'passive' | 'surcharge' | 'normal';
+
+export interface PxSegment {
+  cls: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  marker: MarkerKind | null;
+}
+
+export interface PxRect {
+  cls: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hatch: boolean;
+}
+
+export interface RetainingFigure {
+  widthPx: number;
+  heightPx: number;
+  scale: ScaleChoice;
+  rects: PxRect[];
+  segments: PxSegment[];
+  /** Punto O (px). */
+  origin: { x: number; y: number };
+  /** Rótulos colocados sin solaparse, con su guía si se han separado de su punto. */
+  labels: PlacedLabel[];
+  geometry: RetainingGeometry;
+}
+
+/**
+ * Todo lo que pinta la figura del muro, en px: terreno, hormigón, cotas, flechas de fuerzas y rótulos colocados por
+ * `layoutLabels`. El componente solo dibuja estas listas.
+ */
+export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640): RetainingFigure {
+  const g = retainingGeometry(input, maxWidthPx, maxHeightPx);
+  const { px, py, box } = g;
+  const f = input.forces;
+  const fmt = (v: number, d: number) => formatDecimal(v, d);
+  const rects: PxRect[] = [];
+  const segments: PxSegment[] = [];
+  const requests: LabelRequest[] = [];
+  const seg = (cls: string, x1: number, y1: number, x2: number, y2: number, marker: MarkerKind | null = null) => {
+    segments.push({ cls, x1, y1, x2, y2, marker });
+  };
+  const rectPx = (r: Rect) => ({
+    x: Math.min(px(r.x0), px(r.x1)),
+    y: Math.min(py(r.y0), py(r.y1)),
+    width: Math.abs(px(r.x1) - px(r.x0)),
+    height: Math.abs(py(r.y0) - py(r.y1)),
+  });
+
+  for (const s of g.soils) rects.push({ cls: 'fig-soil', hatch: true, ...rectPx(s) });
+  for (const c of [g.slab, g.stem, ...(g.key ? [g.key] : [])]) rects.push({ cls: 'fig-concrete', hatch: false, ...rectPx(c) });
+  for (const s of g.frontGround) seg('fig-ground', px(s.from.x), py(s.from.y), px(s.to.x), py(s.to.y));
+  seg('fig-ground', px(g.backfillTop.from.x), py(g.backfillTop.from.y), px(g.backfillTop.to.x), py(g.backfillTop.to.y));
+  seg('fig-heel-plane', px(g.plane.from.x), py(g.plane.from.y), px(g.plane.to.x), py(g.plane.to.y));
+
+  // H: cota a la derecha del muro.
+  const hx = px(box.x1) + HDIM_GAP;
+  seg('fig-dim-tick', px(g.b), py(0), hx + 4, py(0));
+  seg('fig-dim-tick', px(g.b), py(g.h), hx + 4, py(g.h));
+  seg('fig-dim', hx, py(0), hx, py(g.h), 'dim');
+  requests.push({ id: 'H', text: `H = ${fmt(g.h, 2)} m`, side: 'fixed', anchor: { x: hx + 6, y: (py(0) + py(g.h)) / 2 + 4 } });
+
+  // B: cota bajo la base.
+  const dimY = py(box.y0 + 0.2);
+  seg('fig-dim', px(0), dimY, px(g.b), dimY, 'dim');
+  requests.push({
+    id: 'B',
+    text: `B = ${fmt(g.b, 2)} m`,
+    side: 'fixed',
+    anchor: { x: (px(0) + px(g.b)) / 2, y: dimY + 15 },
+    textAnchor: 'middle',
+  });
+
+  // O.
+  const O = { x: px(0), y: py(0) };
+  requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: O.x - 6, y: O.y + 14 }, textAnchor: 'end' });
+
+  // Terreno del frente y recubrimiento.
+  requests.push({ id: 'front', text: 'terreno del frente', side: 'above', anchor: { x: px(box.x0 / 2), y: py(input.frontCover) - 6 } });
+  if (input.frontCover > 0) {
+    const x = px(0) - 12;
+    seg('fig-dim', x, py(0), x, py(input.frontCover));
+    requests.push({
+      id: 'cover',
+      text: `recubrimiento ${fmt(input.frontCover, 2)} m`,
+      side: 'left',
+      anchor: { x, y: (py(0) + py(input.frontCover)) / 2 },
+    });
+  }
+
+  // Pasivo: profundidad, P_Ph y, si lo hay, P_Pv.
+  if (g.passive) {
+    const x = px(0) - 34;
+    seg('fig-dim', x, py(g.passive.top), x, py(g.passive.bottom));
+    requests.push({
+      id: 'Dp',
+      text: `D_p = ${fmt(g.passiveDepth, 2)} m`,
+      side: 'left',
+      anchor: { x, y: (py(g.passive.top) + py(g.passive.bottom)) / 2 },
+    });
+    const pxp = px(g.passive.x);
+    const pyp = py(g.passive.y);
+    seg('fig-force-passive', pxp - LOAD_LEN, pyp, pxp, pyp, 'passive');
+    requests.push({ id: 'Ph', text: `P_Ph = ${fmt(f.passiveH, 1)} kN/m`, side: 'left', anchor: { x: pxp - LOAD_LEN, y: pyp } });
+    if (f.passiveV !== 0) {
+      seg('fig-force-passive', pxp, pyp + PASSIVE_TAIL, pxp, pyp, 'passive');
+      requests.push({
+        id: 'Pv',
+        text: `P_Pv = ${fmt(f.passiveV, 1)} kN/m`,
+        side: 'below',
+        anchor: { x: pxp, y: pyp + PASSIVE_TAIL },
+      });
+    }
+  }
+
+  // Empuje activo en el plano del talón (a H/3), inclinado δ_a; P_Av es su componente vertical (solo rótulo).
+  const aTip = { x: px(g.activeAt.x), y: py(g.activeAt.y) };
+  const aTail = { x: aTip.x + FORCE_LEN * Math.cos(g.activeAngle), y: aTip.y - FORCE_LEN * Math.sin(g.activeAngle) };
+  seg('fig-force-active', aTail.x, aTail.y, aTip.x, aTip.y, 'active');
+  requests.push({ id: 'Ah', text: `P_Ah = ${fmt(f.activeH, 1)} kN/m`, side: 'right', anchor: aTail });
+  if (f.activeV !== 0) {
+    requests.push({ id: 'Av', text: `P_Av = ${fmt(f.activeV, 1)} kN/m`, side: 'right', anchor: aTail });
+  }
+
+  // Sobrecarga: flechas sobre el relleno, su rótulo q y P_qh a H/2.
+  if (input.surcharge > 0) {
+    const yTop = py(g.h);
+    for (const x of g.surchargeArrows) seg('fig-force-surcharge', px(x), yTop - 20, px(x), yTop, 'surcharge');
+    requests.push({
+      id: 'q',
+      text: `q = ${fmt(input.surcharge, 1)} kPa`,
+      side: 'above',
+      anchor: { x: px(g.surchargeArrows[0]), y: yTop - 26 },
+    });
+    const sTip = { x: px(g.surchargeAt.x), y: py(g.surchargeAt.y) };
+    const sTail = {
+      x: sTip.x + LOAD_LEN * Math.cos(g.surchargeAngle),
+      y: sTip.y - LOAD_LEN * Math.sin(g.surchargeAngle),
+    };
+    seg('fig-force-surcharge', sTail.x, sTail.y, sTip.x, sTip.y, 'surcharge');
+    requests.push({ id: 'qh', text: `P_qh = ${fmt(f.surchargeH, 1)} kN/m`, side: 'right', anchor: sTail });
+  }
+
+  // Pesos: flechas en el centro de cada parte, rotuladas W1…W4 junto a la flecha.
+  for (const w of g.weights) {
+    const X = px(w.cx);
+    const Y = py(w.cy);
+    seg('fig-force-weight', X, Y - WEIGHT_LEN / 2, X, Y + WEIGHT_LEN / 2, 'weight');
+    const left = w.part === 'stem';
+    requests.push({
+      id: `W${WEIGHT_NUMBER[w.part]}`,
+      text: `W${WEIGHT_NUMBER[w.part]}`,
+      side: 'fixed',
+      anchor: { x: left ? X - 6 : X + 6, y: Y + 4 },
+      textAnchor: left ? 'end' : 'start',
+    });
+  }
+
+  // Reacción N en el centro de la base.
+  const nx = px(g.normalAt.x);
+  const ny = py(g.normalAt.y);
+  seg('fig-force-normal', nx, ny + NORMAL_TAIL, nx, ny, 'normal');
+  requests.push({ id: 'N', text: `N = ${fmt(f.normal, 1)} kN/m`, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+
+  // Relleno.
+  requests.push({ id: 'relleno', text: 'relleno', side: 'above', anchor: { x: px((g.b + box.x1) / 2), y: py(g.h) - 6 } });
+
+  const frame: LabelFrame = {
+    width: g.widthPx,
+    height: g.heightPx,
+    left: FRAME.left - LABEL_GAP - 1,
+    right: hx + 6,
+    lineHeight: LABEL_LINE,
+  };
+
+  return {
+    widthPx: g.widthPx,
+    heightPx: g.heightPx,
+    scale: g.scale,
+    rects,
+    segments,
+    origin: O,
+    labels: layoutLabels(requests, frame),
+    geometry: g,
+  };
+}
