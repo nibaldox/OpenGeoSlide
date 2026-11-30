@@ -131,6 +131,12 @@ export interface CaseGrid {
   rows: CaseGridRow[];
 }
 
+/** Texto de un FS al deslizamiento: `null` (N ≤ 0, sin contacto en la base) no es un número y se dice así. */
+export const NO_CONTACT_TEXT = 'sin contacto (N ≤ 0)';
+export function slidingText(value: number | null): string {
+  return value === null ? NO_CONTACT_TEXT : fmt(value, 2);
+}
+
 /** Tabla comparativa de los casos del informe, en su orden. El caso por omisión va marcado. */
 export function caseGrid(cases: readonly WallRetainingCase[], defaultCase: WallCaseId): CaseGrid {
   const columns = cases.map((c) => ({ id: c.id, label: CASE_LABEL[c.id], isDefault: c.id === defaultCase }));
@@ -143,7 +149,7 @@ export function caseGrid(cases: readonly WallRetainingCase[], defaultCase: WallC
     { symbol: 'P_Ph', label: 'Pasivo, componente horizontal', unit: 'kN/m', values: pick((c) => c.passive_h, 2) },
     { symbol: 'P_Pv', label: 'Pasivo, componente vertical (hacia arriba)', unit: 'kN/m', values: pick((c) => c.passive_v, 2) },
     { symbol: 'N', label: 'Fuerza normal sobre la base', unit: 'kN/m', values: pick((c) => c.normal, 2) },
-    { symbol: 'FS_desl', label: 'FS al deslizamiento, con pasivo (MV-5)', unit: '—', values: pick((c) => c.fs_sliding, 2) },
+    { symbol: 'FS_desl', label: 'FS al deslizamiento, con pasivo (MV-5)', unit: '—', values: cases.map((c) => slidingText(c.fs_sliding)) },
     { symbol: 'FS_desl sin pasivo', label: 'FS al deslizamiento, sin pasivo', unit: '—', values: pick((c) => c.fs_sliding_without_passive, 2) },
     { symbol: 'M_R', label: 'Momento resistente, M_W + (P_Av + P_qv)·B', unit: 'kN·m/m', values: pick((c) => c.resisting_moment, 2) },
     { symbol: 'M_V', label: 'Momento volcante (MV-6)', unit: 'kN·m/m', values: pick((c) => c.overturning_moment, 2) },
