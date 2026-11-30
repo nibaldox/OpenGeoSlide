@@ -6,7 +6,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
-import { Label, ScrollRegion } from './labels';
+import { Label, ScrollRegion, Sub } from './labels';
 import { equationBody, methodName } from './methods';
 import { RetainingDrawing } from './figures/RetainingDrawing';
 import { FigureBoundary } from './figures/FigureBoundary';
@@ -60,7 +60,7 @@ function Equations({ ids }: { ids: readonly string[] }) {
     <ul className="wall-eqs" aria-label="Ecuaciones de este bloque">
       {refs.map((eq) => (
         <li key={eq.id}>
-          <span title={eq.id}>{methodName(eq.id)}</span>: {equationBody(eq.id, eq.text)}
+          <span title={eq.id}>{methodName(eq.id)}</span>: <Sub text={equationBody(eq.id, eq.text)} />
         </li>
       ))}
     </ul>
@@ -114,7 +114,9 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td>{row.label}</td>
+                <td>
+                  <Sub text={row.label} />
+                </td>
                 <td className="num">{row.value || NO_VALUE}</td>
                 <td>{row.kind}</td>
                 <td className="wall-source">{row.source}</td>

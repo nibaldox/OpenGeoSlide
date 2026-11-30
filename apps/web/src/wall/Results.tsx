@@ -6,7 +6,7 @@ import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchor
 import { NO_VALUE, type DesignRow, type ValueRow } from './format';
 import { getAt, type Doc } from './form';
 import { WallFigures } from './WallFigures';
-import { Label, ScrollRegion } from './labels';
+import { Label, ScrollRegion, Sub } from './labels';
 import { equationBody, methodName } from './methods';
 import type { WallReport } from './types';
 
@@ -40,7 +40,7 @@ function Equations({ ids }: { ids: readonly string[] }) {
     <ul className="wall-eqs" aria-label="Ecuaciones de este bloque">
       {equationRefs(ids).map((eq) => (
         <li key={eq.id}>
-          <span title={eq.id}>{methodName(eq.id)}</span>: {equationBody(eq.id, eq.text)}
+          <span title={eq.id}>{methodName(eq.id)}</span>: <Sub text={equationBody(eq.id, eq.text)} />
         </li>
       ))}
     </ul>
@@ -366,7 +366,9 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
             <tbody>
               {assumptions.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.label}</td>
+                  <td>
+                  <Sub text={row.label} />
+                </td>
                   <td className="num">{row.value || NO_VALUE}</td>
                   <td>{row.kind}</td>
                   <td className="wall-source">{row.source}</td>

@@ -50,7 +50,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
   const ariaLabel =
     `Muro en voladizo a escala ${scaleLabel}: B ${formatDecimal(g.b, 2)} m, H ${formatDecimal(g.h, 2)} m, ` +
     `profundidad del pasivo D_p ${formatDecimal(g.passiveDepth, 2)} m. Caso ${caseName}. Fuerzas en kN/m: ` +
-    forceItems.map((it) => `${displayText(it.label)} ${formatDecimal(it.value, 1)}`).join('; ') +
+    forceItems.map((it) => (it.label === 'N' && it.value <= 0 ? 'N sin contacto' : `${displayText(it.label)} ${formatDecimal(it.value, 1)}`)).join('; ') +
     '. Pesos: ' +
     g.weights.map((w) => `W${WEIGHT_NUMBER[w.part]} ${formatDecimal(w.weight, 1)} kN/m en ${formatDecimal(w.arm, 2)} m`).join('; ') +
     '.';
@@ -136,7 +136,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
           {forceItems.map((it, i) => (
             <span key={it.label}>
               {i > 0 ? ' · ' : ''}
-              <SymHtml text={it.label} /> {formatDecimal(it.value, 1)}
+              <SymHtml text={it.label} /> {it.label === 'N' && it.value <= 0 ? 'sin contacto' : formatDecimal(it.value, 1)}
             </span>
           ))}
         </li>
