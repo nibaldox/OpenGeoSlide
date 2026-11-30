@@ -1132,3 +1132,147 @@ chip dice «Modelo con N problemas». El motor y `ogs-wall` no cambian.
    - Ningún texto visible del muro lleva «missing field», «unknown field», «invalid type» ni «expected».
 5. **Documento nuevo.** El aviso «Documento nuevo de tipo «X».» suma «Complete los N datos que faltan o abra un ejemplo
    desde «Archivo».», con el N real.
+
+### MB-E24 · Puente talud → muro: «Diseñar un muro desde este talud…»
+
+Fase 3 del modelo A. Crea un documento de muro a partir del talud abierto y muestra antes qué se copia, qué se convierte y
+qué impide el puente. Referencias: maqueta A (README, «Puente talud → muro»; captura `07-puente-talud-bloqueado`) y X5 §5.1.
+No cambian el motor, `ogs-core`, `ogs-wall`, `.ogs.json`, `.ogw.json` ni los WASM.
+
+1. **Entrada.** En el menú «Archivo» del talud, después del bloque «Nuevo» (MB-E22), va el ítem «Diseñar un muro desde
+   este talud…». Abre un diálogo modal «Diseñar un muro desde este talud» con:
+   - el tipo de muro: los cuatro tipos con sus títulos; por omisión, «Muro en voladizo»;
+   - la tabla de mapeo, con las columnas «Dato», «En el talud», «En el muro» y «Estado»;
+   - los botones «Crear el muro» y «Cancelar».
+2. **Estados de cada fila** (cambian con el tipo elegido):
+   - «Se copia».
+   - «Se convierte», con la regla escrita en la fila.
+   - «No se traslada», con el motivo.
+   - «Bloquea», con el motivo y un botón «Ir al campo». El botón cierra el diálogo, lleva al paso del talud que
+     corresponde y pone el foco en el campo.
+
+   Con al menos una fila «Bloquea», «Crear el muro» queda deshabilitado, y un texto junto a él dice cuántas filas
+   bloquean.
+3. **Reglas de mapeo.** Viven en un módulo puro, `apps/web/src/bridge/slopeToWall.ts`, sin React ni WASM.
+   - **Geometría:**
+     - El terreno del talud (el borde superior de las regiones) tiene que ser dos mesetas horizontales unidas por la cara
+       del talud, con una tolerancia de 0,01 m. Si no, «Bloquea: el muro exige terreno horizontal a cada lado», y el
+       botón lleva al paso «Geometría».
+     - La altura retenida es H = meseta alta − meseta baja. Se escribe en el campo de altura del tipo:
+       - berlinés: `wall.height`;
+       - tablestaca: `retained_height`;
+       - voladizo: la altura total del vástago más la base. En este tipo se copia como altura retenida, y el reparto
+         entre vástago y base queda por completar.
+       - Empuje sísmico: el campo que su esquema use para H.
+       Lee los nombres exactos en `crates/ogs-wall/schema/ogw-0.2.schema.json`.
+   - **Suelo:**
+     - El suelo retenido es el material de la región que contiene el punto (cara − 0,5 m, meseta baja + H/2). El suelo
+       bajo el fondo de la excavación es el de la región que contiene (cara + 0,5 m, meseta baja − 0,5 m).
+     - Si entre la meseta baja y la alta, del lado retenido, hay más de un material: «Bloquea: el muro admite un solo
+       estrato retenido».
+     - Un material que no sea Mohr-Coulomb (Su, Hoek-Brown, por puntos…) da «Bloquea: el muro usa Mohr-Coulomb», y el
+       botón lleva a «Materiales».
+     - Se copian γ, φ′ y, si existe en el esquema del tipo, γ_sat.
+     - c′ > 0 en un material que el muro exige sin cohesión: «Bloquea: el muro exige c′ = 0», y el botón lleva a ese
+       material.
+   - **Agua:**
+     - Si el talud tiene una línea piezométrica y el tipo admite agua (según su esquema), se convierte a la profundidad
+       que pide el muro, medida desde la coronación en la cara.
+     - Si la línea no es horizontal del lado retenido: «Bloquea: el muro exige un nivel freático horizontal».
+     - Si el tipo no admite agua: «Bloquea: el <tipo> no admite agua; elija la tablestaca o quite el agua», y el botón
+       lleva a «Agua».
+   - **Sobrecarga:**
+     - Una carga uniforme que cubre toda la meseta alta (de su extremo hasta la cara) se copia como sobrecarga.
+     - Una carga uniforme parcial o una carga lineal da «No se traslada: el muro admite solo sobrecarga uniforme en todo
+       el terreno retenido».
+   - **Sismo:**
+     - k_h se copia como una lista de un valor, en los tipos que tienen sismo.
+     - **k_v se convierte: k_v (muro) = −k_v (talud).** La fila lo dice con flechas: «talud: ↓ positivo hacia abajo →
+       muro: ↑ positivo hacia arriba».
+     - En los tipos sin sismo: «No se traslada».
+   - **Refuerzos, grietas, superficies y búsqueda:** «No se traslada», con una fila por clase presente.
+4. **Resultado.**
+   - El muro nuevo nace con:
+     - el esqueleto del tipo (MB-E23);
+     - `meta.id` «muro-nuevo»;
+     - `meta.title` «Muro desde «<título del talud>»».
+     - los datos mapeados.
+
+     Lo demás queda por completar, y el chip dice «Faltan N datos».
+   - El cambio de documento sigue MB-E20: el talud se cierra, y si tiene cambios sin guardar se pide la misma
+     confirmación.
+   - El aviso del muro dice: «Muro creado desde el talud «X»: se copiaron N datos y se convirtió k_v. Complete los M
+     datos que faltan.» Solo nombra la conversión si la hubo.
+   - La entrada `initial` de `WallApp` y su aviso se arman en `wall/start.ts`. No hay props nuevas en `WallApp`.
+5. **Ayuda.** La sección «Diseño de muros» (MB-E20.5) suma un párrafo sobre el puente: qué copia, qué bloquea y el
+   sentido de k_v.
+6. **Pruebas.**
+   - **En Node** (`slopeToWall.test.ts`), con el ejemplo ACADS 1(a), que tiene c′ = 3 y da «Bloquea» en c′, y con
+     modelos sintéticos:
+     - corte de 6 m en arena: H = 6 y todo se copia;
+     - terreno con pendiente arriba;
+     - dos estratos retenidos;
+     - agua en voladizo y en tablestaca;
+     - sobrecarga total y parcial;
+     - k_v = 0,05 → −0,05;
+     - material Hoek-Brown.
+   - **e2e** (`docs/mb/e2e/puente.mjs`, en `run_regression.sh`), en los dos temas, a 1440 y a 390:
+     - el diálogo con ACADS bloqueado;
+     - «Ir al campo» deja el foco en c′;
+     - con c′ = 0 se crea el muro, que tiene los valores mapeados en sus campos (por id `wf-<ruta>`), el título nuevo y
+       el chip «Faltan N datos»;
+     - k_v invertido;
+     - axe sin violaciones con el diálogo abierto;
+     - sin errores de consola.
+
+### MB-E25 · Informe PDF del muro
+
+Fase 3 del modelo A. El muro gana «Informe PDF», que es el equivalente del informe del talud. Referencia: X6 §1–§2. No
+cambian el motor, `ogs-wall`, los formatos ni los WASM.
+
+1. **Escritor compartido.**
+   - La clase `Writer` de `report/pdf.ts` y sus utilidades (tablas, anchos de columna, pie, fuentes, paleta) pasan a
+     `report/writer.ts`, sin cambiar la salida del talud.
+   - Prueba dorada: con los PDF de las pruebas del talud, el texto extraído y el número de páginas tienen que ser
+     idénticos antes y después.
+   - `report/writer.ts` no puede importar nada del editor, de `render/**` ni de `geometry/viewport`.
+2. **Dónde y cuándo.**
+   - Va el botón «Informe PDF» en la vista Informe del muro y en el pie de acción, en el mismo lugar que en el talud.
+   - Se habilita con un resultado al día, con la misma regla que «Informe (JSON)».
+   - El módulo del PDF del muro (`wall/report/**`), jsPDF y las fuentes se cargan con `import()` al pulsar.
+   - El JS que pide la ruta de muros al abrir no puede crecer más de 2 kB; lo mide `carga_diferida.mjs`.
+   - El PDF usa el informe ya calculado y no vuelve a llamar al motor.
+   - Nombre del archivo: `<meta.id>-informe.pdf`.
+3. **Contenido.**
+   - **Partes comunes:**
+     - A4 vertical, con DejaVu, en un solo idioma (español).
+     - Portada con el título del documento, el tipo de muro, la fecha y la versión de `ogs-wall`.
+     - Al final, las secciones «Avisos» (con el mismo texto que muestra la app), «Hipótesis», «Referencias» (la fuente del
+       ejemplo, si lo es) y «Versión y advertencia».
+     - FS con tres decimales.
+     - Ningún texto lleva notación con guion bajo. Los símbolos van con subíndice compuesto: base en tamaño normal y
+       subíndice al 70 %, bajado 0,3 em. Para eso se escribe una función de texto con subíndices en `writer.ts`.
+   - **Secciones por tipo** (X6 §2.2):
+     - **Voladizo:** geometría y pesos; coeficientes; casos de equilibrio con FS al volcamiento y al deslizamiento, con y
+       sin pasivo, marcando el mínimo de cada columna (MB-E16.13); fuerzas por caso; sismo, si hay.
+     - **Berlinés:** datos del muro; presiones y cargas; anclajes por fila; pilas y empotramiento; alternativas (las
+       10 mejores y la elegida, con una nota del total).
+     - **Tablestaca:** presiones; empotramiento y largo; momento máximo; presión neta.
+     - **Empuje sísmico:** la tabla del barrido por k_h y su gráfico.
+   - **Figura vectorial a escala**, dibujada con la geometría pura que ya existe (`retaining.ts`, `sheetPile.ts`,
+     `geometry.ts`, `berlinLayout.ts`, `seismic.ts`) en primitivas de jsPDF, con la paleta de papel. La escala va escrita
+     en el pie de la figura y es una de la serie normalizada. Los rótulos no se pisan.
+   - **Advertencia del muro**, con este texto exacto: «Este informe resume un cálculo de diseño preliminar de un muro de
+     contención hecho con ogs-wall. No reemplaza el criterio de un profesional responsable ni las verificaciones que
+     este programa no hace: estabilidad global, capacidad de soporte, asentamientos y diseño estructural de los
+     elementos. Revise los datos de entrada y los resultados antes de usarlos.»
+4. **Pruebas.**
+   - **En Node**, para Craig 6.4, FHWA ej. 1, Das y Kramer 11.1, leyendo el texto con el mapa ToUnicode:
+     - están las secciones del tipo y los FS (Craig: «1,380» y «2,584»);
+     - no hay «_» en el texto;
+     - la fuente es DejaVu embebida;
+     - la advertencia es la exacta.
+   - **e2e** (grupo «P» en `muros.mjs`), en los cuatro tipos:
+     - la descarga existe, empieza por `%PDF` y pesa menos de 1,5 MB;
+     - el botón está deshabilitado sin resultado y con resultado desactualizado;
+     - `carga_diferida.mjs` mide que jsPDF no se pide al abrir la ruta.
