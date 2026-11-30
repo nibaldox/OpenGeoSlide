@@ -87,8 +87,16 @@ fn synthetic_s1_matches_the_second_implementation() {
     same("M1", m1, s1_value(&f, "M1"));
     same("M23", m23, s1_value(&f, "M23"));
     same("Mmax", m1.max(m23), s1_value(&f, "Mmax"));
-    same("P_app", apparent_resultant(19.0, 32.0, 8.0), s1_value(&f, "P_app"));
-    same("P_rankine", rankine_resultant(19.0, 32.0, 8.0), s1_value(&f, "P_rankine"));
+    same(
+        "P_app",
+        apparent_resultant(19.0, 32.0, 8.0),
+        s1_value(&f, "P_app"),
+    );
+    same(
+        "P_rankine",
+        rankine_resultant(19.0, 32.0, 8.0),
+        s1_value(&f, "P_rankine"),
+    );
     same("Ka1", rankine_ka(32.0), s1_value(&f, "Ka1"));
     same("Ka2", rankine_ka(36.0), s1_value(&f, "Ka2"));
     same("Kp2", rankine_kp(36.0), s1_value(&f, "Kp2"));
@@ -112,7 +120,11 @@ fn apparent_resultant_is_thirteen_tenths_of_rankine() {
     for (e, gamma, phi) in cases() {
         let p_ap = apparent_resultant(gamma, phi, e.h);
         let p_r = rankine_resultant(gamma, phi, e.h);
-        assert!((p_ap - 1.3 * p_r).abs() <= 1e-12, "P_ap = {p_ap}, 1,3·P_R = {}", 1.3 * p_r);
+        assert!(
+            (p_ap - 1.3 * p_r).abs() <= 1e-12,
+            "P_ap = {p_ap}, 1,3·P_R = {}",
+            1.3 * p_r
+        );
     }
 }
 
@@ -135,8 +147,14 @@ fn pressure_is_continuous_at_the_breaks() {
             let at = e.pressure(q);
             let below = e.pressure(q - 1e-12);
             let above = e.pressure(q + 1e-12);
-            assert!((below - at).abs() <= 1e-9, "p({q} − 1e-12) = {below} frente a p({q}) = {at}");
-            assert!((above - at).abs() <= 1e-9, "p({q} + 1e-12) = {above} frente a p({q}) = {at}");
+            assert!(
+                (below - at).abs() <= 1e-9,
+                "p({q} − 1e-12) = {below} frente a p({q}) = {at}"
+            );
+            assert!(
+                (above - at).abs() <= 1e-9,
+                "p({q} + 1e-12) = {above} frente a p({q}) = {at}"
+            );
         }
     }
 }
@@ -148,7 +166,10 @@ fn resultant_is_additive_over_the_interval() {
         for fraction in [0.1, 0.4, 0.85] {
             let c = e.h * fraction;
             let parts = e.resultant(0.0, c) + e.resultant(c, e.h);
-            assert!((whole - parts).abs() <= 1e-12, "c = {c}: {whole} frente a {parts}");
+            assert!(
+                (whole - parts).abs() <= 1e-12,
+                "c = {c}: {whole} frente a {parts}"
+            );
         }
     }
 }
@@ -161,6 +182,9 @@ fn m1_is_the_integral_of_the_pressure_about_the_first_anchor() {
         let integrand = |z: f64| e.pressure(z) * (e.z1 - z);
         let numeric = simpson(&integrand, 0.0, za, 1000) + simpson(&integrand, za, e.z1, 1000);
         let (m1, _) = e.moments();
-        assert!(close(m1, numeric, 1e-9), "M1 = {m1} frente a la integral {numeric}");
+        assert!(
+            close(m1, numeric, 1e-9),
+            "M1 = {m1} frente a la integral {numeric}"
+        );
     }
 }
