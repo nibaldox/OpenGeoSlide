@@ -47,10 +47,10 @@ const dlg = page.locator('[data-testid="confirm-dialog"]');
 try { await dlg.waitFor({ state: 'visible', timeout: 1500 }); await dlg.getByRole('button', { name: 'Descartar cambios', exact: true }).click(); await dlg.waitFor({ state: 'detached' }); } catch {}
 await page.waitForSelector('dialog[open]', { state: 'detached' });
 await page.waitForFunction(() => document.querySelectorAll('[data-layer="regions"] polygon').length === 2);
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 // Armazón A: el resultado se espera en el HUD (la tabla vive en la vista Resultados).
 await page.waitForSelector('[data-testid="result-summary"][data-state="current"]', { timeout: 90000 });
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])', { timeout: 90000 });
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])', { timeout: 90000 });
 // Sin avisos de sesión: cierra los avisos visibles con su botón «Cerrar».
 for (let i = 0; i < 6; i++) {
   const b = page.locator('button:visible', { hasText: /^Cerrar$/ }).first();

@@ -128,3 +128,4 @@ la parte sin conexión).
 - La cabecera del CSV (30 columnas) y «46 líneas» cuentan la cabecera y 45 registros de alternativas.
 - Ficha y M_máx se comparan redondeados (5,40 y 209,6): la página muestra 5,403 y 209,58.
 - `carga_diferida.mjs` comprueba que la ruta de muros no descarga el editor (se corre aparte, con `OGS_URL` y `OGS_Q`).
+- `verbo.mjs` (MB-E21) comprueba el verbo «Calcular»: en el talud (guía, cálculo con el ejemplo abierto, Casos) y en el muro, en claro y oscuro, a 1440 y 390. Falla si queda «Comprobar» o «Comprobando» visible, accesible o en un `title`, o si no hay un «Calcular» visible en el talud y en el muro.

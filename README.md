@@ -110,7 +110,7 @@ El formato **v0.8**, publicado con la **0.7.0** (véase el [registro de cambios]
 ### En el navegador (sin instalar)
 
 1. Abra <https://nibaldox.github.io/OpenGeoSlide/>. Se carga el ejemplo ACADS 1(a), un talud homogéneo seco.
-2. Pulse **Comprobar**: obtiene Bishop 0,985 y Spencer 0,984, los mismos valores de la cabecera de este README.
+2. Pulse **Calcular**: obtiene Bishop 0,985 y Spencer 0,984, los mismos valores de la cabecera de este README.
 3. Cambie la geometría o los materiales en el lienzo y los paneles, o cree un modelo desde cero con
    «Archivo ▸ Talud simple…» y las herramientas «Dibujar región» y «Dividir región».
 
