@@ -451,7 +451,9 @@ async function draftBlocking(page, tag) {
   await page.waitForTimeout(300);
   const csvBlocked = await exportState(page);
   check(`${tag}: berlinés con un borrador inválido: Calcular, Guardar, Informe (JSON) y Alternativas (CSV) deshabilitados`, csvBlocked.calcular === true && csvBlocked.guardar === true && csvBlocked.informe === true && csvBlocked.informeMenu === true && csvBlocked.csv === true, csvBlocked);
-  await page.fill('#wf-ground-retained-unit-weight', v0);
+  // Corregido a otro valor válido: el documento cambia respecto del calculado y el resultado queda desactualizado. (Volver al
+  // mismo valor calculado no cambia el documento: el resultado sigue vigente, y así lo muestra el producto.)
+  await page.fill('#wf-ground-retained-unit-weight', v0 === '19,5' ? '18' : '19,5');
   await page.waitForTimeout(300);
   const csvStale = await exportState(page);
   check(`${tag}: berlinés corregido sin calcular: Alternativas (CSV) deshabilitado y «Hay cambios sin calcular»`, csvStale.csv === true && csvStale.csvTitle.includes('Hay cambios sin calcular') && csvStale.calcular === false, csvStale);
