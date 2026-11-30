@@ -156,6 +156,9 @@ describe('paneles: render con store falso', () => {
   it('SeismicPanel: kh/kv, ayuda con el sentido y «Quitar sismo»', () => {
     const out = html(SeismicPanel, makeDoc());
     expect(out).toContain('kh positivo actúa en el sentido del deslizamiento');
+    expect(out).toContain('kv positivo actúa hacia abajo');
+    expect(out).toContain('En el diseño de muros, k_v positivo es hacia arriba');
+    expect(out).toContain('Vertical, positivo hacia abajo; mayor que −1 y menor que 1');
     expect(out).toContain('value="0,1"');
     expect(out).toMatch(/<button[^>]*>Quitar sismo/);
     expect(html(SeismicPanel, makeDoc({ analysis: {} }))).toMatch(/<button[^>]*disabled[^>]*>Quitar sismo/);

@@ -47,7 +47,7 @@ export function SeismicPanel({ store }: { store: EditorStore }) {
           path="/analysis/seismic/kv"
           value={form.kv}
           placeholder="0"
-          hint="Vertical, mayor que −1 y menor que 1"
+          hint="Vertical, positivo hacia abajo; mayor que −1 y menor que 1"
           error={err('kv')}
           onChange={(v) => setForm({ ...form, kv: v })}
           onCommit={commit}

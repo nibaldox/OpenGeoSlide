@@ -2713,7 +2713,7 @@ export interface SeismicForm {
 
 export const SEISMIC_HELP =
   'Coeficientes pseudoestáticos. kh positivo actúa en el sentido del deslizamiento; kv positivo actúa hacia abajo. ' +
-  'Se aplican solo al peso del suelo, no a las cargas.';
+  'Se aplican solo al peso del suelo, no a las cargas. En el diseño de muros, k_v positivo es hacia arriba.';
 
 export function seismicToForm(doc: ModelDoc): SeismicForm {
   const s = doc.analysis.seismic;
