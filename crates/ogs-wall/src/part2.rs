@@ -492,7 +492,7 @@ fn push_seismic_warnings(out: &mut Vec<Warning>, table: &SeismicTable, phi_deg: 
         out.push(Warning {
             code: WarningCode::KramerResultantConvention,
             message: format!(
-                "ΔP_AE < 0 en {} fila(s) con solución (la primera, k_h = {}): la convención de Kramer (EM-5) ubica −k_v·P_A a 0,6·H, así que la resultante queda bajo H/3",
+                "ΔP_AE < 0 en {} fila(s) con solución (la primera, k_h = {}): con ΔP_AE negativo la convención de Kramer (EM-5) aplica ΔP_AE a 0,6·H, y la resultante queda bajo H/3",
                 negative.len(),
                 fixed(first.kh, 3)
             ),
