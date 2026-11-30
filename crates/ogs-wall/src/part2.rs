@@ -165,14 +165,7 @@ pub(crate) fn retaining(doc: &RetainingDocument) -> Result<RetainingReport, Wall
         Some(passive) => (passive.depth, passive.reduction, passive.coulomb_cohesion),
         None => (PassiveDepth::default(), 1.0, CoulombCohesion::default()),
     };
-    let front_cover = ground.front_cover;
-    let passive_depth = match depth {
-        PassiveDepth::Rule(DepthRule::ToKeyBottom) => {
-            front_cover + key.map_or(0.0, |(key_depth, _, _)| key_depth)
-        }
-        PassiveDepth::Rule(DepthRule::ToBaseBottom) => front_cover,
-        PassiveDepth::Meters(meters) => meters,
-    };
+    let passive_depth = doc.passive_depth();
 
     let options = Options {
         delta_active,

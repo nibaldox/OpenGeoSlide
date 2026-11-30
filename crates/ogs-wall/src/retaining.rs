@@ -10,8 +10,9 @@ use serde::Serialize;
 
 use crate::earth::{coulomb_ka, coulomb_kp, rankine_ka, rankine_kp};
 
-/// MB-E11: with a passive depth `D_p` at or below this value there is no passive wedge (MV-4b is null).
-const NO_WEDGE_DEPTH: f64 = 1e-12;
+/// MB-E11: with a passive depth `D_p` at or below this value there is no passive wedge (MV-4b is null). Shared with the
+/// document rules (MB-E16 point 2).
+pub(crate) const NO_WEDGE_DEPTH: f64 = 1e-12;
 
 /// Geometry of the wall, m, and the unit weight of concrete, kN/m³.
 #[derive(Debug, Clone, Copy, PartialEq)]

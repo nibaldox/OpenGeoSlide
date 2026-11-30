@@ -14,6 +14,7 @@ use crate::error::WallError;
 use crate::num;
 use crate::pressure::{rankine_ka, rankine_kp};
 use crate::report::es;
+use crate::retaining::NO_WEDGE_DEPTH;
 
 /// Value of `format`.
 pub const FORMAT: &str = "opengeoslide-wall";
@@ -1469,6 +1470,35 @@ pub enum SheetTheory {
 
 // --- Rules of P2.5 ------------------------------------------------------------------------------------------------------
 
+/// MB-E16 point 2: the domain of Coulomb's passive thrust (MV-4a and MV-4b) for a horizontal foundation and a vertical
+/// wall (`β = θ = 0`). Outside it the coefficient has a pole and the wedge has no search interval: `sin(φ′₂ + δ_b)·sin φ′₂
+/// < cos δ_b`, which is `φ′₂ + δ_b < 90°`, and the interval `(1e-6, π/2 − φ′₂ − δ_b − 1e-6)` is not empty. The error
+/// names the friction that feeds the passive thrust (`base_friction_ratio` or `base_friction`).
+fn coulomb_passive_domain(interface: &RetainingInterface, phi2: f64) -> Result<(), WallError> {
+    let (delta, path) = match interface.base_friction_ratio {
+        Some(ratio) => (ratio * phi2, "interface.base_friction_ratio"),
+        None => (
+            interface.base_friction.unwrap_or(0.0),
+            "interface.base_friction",
+        ),
+    };
+    let (f, d) = (phi2.to_radians(), delta.to_radians());
+    // The equality is a pole: the tolerance only absorbs the rounding of `sin` and `cos` at the boundary.
+    let pole = (f + d).sin() * f.sin() >= d.cos() - 1e-12;
+    let empty_interval = std::f64::consts::FRAC_PI_2 - f - d - 1e-6 <= 1e-6;
+    if pole || empty_interval {
+        return Err(invalid(
+            path,
+            format!(
+                "el pasivo de Coulomb no tiene solución finita con φ′₂ = {} ° y δ = {} °: el dominio exige φ′₂ + δ < 90 °; reduzca δ",
+                es(phi2),
+                es(delta)
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// A friction ratio in `[0, 1]` (P2.5).
 fn ratio_range(path: &str, ratio: f64) -> Result<(), WallError> {
     if (0.0..=1.0).contains(&ratio) {
@@ -1577,6 +1607,22 @@ fn seismic_rules(seismic: &Seismic) -> Result<(), WallError> {
 }
 
 impl RetainingDocument {
+    /// `D_p` of MV-3, resolved from `stability.passive.depth` (`to_key_bottom` by default): the front cover plus the key
+    /// depth, the front cover alone, or the number of meters.
+    pub fn passive_depth(&self) -> f64 {
+        let depth = self
+            .stability
+            .passive
+            .as_ref()
+            .map_or(PassiveDepth::default(), |passive| passive.depth);
+        let key_depth = self.wall.key.as_ref().map_or(0.0, |key| key.depth);
+        match depth {
+            PassiveDepth::Rule(DepthRule::ToKeyBottom) => self.ground.front_cover + key_depth,
+            PassiveDepth::Rule(DepthRule::ToBaseBottom) => self.ground.front_cover,
+            PassiveDepth::Meters(meters) => meters,
+        }
+    }
+
     /// The rules of P2.5 for `cantilever_retaining`, in the order of its table.
     pub fn validate(&self) -> Result<(), WallError> {
         let wall = &self.wall;
@@ -1647,6 +1693,12 @@ impl RetainingDocument {
                     "debe ser mayor que 0 y como máximo 1",
                 ));
             }
+        }
+        // MB-E16 point 2: Coulomb's passive thrust is defined only inside its domain, when there is a passive wedge.
+        if self.stability.theories.contains(&Theory::Coulomb)
+            && self.passive_depth() > NO_WEDGE_DEPTH
+        {
+            coulomb_passive_domain(&self.interface, ground.foundation.friction_angle)?;
         }
 
         if let Some(seismic) = &self.seismic {
