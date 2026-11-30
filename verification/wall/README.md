@@ -24,3 +24,23 @@ compara byte a byte con el versionado.
 
 Existe una regresión adicional fuera del repositorio (contrato §6.3). Este directorio no contiene ni sus
 datos ni su nombre.
+
+## Parte 2: muro en voladizo, empujes sísmicos y tablestaca
+
+`oraculo_t1.py` es el oráculo público de la Parte 2 (contrato, §P2), con las extensiones de sobrecarga en el muro
+en voladizo y de roce explícito en las interfaces (D14 y D15). Regenera su fixture con:
+
+```
+python3 verification/wall/oraculo_t1.py --out crates/ogs-wall/tests/data/oraculo_mb2.json
+```
+
+El fixture trae ocho bloques y la última línea de la salida es `47/47 comprobaciones; …` (código 0).
+
+- **Publicados:** Kramer (1996), ejemplo 11.1 (O6); Das, tablestaca en voladizo en suelo granular (O7); Craig,
+  *Soil Mechanics*, 7.ª ed., ejemplo 6.4 (O12); BS 8110, ejemplo 3.16, fuente secundaria (O13); ASDIP,
+  *Cantilever Stability Example* (O14), convertido a SI.
+- **Regresión entre implementaciones:** `sintetico_s2_muro`, `sintetico_s3_tablestaca` y `sintetico_s3_seco`
+  (O10). Datos inventados.
+- **Documentos `.ogw.json` v0.2** en `crates/ogs-wall/tests/data/`, uno por bloque. `test_oraculo_mb2.py` comprueba
+  que sus entradas son las del bloque, que los cuatro bloques heredados no cambian (sha256) y que el fixture se
+  regenera byte a byte.
