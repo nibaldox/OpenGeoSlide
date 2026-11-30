@@ -729,3 +729,21 @@ de volcamiento; roce de las interfaces como razón o como ángulo (D15); sin el 
 - `examples/fhwa-ejemplo-1.ogw.json` lo crea C3 (etapa 2), no M1.
 - Aviso para M5: el ejemplo de FHWA trae `below_subgrade` con 39° y 18 kN/m³; el bloque `fhwa_ejemplo_1` del oráculo
   no calcula Broms (usa `φ′₂ = φ′₁`), así que M5 no compara el empotramiento del ejemplo de FHWA con el oráculo.
+
+### MB-E6 · Tipos del informe que M1 dejó distintos del contrato (revisión del coordinador)
+
+- `Alternative.piles` y `anchors` son `f64` (con `count: "linear"` no son enteros); M1 los dejó en `u32`.
+- `Reason::SpacingBelow3b` se serializa `"spacing_below_3b"`: con `rename_all = "snake_case"` salía
+  `"spacing_below3b"`, distinto del código de §2.4. Se fija con `rename` explícito y una prueba de las cadenas.
+- El tipo `UnboundedGoverns` se renombra `UnbondedGoverns` (los valores serializados no cambian).
+- Lo corrige M5, dueño de esos cambios en `report.rs`.
+
+### MB-E7 · Decisiones de la ola M2 a M4 y P2-0
+
+- **Orden del catálogo:** `pile::select_profile` recorre el catálogo en el orden que recibe. Quien lo llama (M5)
+  ordena antes el catálogo por `section_modulus` creciente, con un orden estable (a igual `S_x`, el orden del
+  documento). Así MB-18 vale también con un catálogo propio desordenado.
+- **`surcharge_h` y `surcharge_v`** de `retaining::Case` son números (0 sin sobrecarga), no `null`: todo campo del
+  informe está presente. La correspondencia con `PQ_h`/`PQ_v` del oráculo vale solo con sobrecarga.
+- **Columnas del barrido sísmico:** se calculan siempre las de Mononobe-Okabe y la de Seed y Whitman; `methods`
+  solo dice cuáles pidió el documento (la web y el PDF muestran esas).
