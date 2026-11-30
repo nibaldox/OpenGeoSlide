@@ -172,7 +172,36 @@ try {
     await w.page.waitForFunction(() => !document.querySelector('.gs-btn-primary')?.disabled, null, { timeout: 60000 });
     const th1 = await valueOf(w.page, 'Carga horizontal, zona 1');
     check('muros: la página calcula FHWA (T_H1 = 168,5)', th1 === '168,5', { valor: th1 });
+    // Las hojas globales de App.css llegan a la página de muros (MB-F0C): sin ellas, la clase .small de App.css no
+    // cambia el tamaño de letra. Se mide con un elemento de sonda para no depender del estado de la página.
+    const css = await w.page.evaluate(() => {
+      const probe = document.createElement('p');
+      probe.className = 'small';
+      probe.textContent = 'sonda';
+      document.body.appendChild(probe);
+      const size = getComputedStyle(probe).fontSize;
+      probe.remove();
+      return size;
+    });
+    check('muros: App.css llega a la página (.small con 0,85 rem = 13.6 px)', css === '13.6px', { fontSize: css });
+    // `.visually-hidden` (App.css y wall.css la definen): oculta el texto para los lectores de pantalla sin ocupar lugar.
+    const hidden = await w.page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.className = 'visually-hidden';
+      probe.textContent = 'solo lectores de pantalla';
+      document.body.appendChild(probe);
+      const s = getComputedStyle(probe);
+      const out = { position: s.position, width: s.width, height: s.height, clip: s.clipPath, margin: s.margin };
+      probe.remove();
+      return out;
+    });
+    check(
+      'muros: .visually-hidden oculta el texto (position absolute, 1 px)',
+      hidden.position === 'absolute' && hidden.width === '1px' && hidden.height === '1px',
+      hidden,
+    );
     await Promise.all(w.pending);
+
     const wallRoute = report('muros', w.records);
     summary.rutas.muros = wallRoute;
     check('muros: ninguna petición (ni al calcular) es el módulo del editor', wallRoute.editor.length === 0, { editor: wallRoute.editor });
