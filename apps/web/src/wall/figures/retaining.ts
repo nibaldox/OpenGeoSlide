@@ -148,7 +148,7 @@ export function momentOfWeights(input: RetainingFigureInput): number {
 export const FRAME = { left: 150, right: 150, top: 34, bottom: 96 } as const;
 /** Tamaño de los rótulos (px) y altura de línea para apilarlos. */
 export const LABEL_FONT = 11;
-export const LABEL_LINE = 14;
+export const LABEL_LINE = 16;
 /** Ancho de un carácter, en em (fuente monoespaciada del tema): ancho estimado = 0,6 · tamaño · caracteres. */
 const CHAR_EM = 0.6;
 
@@ -162,7 +162,19 @@ const WEIGHT_LEN = 34; // px: flechas de los pesos
 const PASSIVE_TAIL = 36; // px: flecha vertical del pasivo
 const NORMAL_TAIL = 24; // px: flecha de la reacción N
 const HDIM_GAP = 8; // px: cota de H a la derecha del muro
-const LABEL_GAP = 3; // px: separación mínima entre rótulos
+const LABEL_GAP = 2; // px: separación mínima entre cajas de rótulos (la fila mide 16 px y la caja del texto, 14 px)
+/**
+ * px: separación mínima de la caja del texto (`getBBox()` en Chrome, sin halo) al eje del trazo más cercano del dibujo.
+ * Son 4 px libres (lo pide MB-F0A) más el medio trazo (≤ 1 px). El halo del texto (1,5 px) queda dentro de esos 4 px.
+ */
+const OBSTACLE_CLEAR = 5;
+/**
+ * Métrica de la fuente monoespaciada del tema, medida en Chrome (`getBBox()` de 11 px: 11 px sobre la línea de base y 3 px
+ * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja: 0,5 em bajo la línea de base (medido, MB-F0A).
+ */
+const ASCENT_EM = 1.0;
+const DESCENT_EM = 0.27;
+const DESCENT_SUB_EM = 0.5;
 const GUIDE_MIN = 6; // px: sin guía si el rótulo ya está junto a su punto
 
 /** Ancho estimado de un rótulo (px) con su texto visible: 0,6 · tamaño de fuente · caracteres. */
@@ -268,10 +280,12 @@ export interface PlacedLabel {
   guide: Guide | null;
 }
 
+/** Caja del texto (sin halo), con la métrica de la fuente medida en Chrome. */
 function boxAt(text: string, fs: number, x: number, y: number, ta: TextAnchor): Box {
   const w = labelWidth(text, fs);
   const x0 = ta === 'start' ? x : ta === 'end' ? x - w : x - w / 2;
-  return { x0, y0: y - 0.8 * fs, x1: x0 + w, y1: y + 0.2 * fs };
+  const descent = text.includes('_') ? DESCENT_SUB_EM : DESCENT_EM;
+  return { x0, y0: y - ASCENT_EM * fs, x1: x0 + w, y1: y + descent * fs };
 }
 
 function insideFrame(b: Box, frame: LabelFrame): boolean {
@@ -295,36 +309,47 @@ function candidates(r: LabelRequest, frame: LabelFrame): Candidate[] {
   const lh = frame.lineHeight;
   const { x, y } = r.anchor;
   const out: Candidate[] = [];
-  if (r.side === 'left') {
-    for (const j of steps(12)) out.push({ x: frame.left, y: y + j * lh, ta: 'end' });
-  } else if (r.side === 'right') {
-    for (const j of steps(12)) out.push({ x: frame.right, y: y + j * lh, ta: 'start' });
-  } else {
-    // above / below: filas hacia arriba o abajo del punto. El texto arranca a la derecha de la flecha (no la cruza).
-    const dir = r.side === 'above' ? -1 : 1;
+  const rowsNear = (dir: number): void => {
+    // filas hacia arriba o abajo del punto. El texto arranca a la derecha de la flecha (no la cruza).
     for (let row = 0; row <= 12; row += 1) {
       for (const d of steps(10)) out.push({ x: x + LABEL_GAP + 1 + d * lh, y: y + dir * row * lh, ta: 'start' });
     }
+  };
+  if (r.side === 'left') {
+    for (const j of steps(12)) out.push({ x: frame.left, y: y + j * lh, ta: 'end' });
+    rowsNear(1);
+    rowsNear(-1);
+  } else if (r.side === 'right') {
+    for (const j of steps(12)) out.push({ x: frame.right, y: y + j * lh, ta: 'start' });
+    rowsNear(1);
+    rowsNear(-1);
+  } else {
+    rowsNear(r.side === 'above' ? -1 : 1);
   }
   return out;
 }
 
+/**
+ * Guía del rótulo separado de su punto: llega al borde del texto que mira al punto, así que nunca cruza el propio rótulo
+ * (MB-F0A: antes siempre llegaba al borde izquierdo y cruzaba el texto cuando el punto estaba a su derecha).
+ */
 function guideFor(r: LabelRequest, box: Box): Guide | null {
+  if (r.side === 'fixed') return null;
   const midY = (box.y0 + box.y1) / 2;
-  let x2: number;
-  let y2: number;
-  if (r.side === 'left') {
-    x2 = box.x1 + LABEL_GAP;
-    y2 = midY;
-  } else if (r.side === 'right' || r.side === 'above' || r.side === 'below') {
-    // La guía llega al borde izquierdo del texto: nunca cruza el propio rótulo.
-    x2 = box.x0 - LABEL_GAP;
-    y2 = midY;
-  } else {
-    return null;
-  }
+  const x2 = r.anchor.x > box.x1 ? box.x1 + LABEL_GAP : box.x0 - LABEL_GAP;
+  const y2 = midY;
   if (Math.hypot(x2 - r.anchor.x, y2 - r.anchor.y) <= GUIDE_MIN) return null;
   return { x1: r.anchor.x, y1: r.anchor.y, x2, y2 };
+}
+
+/** ¿La guía pasa por la caja del rótulo nuevo (sin halo, la guía termina fuera) o cerca de uno ya colocado? */
+function guideCrossesText(guide: Guide, box: Box, placed: PlacedLabel[]): boolean {
+  if (segmentHitsBox(guideLine(guide), box, 0)) return true;
+  return placed.some((p) => segmentHitsBox(guideLine(guide), p.box, OBSTACLE_CLEAR));
+}
+
+function guideLine(g: Guide): PxLine {
+  return { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
 }
 
 /** Resultado de `layoutLabels`: los rótulos colocados, y los que no caben en el dibujo (van a la leyenda bajo la figura). */
@@ -364,11 +389,15 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
     let placed: PlacedLabel | null = null;
     for (const c of candidates(r, frame)) {
       const box = boxAt(r.text, fs, c.x, c.y, c.ta);
-      const crosses = (frame.obstacles ?? []).some((line) => segmentHitsBox(line, box, LABEL_GAP));
-      if (insideFrame(box, frame) && !crosses && out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) {
-        placed = place(r, c.x, c.y, c.ta);
-        break;
-      }
+      const crosses = (frame.obstacles ?? []).some((line) => segmentHitsBox(line, box, OBSTACLE_CLEAR));
+      if (!insideFrame(box, frame) || crosses || !out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) continue;
+      // La guía no puede pasar por ningún texto (el propio ni el de otro rótulo): se mira la caja con su halo.
+      // Ni el texto nuevo queda sobre una guía ya dibujada (a menos de OBSTACLE_CLEAR).
+      if (out.some((p) => p.guide !== null && segmentHitsBox(guideLine(p.guide), box, OBSTACLE_CLEAR))) continue;
+      const guide = guideFor(r, box);
+      if (guide !== null && guideCrossesText(guide, box, out)) continue;
+      placed = place(r, c.x, c.y, c.ta);
+      break;
     }
     if (placed) out.push(placed);
     else legend.push(r);

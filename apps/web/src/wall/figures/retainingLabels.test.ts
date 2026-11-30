@@ -66,6 +66,39 @@ describe('layoutLabels con obstáculos', () => {
   });
 });
 
+describe('layoutLabels: caja real del texto, guías y margen de 4 px (MB-F0A)', () => {
+  const frame = { width: 400, height: 300, left: 200, right: 240, lineHeight: 16 };
+
+  it('una guía no cruza el texto del propio rótulo, aunque el punto esté a su derecha', () => {
+    const { placed } = layoutLabels(
+      [{ id: 'front', text: 'terreno del frente', side: 'above', anchor: { x: 150, y: 150 } }],
+      frame,
+    );
+    const l = placed.find((p) => p.id === 'front');
+    expect(l).toBeDefined();
+    if (l?.guide) expect(segmentHitsBox({ x1: l.guide.x1, y1: l.guide.y1, x2: l.guide.x2, y2: l.guide.y2 }, l.box, 0)).toBe(false);
+  });
+
+  it('la caja de un subíndice llega 0,5 em bajo la línea de base (lo que mide Chrome con P_Ah)', () => {
+    const { placed } = layoutLabels([{ id: 'a', text: 'P_Ah = 1,0', side: 'right', anchor: { x: 180, y: 100 } }], frame);
+    const l = placed[0];
+    expect(l.box.y1 - l.y).toBeGreaterThanOrEqual(0.5 * 11);
+    expect(l.box.y0).toBeLessThanOrEqual(l.y - 11);
+  });
+
+  it('ningún rótulo móvil queda a menos de 4 px de una línea del dibujo (el eje del trazo, menos el medio trazo)', () => {
+    const obstacles: PxLine[] = [{ x1: 0, y1: 120, x2: 400, y2: 120 }];
+    const { placed } = layoutLabels(
+      [{ id: 'a', text: 'PAh = 2,0', side: 'right', anchor: { x: 150, y: 110 } }],
+      { ...frame, obstacles },
+    );
+    for (const l of placed) {
+      // distancia de la caja (sin halo) a la línea horizontal y = 120: el borde inferior de la caja debe quedar ≥ 5 px por encima
+      expect(l.box.y1 <= 120 - 5 || l.box.y0 >= 120 + 5).toBe(true);
+    }
+  });
+});
+
 describe('retainingFigure: rótulos y líneas del dibujo', () => {
   const fig = retainingFigure(BASE, 720, 640);
   const movable = fig.labels.filter((l) => l.id !== 'O' && !/^W\d$/.test(l.id) && l.id !== 'H' && l.id !== 'B');
