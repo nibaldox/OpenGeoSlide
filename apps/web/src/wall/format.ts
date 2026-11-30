@@ -70,6 +70,14 @@ export function formatNumber(value: number | null | undefined, decimals: number)
   return value.toFixed(decimals).replace('.', ',');
 }
 
+/** Decimales de todo factor de seguridad del muro (HUD, tablas, chip): tres, como el editor (UX9-05; MB-E18 punto 4). */
+export const FS_DECIMALS = 3;
+
+/** Un factor de seguridad con `FS_DECIMALS` cifras y coma (`1,380`). `null` → «—». */
+export function fsText(value: number | null | undefined): string {
+  return formatNumber(value, FS_DECIMALS);
+}
+
 export type WallErrorView =
   | { kind: 'document'; code: 'InvalidDocument' | 'Json'; path: string; message: string }
   | { kind: 'text'; message: string };
@@ -145,7 +153,7 @@ export function designRows(design: WallAlternative): DesignRow[] {
     },
     { symbol: 'D_mín', label: 'Empotramiento mínimo (Broms)', unit: 'm', values: [formatNumber(design.embedment_min, 2)] },
     { symbol: 'D', label: 'Empotramiento adoptado', unit: 'm', values: [formatNumber(design.embedment_adopted, 2)] },
-    { symbol: 'FS_D', label: 'Factor de seguridad del empotramiento', unit: '', values: [formatNumber(design.embedment_fs, 2)] },
+    { symbol: 'FS_D', label: 'Factor de seguridad del empotramiento', unit: '', values: [fsText(design.embedment_fs)] },
   ];
 }
 

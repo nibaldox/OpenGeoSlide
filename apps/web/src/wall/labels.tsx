@@ -56,3 +56,45 @@ export function ScrollRegion({ name, children }: { name: string; children: React
     </div>
   );
 }
+
+/** Un campo al que un aviso o un error puede llevar: la ruta de su campo y el paso que la contiene. */
+export interface FieldLink {
+  /** ¿Hay un paso del tipo que contenga esta ruta? Solo entonces se ofrece el enlace. */
+  reachable: (path: string) => boolean;
+  /** Lleva al campo (elige su paso y lo enfoca). */
+  go: (path: string) => void;
+}
+
+/** Una ruta de campo: como texto, o como botón «Ir al campo» si `link` la alcanza (MB-P1U2, punto 4). */
+export function PathLink({ path, link }: { path: string; link?: FieldLink }) {
+  if (path === '') return null;
+  if (!link || !link.reachable(path)) return <code>{path}</code>;
+  return (
+    <button type="button" className="link-button wall-path-link" aria-label={`Ir al campo ${path}`} title="Ir al campo" onClick={() => link.go(path)}>
+      <code>{path}</code>
+    </button>
+  );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Avisos del motor (una línea por aviso, con su ruta si la tiene). Sin avisos, no pinta nada. */
+export function WarningList({ items, link, label = 'Avisos' }: { items: readonly { path: string; message: string }[]; link?: FieldLink; label?: string }) {
+  if (items.length === 0) return null;
+  return (
+    <ul className="wall-warnings" aria-label={label}>
+      {items.map((w, index) => (
+        <li key={index}>
+          {w.path ? (
+            <>
+              <PathLink path={w.path} link={link} />{' '}
+            </>
+          ) : null}
+          <Label text={capitalize(w.message)} />
+        </li>
+      ))}
+    </ul>
+  );
+}

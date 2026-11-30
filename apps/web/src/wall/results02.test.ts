@@ -4,7 +4,7 @@ import { loadRealWallModule, wallWasmBuilt } from './realWasm';
 import {
   assumptionRows02,
   caseEquations,
-  caseGrid,
+  caseRows,
   coefficientRows,
   EQUATIONS02,
   equationRefs02,
@@ -58,18 +58,16 @@ describe('ecuaciones de los tipos 0.2', () => {
 describe('casos del muro en voladizo', () => {
   it('la tabla de casos sigue el orden del informe y marca el caso por omisión', () => {
     const s2 = get<WallRetainingReport>('sintetico_s2_muro');
-    const grid = caseGrid(s2.stability.cases, s2.stability.default_case);
-    expect(grid.columns.map((c) => c.id)).toEqual(s2.stability.cases.map((c) => c.id));
-    expect(grid.columns.filter((c) => c.isDefault).map((c) => c.id)).toEqual([s2.stability.default_case]);
-    expect(grid.rows).toHaveLength(13);
-    expect(grid.rows.every((r) => r.values.length === 3)).toBe(true);
+    const rows = caseRows(s2.stability.cases, s2.stability.default_case);
+    expect(rows.map((r) => r.id)).toEqual(s2.stability.cases.map((c) => c.id));
+    expect(rows.filter((r) => r.isDefault).map((r) => r.id)).toEqual([s2.stability.default_case]);
+    expect(rows).toHaveLength(s2.stability.cases.length);
   });
 
-  it('el FS al volcamiento de la tabla es el del informe, a dos decimales', () => {
+  it('el FS al volcamiento de la tabla es el del informe, a tres decimales', () => {
     const craig = get<WallRetainingReport>('craig_ejemplo_6_4');
-    const grid = caseGrid(craig.stability.cases, craig.stability.default_case);
-    const row = grid.rows.find((r) => r.symbol === 'FS_volc');
-    expect(row?.values[0]).toBe(formatNumber(craig.stability.cases[0].fs_overturning, 2));
+    const rows = caseRows(craig.stability.cases, craig.stability.default_case);
+    expect(rows[0]?.overturning).toBe(formatNumber(craig.stability.cases[0].fs_overturning, 3));
   });
 
   it('las ecuaciones del bloque de casos siguen lo que trae el informe', () => {
