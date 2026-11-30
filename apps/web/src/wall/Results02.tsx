@@ -1,25 +1,19 @@
 // Resultados de los tres tipos de la versión 0.2 (MB-WD, contrato P2.6): muro en voladizo, empuje sísmico y tablestaca.
-// Pinta; las filas, las columnas y las ecuaciones salen de results02.ts. Cada tipo lleva su hueco de figuras a escala
-// (`section[data-figures]`, con las figuras de la Parte 2, MB-WE) y los avisos y las hipótesis del informe. El CSV lo
-// exporta la página (WallPage) con el motor.
+// Sin figuras (van en Lienzo): la tabla de casos del voladizo tiene una fila por caso y se elige con un clic (el HUD y la
+// figura siguen el caso elegido; «Caso mínimo» vuelve al FS más bajo). Pinta; las filas y las ecuaciones salen de results02.ts.
 
-import { useId, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
-import { Label, ScrollRegion, Sub } from './labels';
+import { WarningList, Label, ScrollRegion, Sub, type FieldLink } from './labels';
 import { equationBody, methodName } from './methods';
-import { RetainingDrawing } from './figures/RetainingDrawing';
-import { FigureBoundary } from './figures/FigureBoundary';
-import { SeismicChart } from './figures/SeismicChart';
-import { SheetPileDiagram } from './figures/SheetPileDiagram';
-import { cantileverFigureInput, seismicFigureInput, sheetPileFigureInput } from './figureInputs';
-import type { Doc } from './form';
-import { FigureSection } from './WallFigures02';
 import {
   assumptionRows02,
+  CASE_FORCE_COLUMNS,
   CASE_LABEL,
   caseEquations,
-  caseGrid,
+  caseForceCells,
+  caseRows,
   coefficientRows,
   equationRefs02,
   geometryRows,
@@ -35,7 +29,7 @@ import {
   sheetResidualRows,
   weightTableRows,
   weightTotals,
-  type CaseGrid,
+  type CaseRow,
 } from './results02';
 import type {
   WallAssumption,
@@ -46,12 +40,7 @@ import type {
   WallSeismicMethod,
   WallSeismicTable,
   WallSheetPileReport,
-  WallWarning,
 } from './types';
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 function Equations({ ids }: { ids: readonly string[] }) {
   const refs = equationRefs02(ids).filter((eq) => eq.text !== '');
@@ -74,24 +63,6 @@ function Block({ id, title, equations, children }: { id: string; title: string; 
       <Equations ids={equations} />
       {children}
     </section>
-  );
-}
-
-function Warnings({ warnings }: { warnings: readonly WallWarning[] }) {
-  if (warnings.length === 0) return null;
-  return (
-    <ul className="wall-warnings" aria-label="Avisos">
-      {warnings.map((warning, index) => (
-        <li key={index}>
-          {warning.path ? (
-            <>
-              <code>{warning.path}</code>{' '}
-            </>
-          ) : null}
-          <Label text={capitalize(warning.message)} />
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -131,45 +102,6 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
   );
 }
 
-function CaseTable({ grid }: { grid: CaseGrid }) {
-  return (
-    <ScrollRegion name="Casos del informe, en su orden">
-      <table className="wall-table wall-cases">
-        <caption>Casos del informe, en su orden (el caso por omisión va marcado)</caption>
-        <thead>
-          <tr>
-            <th scope="col">Magnitud</th>
-            <th scope="col">Unidad</th>
-            {grid.columns.map((column) => (
-              <th key={column.id} scope="col" className="num">
-                {column.label}
-                {column.isDefault ? <span className="wall-meta"> (por omisión)</span> : null}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {grid.rows.map((row) => (
-            <tr key={row.symbol}>
-              <td>
-                <Label text={row.label} /> <span className="wall-sym">(<Sym text={row.symbol} />)</span>
-              </td>
-              <td className="wall-unit">{row.unit}</td>
-              {row.values.map((value, index) => (
-                <td key={index} className="num">
-                  <Label text={value} />
-                  {row.min === index ? <span className="wall-meta"> mín.</span> : null}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
-  );
-}
-
-/** Ecuaciones del barrido sísmico según los métodos del documento (EM-4 y EM-6 solo si se piden). */
 function seismicEquations(methods: readonly WallSeismicMethod[]): string[] {
   return [
     ...(methods.includes('mononobe_okabe') ? ['EM-4'] : []),
@@ -289,52 +221,98 @@ function DiagramTable({ rows }: { rows: { name: string; z: string; p: string }[]
 
 // ── Por tipo ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Selector del caso de la figura del muro en voladizo: los casos del informe, en su orden. */
-function CaseSelect({ cases, value, onChange }: { cases: readonly WallRetainingCase[]; value: WallCaseId; onChange: (id: WallCaseId) => void }) {
-  const id = useId();
+/** Una fila de la tabla de casos: el nombre del caso es el botón que lo elige (`aria-pressed`). */
+function CaseTableRow({ row, selected, onSelect }: { row: CaseRow; selected: boolean; onSelect: (id: WallCaseId) => void }) {
   return (
-    <div className="wall-field wall-fig-case">
-      <label htmlFor={id}>Caso de la figura</label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as WallCaseId)}>
-        {cases.map((c) => (
-          <option key={c.id} value={c.id}>
-            {CASE_LABEL[c.id]}
-          </option>
-        ))}
-      </select>
-    </div>
+    <tr data-case={row.id} data-selected={selected ? 'yes' : undefined}>
+      <td>
+        <button type="button" className="wall-case-pick" aria-pressed={selected} onClick={() => onSelect(row.id)}>
+          {row.label}
+        </button>{' '}
+        {row.isDefault ? <span className="wall-meta">(por omisión)</span> : null}
+        {row.minSliding ? <span className="gs-chip wall-tag">mín. desliz.</span> : null}
+        {row.minOverturning ? <span className="gs-chip wall-tag">mín. volc.</span> : null}
+      </td>
+      <td className="num">{row.sliding}</td>
+      <td className="num">{row.slidingWithoutPassive}</td>
+      <td className="num">{row.overturning}</td>
+    </tr>
   );
 }
 
-export function RetainingResults({ report, doc }: { report: WallRetainingReport; doc: Doc }) {
+/** Tabla de casos: una fila por caso, en el orden del informe, con sus FS y las marcas de mínimo. */
+function CaseTable({ cases, defaultCase, selected, onSelect }: { cases: readonly WallRetainingCase[]; defaultCase: WallCaseId; selected: string | null; onSelect: (id: WallCaseId) => void }) {
+  const rows = caseRows(cases, defaultCase);
+  return (
+    <ScrollRegion name="Casos del informe, con sus FS">
+      <table className="wall-table wall-cases">
+        <caption>Casos del informe, en su orden. Pulse un caso para verlo en el HUD y en la figura.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Caso</th>
+            <th scope="col" className="num">
+              FS al deslizamiento
+            </th>
+            <th scope="col" className="num">
+              Sin pasivo
+            </th>
+            <th scope="col" className="num">
+              FS al volcamiento
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <CaseTableRow key={row.id} row={row} selected={selected === row.id} onSelect={onSelect} />
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
+  );
+}
+
+/** Fuerzas y momentos de cada caso (una fila por caso). */
+function ForceTable({ cases }: { cases: readonly WallRetainingCase[] }) {
+  return (
+    <ScrollRegion name="Fuerzas de cada caso">
+      <table className="wall-table">
+        <caption>
+          <Label text="Fuerzas y momentos de cada caso (kN/m; momentos en kN·m/m)" />
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Caso</th>
+            {CASE_FORCE_COLUMNS.map((col) => (
+              <th key={col.key} scope="col" className="num">
+                <Sym text={col.symbol} /> <span className="wall-unit">({col.unit})</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {cases.map((c) => (
+            <tr key={c.id}>
+              <td>{CASE_LABEL[c.id]}</td>
+              {caseForceCells(c).map((value, i) => (
+                <td key={i} className="num">
+                  {value}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollRegion>
+  );
+}
+
+/** Resultados del muro en voladizo: geometría, coeficientes, casos (con selección), fuerzas, sismo e hipótesis. */
+export function RetainingResults({ report, selectedCase, onSelectCase, link }: { report: WallRetainingReport; selectedCase: string | null; onSelectCase: (id: string | null) => void; link?: FieldLink }) {
   const s = report.stability;
-  const grid = caseGrid(s.cases, s.default_case);
   const coulomb = s.cases.some((c) => c.id !== 'rankine');
-  const [picked, setPicked] = useState<WallCaseId>(s.default_case);
-  const caseId = s.cases.some((c) => c.id === picked) ? picked : s.default_case;
   return (
     <div className="wall-result" data-kind="cantilever_retaining">
-      <Warnings warnings={report.warnings} />
-      <FigureSection kind="cantilever_retaining">
-        {(maxWidthPx) => {
-          const drawing = cantileverFigureInput(report, doc, caseId);
-          return (
-            <>
-              <CaseSelect cases={s.cases} value={caseId} onChange={setPicked} />
-              {drawing ? (
-                <FigureBoundary name="muro en voladizo" resetKey={caseId}>
-                  <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} />
-                </FigureBoundary>
-              ) : null}
-              {report.seismic ? (
-                <FigureBoundary name="gráfico sísmico">
-                  <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
-                </FigureBoundary>
-              ) : null}
-            </>
-          );
-        }}
-      </FigureSection>
+      <WarningList items={report.warnings} link={link} />
 
       <Block id="wall-r-1" title="1) Geometría y pesos" equations={['MV-1']}>
         <div className="wall-two">
@@ -349,15 +327,26 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
       </Block>
 
       <Block id="wall-r-3" title="3) Casos de equilibrio y FS estáticos" equations={caseEquations(s.cases)}>
-        <CaseTable grid={grid} />
+        <div className="wall-case-bar">
+          <button type="button" className="gs-btn" disabled={selectedCase === null} onClick={() => onSelectCase(null)}>
+            Caso mínimo
+          </button>
+          <span className="wall-meta">
+            {selectedCase === null ? 'Se muestra el caso con el FS más bajo.' : 'Se muestra el caso elegido. «Caso mínimo» vuelve al FS más bajo.'}
+          </span>
+        </div>
+        <CaseTable cases={s.cases} defaultCase={s.default_case} selected={selectedCase} onSelect={onSelectCase} />
         <p className="wall-meta">
-          FS estáticos: «mín.» marca, en cada FS, el caso con el menor valor (sin contacto no cuenta). El caso por omisión es el
-          marcado en la cabecera.
+          FS estáticos: «mín.» marca, en cada FS, el caso con el menor valor (sin contacto no cuenta). El caso por omisión va marcado.
         </p>
       </Block>
 
+      <Block id="wall-r-4" title="4) Fuerzas por caso" equations={[]}>
+        <ForceTable cases={s.cases} />
+      </Block>
+
       {report.seismic ? (
-        <Block id="wall-r-4" title="4) Sismo: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
+        <Block id="wall-r-5" title="5) Sismo: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
           <SeismicSweep table={report.seismic} />
         </Block>
       ) : null}
@@ -367,42 +356,25 @@ export function RetainingResults({ report, doc }: { report: WallRetainingReport;
   );
 }
 
-export function ThrustResults({ report }: { report: WallEarthThrustReport }) {
+/** Resultados del empuje sísmico: el barrido de k_h y las hipótesis. */
+export function ThrustResults({ report, link }: { report: WallEarthThrustReport; link?: FieldLink }) {
   return (
     <div className="wall-result" data-kind="earth_thrust">
-      <Warnings warnings={report.warnings} />
-      <FigureSection kind="earth_thrust">
-        {(maxWidthPx) => (
-          <FigureBoundary name="gráfico sísmico">
-            <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />
-          </FigureBoundary>
-        )}
-      </FigureSection>
-
+      <WarningList items={report.warnings} link={link} />
       <Block id="wall-e-1" title="1) Empuje sísmico: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
         <SeismicSweep table={report.seismic} />
       </Block>
-
       <HypothesisTable assumptions={report.assumptions} />
     </div>
   );
 }
 
-export function SheetResults({ report, doc }: { report: WallSheetPileReport; doc: Doc }) {
+/** Resultados de la tablestaca: presiones, empotramiento, momento, presión neta y las hipótesis. */
+export function SheetResults({ report, link }: { report: WallSheetPileReport; link?: FieldLink }) {
   const b = report.sheet_pile;
   return (
     <div className="wall-result" data-kind="cantilever_sheet_pile">
-      <Warnings warnings={report.warnings} />
-      <FigureSection kind="cantilever_sheet_pile">
-        {() => {
-          const input = sheetPileFigureInput(report, doc);
-          return input ? (
-            <FigureBoundary name="tablestaca">
-              <SheetPileDiagram input={input} />
-            </FigureBoundary>
-          ) : null;
-        }}
-      </FigureSection>
+      <WarningList items={report.warnings} link={link} />
 
       <Block id="wall-s-1" title="1) Presiones" equations={['TV-1', 'TV-2']}>
         <ValueTable caption="Coeficientes y presiones efectivas" rows={sheetPressureRows(b)} />
@@ -429,11 +401,4 @@ export function SheetResults({ report, doc }: { report: WallSheetPileReport; doc
       <HypothesisTable assumptions={report.assumptions} />
     </div>
   );
-}
-
-/** Resultados de un informe de la versión 0.2: el componente de su tipo (`kind` lo dice el informe). `doc` es el documento del informe (figuras). */
-export function Results02({ report, doc }: { report: WallRetainingReport | WallEarthThrustReport | WallSheetPileReport; doc: Doc }) {
-  if (report.wall_type === 'cantilever_retaining') return <RetainingResults report={report} doc={doc} />;
-  if (report.wall_type === 'earth_thrust') return <ThrustResults report={report} />;
-  return <SheetResults report={report} doc={doc} />;
 }

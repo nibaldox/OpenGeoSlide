@@ -6,7 +6,7 @@
 
 import type { Doc } from './form';
 import { DENSITY_LABELS, SOIL_LABELS, table6Row } from './form';
-import { formatNumber, NO_VALUE, REASON_TEXT, type DesignRow, type ValueRow } from './format';
+import { formatNumber, fsText, NO_VALUE, REASON_TEXT, type DesignRow, type ValueRow } from './format';
 import type { WallAlternative, WallAssumption, WallOptimizationReport, WallRank, WallReport } from './types';
 
 // ── Ecuaciones (contrato §2, versión corta para mostrar) ───────────────────────────────────────────────────
@@ -219,7 +219,7 @@ export function pileRows(report: WallReport, activePressure = true): ValueRow[] 
     { symbol: 'perfil', label: 'Perfil de la pila (MB-18)', unit: '', value: profile },
     ...embedment,
     { symbol: 'D_adopt', label: 'Empotramiento adoptado (MB-21)', unit: 'm', value: fmt(d.embedment_adopted, 2) },
-    { symbol: 'FS_D', label: 'Factor de seguridad del empotramiento adoptado (MB-21)', unit: '', value: fmt(d.embedment_fs, 2) },
+    { symbol: 'FS_D', label: 'Factor de seguridad del empotramiento adoptado (MB-21)', unit: '', value: fsText(d.embedment_fs) },
   ];
 }
 
