@@ -268,15 +268,12 @@ fn s1_optimum_is_3_4_m_and_15_degrees_with_the_published_objective() {
         "θ del óptimo: {}",
         opt["inclination"]
     );
+    // The published objective is the fixture's (MB-E16 point 4 changed it: the surcharge enters the active variant).
     let objective = num(opt, &["objective"]);
-    assert!(
-        close(objective, 1263.8224951148752, TOL),
-        "objetivo del óptimo: {objective}"
-    );
     let fixture_opt = &fixture()["sintetico_s1"]["optimo"];
     assert!(
         close(objective, num(fixture_opt, &["total"]), TOL),
-        "frente al fixture"
+        "objetivo del óptimo frente al fixture: {objective}"
     );
     // The ranking starts with the optimum and is in increasing objective.
     let ranking = rep["optimization"]["ranking"].as_array().expect("ranking");
@@ -310,8 +307,8 @@ fn s1_gap_is_the_fixture_gap_and_there_is_no_near_tie() {
         "relative frente al fixture"
     );
     assert!(
-        (num(gap, &["relative"]) - 0.0461).abs() < 1e-4,
-        "gap ≈ 0,0461: {}",
+        num(gap, &["relative"]) >= 0.005,
+        "brecha por debajo del 0,5 %: {}",
         gap["relative"]
     );
     assert!(

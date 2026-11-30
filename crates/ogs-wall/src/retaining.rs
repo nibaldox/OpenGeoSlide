@@ -10,8 +10,9 @@ use serde::Serialize;
 
 use crate::earth::{coulomb_ka, coulomb_kp, rankine_ka, rankine_kp};
 
-/// MB-E11: with a passive depth `D_p` at or below this value there is no passive wedge (MV-4b is null).
-const NO_WEDGE_DEPTH: f64 = 1e-12;
+/// MB-E11: with a passive depth `D_p` at or below this value there is no passive wedge (MV-4b is null). Shared with the
+/// document rules (MB-E16 point 2).
+pub(crate) const NO_WEDGE_DEPTH: f64 = 1e-12;
 
 /// Geometry of the wall, m, and the unit weight of concrete, kN/m³.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,7 +87,9 @@ pub struct Case {
     pub passive_h: f64,
     pub passive_v: f64,
     pub normal: f64,
-    pub fs_sliding: f64,
+    /// MB-E16 point 1: `None` (`null` in the report) when `N ≤ 0`: without contact in compression under the base the
+    /// friction of the base does not resist, and the warning `base_contact_lost` says so.
+    pub fs_sliding: Option<f64>,
     pub fs_sliding_without_passive: f64,
     pub resisting_moment: f64,
     pub overturning_moment: f64,
@@ -144,10 +147,13 @@ fn assemble(
     let (pph, ppv) = passive;
     let normal = frame.w + pav + pqv - ppv;
     let driving = pah + pqh;
-    let fs_sliding = (normal * frame.tan_delta_base
-        + frame.base_adhesion * frame.b
-        + frame.passive_reduction * pph)
-        / driving;
+    // MB-E16 point 1: without contact (N ≤ 0) the factor is not defined, and the report says `null`.
+    let fs_sliding = (normal > 0.0).then(|| {
+        (normal * frame.tan_delta_base
+            + frame.base_adhesion * frame.b
+            + frame.passive_reduction * pph)
+            / driving
+    });
     let fs_sliding_without_passive =
         ((frame.w + pav + pqv) * frame.tan_delta_base + frame.base_adhesion * frame.b) / driving;
     let resisting_moment = frame.mw + (pav + pqv) * frame.b;

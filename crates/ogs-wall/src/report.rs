@@ -420,6 +420,17 @@ pub enum WarningCode {
     /// P2.6: `surcharge_not_in_seismic`, a wall with surcharge and `seismic` (D14).
     #[serde(rename = "surcharge_not_in_seismic")]
     SurchargeNotInSeismic,
+    /// MB-E16 point 1: `base_contact_lost`, a case with `N ≤ 0` (`fs_sliding` is `null`); `path` `stability.cases.<i>`.
+    #[serde(rename = "base_contact_lost")]
+    BaseContactLost,
+    /// MB-E16 point 5: `kramer_resultant_convention`, a row with `ΔP_AE < 0` (Kramer's convention puts the resultant
+    /// under `H/3`); `path` `seismic.rows.<i>` of the first such row.
+    #[serde(rename = "kramer_resultant_convention")]
+    KramerResultantConvention,
+    /// MB-E16 point 5: `seismic_resultant_outside_wall`, a row whose resultant is outside `(0, H]`; `path`
+    /// `seismic.rows.<i>` of the first such row.
+    #[serde(rename = "seismic_resultant_outside_wall")]
+    SeismicResultantOutsideWall,
 }
 
 // --- Assumptions and warnings (contract §4 and §5; MB-M6) ------------------------------------------------------------
@@ -428,9 +439,10 @@ pub enum WarningCode {
 const NEAR_TIE_GAP: f64 = 0.005;
 /// §5: an inclination below this is not usual with injection by gravity (FHWA §5.3.6).
 const LOW_INCLINATION: f64 = 10.0;
-/// §5: the message of the structural limits; the same text in every type of wall.
+/// §5 and MB-E16 point 7: the message of the structural limits of the soldier pile (the types of 0.2 have their own).
 const STRUCTURAL: &str = "no se revisan etapas constructivas, pandeo, conexiones, capacidad axial de las pilas, \
-deformaciones, estabilidad global ni sismo";
+deformaciones, estabilidad global ni sismo, protección contra la corrosión de los anclajes, ensayos de carga y de \
+aceptación de los anclajes, ni vida útil";
 
 /// A number with the decimal comma of the messages (`2,4`, `5`).
 pub(crate) fn es(v: f64) -> String {
@@ -685,6 +697,8 @@ pub fn warnings(doc: &SoldierPileDocument, report: &Report) -> Vec<Warning> {
     // §5: an SPT count outside the range of the row chosen in table 6.
     if let Transfer::Table(table) = &doc.anchors.bond.ultimate_transfer {
         if let (Some(spt_n), Some(row)) = (table.spt_n, table_row(table)) {
+            // A whole number by validation (MB-E16 point 6).
+            let spt_n = spt_n as i64;
             let (low, high) = (i64::from(row.spt.0), i64::from(row.spt.1));
             if spt_n < low || spt_n > high {
                 out.push(Warning {

@@ -124,7 +124,7 @@ Un tipo nuevo con `"version": "0.1"` es un error con la ruta `version` (D9). Un 
 | `ground.soil.cohesion` | kPa | obligatorio | `0` |
 | `ground.water` | `"none"` o `{ depth, unit_weight? }` | obligatorio | `depth` entre 0 y `retained_height` (motor); `unit_weight` (γ_w) por omisión 9,81 y `> 0` |
 | `design.theory` | `"rankine"` | obligatorio | única teoría de la 0.2 |
-| `design.passive_factor_of_safety` | — (`FS_p`) | 1 | `≥ 1` |
+| `design.passive_factor_of_safety` | — (`FS_p`) | 1 | `≥ 1`; `K_P/FS_p > K_A` (motor, TV-6) |
 | `design.embedment_increase` | — | 0 | `≥ 0` (fracción de `D`) |
 
 ### 2.4 Bloque `seismic`
@@ -148,6 +148,12 @@ El esquema no las expresa; el motor las valida con el mismo `path` y el mismo me
 - un ángulo de roce no supera el φ′ del suelo al que se refiere: `δ_a ≤ φ′₁`, `δ_b ≤ φ′₂`, `δ_a ≤ φ′` en el empuje;
 - el nivel del agua de la tablestaca está entre 0 y `retained_height`, y `γ_sat > γ_w`;
 - la grilla de `k_h`: `from ≤ to`, `to − from` múltiplo de `step`, como máximo 6 decimales y 10 000 valores.
+- el pasivo de Coulomb (EM-3 y MV-4b) tiene solución finita: `sin(φ′₂ + δ_b)·sin φ′₂ < cos δ_b` y `φ′₂ + δ_b < 90 °`.
+  La regla se aplica cuando el documento pide Coulomb y hay cuña (`D_p > 0`); el error va en
+  `interface.base_friction_ratio` o en `interface.base_friction`;
+- la tablestaca tiene empotramiento finito, `K_P/FS_p > K_A` (TV-6), con error en `design.passive_factor_of_safety`.
+  Ese mismo `path` lleva el error si la solución no cierra el equilibrio (residuos de TV-9) o si la geometría no es
+  válida (`L₃ ≥ 0`, `L₅ ≤ L₄`, profundidades crecientes).
 
 El esquema sí expresa: los enums, las cotas, `exactamente uno` de cada par de roce (`oneOf`), las teorías sin repetir
 (`uniqueItems`), la presencia de `unit_weight_sat` con agua (`if`/`then`), `kv` en `(−1, 1)` y los campos obligatorios
@@ -175,6 +181,11 @@ redondean; el informe trae los valores completos.
 Seed y Whitman va aparte (`delta_pae_seed_whitman`) (D11). Con `k_v > 0`, `ΔP_AE` puede ser negativo: en el caso de
 `k_h = 0` del ejemplo sintético S2 vale −2,03 kN/m, porque `P_AE` tiene el peso reducido por `(1 − k_v)`.
 
+Con `ΔP_AE < 0`, EM-5 aplica `ΔP_AE` a `0,6·H` con su signo, y la altura `h` queda bajo `H/3`: el informe da el aviso
+`kramer_resultant_convention`. Si `h` no está en `(0, H]`, `resultant_height` y `overturning_moment` van `null`, sale el
+aviso `seismic_resultant_outside_wall` y la fila conserva su `status` y sus demás magnitudes. El ejemplo de Kramer de
+§7.1 tiene `ΔP_AE > 0` y no da ese aviso.
+
 ### 3.2 Muro en voladizo (MV)
 
 Origen `O` en la arista inferior de la puntera. `B = toe + stem.thickness + heel` y `H = stem.height + base.thickness`.
@@ -195,6 +206,10 @@ Casos del informe, siempre en este orden: `rankine`, `coulomb_corresponding_stat
 `wedge_angle: null` y `P_Ph = P_Pv = 0`. El informe trae los dos casos de Coulomb con cohesión porque no hay
 criterio publicado para elegir uno (D10).
 
+**Contacto bajo la base.** Si `N ≤ 0` en un caso, no hay contacto en compresión bajo la base: la fricción de la base
+supone contacto, así que `fs_sliding` va `null` y sale el aviso `base_contact_lost` por ese caso. `fs_sliding_without_passive`
+se calcula igual, porque su normal no resta `P_Pv`.
+
 ### 3.3 Tablestaca en voladizo (TV)
 
 Con agua: `L₁ = water.depth`, `L₂ = retained_height − L₁`, `γ′ = γ_sat − γ_w`. Sin agua: `L₁ = retained_height`,
@@ -211,6 +226,10 @@ Con agua: `L₁ = water.depth`, `L₂ = retained_height − L₁`, `γ′ = γ_s
 | TV-7 | `σ′₃ = k·L₄`; `σ′₄ = σ′₅ + k·L₄`; `L₅ = (σ′₃·L₄ − 2P) / (σ′₃ + σ′₄)` | Ídem |
 | TV-8 | `z′ = √(2P/k)`; `M_máx = P·(z̄ + z′) − k·z′³/6`, a `L₁ + L₂ + L₃ + z′` del coronamiento | Ídem |
 | TV-9 | Residuos de la presión neta por tramos: fuerza, momento al pie, corte en la profundidad de `M_máx` y `M_máx` integrado. Deben ser menores que `10⁻⁹·P` (fuerzas) y `10⁻⁹·P·(H + D)` (momentos); el integrado coincide con TV-8 con `10⁻⁹` | Verificación interna |
+
+Con `K_P/FS_p ≤ K_A` la constante `k = γ′·(K_Pd − K_A)` de TV-1 no es positiva y no hay empotramiento finito: es un error con `path`
+`design.passive_factor_of_safety` (§5). Lo mismo si la solución no cumple TV-9 o la geometría; el motor no entrega un
+resultado sin equilibrio.
 
 `D_adopt = D·(1 + embedment_increase)` y `total_length = retained_height + D_adopt`. El diagrama de seis puntos es
 `(0, 0)`, `(L₁, σ′₁)`, `(L₁ + L₂, σ′₂)`, `(L₁ + L₂ + L₃, 0)`, `(H + D − L₅, −σ′₃·(D − L₅ − L₃)/L₄)` y `(H + D, σ′₄)`;
@@ -242,12 +261,15 @@ remiten a este documento.
 |---|---|---|---|
 | `structural_checks_not_covered` | Siempre | `""` | `no se revisan la capacidad de soporte ni la excentricidad, el diseño estructural ni la estabilidad global` |
 | `coulomb_passive_with_wall_friction` | Se usa EM-3 con `δ_b > φ′₂/3` | `stability.theories` | `el pasivo de Coulomb se usa con δ_b = 27,00 ° > φ′₂/3 = 12,00 °: con roce grande la curva de Coulomb sobrestima el pasivo` |
+| `base_contact_lost` | Un caso con `N ≤ 0`: no hay contacto bajo la base y `fs_sliding` va `null` (MV-5). Un aviso por caso | `stability.cases.<i>` | `N = -1057,23 kN/m ≤ 0: no hay contacto en compresión bajo la base; la fricción de la base supone contacto y fs_sliding no se calcula (null)` |
+| `surcharge_not_in_seismic` | Hay `seismic` y `surcharge > 0` (D14) | `ground.surcharge` | `la sobrecarga de 10 kPa no entra en el barrido sísmico: el barrido usa solo el relleno` |
 | `mononobe_okabe_no_solution` | Alguna fila de `k_h` sin solución (`φ < ψ`) | `seismic.kh` | `Mononobe-Okabe no tiene solución en 1 de 1 filas; la primera es k_h = 0,650 (φ′ = 34,00 ° < ψ = 35,10 °)` |
 | `seismic_near_limit` | Algún `k_h > 0,8·k_h,lím` con solución | `seismic.kh` | `k_h = 0,500 supera el 80 % de k_h,lím = 0,624: el empuje queda cerca del límite de Mononobe-Okabe` |
-| `surcharge_not_in_seismic` | Hay `seismic` y `surcharge > 0` (D14) | `ground.surcharge` | `la sobrecarga de 10 kPa no entra en el barrido sísmico: el barrido usa solo el relleno` |
+| `kramer_resultant_convention` | Alguna fila con solución y `ΔP_AE < 0` (EM-5): la resultante queda bajo `H/3`. Un aviso, con la primera fila | `seismic.rows.<i>` | `ΔP_AE < 0 en 1 fila(s) con solución (la primera, k_h = 0,000): con ΔP_AE negativo la convención de Kramer (EM-5) aplica ΔP_AE a 0,6·H, y la resultante queda bajo H/3` |
+| `seismic_resultant_outside_wall` | Alguna fila con solución cuya resultante queda fuera de `(0, H]`: `resultant_height` y `overturning_moment` van `null`. Un aviso, con la primera fila | `seismic.rows.<i>` | `la resultante de ΔP_AE queda fuera de la altura del muro (0, 5,000 m] en 1 fila(s) con solución (la primera, k_h = 0,000): resultant_height y overturning_moment van null` |
 
-Los cinco avisos salen en `warnings`, en ese orden cuando aparecen. Los casos de §7.4 comprueban cuatro de ellos
-con `avisos=` en el validador.
+Los avisos salen en `warnings` en el orden de esta tabla. Los casos de §7.4 comprueban con `avisos=` cada aviso de la
+tabla, salvo `structural_checks_not_covered`, que sale en todos los informes.
 
 ## 5. Errores
 
@@ -272,6 +294,8 @@ documento: **rechaza** (las dos validaciones coinciden) o **acepta** (solo el mo
 | Métodos sísmicos vacíos | `seismic.methods` | `indique uno o dos métodos distintos` | rechaza |
 | Tablestaca con agua sin `unit_weight_sat` | `ground.soil.unit_weight_sat` | `es obligatorio con agua` | rechaza |
 | Factor de seguridad del pasivo `0,9` | `design.passive_factor_of_safety` | `debe ser mayor o igual que 1` | rechaza |
+| Pasivo de Coulomb fuera de dominio (φ′₂ = δ_b = 45 °, con cuña) | `interface.base_friction` (o `interface.base_friction_ratio`) | `el pasivo de Coulomb no tiene solución finita con φ′₂ = … ° y δ = … °: el dominio exige sin(φ′₂ + δ)·sin φ′₂ < cos δ y φ′₂ + δ < 90 °; reduzca δ` | acepta |
+| Tablestaca con `K_P/FS_p ≤ K_A` (Das con `FS_p = 11`) | `design.passive_factor_of_safety` | `K_P/FS_p = 0,296 no supera K_A = 0,307: TV-6 exige K_P/FS_p > K_A; con este factor de seguridad no hay empotramiento finito; reduzca FS_p` | acepta |
 | Agua distinta de `"none"` en `earth_thrust` | `ground.water` | `solo se admite "none"` | rechaza |
 | Campo desconocido en un objeto | sección (`stability`, `wall`, `design`, `ground`) | `el documento no coincide con el esquema: …` | rechaza |
 | Sección de otro tipo (`anchors`) en un muro en voladizo | `""` | `el documento no coincide con el esquema: …` | rechaza |
@@ -311,6 +335,9 @@ kh,psi,kae,pae,delta_pae,delta_pae_horizontal,delta_pae_seed_whitman,resultant_h
 
 Con `status: "no_solution"`, los campos de Mononobe-Okabe van vacíos y `psi` y `delta_pae_seed_whitman` se escriben
 igual.
+
+En `cantilever_retaining`, la celda `fs_sliding` va vacía en el caso sin contacto bajo la base (`base_contact_lost`). En
+`earth_thrust`, `resultant_height` y `overturning_moment` van vacíos cuando la resultante queda fuera de `(0, H]`.
 
 **`cantilever_sheet_pile`**: el diagrama, con su `depth` y su `net_pressure` (seis filas):
 
@@ -551,6 +578,24 @@ Avisos:
 [0.5]
 ```
 
+<!-- ogw-fragmento base=craig-6-4 ruta=stability esperado=ok avisos=base_contact_lost esquema=acepta -->
+```json
+{"theories": ["coulomb"], "passive": {"depth": 5.0}}
+```
+
+Con un pasivo de Coulomb de 5 m sobre el ejemplo de Craig, la subpresión del pasivo supera el peso: `N` es negativo y
+`fs_sliding` va `null`.
+
+<!-- ogw-fragmento base=kramer-11-1 ruta=seismic esperado=ok avisos=kramer_resultant_convention esquema=acepta -->
+```json
+{"kh": [0.0], "kv": 0.3, "methods": ["mononobe_okabe", "seed_whitman"]}
+```
+
+<!-- ogw-fragmento base=kramer-11-1 ruta=seismic esperado=ok avisos=kramer_resultant_convention,seismic_resultant_outside_wall esquema=acepta -->
+```json
+{"kh": [0.0], "kv": 0.6, "methods": ["mononobe_okabe"]}
+```
+
 Errores:
 
 <!-- ogw-fragmento base=craig-6-4 ruta=interface.wall_friction esperado=error:indique~exactamente~uno~de~wall_friction_ratio~y~wall_friction esquema=rechaza -->
@@ -601,6 +646,11 @@ Errores:
 "coulomb"
 ```
 
+<!-- ogw-fragmento base=das-tablestaca ruta=design.passive_factor_of_safety esperado=error:no~supera~K_A esquema=acepta -->
+```json
+11.0
+```
+
 ### 7.5 Otros dos ejemplos de la literatura, solo como tabla
 
 No se incluyen como documentos del repositorio; sus datos están en el fixture público del oráculo de la Parte 2
@@ -648,6 +698,9 @@ sección están en las tablas de §7 y en las pruebas indicadas.
   con `D_p = 0` es nulo; reducir `ρ` baja el FS al deslizamiento y no el de volcamiento; reducir `FS_p` alarga la
   tablestaca; los residuos de TV-9 son nulos. Pruebas: `tests/mb2_earth.rs`, `tests/mb2_retaining.rs`,
   `tests/mb2_sheet_pile.rs`.
+- **Casos de contacto, dominio y avisos**: `tests/mb_e16.rs` (contacto bajo la base y CSV), `tests/mb_e16_pasivo.rs`
+  (dominio de Coulomb), `tests/mb_e16_tablestaca.rs` (TV-6 y equilibrio), `tests/mb_e16_sismo.rs` (convención de Kramer y
+  resultante fuera del muro) y `tests/mb_e16_aviso.rs` (aviso estructural del muro berlinés).
 - **Coherencia de tipos**: `tests/mb2_types.rs` lee los ocho documentos 0.2 y el muro berlinés con `"version": "0.2"`
   (el informe es el de la 0.1 salvo `document_version`), y comprueba cada regla de §2 con su `path` y su mensaje.
 
@@ -693,6 +746,7 @@ OGS_BIN=target/release/ogs env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.
 env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with jsonschema \\
     python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
 cargo test -p ogs-wall --release --test mb2_types --test mb2_retaining --test mb2_seismic --test mb2_sheet_pile
+cargo test -p ogs-wall --release --test mb_e16 --test mb_e16_pasivo --test mb_e16_tablestaca --test mb_e16_sismo --test mb_e16_aviso
 ```
 
 `test_schema_wall.py` prueba que el esquema 0.2 acepta los ocho documentos 0.2 y los de la 0.1, rechaza los inválidos

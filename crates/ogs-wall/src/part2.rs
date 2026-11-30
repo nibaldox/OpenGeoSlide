@@ -165,14 +165,7 @@ pub(crate) fn retaining(doc: &RetainingDocument) -> Result<RetainingReport, Wall
         Some(passive) => (passive.depth, passive.reduction, passive.coulomb_cohesion),
         None => (PassiveDepth::default(), 1.0, CoulombCohesion::default()),
     };
-    let front_cover = ground.front_cover;
-    let passive_depth = match depth {
-        PassiveDepth::Rule(DepthRule::ToKeyBottom) => {
-            front_cover + key.map_or(0.0, |(key_depth, _, _)| key_depth)
-        }
-        PassiveDepth::Rule(DepthRule::ToBaseBottom) => front_cover,
-        PassiveDepth::Meters(meters) => meters,
-    };
+    let passive_depth = doc.passive_depth();
 
     let options = Options {
         delta_active,
@@ -255,7 +248,15 @@ pub(crate) fn retaining(doc: &RetainingDocument) -> Result<RetainingReport, Wall
     };
 
     let assumptions = retaining_assumptions(doc, passive_depth, depth, cohesion_case, reduction);
-    let warnings = retaining_warnings(doc, delta_base, phi1, phi2, surcharge, seismic.as_ref());
+    let warnings = retaining_warnings(
+        doc,
+        delta_base,
+        phi1,
+        phi2,
+        surcharge,
+        &stability.cases,
+        seismic.as_ref(),
+    );
     let report = RetainingReport {
         engine: engine(),
         document_version: doc.version.clone(),
@@ -384,13 +385,15 @@ fn retaining_assumptions(
 }
 
 /// The warnings of a cantilever wall (P2.6), in their order: the structural limits, the Coulomb passive with wall
-/// friction, the sweep without solution, the sweep near its limit and the surcharge out of the sweep.
+/// friction, the cases without base contact (MB-E16 point 1), the sweep without solution, the sweep near its limit,
+/// the sweep's new notices (MB-E16 point 5) and the surcharge out of the sweep.
 fn retaining_warnings(
     doc: &RetainingDocument,
     delta_base: f64,
     phi1: f64,
     phi2: f64,
     surcharge: f64,
+    cases: &[Case],
     seismic: Option<&SeismicTable>,
 ) -> Vec<Warning> {
     let mut out = vec![Warning {
@@ -409,6 +412,18 @@ fn retaining_warnings(
             path: "stability.theories".to_string(),
         });
     }
+    for (i, case) in cases.iter().enumerate() {
+        if case.fs_sliding.is_none() {
+            out.push(Warning {
+                code: WarningCode::BaseContactLost,
+                message: format!(
+                    "N = {} kN/m ≤ 0: no hay contacto en compresión bajo la base; la fricción de la base supone contacto y fs_sliding no se calcula (null)",
+                    fixed(case.normal, 2)
+                ),
+                path: format!("stability.cases.{i}"),
+            });
+        }
+    }
     if let Some(table) = seismic {
         push_seismic_warnings(&mut out, table, phi1);
     }
@@ -425,8 +440,8 @@ fn retaining_warnings(
     out
 }
 
-/// The sweep warnings shared by the walls and the earth thrust (P2.6): Mononobe-Okabe without solution and `k_h`
-/// above 80 % of `k_h,lím` with a solution.
+/// The sweep warnings shared by the walls and the earth thrust (P2.6): Mononobe-Okabe without solution, `k_h` above 80 %
+/// of `k_h,lím` with a solution, and the two notices of the resultant of MB-E16 point 5.
 fn push_seismic_warnings(out: &mut Vec<Warning>, table: &SeismicTable, phi_deg: f64) {
     let no_solution: Vec<&SeismicRow> = table
         .rows
@@ -461,6 +476,45 @@ fn push_seismic_warnings(out: &mut Vec<Warning>, table: &SeismicTable, phi_deg: 
                 fixed(table.kh_limit, 3)
             ),
             path: "seismic.kh".to_string(),
+        });
+    }
+    // MB-E16 point 5: with ΔP_AE < 0 Kramer's convention puts −k_v·P_A at 0,6·H, so the resultant goes under H/3; and a
+    // resultant outside (0, H] is reported as null. One notice each, with the path of the first row it touches.
+    let negative: Vec<(usize, &SeismicRow)> = table
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            row.status == SeismicStatus::Ok && row.delta_pae.is_some_and(|d| d < 0.0)
+        })
+        .collect();
+    if let Some((index, first)) = negative.first() {
+        out.push(Warning {
+            code: WarningCode::KramerResultantConvention,
+            message: format!(
+                "ΔP_AE < 0 en {} fila(s) con solución (la primera, k_h = {}): con ΔP_AE negativo la convención de Kramer (EM-5) aplica ΔP_AE a 0,6·H, y la resultante queda bajo H/3",
+                negative.len(),
+                fixed(first.kh, 3)
+            ),
+            path: format!("seismic.rows.{index}"),
+        });
+    }
+    let outside: Vec<(usize, &SeismicRow)> = table
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.status == SeismicStatus::Ok && row.resultant_height.is_none())
+        .collect();
+    if let Some((index, first)) = outside.first() {
+        out.push(Warning {
+            code: WarningCode::SeismicResultantOutsideWall,
+            message: format!(
+                "la resultante de ΔP_AE queda fuera de la altura del muro (0, {} m] en {} fila(s) con solución (la primera, k_h = {}): resultant_height y overturning_moment van null",
+                fixed(table.height, 3),
+                outside.len(),
+                fixed(first.kh, 3)
+            ),
+            path: format!("seismic.rows.{index}"),
         });
     }
 }
@@ -545,6 +599,11 @@ pub(crate) fn sheet_pile(doc: &SheetPileDocument) -> Result<SheetPileReport, Wal
         phi_deg: soil.friction_angle,
         fs_passive: fs,
     });
+    // MB-E16 point 3: an equilibrium that does not close (TV-9) or a geometry out of order is an error, not a result.
+    sheet_pile::check(&result).map_err(|message| WallError::InvalidDocument {
+        path: "design.passive_factor_of_safety".to_string(),
+        message,
+    })?;
     let embedment_adopted = result.embedment * (1.0 + increase);
     let block = SheetPileBlock {
         ka: result.ka,
@@ -728,13 +787,13 @@ fn ensure_finite_retaining(report: &RetainingReport) -> Result<(), WallError> {
                 case.passive_h,
                 case.passive_v,
                 case.normal,
-                case.fs_sliding,
                 case.fs_sliding_without_passive,
                 case.resisting_moment,
                 case.overturning_moment,
                 case.fs_overturning,
             ],
         );
+        f.maybe(&format!("{p}.fs_sliding"), case.fs_sliding);
         f.maybe(&format!("{p}.wedge_angle"), case.wedge_angle);
     }
     if let Some(table) = &report.seismic {

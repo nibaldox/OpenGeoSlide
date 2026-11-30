@@ -38,6 +38,8 @@ pub(crate) struct Inputs {
     pub gamma2: f64,
     pub phi2: f64,
     pub envelope: Envelope,
+    /// Uniform surcharge `q` (kPa): it enters the active pressure below the excavation (MB-19 and MB-21, MB-E16 point 4).
+    pub surcharge: f64,
     /// `T_H1`, `T_H2` (kN/m).
     pub th: [f64; 2],
     /// `R` (kN/m).
@@ -100,6 +102,7 @@ impl Inputs {
             gamma2: ground.below_subgrade.unit_weight,
             phi2: ground.below_subgrade.friction_angle,
             envelope,
+            surcharge: ground.surcharge(),
             th: [t1, t2],
             reaction,
             m1,
@@ -245,6 +248,7 @@ pub(crate) fn alternative(inp: &Inputs, s: f64, theta: f64, rules: Rules) -> Alt
         inp.b,
         inp.gamma1,
         inp.h,
+        inp.surcharge,
         inp.gamma2,
         inp.phi2,
         inp.fs_passive,
@@ -255,6 +259,7 @@ pub(crate) fn alternative(inp: &Inputs, s: f64, theta: f64, rules: Rules) -> Alt
         inp.b,
         inp.gamma1,
         inp.h,
+        inp.surcharge,
         inp.gamma2,
         inp.phi2,
         inp.fs_passive,
@@ -267,6 +272,7 @@ pub(crate) fn alternative(inp: &Inputs, s: f64, theta: f64, rules: Rules) -> Alt
         inp.b,
         inp.gamma1,
         inp.h,
+        inp.surcharge,
         inp.gamma2,
         inp.phi2,
         inp.with_active,

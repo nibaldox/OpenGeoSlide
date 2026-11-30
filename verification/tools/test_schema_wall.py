@@ -121,7 +121,8 @@ RECHAZA_EN_AMBOS = [
      "pile.allowable_ratio", "debe ser mayor que 0 y como máximo 1"),
     ("spt_no_entero", [("anchors.bond.ultimate_transfer",
                         {"table": "fhwa_table_6", "soil": "sand", "density": "loose", "spt_n": 2.5})],
-     "anchors", "el documento no coincide con el esquema:"),
+     "anchors.bond.ultimate_transfer.spt_n",
+     "debe ser un número entero, con parte decimal nula y dentro del rango de 64 bits"),
     ("suelo_fuera_de_la_tabla_6", [("anchors.bond.ultimate_transfer",
                                     {"table": "fhwa_table_6", "soil": "gravel", "density": "loose"})],
      "anchors.bond.ultimate_transfer", 'combinación no válida de la tabla 6 de FHWA: soil "gravel" con density "loose"'),
@@ -146,11 +147,6 @@ SOLO_MOTOR = [
     ("bulbo_max_menor_que_min", [("anchors.bond.max_length", 4.0)],
      "anchors.bond.max_length", "debe ser mayor o igual que min_length",
      "compara dos campos del bulbo"),
-    ("spt_con_punto_decimal", [("anchors.bond.ultimate_transfer",
-                                {"table": "fhwa_table_6", "soil": "sand_and_gravel",
-                                 "density": "medium_dense", "spt_n": 8.0})],
-     "anchors", "el documento no coincide con el esquema:",
-     "JSON Schema toma 8.0 como entero; serde exige un entero sin punto decimal"),
     ("holgura_sin_espacio_util", [("pile.radial_clearance", 0.31)],
      "pile.radial_clearance", "la holgura deja sin espacio útil la perforación (b − 2·holgura ≤ 0)",
      "compara la holgura con wall.shaft_diameter"),
@@ -176,6 +172,10 @@ VALIDOS = [
     ("margen_en_metros_objetivo_adoptado_lineal", [
         ("anchors.unbonded.margin", 2.0),
         ("optimization.objective", {"embedment": "adopted", "count": "linear"})]),
+    # MB-E16 punto 6: el motor acepta 8.0 como 8, igual que el esquema (entero JSON con punto decimal nulo).
+    ("spt_con_punto_decimal", [("anchors.bond.ultimate_transfer",
+                                {"table": "fhwa_table_6", "soil": "sand_and_gravel",
+                                 "density": "medium_dense", "spt_n": 8.0})]),
     ("tabla_6_con_spt_y_justificacion", [
         ("anchors.bond.ultimate_transfer",
          {"table": "fhwa_table_6", "soil": "sand_and_gravel", "density": "medium_dense", "spt_n": 20}),

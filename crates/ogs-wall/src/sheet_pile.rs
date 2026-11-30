@@ -216,6 +216,66 @@ pub fn solve(input: &SheetPileInput) -> SheetPileResult {
     }
 }
 
+/// MB-E16 point 3: a solution is a result only if the residuals of TV-9 are within their tolerances (`1e-9·P` for the
+/// forces, `1e-9·P·(H + D)` for the moment at the toe, `1e-9·M_máx` for the integrated maximum moment) and the geometry is
+/// in order (`L₃ ≥ 0`, `L₅ ≤ L₄`, nodes of the diagram at increasing depth). `Err` is the message of the report's error.
+/// A `NaN` is not caught here: the report's finite check does it.
+pub fn check(result: &SheetPileResult) -> Result<(), String> {
+    let r = &result.residuals;
+    let p = result.p.abs();
+    let total = result.l1 + result.l2 + result.embedment;
+    let tol_force = 1e-9 * p;
+    let tol_moment = 1e-9 * p * total;
+    let tol_max = 1e-9 * result.max_moment.abs();
+    if r.force.abs() > tol_force {
+        return Err(format!(
+            "el equilibrio de la tablestaca no cierra: el residuo de la fuerza es {} kN/m, frente a 1e-9·P = {}; revise los datos del documento",
+            r.force, tol_force
+        ));
+    }
+    if r.shear_at_max_moment.abs() > tol_force {
+        return Err(format!(
+            "el equilibrio de la tablestaca no cierra: el residuo del corte en M_máx es {} kN/m, frente a 1e-9·P = {}; revise los datos del documento",
+            r.shear_at_max_moment, tol_force
+        ));
+    }
+    if r.moment_at_toe.abs() > tol_moment {
+        return Err(format!(
+            "el equilibrio de la tablestaca no cierra: el residuo del momento al pie es {} kN·m/m, frente a 1e-9·P·(H + D) = {}; revise los datos del documento",
+            r.moment_at_toe, tol_moment
+        ));
+    }
+    if r.max_moment_integrated.abs() > tol_max {
+        return Err(format!(
+            "el M_máx integrado difiere de la forma cerrada en {} kN·m/m, frente a 1e-9·M_máx = {}; revise los datos del documento",
+            r.max_moment_integrated, tol_max
+        ));
+    }
+    if result.l3 < 0.0 {
+        return Err(format!(
+            "la geometría de la tablestaca no es consistente: L₃ = {} m es negativo",
+            result.l3
+        ));
+    }
+    if result.l5 > result.l4 {
+        return Err(format!(
+            "la geometría de la tablestaca no es consistente: L₅ = {} m supera L₄ = {} m",
+            result.l5, result.l4
+        ));
+    }
+    for (i, pair) in result.diagram.windows(2).enumerate() {
+        if pair[1][0] < pair[0][0] {
+            return Err(format!(
+                "la geometría de la tablestaca no es consistente: los nodos del diagrama no están en profundidad creciente (nodo {} a {} m tras {} m)",
+                i + 2,
+                pair[1][0],
+                pair[0][0]
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The points `0`, the kinks of the net pressure that lie strictly inside `(0, end)`, and `end`, in order and
 /// without repetitions. Between two consecutive points the net pressure is linear.
 fn nodes(end: f64, kinks: &[f64]) -> Vec<f64> {
@@ -246,4 +306,67 @@ fn arm_integral<F: Fn(f64) -> f64>(f: &F, xs: &[f64], c: f64) -> f64 {
             (v - u) / 6.0 * (2.0 * fu * gu + fu * gv + fv * gu + 2.0 * fv * gv)
         })
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A solvable input: a water level at 2 m under a crest of 5 m, `φ′` = 30° and `FS_p` = 2 (MB-E16 point 3).
+    fn input() -> SheetPileInput {
+        SheetPileInput {
+            l1: 2.0,
+            l2: 3.0,
+            gamma: 15.9,
+            gamma_submerged: 9.52,
+            phi_deg: 30.0,
+            fs_passive: 2.0,
+        }
+    }
+
+    #[test]
+    fn check_accepts_a_solution_of_the_domain() {
+        let result = solve(&input());
+        assert_eq!(check(&result), Ok(()));
+    }
+
+    #[test]
+    fn check_rejects_a_force_residual_above_1e_minus_9_p() {
+        let mut result = solve(&input());
+        result.residuals.force = 1e-6;
+        let message = check(&result).expect_err("la fuerza residual supera 1e-9·P");
+        assert!(message.contains("fuerza"), "mensaje: {message}");
+    }
+
+    #[test]
+    fn check_rejects_a_moment_residual_above_1e_minus_9_p_times_h_plus_d() {
+        let mut result = solve(&input());
+        result.residuals.moment_at_toe = 1e-3;
+        let message = check(&result).expect_err("el momento residual supera 1e-9·P·(H+D)");
+        assert!(message.contains("momento"), "mensaje: {message}");
+    }
+
+    #[test]
+    fn check_rejects_a_max_moment_not_integrated_to_1e_minus_9() {
+        let mut result = solve(&input());
+        result.residuals.max_moment_integrated = 1e-3;
+        let message = check(&result).expect_err("M_máx integrado lejos de su forma cerrada");
+        assert!(message.contains("M_máx"), "mensaje: {message}");
+    }
+
+    #[test]
+    fn check_rejects_l5_above_l4() {
+        let mut result = solve(&input());
+        result.l5 = result.l4 + 1.0;
+        let message = check(&result).expect_err("L₅ no puede superar L₄");
+        assert!(message.contains("L₅"), "mensaje: {message}");
+    }
+
+    #[test]
+    fn check_rejects_nodes_of_the_diagram_out_of_depth_order() {
+        let mut result = solve(&input());
+        result.diagram[2][0] = result.diagram[1][0] - 1.0;
+        let message = check(&result).expect_err("los nodos deben estar en profundidad creciente");
+        assert!(message.contains("diagrama"), "mensaje: {message}");
+    }
 }

@@ -39,7 +39,7 @@ fn hand_made_case(id: CaseId, wedge_angle: Option<f64>) -> Case {
         passive_h: 2.0,
         passive_v: 0.0,
         normal: 3.0,
-        fs_sliding: 2.5,
+        fs_sliding: Some(2.5),
         fs_sliding_without_passive: 1.5,
         resisting_moment: 10.0,
         overturning_moment: 4.0,

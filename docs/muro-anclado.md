@@ -29,8 +29,9 @@ uniforme opcional; exactamente dos filas de anclajes; `wall.type: "soldier_pile_
 **No admite.** Cualquier otro caso es un error con la ruta del campo; el motor no extrapola.
 
 **No revisa** (el informe lo dice siempre con el aviso `structural_checks_not_covered`): etapas constructivas, pandeo,
-conexiones, capacidad axial de las pilas, deformaciones, estabilidad global ni sismo. Tampoco dimensiona el entablado,
-la placa ni la cabeza de los anclajes.
+conexiones, capacidad axial de las pilas, deformaciones, estabilidad global, sismo, protección contra la corrosión de los
+anclajes, ensayos de carga y de aceptación de los anclajes, ni vida útil. Tampoco dimensiona el entablado, la placa ni la
+cabeza de los anclajes.
 
 **Uso**
 
@@ -65,7 +66,7 @@ hacia abajo. Los objetos rechazan campos desconocidos y los arreglos en lugar de
 | `anchors.inclination` | ° (`θ`) | obligatorio | `0 ≤ θ ≤ 45` |
 | `anchors.spacing` | m (`s`) | obligatorio | `> 0` |
 | `anchors.tendon` | `{ type: "strand", strand_smts (kN) }` o `{ type: "bar" }` | obligatorio | `strand_smts > 0`, obligatorio con `strand`, prohibido con `bar` |
-| `anchors.bond.ultimate_transfer` | kN/m, o `{ table: "fhwa_table_6", soil, density, spt_n? }` | obligatorio | número `> 0`; combinación de la tabla 6 (motor); `spt_n` entero `≥ 0` |
+| `anchors.bond.ultimate_transfer` | kN/m, o `{ table: "fhwa_table_6", soil, density, spt_n? }` | obligatorio | número `> 0`; combinación de la tabla 6 (motor); `spt_n` entero `≥ 0`, escrito con o sin punto decimal (`8` o `8.0`) |
 | `anchors.bond.factor_of_safety` | — (`FS_b`) | obligatorio | `> 0` |
 | `anchors.bond.min_length`, `max_length`, `length_step` | m | obligatorios | `min > 0`; `max ≥ min` (motor); `step > 0` |
 | `anchors.bond.justification` | texto | opcional | se copia a `assumptions` |
@@ -150,13 +151,14 @@ Cualquier otra combinación es un error. Con `spt_n` fuera del rango de la fila,
 |---|---|---|
 | MB-17 | `M_pila = M_máx·s`; `S_req = 1000·M_pila/(r·f_y)` en cm³ (`M` en kN·m, `f_y` en MPa) | FHWA §5.4.1 |
 | MB-18 | Perfil: el primero del catálogo ordenado por `S_x` creciente con `S_x ≥ S_req` y diagonal `√(d² + b_f²) ≤ (b − 2·holgura)·1000` mm. Si no hay ninguno, inviable (`no_profile`) | FHWA ap. A; catálogo AISC (véase abajo) |
-| MB-19 | Broms con activo: `A = (b·γ₂/2)·(3·K_P2/FS_p − K_A2)`, `B = b·K_A2·γ₁·H`, `D_mín = [B + √(B² + 4·A·R·s)] / (2A)` | FHWA §5.5.2.1 y §5.5.3 |
+| MB-19 | Broms con activo: `A = (b·γ₂/2)·(3·K_P2/FS_p − K_A2)`, `B = b·K_A2·(γ₁·H + q)`, `D_mín = [B + √(B² + 4·A·R·s)] / (2A)` | FHWA §5.5.2.1 y §5.5.3 |
 | MB-20 | Broms sin activo: `D_mín = √[FS_p·R·s / (1,5·K_P2·γ₂·b)]` | FHWA §5.5.2.1 (Broms, 1965) |
-| MB-21 | `D_adopt = ceil_step(D_mín; Δ_D)`; `FS_D = 1,5·K_P2·γ₂·b·D_adopt² / (R·s + act)`, con `act = b·K_A2·(γ₁·H·D_adopt + γ₂·D_adopt²/2)` si la variante lleva activo y `act = 0` si no | Esta documentación |
+| MB-21 | `D_adopt = ceil_step(D_mín; Δ_D)`; `FS_D = 1,5·K_P2·γ₂·b·D_adopt² / (R·s + act)`, con `act = b·K_A2·((γ₁·H + q)·D_adopt + γ₂·D_adopt²/2)` si la variante lleva activo y `act = 0` si no | Esta documentación |
 | MB-22 | Inviable (`spacing_below_3b`) si `s < 3b − 1e-9` | FHWA §5.5.2.1 |
 
-`b` es `wall.shaft_diameter`. La sobrecarga no entra en el activo bajo el fondo. `embedment_min` es el `D_mín` de la
-variante del documento; `embedment_min_without_active` es siempre el de MB-20.
+`b` es `wall.shaft_diameter` y `q` es `ground.surcharge`. Con activo, la sobrecarga entra en el activo bajo el fondo
+como tensión vertical sobre el trasdós (`γ₁·H + q`). MB-20 no tiene activo y no cambia. `embedment_min`
+es el `D_mín` de la variante del documento; `embedment_min_without_active` es siempre el de MB-20.
 
 El catálogo integrado son cinco perfiles W de AISC Shapes Database v16.0 (W16x26, W14x30, W16x31, W18x35 y W18x40), con
 `S_x`, `d` y `b_f` en pulgadas convertidas a cm³ y mm. Un catálogo propio del documento se recorre en el orden en que
@@ -234,6 +236,18 @@ Ejemplo de un aviso sobre el ejemplo de la sección 6: una inclinación de 8° e
 {"table": "fhwa_table_6", "soil": "sand_and_gravel", "density": "medium_dense", "spt_n": 8}
 ```
 
+El mismo N escrito con punto decimal (`8.0`) da el mismo informe. Una fracción no es un N del SPT y sale como error:
+
+<!-- ogw-fragmento base=fhwa-ejemplo-1 ruta=anchors.bond.ultimate_transfer esperado=ok esquema=acepta avisos=bond_density_mismatch -->
+```json
+{"table": "fhwa_table_6", "soil": "sand_and_gravel", "density": "medium_dense", "spt_n": 8.0}
+```
+
+<!-- ogw-fragmento base=fhwa-ejemplo-1 ruta=anchors.bond.ultimate_transfer esperado=error:debe~ser~un~número~entero esquema=rechaza -->
+```json
+{"table": "fhwa_table_6", "soil": "sand_and_gravel", "density": "medium_dense", "spt_n": 8.5}
+```
+
 ## 5. Errores
 
 `WallError` tiene dos variantes. Su texto (`Display`) va en español y empieza por el código:
@@ -265,6 +279,7 @@ tabla siguiente, en su orden. Una ruta vacía (`""`) es la raíz.
 | `strand_smts` ausente con torón | `anchors.tendon.strand_smts` | `es obligatorio con type "strand"` |
 | `strand_smts` con barra | `anchors.tendon.strand_smts` | `no corresponde con type "bar"` |
 | Combinación de la tabla 6 | `anchors.bond.ultimate_transfer` | `combinación no válida de la tabla 6 de FHWA: soil "<s>" con density "<d>"` |
+| `spt_n` con fracción (`8.5`) | `anchors.bond.ultimate_transfer.spt_n` | `debe ser un número entero, con parte decimal nula y dentro del rango de 64 bits` |
 | `max_length` menor que `min_length` | `anchors.bond.max_length` | `debe ser mayor o igual que min_length` |
 | `allowable_ratio` | `pile.allowable_ratio` | `debe ser mayor que 0 y como máximo 1` |
 | Holgura | `pile.radial_clearance` | `la holgura deja sin espacio útil la perforación (b − 2·holgura ≤ 0)` |
@@ -304,7 +319,7 @@ El ejemplo es el de FHWA-IF-99-015 (GEC 4), apéndice A, ejemplo de diseño 1: m
 `b = 0,6 m`. El diseño inicial es `s = 2,5 m` y `θ = 15°`, con `q_u = 100 kN/m`, `FS_b = 2` y torones de 260,7 kN.
 El barrido busca `s` entre 2,0 y 3,6 m y `θ` entre 10° y 30°.
 
-<!-- ogw-ejemplo nombre=fhwa-ejemplo-1 avisos=embedment_governed_by_step cifras=pressure.pe:43.57,pressure.ps:3.243,loads.th.0:168.49,loads.th.1:172.14,loads.reaction:36.71,loads.m1:75.69,loads.m23:65.83,design.design_load.0:436.09,design.design_load.1:445.53,design.bond_required.1:8.91,design.section_modulus_required:997.2,design.unbonded_geometric.0:5.737,design.unbonded_geometric.1:3.897,design.margin:2.0,design.strands.0:3,design.strands.1:3,optimization.optimum.spacing:2.8,optimization.optimum.inclination:15.0,optimization.optimum.objective:1512.62,optimization.feasible:25,optimization.runner_up_gap.relative:0.0186,design.objective:1597.46,optimization.comparison.savings:84.84 -->
+<!-- ogw-ejemplo nombre=fhwa-ejemplo-1 avisos=embedment_governed_by_step cifras=pressure.pe:43.57,pressure.ps:3.243,loads.th.0:168.49,loads.th.1:172.14,loads.reaction:36.71,loads.m1:75.69,loads.m23:65.83,design.design_load.0:436.09,design.design_load.1:445.53,design.bond_required.1:8.91,design.section_modulus_required:997.2,design.unbonded_geometric.0:5.737,design.unbonded_geometric.1:3.897,design.margin:2.0,design.strands.0:3,design.strands.1:3,optimization.optimum.spacing:2.8,optimization.optimum.inclination:15.0,optimization.optimum.objective:1513.31,optimization.feasible:25,optimization.runner_up_gap.relative:0.0186,design.objective:1598.24,optimization.comparison.savings:84.92 -->
 ```json
 {
   "format": "opengeoslide-wall",
@@ -417,13 +432,13 @@ La última fila no es una salida del informe: es la fórmula de MB-16 con los to
 | Carga admisible de 3 torones de 260,7 kN (kN; 0,6·3·SMTS) | 469 | 469,3 | +0,06 % | 0,2 % | sí |
 
 **El empotramiento no se compara.** El ejemplo fija 2,0 m con otro método (Wang-Reese). El motor usa Broms con el
-`φ′₂ = 39°` del documento, así que el `D_mín` del motor (1,699 m) no tiene cifra publicada con la que comparar. Por la
-misma razón, la ficha `D_adopt` de 2,0 m con paso de 0,5 m dispara el aviso `embedment_governed_by_step`: la diferencia
-entre `D_adopt` y `D_mín` (0,30 m) es al menos la mitad del paso (0,25 m).
+`φ′₂ = 39°` del documento, así que el `D_mín` del motor (1,719 m, con la sobrecarga de 11 kPa en el activo) no tiene cifra
+publicada con la que comparar. Por la misma razón, la ficha `D_adopt` de 2,0 m con paso de 0,5 m dispara el aviso
+`embedment_governed_by_step`: la diferencia entre `D_adopt` y `D_mín` (0,28 m) es al menos la mitad del paso (0,25 m).
 
 **Barrido del mismo ejemplo.** Con `optimization` del documento hay 45 alternativas, de las cuales 25 son viables. El
-óptimo es `s = 2,8 m` y `θ = 15°`, con objetivo 1512,62; el diseño del documento (`s = 2,5 m`, `θ = 15°`) vale 1597,46.
-El ahorro es 84,84, es decir 5,31 % del objetivo del diseño del documento. La segunda alternativa (`s = 2,8 m`,
+óptimo es `s = 2,8 m` y `θ = 15°`, con objetivo 1513,31; el diseño del documento (`s = 2,5 m`, `θ = 15°`) vale 1598,24.
+El ahorro es 84,92, es decir 5,31 % del objetivo del diseño del documento. La segunda alternativa (`s = 2,8 m`,
 `θ = 10°`) queda a 1,86 % del óptimo, por encima del 0,5 % del aviso de empate, así que no hay `optimum_near_tie`. Al
 redondear el bulbo sin `ceil_step` (MB-25), el óptimo no cambia (`sensitivity.optimum_changes = false`).
 
@@ -448,10 +463,10 @@ documento. Se corren con los comandos al final.
 - **O4, regresión entre implementaciones.** Caso sintético `sintetico_s1` (datos inventados, sin relación con obra
   alguna): 45 alternativas comparadas campo por campo con el oráculo público (`verification/wall/oraculo.py`, fixture
   `crates/ogs-wall/tests/data/oraculo_mb.json`), con tolerancia relativa de `1e-9`. Cifras del caso: `T_H1 = 116,70`;
-  `T_H2 = 124,79`; `R = 25,95`; `M₁ = 34,58`; `M₂₃ = 42,00`; `D_mín = 1,4754` con activo y `1,1609` sin activo; perfil
-  W16x26; objetivo del diseño 1550,11. El barrido tiene 36 alternativas viables de 45 (las nueve inviables lo son por
-  `bond_exceeds_max`); el óptimo es `s = 3,4 m` y `θ = 15°` con 1263,82; la segunda, `s = 3,2 m` y `θ = 20°`, con
-  1322,16 (brecha 4,62 %, sin aviso de empate).
+  `T_H2 = 124,79`; `R = 25,95`; `M₁ = 34,58`; `M₂₃ = 42,00`; `D_mín = 1,4967` con activo y `1,1609` sin activo; perfil
+  W16x26; objetivo del diseño 1551,01. El barrido tiene 36 alternativas viables de 45 (las nueve inviables lo son por
+  `bond_exceeds_max`); el óptimo es `s = 3,4 m` y `θ = 15°` con 1264,45; la segunda, `s = 3,2 m` y `θ = 20°`, con
+  1322,83 (brecha 4,62 %, sin aviso de empate).
 - **O5, propiedades.** `T_H1 + T_H2 + R = P_ap + p_s·H` (`1e-12`); `P_ap = 1,3·P_R`; presión no negativa en 200 puntos y
   continua en `z_a` y `z_b`; el residuo de MB-19 en `D_mín` es nulo (`1e-9` relativo a `R·s`); `D_mín` crece con `s`;
   la carga de diseño es proporcional a `s`; la grilla no tiene duplicados e incluye los extremos; dos corridas dan la

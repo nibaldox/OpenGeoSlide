@@ -32,16 +32,19 @@ pub fn select_profile<'a>(
 
 /// Minimum embedment `D_mín` of the Broms method (MB-19 with active pressure, MB-20 without).
 ///
-/// With active pressure (MB-19) `A = (b·γ₂/2)·(3·K_P2/FS_p − K_A2)`, `B = b·K_A2·γ₁·H` and
-/// `D_mín = [B + √(B² + 4·A·R·s)] / (2A)`. Without it (MB-20) `D_mín = √[FS_p·R·s / (1,5·K_P2·γ₂·b)]`.
-/// `r_pile` is `R·s`, `b` the shaft diameter, `fs` the factor of safety `FS_p`, `phi2_deg` the friction angle of
-/// the ground below the excavation (`K_P2`, `K_A2` by MB-1).
+/// With active pressure (MB-19) `A = (b·γ₂/2)·(3·K_P2/FS_p − K_A2)`, `B = b·K_A2·(γ₁·H + q)` and
+/// `D_mín = [B + √(B² + 4·A·R·s)] / (2A)`, where `q` is the surcharge of the ground above the floor (MB-E16 point 4:
+/// the active pressure below the excavation is `K_A2·(q + γ₁·H + γ₂·z)`). Without it (MB-20)
+/// `D_mín = √[FS_p·R·s / (1,5·K_P2·γ₂·b)]`, which has no surcharge. `r_pile` is `R·s`, `b` the shaft diameter, `h` the
+/// excavation `H`, `surcharge` the `q` in kPa, `fs` the factor of safety `FS_p`, `phi2_deg` the friction angle of the
+/// ground below the excavation (`K_P2`, `K_A2` by MB-1).
 #[allow(clippy::too_many_arguments)]
 pub fn broms(
     r_pile: f64,
     b: f64,
     gamma1: f64,
     h: f64,
+    surcharge: f64,
     gamma2: f64,
     phi2_deg: f64,
     fs: f64,
@@ -51,7 +54,7 @@ pub fn broms(
     let kp2 = rankine_kp(phi2_deg);
     if with_active {
         let a = b * gamma2 / 2.0 * (3.0 * kp2 / fs - ka2);
-        let bb = b * ka2 * gamma1 * h;
+        let bb = b * ka2 * (gamma1 * h + surcharge);
         (bb + (bb * bb + 4.0 * a * r_pile).sqrt()) / (2.0 * a)
     } else {
         (fs * r_pile / (1.5 * kp2 * gamma2 * b)).sqrt()
@@ -60,8 +63,8 @@ pub fn broms(
 
 /// Factor of safety of the passive resistance for an embedment `d` (MB-21).
 ///
-/// `FS = 1,5·K_P2·γ₂·b·d² / (R·s + act)`, with `act = b·K_A2·(γ₁·H·d + γ₂·d²/2)` when the variant carries the
-/// active pressure below the excavation and `act = 0` when it does not. `d` is the adopted embedment.
+/// `FS = 1,5·K_P2·γ₂·b·d² / (R·s + act)`, with `act = b·K_A2·((γ₁·H + q)·d + γ₂·d²/2)` when the variant carries the
+/// active pressure below the excavation (MB-E16 point 4) and `act = 0` when it does not. `d` is the adopted embedment.
 #[allow(clippy::too_many_arguments)]
 pub fn broms_fs(
     d: f64,
@@ -69,6 +72,7 @@ pub fn broms_fs(
     b: f64,
     gamma1: f64,
     h: f64,
+    surcharge: f64,
     gamma2: f64,
     phi2_deg: f64,
     with_active: bool,
@@ -76,7 +80,7 @@ pub fn broms_fs(
     let ka2 = rankine_ka(phi2_deg);
     let kp2 = rankine_kp(phi2_deg);
     let act = if with_active {
-        b * ka2 * (gamma1 * h * d + gamma2 * d * d / 2.0)
+        b * ka2 * ((gamma1 * h + surcharge) * d + gamma2 * d * d / 2.0)
     } else {
         0.0
     };

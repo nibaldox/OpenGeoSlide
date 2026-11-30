@@ -111,7 +111,10 @@ fn same_case(name: &str, case: &Case, want: &Value) {
         ("PP_h", case.passive_h),
         ("PP_v", case.passive_v),
         ("N", case.normal),
-        ("FS_deslizamiento", case.fs_sliding),
+        (
+            "FS_deslizamiento",
+            case.fs_sliding.expect("N > 0 en el bloque"),
+        ),
         (
             "FS_deslizamiento_sin_pasivo",
             case.fs_sliding_without_passive,
@@ -377,8 +380,8 @@ fn zero_foundation_cohesion_makes_both_coulomb_variants_coincide() {
     );
     same(
         "FS: cuña frente a MV-4a con c′₂ = 0",
-        out[2].fs_sliding,
-        out[1].fs_sliding,
+        out[2].fs_sliding.expect("N > 0 en el bloque"),
+        out[1].fs_sliding.expect("N > 0 en el bloque"),
     );
 }
 
@@ -400,7 +403,7 @@ fn passive_reduction_lowers_the_sliding_factor_and_not_the_overturning() {
 
     for (f, r) in full.iter().zip(&reduced) {
         assert!(
-            r.fs_sliding < f.fs_sliding,
+            r.fs_sliding.unwrap() < f.fs_sliding.unwrap(),
             "ρ baja el FS al deslizamiento ({:?})",
             r.id
         );
@@ -409,7 +412,7 @@ fn passive_reduction_lowers_the_sliding_factor_and_not_the_overturning() {
             / (f.active_h + f.surcharge_h);
         same(
             &format!("FS con ρ = 0,5 ({:?})", r.id),
-            r.fs_sliding,
+            r.fs_sliding.unwrap(),
             expected,
         );
         same("N sin cambio", r.normal, f.normal);
