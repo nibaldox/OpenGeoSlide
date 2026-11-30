@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import { WALL_EXAMPLES } from '../examples';
+import { setAt, type Doc } from '../form';
+import { skeletonOf, validateDocument } from '../form02';
+import { wallKind, type WallKind } from '../types';
+import { fit, oneLine, SUMMARY_MAX_CHARS } from './summaries';
+import { wallStepStates } from './stepStates';
+import { wallSteps } from './steps';
+
+const parse = (file: string): Doc => {
+  const example = WALL_EXAMPLES.find((e) => e.file === file);
+  if (!example) throw new Error(`no hay ejemplo ${file}`);
+  return JSON.parse(example.text) as Doc;
+};
+
+const drop = (doc: Doc, path: string): Doc => setAt(doc, path, undefined);
+
+/** Resúmenes de los siete ejemplos, paso a paso (la tabla que fija el texto de cada resumen). */
+const TABLE: Record<string, Array<[label: string, status: string, summary: string]>> = {
+  fhwa_ejemplo_1: [
+    ['Terreno', 'done', 'φ′ 33° / 39° · q 11 kPa'],
+    ['Muro y documento', 'done', 'H 10 m · b 0,6 m · L 100 m'],
+    ['Anclajes', 'done', '2 filas · θ 15° · s 2,5 m'],
+    ['Pilas', 'done', 'Integrado · f_y 345 MPa'],
+    ['Optimización', 'done', 's 2–3,6 m · θ 10–30°'],
+  ],
+  sintetico_s1: [
+    ['Terreno', 'done', 'φ′ 32° / 36° · q 10 kPa'],
+    ['Muro y documento', 'done', 'H 8 m · b 0,6 m · L 100 m'],
+    ['Anclajes', 'done', '2 filas · θ 15° · s 2,4 m'],
+    ['Pilas', 'done', 'Integrado · f_y 345 MPa'],
+    ['Optimización', 'done', 's 2–3,6 m · θ 10–30°'],
+  ],
+  craig_ejemplo_6_4: [
+    ['Geometría', 'done', 'vástago 5 m · B 3 m'],
+    ['Relleno y cimentación', 'done', 'φ′ 36° / 36° · recubrim. 0 m'],
+    ['Agua y sobrecarga', 'done', 'Sobrecarga q 10 kPa'],
+    ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,75 · D_p 0 m'],
+    ['Sismo', 'optional', 'Sin sismo'],
+    ['Teorías', 'done', 'Rankine'],
+  ],
+  sintetico_s2_muro: [
+    ['Geometría', 'done', 'vástago 3,6 m · B 2,8 m · con llave'],
+    ['Relleno y cimentación', 'done', 'φ′ 34° / 30° · recubrim. 0,5 m'],
+    ['Agua y sobrecarga', 'optional', 'Sin sobrecarga'],
+    ['Interfaz y pasivo', 'done', 'δ_a/φ′ 0,67 · D_p 0,9 m'],
+    ['Sismo', 'done', 'k_h 0–0,7 · k_v 0,05 · 2 métodos'],
+    ['Teorías', 'done', 'Rankine y Coulomb'],
+  ],
+  kramer_ejemplo_11_1: [
+    ['Muro y documento', 'done', 'H 5 m'],
+    ['Terreno', 'done', 'γ 17,27 kN/m³ · φ′ 34°'],
+    ['Interfaz', 'done', 'δ 17° · φ′ 34°'],
+    ['Sismo', 'done', 'k_h 0,15 · k_v 0,075 · 2 métodos'],
+  ],
+  das_tablestaca: [
+    ['Muro y documento', 'done', 'Altura retenida 5 m'],
+    ['Suelo', 'done', 'γ 15,9 / γsat 19,33 kN/m³ · φ′ 32°'],
+    ['Agua', 'done', 'Nivel a 2 m · γw 9,81 kN/m³'],
+    ['Diseño', 'done', 'FS_p 1 · incremento 0 de D'],
+  ],
+  sintetico_s3_tablestaca: [
+    ['Muro y documento', 'done', 'Altura retenida 4,5 m'],
+    ['Suelo', 'done', 'γ 17 / γsat 19,5 kN/m³ · φ′ 34°'],
+    ['Agua', 'done', 'Nivel a 1,5 m · γw 9,81 kN/m³'],
+    ['Diseño', 'done', 'FS_p 1 · incremento 0 de D'],
+  ],
+};
+
+describe('resúmenes de los siete ejemplos (tabla)', () => {
+  it.each(Object.keys(TABLE))('%s: un estado y un resumen por paso, con el texto previsto', (file) => {
+    const doc = parse(file);
+    const kind = wallKind(doc) as WallKind;
+    const states = wallStepStates(kind, doc, validateDocument(doc));
+    const rows = wallSteps(kind).map((s) => [s.label, states[s.id]?.status, states[s.id]?.summary] as const);
+    expect(rows).toEqual(TABLE[file]);
+  });
+
+  it('todos los ejemplos cubren todos los pasos de su tipo, sin errores (validateDocument no da incidencias)', () => {
+    expect(Object.keys(TABLE).sort()).toEqual(WALL_EXAMPLES.map((e) => e.file).sort());
+    for (const example of WALL_EXAMPLES) {
+      expect(validateDocument(parse(example.file)), example.file).toEqual([]);
+      const kind = wallKind(parse(example.file)) as WallKind;
+      expect(TABLE[example.file]?.length, example.file).toBe(wallSteps(kind).length);
+    }
+  });
+});
+
+describe('forma de los resúmenes', () => {
+  const cases: Array<[string, Doc]> = [
+    ...WALL_EXAMPLES.map((e): [string, Doc] => [e.file, parse(e.file)]),
+    ...(['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as WallKind[]).map(
+      (kind): [string, Doc] => [`esqueleto ${kind}`, skeletonOf(kind, {})],
+    ),
+  ];
+
+  it.each(cases)('%s: cada resumen es de una línea, no vacío, ≤ 40 caracteres, con coma decimal y sin punto decimal', (_name, doc) => {
+    const kind = wallKind(doc) as WallKind;
+    const states = wallStepStates(kind, doc, validateDocument(doc));
+    for (const step of wallSteps(kind)) {
+      const { summary } = states[step.id] as { summary: string };
+      expect(summary.trim(), step.label).not.toBe('');
+      expect(summary.length, `${step.label}: «${summary}»`).toBeLessThanOrEqual(SUMMARY_MAX_CHARS);
+      expect(summary, step.label).not.toMatch(/\n/);
+      expect(summary, step.label).not.toMatch(/\d\.\d{1,2}(?!\d)/); // 0.5 sería un punto decimal
+    }
+  });
+
+  it('los miles llevan punto y los decimales se redondean a dos', () => {
+    const doc = setAt(parse('das_tablestaca'), 'wall.retained_height', 1234.567891);
+    const states = wallStepStates('cantilever_sheet_pile', doc, []);
+    expect(states.muro?.summary).toBe('Altura retenida 1.234,57 m');
+  });
+
+  it('un texto que no cabe en 40 caracteres se recorta con «…» en la última palabra que entra', () => {
+    const long = 'una descripción de paso que sobrepasa con holgura los cuarenta caracteres permitidos';
+    const text = fit(long);
+    expect(text.length).toBeLessThanOrEqual(SUMMARY_MAX_CHARS);
+    expect(text.endsWith('…')).toBe(true);
+    expect(long.startsWith(text.slice(0, -1))).toBe(true);
+    expect(fit('corto', long)).toBe('corto');
+    expect(oneLine('  dos\nlíneas  ')).toBe('dos líneas');
+    expect(oneLine('   ')).toBe('—');
+  });
+});
+
+describe('estados del talud: error › borrador › vacío u opcional › hecho', () => {
+  it('un paso con una incidencia está en error, con su número, y conserva su resumen', () => {
+    const doc = setAt(parse('fhwa_ejemplo_1'), 'anchors.rows[0].depth', 0);
+    const states = wallStepStates('soldier_pile_lagging', doc, validateDocument(doc));
+    expect(states.anclajes).toEqual({ summary: '2 filas · θ 15° · s 2,5 m', status: 'error', errorCount: 1 });
+    expect(states.terreno?.status).toBe('done');
+  });
+
+  it('el error gana al borrador, y un borrador gana a «hecho» y a «opcional»', () => {
+    const doc = setAt(parse('fhwa_ejemplo_1'), 'anchors.rows[0].depth', 0);
+    const states = wallStepStates('soldier_pile_lagging', doc, validateDocument(doc), ['anchors.rows[0].depth', 'pile.catalog[0].depth', 'optimization.spacing.from']);
+    expect(states.anclajes?.status).toBe('error');
+    expect(states.pilas?.status).toBe('draft');
+    expect(states.terreno?.status).toBe('done');
+  });
+
+  it('un borrador gana a «hecho» y también a «opcional»', () => {
+    const done = wallStepStates('cantilever_retaining', parse('craig_ejemplo_6_4'), [], ['stability.passive.depth']);
+    expect(done.interfaz?.status).toBe('draft');
+    const optional = wallStepStates('cantilever_retaining', drop(parse('craig_ejemplo_6_4'), 'ground.surcharge'), [], ['ground.surcharge']);
+    expect(optional.agua).toEqual({ summary: 'Sin sobrecarga', status: 'draft', errorCount: 0 });
+  });
+
+  it('un paso obligatorio con campos sin rellenar está en «empty» y dice cuántos faltan', () => {
+    const doc = drop(parse('fhwa_ejemplo_1'), 'ground.below_subgrade.cohesion');
+    const states = wallStepStates('soldier_pile_lagging', doc, validateDocument(doc));
+    expect(states.terreno).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+  });
+
+  it('un paso opcional con datos a medias está en «empty»', () => {
+    const doc = drop(parse('fhwa_ejemplo_1'), 'optimization.spacing.step');
+    const states = wallStepStates('soldier_pile_lagging', doc, []);
+    expect(states.optimizacion).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    const off = wallStepStates('soldier_pile_lagging', drop(parse('fhwa_ejemplo_1'), 'optimization'), []);
+    expect(off.optimizacion).toEqual({ summary: 'Sin barrido', status: 'optional', errorCount: 0 });
+  });
+
+  it('el torón pide su carga de rotura SMTS; la barra, no', () => {
+    const strand = wallStepStates('soldier_pile_lagging', drop(parse('fhwa_ejemplo_1'), 'anchors.tendon.strand_smts'), []);
+    expect(strand.anclajes).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+    const bar = wallStepStates(
+      'soldier_pile_lagging',
+      setAt(drop(parse('fhwa_ejemplo_1'), 'anchors.tendon.strand_smts'), 'anchors.tendon', { type: 'bar' }),
+      [],
+    );
+    expect(bar.anclajes?.status).toBe('done');
+  });
+
+  it('el sismo del voladizo sin k_h está en «empty» con tres datos que faltan', () => {
+    const doc = setAt(parse('craig_ejemplo_6_4'), 'seismic', { kv: 0, methods: ['mononobe_okabe'] });
+    const states = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
+    expect(states.sismo).toEqual({ summary: 'Faltan 3 datos', status: 'empty', errorCount: 0 });
+  });
+
+  it('en el empuje sísmico el sismo es obligatorio: sin bloque, «empty» con «Sin sismo»', () => {
+    const states = wallStepStates('earth_thrust', drop(parse('kramer_ejemplo_11_1'), 'seismic'), []);
+    expect(states.sismo).toEqual({ summary: 'Sin sismo', status: 'empty', errorCount: 0 });
+  });
+
+  it('una llave sin offset deja «Geometría» con un dato que falta, aunque el motor no lo diga', () => {
+    const doc = drop(parse('sintetico_s2_muro'), 'wall.key.offset');
+    const states = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
+    expect(states.geometria).toEqual({ summary: 'Faltan 1 dato', status: 'empty', errorCount: 0 });
+  });
+
+  it('sin teorías: «empty» con «Sin teorías»; con la incidencia del motor, «error»', () => {
+    const doc = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
+    expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Sin teorías', status: 'empty', errorCount: 0 });
+    const withIssue = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
+    expect(withIssue.teorias).toEqual({ summary: 'Sin teorías', status: 'error', errorCount: 1 });
+  });
+
+  it('la tablestaca con nivel freático pide γ_sat; sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
+    const level = drop(parse('das_tablestaca'), 'ground.soil.unit_weight_sat');
+    const states = wallStepStates('cantilever_sheet_pile', level, validateDocument(level));
+    expect(states.suelo).toEqual({ summary: 'Faltan 1 dato', status: 'error', errorCount: 1 });
+    expect(wallStepStates('cantilever_sheet_pile', level, []).suelo).toEqual({
+      summary: 'Faltan 1 dato',
+      status: 'empty',
+      errorCount: 0,
+    });
+    const dry = setAt(parse('das_tablestaca'), 'ground.water', 'none');
+    expect(wallStepStates('cantilever_sheet_pile', dry, []).agua).toEqual({ summary: 'Sin agua', status: 'optional', errorCount: 0 });
+  });
+
+  it('un documento vacío de cada tipo: obligatorios en «empty», opcionales en «optional»; con valores por omisión, «done»', () => {
+    // El esqueleto trae el diseño sin datos, salvo lo que el contrato da por omisión: el diseño de la tablestaca (FS_p 1,
+    // incremento 0) y el barrido sísmico inicial del empuje sísmico ya están completos.
+    const complete: Record<string, string> = { 'cantilever_sheet_pile diseno': 'done', 'earth_thrust sismo': 'done' };
+    for (const kind of ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as WallKind[]) {
+      const doc = skeletonOf(kind, {});
+      const states = wallStepStates(kind, doc, validateDocument(doc));
+      for (const step of wallSteps(kind)) {
+        // Con una incidencia del esqueleto (p. ej. torón sin SMTS, que validateLocal ya marca), el paso está en «error».
+        const hasIssue = (states[step.id]?.errorCount ?? 0) > 0;
+        const expected = complete[`${kind} ${step.id}`] ?? (hasIssue ? 'error' : step.optional ? 'optional' : 'empty');
+        expect(states[step.id]?.status, `${kind} ${step.label}`).toBe(expected);
+      }
+    }
+  });
+
+  it('las incidencias y los borradores sin paso no se muestran bajo ningún paso', () => {
+    const doc = parse('craig_ejemplo_6_4');
+    const states = wallStepStates('cantilever_retaining', doc, [{ path: 'format', message: 'x' }], ['units']);
+    expect(Object.values(states).every((s) => s.status !== 'error' && s.status !== 'draft')).toBe(true);
+  });
+
+});

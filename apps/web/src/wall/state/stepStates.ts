@@ -1,0 +1,48 @@
+// Resumen y estado de cada paso del documento de muro (MB-E18, punto 3). Puro.
+//
+// Mismas reglas que el talud (`stepStates` de `editor/app/shellModel.ts`, UA-E3 §4), en este orden:
+//   error (alguna incidencia del paso) › borrador (un campo con texto sin aplicar) › vacío u opcional › hecho.
+// Con los datos de cada tipo: un paso sin datos es `optional` si el paso lo es, o `empty` si no; un paso con datos
+// y campos obligatorios sin rellenar es `empty`; uno completo es `done`. A diferencia del talud, el documento de muro
+// no tiene incidencias de aviso (`validateDocument` solo da errores), así que no hay estado `warn`.
+
+import type { StepState, StepStatus } from '../../editor/app/shellModel';
+import type { Doc, Issue } from '../form';
+import type { WallKind } from '../types';
+import { oneLine } from './summaries';
+import { stepOfPath, wallStepRules } from './steps';
+
+/**
+ * Resumen y estado de los pasos de un tipo de muro. `issues` es la salida de `validateDocument(doc)`; `draftKeys`, las
+ * rutas de los campos con un borrador sin aplicar (p. ej. un número a medio escribir en el catálogo). Una incidencia o
+ * un borrador cuya ruta no tiene paso no se muestra bajo ningún paso.
+ */
+export function wallStepStates(
+  kind: WallKind,
+  doc: Doc,
+  issues: readonly Issue[],
+  draftKeys: readonly string[] = [],
+): Record<string, StepState> {
+  const errors = new Map<string, number>();
+  for (const issue of issues) {
+    const id = stepOfPath(kind, issue.path);
+    if (id !== null) errors.set(id, (errors.get(id) ?? 0) + 1);
+  }
+  const drafted = new Set<string>();
+  for (const key of draftKeys) {
+    const id = stepOfPath(kind, key);
+    if (id !== null) drafted.add(id);
+  }
+
+  const out: Record<string, StepState> = {};
+  for (const step of wallStepRules(kind)) {
+    const active = step.active(doc);
+    const missing = active ? step.missing(doc) : 0;
+    const summary = !active ? step.idle : missing > 0 ? `Faltan ${missing} ${missing === 1 ? 'dato' : 'datos'}` : step.summary(doc);
+    const errorCount = errors.get(step.id) ?? 0;
+    const base: StepStatus = !active ? (step.optional ? 'optional' : 'empty') : missing > 0 ? 'empty' : 'done';
+    const status: StepStatus = errorCount > 0 ? 'error' : drafted.has(step.id) ? 'draft' : base;
+    out[step.id] = { summary: oneLine(summary), status, errorCount };
+  }
+  return out;
+}
