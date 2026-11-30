@@ -41,9 +41,9 @@ const VIEW_KEYS = Object.keys(VIEW_NAMES);
 // ───────── Registro de resultados ─────────
 const TITLES = {
   A01: 'sin errores de consola ni HTTP ≥ 400', A02: 'sin scroll de página en Lienzo', A03: 'sin scroll horizontal',
-  A04: 'tipografías Outfit y JetBrains Mono', A05: 'color del botón Comprobar', A06: 'tema oscuro por defecto, botón y persistencia',
+  A04: 'tipografías Outfit y JetBrains Mono', A05: 'color del botón Calcular', A06: 'tema oscuro por defecto, botón y persistencia',
   A07: 'marca, nombre y chip de la cabecera', A08: 'diez pasos en la barra lateral', A09: 'cuatro vistas y lienzo estable',
-  A10: 'fs-min igual al mínimo de los FS', A11: 'un solo «Comprobar» visible', A12: 'sin emojis ni dingbats', A13: 'axe sin serias ni críticas',
+  A10: 'fs-min igual al mínimo de los FS', A11: 'un solo «Calcular» visible', A12: 'sin emojis ni dingbats', A13: 'axe sin serias ni críticas',
   A14: 'objetivos de clic', A15: 'todo botón con nombre', A16: 'Encuadrar libre de paleta y leyenda', A17: 'pie de acción fijo a 390',
 };
 const EXPECT = {
@@ -122,7 +122,7 @@ function installLib() {
   window.__q = {
     vis, accName, desc, bg, lum,
     comprobar() {
-      return allVisible('button, [role=button], a[href], input[type=button], input[type=submit]').filter((e) => accName(e) === 'Comprobar').map(desc);
+      return allVisible('button, [role=button], a[href], input[type=button], input[type=submit]').filter((e) => accName(e) === 'Calcular').map(desc);
     },
     /** Emojis, botones sin nombre y objetivos pequeños del estado actual de la página. */
     sweep(min = 24) {
@@ -223,11 +223,11 @@ async function openExample(page) {
 }
 
 async function calc(page) {
-  const btn = page.getByRole('button', { name: 'Comprobar', exact: true }).first();
+  const btn = page.getByRole('button', { name: 'Calcular', exact: true }).first();
   await btn.click();
   await page.waitForFunction(() => document.querySelector('[data-testid="result-summary"]')?.getAttribute('data-state') === 'current', null, { timeout: 60000 });
   await page.waitForSelector('[data-testid="results-panel"] table tbody tr', { state: 'attached', timeout: 10000 });
-  await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((x) => x.disabled && /^Comprobar|Calculando/.test(x.textContent.trim())), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((x) => x.disabled && /^Calcular|Calculando/.test(x.textContent.trim())), null, { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(500);
 }
 
@@ -353,7 +353,7 @@ async function scenarioDark() {
     await P('A11', 'antes de calcular', async () => {
       await gotoView(page, 'lienzo');
       const c = await page.evaluate(() => window.__q.comprobar());
-      return { ok: c.length === 1, msg: `${c.length} control(es) visibles «Comprobar»${c.length ? `: ${c.join(', ')}` : ''}` };
+      return { ok: c.length === 1, msg: `${c.length} control(es) visibles «Calcular»${c.length ? `: ${c.join(', ')}` : ''}` };
     });
     await calc(page);
     await gotoView(page, 'lienzo');
@@ -394,8 +394,8 @@ async function scenarioDark() {
 
     await P('A05', 'oscuro', async () => {
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
-      const c = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(window.__q.vis).find((x) => window.__q.accName(x) === 'Comprobar'); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, disabled: b.disabled }; });
-      if (!c) return { ok: false, msg: 'no hay botón «Comprobar» visible' };
+      const c = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(window.__q.vis).find((x) => window.__q.accName(x) === 'Calcular'); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, disabled: b.disabled }; });
+      if (!c) return { ok: false, msg: 'no hay botón «Calcular» visible' };
       return { ok: c.bg === 'rgb(44, 119, 195)' && c.color === 'rgb(255, 255, 255)', msg: `fondo ${c.bg}, texto ${c.color}${c.disabled ? ' (deshabilitado)' : ''}; se esperaba rgb(44, 119, 195) y blanco`, data: c };
     });
 
@@ -513,7 +513,7 @@ async function scenarioDark() {
       acc.emoji.push(...s.emoji.map((x) => `${ctxName}: ${x}`));
       acc.unnamed.push(...s.unnamed.map((x) => `${ctxName}: ${x}`));
       acc.small.push(...s.small.map((x) => `${ctxName}: ${x}`));
-      if (ctxName.startsWith('Lienzo') && s.comp.length !== 1) acc.comp.push(`${ctxName}: ${s.comp.length} «Comprobar» (${s.comp.join(', ')})`);
+      if (ctxName.startsWith('Lienzo') && s.comp.length !== 1) acc.comp.push(`${ctxName}: ${s.comp.length} «Calcular» (${s.comp.join(', ')})`);
     };
     const lienzoName = await gotoView(page, 'lienzo');
     const nSteps = await stepTabs(page).count();
@@ -541,7 +541,7 @@ async function scenarioDark() {
     await closeMenus(page);
     await gotoView(page, 'lienzo');
 
-    await P('A11', 'tras calcular', async () => ({ ok: !acc.comp.length, msg: acc.comp.length ? short(acc.comp) : `un solo «Comprobar» visible en Lienzo con cada uno de los ${nSteps || 1} paneles abiertos` }));
+    await P('A11', 'tras calcular', async () => ({ ok: !acc.comp.length, msg: acc.comp.length ? short(acc.comp) : `un solo «Calcular» visible en Lienzo con cada uno de los ${nSteps || 1} paneles abiertos` }));
     await P('A12', 'barrido', async () => ({ ok: !acc.emoji.length, msg: acc.emoji.length ? short(group(acc.emoji)) : 'ningún botón, pestaña ni encabezado con emoji o dingbat (pasos, vistas y menús)' }));
     await P('A15', 'barrido', async () => { const u = group(acc.unnamed); return { ok: !u.length, msg: u.length ? short(u) : 'todo botón visible tiene nombre accesible (pasos, vistas y menús)' }; });
     await P('A14', '1440', async () => { const s = group(acc.small); return { ok: !s.length, msg: s.length ? `${s.length} objetivos < 24 px: ${short(s, 8)}` : 'todo objetivo de clic ≥ 24 × 24 (pasos, vistas y menús)' }; });
@@ -556,7 +556,7 @@ async function scenarioDark() {
       let tema = 'sin botón de tema (omitido)';
       if ((await toggle.count()) > 0) { await toggle.first().click(); await page.waitForTimeout(600); await gotoView(page, 'casos'); await page.waitForTimeout(500); await gotoView(page, 'lienzo'); tema = 'tema cambiado'; await shot(page, '1440-oscuro-tras-cambio-de-tema'); }
       else omitidas.add('tema');
-      return { ok: true, msg: `recorrido: arranque, ejemplo, Comprobar, vistas [${visitadas.join(', ')}], ${tema}` };
+      return { ok: true, msg: `recorrido: arranque, ejemplo, Calcular, vistas [${visitadas.join(', ')}], ${tema}` };
     });
   } catch (e) { scenarioErrors.push(`oscuro-1440: ${e.message}`); } finally { await browser.close(); }
   return omitidas;
@@ -591,8 +591,8 @@ async function scenarioLight() {
     await shot(page, '1440-claro-lienzo');
     await P('A05', 'claro', async () => {
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
-      const c = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(window.__q.vis).find((x) => window.__q.accName(x) === 'Comprobar'); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, theme: document.documentElement.getAttribute('data-theme') }; });
-      if (!c) return { ok: false, msg: 'no hay botón «Comprobar» visible' };
+      const c = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(window.__q.vis).find((x) => window.__q.accName(x) === 'Calcular'); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, theme: document.documentElement.getAttribute('data-theme') }; });
+      if (!c) return { ok: false, msg: 'no hay botón «Calcular» visible' };
       return { ok: c.bg === 'rgb(47, 109, 168)' && c.color === 'rgb(255, 255, 255)', msg: `fondo ${c.bg}, texto ${c.color} (data-theme=${c.theme}); se esperaba rgb(47, 109, 168) y blanco`, data: c };
     });
     await P('A13', 'claro', async () => axeViews(page, 'claro'));
@@ -640,7 +640,7 @@ async function scenarioWidth(w, h, theme = 'dark') {
           const hdr = await page.evaluate(() => window.__q.heights('header button, header [role=tab], header a[href]', 40));
           const pal = await page.evaluate(() => window.__q.heights('nav[aria-label="Herramientas del lienzo"] button', 40));
           const acts = await page.evaluate(() => {
-            const q = window.__q; const want = ['Comprobar', 'Informe PDF', 'Cancelar cálculo', 'Reiniciar el motor'];
+            const q = window.__q; const want = ['Calcular', 'Informe PDF', 'Cancelar cálculo', 'Reiniciar el motor'];
             const els = [...document.querySelectorAll('button')].filter((b) => q.vis(b) && want.includes(q.accName(b)));
             return { n: els.length, bad: els.filter((e) => e.getBoundingClientRect().height + 0.5 < 40).map((e) => `${q.desc(e)} ${Math.round(e.getBoundingClientRect().height * 10) / 10}`) };
           });
@@ -661,7 +661,7 @@ async function scenarioWidth(w, h, theme = 'dark') {
             await page.evaluate((y) => window.scrollTo(0, y), Math.round(info.max * f));
             await page.waitForTimeout(250);
             const r = await page.evaluate(() => {
-              const q = window.__q; const b = [...document.querySelectorAll('button')].find((x) => q.vis(x) && q.accName(x) === 'Comprobar');
+              const q = window.__q; const b = [...document.querySelectorAll('button')].find((x) => q.vis(x) && q.accName(x) === 'Calcular');
               if (!b) return { found: false };
               const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
               let sticky = null; for (let n = b.parentElement; n; n = n.parentElement) if (getComputedStyle(n).position === 'sticky' || getComputedStyle(n).position === 'fixed') { sticky = `${n.tagName.toLowerCase()}.${n.className.toString().split(' ')[0]}:${getComputedStyle(n).position}`; break; }
@@ -673,7 +673,7 @@ async function scenarioWidth(w, h, theme = 'dark') {
           await page.waitForTimeout(250);
           await shot(page, `390-${theme}-lienzo-scroll-mitad`);
           const bad = res.filter((r) => !r.found || r.top < 0 || r.bottom > r.ih + 0.5 || !r.hit);
-          return { ok: !bad.length, msg: bad.length ? `«Comprobar» fuera de la vista o tapado con el scroll al ${bad.map((r) => `${r.f * 100}% (${r.found ? `top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)}, alto ${r.ih}, tapado ${!r.hit}` : 'no existe'})`).join(', ')}; recorrido total ${info.max} px` : `«Comprobar» visible al 0, 25 y 50 % del recorrido (${info.max} px); contenedor ${res[1].sticky}`, data: res };
+          return { ok: !bad.length, msg: bad.length ? `«Calcular» fuera de la vista o tapado con el scroll al ${bad.map((r) => `${r.f * 100}% (${r.found ? `top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)}, alto ${r.ih}, tapado ${!r.hit}` : 'no existe'})`).join(', ')}; recorrido total ${info.max} px` : `«Calcular» visible al 0, 25 y 50 % del recorrido (${info.max} px); contenedor ${res[1].sticky}`, data: res };
         });
       }
     }

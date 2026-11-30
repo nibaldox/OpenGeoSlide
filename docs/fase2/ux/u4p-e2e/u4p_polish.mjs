@@ -125,7 +125,7 @@ async function openMenu(page, name) {
 // ── 6. UX9-05: FS con 3 decimales y acceso a la tabla ─────────────────────────────────────────────────────────────
 {
   const { ctx, page } = await fresh();
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('[data-testid="fs-spencer"]', { timeout: 60000 });
   const fs = await page.locator('[data-testid="fs-spencer"]').innerText();
   const fsB = await page.locator('[data-testid="fs-bishop"]').innerText();
@@ -164,7 +164,7 @@ async function openMenu(page, name) {
 // ── 8. UX9-07: dovelas en oscuro (capturas) ───────────────────────────────────────────────────────────────────────
 for (const theme of ['dark', 'light']) {
   const { ctx, page } = await fresh(theme);
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
   await page.waitForTimeout(500);
   const css = await page.evaluate(() => { const s = getComputedStyle(document.documentElement); return { edge: s.getPropertyValue('--canvas-slice-edge').trim(), fill: s.getPropertyValue('--canvas-slice-fill').trim() }; });

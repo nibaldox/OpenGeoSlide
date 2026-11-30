@@ -31,7 +31,7 @@ for (const [w, h] of [[1440, 900], [768, 1024], [390, 844], [320, 568]]) {
     const t = p.getByRole('tab', { name: tab });
     if (await t.count()) { await t.first().click(); await scan(p, `${w}: pestaña ${tab}`); }
   }
-  await p.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await p.getByRole('button', { name: 'Calcular', exact: true }).click();
   await p.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
   await scan(p, `${w}: con resultados`);
   for (const menu of ['Archivo', 'Exportar']) {

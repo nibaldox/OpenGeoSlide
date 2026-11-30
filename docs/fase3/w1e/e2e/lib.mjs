@@ -105,10 +105,10 @@ export function cli(file) {
 }
 
 export async function check(page) {
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
   // UA: el resultado se espera en el HUD (result-summary, data-state=current) y la tabla se lee en la vista «Resultados»; después se vuelve a «Lienzo».
   await page.waitForSelector('[data-testid="result-summary"][data-state="current"]', { state: 'attached', timeout: 60000 });
-  await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+  await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
   await showView(page, 'Resultados');
   await page.waitForSelector('[data-testid="results-panel"] table tbody tr', { timeout: 60000 });
   const rows = await page.$$eval('[data-testid="results-panel"] table tbody tr', (r) => r.map((x) => [...x.querySelectorAll('td')].map((c) => c.textContent.trim())));

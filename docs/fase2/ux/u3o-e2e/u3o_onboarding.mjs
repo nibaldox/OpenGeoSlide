@@ -57,14 +57,14 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
   await page.waitForFunction(() => document.querySelector('[data-testid="guided-tour"]')?.matches(':popover-open'));
   await page.waitForTimeout(400);
   const s = await tourState(page);
-  const arch = await rectOf(page, 'button.ea-primary'); // CM-WC: el paso 1 señala «Comprobar» (antes, «Archivo»)
-  step('1 primera visita: la guía aparece sola, paso 1 de 5, con anillo sobre «Comprobar»', s.open && s.step === 'check' && s.progress === 'Paso 1 de 5' && s.ring && Math.abs(s.ring.x - (arch.x - 4)) <= 2 && Math.abs(s.ring.w - (arch.w + 8)) <= 2, { s, arch });
+  const arch = await rectOf(page, 'button.ea-primary'); // CM-WC: el paso 1 señala «Calcular» (antes, «Archivo»)
+  step('1 primera visita: la guía aparece sola, paso 1 de 5, con anillo sobre «Calcular»', s.open && s.step === 'check' && s.progress === 'Paso 1 de 5' && s.ring && Math.abs(s.ring.x - (arch.x - 4)) <= 2 && Math.abs(s.ring.w - (arch.w + 8)) <= 2, { s, arch });
   const tour1 = await page.evaluate(() => ({ title: document.querySelector('[data-testid="guided-tour"] .tour-title')?.textContent, body: document.querySelector('[data-testid="guided-tour"] .tour-body')?.textContent, doc: document.querySelector('[data-testid=\"file-status\"]')?.textContent }));
-  step('1a CM-WC: el paso 1 parte del ejemplo abierto (ACADS 1(a)) y dice que «Comprobar» da el factor de seguridad', /Comprobar/.test(tour1.title) && /ACADS 1\(a\)/.test(tour1.body) && /factor de seguridad/.test(tour1.body) && /ACADS 1\(a\)/.test(tour1.doc ?? ''), tour1);
+  step('1a CM-WC: el paso 1 parte del ejemplo abierto (ACADS 1(a)) y dice que «Calcular» da el factor de seguridad', /Calcular/.test(tour1.title) && /ACADS 1\(a\)/.test(tour1.body) && /factor de seguridad/.test(tour1.body) && /ACADS 1\(a\)/.test(tour1.doc ?? ''), tour1);
   step('1b no secuestra el foco ni bloquea la página (no es modal)', !s.focusInTour && (await page.evaluate(() => !document.querySelector('main').inert && !document.querySelector('dialog[open]'))), { active: s.active });
-  step('1c el cuadro no tapa «Comprobar»', s.pop && !overlap(s.pop, arch), { pop: s.pop });
+  step('1c el cuadro no tapa «Calcular»', s.pop && !overlap(s.pop, arch), { pop: s.pop });
   const live = await page.textContent('[data-testid="tour-live"]');
-  step('1d anuncio en región viva, sin mover el foco', /Guía de primera visita, paso 1 de 5/.test(live) && /Comprobar/.test(live), { live });
+  step('1d anuncio en región viva, sin mover el foco', /Guía de primera visita, paso 1 de 5/.test(live) && /Calcular/.test(live), { live });
   await shot(page, 'o-tour-1-claro-1440');
 
   // La página sigue operable con la guía abierta: abrir un menú y cerrarlo.
@@ -79,7 +79,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
   await page.waitForSelector('[data-testid="result-summary"]:has-text("FACTOR DE SEGURIDAD")', { timeout: 20000 });
   const afterCalc = await tourState(page);
   const fsText = await page.locator('[data-testid="result-summary"]').innerText();
-  step('1f CM-WC: con la guía abierta, pulsar «Comprobar» da el FS (1 clic) y la guía sigue abierta en el paso 1', afterCalc.open && afterCalc.step === 'check' && /\d,\d{3}/.test(fsText), { step: afterCalc.step, fs: fsText.match(/\d,\d{3}/)?.[0] });
+  step('1f CM-WC: con la guía abierta, pulsar «Calcular» da el FS (1 clic) y la guía sigue abierta en el paso 1', afterCalc.open && afterCalc.step === 'check' && /\d,\d{3}/.test(fsText), { step: afterCalc.step, fs: fsText.match(/\d,\d{3}/)?.[0] });
 
   // Recorrido con teclado: Tab hasta el cuadro.
   // El punto de partida de Tab es el último punto de navegación, no `document.activeElement`: tras cerrar el menú «Archivo» (1e) es ese botón,
@@ -205,7 +205,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   const escTour = await tourState(page);
-  step('8b Esc dentro de la guía la cierra y el foco vuelve al control destacado («Comprobar»)', !escTour.open && /Comprobar/.test(escTour.active), { active: escTour.active });
+  step('8b Esc dentro de la guía la cierra y el foco vuelve al control destacado («Calcular»)', !escTour.open && /Calcular/.test(escTour.active), { active: escTour.active });
 
   // ───────── Instalar app ─────────
   const noBtn = await page.locator('[data-testid="install-app"]').count();
@@ -240,7 +240,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
   await page.keyboard.press('Enter');
   await page.waitForTimeout(250);
   const skipped = await tourState(page);
-  step('8d CM-WC: Enter en «Omitir» cierra la guía, el foco vuelve a «Comprobar» y la primera visita queda registrada', !skipped.open && /Comprobar/.test(skipped.active) && (await page.evaluate(() => localStorage.getItem('ogs.onboarding.v1'))) !== null, { active: skipped.active });
+  step('8d CM-WC: Enter en «Omitir» cierra la guía, el foco vuelve a «Calcular» y la primera visita queda registrada', !skipped.open && /Calcular/.test(skipped.active) && (await page.evaluate(() => localStorage.getItem('ogs.onboarding.v1'))) !== null, { active: skipped.active });
   await ctx.close();
 }
 

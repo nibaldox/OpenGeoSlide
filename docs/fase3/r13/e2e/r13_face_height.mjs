@@ -187,7 +187,7 @@ for (const theme of ['light', 'dark']) {
   // ── 1. Editor ──
   await openFile(MODEL);
   await p.getByRole('tab', { name: 'Análisis' }).click();
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-crack-label="cut"]', { state: 'attached', timeout: 30000 });
   await p.waitForTimeout(400);
   const lab = await p.evaluate(() => {
@@ -261,9 +261,9 @@ for (const theme of ['light', 'dark']) {
     await p.locator('.cases-view input[type="file"]').setInputFiles(file);
     await p.waitForTimeout(300);
     await p.evaluate(() => { window.__fill.length = 0; });
-    await p.getByRole('button', { name: 'Comprobar caso', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular caso', exact: true }).click();
     await p.waitForSelector('.cases-view #results-title', { timeout: 60000 });
-    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Comprobando/.test(document.body.innerText), null, { timeout: 60000 });
+    await p.waitForFunction(() => document.querySelector('.cases-view table') && !/Calculando/.test(document.body.innerText), null, { timeout: 60000 });
     await p.waitForTimeout(900);
     return p.evaluate(() => window.__fill.slice());
   };
@@ -298,7 +298,7 @@ for (const theme of ['light', 'dark']) {
   await p.waitForSelector('[data-layer="regions"] polygon');
   await openFile(fCrack);
   await p.getByRole('tab', { name: 'Análisis' }).click();
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-crack-label="depth"]', { state: 'attached', timeout: 30000 });
   step(`${theme}: editor (grieta fija): rotula la profundidad y no el corte`, (await p.locator('[data-crack-label="cut"]').count()) === 0, {});
   // ── 5. Sin grieta (c = 0): el rótulo «Sin grieta (z = 0)» en el lienzo (alcanzable) y en la figura del PDF ──
@@ -306,7 +306,7 @@ for (const theme of ['light', 'dark']) {
   await p.waitForSelector('[data-layer="regions"] polygon');
   await openFile(fC0);
   await p.getByRole('tab', { name: 'Análisis' }).click();
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-crack-label="none"]', { state: 'attached', timeout: 30000 });
   await p.waitForTimeout(400);
   const none = await p.evaluate(() => ({ text: document.querySelector('[data-crack-label="none"]').textContent, layer: document.querySelector('[data-crack-label="none"]').parentElement.getAttribute('data-layer'), cut: !!document.querySelector('[data-crack-label="cut"]'), line: !!document.querySelector('[data-crack-line]') }));

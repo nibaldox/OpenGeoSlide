@@ -43,7 +43,7 @@ for (const theme of ['light', 'dark']) {
   await page.getByRole('button', { name: /^Ver \d+ más$/ }).click();
   await axe(page, `${theme}: avisos (5, expandidos, «Cerrar todos»)`);
   await page.getByRole('button', { name: 'Cerrar todos' }).click();
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForSelector('[data-testid="fs-bishop"]', { timeout: 60000 });
   await page.getByRole('button', { name: 'Ver tabla de resultados' }).click();
   await axe(page, `${theme}: resultados + tabla enfocada`);

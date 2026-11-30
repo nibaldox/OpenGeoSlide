@@ -79,11 +79,11 @@ for (const theme of ['light', 'dark']) {
   const noteBadge = await p.locator('.ep-issue-item', { hasText: 'El modelo usa agua y no indica γw' }).locator('.ep-badge').innerText();
   step(`${theme}: la incidencia es una «Nota», no un «Error»`, /^nota$/i.test(noteBadge), { noteBadge });
   step(`${theme}: la ayuda del campo γw dice que vacío usa 62,4 pcf (y no 9,81)`, /Si lo deja vacío, el cálculo usa 62,4 pcf/.test(bodyNow) && !/el cálculo usa 9,81/.test(bodyNow), {});
-  await p.locator('#mode-edit').click(); // UA: «Comprobar» también está en el estado vacío de «Resultados» (2 botones); se vuelve a «Lienzo»
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.locator('#mode-edit').click(); // UA: «Calcular» también está en el estado vacío de «Resultados» (2 botones); se vuelve a «Lienzo»
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-testid="result-summary"][data-state="current"]', { state: 'attached', timeout: 30000 }); // UA: el FS se espera en el HUD (oculto fuera de «Lienzo»)
   const after = await bodyAll();
-  step(`${theme}: «Comprobar» no se bloquea: hay FS y ningún error de γw`, /FS (mín\. )?\d/.test(after) /* UA: el chip de la cabecera dice «FS mín. 1,234» */ && !/Peso unitario del agua γw: el modelo está en unidades imperiales/.test(after), {});
+  step(`${theme}: «Calcular» no se bloquea: hay FS y ningún error de γw`, /FS (mín\. )?\d/.test(after) /* UA: el chip de la cabecera dice «FS mín. 1,234» */ && !/Peso unitario del agua γw: el modelo está en unidades imperiales/.test(after), {});
   // Expectativa actualizada en R13 I-G3 (E15m-6 + E15m-9): con el motor integrado, tras calcular el motor emite el aviso `water_unit_weight_default`
   // (E15m-6) y la web lo muestra en el panel de Resultados («Notas») y en Diagnósticos (con el prefijo del método). Lo que E15m-9 garantiza es que
   // la nota local de Diagnósticos NO se repite con la del motor: una sola vez en Diagnósticos y una sola en Resultados (antes del motor E15m-6, una en total).
@@ -107,7 +107,7 @@ for (const theme of ['light', 'dark']) {
     await p.locator('.cases-view input[type="file"]').setInputFiles(file);
     await p.waitForTimeout(300);
     await p.evaluate(() => { window.__fillTexts.length = 0; });
-    await p.getByRole('button', { name: 'Comprobar caso', exact: true }).click();
+    await p.getByRole('button', { name: 'Calcular caso', exact: true }).click();
     await p.waitForTimeout(1500);
     return p.locator('.cases-view').innerText();
   };
@@ -151,7 +151,7 @@ for (const theme of ['light', 'dark']) {
   await p.waitForSelector('[data-layer="regions"] polygon');
   await openFile(fAuto0);
   await p.getByRole('tab', { name: 'Análisis' }).click();
-  await p.getByRole('button', { name: 'Comprobar' }).click();
+  await p.getByRole('button', { name: 'Calcular' }).click();
   await p.waitForSelector('[data-crack-label="none"]', { state: 'attached', timeout: 30000 });
   step(`${theme}: el editor, con el mismo modelo, rotula «Sin grieta (z = 0)» en el lienzo`, (await p.locator('[data-crack-label="none"]').textContent()) === 'Sin grieta (z = 0)', {});
   step(`${theme}: consola sin errores ni HTTP ≥ 400`, errors.length === 0, { errors });

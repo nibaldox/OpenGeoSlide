@@ -39,7 +39,7 @@ for (const scheme of ['light', 'dark']) {
     await page.getByRole('tab', { name: 'Casos de verificación' }).click();
     await page.locator('#mode-cases-panel input[type="file"]').setInputFiles(casePath(REPO, 'V046a'));
     await page.waitForTimeout(500);
-    await page.getByRole('button', { name: 'Comprobar caso' }).click();
+    await page.getByRole('button', { name: 'Calcular caso' }).click();
     await page.locator('[data-results-table]').last().waitFor({ state: 'visible', timeout: 60000 });
   });
   step(`sin errores del motor ni de consola (${tag})`, (await page.evaluate(() => window.__errors.length)) === 0);

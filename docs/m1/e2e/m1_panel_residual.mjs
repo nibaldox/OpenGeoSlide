@@ -34,11 +34,11 @@ await page.keyboard.press('ArrowDown'); // las opciones se recorren con las flec
 await page.waitForTimeout(100);
 const alert = { checked: await radio('Residual').isChecked(), text: await textOf(page, 'strength-state-missing'), role: await page.locator('[data-testid="strength-state-missing"]').getAttribute('role'), linked: await radio('Residual').evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/).some((i) => document.getElementById(i)?.getAttribute('data-testid') === 'strength-state-missing') ) };
 step('con el teclado se elige «Residual»; como falta la residual del material, el aviso pasa a error (role="alert") enlazado a las opciones', alert.checked && alert.role === 'alert' && alert.linked && alert.text === `Estado de resistencia: con «Residual» falta la resistencia residual del material «${id}». Defínala en el panel «Materiales» o vuelva a «Pico».`, alert);
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForTimeout(800);
 const live = await textOf(page, 'live-alert');
 const issues = await page.$$eval('.ep-issue-item', (l) => l.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-step('«Comprobar» no calcula y dice por qué con el mensaje del motor', /No se puede calcular: materials\[0\]\.residual es obligatorio con analysis\.strength_state "residual"/.test(live ?? '') && issues.some((t) => t.includes('materials[0].residual es obligatorio con analysis.strength_state "residual"') && t.includes('/materials/0/residual')), { live, issues });
+step('«Calcular» no calcula y dice por qué con el mensaje del motor', /No se puede calcular: materials\[0\]\.residual es obligatorio con analysis\.strength_state "residual"/.test(live ?? '') && issues.some((t) => t.includes('materials[0].residual es obligatorio con analysis.strength_state "residual"') && t.includes('/materials/0/residual')), { live, issues });
 
 // E18h §2: la incidencia es un botón de Diagnósticos que abre «Materiales» y deja el foco en la casilla de la residual de ese material.
 await lib.showView(page, 'Resultados');

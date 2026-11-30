@@ -83,7 +83,7 @@ const readFs = async (page) => ({
   spencer: (await page.locator('[data-testid="fs-spencer"]').textContent().catch(() => ''))?.replace(/\s+/g, ' ').trim(),
 });
 async function check(page) {
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="result-summary"]')?.getAttribute('data-state') !== 'busy', null, { timeout: 60000 });
   await page.waitForTimeout(300);
 }
@@ -251,7 +251,7 @@ async function check(page) {
   if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: 'Solo cambiar la etiqueta' }).click();
   else await acceptIfAsked(page, /Cambiar a imperial/);
   await page.waitForTimeout(300);
-  await page.getByRole('button', { name: 'Comprobar', exact: true }).click();
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
   await page.waitForTimeout(1500);
   const state = await page.getAttribute('[data-testid="result-summary"]', 'data-state');
   await page.locator('#view-results').click(); // UA: Diagnósticos vive en la vista «Resultados»
@@ -262,7 +262,7 @@ async function check(page) {
   let wentToWater = false;
   const link = page.locator('button').filter({ hasText: /Peso unitario del agua/ }).first();
   if (await link.count()) { await link.click(); await page.waitForTimeout(250); wentToWater = (await page.getByRole('tab', { name: 'Agua' }).getAttribute('aria-selected')) === 'true'; }
-  step('γw imperial: con piezométrica y 9,81 «Comprobar» queda bloqueado (error) y el botón lleva a Agua', blocked && wentToWater, { estadoResultados: state, mensaje: diag?.slice(0, 100) ?? null, botones: btnTexts.filter((t) => /Agua|Ir/.test(t)).slice(0, 4), fueAAgua: wentToWater });
+  step('γw imperial: con piezométrica y 9,81 «Calcular» queda bloqueado (error) y el botón lleva a Agua', blocked && wentToWater, { estadoResultados: state, mensaje: diag?.slice(0, 100) ?? null, botones: btnTexts.filter((t) => /Agua|Ir/.test(t)).slice(0, 4), fueAAgua: wentToWater });
   await page.screenshot({ path: path.join(SHOTS, `${LABEL}-gammaw.png`) });
   await ctx.close();
 }

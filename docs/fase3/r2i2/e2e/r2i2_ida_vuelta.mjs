@@ -56,7 +56,7 @@ for (const scheme of ['light', 'dark']) {
   await page.getByRole('tab', { name: 'Casos de verificación' }).click();
   await page.locator('#mode-cases-panel input[type="file"]').setInputFiles(s2.path);
   await page.waitForTimeout(500);
-  await page.getByRole('button', { name: 'Comprobar caso' }).click();
+  await page.getByRole('button', { name: 'Calcular caso' }).click();
   await page.locator('[data-results-table]').last().waitFor({ state: 'visible', timeout: 120000 });
   await page.waitForTimeout(500);
   const casesText = (await page.locator('#mode-cases-panel').innerText()).replace(/\s+/g, ' ');

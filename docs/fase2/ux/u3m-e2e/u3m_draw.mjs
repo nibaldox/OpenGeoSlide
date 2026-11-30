@@ -154,15 +154,15 @@ const mat1 = await page.locator('select[data-path="/regions/1/material"]').input
 step('5 asignar material a la región dibujada con el teclado', mat1 === 'm1');
 
 // 6. Comprobar → FS (CLI: Bishop 2,0759, Spencer 2,0754)
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForSelector('[data-testid="result-summary"][data-state="current"]', { timeout: 60000 }); // UA: el resultado se espera en el HUD y la tabla se lee en la vista «Resultados»
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 await page.locator('#view-results').click();
 await page.waitForSelector('[data-testid="results-panel"] table tbody tr');
 const rows = await page.$$eval('[data-testid="results-panel"] table tbody tr', (r) => r.map((x) => [...x.querySelectorAll('td')].map((c) => c.textContent.trim())));
 await page.locator('#mode-edit').click(); // UA: de vuelta al lienzo
 const fs = rows.map((r) => num(r[1]));
-step('6 Comprobar: FS finito de Bishop y Spencer, igual que el CLI (1,7724 / 1,7717)', fs.length === 2 && Math.abs(fs[0] - 1.7724) < 5e-4 && Math.abs(fs[1] - 1.7717) < 5e-4, { filas: rows.map((r) => r.slice(0, 3)), shot: await shot('04-fs-dibujado') });
+step('6 Calcular: FS finito de Bishop y Spencer, igual que el CLI (1,7724 / 1,7717)', fs.length === 2 && Math.abs(fs[0] - 1.7724) < 5e-4 && Math.abs(fs[1] - 1.7717) < 5e-4, { filas: rows.map((r) => r.slice(0, 3)), shot: await shot('04-fs-dibujado') });
 
 // 7. Cierre inválido: un solape no se agrega y explica el problema (el cruce del contorno se rechaza al colocar el punto)
 await page.keyboard.press('Escape'); // salir de cualquier foco
@@ -200,9 +200,9 @@ await discardIfAsked(page);
 await page.waitForSelector('dialog[open]', { state: 'detached' });
 await page.waitForFunction(() => document.querySelectorAll('[data-layer="regions"] polygon').length === 1);
 const slopePoly = (await polys())[0];
-await page.getByRole('button', { name: 'Comprobar', exact: true }).first().click();
+await page.getByRole('button', { name: 'Calcular', exact: true }).first().click();
 await page.waitForSelector('[data-testid="result-summary"][data-state="current"]', { timeout: 60000 }); // UA: el resultado se espera en el HUD y la tabla se lee en la vista «Resultados»
-await page.waitForSelector('button:has-text("Comprobar"):not([disabled])');
+await page.waitForSelector('button:has-text("Calcular"):not([disabled])');
 await page.locator('#view-results').click();
 await page.waitForSelector('[data-testid="results-panel"] table tbody tr');
 const rows2 = await page.$$eval('[data-testid="results-panel"] table tbody tr', (r) => r.map((x) => [...x.querySelectorAll('td')].map((c) => c.textContent.trim())));
