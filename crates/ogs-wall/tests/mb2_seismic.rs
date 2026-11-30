@@ -26,8 +26,15 @@ fn number(value: &Value) -> f64 {
 #[test]
 fn kramer_example_11_1_row() {
     let table = sweep(5.0, 1.76 * 9.81, 34.0, 17.0, &[0.15], 0.075);
-    assert!(close(table.static_thrust, 55.3, 0.005), "P_A = {}", table.static_thrust);
-    assert_eq!(table.methods, vec![SeismicMethod::MononobeOkabe, SeismicMethod::SeedWhitman]);
+    assert!(
+        close(table.static_thrust, 55.3, 0.005),
+        "P_A = {}",
+        table.static_thrust
+    );
+    assert_eq!(
+        table.methods,
+        vec![SeismicMethod::MononobeOkabe, SeismicMethod::SeedWhitman]
+    );
     assert_eq!(table.rows.len(), 1);
 
     let row = &table.rows[0];
@@ -41,10 +48,26 @@ fn kramer_example_11_1_row() {
 
     let fx = fixture();
     let comparacion = &fx["kramer_ejemplo_11_1"]["comparacion"];
-    assert!(close(table.static_thrust, number(&comparacion["PA"]["calculado"]), 1e-9));
-    assert!(close(delta_pae, number(&comparacion["dPAE"]["calculado"]), 1e-9));
-    assert!(close(height, number(&comparacion["altura_resultante"]["calculado"]), 1e-9));
-    assert!(close(moment, number(&comparacion["M_volcante"]["calculado"]), 1e-9));
+    assert!(close(
+        table.static_thrust,
+        number(&comparacion["PA"]["calculado"]),
+        1e-9
+    ));
+    assert!(close(
+        delta_pae,
+        number(&comparacion["dPAE"]["calculado"]),
+        1e-9
+    ));
+    assert!(close(
+        height,
+        number(&comparacion["altura_resultante"]["calculado"]),
+        1e-9
+    ));
+    assert!(close(
+        moment,
+        number(&comparacion["M_volcante"]["calculado"]),
+        1e-9
+    ));
 }
 
 /// Con kh = 0 y kv = 0, ΔP_AE es nulo, la resultante queda a H/3 y el momento vale P_A·cos δ·H/3.
@@ -54,10 +77,17 @@ fn zero_kh_leaves_the_static_resultant() {
     let table = sweep(h, gamma, phi, delta, &[0.0], 0.0);
     let row = &table.rows[0];
     let pa = table.static_thrust;
-    assert!(row.delta_pae.expect("ΔP_AE").abs() <= 1e-12 * pa, "ΔP_AE no es nulo");
+    assert!(
+        row.delta_pae.expect("ΔP_AE").abs() <= 1e-12 * pa,
+        "ΔP_AE no es nulo"
+    );
     assert!(close(row.resultant_height.expect("altura"), h / 3.0, 1e-12));
     let moment = row.overturning_moment.expect("momento");
-    assert!(close(moment, pa * delta.to_radians().cos() * h / 3.0, 1e-12));
+    assert!(close(
+        moment,
+        pa * delta.to_radians().cos() * h / 3.0,
+        1e-12
+    ));
 }
 
 /// S2 completo contra el fixture: P_A, k_h,lím y cada fila (ψ, K_AE, P_AE, ΔP_AE, su componente horizontal y
@@ -79,7 +109,11 @@ fn synthetic_s2_sweep_matches_the_fixture() {
         &kh,
         number(&entradas["kv"]),
     );
-    assert!(close(table.static_thrust, number(&sismo["PA_coulomb"]), 1e-9));
+    assert!(close(
+        table.static_thrust,
+        number(&sismo["PA_coulomb"]),
+        1e-9
+    ));
     assert!(close(table.kh_limit, number(&sismo["kh_limite"]), 1e-9));
     assert!(close(table.kh_limit, 0.6407830910003054, 1e-9));
     assert_eq!(table.rows.len(), filas.len());
@@ -87,19 +121,39 @@ fn synthetic_s2_sweep_matches_the_fixture() {
     for (row, fila) in table.rows.iter().zip(filas) {
         let kh = number(&fila["kh"]);
         assert_eq!(row.kh, kh);
-        assert!(close(row.psi.expect("ψ"), number(&fila["psi"]), 1e-9), "ψ en kh = {kh}");
         assert!(
-            close(row.delta_pae_seed_whitman, number(&fila["dPAE_seed_whitman"]), 1e-9),
+            close(row.psi.expect("ψ"), number(&fila["psi"]), 1e-9),
+            "ψ en kh = {kh}"
+        );
+        assert!(
+            close(
+                row.delta_pae_seed_whitman,
+                number(&fila["dPAE_seed_whitman"]),
+                1e-9
+            ),
             "Seed y Whitman en kh = {kh}"
         );
         match fila["KAE"].as_f64() {
             Some(kae) => {
                 assert_eq!(row.status, SeismicStatus::Ok, "kh = {kh}");
-                assert!(close(row.kae.expect("K_AE"), kae, 1e-9), "K_AE en kh = {kh}");
-                assert!(close(row.pae.expect("P_AE"), number(&fila["PAE"]), 1e-9), "P_AE en kh = {kh}");
-                assert!(close(row.delta_pae.expect("ΔP_AE"), number(&fila["dPAE"]), 1e-9), "ΔP_AE en kh = {kh}");
                 assert!(
-                    close(row.delta_pae_horizontal.expect("horizontal"), number(&fila["dPAE_horizontal"]), 1e-9),
+                    close(row.kae.expect("K_AE"), kae, 1e-9),
+                    "K_AE en kh = {kh}"
+                );
+                assert!(
+                    close(row.pae.expect("P_AE"), number(&fila["PAE"]), 1e-9),
+                    "P_AE en kh = {kh}"
+                );
+                assert!(
+                    close(row.delta_pae.expect("ΔP_AE"), number(&fila["dPAE"]), 1e-9),
+                    "ΔP_AE en kh = {kh}"
+                );
+                assert!(
+                    close(
+                        row.delta_pae_horizontal.expect("horizontal"),
+                        number(&fila["dPAE_horizontal"]),
+                        1e-9
+                    ),
                     "horizontal en kh = {kh}"
                 );
                 assert!(row.resultant_height.is_some() && row.overturning_moment.is_some());
@@ -107,8 +161,14 @@ fn synthetic_s2_sweep_matches_the_fixture() {
             None => {
                 assert_eq!(row.status, SeismicStatus::NoSolution, "kh = {kh}");
                 assert!(row.kae.is_none() && row.pae.is_none(), "kh = {kh}");
-                assert!(row.delta_pae.is_none() && row.delta_pae_horizontal.is_none(), "kh = {kh}");
-                assert!(row.resultant_height.is_none() && row.overturning_moment.is_none(), "kh = {kh}");
+                assert!(
+                    row.delta_pae.is_none() && row.delta_pae_horizontal.is_none(),
+                    "kh = {kh}"
+                );
+                assert!(
+                    row.resultant_height.is_none() && row.overturning_moment.is_none(),
+                    "kh = {kh}"
+                );
             }
         }
     }
@@ -128,9 +188,17 @@ fn synthetic_s2_sweep_matches_the_fixture() {
 #[test]
 fn sweep_always_reports_both_methods_columns() {
     let table = sweep(4.1, 19.0, 34.0, 22.0, &[0.1, 0.2], 0.0);
-    assert_eq!(table.methods, vec![SeismicMethod::MononobeOkabe, SeismicMethod::SeedWhitman]);
+    assert_eq!(
+        table.methods,
+        vec![SeismicMethod::MononobeOkabe, SeismicMethod::SeedWhitman]
+    );
     assert_eq!(table.height, 4.1);
     assert_eq!(table.delta, 22.0);
     assert_eq!(table.kv, 0.0);
-    assert!(table.rows.iter().all(|r| r.kae.is_some() && r.delta_pae_seed_whitman > 0.0));
+    assert!(
+        table
+            .rows
+            .iter()
+            .all(|r| r.kae.is_some() && r.delta_pae_seed_whitman > 0.0)
+    );
 }

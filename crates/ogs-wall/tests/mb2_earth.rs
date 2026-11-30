@@ -49,12 +49,21 @@ fn kramer_example_11_1_coefficients_and_thrusts() {
 #[test]
 fn coulomb_and_mononobe_okabe_reduce_to_their_limits() {
     for phi in [20.0, 28.0, 32.0, 34.0, 40.0] {
-        assert!(close(coulomb_ka(phi, 0.0), rankine_ka(phi), 1e-12), "Ka φ = {phi}");
-        assert!(close(coulomb_kp(phi, 0.0), rankine_kp(phi), 1e-12), "Kp φ = {phi}");
+        assert!(
+            close(coulomb_ka(phi, 0.0), rankine_ka(phi), 1e-12),
+            "Ka φ = {phi}"
+        );
+        assert!(
+            close(coulomb_kp(phi, 0.0), rankine_kp(phi), 1e-12),
+            "Kp φ = {phi}"
+        );
     }
     for (phi, delta) in [(32.0, 20.0), (34.0, 22.0), (30.0, 15.0)] {
         let k0 = mononobe_okabe_kae(phi, delta, 0.0, 0.0).expect("kh = 0 tiene solución");
-        assert!(close(k0, coulomb_ka(phi, delta), 1e-12), "φ = {phi}, δ = {delta}");
+        assert!(
+            close(k0, coulomb_ka(phi, delta), 1e-12),
+            "φ = {phi}, δ = {delta}"
+        );
     }
 }
 
@@ -72,10 +81,18 @@ fn synthetic_s2_coefficients_match_the_fixture() {
     let fx = fixture();
     let muro = &fx["sintetico_s2_muro"];
     let delta = 2.0 * 34.0 / 3.0;
-    assert!(close(coulomb_ka(34.0, delta), number(&muro["K_A_coulomb"]), 1e-9));
+    assert!(close(
+        coulomb_ka(34.0, delta),
+        number(&muro["K_A_coulomb"]),
+        1e-9
+    ));
     assert!(close(rankine_ka(34.0), number(&muro["K_A_rankine"]), 1e-9));
     assert!(close(rankine_kp(30.0), number(&muro["K_P_rankine"]), 1e-9));
-    assert!(close(coulomb_kp(30.0, 20.0), number(&muro["K_P_coulomb"]), 1e-9));
+    assert!(close(
+        coulomb_kp(30.0, 20.0),
+        number(&muro["K_P_coulomb"]),
+        1e-9
+    ));
 
     let filas = muro["sismo"]["filas"].as_array().expect("filas");
     assert_eq!(filas.len(), 15);
@@ -85,7 +102,10 @@ fn synthetic_s2_coefficients_match_the_fixture() {
         match fila["KAE"].as_f64() {
             Some(expected) => {
                 let k = calc.unwrap_or_else(|| panic!("kh = {kh}: debería haber solución"));
-                assert!(close(k, expected, 1e-9), "kh = {kh}: {k} frente a {expected}");
+                assert!(
+                    close(k, expected, 1e-9),
+                    "kh = {kh}: {k} frente a {expected}"
+                );
             }
             None => assert!(calc.is_none(), "kh = {kh}: no debería haber solución"),
         }

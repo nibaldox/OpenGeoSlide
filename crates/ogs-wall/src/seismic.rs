@@ -1,9 +1,12 @@
-//! Seismic sweep of Part 2 (contract MB P2.2 and P2.6, `seismic` block). Sketch: the E2 package fills it in.
+//! Seismic sweep of Part 2 (contract MB P2.2 EM-5 and P2.6, `seismic` block).
 //!
-//! One row per `k_h` of the grid; the Mononobe-Okabe fields are `null` in a row without solution (`status`
-//! `no_solution`), and the Seed and Whitman field is always reported.
+//! One row per `k_h` of the grid; the Mononobe-Okabe fields (`kae` to `overturning_moment`) are `null` in a row
+//! without solution (`status` `no_solution`). `psi` and the Seed and Whitman field are always reported, as the
+//! oracle does (`oraculo_t1.py`).
 
 use serde::Serialize;
+
+use crate::earth::{coulomb_ka, mononobe_okabe_kae, seed_whitman_delta_kae};
 
 /// Columns the document asks for (`seismic.methods`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -69,6 +72,66 @@ pub fn sweep(
     kh: &[f64],
     kv: f64,
 ) -> SeismicTable {
-    let _ = (height, gamma, phi_deg, delta_deg, kh, kv);
-    todo!("MB2-E2")
+    let static_thrust = 0.5 * coulomb_ka(phi_deg, delta_deg) * gamma * height * height;
+    let rows = kh
+        .iter()
+        .map(|&kh| sweep_row(height, gamma, phi_deg, delta_deg, kh, kv, static_thrust))
+        .collect();
+    SeismicTable {
+        height,
+        delta: delta_deg,
+        kv,
+        static_thrust,
+        kh_limit: phi_deg.to_radians().tan() * (1.0 - kv),
+        rows,
+        methods: vec![SeismicMethod::MononobeOkabe, SeismicMethod::SeedWhitman],
+    }
+}
+
+/// One `k_h` of the sweep (EM-4 to EM-6). The Mononobe-Okabe columns are `None` when `φ < ψ`; `ψ` and the Seed and
+/// Whitman increment are always reported.
+fn sweep_row(
+    height: f64,
+    gamma: f64,
+    phi_deg: f64,
+    delta_deg: f64,
+    kh: f64,
+    kv: f64,
+    static_thrust: f64,
+) -> SeismicRow {
+    let psi = (kh / (1.0 - kv)).atan().to_degrees();
+    let delta_pae_seed_whitman = 0.5 * gamma * height * height * seed_whitman_delta_kae(kh);
+    match mononobe_okabe_kae(phi_deg, delta_deg, kh, kv) {
+        None => SeismicRow {
+            kh,
+            psi: Some(psi),
+            kae: None,
+            pae: None,
+            delta_pae: None,
+            delta_pae_horizontal: None,
+            delta_pae_seed_whitman,
+            resultant_height: None,
+            overturning_moment: None,
+            status: SeismicStatus::NoSolution,
+        },
+        Some(kae) => {
+            let pae = 0.5 * kae * gamma * height * height * (1.0 - kv);
+            let delta_pae = pae - static_thrust;
+            let cos_delta = delta_deg.to_radians().cos();
+            // Height of the resultant of ΔP_AE above the base: (P_A·H/3 + ΔP_AE·0,6H)/P_AE (EM-5).
+            let resultant_height = (static_thrust * height / 3.0 + delta_pae * 0.6 * height) / pae;
+            SeismicRow {
+                kh,
+                psi: Some(psi),
+                kae: Some(kae),
+                pae: Some(pae),
+                delta_pae: Some(delta_pae),
+                delta_pae_horizontal: Some(delta_pae * cos_delta),
+                delta_pae_seed_whitman,
+                resultant_height: Some(resultant_height),
+                overturning_moment: Some(pae * cos_delta * resultant_height),
+                status: SeismicStatus::Ok,
+            }
+        }
+    }
 }
