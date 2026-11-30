@@ -1,6 +1,7 @@
-// Guion e2e de la carga diferida (MB-E17 punto 1, U-10, y el banco diferido): `/?herramienta=muros` no descarga el módulo
-// del editor ni el del banco, y `/` sigue cargando el editor con su respaldo accesible («Cargando el editor…») y su
-// motor («ogs-core»).
+// Guion e2e de la carga diferida (MB-E17 punto 1, U-10, el banco diferido, y MB-E20 punto 4): `/?herramienta=muros` no descarga
+// el módulo del editor ni el del banco, `/` sigue cargando el editor con su respaldo accesible («Cargando el editor…») y su
+// motor («ogs-core»), y con un talud activo no se descarga el código ni el WASM de muros. El JS de la ruta de muros no crece
+// más de un 10 % frente a la fase 1 (MB-E20 punto 4): `MURO_JS_FASE1` son los bytes de esa ruta medidos en 8c0cb95 con este guion.
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, sin dependencias del repo).
 //
 // Uso: OGS_URL=http://127.0.0.1:5213/ OGS_Q=<carpeta con playwright-core> node docs/mb/e2e/carga_diferida.mjs
@@ -10,7 +11,8 @@
 // RESUMEN. Código 0 si todo pasa.
 //
 // El módulo del editor se reconoce por un texto que solo usa él (el título de la sección «Sismo» de SeismicPanel.tsx),
-// no por el hash del archivo: cualquier respuesta de script que contenga ese texto es el módulo del editor.
+// no por el hash del archivo: cualquier respuesta de script que contenga ese texto es el módulo del editor. El de muros, por
+// el texto de su motor («Motor ogs-wall»), y su WASM por el nombre `ogs_wall_wasm`.
 
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,6 +29,12 @@ const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 const WALL = new URL('?herramienta=muros', BASE).toString();
 const EDITOR_TEXT = 'Sismo (pseudoestático)';
 const EDITOR_MARK = Buffer.from(EDITOR_TEXT, 'utf8');
+// El código de muros (WallApp) se reconoce por su texto de motor; su WASM, por el nombre del archivo.
+const WALL_TEXT = 'Motor ogs-wall';
+const WALL_MARK = Buffer.from(WALL_TEXT, 'utf8');
+const WALL_WASM = 'ogs_wall_wasm';
+// Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
+const MURO_JS_FASE1 = 471489;
 // El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
 const BENCH_TEXT = 'Benchmark terminado.';
 const BENCH_MARK = Buffer.from(BENCH_TEXT, 'utf8');
@@ -76,6 +84,7 @@ async function visit(browser, { label, url, hold = false }) {
           gzip: gzipSync(body, { level: 9 }).length,
           editor: body.includes(EDITOR_MARK),
           banco: body.includes(BENCH_MARK),
+          muro: body.includes(WALL_MARK),
         });
       })(),
     );
@@ -135,15 +144,19 @@ async function visit(browser, { label, url, hold = false }) {
 function report(label, records) {
   const rows = records.map((r) => ({ ...r }));
   for (const r of rows)
-    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '');
+    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '', r.muro ? 'MURO' : '');
   const scripts = rows.filter((r) => r.type === 'script' || r.type === 'fetch' || r.path.endsWith('.js') || r.path.endsWith('.wasm'));
   const total = rows.reduce((acc, r) => ({ bytes: acc.bytes + r.bytes, gzip: acc.gzip + r.gzip }), { bytes: 0, gzip: 0 });
-  console.log('INFO', label, `peticiones=${rows.length}`, `bytes=${total.bytes}`, `gzip=${total.gzip}`, `archivos_js_y_wasm=${scripts.length}`);
+  const js = rows.filter((r) => r.path.endsWith('.js')).reduce((acc, r) => acc + r.bytes, 0);
+  console.log('INFO', label, `peticiones=${rows.length}`, `bytes=${total.bytes}`, `gzip=${total.gzip}`, `archivos_js_y_wasm=${scripts.length}`, `js=${js}`);
   return {
     peticiones: rows.length,
     ...total,
+    js,
     editor: rows.filter((r) => r.editor).map((r) => r.path),
     banco: rows.filter((r) => r.banco).map((r) => r.path),
+    muro: rows.filter((r) => r.muro).map((r) => r.path),
+    wasmMuros: rows.filter((r) => r.path.includes(WALL_WASM)).map((r) => r.path),
   };
 }
 
@@ -202,6 +215,16 @@ try {
       banco: wallRoute.banco,
     });
     check('muros: sin errores de página', w.pageErrors.length === 0, { errores: w.pageErrors.slice(0, 3) });
+    // MB-E20 punto 4: la ruta de muros trae su código y su WASM, y su JS no crece más de un 10 % frente a la fase 1.
+    check('muros: pide el código de muros y su WASM (ogs_wall_wasm)', wallRoute.muro.length >= 1 && wallRoute.wasmMuros.length >= 1, {
+      muro: wallRoute.muro,
+      wasm: wallRoute.wasmMuros,
+    });
+    check('muros: su JS crece como mucho un 10 % frente a la fase 1 (MB-E20 punto 4)', wallRoute.js <= MURO_JS_FASE1 * 1.1, {
+      js: wallRoute.js,
+      fase1: MURO_JS_FASE1,
+      tope: Math.floor(MURO_JS_FASE1 * 1.1),
+    });
   } finally {
     await w.ctx.close();
   }
@@ -223,6 +246,9 @@ try {
     const banner = (await e.page.locator('[data-testid="engine-banner"]').textContent())?.trim() ?? '';
     check('editor: el motor del editor es ogs-core', /ogs-core/.test(banner), { banner });
     check('editor: tampoco pide el chunk del banco', editorRoute.banco.length === 0, { banco: editorRoute.banco });
+    // MB-E20 punto 4: con un talud activo no se descarga el código ni el WASM de muros.
+    check('editor: no pide el código de muros («Motor ogs-wall»)', editorRoute.muro.length === 0, { muro: editorRoute.muro });
+    check('editor: no pide el WASM de muros (ogs_wall_wasm)', editorRoute.wasmMuros.length === 0, { wasm: editorRoute.wasmMuros });
     check('editor: sin errores de página', e.pageErrors.length === 0, { errores: e.pageErrors.slice(0, 3) });
   } finally {
     await e.ctx.close();
