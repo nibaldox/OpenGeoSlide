@@ -81,7 +81,9 @@ export function ValueTable({ caption, rows }: { caption: string; rows: ValueRow[
               <td>
                 <Label text={row.label} />
               </td>
-              <td className="num">{row.value}</td>
+              <td className="num">
+                <Label text={row.value} />
+              </td>
               <td className="wall-unit">{row.unit || ''}</td>
             </tr>
           ))}
@@ -173,10 +175,12 @@ function SweepTable({ report }: { report: WallReport }) {
               <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'}>
                 {SWEEP_COLUMNS.map((col) => (
                   <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
-                    {row.texts[col.key]}
+                    <Label text={row.texts[col.key]} />
                   </td>
                 ))}
-                <td>{row.reasons}</td>
+                <td>
+                  <Label text={row.reasons} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -301,7 +305,7 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
                   <code>{warning.path}</code>{' '}
                 </>
               ) : null}
-              {capitalize(warning.message)}
+              <Label text={capitalize(warning.message)} />
             </li>
           ))}
         </ul>

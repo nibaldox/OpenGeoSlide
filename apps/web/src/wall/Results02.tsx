@@ -88,7 +88,7 @@ function Warnings({ warnings }: { warnings: readonly WallWarning[] }) {
               <code>{warning.path}</code>{' '}
             </>
           ) : null}
-          {capitalize(warning.message)}
+          <Label text={capitalize(warning.message)} />
         </li>
       ))}
     </ul>

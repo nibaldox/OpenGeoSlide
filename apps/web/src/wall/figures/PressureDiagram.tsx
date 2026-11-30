@@ -151,7 +151,7 @@ export function PressureDiagram({ input }: PressureDiagramProps) {
         </text>
       </svg>
       <figcaption className="fig-caption">
-        Diagrama aparente de presiones (MB-3 a MB-6). Los anclajes y el fondo equilibran el diagrama: T_H1 + T_H2 + R =
+        <span title="MB-3 a MB-6">Diagrama aparente de presiones</span>. Los anclajes y el fondo equilibran el diagrama: T_H1 + T_H2 + R =
         área del diagrama ({formatDecimal(g.area, 1)} kN/m).
       </figcaption>
     </figure>
