@@ -212,7 +212,7 @@ fn case_row(case: &Case) -> Vec<String> {
         num(case.passive_h),
         num(case.passive_v),
         num(case.normal),
-        num(case.fs_sliding),
+        opt(case.fs_sliding),
         num(case.fs_sliding_without_passive),
         num(case.resisting_moment),
         num(case.overturning_moment),

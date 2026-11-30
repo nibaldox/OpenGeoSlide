@@ -420,6 +420,9 @@ pub enum WarningCode {
     /// P2.6: `surcharge_not_in_seismic`, a wall with surcharge and `seismic` (D14).
     #[serde(rename = "surcharge_not_in_seismic")]
     SurchargeNotInSeismic,
+    /// MB-E16 point 1: `base_contact_lost`, a case with `N ≤ 0` (`fs_sliding` is `null`); `path` `stability.cases.<i>`.
+    #[serde(rename = "base_contact_lost")]
+    BaseContactLost,
 }
 
 // --- Assumptions and warnings (contract §4 and §5; MB-M6) ------------------------------------------------------------

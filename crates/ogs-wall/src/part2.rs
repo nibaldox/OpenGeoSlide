@@ -255,7 +255,15 @@ pub(crate) fn retaining(doc: &RetainingDocument) -> Result<RetainingReport, Wall
     };
 
     let assumptions = retaining_assumptions(doc, passive_depth, depth, cohesion_case, reduction);
-    let warnings = retaining_warnings(doc, delta_base, phi1, phi2, surcharge, seismic.as_ref());
+    let warnings = retaining_warnings(
+        doc,
+        delta_base,
+        phi1,
+        phi2,
+        surcharge,
+        &stability.cases,
+        seismic.as_ref(),
+    );
     let report = RetainingReport {
         engine: engine(),
         document_version: doc.version.clone(),
@@ -384,13 +392,15 @@ fn retaining_assumptions(
 }
 
 /// The warnings of a cantilever wall (P2.6), in their order: the structural limits, the Coulomb passive with wall
-/// friction, the sweep without solution, the sweep near its limit and the surcharge out of the sweep.
+/// friction, the cases without base contact (MB-E16 point 1), the sweep without solution, the sweep near its limit,
+/// the sweep's new notices (MB-E16 point 5) and the surcharge out of the sweep.
 fn retaining_warnings(
     doc: &RetainingDocument,
     delta_base: f64,
     phi1: f64,
     phi2: f64,
     surcharge: f64,
+    cases: &[Case],
     seismic: Option<&SeismicTable>,
 ) -> Vec<Warning> {
     let mut out = vec![Warning {
@@ -408,6 +418,18 @@ fn retaining_warnings(
             ),
             path: "stability.theories".to_string(),
         });
+    }
+    for (i, case) in cases.iter().enumerate() {
+        if case.fs_sliding.is_none() {
+            out.push(Warning {
+                code: WarningCode::BaseContactLost,
+                message: format!(
+                    "N = {} kN/m ≤ 0: no hay contacto en compresión bajo la base; la fricción de la base supone contacto y fs_sliding no se calcula (null)",
+                    fixed(case.normal, 2)
+                ),
+                path: format!("stability.cases.{i}"),
+            });
+        }
     }
     if let Some(table) = seismic {
         push_seismic_warnings(&mut out, table, phi1);
@@ -728,13 +750,13 @@ fn ensure_finite_retaining(report: &RetainingReport) -> Result<(), WallError> {
                 case.passive_h,
                 case.passive_v,
                 case.normal,
-                case.fs_sliding,
                 case.fs_sliding_without_passive,
                 case.resisting_moment,
                 case.overturning_moment,
                 case.fs_overturning,
             ],
         );
+        f.maybe(&format!("{p}.fs_sliding"), case.fs_sliding);
         f.maybe(&format!("{p}.wedge_angle"), case.wedge_angle);
     }
     if let Some(table) = &report.seismic {
