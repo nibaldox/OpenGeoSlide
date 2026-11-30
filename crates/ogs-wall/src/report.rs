@@ -439,9 +439,10 @@ pub enum WarningCode {
 const NEAR_TIE_GAP: f64 = 0.005;
 /// §5: an inclination below this is not usual with injection by gravity (FHWA §5.3.6).
 const LOW_INCLINATION: f64 = 10.0;
-/// §5: the message of the structural limits; the same text in every type of wall.
+/// §5 and MB-E16 point 7: the message of the structural limits of the soldier pile (the types of 0.2 have their own).
 const STRUCTURAL: &str = "no se revisan etapas constructivas, pandeo, conexiones, capacidad axial de las pilas, \
-deformaciones, estabilidad global ni sismo";
+deformaciones, estabilidad global ni sismo, protección contra la corrosión de los anclajes, ensayos de carga y de \
+aceptación de los anclajes, ni vida útil";
 
 /// A number with the decimal comma of the messages (`2,4`, `5`).
 pub(crate) fn es(v: f64) -> String {
