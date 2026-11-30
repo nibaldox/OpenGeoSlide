@@ -1,12 +1,14 @@
 // Lienzo del muro (MB-E19 punto 6, MB-P1U2): una tarjeta `section.ua-canvas-card` con la figura a escala del tipo y el HUD
-// («Resumen del cálculo», `div.rs`) flotando arriba a la izquierda, como en el editor. La figura se dibuja en el hueco que el
-// HUD deja libre (`stageFor`), y los rótulos de la figura no cubren el HUD (`covered`). En ventanas estrechas el HUD va
-// estático debajo de la figura.
+// («Resumen del cálculo», `div.rs`). Con 1200 px o más, el HUD flota arriba a la izquierda y la figura usa el hueco libre
+// (`stageFor`); los rótulos no cubren el HUD (`covered`). Bajo 1200 px, y siempre en el berlinés (sus dos figuras van a todo
+// el ancho), el HUD es una línea compacta con un botón que la despliega. El berlinés, con 1200 px o más, pone el diagrama a
+// la izquierda (unos 40 %) y la sección a la derecha; por debajo, una debajo de otra. Ningún hueco recorta su contenido: si
+// no cabe, se desplaza dentro y es una región enfocable con nombre.
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import '../../editor/app/resultSummary.css';
 import './views.css';
-import { IconWarning } from '../../ui/icons';
+import { IconChevronDown, IconWarning } from '../../ui/icons';
 import { FigureBoundary } from '../figures/FigureBoundary';
 import { PressureDiagram } from '../figures/PressureDiagram';
 import { RetainingDrawing } from '../figures/RetainingDrawing';
@@ -19,13 +21,28 @@ import type { Doc } from '../form';
 import { PathLink, type FieldLink } from '../labels';
 import { CASE_LABEL } from '../results02';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
+import { useScrollable } from '../scrollable';
 import { caseFor, hudOf, reachable, STALE_NOTE_TEXT } from './runModel';
 import { hudInStage, stageFor, type HudBox, type StageRect } from './stage';
-import { useScrollable } from '../scrollable';
+import { useMediaQuery } from './useMediaQuery';
 import type { WallRun, WallViewProps } from './types';
 
 /** Separación entre dos figuras del mismo lienzo (px). */
 const GAP_PX = 8;
+/** Ancho (px de ventana) desde el que el HUD flota y el berlinés va lado a lado. */
+const WIDE_QUERY = '(min-width: 1200px)';
+/**
+ * Ancho mínimo del hueco (px) para el berlinés lado a lado. Con menos, la sección queda en 1:500 y sus rótulos se pisan (a
+ * 1280 px de ventana mide 530 px): entonces van uno debajo del otro, aunque la ventana tenga 1200 px o más.
+ */
+const BERLIN_SIDE_MIN_W = 960;
+/** Teléfono: la página se apila y la figura tiene un alto fijo (la tarjeta crece con su contenido, sin hueco vacío). */
+const PHONE_QUERY = '(max-width: 760px)';
+const PHONE_FIG_H = 480;
+/** Pie bajo el dibujo del voladizo (caption y leyenda sin sitio), px. */
+const CANTILEVER_PIE_PX = 60;
+/** Pie bajo la sección del berlinés (leyenda de seis filas y caption), px. */
+const SECTION_PIE_PX = 160;
 
 /** Medida del lienzo: el HUD flota sobre la tarjeta (`overlay`) y la figura va en `stage`; `width`/`height` es su hueco. */
 interface Geo {
@@ -50,7 +67,7 @@ function measure(card: HTMLElement, hud: HTMLElement, stage: HTMLElement): Geo {
   return { overlay: true, stage: rect, hud: hudBox, width: rect.width, height: rect.height };
 }
 
-/** Una figura del lienzo: su nombre (para el respaldo de error) y cómo se dibuja en un hueco de `w` × `h` px. */
+/** Una figura del lienzo: su nombre (para el respaldo de error y la región) y cómo se dibuja en un hueco de `w` × `h` px. */
 interface FigureSpec {
   key: string;
   name: string;
@@ -72,8 +89,9 @@ function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selected
       specs.push({
         key: 'cantilever',
         name: 'muro en voladizo',
-        // El pie (caption y leyenda sin sitio) ocupa unos 36 px bajo el dibujo: el dibujo se mide sin ellos.
-        render: (w, h, covered) => <RetainingDrawing input={input} caseName={label} maxWidthPx={w} maxHeightPx={h - 36} covered={covered} compact />,
+        render: (w, h, covered) => (
+          <RetainingDrawing input={input} caseName={label} maxWidthPx={w} maxHeightPx={h - CANTILEVER_PIE_PX} covered={covered} compact />
+        ),
       });
     }
     if (r.seismic) {
@@ -84,7 +102,13 @@ function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selected
     const pressure = pressureFigureInput(report as WallReport, doc);
     const section = sectionFigureInput(report as WallReport, doc);
     if (pressure) specs.push({ key: 'pressure', name: 'diagrama aparente', render: () => <PressureDiagram input={pressure} /> });
-    if (section) specs.push({ key: 'section', name: 'sección del muro', render: (w, h) => <SectionDrawing input={section} maxWidthPx={w} maxHeightPx={h} /> });
+    if (section) {
+      specs.push({
+        key: 'section',
+        name: 'sección del muro',
+        render: (w, h) => <SectionDrawing input={section} maxWidthPx={w} maxHeightPx={Math.max(120, h - SECTION_PIE_PX)} />,
+      });
+    }
   } else if (kind === 'earth_thrust') {
     const sin = seismicFigureInput((report as WallEarthThrustReport).seismic);
     specs.push({ key: 'seismic', name: 'gráfico sísmico', render: (w) => <SeismicChart input={sin} maxWidthPx={w} /> });
@@ -105,14 +129,41 @@ function hudStateOf(run: WallRun, current: boolean): HudState {
   return 'empty';
 }
 
+/** Hueco de una figura: si su contenido desborda, es una región enfocable con nombre (no se recorta). */
+function FigSlot({ name, style, children }: { name: string; style: CSSProperties; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const scrollable = useScrollable(ref);
+  return (
+    <div
+      ref={ref}
+      className="wall-fig-slot"
+      style={style}
+      data-testid="wall-fig-slot"
+      role={scrollable ? 'region' : undefined}
+      aria-label={scrollable ? name : undefined}
+      tabIndex={scrollable ? 0 : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function WallCanvasView(props: WallViewProps) {
   const { kind, doc, run, current, selectedCase, onGoToField, onViewChange } = props;
+  const wide = useMediaQuery(WIDE_QUERY);
+  const phone = useMediaQuery(PHONE_QUERY);
   const cardRef = useRef<HTMLElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
   const [geo, setGeo] = useState<Geo | null>(null);
-  // Si la figura desborda su hueco (dos figuras en un hueco bajo), el hueco es una región enfocable con nombre (axe).
+  const [hudOpen, setHudOpen] = useState(false);
+  // Si la figura desborda su hueco, el hueco es una región enfocable con nombre (axe).
   const scrollable = useScrollable(stageRef);
+
+  const berlin = kind === 'soldier_pile_lagging';
+  // HUD compacto: bajo 1200 px, y siempre en el berlinés, cuyas dos figuras necesitan el ancho del lienzo.
+  const compactHud = !wide || berlin;
 
   // Antes de pintar: se mide la tarjeta y el HUD, y se vuelve a medir cuando cambian de tamaño (el HUD cambia con el cálculo).
   useLayoutEffect(() => {
@@ -136,16 +187,39 @@ export function WallCanvasView(props: WallViewProps) {
 
   const specs = figuresOf(run, doc, selectedCase);
   const width = geo?.width ?? 0;
-  const height = geo?.height ?? 0;
-  const horizontal = specs.length === 2 && width >= 1.2 * height;
-  const slotW = horizontal ? Math.floor((width - GAP_PX) / 2) : width;
-  const slotH = specs.length === 2 && !horizontal ? Math.floor((height - GAP_PX) / 2) : height;
+  const height = phone ? PHONE_FIG_H : (geo?.height ?? 0);
+  const pair = specs.length === 2;
+  // Dos figuras lado a lado: el berlinés con 1200 px o más y hueco ancho; el resto, si el hueco es ancho (como antes).
+  const sideBySide = pair && (berlin ? wide && width >= BERLIN_SIDE_MIN_W : width >= 1.2 * height);
+  const usable = Math.max(0, width - GAP_PX);
+  // Berlinés: el diagrama a la izquierda, unos 40 %; la sección, a la derecha. Resto: mitades.
+  const leftShare = berlin ? Math.floor(usable * 0.4) : Math.floor(usable / 2);
+  const slotWidths = sideBySide ? [leftShare, usable - leftShare] : specs.map(() => width);
+  // Apiladas: cada figura puede usar todo el alto del hueco y la tarjeta se desplaza si no caben las dos. Repartir el alto
+  // obligaba a escalas más pequeñas que las que caben (el voladizo del ejemplo S2 caía a 1:200 con 1:100 disponible).
+  const stackedH = height;
   const stageStyle = geo?.overlay && geo.stage ? { left: geo.stage.left, top: geo.stage.top, width: geo.stage.width, height: geo.stage.height } : undefined;
 
   const error = run.kind === 'error' ? run.view : null;
+  const showHud = hud !== null && (state === 'current' || state === 'stale');
   return (
-    <section ref={cardRef} className="ua-canvas-card wall-canvas-card" data-kind={kind} data-state={state} data-testid="wall-canvas">
-      <div ref={hudRef} className="rs wall-hud" role="group" aria-label="Resumen del cálculo" data-testid="result-summary" data-state={state}>
+    <section
+      ref={cardRef}
+      className="ua-canvas-card wall-canvas-card"
+      data-kind={kind}
+      data-state={state}
+      data-compact={compactHud ? 'true' : undefined}
+      data-testid="wall-canvas"
+    >
+      <div
+        ref={hudRef}
+        className="rs wall-hud"
+        role="group"
+        aria-label="Resumen del cálculo"
+        data-testid="result-summary"
+        data-state={state}
+        data-compact={compactHud ? 'true' : undefined}
+      >
         {state === 'busy' ? (
           <p className="rs-empty" data-testid="calc-progress">
             <span className="gs-spinner" aria-hidden="true" /> Calculando…
@@ -166,8 +240,26 @@ export function WallCanvasView(props: WallViewProps) {
             </span>
           </p>
         ) : null}
-        {hud !== null && (state === 'current' || state === 'stale') ? (
-          <>
+        {showHud && compactHud ? (
+          <button
+            type="button"
+            className="wall-hud-pill"
+            aria-expanded={hudOpen}
+            aria-controls={bodyId}
+            data-testid="wall-hud-pill"
+            onClick={() => setHudOpen((open) => !open)}
+          >
+            <span className="gs-mono wall-hud-pill-text">{hud.compact}</span>
+            {state === 'stale' ? (
+              <span className="gs-chip rs-chip" data-tone="warn">
+                Desactualizado
+              </span>
+            ) : null}
+            <IconChevronDown size={16} />
+          </button>
+        ) : null}
+        {showHud ? (
+          <div id={bodyId} className="wall-hud-body" hidden={compactHud && !hudOpen}>
             <p className="gs-eyebrow rs-eyebrow">Resultado · {hud.title}</p>
             <dl className="wall-hud-lines">
               {hud.lines.map((line) => (
@@ -191,9 +283,7 @@ export function WallCanvasView(props: WallViewProps) {
             {hud.warnings > 0 ? (
               <p className="rs-advisories small" data-testid="rs-advisories">
                 <IconWarning size={13} />
-                <span>
-                  {hud.warnings === 1 ? '1 aviso del motor' : `${hud.warnings} avisos del motor`}
-                </span>{' '}
+                <span>{hud.warnings === 1 ? '1 aviso del motor' : `${hud.warnings} avisos del motor`}</span>{' '}
                 <button type="button" className="rs-advisories-link link-button" onClick={() => onViewChange('results')}>
                   Ver en Resultados
                 </button>
@@ -207,14 +297,14 @@ export function WallCanvasView(props: WallViewProps) {
             <button type="button" className="rs-table-link link-button" onClick={() => onViewChange('results')}>
               Ver tabla de resultados
             </button>
-          </>
+          </div>
         ) : null}
       </div>
 
       <div
         ref={stageRef}
         className="wall-stage"
-        data-direction={horizontal ? 'row' : 'column'}
+        data-direction={sideBySide ? 'row' : 'column'}
         data-state={state}
         style={stageStyle}
         role={scrollable ? 'region' : undefined}
@@ -228,10 +318,12 @@ export function WallCanvasView(props: WallViewProps) {
         ) : width < 120 || height < 120 ? (
           <p className="wall-stage-note muted">El lienzo es demasiado pequeño para la figura: amplíe la ventana.</p>
         ) : (
-          specs.map((spec) => (
-            <div key={spec.key} className="wall-fig-slot" style={{ width: slotW, height: slotH }}>
-              <FigureBoundary name={spec.name}>{spec.render(slotW, slotH, coveredList)}</FigureBoundary>
-            </div>
+          specs.map((spec, i) => (
+            <FigSlot key={spec.key} name={spec.name} style={{ width: slotWidths[i], height: sideBySide ? height : undefined }}>
+              <FigureBoundary name={spec.name}>
+                {spec.render(slotWidths[i], sideBySide || !pair ? height : stackedH, coveredList)}
+              </FigureBoundary>
+            </FigSlot>
           ))
         )}
       </div>
