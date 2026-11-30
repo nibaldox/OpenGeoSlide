@@ -20,12 +20,14 @@ export interface WallMenusProps {
   /** Se abrió «Exportar» sin resultado válido: es un intento, y la pista de exportación se muestra. */
   onExportOpen: () => void;
   onNew: (kind: WallKind) => void;
+  /** «Nuevo: Talud» (MB-E20.2): solo si el armazón puede cambiar al editor de taludes. */
+  onNewSlope?: () => void;
   onOpen: () => void;
   onSave: () => void;
   onPickExample: (file: string) => void;
 }
 
-export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onOpen, onSave, onPickExample }: WallMenusProps) {
+export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onNewSlope, onOpen, onSave, onPickExample }: WallMenusProps) {
   return (
     <div
       className="ua-menus"
@@ -46,6 +48,14 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
             Nuevo: {KIND_TITLES[k]}
           </button>
         ))}
+        {onNewSlope ? (
+          <>
+            <hr />
+            <button type="button" onClick={onNewSlope} title="Abre el editor de taludes con su modelo inicial">
+              Nuevo: Talud
+            </button>
+          </>
+        ) : null}
         <hr />
         <button type="button" onClick={onOpen} title="Ctrl+O" aria-keyshortcuts="Control+O">
           Abrir…
