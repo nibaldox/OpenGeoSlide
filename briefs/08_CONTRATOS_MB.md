@@ -798,3 +798,12 @@ en gzip): el perfil de la raíz no cambia.
 - En los CSV, una celda de **texto** que empiece por `=`, `+`, `-`, `@`, tabulador o retorno de carro lleva `'`
   delante, como `apps/web/src/io/csv.ts` (las celdas numéricas no cambian). Cada registro termina en CRLF, también el
   último (RFC 4180 lo permite).
+
+### MB-E14 · El diseño de muros corre en el hilo principal de la web, sin worker (reemplaza «Motor en la web» de MB-E1)
+
+El diseño es cerrado y rápido (medido en Node con `ogs_wall_wasm`: 0,4 ms por llamada con las 45 alternativas de S1).
+La web lo llama desde el hilo principal en `apps/web/src/wall/wasm.ts`, que carga `src/wasm/ogs_wall_wasm.js` con
+`import.meta.glob` (sin el archivo, la página lo dice: «El diseño de muros necesita el motor WASM»; no hay motor
+simulado y nunca se inventa un informe). **`src/engine/**` no cambia** (se importan `EngineError`, `EngineFatalError`
+e `isFatalWasmError`); así no hay cruce con el plan RF. El precache de la PWA incluye el `.wasm` de muros (todo
+`dist/` se precachea): se descarga en segundo plano, no en la carga del editor.
