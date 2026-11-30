@@ -6,12 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
 import { isEditableTag, runCheckShortcut, shortcutFor } from '../editor/app/shortcuts';
-import { DISCARD_CONFIRM } from '../editor/app/discard';
 import { BrandMark } from '../ui/BrandMark';
 import { ConfirmHost, useConfirm } from '../ui/ConfirmDialog';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
 import { draftMessage, withDraft, type DraftMap } from './drafts';
+import { WALL_DISCARD_CONFIRM } from './confirm';
 import { clearWallDraft, createWallDraftSaver, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
 import { parseWallError, type WallErrorView } from './format';
 import { parseDocumentText, setAt, type Doc } from './form';
@@ -301,7 +301,7 @@ export default function WallPage() {
 
   /** Pregunta antes de reemplazar un documento con cambios sin guardar (el mismo diálogo del editor). `true` si se puede seguir. */
   async function discardOk(): Promise<boolean> {
-    return dirty ? confirm(DISCARD_CONFIRM) : true;
+    return dirty ? confirm(WALL_DISCARD_CONFIRM) : true;
   }
 
   /** Un documento cargado (ejemplo, tipo, abrir): reemplaza el formulario y el JSON, y es la nueva referencia de «sin cambios». */
