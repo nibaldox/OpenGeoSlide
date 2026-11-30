@@ -117,4 +117,6 @@ de esquema traducido.
 | N · Subíndice separado (P2-E2) | Ningún texto visible ni nombre accesible con una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»); los respaldos «D mín», «M máx», «PAE» no cuentan. |
 | H · Alto del lienzo | Hueco HUD→figuras del berlinés a 1440 × 900 (≤ 24 px) y muro del voladizo a 1024 × 768 (≥ 45 % de la tarjeta). |
 | H2 · Alto útil del berlinés (P2-E2) | A 1440 × 900, 1280 × 800 y 1920 × 1080: bloque de figuras ≥ 75 % del alto útil, hueco inferior ≤ 120 px (la serie normalizada manda), sin desplazamiento y profundidad alineada entre el diagrama y la sección (±1,5 px). |
+| N · Documento nuevo con aviso (P2-Y) | El estado «Nuevo ▸ Muro ▸ tipo + Ctrl+Intro» en los 4 tipos y los dos temas: ni el aviso de faltantes ni el formulario de cada paso (con el aviso a la vista) tienen notación con guion bajo; en el aviso, «γ_c» lleva `<sub>`. |
+| V · Faltantes por subsección (P2-Y) | En el aviso, dentro de cada grupo (paso y subsección del formulario) los rótulos son únicos; los grupos suman los N datos; el berlinés y el voladizo titulan sus dos estratos con los nombres que el formulario muestra. |
 | Aviso de la línea de avisos del HUD | Sin «Ver en Resultados»: la línea de avisos es texto y el único enlace es «Ver tabla de resultados» (prueba vitest `canvasLinks.test.ts`). |

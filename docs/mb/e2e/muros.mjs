@@ -2237,6 +2237,30 @@ async function validationKind(browser, theme, k) {
     check(`V ${tag}: se ve el aviso «Faltan N datos para calcular:» con los N rótulos`, heading === `Faltan ${n} datos para calcular:` && items.length === n, { encabezado: heading, rotulos: items.length, n });
     const visibleBox = await missingText(page);
     check(`V ${tag}: en el aviso no hay rutas JSON visibles (solo rótulos; la ruta va en el title)`, !ROUTE_TEXT.test(visibleBox) && items.every((i) => i.path.length > 0 && !i.label.includes(i.path)), { muestra: visibleBox.match(ROUTE_TEXT)?.[0] ?? null, ejemplo: items[0] ?? null });
+    // P2-Y: dentro de cada grupo del aviso (paso y subsección del formulario) los rótulos son únicos; «Peso unitario γ» del
+    // relleno y el de la cimentación van bajo el título de su estrato, no juntos en una misma lista.
+    const grupos = await page.locator('[data-testid="wall-missing"] .wall-missing-group').evaluateAll((els) =>
+      els.map((g) => ({
+        paso: g.querySelector('.wall-missing-step')?.textContent.trim() ?? '',
+        secciones: [...g.querySelectorAll('.wall-missing-section')].map((sec) => ({
+          titulo: sec.querySelector('.wall-missing-sub')?.textContent.trim() ?? null,
+          rotulos: [...sec.querySelectorAll('li')].map((li) => li.textContent.trim()),
+        })),
+      })),
+    );
+    const repetidos = grupos.flatMap((g) => g.secciones.filter((sec) => new Set(sec.rotulos).size !== sec.rotulos.length).map((sec) => `${g.paso} · ${sec.titulo ?? '(sin subsección)'}`));
+    const sinGrupo = grupos.reduce((n, g) => n + g.secciones.reduce((m, sec) => m + sec.rotulos.length, 0), 0);
+    check(`V ${tag}: ningún rótulo se repite dentro de un mismo grupo del aviso (paso y subsección) y los grupos suman los N datos`, repetidos.length === 0 && sinGrupo === n, { repetidos, suma: sinGrupo, n });
+    const estratos = { berlines: ['Estrato 1: retenido, sobre el fondo', 'Estrato 2: bajo el fondo de la excavación'], voladizo: ['Estrato 1: relleno, detrás del muro', 'Estrato 2: cimentación, bajo la base'] }[k.key];
+    if (estratos) {
+      const titulos = grupos.flatMap((g) => g.secciones.map((sec) => sec.titulo));
+      check(`V ${tag}: el aviso titula los dos estratos con los nombres que muestra el formulario`, estratos.every((t) => titulos.includes(t)), { titulos });
+      // El título del aviso es el que el formulario pinta sobre esos campos (paso «Terreno» o «Relleno y cimentación»).
+      const [paso, ruta] = k.key === 'berlines' ? ['terreno', 'ground.below_subgrade.unit_weight'] : ['relleno', 'ground.foundation.unit_weight'];
+      await goStep(page, paso);
+      const enFormulario = await page.locator('.wall-subhead').allTextContents();
+      check(`V ${tag}: esos títulos son los del formulario («${estratos[1]}»)`, estratos.every((t) => enFormulario.map((x) => x.trim()).includes(t)) && (await page.locator(`#${fieldIdOf(ruta)}`).count()) === 1, { formulario: enFormulario });
+    }
     const calcEnabled = await page.evaluate(() => !document.querySelector('.ua-check')?.disabled);
     check(`V ${tag}: «Calcular» sigue habilitado con datos que faltan (como en el talud)`, calcEnabled === true, {});
     await shot(page, `V-${safe(tag)}-aviso`);
@@ -2601,6 +2625,43 @@ async function notacion(browser) {
       }
     }
   }
+  // P2-Y: el documento nuevo con el aviso de faltantes a la vista, en los cuatro tipos: ni el aviso ni el formulario de cada
+  // paso (con el aviso presente) tienen notación con guion bajo («γ_c»); los rótulos del aviso salen del formulario.
+  let conAviso = 0;
+  for (const theme of ['light', 'dark']) {
+    for (const kind of KINDS) {
+      const tag = `${themeTag(theme)} ${kind.key} documento nuevo con aviso`;
+      const { ctx, page, errors } = await openContext(browser, theme);
+      try {
+        await gotoWall(page);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
+        await newKind(page, kind.title);
+        await page.keyboard.press('Control+Enter');
+        await page.waitForSelector('[data-testid="wall-missing"]', { timeout: 4000 });
+        const rotulos = await missingItems(page);
+        check(`${tag}: el aviso está a la vista con sus rótulos (el estado que se recorre no es vacío)`, rotulos.length > 0, { rotulos: rotulos.length });
+        estados += 1;
+        conAviso += 1;
+        hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, Lienzo`)));
+        for (const label of kind.steps) {
+          await goStep(page, STEP_IDS[kind.key][label]);
+          estados += 1;
+          conAviso += 1;
+          hallazgos.push(...(await notacionEnPagina(page, cdp, `${tag}, paso ${label}`)));
+        }
+        // Los símbolos del aviso son subíndices reales: «γ<sub>c</sub>», no «γ_c».
+        const sub = await page.locator('[data-testid="wall-missing"] sub').count();
+        if (kind.key === 'voladizo') check(`${tag}: en el aviso «γ_c» se ve con subíndice real (<sub>)`, sub > 0, { sub });
+      } catch (error) {
+        check(`${tag}: notación, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`${tag}: notación, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+  check('notación: el recorrido incluye el documento nuevo con aviso en los 4 tipos y los dos temas (estados con aviso: 8 + sus pasos)', conAviso >= 8 * 5, { conAviso });
   const separados = hallazgos.filter((h) => h.regla === 'separado');
   const guion = hallazgos.filter((h) => h.regla !== 'separado');
   const unicos = [...new Set(guion.map((h) => h.linea ?? h.nombre))];
@@ -2795,12 +2856,14 @@ async function recorridoCompleto() {
 }
 
 try {
-  // OGS_SOLO=altura | notacion: solo esos grupos (para iterar); sin la variable, todo el guion.
+  // OGS_SOLO=altura | notacion | validacion: solo esos grupos (para iterar); sin la variable, todo el guion.
   if (process.env.OGS_SOLO === 'altura') {
     await alturaLienzo(browser);
     await alturaBerlines(browser);
   } else if (process.env.OGS_SOLO === 'notacion') {
     await notacion(browser);
+  } else if (process.env.OGS_SOLO === 'validacion') {
+    await wValidation(browser);
   } else {
     await recorridoCompleto();
   }
