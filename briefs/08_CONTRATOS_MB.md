@@ -818,3 +818,77 @@ e `isFatalWasmError`); así no hay cruce con el plan RF. El precache de la PWA i
   `stability.passive.coulomb_cohesion`. P2-0 los había serializado con las claves del oráculo
   (`coulomb_estados_correspondientes`, `coulomb_cuna_sin_adhesion`); la tabla de correspondencia de §P2.6 sigue
   diciendo qué clave del oráculo va con cada `id`.
+
+### MB-E16 · Arbitraje de la revisión técnica independiente RMB (tres lentes con `gpt-6.1-terra`, commit `dc3dd89`)
+
+El coordinador reprodujo con el CLI cada hallazgo ALTO o CRÍTICO del motor antes de aceptarlo. Las decisiones mandan
+sobre el texto anterior del contrato.
+
+**Motor (`crates/ogs-wall`)**
+
+1. **Sin contacto en la base (RMB-A-02, RMB-B-03, RMB-C-09; CRÍTICA, tres lentes).** Con Coulomb y un pasivo profundo,
+   `P_Pv` puede superar `W + P_Av + P_qv` y `N` sale negativa (Craig con pasivo a 3 m: `N = −224,15 kN/m` y
+   `FS_desl = 12,72`). MV-5 pasa a exigir **`N > 0`**: si `N ≤ 0`, el caso informa `fs_sliding: null` (JSON) y celda
+   vacía (CSV), **más** el aviso nuevo `base_contact_lost` con `path` `stability.cases.<i>` y un mensaje que da `N`
+   y dice que la fricción de la base supone contacto en compresión. `normal`, `passive_h`, `passive_v`,
+   `fs_sliding_without_passive` y `fs_overturning` se informan igual (el volcamiento no usa el pasivo, D16).
+2. **Dominio del pasivo de Coulomb (RMB-A-03; MEDIA, se corrige).** Con `sin(φ′₂ + δ)·sin(φ′₂ + β) ≥
+   cos(δ − θ)·cos(β − θ)` (en el caso habitual `sin(φ′₂ + δ)·sin φ′₂ ≥ cos δ`), MV-4 tiene un polo o un `K_P`
+   negativo, y la cuña MV-4b queda con su intervalo de búsqueda vacío o invertido. Si la teoría `coulomb` está pedida y
+   hay pasivo (`D_p > 1e-12`), el documento se rechaza con `InvalidDocument`, `path` el campo de roce que alimenta el
+   pasivo, y un mensaje con `φ′₂` y `δ` («el pasivo de Coulomb no tiene solución finita…; reduzca δ»). El mismo error
+   si el intervalo de la cuña queda vacío.
+3. **Dominio y equilibrio de la tablestaca (RMB-A-04; ALTA).** TV-6 exige **`K_P/FS_p > K_A`** (con `K_P` y `K_A` de
+   la teoría elegida): si no, `InvalidDocument` con `path` `design.passive_factor_of_safety` y un mensaje con los dos
+   valores. Además, TV-9 deja de ser solo una prueba: después de resolver, el motor comprueba los residuos con las
+   tolerancias del contrato (`1e-9·P` y `1e-9·P·(H + D)`; si en algún ejemplo publicado o sintético no alcanza, usa
+   `1e-7` y lo dice en el informe de la tarea) y la geometría (`L₃ ≥ 0`, `L₅ ≤ L₄`, nodos del diagrama en profundidad
+   creciente); si algo falla, devuelve un error de cálculo (nunca un resultado). Evidencia: `φ = 8°`, `FS_p = 2`
+   devolvía éxito con un residuo de fuerza de 1121 kN/m; `FS_p = 20` en Das, una ficha que cae.
+4. **Sobrecarga en el activo bajo el fondo de la excavación (RMB-A-05; ALTA).** FHWA §5.5.3: «the active earth
+   pressure that acts below the bottom of the excavation over the width of the soldier beam … is also considered to be
+   a driving force». La presión activa bajo el fondo es `K_A2·(q + γ₁·H + γ₂·z)`; MB-19 y MB-21 omitían `q`, lo que no
+   es conservador. Desde aquí: **MB-19** `B = b·K_A2·(γ₁·H + q)`; **MB-21** `act = b·K_A2·((γ₁·H + q)·D_adopt +
+   γ₂·D_adopt²/2)`. La variante sin activo (MB-20) no cambia. El oráculo público (`verification/wall/oraculo.py`)
+   cambia igual y su fixture `oraculo_mb.json` se regenera; cambian S1 y FHWA (las dos tienen `q > 0`; FHWA no compara
+   el empotramiento, MB-E5); el caso de la tarea tiene `q = 0` y no cambia.
+5. **Brazo del empuje sísmico con `k_v ≠ 0` (RMB-A-01, RMB-C-01; dos lentes; MEDIA, riesgo de diseño).** EM-5 sigue a
+   Kramer (1996) al pie de la letra (`h = (P_A·H/3 + ΔP_AE·0,6H)/P_AE`, con `P_A` sin `k_v`), y así reproduce su
+   ejemplo 11.1 (`h = 1,98 m`, `M = 137 kN·m/m`). La regla no cambia. Pero con `k_v > 0` y `k_h` chico, `ΔP_AE` sale
+   negativo y la convención baja la resultante bajo `H/3` (con `k_h = 0`, `k_v = 0,6`: `h = −0,33 m` y momento
+   negativo). Desde aquí: (a) si alguna fila con solución tiene `ΔP_AE < 0`, el aviso nuevo `kramer_resultant_convention`
+   (`path` `seismic.rows.<i>` de la primera) explica que la convención ubica `−k_v·P_A` a `0,6H` y que la resultante
+   queda bajo `H/3`; (b) si `h ∉ (0, H]`, esa fila informa `resultant_height` y `overturning_moment` en `null` y el
+   aviso nuevo `seismic_resultant_outside_wall`. Las guías lo explican.
+6. **`spt_n` con punto decimal (RMB-B-01; MEDIA).** El esquema declara `integer`, que en JSON Schema acepta `8.0`; el
+   motor lo rechazaba y la web lo aceptaba. El motor acepta un número con parte fraccionaria nula dentro del rango de
+   `i64` y rechaza `8.5` con su `path`. Las guías dejan de decir que `8.0` se rechaza.
+7. **Alcance del muro berlinés (RMB-C-04; MEDIA).** El aviso `structural_checks_not_covered` del muro berlinés agrega
+   «protección contra la corrosión de los anclajes, ensayos de carga y de aceptación de los anclajes, ni vida útil».
+
+**Web (`apps/web/src/wall/**`)**
+
+8. **Borrador numérico inválido (RMB-B-02; ALTA).** Mientras algún campo del formulario tenga un borrador que no es un
+   número válido, «Calcular», «Guardar» y «Exportar CSV» quedan deshabilitados y la página dice qué campo corregir;
+   también al cambiar de pestaña o de tipo.
+9. **CSV de un resultado desactualizado (RMB-C-02; ALTA).** Con resultados desactualizados, «Exportar CSV» queda
+   deshabilitado («Recalcula para exportar»).
+10. **Una figura nunca tumba la página (RMB-B-04; ALTA).** `layoutLabels` no lanza: si un rótulo no cabe, lo pasa a la
+    leyenda bajo la figura. Además, cada figura va dentro de un límite de errores que muestra «No se pudo dibujar la
+    figura» y deja a la vista el formulario y los resultados.
+11. **Rótulos de Broms (RMB-C-06; ALTA).** Con `active_pressure: false`, la fila dice «Empotramiento mínimo (Broms sin
+    empuje activo, MB-20)» y no hay fila «con empuje activo»; con `true`, «con empuje activo (MB-19)» y «sin empuje
+    activo (MB-20, referencia)».
+12. **Signo de `k_v` (RMB-C-07; ALTA).** El campo y la tabla sísmica dicen «positivo hacia arriba (reduce el peso
+    efectivo)», y la ayuda del campo advierte que en el editor de taludes `k_v` positivo es hacia abajo.
+13. **Tabla de casos (RMB-C-05; MEDIA).** El encabezado dice «FS estáticos»; en cada columna de FS se marca el menor
+    de los casos calculados («mín.») además del caso por omisión; una nota dice que el barrido sísmico informa empujes y
+    no un FS sísmico. Con `fs_sliding: null` (punto 1) la celda dice «sin contacto (N ≤ 0)».
+14. **Exportar el informe (RMB-C-03; MEDIA).** Un botón «Exportar informe (JSON)» descarga
+    `{ "document": <documento calculado>, "report": <informe> }`, con el mismo bloqueo que el CSV (puntos 8 y 9).
+15. **Grillas grandes (RMB-C-08; MEDIA).** La tabla de alternativas muestra las 200 primeras del ranking y un botón
+    «Mostrar las N»; el CSV y el informe traen todas. El worker queda fuera (MB-E14 sigue).
+
+**Fuera de esta ola:** calcular siempre las dos variantes de Broms; un worker para el diseño; validar el pasivo con
+cohesión (MV-4a/MV-4b) contra una fuente numérica externa (no hay ejemplo publicado, X46); un paquete con unidades en
+el CSV. Quedan en `docs/limitaciones.md`.
