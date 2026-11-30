@@ -991,7 +991,7 @@ Rankine y Coulomb estático sin `k_v`: +0,000002 % y +0,000001 %. Tolerancia de 
 `ogs wall crates/ogs-wall/tests/data/sintetico_s1.ogw.json` da 45 alternativas: 36 factibles y 9 inviables
 (`bond_exceeds_max`). El óptimo es 3,4 m y 15° con 1264,45; el segundo, 3,2 m y 20° con 1322,83 (brecha de 4,62 %). La presión activa de Broms lleva
 la sobrecarga (MB-19 y MB-21); el fixture se regeneró con `verification/wall/oraculo.py`.
-La comparación con el fixture `oraculo_mb.json` (1359 magnitudes numéricas de las 45 alternativas) se hizo con un script
+La comparación con el fixture `oraculo_mb.json` (1539 magnitudes numéricas de las 45 alternativas) se hizo con un script
 de un solo uso que no está en el repositorio: la diferencia relativa máxima es 1,3·10⁻¹³ (`R_pila`, s = 3,4 m, θ = 10°), y
 las 9 alternativas inviables coinciden en factibilidad; sus etiquetas son las del motor (véase
 [limitaciones](limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no)).
