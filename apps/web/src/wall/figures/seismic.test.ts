@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { roundMantissa } from './draw';
-import { seismicChart, type SeismicChartInput, type SeismicRowInput } from './seismic';
+import { boxesOverlap, type Box } from './retaining';
+import { chartMap, placeChartLabels, seismicChart, type SeismicChartInput, type SeismicRowInput } from './seismic';
 
 // Pruebas del gráfico ΔP_AE frente a k_h. Los barridos de referencia salen del WASM real (apps/web/scripts/build-wasm.sh)
 // y de los documentos de crates/ogs-wall/tests/data; sin el WASM generado, esas pruebas se omiten.
@@ -149,3 +150,34 @@ describe('seismicChart contra el barrido real (WASM)', () => {
     expect(g.noSolution).toEqual([]);
   });
 });
+
+describe.skipIf(!hasWasm)('rótulos del gráfico contra el barrido real (WASM, MB-WE)', () => {
+  // Trazado de SeismicChart: 78 a 612 px; franjas del límite (arriba) y de las filas sin solución (abajo).
+  const LEFT = 78;
+  const RIGHT = 612;
+  const BANDS = { plotRightPx: RIGHT, limitBaselineY: 40, noSolutionBaselineY: 292, fontPx: 11 };
+  const inside = (b: Box) => b.x0 >= LEFT - 1e-9 && b.x1 <= RIGHT + 1e-9;
+
+  it('S2 (kv 0,05, k_h,lím 0,6408, eje hasta 0,70): el rótulo del límite va a la izquierda de la recta y cabe en el trazado', async () => {
+    const g = seismicChart(inputOf(await reportOf('sintetico_s2_muro')));
+    expect(g.limit).toBeCloseTo(0.6408, 4);
+    expect(g.x.domain[1]).toBeCloseTo(0.7, 9);
+    const x = chartMap(g.x, LEFT, RIGHT);
+    const labels = placeChartLabels(g, x, BANDS);
+    expect(labels.limit.anchor).toBe('end');
+    expect(labels.limit.box.x1).toBeLessThanOrEqual(x(g.limit));
+    expect(inside(labels.limit.box)).toBe(true);
+    // Los dos rótulos de S2 (límite y filas sin solución) no se solapan.
+    expect(labels.noSolution).not.toBeNull();
+    expect(boxesOverlap(labels.limit.box, labels.noSolution!.box)).toBe(false);
+  });
+
+  it('Kramer 11.1: el rótulo del límite cabe en el trazado y no solapa', async () => {
+    const g = seismicChart(inputOf(await reportOf('kramer_ejemplo_11_1')));
+    const x = chartMap(g.x, LEFT, RIGHT);
+    const labels = placeChartLabels(g, x, BANDS);
+    expect(inside(labels.limit.box)).toBe(true);
+    expect(labels.noSolution).toBeNull();
+  });
+});
+

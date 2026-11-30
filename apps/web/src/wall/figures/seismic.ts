@@ -7,6 +7,7 @@
 // k_h se marca en el eje de k_h.
 
 import { formatDecimal, niceTicks } from './draw';
+import { labelWidth, type Box } from './retaining';
 
 export type SeismicSeriesId = 'mononobe_okabe' | 'mononobe_okabe_horizontal' | 'seed_whitman';
 
@@ -84,6 +85,72 @@ export function noSolutionLabelSide(markerPx: number, limitPx: number, widthPx: 
 
 /** Separación (px) entre la marca de una fila sin solución y su rótulo, cuando va a la derecha. */
 export const NO_SOLUTION_GAP_PX = 8;
+
+/** Separación (px) entre la recta del límite y su rótulo, a cada lado. */
+export const LIMIT_LABEL_GAP_PX = 6;
+/** Ascenso y descenso (px) de la letra de un rótulo sobre su línea base (`.fig-num`, 11 px). */
+const LABEL_ASCENT_PX = 11;
+const LABEL_DESCENT_PX = 3;
+
+/** Texto del rótulo de la recta del límite. */
+export function limitLabelText(limit: number): string {
+  return `k_h,lím = ${formatDecimal(limit, 3)}`;
+}
+
+/** Lado del rótulo de la recta del límite: a la derecha de la recta si cabe dentro del trazado; si no, a la izquierda. */
+export function limitLabelSide(limitPx: number, widthPx: number, plotRightPx: number): 'right' | 'left' {
+  return limitPx + LIMIT_LABEL_GAP_PX + widthPx <= plotRightPx ? 'right' : 'left';
+}
+
+export interface ChartLabelPlacement {
+  /** Ancla del texto en x (px). */
+  x: number;
+  anchor: 'start' | 'end';
+  /** Caja del texto (px), para comprobar que cabe y que no solapa. */
+  box: Box;
+}
+
+export interface ChartLabels {
+  limit: ChartLabelPlacement;
+  /** `null` si no hay filas sin solución. */
+  noSolution: ChartLabelPlacement | null;
+}
+
+export interface ChartLabelBands {
+  /** Borde derecho del trazado (px). */
+  plotRightPx: number;
+  /** Línea base del rótulo del límite (franja de arriba) y del de las filas sin solución (franja de abajo), en px. */
+  limitBaselineY: number;
+  noSolutionBaselineY: number;
+  /** Tamaño de letra (px). */
+  fontPx: number;
+}
+
+function placement(x: number, baselineY: number, widthPx: number, anchor: 'start' | 'end'): ChartLabelPlacement {
+  const x0 = anchor === 'start' ? x : x - widthPx;
+  return { x, anchor, box: { x0, x1: x0 + widthPx, y0: baselineY - LABEL_ASCENT_PX, y1: baselineY + LABEL_DESCENT_PX } };
+}
+
+/**
+ * Rótulos del gráfico, cada uno con su lado, su ancla y su caja. El del límite va en la franja de arriba y el de las filas
+ * sin solución, en la de abajo: por eso no pueden solaparse. Puro: lo usan el `.tsx` y las pruebas.
+ */
+export function placeChartLabels(g: SeismicChartGeometry, x: (v: number) => number, bands: ChartLabelBands): ChartLabels {
+  const limitX = x(g.limit);
+  const limitW = labelWidth(limitLabelText(g.limit), bands.fontPx);
+  const limit =
+    limitLabelSide(limitX, limitW, bands.plotRightPx) === 'right'
+      ? placement(limitX + LIMIT_LABEL_GAP_PX, bands.limitBaselineY, limitW, 'start')
+      : placement(limitX - LIMIT_LABEL_GAP_PX, bands.limitBaselineY, limitW, 'end');
+  if (!g.noSolutionLabel) return { limit, noSolution: null };
+  const markerX = x(g.noSolutionLabel.x);
+  const nsW = labelWidth(g.noSolutionLabel.text, bands.fontPx);
+  const noSolution =
+    noSolutionLabelSide(markerX, limitX, nsW, bands.plotRightPx) === 'right'
+      ? placement(markerX + NO_SOLUTION_GAP_PX, bands.noSolutionBaselineY, nsW, 'start')
+      : placement(limitX - LIMIT_LABEL_GAP_PX, bands.noSolutionBaselineY, nsW, 'end');
+  return { limit, noSolution };
+}
 
 /** Geometría del gráfico. Solo las filas con `status: "ok"` generan puntos. */
 export function seismicChart(input: SeismicChartInput): SeismicChartGeometry {

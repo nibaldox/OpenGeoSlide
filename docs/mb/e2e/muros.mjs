@@ -129,6 +129,22 @@ async function figures(page, tag, expected) {
   return list;
 }
 
+/**
+ * Textos de la figura `index` (SVG `svg[role=img]` de la página, en orden) dentro de su viewport: ningún rótulo del gráfico
+ * queda cortado por el borde del SVG (medido con getBoundingClientRect, con 0,5 px de tolerancia).
+ */
+async function textsInside(page, tag, index) {
+  const r = await page.evaluate((i) => {
+    const svg = [...document.querySelectorAll('section[data-figures] svg[role="img"]')][i];
+    if (!svg) return null;
+    const box = svg.getBoundingClientRect();
+    const texts = [...svg.querySelectorAll('text')].map((t) => t.getBoundingClientRect());
+    const out = texts.filter((t) => t.left < box.left - 0.5 || t.right > box.right + 0.5 || t.top < box.top - 0.5 || t.bottom > box.bottom + 0.5);
+    return { textos: texts.length, fuera: out.length };
+  }, index);
+  check(`${tag}: textos del gráfico dentro de su SVG`, r !== null && r.textos > 0 && r.fuera === 0, r ?? {});
+}
+
 /** Abre la página de muros (desde el enlace «Muros» del editor) con el tema del contexto. */
 async function openWallFromEditor(page, theme, tag) {
   await page.goto(BASE);
@@ -215,6 +231,7 @@ async function runTheme(browser, theme) {
     // 4. S2 (muro en voladizo con sismo): el selector de caso cambia la figura del muro.
     check(`${tag}: S2 calcula`, await calculate(page, 'sintetico_s2_muro'), {});
     const s2Figures = await figures(page, `${tag}: S2 (voladizo y sismo)`, 2);
+    await textsInside(page, `${tag}: S2, gráfico sísmico`, 1);
     const caseSelect = page.getByLabel('Caso de la figura');
     const options = await caseSelect.locator('option').evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
     const current = await caseSelect.inputValue();
@@ -248,6 +265,7 @@ async function runTheme(browser, theme) {
       nota: note.slice(0, 40),
     });
     await figures(page, `${tag}: Kramer (empuje sísmico)`, 1);
+    await textsInside(page, `${tag}: Kramer, gráfico sísmico`, 0);
     await page.locator('section[data-figures]').first().screenshot({ path: path.join(OUT, `${safe(tag)}-fig-sismo.png`) });
 
     // 6. Das (tablestaca en voladizo): ficha 5,40 y M_máx 209,6.

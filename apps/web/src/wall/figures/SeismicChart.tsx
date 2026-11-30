@@ -7,9 +7,8 @@
 
 import './figures.css';
 import { formatDecimal } from './draw';
-import { labelWidth } from './retaining';
 import { SymHtml, SymSvg } from './symbols';
-import { chartMap, NO_SOLUTION_GAP_PX, noSolutionLabelSide, seismicChart, type SeismicChartInput, type SeismicSeriesId } from './seismic';
+import { chartMap, limitLabelText, placeChartLabels, seismicChart, type SeismicChartInput, type SeismicSeriesId } from './seismic';
 
 export interface SeismicChartProps {
   input: SeismicChartInput;
@@ -45,12 +44,9 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
   const axisY = VIEW_H - BOTTOM;
   const xDec = decimalsFor(g.x.step);
   const yDec = decimalsFor(g.y.step);
-  // Rótulo de las filas sin solución: a la derecha de su marca si cabe a la derecha de la recta k_h,lím; si no, a la izquierda de la recta.
+  // Rótulos: el del límite (franja de arriba) y el de las filas sin solución (franja de abajo), cada uno con su lado (seismic.ts).
+  const labels = placeChartLabels(g, x, { plotRightPx: VIEW_W - RIGHT, limitBaselineY: TOP + 12, noSolutionBaselineY: axisY - 12, fontPx: LABEL_FONT_PX });
   const noSolution = g.noSolutionLabel;
-  const noSolutionSide = noSolution
-    ? noSolutionLabelSide(x(noSolution.x), x(g.limit), labelWidth(noSolution.text, LABEL_FONT_PX), VIEW_W - RIGHT)
-    : 'right';
-  const noSolutionX = noSolution ? (noSolutionSide === 'right' ? x(noSolution.x) + NO_SOLUTION_GAP_PX : x(g.limit) - 6) : 0;
 
   const mo = g.series[0].points;
   const peak = mo.reduce((best, p) => (p.y > best.y ? p : best), mo[0] ?? { x: 0, y: 0 });
@@ -100,8 +96,8 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
 
         {/* Recta vertical del límite k_h,lím, rotulada. */}
         <line className="fig-limit" x1={x(g.limit)} x2={x(g.limit)} y1={TOP} y2={axisY} />
-        <text className="fig-text fig-num fig-halo" x={x(g.limit) + 6} y={TOP + 12}>
-          <SymSvg text={`k_h,lím = ${formatDecimal(g.limit, 3)}`} />
+        <text className="fig-text fig-num fig-halo" x={labels.limit.x} y={TOP + 12} textAnchor={labels.limit.anchor}>
+          <SymSvg text={limitLabelText(g.limit)} />
         </text>
 
         {/* Filas sin solución: una marca por fila en el eje de k_h y un solo rótulo para el grupo. */}
@@ -110,8 +106,8 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
             <path key={`ns${i}`} d={`M${x(k) - 5},${axisY - 5} L${x(k) + 5},${axisY + 5} M${x(k) + 5},${axisY - 5} L${x(k) - 5},${axisY + 5}`} />
           ))}
         </g>
-        {noSolution && (
-          <text className="fig-text fig-num fig-halo" x={noSolutionX} y={axisY - 12} textAnchor={noSolutionSide === 'right' ? 'start' : 'end'}>
+        {noSolution && labels.noSolution && (
+          <text className="fig-text fig-num fig-halo" x={labels.noSolution.x} y={axisY - 12} textAnchor={labels.noSolution.anchor}>
             <SymSvg text={noSolution.text} />
           </text>
         )}
