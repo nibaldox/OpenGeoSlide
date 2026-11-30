@@ -377,6 +377,19 @@ function guideLine(g: Guide): PxLine {
   return { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
 }
 
+/**
+ * ¿Se cortan dos segmentos en un punto interior de ambos? Dos guías que solo comparten un extremo no cuentan. Sirve para
+ * que las guías de los rótulos no se crucen en abanico (MB-P1U2: el orden de los rótulos sigue la altura de su ancla).
+ */
+export function segmentsCross(a: PxLine, b: PxLine): boolean {
+  const side = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const a1 = { x: a.x1, y: a.y1 };
+  const a2 = { x: a.x2, y: a.y2 };
+  const b1 = { x: b.x1, y: b.y1 };
+  const b2 = { x: b.x2, y: b.y2 };
+  return side(a1, a2, b1) * side(a1, a2, b2) < 0 && side(b1, b2, a1) * side(b1, b2, a2) < 0;
+}
+
 /** Resultado de `layoutLabels`: los rótulos colocados, y los que no caben en el dibujo (van a la leyenda bajo la figura). */
 export interface LabelLayout {
   placed: PlacedLabel[];
@@ -414,6 +427,7 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
       if (out.some((p) => p.guide !== null && segmentHitsBox(guideLine(p.guide), box, OBSTACLE_CLEAR))) continue;
       const guide = guideFor(r, box);
       if (guide !== null && guideCrossesText(guide, box, out)) continue;
+      if (guide !== null && out.some((p) => p.guide !== null && segmentsCross(guideLine(guide), guideLine(p.guide)))) continue;
       return place(r, c.x, c.y, c.ta, text);
     }
     return null;
@@ -609,11 +623,21 @@ export interface RetainingFigure {
   geometry: RetainingGeometry;
 }
 
+/** Los cuatro lados de un rectángulo, como segmentos (obstáculos para los rótulos). */
+function rectEdges(x: number, y: number, width: number, height: number): PxLine[] {
+  return [
+    { x1: x, y1: y, x2: x + width, y2: y },
+    { x1: x, y1: y + height, x2: x + width, y2: y + height },
+    { x1: x, y1: y, x2: x, y2: y + height },
+    { x1: x + width, y1: y, x2: x + width, y2: y + height },
+  ];
+}
+
 /**
  * Todo lo que pinta la figura del muro, en px: terreno, hormigón, cotas, flechas de fuerzas y rótulos colocados por
- * `layoutLabels`. El componente solo dibuja estas listas.
+ * `layoutLabels`. El componente solo dibuja estas listas. `covered` son cajas (px) que ningún rótulo puede cubrir (el HUD).
  */
-export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640): RetainingFigure {
+export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640, covered: readonly Box[] = []): RetainingFigure {
   const g = retainingGeometry(input, maxWidthPx, maxHeightPx);
   const { px, py, box } = g;
   const f = input.forces;
@@ -769,8 +793,9 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   // por el layout: solo se elige su lado. La cota H, B y D_p no cambian.
   const clearAt = (text: string, x: number, y: number, ta: TextAnchor): boolean => {
     const box = boxAt(text, LABEL_FONT, x, y, ta);
-    return !segments.some((sg) =>
-      segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR),
+    return (
+      !segments.some((sg) => segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR)) &&
+      !covered.some((c) => boxesOverlap(box, c, OBSTACLE_CLEAR))
     );
   };
   /** Primera posición (baseline, en orden de preferencia) que no toca ninguna línea, o `null`. */
@@ -829,15 +854,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   const obstacles: PxLine[] = [
     ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, ...(sg.marker ? { clear: OBSTACLE_CLEAR + ARROW_HEAD_PX } : {}) })),
-    ...rects.flatMap((r) => {
-      const { x, y, width, height } = r;
-      return [
-        { x1: x, y1: y, x2: x + width, y2: y },
-        { x1: x, y1: y + height, x2: x + width, y2: y + height },
-        { x1: x, y1: y, x2: x, y2: y + height },
-        { x1: x + width, y1: y, x2: x + width, y2: y + height },
-      ];
-    }),
+    ...rects.flatMap((r) => rectEdges(r.x, r.y, r.width, r.height)),
+    ...covered.flatMap((c) => rectEdges(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0)),
   ];
   const layout = layoutLabels(tagged, { ...frame, obstacles });
   return {
