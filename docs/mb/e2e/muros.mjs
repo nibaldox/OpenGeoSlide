@@ -400,6 +400,10 @@ async function negativeFigure(browser, theme, tag, file = NEGATIVE_DOC, name = '
       leyenda: state.leyenda,
     });
     await shapesInside(page, `${tag}: ${name}`);
+    if (name === 'negative-3-1' || name === 'contacto-no-aviso5') {
+      // Pendiente visual de MB-E16: «relleno» y «terreno del frente» no cruzan la flecha de la sobrecarga ni las cotas.
+      await labelsClear(page, `${tag}: ${name}`);
+    }
     if (name === 'negative-3-1') {
       // Pendiente visual de MB-E16: con N ≤ 0 no hay flecha de N y la figura (o su leyenda) dice «sin contacto».
       const normal = await page.evaluate(() => ({
