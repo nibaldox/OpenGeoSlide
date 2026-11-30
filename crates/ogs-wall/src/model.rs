@@ -440,6 +440,8 @@ pub enum CountRule {
 const DEPTHS: &str = "las profundidades deben cumplir 0 < z₁ < z₂ < H";
 /// Message of the Broms rule (§5).
 const BROMS: &str = "con este factor de seguridad el pasivo reducido no supera al activo (3·K_P/FS ≤ K_A): no hay empotramiento finito";
+/// Largest number of alternatives of the product of the two grids (§2.5 and MB-E5).
+const MAX_ALTERNATIVES: usize = 10_000;
 
 impl SoldierPileDocument {
     /// Rules of contract §5 (step 8), in the order of its table.
@@ -637,10 +639,16 @@ impl SoldierPileDocument {
             return Err(invalid("pile.embedment.factor_of_safety", BROMS));
         }
 
-        // Grillas.
+        // Grillas: cada eje con su límite (§2.5) y el producto de los dos (MB-E5).
         if let Some(optimization) = &self.optimization {
-            grid_rule("optimization.spacing", &optimization.spacing)?;
-            grid_rule("optimization.inclination", &optimization.inclination)?;
+            let spacing = grid_rule("optimization.spacing", &optimization.spacing)?;
+            let inclination = grid_rule("optimization.inclination", &optimization.inclination)?;
+            if spacing.len() * inclination.len() > MAX_ALTERNATIVES {
+                return Err(invalid(
+                    "optimization",
+                    "la grilla tiene más de 10000 alternativas",
+                ));
+            }
         }
         Ok(())
     }
@@ -700,11 +708,9 @@ fn angle_range(path: &str, degrees: f64) -> Result<(), WallError> {
     }
 }
 
-/// The grid rules of §2.5 and §5, with the messages of `num::grid`.
-fn grid_rule(path: &str, grid: &Grid) -> Result<(), WallError> {
-    num::grid(grid.from, grid.to, grid.step)
-        .map(|_| ())
-        .map_err(|message| invalid(path, message))
+/// The grid rules of §2.5 and §5, with the messages of `num::grid`; returns the values of the grid.
+fn grid_rule(path: &str, grid: &Grid) -> Result<Vec<f64>, WallError> {
+    num::grid(grid.from, grid.to, grid.step).map_err(|message| invalid(path, message))
 }
 
 /// Table 6 by the names of the document; `None` for any other combination.
