@@ -17,7 +17,7 @@ import {
 } from './form';
 import { table6Cite } from './results';
 import { NO_VALUE } from './format';
-import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, type FormContext } from './formFields';
+import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
 import type { WallCatalogEntry, WallSoilName, WallDensityName } from './types';
 
 // ── Terreno ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -230,6 +230,29 @@ function AnchorsSection({ ctx }: { ctx: FormContext }) {
 
 // ── Pilas ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Celda numérica del catálogo. Un texto que no es número se guarda tal cual en el documento (lo marca el motor): es un
+ * borrador inválido, y la página lo avisa (MB-E16 punto 8). La celda `id` no es numérica.
+ */
+function CatalogCell({
+  ctx,
+  label,
+  draftKey,
+  shown,
+  numeric,
+  onText,
+}: {
+  ctx: FormContext;
+  label: string;
+  draftKey: string;
+  shown: string;
+  numeric: boolean;
+  onText: (text: string) => void;
+}) {
+  useDraftReport(ctx, draftKey, label, numeric && shown.trim() !== '' && parseDecimal(shown) === null ? shown : null);
+  return <input className="wall-input wall-input-compact" type="text" aria-label={label} value={shown} onChange={(event) => onText(event.target.value)} />;
+}
+
 function CatalogEditor({ ctx }: { ctx: FormContext }) {
   const catalog = getAt(ctx.doc, 'pile.catalog');
   const entries: Doc[] = Array.isArray(catalog) ? (catalog as Doc[]) : [];
@@ -263,24 +286,28 @@ function CatalogEditor({ ctx }: { ctx: FormContext }) {
         <tbody>
           {entries.map((entry, i) => (
             <tr key={i}>
-              {(['id', 'section_modulus', 'depth', 'flange_width'] as const).map((key) => (
-                <td key={key}>
-                  <input
-                    className="wall-input wall-input-compact"
-                    type="text"
-                    aria-label={`Perfil ${i + 1}, ${key}`}
-                    value={key === 'id' ? String(entry.id ?? '') : typeof entry[key] === 'string' ? (entry[key] as string) : showDecimal(entry[key])}
-                    onChange={(event) => {
-                      // Un número válido entra como número; un texto a medio escribir se guarda tal cual (lo marca el motor).
-                      const text = event.target.value;
-                      const parsed = key === 'id' ? text : parseDecimal(text);
-                      const next = text.trim() === '' ? undefined : (parsed ?? text);
-                      const rows = entries.map((row, j) => (j === i ? { ...row, [key]: next } : row));
-                      setRows(rows);
-                    }}
-                  />
-                </td>
-              ))}
+              {(['id', 'section_modulus', 'depth', 'flange_width'] as const).map((key) => {
+                const numeric = key !== 'id';
+                const shown = key === 'id' ? String(entry.id ?? '') : typeof entry[key] === 'string' ? (entry[key] as string) : showDecimal(entry[key]);
+                return (
+                  <td key={key}>
+                    <CatalogCell
+                      ctx={ctx}
+                      label={`Perfil ${i + 1}, ${key}`}
+                      draftKey={`pile.catalog[${i}].${key}`}
+                      shown={shown}
+                      numeric={numeric}
+                      onText={(text) => {
+                        // Un número válido entra como número; un texto a medio escribir se guarda tal cual (lo marca el motor).
+                        const parsed = numeric ? parseDecimal(text) : text;
+                        const next = text.trim() === '' ? undefined : (parsed ?? text);
+                        const rows = entries.map((row, j) => (j === i ? { ...row, [key]: next } : row));
+                        setRows(rows);
+                      }}
+                    />
+                  </td>
+                );
+              })}
               <td>
                 <button type="button" className="gs-btn" onClick={() => setRows(entries.filter((_, j) => j !== i))}>
                   Quitar

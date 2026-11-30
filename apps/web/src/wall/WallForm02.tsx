@@ -3,7 +3,7 @@
 // la Parte 1 (formFields.tsx). Los cambios de modo reescriben varias rutas a la vez: salen por `onReplace(documento)`.
 
 import { useEffect, useState } from 'react';
-import { NumberField, Section, SelectField, TextField, fieldId, type FormContext } from './formFields';
+import { NumberField, Section, SelectField, TextField, fieldId, useDraftReport, type FormContext } from './formFields';
 import {
   coulombCohesionOf,
   effectiveSheet,
@@ -281,6 +281,7 @@ function KhList({ ctx }: { ctx: FormContext }) {
   }, [serialized]);
   const id = fieldId('seismic.kh.list');
   const invalid = draft.trim() !== '' && parseKhList(draft) === null;
+  useDraftReport(ctx, 'seismic.kh.list', 'Valores de k_h', invalid ? draft : null);
   return (
     <div className="wall-field wall-span">
       <label htmlFor={id}>Valores de k_h (separados por «;»)</label>

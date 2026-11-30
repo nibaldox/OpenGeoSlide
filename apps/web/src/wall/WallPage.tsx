@@ -2,12 +2,13 @@
 // abrir y guardar .ogw.json, «Calcular» (motor WASM en el hilo principal, MB-E14), resultados por pregunta, CSV.
 // Toda la lógica vive en form.ts, io.ts y results.ts (puros, con prueba); aquí solo se conectan y se pintan.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
 import { BrandMark } from '../ui/BrandMark';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
+import { draftMessage, withDraft, type DraftMap } from './drafts';
 import { parseWallError, type WallErrorView } from './format';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
@@ -63,7 +64,7 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function ResultView({ outcome, stale, onCsv }: { outcome: Outcome; stale: boolean; onCsv: () => void }) {
+function ResultView({ outcome, stale, exportBlocked, onCsv }: { outcome: Outcome; stale: boolean; exportBlocked: boolean; onCsv: () => void }) {
   if (outcome.kind === 'idle') {
     return <p className="wall-meta">Elija un ejemplo, abra un documento o edite el formulario, y pulse «Calcular».</p>;
   }
@@ -102,38 +103,25 @@ function ResultView({ outcome, stale, onCsv }: { outcome: Outcome; stale: boolea
   }
   return (
     <>
-      {isWallReport(outcome.report) ? (
-        <div className="wall-status">
+      <div className="wall-status">
+        {isWallReport(outcome.report) ? (
           <span className="gs-chip" data-tone={outcome.report.design.feasible ? 'ok' : 'nok'}>
             {outcome.report.design.feasible ? 'Diseño del documento: viable' : 'Diseño del documento: no viable'}
           </span>
-          <span className="wall-meta">
-            {outcome.report.engine} · documento {outcome.report.document_version}
+        ) : null}
+        <span className="wall-meta">
+          {outcome.report.engine} · documento {outcome.report.document_version}
+        </span>
+        {stale ? (
+          <span className="gs-chip" data-tone="warn">
+            Documento cambiado: pulse «Calcular»
           </span>
-          {stale ? (
-            <span className="gs-chip" data-tone="warn">
-              Documento cambiado: pulse «Calcular»
-            </span>
-          ) : null}
-          <button type="button" className="gs-btn" onClick={onCsv}>
-            Exportar CSV
-          </button>
-        </div>
-      ) : (
-        <div className="wall-status">
-          <span className="wall-meta">
-            {outcome.report.engine} · documento {outcome.report.document_version}
-          </span>
-          {stale ? (
-            <span className="gs-chip" data-tone="warn">
-              Documento cambiado: pulse «Calcular»
-            </span>
-          ) : null}
-          <button type="button" className="gs-btn" onClick={onCsv}>
-            Exportar CSV
-          </button>
-        </div>
-      )}
+        ) : null}
+        <button type="button" className="gs-btn" onClick={onCsv} disabled={exportBlocked || stale}>
+          Exportar CSV
+        </button>
+        {stale ? <span className="wall-meta">Recalcula para exportar</span> : null}
+      </div>
       {isWallReport(outcome.report) ? (
         <Results key={outcome.text} report={outcome.report} doc={JSON.parse(outcome.text) as Doc} />
       ) : (
@@ -153,9 +141,17 @@ export default function WallPage() {
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [engine, setEngine] = useState<EngineState>({ kind: 'checking' });
   const [notice, setNotice] = useState<string | null>(null);
+  // Borradores inválidos de los campos (MB-E16 punto 8): mientras haya alguno, no se calcula, guarda ni exporta.
+  const [drafts, setDrafts] = useState<DraftMap>({});
+  // Cambia al elegir un ejemplo, un tipo o abrir un archivo: el formulario se monta de nuevo (sus borradores se van).
+  const [epoch, setEpoch] = useState(0);
   // Cada cálculo lleva un número: un resultado tardío de un documento anterior no se muestra.
   const runId = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const reportDraft = useCallback((key: string, label: string, text: string | null) => setDrafts((prev) => withDraft(prev, key, label, text)), []);
+  const draftIssues = Object.values(drafts);
+  const draftBlock = draftIssues.length > 0;
+  const draftNote = draftMessage(draftIssues);
 
   useEffect(() => {
     let current = true;
@@ -208,6 +204,8 @@ export default function WallPage() {
     setExampleFile(file);
     runId.current += 1;
     setOutcome({ kind: 'idle' });
+    setDrafts({});
+    setEpoch((e) => e + 1);
     changed(parsed.doc);
   }
 
@@ -217,6 +215,8 @@ export default function WallPage() {
     setExampleFile('');
     runId.current += 1;
     setOutcome({ kind: 'idle' });
+    setDrafts({});
+    setEpoch((e) => e + 1);
     changed(skeletonOf(next, doc));
     setNotice(`Documento nuevo de tipo «${KIND_TITLES[next]}». Se conservan el identificador y el título.`);
   }
@@ -229,11 +229,14 @@ export default function WallPage() {
     }
     runId.current += 1;
     setOutcome({ kind: 'idle' });
+    setDrafts({});
+    setEpoch((e) => e + 1);
     changed(opened.doc);
     setNotice(`Documento abierto: ${file.name}.`);
   }
 
   function save() {
+    if (draftBlock) return;
     if (jsonError) {
       setNotice(`Corrija el JSON antes de guardar: ${jsonError}.`);
       return;
@@ -243,6 +246,7 @@ export default function WallPage() {
   }
 
   async function calculate() {
+    if (draftBlock) return;
     const id = runId.current + 1;
     runId.current = id;
     if (jsonError) {
@@ -260,6 +264,7 @@ export default function WallPage() {
   }
 
   async function exportCsv() {
+    if (draftBlock || stale) return;
     if (jsonError) {
       setNotice(`Corrija el JSON antes de exportar: ${jsonError}.`);
       return;
@@ -274,7 +279,7 @@ export default function WallPage() {
   }
 
   const stale = outcome.kind === 'ok' && outcome.text !== currentText;
-  const canCalculate = outcome.kind !== 'running';
+  const canCalculate = outcome.kind !== 'running' && !draftBlock;
 
   return (
     <div className="wall-page" lang="es">
@@ -353,7 +358,7 @@ export default function WallPage() {
                   if (file) void openFile(file);
                 }}
               />
-              <button type="button" className="gs-btn" onClick={save}>
+              <button type="button" className="gs-btn" onClick={save} disabled={draftBlock}>
                 Guardar
               </button>
               <button type="button" className="gs-btn-primary" onClick={() => void calculate()} disabled={!canCalculate}>
@@ -365,6 +370,11 @@ export default function WallPage() {
           {notice ? (
             <p className="wall-meta" role="status">
               {notice}
+            </p>
+          ) : null}
+          {draftNote ? (
+            <p className="wall-issue" role="alert">
+              {draftNote}
             </p>
           ) : null}
 
@@ -393,38 +403,36 @@ export default function WallPage() {
             </button>
           </div>
 
-          {tab === 'form' ? (
-            <div role="tabpanel" id="wall-panel-form" aria-labelledby="wall-tab-form">
-              {kind === null || kind === 'soldier_pile_lagging' ? (
-                <WallForm ctx={{ doc, issues, onSet: setField }} />
-              ) : (
-                <WallForm02 ctx={{ doc, issues, onSet: setField }} onReplace={changed} kind={kind} />
-              )}
-            </div>
+          {/* Los dos paneles siguen montados: un borrador a medio escribir sobrevive al cambio de pestaña. */}
+          <div role="tabpanel" id="wall-panel-form" aria-labelledby="wall-tab-form" hidden={tab !== 'form'}>
+            {kind === null || kind === 'soldier_pile_lagging' ? (
+              <WallForm key={epoch} ctx={{ doc, issues, onSet: setField, onDraft: reportDraft }} />
+            ) : (
+              <WallForm02 key={epoch} ctx={{ doc, issues, onSet: setField, onDraft: reportDraft }} onReplace={changed} kind={kind} />
+            )}
+          </div>
 
-          ) : (
-            <div role="tabpanel" id="wall-panel-json" aria-labelledby="wall-tab-json" className="wall-json">
-              <label htmlFor="wall-doc">Documento .ogw.json (se sincroniza con el formulario)</label>
-              <textarea
-                id="wall-doc"
-                className="wall-doc"
-                spellCheck={false}
-                value={jsonText}
-                aria-invalid={jsonError !== null || undefined}
-                onChange={(event) => editJson(event.target.value)}
-              />
-              {jsonError ? (
-                <p className="wall-issue" role="alert">
-                  {capitalize(jsonError)}. El formulario conserva el último documento válido.
-                </p>
-              ) : null}
-            </div>
-          )}
+          <div role="tabpanel" id="wall-panel-json" aria-labelledby="wall-tab-json" className="wall-json" hidden={tab !== 'json'}>
+            <label htmlFor="wall-doc">Documento .ogw.json (se sincroniza con el formulario)</label>
+            <textarea
+              id="wall-doc"
+              className="wall-doc"
+              spellCheck={false}
+              value={jsonText}
+              aria-invalid={jsonError !== null || undefined}
+              onChange={(event) => editJson(event.target.value)}
+            />
+            {jsonError ? (
+              <p className="wall-issue" role="alert">
+                {capitalize(jsonError)}. El formulario conserva el último documento válido.
+              </p>
+            ) : null}
+          </div>
         </section>
 
         <section className="wall-panel gs-card" aria-labelledby="wall-result-title" aria-live="polite">
           <h2 id="wall-result-title">Resultado</h2>
-          <ResultView outcome={outcome} stale={stale} onCsv={() => void exportCsv()} />
+          <ResultView outcome={outcome} stale={stale} exportBlocked={draftBlock} onCsv={() => void exportCsv()} />
         </section>
       </main>
     </div>

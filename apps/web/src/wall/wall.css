@@ -231,6 +231,11 @@
   outline-offset: 1px;
 }
 
+/* Un panel oculto (`hidden`, pestañas del formulario y el JSON) no se ve, aunque su clase fije `display`. */
+.wall-page [hidden] {
+  display: none !important;
+}
+
 .wall-form,
 .wall-json {
   display: grid;
