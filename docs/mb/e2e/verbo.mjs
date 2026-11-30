@@ -95,7 +95,8 @@ const LEER = (src) => {
   const calcular = controles
     .filter((c) => c.tagName !== 'INPUT' && c.tagName !== 'SELECT' && c.tagName !== 'TEXTAREA' && nombre(c) === 'Calcular')
     .map((c) => c.outerHTML.slice(0, 120));
-  return { hallazgos, calcular };
+  const calcularCaso = controles.filter((c) => nombre(c) === 'Calcular caso').length;
+  return { hallazgos, calcular, calcularCaso };
 };
 
 /** Nombres accesibles del árbol de Chrome (lo que ve un lector de pantalla) que contienen el verbo viejo. */
@@ -159,13 +160,16 @@ async function recorridoTalud(page, tag, vp) {
   await revisar(page, `${tag} talud · calculado`);
   await captura(page, `${tag.replace(/ /g, '-')}-talud-calculado`);
 
+  // La vista Casos no tiene el pie de acción: su control de cálculo es «Calcular caso», uno por caso.
   await page.getByRole('tab', { name: 'Casos de verificación', exact: true }).click();
   await page.waitForTimeout(500);
-  await revisar(page, `${tag} talud · Casos`);
+  const casos = await revisar(page, `${tag} talud · Casos`, { calcular: false });
+  check(`${tag} talud · Casos: hay un control visible «Calcular caso»`, casos.calcularCaso >= 1, { visibles: casos.calcularCaso });
   await page.getByRole('button', { name: 'Calcular caso', exact: true }).first().click();
   await revisar(page, `${tag} talud · Casos calculando`, { calcular: false });
   await page.waitForFunction(() => !/Calculando/.test(document.body.innerText), null, { timeout: 120000 });
-  await revisar(page, `${tag} talud · Casos calculado`);
+  const tras = await revisar(page, `${tag} talud · Casos calculado`, { calcular: false });
+  check(`${tag} talud · Casos calculado: sigue «Calcular caso» y no aparece «Comprobar caso»`, tras.calcularCaso >= 1, { visibles: tras.calcularCaso });
   await captura(page, `${tag.replace(/ /g, '-')}-talud-casos`);
 }
 
