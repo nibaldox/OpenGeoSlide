@@ -7,6 +7,7 @@ import {
   layoutLabels,
   retainingFigure,
   type PlacedLabel,
+  type RetainingFigure,
   type RetainingFigureInput,
   type WeightPart,
 } from './retaining';
@@ -259,5 +260,90 @@ describe('retainingFigure contra los informes reales (WASM)', () => {
     const f = retainingFigure(await wasmInput('craig_ejemplo_6_4'), 720, 640);
     expect(f.scale.denominator).toBe(50);
     expectLabelsClean(f.labels, f.widthPx, f.heightPx);
+  });
+});
+
+// Cota de D_p dentro del marco (MB-E16, figura del muro): con un pasivo más profundo que la base, la línea de la cota, la
+// flecha del pasivo y sus rótulos quedan dentro de la figura. Entradas de los informes reales (valores copiados).
+
+const CRAIG: RetainingFigureInput = {
+  stemHeight: 5,
+  stemThickness: 0.3,
+  baseThickness: 0.4,
+  toe: 0.95,
+  heel: 1.75,
+  key: null,
+  frontCover: 0,
+  passiveDepth: 0,
+  surcharge: 10,
+  weights: [
+    { part: 'stem', weight: 35.25 },
+    { part: 'base', weight: 28.2 },
+    { part: 'soil_over_heel', weight: 148.75 },
+  ],
+  forces: { activeH: 64.34846728754438, activeV: 0, surchargeH: 14.019273918854987, surchargeV: 0, passiveH: 0, passiveV: 0, normal: 212.2 },
+};
+
+/** negative-3-1 (N < 0, D_p = 3,00 m, fondo del pasivo a −3 m): la cota de D_p cae bajo la base. */
+const NEGATIVE_3_1: RetainingFigureInput = {
+  stemHeight: 5,
+  stemThickness: 0.3,
+  baseThickness: 0.4,
+  toe: 0.95,
+  heel: 1.75,
+  key: null,
+  frontCover: 0,
+  passiveDepth: 3,
+  surcharge: 10,
+  weights: [
+    { part: 'stem', weight: 35.25 },
+    { part: 'base', weight: 28.2 },
+    { part: 'soil_over_heel', weight: 148.75 },
+  ],
+  forces: { activeH: 51.97686820361792, activeV: 26.4835371347611, surchargeH: 11.323936427803469, surchargeV: 5.769833798422898, passiveH: 919.6896520001999, passiveV: 468.6052833307766, normal: -224.15191239759264 },
+};
+
+/** contacto_no_aviso5 (D_p = 5,00 m, frente del terreno a 5 m): el pasivo sube hasta 5 m sobre la base. */
+const CONTACTO_5: RetainingFigureInput = {
+  ...NEGATIVE_3_1,
+  frontCover: 5,
+  passiveDepth: 5,
+  forces: { ...NEGATIVE_3_1.forces, passiveH: 1536.1518557129193, passiveV: 338.22151699576744, normal: -93.76814606258347 },
+};
+
+/** Cajas de todo lo que pinta la figura: segmentos (con la punta de la flecha), rectángulos, guías y rótulos. */
+function shapeBoxes(fig: RetainingFigure): { name: string; x0: number; y0: number; x1: number; y1: number }[] {
+  const ARROW_PAD = 6;
+  const out: { name: string; x0: number; y0: number; x1: number; y1: number }[] = [];
+  for (const s of fig.segments) {
+    const pad = s.marker ? ARROW_PAD : 0;
+    out.push({ name: `segmento ${s.cls}`, x0: Math.min(s.x1, s.x2) - pad, x1: Math.max(s.x1, s.x2) + pad, y0: Math.min(s.y1, s.y2) - pad, y1: Math.max(s.y1, s.y2) + pad });
+  }
+  for (const r of fig.rects) out.push({ name: `rectángulo ${r.cls}`, x0: r.x, x1: r.x + r.width, y0: r.y, y1: r.y + r.height });
+  for (const l of fig.labels) {
+    out.push({ name: `rótulo ${l.text}`, x0: l.box.x0, x1: l.box.x1, y0: l.box.y0, y1: l.box.y1 });
+    if (l.guide) out.push({ name: `guía ${l.text}`, x0: Math.min(l.guide.x1, l.guide.x2), x1: Math.max(l.guide.x1, l.guide.x2), y0: Math.min(l.guide.y1, l.guide.y2), y1: Math.max(l.guide.y1, l.guide.y2) });
+  }
+  return out;
+}
+
+describe('figura del muro: todo dentro del marco, también con la cota de D_p (MB-E16)', () => {
+  const cases: [string, RetainingFigureInput][] = [
+    ['S2 (D_p 0,9 m)', S2],
+    ['Craig 6.4 (sin pasivo)', CRAIG],
+    ['negative-3-1 (D_p 3,00 m)', NEGATIVE_3_1],
+    ['contacto_no_aviso5 (D_p 5,00 m)', CONTACTO_5],
+  ];
+  it.each(cases)('%s: líneas, flechas, rectángulos y rótulos dentro de su SVG', (_name, input) => {
+    const fig = retainingFigure(input, 720, 640);
+    const outside = shapeBoxes(fig).filter((b) => b.x0 < -0.5 || b.y0 < -0.5 || b.x1 > fig.widthPx + 0.5 || b.y1 > fig.heightPx + 0.5);
+    expect(outside.map((b) => `${b.name} [${b.x0.toFixed(1)}, ${b.y0.toFixed(1)}, ${b.x1.toFixed(1)}, ${b.y1.toFixed(1)}] en ${fig.widthPx}×${fig.heightPx}`)).toEqual([]);
+  });
+
+  it('la cota de D_p de negative-3-1 baja hasta el fondo del pasivo, dentro de la figura', () => {
+    const fig = retainingFigure(NEGATIVE_3_1, 720, 640);
+    const dim = fig.segments.find((s) => s.cls === 'fig-dim' && Math.abs(s.x1 - s.x2) < 1e-9 && Math.abs(s.y1 - s.y2) > 10 && s.x1 < fig.geometry.px(0));
+    expect(dim).toBeDefined();
+    expect(Math.max(dim?.y1 ?? 0, dim?.y2 ?? 0)).toBeLessThanOrEqual(fig.heightPx);
   });
 });

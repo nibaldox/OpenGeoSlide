@@ -393,8 +393,16 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
   const t = input.stemThickness;
   const fc = input.frontCover;
   const dk = input.key ? input.key.depth : 0;
+  const hasPassive = input.passiveDepth > 0;
+  // El marco llega hasta el fondo de la zona pasiva (fc − D_p) además de la llave (MB-E16, cota de D_p en el marco).
+  const passiveBottom = hasPassive ? fc - input.passiveDepth : 0;
   const margin = Math.max(MIN_EXTENT_M, MARGIN_PER_H * H);
-  const box: Rect = { x0: -margin, x1: B + margin, y0: -(dk + BOTTOM_EXTRA_M), y1: H + TOP_EXTRA_M };
+  const box: Rect = {
+    x0: -margin,
+    x1: B + margin,
+    y0: Math.min(-dk, passiveBottom) - BOTTOM_EXTRA_M,
+    y1: Math.max(H, fc) + TOP_EXTRA_M,
+  };
   const scale = scaleFor(
     box.x1 - box.x0,
     box.y1 - box.y0,
@@ -415,7 +423,6 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
   const frontGround: Seg[] = [{ from: { x: box.x0, y: fc }, to: { x: 0, y: fc } }];
   if (fc > e) frontGround.push({ from: { x: 0, y: fc }, to: { x: input.toe, y: fc } });
 
-  const hasPassive = input.passiveDepth > 0;
   const passiveX = input.key ? input.key.offset : 0;
   const passive = hasPassive
     ? {
