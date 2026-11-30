@@ -58,9 +58,9 @@ async function shot(page, name) {
 }
 
 /** Un contexto de Chrome con el tema fijado (localStorage y `data-theme`) y la guía de primera visita cerrada. */
-async function openContext(browser, theme, width = 1280) {
+async function openContext(browser, theme, width = 1280, height = 900) {
   const ctx = await browser.newContext({
-    viewport: { width, height: 900 },
+    viewport: { width, height },
     acceptDownloads: true,
     colorScheme: theme === 'dark' ? 'dark' : 'light',
   });
@@ -366,6 +366,66 @@ async function casesFit(browser, theme, tag) {
   }
 }
 
+/**
+ * Desplazamiento de la página de muros (MB-FS): con FHWA calculado, el documento es más alto que la ventana, la rueda y
+ * `End` lo desplazan, y la última sección de resultados queda en el viewport. El editor (`/`) sigue con `overflow: hidden`.
+ */
+async function scrollPage(browser, theme, width, height) {
+  const tag = `${theme === 'dark' ? 'oscuro' : 'claro'} ${width}×${height}`;
+  const { ctx, page, errors } = await openContext(browser, theme, width, height);
+  try {
+    await page.goto(WALL);
+    await page.waitForSelector('#wall-kind', { timeout: 60000 });
+    check(`${tag}: FHWA calcula (desplazamiento)`, await calculate(page, 'fhwa_ejemplo_1'), {});
+    const before = await page.evaluate(() => {
+      const se = document.scrollingElement;
+      return {
+        scrollHeight: se.scrollHeight,
+        clientHeight: se.clientHeight,
+        htmlOverflow: getComputedStyle(document.documentElement).overflow,
+        bodyOverflow: getComputedStyle(document.body).overflow,
+      };
+    });
+    check(`${tag}: el documento es más alto que la ventana`, before.scrollHeight > before.clientHeight, before);
+    await page.mouse.move(Math.round(width / 2), Math.round(height / 2));
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(400);
+    const afterWheel = await page.evaluate(() => window.scrollY);
+    check(`${tag}: la rueda desplaza la página`, afterWheel > 0, { scrollY: afterWheel });
+    await page.keyboard.press('End');
+    await page.waitForTimeout(400);
+    const end = await page.evaluate(() => {
+      const sections = [...document.querySelectorAll('section.wall-block, section[data-figures]')];
+      const last = sections.at(-1);
+      if (!last) return null;
+      const r = last.getBoundingClientRect();
+      return { secciones: sections.length, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, scrollY: scrollY };
+    });
+    check(`${tag}: tras End, la última sección de resultados está en el viewport`, end !== null && end.top < end.vh && end.bottom > 0, end ?? {});
+    await page.screenshot({ path: path.join(OUT, `${safe(`scroll-${tag}`)}.png`) });
+    check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+  } catch (error) {
+    check(`${tag}: el desplazamiento termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    await ctx.close();
+  }
+}
+
+/** El editor (`/`) a escritorio conserva `overflow: hidden` en `html` (no cambia con la herramienta de muros). */
+async function editorOverflow(browser) {
+  const { ctx, page } = await openContext(browser, 'light', 1366, 768);
+  try {
+    await page.goto(BASE);
+    await page.waitForSelector('[data-layer="regions"] polygon', { timeout: 60000 });
+    const overflow = await page.evaluate(() => getComputedStyle(document.documentElement).overflow);
+    check('editor 1366×768: html sigue con overflow hidden', overflow === 'hidden', { overflow });
+  } catch (error) {
+    check('editor 1366×768: carga para medir overflow', false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    await ctx.close();
+  }
+}
+
 /** Tema claro u oscuro: el recorrido completo (cifras, CSV, guardar, figuras). */
 async function runTheme(browser, theme) {
   const tag = theme === 'dark' ? 'oscuro' : 'claro';
@@ -565,6 +625,10 @@ async function runOffline(browser) {
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
 try {
+  await editorOverflow(browser);
+  for (const theme of ['light', 'dark']) {
+    for (const [w, h] of [[1366, 768], [1440, 900], [390, 844]]) await scrollPage(browser, theme, w, h);
+  }
   timing.push({ parte: 'claro', ...(await runTheme(browser, 'light')) });
   timing.push({ parte: 'oscuro', ...(await runTheme(browser, 'dark')) });
   timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });

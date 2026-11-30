@@ -241,6 +241,14 @@
   outline-offset: 1px;
 }
 
+/* Escritorio: el editor (shell.css, `@media (min-width: 761px)`) fija `html, body { height: 100%; overflow: hidden }`.
+   `WallPage` pone `ogs-wall-tool` en `<html>` mientras está montada; así la página recupera el desplazamiento normal. */
+html.ogs-wall-tool,
+html.ogs-wall-tool body {
+  height: auto;
+  overflow: visible;
+}
+
 /* Un panel oculto (`hidden`, pestañas del formulario y el JSON) no se ve, aunque su clase fije `display`. */
 .wall-page [hidden] {
   display: none !important;
