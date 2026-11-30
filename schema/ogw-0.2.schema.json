@@ -1,0 +1,1233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ogw-0.2.schema.json",
+  "title": "Documento de muro (.ogw.json) v0.2",
+  "description": "Formato de muro .ogw.json, versión 0.2 (documentado en docs/empujes-y-muros.md). Acepta la 0.1 y la 0.2 del muro berlinés (reglas de la 0.1 en schema/ogw-0.1.schema.json) y la 0.2 de los tres tipos de la Parte 2: cantilever_retaining (muro en voladizo), earth_thrust (empuje sísmico) y cantilever_sheet_pile (tablestaca). Cada tipo es una rama de `oneOf`, elegida por `wall.type` y `version`. Este esquema valida la forma del documento: tipos, campos obligatorios y desconocidos, enumeraciones, cotas, exactamente uno de cada par de roce, teorías sin repetir, agua y γ_sat de la tablestaca. Todos los objetos rechazan campos desconocidos y los arreglos en lugar de objetos. Las reglas que el esquema no puede expresar las valida solo el motor (`ogs wall`, `ogs_wall::parse`), con el mismo `path` y el mismo mensaje: (1) la llave bajo la losa, offset + width ≤ B; (2) los ángulos de roce no superan el φ′ del suelo al que se refieren (δ_a ≤ φ′₁ y δ_b ≤ φ′₂); (3) el nivel del agua de la tablestaca entre 0 y retained_height, y γ_sat > γ_w (con γ_w de la sección de agua); (4) la grilla de k_h y las de las separaciones: from ≤ to, to − from múltiplo de step, como máximo 6 decimales y como máximo 10 000 valores. El esquema admite, por lo tanto, algunos documentos que el motor rechaza; el motor es la validación completa.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/documentoBerlines"
+    },
+    {
+      "$ref": "#/$defs/documentoVoladizo"
+    },
+    {
+      "$ref": "#/$defs/documentoEmpuje"
+    },
+    {
+      "$ref": "#/$defs/documentoTablestaca"
+    }
+  ],
+  "$defs": {
+    "documentoBerlines": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "opengeoslide-wall",
+          "description": "Identificador del formato."
+        },
+        "version": {
+          "enum": [
+            "0.1",
+            "0.2"
+          ],
+          "description": "Versión del formato. El muro berlinés admite la 0.1 y la 0.2 (la 0.2 da el mismo informe, salvo document_version)."
+        },
+        "units": {
+          "const": "SI",
+          "description": "Único sistema de unidades: m, kN, kN/m³, kPa, MPa, °."
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        },
+        "wall": {
+          "$ref": "#/$defs/wall"
+        },
+        "ground": {
+          "$ref": "#/$defs/ground"
+        },
+        "anchors": {
+          "$ref": "#/$defs/anchors"
+        },
+        "pile": {
+          "$ref": "#/$defs/pile"
+        },
+        "optimization": {
+          "$ref": "#/$defs/optimization",
+          "description": "Opcional. Sin este objeto no hay barrido de alternativas; el informe trae solo el diseño del documento."
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "units",
+        "meta",
+        "wall",
+        "ground",
+        "anchors",
+        "pile"
+      ],
+      "description": "Muro berlinés con pilas y entablado (formato 0.1, sin cambios; docs/muro-anclado.md)."
+    },
+    "documentoVoladizo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "opengeoslide-wall",
+          "description": "Identificador del formato."
+        },
+        "version": {
+          "const": "0.2",
+          "description": "Versión del formato. Los tipos de la 0.2 solo existen con \"0.2\"."
+        },
+        "units": {
+          "const": "SI",
+          "description": "Único sistema de unidades: m, kN, kN/m³, kPa, MPa, °."
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        },
+        "wall": {
+          "$ref": "#/$defs/muroVoladizo"
+        },
+        "ground": {
+          "$ref": "#/$defs/terrenoVoladizo"
+        },
+        "interface": {
+          "$ref": "#/$defs/interfazVoladizo"
+        },
+        "stability": {
+          "$ref": "#/$defs/estabilidad"
+        },
+        "seismic": {
+          "$ref": "#/$defs/sismo",
+          "description": "Opcional. Con él, el barrido de k_h del muro en voladizo (H del plano del talón, γ₁, δ_a)."
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "units",
+        "meta",
+        "wall",
+        "ground",
+        "interface",
+        "stability"
+      ],
+      "description": "Muro en voladizo: deslizamiento y volcamiento (docs/empujes-y-muros.md, §P2.3)."
+    },
+    "documentoEmpuje": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "opengeoslide-wall",
+          "description": "Identificador del formato."
+        },
+        "version": {
+          "const": "0.2",
+          "description": "Versión del formato. Los tipos de la 0.2 solo existen con \"0.2\"."
+        },
+        "units": {
+          "const": "SI",
+          "description": "Único sistema de unidades: m, kN, kN/m³, kPa, MPa, °."
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        },
+        "wall": {
+          "$ref": "#/$defs/muroEmpuje"
+        },
+        "ground": {
+          "$ref": "#/$defs/terrenoEmpuje"
+        },
+        "interface": {
+          "$ref": "#/$defs/interfazEmpuje"
+        },
+        "seismic": {
+          "$ref": "#/$defs/sismo"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "units",
+        "meta",
+        "wall",
+        "ground",
+        "interface",
+        "seismic"
+      ],
+      "description": "Empuje sísmico de un relleno contra un muro vertical (Mononobe-Okabe y Seed y Whitman)."
+    },
+    "documentoTablestaca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "opengeoslide-wall",
+          "description": "Identificador del formato."
+        },
+        "version": {
+          "const": "0.2",
+          "description": "Versión del formato. Los tipos de la 0.2 solo existen con \"0.2\"."
+        },
+        "units": {
+          "const": "SI",
+          "description": "Único sistema de unidades: m, kN, kN/m³, kPa, MPa, °."
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        },
+        "wall": {
+          "$ref": "#/$defs/muroTablestaca"
+        },
+        "ground": {
+          "$ref": "#/$defs/terrenoTablestaca"
+        },
+        "design": {
+          "$ref": "#/$defs/diseno_tablestaca"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "units",
+        "meta",
+        "wall",
+        "ground",
+        "design"
+      ],
+      "description": "Tablestaca en voladizo en arena (Rankine, P2.4)."
+    },
+    "textoNoVacio": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Texto con al menos un carácter que no sea espacio."
+    },
+    "positivo": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "noNegativo": {
+      "type": "number",
+      "minimum": 0
+    },
+    "anguloFriccion": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 50,
+      "description": "Ángulo de fricción φ′ en grados, entre 0 y 50 sin incluirlos."
+    },
+    "anguloInclinacion": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 45,
+      "description": "Ángulo en grados, entre 0 y 45 incluidos."
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/textoNoVacio",
+          "description": "Identificador del documento. No puede estar vacío."
+        },
+        "title": {
+          "$ref": "#/$defs/textoNoVacio",
+          "description": "Título del documento. No puede estar vacío."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas libres. No afectan al cálculo."
+        }
+      }
+    },
+    "wall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "height",
+        "shaft_diameter",
+        "length"
+      ],
+      "properties": {
+        "type": {
+          "const": "soldier_pile_lagging",
+          "description": "Muro berlinés: pilas (perfiles W) y entablado. Define el resto del documento."
+        },
+        "height": {
+          "$ref": "#/$defs/positivo",
+          "description": "Altura de la excavación H, m."
+        },
+        "shaft_diameter": {
+          "$ref": "#/$defs/positivo",
+          "description": "Diámetro de la perforación de la pila b, m. Con la holgura, b − 2·holgura > 0 (regla del motor)."
+        },
+        "length": {
+          "$ref": "#/$defs/positivo",
+          "description": "Longitud del muro L_muro, m."
+        }
+      }
+    },
+    "ground": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retained",
+        "below_subgrade",
+        "water"
+      ],
+      "properties": {
+        "retained": {
+          "$ref": "#/$defs/suelo",
+          "description": "Estrato 1: el suelo retenido sobre el fondo de la excavación (γ₁, φ′₁)."
+        },
+        "below_subgrade": {
+          "$ref": "#/$defs/suelo",
+          "description": "Estrato 2: el suelo bajo el fondo de la excavación (γ₂, φ′₂)."
+        },
+        "surcharge": {
+          "$ref": "#/$defs/noNegativo",
+          "default": 0,
+          "description": "Sobrecarga uniforme q_s en la superficie, kPa. Por omisión 0."
+        },
+        "water": {
+          "const": "none",
+          "description": "Sin nivel freático. Es el único valor del muro berlinés en las versiones 0.1 y 0.2."
+        }
+      }
+    },
+    "suelo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit_weight",
+        "friction_angle",
+        "cohesion"
+      ],
+      "properties": {
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario γ, kN/m³."
+        },
+        "friction_angle": {
+          "$ref": "#/$defs/anguloFriccion",
+          "description": "Ángulo de fricción efectiva φ′, grados."
+        },
+        "cohesion": {
+          "const": 0,
+          "description": "Cohesión, kPa. En las versiones 0.1 y 0.2 solo se admite arena sin cohesión (0)."
+        }
+      },
+      "description": "Suelo de arena sin cohesión (γ, φ′; cohesión 0), en las versiones 0.1 y 0.2."
+    },
+    "anchors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rows",
+        "inclination",
+        "spacing",
+        "tendon",
+        "bond",
+        "min_cover"
+      ],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "depth"
+            ],
+            "properties": {
+              "depth": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Profundidad de la fila de anclajes desde el coronamiento, m. Regla del motor: 0 < z₁ < z₂ < H."
+              }
+            }
+          },
+          "description": "Exactamente dos filas: z₁ (la superior) y z₂."
+        },
+        "inclination": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Inclinación θ de los anclajes bajo la horizontal, grados. Con θ < 10° el motor avisa (inclination_below_10)."
+        },
+        "spacing": {
+          "$ref": "#/$defs/positivo",
+          "description": "Separación horizontal entre pilas s, m."
+        },
+        "tendon": {
+          "description": "Elemento de anclaje: torón (con su carga de rotura) o barra.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "strand_smts"
+              ],
+              "properties": {
+                "type": {
+                  "const": "strand"
+                },
+                "strand_smts": {
+                  "$ref": "#/$defs/positivo",
+                  "description": "Carga de rotura especificada SMTS del torón, kN. Obligatoria con torón."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "bar"
+                }
+              }
+            }
+          ]
+        },
+        "bond": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ultimate_transfer",
+            "factor_of_safety",
+            "min_length",
+            "max_length",
+            "length_step"
+          ],
+          "properties": {
+            "ultimate_transfer": {
+              "description": "Transferencia última del bulbo q_u: un número en kN/m, o una fila de la tabla 6 de FHWA-IF-99-015 (§5.3.6). La combinación de soil y density debe existir en la tabla 6: regla del motor, no del esquema.",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/positivo",
+                  "description": "kN/m."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "table",
+                    "soil",
+                    "density"
+                  ],
+                  "properties": {
+                    "table": {
+                      "const": "fhwa_table_6"
+                    },
+                    "soil": {
+                      "enum": [
+                        "sand_and_gravel",
+                        "sand",
+                        "sand_and_silt",
+                        "silt_clay_low_plasticity"
+                      ],
+                      "description": "Tipo de suelo de la tabla 6."
+                    },
+                    "density": {
+                      "enum": [
+                        "loose",
+                        "medium_dense",
+                        "dense",
+                        "stiff",
+                        "hard"
+                      ],
+                      "description": "Densidad o consistencia de la tabla 6 (rango de N del SPT entre paréntesis en la guía). Solo válidas con el suelo: loose, medium_dense y dense con las tres arenas; stiff y hard con silt_clay_low_plasticity. La combinación se valida en el motor."
+                    },
+                    "spt_n": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "N del SPT corregido por sobrecarga. Entero JSON: el motor rechaza 8.0 (la forma con punto decimal no la expresa el esquema). Opcional; solo se compara con el rango de la fila y genera el aviso bond_density_mismatch."
+                    }
+                  }
+                }
+              ]
+            },
+            "factor_of_safety": {
+              "$ref": "#/$defs/positivo",
+              "description": "Factor de seguridad del bulbo FS_b, adimensional."
+            },
+            "min_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud mínima del bulbo L_b,mín, m."
+            },
+            "max_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud máxima del bulbo L_b,máx, m. Regla del motor: ≥ min_length."
+            },
+            "length_step": {
+              "$ref": "#/$defs/positivo",
+              "description": "Paso de redondeo de la longitud del bulbo Δ_b, m."
+            },
+            "justification": {
+              "type": "string",
+              "description": "Justificación del valor de q_u. Se copia a `assumptions` del informe."
+            }
+          }
+        },
+        "unbonded": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tramo libre. Opcional; por omisión, mínimo 4,5 m con torón o 3,0 m con barra, y margen \"auto\".",
+          "properties": {
+            "min_length": {
+              "$ref": "#/$defs/positivo",
+              "description": "Longitud libre mínima L_f,mín, m. Por omisión 4,5 (torón) o 3,0 (barra)."
+            },
+            "margin": {
+              "description": "Margen normal χ al plano crítico. Por omisión \"auto\" (χ = máx(1,5 m; H/5)).",
+              "oneOf": [
+                {
+                  "const": "auto"
+                },
+                {
+                  "$ref": "#/$defs/positivo",
+                  "description": "Margen en metros."
+                }
+              ]
+            }
+          }
+        },
+        "min_cover": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Recubrimiento mínimo del centro del bulbo superior c_mín, m."
+        }
+      }
+    },
+    "pile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steel_yield",
+        "allowable_ratio",
+        "radial_clearance",
+        "embedment"
+      ],
+      "properties": {
+        "steel_yield": {
+          "$ref": "#/$defs/positivo",
+          "description": "Límite elástico del acero f_y, MPa."
+        },
+        "allowable_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Fracción r de f_y admisible en flexión (0,55 en FHWA)."
+        },
+        "catalog": {
+          "description": "Catálogo de perfiles. Por omisión \"builtin_w_shapes\" (cinco perfiles W de AISC Shapes Database v16.0). O un catálogo propio: arreglo no vacío de perfiles con id único (regla del motor).",
+          "default": "builtin_w_shapes",
+          "oneOf": [
+            {
+              "const": "builtin_w_shapes"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "section_modulus",
+                  "depth",
+                  "flange_width"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Nombre del perfil. Debe ser único en el catálogo (regla del motor)."
+                  },
+                  "section_modulus": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Módulo de sección S_x, cm³."
+                  },
+                  "depth": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Altura del perfil d, mm."
+                  },
+                  "flange_width": {
+                    "$ref": "#/$defs/positivo",
+                    "description": "Ancho del ala b_f, mm."
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "radial_clearance": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Holgura radial de la perforación, m. Regla del motor: b − 2·holgura > 0."
+        },
+        "embedment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "factor_of_safety",
+            "length_step"
+          ],
+          "properties": {
+            "method": {
+              "const": "broms",
+              "description": "Método del empotramiento: Broms (FHWA §5.5.2.1)."
+            },
+            "active_pressure": {
+              "type": "boolean",
+              "default": true,
+              "description": "Broms con el empuje activo bajo el fondo (FHWA §5.5.3). Por omisión true. El informe trae siempre también la variante sin activo."
+            },
+            "factor_of_safety": {
+              "$ref": "#/$defs/positivo",
+              "description": "Factor de seguridad del pasivo FS_p. Regla del motor: 3·K_P/FS_p − K_A > 0 (si no, no hay empotramiento finito)."
+            },
+            "length_step": {
+              "$ref": "#/$defs/positivo",
+              "description": "Paso de redondeo del empotramiento Δ_D, m."
+            }
+          }
+        }
+      }
+    },
+    "optimization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spacing",
+        "inclination"
+      ],
+      "properties": {
+        "spacing": {
+          "$ref": "#/$defs/grillaS",
+          "description": "Grilla de separaciones s, m. Regla del motor: from ≤ to; to − from múltiplo de step; como máximo 6 decimales."
+        },
+        "inclination": {
+          "$ref": "#/$defs/grillaTheta",
+          "description": "Grilla de inclinaciones θ, grados."
+        },
+        "objective": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Función objetivo (MB-23). Por omisión, embedment \"minimum\" y count \"ceil\".",
+          "properties": {
+            "embedment": {
+              "enum": [
+                "minimum",
+                "adopted"
+              ],
+              "default": "minimum",
+              "description": "minimum: el empotramiento D_mín; adopted: el D_adopt, redondeado por Δ_D."
+            },
+            "count": {
+              "enum": [
+                "ceil",
+                "linear"
+              ],
+              "default": "ceil",
+              "description": "ceil: N = ⌈L_muro/s⌉ pilas; linear: N = L_muro/s."
+            }
+          }
+        }
+      }
+    },
+    "grillaS": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "step"
+      ],
+      "properties": {
+        "from": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Primera separación, m (s > 0)."
+        },
+        "to": {
+          "type": "number",
+          "description": "Última separación, m."
+        },
+        "step": {
+          "$ref": "#/$defs/positivo",
+          "description": "Paso, m."
+        }
+      }
+    },
+    "grillaTheta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "step"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Primera inclinación, grados (0 a 45)."
+        },
+        "to": {
+          "$ref": "#/$defs/anguloInclinacion",
+          "description": "Última inclinación, grados (0 a 45)."
+        },
+        "step": {
+          "$ref": "#/$defs/positivo",
+          "description": "Paso, grados."
+        }
+      }
+    },
+    "grillaKh": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Primer k_h, adimensional (≥ 0)."
+        },
+        "to": {
+          "type": "number",
+          "description": "Último k_h. Regla del motor: from ≤ to."
+        },
+        "step": {
+          "$ref": "#/$defs/positivo",
+          "description": "Paso de k_h. Regla del motor: to − from múltiplo de step, como máximo 6 decimales."
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "step"
+      ],
+      "description": "Grilla de k_h (§2.5): regla del motor, la misma que la de las separaciones."
+    },
+    "sismo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kh": {
+          "description": "Coeficientes horizontales k_h: una grilla {from, to, step} o un arreglo no vacío de números ≥ 0. Reglas del motor: from ≤ to; to − from múltiplo de step; como máximo 6 decimales y 10 000 valores.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/grillaKh"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/noNegativo"
+              }
+            }
+          ]
+        },
+        "kv": {
+          "type": "number",
+          "exclusiveMinimum": -1,
+          "exclusiveMaximum": 1,
+          "default": 0,
+          "description": "Coeficiente vertical k_v, en (−1, 1), sin incluirlos. Por omisión 0. Positivo hacia arriba: reduce el peso efectivo del relleno, P_AE = ½·K_AE·γ·H²·(1 − k_v) (EM-4)."
+        },
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "mononobe_okabe",
+              "seed_whitman"
+            ]
+          },
+          "description": "Métodos que pide el documento: uno o dos distintos. Regla del motor: no repetidos. El informe calcula las dos columnas siempre (MB-E7)."
+        }
+      },
+      "required": [
+        "kh",
+        "methods"
+      ],
+      "description": "Empuje sísmico (P2.5). En el muro en voladizo, el barrido usa H del plano del talón, γ₁ y δ_a."
+    },
+    "muroVoladizo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "cantilever_retaining",
+          "description": "Muro en voladizo: vástago, losa, puntera y talón."
+        },
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario del hormigón γ_c, kN/m³."
+        },
+        "stem": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "$ref": "#/$defs/positivo",
+              "description": "Altura del vástago h_v, m."
+            },
+            "thickness": {
+              "$ref": "#/$defs/positivo",
+              "description": "Espesor del vástago t, m."
+            }
+          },
+          "required": [
+            "height",
+            "thickness"
+          ]
+        },
+        "base": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "thickness": {
+              "$ref": "#/$defs/positivo",
+              "description": "Espesor de la losa e, m."
+            },
+            "toe": {
+              "$ref": "#/$defs/noNegativo",
+              "description": "Puntera, m (≥ 0)."
+            },
+            "heel": {
+              "$ref": "#/$defs/noNegativo",
+              "description": "Talón, m (≥ 0)."
+            }
+          },
+          "required": [
+            "thickness",
+            "toe",
+            "heel"
+          ]
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "depth": {
+              "$ref": "#/$defs/positivo",
+              "description": "Profundidad de la llave d_k, m."
+            },
+            "width": {
+              "$ref": "#/$defs/positivo",
+              "description": "Ancho de la llave w_k, m."
+            },
+            "offset": {
+              "$ref": "#/$defs/noNegativo",
+              "description": "Distancia del borde de la puntera a la llave, m (≥ 0)."
+            }
+          },
+          "required": [
+            "depth",
+            "width",
+            "offset"
+          ],
+          "description": "Llave bajo la losa (opcional). Regla del motor: offset + width ≤ B, con B = toe + stem.thickness + heel."
+        }
+      },
+      "required": [
+        "type",
+        "unit_weight",
+        "stem",
+        "base"
+      ],
+      "description": "Geometría del muro en voladizo (P2.3). B = toe + stem.thickness + heel; H = stem.height + base.thickness."
+    },
+    "terrenoVoladizo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backfill": {
+          "$ref": "#/$defs/suelo",
+          "description": "Relleno detrás del muro (estrato 1): γ₁, φ′₁; cohesión 0."
+        },
+        "foundation": {
+          "$ref": "#/$defs/cimiento",
+          "description": "Terreno bajo la losa (estrato 2): γ₂, φ′₂ y cohesión c′₂."
+        },
+        "front_cover": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Recubrimiento delante de la puntera, m (≥ 0). Define el pasivo con D_p."
+        },
+        "surcharge": {
+          "$ref": "#/$defs/noNegativo",
+          "default": 0,
+          "description": "Sobrecarga uniforme q, kPa (D14). Por omisión 0. Entra en el empuje activo y no en el peso del talón; en el barrido sísmico no entra (aviso surcharge_not_in_seismic)."
+        },
+        "water": {
+          "const": "none",
+          "description": "Sin nivel freático. Es el único valor de este tipo."
+        }
+      },
+      "required": [
+        "backfill",
+        "foundation",
+        "front_cover",
+        "water"
+      ]
+    },
+    "cimiento": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario γ₂, kN/m³."
+        },
+        "friction_angle": {
+          "$ref": "#/$defs/anguloFriccion",
+          "description": "Ángulo de fricción φ′₂, grados."
+        },
+        "cohesion": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Cohesión c′₂, kPa (≥ 0): el motor la usa en el pasivo de Coulomb y en el de Rankine."
+        }
+      },
+      "required": [
+        "unit_weight",
+        "friction_angle",
+        "cohesion"
+      ]
+    },
+    "interfazVoladizo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wall_friction_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "r_w: δ_a = r_w·φ′₁, en [0, 1]. Exactamente uno de wall_friction_ratio y wall_friction."
+        },
+        "wall_friction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 50,
+          "description": "δ_a en grados, en [0, φ′₁] (regla del motor). Exactamente uno de wall_friction_ratio y wall_friction."
+        },
+        "base_friction_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "r_b: δ_b = r_b·φ′₂, en [0, 1]. Exactamente uno de base_friction_ratio y base_friction."
+        },
+        "base_friction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 50,
+          "description": "δ_b en grados, en [0, φ′₂] (regla del motor). Exactamente uno de base_friction_ratio y base_friction."
+        },
+        "base_adhesion": {
+          "$ref": "#/$defs/noNegativo",
+          "default": 0,
+          "description": "Adhesión de la base c_a, kPa (≥ 0). Por omisión 0."
+        }
+      },
+      "description": "Roce de las interfaces (D15). Un par de roce se da como razón o como ángulo, nunca con los dos ni sin ninguno.",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "wall_friction_ratio"
+              ]
+            },
+            {
+              "required": [
+                "wall_friction"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "base_friction_ratio"
+              ]
+            },
+            {
+              "required": [
+                "base_friction"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "pasivo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "oneOf": [
+            {
+              "enum": [
+                "to_key_bottom",
+                "to_base_bottom"
+              ],
+              "description": "to_key_bottom: front_cover + key.depth (0 sin llave); to_base_bottom: front_cover."
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "description": "Profundidad del pasivo D_p, m (≥ 0)."
+            }
+          ],
+          "default": "to_key_bottom",
+          "description": "Profundidad del pasivo D_p (MV-3). Por omisión to_key_bottom."
+        },
+        "reduction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 1,
+          "description": "ρ, reducción del pasivo: 0 < ρ ≤ 1. Por omisión 1. Multiplica solo P_Ph en MV-5."
+        },
+        "coulomb_cohesion": {
+          "enum": [
+            "corresponding_states",
+            "wedge_without_adhesion"
+          ],
+          "default": "corresponding_states",
+          "description": "Caso que el informe marca como por omisión (D10). El informe trae siempre los dos casos."
+        }
+      },
+      "description": "Pasivo (opcional). Sin este bloque, sus valores por omisión."
+    },
+    "estabilidad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "theories": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "rankine",
+              "coulomb"
+            ]
+          },
+          "description": "Teorías de empuje a calcular: una o dos distintas. Regla del motor: no repetidas (aquí la impone uniqueItems)."
+        },
+        "passive": {
+          "$ref": "#/$defs/pasivo"
+        }
+      },
+      "required": [
+        "theories"
+      ],
+      "description": "Estabilidad al deslizamiento y al volcamiento (§P2.3)."
+    },
+    "muroEmpuje": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "earth_thrust",
+          "description": "Empuje sísmico de un relleno contra un muro vertical."
+        },
+        "height": {
+          "$ref": "#/$defs/positivo",
+          "description": "Altura del muro H, m."
+        }
+      },
+      "required": [
+        "type",
+        "height"
+      ]
+    },
+    "terrenoEmpuje": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backfill": {
+          "$ref": "#/$defs/suelo",
+          "description": "Relleno: γ, φ′; cohesión 0."
+        },
+        "water": {
+          "const": "none",
+          "description": "Sin nivel freático. Es el único valor de este tipo."
+        }
+      },
+      "required": [
+        "backfill",
+        "water"
+      ]
+    },
+    "interfazEmpuje": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wall_friction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 50,
+          "description": "δ_a en grados, en [0, φ′₁] (regla del motor)."
+        }
+      },
+      "required": [
+        "wall_friction"
+      ]
+    },
+    "muroTablestaca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "cantilever_sheet_pile",
+          "description": "Tablestaca en voladizo en arena."
+        },
+        "retained_height": {
+          "$ref": "#/$defs/positivo",
+          "description": "Altura retenida H, m (desde el coronamiento hasta la excavación)."
+        }
+      },
+      "required": [
+        "type",
+        "retained_height"
+      ]
+    },
+    "sueloTablestaca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario γ, kN/m³."
+        },
+        "unit_weight_sat": {
+          "$ref": "#/$defs/positivo",
+          "description": "Peso unitario saturado γ_sat, kN/m³. Obligatorio con agua; sin agua no se usa. Regla del motor: γ_sat > γ_w."
+        },
+        "friction_angle": {
+          "$ref": "#/$defs/anguloFriccion",
+          "description": "Ángulo de fricción φ′, grados."
+        },
+        "cohesion": {
+          "const": 0,
+          "description": "Cohesión, kPa. Solo arena sin cohesión (0)."
+        }
+      },
+      "required": [
+        "unit_weight",
+        "friction_angle",
+        "cohesion"
+      ]
+    },
+    "aguaNivel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "$ref": "#/$defs/noNegativo",
+          "description": "Profundidad del nivel freático bajo el coronamiento, m. Regla del motor: entre 0 y retained_height."
+        },
+        "unit_weight": {
+          "$ref": "#/$defs/positivo",
+          "default": 9.81,
+          "description": "Peso unitario del agua γ_w, kN/m³. Por omisión 9,81."
+        }
+      },
+      "required": [
+        "depth"
+      ]
+    },
+    "terrenoTablestaca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "soil": {
+          "$ref": "#/$defs/sueloTablestaca",
+          "description": "Suelo retenido."
+        },
+        "water": {
+          "oneOf": [
+            {
+              "const": "none",
+              "description": "Sin agua: L₂ = 0 y γ′ = γ."
+            },
+            {
+              "$ref": "#/$defs/aguaNivel"
+            }
+          ],
+          "description": "Agua en el relleno: \"none\" o el nivel y γ_w."
+        }
+      },
+      "required": [
+        "soil",
+        "water"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "water"
+            ],
+            "properties": {
+              "water": {
+                "not": {
+                  "const": "none"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "soil": {
+                "required": [
+                  "unit_weight_sat"
+                ]
+              }
+            }
+          },
+          "description": "Con agua, γ_sat es obligatorio (el motor exige además γ_sat > γ_w)."
+        }
+      ]
+    },
+    "diseno_tablestaca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "theory": {
+          "const": "rankine",
+          "description": "Única teoría de la tablestaca en la versión 0.2: Rankine."
+        },
+        "passive_factor_of_safety": {
+          "type": "number",
+          "minimum": 1,
+          "default": 1,
+          "description": "FS_p del pasivo, ≥ 1. Por omisión 1."
+        },
+        "embedment_increase": {
+          "$ref": "#/$defs/noNegativo",
+          "default": 0,
+          "description": "Incremento del empotramiento, fracción ≥ 0. Por omisión 0."
+        }
+      },
+      "required": [
+        "theory"
+      ]
+    }
+  }
+}

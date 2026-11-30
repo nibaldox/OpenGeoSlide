@@ -1,5 +1,8 @@
 # Muro berlinés anclado (`.ogw.json` v0.1)
 
+Los otros tipos de muro del formato 0.2 (muro en voladizo, empuje sísmico y tablestaca) están en
+[`empujes-y-muros.md`](empujes-y-muros.md).
+
 Un muro berlinés permanente (pilas de perfil W con entablado) excavado con dos filas de anclajes inyectados en arena.
 El documento `.ogw.json` describe el muro. `ogs wall` (CLI) y `ogs_wall::design_json` (crate `ogs-wall`) calculan las
 presiones, las cargas, los anclajes, el perfil y el empotramiento de las pilas y, si el documento trae `optimization`,
