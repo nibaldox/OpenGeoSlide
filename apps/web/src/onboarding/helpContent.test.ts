@@ -145,6 +145,14 @@ describe('sección «Diseño de muros» (MB-E20 punto 5)', () => {
     expect(kv).toContain('Muro en voladizo y empuje sísmico: k_v positivo hacia arriba');
     expect(kv).toContain('Muro berlinés y tablestaca');
   });
+  it('el puente talud → muro dice qué copia, qué bloquea y el sentido de k_v (MB-E24.5)', () => {
+    const text = WALL_HELP.bridge;
+    expect(text).toContain('Diseñar un muro desde este talud');
+    expect(text).toContain('se copia');
+    expect(text).toContain('se bloquea');
+    expect(text).toContain('k_v del muro = −k_v del talud');
+    expect(text).toContain('Ir al campo');
+  });
   it('explica cómo se cambia de documento (Nuevo, Ejemplos, Abrir, la dirección) y que el muro calcula con «Calcular»', () => {
     const text = WALL_HELP.changing.join('\n');
     expect(text).toContain('Archivo ▸ Nuevo ▸ Muro');
