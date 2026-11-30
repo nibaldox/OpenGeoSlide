@@ -149,7 +149,8 @@ export function designRows(design: WallAlternative): DesignRow[] {
   ];
 }
 
-const REASON_TEXT: Record<string, string> = {
+/** Texto en español de cada código de viabilidad (§2.4). Un código desconocido se muestra tal cual. */
+export const REASON_TEXT: Record<string, string> = {
   bond_exceeds_max: 'el bulbo supera la longitud máxima',
   cover_below_min: 'el recubrimiento queda bajo el mínimo',
   no_profile: 'ningún perfil del catálogo resiste el momento',
