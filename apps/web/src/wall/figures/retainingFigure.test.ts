@@ -135,8 +135,8 @@ describe('layoutLabels (función pura)', () => {
   it('dos rótulos a la izquierda con el mismo ancla quedan en columna, sin solaparse', () => {
     const { placed: out } = layoutLabels(
       [
-        { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 100, y: 100 } },
-        { id: 'b', text: 'P_Ph = 2,0', side: 'left', anchor: { x: 100, y: 100 } },
+        { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 150, y: 100 } },
+        { id: 'b', text: 'P_Ph = 2,0', side: 'left', anchor: { x: 150, y: 100 } },
       ],
       frame,
     );
@@ -196,9 +196,9 @@ describe('layoutLabels (función pura)', () => {
     const frame = { width: 300, height: 200, left: 120, right: 180, lineHeight: 14 };
     const layout = layoutLabels(
       [
-        { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 100, y: 100 } },
+        { id: 'a', text: 'P_Ah = 1,0', side: 'left', anchor: { x: 150, y: 100 } },
         { id: 'fijo', text: 'W1', side: 'fixed', anchor: { x: 50, y: 50 }, textAnchor: 'end' },
-        { id: 'huge', text: 'X'.repeat(200), side: 'left', anchor: { x: 100, y: 100 } },
+        { id: 'huge', text: 'X'.repeat(200), side: 'left', anchor: { x: 150, y: 100 } },
       ],
       frame,
     );

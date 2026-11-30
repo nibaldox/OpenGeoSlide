@@ -1,19 +1,15 @@
-// Resultados por pregunta (MB-WB, contrato §4): los cuatro bloques con sus ecuaciones, la tabla ordenable del barrido,
-// la comparación con el óptimo y las hipótesis. Solo pinta; las filas y el orden salen de results.ts.
+// Resultados del muro berlinés (MB-WB, contrato §4), sin figuras (van en Lienzo) y sin el barrido (va en Alternativas):
+// avisos, los bloques 1 a 3 y las hipótesis. La sección del barrido (óptimo marcado, filtro de factibles, comparación y
+// sensibilidad) es `SweepSection`. Solo pinta; las filas y el orden salen de results.ts.
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, SWEEP_VISIBLE, visibleSweepRows, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey } from './results';
-import { NO_VALUE, type DesignRow, type ValueRow } from './format';
+import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, SWEEP_VISIBLE, visibleSweepRows, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey, type SweepRow } from './results';
+import { formatNumber, NO_VALUE, type DesignRow, type ValueRow } from './format';
 import { getAt, type Doc } from './form';
-import { WallFigures } from './WallFigures';
-import { Label, ScrollRegion, Sub } from './labels';
+import { Label, ScrollRegion, Sub, WarningList, type FieldLink } from './labels';
 import { equationBody, methodName } from './methods';
-import type { WallReport } from './types';
+import type { WallOptimizationReport, WallReport } from './types';
 
-/** Primera letra en mayúscula: los mensajes del motor empiezan en minúscula. */
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /** Símbolo con subíndices: lo que sigue a «_» (hasta el primer carácter que no es letra o cifra) va como subíndice. */
 export function Sym({ text }: { text: string }) {
@@ -129,12 +125,24 @@ function PerRowTable({ caption, rows }: { caption: string; rows: DesignRow[] }) 
   );
 }
 
-function SweepTable({ report }: { report: WallReport }) {
-  const opt = report.optimization;
+/** ¿Es la fila del barrido el óptimo? Se compara la separación y la inclinación (la grilla es única). */
+function isOptimumRow(row: SweepRow, opt: WallOptimizationReport): boolean {
+  const best = opt.optimum;
+  return best !== null && row.values.spacing === best.spacing && row.values.inclination === best.inclination;
+}
+
+/** Tabla del barrido: ordenable por columna, con el óptimo marcado y la opción de mostrar solo las viables. */
+function SweepTable({ opt, rows, showAll, onShowAll, feasibleOnly, onFeasibleOnly, total }: {
+  opt: WallOptimizationReport;
+  rows: SweepRow[];
+  showAll: boolean;
+  onShowAll: () => void;
+  feasibleOnly: boolean;
+  onFeasibleOnly: (on: boolean) => void;
+  total: number;
+}) {
   const [sortKey, setSortKey] = useState<SweepKey | null>(null);
   const [direction, setDirection] = useState<SortDirection>('asc');
-  const [showAll, setShowAll] = useState(false);
-  const rows = useMemo(() => (opt ? sweepRowsOf(opt) : []), [opt]);
   const ordered = useMemo(() => sortSweep(rows, sortKey, direction), [rows, sortKey, direction]);
   const shown = visibleSweepRows(ordered, showAll);
 
@@ -148,9 +156,16 @@ function SweepTable({ report }: { report: WallReport }) {
 
   return (
     <>
+      <div className="wall-sweep-filter">
+        <label className="wall-check">
+          <input type="checkbox" checked={feasibleOnly} onChange={(event) => onFeasibleOnly(event.target.checked)} /> Solo factibles
+        </label>
+      </div>
       <ScrollRegion name="Tabla de alternativas del barrido">
         <table className="wall-table wall-sweep">
-          <caption>Alternativas del barrido ({rows.length}; {opt?.feasible ?? 0} viables). Pulse un encabezado para ordenar.</caption>
+          <caption>
+            Alternativas del barrido ({rows.length} de {total}; {opt.feasible} viables). Pulse un encabezado para ordenar.
+          </caption>
           <thead>
             <tr>
               {SWEEP_COLUMNS.map((col) => {
@@ -171,27 +186,28 @@ function SweepTable({ report }: { report: WallReport }) {
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => (
-              <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'}>
-                {SWEEP_COLUMNS.map((col) => (
-                  <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
-                    <Label text={row.texts[col.key]} />
+            {shown.map((row) => {
+              const optimum = isOptimumRow(row, opt);
+              return (
+                <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'} data-optimum={optimum ? 'yes' : undefined}>
+                  {SWEEP_COLUMNS.map((col) => (
+                    <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
+                      {col.key === 'feasible' && optimum ? <span className="gs-chip wall-tag">óptimo</span> : <Label text={row.texts[col.key]} />}
+                    </td>
+                  ))}
+                  <td>
+                    <Label text={row.reasons} />
                   </td>
-                ))}
-                <td>
-                  <Label text={row.reasons} />
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </ScrollRegion>
       {ordered.length > SWEEP_VISIBLE ? (
         <p className="wall-meta">
-          {showAll
-            ? `Se muestran las ${ordered.length} alternativas.`
-            : `Se muestran las primeras ${SWEEP_VISIBLE} del orden elegido; el CSV y el informe traen las ${ordered.length}.`}{' '}
-          <button type="button" className="gs-btn" onClick={() => setShowAll((all) => !all)}>
+          {showAll ? `Se muestran las ${ordered.length} alternativas.` : `Se muestran las primeras ${SWEEP_VISIBLE} del orden elegido; el CSV y el informe traen las ${ordered.length}.`}{' '}
+          <button type="button" className="gs-btn" onClick={onShowAll}>
             {showAll ? `Mostrar las primeras ${SWEEP_VISIBLE}` : `Mostrar las ${ordered.length}`}
           </button>
         </p>
@@ -200,19 +216,32 @@ function SweepTable({ report }: { report: WallReport }) {
   );
 }
 
-function SweepBlock({ report, doc }: { report: WallReport; doc: Doc }) {
+/**
+ * Sección del barrido del muro berlinés (MB-24 a MB-25, vista «Alternativas»): resumen con el óptimo, tabla con el óptimo
+ * marcado y el filtro de factibles, comparación con el documento por cada 100 m y sensibilidad al redondeo.
+ */
+export function SweepSection({ report, doc }: { report: WallReport; doc: Doc }) {
   const opt = report.optimization;
+  const [showAll, setShowAll] = useState(false);
+  const [feasibleOnly, setFeasibleOnly] = useState(false);
+  const all = useMemo(() => (opt ? sweepRowsOf(opt) : []), [opt]);
+  const rows = useMemo(() => (feasibleOnly ? all.filter((r) => r.feasible) : all), [all, feasibleOnly]);
+  if (!opt) {
+    return <p className="wall-meta">El documento no trae «optimization»: no hay barrido. Añádalo en el formulario para ver la tabla.</p>;
+  }
   const wallLength = (doc.wall as { length?: unknown } | undefined)?.length;
   const length = typeof wallLength === 'number' ? wallLength : undefined;
-  if (!opt) {
-    return (
-      <Block id="wall-res-4" title="4) Barrido de alternativas" equations={[]}>
-        <p className="wall-meta">El documento no trae «optimization»: no hay barrido. Añádalo en el formulario para ver la tabla.</p>
-      </Block>
-    );
-  }
+  const best = opt.optimum;
+  const summary = best
+    ? `${all.length} alternativas · ${opt.feasible} factibles · óptimo: separación ${formatNumber(best.spacing, 2)} m, θ ${formatNumber(best.inclination, 1)}°, perforación total ${formatNumber(best.objective, 1)} m. Objetivo: perforación total mínima.`
+    : `${all.length} alternativas · ninguna es viable: no hay óptimo.`;
   return (
-    <Block id="wall-res-4" title="4) Barrido de alternativas" equations={opt.equations}>
+    <section className="wall-block" aria-labelledby="wall-res-4" data-kind="soldier_pile_sweep">
+      <h3 id="wall-res-4">Barrido de separación e inclinación</h3>
+      <Equations ids={opt.equations} />
+      <p className="wall-meta" data-testid="sweep-summary">
+        {summary}
+      </p>
       <div className="wall-two">
         <ValueTable caption="Óptimo (menor objetivo)" rows={optimumRows(opt)} />
         <div>
@@ -247,13 +276,13 @@ function SweepBlock({ report, doc }: { report: WallReport; doc: Doc }) {
           ) : null}
         </div>
       </div>
-      {opt.optimum === null ? <p className="wall-error">Ninguna alternativa es viable: no hay óptimo.</p> : null}
-      <SweepTable report={report} />
+      {best === null ? <p className="wall-error">Ninguna alternativa es viable: no hay óptimo.</p> : null}
+      <SweepTable opt={opt} rows={rows} showAll={showAll} onShowAll={() => setShowAll((all) => !all)} feasibleOnly={feasibleOnly} onFeasibleOnly={setFeasibleOnly} total={all.length} />
       <h4 className="wall-subhead">Comparación: diseño del documento frente al óptimo, por cada 100 m de muro</h4>
       <p className="wall-meta">{comparisonText(opt)}</p>
       <CompareTable report={report} length={length} />
       <ValueTable caption="Sensibilidad al redondeo del bulbo (MB-25)" rows={sensitivityRows(opt)} />
-    </Block>
+    </section>
   );
 }
 
@@ -290,28 +319,13 @@ function CompareTable({ report, length }: { report: WallReport; length: number |
   );
 }
 
-/** Todos los resultados: avisos, figuras (hueco de WA), los cuatro bloques y las hipótesis. */
-export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
+/** Resultados del muro berlinés, sin figuras ni barrido: avisos, bloques 1 a 3 y las hipótesis. */
+export function Results({ report, doc, link, onOpenSweep }: { report: WallReport; doc: Doc; link?: FieldLink; onOpenSweep?: () => void }) {
   const anchors = anchorRowsOf(report, doc);
   const assumptions = assumptionRows(report.assumptions);
   return (
     <div className="wall-result">
-      {report.warnings.length > 0 ? (
-        <ul className="wall-warnings" aria-label="Avisos">
-          {report.warnings.map((warning, index) => (
-            <li key={index}>
-              {warning.path ? (
-                <>
-                  <code>{warning.path}</code>{' '}
-                </>
-              ) : null}
-              <Label text={capitalize(warning.message)} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <WallFigures report={report} doc={doc} />
+      <WarningList items={report.warnings} link={link} />
 
       <Block id="wall-res-1" title="1) Presiones y cargas" equations={[...report.pressure.equations, ...report.loads.equations]}>
         <div className="wall-two">
@@ -352,7 +366,14 @@ export function Results({ report, doc }: { report: WallReport; doc: Doc }) {
         <ValueTable caption="Momento, módulo de sección, perfil y empotramiento" rows={pileRows(report, getAt(doc, 'pile.embedment.active_pressure') !== false)} />
       </Block>
 
-      <SweepBlock report={report} doc={doc} />
+      {report.optimization && onOpenSweep ? (
+        <p className="wall-meta">
+          El barrido de alternativas (óptimo, tabla y comparación) está en la vista «Alternativas».{' '}
+          <button type="button" className="link-button" onClick={onOpenSweep}>
+            Ver alternativas
+          </button>
+        </p>
+      ) : null}
 
       <section className="wall-block" aria-labelledby="wall-hyp">
         <h3 id="wall-hyp">Hipótesis</h3>

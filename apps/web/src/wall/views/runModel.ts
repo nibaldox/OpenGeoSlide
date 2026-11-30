@@ -1,0 +1,287 @@
+// Lógica pura de las vistas del muro (MB-P1U2): el FS mínimo, el caso que sigue la figura, los datos del HUD por tipo y el
+// texto del chip de estado. Sin DOM: lo que pintan los componentes sale de aquí y se prueba en Node. Ningún número se
+// recalcula: todo sale del informe del motor.
+
+import { formatNumber, fsText, NO_VALUE, REASON_TEXT } from '../format';
+import { CASE_LABEL, slidingText } from '../results02';
+import { stepOfPath } from '../state';
+import {
+  reportKind,
+  type WallAnyReport,
+  type WallCaseId,
+  type WallEarthThrustReport,
+  type WallKind,
+  type WallReport,
+  type WallRetainingCase,
+  type WallRetainingReport,
+  type WallSheetPileReport,
+} from '../types';
+
+/** Título del tipo en el HUD y en el chip. */
+export const KIND_HUD_TITLE: Readonly<Record<WallKind, string>> = {
+  soldier_pile_lagging: 'Muro berlinés',
+  cantilever_retaining: 'Muro en voladizo',
+  earth_thrust: 'Empuje sísmico',
+  cantilever_sheet_pile: 'Tablestaca en voladizo',
+};
+
+/** Línea neutral cuando el documento no fija un FS requerido (nunca un veredicto verde). */
+export const NO_CRITERION_TEXT = 'Sin criterio de aceptación en el documento.';
+/** Nota del empuje sísmico: el barrido no da un FS. */
+export const SEISMIC_NOT_FS_TEXT = 'El sismo da el empuje ΔP_AE, no un FS.';
+/** Aviso del HUD cuando el resultado es de una versión anterior del documento. */
+export const STALE_NOTE_TEXT = 'Desactualizado: el documento cambió desde el último cálculo. Pulse «Calcular».';
+
+export interface FsExtreme {
+  value: number;
+  caseId: WallCaseId;
+}
+
+export interface RetainingExtremes {
+  /** Menor FS al deslizamiento con pasivo entre los casos que tienen contacto; `null` si ninguno. */
+  sliding: FsExtreme | null;
+  /** Menor FS al volcamiento entre los casos; `null` si ninguno es numérico. */
+  overturning: FsExtreme | null;
+}
+
+/** Los FS mínimos de los casos, cada uno con su caso (el primero, si hay empate). */
+export function retainingExtremes(cases: readonly WallRetainingCase[]): RetainingExtremes {
+  let sliding: FsExtreme | null = null;
+  let overturning: FsExtreme | null = null;
+  for (const c of cases) {
+    if (c.fs_sliding !== null && Number.isFinite(c.fs_sliding) && (sliding === null || c.fs_sliding < sliding.value)) {
+      sliding = { value: c.fs_sliding, caseId: c.id };
+    }
+    if (Number.isFinite(c.fs_overturning) && (overturning === null || c.fs_overturning < overturning.value)) {
+      overturning = { value: c.fs_overturning, caseId: c.id };
+    }
+  }
+  return { sliding, overturning };
+}
+
+/** El FS mínimo del muro: el menor de los dos extremos, con su caso y su tipo. `null` si no hay ningún FS numérico. */
+export function governingFs(extremes: RetainingExtremes): (FsExtreme & { kind: 'sliding' | 'overturning' }) | null {
+  const picks: (FsExtreme & { kind: 'sliding' | 'overturning' })[] = [];
+  if (extremes.sliding) picks.push({ ...extremes.sliding, kind: 'sliding' });
+  if (extremes.overturning) picks.push({ ...extremes.overturning, kind: 'overturning' });
+  if (picks.length === 0) return null;
+  return picks.reduce((best, p) => (p.value < best.value ? p : best));
+}
+
+/**
+ * El caso que dibuja la figura y que describe el HUD cuando hay una elección: el elegido en la tabla. Sin elección (`null`),
+ * el que da el FS mínimo; y si no hay FS numérico, el caso por omisión del informe.
+ */
+export function caseFor(report: WallRetainingReport, selected: string | null): WallRetainingCase | null {
+  const cases = report.stability.cases;
+  const chosen = selected === null ? undefined : cases.find((c) => c.id === selected);
+  if (chosen !== undefined) return chosen;
+  const governing = governingFs(retainingExtremes(cases));
+  const id = governing?.caseId ?? report.stability.default_case;
+  return cases.find((c) => c.id === id) ?? cases[0] ?? null;
+}
+
+/** ¿Lleva el campo `path` a un paso del tipo? Solo entonces se ofrece «Ir al campo». */
+export function reachable(kind: WallKind | null, path: string): boolean {
+  return kind !== null && path !== '' && stepOfPath(kind, path) !== null;
+}
+
+// ── HUD ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface HudLine {
+  label: string;
+  value: string;
+  detail: string | null;
+}
+
+export interface WallHud {
+  /** «Muro en voladizo», «Muro berlinés»… */
+  title: string;
+  /**
+   * Una línea con lo esencial, para el HUD compacto (bajo 1200 px y en el berlinés): «FS desliz. 1,380 · volc. 2,584 ·
+   * Rankine · 1 aviso». Sale del mismo informe que las líneas.
+   */
+  compact: string;
+  lines: HudLine[];
+  /** Veredicto neutral (nunca verde), o `null` si el tipo no tiene uno. */
+  verdict: string | null;
+  /** Notas bajo las líneas. */
+  notes: string[];
+  /** Número de avisos del motor. */
+  warnings: number;
+}
+
+/**
+ * Datos del HUD de un informe. Voladizo: FS mínimos con su caso, o los del caso elegido (`selected`). Berlinés: factibilidad,
+ * separación, carga de diseño y pila. Tablestaca: ficha y momento máximo. Empuje sísmico: ΔP_AE y empuje estático.
+ */
+export function hudOf(report: WallAnyReport, selected: string | null): WallHud | null {
+  const body = hudBody(report, selected);
+  if (body === null) return null;
+  return { ...body, compact: hudCompactOf(report, selected, body.warnings) };
+}
+
+type HudBody = Omit<WallHud, 'compact'>;
+
+/** Línea compacta del HUD (MB-P1U2): los datos del informe en una línea, con el número de avisos al final. */
+function hudCompactOf(report: WallAnyReport, selected: string | null, warnings: number): string {
+  const kind = reportKind(report);
+  const avisos = warnings === 0 ? null : warnings === 1 ? '1 aviso' : `${warnings} avisos`;
+  const join = (parts: (string | null)[]): string => parts.filter((p): p is string => p !== null && p !== '').join(' · ');
+  if (kind === 'cantilever_retaining') {
+    const r = report as WallRetainingReport;
+    const chosen = selected === null ? undefined : r.stability.cases.find((c) => c.id === selected);
+    if (chosen !== undefined) {
+      return join([`FS desliz. ${slidingText(chosen.fs_sliding)}`, `volc. ${fsText(chosen.fs_overturning)}`, CASE_LABEL[chosen.id], avisos]);
+    }
+    const ex = retainingExtremes(r.stability.cases);
+    return join([
+      `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`,
+      `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`,
+      ex.sliding ? CASE_LABEL[ex.sliding.caseId] : null,
+      avisos,
+    ]);
+  }
+  if (kind === 'soldier_pile_lagging') {
+    const d = (report as WallReport).design;
+    return join([
+      d.feasible ? 'Factible' : 'No factible',
+      `s ${formatNumber(d.spacing, 2)} m`,
+      `θ ${formatNumber(d.inclination, 1)}°`,
+      `${d.piles} pilas`,
+      `${d.anchors} anclajes`,
+      avisos,
+    ]);
+  }
+  if (kind === 'cantilever_sheet_pile') {
+    const b = (report as WallSheetPileReport).sheet_pile;
+    return join([`ficha ${formatNumber(b.embedment_adopted, 2)} m`, `momento ${formatNumber(b.max_moment, 1)} kN·m/m`, avisos]);
+  }
+  const s = (report as WallEarthThrustReport).seismic;
+  const mononobe = s.methods.includes('mononobe_okabe');
+  const solved = s.rows.filter((row) => (mononobe ? row.status === 'ok' && row.delta_pae !== null : true));
+  const row = solved[solved.length - 1] ?? null;
+  const dp = row === null ? null : mononobe ? row.delta_pae : row.delta_pae_seed_whitman;
+  return join([`ΔP_AE ${dp === null ? 'sin solución' : `${formatNumber(dp, 2)} kN/m`}`, `P_A ${formatNumber(s.static_thrust, 2)} kN/m`, avisos]);
+}
+
+function hudBody(report: WallAnyReport, selected: string | null): HudBody | null {
+  const kind = reportKind(report);
+  if (kind === null) return null;
+  const title = KIND_HUD_TITLE[kind];
+  const warnings = report.warnings.length;
+
+  if (kind === 'cantilever_retaining') {
+    const r = report as WallRetainingReport;
+    const cases = r.stability.cases;
+    const notes = r.seismic ? [SEISMIC_NOT_FS_TEXT] : [];
+    const chosen = selected === null ? undefined : cases.find((c) => c.id === selected);
+    if (chosen !== undefined) {
+      return {
+        title,
+        lines: [
+          { label: 'FS al deslizamiento', value: slidingText(chosen.fs_sliding), detail: `Caso: ${CASE_LABEL[chosen.id]} · sin pasivo ${fsText(chosen.fs_sliding_without_passive)}` },
+          { label: 'FS al volcamiento', value: fsText(chosen.fs_overturning), detail: `Caso: ${CASE_LABEL[chosen.id]}` },
+        ],
+        verdict: NO_CRITERION_TEXT,
+        notes,
+        warnings,
+      };
+    }
+    const extremes = retainingExtremes(cases);
+    return {
+      title,
+      lines: [
+        {
+          label: 'FS al deslizamiento (mínimo)',
+          value: extremes.sliding ? fsText(extremes.sliding.value) : NO_VALUE,
+          detail: extremes.sliding ? `Caso: ${CASE_LABEL[extremes.sliding.caseId]}` : 'sin contacto en la base en ningún caso',
+        },
+        {
+          label: 'FS al volcamiento (mínimo)',
+          value: extremes.overturning ? fsText(extremes.overturning.value) : NO_VALUE,
+          detail: extremes.overturning ? `Caso: ${CASE_LABEL[extremes.overturning.caseId]}` : null,
+        },
+      ],
+      verdict: NO_CRITERION_TEXT,
+      notes,
+      warnings,
+    };
+  }
+
+  if (kind === 'soldier_pile_lagging') {
+    const r = report as WallReport;
+    const d = r.design;
+    const reasons = d.reasons.map((code) => REASON_TEXT[code] ?? code).join('; ');
+    const optimum = r.optimization?.optimum ?? null;
+    let note = 'El documento no trae barrido de alternativas.';
+    if (r.optimization) {
+      note = optimum
+        ? `Óptimo del barrido: s ${formatNumber(optimum.spacing, 2)} m, θ ${formatNumber(optimum.inclination, 1)}°.`
+        : 'Ninguna alternativa del barrido es viable.';
+    }
+    return {
+      title,
+      lines: [
+        { label: 'Factibilidad', value: d.feasible ? 'Factible' : 'No factible', detail: d.feasible ? null : reasons },
+        {
+          label: 'Separación y θ',
+          value: `s ${formatNumber(d.spacing, 2)} m · θ ${formatNumber(d.inclination, 1)}°`,
+          detail: `${d.piles} pilas · ${d.anchors} anclajes`,
+        },
+        {
+          label: 'Carga de diseño por anclaje',
+          value: `${formatNumber(d.design_load[0], 1)} kN · ${formatNumber(d.design_load[1], 1)} kN`,
+          detail: 'fila 1 · fila 2',
+        },
+        {
+          label: 'Pila',
+          value: d.profile ?? NO_VALUE,
+          detail: `Empotramiento adoptado ${formatNumber(d.embedment_adopted, 2)} m · FS ${fsText(d.embedment_fs)}`,
+        },
+      ],
+      verdict: d.feasible ? 'Factible según el motor.' : 'No factible según el motor.',
+      notes: [note],
+      warnings,
+    };
+  }
+
+  if (kind === 'cantilever_sheet_pile') {
+    const b = (report as WallSheetPileReport).sheet_pile;
+    return {
+      title,
+      lines: [
+        { label: 'Ficha adoptada', value: `${formatNumber(b.embedment_adopted, 2)} m`, detail: `largo total ${formatNumber(b.total_length, 2)} m` },
+        {
+          label: 'Momento máximo',
+          value: `${formatNumber(b.max_moment, 1)} kN·m/m`,
+          detail: `a ${formatNumber(b.max_moment_depth, 2)} m del coronamiento`,
+        },
+      ],
+      verdict: NO_CRITERION_TEXT,
+      notes: [],
+      warnings,
+    };
+  }
+
+  // Empuje sísmico: el mayor k_h con solución (el barrido va de menor a mayor k_h).
+  const s = (report as WallEarthThrustReport).seismic;
+  const mononobe = s.methods.includes('mononobe_okabe');
+  const solved = s.rows.filter((row) => (mononobe ? row.status === 'ok' && row.delta_pae !== null : true));
+  const row = solved[solved.length - 1] ?? null;
+  const dp = row === null ? null : mononobe ? row.delta_pae : row.delta_pae_seed_whitman;
+  return {
+    title,
+    lines: [
+      {
+        label: mononobe ? 'ΔP_AE (Mononobe-Okabe)' : 'ΔP_AE (Seed y Whitman)',
+        value: dp === null ? 'sin solución' : `${formatNumber(dp, 2)} kN/m`,
+        detail: row === null ? 'sin fila con solución en el barrido' : `con k_h = ${formatNumber(row.kh, 3)}, el mayor del barrido`,
+      },
+      { label: 'Empuje estático P_A', value: `${formatNumber(s.static_thrust, 2)} kN/m`, detail: 'sin k_v' },
+    ],
+    verdict: null,
+    notes: ['El barrido sísmico informa empujes (ΔP_AE) y momentos, no un factor de seguridad sísmico.'],
+    warnings,
+  };
+}

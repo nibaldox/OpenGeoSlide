@@ -250,6 +250,12 @@
   stroke-width: 1.75;
 }
 
+/* Peso sin flecha: pieza demasiado delgada para una flecha legible (MB-F0A). Solo el punto de aplicación. */
+.fig-weight-point {
+  fill: var(--ui-ink);
+  stroke: none;
+}
+
 .fig-force-active {
   stroke: var(--ui-accent);
   stroke-width: 2;

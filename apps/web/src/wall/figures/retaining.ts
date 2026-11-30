@@ -145,10 +145,30 @@ export function momentOfWeights(input: RetainingFigureInput): number {
 // --- Marco y rótulos (px) ---------------------------------------------------------------------------------------------
 
 /** Márgenes del SVG en px: columnas de rótulos a izquierda y derecha, arriba y filas bajo el muro. */
-export const FRAME = { left: 150, right: 150, top: 34, bottom: 96 } as const;
+/** Márgenes del marco (px). `bottom`: hueco bajo la cota B, que ya cae 0,5 m bajo la base; el rótulo «B» cabe con 6 px. */
+export const FRAME = { left: 150, right: 150, top: 34, bottom: 32 } as const;
+
+/** Márgenes del marco de la figura (px). */
+export interface FigureFrame {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Marco estrecho (MB-P1U2): en un hueco de menos de `NARROW_PX` no se reservan columnas anchas de rótulos. */
+export const NARROW_FRAME: FigureFrame = { left: 56, right: 56, top: 34, bottom: 32 };
+
+/** Ancho del hueco (px) por debajo del cual la figura usa el marco estrecho y rótulos cortos. */
+export const NARROW_PX = 480;
+
+/** Marco de la figura para un hueco de `maxWidthPx` de ancho. */
+export function frameFor(maxWidthPx: number): FigureFrame {
+  return maxWidthPx < NARROW_PX ? NARROW_FRAME : FRAME;
+}
 /** Tamaño de los rótulos (px) y altura de línea para apilarlos. */
 export const LABEL_FONT = 11;
-export const LABEL_LINE = 14;
+export const LABEL_LINE = 16;
 /** Ancho de un carácter, en em (fuente monoespaciada del tema): ancho estimado = 0,6 · tamaño · caracteres. */
 const CHAR_EM = 0.6;
 
@@ -162,7 +182,32 @@ const WEIGHT_LEN = 34; // px: flechas de los pesos
 const PASSIVE_TAIL = 36; // px: flecha vertical del pasivo
 const NORMAL_TAIL = 24; // px: flecha de la reacción N
 const HDIM_GAP = 8; // px: cota de H a la derecha del muro
-const LABEL_GAP = 3; // px: separación mínima entre rótulos
+const LABEL_GAP = 2; // px: separación mínima entre cajas de rótulos (la fila mide 16 px y la caja del texto, 14 px)
+/**
+ * px: separación mínima de la caja del texto (`getBBox()` en Chrome, sin halo) al eje del trazo más cercano del dibujo.
+ * Son 4 px libres (lo pide MB-F0A) más el medio trazo (≤ 1 px). El halo del texto (1,5 px) queda dentro de esos 4 px.
+ */
+const OBSTACLE_CLEAR = 5;
+/** px: la punta de una flecha (marcador) ocupa esto más allá de su eje: su margen a un rótulo es OBSTACLE_CLEAR + ARROW_HEAD_PX. */
+const ARROW_HEAD_PX = 4;
+/** Hueco entre la cola de una flecha horizontal y la cota H (px): la cola no pasa de la cota. */
+const ARM_GAP = 10;
+
+/**
+ * Largo de una flecha inclinada (px): el de diseño, o el que cabe antes de la cota H si la cota está más cerca. Con poco
+ * sitio (escala 1:500) la cola es un tramo corto, pero nunca pasa de la cota (MB-F0A).
+ */
+function armLength(full: number, angle: number, room: number): number {
+  const c = Math.max(Math.cos(angle), 0.2);
+  return Math.min(full, Math.max(0, room / c));
+}
+/**
+ * Métrica de la fuente monoespaciada del tema, medida en Chrome (`getBBox()` de 11 px: 11 px sobre la línea de base y 3 px
+ * debajo). Un subíndice (`P_Ah`, `D_p`) baja la caja: 0,5 em bajo la línea de base (medido, MB-F0A).
+ */
+const ASCENT_EM = 1.0;
+const DESCENT_EM = 0.27;
+const DESCENT_SUB_EM = 0.5;
 const GUIDE_MIN = 6; // px: sin guía si el rótulo ya está junto a su punto
 
 /** Ancho estimado de un rótulo (px) con su texto visible: 0,6 · tamaño de fuente · caracteres. */
@@ -196,6 +241,12 @@ export interface LabelRequest {
   /** Solo para `fixed`: alineación del texto. Por omisión, `start`. */
   textAnchor?: TextAnchor;
   fontSize?: number;
+  /** Forma corta del rótulo (solo el símbolo, «P_Ah»): si el completo no cabe, se prueba esta antes que la leyenda (MB-F0A). */
+  short?: string;
+  /** Texto completo con su valor, si `text` es la forma corta de un hueco estrecho: lo que dice la leyenda (MB-P1U2). */
+  full?: string;
+  /** Rótulo de una fuerza: si no cabe ni en forma corta, se dice en «Fuerzas del caso» y no en la leyenda (MB-F0A). */
+  force?: boolean;
 }
 
 export interface LabelFrame {
@@ -211,12 +262,13 @@ export interface LabelFrame {
   obstacles?: PxLine[];
 }
 
-/** Segmento en px, para `LabelFrame.obstacles`. */
+/** Segmento en px, para `LabelFrame.obstacles`. `clear`: separación mínima de un rótulo a su eje (por omisión, OBSTACLE_CLEAR). */
 export interface PxLine {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
+  clear?: number;
 }
 
 /** ¿Corta el segmento a la caja, con `pad` px de margen? (Liang-Barsky: exacto, sin muestreo). */
@@ -268,10 +320,12 @@ export interface PlacedLabel {
   guide: Guide | null;
 }
 
+/** Caja del texto (sin halo), con la métrica de la fuente medida en Chrome. */
 function boxAt(text: string, fs: number, x: number, y: number, ta: TextAnchor): Box {
   const w = labelWidth(text, fs);
   const x0 = ta === 'start' ? x : ta === 'end' ? x - w : x - w / 2;
-  return { x0, y0: y - 0.8 * fs, x1: x0 + w, y1: y + 0.2 * fs };
+  const descent = text.includes('_') ? DESCENT_SUB_EM : DESCENT_EM;
+  return { x0, y0: y - ASCENT_EM * fs, x1: x0 + w, y1: y + descent * fs };
 }
 
 function insideFrame(b: Box, frame: LabelFrame): boolean {
@@ -295,36 +349,66 @@ function candidates(r: LabelRequest, frame: LabelFrame): Candidate[] {
   const lh = frame.lineHeight;
   const { x, y } = r.anchor;
   const out: Candidate[] = [];
-  if (r.side === 'left') {
-    for (const j of steps(12)) out.push({ x: frame.left, y: y + j * lh, ta: 'end' });
-  } else if (r.side === 'right') {
-    for (const j of steps(12)) out.push({ x: frame.right, y: y + j * lh, ta: 'start' });
-  } else {
-    // above / below: filas hacia arriba o abajo del punto. El texto arranca a la derecha de la flecha (no la cruza).
-    const dir = r.side === 'above' ? -1 : 1;
+  const rowsNear = (dir: number): void => {
+    // filas hacia arriba o abajo del punto. El texto arranca a la derecha de la flecha (no la cruza).
     for (let row = 0; row <= 12; row += 1) {
       for (const d of steps(10)) out.push({ x: x + LABEL_GAP + 1 + d * lh, y: y + dir * row * lh, ta: 'start' });
     }
+  };
+  // La columna no empieza dentro del punto: si la cola de la flecha llega a la columna, el rótulo se corre hasta pasarla.
+  if (r.side === 'left') {
+    const colX = Math.min(frame.left, x - LABEL_GAP - 4);
+    for (const j of steps(12)) out.push({ x: colX, y: y + j * lh, ta: 'end' });
+    rowsNear(1);
+    rowsNear(-1);
+  } else if (r.side === 'right') {
+    const colX = Math.max(frame.right, x + LABEL_GAP + 4);
+    for (const j of steps(12)) out.push({ x: colX, y: y + j * lh, ta: 'start' });
+    rowsNear(1);
+    rowsNear(-1);
+  } else {
+    rowsNear(r.side === 'above' ? -1 : 1);
+    // Si la fila junto al punto no cabe (p. ej. la cota B bajo la base), el rótulo puede ir en la columna derecha.
+    const colX = Math.max(frame.right, x + LABEL_GAP + 4);
+    for (const j of steps(12)) out.push({ x: colX, y: y + j * lh, ta: 'start' });
   }
   return out;
 }
 
+/**
+ * Guía del rótulo separado de su punto: llega al borde del texto que mira al punto, así que nunca cruza el propio rótulo
+ * (MB-F0A: antes siempre llegaba al borde izquierdo y cruzaba el texto cuando el punto estaba a su derecha).
+ */
 function guideFor(r: LabelRequest, box: Box): Guide | null {
+  if (r.side === 'fixed') return null;
   const midY = (box.y0 + box.y1) / 2;
-  let x2: number;
-  let y2: number;
-  if (r.side === 'left') {
-    x2 = box.x1 + LABEL_GAP;
-    y2 = midY;
-  } else if (r.side === 'right' || r.side === 'above' || r.side === 'below') {
-    // La guía llega al borde izquierdo del texto: nunca cruza el propio rótulo.
-    x2 = box.x0 - LABEL_GAP;
-    y2 = midY;
-  } else {
-    return null;
-  }
+  const x2 = r.anchor.x > box.x1 ? box.x1 + LABEL_GAP : box.x0 - LABEL_GAP;
+  const y2 = midY;
   if (Math.hypot(x2 - r.anchor.x, y2 - r.anchor.y) <= GUIDE_MIN) return null;
   return { x1: r.anchor.x, y1: r.anchor.y, x2, y2 };
+}
+
+/** ¿La guía pasa por la caja del rótulo nuevo (sin halo, la guía termina fuera) o cerca de uno ya colocado? */
+function guideCrossesText(guide: Guide, box: Box, placed: PlacedLabel[]): boolean {
+  if (segmentHitsBox(guideLine(guide), box, 0)) return true;
+  return placed.some((p) => segmentHitsBox(guideLine(guide), p.box, OBSTACLE_CLEAR));
+}
+
+function guideLine(g: Guide): PxLine {
+  return { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
+}
+
+/**
+ * ¿Se cortan dos segmentos en un punto interior de ambos? Dos guías que solo comparten un extremo no cuentan. Sirve para
+ * que las guías de los rótulos no se crucen en abanico (MB-P1U2: el orden de los rótulos sigue la altura de su ancla).
+ */
+export function segmentsCross(a: PxLine, b: PxLine): boolean {
+  const side = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const a1 = { x: a.x1, y: a.y1 };
+  const a2 = { x: a.x2, y: a.y2 };
+  const b1 = { x: b.x1, y: b.y1 };
+  const b2 = { x: b.x2, y: b.y2 };
+  return side(a1, a2, b1) * side(a1, a2, b2) < 0 && side(b1, b2, a1) * side(b1, b2, a2) < 0;
 }
 
 /** Resultado de `layoutLabels`: los rótulos colocados, y los que no caben en el dibujo (van a la leyenda bajo la figura). */
@@ -347,10 +431,27 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
   }
   const legend: LabelRequest[] = [];
   const out: PlacedLabel[] = [];
-  const place = (r: LabelRequest, x: number, y: number, ta: TextAnchor): PlacedLabel => {
+  const place = (r: LabelRequest, x: number, y: number, ta: TextAnchor, text = r.text): PlacedLabel => {
     const fs = r.fontSize ?? LABEL_FONT;
-    const box = boxAt(r.text, fs, x, y, ta);
-    return { id: r.id, text: r.text, fontSize: fs, x, y, textAnchor: ta, box, guide: r.side === 'fixed' ? null : guideFor(r, box) };
+    const box = boxAt(text, fs, x, y, ta);
+    return { id: r.id, text, fontSize: fs, x, y, textAnchor: ta, box, guide: r.side === 'fixed' ? null : guideFor(r, box) };
+  };
+  const obstacles = frame.obstacles ?? [];
+  /** Primer sitio libre para `text` junto al punto de `r`, o `null`. */
+  const tryPlace = (r: LabelRequest, text: string): PlacedLabel | null => {
+    const fs = r.fontSize ?? LABEL_FONT;
+    for (const c of candidates(r, frame)) {
+      const box = boxAt(text, fs, c.x, c.y, c.ta);
+      const crosses = obstacles.some((line) => segmentHitsBox(line, box, line.clear ?? OBSTACLE_CLEAR));
+      if (!insideFrame(box, frame) || crosses || !out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) continue;
+      // Ni el texto nuevo queda sobre una guía ya dibujada, ni su guía pasa por un texto.
+      if (out.some((p) => p.guide !== null && segmentHitsBox(guideLine(p.guide), box, OBSTACLE_CLEAR))) continue;
+      const guide = guideFor(r, box);
+      if (guide !== null && guideCrossesText(guide, box, out)) continue;
+      if (guide !== null && out.some((p) => p.guide !== null && segmentsCross(guideLine(guide), guideLine(p.guide)))) continue;
+      return place(r, c.x, c.y, c.ta, text);
+    }
+    return null;
   };
   for (const r of requests) {
     if (r.side !== 'fixed') continue;
@@ -360,16 +461,8 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
     .filter((r) => r.side !== 'fixed')
     .sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
   for (const r of movable) {
-    const fs = r.fontSize ?? LABEL_FONT;
-    let placed: PlacedLabel | null = null;
-    for (const c of candidates(r, frame)) {
-      const box = boxAt(r.text, fs, c.x, c.y, c.ta);
-      const crosses = (frame.obstacles ?? []).some((line) => segmentHitsBox(line, box, LABEL_GAP));
-      if (insideFrame(box, frame) && !crosses && out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) {
-        placed = place(r, c.x, c.y, c.ta);
-        break;
-      }
-    }
+    // Completo; si no cabe, el símbolo (si lo hay); si tampoco, la leyenda.
+    const placed = tryPlace(r, r.text) ?? (r.short ? tryPlace(r, r.short) : null);
     if (placed) out.push(placed);
     else legend.push(r);
   }
@@ -427,6 +520,7 @@ export interface RetainingGeometry {
  * la escala es la mayor normalizada (1:50, 1:100…) que deja el dibujo y sus columnas de rótulos dentro de ellos.
  */
 export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: number, maxHeightPx: number): RetainingGeometry {
+  const frame = frameFor(maxWidthPx);
   const B = baseWidth(input);
   const H = totalHeight(input);
   const e = input.baseThickness;
@@ -446,12 +540,12 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
   const scale = scaleFor(
     box.x1 - box.x0,
     box.y1 - box.y0,
-    Math.max(1, maxWidthPx - FRAME.left - FRAME.right),
-    Math.max(1, maxHeightPx - FRAME.top - FRAME.bottom),
+    Math.max(1, maxWidthPx - frame.left - frame.right),
+    Math.max(1, maxHeightPx - frame.top - frame.bottom),
   );
   const k = scale.pxPerMeter;
-  const px = (x: number): number => FRAME.left + (x - box.x0) * k;
-  const py = (y: number): number => FRAME.top + (box.y1 - y) * k;
+  const px = (x: number): number => frame.left + (x - box.x0) * k;
+  const py = (y: number): number => frame.top + (box.y1 - y) * k;
 
   const soils: Rect[] = [{ x0: box.x0, x1: box.x1, y0: box.y0, y1: 0 }];
   if (fc > 0) soils.push({ x0: box.x0, x1: 0, y0: 0, y1: fc });
@@ -487,8 +581,8 @@ export function retainingGeometry(input: RetainingFigureInput, maxWidthPx: numbe
     scale,
     px,
     py,
-    widthPx: Math.ceil(scale.widthPx + FRAME.left + FRAME.right),
-    heightPx: Math.ceil(scale.heightPx + FRAME.top + FRAME.bottom),
+    widthPx: Math.ceil(scale.widthPx + frame.left + frame.right),
+    heightPx: Math.ceil(scale.heightPx + frame.top + frame.bottom),
     soils,
     slab: { x0: 0, x1: B, y0: 0, y1: e },
     stem: { x0: input.toe, x1: input.toe + t, y0: e, y1: H },
@@ -542,22 +636,40 @@ export interface RetainingFigure {
   origin: { x: number; y: number };
   /** Rótulos colocados sin solaparse, con su guía si se han separado de su punto. */
   labels: PlacedLabel[];
-  /** Textos de los rótulos que no caben en el dibujo: se listan bajo la figura, en la leyenda. */
+  /** Textos de los rótulos que no caben en el dibujo (salvo fuerzas): se listan bajo la figura, en la leyenda. */
   legend: string[];
+  /** Puntos de aplicación de pesos sin flecha (pieza demasiado delgada). */
+  points: { x: number; y: number }[];
+  /** Símbolos de fuerzas sin rótulo en el dibujo (ni completo ni corto): se dicen una vez, en «Fuerzas del caso». */
+  forcesOutside: string[];
   geometry: RetainingGeometry;
+}
+
+/** Los cuatro lados de un rectángulo, como segmentos (obstáculos para los rótulos). */
+function rectEdges(x: number, y: number, width: number, height: number): PxLine[] {
+  return [
+    { x1: x, y1: y, x2: x + width, y2: y },
+    { x1: x, y1: y + height, x2: x + width, y2: y + height },
+    { x1: x, y1: y, x2: x, y2: y + height },
+    { x1: x + width, y1: y, x2: x + width, y2: y + height },
+  ];
 }
 
 /**
  * Todo lo que pinta la figura del muro, en px: terreno, hormigón, cotas, flechas de fuerzas y rótulos colocados por
- * `layoutLabels`. El componente solo dibuja estas listas.
+ * `layoutLabels`. El componente solo dibuja estas listas. `covered` son cajas (px) que ningún rótulo puede cubrir (el HUD).
  */
-export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640): RetainingFigure {
+export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, maxHeightPx = 640, covered: readonly Box[] = []): RetainingFigure {
   const g = retainingGeometry(input, maxWidthPx, maxHeightPx);
+  const narrow = maxWidthPx < NARROW_PX;
+  const FORCE_IDS = new Set(['Ah', 'Av', 'qh', 'Ph', 'Pv', 'N']);
   const { px, py, box } = g;
   const f = input.forces;
   const fmt = (v: number, d: number) => formatDecimal(v, d);
   const rects: PxRect[] = [];
   const segments: PxSegment[] = [];
+  /** Puntos de aplicación sin flecha (pieza demasiado delgada para una flecha legible, MB-F0A). */
+  const points: { x: number; y: number }[] = [];
   const requests: LabelRequest[] = [];
   const seg = (cls: string, x1: number, y1: number, x2: number, y2: number, marker: MarkerKind | null = null) => {
     segments.push({ cls, x1, y1, x2, y2, marker });
@@ -595,12 +707,15 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // O.
   const O = { x: px(0), y: py(0) };
-  requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: O.x - 6, y: O.y + 14 }, textAnchor: 'end' });
 
   // Terreno del frente y recubrimiento.
   requests.push({ id: 'front', text: 'terreno del frente', side: 'above', anchor: { x: px(box.x0 / 2), y: py(input.frontCover) - 6 } });
+  // Cotas a la izquierda: ninguna pasa por la cola de P_Ph (MB-F0A). La cota D_p va a la izquierda de la de recubrimiento.
+  const tailX = g.passive ? px(g.passive.x) - LOAD_LEN : px(0);
+  const coverX = Math.min(px(0) - 12, tailX - 12);
+  const dpX = Math.min(px(0) - 34, tailX - 12, coverX - 22);
   if (input.frontCover > 0) {
-    const x = px(0) - 12;
+    const x = coverX;
     seg('fig-dim', x, py(0), x, py(input.frontCover));
     requests.push({
       id: 'cover',
@@ -612,7 +727,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
 
   // Pasivo: profundidad, P_Ph y, si lo hay, P_Pv.
   if (g.passive) {
-    const x = px(0) - 34;
+    const x = dpX;
     seg('fig-dim', x, py(g.passive.top), x, py(g.passive.bottom));
     requests.push({
       id: 'Dp',
@@ -625,19 +740,22 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     seg('fig-force-passive', pxp - LOAD_LEN, pyp, pxp, pyp, 'passive');
     requests.push({ id: 'Ph', text: `P_Ph = ${fmt(f.passiveH, 1)} kN/m`, side: 'left', anchor: { x: pxp - LOAD_LEN, y: pyp } });
     if (f.passiveV !== 0) {
-      seg('fig-force-passive', pxp, pyp + PASSIVE_TAIL, pxp, pyp, 'passive');
+      // La cola de P_Pv no llega a la cota B ni a su rótulo (MB-F0A): se acorta si el espacio es corto.
+      const pvTail = Math.max(8, Math.min(PASSIVE_TAIL, dimY - 14 - pyp));
+      seg('fig-force-passive', pxp, pyp + pvTail, pxp, pyp, 'passive');
       requests.push({
         id: 'Pv',
         text: `P_Pv = ${fmt(f.passiveV, 1)} kN/m`,
         side: 'below',
-        anchor: { x: pxp, y: pyp + PASSIVE_TAIL },
+        anchor: { x: pxp, y: pyp + pvTail },
       });
     }
   }
 
   // Empuje activo en el plano del talón (a H/3), inclinado δ_a; P_Av es su componente vertical (solo rótulo).
   const aTip = { x: px(g.activeAt.x), y: py(g.activeAt.y) };
-  const aTail = { x: aTip.x + FORCE_LEN * Math.cos(g.activeAngle), y: aTip.y - FORCE_LEN * Math.sin(g.activeAngle) };
+  const aLen = armLength(FORCE_LEN, g.activeAngle, hx - aTip.x - ARM_GAP);
+  const aTail = { x: aTip.x + aLen * Math.cos(g.activeAngle), y: aTip.y - aLen * Math.sin(g.activeAngle) };
   seg('fig-force-active', aTail.x, aTail.y, aTip.x, aTip.y, 'active');
   requests.push({ id: 'Ah', text: `P_Ah = ${fmt(f.activeH, 1)} kN/m`, side: 'right', anchor: aTail });
   if (f.activeV !== 0) {
@@ -655,72 +773,147 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
       anchor: { x: px(g.surchargeArrows[0]), y: yTop - 26 },
     });
     const sTip = { x: px(g.surchargeAt.x), y: py(g.surchargeAt.y) };
+    const sLen = armLength(LOAD_LEN, g.surchargeAngle, hx - sTip.x - ARM_GAP);
     const sTail = {
-      x: sTip.x + LOAD_LEN * Math.cos(g.surchargeAngle),
-      y: sTip.y - LOAD_LEN * Math.sin(g.surchargeAngle),
+      x: sTip.x + sLen * Math.cos(g.surchargeAngle),
+      y: sTip.y - sLen * Math.sin(g.surchargeAngle),
     };
     seg('fig-force-surcharge', sTail.x, sTail.y, sTip.x, sTip.y, 'surcharge');
     requests.push({ id: 'qh', text: `P_qh = ${fmt(f.surchargeH, 1)} kN/m`, side: 'right', anchor: sTail });
   }
 
-  // Pesos: flechas en el centro de cada parte, rotuladas W1…W4 junto a la flecha.
+  // Pesos: flechas centradas en su pieza, sin pasar su borde (MB-F0A). Una pieza de menos de 12 px de flecha legible
+  // lleva solo su punto de aplicación, y su rótulo con guía. Los rótulos se eligen al final, cuando están todas las líneas.
+  const pieceLow = (part: WeightPart): number => (part === 'base' ? 0 : part === 'key' ? -(input.key?.depth ?? 0) : input.baseThickness);
+  const pieceHigh = (part: WeightPart): number => (part === 'base' ? input.baseThickness : part === 'key' ? 0 : g.h);
+  const weightLabels: { id: string; text: string; X: number; Y: number; thin: boolean }[] = [];
   for (const w of g.weights) {
     const X = px(w.cx);
     const Y = py(w.cy);
-    seg('fig-force-weight', X, Y - WEIGHT_LEN / 2, X, Y + WEIGHT_LEN / 2, 'weight');
-    const left = w.part === 'stem';
-    requests.push({
-      id: `W${WEIGHT_NUMBER[w.part]}`,
-      text: `W${WEIGHT_NUMBER[w.part]}`,
-      side: 'fixed',
-      anchor: { x: left ? X - 6 : X + 6, y: Y + 4 },
-      textAnchor: left ? 'end' : 'start',
-    });
+    const room = Math.min(Y - py(pieceHigh(w.part)), py(pieceLow(w.part)) - Y) - 2;
+    const half = Math.min(WEIGHT_LEN / 2, room);
+    const thin = half < 6;
+    if (thin) points.push({ x: X, y: Y });
+    else seg('fig-force-weight', X, Y - half, X, Y + half, 'weight');
+    weightLabels.push({ id: `W${WEIGHT_NUMBER[w.part]}`, text: `W${WEIGHT_NUMBER[w.part]}`, X, Y, thin });
   }
 
   // Reacción N en el centro de la base. Con N ≤ 0 no hay contacto en la base: no hay flecha, y el rótulo lo dice (MB-F0A).
+  // La cola de N no pasa de la cota B (que está a 0,5 m bajo la base): si no, la cruza y su rótulo queda entre ambas.
+  // La cola de N tampoco llega al rótulo de B (fijo bajo la cota, en su mismo eje): la punta queda por encima de la caja
+  // del rótulo con la holgura de obstáculo y la cabeza de la flecha (MB-P1U2).
+  const bLabelTop = dimY + 15 - LABEL_FONT;
+  const normalRoom = bLabelTop - OBSTACLE_CLEAR - ARROW_HEAD_PX - py(g.normalAt.y);
+  const normalTail = Math.max(2, Math.min(NORMAL_TAIL, 0.5 * g.scale.pxPerMeter - 6, normalRoom));
   const nx = px(g.normalAt.x);
   const ny = py(g.normalAt.y);
   if (f.normal > 0) {
-    seg('fig-force-normal', nx, ny + NORMAL_TAIL, nx, ny, 'normal');
-    requests.push({ id: 'N', text: `N = ${fmt(f.normal, 1)} kN/m`, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+    seg('fig-force-normal', nx, ny + normalTail, nx, ny, 'normal');
+    requests.push({ id: 'N', text: `N = ${fmt(f.normal, 1)} kN/m`, side: 'below', anchor: { x: nx, y: ny + normalTail } });
   } else {
-    requests.push({ id: 'N', text: NO_CONTACT_LABEL, side: 'below', anchor: { x: nx, y: ny + NORMAL_TAIL } });
+    requests.push({ id: 'N', text: NO_CONTACT_LABEL, side: 'below', anchor: { x: nx, y: ny + normalTail } });
   }
 
   // Relleno.
   requests.push({ id: 'relleno', text: 'relleno', side: 'above', anchor: { x: px((g.b + box.x1) / 2), y: py(g.h) - 6 } });
 
+  // Rótulos de peso y de O: al lado de su flecha o punto que no choque con ninguna línea (MB-F0A). Los fijos no se mueven
+  // por el layout: solo se elige su lado. La cota H, B y D_p no cambian.
+  const clearAt = (text: string, x: number, y: number, ta: TextAnchor): boolean => {
+    const box = boxAt(text, LABEL_FONT, x, y, ta);
+    return (
+      !segments.some((sg) => segmentHitsBox({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 }, box, sg.marker ? OBSTACLE_CLEAR + ARROW_HEAD_PX : OBSTACLE_CLEAR)) &&
+      !covered.some((c) => boxesOverlap(box, c, OBSTACLE_CLEAR))
+    );
+  };
+  /** Primera posición (baseline, en orden de preferencia) que no toca ninguna línea, o `null`. */
+  const pickSpot = (text: string, spots: { x: number; y: number; ta: TextAnchor }[]): { x: number; y: number; ta: TextAnchor } | null =>
+    spots.find((o) => clearAt(text, o.x, o.y, o.ta)) ?? null;
+  for (const wl of weightLabels) {
+    // Pieza delgada, o sin posición fija libre: el rótulo es móvil y el layout le busca un hueco con guía (MB-F0A).
+    if (wl.thin) {
+      requests.push({ id: wl.id, text: wl.text, side: 'above', anchor: { x: wl.X, y: wl.Y } });
+      continue;
+    }
+    const pick = pickSpot(wl.text, [
+      { x: wl.X + 10, y: wl.Y + 4, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y + 4, ta: 'end' },
+      { x: wl.X + 10, y: wl.Y - 8, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y - 8, ta: 'end' },
+      { x: wl.X + 10, y: wl.Y + 16, ta: 'start' },
+      { x: wl.X - 10, y: wl.Y + 16, ta: 'end' },
+    ]);
+    if (pick) requests.push({ id: wl.id, text: wl.text, side: 'fixed', anchor: { x: pick.x, y: pick.y }, textAnchor: pick.ta });
+    else requests.push({ id: wl.id, text: wl.text, side: 'above', anchor: { x: wl.X, y: wl.Y } });
+  }
+  const oPick = pickSpot('O', [
+    { x: O.x - 6, y: O.y + 14, ta: 'end' },
+    { x: O.x + 6, y: O.y + 14, ta: 'start' },
+    { x: O.x - 6, y: O.y - 4, ta: 'end' },
+    { x: O.x + 6, y: O.y - 4, ta: 'start' },
+    { x: O.x - 6, y: O.y + 26, ta: 'end' },
+    { x: O.x + 6, y: O.y + 26, ta: 'start' },
+  ]);
+  if (oPick) requests.push({ id: 'O', text: 'O', side: 'fixed', anchor: { x: oPick.x, y: oPick.y }, textAnchor: oPick.ta });
+  else requests.push({ id: 'O', text: 'O', side: 'above', anchor: { x: O.x, y: O.y } });
+
+  // Hueco estrecho (MB-P1U2): rótulos cortos desde el inicio. El símbolo o la abreviatura va en el dibujo, y el texto
+  // completo con su valor va a la leyenda si tampoco cabe así. Las fuerzas se nombran por su símbolo, como su forma corta.
+  const shortText = (r: LabelRequest): LabelRequest => {
+    if (!narrow) return r;
+    const text =
+      r.id === 'H' || r.id === 'B' || r.id === 'N' || r.id === 'q'
+        ? r.id
+        : r.id === 'Dp'
+          ? 'D_p'
+          : r.id === 'cover'
+            ? 'recub.'
+            : r.id === 'front'
+              ? 'frente'
+              : FORCE_IDS.has(r.id)
+                ? r.text.split(' = ')[0]
+                : null;
+    return text === null || text === r.text ? r : { ...r, text, short: text, full: r.text };
+  };
+  // Símbolo corto para las fuerzas y la carga q; las fuerzas que no caben ni así van a «Fuerzas del caso» (MB-F0A).
+  const tagged: LabelRequest[] = requests.map(shortText).map((r) =>
+    FORCE_IDS.has(r.id)
+      ? { ...r, force: true, short: r.short ?? (r.text.includes(' = ') ? r.text.split(' = ')[0] : r.id) }
+      : r.id === 'q'
+        ? { ...r, short: 'q' }
+        : r,
+  );
+  // El lienzo crece hacia la derecha solo si el rótulo de fuerza más largo no cabe en la columna (la escala no cambia).
+  const rightLabelMax = Math.max(0, ...tagged.filter((r) => r.side === 'right').map((r) => labelWidth(r.text)));
+  // La columna derecha empieza a 10 px de la cota H: un rótulo a menos de 9 px de su eje (punta incluida) no cabe (MB-F0A).
+  const rightCol = hx + 10;
+  const widthPx = Math.max(g.widthPx, Math.ceil(rightCol + rightLabelMax + 6));
+
   const frame: LabelFrame = {
-    width: g.widthPx,
+    width: widthPx,
     height: g.heightPx,
-    left: FRAME.left - LABEL_GAP - 1,
-    right: hx + 6,
+    left: frameFor(maxWidthPx).left - LABEL_GAP - 1,
+    right: rightCol,
     lineHeight: LABEL_LINE,
   };
 
-  const obstacles = [
-    ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2 })),
-    ...rects.flatMap((r) => {
-      const { x, y, width, height } = r;
-      return [
-        { x1: x, y1: y, x2: x + width, y2: y },
-        { x1: x, y1: y + height, x2: x + width, y2: y + height },
-        { x1: x, y1: y, x2: x, y2: y + height },
-        { x1: x + width, y1: y, x2: x + width, y2: y + height },
-      ];
-    }),
+  const obstacles: PxLine[] = [
+    ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, ...(sg.marker ? { clear: OBSTACLE_CLEAR + ARROW_HEAD_PX } : {}) })),
+    ...rects.flatMap((r) => rectEdges(r.x, r.y, r.width, r.height)),
+    ...covered.flatMap((c) => rectEdges(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0)),
   ];
-  const layout = layoutLabels(requests, { ...frame, obstacles });
+  const layout = layoutLabels(tagged, { ...frame, obstacles });
   return {
-    widthPx: g.widthPx,
+    widthPx,
     heightPx: g.heightPx,
     scale: g.scale,
     rects,
     segments,
     origin: O,
     labels: layout.placed,
-    legend: layout.legend.map((r) => r.text),
+    legend: layout.legend.filter((r) => !r.force).map((r) => r.full ?? r.text),
+    forcesOutside: layout.legend.filter((r) => r.force).map((r) => r.short ?? r.text),
+    points,
     geometry: g,
   };
 }

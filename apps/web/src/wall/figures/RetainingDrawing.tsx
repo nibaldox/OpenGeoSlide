@@ -8,7 +8,7 @@
 import { useId } from 'react';
 import './figures.css';
 import { displayText, formatDecimal } from './draw';
-import { retainingFigure, WEIGHT_NUMBER, type MarkerKind, type RetainingFigureInput, type WeightPart } from './retaining';
+import { retainingFigure, WEIGHT_NUMBER, type Box, type MarkerKind, type RetainingFigureInput, type WeightPart } from './retaining';
 import { SymHtml, SymSvg } from './symbols';
 
 export interface RetainingDrawingProps {
@@ -19,6 +19,10 @@ export interface RetainingDrawingProps {
   maxWidthPx?: number;
   /** Alto máximo de la figura (px CSS). Por omisión, 640. */
   maxHeightPx?: number;
+  /** Cajas (px de la figura) que los rótulos no pueden cubrir: el HUD, si se superpone (MB-P1U2). */
+  covered?: readonly Box[];
+  /** Lienzo (MB-P1U2): sin la leyenda de pesos, fuerzas y cotas (van en Resultados); solo el caso, la escala y los rótulos sin sitio. */
+  compact?: boolean;
 }
 
 const WEIGHT_NAME: Record<WeightPart, string> = {
@@ -29,9 +33,9 @@ const WEIGHT_NAME: Record<WeightPart, string> = {
 };
 const MARKERS: MarkerKind[] = ['dim', 'weight', 'active', 'passive', 'surcharge', 'normal'];
 
-export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightPx = 640 }: RetainingDrawingProps) {
+export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightPx = 640, covered = [], compact = false }: RetainingDrawingProps) {
   const id = useId().replace(/:/g, '');
-  const fig = retainingFigure(input, maxWidthPx, maxHeightPx);
+  const fig = retainingFigure(input, maxWidthPx, maxHeightPx, covered);
   const { geometry: g } = fig;
   const f = input.forces;
   const scaleLabel = `1:${fig.scale.denominator}`;
@@ -108,23 +112,56 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         {fig.labels.map(
           (l) =>
             l.guide && (
-              <line key={`g-${l.id}`} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
+              <line key={`g-${l.id}`} data-label={l.id} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
             ),
         )}
 
         <circle className="fig-origin" cx={fig.origin.x} cy={fig.origin.y} r={3} />
+        {fig.points.map((p, i) => (
+          <circle key={`wp${i}`} className="fig-weight-point" cx={p.x} cy={p.y} r={2.5} />
+        ))}
 
         {fig.labels.map((l) => (
-          <text key={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
+          <text key={l.id} data-label={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
             <SymSvg text={l.text} />
           </text>
         ))}
       </svg>
       <figcaption className="fig-caption">
-        <span className="fig-scale-tag">{scaleLabel}</span>, escala declarada a 100 % sobre el papel (96 px por pulgada). Caso:{' '}
-        {caseName}. Flechas de fuerzas no a escala; valores en kN/m. La reacción N se dibuja centrada en la base: el informe no
-        sitúa su resultante.
+        {compact ? (
+          <>
+            <span className="fig-scale-tag">{scaleLabel}</span>, caso {caseName}. Flechas no a escala; los valores completos están en Resultados.
+          </>
+        ) : (
+          <>
+            <span className="fig-scale-tag">{scaleLabel}</span>, escala declarada a 100 % sobre el papel (96 px por pulgada). Caso:{' '}
+            {caseName}. Flechas de fuerzas no a escala; valores en kN/m. La reacción N se dibuja centrada en la base: el informe no
+            sitúa su resultante.
+          </>
+        )}
       </figcaption>
+      {compact ? (
+        fig.legend.length > 0 || fig.forcesOutside.length > 0 ? (
+          // Una sola línea, bajo «Fuerzas del caso»: cada rótulo sin sitio se dice una vez (MB-P1U2).
+          <ul className="fig-legend" aria-label="Fuerzas del caso y rótulos sin sitio">
+            <li className="fig-legend-overflow">
+              Fuerzas del caso, valores en Resultados.
+              {fig.legend.length > 0 ? (
+                <>
+                  {' '}Rótulo sin sitio en el dibujo: {fig.legend.map((text, i) => (
+                    <span key={`overflow-${text}`}>
+                      {i > 0 ? ', ' : ''}
+                      <SymHtml text={text} />
+                    </span>
+                  ))}.
+                </>
+              ) : null}
+              {fig.forcesOutside.length > 0 ? <> {' '}Fuerzas sin símbolo en el dibujo: {fig.forcesOutside.join(', ')}.</> : null}
+            </li>
+          </ul>
+        ) : null
+      ) : null}
+      {!compact ? (
       <ul className="fig-legend" aria-label="Fuerzas, pesos y dimensiones del muro">
         {fig.legend.map((text) => (
           <li key={`overflow-${text}`} className="fig-legend-overflow">
@@ -137,6 +174,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
             <span key={it.label}>
               {i > 0 ? ' · ' : ''}
               <SymHtml text={it.label} /> {it.label === 'N' && it.value <= 0 ? 'sin contacto' : formatDecimal(it.value, 1)}
+              {fig.forcesOutside.includes(it.label) ? ' (sin símbolo en el dibujo)' : ''}
             </span>
           ))}
         </li>
@@ -160,6 +198,7 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
           </li>
         )}
       </ul>
+      ) : null}
     </figure>
   );
 }

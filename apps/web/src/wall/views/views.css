@@ -1,0 +1,277 @@
+/*
+ * Vistas del muro (MB-P1U2): lienzo con HUD flotante, figura en su hueco, tablas con caso elegido y barrido, e informe.
+ * Solo tokens del tema (`var(--ui-*)`, `var(--ua-*)`); las clases del editor (`ua-canvas-card`, `rs`, `gs-card`, `gs-chip`) se
+ * reutilizan tal cual. Tarjeta ancha (≥ 1000 px): el HUD flota arriba a la izquierda y la figura usa el hueco libre (como el
+ * editor). Tarjeta estrecha: el HUD va estático arriba, en franja, y la figura ocupa el resto. Móvil (≤ 760 px): la página
+ * se apila y sí se desplaza.
+ */
+
+/* ───────── Lienzo: tarjeta, hueco de la figura y HUD ───────── */
+
+/* La tarjeta es el contenedor de las consultas de su ancho (no de la ventana: la barra «Modelo» la estrecha). */
+.wall-canvas-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Hueco de la figura: sobre la tarjeta ancha con HUD flotante, lo fija JS al hueco libre (`stageFor`); si no, ocupa el resto.
+ * El contenido empieza arriba (sin `justify-content: center`, que recortaría lo que desborda): `margin: auto` centra cada hueco. */
+.wall-stage {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.wall-stage[data-direction='row'] {
+  flex-direction: row;
+}
+.wall-stage[data-state='stale'] .wall-fig-slot {
+  opacity: 0.45;
+}
+/* Un hueco por figura: columna con su contenido de arriba abajo, sin recortarlo. Si desborda, se desplaza (FigSlot). */
+.wall-fig-slot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  margin: auto;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.wall-fig-slot > figure.fig-pressure,
+.wall-fig-slot > figure.fig-section {
+  width: 100%;
+}
+/* Lado a lado, cada figura queda centrada en vertical en su hueco (sin recortar: `margin: auto`, no `justify-content`). */
+.wall-stage[data-direction='row'] > .wall-fig-slot > figure {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+.wall-fig-slot .fig-caption {
+  overflow-wrap: anywhere;
+}
+/* HUD compacto (bajo 1200 px, y siempre en el berlinés): una línea arriba, y el cuerpo completo se despliega bajo ella. */
+.wall-canvas-card[data-compact='true'] > .wall-stage {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 12px 12px;
+}
+/* El HUD del muro va siempre antes de la figura (el `.rs` del editor lo manda detrás en pantallas estrechas). */
+div.rs.wall-hud {
+  order: 0;
+}
+div.rs.wall-hud[data-compact='true'] {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 12px 12px 0;
+  box-shadow: none;
+  flex: none;
+}
+.wall-hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-surface-subtle);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wall-hud-pill-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* El cuerpo del HUD: en el modo normal (flotante o franja) no es caja, para que su maquetación sea la de siempre. */
+.wall-hud-body {
+  display: contents;
+}
+.wall-hud-body[hidden] {
+  display: none;
+}
+div.rs.wall-hud[data-compact='true'] .wall-hud-body:not([hidden]) {
+  display: block;
+  margin: 0 12px 8px;
+}
+.wall-stage-note {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+}
+
+/* HUD: la tarjeta flotante del editor (`div.rs`), más estrecha para dejar sitio a la figura. */
+div.rs.wall-hud {
+  width: min(300px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+}
+.wall-hud-lines {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.wall-hud-line {
+  display: grid;
+  gap: 2px;
+}
+.wall-hud-line dt {
+  margin: 0;
+  color: var(--ui-ink-muted);
+  font-size: 12px;
+}
+.wall-hud-line dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.wall-hud-value {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+/* Desactualizado: la cifra va tachada (la maqueta A), como el HUD del editor cuando no vale. */
+.wall-hud-value[data-tone='stale'] {
+  color: var(--ui-ink-muted);
+  text-decoration: line-through;
+}
+.wall-hud-detail {
+  color: var(--ui-ink-muted);
+  font-size: 12px;
+}
+.rs-verdict {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+/* ───────── Tablas: caso elegido, mínimos y barrido ───────── */
+
+.wall-case-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wall-case-pick[aria-pressed='true'] {
+  font-weight: 600;
+  text-decoration: none;
+}
+.wall-cases tr[data-selected='yes'] td {
+  background: var(--ui-surface-active, var(--ui-surface-subtle));
+}
+.wall-tag {
+  margin-left: 6px;
+  font-size: 11px;
+}
+.wall-case-bar,
+.wall-view-bar,
+.wall-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.wall-sweep-filter {
+  margin: 4px 0 8px;
+}
+.wall-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wall-sweep tr[data-optimum='yes'] td {
+  background: var(--ui-surface-active, var(--ui-surface-subtle));
+  font-weight: 600;
+}
+.wall-view-note {
+  margin: 0;
+}
+.wall-export-hint {
+  margin: 0;
+  color: var(--ui-ink-muted);
+}
+.wall-report-card h3,
+.wall-json-card h3 {
+  margin-top: 0;
+}
+.wall-report-contents {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+/* Tarjeta estrecha: el HUD es una franja estática arriba y la figura ocupa el resto de la tarjeta. */
+@container (max-width: 999px) {
+  div.rs.wall-hud {
+    position: static;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 12px 12px 0;
+    box-shadow: none;
+    flex: none;
+  }
+  .wall-hud-lines {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+  .wall-stage {
+    position: relative;
+    inset: auto;
+    flex: 1 1 0;
+    min-height: 200px;
+    margin: 0 12px 12px;
+  }
+}
+
+/* ───────── Cuerpos de vista: se desplazan dentro del panel (que no desborda), y se apilan en móvil ───────── */
+
+.wall-view-body {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+/* ───────── Móvil (≤ 760 px): la página se apila y se desplaza; la figura tiene su alto; el HUD va debajo ───────── */
+
+@media (max-width: 760px) {
+  .wall-canvas-card {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  /* Teléfono: la figura fija su alto (PHONE_FIG_H) y el hueco crece con ella: sin espacio vacío. */
+  .wall-canvas-card[data-compact='true'] > .wall-stage {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  .wall-view-body {
+    height: auto;
+    overflow: visible;
+  }
+}

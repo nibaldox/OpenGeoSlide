@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { formatNumber, fsText, FS_DECIMALS, NO_VALUE } from '../format';
+import { slidingText, CASE_LABEL } from '../results02';
+import { wallWasmBuilt } from '../realWasm';
+import type { WallAnyReport, WallEarthThrustReport, WallReport, WallRetainingCase, WallRetainingReport, WallSheetPileReport } from '../types';
+import { caseFor, governingFs, hudOf, NO_CRITERION_TEXT, reachable, retainingExtremes, SEISMIC_NOT_FS_TEXT } from './runModel';
+import { realReport } from './testReports';
+
+// Lógica de las vistas del muro (MB-P1U2): FS mínimos, caso que sigue la figura, datos del HUD por tipo y el alcance del
+// enlace «Ir al campo». Los datos del HUD salen de informes reales del motor sobre los ejemplos publicados (sin el WASM se
+// omiten); los FS mínimos y el caso de la figura, de casos sintéticos con la forma del contrato.
+
+const CASE = (id: WallRetainingCase['id'], sliding: number | null, withoutPassive: number, overturning: number): WallRetainingCase => ({
+  id,
+  active_h: 37.5,
+  active_v: 0,
+  surcharge_h: 0,
+  surcharge_v: 0,
+  passive_h: 12,
+  passive_v: 0,
+  normal: 60,
+  fs_sliding: sliding,
+  fs_sliding_without_passive: withoutPassive,
+  resisting_moment: 300,
+  overturning_moment: 120,
+  fs_overturning: overturning,
+  wedge_angle: id === 'coulomb_wedge_without_adhesion' ? 30 : null,
+});
+
+const CASES: WallRetainingCase[] = [
+  CASE('rankine', 1.38, 1.38, 2.584),
+  CASE('coulomb_corresponding_states', 1.6, 1.2, 3.1),
+  CASE('coulomb_wedge_without_adhesion', null, 0.7, 1.4),
+];
+
+describe('FS mínimos y caso de la figura', () => {
+  it('el FS mínimo al deslizamiento ignora los casos sin contacto; el de volcamiento es el menor de todos', () => {
+    const ex = retainingExtremes(CASES);
+    expect(ex.sliding).toEqual({ value: 1.38, caseId: 'rankine' });
+    expect(ex.overturning).toEqual({ value: 1.4, caseId: 'coulomb_wedge_without_adhesion' });
+  });
+
+  it('el FS mínimo del muro es el menor de los dos extremos, con su tipo', () => {
+    expect(governingFs(retainingExtremes(CASES))).toEqual({ value: 1.38, caseId: 'rankine', kind: 'sliding' });
+    expect(governingFs(retainingExtremes([CASE('rankine', null, 0.5, 2)]))).toEqual({ value: 2, caseId: 'rankine', kind: 'overturning' });
+    expect(governingFs(retainingExtremes([CASE('rankine', null, 0.5, Number.NaN)]))).toBeNull();
+  });
+
+  it('sin elección, la figura sigue el caso del FS mínimo; con elección, el elegido; una elección que no existe cuenta como sin elección', () => {
+    const r = { stability: { default_case: 'rankine', cases: CASES } } as unknown as WallRetainingReport;
+    expect(caseFor(r, null)?.id).toBe('rankine');
+    expect(caseFor(r, 'coulomb_wedge_without_adhesion')?.id).toBe('coulomb_wedge_without_adhesion');
+    expect(caseFor(r, 'no_existe')?.id).toBe('rankine');
+  });
+});
+
+describe.skipIf(!wallWasmBuilt)('HUD por tipo (informes reales del motor)', () => {
+  it('voladizo sin elección (Craig 6.4): los FS mínimos con su caso, a tres decimales, y el veredicto es neutral', async () => {
+    const report = (await realReport('craig_ejemplo_6_4')) as WallRetainingReport;
+    const hud = hudOf(report, null);
+    expect(hud?.title).toBe('Muro en voladizo');
+    expect(hud?.lines[0]).toEqual({ label: 'FS al deslizamiento (mínimo)', value: '1,380', detail: 'Caso: Rankine' });
+    expect(hud?.lines[1]?.value).toBe('2,584');
+    expect(hud?.verdict).toBe(NO_CRITERION_TEXT);
+    expect(hud?.warnings).toBe(report.warnings.length);
+  });
+
+  it('voladizo con un caso elegido (S2): las cifras de ese caso y su FS sin pasivo', async () => {
+    const report = (await realReport('sintetico_s2_muro')) as WallRetainingReport;
+    const row = report.stability.cases[report.stability.cases.length - 1];
+    const hud = hudOf(report, row.id);
+    expect(hud?.lines[0]).toEqual({
+      label: 'FS al deslizamiento',
+      value: slidingText(row.fs_sliding),
+      detail: `Caso: ${CASE_LABEL[row.id]} · sin pasivo ${fsText(row.fs_sliding_without_passive)}`,
+    });
+    expect(hud?.lines[1]).toEqual({ label: 'FS al volcamiento', value: fsText(row.fs_overturning), detail: `Caso: ${CASE_LABEL[row.id]}` });
+    expect(hud?.notes.length).toBe(report.seismic ? 1 : 0);
+  });
+
+  it('voladizo sin contacto en ningún caso: el FS dice «—» y el detalle explica por qué', async () => {
+    const report = (await realReport('craig_ejemplo_6_4')) as WallRetainingReport;
+    for (const c of report.stability.cases) c.fs_sliding = null;
+    const hud = hudOf(report, null);
+    expect(hud?.lines[0]).toEqual({ label: 'FS al deslizamiento (mínimo)', value: NO_VALUE, detail: 'sin contacto en la base en ningún caso' });
+  });
+
+  it('con sismo, el voladizo dice que el sismo da ΔP_AE y no un FS', async () => {
+    const report = (await realReport('sintetico_s2_muro')) as WallRetainingReport;
+    if (report.seismic) expect(hudOf(report, null)?.notes).toEqual([SEISMIC_NOT_FS_TEXT]);
+  });
+
+  it('berlinés (FHWA 1): factibilidad, separación, carga de diseño, pila y FS del empotramiento a tres decimales', async () => {
+    const report = (await realReport('fhwa_ejemplo_1')) as WallReport;
+    const hud = hudOf(report, null);
+    expect(hud?.title).toBe('Muro berlinés');
+    expect(hud?.lines[0]?.value).toBe(report.design.feasible ? 'Factible' : 'No factible');
+    expect(hud?.lines[1]?.value).toBe(`s ${formatNumber(report.design.spacing, 2)} m · θ ${formatNumber(report.design.inclination, 1)}°`);
+    expect(hud?.lines[3]?.detail).toContain(`FS ${fsText(report.design.embedment_fs)}`);
+    expect(hud?.notes).toEqual(['Óptimo del barrido: s 2,80 m, θ 15,0°.']);
+  });
+
+  it('tablestaca (Das): ficha adoptada y momento máximo', async () => {
+    const report = (await realReport('das_tablestaca')) as WallSheetPileReport;
+    const hud = hudOf(report, null);
+    expect(hud?.title).toBe('Tablestaca en voladizo');
+    expect(hud?.lines[0]?.value).toBe('5,40 m');
+    expect(hud?.lines[1]?.value).toBe('209,6 kN·m/m');
+  });
+
+  it('empuje sísmico (Kramer 11.1): ΔP_AE con el mayor k_h con solución, y el empuje estático', async () => {
+    const report = (await realReport('kramer_ejemplo_11_1')) as WallEarthThrustReport;
+    const hud = hudOf(report, null);
+    expect(hud?.title).toBe('Empuje sísmico');
+    expect(hud?.lines[1]?.value).toBe('55,34 kN/m');
+    expect(hud?.verdict).toBeNull();
+    expect(hud?.notes[0]).toContain('no un factor de seguridad');
+  });
+
+  it('un informe de un tipo desconocido no tiene HUD', () => {
+    expect(hudOf({ warnings: [] } as unknown as WallAnyReport, null)).toBeNull();
+  });
+});
+
+describe('enlace «Ir al campo»', () => {
+  it('solo ofrece el enlace si un paso del tipo contiene la ruta', () => {
+    expect(reachable('cantilever_retaining', 'wall.stem.height')).toBe(true);
+    expect(reachable('cantilever_retaining', 'no.existe.campo')).toBe(false);
+    expect(reachable('cantilever_retaining', '')).toBe(false);
+    expect(reachable(null, 'wall.stem.height')).toBe(false);
+  });
+});
+
+describe('formato del FS', () => {
+  it('tres decimales y coma; sin valor, «—»', () => {
+    expect(FS_DECIMALS).toBe(3);
+    expect(fsText(1.38)).toBe('1,380');
+    expect(fsText(2.584123)).toBe('2,584');
+    expect(fsText(null)).toBe(NO_VALUE);
+  });
+});
+
+describe.skipIf(!wallWasmBuilt)('HUD compacto (MB-P1U2): una línea con los datos del informe real', () => {
+  it('el voladizo del ejemplo Craig: FS mínimos, caso y avisos en una línea', async () => {
+    const hud = hudOf(await realReport('craig_ejemplo_6_4'), null);
+    expect(hud?.compact).toBe('FS desliz. 1,380 · volc. 2,584 · Rankine · 1 aviso');
+  });
+
+  it('el berlinés del ejemplo FHWA: factibilidad, separación, θ y anclajes', async () => {
+    const hud = hudOf(await realReport('fhwa_ejemplo_1'), null);
+    expect(hud?.compact).toBe('Factible · s 2,50 m · θ 15,0° · 40 pilas · 80 anclajes · 2 avisos');
+  });
+});
