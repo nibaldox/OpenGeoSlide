@@ -55,6 +55,16 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
 - **H · Alto del lienzo (MB-P2E, punto 4).** Con `getBoundingClientRect`: berlinés a 1440 × 900 (oscuro), hueco entre
   el HUD compacto y las figuras, 24 px o menos; voladizo a 1024 × 768 (claro y oscuro), muro (de `rect.fig-concrete`)
   de 45 % o más del alto de la tarjeta.
+- **N2 · Subíndice separado (MB-P2E2, punto 1).** Dentro del grupo N: ningún texto visible ni nombre accesible tiene una
+  letra, un espacio y un subíndice con forma Unicode (`SUBINDICE_SEPARADO`: «k v», «γ sat», «FS p»…), en el texto
+  visible y en los `aria-label`, `title` y opciones de menú (los que pasan por `plainSub`); no en el árbol de accesibilidad,
+  que separa la base del `<sub>` de un texto HTML. Los respaldos legítimos («D mín», «M máx», «PAE») no casan.
+- **H2 · Alto útil del berlinés (MB-P2E2, punto 2).** `alturaBerlines`, con `getBoundingClientRect`, FHWA en claro y oscuro
+  a 1440 × 900, 1280 × 800 y 1920 × 1080: el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 85 % o más del alto
+  útil (de la base del HUD al borde inferior de la tarjeta), el hueco bajo el último elemento es de 48 px o menos, la tarjeta
+  no se desplaza y la profundidad está alineada (z = 0 y z = H del muro del diagrama contra el terreno y el fondo de la
+  sección, ±1,5 px).
+- `OGS_SOLO=altura` o `OGS_SOLO=notacion` corre solo ese grupo (para iterar); sin la variable, todo el guion.
 
 ### W01–W12 (PLAN_A.md, documento de muro) y W+ (brief)
 

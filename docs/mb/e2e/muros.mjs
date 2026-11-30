@@ -415,7 +415,7 @@ async function draftBlocking(page, tag) {
   const blocked = await exportState(page);
   check(`${tag}: un borrador inválido (k_v = «-») deshabilita Calcular, Guardar e Informe (JSON)`, blocked.calcular === true && blocked.guardar === true && blocked.informe === true && blocked.informeMenu === true, blocked);
   const alert = await draftAlert(page);
-  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical k v»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
+  check(`${tag}: el aviso dice qué campo corregir`, alert.includes('«Coeficiente vertical kᵥ»') && alert.includes('«-»'), { aviso: alert.slice(0, 90) });
   await page.locator('.ua-notices').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, `${safe(tag)}-borrador-invalido.png`) });
 
@@ -431,7 +431,7 @@ async function draftBlocking(page, tag) {
   // El bloqueo sobrevive a cambiar de vista (MB-E16 punto 8: «también al cambiar de pestaña»).
   await goView(page, 'report');
   const inReport = await exportState(page);
-  const alertInReport = (await draftAlert(page)).includes('k v');
+  const alertInReport = (await draftAlert(page)).includes('kᵥ');
   await goView(page, 'canvas');
   check(`${tag}: el bloqueo sigue al cambiar de vista`, inReport.calcular === true && inReport.informe === true && alertInReport, { enInforme: inReport });
 
@@ -2274,7 +2274,15 @@ async function notacionEnPagina(page, cdp, donde) {
   }
   for (const nombre of await nombresAccesibles(cdp)) {
     if (notacionEn(nombre) !== null) hallazgos.push({ donde, tipo: 'nombre', nombre: nombre.slice(0, 160) });
-    if (SUBINDICE_SEPARADO.test(nombre)) hallazgos.push({ donde, tipo: 'nombre', regla: 'separado', nombre: nombre.slice(0, 160) });
+  }
+  // «Letra + espacio + subíndice Unicode»: en los atributos de texto plano (aria-label, title) y en las opciones de menú, que son
+  // los que pasan por plainSub. No en los nombres accesibles del árbol: el de un control con `<sub>` en su texto sale con un
+  // espacio entre la base y el subíndice («k h») sin que la página lo tenga, y los subíndices HTML ya son reales.
+  const planos = await page.locator('[data-testid="wall-app"]').evaluate((el) =>
+    [...el.querySelectorAll('[aria-label],[title],option')].flatMap((n) => [n.getAttribute('aria-label'), n.getAttribute('title'), n.localName === 'option' ? n.textContent : null]).filter(Boolean),
+  );
+  for (const plano of planos) {
+    if (SUBINDICE_SEPARADO.test(plano)) hallazgos.push({ donde, tipo: 'atributo', regla: 'separado', nombre: plano.slice(0, 160) });
   }
   return hallazgos;
 }
@@ -2326,7 +2334,7 @@ async function notacion(browser) {
     { estados, hallazgos: guion.length, distintos: unicos.length, ejemplos: guion.slice(0, 8) },
   );
   check(
-    'notación: ningún texto visible ni nombre accesible tiene una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»)',
+    'notación: ningún texto visible, aria-label, title u opción tiene una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»)',
     separados.length === 0,
     { estados, hallazgos: separados.length, distintos: [...new Set(separados.map((h) => h.linea ?? h.nombre))].length, ejemplos: separados.slice(0, 8) },
   );
@@ -2382,9 +2390,86 @@ async function alturaLienzo(browser) {
   }
 }
 
+/**
+ * Alto útil del berlinés (MB-P2E2, punto 2), con getBoundingClientRect, a 1440 × 900, 1280 × 800 y 1920 × 1080 (FHWA, claro y
+ * oscuro):
+ * - el bloque de figuras (diagrama, sección, pies y leyenda) ocupa 85 % o más del alto útil de la tarjeta (de la base del
+ *   HUD al borde inferior) y el hueco bajo el último elemento es de 48 px o menos;
+ * - la tarjeta no se desplaza (ni el hueco de las figuras, ni la página);
+ * - el diagrama de presiones y la sección usan la misma escala de profundidad, con z = 0 a la misma altura (±1,5 px en z = 0 y
+ *   en z = H: el muro del diagrama contra la línea del terreno y la del fondo de la sección).
+ */
+const BERLIN_ALTO = { fraccion: 0.85, huecoMax: 48, alineacionPx: 1.5 };
+async function medirBerlines(page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-testid="wall-canvas"]');
+    const c = card.getBoundingClientRect();
+    const hud = document.querySelector('[data-testid="result-summary"]').getBoundingClientRect();
+    const figuras = [...card.querySelectorAll('figure.fig')];
+    const cajas = figuras.flatMap((f) => [f, ...f.querySelectorAll('*')]).map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0);
+    const top = Math.min(...figuras.map((f) => f.getBoundingClientRect().top));
+    const bottom = Math.max(...cajas.map((r) => r.bottom));
+    const util = c.bottom - hud.bottom;
+    const y = (sel) => card.querySelector(sel)?.getBoundingClientRect();
+    const muro = y('figure.fig-pressure line.fig-wall');
+    const terreno = y('figure.fig-section line.fig-ground');
+    const fondo = y('figure.fig-section line.fig-floor');
+    const escala = card.querySelector('figure.fig-section .fig-scale')?.textContent?.trim() ?? null;
+    const stage = card.querySelector('.wall-stage');
+    return {
+      figuras: figuras.length,
+      escala,
+      escenario: [stage.clientWidth, stage.clientHeight],
+      tarjeta: Math.round(c.height),
+      util: Math.round(util),
+      bloque: Math.round(bottom - top),
+      fraccion: Math.round(((bottom - top) / util) * 1000) / 1000,
+      huecoSuperior: Math.round(top - hud.bottom),
+      hueco: Math.round(c.bottom - bottom),
+      desplaza: stage.scrollHeight > stage.clientHeight + 1 || document.documentElement.scrollHeight > document.documentElement.clientHeight,
+      regiones: card.querySelectorAll('[role="region"]').length,
+      z0: muro && terreno ? Math.round((muro.top - terreno.top) * 10) / 10 : null,
+      zH: muro && fondo ? Math.round((muro.bottom - fondo.top) * 10) / 10 : null,
+    };
+  });
+}
+
+async function alturaBerlines(browser) {
+  for (const [width, height] of [[1440, 900], [1280, 800], [1920, 1080]]) {
+    for (const theme of ['light', 'dark']) {
+      const tag = `${themeTag(theme)} ${width}×${height}`;
+      const { ctx, page, errors } = await openContext(browser, theme, width, height);
+      try {
+        await gotoWall(page);
+        await calculate(page, 'fhwa_ejemplo_1');
+        await page.waitForTimeout(400);
+        const m = await medirBerlines(page);
+        await shot(page, `altura-berlines-${theme}-${width}`);
+        check(
+          `altura berlinés (${tag}): el bloque de figuras ocupa ${BERLIN_ALTO.fraccion * 100} % o más del alto útil (medido: ${(m.fraccion * 100).toFixed(1)} %, ${m.escala})`,
+          m.figuras === 2 && m.fraccion >= BERLIN_ALTO.fraccion,
+          m,
+        );
+        check(`altura berlinés (${tag}): hueco bajo el último elemento de ${BERLIN_ALTO.huecoMax} px o menos (medido: ${m.hueco} px)`, m.hueco <= BERLIN_ALTO.huecoMax, m);
+        check(`altura berlinés (${tag}): la tarjeta no se desplaza`, !m.desplaza && m.regiones === 0, m);
+        check(
+          `altura berlinés (${tag}): profundidad alineada, z = 0 (${m.z0} px) y z = H (${m.zH} px) a ${BERLIN_ALTO.alineacionPx} px o menos entre el diagrama y la sección`,
+          m.z0 !== null && m.zH !== null && Math.abs(m.z0) <= BERLIN_ALTO.alineacionPx && Math.abs(m.zH) <= BERLIN_ALTO.alineacionPx,
+          m,
+        );
+      } catch (error) {
+        check(`altura berlinés (${tag}): sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+      } finally {
+        check(`altura berlinés (${tag}): sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+        await ctx.close();
+      }
+    }
+  }
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
-try {
+async function recorridoCompleto() {
   await editorOverflow(browser);
   await w06Theme(browser);
   for (const theme of ['light', 'dark']) {
@@ -2422,9 +2507,22 @@ try {
   await wPlus(browser);
   await notacion(browser);
   await alturaLienzo(browser);
+  await alturaBerlines(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
+}
+
+try {
+  // OGS_SOLO=altura | notacion: solo esos grupos (para iterar); sin la variable, todo el guion.
+  if (process.env.OGS_SOLO === 'altura') {
+    await alturaLienzo(browser);
+    await alturaBerlines(browser);
+  } else if (process.env.OGS_SOLO === 'notacion') {
+    await notacion(browser);
+  } else {
+    await recorridoCompleto();
+  }
 } finally {
   await browser.close();
 }
