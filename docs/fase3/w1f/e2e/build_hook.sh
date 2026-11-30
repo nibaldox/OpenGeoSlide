@@ -9,7 +9,8 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 f="$repo/apps/web/src/editor/EditorApp.tsx"
 cp "$f" "$f.orig"
 trap 'mv "$f.orig" "$f"' EXIT
-sed -i 's|^  const \[store\] = useState<EditorStoreWithSave>(() => createEditorStore(initialDoc().doc, null));|&\n  (window as unknown as { __ogsStore?: unknown }).__ogsStore = store;|' "$f"
+# El patrón no fija el inicializador: desde MB-E20 el store puede arrancar con un `.ogs.json` que llega del muro.
+sed -i 's|^  const \[store\] = useState<EditorStoreWithSave>(.*);$|&\n  (window as unknown as { __ogsStore?: unknown }).__ogsStore = store;|' "$f"
 grep -q '__ogsStore' "$f"
 cd "$repo/apps/web"
 node_modules/.bin/vite build --outDir "${TMPDIR:?}/f3iw-hook-dist" --emptyOutDir
