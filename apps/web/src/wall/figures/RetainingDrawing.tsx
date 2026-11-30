@@ -108,14 +108,14 @@ export function RetainingDrawing({ input, caseName, maxWidthPx = 720, maxHeightP
         {fig.labels.map(
           (l) =>
             l.guide && (
-              <line key={`g-${l.id}`} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
+              <line key={`g-${l.id}`} data-label={l.id} className="fig-guide-label" x1={l.guide.x1} y1={l.guide.y1} x2={l.guide.x2} y2={l.guide.y2} />
             ),
         )}
 
         <circle className="fig-origin" cx={fig.origin.x} cy={fig.origin.y} r={3} />
 
         {fig.labels.map((l) => (
-          <text key={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
+          <text key={l.id} data-label={l.id} className="fig-text fig-num fig-halo" x={l.x} y={l.y} textAnchor={l.textAnchor}>
             <SymSvg text={l.text} />
           </text>
         ))}

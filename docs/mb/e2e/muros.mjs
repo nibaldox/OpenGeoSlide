@@ -756,9 +756,9 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 
 /**
  * Rótulos móviles de la figura del muro, medidos en Chrome (MB-F0A, pendiente visual de MB-E16): cada rótulo queda a al
- * menos MIN_CLEARANCE_PX de cada línea del dibujo, salvo la flecha o cota de la que es rótulo. Distancias en unidades del
- * SVG (lo que mide la página a su tamaño de papel, a 1440 y a 390 por igual). Caja del texto: `getBBox()` más un halo de 2
- * px (el trazo blanco del texto); línea: su geometría más medio trazo.
+ * menos MIN_CLEARANCE_PX de cada línea del dibujo (incluidas las guías), salvo la flecha o cota de la que es rótulo; y
+ * ninguna guía pasa por la caja de un texto. Caja del texto: `getBBox()`; línea: su geometría menos medio trazo.
+ * Distancias en unidades del SVG (a 1440 y a 390 por igual; a 390 el SVG se reduce en pantalla).
  */
 const MIN_CLEARANCE_PX = 4;
 
@@ -775,11 +775,11 @@ async function labelClearance(page) {
       [/^N = |^sin contacto/, 'fig-force-normal'],
       [/^Dp = |^recubrimiento/, 'fig-dim'],
     ];
-    const FIXED = /^(H = |B = |O$|W\d$)/; // los fijos no se miden (MB-F0A: no se mueven)
-    const HALO = 2;
-    const lines = [...svg.querySelectorAll('line, path, polyline')].filter(
-      (el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'),
-    );
+    const FIXED = /^(H = |B = |O$|W\d$)/; // los fijos no se miden contra las líneas (MB-F0A: no se mueven)
+    const HALO = 0; // se mide la caja de getBBox() (sin halo), tal como pide MB-F0A
+    const texts = [...svg.querySelectorAll('text')];
+    const guides = [...svg.querySelectorAll('line.fig-guide-label')];
+    const drawn = [...svg.querySelectorAll('line, path, polyline')].filter((el) => !el.closest('defs') && !el.classList.contains('fig-guide-label'));
     const samples = (el) => {
       if (el.tagName === 'line') {
         const x1 = +el.getAttribute('x1');
@@ -790,24 +790,58 @@ async function labelClearance(page) {
         return Array.from({ length: n + 1 }, (_, i) => [x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n]);
       }
       const length = el.getTotalLength();
-      const n = Math.max(2, Math.ceil(length / 1));
+      const n = Math.max(2, Math.ceil(length));
       return Array.from({ length: n + 1 }, (_, i) => {
         const p = el.getPointAtLength((length * i) / n);
         return [p.x, p.y];
       });
     };
+    const segOf = (el) => (el.tagName === 'line'
+      ? [+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')]
+      : null);
     const halfStroke = (el) => (parseFloat(getComputedStyle(el).strokeWidth) || 1) / 2;
     const distToRect = (x, y, r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
-    const out = [];
-    for (const t of svg.querySelectorAll('text')) {
-      const text = t.textContent.trim();
-      if (FIXED.test(text)) continue;
+    // ¿El segmento corta el rectángulo? (Liang–Barsky)
+    const segHitsRect = ([x1, y1, x2, y2], r) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const p = [-dx, dx, -dy, dy];
+      const q = [x1 - r.x0, r.x1 - x1, y1 - r.y0, r.y1 - y1];
+      let t0 = 0;
+      let t1 = 1;
+      for (let i = 0; i < 4; i += 1) {
+        if (p[i] === 0) {
+          if (q[i] < 0) return false;
+        } else {
+          const t = q[i] / p[i];
+          if (p[i] < 0) t0 = Math.max(t0, t);
+          else t1 = Math.min(t1, t);
+        }
+      }
+      return t0 <= t1;
+    };
+    const boxOf = (t) => {
       const bb = t.getBBox();
-      const rect = { x0: bb.x - HALO, x1: bb.x + bb.width + HALO, y0: bb.y - HALO, y1: bb.y + bb.height + HALO };
+      return { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
+    };
+    const out = [];
+    const problems = [];
+    for (const t of texts) {
+      const text = t.textContent.trim();
+      const id = t.getAttribute('data-label');
+      const rect = { x0: boxOf(t).x0 - HALO, y0: boxOf(t).y0 - HALO, x1: boxOf(t).x1 + HALO, y1: boxOf(t).y1 + HALO };
+      // 1) Guías: ninguna pasa por un texto (ni el propio ni otro), con la caja de glifos sin halo.
+      for (const g of guides) {
+        const seg = segOf(g);
+        if (seg && segHitsRect(seg, boxOf(t))) problems.push({ texto: text, guia_de: g.getAttribute('data-label'), tipo: 'guía cruza texto' });
+      }
+      if (FIXED.test(text)) continue;
+      // 2) Rótulos móviles: a ≥ minimum px de las líneas del dibujo, salvo su flecha; su propia guía tampoco cuenta.
       const own = OWN.find(([re]) => re.test(text))?.[1] ?? null;
+      const ownGuide = guides.find((g) => g.getAttribute('data-label') === id) ?? null;
       let free = Infinity;
       let by = null;
-      for (const el of lines) {
+      for (const el of [...drawn, ...guides.filter((g) => g !== ownGuide)]) {
         const cls = el.getAttribute('class') ?? el.tagName;
         if (own !== null && cls === own) continue;
         const w = halfStroke(el);
@@ -821,7 +855,7 @@ async function labelClearance(page) {
       }
       out.push({ texto: text, libre: free === Infinity ? null : Math.round(free * 10) / 10, contra: by });
     }
-    return out;
+    return { labels: out, problems, minimum };
   }, MIN_CLEARANCE_PX);
 }
 
@@ -844,16 +878,18 @@ async function labelClearanceFigures(browser, theme, width) {
         timeout: 60000,
       });
       await page.waitForTimeout(300);
-      const labels = await labelClearance(page);
-      if (labels === null) {
+      const measured = await labelClearance(page);
+      if (measured === null) {
         check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
         continue;
       }
+      const { labels, problems } = measured;
       const bad = labels.filter((l) => l.libre === null || l.libre < MIN_CLEARANCE_PX);
       check(`${tag}: ${name}: ${labels.length} rótulos móviles a ≥ ${MIN_CLEARANCE_PX} px de las líneas del dibujo`, labels.length > 0 && bad.length === 0, {
         peor: labels.reduce((m, l) => (l.libre !== null && (m === null || l.libre < m.libre) ? l : m), null),
         malos: bad.slice(0, 4),
       });
+      check(`${tag}: ${name}: ninguna guía pasa por un texto de la figura`, problems.length === 0, { malos: problems.slice(0, 4) });
     }
   } catch (error) {
     check(`${tag}: rótulos de la figura medidos en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
