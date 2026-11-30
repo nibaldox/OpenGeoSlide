@@ -71,6 +71,26 @@ export function formatDecimal(value: number, decimals: number): string {
   return value.toFixed(decimals).replace('.', ',');
 }
 
+/** Texto con subíndice: lo que sigue al primer «_» (hasta un espacio o paréntesis) va en subíndice. */
+export interface SubscriptParts {
+  base: string;
+  sub: string | null;
+  tail: string;
+}
+
+/** Separa «P_Ah = 37,5» en base «P», subíndice «Ah» y resto « = 37,5». Sin «_» no hay subíndice. */
+export function splitSubscript(text: string): SubscriptParts {
+  const m = /^(.*?)_([^\s()]+)(.*)$/s.exec(text);
+  if (!m) return { base: text, sub: null, tail: '' };
+  return { base: m[1], sub: m[2], tail: m[3] };
+}
+
+/** Lo que se ve de un texto con subíndices (sin el «_»): la base para medir su ancho. */
+export function displayText(text: string): string {
+  const p = splitSubscript(text);
+  return p.base + (p.sub ?? '') + p.tail;
+}
+
 /** Transformación lineal de un dominio a un rango (`a → c`, `b → d`). */
 export function linearMap(domain: [number, number], range: [number, number]): (value: number) => number {
   const [a, b] = domain;

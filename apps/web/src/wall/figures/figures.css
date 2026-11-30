@@ -413,3 +413,13 @@
 .fig-key-moment {
   border-top: 1.25px dashed var(--ui-err-ink);
 }
+
+/* Guías de los rótulos separados de su punto, y punta de las cotas. */
+.fig-guide-label {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 0.75;
+}
+
+.fig-arrowhead-dim {
+  fill: var(--ui-ink-muted);
+}

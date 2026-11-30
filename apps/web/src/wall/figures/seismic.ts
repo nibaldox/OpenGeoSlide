@@ -6,7 +6,7 @@
 // es ½γH²·¾·k_h (EM-6), tal como lo informa el barrido. Una fila `no_solution` no genera puntos en ninguna serie: su
 // k_h se marca en el eje de k_h.
 
-import { niceTicks } from './draw';
+import { formatDecimal, niceTicks } from './draw';
 
 export type SeismicSeriesId = 'mononobe_okabe' | 'mononobe_okabe_horizontal' | 'seed_whitman';
 
@@ -55,8 +55,21 @@ export interface SeismicChartGeometry {
   limit: number;
   /** `k_h` de las filas sin solución, marcadas en el eje. */
   noSolution: number[];
+  /** Un solo rótulo para todas las filas sin solución (en k_h, anclado en la última marca); `null` si no hay ninguna. */
+  noSolutionLabel: { text: string; x: number } | null;
   /** Cero de ΔP (la horizontal de referencia). */
   zero: number;
+}
+
+/**
+ * Texto único del grupo de filas sin solución: «sin solución: k_h = 0,65 y 0,70». Sin filas, `null`.
+ * Las cifras van con coma decimal (dos decimales, como el eje).
+ */
+export function noSolutionText(ks: number[]): string | null {
+  if (ks.length === 0) return null;
+  const list = ks.map((k) => formatDecimal(k, 2));
+  const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} y ${list[list.length - 1]}`;
+  return `sin solución: k_h = ${joined}`;
 }
 
 /** Geometría del gráfico. Solo las filas con `status: "ok"` generan puntos. */
@@ -87,12 +100,14 @@ export function seismicChart(input: SeismicChartInput): SeismicChartGeometry {
   const ys = series.flatMap((s) => s.points.map((p) => p.y));
   const yTicks = niceTicks(Math.min(0, ...ys), Math.max(0, ...ys), 5);
 
+  const text = noSolutionText(noSolution);
   return {
     x: { domain: xTicks.domain, ticks: xTicks.ticks, step: xTicks.step },
     y: { domain: yTicks.domain, ticks: yTicks.ticks, step: yTicks.step },
     series,
     limit: input.khLimit,
     noSolution,
+    noSolutionLabel: text === null ? null : { text, x: Math.max(...noSolution) },
     zero: 0,
   };
 }

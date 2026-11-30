@@ -44,6 +44,35 @@ export interface SheetPileDimension {
   value: number;
 }
 
+/** Márgenes del dibujo en px: arriba (coronamiento) y abajo (fondo y barra de escala). */
+export const SHEET_TOP = 34;
+export const SHEET_BOTTOM = 34;
+/** Distancia del borde inferior a la barra de 1 m. */
+export const SHEET_BAR_GAP = 12;
+
+export interface SheetPileFrame {
+  /** Escala vertical: la mayor 1:N que cabe en maxHeightPx. */
+  scale: ScaleChoice;
+  /** Píxeles por metro a esa escala. */
+  k: number;
+  /** Alto del SVG (px, entero): nunca pasa de maxHeightPx. */
+  height: number;
+  /** Altura en px del fondo de la caja (zMax). */
+  bottomY: number;
+  /** Altura en px de la barra de 1 m. */
+  barY: number;
+}
+
+/** Marco vertical del dibujo: la escala y el alto, con las mismas constantes que pinta el componente. */
+export function sheetPileFrame(zMax: number, maxHeightPx: number): SheetPileFrame {
+  if (!(zMax > 0)) throw new RangeError('sheetPileFrame: la profundidad máxima debe ser mayor que 0');
+  const scale = scaleFor(1e-3, zMax, 1e9, Math.max(1, maxHeightPx - SHEET_TOP - SHEET_BOTTOM));
+  const k = scale.pxPerMeter;
+  const bottomY = SHEET_TOP + zMax * k;
+  const height = Math.ceil(bottomY + SHEET_BOTTOM);
+  return { scale, k, height, bottomY, barY: height - SHEET_BAR_GAP };
+}
+
 export interface SheetPileGeometry {
   /** Puntos del diagrama, numerados. */
   points: SheetPilePoint[];
@@ -64,10 +93,9 @@ export interface SheetPileGeometry {
   zMax: number;
   /** Escala vertical declarada (1:N sobre el papel, a 96 px/pulgada). */
   scale: ScaleChoice;
+  /** Marco del dibujo: alto, píxeles por metro y barra de 1 m. */
+  frame: SheetPileFrame;
 }
-
-const TOP_PX = 30;
-const BOTTOM_PX = 22;
 
 /** Cotas y puntos de la figura, sin px. `maxHeightPx` es el alto disponible: la escala vertical es la mayor que cabe. */
 export function sheetPileGeometry(input: SheetPileFigureInput, maxHeightPx: number): SheetPileGeometry {
@@ -86,7 +114,7 @@ export function sheetPileGeometry(input: SheetPileFigureInput, maxHeightPx: numb
 
   const zMax = Math.max(z6, input.maxMomentDepth);
   const pressures = input.diagram.map((d) => d[1]);
-  const scale = scaleFor(1e-3, zMax, 1e9, Math.max(1, maxHeightPx - TOP_PX - BOTTOM_PX));
+  const frame = sheetPileFrame(zMax, maxHeightPx);
 
   return {
     points,
@@ -100,7 +128,8 @@ export function sheetPileGeometry(input: SheetPileFigureInput, maxHeightPx: numb
     maxMoment: { z: input.maxMomentDepth, value: input.maxMoment },
     pressure: { min: Math.min(0, ...pressures), max: Math.max(0, ...pressures) },
     zMax,
-    scale,
+    scale: frame.scale,
+    frame,
   };
 }
 
