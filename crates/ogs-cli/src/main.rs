@@ -9,7 +9,11 @@ use std::process::ExitCode;
 const USAGE: &str = "uso: ogs --version | ogs analyze <archivo.ogs.json> | ogs wall <archivo.ogw.json> [--csv] | \
 ogs bench <caso.json> [--reps N] \
 [--method bishop|spencer|morgenstern_price|janbu_simplified|janbu_corrected|all] (all = los cinco métodos)\n\
-ogs wall calcula un muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1; docs/muro-anclado.md): imprime el informe JSON, o con --csv la tabla de alternativas (RFC 4180)\n\
+ogs wall calcula un muro: el muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1 a v0.2; docs/muro-anclado.md), \
+el muro en voladizo (wall.type \"cantilever_retaining\"), el empuje sísmico de un relleno (\"earth_thrust\") y la tablestaca \
+en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md). Imprime el informe JSON; \
+con --csv, la tabla de su tipo (RFC 4180): las alternativas del muro berlinés, los casos del muro en voladizo, las filas \
+sísmicas del empuje o el diagrama de la tablestaca\n\
 el modelo es un .ogs.json v0.1 a v0.8; analysis.search.non_circular.global pide \"version\": \"0.7\" \
 (algorithm, generated, seed, polish); con un material model \"barton_bandis\" (phi_r, jrc, jcs) o model \"shear_normal\" \
 (strength_curve, pares [σ′n, τ]), con anisotropy (pares [α, f]), joints (familias de juntas: dip, dip_direction, a, b y \
@@ -107,8 +111,8 @@ fn run_wall(path: &str, csv: bool) -> ExitCode {
 
 fn wall_csv(input: &str) -> Result<String, String> {
     let doc = ogs_wall::parse(input).map_err(|e| e.to_string())?;
-    let report = ogs_wall::design(&doc).map_err(|e| e.to_string())?;
-    Ok(ogs_wall::csv::alternatives_csv(&report))
+    let output = ogs_wall::design(&doc).map_err(|e| e.to_string())?;
+    Ok(ogs_wall::csv::output_csv(&output))
 }
 
 #[cfg(test)]
@@ -124,6 +128,21 @@ mod tests {
             ".ogw.json v0.1",
             "docs/muro-anclado.md",
             "RFC 4180",
+        ] {
+            assert!(USAGE.contains(field), "USAGE does not mention {field}");
+        }
+    }
+
+    /// C1/X12: the help names the v0.2 types, the CSV table of each one and the document of the formats.
+    #[test]
+    fn usage_lists_the_v02_types_and_their_tables() {
+        for field in [
+            "v0.1 a v0.2",
+            "cantilever_retaining",
+            "earth_thrust",
+            "cantilever_sheet_pile",
+            "docs/empujes-y-muros.md",
+            "casos del muro en voladizo",
         ] {
             assert!(USAGE.contains(field), "USAGE does not mention {field}");
         }

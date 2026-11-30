@@ -172,3 +172,129 @@ fn csv_of_a_document_without_optimization_is_header_plus_one_row() {
         2
     );
 }
+
+const KRAMER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ogs-wall/tests/data/kramer_ejemplo_11_1.ogw.json"
+);
+const DAS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ogs-wall/tests/data/das_tablestaca.ogw.json"
+);
+const CRAIG: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ogs-wall/tests/data/craig_ejemplo_6_4.ogw.json"
+);
+const S2_WALL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ogs-wall/tests/data/sintetico_s2_muro.ogw.json"
+);
+
+/// The JSON report of a file, from the binary.
+fn json_of(path: &str) -> serde_json::Value {
+    let out = ogs(&["wall", path]);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+    serde_json::from_str(&stdout(&out)).expect("el informe es JSON")
+}
+
+/// The lines of a CSV output, without the empty piece after the last CRLF.
+fn csv_lines(path: &str) -> Vec<String> {
+    let out = ogs(&["wall", path, "--csv"]);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.ends_with("\r\n"), "CRLF al final");
+    text.split("\r\n")
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// `value` is within `tol` (relative) of `expected`.
+fn within(value: f64, expected: f64, tol: f64, what: &str) {
+    assert!(
+        (value - expected).abs() <= tol * expected,
+        "{what}: {value} frente a {expected} (tolerancia {tol})"
+    );
+}
+
+#[test]
+fn kramer_gives_pae_at_0_5_percent_of_72_3_in_the_row_of_0_15() {
+    let report = json_of(KRAMER);
+    assert_eq!(report["wall_type"], "earth_thrust");
+    let pae = report["seismic"]["rows"][0]["pae"].as_f64().expect("P_AE");
+    within(pae, 72.3, 0.005, "P_AE");
+}
+
+#[test]
+fn das_gives_embedment_at_1_5_percent_of_5_46_and_max_moment_at_0_5_percent_of_209_39() {
+    let report = json_of(DAS);
+    assert_eq!(report["wall_type"], "cantilever_sheet_pile");
+    let sheet = &report["sheet_pile"];
+    within(sheet["embedment"].as_f64().expect("D"), 5.46, 0.015, "D");
+    within(
+        sheet["max_moment"].as_f64().expect("M_máx"),
+        209.39,
+        0.005,
+        "M_máx",
+    );
+}
+
+#[test]
+fn craig_gives_fs_overturning_2_58_at_1_percent() {
+    let report = json_of(CRAIG);
+    assert_eq!(report["wall_type"], "cantilever_retaining");
+    let fs = report["stability"]["cases"][0]["fs_overturning"]
+        .as_f64()
+        .expect("FS al volcamiento");
+    within(fs, 2.58, 0.01, "FS al volcamiento");
+}
+
+#[test]
+fn csv_of_das_has_the_header_and_six_points() {
+    let lines = csv_lines(DAS);
+    assert_eq!(lines.len(), 7, "cabecera más 6 puntos: {lines:?}");
+    assert_eq!(lines[0], "depth,net_pressure");
+}
+
+#[test]
+fn csv_of_s2_has_its_three_cases_and_not_the_sweep() {
+    let lines = csv_lines(S2_WALL);
+    assert_eq!(lines.len(), 4, "cabecera más 3 casos: {lines:?}");
+    assert!(
+        lines[0].starts_with("id,active_h,active_v,"),
+        "{}",
+        lines[0]
+    );
+    assert!(lines[1].starts_with("rankine,"));
+    assert!(lines[3].starts_with("coulomb_cuna_sin_adhesion,"));
+}
+
+#[test]
+fn csv_of_kramer_has_the_header_and_one_row() {
+    let lines = csv_lines(KRAMER);
+    assert_eq!(lines.len(), 2, "cabecera más 1 fila: {lines:?}");
+    assert_eq!(
+        lines[0],
+        "kh,psi,kae,pae,delta_pae,delta_pae_horizontal,delta_pae_seed_whitman,resultant_height,overturning_moment,status"
+    );
+    assert!(lines[1].ends_with(",ok"), "{}", lines[1]);
+}
+
+#[test]
+fn usage_says_which_table_each_type_gives() {
+    let out = ogs(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    let usage = stderr(&out);
+    for field in [
+        "v0.1 a v0.2",
+        "cantilever_retaining",
+        "earth_thrust",
+        "cantilever_sheet_pile",
+        "casos del muro en voladizo",
+        "filas sísmicas del empuje",
+        "diagrama de la tablestaca",
+        "docs/empujes-y-muros.md",
+    ] {
+        assert!(usage.contains(field), "el uso no menciona {field}: {usage}");
+    }
+}

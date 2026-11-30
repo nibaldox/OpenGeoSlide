@@ -1,4 +1,5 @@
-//! WebAssembly entry points for ogs-wall (muro berlinés anclado, `.ogw.json` v0.1).
+//! WebAssembly entry points for ogs-wall (muros: muro berlinés anclado, muro en voladizo, empuje sísmico y tablestaca;
+//! `.ogw.json` v0.1 y v0.2).
 
 use std::sync::Once;
 
@@ -31,14 +32,15 @@ pub fn wall_design_json(input: &str) -> Result<String, JsValue> {
     ogs_wall::design_json(input).map_err(|e| JsValue::from_str(&e))
 }
 
-/// `.ogw.json` in, alternatives table out (RFC 4180, CRLF; columns of `ogs_wall::csv`). Same error
-/// format as `wall_design_json`.
+/// `.ogw.json` in, the table of its type out (RFC 4180, CRLF; columns of `ogs_wall::csv`): the alternatives of a
+/// soldier pile, the cases of a cantilever wall, the sweep rows of an earth thrust or the diagram of a sheet pile.
+/// The name is kept from version 0.1 of the module. Same error format as `wall_design_json`.
 #[wasm_bindgen]
 pub fn wall_alternatives_csv(input: &str) -> Result<String, JsValue> {
     ensure_panic_hook();
     let doc = ogs_wall::parse(input).map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let report = ogs_wall::design(&doc).map_err(|e| JsValue::from_str(&e.to_string()))?;
-    Ok(ogs_wall::csv::alternatives_csv(&report))
+    let output = ogs_wall::design(&doc).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    Ok(ogs_wall::csv::output_csv(&output))
 }
 
 /// Wall engine version (`ogs-wall` crate version).
