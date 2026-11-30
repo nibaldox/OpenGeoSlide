@@ -262,6 +262,7 @@ en el orden de la tabla.
 | Regla | `path` | `message` |
 |---|---|---|
 | Raíz no es objeto | `""` | `el documento debe ser un objeto JSON` |
+| `meta.id`, `meta.title` vacíos (MB-E5) | `meta.id` o `meta.title` | `no puede estar vacío` |
 | `format` | `format` | `se esperaba "opengeoslide-wall"` |
 | `version` | `version` | `versión no admitida: "<v>"; este motor lee la 0.1` |
 | `units` | `units` | `solo se admite "SI"` |
@@ -715,3 +716,16 @@ de volcamiento; roce de las interfaces como razón o como ángulo (D15); sin el 
   `2·radial_clearance·1000`; con la holgura radial de 0,05 m de FHWA y de S1 da los 100 mm del oráculo. La copia
   pública lo documenta en un comentario.
 - Regla general: donde el contrato extiende el dominio del oráculo, lo dice en el texto; en lo demás, manda el código.
+
+### MB-E5 · Pendientes del informe de M1
+
+- `meta.id` y `meta.title` vacíos: `path` `meta.id` o `meta.title`, `message` `no puede estar vacío` (como lo
+  implementó M1; se agrega a la tabla de §5).
+- Límite de la grilla: el de 10 000 de §2.5 es el del **producto** `s × θ`: `path` `optimization`, `message`
+  `la grilla tiene más de 10000 alternativas`. El límite por eje que implementó M1 se queda. Lo agrega P2-0 en
+  `model.rs`.
+- Rutas de la grilla: los rangos de `θ` se informan en `optimization.inclination.from` u `.to`, y `s ≤ 0` en
+  `optimization.spacing.from` (como lo implementó M1).
+- `examples/fhwa-ejemplo-1.ogw.json` lo crea C3 (etapa 2), no M1.
+- Aviso para M5: el ejemplo de FHWA trae `below_subgrade` con 39° y 18 kN/m³; el bloque `fhwa_ejemplo_1` del oráculo
+  no calcula Broms (usa `φ′₂ = φ′₁`), así que M5 no compara el empotramiento del ejemplo de FHWA con el oráculo.
