@@ -177,6 +177,15 @@ export function seismicStaticRows(table: WallSeismicTable): ValueRow[] {
   ];
 }
 
+/** Nota bajo la tabla del barrido cuando k_v ≠ 0 (MB-WE): qué compara ΔP_AE con k_v distinto de cero. */
+export const SEISMIC_KV_NOTE =
+  'Con k_v ≠ 0, ΔP_AE = P_AE − P_A compara con el empuje estático sin k_v (P_A con k_h = k_v = 0), como Kramer (1996); por eso en k_h = 0 vale −k_v·P_A.';
+
+/** La nota de k_v se muestra si el barrido tiene k_v distinto de cero; si no, no hay nota. */
+export function seismicKvNote(kv: number): string | null {
+  return kv !== 0 ? SEISMIC_KV_NOTE : null;
+}
+
 /** Columnas de la tabla del barrido. `group` dice de qué método es, o `all` si es de los dos. */
 export interface SeismicColumn {
   key: 'kh' | 'psi' | 'kae' | 'pae' | 'delta' | 'delta_h' | 'height' | 'moment' | 'sw' | 'ratio' | 'status';

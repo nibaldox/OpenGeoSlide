@@ -1,13 +1,20 @@
 // Resultados de los tres tipos de la versión 0.2 (MB-WD, contrato P2.6): muro en voladizo, empuje sísmico y tablestaca.
-// Pinta; las filas, las columnas y las ecuaciones salen de results02.ts. Cada tipo lleva su hueco de figuras
-// (`section[data-figures]`, vacío hasta que la tarea de las figuras de la Parte 2 lo monte) y los avisos y las
-// hipótesis del informe. El CSV lo exporta la página (WallPage) con el motor.
+// Pinta; las filas, las columnas y las ecuaciones salen de results02.ts. Cada tipo lleva su hueco de figuras a escala
+// (`section[data-figures]`, con las figuras de la Parte 2, MB-WE) y los avisos y las hipótesis del informe. El CSV lo
+// exporta la página (WallPage) con el motor.
 
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
 import { Sym, ValueTable } from './Results';
+import { RetainingDrawing } from './figures/RetainingDrawing';
+import { SeismicChart } from './figures/SeismicChart';
+import { SheetPileDiagram } from './figures/SheetPileDiagram';
+import { cantileverFigureInput, seismicFigureInput, sheetPileFigureInput } from './figureInputs';
+import type { Doc } from './form';
+import { FigureSection } from './WallFigures02';
 import {
   assumptionRows02,
+  CASE_LABEL,
   caseEquations,
   caseGrid,
   coefficientRows,
@@ -15,6 +22,7 @@ import {
   geometryRows,
   seismicCells,
   seismicColumns,
+  seismicKvNote,
   seismicStaticRows,
   sheetDiagramRows,
   sheetEmbedmentRows,
@@ -28,7 +36,9 @@ import {
 } from './results02';
 import type {
   WallAssumption,
+  WallCaseId,
   WallEarthThrustReport,
+  WallRetainingCase,
   WallRetainingReport,
   WallSeismicMethod,
   WallSeismicTable,
@@ -80,11 +90,6 @@ function Warnings({ warnings }: { warnings: readonly WallWarning[] }) {
       ))}
     </ul>
   );
-}
-
-/** Hueco de las figuras a escala de un tipo: vacío hasta que su tarea lo monte (el CSS lo oculta si no tiene hijos). */
-function FigureHole({ kind }: { kind: string }) {
-  return <section data-figures data-kind={kind} className="wall-figures" aria-label="Figuras a escala" />;
 }
 
 function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption[] }) {
@@ -163,6 +168,7 @@ function seismicEquations(methods: readonly WallSeismicMethod[]): string[] {
 
 function SeismicSweep({ table }: { table: WallSeismicTable }) {
   const columns = seismicColumns(table.methods);
+  const note = seismicKvNote(table.kv);
   return (
     <>
       <ValueTable caption="Magnitudes del barrido que no son por fila" rows={seismicStaticRows(table)} />
@@ -189,6 +195,11 @@ function SeismicSweep({ table }: { table: WallSeismicTable }) {
           ))}
         </tbody>
       </table>
+      {note ? (
+        <p className="wall-meta wall-note">
+          <Sym text={note} />
+        </p>
+      ) : null}
     </>
   );
 }
@@ -255,14 +266,44 @@ function DiagramTable({ rows }: { rows: { name: string; z: string; p: string }[]
 
 // ── Por tipo ────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function RetainingResults({ report }: { report: WallRetainingReport }) {
+/** Selector del caso de la figura del muro en voladizo: los casos del informe, en su orden. */
+function CaseSelect({ cases, value, onChange }: { cases: readonly WallRetainingCase[]; value: WallCaseId; onChange: (id: WallCaseId) => void }) {
+  const id = useId();
+  return (
+    <div className="wall-field wall-fig-case">
+      <label htmlFor={id}>Caso de la figura</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value as WallCaseId)}>
+        {cases.map((c) => (
+          <option key={c.id} value={c.id}>
+            {CASE_LABEL[c.id]}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function RetainingResults({ report, doc }: { report: WallRetainingReport; doc: Doc }) {
   const s = report.stability;
   const grid = caseGrid(s.cases, s.default_case);
   const coulomb = s.cases.some((c) => c.id !== 'rankine');
+  const [picked, setPicked] = useState<WallCaseId>(s.default_case);
+  const caseId = s.cases.some((c) => c.id === picked) ? picked : s.default_case;
   return (
     <div className="wall-result" data-kind="cantilever_retaining">
       <Warnings warnings={report.warnings} />
-      <FigureHole kind="cantilever_retaining" />
+      <FigureSection kind="cantilever_retaining">
+        {(maxWidthPx) => {
+          const drawing = cantileverFigureInput(report, doc, caseId);
+          return (
+            <>
+              <CaseSelect cases={s.cases} value={caseId} onChange={setPicked} />
+              {drawing ? <RetainingDrawing input={drawing} caseName={CASE_LABEL[caseId]} maxWidthPx={maxWidthPx} /> : null}
+              {report.seismic ? <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} /> : null}
+            </>
+          );
+        }}
+      </FigureSection>
 
       <Block id="wall-r-1" title="1) Geometría y pesos" equations={['MV-1']}>
         <div className="wall-two">
@@ -295,7 +336,9 @@ export function ThrustResults({ report }: { report: WallEarthThrustReport }) {
   return (
     <div className="wall-result" data-kind="earth_thrust">
       <Warnings warnings={report.warnings} />
-      <FigureHole kind="earth_thrust" />
+      <FigureSection kind="earth_thrust">
+        {(maxWidthPx) => <SeismicChart input={seismicFigureInput(report.seismic)} maxWidthPx={maxWidthPx} />}
+      </FigureSection>
 
       <Block id="wall-e-1" title="1) Empuje sísmico: barrido de k_h" equations={seismicEquations(report.seismic.methods)}>
         <SeismicSweep table={report.seismic} />
@@ -306,12 +349,17 @@ export function ThrustResults({ report }: { report: WallEarthThrustReport }) {
   );
 }
 
-export function SheetResults({ report }: { report: WallSheetPileReport }) {
+export function SheetResults({ report, doc }: { report: WallSheetPileReport; doc: Doc }) {
   const b = report.sheet_pile;
   return (
     <div className="wall-result" data-kind="cantilever_sheet_pile">
       <Warnings warnings={report.warnings} />
-      <FigureHole kind="cantilever_sheet_pile" />
+      <FigureSection kind="cantilever_sheet_pile">
+        {() => {
+          const input = sheetPileFigureInput(report, doc);
+          return input ? <SheetPileDiagram input={input} /> : null;
+        }}
+      </FigureSection>
 
       <Block id="wall-s-1" title="1) Presiones" equations={['TV-1', 'TV-2']}>
         <ValueTable caption="Coeficientes y presiones efectivas" rows={sheetPressureRows(b)} />
@@ -340,9 +388,9 @@ export function SheetResults({ report }: { report: WallSheetPileReport }) {
   );
 }
 
-/** Resultados de un informe de la versión 0.2: el componente de su tipo (`kind` lo dice el informe). */
-export function Results02({ report }: { report: WallRetainingReport | WallEarthThrustReport | WallSheetPileReport }) {
-  if (report.wall_type === 'cantilever_retaining') return <RetainingResults report={report} />;
+/** Resultados de un informe de la versión 0.2: el componente de su tipo (`kind` lo dice el informe). `doc` es el documento del informe (figuras). */
+export function Results02({ report, doc }: { report: WallRetainingReport | WallEarthThrustReport | WallSheetPileReport; doc: Doc }) {
+  if (report.wall_type === 'cantilever_retaining') return <RetainingResults report={report} doc={doc} />;
   if (report.wall_type === 'earth_thrust') return <ThrustResults report={report} />;
-  return <SheetResults report={report} />;
+  return <SheetResults report={report} doc={doc} />;
 }
