@@ -52,7 +52,12 @@ export interface MissingField {
 export interface WallStepRule extends WallStep {
   /** ¿Tiene datos? Por omisión, si algún prefijo tiene valor. */
   readonly active: (doc: Doc) => boolean;
-  /** Rutas de los campos que faltan, en el orden del formulario (vacío = completo). Solo se evalúa con el paso activo. */
+  /**
+   * ¿Cuenta sus campos que faltan? Un paso obligatorio cuenta siempre, aunque su bloque no esté en el documento (sus
+   * campos obligatorios faltan); un opcional, solo cuando tiene datos (`active`).
+   */
+  readonly counted: (doc: Doc) => boolean;
+  /** Rutas de los campos que faltan, en el orden del formulario (vacío = completo). Solo se evalúa si `counted`. */
   readonly missingPaths: (doc: Doc) => readonly string[];
   /** Número de campos que faltan: `missingPaths(doc).length`. */
   readonly missing: (doc: Doc) => number;
@@ -121,12 +126,15 @@ function rule(input: RuleInput): WallStepRule {
       .map((group) => (input.groupFocus ? input.groupFocus(doc, group) : (group[0] ?? ''))),
     ...(input.missingExtra?.(doc) ?? []),
   ];
+  const active = input.active ?? ((doc: Doc) => input.paths.some((p) => present(doc, p)));
+  const optional = input.optional ?? false;
   return {
     id: input.id,
     label: input.label,
     paths: input.paths,
-    optional: input.optional ?? false,
-    active: input.active ?? ((doc) => input.paths.some((p) => present(doc, p))),
+    optional,
+    active,
+    counted: (doc) => !optional || active(doc),
     missingPaths,
     missing: (doc) => missingPaths(doc).length,
     summary: input.summary,
@@ -281,8 +289,6 @@ const VOLADIZO: readonly WallStepRule[] = [
   rule({
     id: 'teorias',
     label: 'Teorías',
-    // Siempre activo: al menos una teoría es obligatoria, también en un documento nuevo (MB-E23).
-    active: () => true,
     paths: ['stability.theories', 'stability.passive.coulomb_cohesion'],
     required: ['stability.theories'],
     summary: summaryVoladizoTeorias,
@@ -352,15 +358,13 @@ const EMPUJE: readonly WallStepRule[] = [
   rule({
     id: 'interfaz',
     label: 'Interfaz',
-    paths: ['interface.wall_friction'],
+    paths: ['interface'],
     required: ['interface.wall_friction'],
     summary: summaryEmpujeInterfaz,
   }),
   rule({
     id: 'sismo',
     label: 'Sismo',
-    // El sismo es obligatorio en este tipo: siempre activo, aunque el documento no tenga el bloque (MB-E23).
-    active: () => true,
     paths: [...KH_PATHS],
     missingExtra: khMissingPaths,
     summary: summarySismo,
@@ -387,13 +391,13 @@ export function wallStepRules(kind: WallKind): readonly WallStepRule[] {
 
 /**
  * Los campos obligatorios que faltan del documento, por paso y en el orden del formulario (MB-E23, punto 1). Sale de las
- * mismas reglas que los resúmenes de los pasos: solo cuentan los pasos activos (como en `wallStepStates`), así que su
- * número por paso es el que muestra cada paso («Faltan N datos»).
+ * mismas reglas que los resúmenes de los pasos (`counted`, como en `wallStepStates`): su número por paso es el que muestra
+ * cada paso («Faltan N datos»).
  */
 export function missingFields(kind: WallKind, doc: Doc): MissingField[] {
   const out: MissingField[] = [];
   for (const step of RULES[kind]) {
-    if (!step.active(doc)) continue;
+    if (!step.counted(doc)) continue;
     for (const path of step.missingPaths(doc)) {
       out.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path) });
     }

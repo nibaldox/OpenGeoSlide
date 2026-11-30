@@ -5,7 +5,7 @@ import { skeletonOf, validateDocument } from '../form02';
 import { labelledPaths } from '../fieldLabels';
 import { wallKind, WALL_KINDS, type WallKind } from '../types';
 import { wallStepStates } from './stepStates';
-import { missingFields, wallSteps } from './steps';
+import { missingFields, wallStepRules, wallSteps } from './steps';
 
 // La lista de faltantes (MB-E23, punto 1) sale de las mismas reglas que los resúmenes de los pasos: para cada paso, lo que
 // la lista dice que falta tiene que ser lo que el paso dice («Faltan N datos»). Se prueba con el documento nuevo de cada
@@ -69,6 +69,19 @@ describe('lista de faltantes frente a las cuentas de los pasos', () => {
 });
 
 describe('forma de la lista', () => {
+  it('todo paso obligatorio cuenta sus campos aunque su bloque falte: el documento nuevo los tiene todos activos', () => {
+    for (const kind of WALL_KINDS) {
+      for (const rule of wallStepRules(kind)) {
+        if (!rule.optional) expect(rule.counted(skeletonOf(kind, {}))).toBe(true);
+      }
+    }
+    // Sin el bloque del empuje (interfaz) y sin las teorías, sus campos obligatorios se cuentan igual.
+    const thrust = drop(examplesOf('earth_thrust')[0]!, 'interface');
+    expect(missingFields('earth_thrust', thrust).map((f) => [f.step, f.path])).toContainEqual(['interfaz', 'interface.wall_friction']);
+    const bare = drop(examplesOf('cantilever_retaining')[0]!, 'stability');
+    expect(missingFields('cantilever_retaining', bare).map((f) => [f.step, f.path])).toContainEqual(['teorias', 'stability.theories']);
+  });
+
   it('sale en el orden de los pasos y, dentro de cada paso, en el del formulario', () => {
     const doc = skeletonOf('cantilever_retaining', {});
     const list = missingFields('cantilever_retaining', doc);
