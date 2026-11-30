@@ -19,6 +19,7 @@ import { table6Cite } from './results';
 import { ScrollRegion } from './labels';
 import { NO_VALUE } from './format';
 import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
+import { stepOfPath } from './state/steps';
 import type { WallCatalogEntry, WallSoilName, WallDensityName } from './types';
 
 // ── Terreno ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -448,15 +449,16 @@ function OptimizationSection({ ctx }: { ctx: FormContext }) {
   );
 }
 
-/** Todo el formulario, con la lista de errores locales arriba. Sin datos inventados: un campo vacío queda vacío. */
-export function WallForm({ ctx }: { ctx: FormContext }) {
+/** Un paso del berlinés (`wallSteps`): solo las secciones de ese paso. Los errores del paso van arriba. */
+export function WallForm({ ctx, step }: { ctx: FormContext; step: string }) {
+  const mine = ctx.issues.filter((issue) => stepOfPath('soldier_pile_lagging', issue.path) === step);
   return (
     <div className="wall-form">
-      {ctx.issues.length > 0 ? (
+      {mine.length > 0 ? (
         <div className="wall-error" role="alert">
-          <strong>Revise el documento:</strong>
+          <strong>Revise este paso:</strong>
           <ul className="wall-issue-list">
-            {ctx.issues.map((issue, i) => (
+            {mine.map((issue, i) => (
               <li key={i}>
                 <code>{issue.path || NO_VALUE}</code>: {issue.message}
               </li>
@@ -464,11 +466,12 @@ export function WallForm({ ctx }: { ctx: FormContext }) {
           </ul>
         </div>
       ) : null}
-      <GroundSection ctx={ctx} />
-      <WallSection ctx={ctx} />
-      <AnchorsSection ctx={ctx} />
-      <PilesSection ctx={ctx} />
-      <OptimizationSection ctx={ctx} />
+      {step === 'terreno' ? <GroundSection ctx={ctx} /> : null}
+      {step === 'muro' ? <WallSection ctx={ctx} /> : null}
+      {step === 'anclajes' ? <AnchorsSection ctx={ctx} /> : null}
+      {step === 'pilas' ? <PilesSection ctx={ctx} /> : null}
+      {step === 'optimizacion' ? <OptimizationSection ctx={ctx} /> : null}
     </div>
   );
 }
+

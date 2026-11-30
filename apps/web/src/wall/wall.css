@@ -1,73 +1,9 @@
-/* Página «Diseño de muros» (MB-E1, W1). Solo consume tokens (`var(--ui-*)`) y las primitivas `.gs-*` de components.css:
-   ningún color literal. La cabecera reutiliza las clases de la suite (`.ua-header`, `.ua-brand`, `.brand-mark`,
-   `.ua-header-actions` de shell.css). Hasta 860 px todo se apila. */
+/* Herramienta de muros (MB-E19): la página la pinta el armazón del editor (`.app.ua-app`, `.ua-header`, `.ua-side`, `.ua-main`,
+   `.ua-status` de shell.css y App.css). Este archivo lleva solo lo que es de la herramienta: el formulario por pasos, los
+   campos, las tablas y los textos de sus vistas, y el enlace «Taludes» de la cabecera. Solo consume tokens (`var(--ui-*)`). */
 
-/* Los `--ua-*` de la cabecera (marca, bordes del botón de tema) se definen en `.ua-app` (shell.css), que esta página no
-   tiene: sin ellos la marca sale con el relleno negro por defecto del SVG. Mismos valores que `.ua-app`. */
 .wall-page {
-  --ua-accent-bright: var(--ui-accent-bright, var(--ui-focus));
-  --ua-accent-bg: var(--ui-accent-bg, var(--ui-surface-active));
-  --ua-ink-2: var(--ui-ink-2, var(--ui-ink));
-  --ua-border-strong: var(--ui-border-strong, var(--ui-control-border));
-  --ua-radius-md: var(--ui-radius-md, 8px);
-  --ua-font-mono: var(--ui-font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
-  min-height: 100vh;
-  background: var(--ui-bg);
-  color: var(--ui-ink);
-}
-
-.wall-header {
-  min-height: 68px;
-  box-sizing: border-box;
-  padding-block: 10px;
-}
-
-.wall-notice {
-  margin: 0;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--ui-warn-border, var(--ui-border));
-  background: var(--ui-warn-bg, var(--ui-surface-subtle));
-  color: var(--ui-warn-ink, var(--ui-ink));
-  font-size: 13px;
-}
-
-.wall-draft {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-warn-border, var(--ui-border));
-  border-radius: var(--ui-radius-md, 8px);
-  background: var(--ui-warn-bg, var(--ui-surface-subtle));
-}
-
-.wall-main {
-  display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(0, 1.4fr);
-  align-items: start;
-  gap: 16px;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 16px 20px 24px;
-}
-
-@media (max-width: 860px) {
-  .wall-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.wall-panel {
-  display: grid;
-  gap: 12px;
   min-width: 0;
-  padding: 16px;
-}
-
-.wall-panel h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ui-ink);
 }
 
 .wall-field {
@@ -222,56 +158,11 @@
 
 /* ── Formulario (MB-WB) ─────────────────────────────────────────────────────────────────────────── */
 
-.wall-toolbar {
-  display: grid;
-  gap: 10px;
-}
-
-.wall-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--ui-border);
-}
-
-/* Pestañas con el estilo de las vistas del editor (`.ua-view-tab` de shell.css): 40 px, subrayado de 2 px y el acento
-   brillante para la seleccionada. */
-.wall-tab {
-  height: 40px;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ua-ink-2, var(--ui-ink-muted));
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.wall-tab:hover:not([aria-selected='true']) {
-  color: var(--ui-ink);
-}
-
-.wall-tab[aria-selected='true'] {
-  border-bottom-color: var(--ua-accent-bright);
-  color: var(--ua-accent-bright);
-}
-
-.wall-tab:focus-visible,
+/* Foco de las tablas ordenables y de las regiones desplazables (U-09). */
 .wall-sort:focus-visible,
 .wall-scroll:focus-visible {
   outline: 2px solid var(--ui-focus, var(--ui-accent));
   outline-offset: 1px;
-}
-
-/* Escritorio: el editor (shell.css, `@media (min-width: 761px)`) fija `html, body { height: 100%; overflow: hidden }`.
-   `WallPage` pone `ogs-wall-tool` en `<html>` mientras está montada; así la página recupera el desplazamiento normal. */
-html.ogs-wall-tool,
-html.ogs-wall-tool body {
-  height: auto;
-  overflow: visible;
 }
 
 /* Un panel oculto (`hidden`, pestañas del formulario y el JSON) no se ve, aunque su clase fije `display`. */
@@ -523,3 +414,30 @@ html.ogs-wall-tool body {
   white-space: nowrap;
 }
 
+/* Enlace «Taludes» de la cabecera (`.ua-taludes-link`): el patrón de «Ayuda» (ícono de 16 px y rótulo `.ua-btn-label`). Repite
+   los anchos del enlace «Muros» del editor (ui/wallLink.css) para que la cabecera no desborde en el móvil. */
+.ua-header .ua-taludes-link {
+  flex: none;
+}
+
+@media (max-width: 1099px) {
+  .ua-header .ua-taludes-link {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .ua-header .ua-taludes-link {
+    width: 40px;
+    min-height: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 360px) {
+  .ua-header .ua-taludes-link {
+    gap: 4px;
+    padding: 0;
+  }
+}
