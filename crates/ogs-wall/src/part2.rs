@@ -440,8 +440,8 @@ fn retaining_warnings(
     out
 }
 
-/// The sweep warnings shared by the walls and the earth thrust (P2.6): Mononobe-Okabe without solution and `k_h`
-/// above 80 % of `k_h,lím` with a solution.
+/// The sweep warnings shared by the walls and the earth thrust (P2.6): Mononobe-Okabe without solution, `k_h` above 80 %
+/// of `k_h,lím` with a solution, and the two notices of the resultant of MB-E16 point 5.
 fn push_seismic_warnings(out: &mut Vec<Warning>, table: &SeismicTable, phi_deg: f64) {
     let no_solution: Vec<&SeismicRow> = table
         .rows
@@ -476,6 +476,45 @@ fn push_seismic_warnings(out: &mut Vec<Warning>, table: &SeismicTable, phi_deg: 
                 fixed(table.kh_limit, 3)
             ),
             path: "seismic.kh".to_string(),
+        });
+    }
+    // MB-E16 point 5: with ΔP_AE < 0 Kramer's convention puts −k_v·P_A at 0,6·H, so the resultant goes under H/3; and a
+    // resultant outside (0, H] is reported as null. One notice each, with the path of the first row it touches.
+    let negative: Vec<(usize, &SeismicRow)> = table
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            row.status == SeismicStatus::Ok && row.delta_pae.is_some_and(|d| d < 0.0)
+        })
+        .collect();
+    if let Some((index, first)) = negative.first() {
+        out.push(Warning {
+            code: WarningCode::KramerResultantConvention,
+            message: format!(
+                "ΔP_AE < 0 en {} fila(s) con solución (la primera, k_h = {}): la convención de Kramer (EM-5) ubica −k_v·P_A a 0,6·H, así que la resultante queda bajo H/3",
+                negative.len(),
+                fixed(first.kh, 3)
+            ),
+            path: format!("seismic.rows.{index}"),
+        });
+    }
+    let outside: Vec<(usize, &SeismicRow)> = table
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.status == SeismicStatus::Ok && row.resultant_height.is_none())
+        .collect();
+    if let Some((index, first)) = outside.first() {
+        out.push(Warning {
+            code: WarningCode::SeismicResultantOutsideWall,
+            message: format!(
+                "la resultante de ΔP_AE queda fuera de la altura del muro (0, {} m] en {} fila(s) con solución (la primera, k_h = {}): resultant_height y overturning_moment van null",
+                fixed(table.height, 3),
+                outside.len(),
+                fixed(first.kh, 3)
+            ),
+            path: format!("seismic.rows.{index}"),
         });
     }
 }

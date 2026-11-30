@@ -40,7 +40,7 @@ pub struct SeismicRow {
     pub delta_pae_horizontal: Option<f64>,
     /// Seed and Whitman `ΔP_AE`, kN/m (reported even without a Mononobe-Okabe solution).
     pub delta_pae_seed_whitman: f64,
-    /// Height of the resultant of `ΔP_AE` above the base, m.
+    /// Height of the resultant of `ΔP_AE` above the base, m; `null` when it is outside `(0, H]` (MB-E16 point 5).
     pub resultant_height: Option<f64>,
     /// `P_AE·cos δ·h`, kN·m/m.
     pub overturning_moment: Option<f64>,
@@ -120,6 +120,18 @@ fn sweep_row(
             let cos_delta = delta_deg.to_radians().cos();
             // Height of the resultant of ΔP_AE above the base: (P_A·H/3 + ΔP_AE·0,6H)/P_AE (EM-5).
             let resultant_height = (static_thrust * height / 3.0 + delta_pae * 0.6 * height) / pae;
+            // MB-E16 point 5: a resultant outside (0, H] is not a height of the wall, so the row reports `null` for the
+            // height and the moment (the row keeps its solution). A non-finite value stays, so the finite check sees it.
+            let outside = resultant_height.is_finite()
+                && !(resultant_height > 0.0 && resultant_height <= height);
+            let (resultant_height, overturning_moment) = if outside {
+                (None, None)
+            } else {
+                (
+                    Some(resultant_height),
+                    Some(pae * cos_delta * resultant_height),
+                )
+            };
             SeismicRow {
                 kh,
                 psi: Some(psi),
@@ -128,8 +140,8 @@ fn sweep_row(
                 delta_pae: Some(delta_pae),
                 delta_pae_horizontal: Some(delta_pae * cos_delta),
                 delta_pae_seed_whitman,
-                resultant_height: Some(resultant_height),
-                overturning_moment: Some(pae * cos_delta * resultant_height),
+                resultant_height,
+                overturning_moment,
                 status: SeismicStatus::Ok,
             }
         }

@@ -423,6 +423,14 @@ pub enum WarningCode {
     /// MB-E16 point 1: `base_contact_lost`, a case with `N ≤ 0` (`fs_sliding` is `null`); `path` `stability.cases.<i>`.
     #[serde(rename = "base_contact_lost")]
     BaseContactLost,
+    /// MB-E16 point 5: `kramer_resultant_convention`, a row with `ΔP_AE < 0` (Kramer's convention puts the resultant
+    /// under `H/3`); `path` `seismic.rows.<i>` of the first such row.
+    #[serde(rename = "kramer_resultant_convention")]
+    KramerResultantConvention,
+    /// MB-E16 point 5: `seismic_resultant_outside_wall`, a row whose resultant is outside `(0, H]`; `path`
+    /// `seismic.rows.<i>` of the first such row.
+    #[serde(rename = "seismic_resultant_outside_wall")]
+    SeismicResultantOutsideWall,
 }
 
 // --- Assumptions and warnings (contract §4 and §5; MB-M6) ------------------------------------------------------------

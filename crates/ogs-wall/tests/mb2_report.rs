@@ -238,6 +238,7 @@ fn s2_warnings_come_in_their_order() {
             "coulomb_passive_with_wall_friction",
             "mononobe_okabe_no_solution",
             "seismic_near_limit",
+            "kramer_resultant_convention",
         ]
     );
     let coulomb = &r["warnings"][1]["message"];
