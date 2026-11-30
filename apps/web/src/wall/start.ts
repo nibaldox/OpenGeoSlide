@@ -5,7 +5,22 @@ import { detectDocumentFormat, notWallNotice } from './documentFormat';
 import { parseDocumentText, type Doc } from './form';
 import { KIND_TITLES, skeletonOf } from './form02';
 import { WALL_EXAMPLES } from './examples';
+import { missingFields } from './state/steps';
 import type { WallKind } from './types';
+
+/**
+ * Aviso de un documento nuevo del tipo (MB-E23.5), con los datos que faltan: «Documento nuevo de tipo «X». Complete los N
+ * datos que faltan o abra un ejemplo desde «Archivo».» (con «el dato que falta» si es 1).
+ */
+export function newDocumentText(kind: WallKind, missing: number): string {
+  const todo = missing === 1 ? 'Complete el dato que falta' : `Complete los ${missing} datos que faltan`;
+  return `Documento nuevo de tipo «${KIND_TITLES[kind]}». ${todo} o abra un ejemplo desde «Archivo».`;
+}
+
+/** El aviso de un documento nuevo del tipo, con los datos que faltan de su esqueleto. */
+export function newDocumentNotice(kind: WallKind): string {
+  return newDocumentText(kind, missingFields(kind, skeletonOf(kind)).length);
+}
 
 /** Con qué arranca el muro: un `.ogw.json` (su texto y su nombre, o `null` si viene de un ejemplo) o un tipo nuevo. */
 export type WallInitial = { text: string; fileName: string | null } | { newKind: WallKind };
@@ -32,11 +47,11 @@ export function wallStart(initial?: WallInitial): WallStart {
   if (initial === undefined) return defaultStart(null);
   if ('newKind' in initial) {
     return {
-      doc: skeletonOf(initial.newKind, {}),
+      doc: skeletonOf(initial.newKind),
       fileName: null,
       saved: false,
       example: '',
-      notice: `Documento nuevo de tipo «${KIND_TITLES[initial.newKind]}».`,
+      notice: newDocumentNotice(initial.newKind),
     };
   }
   const detected = detectDocumentFormat(initial.text);

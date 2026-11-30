@@ -5,6 +5,7 @@ import type { ComponentType } from 'react';
 import type { IconProps } from '../../ui/icons';
 import type { WallErrorView } from '../format';
 import type { Doc } from '../form';
+import type { MissingField } from '../state/steps';
 import type { WallAnyReport, WallKind } from '../types';
 
 /** Vistas del documento de muro: «Alternativas» solo existe para el muro berlinés (`soldier_pile_lagging`). */
@@ -45,6 +46,11 @@ export interface WallViewProps {
   onGoToField: (path: string) => void;
   /** Cambiar de vista (enlaces «Ver en Resultados» del HUD, por ejemplo). */
   onViewChange: (view: WallViewId) => void;
+  /**
+   * Aviso de «Calcular» con datos que faltan (MB-E23.3): la lista de los que faltan, si el usuario ya pulsó «Calcular» con
+   * ellos; `null` si no hay que mostrarlo. El Lienzo lo pone en su área de mensajes.
+   */
+  missingNotice: readonly MissingField[] | null;
 }
 
 /** Exportaciones que ofrece `WallApp` (las mismas que el menú «Exportar»); `blocked` = por qué no se puede, o `null`. */

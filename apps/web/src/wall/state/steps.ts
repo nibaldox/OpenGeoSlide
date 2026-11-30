@@ -6,6 +6,8 @@
 // `stepOfPath` dice a qué paso pertenece una ruta (las incidencias de `validateDocument` y los borradores).
 
 import { getAt, parsePath, type Doc } from '../form';
+import { frictionModeOf } from '../form02';
+import { fieldLabelOf } from '../fieldLabels';
 import type { WallKind } from '../types';
 import {
   summaryBerlinesAnclajes,
@@ -38,11 +40,26 @@ export interface WallStep {
   readonly optional: boolean;
 }
 
+/** Un campo obligatorio que falta: el paso que lo pide, su ruta JSON y el rótulo del formulario (MB-E23, punto 1). */
+export interface MissingField {
+  readonly step: string;
+  readonly stepLabel: string;
+  readonly path: string;
+  readonly label: string;
+}
+
 /** Un paso con sus reglas de estado (uso interno de `stepStates`). */
 export interface WallStepRule extends WallStep {
   /** ¿Tiene datos? Por omisión, si algún prefijo tiene valor. */
   readonly active: (doc: Doc) => boolean;
-  /** Campos obligatorios que faltan (0 = completo). Solo se evalúa con el paso activo. */
+  /**
+   * ¿Cuenta sus campos que faltan? Un paso obligatorio cuenta siempre, aunque su bloque no esté en el documento (sus
+   * campos obligatorios faltan); un opcional, solo cuando tiene datos (`active`).
+   */
+  readonly counted: (doc: Doc) => boolean;
+  /** Rutas de los campos que faltan, en el orden del formulario (vacío = completo). Solo se evalúa si `counted`. */
+  readonly missingPaths: (doc: Doc) => readonly string[];
+  /** Número de campos que faltan: `missingPaths(doc).length`. */
   readonly missing: (doc: Doc) => number;
   /** Resumen de una línea, con el paso completo. */
   readonly summary: (doc: Doc) => string;
@@ -55,10 +72,17 @@ interface RuleInput {
   label: string;
   optional?: boolean;
   paths: readonly string[];
-  required?: readonly string[];
+  /**
+   * Campos obligatorios, en el orden del formulario. Una función si cuáles lo son dependen del documento (la llave, el
+   * torón, el nivel freático).
+   */
+  required?: readonly string[] | ((doc: Doc) => readonly string[]);
   /** Grupos en los que basta uno (p. ej. la razón o el ángulo de roce). */
   groups?: readonly (readonly string[])[];
-  missingExtra?: (doc: Doc) => number;
+  /** El campo de un grupo que el formulario muestra y que se enfoca (por omisión, el primero). */
+  groupFocus?: (doc: Doc, group: readonly string[]) => string;
+  /** Rutas de campos condicionales que faltan (p. ej. el barrido sísmico), ya listas. */
+  missingExtra?: (doc: Doc) => readonly string[];
   active?: (doc: Doc) => boolean;
   summary: (doc: Doc) => string;
   idle?: string;
@@ -75,30 +99,44 @@ export function present(doc: Doc, path: string): boolean {
 
 const isObj = (x: unknown): x is Doc => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-function needs(doc: Doc, paths: readonly string[]): number {
-  return paths.filter((p) => !present(doc, p)).length;
+/** Los campos de `paths` que no tienen valor, en ese orden. */
+function missingOf(doc: Doc, paths: readonly string[]): string[] {
+  return paths.filter((p) => !present(doc, p));
 }
 
-function needsGroups(doc: Doc, groups: readonly (readonly string[])[]): number {
-  return groups.filter((group) => !group.some((p) => present(doc, p))).length;
-}
-
-/** Los k_h que faltan: una lista con al menos un valor, o una grilla con desde, hasta y paso. */
-function khMissing(doc: Doc): number {
+/** Los k_h que faltan: una lista con al menos un valor (si no, `seismic.kh.list`), o una grilla con desde, hasta y paso. */
+function khMissingPaths(doc: Doc): string[] {
   const kh = getAt(doc, 'seismic.kh');
-  if (Array.isArray(kh)) return kh.length > 0 ? 0 : 1;
-  return needs(doc, ['seismic.kh.from', 'seismic.kh.to', 'seismic.kh.step']);
+  if (Array.isArray(kh)) return kh.length > 0 ? [] : ['seismic.kh.list'];
+  return missingOf(doc, ['seismic.kh.from', 'seismic.kh.to', 'seismic.kh.step']);
+}
+
+/** Campo de un par de roce que el formulario muestra: el de su modo (razón o ángulo). */
+function frictionFocus(doc: Doc, group: readonly string[]): string {
+  const pair = group[0]?.startsWith('interface.base') ? 'base' : 'wall';
+  return frictionModeOf(doc, pair) === 'ratio' ? (group[0] ?? '') : (group[1] ?? '');
 }
 
 function rule(input: RuleInput): WallStepRule {
+  const requiredOf = (doc: Doc): readonly string[] => (typeof input.required === 'function' ? input.required(doc) : (input.required ?? []));
+  const missingPaths = (doc: Doc): string[] => [
+    ...missingOf(doc, requiredOf(doc)),
+    ...(input.groups ?? [])
+      .filter((group) => !group.some((p) => present(doc, p)))
+      .map((group) => (input.groupFocus ? input.groupFocus(doc, group) : (group[0] ?? ''))),
+    ...(input.missingExtra?.(doc) ?? []),
+  ];
+  const active = input.active ?? ((doc: Doc) => input.paths.some((p) => present(doc, p)));
+  const optional = input.optional ?? false;
   return {
     id: input.id,
     label: input.label,
     paths: input.paths,
-    optional: input.optional ?? false,
-    active: input.active ?? ((doc) => input.paths.some((p) => present(doc, p))),
-    missing: (doc) =>
-      needs(doc, input.required ?? []) + needsGroups(doc, input.groups ?? []) + (input.missingExtra?.(doc) ?? 0),
+    optional,
+    active,
+    counted: (doc) => !optional || active(doc),
+    missingPaths,
+    missing: (doc) => missingPaths(doc).length,
     summary: input.summary,
     idle: input.idle ?? 'Sin datos',
   };
@@ -134,11 +172,13 @@ const BERLINES: readonly WallStepRule[] = [
     id: 'anclajes',
     label: 'Anclajes',
     paths: ['anchors'],
-    required: [
+    // El torón pide su carga de rotura (SMTS), justo después de la separación (orden del formulario); la barra, no.
+    required: (doc) => [
       'anchors.rows[0].depth',
       'anchors.rows[1].depth',
       'anchors.inclination',
       'anchors.spacing',
+      ...(getAt(doc, 'anchors.tendon.type') === 'bar' ? [] : ['anchors.tendon.strand_smts']),
       'anchors.bond.ultimate_transfer',
       'anchors.bond.factor_of_safety',
       'anchors.bond.min_length',
@@ -146,8 +186,6 @@ const BERLINES: readonly WallStepRule[] = [
       'anchors.bond.length_step',
       'anchors.min_cover',
     ],
-    // El torón pide su carga de rotura (SMTS); la barra, no.
-    missingExtra: (doc) => (getAt(doc, 'anchors.tendon.type') === 'bar' ? 0 : needs(doc, ['anchors.tendon.strand_smts'])),
     summary: summaryBerlinesAnclajes,
     idle: 'Sin anclajes',
   }),
@@ -189,7 +227,8 @@ const VOLADIZO: readonly WallStepRule[] = [
     id: 'geometria',
     label: 'Geometría',
     paths: ['meta', 'wall.unit_weight', 'wall.stem', 'wall.base', 'wall.key'],
-    required: [
+    // Con llave, la profundidad, el ancho y la distancia a la puntera son obligatorios (van tras la losa, como en el formulario).
+    required: (doc) => [
       'meta.id',
       'meta.title',
       'wall.unit_weight',
@@ -198,9 +237,8 @@ const VOLADIZO: readonly WallStepRule[] = [
       'wall.base.thickness',
       'wall.base.toe',
       'wall.base.heel',
+      ...(isObj(getAt(doc, 'wall.key')) ? ['wall.key.depth', 'wall.key.width', 'wall.key.offset'] : []),
     ],
-    // Con llave, la profundidad, el ancho y la distancia a la puntera son obligatorios.
-    missingExtra: (doc) => (isObj(getAt(doc, 'wall.key')) ? needs(doc, ['wall.key.depth', 'wall.key.width', 'wall.key.offset']) : 0),
     summary: summaryVoladizoGeometria,
   }),
   rule({
@@ -236,6 +274,7 @@ const VOLADIZO: readonly WallStepRule[] = [
       ['interface.wall_friction_ratio', 'interface.wall_friction'],
       ['interface.base_friction_ratio', 'interface.base_friction'],
     ],
+    groupFocus: frictionFocus,
     summary: summaryVoladizoInterfaz,
   }),
   rule({
@@ -243,7 +282,7 @@ const VOLADIZO: readonly WallStepRule[] = [
     label: 'Sismo',
     optional: true,
     paths: [...KH_PATHS],
-    missingExtra: khMissing,
+    missingExtra: khMissingPaths,
     summary: summarySismo,
     idle: 'Sin sismo',
   }),
@@ -271,9 +310,13 @@ const TABLESTACA: readonly WallStepRule[] = [
     id: 'suelo',
     label: 'Suelo',
     paths: ['ground.soil'],
-    required: ['ground.soil.unit_weight', 'ground.soil.friction_angle', 'ground.soil.cohesion'],
-    // Con nivel freático, γ_sat es obligatorio (el motor lo exige también).
-    missingExtra: (doc) => (isObj(getAt(doc, 'ground.water')) ? needs(doc, ['ground.soil.unit_weight_sat']) : 0),
+    // Con nivel freático, γ_sat es obligatorio (el motor lo exige también), entre γ y φ′ como en el formulario.
+    required: (doc) => [
+      'ground.soil.unit_weight',
+      ...(isObj(getAt(doc, 'ground.water')) ? ['ground.soil.unit_weight_sat'] : []),
+      'ground.soil.friction_angle',
+      'ground.soil.cohesion',
+    ],
     summary: summaryTablestacaSuelo,
   }),
   rule({
@@ -315,7 +358,7 @@ const EMPUJE: readonly WallStepRule[] = [
   rule({
     id: 'interfaz',
     label: 'Interfaz',
-    paths: ['interface.wall_friction'],
+    paths: ['interface'],
     required: ['interface.wall_friction'],
     summary: summaryEmpujeInterfaz,
   }),
@@ -323,7 +366,7 @@ const EMPUJE: readonly WallStepRule[] = [
     id: 'sismo',
     label: 'Sismo',
     paths: [...KH_PATHS],
-    missingExtra: khMissing,
+    missingExtra: khMissingPaths,
     summary: summarySismo,
     idle: 'Sin sismo',
   }),
@@ -344,6 +387,22 @@ export function wallSteps(kind: WallKind): readonly WallStep[] {
 /** Reglas de estado de los pasos de un tipo (las usa `wallStepStates`). */
 export function wallStepRules(kind: WallKind): readonly WallStepRule[] {
   return RULES[kind];
+}
+
+/**
+ * Los campos obligatorios que faltan del documento, por paso y en el orden del formulario (MB-E23, punto 1). Sale de las
+ * mismas reglas que los resúmenes de los pasos (`counted`, como en `wallStepStates`): su número por paso es el que muestra
+ * cada paso («Faltan N datos»).
+ */
+export function missingFields(kind: WallKind, doc: Doc): MissingField[] {
+  const out: MissingField[] = [];
+  for (const step of RULES[kind]) {
+    if (!step.counted(doc)) continue;
+    for (const path of step.missingPaths(doc)) {
+      out.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path) });
+    }
+  }
+  return out;
 }
 
 /**

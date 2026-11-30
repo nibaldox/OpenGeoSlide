@@ -68,6 +68,7 @@ describe('parseWallError', () => {
       code: 'InvalidDocument',
       path: 'format',
       message: 'se esperaba "opengeoslide-wall"',
+      raw: 'se esperaba "opengeoslide-wall"',
     });
   });
 
@@ -76,11 +77,12 @@ describe('parseWallError', () => {
     expect(view).toMatchObject({ path: 'anchors.rows[0].depth', message: 'debe ser mayor que 0' });
   });
 
-  it('un error de esquema con «:» en el mensaje conserva la sección como ruta', () => {
+  it('un error de esquema con «:» en el mensaje conserva la sección como ruta y traduce el mensaje (MB-E23.4)', () => {
     const view = parseWallError('InvalidDocument: wall: el documento no coincide con el esquema: unknown field `x`');
     expect(view).toMatchObject({
       path: 'wall',
-      message: 'el documento no coincide con el esquema: unknown field `x`',
+      message: 'campo desconocido «x»',
+      raw: 'el documento no coincide con el esquema: unknown field `x`',
     });
   });
 
@@ -90,15 +92,17 @@ describe('parseWallError', () => {
       code: 'InvalidDocument',
       path: '',
       message: 'el documento debe ser un objeto JSON',
+      raw: 'el documento debe ser un objeto JSON',
     });
   });
 
-  it('un texto que no es JSON es un error Json', () => {
-    expect(parseWallError('Json: el texto no es un JSON válido: expected value at line 1')).toEqual({
+  it('un texto que no es JSON es un error Json; su detalle en inglés no llega al mensaje', () => {
+    expect(parseWallError('Json: el texto no es un JSON válido: expected value at line 1 column 0')).toEqual({
       kind: 'document',
       code: 'Json',
       path: '',
-      message: 'el texto no es un JSON válido: expected value at line 1',
+      message: 'el texto no es un JSON válido (línea 1, columna 0)',
+      raw: 'el texto no es un JSON válido: expected value at line 1 column 0',
     });
   });
 

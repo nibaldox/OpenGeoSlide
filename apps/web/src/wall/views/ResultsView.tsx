@@ -5,7 +5,7 @@
 import { PathLink, type FieldLink } from '../labels';
 import { Results } from '../Results';
 import { RetainingResults, SheetResults, ThrustResults } from '../Results02';
-import type { WallErrorView } from '../format';
+import { wallErrorTitle, type WallErrorView } from '../format';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { reachable } from './runModel';
 import { ViewBody } from './ViewBody';
@@ -14,7 +14,7 @@ import type { WallRun, WallViewProps } from './types';
 /** Un error del motor o del documento, con «Ir al campo» si la ruta del error lo permite. */
 export function WallErrorNote({ view, link }: { view: WallErrorView; link: FieldLink }) {
   return (
-    <div className="banner banner-error" role="alert" data-testid="wall-error">
+    <div className="banner banner-error" role="alert" data-testid="wall-error" title={wallErrorTitle(view)}>
       {view.kind === 'document' && view.path ? (
         <>
           <PathLink path={view.path} link={link} />

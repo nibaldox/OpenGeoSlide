@@ -27,8 +27,25 @@ function calculatedText(report: WallAnyReport): { text: string; title: string } 
   return { text: 'Calculado', title: 'Calculado' };
 }
 
-/** Estado del chip: el del cálculo (sin calcular, calculando, error) o, con un resultado, su texto y si vale para el documento. */
-export function wallRunStatus(run: WallRun, current: boolean): WallRunStatus {
+/**
+ * Texto del `title` del chip con los rótulos que faltan: los seis primeros y «y N más» (MB-E23.2).
+ */
+export function missingTitle(labels: readonly string[]): string {
+  const shown = labels.slice(0, MISSING_TITLE_MAX).join(', ');
+  const more = labels.length - MISSING_TITLE_MAX;
+  return more > 0 ? `Datos que faltan: ${shown} y ${more} más` : `Datos que faltan: ${shown}`;
+}
+
+/** Cuántos rótulos caben en el `title` del chip antes de «y N más». */
+const MISSING_TITLE_MAX = 6;
+
+/**
+ * Estado del chip: el del cálculo (calculando, error) o, con un resultado, su texto y si vale para el documento. Sin
+ * resultado, «Faltan N datos» con tono de aviso si el documento no tiene todos los obligatorios (`missingLabels`, los
+ * rótulos en orden), y «Listo para calcular» si los tiene. Con un resultado de otra versión, «Resultados desactualizados»
+ * manda aunque falten datos.
+ */
+export function wallRunStatus(run: WallRun, current: boolean, missingLabels: readonly string[] = []): WallRunStatus {
   if (run.kind === 'running') return { text: 'Calculando…', tone: 'accent', title: 'Calculando el documento' };
   if (run.kind === 'error') return { text: 'Error de cálculo', tone: 'danger', title: 'El motor no pudo calcular el documento' };
   if (run.kind === 'ok') {
@@ -37,5 +54,14 @@ export function wallRunStatus(run: WallRun, current: boolean): WallRunStatus {
     const { text, title } = calculatedText(run.report);
     return { text, tone: 'neutral', title };
   }
+  const missing = missingLabels.length;
+  if (missing > 0) {
+    return {
+      text: missing === 1 ? 'Falta 1 dato' : `Faltan ${missing} datos`,
+      tone: 'warn',
+      title: missingTitle(missingLabels),
+    };
+  }
   return { text: 'Listo para calcular', tone: 'neutral', title: 'Listo para calcular' };
 }
+

@@ -11,6 +11,7 @@ import type { StepState, StepStatus } from '../../editor/app/shellModel';
 import type { Doc, Issue } from '../form';
 import type { WallKind } from '../types';
 import { oneLine } from './summaries';
+import { missingText } from './summaries';
 import { stepOfPath, wallStepRules } from './steps';
 
 /**
@@ -43,8 +44,9 @@ export function wallStepStates(
   const out: Record<string, StepState> = {};
   for (const step of wallStepRules(kind)) {
     const active = step.active(doc);
-    const missing = active ? step.missing(doc) : 0;
-    const summary = !active ? step.idle : missing > 0 ? `Faltan ${missing} ${missing === 1 ? 'dato' : 'datos'}` : step.summary(doc);
+    // Los obligatorios cuentan sus campos aunque su bloque falte (MB-E23): «Faltan N datos» en lugar de «Sin datos».
+    const missing = step.counted(doc) ? step.missing(doc) : 0;
+    const summary = missing > 0 ? missingText(missing) : !active ? step.idle : step.summary(doc);
     const errorCount = errors.get(step.id) ?? 0;
     const base: StepStatus = !active ? (step.optional ? 'optional' : 'empty') : missing > 0 ? 'empty' : 'done';
     const status: StepStatus = errorCount > 0 ? 'error' : drafted.has(step.id) ? 'draft' : base;

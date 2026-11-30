@@ -94,6 +94,15 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   `result-summary` es una línea con un botón (`wall-hud-pill`, `aria-expanded`) y el cuerpo va oculto; el botón lo
   despliega. Se mide a 1024 (voladizo), 1440 (berlinés) y 390 (tablestaca). A 1440, el voladizo no tiene botón.
 
+- **V · validación local (MB-E23).** Para los cuatro tipos, en los dos temas: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos»
+  con el N de los pasos; Ctrl+Intro no llama al motor (el chip no pasa por «Calculando…» ni por «Error de cálculo»); el
+  aviso «Faltan N datos para calcular:» lista N rótulos (solo rótulos visibles, sin rutas JSON: la ruta va en `title`);
+  «Ir al primer dato que falta» enfoca el campo (también con la barra plegada y a 390); axe sin violaciones con el aviso
+  visible. Un documento nuevo nace con id «muro-nuevo» y el título del tipo, desde el muro (sobre el ejemplo FHWA) y desde el
+  talud; «Nuevo ▸ Muro ▸ mismo tipo» vacía el documento (con diálogo si hay cambios sin guardar). La plantilla del voladizo con
+  los datos de Craig da «Listo para calcular» y 1,380; con un dato menos, el resultado anterior sigue. Un campo desconocido
+  muestra el texto traducido, sin «missing field», «unknown field», «invalid type» ni «expected».
+
 ## Fallas conocidas del producto
 
 Son defectos de la herramienta, no del guion. Cada uno deja su `FAIL` hasta que se corrija:

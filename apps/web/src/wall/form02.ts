@@ -56,12 +56,16 @@ const es = (v: number): string => String(v).replace('.', ',');
 
 // ── Esqueletos ──────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Identificador con el que nace todo documento nuevo (MB-E23.3): no hereda el del documento anterior. */
+export const NEW_DOC_ID = 'muro-nuevo';
+
 /**
  * Documento nuevo de un tipo: la estructura del contrato con los campos fijos (`format`, `version`, `units`, `water`,
- * `design.theory`) y el resto vacío. Conserva `meta` del documento anterior. Los campos vacíos salen como «obligatorio».
+ * `design.theory`), `meta` con `NEW_DOC_ID` y el título del tipo, y el resto vacío. Los campos vacíos salen como
+ * «obligatorio».
  */
-export function skeletonOf(kind: WallKind, previous: Doc): Doc {
-  const meta = isObj(previous.meta) ? { ...previous.meta } : {};
+export function skeletonOf(kind: WallKind): Doc {
+  const meta = { id: NEW_DOC_ID, title: KIND_TITLES[kind] };
   const base = { format: 'opengeoslide-wall', units: 'SI', meta };
   switch (kind) {
     case 'soldier_pile_lagging':

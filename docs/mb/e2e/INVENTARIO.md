@@ -105,7 +105,9 @@ W03 `scrollWidth ≤ innerWidth` a 320–1440 · W04 fuentes (A04) · W05 primar
 tipo (A07) · W08 pasos y resumen ≤ 40 · W09 vistas y nodo `svg` · W10 FS mínimo del HUD igual al de la tabla · W11 axe
 por vista · W12 objetivos ≥ 24 px a 1440, ≥ 40 px a 390, nombres y emojis (A12, A14, A15) · W+ un solo «Calcular» (A11),
 deshacer y rehacer, selección de caso, «Ir al campo», exportaciones bloqueadas con cambios sin calcular, Archivo ▸ Nuevo
-de los cuatro tipos, tema por omisión.
+de los cuatro tipos, tema por omisión · V validación local (MB-E23): chip «Faltan N datos» con el N de los pasos, Ctrl+Intro
+sin motor, aviso sin rutas, «Ir al primer dato», documento nuevo con id «muro-nuevo» (muro y talud), mismo tipo vacía, error
+de esquema traducido.
 
 ## Pulido de la fase 2 (MB-P2E)
 
