@@ -1,0 +1,30 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "meta": {
+    "id": "das-tablestaca-en-arena",
+    "title": "Das, tablestaca en voladizo en suelo granular"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "cantilever_sheet_pile",
+    "retained_height": 5.0
+  },
+  "ground": {
+    "soil": {
+      "unit_weight": 15.9,
+      "unit_weight_sat": 19.33,
+      "friction_angle": 32.0,
+      "cohesion": 0.0
+    },
+    "water": {
+      "depth": 2.0,
+      "unit_weight": 9.81
+    }
+  },
+  "design": {
+    "theory": "rankine",
+    "passive_factor_of_safety": 1.0,
+    "embedment_increase": 0.0
+  }
+}
