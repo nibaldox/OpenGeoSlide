@@ -1030,3 +1030,35 @@ del menú «Archivo» y la salida del enlace «Muros» de la cabecera.
    frente a la fase 1. `carga_diferida.mjs` lo mide.
 5. **Ayuda y guía.** «Ayuda» gana una sección «Diseño de muros», con los cuatro tipos, cómo se cambia de documento y el
    sentido de `k_v` en cada uno. La guía de primera visita solo se ofrece con un talud activo.
+
+### MB-E21 · Un solo verbo para el cálculo: «Calcular»
+
+Decisión del usuario: el botón que calcula se llama **«Calcular»** en toda la aplicación, tanto en el talud como en el
+muro. Reemplaza a «Comprobar» en los criterios del contrato UA: **A05** se lee «Fondo de "Calcular"» y **A11** «un solo
+control visible con nombre "Calcular"».
+
+1. **Qué cambia.** Todo texto visible o accesible que nombra la acción de calcular, su botón o el estado del cálculo que
+   lanza:
+   - el rótulo y el nombre accesible del botón del pie y de la cabecera plegada;
+   - las frases «Pulse «Comprobar»…» → «Pulse «Calcular»…»;
+   - «Comprobando…» → «Calculando…»;
+   - la vista Casos: «Comprobar caso» → «Calcular caso», y su «Comprobando…» → «Calculando…»;
+   - la Ayuda, con su tabla de atajos «Ctrl+Intro · Calcular (validar y calcular)»;
+   - la guía de primera visita;
+   - los avisos y las pistas de exportación;
+   - los textos de estado de los paneles que se refieren a ese cálculo.
+
+   El atajo (Ctrl+Intro), `aria-keyshortcuts`, las clases (`ua-check`), los `id` y los `data-testid` no cambian.
+2. **Qué no cambia.**
+   - Los usos de «comprobar» con el sentido de verificar una condición, como «el motor la comprueba» o «se comprueba
+     con una tabla».
+   - «Casos de verificación» y la columna de comparación con el valor publicado.
+   - Los comentarios de código que citan decisiones históricas (pueden actualizarse si nombran el botón).
+   - Los contratos y briefs ya cerrados: este punto es la enmienda.
+3. **Pruebas.**
+   - Las pruebas de vitest y los guiones e2e que buscan «Comprobar» pasan a buscar «Calcular». No se pierde ninguna
+     comprobación ni se relaja su criterio.
+   - La prueba dorada `generic.test.ts` / `generic.golden.json` se actualiza solo en el verbo: su diff contra el dorado
+     anterior contiene únicamente «Comprobar» → «Calcular».
+   - Un guion nuevo o una comprobación agregada verifica que en el talud y en el muro, en los dos temas y a 1440 y 390,
+     no queda ningún texto visible ni nombre accesible con «Comprobar» o «Comprobando».
