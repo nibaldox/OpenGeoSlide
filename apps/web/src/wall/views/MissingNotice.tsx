@@ -47,6 +47,9 @@ export function MissingNotice({ missing, onGoToFirst }: { missing: readonly Miss
       <p className="wall-missing-title" role="status">
         {missingHeadingText(missing.length)}
       </p>
+      <button type="button" className="gs-btn wall-missing-go" onClick={onGoToFirst}>
+        Ir al primer dato que falta
+      </button>
       {groups.map((group) => (
         <div key={group.step} className="wall-missing-group" data-step={group.step}>
           <p className="wall-missing-step">{group.stepLabel}</p>
@@ -59,9 +62,6 @@ export function MissingNotice({ missing, onGoToFirst }: { missing: readonly Miss
           </ul>
         </div>
       ))}
-      <button type="button" className="gs-btn wall-missing-go" onClick={onGoToFirst}>
-        Ir al primer dato que falta
-      </button>
     </div>
   );
 }
