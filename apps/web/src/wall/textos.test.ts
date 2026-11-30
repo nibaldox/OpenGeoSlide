@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAt, type Doc } from './form';
-import { pileRows } from './results';
+import { pileRows, SWEEP_VISIBLE, visibleSweepRows } from './results';
 import { seismicStaticRows } from './results02';
 import type { WallReport, WallSeismicTable } from './types';
 
@@ -59,5 +59,28 @@ describe('signo de k_v en la tabla sísmica (MB-E16 punto 12)', () => {
     const kv = seismicStaticRows(table).find((r) => r.symbol === 'k_v');
     expect(kv?.label).toBe('Coeficiente vertical, positivo hacia arriba (reduce el peso efectivo)');
     expect(kv?.value).toBe('0,075');
+  });
+});
+
+describe('tabla de alternativas con muchas filas (punto 15 de MB-E16)', () => {
+  const rows = Array.from({ length: 450 }, (_, i) => i);
+
+  it('se muestran las 200 primeras del orden elegido', () => {
+    expect(SWEEP_VISIBLE).toBe(200);
+    const shown = visibleSweepRows(rows, false);
+    expect(shown).toHaveLength(200);
+    expect(shown[0]).toBe(0);
+    expect(shown[199]).toBe(199);
+  });
+
+  it('con «Mostrar las N», se muestran todas, y el orden no cambia', () => {
+    const all = visibleSweepRows(rows, true);
+    expect(all).toHaveLength(450);
+    expect(all).toEqual(rows);
+    expect(all).not.toBe(rows);
+  });
+
+  it('con 200 o menos filas, todas se muestran sin botón', () => {
+    expect(visibleSweepRows(rows.slice(0, 45), false)).toHaveLength(45);
   });
 });

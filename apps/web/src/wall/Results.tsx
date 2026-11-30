@@ -2,7 +2,7 @@
 // la comparación con el óptimo y las hipótesis. Solo pinta; las filas y el orden salen de results.ts.
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey } from './results';
+import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchorScalarRows, pileRows, sweepRowsOf, sortSweep, SWEEP_COLUMNS, SWEEP_VISIBLE, visibleSweepRows, optimumRows, rankRows, gapText, sensitivityRows, comparisonRows, comparisonText, assumptionRows, equationRefs, type SortDirection, type SweepKey } from './results';
 import { NO_VALUE, type DesignRow, type ValueRow } from './format';
 import { getAt, type Doc } from './form';
 import { WallFigures } from './WallFigures';
@@ -119,8 +119,10 @@ function SweepTable({ report }: { report: WallReport }) {
   const opt = report.optimization;
   const [sortKey, setSortKey] = useState<SweepKey | null>(null);
   const [direction, setDirection] = useState<SortDirection>('asc');
+  const [showAll, setShowAll] = useState(false);
   const rows = useMemo(() => (opt ? sweepRowsOf(opt) : []), [opt]);
   const ordered = useMemo(() => sortSweep(rows, sortKey, direction), [rows, sortKey, direction]);
+  const shown = visibleSweepRows(ordered, showAll);
 
   function choose(key: SweepKey) {
     if (key === sortKey) setDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -131,42 +133,54 @@ function SweepTable({ report }: { report: WallReport }) {
   }
 
   return (
-    <div className="table-scroll wall-scroll" role="region" aria-label="Tabla de alternativas del barrido" tabIndex={0}>
-      <table className="wall-table wall-sweep">
-        <caption>Alternativas del barrido ({rows.length}; {opt?.feasible ?? 0} viables). Pulse un encabezado para ordenar.</caption>
-        <thead>
-          <tr>
-            {SWEEP_COLUMNS.map((col) => {
-              const active = col.key === sortKey;
-              return (
-                <th key={col.key} scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                  <button type="button" className="wall-sort" onClick={() => choose(col.key)}>
-                    {col.label}
-                    {col.unit ? <span className="wall-unit"> ({col.unit})</span> : null}
-                    <span aria-hidden="true" className="wall-sort-mark">
-                      {active ? (direction === 'asc' ? ' ▲' : ' ▼') : ''}
-                    </span>
-                  </button>
-                </th>
-              );
-            })}
-            <th scope="col">Motivo</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ordered.map((row) => (
-            <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'}>
-              {SWEEP_COLUMNS.map((col) => (
-                <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
-                  {row.texts[col.key]}
-                </td>
-              ))}
-              <td>{row.reasons}</td>
+    <>
+      <div className="table-scroll wall-scroll" role="region" aria-label="Tabla de alternativas del barrido" tabIndex={0}>
+        <table className="wall-table wall-sweep">
+          <caption>Alternativas del barrido ({rows.length}; {opt?.feasible ?? 0} viables). Pulse un encabezado para ordenar.</caption>
+          <thead>
+            <tr>
+              {SWEEP_COLUMNS.map((col) => {
+                const active = col.key === sortKey;
+                return (
+                  <th key={col.key} scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                    <button type="button" className="wall-sort" onClick={() => choose(col.key)}>
+                      {col.label}
+                      {col.unit ? <span className="wall-unit"> ({col.unit})</span> : null}
+                      <span aria-hidden="true" className="wall-sort-mark">
+                        {active ? (direction === 'asc' ? ' ▲' : ' ▼') : ''}
+                      </span>
+                    </button>
+                  </th>
+                );
+              })}
+              <th scope="col">Motivo</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {shown.map((row) => (
+              <tr key={row.index} data-feasible={row.feasible ? 'yes' : 'no'}>
+                {SWEEP_COLUMNS.map((col) => (
+                  <td key={col.key} className={typeof row.values[col.key] === 'number' ? 'num' : undefined}>
+                    {row.texts[col.key]}
+                  </td>
+                ))}
+                <td>{row.reasons}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {ordered.length > SWEEP_VISIBLE ? (
+        <p className="wall-meta">
+          {showAll
+            ? `Se muestran las ${ordered.length} alternativas.`
+            : `Se muestran las primeras ${SWEEP_VISIBLE} del orden elegido; el CSV y el informe traen las ${ordered.length}.`}{' '}
+          <button type="button" className="gs-btn" onClick={() => setShowAll((all) => !all)}>
+            {showAll ? `Mostrar las primeras ${SWEEP_VISIBLE}` : `Mostrar las ${ordered.length}`}
+          </button>
+        </p>
+      ) : null}
+    </>
   );
 }
 

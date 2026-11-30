@@ -323,6 +323,14 @@ export function sweepRowsOf(opt: WallOptimizationReport): SweepRow[] {
   return opt.alternatives.map(sweepRow);
 }
 
+/** Filas de la tabla de alternativas que se muestran de entrada (MB-E16 punto 15). El CSV y el informe traen todas. */
+export const SWEEP_VISIBLE = 200;
+
+/** Las filas que muestra la tabla: las primeras `SWEEP_VISIBLE` del orden elegido, o todas si `showAll`. */
+export function visibleSweepRows<T>(ordered: readonly T[], showAll: boolean): T[] {
+  return showAll ? [...ordered] : ordered.slice(0, SWEEP_VISIBLE);
+}
+
 /**
  * Orden de una columna. Sin columna (`key` null), el orden del barrido. Un valor ausente (inviable, sin perfil) va
  * siempre al final, en los dos sentidos. Empates: el orden del barrido.
