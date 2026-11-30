@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from './examples';
 import { KIND_TITLES } from './form02';
-import { newDocumentText, wallStart } from './start';
+import { bridgeNoticeText, newDocumentText, wallStart } from './start';
+import { missingFields } from './state/steps';
+import { getAt } from './form';
 import { wallKind } from './types';
 
 const craig = WALL_EXAMPLES.find((e) => e.file === 'craig_ejemplo_6_4')!;
@@ -71,5 +73,57 @@ describe('wallStart (MB-E20.3)', () => {
     const start = wallStart({ text: '{', fileName: null });
     expect(start.example).toBe(WALL_EXAMPLES[0].file);
     expect(start.notice).toMatch(/^No se pudo abrir el documento: el texto no es un JSON válido: /);
+  });
+});
+
+describe('wallStart desde un talud (MB-E24.4)', () => {
+  const seed = (kind: 'cantilever_retaining' | 'earth_thrust' | 'cantilever_sheet_pile' | 'soldier_pile_lagging', patches: { path: string; value: unknown }[], over = {}) => ({
+    fromSlope: { kind, patches, slopeTitle: 'ACADS 1(a)', copied: patches.length, kvConverted: false, ...over },
+  });
+
+  it('el documento es el esqueleto del tipo con los datos mapeados, id «muro-nuevo» y el título del talud', () => {
+    const start = wallStart(
+      seed('soldier_pile_lagging', [
+        { path: 'wall.height', value: 6 },
+        { path: 'ground.retained.unit_weight', value: 18 },
+        { path: 'ground.retained.friction_angle', value: 32 },
+        { path: 'ground.retained.cohesion', value: 0 },
+      ]),
+    );
+    expect(wallKind(start.doc)).toBe('soldier_pile_lagging');
+    expect(start.doc.meta).toEqual({ id: 'muro-nuevo', title: 'Muro desde «ACADS 1(a)»' });
+    expect(getAt(start.doc, 'wall.height')).toBe(6);
+    expect(getAt(start.doc, 'ground.retained.friction_angle')).toBe(32);
+    expect(getAt(start.doc, 'ground.below_subgrade.unit_weight')).toBeUndefined();
+    expect(start.saved).toBe(false);
+    expect(start.fileName).toBeNull();
+    expect(start.example).toBe('');
+  });
+
+  it('el agua de la tablestaca reemplaza el «none» del esqueleto y el sismo del voladizo crea su bloque', () => {
+    const sheet = wallStart(seed('cantilever_sheet_pile', [{ path: 'ground.water', value: { depth: 3 } }]));
+    expect(getAt(sheet.doc, 'ground.water')).toEqual({ depth: 3 });
+    const cant = wallStart(seed('cantilever_retaining', [{ path: 'seismic.kh', value: [0.15] }, { path: 'seismic.kv', value: -0.05 }, { path: 'seismic.methods', value: ['mononobe_okabe'] }]));
+    expect(getAt(cant.doc, 'seismic')).toEqual({ kh: [0.15], kv: -0.05, methods: ['mononobe_okabe'] });
+  });
+
+  it('el empuje sísmico cambia el barrido del esqueleto por el k_h del talud', () => {
+    const start = wallStart(seed('earth_thrust', [{ path: 'seismic.kh', value: [0.1] }, { path: 'seismic.kv', value: -0.02 }]));
+    expect(getAt(start.doc, 'seismic.kh')).toEqual([0.1]);
+    expect(getAt(start.doc, 'seismic.methods')).toEqual(['mononobe_okabe', 'seed_whitman']);
+  });
+
+  it('el aviso nombra el talud, los datos copiados, la conversión de k_v si la hubo y los que faltan', () => {
+    const patches = [{ path: 'ground.soil.unit_weight', value: 18 }];
+    const start = wallStart(seed('cantilever_sheet_pile', patches, { copied: 4, kvConverted: true }));
+    const missing = missingFields('cantilever_sheet_pile', start.doc).length;
+    expect(start.notice).toBe(`Muro creado desde el talud «ACADS 1(a)»: se copiaron 4 datos y se convirtió k_v. Complete los ${missing} datos que faltan.`);
+    expect(wallStart(seed('cantilever_sheet_pile', patches, { copied: 4 })).notice).toMatch(/^Muro creado desde el talud «ACADS 1\(a\)»: se copiaron 4 datos\. Complete los \d+ datos que faltan\.$/);
+  });
+
+  it('el texto del aviso con uno o ningún dato', () => {
+    const base = { slopeTitle: 'X', kvConverted: false };
+    expect(bridgeNoticeText({ ...base, copied: 1 }, 1)).toBe('Muro creado desde el talud «X»: se copió 1 dato. Complete el dato que falta.');
+    expect(bridgeNoticeText({ ...base, copied: 7, kvConverted: true }, 0)).toBe('Muro creado desde el talud «X»: se copiaron 7 datos y se convirtió k_v. No falta ningún dato.');
   });
 });

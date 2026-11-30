@@ -200,6 +200,8 @@ export function HelpDialog({ onClose, onStartTour }: { onClose: () => void; onSt
               <li key={line}>{line}</li>
             ))}
           </ul>
+          <h4>Diseñar un muro desde un talud</h4>
+          <p>{WALL_HELP.bridge}</p>
           <h4>Sentido de k_v</h4>
           <ul>
             {WALL_HELP.kv.map((line) => (

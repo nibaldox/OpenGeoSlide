@@ -430,6 +430,9 @@ export const WALL_HELP = {
     'Muro en voladizo y empuje sísmico: k_v positivo hacia arriba; reduce el peso efectivo.',
     'Muro berlinés y tablestaca: el documento no tiene sismo, así que no hay k_v.',
   ],
+  /** MB-E24: el puente talud → muro. */
+  bridge:
+    'Archivo ▸ «Diseñar un muro desde este talud…» crea un muro nuevo a partir del talud abierto. Antes muestra una tabla con lo que se copia (γ, φ′, la altura retenida, la sobrecarga uniforme y k_h), lo que se convierte (el nivel freático pasa a profundidad desde la coronación y k_v cambia de signo: el del talud es positivo hacia abajo y el del muro, hacia arriba, de modo que k_v del muro = −k_v del talud) y lo que no se traslada (refuerzos, grietas, superficies y búsqueda). El puente se bloquea si el terreno no son dos mesetas horizontales unidas por la cara del talud, si hay más de un estrato retenido, si el suelo no es Mohr-Coulomb, si c′ > 0 donde el muro exige c′ = 0 o si hay agua en un tipo que no la admite; «Ir al campo» lleva al dato del talud que hay que cambiar. El muro nuevo nace sin guardar, con los datos copiados y el resto por completar.',
   calculate: 'La acción de calcular está en el pie de la barra «Modelo»: «Calcular», igual en el talud y en el muro.',
 } as const;
 

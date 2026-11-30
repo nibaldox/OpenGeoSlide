@@ -2,7 +2,8 @@
 // pedido. Sin `initial`, como hasta ahora: el ejemplo por omisión. Puro: la página lo lee una vez, al montarse.
 
 import { detectDocumentFormat, notWallNotice } from './documentFormat';
-import { parseDocumentText, type Doc } from './form';
+import type { BridgeSeed } from '../bridge/slopeToWall';
+import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf } from './form02';
 import { WALL_EXAMPLES } from './examples';
 import { missingFields } from './state/steps';
@@ -22,8 +23,18 @@ export function newDocumentNotice(kind: WallKind): string {
   return newDocumentText(kind, missingFields(kind, skeletonOf(kind)).length);
 }
 
-/** Con qué arranca el muro: un `.ogw.json` (su texto y su nombre, o `null` si viene de un ejemplo) o un tipo nuevo. */
-export type WallInitial = { text: string; fileName: string | null } | { newKind: WallKind };
+/**
+ * Aviso de un muro creado desde un talud (MB-E24.4): «Muro creado desde el talud «X»: se copiaron N datos y se convirtió k_v.
+ * Complete los M datos que faltan.» Solo nombra la conversión si la hubo.
+ */
+export function bridgeNoticeText(seed: Pick<BridgeSeed, 'slopeTitle' | 'copied' | 'kvConverted'>, missing: number): string {
+  const copied = seed.copied === 1 ? 'se copió 1 dato' : `se copiaron ${seed.copied} datos`;
+  const todo = missing === 0 ? 'No falta ningún dato.' : missing === 1 ? 'Complete el dato que falta.' : `Complete los ${missing} datos que faltan.`;
+  return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se convirtió k_v' : ''}. ${todo}`;
+}
+
+/** Con qué arranca el muro: un `.ogw.json` (su texto y su nombre, o `null` si viene de un ejemplo), un tipo nuevo o un talud (MB-E24). */
+export type WallInitial = { text: string; fileName: string | null } | { newKind: WallKind } | { fromSlope: BridgeSeed };
 
 export interface WallStart {
   doc: Doc;
@@ -52,6 +63,20 @@ export function wallStart(initial?: WallInitial): WallStart {
       saved: false,
       example: '',
       notice: newDocumentNotice(initial.newKind),
+    };
+  }
+  if ('fromSlope' in initial) {
+    // El esqueleto del tipo (MB-E23) con los datos que el puente mapeó; lo demás queda por completar. Sin guardar.
+    const { fromSlope: seed } = initial;
+    let doc = skeletonOf(seed.kind);
+    for (const patch of seed.patches) doc = setAt(doc, patch.path, patch.value);
+    doc = setAt(doc, 'meta.title', `Muro desde «${seed.slopeTitle}»`);
+    return {
+      doc,
+      fileName: null,
+      saved: false,
+      example: '',
+      notice: bridgeNoticeText(seed, missingFields(seed.kind, doc).length),
     };
   }
   const detected = detectDocumentFormat(initial.text);
