@@ -430,7 +430,7 @@ export default function WallPage() {
           <BrandMark />
           <div className="ua-brand-text">
             <h1>Diseño de muros</h1>
-            <p className="app-sub">Muro berlinés con anclajes · ogs-wall</p>
+            <p className="app-sub">{kind === null ? 'Tipo no admitido' : KIND_TITLES[kind]} · ogs-wall</p>
           </div>
         </div>
         <div className="ua-header-actions">
@@ -501,7 +501,7 @@ export default function WallPage() {
               </select>
             </div>
             <div className="wall-actions">
-              <button type="button" className="gs-btn" onClick={() => fileInput.current?.click()}>
+              <button type="button" className="gs-btn" onClick={() => fileInput.current?.click()} title="Ctrl+O" aria-keyshortcuts="Control+O">
                 Abrir…
               </button>
               <input
@@ -515,10 +515,17 @@ export default function WallPage() {
                   if (file) void openFile(file);
                 }}
               />
-              <button type="button" className="gs-btn" onClick={save} disabled={draftBlock}>
+              <button type="button" className="gs-btn" onClick={save} disabled={draftBlock} title="Ctrl+S" aria-keyshortcuts="Control+S">
                 Guardar
               </button>
-              <button type="button" className="gs-btn-primary" onClick={() => void calculate()} disabled={!canCalculate}>
+              <button
+                type="button"
+                className="gs-btn-primary gs-btn-lg"
+                title="Ctrl+Intro"
+                aria-keyshortcuts="Control+Enter"
+                onClick={() => void calculate()}
+                disabled={!canCalculate}
+              >
                 Calcular
               </button>
               {engine.kind === 'ready' ? <span className="wall-meta">Motor ogs-wall {engine.version}</span> : null}
