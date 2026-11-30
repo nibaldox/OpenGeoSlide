@@ -696,6 +696,8 @@ pub fn warnings(doc: &SoldierPileDocument, report: &Report) -> Vec<Warning> {
     // §5: an SPT count outside the range of the row chosen in table 6.
     if let Transfer::Table(table) = &doc.anchors.bond.ultimate_transfer {
         if let (Some(spt_n), Some(row)) = (table.spt_n, table_row(table)) {
+            // A whole number by validation (MB-E16 point 6).
+            let spt_n = spt_n as i64;
             let (low, high) = (i64::from(row.spt.0), i64::from(row.spt.1));
             if spt_n < low || spt_n > high {
                 out.push(Warning {

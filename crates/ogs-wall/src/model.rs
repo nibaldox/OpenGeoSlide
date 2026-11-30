@@ -259,9 +259,10 @@ pub struct TableRef {
     pub soil: String,
     /// Name of the density, as in table 6 (checked by the rules).
     pub density: String,
-    /// Measured SPT N. Optional; only checked against the row.
+    /// Measured SPT N. Optional; only checked against the row. A whole number written with or without the decimal
+    /// point (`8` or `8.0`); the rules reject a fraction (MB-E16 point 6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spt_n: Option<i64>,
+    pub spt_n: Option<f64>,
 }
 
 /// Name of the table of the reference.
@@ -534,7 +535,8 @@ impl SoldierPileDocument {
             spt_n: Some(spt_n), ..
         }) = &bond.ultimate_transfer
         {
-            non_negative("anchors.bond.ultimate_transfer.spt_n", *spt_n as f64)?;
+            whole_count("anchors.bond.ultimate_transfer.spt_n", *spt_n)?;
+            non_negative("anchors.bond.ultimate_transfer.spt_n", *spt_n)?;
         }
         non_negative("anchors.min_cover", anchors.min_cover)?;
         non_negative("pile.radial_clearance", pile.radial_clearance)?;
@@ -690,6 +692,19 @@ fn positive(path: &str, value: f64) -> Result<(), WallError> {
         Ok(())
     } else {
         Err(invalid(path, "debe ser mayor que 0"))
+    }
+}
+
+/// A whole number in the range of `i64`, written with or without the decimal point (MB-E16 point 6): `8` and `8.0`
+/// are the same count; `8.5` is not.
+fn whole_count(path: &str, value: f64) -> Result<(), WallError> {
+    if value.is_finite() && value.fract() == 0.0 && value.abs() < 9.2e18 {
+        Ok(())
+    } else {
+        Err(invalid(
+            path,
+            "debe ser un número entero, con parte decimal nula y dentro del rango de 64 bits",
+        ))
     }
 }
 
