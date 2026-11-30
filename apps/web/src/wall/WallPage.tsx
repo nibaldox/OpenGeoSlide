@@ -168,6 +168,13 @@ export default function WallPage() {
   const draftBlock = draftIssues.length > 0;
   const draftNote = draftMessage(draftIssues);
 
+  // El editor fija `html, body { overflow: hidden }` en escritorio (shell.css); esta página sí hace scroll de documento.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('ogs-wall-tool');
+    return () => root.classList.remove('ogs-wall-tool');
+  }, []);
+
   useEffect(() => {
     let current = true;
     wallEngine.version().then(
