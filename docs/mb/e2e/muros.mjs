@@ -2179,34 +2179,48 @@ async function hudCompacto(browser) {
 
 /** Modo sin conexión: tras una carga en línea con el service worker activo, la página abre sin red y calcula FHWA. */
 // ── V · validación local antes de calcular (MB-E23) ────────────────────────────────────────────────────────────
-// «Calcular» con datos obligatorios que faltan no llama al motor: el chip dice «Faltan N datos», el Lienzo lista los
-// rótulos y lleva al primer dato; un error de esquema del motor se traduce. El grupo falla en la base (sin validación).
+// «Calcular» con datos obligatorios que faltan no llama al motor: el chip dice «Faltan N datos» (o «Falta 1 dato»), el
+// Lienzo lista los rótulos (solo rótulos; la ruta JSON va en el title) y lleva al primer dato; un error de esquema del
+// motor se traduce. Un documento nuevo nace con meta propia (id «muro-nuevo», título del tipo), desde el muro y desde el
+// talud, y «Nuevo ▸ Muro ▸ mismo tipo» lo vacía. El grupo falla en la base (c393ff7).
 
 /** Id del DOM de un campo (`fieldId` de `wall/formFields.tsx`). */
 const fieldIdOf = (p) => `wf-${p.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
-/** Faltantes que dicen los resúmenes de los pasos («Faltan N datos» o «Faltan 1 dato»), sumados. */
-const faltanOf = (texts) => texts.reduce((n, t) => n + (Number(/^Faltan (\d+) datos?$/.exec(t)?.[1]) || 0), 0);
+/** Texto del chip para N faltantes: «Falta 1 dato» o «Faltan N datos» (`missingText` de `wall/state/summaries.ts`). */
+const chipFor = (n) => (n === 1 ? 'Falta 1 dato' : `Faltan ${n} datos`);
+/** Faltantes que dicen los resúmenes de los pasos («Faltan N datos» o «Falta 1 dato»), sumados. */
+const faltanOf = (texts) => texts.reduce((n, t) => n + (Number(/^Faltan (\d+) datos$/.exec(t)?.[1] ?? (t === 'Falta 1 dato' ? 1 : 0))), 0);
 /** Resúmenes de todos los pasos (el `span.ua-step-sub` de cada uno, esté o no activo). */
 const stepSubs = (page) => page.evaluate(() => [...document.querySelectorAll('.ua-step-sub')].map((n) => n.textContent.trim()));
 /** Texto visible del armazón (sin paneles ocultos ni el JSON del editor). */
 const visibleAppText = (page) => page.evaluate(() => document.querySelector('[data-testid="wall-app"]')?.innerText ?? '');
 const ENGLISH_ERROR = /missing field|unknown field|invalid type|expected/;
+/** Una ruta JSON del documento en el texto visible: `wall.`, `ground.`, `meta.`… (el aviso solo muestra rótulos). */
+const ROUTE_TEXT = /\b(wall|ground|meta|interface|seismic|stability|anchors|pile|optimization|design)\.[a-z_]/;
+/** Documento que muestra la página, leído del JSON de la vista «Informe» (el textarea existe aunque su panel esté oculto). */
+const docJson = async (page) => JSON.parse(await page.locator('#wall-json-text').inputValue());
+/** Texto visible del aviso de faltantes (o «» si no hay). */
+const missingText = (page) => page.locator('[data-testid="wall-missing"]').innerText().catch(() => '');
+/** Ítems del aviso: su rótulo (texto) y su ruta (`title`). */
+const missingItems = (page) =>
+  page.locator('[data-testid="wall-missing"] li').evaluateAll((els) => els.map((el) => ({ label: el.textContent.trim(), path: el.getAttribute('title') ?? '' })));
 
-/** Un tipo nuevo: chip «Faltan N datos» con N de los pasos; Ctrl+Intro sin motor; aviso; axe; foco al primer dato. */
+/** Un tipo nuevo desde el muro: chip con N de los pasos, aviso, Ctrl+Intro sin motor, identidad, axe y foco al primer dato. */
 async function validationKind(browser, theme, k) {
   const tag = `${themeTag(theme)} ${k.key} 1440px`;
   const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
   try {
     await gotoWall(page);
-    // «Nuevo» del mismo tipo no hace nada (el documento ya es de ese tipo): primero se pasa a otro tipo.
-    await newKind(page, k.key === 'tablestaca' ? 'Muro en voladizo' : 'Tablestaca en voladizo');
+    // Desde el ejemplo del FHWA (berlinés, con su identificador): el nuevo de cada tipo no lo hereda (MB-E23.3).
     await newKind(page, k.title);
     const subs = await stepSubs(page);
     const n = faltanOf(subs);
     const chip = await chipText(page);
-    check(`V ${tag}: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos» con el N de los pasos (sin «Listo para calcular»)`, n > 0 && chip === `Faltan ${n} datos`, { chip, pasos: subs, n });
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ tipo» dice «Faltan N datos» con el N de los pasos (sin «Listo para calcular»)`, n > 0 && chip === chipFor(n), { chip, pasos: subs, n });
+    const doc = await docJson(page);
+    check(`V ${tag}: el documento nuevo tiene id «muro-nuevo» y el título del tipo (no los del FHWA)`, doc.meta?.id === 'muro-nuevo' && doc.meta?.title === k.title, { meta: doc.meta });
     const notice = await page.locator('.ua-notices').innerText().catch(() => '');
-    check(`V ${tag}: el aviso de documento nuevo dice «Complete los N datos que faltan» con el mismo N`, notice.includes(`Complete los ${n} datos que faltan o abra un ejemplo desde «Archivo».`), { aviso: notice.slice(0, 200) });
+    check(`V ${tag}: el aviso dice «Documento nuevo de tipo «${k.title}». Complete los N datos que faltan o abra un ejemplo desde «Archivo».»`, notice.includes(`Documento nuevo de tipo «${k.title}». Complete los ${n} datos que faltan o abra un ejemplo desde «Archivo».`), { aviso: notice.slice(0, 220) });
     await page.evaluate(() => {
       const el = document.querySelector('[data-testid="run-status"]');
       window.__chipSeen = [];
@@ -2219,18 +2233,19 @@ async function validationKind(browser, theme, k) {
     check(`V ${tag}: Ctrl+Intro no llama al motor (el chip no pasa por «Calculando…» ni por «Error de cálculo»)`, !seen.some((t) => /Calculando|Error de cálculo/.test(t)) && after === chip, { vistos: seen, despues: after });
     const box = page.locator('[data-testid="wall-missing"]');
     const heading = ((await box.locator('.wall-missing-title').textContent().catch(() => '')) ?? '').trim();
-    const items = await box.locator('li').count();
-    check(`V ${tag}: se ve el aviso «Faltan N datos para calcular:» con los N rótulos`, heading === `Faltan ${n} datos para calcular:` && items === n, { encabezado: heading, rotulos: items, n });
+    const items = await missingItems(page);
+    check(`V ${tag}: se ve el aviso «Faltan N datos para calcular:» con los N rótulos`, heading === `Faltan ${n} datos para calcular:` && items.length === n, { encabezado: heading, rotulos: items.length, n });
+    const visibleBox = await missingText(page);
+    check(`V ${tag}: en el aviso no hay rutas JSON visibles (solo rótulos; la ruta va en el title)`, !ROUTE_TEXT.test(visibleBox) && items.every((i) => i.path.length > 0 && !i.label.includes(i.path)), { muestra: visibleBox.match(ROUTE_TEXT)?.[0] ?? null, ejemplo: items[0] ?? null });
     const calcEnabled = await page.evaluate(() => !document.querySelector('.ua-check')?.disabled);
     check(`V ${tag}: «Calcular» sigue habilitado con datos que faltan (como en el talud)`, calcEnabled === true, {});
-    const firstPath = (await box.locator('li code').first().textContent())?.trim() ?? '';
     await shot(page, `V-${safe(tag)}-aviso`);
     const bad = await axeViolations(page);
     check(`V ${tag}: axe sin violaciones serias ni críticas con el aviso visible`, bad.length === 0, { violaciones: bad });
     await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
     await page.waitForTimeout(250);
     const focus = await page.evaluate(() => document.activeElement?.id ?? '');
-    check(`V ${tag}: «Ir al primer dato que falta» lleva el foco a su campo (${firstPath})`, focus === fieldIdOf(firstPath), { foco: focus, esperado: fieldIdOf(firstPath) });
+    check(`V ${tag}: «Ir al primer dato que falta» lleva el foco a su campo (${items[0]?.path})`, focus === fieldIdOf(items[0]?.path ?? ''), { foco: focus, esperado: fieldIdOf(items[0]?.path ?? '') });
   } catch (error) {
     check(`V ${tag}: recorrido sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
   } finally {
@@ -2253,7 +2268,8 @@ async function validationFocus(browser, theme, width, collapse) {
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(300);
     const box = page.locator('[data-testid="wall-missing"]');
-    const firstPath = (await box.locator('li code').first().textContent())?.trim() ?? '';
+    const [first] = await missingItems(page);
+    const firstPath = first?.path ?? '';
     await box.getByRole('button', { name: 'Ir al primer dato que falta', exact: true }).click();
     await page.waitForTimeout(300);
     const info = await page.evaluate((id) => {
@@ -2274,7 +2290,7 @@ async function validationFocus(browser, theme, width, collapse) {
   }
 }
 
-/** Craig completo: «Listo para calcular», «Calcular» da 1,380; con cambios sin calcular, el resultado anterior se conserva. */
+/** Craig completo: «Listo para calcular», «Calcular» da 1,380; con un dato menos, el resultado anterior sigue. */
 const CRAIG_FILL = [
   { step: 'geometria', fill: [['meta.id', 'craig-6-4'], ['meta.title', 'Craig, ejemplo 6.4 (a)'], ['wall.unit_weight', '23,5'], ['wall.stem.height', '5'], ['wall.stem.thickness', '0,3'], ['wall.base.thickness', '0,4'], ['wall.base.toe', '0,95'], ['wall.base.heel', '1,75']] },
   { step: 'relleno', fill: [['ground.backfill.unit_weight', '17'], ['ground.backfill.friction_angle', '36'], ['ground.backfill.cohesion', '0'], ['ground.foundation.unit_weight', '17'], ['ground.foundation.friction_angle', '36'], ['ground.foundation.cohesion', '0'], ['ground.front_cover', '0']] },
@@ -2300,7 +2316,7 @@ async function validationCraig(browser, theme) {
     const chip = await chipText(page);
     check(`V ${tag}: «Calcular» da el FS de Craig (1,380)`, calc && chip.includes('Calculado · FS mín. 1,380'), { chip, vigente: calc });
     check(`V ${tag}: sin aviso de faltantes tras calcular`, (await page.locator('[data-testid="wall-missing"]').count()) === 0, {});
-    // Cambio sin calcular con un dato menos: el resultado anterior sigue; el aviso lista lo que falta.
+    // Cambio sin calcular con un dato menos: el resultado anterior sigue; el aviso dice «Falta 1 dato para calcular:».
     await goStep(page, 'geometria');
     await page.fill('#wf-wall-unit-weight', '');
     await page.keyboard.press('Control+Enter');
@@ -2315,6 +2331,82 @@ async function validationCraig(browser, theme) {
     check(`V ${tag}: plantilla de Craig, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     await ctx.close();
   }
+}
+
+/** «Nuevo ▸ Muro ▸ mismo tipo» (MB-E23.4): con el ejemplo de Craig calculado, el documento se vacía (sin diálogo si no hay cambios;
+ * con cambios sin guardar, el diálogo de descarte). El documento nuevo tiene id «muro-nuevo» y título del tipo. */
+async function validationSameKind(browser, theme) {
+  const tag = `${themeTag(theme)} voladizo 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await gotoWall(page);
+    await pickExample(page, 'craig_ejemplo_6_4');
+    await calcNow(page);
+    const before = await chipText(page);
+    const askedClean = await newKindAsked(page, 'Muro en voladizo');
+    const cleanDoc = await docJson(page);
+    const clean = { chip: await chipText(page), backfillVacio: Object.keys(cleanDoc.ground?.backfill ?? {}).length === 0, meta: cleanDoc.meta, confirmo: askedClean };
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ mismo tipo» sin cambios no pide confirmación y vacía el documento (id «muro-nuevo», título del tipo)`, before === 'Calculado · FS mín. 1,380' && !askedClean && clean.backfillVacio && clean.meta?.id === 'muro-nuevo' && clean.meta?.title === 'Muro en voladizo' && clean.chip === chipFor(16), clean);
+    // Con cambios sin guardar: pide confirmación; «Descartar cambios» vacía el documento.
+    await goStep(page, 'geometria');
+    await page.fill('#wf-wall-unit-weight', '24');
+    await page.waitForTimeout(150);
+    const askedDirty = await newKindAsked(page, 'Muro en voladizo');
+    const dirtyDoc = await docJson(page);
+    const dirty = { confirmo: askedDirty, unitWeight: dirtyDoc.wall?.unit_weight ?? null, chip: await chipText(page), notice: (await page.locator('.ua-notices').innerText()).includes('Complete los 16 datos que faltan') };
+    check(`V ${tag}: con cambios sin guardar, «Nuevo ▸ Muro ▸ mismo tipo» pide confirmación y, al descartar, vacía el documento`, askedDirty && dirty.unitWeight === null && dirty.chip === chipFor(16) && dirty.notice, dirty);
+    await shot(page, `V-${safe(tag)}-mismo-tipo`);
+  } catch (error) {
+    check(`V ${tag}: mismo tipo sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: mismo tipo, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** «Nuevo ▸ Muro ▸ <tipo>» desde el talud (MB-E23.3, `initial.newKind`): el muro nuevo lleva id «muro-nuevo», su título y el aviso. */
+async function validationFromSlope(browser, theme) {
+  const tag = `${themeTag(theme)} desde el talud 1440px`;
+  const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+  try {
+    await page.goto(BASE);
+    await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+    await page.getByRole('button', { name: 'Archivo', exact: true }).click();
+    await muroFromMenu(page);
+    await tipoGroupOf(page).getByRole('button', { name: 'Empuje sísmico', exact: true }).click();
+    await page.waitForSelector('[data-testid="wall-app"]', { timeout: 20000 });
+    await page.waitForFunction(() => /Motor ogs-wall/.test(document.querySelector('[data-testid="engine-status"]')?.textContent ?? ''), null, { timeout: 60000 });
+    const doc = await docJson(page);
+    const notice = await page.locator('.ua-notices').innerText().catch(() => '');
+    check(`V ${tag}: el muro nuevo desde el talud tiene id «muro-nuevo» y título «Empuje sísmico»`, doc.meta?.id === 'muro-nuevo' && doc.meta?.title === 'Empuje sísmico', { meta: doc.meta });
+    // Los obligatorios cuentan aunque falte su bloque (la interfaz del empuje): 5 datos, como dice el chip.
+    const chip = await chipText(page);
+    check(`V ${tag}: el aviso del muro nuevo desde el talud es el mismo que desde el muro (con el N del chip)`, chip === 'Faltan 5 datos' && notice.includes('Documento nuevo de tipo «Empuje sísmico». Complete los 5 datos que faltan o abra un ejemplo desde «Archivo».'), { chip, aviso: notice.slice(0, 200) });
+  } catch (error) {
+    check(`V ${tag}: desde el talud sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
+  } finally {
+    check(`V ${tag}: desde el talud, sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    await ctx.close();
+  }
+}
+
+/** Abre «Muro» del menú Archivo (el disclosure del talud y del muro tienen el mismo nombre). */
+async function muroFromMenu(page) {
+  const b = page.getByRole('button', { name: 'Muro', exact: true });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
+/** El grupo «Tipo de muro» del menú abierto. */
+const tipoGroupOf = (page) => page.getByRole('group', { name: 'Tipo de muro' });
+
+/** Igual que `newKind`, pero devuelve si la página pidió confirmación (el diálogo de descarte). */
+async function newKindAsked(page, title) {
+  await openMenu(page, 'Archivo');
+  await openMuro(page);
+  await menuButton(page, title).click();
+  const asked = await answerDiscard(page, 'Descartar cambios', 2500);
+  await closeMenus(page);
+  await page.waitForTimeout(200);
+  return asked;
 }
 
 /** Un JSON con un campo desconocido: el error del motor se traduce en el Lienzo y en Resultados. */
@@ -2355,6 +2447,8 @@ async function wValidation(browser) {
     await validationFocus(browser, theme, 1440, true);
     await validationFocus(browser, theme, 390, false);
     await validationCraig(browser, theme);
+    await validationSameKind(browser, theme);
+    await validationFromSlope(browser, theme);
     await validationUnknownField(browser, theme);
   }
   return { segundos: Math.round((Date.now() - started) / 100) / 10 };
