@@ -14,12 +14,12 @@ export interface PressureDiagramProps {
 }
 
 // Maquetación en píxeles de la figura (viewBox fijo; el SVG escala con el ancho de su contenedor).
-const WIDTH = 520;
+const WIDTH = 470;
 const HEIGHT = 300;
 const TOP = 40;
 const BOTTOM = 270;
 const AXIS_X = 44; // eje de profundidades
-const WALL_X = 230; // muro (p = 0)
+const WALL_X = 170; // muro (p = 0): deja sitio a los rótulos de cargas a su izquierda (MB-P1U2)
 const PRESSURE_PX = 130; // longitud en px del máximo de p
 const LOAD_LENGTH = 58; // longitud de las flechas de carga
 
