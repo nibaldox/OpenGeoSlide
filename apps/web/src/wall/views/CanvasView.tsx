@@ -1,8 +1,9 @@
 // Lienzo del muro (MB-E19 punto 6, MB-P1U2): una tarjeta `section.ua-canvas-card` con la figura a escala del tipo y el HUD
 // («Resumen del cálculo», `div.rs`). Con 1200 px o más, el HUD flota arriba a la izquierda y la figura usa el hueco libre
 // (`stageFor`); los rótulos no cubren el HUD (`covered`). Bajo 1200 px, y siempre en el berlinés (sus dos figuras van a todo
-// el ancho), el HUD es una línea compacta con un botón que la despliega. El berlinés, con 1200 px o más, pone el diagrama a
-// la izquierda (unos 40 %) y la sección a la derecha; por debajo, una debajo de otra. Ningún hueco recorta su contenido: si
+// el ancho), el HUD es una línea compacta con un botón que la despliega. El berlinés, con 1200 px o más y si caben, pone el
+// diagrama a la izquierda y la sección a la derecha con la misma escala de profundidad (`berlinLayout`, MB-P2E2); si no, una
+// debajo de otra. Ningún hueco recorta su contenido: si
 // no cabe, se desplaza dentro y es una región enfocable con nombre.
 
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -10,6 +11,8 @@ import '../../editor/app/resultSummary.css';
 import './views.css';
 import { IconChevronDown, IconWarning } from '../../ui/icons';
 import { FigureBoundary } from '../figures/FigureBoundary';
+import { SECTION_PAD, anchorLabelWidth, berlinLayout, type BerlinLayout } from '../figures/berlinLayout';
+import { section as sectionGeometry } from '../figures/geometry';
 import { PressureDiagram } from '../figures/PressureDiagram';
 import { RetainingDrawing } from '../figures/RetainingDrawing';
 import { SectionDrawing } from '../figures/SectionDrawing';
@@ -32,11 +35,6 @@ import type { WallRun, WallViewProps } from './types';
 const GAP_PX = 8;
 /** Ancho (px de ventana) desde el que el HUD flota y el berlinés va lado a lado. */
 const WIDE_QUERY = '(min-width: 1200px)';
-/**
- * Ancho mínimo del hueco (px) para el berlinés lado a lado. Con menos, la sección queda en 1:500 y sus rótulos se pisan (a
- * 1280 px de ventana mide 530 px): entonces van uno debajo del otro, aunque la ventana tenga 1200 px o más.
- */
-const BERLIN_SIDE_MIN_W = 960;
 /** Teléfono: la página se apila y la figura tiene un alto fijo (la tarjeta crece con su contenido, sin hueco vacío). */
 const PHONE_QUERY = '(max-width: 760px)';
 const PHONE_FIG_H = 480;
@@ -45,7 +43,7 @@ const PHONE_FIG_H = 480;
  * el muro caía a 1:100 (39 % del alto de la tarjeta); con 36 px cabe 1:75 (MB-P2E, punto 4).
  */
 const CANTILEVER_PIE_PX = 36;
-/** Pie bajo la sección del berlinés (leyenda de seis filas y caption), px. */
+/** Pie bajo la sección del berlinés apilado (leyenda de seis filas y caption), px. Lado a lado lo da `berlinLayout`. */
 const SECTION_PIE_PX = 160;
 
 /** Medida del lienzo: el HUD flota sobre la tarjeta (`overlay`) y la figura va en `stage`; `width`/`height` es su hueco. */
@@ -88,8 +86,27 @@ interface FigureSpec {
   render: (w: number, h: number, covered: readonly Box[]) => ReactNode;
 }
 
+/**
+ * Berlinés lado a lado (MB-P2E2): la escala, el ancho del diagrama y las columnas de la leyenda para el hueco `stage` (px), o
+ * `null` si no caben lado a lado. Las dos figuras comparten escala de profundidad y altura de z = 0 (`berlinLayout`).
+ */
+function berlinSideLayout(run: WallRun, doc: Doc, stage: { width: number; height: number }): BerlinLayout | null {
+  if (run.kind !== 'ok' || reportKind(run.report) !== 'soldier_pile_lagging') return null;
+  const input = sectionFigureInput(run.report as WallReport, doc);
+  if (!input) return null;
+  const g = sectionGeometry(input);
+  return berlinLayout({
+    stageWidth: stage.width,
+    stageHeight: stage.height,
+    gap: GAP_PX,
+    boxWidthM: g.box.x1 - g.box.x0,
+    boxHeightM: g.box.z1 - g.box.z0,
+    labelWidthPx: anchorLabelWidth(g),
+  });
+}
+
 /** Las figuras del tipo, con sus números (`figureInputs.ts`): voladizo (sección y sismo), berlinés (presiones y sección), empuje, tablestaca. */
-function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selectedCase']): FigureSpec[] {
+function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selectedCase'], side: BerlinLayout | null): FigureSpec[] {
   if (run.kind !== 'ok') return [];
   const report = run.report;
   const kind = reportKind(report);
@@ -115,12 +132,15 @@ function figuresOf(run: WallRun, doc: Doc, selectedCase: WallViewProps['selected
   } else if (kind === 'soldier_pile_lagging') {
     const pressure = pressureFigureInput(report as WallReport, doc);
     const section = sectionFigureInput(report as WallReport, doc);
-    if (pressure) specs.push({ key: 'pressure', name: 'diagrama aparente', render: () => <PressureDiagram input={pressure} /> });
+    if (pressure) {
+      const align = side ? { widthPx: side.diagramWidth, pxPerMeter: side.pxPerMeter, topPx: SECTION_PAD.top } : undefined;
+      specs.push({ key: 'pressure', name: 'diagrama aparente', render: () => <PressureDiagram input={pressure} align={align} /> });
+    }
     if (section) {
       specs.push({
         key: 'section',
         name: 'sección del muro',
-        render: (w, h) => <SectionDrawing input={section} maxWidthPx={w} maxHeightPx={Math.max(120, h - SECTION_PIE_PX)} />,
+        render: (w, h) => <SectionDrawing input={section} maxWidthPx={w} maxHeightPx={Math.max(120, h - SECTION_PIE_PX)} layout={side ?? undefined} />,
       });
     }
   } else if (kind === 'earth_thrust') {
@@ -217,16 +237,17 @@ export function WallCanvasView(props: WallViewProps) {
   const covered = geo?.overlay && geo.hud && geo.stage ? hudInStage(geo.hud, geo.stage) : null;
   const coveredList = covered ? [covered] : [];
 
-  const specs = figuresOf(run, doc, selectedCase);
   const width = Math.max(geo?.width ?? 0, MIN_FIG_W);
   const height = phone ? PHONE_FIG_H : Math.max(geo?.height ?? 0, MIN_FIG_H);
+  // Berlinés con 1200 px o más: si caben lado a lado, una escala y un alto comunes (el diagrama y la sección alineados en z).
+  const side = berlin && wide && !phone && geo !== null ? berlinSideLayout(run, doc, { width, height }) : null;
+  const specs = figuresOf(run, doc, selectedCase, side);
   const pair = specs.length === 2;
-  // Dos figuras lado a lado: el berlinés con 1200 px o más y hueco ancho; el resto, si el hueco es ancho (como antes).
-  const sideBySide = pair && (berlin ? wide && width >= BERLIN_SIDE_MIN_W : width >= 1.2 * height);
+  // Dos figuras lado a lado: el berlinés si `berlinLayout` los coloca; el resto, si el hueco es ancho (como antes).
+  const sideBySide = pair && (berlin ? side !== null : width >= 1.2 * height);
   const usable = Math.max(0, width - GAP_PX);
-  // Berlinés: el diagrama a la izquierda, unos 40 %; la sección, a la derecha. Resto: mitades.
-  const leftShare = berlin ? Math.floor(usable * 0.4) : Math.floor(usable / 2);
-  const slotWidths = sideBySide ? [leftShare, usable - leftShare] : specs.map(() => width);
+  // Berlinés: el diagrama a la izquierda con su ancho y la sección a la derecha con el suyo. Resto: mitades.
+  const slotWidths = side && sideBySide ? [side.diagramWidth, side.sectionWidth] : sideBySide ? [Math.floor(usable / 2), usable - Math.floor(usable / 2)] : specs.map(() => width);
   // Apiladas: cada figura puede usar todo el alto del hueco y la tarjeta se desplaza si no caben las dos. Repartir el alto
   // obligaba a escalas más pequeñas que las que caben (el voladizo del ejemplo S2 caía a 1:200 con 1:100 disponible).
   const stackedH = height;

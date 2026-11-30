@@ -320,11 +320,16 @@ export function scaleFor(boxWidthM: number, boxHeightM: number, pxWidth: number,
       break;
     }
   }
-  const pxPerMeter = pxPerMeterAt(chosen);
+  return { ...scaleAt(chosen, boxWidthM, boxHeightM), fits };
+}
+
+/** La escala 1:`denominator` aplicada a una caja de `boxWidthM` × `boxHeightM` m (MB-P2E2: el berlinés fija la escala de las dos figuras). */
+export function scaleAt(denominator: number, boxWidthM: number, boxHeightM: number): ScaleChoice {
+  const pxPerMeter = pxPerMeterAt(denominator);
   const widthPx = boxWidthM * pxPerMeter;
   return {
-    denominator: chosen,
-    fits,
+    denominator,
+    fits: true,
     pxPerMeter,
     widthPx,
     heightPx: boxHeightM * pxPerMeter,
