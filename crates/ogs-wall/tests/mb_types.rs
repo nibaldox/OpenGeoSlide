@@ -3,7 +3,7 @@
 
 use ogs_wall::catalog::{self, Table6Density, Table6Soil};
 use ogs_wall::error::WallError;
-use ogs_wall::model::{CountRule, Document, EmbedmentChoice, Transfer};
+use ogs_wall::model::{AutoWord, CountRule, Document, EmbedmentChoice, Margin, Transfer};
 use ogs_wall::{num, parse, pressure};
 use serde_json::{Value, json};
 
@@ -422,4 +422,111 @@ fn table6_gives_the_transfer_and_the_spt_range() {
 fn rankine_coefficients_at_30_degrees() {
     assert!((pressure::rankine_ka(30.0) - 1.0 / 3.0).abs() < 1e-12);
     assert!((pressure::rankine_kp(30.0) - 3.0).abs() < 1e-12);
+}
+
+#[test]
+fn rule_custom_catalog_reads_and_replaces_the_builtin_one() {
+    let input = edit(|d| {
+        d["pile"]["catalog"] =
+            json!([{"id": "A", "section_modulus": 500.0, "depth": 300.0, "flange_width": 150.0}]);
+    });
+    let Document::SoldierPile(doc) = parse(&input).expect("un catálogo propio válido");
+    let profiles = doc.pile.profiles();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].id, "A");
+}
+
+#[test]
+fn rule_custom_catalog_needs_a_profile() {
+    let input = edit(|d| d["pile"]["catalog"] = json!([]));
+    expect_invalid(
+        &input,
+        "pile.catalog",
+        "el catálogo debe tener al menos un perfil",
+    );
+}
+
+#[test]
+fn rule_custom_catalog_ids_are_unique() {
+    let profile =
+        json!({"id": "A", "section_modulus": 500.0, "depth": 300.0, "flange_width": 150.0});
+    let input = edit(|d| d["pile"]["catalog"] = json!([profile.clone(), profile]));
+    expect_invalid(&input, "pile.catalog", "id repetido: \"A\"");
+}
+
+#[test]
+fn rule_custom_catalog_profile_values_are_positive() {
+    let input = edit(|d| {
+        d["pile"]["catalog"] =
+            json!([{"id": "A", "section_modulus": 0.0, "depth": 300.0, "flange_width": 150.0}]);
+    });
+    expect_invalid(
+        &input,
+        "pile.catalog[0].section_modulus",
+        "debe ser mayor que 0",
+    );
+}
+
+#[test]
+fn schema_rejects_an_unknown_catalog_word() {
+    let input = edit(|d| d["pile"]["catalog"] = json!("otro"));
+    expect_schema(&input, "pile");
+}
+
+#[test]
+fn rule_table6_spt_n_is_not_negative() {
+    let input = edit(|d| {
+        d["anchors"]["bond"]["ultimate_transfer"] =
+            json!({"table": "fhwa_table_6", "soil": "sand", "density": "loose", "spt_n": -1});
+    });
+    expect_invalid(
+        &input,
+        "anchors.bond.ultimate_transfer.spt_n",
+        "debe ser mayor o igual que 0",
+    );
+}
+
+#[test]
+fn rule_surcharge_is_not_negative() {
+    let input = edit(|d| d["ground"]["surcharge"] = json!(-1.0));
+    expect_invalid(&input, "ground.surcharge", "debe ser mayor o igual que 0");
+}
+
+#[test]
+fn rule_margin_in_meters_is_positive() {
+    let input = edit(|d| d["anchors"]["unbonded"]["margin"] = json!(0.0));
+    expect_invalid(&input, "anchors.unbonded.margin", "debe ser mayor que 0");
+    let ok = edit(|d| d["anchors"]["unbonded"]["margin"] = json!(1.5));
+    let Document::SoldierPile(doc) = parse(&ok).expect("un margen en metros válido");
+    assert_eq!(doc.anchors.unbonded_margin(), Margin::Meters(1.5));
+}
+
+#[test]
+fn bar_tendon_defaults_to_3_m_of_free_length_and_auto_margin() {
+    let input = edit(|d| {
+        d["anchors"]["tendon"] = json!({"type": "bar"});
+        d["anchors"]
+            .as_object_mut()
+            .expect("anclajes")
+            .remove("unbonded");
+    });
+    let Document::SoldierPile(doc) =
+        parse(&input).expect("una barra sin tramo libre explícito es válida");
+    assert_eq!(doc.anchors.unbonded_min_length(), 3.0);
+    assert_eq!(doc.anchors.unbonded_margin(), Margin::Auto(AutoWord::Auto));
+}
+
+#[test]
+fn schema_rejects_a_missing_version() {
+    let input = edit(|d| {
+        d.as_object_mut().expect("raíz").remove("version");
+    });
+    match parse(&input) {
+        Err(WallError::InvalidDocument { path, message }) => {
+            assert_eq!(path, "");
+            assert!(message.starts_with(SCHEMA), "mensaje: {message}");
+            assert!(message.contains("version"), "mensaje: {message}");
+        }
+        other => panic!("se esperaba un error de esquema, llegó {other:?}"),
+    }
 }
