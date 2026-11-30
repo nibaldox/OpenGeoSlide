@@ -41,3 +41,13 @@ export function wallFileName(doc: Doc): string {
 export function alternativesFileName(doc: Doc): string {
   return `${fileSlug(metaId(doc))}-alternativas.csv`;
 }
+
+/** Nombre por omisión de «Exportar informe (JSON)»: el mismo slug con `-informe.json`. */
+export function reportFileName(doc: Doc): string {
+  return `${fileSlug(metaId(doc))}-informe.json`;
+}
+
+/** El texto del informe exportado (MB-E16 punto 14): `{ document, report }`, el documento calculado y el informe del motor. */
+export function serializeReport(document: Doc, report: unknown): string {
+  return `${JSON.stringify({ document, report }, null, 2)}\n`;
+}

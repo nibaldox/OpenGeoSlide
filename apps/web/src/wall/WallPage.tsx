@@ -12,7 +12,7 @@ import { draftMessage, withDraft, type DraftMap } from './drafts';
 import { parseWallError, type WallErrorView } from './format';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf, validateDocument } from './form02';
-import { alternativesFileName, openWallText, serializeWall, wallFileName } from './io';
+import { alternativesFileName, openWallText, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
 import { Results } from './Results';
 import { Results02 } from './Results02';
 import { WallForm } from './WallForm';
@@ -64,7 +64,19 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function ResultView({ outcome, stale, exportBlocked, onCsv }: { outcome: Outcome; stale: boolean; exportBlocked: boolean; onCsv: () => void }) {
+function ResultView({
+  outcome,
+  stale,
+  exportBlocked,
+  onCsv,
+  onReport,
+}: {
+  outcome: Outcome;
+  stale: boolean;
+  exportBlocked: boolean;
+  onCsv: () => void;
+  onReport: () => void;
+}) {
   if (outcome.kind === 'idle') {
     return <p className="wall-meta">Elija un ejemplo, abra un documento o edite el formulario, y pulse «Calcular».</p>;
   }
@@ -119,6 +131,9 @@ function ResultView({ outcome, stale, exportBlocked, onCsv }: { outcome: Outcome
         ) : null}
         <button type="button" className="gs-btn" onClick={onCsv} disabled={exportBlocked || stale}>
           Exportar CSV
+        </button>
+        <button type="button" className="gs-btn" onClick={onReport} disabled={exportBlocked || stale}>
+          Exportar informe (JSON)
         </button>
         {stale ? <span className="wall-meta">Recalcula para exportar</span> : null}
       </div>
@@ -278,6 +293,15 @@ export default function WallPage() {
     }
   }
 
+  /** `{ document, report }`: el documento con el que se calculó el informe mostrado, y el informe (MB-E16 punto 14). */
+  function exportReport() {
+    if (draftBlock || stale || outcome.kind !== 'ok') return;
+    const calculated = JSON.parse(outcome.text) as Doc;
+    const name = reportFileName(calculated);
+    download(name, serializeReport(calculated, outcome.report), 'application/json');
+    setNotice(`Informe exportado: ${name}.`);
+  }
+
   const stale = outcome.kind === 'ok' && outcome.text !== currentText;
   const canCalculate = outcome.kind !== 'running' && !draftBlock;
 
@@ -432,7 +456,13 @@ export default function WallPage() {
 
         <section className="wall-panel gs-card" aria-labelledby="wall-result-title" aria-live="polite">
           <h2 id="wall-result-title">Resultado</h2>
-          <ResultView outcome={outcome} stale={stale} exportBlocked={draftBlock} onCsv={() => void exportCsv()} />
+          <ResultView
+            outcome={outcome}
+            stale={stale}
+            exportBlocked={draftBlock}
+            onCsv={() => void exportCsv()}
+            onReport={exportReport}
+          />
         </section>
       </main>
     </div>
