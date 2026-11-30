@@ -23,14 +23,17 @@ export const WALL_TYPE_TITLES: Readonly<Record<WallKind, string>> = {
   cantilever_sheet_pile: 'Tablestaca en voladizo',
 };
 
-/** Lo que el talud pasa al muro al cambiar (MB-E20 punto 3): un archivo abierto o un documento nuevo del tipo pedido. */
-export type WallInitial = { text: string; fileName: string | null } | { newKind: WallKind };
+// `WallInitial` se define una sola vez, en `wall/start.ts` (MB-E22.2): aquí solo se reexporta, sin código.
+export type { WallInitial } from './wall/start';
 
-/** Lo que el muro pasa al talud al abrir un `.ogs.json` (`null` en «Nuevo ▸ Talud»: el modelo inicial del editor). */
-export interface SlopeOpen {
-  text: string;
-  fileName: string;
-}
+/** Los dos modelos nuevos del talud que el muro pide: «Talud vacío» y «Talud simple…» (MB-E22.1). */
+export type SlopeNew = 'empty' | 'simple';
+
+/**
+ * Lo que el muro pasa al talud (MB-E22.2): un `.ogs.json` abierto, o un modelo nuevo («Talud vacío», con el modelo vacío;
+ * «Talud simple…», con el modelo vacío y el diálogo de talud simple abierto). Nunca `null`: cada cambio dice qué abre.
+ */
+export type SlopeOpen = { text: string; fileName: string } | { newSlope: SlopeNew };
 
 /** El tipo que pide la URL: `?herramienta=muros` abre un muro; sin el parámetro, un talud (los enlaces viejos siguen valiendo). */
 export function kindFromSearch(search: string): AppKind {

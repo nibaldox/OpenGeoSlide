@@ -12,8 +12,9 @@ import { realReport } from './testReports';
 const ok = (report: WallAnyReport): WallRun => ({ kind: 'ok', revision: 1, report, text: '{}' });
 
 describe('chip de estado (sin el motor)', () => {
-  it('sin calcular, calculando y con error', () => {
-    expect(wallRunStatus({ kind: 'idle' }, true)).toMatchObject({ text: 'Sin calcular', tone: 'neutral' });
+  // MB-E22.5: el mismo vocabulario que el talud («Listo para calcular», «Resultados desactualizados»).
+  it('sin resultado, «Listo para calcular»; calculando y con error no cambian', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true)).toMatchObject({ text: 'Listo para calcular', tone: 'neutral' });
     expect(wallRunStatus({ kind: 'running', revision: 1 }, true)).toMatchObject({ text: 'Calculando…', tone: 'accent' });
     expect(wallRunStatus({ kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } }, true)).toMatchObject({
       text: 'Error de cálculo',
@@ -21,8 +22,18 @@ describe('chip de estado (sin el motor)', () => {
     });
   });
 
-  it('un resultado de otra versión dice «Cambios sin calcular» y tono de aviso, sin mirar el informe', () => {
-    expect(wallRunStatus(ok({} as WallAnyReport), false)).toMatchObject({ text: 'Cambios sin calcular', tone: 'warn' });
+  it('un resultado de otra versión dice «Resultados desactualizados» y tono de aviso, sin mirar el informe', () => {
+    expect(wallRunStatus(ok({} as WallAnyReport), false)).toMatchObject({ text: 'Resultados desactualizados', tone: 'warn' });
+  });
+
+  it('ningún texto del chip usa ya «Sin calcular» ni «Cambios sin calcular»', () => {
+    const texts = [
+      wallRunStatus({ kind: 'idle' }, true),
+      wallRunStatus({ kind: 'running', revision: 1 }, true),
+      wallRunStatus({ kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } }, true),
+      wallRunStatus(ok({} as WallAnyReport), false),
+    ].map((s) => s.text);
+    expect(texts.join('|')).not.toMatch(/Sin calcular|Cambios sin calcular/);
   });
 });
 

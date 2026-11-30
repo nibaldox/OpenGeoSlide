@@ -65,7 +65,7 @@ export interface WallJsonEditor {
 
 /** Chip de estado de la cabecera (`span.gs-chip.ua-chip[data-tone]`, `data-testid="run-status"`). */
 export interface WallRunStatus {
-  /** Una línea corta: «Sin calcular», «Calculando…», «Calculado · FS mín. 1,380», «Cambios sin calcular», «Error de cálculo». */
+  /** Una línea corta: «Listo para calcular», «Calculando…», «Calculado · FS mín. 1,380», «Resultados desactualizados», «Error de cálculo». */
   text: string;
   /** Tono del chip; nunca `ok` junto a un FS (regla del armazón). */
   tone: 'neutral' | 'accent' | 'warn' | 'danger';
