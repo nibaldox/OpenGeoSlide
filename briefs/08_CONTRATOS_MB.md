@@ -842,7 +842,7 @@ sobre el texto anterior del contrato.
    la teoría elegida): si no, `InvalidDocument` con `path` `design.passive_factor_of_safety` y un mensaje con los dos
    valores. Además, TV-9 deja de ser solo una prueba: después de resolver, el motor comprueba los residuos con las
    tolerancias del contrato (`1e-9·P` y `1e-9·P·(H + D)`; si en algún ejemplo publicado o sintético no alcanza, usa
-   `1e-7` y lo dice en el informe de la tarea) y la geometría (`L₃ ≥ 0`, `L₅ ≤ L₄`, nodos del diagrama en profundidad
+   `1e-7` y lo dice en su informe de entrega) y la geometría (`L₃ ≥ 0`, `L₅ ≤ L₄`, nodos del diagrama en profundidad
    creciente); si algo falla, devuelve un error de cálculo (nunca un resultado). Evidencia: `φ = 8°`, `FS_p = 2`
    devolvía éxito con un residuo de fuerza de 1121 kN/m; `FS_p = 20` en Das, una ficha que cae.
 4. **Sobrecarga en el activo bajo el fondo de la excavación (RMB-A-05; ALTA).** FHWA §5.5.3: «the active earth
@@ -851,7 +851,7 @@ sobre el texto anterior del contrato.
    es conservador. Desde aquí: **MB-19** `B = b·K_A2·(γ₁·H + q)`; **MB-21** `act = b·K_A2·((γ₁·H + q)·D_adopt +
    γ₂·D_adopt²/2)`. La variante sin activo (MB-20) no cambia. El oráculo público (`verification/wall/oraculo.py`)
    cambia igual y su fixture `oraculo_mb.json` se regenera; cambian S1 y FHWA (las dos tienen `q > 0`; FHWA no compara
-   el empotramiento, MB-E5); el caso de la tarea tiene `q = 0` y no cambia.
+   el empotramiento, MB-E5); la regresión privada tiene `q = 0` y no cambia.
 5. **Brazo del empuje sísmico con `k_v ≠ 0` (RMB-A-01, RMB-C-01; dos lentes; MEDIA, riesgo de diseño).** EM-5 sigue a
    Kramer (1996) al pie de la letra (`h = (P_A·H/3 + ΔP_AE·0,6H)/P_AE`, con `P_A` sin `k_v`), y así reproduce su
    ejemplo 11.1 (`h = 1,98 m`, `M = 137 kN·m/m`). La regla no cambia. Pero con `k_v > 0` y `k_h` chico, `ΔP_AE` sale
