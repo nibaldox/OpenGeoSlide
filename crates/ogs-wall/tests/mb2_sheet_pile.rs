@@ -16,11 +16,14 @@ fn fixture() -> Value {
 }
 
 fn block<'a>(fx: &'a Value, name: &str) -> &'a Value {
-    fx.get(name).unwrap_or_else(|| panic!("falta el bloque {name}"))
+    fx.get(name)
+        .unwrap_or_else(|| panic!("falta el bloque {name}"))
 }
 
 fn num(v: &Value, key: &str) -> f64 {
-    v[key].as_f64().unwrap_or_else(|| panic!("falta el número {key}"))
+    v[key]
+        .as_f64()
+        .unwrap_or_else(|| panic!("falta el número {key}"))
 }
 
 /// `|a − b| ≤ rel·|b|`.
@@ -214,9 +217,15 @@ fn das_matches_the_regression_block_to_1e9() {
     let fx = fixture();
     let want = block(&fx, "das_tablestaca_en_arena");
     let r = solve(&das_input());
-    let comparacion = want["comparacion"].as_object().expect("comparacion es un objeto");
+    let comparacion = want["comparacion"]
+        .as_object()
+        .expect("comparacion es un objeto");
     for (key, entry) in comparacion {
-        same(&format!("das.{key}"), das_value(&r, key), num(entry, "calculado"));
+        same(
+            &format!("das.{key}"),
+            das_value(&r, key),
+            num(entry, "calculado"),
+        );
     }
     assert_eq!(comparacion.len(), 16, "el bloque de Das trae 16 cifras");
     assert_residuals("das", &r, 5.0 + r.embedment);
@@ -229,9 +238,17 @@ fn s3_with_water_fs_1_matches_the_fixture() {
     let want = &bloque["fs_1"];
     let r = solve(&s3_water_input(&bloque["entradas"], 1.0));
     compare_block("s3 agua FS 1", &r, want);
-    assert_residuals("s3 agua FS 1", &r, num(&bloque["entradas"], "L1") + num(&bloque["entradas"], "L2") + r.embedment);
+    assert_residuals(
+        "s3 agua FS 1",
+        &r,
+        num(&bloque["entradas"], "L1") + num(&bloque["entradas"], "L2") + r.embedment,
+    );
     let integrated = r.max_moment + r.residuals.max_moment_integrated;
-    same("s3 agua FS 1: Mmax_numerico", integrated, num(&want["residuos"], "Mmax_numerico"));
+    same(
+        "s3 agua FS 1: Mmax_numerico",
+        integrated,
+        num(&want["residuos"], "Mmax_numerico"),
+    );
 }
 
 #[test]
@@ -247,7 +264,11 @@ fn s3_with_water_fs_1_5_matches_the_fixture() {
         num(&bloque["entradas"], "L1") + num(&bloque["entradas"], "L2") + r.embedment,
     );
     let integrated = r.max_moment + r.residuals.max_moment_integrated;
-    same("s3 agua FS 1,5: Mmax_numerico", integrated, num(&want["residuos"], "Mmax_numerico"));
+    same(
+        "s3 agua FS 1,5: Mmax_numerico",
+        integrated,
+        num(&want["residuos"], "Mmax_numerico"),
+    );
 }
 
 #[test]
@@ -270,7 +291,11 @@ fn s3_dry_matches_the_fixture_with_gamma_submerged_equal_gamma() {
     let bloque = block(&fx, "sintetico_s3_seco");
     let r = solve(&s3_dry_input(&bloque["entradas"], 1.0));
     assert_eq!(r.l2, 0.0, "sin agua, L₂ = 0");
-    assert_eq!(r.gamma_submerged, num(&bloque["entradas"], "gamma"), "sin agua, γ′ = γ");
+    assert_eq!(
+        r.gamma_submerged,
+        num(&bloque["entradas"], "gamma"),
+        "sin agua, γ′ = γ"
+    );
     assert_eq!(r.sigma1, r.sigma2, "con L₂ = 0, σ′₁ = σ′₂");
     compare_block("s3 seco", &r, &bloque["fs_1"]);
     assert_residuals("s3 seco", &r, 4.5 + r.embedment);
@@ -288,8 +313,15 @@ fn dry_diagram_repeats_the_point_at_the_water_level() {
     let fx = fixture();
     let bloque = block(&fx, "sintetico_s3_seco");
     let r = solve(&s3_dry_input(&bloque["entradas"], 1.0));
-    assert_eq!(r.diagram[1], r.diagram[2], "los puntos 2 y 3 del diagrama coinciden");
-    assert_eq!(r.diagram[0], [0.0, 0.0], "el primer punto del diagrama es el origen");
+    assert_eq!(
+        r.diagram[1], r.diagram[2],
+        "los puntos 2 y 3 del diagrama coinciden"
+    );
+    assert_eq!(
+        r.diagram[0],
+        [0.0, 0.0],
+        "el primer punto del diagrama es el origen"
+    );
 }
 
 #[test]
@@ -298,6 +330,10 @@ fn quartic_root_satisfies_tv6_with_its_coefficients() {
     let r = solve(&das_input());
     let x = r.l4;
     let q = x.powi(4) + r.a1 * x.powi(3) - r.a2 * x.powi(2) - r.a3 * x - r.a4;
-    let scale = x.powi(4) + r.a1.abs() * x.powi(3) + r.a2.abs() * x.powi(2) + r.a3.abs() * x + r.a4.abs();
-    assert!(q.abs() <= 1e-9 * scale, "residuo de la cuártica {q} (escala {scale})");
+    let scale =
+        x.powi(4) + r.a1.abs() * x.powi(3) + r.a2.abs() * x.powi(2) + r.a3.abs() * x + r.a4.abs();
+    assert!(
+        q.abs() <= 1e-9 * scale,
+        "residuo de la cuártica {q} (escala {scale})"
+    );
 }
