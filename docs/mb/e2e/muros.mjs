@@ -2233,6 +2233,12 @@ const NOTACION_EXCEPCIONES = [
     contenedor: 'textbox',
   },
 ];
+/**
+ * MB-P2E2 (punto 1): una letra seguida de un espacio y de un subíndice que sí tiene forma Unicode es un respaldo mal
+ * elegido («k v» en vez de «kᵥ», «γ sat» en vez de «γₛₐₜ»). Los respaldos legítimos («D mín», «M máx», «L f1», «f y»)
+ * no tienen subíndice Unicode y no casan.
+ */
+const SUBINDICE_SEPARADO = /(?<![\p{L}\p{N}])(?:k [vhi]|γ sat|FS p|δ a|D p|p [es]|k h,lím)(?![\p{L}\p{N}])/u;
 /** Texto con las excepciones quitadas; `null` si no queda notación entre letras. */
 function notacionEn(texto) {
   let limpio = texto;
@@ -2264,9 +2270,11 @@ async function notacionEnPagina(page, cdp, donde) {
   const texto = await page.locator('[data-testid="wall-app"]').evaluate((el) => el.innerText);
   for (const linea of texto.split('\n')) {
     if (notacionEn(linea) !== null) hallazgos.push({ donde, tipo: 'texto', linea: linea.trim().slice(0, 160) });
+    if (SUBINDICE_SEPARADO.test(linea)) hallazgos.push({ donde, tipo: 'texto', regla: 'separado', linea: linea.trim().slice(0, 160) });
   }
   for (const nombre of await nombresAccesibles(cdp)) {
     if (notacionEn(nombre) !== null) hallazgos.push({ donde, tipo: 'nombre', nombre: nombre.slice(0, 160) });
+    if (SUBINDICE_SEPARADO.test(nombre)) hallazgos.push({ donde, tipo: 'nombre', regla: 'separado', nombre: nombre.slice(0, 160) });
   }
   return hallazgos;
 }
@@ -2309,11 +2317,18 @@ async function notacion(browser) {
       }
     }
   }
-  const unicos = [...new Set(hallazgos.map((h) => h.linea ?? h.nombre))];
+  const separados = hallazgos.filter((h) => h.regla === 'separado');
+  const guion = hallazgos.filter((h) => h.regla !== 'separado');
+  const unicos = [...new Set(guion.map((h) => h.linea ?? h.nombre))];
   check(
     'notación: ningún texto visible ni nombre accesible de la página de muros tiene «X_y» entre letras (4 tipos, sus pasos y vistas, claro y oscuro)',
-    hallazgos.length === 0,
-    { estados, hallazgos: hallazgos.length, distintos: unicos.length, ejemplos: hallazgos.slice(0, 8) },
+    guion.length === 0,
+    { estados, hallazgos: guion.length, distintos: unicos.length, ejemplos: guion.slice(0, 8) },
+  );
+  check(
+    'notación: ningún texto visible ni nombre accesible tiene una letra, un espacio y un subíndice con forma Unicode («k v», «γ sat»)',
+    separados.length === 0,
+    { estados, hallazgos: separados.length, distintos: [...new Set(separados.map((h) => h.linea ?? h.nombre))].length, ejemplos: separados.slice(0, 8) },
   );
 }
 

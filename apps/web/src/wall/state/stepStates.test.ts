@@ -44,14 +44,14 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
     ['Relleno y cimentación', 'done', 'φ′ 34° / 30° · recubrimiento 0,5 m'],
     ['Agua y sobrecarga', 'optional', 'Sin sobrecarga'],
     ['Interfaz y pasivo', 'done', 'δₐ/φ′ 0,67 · Dₚ 0,9 m'],
-    ['Sismo', 'done', 'kₕ 0–0,7 · k v 0,05 · 2 métodos'],
+    ['Sismo', 'done', 'kₕ 0–0,7 · kᵥ 0,05 · 2 métodos'],
     ['Teorías', 'done', 'Rankine y Coulomb'],
   ],
   kramer_ejemplo_11_1: [
     ['Muro y documento', 'done', 'H 5 m'],
     ['Terreno', 'done', 'γ 17,27 kN/m³ · φ′ 34°'],
     ['Interfaz', 'done', 'δ 17° · φ′ 34°'],
-    ['Sismo', 'done', 'kₕ 0,15 · k v 0,075 · 2 métodos'],
+    ['Sismo', 'done', 'kₕ 0,15 · kᵥ 0,075 · 2 métodos'],
   ],
   das_tablestaca: [
     ['Muro y documento', 'done', 'Altura retenida 5 m'],
