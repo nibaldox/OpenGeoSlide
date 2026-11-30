@@ -145,6 +145,12 @@ describe('mín. en la tabla de casos (punto 13 de MB-E16)', () => {
     expect(rows[2]?.minSliding).toBe(false);
   });
 
+  it('la columna «sin pasivo» también marca su mínimo (MB-E16 punto 13): el de 0,7 del tercer caso', () => {
+    const rows = caseRows(cases, 'rankine');
+    expect(rows.findIndex((r) => r.minSlidingWithout)).toBe(2);
+    expect(rows.filter((r) => r.minSlidingWithout)).toHaveLength(1);
+  });
+
   it('sin ningún FS numérico al deslizamiento, no hay «mín.» en esa columna', () => {
     const none = cases.map((c) => ({ ...c, fs_sliding: null }));
     expect(caseRows(none, 'rankine').some((r) => r.minSliding)).toBe(false);
