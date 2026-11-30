@@ -747,3 +747,19 @@ de volcamiento; roce de las interfaces como razón o como ángulo (D15); sin el 
   informe está presente. La correspondencia con `PQ_h`/`PQ_v` del oráculo vale solo con sobrecarga.
 - **Columnas del barrido sísmico:** se calculan siempre las de Mononobe-Okabe y la de Seed y Whitman; `methods`
   solo dice cuáles pidió el documento (la web y el PDF muestran esas).
+
+### MB-E8 · 1 ulp entre el δ estático y el sísmico de S2 (T0.3)
+
+El oráculo calcula el `δ_a` del muro como `(2/3)·34 = 22.666666666666664` y el del barrido sísmico de S2 como
+`2·34/3 = 22.666666666666668`. El documento S2 conserva la razón `2/3` del plan; la prueba de T0.3 fija esa
+diferencia de 1 ulp como única excepción en la igualdad exacta de entradas. El motor usa un solo `δ_a` para los dos;
+la diferencia queda muy por debajo de la tolerancia de 1e-9.
+
+### MB-E9 · Barrido sísmico y residuos de la tablestaca (ola E y S)
+
+- En una fila `no_solution`, `psi` y `delta_pae_seed_whitman` se informan igual (no dependen de que exista
+  solución); solo `kae`, `pae`, `delta_pae`, `delta_pae_horizontal`, `resultant_height` y `overturning_moment` van
+  `null`. Es lo que hace el oráculo.
+- `residuals.max_moment_integrated` es la diferencia `M_integrado − M_máx` (kN·m/m), no el momento integrado; la
+  puerta es `|diferencia| ≤ 1e-9·M_máx`.
+- Cada brief fija su `CARGO_TARGET_DIR`: el entorno de los escritores puede heredar el de otro worktree.
