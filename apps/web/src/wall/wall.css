@@ -368,6 +368,8 @@
 
 .wall-block {
   display: grid;
+  /* Una sola columna que no crece con su contenido: una tabla ancha se desplaza, no ensancha el bloque. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
   /* Una tabla ancha (barrido sísmico, casos) se desplaza dentro de su bloque; no ensancha la página. */
