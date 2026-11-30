@@ -1,5 +1,6 @@
-// Guion e2e de la carga diferida del editor (MB-E17 punto 1, U-10): `/?herramienta=muros` no descarga el módulo del
-// editor, y `/` sigue cargándolo con su respaldo accesible («Cargando el editor…») y su motor («ogs-core»).
+// Guion e2e de la carga diferida (MB-E17 punto 1, U-10, y el banco diferido): `/?herramienta=muros` no descarga el módulo
+// del editor ni el del banco, y `/` sigue cargando el editor con su respaldo accesible («Cargando el editor…») y su
+// motor («ogs-core»).
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, sin dependencias del repo).
 //
 // Uso: OGS_URL=http://127.0.0.1:5213/ OGS_Q=<carpeta con playwright-core> node docs/mb/e2e/carga_diferida.mjs
@@ -26,6 +27,9 @@ const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 const WALL = new URL('?herramienta=muros', BASE).toString();
 const EDITOR_TEXT = 'Sismo (pseudoestático)';
 const EDITOR_MARK = Buffer.from(EDITOR_TEXT, 'utf8');
+// El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
+const BENCH_TEXT = 'Benchmark terminado.';
+const BENCH_MARK = Buffer.from(BENCH_TEXT, 'utf8');
 mkdirSync(OUT, { recursive: true });
 
 const results = [];
@@ -71,6 +75,7 @@ async function visit(browser, { label, url, hold = false }) {
           bytes: body.length,
           gzip: gzipSync(body, { level: 9 }).length,
           editor: body.includes(EDITOR_MARK),
+          banco: body.includes(BENCH_MARK),
         });
       })(),
     );
@@ -140,11 +145,17 @@ async function valueOf(page, label) {
 /** Tabla de peticiones de una ruta: una línea INFO por respuesta y una de totales. */
 function report(label, records) {
   const rows = records.map((r) => ({ ...r }));
-  for (const r of rows) console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '');
+  for (const r of rows)
+    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '');
   const scripts = rows.filter((r) => r.type === 'script' || r.type === 'fetch' || r.path.endsWith('.js') || r.path.endsWith('.wasm'));
   const total = rows.reduce((acc, r) => ({ bytes: acc.bytes + r.bytes, gzip: acc.gzip + r.gzip }), { bytes: 0, gzip: 0 });
   console.log('INFO', label, `peticiones=${rows.length}`, `bytes=${total.bytes}`, `gzip=${total.gzip}`, `archivos_js_y_wasm=${scripts.length}`);
-  return { peticiones: rows.length, ...total, editor: rows.filter((r) => r.editor).map((r) => r.path) };
+  return {
+    peticiones: rows.length,
+    ...total,
+    editor: rows.filter((r) => r.editor).map((r) => r.path),
+    banco: rows.filter((r) => r.banco).map((r) => r.path),
+  };
 }
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
@@ -165,6 +176,9 @@ try {
     const wallRoute = report('muros', w.records);
     summary.rutas.muros = wallRoute;
     check('muros: ninguna petición (ni al calcular) es el módulo del editor', wallRoute.editor.length === 0, { editor: wallRoute.editor });
+    check('muros: ninguna petición es el chunk del banco («Benchmark terminado.»)', wallRoute.banco.length === 0, {
+      banco: wallRoute.banco,
+    });
     check('muros: sin errores de página', w.pageErrors.length === 0, { errores: w.pageErrors.slice(0, 3) });
   } finally {
     await w.ctx.close();
@@ -186,6 +200,7 @@ try {
     });
     const banner = (await e.page.locator('[data-testid="engine-banner"]').textContent())?.trim() ?? '';
     check('editor: el motor del editor es ogs-core', /ogs-core/.test(banner), { banner });
+    check('editor: tampoco pide el chunk del banco', editorRoute.banco.length === 0, { banco: editorRoute.banco });
     check('editor: sin errores de página', e.pageErrors.length === 0, { errores: e.pageErrors.slice(0, 3) });
   } finally {
     await e.ctx.close();
