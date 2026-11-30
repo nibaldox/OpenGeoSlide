@@ -524,6 +524,9 @@ export default function App() {
             <IconHelp size={16} />
             <span className="ua-btn-label">Ayuda</span>
           </button>
+          <a className="gs-btn" href="?herramienta=muros" aria-label="Diseño de muros">
+            Muros
+          </a>
           <ThemeToggle />
           <div className="ua-menu-slot" ref={setMenuNode} />
         </div>
