@@ -1,6 +1,8 @@
 // Lógica de la página de muros que no es de React: formato de números con coma decimal, lectura de los errores del
 // motor (`InvalidDocument: ruta: mensaje`) y armado de las filas de las tablas a partir del informe. Sin DOM.
 
+import { translateJsonMessage, translateSchemaMessage } from './schemaErrors';
+
 /** Subconjunto del informe de `ogs_wall::design_json` (crates/ogs-wall, formato del informe 0.1) que muestra la página. */
 export interface WallWarning {
   code: string;
@@ -78,8 +80,12 @@ export function fsText(value: number | null | undefined): string {
   return formatNumber(value, FS_DECIMALS);
 }
 
+/**
+ * Un error del documento: `message` es el texto para el usuario (traducido, MB-E23.4) y `raw` el del motor, que va en el
+ * `title` del mensaje.
+ */
 export type WallErrorView =
-  | { kind: 'document'; code: 'InvalidDocument' | 'Json'; path: string; message: string }
+  | { kind: 'document'; code: 'InvalidDocument' | 'Json'; path: string; message: string; raw: string }
   | { kind: 'text'; message: string };
 
 const DOCUMENT_PREFIX = 'InvalidDocument: ';
@@ -92,13 +98,22 @@ export function parseWallError(text: string): WallErrorView {
   if (text.startsWith(DOCUMENT_PREFIX)) {
     const rest = text.slice(DOCUMENT_PREFIX.length);
     const match = PATH_PATTERN.exec(rest);
-    if (match) return { kind: 'document', code: 'InvalidDocument', path: match[1], message: match[2] };
-    return { kind: 'document', code: 'InvalidDocument', path: '', message: rest };
+    if (match) {
+      const raw = match[2] ?? '';
+      return { kind: 'document', code: 'InvalidDocument', path: match[1] ?? '', message: translateSchemaMessage(raw), raw };
+    }
+    return { kind: 'document', code: 'InvalidDocument', path: '', message: translateSchemaMessage(rest), raw: rest };
   }
   if (text.startsWith(JSON_PREFIX)) {
-    return { kind: 'document', code: 'Json', path: '', message: text.slice(JSON_PREFIX.length) };
+    const raw = text.slice(JSON_PREFIX.length);
+    return { kind: 'document', code: 'Json', path: '', message: translateJsonMessage(raw), raw };
   }
   return { kind: 'text', message: text };
+}
+
+/** Texto del `title` de un error: el original del motor (documento) o el mensaje (texto). */
+export function wallErrorTitle(view: WallErrorView): string {
+  return view.kind === 'document' ? view.raw : view.message;
 }
 
 /** Filas de la tabla de cargas (por metro de muro): T_H1, T_H2, R, M₁, M₂₃ y M_máx. */
