@@ -102,6 +102,8 @@ export interface WallHud {
    * Rankine · 1 aviso». Sale del mismo informe que las líneas.
    */
   compact: string;
+  /** Las mismas partes de la línea compacta, con su prioridad (`optional`: se oculta en tarjetas estrechas). */
+  compactParts: CompactPart[];
   lines: HudLine[];
   /** Veredicto neutral (nunca verde), o `null` si el tipo no tiene uno. */
   verdict: string | null;
@@ -118,51 +120,72 @@ export interface WallHud {
 export function hudOf(report: WallAnyReport, selected: string | null): WallHud | null {
   const body = hudBody(report, selected);
   if (body === null) return null;
-  return { ...body, compact: hudCompactOf(report, selected, body.warnings) };
+  const compactParts = hudCompactParts(report, selected, body.warnings);
+  return { ...body, compact: compactParts.map((p) => p.text).join(' · '), compactParts };
 }
 
-type HudBody = Omit<WallHud, 'compact'>;
+type HudBody = Omit<WallHud, 'compact' | 'compactParts'>;
 
-/** Línea compacta del HUD (MB-P1U2): los datos del informe en una línea, con el número de avisos al final. */
-function hudCompactOf(report: WallAnyReport, selected: string | null, warnings: number): string {
+/** Trozo de la línea compacta del HUD. Las opcionales se ocultan en tarjetas estrechas (CSS): la línea no pasa de una. */
+export interface CompactPart {
+  text: string;
+  optional: boolean;
+}
+
+/** Partes de la línea compacta del HUD (MB-P1U2): lo esencial primero; el caso, el número de avisos y las cifras
+ * secundarias son opcionales (en tarjetas estrechas, el botón las muestra al desplegar). */
+function hudCompactParts(report: WallAnyReport, selected: string | null, warnings: number): CompactPart[] {
   const kind = reportKind(report);
-  const avisos = warnings === 0 ? null : warnings === 1 ? '1 aviso' : `${warnings} avisos`;
-  const join = (parts: (string | null)[]): string => parts.filter((p): p is string => p !== null && p !== '').join(' · ');
+  const avisos: CompactPart | null = warnings === 0 ? null : { text: warnings === 1 ? '1 aviso' : `${warnings} avisos`, optional: true };
+  const parts = (list: (CompactPart | null)[]): CompactPart[] => list.filter((p): p is CompactPart => p !== null);
   if (kind === 'cantilever_retaining') {
     const r = report as WallRetainingReport;
     const chosen = selected === null ? undefined : r.stability.cases.find((c) => c.id === selected);
     if (chosen !== undefined) {
-      return join([`FS desliz. ${slidingText(chosen.fs_sliding)}`, `volc. ${fsText(chosen.fs_overturning)}`, CASE_LABEL[chosen.id], avisos]);
+      return parts([
+        { text: `FS desliz. ${slidingText(chosen.fs_sliding)}`, optional: false },
+        { text: `volc. ${fsText(chosen.fs_overturning)}`, optional: false },
+        { text: CASE_LABEL[chosen.id], optional: true },
+        avisos,
+      ]);
     }
     const ex = retainingExtremes(r.stability.cases);
-    return join([
-      `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`,
-      `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`,
-      ex.sliding ? CASE_LABEL[ex.sliding.caseId] : null,
+    return parts([
+      { text: `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`, optional: false },
+      { text: `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`, optional: false },
+      ex.sliding ? { text: CASE_LABEL[ex.sliding.caseId], optional: true } : null,
       avisos,
     ]);
   }
   if (kind === 'soldier_pile_lagging') {
     const d = (report as WallReport).design;
-    return join([
-      d.feasible ? 'Factible' : 'No factible',
-      `s ${formatNumber(d.spacing, 2)} m`,
-      `θ ${formatNumber(d.inclination, 1)}°`,
-      `${d.piles} pilas`,
-      `${d.anchors} anclajes`,
+    return parts([
+      { text: d.feasible ? 'Factible' : 'No factible', optional: false },
+      { text: `s ${formatNumber(d.spacing, 2)} m`, optional: false },
+      { text: `θ ${formatNumber(d.inclination, 1)}°`, optional: true },
+      { text: `${d.piles} pilas`, optional: true },
+      { text: `${d.anchors} anclajes`, optional: true },
       avisos,
     ]);
   }
   if (kind === 'cantilever_sheet_pile') {
     const b = (report as WallSheetPileReport).sheet_pile;
-    return join([`ficha ${formatNumber(b.embedment_adopted, 2)} m`, `momento ${formatNumber(b.max_moment, 1)} kN·m/m`, avisos]);
+    return parts([
+      { text: `ficha ${formatNumber(b.embedment_adopted, 2)} m`, optional: false },
+      { text: `M_máx ${formatNumber(b.max_moment, 1)} kN·m/m`, optional: false },
+      avisos,
+    ]);
   }
   const s = (report as WallEarthThrustReport).seismic;
   const mononobe = s.methods.includes('mononobe_okabe');
   const solved = s.rows.filter((row) => (mononobe ? row.status === 'ok' && row.delta_pae !== null : true));
   const row = solved[solved.length - 1] ?? null;
   const dp = row === null ? null : mononobe ? row.delta_pae : row.delta_pae_seed_whitman;
-  return join([`ΔP_AE ${dp === null ? 'sin solución' : `${formatNumber(dp, 2)} kN/m`}`, `P_A ${formatNumber(s.static_thrust, 2)} kN/m`, avisos]);
+  return parts([
+    { text: `ΔP_AE ${dp === null ? 'sin solución' : `${formatNumber(dp, 2)} kN/m`}`, optional: false },
+    { text: `P_A ${formatNumber(s.static_thrust, 2)} kN/m`, optional: true },
+    avisos,
+  ]);
 }
 
 function hudBody(report: WallAnyReport, selected: string | null): HudBody | null {

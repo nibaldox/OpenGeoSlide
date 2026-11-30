@@ -151,3 +151,13 @@ describe.skipIf(!wallWasmBuilt)('HUD compacto (MB-P1U2): una línea con los dato
     expect(hud?.compact).toBe('Factible · s 2,50 m · θ 15,0° · 40 pilas · 80 anclajes · 2 avisos');
   });
 });
+
+describe.skipIf(!wallWasmBuilt)('HUD compacto: partes con prioridad (MB-P1U2, 390 px)', () => {
+  it('la tablestaca de Das: lo esencial no opcional; el aviso va como opcional', async () => {
+    const hud = hudOf(await realReport('das_tablestaca'), null);
+    const required = hud?.compactParts.filter((p) => !p.optional).map((p) => p.text);
+    expect(required?.[0]).toMatch(/^ficha 5,40 m$/);
+    expect(required?.[1]).toMatch(/^M_máx 209,6 kN·m\/m$/);
+    expect(hud?.compactParts.find((p) => p.text.endsWith('aviso'))?.optional).toBe(true);
+  });
+});

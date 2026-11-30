@@ -53,6 +53,16 @@ interface Geo {
   height: number;
 }
 
+/** Medida igual a la anterior: no se vuelve a pintar (evita bucles entre el hueco y la medida). */
+function sameGeo(a: Geo | null, b: Geo): boolean {
+  return a !== null && a.overlay === b.overlay && a.width === b.width && a.height === b.height && JSON.stringify([a.stage, a.hud]) === JSON.stringify([b.stage, b.hud]);
+}
+
+/** Tamaño mínimo con que se dibuja una figura (px). Sin medida (panel oculto, o antes del primer cálculo de la medida) se
+ * dibuja con él: el dibujo no se desmonta por el tamaño, así el nodo `svg` se conserva al ir y volver de cada vista (MB-E19). */
+const MIN_FIG_W = 240;
+const MIN_FIG_H = 200;
+
 /** Mide la tarjeta y el HUD. Sobre la tarjeta, la figura va en el hueco que el HUD deja libre; estático, toda la anchura. */
 function measure(card: HTMLElement, hud: HTMLElement, stage: HTMLElement): Geo {
   if (getComputedStyle(hud).position !== 'absolute') {
@@ -129,6 +139,18 @@ function hudStateOf(run: WallRun, current: boolean): HudState {
   return 'empty';
 }
 
+/** Un trozo de la línea compacta: «M_máx» va con la _ como subíndice, como en las figuras. */
+function PillText({ text }: { text: string }) {
+  const at = text.indexOf('_');
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <sub>{text.slice(at + 1)}</sub>
+    </>
+  );
+}
+
 /** Hueco de una figura: si su contenido desborda, es una región enfocable con nombre (no se recorta). */
 function FigSlot({ name, style, children }: { name: string; style: CSSProperties; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -166,16 +188,22 @@ export function WallCanvasView(props: WallViewProps) {
   const compactHud = !wide || berlin;
 
   // Antes de pintar: se mide la tarjeta y el HUD, y se vuelve a medir cuando cambian de tamaño (el HUD cambia con el cálculo).
+  // El hueco también se observa: al volver a mostrarse el panel, la tarjeta cambia de tamaño antes que el hueco (que a veces se
+  // lee con ancho 0 en ese mismo instante), y sin él la medida se quedaba en 0 hasta redimensionar la ventana (MB-P1U2).
   useLayoutEffect(() => {
     const card = cardRef.current;
     const hud = hudRef.current;
     const stage = stageRef.current;
     if (!card || !hud || !stage || typeof ResizeObserver === 'undefined') return undefined;
-    const update = () => setGeo(measure(card, hud, stage));
+    const update = () => {
+      const next = measure(card, hud, stage);
+      setGeo((prev) => (sameGeo(prev, next) ? prev : next));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(card);
     observer.observe(hud);
+    observer.observe(stage);
     return () => observer.disconnect();
   }, []);
 
@@ -186,8 +214,8 @@ export function WallCanvasView(props: WallViewProps) {
   const coveredList = covered ? [covered] : [];
 
   const specs = figuresOf(run, doc, selectedCase);
-  const width = geo?.width ?? 0;
-  const height = phone ? PHONE_FIG_H : (geo?.height ?? 0);
+  const width = Math.max(geo?.width ?? 0, MIN_FIG_W);
+  const height = phone ? PHONE_FIG_H : Math.max(geo?.height ?? 0, MIN_FIG_H);
   const pair = specs.length === 2;
   // Dos figuras lado a lado: el berlinés con 1200 px o más y hueco ancho; el resto, si el hueco es ancho (como antes).
   const sideBySide = pair && (berlin ? wide && width >= BERLIN_SIDE_MIN_W : width >= 1.2 * height);
@@ -247,9 +275,17 @@ export function WallCanvasView(props: WallViewProps) {
             aria-expanded={hudOpen}
             aria-controls={bodyId}
             data-testid="wall-hud-pill"
+            title={hud.compact}
             onClick={() => setHudOpen((open) => !open)}
           >
-            <span className="gs-mono wall-hud-pill-text">{hud.compact}</span>
+            <span className="gs-mono wall-hud-pill-text">
+              {hud.compactParts.map((part, i) => (
+                <span key={part.text} className={part.optional ? 'wall-hud-opt' : undefined}>
+                  {i > 0 ? ' · ' : ''}
+                  <PillText text={part.text} />
+                </span>
+              ))}
+            </span>
             {state === 'stale' ? (
               <span className="gs-chip rs-chip" data-tone="warn">
                 Desactualizado
@@ -315,8 +351,6 @@ export function WallCanvasView(props: WallViewProps) {
           <p className="wall-stage-note muted">
             {run.kind === 'ok' ? 'Este documento no tiene figura a escala.' : 'La figura a escala sale del cálculo: pulse «Calcular».'}
           </p>
-        ) : width < 120 || height < 120 ? (
-          <p className="wall-stage-note muted">El lienzo es demasiado pequeño para la figura: amplíe la ventana.</p>
         ) : (
           specs.map((spec, i) => (
             <FigSlot key={spec.key} name={spec.name} style={{ width: slotWidths[i], height: sideBySide ? height : undefined }}>

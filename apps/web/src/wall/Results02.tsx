@@ -232,6 +232,7 @@ function CaseTableRow({ row, selected, onSelect }: { row: CaseRow; selected: boo
         {row.isDefault ? <span className="wall-meta">(por omisión)</span> : null}
         {row.minSliding ? <span className="gs-chip wall-tag">mín. desliz.</span> : null}
         {row.minOverturning ? <span className="gs-chip wall-tag">mín. volc.</span> : null}
+        {row.minSlidingWithout ? <span className="gs-chip wall-tag">mín. sin pasivo</span> : null}
       </td>
       <td className="num">{row.sliding}</td>
       <td className="num">{row.slidingWithoutPassive}</td>

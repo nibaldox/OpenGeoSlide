@@ -140,6 +140,8 @@ export interface CaseRow {
   minSliding: boolean;
   /** Menor FS al volcamiento entre los casos. */
   minOverturning: boolean;
+  /** Menor FS al deslizamiento sin pasivo entre los casos (MB-E16 punto 13: cada columna de FS marca su mínimo). */
+  minSlidingWithout: boolean;
 }
 
 /** Índice del menor valor numérico de la fila (el primero, si hay empate); `null` si no hay ninguno. */
@@ -157,6 +159,7 @@ export function minIndexOf(values: readonly (number | null)[]): number | null {
 export function caseRows(cases: readonly WallRetainingCase[], defaultCase: WallCaseId): CaseRow[] {
   const minSliding = minIndexOf(cases.map((c) => c.fs_sliding));
   const minOverturning = minIndexOf(cases.map((c) => c.fs_overturning));
+  const minSlidingWithout = minIndexOf(cases.map((c) => c.fs_sliding_without_passive));
   return cases.map((c, i) => ({
     id: c.id,
     label: CASE_LABEL[c.id],
@@ -166,6 +169,7 @@ export function caseRows(cases: readonly WallRetainingCase[], defaultCase: WallC
     isDefault: c.id === defaultCase,
     minSliding: minSliding === i,
     minOverturning: minOverturning === i,
+    minSlidingWithout: minSlidingWithout === i,
   }));
 }
 

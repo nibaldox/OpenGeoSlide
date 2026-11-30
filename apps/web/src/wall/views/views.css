@@ -102,7 +102,17 @@ div.rs.wall-hud[data-compact='true'] {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 13px;
-  overflow-wrap: anywhere;
+  /* Una sola línea siempre: las partes opcionales se ocultan antes (abajo); lo que aun así no quepa se corta con «…» y el
+   * texto completo va en `title` del botón. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Tarjeta estrecha (< 480 px, p. ej. 390 px): el caso, los avisos y las cifras secundarias van al desplegar, no en la línea. */
+@container (max-width: 479px) {
+  .wall-hud-opt {
+    display: none;
+  }
 }
 /* El cuerpo del HUD: en el modo normal (flotante o franja) no es caja, para que su maquetación sea la de siempre. */
 .wall-hud-body {
