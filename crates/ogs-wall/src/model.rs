@@ -967,6 +967,11 @@ fn section<T: DeserializeOwned>(obj: &Map<String, Value>, key: &str) -> Result<T
         .map_err(|e| schema_error(key, &e))
 }
 
+/// A number with three decimals and the decimal comma (`0,660`), as the messages of the sheet pile (MB-E16 point 3).
+fn decimal3(value: f64) -> String {
+    format!("{value:.3}").replace('.', ",")
+}
+
 fn invalid(path: &str, message: impl Into<String>) -> WallError {
     WallError::InvalidDocument {
         path: path.to_string(),
@@ -1769,6 +1774,20 @@ impl SheetPileDocument {
                     "debe ser mayor o igual que 1",
                 ));
             }
+        }
+        // MB-E16 point 3: TV-6 needs K_P/FS_p > K_A, or the embedment is not finite (no solution, no result).
+        let fs_design = self.design.passive_factor_of_safety.unwrap_or(1.0);
+        let kp_design = rankine_kp(soil.friction_angle) / fs_design;
+        let ka = rankine_ka(soil.friction_angle);
+        if kp_design.is_nan() || kp_design <= ka {
+            return Err(invalid(
+                "design.passive_factor_of_safety",
+                format!(
+                    "K_P/FS_p = {} no supera K_A = {}: TV-6 exige K_P/FS_p > K_A; con este factor de seguridad no hay empotramiento finito; reduzca FS_p",
+                    decimal3(kp_design),
+                    decimal3(ka)
+                ),
+            ));
         }
         if let Some(increase) = self.design.embedment_increase {
             non_negative("design.embedment_increase", increase)?;

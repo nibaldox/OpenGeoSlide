@@ -560,6 +560,11 @@ pub(crate) fn sheet_pile(doc: &SheetPileDocument) -> Result<SheetPileReport, Wal
         phi_deg: soil.friction_angle,
         fs_passive: fs,
     });
+    // MB-E16 point 3: an equilibrium that does not close (TV-9) or a geometry out of order is an error, not a result.
+    sheet_pile::check(&result).map_err(|message| WallError::InvalidDocument {
+        path: "design.passive_factor_of_safety".to_string(),
+        message,
+    })?;
     let embedment_adopted = result.embedment * (1.0 + increase);
     let block = SheetPileBlock {
         ka: result.ka,
