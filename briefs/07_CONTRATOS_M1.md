@@ -1212,3 +1212,31 @@ coordinador reprodujo. Las decisiones sobre RM1C3B-01 son del usuario.**
   aceptación.
 - **El PDF y la identidad** (RM1C2-01, 03 y 04) siguen sin confirmación externa. La decisión de cómo revisarlos está
   pendiente del usuario, porque Antigravity no tiene cuota.
+
+### E18t · Arbitraje de la revisión RM1C-3p (Terra, el PDF y la identidad)
+
+**Coordinador, 2026-11-29. La revisión se hizo sobre `626ed9c` y dio «confirmadas con observaciones». El coordinador
+reprodujo RM1C3P-01 leyendo la prueba.**
+
+- **Confirmado con ejecuciones propias:**
+  - RM1C2-04: sin `pdftotext`, los guiones terminan con la causa genérica después de comparar los bytes;
+  - RM1C2-01: la primera fila de cada continuación sale en la fuente normal, en el modelo de la pasada anterior y en
+    7 continuaciones de 4 tablas de un caso propio;
+  - en los tres guiones, la excepción de la figura exige que la salida con `previousRules` sea igual byte a byte a la
+    de la base, y un defecto común de dibujo da 18 diferencias y código 1;
+  - la interfaz no genera informes con `previousRules`.
+- **RM1C3P-01, MEDIA: la prueba (a) de §4 bis pasa por construcción.** La salida limpia se genera sin compresión, y las
+  dos con el defecto, con la compresión por defecto. Las desigualdades de bytes se cumplen aunque no haya defecto. Se
+  corrige la prueba:
+  - las tres salidas se generan con la misma compresión, para las dos compresiones;
+  - un control positivo: sin el defecto, la salida limpia, la salida por defecto y la de `previousRules` son iguales
+    byte a byte (en un caso donde las dos reglas eligen lo mismo), y la salida con el espía sin cambios es igual a la
+    limpia;
+  - con el defecto, las dos difieren de la limpia.
+- **RM1C3P-02, MEDIA: la prueba (c) de §4 bis solo cubre la figura de Bishop.** Un defecto exclusivo de la regla nueva en
+  la figura de otro método no tiene contra qué compararse en la base: es el límite que declara §4 bis, y la prueba (c) lo
+  cubría para un solo método. Se extiende a cada método del informe que tenga dovelas. Para cada método, en dos
+  entradas, una donde solo lo elige la regla anterior y otra donde solo lo elige la nueva, las operaciones de dibujo de
+  la figura deben ser iguales. Lleva el control de que otro método da otra figura. Si hay un modelo de prueba con
+  superficie polilínea, se agrega también.
+- Solo cambian pruebas: el código del informe y de los guiones no cambia.
