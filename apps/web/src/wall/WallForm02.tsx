@@ -36,7 +36,7 @@ import {
 import { getAt, setAt, type Doc, type Issue } from './form';
 import { NO_VALUE } from './format';
 import { stepOfPath } from './state/steps';
-import { fieldLabelOf } from './fieldLabels';
+import { fieldLabelOf, subsectionTitle } from './fieldLabels';
 import type { WallSeismicMethod, WallTheory } from './types';
 
 
@@ -421,12 +421,12 @@ export function RetainingForm({ ctx, onReplace, step }: StepFormProps) {
       ) : null}
       {step === 'relleno' ? (
         <Section id="wf2-sec-terreno" title="Terreno">
-          <BackfillFields ctx={ctx} kind="cantilever_retaining" base="ground.backfill" title="Estrato 1: relleno, detrás del muro" cohesionHint="Solo arena sin cohesión (0)." />
+          <BackfillFields ctx={ctx} kind="cantilever_retaining" base="ground.backfill" title={subsectionTitle('cantilever_retaining', 'ground.backfill')} cohesionHint="Solo arena sin cohesión (0)." />
           <BackfillFields
             ctx={ctx}
             kind="cantilever_retaining"
             base="ground.foundation"
-            title="Estrato 2: cimentación, bajo la base"
+            title={subsectionTitle('cantilever_retaining', 'ground.foundation')}
             cohesionHint="0 o más (c′₂ entra en la adhesión y en el pasivo)."
           />
           <NumberField ctx={ctx} path="ground.front_cover" label={fieldLabelOf('cantilever_retaining', 'ground.front_cover')} unit="m" required hint="0 o más. Con llave, el pasivo llega bajo la llave." />
@@ -474,7 +474,7 @@ export function EarthThrustForm({ ctx, onReplace, step }: StepFormProps) {
       ) : null}
       {step === 'terreno' ? (
         <Section id="wf2-sec-terreno" title="Terreno">
-          <BackfillFields ctx={ctx} kind="earth_thrust" base="ground.backfill" title="Relleno" cohesionHint="Solo arena sin cohesión (0)." />
+          <BackfillFields ctx={ctx} kind="earth_thrust" base="ground.backfill" title={subsectionTitle('earth_thrust', 'ground.backfill')} cohesionHint="Solo arena sin cohesión (0)." />
           <p className="wall-meta wall-span">Sin nivel freático: en la versión 0.2 este tipo solo admite «none».</p>
         </Section>
       ) : null}

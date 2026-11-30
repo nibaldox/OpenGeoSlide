@@ -121,3 +121,34 @@ export function fieldLabelOf(kind: WallKind, path: string): string {
 export function labelledPaths(kind: WallKind): readonly string[] {
   return Object.keys(LABELS[kind]);
 }
+
+/**
+ * Subsecciones del formulario con título propio dentro de un paso (el `<p className="wall-subhead">` de los estratos):
+ * prefijo de ruta → título. El formulario pinta este título y la lista de faltantes agrupa por él, así un «Peso unitario γ»
+ * del relleno no se confunde con el de la cimentación. Solo están las que el formulario titula.
+ */
+const SUBSECTIONS: Record<WallKind, readonly (readonly [prefix: string, title: string])[]> = {
+  soldier_pile_lagging: [
+    ['ground.retained', 'Estrato 1: retenido, sobre el fondo'],
+    ['ground.below_subgrade', 'Estrato 2: bajo el fondo de la excavación'],
+  ],
+  cantilever_retaining: [
+    ['ground.backfill', 'Estrato 1: relleno, detrás del muro'],
+    ['ground.foundation', 'Estrato 2: cimentación, bajo la base'],
+  ],
+  earth_thrust: [['ground.backfill', 'Relleno']],
+  cantilever_sheet_pile: [],
+};
+
+/** Título de la subsección del formulario que contiene `path` (o que tiene ese prefijo), o `null` si el campo no está en una. */
+export function subsectionOf(kind: WallKind, path: string): string | null {
+  for (const [prefix, title] of SUBSECTIONS[kind]) {
+    if (path === prefix || path.startsWith(`${prefix}.`)) return title;
+  }
+  return null;
+}
+
+/** Título de la subsección con ese prefijo de ruta, tal como la titula el formulario (el prefijo si el tipo no la tiene). */
+export function subsectionTitle(kind: WallKind, prefix: string): string {
+  return subsectionOf(kind, prefix) ?? prefix;
+}

@@ -21,7 +21,7 @@ import { plainSub } from './plainSub';
 import { NO_VALUE } from './format';
 import { NumberField, SelectField, Section, TextField, fieldId, showDecimal, parseDecimal, useDraftReport, type FormContext } from './formFields';
 import { stepOfPath } from './state/steps';
-import { fieldLabelOf } from './fieldLabels';
+import { fieldLabelOf, subsectionTitle } from './fieldLabels';
 import type { WallCatalogEntry, WallSoilName, WallDensityName } from './types';
 
 // ── Terreno ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -41,8 +41,8 @@ function GroundSection({ ctx }: { ctx: FormContext }) {
   const eff = effective(ctx.doc);
   return (
     <Section id="wf-sec-terreno" title="Terreno">
-      <SoilFields ctx={ctx} base="ground.retained" title="Estrato 1: retenido, sobre el fondo" />
-      <SoilFields ctx={ctx} base="ground.below_subgrade" title="Estrato 2: bajo el fondo de la excavación" />
+      <SoilFields ctx={ctx} base="ground.retained" title={subsectionTitle('soldier_pile_lagging', 'ground.retained')} />
+      <SoilFields ctx={ctx} base="ground.below_subgrade" title={subsectionTitle('soldier_pile_lagging', 'ground.below_subgrade')} />
       <NumberField
         ctx={ctx}
         path="ground.surcharge"

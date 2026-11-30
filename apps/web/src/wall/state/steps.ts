@@ -7,7 +7,7 @@
 
 import { getAt, parsePath, type Doc } from '../form';
 import { frictionModeOf } from '../form02';
-import { fieldLabelOf } from '../fieldLabels';
+import { fieldLabelOf, subsectionOf } from '../fieldLabels';
 import type { WallKind } from '../types';
 import {
   summaryBerlinesAnclajes,
@@ -46,6 +46,8 @@ export interface MissingField {
   readonly stepLabel: string;
   readonly path: string;
   readonly label: string;
+  /** Título de la subsección del formulario donde está el campo (p. ej. «Estrato 2: cimentación…»), si el formulario la titula. */
+  readonly section?: string;
 }
 
 /** Un paso con sus reglas de estado (uso interno de `stepStates`). */
@@ -399,7 +401,8 @@ export function missingFields(kind: WallKind, doc: Doc): MissingField[] {
   for (const step of RULES[kind]) {
     if (!step.counted(doc)) continue;
     for (const path of step.missingPaths(doc)) {
-      out.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path) });
+      const section = subsectionOf(kind, path);
+      out.push({ step: step.id, stepLabel: step.label, path, label: fieldLabelOf(kind, path), ...(section !== null ? { section } : {}) });
     }
   }
   return out;
