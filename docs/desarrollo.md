@@ -34,6 +34,19 @@ Guía para compilar, probar y orientarse en el repositorio. Para contribuir al c
     `lib.rs`, solo si existe `global`; sin él, el código y la salida son los de la 0.5.1.
 - `crates/ogs-cli/`: binario `ogs`.
 - `crates/ogs-wasm/`: wrapper WebAssembly (`wasm-bindgen`).
+- `crates/ogs-wall/`: **diseño de muros** (formato `.ogw.json`, bloque MB). `parse` lee y valida el documento en el orden
+  del contrato; `design` despacha por `wall.type`. El muro berlinés anclado (v0.1 y v0.2) usa los módulos de la primera
+  parte (`pressure`, `anchors`, `pile`, `design`, `sweep`, `catalog`, `csv`, `report`); los tres tipos de la v0.2
+  (`cantilever_retaining`, `earth_thrust` y `cantilever_sheet_pile`) usan `part2`, con `earth`, `seismic`, `retaining` y
+  `sheet_pile`. Las pruebas están en `crates/ogs-wall/tests/` (`mb_*.rs` para la primera parte, `mb2_*.rs` para la
+  segunda; `mb2_lem_crosscheck.rs` contrasta el empuje sísmico con `ogs-core`, véase
+  [`verificacion.md`](verificacion.md#muros-de-contención-ogwjson-v01-y-v02)). `*_private.rs` son las regresiones
+  privadas: se ignoran sin sus datos.
+- `crates/ogs-wall-wasm/`: wrapper WebAssembly de `ogs-wall` (`wall_design_json`, `wall_alternatives_csv` y `version`).
+  `apps/web/scripts/build-wasm.sh` lo compila junto con `ogs-wasm` y deja `ogs_wall_wasm.js` y su `.wasm` en
+  `apps/web/src/wasm/`.
+- `schema/ogw-0.1.schema.json` y `schema/ogw-0.2.schema.json`: JSON Schema del formato `.ogw.json` de muros (v0.1: muro
+  berlinés; v0.2: además los tres tipos nuevos). La v0.2 acepta también los documentos de la 0.1.
 - `schema/ogs-0.1.schema.json`: JSON Schema del formato `.ogs.json` v0.1.
 - `schema/ogs-0.2.schema.json`: JSON Schema del formato `.ogs.json` v0.2 (agrega `loads` y `analysis.seismic`; acepta también v0.1).
 - `schema/ogs-0.3.schema.json`: JSON Schema del formato `.ogs.json` v0.3 (agrega material no drenado, superficie polilínea,
@@ -69,6 +82,8 @@ cargo test -p ogs-core --test acceptance -- --nocapture     # aceptación: 376/3
 cargo test -p ogs-core --release --no-fail-fast             # todas las pruebas del motor
 cargo run -p ogs-cli -- --version
 cargo build -p ogs-wasm --target wasm32-unknown-unknown --release
+cargo test -p ogs-wall --release --no-fail-fast             # pruebas de los muros (.ogw.json)
+cargo build -p ogs-wall-wasm --target wasm32-unknown-unknown --release
 ```
 
 Para la paralelización de la búsqueda en nativo: `cargo build -p ogs-core --features parallel`
@@ -87,6 +102,12 @@ target/release/ogs bench verification/cases/V037.json --reps 5 --method bishop
 # Ejemplos de docs/formato-ogs-json.md contra schema/ogs-0.8.schema.json y contra ogs analyze
 # (cada ejemplo y fragmento lleva una marca <!-- ogs-ejemplo ... --> u <!-- ogs-fragmento ... -->; véase el docstring del script)
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python docs/tools/validar_ejemplos.py
+
+# Ejemplos y fragmentos de las guías de muro (muro-anclado.md y empujes-y-muros.md) contra su esquema y contra `ogs wall`
+env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
+
+# Muros: el informe de un documento de muro, y el CSV de su tabla (véase docs/empujes-y-muros.md §1.4)
+target/release/ogs wall examples/fhwa-ejemplo-1.ogw.json --csv
 
 # Pruebas en Python (importador de cSlope, esquemas, ida y vuelta de la web con Node 22)
 uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with jsonschema --with pytest \
