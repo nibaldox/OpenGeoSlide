@@ -1510,7 +1510,7 @@ fn coulomb_passive_domain(interface: &RetainingInterface, phi2: f64) -> Result<(
         return Err(invalid(
             path,
             format!(
-                "el pasivo de Coulomb no tiene solución finita con φ′₂ = {} ° y δ = {} °: el dominio exige φ′₂ + δ < 90 °; reduzca δ",
+                "el pasivo de Coulomb no tiene solución finita con φ′₂ = {} ° y δ = {} °: el dominio exige sin(φ′₂ + δ)·sin φ′₂ < cos δ y φ′₂ + δ < 90 °; reduzca δ",
                 es(phi2),
                 es(delta)
             ),
