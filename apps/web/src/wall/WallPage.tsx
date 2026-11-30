@@ -3,6 +3,10 @@
 // Toda la lógica vive en form.ts, io.ts y results.ts (puros, con prueba); aquí solo se conectan y se pintan.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// Las mismas hojas globales que App.tsx (sin shell.css, que no aplica a esta página). Antes llegaban en el chunk de entrada
+// porque App estaba ahí; con la carga diferida del editor la página de muros las pide por su cuenta (MB-F0C).
+import '../App.css';
+import '../ui/targets.css';
 import './wall.css';
 import { EngineError, EngineFatalError } from '../engine/engine';
 import { isEditableTag, runCheckShortcut, shortcutFor } from '../editor/app/shortcuts';
