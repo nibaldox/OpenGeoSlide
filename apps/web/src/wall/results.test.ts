@@ -109,14 +109,14 @@ describe.skipIf(!wallWasmBuilt)('bloque 3: pilas (S1)', () => {
   it('el perfil, el módulo requerido y los dos empotramientos salen del informe', () => {
     const rows = Object.fromEntries(pileRows(s1).map((r) => [r.symbol, r.value]));
     expect(rows.perfil).toMatch(/^W16x26 \(S_x 629 cm³, diagonal 422,5 mm\)$/);
-    expect(rows.D_mín).toBe('1,475');
+    expect(rows.D_mín).toBe('1,497'); // MB-E16 punto 4: Broms con la sobrecarga bajo el fondo
     expect(rows['D_mín, sin activo']).toBe('1,161');
     expect(rows.D_adopt).toBe('1,50');
   });
 });
 
 describe.skipIf(!wallWasmBuilt)('bloque 4: barrido (S1, contrato O4)', () => {
-  it('45 alternativas, las 36 viables, y el óptimo 3,4 m y 15° con 1263,8', () => {
+  it('45 alternativas, las 36 viables, y el óptimo 3,4 m y 15° con 1264,4', () => {
     const opt = s1.optimization;
     if (!opt) throw new Error('S1 trae barrido');
     expect(sweepRowsOf(opt)).toHaveLength(45);
@@ -124,7 +124,7 @@ describe.skipIf(!wallWasmBuilt)('bloque 4: barrido (S1, contrato O4)', () => {
     const rows = Object.fromEntries(optimumRows(opt).map((r) => [r.symbol, r.value]));
     expect(rows.s).toBe('3,40');
     expect(rows.θ).toBe('15,0');
-    expect(rows.objetivo).toBe('1263,8');
+    expect(rows.objetivo).toBe('1264,4');
   });
 
   it('las nueve inviables salen con su código en español', () => {
@@ -141,7 +141,7 @@ describe.skipIf(!wallWasmBuilt)('bloque 4: barrido (S1, contrato O4)', () => {
       ['3,20', '20,0'],
       ['3,20', '15,0'],
     ]);
-    expect(gapText(opt)).toBe('58,3 m (4,62 %)');
+    expect(gapText(opt)).toBe('58,4 m (4,62 %)');
     expect(opt.near_tie).toEqual([]);
   });
 
@@ -156,12 +156,12 @@ describe.skipIf(!wallWasmBuilt)('bloque 4: barrido (S1, contrato O4)', () => {
     expect(pick('pilas / 100 m')).toMatchObject({ design: '42,0', optimum: '30,0', difference: '-12,0' });
     expect(pick('perfil')).toMatchObject({ design: 'W16x26', optimum: 'W16x31', difference: 'distinto' });
     expect(pick('torones 1')?.design).toBe('2');
-    expect(pick('perforación')?.design).toBe('1550,1');
+    expect(pick('perforación')?.design).toBe('1551,0');
   });
 
-  it('la comparación en texto da el ahorro del informe (286,3 m, 18,47 %)', () => {
+  it('la comparación en texto da el ahorro del informe (286,6 m, 18,48 %)', () => {
     expect(comparisonText(s1.optimization as NonNullable<WallReport['optimization']>)).toBe(
-      'ahorro 286,3 m de perforación (18,47 % del objetivo del diseño del documento)',
+      'ahorro 286,6 m de perforación (18,48 % del objetivo del diseño del documento)',
     );
   });
 
