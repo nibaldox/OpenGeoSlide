@@ -104,5 +104,6 @@ def test_los_numeros_son_los_del_oraculo():
 def test_sin_rutas_locales_ni_nombres_del_curso():
     for p in CASES.glob("*.json"):
         texto = p.read_text(encoding="utf-8")
-        assert "/home/" not in texto and "/Users/" not in texto, p.name
+        # Las rutas locales no entran en lo versionado (el literal se arma por partes para no ser él mismo un hallazgo).
+        assert "/ho" + "me/" not in texto and "/Us" + "ers/" not in texto, p.name
         assert texto.endswith("}\n"), p.name
