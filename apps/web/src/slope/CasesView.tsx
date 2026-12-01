@@ -1,7 +1,7 @@
 // Vista «Casos de verificación» del talud (MB-E20 punto 4): vive en un módulo diferido con `EditorApp`, así que con un muro
 // activo no se descarga. Antes estaba en `App.tsx`; el cuerpo no cambió, solo las rutas de importación y la exportación.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { blockedMessage, caseBlockers } from '../analysis/caseGate';
 import { checkModel, parseUploadedCase, runModel, summarizeTimes, type TimeSummary } from '../analysis/runner';
 import { DEMO_KEY_PREFIX, loadBuiltinCases, type CaseEntry } from '../cases';
@@ -21,6 +21,29 @@ import { checkRowFromResult, type CheckRow } from '../ui/checkRow';
 import { Legend } from '../ui/Legend';
 import { MAX_PERF_RUNS, PerformancePanel } from '../ui/PerformancePanel';
 import { METHOD_LABELS, ResultsTable } from '../ui/ResultsTable';
+
+// Los casos de muro (MB-E28) y su motor se cargan con import() al elegir «Muros»: con «Taludes» no se pide ni su código ni su WASM.
+const WallCasesView = lazy(() => import('../wallCases/WallCasesView'));
+
+/** Qué casos muestra la vista: los de talud (por omisión) o los de muro. */
+export type CaseKind = 'slope' | 'wall';
+
+/** Grupo de radios «Taludes | Muros» que va encima del selector de caso (MB-E28 punto 2). */
+export function CaseKindFilter({ kind, onChange, disabled = false }: { kind: CaseKind; onChange: (kind: CaseKind) => void; disabled?: boolean }) {
+  return (
+    <fieldset className="field" data-testid="cases-kind">
+      <legend>Tipo de caso</legend>
+      <label className="checkbox">
+        <input type="radio" name="cases-kind" checked={kind === 'slope'} disabled={disabled} onChange={() => onChange('slope')} />
+        Taludes
+      </label>
+      <label className="checkbox">
+        <input type="radio" name="cases-kind" checked={kind === 'wall'} disabled={disabled} onChange={() => onChange('wall')} />
+        Muros
+      </label>
+    </fieldset>
+  );
+}
 
 /** Los cinco métodos de la vista Casos, en el orden del editor (F3.9). */
 const ALL_METHODS: readonly MethodKind[] = METHOD_ORDER;
@@ -98,6 +121,7 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
   const [checks, setChecks] = useState<CheckRow[]>([]);
   const [perfRuns, setPerfRuns] = useState(10);
   const [perf, setPerf] = useState<TimeSummary | null>(null);
+  const [kind, setKind] = useState<CaseKind>('slope');
   const engineStatus = useSyncExternalStore(
     useCallback((listener: () => void) => client.subscribe(listener), [client]),
     () => client.getStatus(),
@@ -293,12 +317,42 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
     }
   }
 
+  const filter = <CaseKindFilter kind={kind} onChange={setKind} disabled={busy} />;
+
+  // Con «Muros»: los casos de muro, sin métodos, sección ni «Medir» del talud. El respaldo conserva el filtro para poder volver.
+  if (kind === 'wall') {
+    return (
+      <div className="cases-view">
+        <Suspense
+          fallback={
+            <div className="layout">
+              <aside className="sidebar">
+                <section className="panel" aria-labelledby="controls-title">
+                  <h2 id="controls-title">Análisis</h2>
+                  {filter}
+                </section>
+              </aside>
+              <div className="content">
+                <p className="muted" role="status">
+                  Cargando los casos de muros…
+                </p>
+              </div>
+            </div>
+          }
+        >
+          <WallCasesView filter={filter} />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className="cases-view">
       <div className="layout">
         <aside className="sidebar">
           <section className="panel" aria-labelledby="controls-title">
             <h2 id="controls-title">Análisis</h2>
+            {filter}
             <label className="field">
               Caso
               <select value={current?.key} disabled={busy} onChange={(e) => selectCase(e.target.value)}>

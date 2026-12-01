@@ -1,0 +1,81 @@
+{
+  "id": "muro-d-craig-6-4",
+  "title": "Craig ejemplo 6.4 (a): muro en voladizo, enfoque tradicional",
+  "document": "apps/web/src/wall/examples/craig_ejemplo_6_4.ogw.json",
+  "source": "Craig, R. F., Soil Mechanics, 7.ª ed., ejemplo 6.4 (a), pp. 189-190, tabla 6.3 (enfoque tradicional).",
+  "source_note": "Pasivo despreciado, como en el libro, y sobrecarga de 10 kPa. Caso Rankine del informe.",
+  "checks": [
+    {
+      "id": "D1",
+      "label": "V",
+      "unit": "kN/m",
+      "path": "stability.cases[id=rankine].normal",
+      "published": 212.3,
+      "tolerance": 0.002,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D2",
+      "label": "M_V",
+      "unit": "kN·m/m",
+      "path": "stability.cases[id=rankine].resisting_moment",
+      "published": 397.3,
+      "tolerance": 0.002,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D3",
+      "label": "P_A",
+      "unit": "kN/m",
+      "path": "stability.cases[id=rankine].active_h",
+      "published": 64.4,
+      "tolerance": 0.005,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D5",
+      "label": "M_H",
+      "unit": "kN·m/m",
+      "path": "stability.cases[id=rankine].overturning_moment",
+      "published": 153.8,
+      "tolerance": 0.005,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D6",
+      "label": "P_q",
+      "unit": "kN/m",
+      "path": "stability.cases[id=rankine].surcharge_h",
+      "published": 14.0,
+      "tolerance": 0.01,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D7",
+      "label": "FS al volcamiento",
+      "unit": "",
+      "path": "stability.cases[id=rankine].fs_overturning",
+      "published": 2.58,
+      "tolerance": 0.01,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    },
+    {
+      "id": "D8",
+      "label": "FS al deslizamiento (sin pasivo)",
+      "unit": "",
+      "path": "stability.cases[id=rankine].fs_sliding_without_passive",
+      "published": 1.38,
+      "tolerance": 0.01,
+      "published_by": "Craig, pp. 189-190, tabla 6.3"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "D4",
+      "label": "H total",
+      "unit": "kN/m",
+      "published": 78.4,
+      "reason": "El informe no la expone: es la suma del empuje activo y el de la sobrecarga."
+    }
+  ]
+}

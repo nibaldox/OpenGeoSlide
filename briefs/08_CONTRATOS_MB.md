@@ -1327,3 +1327,203 @@ MB-E25.3. No cambian el motor, `ogs-wall`, los formatos ni los WASM.
    - Pruebas en Node para Craig, FHWA, Das, Kramer y S2: con las cajas de los rótulos (ancho medido con la métrica de
      jsPDF) y los segmentos de flechas, cotas y contornos, no hay intersecciones.
    - Revisa las páginas en PNG y descríbelas en el informe.
+
+### MB-E27 · Puente muro → talud: «Revisar la estabilidad global…»
+
+Fase 3 del modelo A. Crea un talud a partir del muro abierto para revisar su estabilidad global con el motor de taludes,
+sin cambiarlo. Decisión del usuario: el muro es una **región rígida** que fija la geometría y los anclajes y pilas son
+**refuerzos** que aportan las fuerzas; si la superficie crítica cruza el muro, el resultado se bloquea. Exploraciones:
+`evidencia/X5_estabilidad_global.md` (§3 a §6) y `evidencia/X7a_validacion_global.md` (casos, modelos y tolerancias),
+con los modelos en `evidencia/x7a-modelos/`. No cambian `ogs-core`, `ogs-wall`, `.ogs.json`, `.ogw.json` ni los WASM.
+
+1. **Entrada.**
+   - En el menú «Archivo» del muro, después del bloque «Nuevo» (MB-E22), va «Revisar la estabilidad global…». Es
+     simétrico a «Diseñar un muro desde este talud…».
+   - Se habilita con un resultado al día del muro, con la misma regla que «Informe PDF». Sin resultado, queda
+     deshabilitado y su `title` dice por qué.
+   - En el empuje sísmico (`earth_thrust`) queda deshabilitado con el `title` «El empuje sísmico no define un muro: no
+     hay estabilidad global que revisar».
+   - El ítem abre un diálogo modal con el título «Revisar la estabilidad global». Tiene la misma tabla y los mismos
+     estados que MB-E24.2 («Se copia», «Se convierte» con la regla, «No se traslada» con el motivo, «Bloquea» con el
+     motivo e «Ir al campo»), los botones «Crear el talud» y «Cancelar», y un párrafo que explica la representación.
+   - Reutiliza el componente de tabla del diálogo de P3-T: extráelo a `bridge/` si hace falta, sin cambiar lo que
+     muestra el otro puente.
+2. **Reglas de mapeo.** Viven en un módulo puro, `bridge/wallToSlope.ts`, sin React ni WASM. Toman el documento y el
+   informe al día.
+   - **Ejes:** la cara expuesta del muro está en x = 0, el terreno retenido a la izquierda (x < 0) y la excavación a la
+     derecha, como en X5 §4 y X7a. La cota 0 es el fondo de la excavación.
+   - **Extensión del modelo:**
+     - del lado retenido, hasta x = −máx(3H; extremo horizontal del anclaje más largo + 5 m; talón + 3H);
+     - del lado de la excavación, hasta x = máx(2H; 10 m);
+     - hacia abajo, hasta la cota del pie − máx(H; 5 m).
+   - **Muro como región rígida.** El material se llama «Muro (región rígida)», con c′ = 5000 kPa y φ′ = 45°.
+     - **Voladizo:** el vástago y la losa (puntera, talón y llave, si el esquema la tiene) son polígonos con el γ del
+       hormigón del documento, o 24 kN/m³ si el esquema no lo trae.
+     - **Berlinés:** una franja de ancho igual al diámetro de la pila (`shaft_diameter`), desde la coronación hasta el
+       pie (fondo − `design.embedment_adopted`).
+     - **Tablestaca:** una franja de 0,3 m hasta el pie (fondo − el empotramiento del informe; busca la ruta).
+     - En la franja, γ es el del suelo que desplaza en cada tramo: el retenido sobre el fondo y el de bajo el fondo
+       debajo de él (X5 E1g18; con γ = 1 el FS cambia).
+   - **Suelos.** Dos regiones Mohr-Coulomb: «Suelo retenido» sobre la cota 0 y «Suelo bajo el fondo» debajo, con γ, φ′,
+     c′ y, si hay agua, γ_sat del documento.
+   - **Anclajes del berlinés.** Uno por fila: un `anchor` con la cabeza en la cara del muro a la profundidad de la
+     fila, la inclinación y el `spacing` del documento.
+     - El largo libre es `design.unbonded_length[i]` y el bulbo `design.bond_length[i]`.
+     - `tensile_capacity` = `end1_capacity` = `design.design_load[i]`.
+     - El arrancamiento es `bond` con resistencia `bond.ultimate_transfer / bond.factor_of_safety`.
+     - Es la misma receta que X7a §5.3. Verifica cada ruta en el informe real antes de usarla.
+     - Las pilas del berlinés no van como refuerzo aparte: la franja ya las representa.
+   - **Sobrecarga:** una `udl` desde el extremo izquierdo del modelo hasta la cara trasera del muro (el talón en el
+     voladizo).
+   - **Agua:** sigue la hipótesis del propio muro para su tipo (`docs/empujes-y-muros.md`). Detrás del muro va
+     horizontal a la profundidad del documento; delante baja hasta el terreno en el pie, para que no quede agua libre
+     delante (X7a §5.3). La fila escribe esa regla.
+   - **Sismo:**
+     - k<sub>h</sub> es el mayor valor de la lista del muro; la fila lo dice.
+     - k<sub>v</sub> (talud) = −k<sub>v</sub> (muro), con las mismas flechas que MB-E24.
+     - Sin sismo en el muro, el talud queda estático.
+   - **Búsqueda:**
+     - circular con entrada y salida (`circular_entry_exit`): la entrada en la coronación detrás del muro, desde el
+       talón o la cara trasera + 0,5 m hasta el extremo izquierdo; la salida en el fondo delante del muro, desde la cara
+       + 0,1 m hasta el extremo derecho;
+     - métodos Bishop, Spencer y Morgenstern-Price, con el número de dovelas por omisión del editor.
+     - Así se evitan los arcos someros que X7a encontró sin restricción (FS 1,06 en un arco de 0,33 m).
+   - **Lo que no se traslada:** vuelco, deslizamiento de la base, capacidad de soporte, momentos, deflexión, pretensado,
+     el perfil de la pila y la interfaz muro–suelo. Una fila por cada uno que aplique al tipo.
+   - **Bloquea:**
+     - unidades que no sean SI;
+     - un dato que el talud no admite;
+     - un informe sin la ruta que la regla necesita, con el nombre de la ruta.
+3. **Resultado.**
+   - El talud nace con:
+     - `meta.id` «estabilidad-global» y `meta.title` «Estabilidad global de «<título del muro>»»;
+     - una descripción que dice de qué muro sale y con qué representación.
+   - El cambio de documento sigue MB-E20: el muro se cierra, con la misma confirmación si tiene cambios sin guardar.
+   - El aviso del talud dice: «Talud creado desde el muro «X» para revisar su estabilidad global: el muro es una región
+     rígida y los anclajes, refuerzos. Pulse «Calcular».»
+   - La entrada `initial` del editor y el aviso se arman en un módulo de arranque del talud, sin props nuevas en
+     `EditorApp` más allá de las que ya use el cambio de documento.
+4. **Revisión del resultado.** El editor conserva en memoria, mientras el documento esté abierto, el origen del talud:
+   los polígonos rígidos, el pie y los anclajes. No se guarda en el archivo, porque el formato no cambia.
+   - Después de «Calcular», la vista de resultados muestra un bloque «Revisión del muro» con:
+     - **«Bloquea»**, en rojo, si la superficie crítica de cualquier método entra más de 0,01 m en un polígono rígido.
+       El texto es «La superficie crítica cruza el muro: este FS no es el de estabilidad global.» No hay margen mínimo
+       bajo el pie: rozar la esquina es lo normal (X7a: 0,014 y 0,026 m).
+     - Si no bloquea, «La superficie crítica pasa bajo el pie del muro (a d m)», con d medido en la vertical del pie.
+     - Si el motor avisa `reinforcement_outside_mass`, la nota «Los anclajes no intervienen en la superficie crítica.».
+     - Siempre, «Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.» y la línea de
+       validación del punto 5.
+   - Si el usuario cambia las regiones, el origen se descarta y el bloque dice «El talud cambió: la revisión del muro
+     ya no aplica.».
+5. **Validación** (decisión del usuario: con ejemplos publicados; lo que no calce se declara «no validado»).
+   - **Pruebas con el WASM** (`bridge/globalStability.engine.test.ts`, como las de `results02`).
+     - **GEO5, manual de ingeniería, cap. 8 (talud con muro de gravedad):**
+       - en la superficie publicada (17,61; 3,08; R 7,81), Bishop, Spencer y MP dentro de ±2 % de 1,82, 1,79 y 1,80;
+       - con búsqueda restringida, Bishop dentro de ±3 % de 1,82.
+       - El modelo es `evidencia/x7a-modelos/C8_fija.ogs.json` y `C8_restr.ogs.json`, copiados a un fixture del repo
+         con la fuente y la página. La prueba verifica además que la región rígida del fixture usa los mismos c′ y φ′
+         que el puente.
+     - **FHWA-IF-99-015, ap. A, ej. 1, por el puente** (desde `fhwa_ejemplo_1` y su informe):
+       - se fija el FS del motor (±0,5 %) como regresión, con un comentario que lo compara con el 2,5 publicado. La
+         fuente no da método ni superficie: no validado (X7a, −11 a −14 %).
+       - Se comprueba que la crítica no bloquea.
+     - **Craig 6.4 por el puente:** se fija el FS (±0,5 %) como regresión y se comprueba que la crítica pasa bajo la
+       losa.
+   - **La línea de validación del bloque** dice: «Representación validada contra GEO5 (talud con muro de gravedad,
+     ±2 %). Sin validar contra FHWA-IF-99-015, ej. 1: la fuente no da método ni superficie.»
+   - **`docs/limitaciones.md`**, sección nueva «Estabilidad global desde el muro»: la representación, los casos, las
+     cifras, lo que no se traslada y el pendiente de validar el voladizo de GEO5 (manual n.º 2, «utilización» 40,8 %
+     sin definición).
+6. **Ayuda.**
+   - La sección «Diseño de muros» suma un párrafo sobre este puente.
+   - El párrafo del puente talud → muro deja de decir «k_v» y pinta k<sub>v</sub> con subíndice real, como el resto de
+     la Ayuda.
+7. **Pruebas.**
+   - **En Node,** `bridge/wallToSlope.test.ts`, para los tres tipos:
+     - polígonos, materiales, anclajes, sobrecarga, agua, sismo (k<sub>v</sub> invertido, k<sub>h</sub> máximo) y
+       límites de búsqueda;
+     - bloqueos;
+     - el empuje sísmico, deshabilitado.
+   - **La revisión del punto 4,** con superficies sintéticas que cruzan, rozan y pasan bajo el pie.
+   - **e2e** (`docs/mb/e2e/estabilidad_global.mjs`, en `run_regression.sh`), en los dos temas, a 1440 y a 390:
+     - el ítem está deshabilitado sin resultado y en el empuje sísmico;
+     - con FHWA y con Craig: diálogo, «Crear el talud», «Calcular», el bloque «Revisión del muro» sin bloqueo y FS dentro
+       de ±1 % de las pruebas con el WASM;
+     - axe sin violaciones;
+     - sin errores de consola;
+     - sin «_» visible fuera de `code`, `pre` y `textarea`.
+   - **Carga:** el diálogo y el módulo de mapeo se cargan con `import()` al pulsar. La ruta de muros suma como mucho
+     1,5 kB a la base de MB-E29.1.
+
+### MB-E28 · Casos de verificación de muros
+
+Fase 3 del modelo A. Decisión del usuario: los casos de muro van en la vista «Casos de verificación» existente, con un
+filtro «Taludes | Muros», y se publican primero FHWA, Kramer, Das y Craig. Exploraciones: `evidencia/X6_informe_y_casos.md`
+(§3) y `evidencia/X7b_casos_muro.md`, con los borradores en `evidencia/x7b-casos/` y la tabla de 52 magnitudes en
+`evidencia/x7b-casos/tabla_muros.csv`. No cambian el motor, `ogs-wall`, los formatos ni los WASM.
+
+1. **Datos.**
+   - Un JSON por caso en `verification/wall/cases/`, con `id`, `title`, `document` (ruta al `.ogw.json` de
+     `apps/web/src/wall/examples/`, sin duplicarlo), `source` (referencia completa, con edición y páginas) y `checks[]`.
+     Cada check tiene `id`, `label` (con la notación de subíndices de la app), `unit`, `path` (ruta al valor en el
+     informe JSON de `ogs wall`), `published`, `tolerance` (relativa, la del oráculo), `published_by` (página, tabla o
+     ecuación) y, si aplica, `note`.
+   - `excluded[]` lista las magnitudes que no se publican, con el motivo: conflicto de fuentes (Das L<sub>4</sub>, D y
+     la raíz de la cuártica, X7b C13–C15) o «el informe no la expone».
+   - Los genera un script, `verification/wall/tools/gen_cases.py`, desde los oráculos (`oraculo.py`, `oraculo_t1.py`),
+     para que los números salgan de un solo sitio. Una prueba de Python compara la regeneración byte a byte, como
+     `test_oraculo_mb2.py`.
+   - **Esta ola** publica A (FHWA ej. 1, 13 checks), B (Kramer 11.1, 6), C (Das, 14 menos C13–C15) y D (Craig 6.4 (a),
+     7), según X7b. Antes de escribir cada check, verifica su ruta y su valor con `ogs wall`.
+   - BS 8110 y ASDIP quedan para otra ola. Se nombran en la documentación de los casos como pendientes; ASDIP irá
+     rotulado «manual de software del fabricante».
+2. **Vista.**
+   - En «Casos de verificación» del talud va un grupo de radios «Taludes | Muros» encima del selector de caso. Por
+     omisión es «Taludes», que muestra lo de hoy, sin cambios.
+   - Con «Muros»:
+     - el selector lista los casos de muro;
+     - la sección muestra el tipo de muro, la fuente y un resumen de los datos;
+     - «Calcular caso» corre el motor de muros sobre el documento del caso y llena la tabla «Verificación».
+   - **Columnas de la tabla:** Magnitud (con subíndices reales), Publicado, Calculado, Diferencia (%), Tolerancia, Estado
+     («Cumple» / «No cumple») y Fuente. Con el mismo criterio escrito que el talud: |calculado − publicado| / publicado ≤
+     tolerancia.
+   - Debajo, «Magnitudes no publicadas» con `excluded[]` y sus motivos.
+   - Los controles de métodos, sección y «Medir» del talud no aparecen con «Muros».
+   - El motor y los casos de muro se cargan con `import()` al elegir «Muros». Abrir el editor o los casos con
+     «Taludes» no pide el WASM de muros; lo comprueba `carga_diferida.mjs`, que se extiende.
+   - **Lo que no se importa:** el muro no importa `slope/CasesView.tsx`, y la vista no importa `wall/WallApp.tsx` ni
+     `ui/ResultsTable.tsx` para lo nuevo (X6 §3.4). Si hace falta `formatNumber`, se extrae a un módulo pequeño.
+3. **Pruebas.**
+   - **En Node:**
+     - cada caso valida contra un esquema;
+     - cada ruta existe en el informe;
+     - la evaluación da «Cumple» en todos los checks con el WASM de muros (como `results02`).
+   - **Python:** la regeneración byte a byte.
+   - **e2e** (`docs/mb/e2e/casos_muro.mjs`, en `run_regression.sh`), en los dos temas, a 1440 y a 390:
+     - el filtro funciona;
+     - los cuatro casos calculan con todos sus checks «Cumple» y el número de filas esperado;
+     - «Taludes» sigue igual: un caso de talud calcula como hoy;
+     - axe sin violaciones;
+     - sin errores de consola;
+     - sin «_» visible fuera de `code`, `pre` y `textarea`.
+
+### MB-E29 · Tope de carga por ola y rótulos del Lienzo
+
+1. **Tope de carga por ola.**
+   - El tope de 2 kB de MB-E25.2 se cumplió: el informe PDF sumó 1 815 B. Las correcciones de P3-C sumaron 218 B.
+   - Desde la ola 2 de la fase 3, `carga_diferida.mjs` mide la ruta de muros contra la base de la ola, que son los bytes
+     al cerrar la anterior. Para esta ola son 497 811 B (`efd723db`).
+   - P3-G, P3-K y P3-L suman como mucho 3 kB entre las tres. Cada brief fija la parte de cada una.
+   - El tope global de MB-E20.4 (+10 % sobre la fase 1) sigue vigente.
+2. **Rótulos del Lienzo** (igual que MB-E26.6, ahora en la app). En la vista Lienzo del muro (`wall/figures/**`) se
+   aplica la misma regla que en el PDF, en los cuatro tipos y a 1440, 1280, 1024 y 390 px:
+   - ningún rótulo se superpone a otro;
+   - ningún rótulo queda a menos de 4 px de una punta de flecha, de una cota o del contorno de un diagrama que no sea el
+     suyo;
+   - el rótulo de una cota queda a 8 px o más de la línea de la cola de una flecha horizontal ajena.
+
+   Hoy la cota «H» del voladizo choca con la flecha de P<sub>qh</sub> (Craig, S2). Las cotas van por fuera de las
+   flechas de fuerza.
+
+   El e2e de holguras (`labelClearanceFigures` y `forceArrowsInDrawing` en `muros.mjs`) mide la regla con
+   `getBBox()`/`getBoundingClientRect()` en Craig, FHWA, Das, Kramer, S2 y `negative-3-1`.

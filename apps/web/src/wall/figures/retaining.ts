@@ -190,6 +190,9 @@ const LABEL_GAP = 2; // px: separación mínima entre cajas de rótulos (la fila
 const OBSTACLE_CLEAR = 5;
 /** px: la punta de una flecha (marcador) ocupa esto más allá de su eje: su margen a un rótulo es OBSTACLE_CLEAR + ARROW_HEAD_PX. */
 const ARROW_HEAD_PX = 4;
+/** px: lo que se prolonga la cola de una flecha horizontal, y la holgura de una cota a esa línea (MB-E29.2; 8 px más el medio trazo). */
+const TAIL_REACH = 60;
+const TAIL_CLEAR = 9;
 /** Hueco entre la cola de una flecha horizontal y la cota H (px): la cola no pasa de la cota. */
 const ARM_GAP = 10;
 
@@ -249,6 +252,8 @@ export interface LabelRequest {
   full?: string;
   /** Rótulo de una fuerza: si no cabe ni en forma corta, se dice en «Fuerzas del caso» y no en la leyenda (MB-F0A). */
   force?: boolean;
+  /** Rótulo de una cota: además queda fuera de la línea de la cola de una flecha horizontal ajena (`PxLine.dim`, MB-E29.2). */
+  dim?: boolean;
 }
 
 export interface LabelFrame {
@@ -271,6 +276,8 @@ export interface PxLine {
   x2: number;
   y2: number;
   clear?: number;
+  /** Solo la respetan los rótulos de una cota (`LabelRequest.dim`): la prolongación de la cola de una flecha horizontal. */
+  dim?: boolean;
 }
 
 /** ¿Corta el segmento a la caja, con `pad` px de margen? (Liang-Barsky: exacto, sin muestreo). */
@@ -444,7 +451,7 @@ export function layoutLabels(requests: LabelRequest[], frame: LabelFrame): Label
     const fs = r.fontSize ?? LABEL_FONT;
     for (const c of candidates(r, frame)) {
       const box = boxAt(text, fs, c.x, c.y, c.ta);
-      const crosses = obstacles.some((line) => segmentHitsBox(line, box, line.clear ?? OBSTACLE_CLEAR));
+      const crosses = obstacles.some((line) => (r.dim || !line.dim) && segmentHitsBox(line, box, line.clear ?? OBSTACLE_CLEAR));
       if (!insideFrame(box, frame) || crosses || !out.every((p) => !boxesOverlap(box, p.box, LABEL_GAP))) continue;
       // Ni el texto nuevo queda sobre una guía ya dibujada, ni su guía pasa por un texto.
       if (out.some((p) => p.guide !== null && segmentHitsBox(guideLine(p.guide), box, OBSTACLE_CLEAR))) continue;
@@ -674,6 +681,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   /** Puntos de aplicación sin flecha (pieza demasiado delgada para una flecha legible, MB-F0A). */
   const points: { x: number; y: number }[] = [];
   const requests: LabelRequest[] = [];
+  /** Prolongaciones de la cola de las flechas horizontales de la izquierda: solo las respetan los rótulos de cotas. */
+  const rays: PxLine[] = [];
   const seg = (cls: string, x1: number, y1: number, x2: number, y2: number, marker: MarkerKind | null = null) => {
     segments.push({ cls, x1, y1, x2, y2, marker });
   };
@@ -695,7 +704,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   seg('fig-dim-tick', px(g.b), py(0), hx + 4, py(0));
   seg('fig-dim-tick', px(g.b), py(g.h), hx + 4, py(g.h));
   seg('fig-dim', hx, py(0), hx, py(g.h), 'dim');
-  requests.push({ id: 'H', text: `H = ${fmt(g.h, 2)} m`, side: 'fixed', anchor: { x: hx + 6, y: (py(0) + py(g.h)) / 2 + 4 } });
+  // El rótulo va bajo el extremo de la cota, fuera de las filas de las flechas de fuerzas (MB-E29.2).
+  requests.push({ id: 'H', text: `H = ${fmt(g.h, 2)} m`, side: 'fixed', anchor: { x: hx + 6, y: py(0) + 16 } });
 
   // B: cota bajo la base.
   const dimY = py(box.y0 + 0.2);
@@ -724,6 +734,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
       id: 'cover',
       text: `recubrimiento ${fmt(input.frontCover, 2)} m`,
       side: 'left',
+      dim: true,
       anchor: { x, y: (py(0) + py(input.frontCover)) / 2 },
     });
   }
@@ -736,11 +747,14 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
       id: 'Dp',
       text: `D_p = ${fmt(g.passiveDepth, 2)} m`,
       side: 'left',
+      dim: true,
       anchor: { x, y: (py(g.passive.top) + py(g.passive.bottom)) / 2 },
     });
     const pxp = px(g.passive.x);
     const pyp = py(g.passive.y);
     seg('fig-force-passive', pxp - LOAD_LEN, pyp, pxp, pyp, 'passive');
+    // Su cola, prolongada: el rótulo de una cota (D_p, recubrimiento) en esa línea se lee como el de la flecha (MB-E29.2).
+    rays.push({ x1: pxp - LOAD_LEN, y1: pyp, x2: pxp - LOAD_LEN - TAIL_REACH, y2: pyp, clear: TAIL_CLEAR, dim: true });
     requests.push({ id: 'Ph', text: `P_Ph = ${fmt(f.passiveH, 1)} kN/m`, side: 'left', anchor: { x: pxp - LOAD_LEN, y: pyp } });
     if (f.passiveV !== 0) {
       // La cola de P_Pv no llega a la cota B ni a su rótulo (MB-F0A): se acorta si el espacio es corto.
@@ -901,6 +915,7 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   };
 
   const obstacles: PxLine[] = [
+    ...rays,
     ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, ...(sg.marker ? { clear: OBSTACLE_CLEAR + ARROW_HEAD_PX } : {}) })),
     ...rects.flatMap((r) => rectEdges(r.x, r.y, r.width, r.height)),
     ...covered.flatMap((c) => rectEdges(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0)),

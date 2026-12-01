@@ -945,6 +945,10 @@ async function subtitleAndShortcuts(browser, theme, tag) {
 const MIN_CLEARANCE_PX = 4;
 /** px: la punta de flecha (marcador de 6 unidades escaladas por el trazo) se mide como un ensanche de la línea. */
 const ARROW_HEAD_PX = 4;
+/** MB-E29.2: holguras de la regla de rótulos del Lienzo (px del SVG) y cuánto se prolonga la cola de una flecha horizontal. */
+const RULE_NEAR_PX = 4;
+const RULE_TAIL_PX = 8;
+const RULE_REACH_PX = 60;
 
 async function labelClearance(page, checkFixedArrows = true) {
   return page.evaluate(
@@ -1065,42 +1069,192 @@ async function labelClearance(page, checkFixedArrows = true) {
   );
 }
 
-/** Tres figuras del muro en voladizo (negative-3-1, contacto-no-aviso5, Craig 6.4, S2) a 1440, 1024 o 390 px, en un tema. */
+/**
+ * Regla de rótulos de MB-E29.2 (la de MB-E26.6 del PDF, en la app), medida con `getBBox()` en las unidades del SVG y en las
+ * figuras de los cuatro tipos (`svg[role=img]` del Lienzo): ningún rótulo pisa a otro; ninguno queda a menos de `near` de la
+ * punta de una flecha, de una cota o del contorno de un diagrama que no sean suyos; todos quedan dentro del marco de la figura; y el rótulo de una cota queda a `tail` o
+ * más de la línea de la cola de una flecha horizontal ajena (la cola, prolongada `REACH` hacia fuera).
+ * Lo propio de un rótulo: lo que comparte su grupo (`g`), lo que toca eso, y en el voladizo (`data-label`) la flecha o la
+ * cota de la que es rótulo (el peso W_n, la más cercana).
+ */
+async function labelRules(page, near = RULE_NEAR_PX, tail = RULE_TAIL_PX) {
+  return page.evaluate(
+    ([NEAR, TAIL, REACH]) => {
+      const out = [];
+      const clipDist = (box, p) => Math.hypot(Math.max(box.x0 - p[0], 0, p[0] - box.x1), Math.max(box.y0 - p[1], 0, p[1] - box.y1));
+      const hits = ([x1, y1, x2, y2], r) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const p = [-dx, dx, -dy, dy];
+        const q = [x1 - r.x0, r.x1 - x1, y1 - r.y0, r.y1 - y1];
+        let t0 = 0;
+        let t1 = 1;
+        for (let i = 0; i < 4; i += 1) {
+          if (p[i] === 0) {
+            if (q[i] < 0) return false;
+          } else {
+            const t = q[i] / p[i];
+            if (p[i] < 0) t0 = Math.max(t0, t);
+            else t1 = Math.min(t1, t);
+          }
+        }
+        return t0 <= t1;
+      };
+      const pointSeg = (p, [x1, y1, x2, y2]) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const l2 = dx * dx + dy * dy;
+        const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / l2));
+        return Math.hypot(p[0] - (x1 + t * dx), p[1] - (y1 + t * dy));
+      };
+      const segBox = (seg, r) => {
+        if (hits(seg, r)) return 0;
+        const corners = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+        return Math.min(clipDist(r, [seg[0], seg[1]]), clipDist(r, [seg[2], seg[3]]), ...corners.map((c) => pointSeg(c, seg)));
+      };
+      const segsOf = (el) => {
+        if (el.tagName === 'line') return [[+el.getAttribute('x1'), +el.getAttribute('y1'), +el.getAttribute('x2'), +el.getAttribute('y2')]];
+        let pts;
+        if (el.tagName === 'path') {
+          const len = el.getTotalLength();
+          const n = Math.max(2, Math.ceil(len / 3));
+          pts = Array.from({ length: n + 1 }, (_, i) => {
+            const q = el.getPointAtLength((len * i) / n);
+            return [q.x, q.y];
+          });
+        } else {
+          pts = (el.getAttribute('points') ?? '').trim().split(/\s+/).map((s) => s.split(',').map(Number));
+          if (el.tagName === 'polygon') pts.push(pts[0]);
+        }
+        return pts.slice(1).map((q, i) => [pts[i][0], pts[i][1], q[0], q[1]]);
+      };
+      for (const svg of document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]')) {
+        const fig = svg.closest('figure')?.className ?? 'fig';
+        const texts = [...svg.querySelectorAll('text')].filter((t) => !t.closest('defs') && !t.hasAttribute('transform') && t.textContent.trim() !== '');
+        const lines = [...svg.querySelectorAll('line, polyline, polygon, path')].filter((el) => !el.closest('defs') && !el.closest('marker'));
+        const cls = (el) => el.getAttribute('class') ?? '';
+        const arrows = lines.filter((el) => el.tagName === 'line' && /^fig-(force|load)/.test(cls(el)) && el.hasAttribute('marker-end'));
+        const dims = lines.filter((el) => el.tagName === 'line' && cls(el) === 'fig-dim');
+        const contours = lines.filter((el) => /^(polyline|polygon)$/.test(el.tagName) || /fig-series/.test(cls(el))).filter((el) => /fig-(total|soil-pressure|surcharge|series)/.test(cls(el)));
+        const boxOf = (t) => {
+          const b = t.getBBox();
+          return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+        };
+        const DIM_LABEL = /^(H|B|Dp|D|L\d|2H\d\/3|recub)( = |\/|$|\.)|^recubrimiento/;
+        const touch = (a, b) => {
+          const ends = (el) => (el.tagName === 'line' ? [[+el.getAttribute('x1'), +el.getAttribute('y1')], [+el.getAttribute('x2'), +el.getAttribute('y2')]] : []);
+          return ends(a).some((p) => segsOf(b).some((s) => pointSeg(p, s) < 1));
+        };
+        const boxes = texts.map((t) => ({ t, text: t.textContent.replace(/\s+/g, ' ').trim(), box: boxOf(t) }));
+        const vb = svg.viewBox.baseVal;
+        boxes.forEach((a, i) => {
+          if (a.box.x0 < -0.5 || a.box.y0 < -0.5 || a.box.x1 > vb.width + 0.5 || a.box.y1 > vb.height + 0.5) out.push({ fig, texto: a.text, regla: 'sale del marco de la figura', libre: Math.round(Math.min(a.box.x0, a.box.y0, vb.width - a.box.x1, vb.height - a.box.y1) * 10) / 10 });
+          for (const b of boxes.slice(i + 1)) {
+            if (a.box.x0 < b.box.x1 && b.box.x0 < a.box.x1 && a.box.y0 < b.box.y1 && b.box.y0 < a.box.y1) out.push({ fig, texto: a.text, regla: 'se pisa con', con: b.text });
+          }
+        });
+        for (const { t, text, box } of boxes) {
+          const id = t.getAttribute('data-label');
+          const own = new Set();
+          const group = t.parentElement?.tagName === 'g' ? t.parentElement : null;
+          if (group) for (const el of lines) if (group.contains(el)) own.add(el);
+          for (const el of dims) for (const o of [...own]) if (o !== el && touch(o, el)) own.add(el);
+          if (id !== null) {
+            const byClass = (re) => arrows.filter((el) => re.test(cls(el)));
+            const nearest = (list) => list.reduce((best, el) => {
+              const d = Math.min(...segsOf(el).map((s) => segBox(s, box)));
+              return best === null || d < best.d ? { el, d } : best;
+            }, null)?.el;
+            if (/^(PAh|PAv)/.test(text)) byClass(/^fig-force-active$/).forEach((el) => own.add(el));
+            else if (/^(Pqh|Pqv|q)( = |$)/.test(text)) byClass(/^fig-force-surcharge$/).forEach((el) => own.add(el));
+            else if (/^(PPh|PPv)/.test(text)) byClass(/^fig-force-passive$/).forEach((el) => own.add(el));
+            else if (/^(N( = |$)|sin contacto)/.test(text)) byClass(/^fig-force-normal$/).forEach((el) => own.add(el));
+            else if (/^W\d$/.test(text)) own.add(nearest(byClass(/^fig-force-weight$/)));
+            else if (DIM_LABEL.test(text)) own.add(nearest(dims));
+          }
+          const isDim = DIM_LABEL.test(text);
+          for (const el of arrows) {
+            if (own.has(el)) continue;
+            const tip = [+el.getAttribute('x2'), +el.getAttribute('y2')];
+            const d = clipDist(box, tip);
+            if (d < NEAR) out.push({ fig, texto: text, regla: 'punta de flecha ajena', libre: Math.round(d * 10) / 10, flecha: cls(el) });
+            if (!isDim) continue;
+            const tl = [+el.getAttribute('x1'), +el.getAttribute('y1')];
+            const dx = tl[0] - tip[0];
+            const dy = tl[1] - tip[1];
+            const len = Math.hypot(dx, dy);
+            if (len < 1e-9 || Math.abs(dx) < Math.abs(dy)) continue;
+            const far = [tl[0] + (dx / len) * REACH, tl[1] + (dy / len) * REACH];
+            const r = segBox([tl[0], tl[1], far[0], far[1]], box);
+            if (r < TAIL) out.push({ fig, texto: text, regla: 'cota en la línea de la cola de una flecha ajena', libre: Math.round(r * 10) / 10, flecha: cls(el) });
+          }
+          for (const [kind, list] of [['cota ajena', dims], ['contorno ajeno', contours]]) {
+            for (const el of list) {
+              if (own.has(el)) continue;
+              const d = Math.min(...segsOf(el).map((s) => segBox(s, box)));
+              if (d < NEAR) out.push({ fig, texto: text, regla: kind, libre: Math.round(d * 10) / 10, marca: cls(el) });
+            }
+          }
+        }
+      }
+      return out;
+    },
+    [near, tail, RULE_REACH_PX],
+  );
+}
+
+/**
+ * Rótulos de las figuras del Lienzo, a 1440, 1280, 1024 o 390 px, en un tema: las cuatro del voladizo (negative-3-1,
+ * contacto-no-aviso5, Craig 6.4, S2) con las medidas de MB-F0A y, en los cuatro tipos (más FHWA, Das y Kramer), la regla de
+ * MB-E29.2 (`labelRules`).
+ */
 async function labelClearanceFigures(browser, theme, width) {
   const tag = `${themeTag(theme)} ${width}px`;
   const { ctx, page, errors } = await openContext(browser, theme, width, width === 390 ? 844 : 900);
   try {
     await gotoWall(page);
-    for (const [name, load] of [
-      ['negative-3-1', () => pickFile(page, NEGATIVE_DOC)],
-      ['contacto-no-aviso5', () => pickFile(page, CONTACTO_DOC)],
-      ['craig_ejemplo_6_4', () => pickExample(page, 'craig_ejemplo_6_4')],
-      ['sintetico_s2_muro', () => pickExample(page, 'sintetico_s2_muro')],
+    for (const [name, load, nFig] of [
+      ['negative-3-1', () => pickFile(page, NEGATIVE_DOC), 1],
+      ['contacto-no-aviso5', () => pickFile(page, CONTACTO_DOC), 1],
+      ['craig_ejemplo_6_4', () => pickExample(page, 'craig_ejemplo_6_4'), 1],
+      ['sintetico_s2_muro', () => pickExample(page, 'sintetico_s2_muro'), 1],
+      ['fhwa_ejemplo_1', () => pickExample(page, 'fhwa_ejemplo_1'), 2],
+      ['das_tablestaca', () => pickExample(page, 'das_tablestaca'), 1],
+      ['kramer_ejemplo_11_1', () => pickExample(page, 'kramer_ejemplo_11_1'), 1],
     ]) {
       await load();
       await calcNow(page);
       await goView(page, 'canvas');
-      await waitFigures(page, 1);
-      await page.waitForSelector('figure.fig-retaining svg', { timeout: 8000 }).catch(() => {});
+      await waitFigures(page, nFig);
+      await page.waitForSelector('[data-testid="wall-canvas"] svg[role="img"]', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(300);
-      // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
-      const measured = await labelClearance(page, width >= 1024);
-      if (measured === null) {
-        check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
-        continue;
+      if (process.env.OGS_FOTO) await shot(page, `holguras-${themeTag(theme)}-${width}-${name}`);
+      if (/^(negative|contacto|craig|sintetico)/.test(name)) {
+        // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
+        const measured = await labelClearance(page, width >= 1024);
+        if (measured === null) {
+          check(`${tag}: ${name}: hay figura del muro en voladizo`, false, {});
+          continue;
+        }
+        const { labels, problems } = measured;
+        const bad = labels.filter((l) => l.libre === null || l.libre < MIN_CLEARANCE_PX);
+        check(`${tag}: ${name}: ${labels.length} rótulos móviles a ≥ ${MIN_CLEARANCE_PX} px de las líneas del dibujo`, labels.length > 0 && bad.length === 0, {
+          peor: labels.reduce((m, l) => (l.libre !== null && (m === null || l.libre < m.libre) ? l : m), null),
+          malos: bad.slice(0, 4),
+        });
+        const guideProblems = problems.filter((p) => p.tipo);
+        const arrowProblems = problems.filter((p) => p.flecha);
+        check(`${tag}: ${name}: ninguna guía pasa por un texto de la figura`, guideProblems.length === 0, { malos: guideProblems.slice(0, 4) });
+        check(`${tag}: ${name}: ningún rótulo fijo (H, B, O, W) a menos de ${MIN_CLEARANCE_PX} px de una flecha de fuerzas`, arrowProblems.length === 0, {
+          malos: arrowProblems.slice(0, 4),
+        });
       }
-      const { labels, problems } = measured;
-      const bad = labels.filter((l) => l.libre === null || l.libre < MIN_CLEARANCE_PX);
-      check(`${tag}: ${name}: ${labels.length} rótulos móviles a ≥ ${MIN_CLEARANCE_PX} px de las líneas del dibujo`, labels.length > 0 && bad.length === 0, {
-        peor: labels.reduce((m, l) => (l.libre !== null && (m === null || l.libre < m.libre) ? l : m), null),
-        malos: bad.slice(0, 4),
-      });
-      const guideProblems = problems.filter((p) => p.tipo);
-      const arrowProblems = problems.filter((p) => p.flecha);
-      check(`${tag}: ${name}: ninguna guía pasa por un texto de la figura`, guideProblems.length === 0, { malos: guideProblems.slice(0, 4) });
-      check(`${tag}: ${name}: ningún rótulo fijo (H, B, O, W) a menos de ${MIN_CLEARANCE_PX} px de una flecha de fuerzas`, arrowProblems.length === 0, {
-        malos: arrowProblems.slice(0, 4),
-      });
+      const rules = await labelRules(page);
+      check(
+        `${tag}: ${name}: rótulos sin pisarse, a ≥ ${RULE_NEAR_PX} px de puntas, cotas y contornos ajenos y las cotas a ≥ ${RULE_TAIL_PX} px de la cola de una flecha horizontal ajena (MB-E29.2)`,
+        rules.length === 0,
+        { malos: rules.slice(0, 12), total: rules.length },
+      );
     }
   } catch (error) {
     check(`${tag}: rótulos de la figura medidos en Chrome, sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
@@ -3094,10 +3248,12 @@ async function recorridoCompleto() {
 }
 
 try {
-  // OGS_SOLO=altura | notacion | validacion | pdf | texto: solo esos grupos (para iterar); sin la variable, todo el guion.
+  // OGS_SOLO=altura | holguras | notacion | validacion | pdf | texto: solo esos grupos (para iterar); sin la variable, todo el guion.
   if (process.env.OGS_SOLO === 'altura') {
     await alturaLienzo(browser);
     await alturaBerlines(browser);
+  } else if (process.env.OGS_SOLO === 'holguras') {
+    for (const theme of ['light', 'dark']) for (const width of [1440, 1280, 1024, 390]) await labelClearanceFigures(browser, theme, width);
   } else if (process.env.OGS_SOLO === 'notacion') {
     await notacion(browser);
   } else if (process.env.OGS_SOLO === 'validacion') {

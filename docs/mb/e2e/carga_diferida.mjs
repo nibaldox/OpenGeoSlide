@@ -35,15 +35,18 @@ const WALL_MARK = Buffer.from(WALL_TEXT, 'utf8');
 const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
-// Bytes crudos de la misma ruta antes del informe PDF del muro (MB-E25): 495 240 medidos con este guion en 0ef25a7d, más los
-// 538 B del puente talud → muro (MB-E24, wall/start.ts), que se integró antes y no cuenta para el tope del informe.
-// El informe PDF del muro no puede sumar más de 2 kB al JS que pide la ruta al abrirse (MB-E25 punto 2): su módulo, jsPDF y
-// las fuentes DejaVu se piden con import() y fetch al pulsar «Informe PDF».
-const MURO_JS_ANTES_PDF = 495778;
-const MURO_PDF_MAX_CRECIMIENTO = 2048;
+// Tope por ola (MB-E29.1): bytes crudos de la ruta de muros al cerrar la ola anterior, medidos con este guion, y lo que la ola
+// en curso puede sumar. El informe PDF (MB-E25) quedó dentro de su tope de 2 kB (+1 815 B sobre 495 778) y las correcciones
+// de P3-C sumaron 218 B: la base de la ola 2 de la fase 3 es 497 811 B (mb-p3c, efd723db). La ola 2 (P3-G, P3-K y P3-L)
+// suma como mucho 3 kB entre las tres: lo nuevo del muro se carga con import() al usarse.
+const MURO_JS_BASE_OLA = 497811;
+const MURO_OLA_MAX_CRECIMIENTO = 3072;
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
 const WALL_PDF_MARK = Buffer.from(WALL_PDF_TEXT, 'utf8');
+// El módulo de los casos de muro (MB-E28) se reconoce por el título de su sección, que solo aparece en él.
+const WALL_CASES_TEXT = 'Magnitudes no publicadas';
+const WALL_CASES_MARK = Buffer.from(WALL_CASES_TEXT, 'utf8');
 // El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
 const BENCH_TEXT = 'Benchmark terminado.';
 const BENCH_MARK = Buffer.from(BENCH_TEXT, 'utf8');
@@ -95,6 +98,7 @@ async function visit(browser, { label, url, hold = false }) {
           banco: body.includes(BENCH_MARK),
           muro: body.includes(WALL_MARK),
           pdfMuro: body.includes(WALL_PDF_MARK),
+          casosMuro: body.includes(WALL_CASES_MARK),
         });
       })(),
     );
@@ -168,6 +172,7 @@ function report(label, records) {
     muro: rows.filter((r) => r.muro).map((r) => r.path),
     wasmMuros: rows.filter((r) => r.path.includes(WALL_WASM)).map((r) => r.path),
     pdfMuro: rows.filter((r) => r.pdfMuro).map((r) => r.path),
+    casosMuro: rows.filter((r) => r.casosMuro).map((r) => r.path),
     jspdf: rows.filter((r) => /jspdf/i.test(r.path)).map((r) => r.path),
     fuentes: rows.filter((r) => /\/fonts\/DejaVu/.test(r.path)).map((r) => r.path),
   };
@@ -244,11 +249,11 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: el informe PDF suma como mucho 2 kB al JS de la ruta (MB-E25 punto 2)', wallRoute.js <= MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO, {
+    check('muros: la ola 2 de la fase 3 suma como mucho 3 kB al JS de la ruta (MB-E29.1)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
-      antes: MURO_JS_ANTES_PDF,
-      crece: wallRoute.js - MURO_JS_ANTES_PDF,
-      tope: MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO,
+      base: MURO_JS_BASE_OLA,
+      crece: wallRoute.js - MURO_JS_BASE_OLA,
+      tope: MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO,
     });
     // Al pulsar «Informe PDF» sí se piden: el módulo, jsPDF y las dos fuentes; la descarga es un PDF.
     const antes = w.records.length;
@@ -294,6 +299,35 @@ try {
     check('editor: no pide el código de muros («Motor ogs-wall»)', editorRoute.muro.length === 0, { muro: editorRoute.muro });
     check('editor: no pide el WASM de muros (ogs_wall_wasm)', editorRoute.wasmMuros.length === 0, { wasm: editorRoute.wasmMuros });
     check('editor: sin errores de página', e.pageErrors.length === 0, { errores: e.pageErrors.slice(0, 3) });
+
+    // MB-E28: los casos de muro. Abrir «Casos de verificación» con «Taludes» no pide el módulo de los casos de muro, el código de
+    // muros ni su WASM. Elegir «Muros» pide el módulo de los casos y el WASM (import() al elegir), y no la página de muros.
+    const antesCasos = e.records.length;
+    await e.page.getByRole('tab', { name: 'Casos de verificación', exact: true }).click();
+    await e.page.getByRole('radio', { name: 'Taludes', exact: true }).waitFor({ state: 'visible', timeout: 60000 });
+    await e.page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    await Promise.all(e.pending);
+    const casosTaludes = report('editor-casos-taludes', e.records.slice(antesCasos));
+    check('casos con «Taludes»: no se pide el módulo de los casos de muro, el código de muros ni su WASM', casosTaludes.casosMuro.length === 0 && casosTaludes.muro.length === 0 && casosTaludes.wasmMuros.length === 0, {
+      casosMuro: casosTaludes.casosMuro,
+      muro: casosTaludes.muro,
+      wasm: casosTaludes.wasmMuros,
+    });
+    const antesMuros = e.records.length;
+    await e.page.getByRole('radio', { name: 'Muros', exact: true }).check();
+    await e.page.waitForFunction(() => /Motor de muros listo/.test(document.querySelector('[data-testid="wall-cases-engine"]')?.textContent ?? ''), null, { timeout: 60000 });
+    await e.page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    await Promise.all(e.pending);
+    const casosMuros = report('editor-casos-muros', e.records.slice(antesMuros));
+    check('casos con «Muros»: al elegirlo se pide el módulo de los casos y el WASM de muros (ogs_wall_wasm)', casosMuros.casosMuro.length >= 1 && casosMuros.wasmMuros.length >= 1, {
+      casosMuro: casosMuros.casosMuro,
+      wasm: casosMuros.wasmMuros,
+    });
+    check('casos con «Muros»: no se pide la página de muros (WallApp, «Motor ogs-wall») ni el módulo del PDF del muro', casosMuros.muro.length === 0 && casosMuros.pdfMuro.length === 0, {
+      muro: casosMuros.muro,
+      pdfMuro: casosMuros.pdfMuro,
+    });
+    check('casos con «Muros»: sin errores de página', e.pageErrors.length === 0, { errores: e.pageErrors.slice(0, 3) });
   } finally {
     await e.ctx.close();
   }
