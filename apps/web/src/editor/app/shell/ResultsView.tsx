@@ -28,6 +28,8 @@ export function ResultsView({
 }) {
   return (
     <div className="ua-scroll ua-results">
+      {/* «Revisión del muro» (MB-E27.4) arriba: con una superficie que cruza el muro, el FS de la tabla de abajo no es el de estabilidad global. */}
+      {review}
       {run ? (
         <section className="gs-card ua-card" aria-labelledby="ea-results-title" data-testid="results-panel">
           <h2 id="ea-results-title">Resultados{current && !hasDrafts ? '' : ' (desactualizados)'}</h2>
@@ -51,7 +53,6 @@ export function ResultsView({
           <p className="muted">Calcule el factor de seguridad del modelo con «Calcular» para ver aquí la tabla por método.</p>
         </section>
       )}
-      {review}
       {diagnostics}
     </div>
   );
