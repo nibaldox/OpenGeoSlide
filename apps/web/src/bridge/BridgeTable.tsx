@@ -80,7 +80,7 @@ export function BridgeTable({
                   {t(row.datum)}
                 </th>
                 <td role="cell" className="br-num" data-label={heads[0]}>
-                  {t(first)}
+                  {first === '' && !slopeFirst ? '—' : t(first)}
                 </td>
                 <td role="cell" data-label={heads[1]}>
                   {second === '' ? '—' : t(second)}
