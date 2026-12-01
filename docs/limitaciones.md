@@ -1268,6 +1268,78 @@ de 2,0 a 3,6 m y de 10° a 30° del caso sintético S1, el óptimo es 3,4 m y 15
 segunda alternativa; el óptimo es el de esa grilla. Un empate a menos de 0,5 % sale como
 `optimum_near_tie`.
 
+## Estabilidad global desde el muro
+
+El ítem «Revisar la estabilidad global…» del menú «Archivo» de un muro (MB-E27) crea un talud para revisar con el motor de
+taludes lo que el diseño del muro no revisa (véase [«El diseño no cubre lo que el informe no revisa»](#el-diseño-no-cubre-lo-que-el-informe-no-revisa)).
+El muro no cambia, y tampoco cambian el motor, `ogs-wall`, `.ogs.json`, `.ogw.json` ni los WASM. Está deshabilitado sin un
+resultado al día y en el empuje sísmico, que no define un muro.
+
+### La representación
+
+- **Ejes.** La cara expuesta del muro está en x = 0, el terreno retenido a la izquierda y la excavación a la derecha; la
+  cota 0 es el fondo de la excavación.
+- **El muro es una región rígida** (c′ = 5000 kPa, φ′ = 45°). En el voladizo son polígonos, con el γ del hormigón del muro (24 kN/m³
+  si falta): el vástago, la losa y la llave. En el berlinés y la tablestaca es una franja desde la coronación hasta el pie
+  (fondo − empotramiento adoptado del informe), de ancho igual al diámetro de la pila en el berlinés y de 0,3 m en la
+  tablestaca; su γ es el del suelo que desplaza en cada tramo (con γ = 1 el FS cambia, X5 E1g18).
+- **Suelos.** Dos materiales Mohr-Coulomb: «Suelo retenido» sobre la cota 0 y «Suelo bajo el fondo» debajo, con γ, φ′, c′ del documento
+  (y γ_sat con agua). En el voladizo con el recubrimiento mayor que el espesor de la losa, el suelo entre la losa y la cota 0 pasa
+  a ser «Suelo bajo el fondo».
+- **Anclajes del berlinés.** Un refuerzo `anchor` activo por fila, con la cabeza en la cara a la profundidad de la fila, la
+  inclinación y el espaciamiento del documento; capacidad = carga de diseño del informe, largo libre y bulbo del informe, y
+  arrancamiento `bond` con la transferencia última entre el factor de seguridad. Las pilas no van como refuerzo aparte.
+- **Sobrecarga.** Una carga uniforme desde el extremo izquierdo hasta la cara trasera del muro (el talón en el voladizo: el
+  muro no cuenta la sobrecarga sobre el talón como peso).
+- **Agua** (solo la tablestaca): horizontal a la profundidad del documento detrás del muro y, delante, baja hasta el terreno
+  en el pie, para que no quede agua libre delante.
+- **Sismo** (solo el voladizo): k_h es el mayor valor de la lista del muro; k_v del talud = −k_v del muro; la fuerza horizontal actúa
+  hacia la excavación. Sin sismo en el muro, el talud queda estático.
+- **Búsqueda.** Circular con entrada en la coronación detrás del muro y salida en el fondo delante, con Bishop, Spencer y
+  Morgenstern-Price y 50 dovelas. Sin esas restricciones, el motor encuentra arcos someros (FS 1,06 en un arco de 0,33 m en
+  el borde de una sobrecarga, X7a), que no son una estabilidad global.
+
+### Casos y cifras
+
+| Caso | Referencia | Motor | Diferencia | Estado |
+|---|---|---|---|---|
+| GEO5 cap. 8, superficie publicada (17,61; 3,08; R 7,81), Bishop | 1,82 | 1,836 | +0,9 % | validado, ±2 % |
+| El mismo, Spencer | 1,79 | 1,800 | +0,6 % | validado, ±2 % |
+| El mismo, Morgenstern-Price | 1,80 | 1,807 | +0,4 % | validado, ±2 % |
+| GEO5 cap. 8, búsqueda restringida, Bishop | 1,82 | 1,787 | −1,8 % | validado, ±3 % |
+| FHWA-IF-99-015, ap. A, ej. 1, por el puente, Bishop / Spencer / M-P | 2,5 y 2,6 | 2,027 / 2,047 / 2,054 | −18,9 % / −18,1 % / −17,8 % frente a 2,5 | **no validado**, regresión ±0,5 % |
+| Craig, ejemplo 6.4, por el puente, Bishop / Spencer / M-P | sin FS publicado | 1,526 / 1,528 / 1,534 | — | regresión ±0,5 % |
+
+- **GEO5, manual de ingeniería, parte 1, cap. 8** (talud con muro de gravedad, pp. 68 a 76 del PDF): valida la geometría y la
+  representación del muro rígido con las interfaces, los suelos y la sobrecarga publicados. La asignación de cada interfaz a
+  un suelo y la forma del muro son lecturas de la figura. El modelo está en `apps/web/src/bridge/fixtures/`, con la fuente y la
+  página, y lo corre `bridge/globalStability.engine.test.ts` con el WASM. Con el análisis poligonal de ese capítulo (Spencer, 1,58)
+  el motor da 1,43 (−9,5 %, con el aviso `non_circular_large_change`): no se usa.
+- **FHWA ej. 1 no está validado**: la fuente da 2,5 y 2,6 como el mínimo tras cada anclaje, sin método, programa ni superficie, y con
+  datos que se contradicen (γ de la arena densa 18 o 20; empotramiento 2,0 o 2,5 m; bulbo 8,9 o 12 m). El FS del motor se fija
+  como regresión, no como acuerdo con la fuente. Con la representación de X7a (sin sobrecarga, la arena densa desde 1 m sobre el fondo, franja de 0,3 m) la
+  diferencia fue de −11 a −14 %; con la del puente, que lleva la sobrecarga de 11 kPa y los suelos de dos regiones, es de −18 %.
+- **El voladizo de GEO5** (manual n.º 2, cap. 2) **sigue pendiente**: da una «utilización» de la estabilidad global de 40,8 % sin definirla.
+  Si fuera demanda sobre resistencia, el FS sería 2,45 y el motor da 2,29 (−6 %), pero la fuente tampoco permite modelar su llave de cambio
+  de base. No se usa como referencia hasta confirmar la definición.
+
+### Lo que no se traslada
+
+El vuelco, el deslizamiento de la base, la capacidad de soporte, los momentos y el perfil de la pila, la deflexión, el pretensado
+de los anclajes y la interfaz muro–suelo siguen en el diseño del muro: la revisión mide el equilibrio global del conjunto y no
+reemplaza el diseño estructural del muro ni la capacidad de soporte.
+
+### Cuándo se bloquea el resultado
+
+- **Si la superficie crítica de cualquier método entra más de 0,01 m en un polígono rígido**, el FS no es el de estabilidad global
+  (sobre una superficie que cruza la región rígida el FS se infla: 5,8 en el corte de X5) y el bloque «Revisión del muro» dice
+  «Bloquea». No hay margen mínimo bajo el pie: rozar la esquina es lo normal (0,014 m en GEO5 con búsqueda restringida; 0,026 m en FHWA con otra
+  representación). Si no cruza, el bloque dice a qué distancia pasa bajo el pie, medida en la vertical de su esquina delantera.
+- **Los anclajes pueden no intervenir.** Con refuerzos de fuerza dada, la búsqueda puede esquivarlos y el FS mínimo es el de una
+  superficie que no los cruza (aviso `reinforcement_outside_mass`, que el bloque repite). En FHWA ej. 1, la crítica cruza los dos anclajes.
+- **La revisión se guarda solo en memoria.** El origen del talud (polígonos rígidos, pie y anclajes) no va en el archivo, porque
+  el formato no cambia: si se cambian las regiones, o se guarda y se vuelve a abrir el archivo, el bloque ya no aplica.
+
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 
 Los *Known issues* de la web de la 0.5.0 y de la 0.5.1 quedaron corregidos en el bloque CM, publicado con la

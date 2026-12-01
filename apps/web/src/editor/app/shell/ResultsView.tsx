@@ -14,6 +14,7 @@ export function ResultsView({
   shownMethod,
   onShowMethod,
   diagnostics,
+  review,
 }: {
   run: EngineRun | null;
   current: boolean;
@@ -22,9 +23,13 @@ export function ResultsView({
   onShowMethod: (m: MethodKind) => void;
   /** `DiagnosticsPanel` ya armado por el editor. */
   diagnostics: ReactNode;
+  /** Bloque «Revisión del muro» (MB-E27.4): solo en un talud creado desde un muro. */
+  review?: ReactNode;
 }) {
   return (
     <div className="ua-scroll ua-results">
+      {/* «Revisión del muro» (MB-E27.4) arriba: con una superficie que cruza el muro, el FS de la tabla de abajo no es el de estabilidad global. */}
+      {review}
       {run ? (
         <section className="gs-card ua-card" aria-labelledby="ea-results-title" data-testid="results-panel">
           <h2 id="ea-results-title">Resultados{current && !hasDrafts ? '' : ' (desactualizados)'}</h2>

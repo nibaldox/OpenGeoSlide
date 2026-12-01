@@ -1,6 +1,6 @@
 // Diálogos de importación: DXF (capas → materiales, unidades, polilíneas abiertas) y CSV (regiones o piezométrica).
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { Material, Point } from '../../engine/types';
 import { csvToPoints, csvToRegions } from '../../io/csv';
 import type { DxfParseResult } from '../../io/dxf';
@@ -31,64 +31,10 @@ import {
 } from './importPlan';
 import { isImperialUnits } from '../state/units';
 import { layerChoice } from './layerChoice';
-import { restoreFocus } from '../../ui/focusReturn';
+import { Modal } from '../../ui/Modal';
 import { EXAMPLE_FILES, exampleFileUrl, type ExampleFile } from '../../onboarding/exampleFiles';
 
-/** Elemento que recibe el foco al abrir un `Modal`: el pedido, si sigue conectado; si no, el título. */
-export function pickInitialFocus<T extends { isConnected: boolean }>(requested: T | null | undefined, title: T | null | undefined): T | null {
-  if (requested?.isConnected) return requested;
-  return title ?? null;
-}
-
-/**
- * Diálogo modal nativo (`<dialog>` + `showModal()`): el navegador atrapa el foco, deja inerte el resto de la página y cierra
- * con Esc (R7-03). El foco inicial va al título para que se lea antes que las incidencias, salvo que el diálogo pida otro
- * elemento con `initialFocus` (se enfoca justo tras `showModal()`, sin temporizadores); al cerrar, vuelve al botón que lo abrió.
- */
-export function Modal({ title, onCancel, children, initialFocus }: {
-  title: string;
-  onCancel: () => void;
-  children: ReactNode;
-  /** Elemento que recibe el foco al abrir (por defecto, el título). Su ref ya está asignada cuando corre el efecto del diálogo. */
-  initialFocus?: RefObject<HTMLElement | null>;
-}) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  // Quien tenía el foco al abrir. Se fija una sola vez, al montar: en desarrollo (StrictMode) el efecto corre dos veces y la segunda el foco
-  // ya estaría en el diálogo, de modo que «volver al disparador» devolvería el foco a <body> (u3o_onboarding 11b).
-  const [previous] = useState<HTMLElement | null>(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    pickInitialFocus(initialFocus?.current, titleRef.current)?.focus();
-    // Al desmontar, el navegador saca el diálogo de la capa superior y devuelve la inercia al resto de la página;
-    // solo falta devolver el foco (`restoreFocus`). No se llama a `close()`: su evento `close` volvería a invocar `onCancel`.
-    return () => {
-      // Si el disparador ya no se puede enfocar (elemento de un menú cerrado, botón retirado), va al botón del menú o a #main-content:
-      // el foco nunca cae en <body> (R9-11c).
-      restoreFocus(null, previous, { preventScroll: true });
-    };
-  }, [previous]);
-  return (
-    <dialog
-      ref={dialogRef}
-      className="ea-dialog"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault(); // el estado de React decide cuándo desaparece
-        onCancel();
-      }}
-      onClose={onCancel}
-    >
-      <h2 id={titleId} ref={titleRef} tabIndex={-1}>
-        {title}
-      </h2>
-      {children}
-    </dialog>
-  );
-}
+export { Modal, pickInitialFocus } from '../../ui/Modal';
 
 function IssueList({ issues }: { issues: readonly ImportIssue[] }) {
   if (issues.length === 0) return null;
