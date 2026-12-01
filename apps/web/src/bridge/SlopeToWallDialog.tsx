@@ -5,7 +5,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { WALL_TYPE_TITLES } from '../appKind';
-import { Modal } from '../editor/app/ImportDialogs';
+import { Modal } from '../ui/Modal';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
 import { BridgeTable } from './BridgeTable';

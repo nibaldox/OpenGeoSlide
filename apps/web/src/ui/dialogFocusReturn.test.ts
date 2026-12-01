@@ -9,7 +9,7 @@ const SRC = join(__dirname, '..');
 const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8');
 const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
-describe.each(['editor/app/ImportDialogs.tsx', 'ui/HelpDialog.tsx', 'ui/ConfirmDialog.tsx'])('%s', (file) => {
+describe.each(['ui/Modal.tsx', 'ui/HelpDialog.tsx', 'ui/ConfirmDialog.tsx'])('%s', (file) => {
   const text = code(read(file));
   it('devuelve el foco con restoreFocus', () => {
     expect(text).toMatch(/import\s*\{[^}]*\brestoreFocus\b[^}]*\}\s*from\s*'[^']*focusReturn'/);
@@ -21,8 +21,9 @@ describe.each(['editor/app/ImportDialogs.tsx', 'ui/HelpDialog.tsx', 'ui/ConfirmD
   });
 });
 
+// El «Modal» de importar DXF y CSV vive ahora en ui/Modal.tsx (MB-E27: lo comparte el puente muro → talud).
 // `#main-content` es alto: enfocarlo sin `preventScroll` sube la página hasta su inicio (rompía el toque de «Dividir región» en u4m_split_touch).
-describe.each(['editor/app/ImportDialogs.tsx', 'ui/HelpDialog.tsx'])('%s: no desplaza la página', (file) => {
+describe.each(['ui/Modal.tsx', 'ui/HelpDialog.tsx'])('%s: no desplaza la página', (file) => {
   it('devuelve el foco con preventScroll', () => {
     expect(code(read(file))).toMatch(/restoreFocus\(null, previous, \{ preventScroll: true \}\)/);
   });
