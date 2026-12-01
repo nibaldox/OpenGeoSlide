@@ -2,6 +2,13 @@
 // Copia de las de geometry.ts (WA) que necesitan estas figuras; geometry.ts no se toca. Sin DOM ni React.
 
 export const DPI = 96;
+/**
+ * MB-E30.3: una figura no se encoge bajo esta parte de su ancho de diseño (el `viewBox` escala la letra con ella). La letra más chica
+ * es de 11 px (`.fig-num`): 11 × 0,92 ≥ 10 px. Si el hueco es más estrecho, la figura conserva este ancho y el hueco se desplaza.
+ */
+export const LEGIBLE_SCALE = 0.92;
+/** `min-width` (px) de una figura de `designWidthPx` de ancho de `viewBox`. */
+export const legibleMinWidth = (designWidthPx: number): number => Math.ceil(designWidthPx * LEGIBLE_SCALE);
 export const INCH_M = 0.0254;
 /** Denominadores de escala normalizados, de mayor a menor detalle (como en WA). */
 export const SCALE_DENOMINATORS: readonly number[] = [50, 100, 200, 250, 500];
