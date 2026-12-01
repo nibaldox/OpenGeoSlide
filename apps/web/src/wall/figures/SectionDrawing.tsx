@@ -12,6 +12,7 @@ import { useId } from 'react';
 import './figures.css';
 import { BERLIN_SCALES, SECTION_PAD, anchorLabelWidth, sectionSize, type BerlinLayout } from './berlinLayout';
 import { formatDecimal, scaleAt, scaleFor, section, type SectionInput, type XZ } from './geometry';
+import { spreadRows } from './sheetPile';
 
 export interface SectionDrawingProps {
   input: SectionInput;
@@ -99,6 +100,8 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, lay
     `Sección a ${scaleLabel.toLowerCase()} del muro: H ${formatDecimal(g.h, 2)} m, empotramiento D ${formatDecimal(g.embedment, 2)} m; ` +
     `plano crítico α ${formatDecimal(input.criticalAngle, 1)}° con paralela a χ ${formatDecimal(input.margin, 2)} m; ${anchorDescriptions}.`;
 
+  // Los bloques de tres líneas de las filas no se pisan (MB-E29.2): a poca escala el segundo baja bajo el primero.
+  const rowY = spreadRows(g.anchors.map((a) => P(a.tip)[1] - 6), 48);
   const [ox, oy] = P({ x: 0, z: g.h }); // pie del plano crítico (cara del muro, fondo de la excavación)
   const ground0 = P({ x: 0, z: 0 });
   const groundEnd = P(g.ground.to);
@@ -174,7 +177,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, lay
               <line className="fig-free" x1={origin[0]} y1={origin[1]} x2={free[0]} y2={free[1]} />
               <line className="fig-bond" x1={free[0]} y1={free[1]} x2={tip[0]} y2={tip[1]} />
               <circle className="fig-cross" cx={cross[0]} cy={cross[1]} r={3} />
-              <text className="fig-text fig-num" x={tip[0] + 10} y={tip[1] - 6}>
+              <text className="fig-text fig-num" x={tip[0] + 10} y={rowY[i]}>
                 <tspan x={tip[0] + 10} dy="0">fila {i + 1} · z = {formatDecimal(a.depth, 2)} m</tspan>
                 <tspan x={tip[0] + 10} dy="14">
                   <Sub base="L" sub="f" /> = {formatDecimal(a.unbonded, 2)} m · <Sub base="L" sub="b" /> = {formatDecimal(a.bond, 2)} m
@@ -184,7 +187,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, lay
                 </tspan>
               </text>
               <path className="fig-angle" d={arcPath(origin[0], origin[1], ARC_RADIUS, 0, theta)} />
-              <text className="fig-text fig-num fig-halo" x={origin[0] + ARC_RADIUS + 4} y={origin[1] - 6}>
+              <text className="fig-text fig-num fig-halo" x={origin[0] + ARC_RADIUS + 10} y={origin[1] - 6}>
                 θ = {formatDecimal(a.inclination, 1)}°
               </text>
             </g>

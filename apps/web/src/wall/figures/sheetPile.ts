@@ -133,6 +133,22 @@ export function sheetPileGeometry(input: SheetPileFigureInput, maxHeightPx: numb
   };
 }
 
+/**
+ * Alturas (px) de una columna de rótulos que no se pisan (MB-E29.2): cada uno pide la suya y a dos consecutivos, en orden de
+ * altura, los separan al menos `gap` px; el que queda demasiado cerca del de arriba baja. Conserva el orden de entrada.
+ */
+export function spreadRows(wanted: readonly number[], gap: number): number[] {
+  const out: number[] = [];
+  let floor = -Infinity;
+  wanted
+    .map((y, i) => [y, i] as const)
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([y, i]) => {
+      out[i] = floor = Math.max(y, floor + gap);
+    });
+  return out;
+}
+
 /** Profundidad del momento máximo a partir de su fórmula (TV-8): `H + L₃ + z′` desde el coronamiento. */
 export function maxMomentDepthOf(retainedHeight: number, l3: number, zPrime: number): number {
   return retainedHeight + l3 + zPrime;

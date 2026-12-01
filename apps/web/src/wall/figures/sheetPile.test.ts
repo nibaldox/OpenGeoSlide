@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { maxMomentDepthOf, sheetPileGeometry, type SheetPileFigureInput, type SixPoints } from './sheetPile';
+import { maxMomentDepthOf, sheetPileGeometry, spreadRows, type SheetPileFigureInput, type SixPoints } from './sheetPile';
 
 // Pruebas de la geometría de la tablestaca. Los informes de referencia salen del WASM real y los documentos de
 // crates/ogs-wall/tests/data (Das, S3 con agua y S3 seco); sin el WASM generado, esas pruebas se omiten.
@@ -177,5 +177,23 @@ describe('sheetPileGeometry contra el informe real (WASM)', () => {
     expect(input.waterDepth).toBeNull();
     expectNear(report.sheet_pile.l1, input.retainedHeight);
     expect(sheetPileGeometry(input, 560).waterLevel).toBeNull();
+  });
+});
+
+describe('spreadRows: columna de rótulos sin pisarse (MB-E29.2)', () => {
+  it('lo que ya está separado no se mueve', () => {
+    expect(spreadRows([10, 40, 90], 20)).toEqual([10, 40, 90]);
+  });
+  it('el rótulo demasiado cerca del de arriba baja lo justo, y los siguientes con él', () => {
+    expect(spreadRows([10, 14, 20, 100], 20)).toEqual([10, 30, 50, 100]);
+  });
+  it('conserva el orden de entrada aunque lleguen desordenados', () => {
+    expect(spreadRows([50, 10, 14], 20)).toEqual([50, 10, 30]);
+  });
+  it('dos consecutivos, en cualquier lista, quedan a `gap` o más', () => {
+    const wanted = [3, 5, 5, 9, 40, 41, 41.5, 200, 201];
+    const rows = [...spreadRows(wanted, 20)].sort((a, b) => a - b);
+    for (let i = 1; i < rows.length; i += 1) expect((rows[i] as number) - (rows[i - 1] as number)).toBeGreaterThanOrEqual(20);
+    expect(spreadRows([], 20)).toEqual([]);
   });
 });

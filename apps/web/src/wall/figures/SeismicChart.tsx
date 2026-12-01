@@ -74,7 +74,7 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
         {g.x.ticks.map((t, i) => (
           <g key={`x${i}`}>
             <line className="fig-axis" x1={x(t)} x2={x(t)} y1={axisY} y2={axisY + 4} />
-            <text className="fig-text fig-num" x={x(t)} y={axisY + 18} textAnchor="middle">
+            <text className="fig-text fig-num" x={x(t)} y={axisY + 20} textAnchor="middle">
               {formatDecimal(t, xDec)}
             </text>
           </g>

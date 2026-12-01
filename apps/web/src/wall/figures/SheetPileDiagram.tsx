@@ -12,7 +12,7 @@ import { useId } from 'react';
 import './figures.css';
 import { formatDecimal, linearMap } from './draw';
 import { SymSvg } from './symbols';
-import { SHEET_TOP, sheetPileGeometry, type SheetPileFigureInput } from './sheetPile';
+import { SHEET_TOP, sheetPileGeometry, spreadRows, type SheetPileFigureInput } from './sheetPile';
 
 export interface SheetPileDiagramProps {
   input: SheetPileFigureInput;
@@ -31,6 +31,7 @@ const DIAG_X1 = 436;
 const PT_LABEL_X = 446; // rótulos de los seis puntos (kPa), con guía desde cada punto
 const DIM_X = [566, 580, 594]; // columnas de las cotas: L₃/L₄, D y L₅
 const DIM_LABEL_X = 632; // rótulos de las cotas
+const ROW = 20; // px: alto de una fila de rótulos (la caja de un texto con subíndice: 11 sobre la línea de base y 9 bajo ella)
 
 export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramProps) {
   const id = useId().replace(/:/g, '');
@@ -69,6 +70,8 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
     { z: g.toe, text: `punta, H + D = ${formatDecimal(g.toe, 2)} m` },
   ];
 
+  // Rótulos de cada columna sin pisarse (MB-E29.2): con poca escala, los de dos cotas cercanas bajan lo justo.
+  const tickRows = spreadRows(depthTicks.map((t) => Y(t.z) + 4), ROW);
   // Cotas a la derecha: L₃ y L₄ (columna 1), D (columna 2), L₅ (columna 3).
   const dim = (xc: number, from: number, to: number, key: string) => (
     <g key={key}>
@@ -83,6 +86,11 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
     { x: DIM_X[1], z: g.embedment.from + 0.4 * g.embedment.value, text: 'D = ' + formatDecimal(g.embedment.value, 2) + ' m' },
     { x: DIM_X[2], z: g.l5.from + g.l5.value / 2, text: 'L_5 = ' + formatDecimal(g.l5.value, 2) + ' m' },
   ];
+
+  const dimTextRows = spreadRows(dimRows.map((row) => Y(row.z) + 4), ROW);
+  // Columna de los puntos y del momento máximo: M_máx va en dos filas junto al extremo de su línea.
+  const shown = g.points.flatMap((pt, i) => (pt.duplicate ? [] : [i]));
+  const colRows = spreadRows([...shown.map((i) => (pts[i] as { y: number }).y + 4), Y(zM) - 10, Y(zM) + 4], ROW);
 
   return (
     <figure className="fig fig-sheetpile">
@@ -123,21 +131,20 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
         {pts.map((pt, i) => (
           <circle key={i} className="fig-point-net" cx={pt.x} cy={pt.y} r={2.5} />
         ))}
-        {g.points.map((pt, i) =>
-          pt.duplicate ? null : (
-            <g key={`p${i}`}>
-              <line className="fig-dim-tick" x1={pts[i].x + 3} x2={PT_LABEL_X - 4} y1={pts[i].y} y2={pts[i].y} />
-              <text className="fig-text fig-num fig-halo" x={PT_LABEL_X} y={pts[i].y + 4}>
-                <SymSvg text={`p_${pt.index} = ${formatDecimal(pt.p, 1)} kPa`} />
-              </text>
-            </g>
-          ),
-        )}
+        {shown.map((i, k) => (
+          <g key={`p${i}`}>
+            <line className="fig-dim-tick" x1={pts[i].x + 3} x2={PT_LABEL_X - 4} y1={pts[i].y} y2={colRows[k] - 4} />
+            <text className="fig-text fig-num fig-halo" x={PT_LABEL_X} y={colRows[k]}>
+              <SymSvg text={`p_${g.points[i].index} = ${formatDecimal(g.points[i].p, 1)} kPa`} />
+            </text>
+          </g>
+        ))}
 
         {/* Línea del momento máximo a través del pilote y del diagrama. */}
         <line className="fig-moment" x1={SEC_X0} x2={DIAG_X1 + 6} y1={Y(zM)} y2={Y(zM)} />
-        <text className="fig-text fig-num fig-halo" x={PILE_X + PILE_HALF + 8} y={Y(zM) - 6}>
-          M<tspan baselineShift="sub" fontSize="80%">máx</tspan> = {formatDecimal(g.maxMoment.value, 1)} kN·m/m
+        <text className="fig-text fig-num fig-halo" x={PT_LABEL_X} y={colRows[shown.length]}>
+          M<tspan baselineShift="sub" fontSize="80%">máx</tspan> = {formatDecimal(g.maxMoment.value, 1)}
+          <tspan x={PT_LABEL_X} y={colRows[shown.length + 1]}>kN·m/m</tspan>
         </text>
 
         {/* Eje de profundidades con la cota de cada punto característico. */}
@@ -145,7 +152,7 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
         {depthTicks.map((t, i) => (
           <g key={i}>
             <line className="fig-axis" x1={AXIS_X - 4} x2={AXIS_X} y1={Y(t.z)} y2={Y(t.z)} />
-            <text className="fig-text fig-num" x={AXIS_X - 8} y={Y(t.z) + 4} textAnchor="end">
+            <text className="fig-text fig-num" x={AXIS_X - 8} y={tickRows[i]} textAnchor="end">
               <SymSvg text={t.text} />
             </text>
           </g>
@@ -161,8 +168,8 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
         {dim(DIM_X[2], g.l5.from, g.l5.to, 'l5')}
         {dimRows.map((row, i) => (
           <g key={`cota${i}`}>
-            <line className="fig-dim-tick" x1={row.x + 4} x2={DIM_LABEL_X - 4} y1={Y(row.z)} y2={Y(row.z)} />
-            <text className="fig-text fig-num fig-halo" x={DIM_LABEL_X} y={Y(row.z) + 4}>
+            <line className="fig-dim-tick" x1={row.x + 4} x2={DIM_LABEL_X - 4} y1={Y(row.z)} y2={(dimTextRows[i] as number) - 4} />
+            <text className="fig-text fig-num fig-halo" x={DIM_LABEL_X} y={dimTextRows[i]}>
               <SymSvg text={row.text} />
             </text>
           </g>
