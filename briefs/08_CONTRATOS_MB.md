@@ -1527,3 +1527,28 @@ filtro «Taludes | Muros», y se publican primero FHWA, Kramer, Das y Craig. Exp
 
    El e2e de holguras (`labelClearanceFigures` y `forceArrowsInDrawing` en `muros.mjs`) mide la regla con
    `getBBox()`/`getBoundingClientRect()` en Craig, FHWA, Das, Kramer, S2 y `negative-3-1`.
+
+### MB-E30 · Pulido de la fase 3
+
+Sale de la revisión del coordinador de la ola 2: capturas de `estabilidad_global.mjs`, `casos_muro.mjs` y holguras del
+Lienzo. No cambian el motor, `ogs-wall`, los formatos ni los WASM.
+
+1. **«Revisión del muro» a 390 px.** El texto del bloque se corta por la derecha («…pasa bajo el pie del muro (a 0…»,
+   «…de soporte…») en lugar de partirse.
+   - El bloque tiene que caber en el ancho visible y partir sus líneas a cualquier ancho, aunque la tabla de
+     resultados de abajo tenga desplazamiento horizontal.
+   - El e2e lo mide en los dos temas, a 390 y a 1024: el borde derecho del bloque queda dentro del viewport y el
+     `scrollWidth` de cada línea es menor o igual a su `clientWidth`.
+2. **Casos de verificación de muros.**
+   - **Resumen de datos del caso:** usa los mismos términos y rótulos que el formulario del muro. En Craig, «Vástago» y
+     no «Pantalla». Toma los rótulos de la misma fuente (`wall/fieldLabels.ts` o equivalente) en lugar de escribirlos
+     de nuevo.
+   - **Selector de casos:** muestra el título completo del caso a 1440 y a 390, sin cortarlo. Si el ancho no alcanza,
+     el título se parte o se muestra completo debajo del selector.
+3. **Letra mínima de las figuras a 390 px.** En el Lienzo del muro (las cuatro figuras) y en el gráfico sísmico, ningún
+   texto queda por debajo de 10 px de alto renderizado a 390 px. Hoy el gráfico de Kramer queda en unos 6 px.
+   - La letra no se escala con el `viewBox`: se fija en px o se compensa la escala.
+   - Las holguras de MB-E29.2 siguen en verde.
+   - El e2e mide la altura renderizada (`getBoundingClientRect`) de cada `<text>` a 390 en Craig, FHWA, Das y Kramer.
+4. **Tope de carga del pulido** (MB-E29.1). Base: 499 307 B al cerrar la ola 2 (`4684edb0`), que sumó 1 496 B de sus 3 kB.
+   El pulido suma como mucho 1 kB a la ruta de muros.
