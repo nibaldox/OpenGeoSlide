@@ -41,6 +41,7 @@ import { alternativesFileName, reportFileName, serializeReport, serializeWall, w
 import { newDocumentNotice, wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
 import { missingFields } from './state/steps';
+import { capitalizeFirst } from './text';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
 import { WallMenus } from './panels/WallMenus';
@@ -119,11 +120,6 @@ function messageOf(error: unknown): string {
 
 function whenOf(savedAt: string): string {
   return new Date(savedAt).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-/** Primera letra en mayúscula, para una frase que empieza el texto del motor en minúscula. */
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Descarga un texto como archivo (un enlace temporal, liberado al terminar). */
@@ -224,7 +220,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     const id = runId.current + 1;
     runId.current = id;
     if (jsonError !== null) {
-      setRun({ kind: 'error', revision: snapshot.revision, fatal: false, view: { kind: 'text', message: `${capitalize(jsonError)}. Corrija el JSON y pulse «Calcular».` } });
+      setRun({ kind: 'error', revision: snapshot.revision, fatal: false, view: { kind: 'text', message: `${capitalizeFirst(jsonError)}. Corrija el JSON y pulse «Calcular».` } });
       return;
     }
     setMissingAttempt(false);

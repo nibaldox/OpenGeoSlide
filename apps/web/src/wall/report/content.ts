@@ -13,6 +13,7 @@ import { NO_VALUE, type DesignRow, type ValueRow } from '../format';
 import { getAt, type Doc } from '../form';
 import { formatDecimal } from '../figures/draw';
 import { equationBody, methodName, splitCode } from '../methods';
+import { capitalizeFirst } from '../text';
 import {
   anchorRowsOf,
   anchorScalarRows,
@@ -83,11 +84,9 @@ export function plain(text: string): string {
   return text.replace(/_/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
 
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
 /** Aviso del motor como lo muestra la aplicación: sin los códigos del contrato y con la primera letra en mayúscula. */
 export function warningText(message: string): string {
-  return capitalize(splitCode(message).text);
+  return capitalizeFirst(splitCode(message).text);
 }
 
 const num = (value: number): string => String(Number(value.toFixed(4))).replace('.', ',');

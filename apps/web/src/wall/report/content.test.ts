@@ -46,6 +46,14 @@ describe('utilidades del contenido', () => {
     expect(warningText('el barrido (MV-4a) no tiene solución')).toBe('El barrido no tiene solución');
   });
 
+  it('warningText pone mayúscula a una palabra y deja los símbolos como están (MB-E26.3)', () => {
+    expect(warningText('el muro no cumple')).toBe('El muro no cumple');
+    expect(warningText('k_h = 0,550 supera el límite')).toBe('k_h = 0,550 supera el límite');
+    expect(warningText('φ′ fuera de rango')).toBe('φ′ fuera de rango');
+    expect(warningText('δ_b mayor que φ′')).toBe('δ_b mayor que φ′');
+    expect(warningText('q = 10 kPa')).toBe('q = 10 kPa');
+  });
+
   it('cleanSource quita las rutas de campo del documento y deja el resto de la fuente', () => {
     expect(cleanSource('dato del documento (interface.base_adhesion), kPa')).toBe('dato del documento, kPa');
     expect(cleanSource('dato del documento (ground.surcharge); sin el peso sobre el talón')).toBe('dato del documento; sin el peso sobre el talón');
