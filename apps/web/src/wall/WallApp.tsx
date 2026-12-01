@@ -40,6 +40,7 @@ import { skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
 import { newDocumentNotice, wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
+import { withoutMissingIssues } from './state/invalid';
 import { missingFields } from './state/steps';
 import { SymbolText } from './labels';
 import { capitalizeFirst } from './text';
@@ -153,7 +154,8 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const doc = state.doc;
   const kind = wallKind(doc);
-  const issues = useMemo(() => validateDocument(doc), [doc]);
+  // Sin las incidencias que solo dicen «falta un dato»: la ausencia es del estado de faltante, no un error del formulario (MB-E26.4).
+  const issues = useMemo(() => withoutMissingIssues(doc, validateDocument(doc)), [doc]);
   const docIsDirty = stateDirty(state);
 
   // Borradores de campos (MB-E16 punto 8): cada campo con texto inválido se anota aquí, por su ruta.
