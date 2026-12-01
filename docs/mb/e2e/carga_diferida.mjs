@@ -35,12 +35,12 @@ const WALL_MARK = Buffer.from(WALL_TEXT, 'utf8');
 const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
-// Bytes crudos de la misma ruta antes del informe PDF del muro (MB-E25): 495 240 medidos con este guion en 0ef25a7d, más los
-// 538 B del puente talud → muro (MB-E24, wall/start.ts), que se integró antes y no cuenta para el tope del informe.
-// El informe PDF del muro no puede sumar más de 2 kB al JS que pide la ruta al abrirse (MB-E25 punto 2): su módulo, jsPDF y
-// las fuentes DejaVu se piden con import() y fetch al pulsar «Informe PDF».
-const MURO_JS_ANTES_PDF = 495778;
-const MURO_PDF_MAX_CRECIMIENTO = 2048;
+// Tope por ola (MB-E29.1): bytes crudos de la ruta de muros al cerrar la ola anterior, medidos con este guion, y lo que la ola
+// en curso puede sumar. El informe PDF (MB-E25) quedó dentro de su tope de 2 kB (+1 815 B sobre 495 778) y las correcciones
+// de P3-C sumaron 218 B: la base de la ola 2 de la fase 3 es 497 811 B (mb-p3c, efd723db). La ola 2 (P3-G, P3-K y P3-L)
+// suma como mucho 3 kB entre las tres: lo nuevo del muro se carga con import() al usarse.
+const MURO_JS_BASE_OLA = 497811;
+const MURO_OLA_MAX_CRECIMIENTO = 3072;
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
 const WALL_PDF_MARK = Buffer.from(WALL_PDF_TEXT, 'utf8');
@@ -244,11 +244,11 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: el informe PDF suma como mucho 2 kB al JS de la ruta (MB-E25 punto 2)', wallRoute.js <= MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO, {
+    check('muros: la ola 2 de la fase 3 suma como mucho 3 kB al JS de la ruta (MB-E29.1)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
-      antes: MURO_JS_ANTES_PDF,
-      crece: wallRoute.js - MURO_JS_ANTES_PDF,
-      tope: MURO_JS_ANTES_PDF + MURO_PDF_MAX_CRECIMIENTO,
+      base: MURO_JS_BASE_OLA,
+      crece: wallRoute.js - MURO_JS_BASE_OLA,
+      tope: MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO,
     });
     // Al pulsar «Informe PDF» sí se piden: el módulo, jsPDF y las dos fuentes; la descarga es un PDF.
     const antes = w.records.length;
