@@ -681,6 +681,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
   /** Puntos de aplicación sin flecha (pieza demasiado delgada para una flecha legible, MB-F0A). */
   const points: { x: number; y: number }[] = [];
   const requests: LabelRequest[] = [];
+  /** Prolongaciones de la cola de las flechas horizontales de la izquierda: solo las respetan los rótulos de cotas. */
+  const rays: PxLine[] = [];
   const seg = (cls: string, x1: number, y1: number, x2: number, y2: number, marker: MarkerKind | null = null) => {
     segments.push({ cls, x1, y1, x2, y2, marker });
   };
@@ -751,6 +753,8 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     const pxp = px(g.passive.x);
     const pyp = py(g.passive.y);
     seg('fig-force-passive', pxp - LOAD_LEN, pyp, pxp, pyp, 'passive');
+    // Su cola, prolongada: el rótulo de una cota (D_p, recubrimiento) en esa línea se lee como el de la flecha (MB-E29.2).
+    rays.push({ x1: pxp - LOAD_LEN, y1: pyp, x2: pxp - LOAD_LEN - TAIL_REACH, y2: pyp, clear: TAIL_CLEAR, dim: true });
     requests.push({ id: 'Ph', text: `P_Ph = ${fmt(f.passiveH, 1)} kN/m`, side: 'left', anchor: { x: pxp - LOAD_LEN, y: pyp } });
     if (f.passiveV !== 0) {
       // La cola de P_Pv no llega a la cota B ni a su rótulo (MB-F0A): se acorta si el espacio es corto.
@@ -910,13 +914,6 @@ export function retainingFigure(input: RetainingFigureInput, maxWidthPx = 720, m
     lineHeight: LABEL_LINE,
   };
 
-  // La cola de una flecha horizontal, prolongada: el rótulo de una cota ajena en esa línea se lee como el de la flecha (MB-E29.2).
-  const rays: PxLine[] = segments
-    .filter((sg) => sg.marker && sg.cls.startsWith('fig-force-') && Math.abs(sg.x1 - sg.x2) > Math.abs(sg.y1 - sg.y2))
-    .map((sg) => {
-      const k = TAIL_REACH / Math.hypot(sg.x1 - sg.x2, sg.y1 - sg.y2);
-      return { x1: sg.x1, y1: sg.y1, x2: sg.x1 + (sg.x1 - sg.x2) * k, y2: sg.y1 + (sg.y1 - sg.y2) * k, clear: TAIL_CLEAR, dim: true };
-    });
   const obstacles: PxLine[] = [
     ...rays,
     ...segments.map((sg) => ({ x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, ...(sg.marker ? { clear: OBSTACLE_CLEAR + ARROW_HEAD_PX } : {}) })),

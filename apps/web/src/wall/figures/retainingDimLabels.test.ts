@@ -3,7 +3,7 @@
 // flecha horizontal ajena, y ningún rótulo a menos de 4 px de la punta de una flecha ajena ni pisa a otro.
 
 import { describe, expect, it } from 'vitest';
-import { retainingFigure, type RetainingFigure, type RetainingFigureInput } from './retaining';
+import { layoutLabels, retainingFigure, segmentHitsBox, type PxLine, type RetainingFigure, type RetainingFigureInput } from './retaining';
 
 const CRAIG: RetainingFigureInput = {
   stemHeight: 5,
@@ -73,4 +73,20 @@ describe('cotas del voladizo frente a las flechas de fuerzas (MB-E29.2)', () => 
       });
     }
   }
+});
+
+describe('layoutLabels: la prolongación de una cola solo la respetan los rótulos de cotas (MB-E29.2)', () => {
+  const frame = { width: 300, height: 200, left: 120, right: 200, lineHeight: 16 };
+  const ray: PxLine = { x1: 100, y1: 100, x2: 40, y2: 100, clear: 9, dim: true };
+  const request = { id: 'a', text: 'D_p = 3,00 m', side: 'left' as const, anchor: { x: 100, y: 100 } };
+
+  it('un rótulo de cota se aparta de la línea de la cola a 8 px o más', () => {
+    const placed = layoutLabels([{ ...request, dim: true }], { ...frame, obstacles: [ray] }).placed[0];
+    expect(placed).toBeDefined();
+    expect(segmentHitsBox(ray, placed!.box, 8)).toBe(false);
+  });
+  it('el rótulo de la propia flecha (no es de cota) sí queda en su línea', () => {
+    const placed = layoutLabels([request], { ...frame, obstacles: [ray] }).placed[0];
+    expect(segmentHitsBox(ray, placed!.box, 0)).toBe(true);
+  });
 });

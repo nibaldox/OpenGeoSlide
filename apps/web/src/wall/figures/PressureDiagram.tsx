@@ -160,17 +160,20 @@ export function PressureDiagram({ input, align }: PressureDiagramProps) {
         })}
 
         {/* Marcas de p_e y p_s */}
-        {g.pressureMarks.map((mark) => (
-          <text
-            key={mark.symbol}
-            className="fig-text fig-num"
-            x={toX(mark.p) + (mark.symbol === 'p_e' ? 0 : 4)}
-            y={toY(mark.z) - 6}
-            textAnchor={mark.symbol === 'p_e' ? 'middle' : 'start'}
-          >
-            <Sym text={mark.symbol} /> = {formatDecimal(mark.value, 1)} kPa
-          </text>
-        ))}
+        {/* En dos líneas, a la derecha de su vértice: el diagrama alineado puede ser tan estrecho que una no cabe en el marco (MB-E29.2). */}
+        {g.pressureMarks.map((mark) => {
+          const x = toX(mark.p) + 8;
+          return (
+            <text key={mark.symbol} className="fig-text fig-num" x={x} y={toY(mark.z) - 10}>
+              <tspan x={x} dy="-14">
+                <Sym text={mark.symbol} /> ={' '}
+              </tspan>
+              <tspan x={x} dy="14">
+                {formatDecimal(mark.value, 1)} kPa
+              </tspan>
+            </text>
+          );
+        })}
 
         {/* Cargas de los anclajes y la reacción: flechas sobre el muro, en z₁, z₂ y el fondo */}
         {g.loads.map((load) => (

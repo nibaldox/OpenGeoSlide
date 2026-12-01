@@ -1072,7 +1072,7 @@ async function labelClearance(page, checkFixedArrows = true) {
 /**
  * Regla de rótulos de MB-E29.2 (la de MB-E26.6 del PDF, en la app), medida con `getBBox()` en las unidades del SVG y en las
  * figuras de los cuatro tipos (`svg[role=img]` del Lienzo): ningún rótulo pisa a otro; ninguno queda a menos de `near` de la
- * punta de una flecha, de una cota o del contorno de un diagrama que no sean suyos; y el rótulo de una cota queda a `tail` o
+ * punta de una flecha, de una cota o del contorno de un diagrama que no sean suyos; todos quedan dentro del marco de la figura; y el rótulo de una cota queda a `tail` o
  * más de la línea de la cola de una flecha horizontal ajena (la cola, prolongada `REACH` hacia fuera).
  * Lo propio de un rótulo: lo que comparte su grupo (`g`), lo que toca eso, y en el voladizo (`data-label`) la flecha o la
  * cota de la que es rótulo (el peso W_n, la más cercana).
@@ -1146,7 +1146,9 @@ async function labelRules(page, near = RULE_NEAR_PX, tail = RULE_TAIL_PX) {
           return ends(a).some((p) => segsOf(b).some((s) => pointSeg(p, s) < 1));
         };
         const boxes = texts.map((t) => ({ t, text: t.textContent.replace(/\s+/g, ' ').trim(), box: boxOf(t) }));
+        const vb = svg.viewBox.baseVal;
         boxes.forEach((a, i) => {
+          if (a.box.x0 < -0.5 || a.box.y0 < -0.5 || a.box.x1 > vb.width + 0.5 || a.box.y1 > vb.height + 0.5) out.push({ fig, texto: a.text, regla: 'sale del marco de la figura', libre: Math.round(Math.min(a.box.x0, a.box.y0, vb.width - a.box.x1, vb.height - a.box.y1) * 10) / 10 });
           for (const b of boxes.slice(i + 1)) {
             if (a.box.x0 < b.box.x1 && b.box.x0 < a.box.x1 && a.box.y0 < b.box.y1 && b.box.y0 < a.box.y1) out.push({ fig, texto: a.text, regla: 'se pisa con', con: b.text });
           }
@@ -1251,7 +1253,7 @@ async function labelClearanceFigures(browser, theme, width) {
       check(
         `${tag}: ${name}: rótulos sin pisarse, a ≥ ${RULE_NEAR_PX} px de puntas, cotas y contornos ajenos y las cotas a ≥ ${RULE_TAIL_PX} px de la cola de una flecha horizontal ajena (MB-E29.2)`,
         rules.length === 0,
-        { malos: rules.slice(0, 6), total: rules.length },
+        { malos: rules.slice(0, 12), total: rules.length },
       );
     }
   } catch (error) {
