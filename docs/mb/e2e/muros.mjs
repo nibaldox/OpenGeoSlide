@@ -2956,6 +2956,9 @@ const underscoreText = (page) =>
 const stepStatuses = (page) =>
   page.evaluate(() => [...document.querySelectorAll('[id^="wa-tab-"]')].map((t) => ({ paso: t.id.slice(7), estado: t.getAttribute('data-status'), resumen: t.closest('.ua-step-row')?.querySelector('.ua-step-sub')?.textContent.trim() ?? '' })));
 
+/** Ejemplos sintéticos de cada tipo, además del publicado (`wall/examples`). */
+const EXTRA_EXAMPLES = { berlines: ['sintetico_s1'], voladizo: ['sintetico_s2_muro'], tablestaca: ['sintetico_s3_tablestaca'] };
+
 /** Recorre todos los pasos y todas las vistas y junta los «_» visibles. */
 async function underscoresEverywhere(page) {
   const out = [];
@@ -2998,6 +3001,12 @@ async function textoYEstados(browser, theme) {
       check(`${tag}: el ejemplo calcula`, await calcNow(page), {});
       const ejemplo = await underscoresEverywhere(page);
       check(`${tag}: ejemplo calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, ejemplo.length === 0, { guionesBajos: ejemplo.slice(0, 5) });
+      // Los sintéticos de ese tipo (con agua, sismo, anclajes de dos filas…): más avisos y más tablas con símbolos.
+      for (const extra of EXTRA_EXAMPLES[k.key] ?? []) {
+        check(`${tag}: «${extra}» calcula`, await calculate(page, extra), {});
+        const mas = await underscoresEverywhere(page);
+        check(`${tag}: «${extra}» calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, mas.length === 0, { guionesBajos: mas.slice(0, 5) });
+      }
       check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     } catch (error) {
       check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
