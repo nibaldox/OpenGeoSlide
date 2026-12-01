@@ -16,7 +16,7 @@
 // Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 1 si hay algún FAIL.
 
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -42,6 +42,19 @@ const CASOS = [
   { titulo: /Kramer ejemplo 11\.1/, tipo: 'Empuje sísmico', fuente: /Kramer, S\. L\. \(1996\)/, filas: 6, excluidas: 1 },
   { titulo: /Das ejemplo 9\.1/, tipo: 'Tablestaca en voladizo', fuente: /copias de terceros/, filas: 14, excluidas: 3 },
   { titulo: /Craig ejemplo 6\.4/, tipo: 'Muro en voladizo', fuente: /pp\. 189-190/, filas: 7, excluidas: 1 },
+];
+/** Los títulos completos, de los JSON de `verification/wall/cases/` (en el orden del selector: A, B, C, D). */
+const CARPETA_CASOS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../verification/wall/cases');
+const TITULOS = readdirSync(CARPETA_CASOS)
+  .filter((f) => f.endsWith('.json'))
+  .sort()
+  .map((f) => JSON.parse(readFileSync(path.join(CARPETA_CASOS, f), 'utf8')).title);
+/** MB-E30.2: lo que el resumen de datos de cada caso dice con los rótulos del formulario del muro (`innerText`: los subíndices van seguidos). */
+const RESUMEN = [
+  ['Altura de la excavación H', 'Profundidad de la fila 1, z₁', 'Profundidad de la fila 2, z₂', 'Inclinación θ bajo la horizontal', 'Separación entre pilas s', 'Estrato 1: retenido, sobre el fondo', 'Sobrecarga uniforme qs'],
+  ['Altura del muro H', 'Relleno: Peso unitario', 'Roce muro–relleno δ', 'Valores de kh (separados por «;»)', 'Coeficiente vertical kv'],
+  ['Altura retenida H', 'Profundidad del nivel bajo el coronamiento', 'Peso unitario γ (sobre el nivel del agua)', 'Peso unitario saturado γsat', 'Factor de seguridad del pasivo FSp'],
+  ['Altura del vástago hv', 'Espesor del vástago t', 'Espesor de la losa e', 'Puntera', 'Talón', 'Peso unitario del concreto γc', 'Sobrecarga uniforme q'],
 ];
 const COLUMNAS = ['Magnitud', 'Publicado', 'Calculado', 'Diferencia (%)', 'Tolerancia (%)', 'Estado', 'Fuente'];
 mkdirSync(OUT, { recursive: true });
@@ -140,6 +153,16 @@ async function recorrido(browser, { tema, tag }, vp) {
       const id = `${etiqueta}: ${opciones[i]?.slice(0, 22)}`;
       await page.selectOption('[data-testid="wall-case-select"]', { index: i });
       check(`${id}: muestra el tipo («${caso.tipo}»), la fuente y el resumen de los datos`, (await page.locator('[data-testid="wall-case-type"]').innerText()) === caso.tipo && caso.fuente.test(await page.locator('[data-testid="wall-case-source"]').innerText()) && (await page.locator('.wc-list li').count()) >= 3, { tipo: await page.locator('[data-testid="wall-case-type"]').innerText() });
+      const resumen = await page.locator('.wc-list').innerText();
+      const faltan = RESUMEN[i].filter((r) => !resumen.includes(r));
+      check(`${id}: el resumen de datos usa los rótulos del formulario del muro (MB-E30.2)`, faltan.length === 0 && !/Pantalla|Zapata|hormigón/i.test(resumen), { faltan, resumen: resumen.slice(0, 200) });
+      const titulo = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="wall-case-title"]');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { texto: el.innerText.trim(), visible: r.width > 0 && r.height > 0, cortado: el.scrollWidth > el.clientWidth + 1, derecha: Math.round(r.right), ancho: window.innerWidth };
+      });
+      check(`${id}: el título completo del caso se ve junto al selector, sin cortarse (MB-E30.2)`, titulo !== null && titulo.texto === TITULOS[i] && titulo.visible && !titulo.cortado && titulo.derecha <= titulo.ancho, { titulo, esperado: TITULOS[i] });
       await page.getByRole('button', { name: 'Calcular caso', exact: true }).click();
       await page.waitForSelector('[data-testid="wall-cases-table"]');
       const cabecera = await page.locator('[data-testid="wall-cases-table"] thead th').allInnerTexts();

@@ -90,8 +90,15 @@ dialog.ea-dialog:has(.br-body) {
 }
 
 /* Bloque «Revisión del muro» de Resultados (MB-E27.4). */
+/* La rejilla de Resultados (`.ua-scroll`, columna `auto`) se ensancha hasta lo que mide la tabla sin partir: con el bloque dentro, su
+   texto se cortaba por la derecha del viewport. La columna pasa a medir lo que el área y el texto parte; la tabla se desplaza en su envoltura. */
+.ua-results:has(> .br-review) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .br-review-line {
   margin: 6px 0;
+  overflow-wrap: anywhere;
 }
 
 .br-review-block {

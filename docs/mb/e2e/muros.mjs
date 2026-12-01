@@ -323,14 +323,16 @@ async function figures(page, tag, expected) {
         label: svg.getAttribute('aria-label') ?? '',
         width: Math.round(svg.getBoundingClientRect().width * 10) / 10,
         container: Math.round((slot?.getBoundingClientRect().width ?? 0) * 10) / 10,
+        // MB-E30.3: una figura que no se encoge bajo su escala legible desborda su hueco, que se desplaza como región enfocable con nombre.
+        region: slot?.getAttribute('role') === 'region' && slot.tabIndex === 0 && (slot.getAttribute('aria-label') ?? '') !== '',
       };
     }),
   );
   check(`${tag}: ${expected} figura(s) con role=img y aria-label`, list.length === expected && list.every((f) => f.label.trim() !== ''), {
     figuras: list.map((f) => f.label.slice(0, 48)),
   });
-  check(`${tag}: ninguna figura desborda su contenedor`, list.every((f) => f.width <= f.container + 0.5), {
-    anchos: list.map((f) => `${f.width}/${f.container}`),
+  check(`${tag}: ninguna figura desborda su contenedor (salvo en una región desplazable y enfocable, MB-E30.3)`, list.every((f) => f.width <= f.container + 0.5 || f.region), {
+    anchos: list.map((f) => `${f.width}/${f.container}${f.region ? ' (región)' : ''}`),
   });
   await shapesInside(page, tag);
   return list;
@@ -1204,6 +1206,28 @@ async function labelRules(page, near = RULE_NEAR_PX, tail = RULE_TAIL_PX) {
 }
 
 /**
+ * Letra de las figuras del Lienzo (MB-E30.3): el tamaño renderizado de cada `<text>` es su `font-size` por la escala de su
+ * `viewBox` (la del `getScreenCTM`, también girado). Devuelve los que quedan bajo `MIN_FIGURE_FONT_PX`, con la altura de su caja.
+ */
+const MIN_FIGURE_FONT_PX = 10;
+const smallFigureText = (page) =>
+  page.evaluate((min) => {
+    const small = [];
+    let total = 0;
+    for (const svg of document.querySelectorAll('[data-testid="wall-canvas"] svg[role="img"]')) {
+      for (const t of svg.querySelectorAll('text')) {
+        const box = t.getBoundingClientRect();
+        if (box.width === 0 && box.height === 0) continue;
+        const m = t.getScreenCTM();
+        const px = parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.a, m.b);
+        total += 1;
+        if (px < min - 0.05 || box.height < min) small.push({ texto: t.textContent.trim().slice(0, 24), px: Math.round(px * 10) / 10, alto: Math.round(box.height * 10) / 10 });
+      }
+    }
+    return { total, small };
+  }, MIN_FIGURE_FONT_PX);
+
+/**
  * Rótulos de las figuras del Lienzo, a 1440, 1280, 1024 o 390 px, en un tema: las cuatro del voladizo (negative-3-1,
  * contacto-no-aviso5, Craig 6.4, S2) con las medidas de MB-F0A y, en los cuatro tipos (más FHWA, Das y Kramer), la regla de
  * MB-E29.2 (`labelRules`).
@@ -1229,6 +1253,13 @@ async function labelClearanceFigures(browser, theme, width) {
       await page.waitForSelector('[data-testid="wall-canvas"] svg[role="img"]', { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(300);
       if (process.env.OGS_FOTO) await shot(page, `holguras-${themeTag(theme)}-${width}-${name}`);
+      if (width === 390) {
+        const letra = await smallFigureText(page);
+        check(`${tag}: ${name}: ningún texto de las figuras queda bajo ${MIN_FIGURE_FONT_PX} px renderizados (${letra.total} textos, MB-E30.3)`, letra.total > 0 && letra.small.length === 0, {
+          bajo: letra.small.length,
+          ejemplos: letra.small.slice(0, 4),
+        });
+      }
       if (/^(negative|contacto|craig|sintetico)/.test(name)) {
         // Rótulos fijos frente a flechas: se exige a 1024 px o más. A 390 px la figura va a 1:500 y los fijos (B, W) no se mueven.
         const measured = await labelClearance(page, width >= 1024);

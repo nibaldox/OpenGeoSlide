@@ -3,6 +3,8 @@
 
 .fig {
   display: grid;
+  /* La columna mide lo que el hueco: una figura que no se encoge (MB-E30.3) se desborda a la derecha y el pie y la leyenda parten sus líneas. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   margin: 0;
@@ -13,6 +15,11 @@
   max-width: 100%;
   height: auto;
   overflow: visible;
+}
+
+/* Una figura que no cabe en su hueco (MB-E30.3, `legibleMinWidth`) se desplaza: centrada «a salvo», su borde izquierdo seguiría fuera de alcance. */
+.wall-stage .wall-fig-slot {
+  align-items: safe center;
 }
 
 .fig-text {

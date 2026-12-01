@@ -21,6 +21,12 @@
   padding-left: 18px;
 }
 
+/* El título completo del caso bajo el selector, que lo corta: se parte, no se desborda. */
+.wc-selected-title {
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
 .wc-block {
   display: block;
   margin-top: 4px;

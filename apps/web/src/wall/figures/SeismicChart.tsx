@@ -7,7 +7,7 @@
 
 import { plainSub } from '../plainSub';
 import './figures.css';
-import { formatDecimal } from './draw';
+import { formatDecimal, legibleMinWidth } from './draw';
 import { SymHtml, SymSvg } from './symbols';
 import { chartMap, limitLabelText, placeChartLabels, seismicChart, type SeismicChartInput, type SeismicSeriesId } from './seismic';
 
@@ -17,7 +17,7 @@ export interface SeismicChartProps {
   maxWidthPx?: number;
 }
 
-const VIEW_W = 640;
+const DESIGN_W = 640;
 const VIEW_H = 360;
 const LEFT = 78;
 const RIGHT = 28;
@@ -38,6 +38,8 @@ const SERIES_LABEL: Record<Exclude<SeismicSeriesId, 'seed_whitman'>, string> = {
 };
 
 export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
+  // MB-E30.3: se dibuja en los px de su contenedor (de 300 a 640): con escala 1 la letra no se encoge con el `viewBox`.
+  const VIEW_W = Math.max(300, Math.min(DESIGN_W, Math.floor(maxWidthPx)));
   const g = seismicChart(input);
   const x = chartMap(g.x, LEFT, VIEW_W - RIGHT);
   const y = chartMap(g.y, VIEW_H - BOTTOM, TOP);
@@ -60,7 +62,7 @@ export function SeismicChart({ input, maxWidthPx = 640 }: SeismicChartProps) {
 
   return (
     <figure className="fig fig-seismic" style={{ maxWidth: maxWidthPx }}>
-      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" role="img" aria-label={plainSub(ariaLabel)} style={{ maxWidth: VIEW_W }}>
+      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} width="100%" role="img" aria-label={plainSub(ariaLabel)} style={{ maxWidth: VIEW_W, minWidth: legibleMinWidth(VIEW_W) }}>
         {/* Rejilla y ticks de ΔP (kN/m). */}
         {g.y.ticks.map((t, i) => (
           <g key={`y${i}`}>

@@ -10,7 +10,7 @@
 import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
-import { formatDecimal, linearMap } from './draw';
+import { formatDecimal, legibleMinWidth, linearMap } from './draw';
 import { SymSvg } from './symbols';
 import { SHEET_TOP, sheetPileGeometry, spreadRows, type SheetPileFigureInput } from './sheetPile';
 
@@ -94,7 +94,7 @@ export function SheetPileDiagram({ input, maxHeightPx = 560 }: SheetPileDiagramP
 
   return (
     <figure className="fig fig-sheetpile">
-      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${height}`} width="100%" role="img" aria-label={plainSub(label)} style={{ maxWidth: VIEW_W }}>
+      <svg className="fig-svg" viewBox={`0 0 ${VIEW_W} ${height}`} width="100%" role="img" aria-label={plainSub(label)} style={{ maxWidth: VIEW_W, minWidth: legibleMinWidth(VIEW_W) }}>
         <defs>
           <marker id={`${id}-dim`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
             <path className="fig-arrowhead fig-arrowhead-dim" d="M0 0L10 5L0 10z" />

@@ -12,6 +12,7 @@ import { useId } from 'react';
 import './figures.css';
 import { BERLIN_SCALES, SECTION_PAD, anchorLabelWidth, sectionSize, type BerlinLayout } from './berlinLayout';
 import { formatDecimal, scaleAt, scaleFor, section, type SectionInput, type XZ } from './geometry';
+import { legibleMinWidth } from './draw';
 import { spreadRows } from './sheetPile';
 
 export interface SectionDrawingProps {
@@ -115,7 +116,7 @@ export function SectionDrawing({ input, maxWidthPx = 720, maxHeightPx = 560, lay
 
   return (
     <figure className="fig fig-section">
-      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={plainSub(label)}>
+      <svg className="fig-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={plainSub(label)} style={{ minWidth: legibleMinWidth(width) }}>
         <defs>
           <pattern id={`${id}-soil`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
             <line className="fig-hatch" x1="0" y1="0" x2="0" y2="10" />

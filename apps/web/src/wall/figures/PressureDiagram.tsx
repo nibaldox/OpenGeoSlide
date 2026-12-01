@@ -10,6 +10,7 @@ import { plainSub } from '../plainSub';
 import { useId } from 'react';
 import './figures.css';
 import { DIAGRAM_COMPACT_W } from './berlinLayout';
+import { legibleMinWidth } from './draw';
 import { formatDecimal, linearMap, pressureDiagram, type Pt, type PressureDiagramInput } from './geometry';
 
 /** Maquetación alineada con la sección (MB-P2E2): ancho del dibujo, píxeles por metro de profundidad y altura de z = 0 (px). */
@@ -100,7 +101,7 @@ export function PressureDiagram({ input, align }: PressureDiagramProps) {
         height={align ? height : undefined}
         role="img"
         aria-label={figureLabel}
-        style={align ? undefined : { maxWidth: WIDTH }}
+        style={align ? { minWidth: legibleMinWidth(width) } : { maxWidth: WIDTH, minWidth: legibleMinWidth(width) }}
       >
         <defs>
           <marker id={arrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
