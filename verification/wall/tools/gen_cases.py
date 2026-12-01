@@ -145,7 +145,7 @@ CASOS = [
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
             _check("C12", "A4", "A_4", "m⁴", "sheet_pile.a4", "Das, ej. 9.1",
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
-            _check("C16", "z_prima", "z′", "m", "sheet_pile.z_prima", "Das, ej. 9.1"),
+            _check("C16", "z_prima", "z′", "m", "sheet_pile.z_prime", "Das, ej. 9.1"),
             _check("C17", "Mmax", "M_máx", "kN·m/m", "sheet_pile.max_moment", "Das, ej. 9.1"),
         ],
         "excluded": [

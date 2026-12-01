@@ -121,7 +121,7 @@
       "id": "C16",
       "label": "z′",
       "unit": "m",
-      "path": "sheet_pile.z_prima",
+      "path": "sheet_pile.z_prime",
       "published": 2.04,
       "tolerance": 0.005,
       "published_by": "Das, ej. 9.1"
