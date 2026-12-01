@@ -21,7 +21,7 @@ export function ReinforcementForces({ report, reinforcements, units }: { report:
       {withForces.map((r) => {
         const t = forcesTable(forceRecords([r], reinforcements), units);
         return (
-          <div key={r.method} className="rf-method">
+          <div key={r.method} className="rf-method" role="region" aria-label={`Fuerzas de los refuerzos, ${METHOD_LABELS[r.method]}`} tabIndex={0}>
             <table className="rf-table" data-method={r.method}>
               <caption>{`Fuerzas de los refuerzos por cruce con la superficie final (${METHOD_LABELS[r.method]}${typeof r.fos === 'number' ? `; F = ${fmtFs(r.fos)}` : ''})`}</caption>
               <thead>

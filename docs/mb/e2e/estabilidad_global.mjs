@@ -46,6 +46,7 @@ mkdirSync(OUT, { recursive: true });
 const TEMAS = ['dark', 'light'];
 const ANCHOS = [
   { w: 1440, h: 900 },
+  { w: 1024, h: 768 },
   { w: 390, h: 844 },
 ];
 
@@ -198,6 +199,23 @@ const fsDeResultados = (page) =>
       .map((m) => Number(m[1].replace(',', '.'))),
   );
 
+/** Geometría del bloque «Revisión del muro» (MB-E30.1): su borde derecho dentro del viewport y cada línea sin texto cortado. */
+const geometriaDelBloque = (page) =>
+  page.evaluate(() => {
+    const bloque = document.querySelector('[data-testid="wall-review"]');
+    if (!bloque) return null;
+    const r = bloque.getBoundingClientRect();
+    const lineas = [...bloque.querySelectorAll('.br-review-line')];
+    return {
+      izquierda: Math.round(r.left),
+      derecha: Math.round(r.right),
+      ancho: window.innerWidth,
+      lineas: lineas.length,
+      cortadas: lineas.filter((l) => l.scrollWidth > l.clientWidth + 1 || l.getBoundingClientRect().right > window.innerWidth + 1).map((l) => `${l.scrollWidth}>${l.clientWidth}: ${l.textContent.slice(0, 40)}`),
+    };
+  });
+const bloqueCabe = (g) => g !== null && g.izquierda >= 0 && g.derecha <= g.ancho && g.lineas >= 3 && g.cortadas.length === 0;
+
 const textoDelBloque = (page) => page.evaluate(() => (document.querySelector('[data-testid="wall-review"]')?.textContent ?? '').replace(/\s+/g, ' ').trim());
 const estadoDelBloque = (page) => page.evaluate(() => document.querySelector('[data-testid="wall-review"]')?.getAttribute('data-status') ?? null);
 
@@ -331,6 +349,8 @@ async function recorrido(browser, tema, vp) {
       check(`${tag}: ${nombre}: axe sin violaciones serias ni críticas en Resultados`, v2.length === 0, { violaciones: v2 });
       check(`${tag}: ${nombre}: ningún «_» visible en Resultados`, (await guionesBajos(page)).length === 0, { hits: await guionesBajos(page) });
       check(`${tag}: ${nombre}: la página no desborda en Resultados`, await sinDesborde(page), {});
+      const g = await geometriaDelBloque(page);
+      check(`${tag}: ${nombre}: el bloque «Revisión del muro» cabe en el viewport y parte sus líneas, sin texto cortado (MB-E30.1)`, bloqueCabe(g), g ?? {});
       await shot(`resultados-${file}`);
 
       // 3. Con FHWA: bloqueo, «El talud cambió» y deshacer.
@@ -362,6 +382,8 @@ async function recorrido(browser, tema, vp) {
         check(`${tag}: ${nombre}: el FS de la tabla de abajo se infla con la superficie que cruza el muro (Bishop > 3)`, ((await fsDeResultados(page))[0] ?? 0) > 3, { fs: await fsDeResultados(page) });
         const v3 = await axeSerious(page);
         check(`${tag}: ${nombre}: axe sin violaciones serias ni críticas con el bloque «Bloquea»`, v3.length === 0, { violaciones: v3 });
+        const gb = await geometriaDelBloque(page);
+        check(`${tag}: ${nombre}: el bloque «Bloquea» también cabe en el viewport y parte sus líneas (MB-E30.1)`, bloqueCabe(gb), gb ?? {});
         await shot('bloquea');
 
         // Cambiar las regiones: «El talud cambió…».
