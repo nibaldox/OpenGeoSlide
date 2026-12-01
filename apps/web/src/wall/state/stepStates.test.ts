@@ -3,7 +3,7 @@ import { WALL_EXAMPLES } from '../examples';
 import { setAt, type Doc } from '../form';
 import { skeletonOf, validateDocument } from '../form02';
 import { wallKind, type WallKind } from '../types';
-import { fit, oneLine, SUMMARY_MAX_CHARS } from './summaries';
+import { fit, num, oneLine, SUMMARY_MAX_CHARS } from './summaries';
 import { wallStepStates } from './stepStates';
 import { wallSteps } from './steps';
 
@@ -66,6 +66,24 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
     ['Diseño', 'done', 'FSₚ 1,0 · ficha sin aumento'],
   ],
 };
+
+describe('el signo menos de los resúmenes (MB-E26.5)', () => {
+  it('un k_v negativo se resume con el signo menos tipográfico (U+2212), no con el guion', () => {
+    const doc = setAt(parse('sintetico_s2_muro'), 'seismic.kv', -0.05);
+    const summary = wallStepStates('cantilever_retaining', doc, validateDocument(doc)).sismo.summary;
+    expect(summary).toBe('kₕ 0–0,7 · kᵥ −0,05 · 2 métodos');
+    expect(summary).not.toContain('-');
+    const kramer = setAt(parse('kramer_ejemplo_11_1'), 'seismic.kv', -0.075);
+    expect(wallStepStates('earth_thrust', kramer, validateDocument(kramer)).sismo.summary).toBe('kₕ 0,15 · kᵥ −0,075 · 2 métodos');
+  });
+
+  it('num escribe el signo menos tipográfico y no cambia lo positivo', () => {
+    expect(num(-0.05)).toBe('−0,05');
+    expect(num(-1234.5)).toBe('−1.234,5');
+    expect(num(0.05)).toBe('0,05');
+    expect(num(-0)).toBe('0');
+  });
+});
 
 describe('resúmenes de los siete ejemplos (tabla)', () => {
   it.each(Object.keys(TABLE))('%s: un estado y un resumen por paso, con el texto previsto', (file) => {
@@ -220,17 +238,21 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
     expect(wallStepStates('cantilever_retaining', two, []).geometria.summary).toBe('Faltan 2 datos');
   });
 
-  it('sin teorías: «empty» con «Faltan 1 dato» (la teoría es obligatoria, MB-E23); con la incidencia del motor, «error»', () => {
+  it('sin teorías: «empty» con «Falta 1 dato» (la teoría es obligatoria, MB-E23), la validación local no da incidencia (MB-E26.4: ausencia no es error)', () => {
     const doc = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
     expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
-    const withIssue = wallStepStates('cantilever_retaining', doc, validateDocument(doc));
-    expect(withIssue.teorias).toEqual({ summary: 'Falta 1 dato', status: 'error', errorCount: 1 });
+    expect(validateDocument(doc)).toEqual([]);
+    expect(wallStepStates('cantilever_retaining', doc, validateDocument(doc)).teorias).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
+    // Un valor inválido (dos veces la misma teoría) sí es un error.
+    const bad = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', ['rankine', 'rankine']);
+    expect(wallStepStates('cantilever_retaining', bad, validateDocument(bad)).teorias.status).toBe('error');
   });
 
-  it('la tablestaca con nivel freático pide γ_sat; sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
+  it('la tablestaca con nivel freático pide γ_sat (su ausencia no es un error); sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
     const level = drop(parse('das_tablestaca'), 'ground.soil.unit_weight_sat');
     const states = wallStepStates('cantilever_sheet_pile', level, validateDocument(level));
-    expect(states.suelo).toEqual({ summary: 'Falta 1 dato', status: 'error', errorCount: 1 });
+    expect(validateDocument(level)).toEqual([]);
+    expect(states.suelo).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     expect(wallStepStates('cantilever_sheet_pile', level, []).suelo).toEqual({
       summary: 'Falta 1 dato',
       status: 'empty',

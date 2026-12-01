@@ -97,10 +97,8 @@ describe('validación local: muro en voladizo (mensajes y rutas del motor)', () 
     ['φ′ de la cimentación 55', (d) => setAt(d, 'ground.foundation.friction_angle', 55), 'ground.foundation.friction_angle', 'debe estar entre 0 y 50 grados, sin incluirlos'],
     ['sobrecarga negativa', (d) => setAt(d, 'ground.surcharge', -1), 'ground.surcharge', 'debe ser mayor o igual que 0'],
     ['agua de la cimentación', (d) => setAt(d, 'ground.water', 'water_table'), 'ground.water', 'solo se admite "none"'],
-    ['sin ningún roce del muro', (d) => setAt(setAt(d, 'interface.wall_friction_ratio', undefined), 'interface.wall_friction', undefined), 'interface', 'indique exactamente uno de wall_friction_ratio y wall_friction'],
     ['razón de roce 1,5', (d) => setAt(d, 'interface.wall_friction_ratio', 1.5), 'interface.wall_friction_ratio', 'debe estar entre 0 y 1'],
     ['ángulo de roce de la base mayor que φ′₂', (d) => setAt(setAt(d, 'interface.base_friction_ratio', undefined), 'interface.base_friction', 40), 'interface.base_friction', 'debe estar entre 0 y 30 grados'],
-    ['teorías vacías', (d) => setAt(d, 'stability.theories', []), 'stability.theories', 'indique una o dos teorías distintas'],
     ['teorías repetidas', (d) => setAt(d, 'stability.theories', ['rankine', 'rankine']), 'stability.theories', 'indique una o dos teorías distintas'],
     ['profundidad del pasivo negativa', (d) => setAt(d, 'stability.passive.depth', -0.2), 'stability.passive.depth', 'debe ser mayor o igual que 0'],
     ['reducción del pasivo 1,2', (d) => setAt(d, 'stability.passive.reduction', 1.2), 'stability.passive.reduction', 'debe ser mayor que 0 y como máximo 1'],
@@ -138,7 +136,6 @@ describe('validación local: empuje sísmico y tablestaca', () => {
   const sheet: [string, (d: Doc) => Doc, string, string][] = [
     ['altura retenida cero', (d) => setAt(d, 'wall.retained_height', 0), 'wall.retained_height', 'debe ser mayor que 0'],
     ['γ_sat no mayor que γ_w', (d) => setAt(d, 'ground.soil.unit_weight_sat', 9), 'ground.soil.unit_weight_sat', 'debe ser mayor que γ_w = 9,81 kN/m³'],
-    ['con agua sin γ_sat', (d) => setAt(d, 'ground.soil.unit_weight_sat', undefined), 'ground.soil.unit_weight_sat', 'es obligatorio con agua'],
     ['nivel por debajo de la altura', (d) => setAt(d, 'ground.water.depth', 6), 'ground.water.depth', 'debe estar entre 0 y retained_height'],
     ['γ_w cero', (d) => setAt(d, 'ground.water.unit_weight', 0), 'ground.water.unit_weight', 'debe ser mayor que 0'],
     ['φ′ de 55', (d) => setAt(d, 'ground.soil.friction_angle', 55), 'ground.soil.friction_angle', 'debe estar entre 0 y 50 grados, sin incluirlos'],
@@ -223,10 +220,10 @@ describe('profundidad del pasivo, Coulomb, teorías y métodos', () => {
     expect(theoryOn(craig(), 'coulomb')).toBe(false);
   });
 
-  it('quitar la única teoría deja la lista vacía (el aviso lo dice)', () => {
+  it('quitar la única teoría deja la lista vacía: es un dato que falta, no un error (lo dice el aviso de faltantes, MB-E26.4)', () => {
     const none = setTheory(craig(), 'rankine', false);
     expect(getAt(none, 'stability.theories')).toEqual([]);
-    expect(messageAt(validateLocal02(none, 'cantilever_retaining'), 'stability.theories')).toBe('indique una o dos teorías distintas');
+    expect(messageAt(validateLocal02(none, 'cantilever_retaining'), 'stability.theories')).toBeUndefined();
   });
 
   it('los métodos sísmicos siguen el orden de Mononobe-Okabe y Seed y Whitman', () => {
@@ -327,5 +324,22 @@ describe('números en el campo: coma decimal sin ruido de coma flotante', () => 
     expect(showDecimal(0.05)).toBe('0,05');
     expect(showDecimal(undefined)).toBe('');
     expect(showDecimal(Number.NaN)).toBe('');
+  });
+});
+
+describe('un dato que falta no es un error de la validación local (MB-E26.4)', () => {
+  it('sin ningún roce del muro no hay incidencia; con la razón y el ángulo a la vez, sí', () => {
+    const none = setAt(setAt(craig(), 'interface.wall_friction_ratio', undefined), 'interface.wall_friction', undefined);
+    expect(validateLocal02(none, 'cantilever_retaining').filter((i) => i.path === 'interface')).toEqual([]);
+    const both = setAt(craig(), 'interface.wall_friction', 10);
+    expect(messageAt(validateLocal02(both, 'cantilever_retaining'), 'interface')).toBe('indique exactamente uno de wall_friction_ratio y wall_friction');
+  });
+
+  it('teorías vacías y γ_sat con agua sin el dato: sin incidencia; teorías repetidas y γ_sat bajo γ_w: con ella', () => {
+    expect(validateLocal02(setAt(craig(), 'stability.theories', []), 'cantilever_retaining').filter((i) => i.path === 'stability.theories')).toEqual([]);
+    expect(validateLocal02(setAt(craig(), 'stability.theories', ['rankine', 'rankine']), 'cantilever_retaining').some((i) => i.path === 'stability.theories')).toBe(true);
+    const das = JSON.parse(WALL_EXAMPLES.find((e) => e.file === 'das_tablestaca')?.text ?? 'null') as Doc;
+    expect(validateLocal02(setAt(das, 'ground.soil.unit_weight_sat', undefined), 'cantilever_sheet_pile').filter((i) => i.path === 'ground.soil.unit_weight_sat')).toEqual([]);
+    expect(validateLocal02(setAt(das, 'ground.soil.unit_weight_sat', 9), 'cantilever_sheet_pile').some((i) => i.path === 'ground.soil.unit_weight_sat')).toBe(true);
   });
 });

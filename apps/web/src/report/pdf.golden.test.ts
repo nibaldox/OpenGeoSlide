@@ -47,6 +47,9 @@ async function snapshot(input: ReportInput, previousRules: boolean): Promise<Ent
   };
 }
 
+// Genera diez PDF completos: solo tarda ~1,6 s, pero con la suite en paralelo y la máquina cargada pasó los 5 s por omisión.
+const GOLDEN_TIMEOUT_MS = 30_000;
+
 describe('PDF del talud: prueba dorada (MB-E25.1)', () => {
   it('cada entrada da las mismas páginas, el mismo texto y los mismos bytes que antes de extraer el escritor', async () => {
     const actual: Record<string, Entry> = {};
@@ -64,11 +67,11 @@ describe('PDF del talud: prueba dorada (MB-E25.1)', () => {
       expect(a.text, `${name}: texto`).toBe(g.text);
       expect(a.sha256, `${name}: huella de bytes`).toBe(g.sha256);
     }
-  });
+  }, GOLDEN_TIMEOUT_MS);
 
   it('la huella es estable entre dos generaciones seguidas', async () => {
     const a = await snapshot(sampleInput(), false);
     const b = await snapshot(sampleInput(), false);
     expect(b.sha256).toBe(a.sha256);
-  });
+  }, GOLDEN_TIMEOUT_MS);
 });

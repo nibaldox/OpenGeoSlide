@@ -117,13 +117,14 @@ describe('wallStart desde un talud (MB-E24.4)', () => {
     const patches = [{ path: 'ground.soil.unit_weight', value: 18 }];
     const start = wallStart(seed('cantilever_sheet_pile', patches, { copied: 4, kvConverted: true }));
     const missing = missingFields('cantilever_sheet_pile', start.doc).length;
-    expect(start.notice).toBe(`Muro creado desde el talud «ACADS 1(a)»: se copiaron 4 datos y se convirtió k_v. Complete los ${missing} datos que faltan.`);
+    expect(start.notice).toBe(`Muro creado desde el talud «ACADS 1(a)»: se copiaron 4 datos y se invirtió el signo de k_v (en el muro, positivo hacia arriba). Complete los ${missing} datos que faltan.`);
+    expect(start.noticeSymbols).toBe(true);
     expect(wallStart(seed('cantilever_sheet_pile', patches, { copied: 4 })).notice).toMatch(/^Muro creado desde el talud «ACADS 1\(a\)»: se copiaron 4 datos\. Complete los \d+ datos que faltan\.$/);
   });
 
   it('el texto del aviso con uno o ningún dato', () => {
     const base = { slopeTitle: 'X', kvConverted: false };
     expect(bridgeNoticeText({ ...base, copied: 1 }, 1)).toBe('Muro creado desde el talud «X»: se copió 1 dato. Complete el dato que falta.');
-    expect(bridgeNoticeText({ ...base, copied: 7, kvConverted: true }, 0)).toBe('Muro creado desde el talud «X»: se copiaron 7 datos y se convirtió k_v. No falta ningún dato.');
+    expect(bridgeNoticeText({ ...base, copied: 7, kvConverted: true }, 0)).toBe('Muro creado desde el talud «X»: se copiaron 7 datos y se invirtió el signo de k_v (en el muro, positivo hacia arriba). No falta ningún dato.');
   });
 });

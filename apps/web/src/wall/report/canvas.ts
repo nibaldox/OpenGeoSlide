@@ -8,6 +8,7 @@
 import type { Rgb } from '../../report/palette';
 import { PDF_PALETTE as P } from '../../report/palette';
 import type { Writer } from '../../report/writer';
+import { typographicMinus } from '../text';
 
 /** Milímetros por píxel a 96 px por pulgada: la conversión que hace verdadera la escala declarada. */
 export const PX_MM = 25.4 / 96;
@@ -50,10 +51,50 @@ export interface TextStyle {
   bold?: boolean;
   /** Halo blanco para que el rótulo se lea sobre trazos y rellenos. */
   halo?: boolean;
+  /** Identificador del rótulo para las comprobaciones de no intersección (por omisión, su texto). */
+  id?: string;
 }
+
+/** Caja de un rótulo en mm de página, medida con la fuente real. */
+export interface LabelBox {
+  id: string;
+  x1: number;
+  x2: number;
+  y1: number;
+  y2: number;
+}
+
+/**
+ * Lo que un rótulo no puede tocar (MB-E26.6), en mm de página:
+ * - `arrow`: `pts` es `[cola, punta]`; los dos extremos cuentan (un rótulo junto a la cola se lee como el de la flecha);
+ * - `dimension`: una cota, `[a, b]`;
+ * - `contour`: el contorno de un diagrama (polilínea; los polígonos van cerrados);
+ * - `guide`: la guía de un rótulo a su punto.
+ * `owners` son los `id` de los rótulos a los que pertenece, que sí pueden estar junto a ella; sin dueños, no es de ningún rótulo.
+ */
+export interface Mark {
+  kind: 'arrow' | 'dimension' | 'contour' | 'guide';
+  owners?: readonly string[];
+  pts: [number, number][];
+}
+
+/** Dueño o dueños de una marca: el `id` de un rótulo, varios, o ninguno. */
+export type Owner = string | readonly string[] | undefined;
+
+/** Altura de la caja de un rótulo sobre la línea de base y bajo ella, en em: lo que ocupa el texto con ascendentes y descendentes. */
+const BOX_ASCENT_EM = 0.78;
+const BOX_DESCENT_EM = 0.25;
+/** Con subíndices, la base baja 0,3 em y el subíndice mide el 70 %: el texto llega más abajo. */
+const BOX_DESCENT_SUB_EM = 0.3 + 0.25 * 0.7;
+const PT_MM = 25.4 / 72;
 
 /** Lienzo con origen `(x0, y0)` mm en la página y factores `fx`, `fy` mm por px. */
 export class FigureCanvas {
+  /** Los rótulos que se pintaron (`text`), con su caja medida con la fuente real. */
+  readonly labels: LabelBox[] = [];
+  /** Las flechas, cotas, contornos y guías que pintó, para comprobar que ningún rótulo ajeno las toca. */
+  readonly marks: Mark[] = [];
+
   constructor(
     readonly w: Writer,
     readonly x0: number,
@@ -81,13 +122,21 @@ export class FigureCanvas {
     this.w.doc.setLineDashPattern([], 0);
   }
 
+  /** Anota una marca (`pts` en px del lienzo) que ningún rótulo ajeno debe tocar. */
+  mark(kind: Mark['kind'], pts: readonly (readonly [number, number])[], owner?: Owner): void {
+    const owners = owner === undefined ? undefined : typeof owner === 'string' ? [owner] : owner;
+    this.marks.push({ kind, pts: pts.map(([x, y]) => [this.X(x), this.Y(y)] as [number, number]), ...(owners !== undefined ? { owners } : {}) });
+  }
+
   line(x1: number, y1: number, x2: number, y2: number, stroke: Stroke): void {
     this.apply(stroke);
     this.w.doc.line(this.X(x1), this.Y(y1), this.X(x2), this.Y(y2));
     this.reset();
   }
 
-  polyline(points: readonly (readonly [number, number])[], stroke: Stroke): void {
+  /** Con `contour`, la polilínea es el contorno de un diagrama (de `contour` es su dueño, o `''` si no tiene rótulo propio). */
+  polyline(points: readonly (readonly [number, number])[], stroke: Stroke, contour?: Owner | ''): void {
+    if (contour !== undefined) this.mark('contour', points, contour === '' ? undefined : contour);
     this.apply(stroke);
     for (let i = 1; i < points.length; i += 1) {
       const a = points[i - 1] as readonly [number, number];
@@ -98,8 +147,9 @@ export class FigureCanvas {
   }
 
   /** Polígono relleno (y con contorno si se da `stroke`). */
-  polygon(points: readonly (readonly [number, number])[], fill: Rgb | null, stroke: Stroke | null): void {
+  polygon(points: readonly (readonly [number, number])[], fill: Rgb | null, stroke: Stroke | null, contour?: Owner | ''): void {
     if (points.length < 3) return;
+    if (contour !== undefined) this.mark('contour', [...points, points[0] as readonly [number, number]], contour === '' ? undefined : contour);
     const doc = this.w.doc;
     const pts = points.map(([x, y]) => [this.X(x), this.Y(y)] as const);
     const first = pts[0] as readonly [number, number];
@@ -125,18 +175,21 @@ export class FigureCanvas {
     doc.circle(this.X(cx), this.Y(cy), rPx * this.fx, 'F');
   }
 
-  /** Flecha de `(x1, y1)` a `(x2, y2)` con punta triangular en `(x2, y2)`. */
-  arrow(x1: number, y1: number, x2: number, y2: number, color: Rgb, widthPx = 1.75): void {
+  /** Flecha de `(x1, y1)` a `(x2, y2)` con punta triangular en `(x2, y2)`. `owner`: el rótulo al que pertenece. */
+  arrow(x1: number, y1: number, x2: number, y2: number, color: Rgb, widthPx = 1.75, owner?: Owner): void {
+    this.mark('arrow', [[x1, y1], [x2, y2]], owner);
     this.reset();
     this.w.arrow(this.X(x1), this.Y(y1), this.X(x2), this.Y(y2), color, widthPx * PX_MM);
   }
 
-  /** Cota con punta en los dos extremos. */
-  dimension(x1: number, y1: number, x2: number, y2: number, color: Rgb = FIG.muted, widthPx = 1): void {
+  /** Cota con punta en los dos extremos. `owner`: el rótulo al que pertenece. */
+  dimension(x1: number, y1: number, x2: number, y2: number, color: Rgb = FIG.muted, widthPx = 1, owner?: Owner): void {
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
-    this.arrow(mx, my, x1, y1, color, widthPx);
-    this.arrow(mx, my, x2, y2, color, widthPx);
+    this.mark('dimension', [[x1, y1], [x2, y2]], owner);
+    this.reset();
+    this.w.arrow(this.X(mx), this.Y(my), this.X(x1), this.Y(y1), color, widthPx * PX_MM);
+    this.w.arrow(this.X(mx), this.Y(my), this.X(x2), this.Y(y2), color, widthPx * PX_MM);
   }
 
   /** Rayado oblicuo (el del terreno): líneas a 60° bajo la horizontal, separadas `spacing` px, recortadas al rectángulo. */
@@ -175,8 +228,21 @@ export class FigureCanvas {
     this.reset();
   }
 
-  /** Texto con subíndices en `(x, y)` px (línea de base). */
-  text(text: string, x: number, y: number, style: TextStyle = {}): void {
+  /** Caja (mm de página) de un texto en `(x, y)` px (línea de base), medida con la fuente real. */
+  textBox(id: string, text: string, x: number, y: number, style: TextStyle = {}): LabelBox {
+    const size = style.sizePx ?? 11;
+    const width = this.textWidthPx(typographicMinus(text), size, style.bold) * this.fx;
+    const x0 = this.X(x);
+    const x1 = style.anchor === 'end' ? x0 - width : style.anchor === 'middle' ? x0 - width / 2 : x0;
+    const em = size * PT_PER_PX * PT_MM;
+    return { id, x1, x2: x1 + width, y1: this.Y(y) - BOX_ASCENT_EM * em, y2: this.Y(y) + (text.includes('_') ? BOX_DESCENT_SUB_EM : BOX_DESCENT_EM) * em };
+  }
+
+  /** Texto con subíndices en `(x, y)` px (línea de base). Su caja queda en `labels` con `style.id` (por omisión, el texto). */
+  text(raw: string, x: number, y: number, style: TextStyle = {}): void {
+    // Un número negativo con el signo menos tipográfico (MB-E26.5).
+    const text = typographicMinus(raw);
+    this.labels.push(this.textBox(style.id ?? raw, raw, x, y, style));
     const w = this.w;
     w.font(style.bold ? 'bold' : 'normal', (style.sizePx ?? 11) * PT_PER_PX);
     w.doc.setTextColor(...(style.color ?? FIG.ink));

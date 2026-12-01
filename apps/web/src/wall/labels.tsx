@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from 'react';
 import { splitCode } from './methods';
 import { plainSub } from './plainSub';
 import { useScrollable } from './scrollable';
+import { capitalizeFirst } from './text';
 
 /** Subíndices: lo que sigue a «_» (hasta el primer carácter que no es letra, cifra o coma entre ellas) va en `<sub>`. */
 const SUBSCRIPT = /_([\p{L}\p{N}]+(?:,[\p{L}\p{N}]+)*)/gu;
@@ -24,6 +25,19 @@ export function Sub({ text }: { text: string }) {
   }
   parts.push(text.slice(last));
   return <>{parts}</>;
+}
+
+/**
+ * Una frase de la aplicación con símbolos (`k_v`): subíndices reales fuera de las comillas «…». Lo que va entre comillas es
+ * texto del usuario (el título de un talud, un nombre de archivo) y se pinta tal cual, con sus «_» si los tiene (MB-E26.1).
+ */
+export function SymbolText({ text }: { text: string }) {
+  const parts = text.split(/(«[^»]*»)/);
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 === 1 ? part : <Sub key={i} text={part} />))}
+    </>
+  );
 }
 
 /** Rótulo visible sin los códigos del contrato; los códigos quedan en `title` (U-13). Con subíndices. */
@@ -77,10 +91,6 @@ export function PathLink({ path, link }: { path: string; link?: FieldLink }) {
   );
 }
 
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** Avisos del motor (una línea por aviso, con su ruta si la tiene). Sin avisos, no pinta nada. */
 export function WarningList({ items, link, label = 'Avisos' }: { items: readonly { path: string; message: string }[]; link?: FieldLink; label?: string }) {
   if (items.length === 0) return null;
@@ -93,7 +103,7 @@ export function WarningList({ items, link, label = 'Avisos' }: { items: readonly
               <PathLink path={w.path} link={link} />{' '}
             </>
           ) : null}
-          <Label text={capitalize(w.message)} />
+          <Label text={capitalizeFirst(w.message)} />
         </li>
       ))}
     </ul>

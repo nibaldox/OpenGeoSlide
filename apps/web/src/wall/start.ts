@@ -24,13 +24,14 @@ export function newDocumentNotice(kind: WallKind): string {
 }
 
 /**
- * Aviso de un muro creado desde un talud (MB-E24.4): «Muro creado desde el talud «X»: se copiaron N datos y se convirtió k_v.
- * Complete los M datos que faltan.» Solo nombra la conversión si la hubo.
+ * Aviso de un muro creado desde un talud (MB-E26.1, que corrige MB-E24.4): «Muro creado desde el talud «X»: se copiaron N
+ * datos y se invirtió el signo de k_v (en el muro, positivo hacia arriba). Complete los M datos que faltan.» Solo nombra la
+ * conversión si la hubo. El texto lleva «k_v» con guion bajo: la aplicación lo pinta con subíndice (`SymbolText`).
  */
 export function bridgeNoticeText(seed: Pick<BridgeSeed, 'slopeTitle' | 'copied' | 'kvConverted'>, missing: number): string {
   const copied = seed.copied === 1 ? 'se copió 1 dato' : `se copiaron ${seed.copied} datos`;
   const todo = missing === 0 ? 'No falta ningún dato.' : missing === 1 ? 'Complete el dato que falta.' : `Complete los ${missing} datos que faltan.`;
-  return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se convirtió k_v' : ''}. ${todo}`;
+  return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se invirtió el signo de k_v (en el muro, positivo hacia arriba)' : ''}. ${todo}`;
 }
 
 /** Con qué arranca el muro: un `.ogw.json` (su texto y su nombre, o `null` si viene de un ejemplo), un tipo nuevo o un talud (MB-E24). */
@@ -45,6 +46,8 @@ export interface WallStart {
   example: string;
   /** Aviso de arranque, o `null`. */
   notice: string | null;
+  /** `true` si el aviso lleva símbolos con «_» (k_v) que se pintan con subíndice; el aviso de un archivo no (su nombre puede llevar «_»). */
+  noticeSymbols?: boolean;
 }
 
 function defaultStart(notice: string | null): WallStart {
@@ -77,6 +80,7 @@ export function wallStart(initial?: WallInitial): WallStart {
       saved: false,
       example: '',
       notice: bridgeNoticeText(seed, missingFields(seed.kind, doc).length),
+      noticeSymbols: true,
     };
   }
   const detected = detectDocumentFormat(initial.text);

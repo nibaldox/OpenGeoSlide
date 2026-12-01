@@ -2938,6 +2938,109 @@ async function informePdf(browser) {
 }
 
 
+/** Los «_» en el texto visible de la página, sin el contenido de `<code>` (rutas de campo), `<pre>` ni `<textarea>` (el JSON del documento). */
+const underscoreText = (page) =>
+  page.evaluate(() => {
+    const hits = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.nodeValue.includes('_')) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('code, pre, textarea, script, style')) continue;
+      if (getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0) continue;
+      hits.push(n.nodeValue.trim().slice(0, 100));
+    }
+    return hits;
+  });
+/** Estado de cada paso de la barra «Modelo» (`data-status` de `#wa-tab-<paso>`), con su resumen. */
+const stepStatuses = (page) =>
+  page.evaluate(() => [...document.querySelectorAll('[id^="wa-tab-"]')].map((t) => ({ paso: t.id.slice(7), estado: t.getAttribute('data-status'), resumen: t.closest('.ua-step-row')?.querySelector('.ua-step-sub')?.textContent.trim() ?? '' })));
+
+/** Ejemplos sintéticos de cada tipo, además del publicado (`wall/examples`). */
+const EXTRA_EXAMPLES = { berlines: ['sintetico_s1'], voladizo: ['sintetico_s2_muro'], tablestaca: ['sintetico_s3_tablestaca'] };
+
+/** Recorre todos los pasos y todas las vistas y junta los «_» visibles. */
+async function underscoresEverywhere(page) {
+  const out = [];
+  const steps = await page.evaluate(() => [...document.querySelectorAll('[id^="wa-tab-"]')].map((t) => t.id));
+  for (const id of steps) {
+    await page.locator(`#${id}`).click();
+    await page.waitForTimeout(100);
+    for (const h of await underscoreText(page)) out.push(`${id}: ${h}`);
+  }
+  const views = await page.evaluate(() => [...document.querySelectorAll('[id^="wa-view-"]:not([id$="-panel"])')].map((t) => t.id));
+  for (const id of views) {
+    await page.locator(`#${id}`).click();
+    await page.waitForTimeout(150);
+    for (const h of await underscoreText(page)) out.push(`${id}: ${h}`);
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * E · texto y estados (MB-E26). En los cuatro tipos y los dos temas, a 1440:
+ *   - un documento nuevo (esqueleto) no deja ningún paso en rojo: el faltante usa el estado de faltante (punto 4);
+ *   - ningún texto visible lleva «_» (fuera de `<code>`): documento nuevo con el aviso de faltantes, y ejemplo calculado con todas
+ *     las vistas (punto 2);
+ *   - los campos numéricos de k_h y k_v usan la misma familia tipográfica, y un k_v negativo se resume con «−» (punto 5).
+ */
+async function textoYEstados(browser, theme) {
+  for (const k of KINDS) {
+    const tag = `E ${themeTag(theme)} ${k.key} 1440px`;
+    const { ctx, page, errors } = await openContext(browser, theme, 1440, 900);
+    try {
+      await gotoWall(page);
+      await newKind(page, k.title);
+      const estados = await stepStatuses(page);
+      check(`${tag}: el documento nuevo no deja ningún paso en rojo (solo faltan datos)`, estados.length > 0 && estados.every((e) => e.estado !== 'error'), { estados });
+      await page.keyboard.press('Control+Enter');
+      await page.waitForTimeout(300);
+      const nuevo = await underscoresEverywhere(page);
+      check(`${tag}: documento nuevo con el aviso de faltantes: ningún «_» en el texto visible`, nuevo.length === 0, { guionesBajos: nuevo.slice(0, 5) });
+      await pickExample(page, k.file);
+      check(`${tag}: el ejemplo calcula`, await calcNow(page), {});
+      const ejemplo = await underscoresEverywhere(page);
+      check(`${tag}: ejemplo calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, ejemplo.length === 0, { guionesBajos: ejemplo.slice(0, 5) });
+      // Los sintéticos de ese tipo (con agua, sismo, anclajes de dos filas…): más avisos y más tablas con símbolos.
+      for (const extra of EXTRA_EXAMPLES[k.key] ?? []) {
+        check(`${tag}: «${extra}» calcula`, await calculate(page, extra), {});
+        const mas = await underscoresEverywhere(page);
+        check(`${tag}: «${extra}» calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, mas.length === 0, { guionesBajos: mas.slice(0, 5) });
+      }
+      check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    } catch (error) {
+      check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
+    } finally {
+      await ctx.close();
+    }
+  }
+  // k_h y k_v del voladizo con sismo (S2) y del empuje sísmico: la misma familia; un k_v negativo, con «−» en el resumen del paso.
+  for (const [key, file] of [['voladizo', 'sintetico_s2_muro'], ['sismo', 'kramer_ejemplo_11_1']]) {
+    const tag = `E ${themeTag(theme)} ${key} k_h/k_v 1440px`;
+    const { ctx, page } = await openContext(browser, theme, 1440, 900);
+    try {
+      await gotoWall(page);
+      await pickExample(page, file);
+      await goStep(page, 'sismo');
+      const familia = (id) => page.locator(`#${id}`).evaluate((el) => getComputedStyle(el).fontFamily);
+      // La lista de valores de k_h (kramer) o el «desde» de la grilla (S2): el campo numérico de k_h que haya.
+      const kh = await familia((await page.locator('#wf-seismic-kh-list').count()) > 0 ? 'wf-seismic-kh-list' : 'wf-seismic-kh-from');
+      const kv = await familia('wf-seismic-kv');
+      check(`${tag}: el campo de k_h y el de k_v usan la misma familia tipográfica`, kh === kv && kh !== '', { kh, kv });
+      await page.fill('#wf-seismic-kv', '-0,05');
+      await page.locator('h2').first().click();
+      await page.waitForTimeout(200);
+      const resumen = (await stepStatuses(page)).find((e) => e.paso === 'sismo')?.resumen ?? '';
+      check(`${tag}: con k_v = −0,05 el resumen del paso usa el signo menos tipográfico (U+2212)`, resumen.includes('\u22120,05') && !resumen.includes('-'), { resumen });
+      check(`${tag}: el campo editable conserva el guion para poder escribir`, (await valueById(page, 'wf-seismic-kv')) === '-0,05', {});
+    } catch (error) {
+      check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const timing = [];
 async function recorridoCompleto() {
@@ -2983,13 +3086,15 @@ async function recorridoCompleto() {
   timing.push({ parte: 'V · validación local', ...(await wValidation(browser)) });
   // P · informe PDF del muro (MB-E25): botón con y sin resultado, descarga %PDF y peso, en los cuatro tipos.
   timing.push({ parte: 'P · informe PDF', ...(await informePdf(browser)) });
+  // E · texto y estados (MB-E26): ningún paso en rojo por faltantes, ningún «_» visible, k_h y k_v con la misma letra, «−» en los resúmenes.
+  for (const theme of ['light', 'dark']) await textoYEstados(browser, theme);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
 }
 
 try {
-  // OGS_SOLO=altura | notacion | validacion | pdf: solo esos grupos (para iterar); sin la variable, todo el guion.
+  // OGS_SOLO=altura | notacion | validacion | pdf | texto: solo esos grupos (para iterar); sin la variable, todo el guion.
   if (process.env.OGS_SOLO === 'altura') {
     await alturaLienzo(browser);
     await alturaBerlines(browser);
@@ -2999,6 +3104,8 @@ try {
     await wValidation(browser);
   } else if (process.env.OGS_SOLO === 'pdf') {
     await informePdf(browser);
+  } else if (process.env.OGS_SOLO === 'texto') {
+    for (const theme of ['light', 'dark']) await textoYEstados(browser, theme);
   } else {
     await recorridoCompleto();
   }

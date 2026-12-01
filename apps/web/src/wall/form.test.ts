@@ -183,7 +183,6 @@ describe('validación local: reglas de §5 con sus mensajes y rutas', () => {
     ['z₂ ≥ H', (d) => setAt(d, 'anchors.rows[1].depth', 10), 'anchors.rows[1].depth', 'las profundidades deben cumplir 0 < z₁ < z₂ < H'],
     ['θ = 50', (d) => setAt(d, 'anchors.inclination', 50), 'anchors.inclination', 'debe estar entre 0 y 45 grados'],
     ['barra con SMTS', (d) => setAt(d, 'anchors.tendon', { type: 'bar', strand_smts: 260.7 }), 'anchors.tendon.strand_smts', 'no corresponde con type "bar"'],
-    ['torón sin SMTS', (d) => setAt(d, 'anchors.tendon', { type: 'strand' }), 'anchors.tendon.strand_smts', 'es obligatorio con type "strand"'],
     ['tabla 6 arena firme', (d) => setAt(d, 'anchors.bond.ultimate_transfer', { table: 'fhwa_table_6', soil: 'sand', density: 'stiff' }), 'anchors.bond.ultimate_transfer', 'combinación no válida de la tabla 6 de FHWA: soil "sand" con density "stiff"'],
     ['bulbo máx < mín', (d) => setAt(d, 'anchors.bond.max_length', 4), 'anchors.bond.max_length', 'debe ser mayor o igual que min_length'],
     ['allowable_ratio 1,2', (d) => setAt(d, 'pile.allowable_ratio', 1.2), 'pile.allowable_ratio', 'debe ser mayor que 0 y como máximo 1'],
@@ -284,5 +283,14 @@ describe.skipIf(!wallWasmBuilt)('validación local frente al motor: mismos mensa
       engineText = String(error);
     }
     expect(engineText).toBe(`InvalidDocument: ${first.path}: ${first.message}`);
+  });
+});
+
+describe('un dato que falta no es un error de la validación local (MB-E26.4)', () => {
+  it('torón sin SMTS: no hay incidencia; la ausencia la cuenta «Faltan N datos»', () => {
+    const doc = setAt(fhwa(), 'anchors.tendon', { type: 'strand' });
+    expect(validateLocal(doc).filter((i) => i.path === 'anchors.tendon.strand_smts')).toEqual([]);
+    // Con un valor, sigue siendo positivo.
+    expect(validateLocal(setAt(doc, 'anchors.tendon.strand_smts', -1)).map((i) => i.path)).toContain('anchors.tendon.strand_smts');
   });
 });

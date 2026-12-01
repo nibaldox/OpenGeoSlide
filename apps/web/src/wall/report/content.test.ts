@@ -46,6 +46,14 @@ describe('utilidades del contenido', () => {
     expect(warningText('el barrido (MV-4a) no tiene solución')).toBe('El barrido no tiene solución');
   });
 
+  it('warningText pone mayúscula a una palabra y deja los símbolos como están (MB-E26.3)', () => {
+    expect(warningText('el muro no cumple')).toBe('El muro no cumple');
+    expect(warningText('k_h = 0,550 supera el límite')).toBe('k_h = 0,550 supera el límite');
+    expect(warningText('φ′ fuera de rango')).toBe('φ′ fuera de rango');
+    expect(warningText('δ_b mayor que φ′')).toBe('δ_b mayor que φ′');
+    expect(warningText('q = 10 kPa')).toBe('q = 10 kPa');
+  });
+
   it('cleanSource quita las rutas de campo del documento y deja el resto de la fuente', () => {
     expect(cleanSource('dato del documento (interface.base_adhesion), kPa')).toBe('dato del documento, kPa');
     expect(cleanSource('dato del documento (ground.surcharge); sin el peso sobre el talón')).toBe('dato del documento; sin el peso sobre el talón');
@@ -115,6 +123,19 @@ describe.skipIf(!wallWasmBuilt)('contenido de los cuatro tipos (informe real del
         expect(text, `${name}: ${text}`).not.toMatch(/\b(?:meta|wall|ground|interface|stability|seismic|design|anchors|pile|optimization)\.[a-z]/);
       }
     }
+  });
+
+  it('un número negativo lleva el signo menos tipográfico (U+2212), no el guion (MB-E26.5)', async () => {
+    let negatives = 0;
+    for (const name of [...Object.values(EXAMPLE_BY_KIND), 'sintetico_s1', 'sintetico_s2_muro', 'sintetico_s3_tablestaca']) {
+      const c = buildWallReportContent(await exampleInput(name));
+      for (const text of allText(c)) {
+        expect(text, `${name}: ${text}`).not.toMatch(/(^|[\s([;=:])-\d/);
+        negatives += (text.match(/(^|[\s([;=:])−\d/g) ?? []).length;
+      }
+    }
+    // Hay negativos de verdad en los ejemplos (p. ej. ΔP_AE con k_h = 0 y k_v ≠ 0): la prueba no pasa en vacío.
+    expect(negatives).toBeGreaterThan(0);
   });
 
   it('el documento de ejemplo lleva su fuente en «Referencias»; sin ella, lo dice', async () => {
