@@ -39,7 +39,7 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
   useEffect(() => {
     let alive = true;
     loadWallEngine()
-      .then(async (e) => ({ kind: 'ready', version: await e.version() }) as const)
+      .then((e) => ({ kind: 'ready', version: e.version() }) as const)
       .catch((err: unknown) => ({ kind: 'error', message: messageOf(err) }) as const)
       .then((state) => {
         if (alive) setEngine(state);
