@@ -125,6 +125,19 @@ describe.skipIf(!wallWasmBuilt)('contenido de los cuatro tipos (informe real del
     }
   });
 
+  it('un número negativo lleva el signo menos tipográfico (U+2212), no el guion (MB-E26.5)', async () => {
+    let negatives = 0;
+    for (const name of [...Object.values(EXAMPLE_BY_KIND), 'sintetico_s1', 'sintetico_s2_muro', 'sintetico_s3_tablestaca']) {
+      const c = buildWallReportContent(await exampleInput(name));
+      for (const text of allText(c)) {
+        expect(text, `${name}: ${text}`).not.toMatch(/(^|[\s([;=:])-\d/);
+        negatives += (text.match(/(^|[\s([;=:])−\d/g) ?? []).length;
+      }
+    }
+    // Hay negativos de verdad en los ejemplos (p. ej. ΔP_AE con k_h = 0 y k_v ≠ 0): la prueba no pasa en vacío.
+    expect(negatives).toBeGreaterThan(0);
+  });
+
   it('el documento de ejemplo lleva su fuente en «Referencias»; sin ella, lo dice', async () => {
     const withSource = buildWallReportContent(await exampleInput(EXAMPLE_BY_KIND.cantilever_retaining, 'Craig, R. F., Soil Mechanics, 7.ª ed., ejemplo 6.4 (a).'));
     const refs = withSource.sections.find((s) => s.id === 'references')?.blocks[0];

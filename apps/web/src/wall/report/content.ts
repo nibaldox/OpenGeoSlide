@@ -13,7 +13,7 @@ import { NO_VALUE, type DesignRow, type ValueRow } from '../format';
 import { getAt, type Doc } from '../form';
 import { formatDecimal } from '../figures/draw';
 import { equationBody, methodName, splitCode } from '../methods';
-import { capitalizeFirst } from '../text';
+import { capitalizeFirst, typographicMinus } from '../text';
 import {
   anchorRowsOf,
   anchorScalarRows,
@@ -554,6 +554,23 @@ export function wallReportPdfName(doc: Doc): string {
   return `${fileSlug(metaOf(doc, 'id'))}-informe.pdf`;
 }
 
+/** Un bloque con el signo menos tipográfico en cada texto (MB-E26.5). Las figuras solo cambian su leyenda: sus números van como datos. */
+function withMinus(block: WallBlock): WallBlock {
+  const t = typographicMinus;
+  switch (block.kind) {
+    case 'kv':
+      return { ...block, rows: block.rows.map(([k, v]): [string, string] => [t(k), t(v)]) };
+    case 'table':
+      return { ...block, header: block.header.map(t), rows: block.rows.map((row) => row.map(t)), ...(block.title !== undefined ? { title: t(block.title) } : {}) };
+    case 'paragraph':
+      return { ...block, text: t(block.text) };
+    case 'bullets':
+      return { ...block, title: t(block.title), items: block.items.map(t) };
+    case 'figure':
+      return { ...block, figure: { ...block.figure, legend: block.figure.legend.map(t) } };
+  }
+}
+
 /** El contenido del informe de cualquiera de los cuatro tipos. */
 export function buildWallReportContent(input: WallReportInput): WallReportContent {
   const { doc, report } = input;
@@ -596,6 +613,7 @@ export function buildWallReportContent(input: WallReportInput): WallReportConten
       ['Motor de cálculo', plain(report.engine)],
       ['Identificador', plain(metaOf(doc, 'id')) || '—'],
     ],
-    sections,
+    // Un negativo se escribe con el signo menos tipográfico (U+2212) en todo el informe: las tablas, las listas y las leyendas.
+    sections: sections.map((sec) => ({ ...sec, title: typographicMinus(sec.title), blocks: sec.blocks.map(withMinus) })),
   };
 }

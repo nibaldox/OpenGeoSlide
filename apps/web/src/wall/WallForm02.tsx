@@ -317,7 +317,7 @@ function KhList({ ctx, kind }: { ctx: FormContext; kind: Kind02 }) {
       </label>
       <input
         id={id}
-        className="wall-input"
+        className="wall-input wall-input-num"
         type="text"
         spellCheck={false}
         autoComplete="off"

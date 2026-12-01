@@ -3,6 +3,7 @@
 // datos del paso (si le faltan, lo dice `stepStates`, no aquí).
 
 import { getAt, type Doc } from '../form';
+import { MINUS } from '../text';
 import { coulombCohesionOf, effectiveSheet, frictionModeOf, kvOf, passiveDepthOf, theoryOn } from '../form02';
 
 /** Longitud máxima de un resumen (MB-E18). */
@@ -13,7 +14,8 @@ const formats = new Map<string, Intl.NumberFormat>();
 
 /**
  * Número con coma decimal, entre `min` y `max` decimales; el agrupado de miles va con punto (1.000). El «es» de `Intl` no
- * agrupa las cifras de cuatro dígitos, así que el agrupado se pone aparte (como `num` de `shellModel.ts`).
+ * agrupa las cifras de cuatro dígitos, así que el agrupado se pone aparte (como `num` de `shellModel.ts`). Un negativo lleva el
+ * signo menos tipográfico (U+2212), no el guion (MB-E26.5).
  */
 export function num(value: number, max = 2, min = 0): string {
   const key = `${min}:${max}`;
@@ -23,7 +25,7 @@ export function num(value: number, max = 2, min = 0): string {
     formats.set(key, f);
   }
   const text = f.format(Object.is(value, -0) ? 0 : value);
-  return text.replace(/^(-?)(\d+)/, (_, sign: string, int: string) => `${sign}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`);
+  return text.replace(/^(-?)(\d+)/, (_, sign: string, int: string) => `${sign === '' ? '' : MINUS}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`);
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);

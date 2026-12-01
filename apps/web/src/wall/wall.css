@@ -230,6 +230,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Un campo numérico sin `inputmode="decimal"` (la lista de k_h lleva «;»): la misma familia mono que los demás (MB-E26.5). */
+.wall-input-num {
+  font-family: var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .wall-input:disabled {
   opacity: 0.7;
 }

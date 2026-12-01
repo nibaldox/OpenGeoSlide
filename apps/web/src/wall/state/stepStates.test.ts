@@ -3,7 +3,7 @@ import { WALL_EXAMPLES } from '../examples';
 import { setAt, type Doc } from '../form';
 import { skeletonOf, validateDocument } from '../form02';
 import { wallKind, type WallKind } from '../types';
-import { fit, oneLine, SUMMARY_MAX_CHARS } from './summaries';
+import { fit, num, oneLine, SUMMARY_MAX_CHARS } from './summaries';
 import { wallStepStates } from './stepStates';
 import { wallSteps } from './steps';
 
@@ -66,6 +66,24 @@ const TABLE: Record<string, Array<[label: string, status: string, summary: strin
     ['Diseño', 'done', 'FSₚ 1,0 · ficha sin aumento'],
   ],
 };
+
+describe('el signo menos de los resúmenes (MB-E26.5)', () => {
+  it('un k_v negativo se resume con el signo menos tipográfico (U+2212), no con el guion', () => {
+    const doc = setAt(parse('sintetico_s2_muro'), 'seismic.kv', -0.05);
+    const summary = wallStepStates('cantilever_retaining', doc, validateDocument(doc)).sismo.summary;
+    expect(summary).toBe('kₕ 0–0,7 · kᵥ −0,05 · 2 métodos');
+    expect(summary).not.toContain('-');
+    const kramer = setAt(parse('kramer_ejemplo_11_1'), 'seismic.kv', -0.075);
+    expect(wallStepStates('earth_thrust', kramer, validateDocument(kramer)).sismo.summary).toBe('kₕ 0,15 · kᵥ −0,075 · 2 métodos');
+  });
+
+  it('num escribe el signo menos tipográfico y no cambia lo positivo', () => {
+    expect(num(-0.05)).toBe('−0,05');
+    expect(num(-1234.5)).toBe('−1.234,5');
+    expect(num(0.05)).toBe('0,05');
+    expect(num(-0)).toBe('0');
+  });
+});
 
 describe('resúmenes de los siete ejemplos (tabla)', () => {
   it.each(Object.keys(TABLE))('%s: un estado y un resumen por paso, con el texto previsto', (file) => {
