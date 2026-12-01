@@ -9,37 +9,14 @@ import { isImperialUnits } from '../editor/state/units';
 import type { Material, Point, Region } from '../engine/types';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
+import { clean, count, es, type BridgeRow } from './rows';
+
+export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 
 /** Tolerancia de «horizontal» y de coincidencia de cotas, en m (MB-E24.3). */
 export const TERRAIN_TOLERANCE = 0.01;
 /** Distancia a la cara de los puntos donde se lee el suelo (MB-E24.3), en m. */
 const PROBE = 0.5;
-
-export type BridgeStatus = 'copy' | 'convert' | 'skip' | 'block';
-
-/** Rótulos del estado de una fila. */
-export const STATUS_LABELS: Readonly<Record<BridgeStatus, string>> = {
-  copy: 'Se copia',
-  convert: 'Se convierte',
-  skip: 'No se traslada',
-  block: 'Bloquea',
-};
-
-/** Una fila de la tabla de mapeo. */
-export interface BridgeRow {
-  id: string;
-  /** «Dato»: el dato del talud, con su rótulo. */
-  datum: string;
-  /** «En el talud»: su valor. */
-  slope: string;
-  /** «En el muro»: el campo del muro y su valor (vacío si no hay campo). */
-  wall: string;
-  status: BridgeStatus;
-  /** La regla de la conversión, o el motivo de «No se traslada» y de «Bloquea». `null` en «Se copia». */
-  note: string | null;
-  /** Puntero JSON del talud al que lleva «Ir al campo» (solo en «Bloquea»), como los de Diagnósticos. */
-  goTo: string | null;
-}
 
 /** Un dato que va al documento de muro: ruta con puntos (`ground.soil.unit_weight`) y valor. */
 export interface BridgePatch {
@@ -144,17 +121,6 @@ const KIND_SPECS: Readonly<Record<WallKind, KindSpec>> = {
 };
 
 // ── Formato ────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Número con coma decimal y `d` decimales: «10,00». */
-function es(n: number, d = 2): string {
-  const v = Math.abs(n) < 0.5 * 10 ** -d ? 0 : n;
-  return v.toFixed(d).replace('.', ',').replace('-', '−');
-}
-
-/** Redondea a 6 decimales: quita el ruido de coma flotante de las diferencias de cotas. */
-function clean(n: number): number {
-  return Number(n.toFixed(6));
-}
 
 // ── Terreno ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -277,10 +243,6 @@ const REINFORCEMENT_LABELS: Readonly<Record<string, string>> = {
   pile: 'Pilotes',
   sheet_pile: 'Tablestacas',
 };
-
-function count(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${n} ${many}`;
-}
 
 /**
  * Mapeo del talud `doc` al muro de tipo `kind` (MB-E24.3). Cada dato de la tabla va con su estado; con al menos una fila
