@@ -35,10 +35,11 @@ const WALL_MARK = Buffer.from(WALL_TEXT, 'utf8');
 const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
-// Bytes crudos de la misma ruta en 0ef25a7d (antes del informe PDF del muro, MB-E25): medidos con este guion sobre esa base.
+// Bytes crudos de la misma ruta antes del informe PDF del muro (MB-E25): 495 240 medidos con este guion en 0ef25a7d, más los
+// 538 B del puente talud → muro (MB-E24, wall/start.ts), que se integró antes y no cuenta para el tope del informe.
 // El informe PDF del muro no puede sumar más de 2 kB al JS que pide la ruta al abrirse (MB-E25 punto 2): su módulo, jsPDF y
 // las fuentes DejaVu se piden con import() y fetch al pulsar «Informe PDF».
-const MURO_JS_ANTES_PDF = 495240;
+const MURO_JS_ANTES_PDF = 495778;
 const MURO_PDF_MAX_CRECIMIENTO = 2048;
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
