@@ -118,6 +118,10 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
               ))}
             </select>
           </label>
+          {/* El selector nativo corta el título largo: se repite completo debajo, partido en líneas (MB-E30.2). */}
+          <p className="small wc-selected-title" data-testid="wall-case-title">
+            <Sub text={c.title} />
+          </p>
           <p className="muted small">{summary ? `${summary.type} · ${c.checks.length} magnitudes publicadas` : `${c.checks.length} magnitudes publicadas`}</p>
           <div className="ep-actions">
             <button type="button" className="primary" onClick={calcular} disabled={busy || engine.kind !== 'ready'} data-testid="wall-cases-run">

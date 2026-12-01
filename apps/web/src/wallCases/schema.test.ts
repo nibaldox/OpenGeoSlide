@@ -90,7 +90,7 @@ describe('formato y resumen', () => {
     const tipos = entries.map((e) => summarizeDocument(e.documentText as string).type);
     expect(tipos).toEqual(['Muro berlinés anclado', 'Empuje sísmico', 'Tablestaca en voladizo', 'Muro en voladizo']);
     const craig = summarizeDocument(entries[3]?.documentText as string);
-    expect(craig.lines.join('|')).toContain('Sobrecarga: 10 kPa');
+    expect(craig.lines.join('|')).toContain('Sobrecarga uniforme q: 10 kPa');
     expect(summarizeDocument('no es json')).toEqual({ type: 'Tipo de muro desconocido', lines: [] });
   });
   it('ningún texto del resumen deja un «_» fuera de un símbolo de subíndice', () => {
