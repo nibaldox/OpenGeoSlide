@@ -145,4 +145,10 @@ dialog.ea-dialog:has(.br-body) {
   .br-table td[data-label='Estado']::before {
     content: none;
   }
+
+  /* Los datos del muro son frases largas («γ = 17,0 kN/m³ · φ′ = 36,0° · c′ = 0,0 kPa»): en una tarjeta estrecha se parten, no se cortan. */
+  .br-table td.br-num {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
