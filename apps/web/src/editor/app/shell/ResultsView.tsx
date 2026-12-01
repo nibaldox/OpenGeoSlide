@@ -14,6 +14,7 @@ export function ResultsView({
   shownMethod,
   onShowMethod,
   diagnostics,
+  review,
 }: {
   run: EngineRun | null;
   current: boolean;
@@ -22,6 +23,8 @@ export function ResultsView({
   onShowMethod: (m: MethodKind) => void;
   /** `DiagnosticsPanel` ya armado por el editor. */
   diagnostics: ReactNode;
+  /** Bloque «Revisión del muro» (MB-E27.4): solo en un talud creado desde un muro. */
+  review?: ReactNode;
 }) {
   return (
     <div className="ua-scroll ua-results">
@@ -48,6 +51,7 @@ export function ResultsView({
           <p className="muted">Calcule el factor de seguridad del modelo con «Calcular» para ver aquí la tabla por método.</p>
         </section>
       )}
+      {review}
       {diagnostics}
     </div>
   );

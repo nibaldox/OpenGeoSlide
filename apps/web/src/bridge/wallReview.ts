@@ -26,6 +26,7 @@ export interface WallReviewResult {
 }
 
 export const BLOCKED_TEXT = 'La superficie crítica cruza el muro: este FS no es el de estabilidad global.';
+export const APART_TEXT = 'La superficie crítica no llega a la vertical del pie del muro.';
 export const CHANGED_TEXT = 'El talud cambió: la revisión del muro ya no aplica.';
 export const OUTSIDE_MASS_TEXT = 'Los anclajes no intervienen en la superficie crítica.';
 export const NOT_A_DESIGN_TEXT = 'Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.';

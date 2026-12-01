@@ -10,7 +10,6 @@ import {
   RIGID_COHESION,
   RIGID_FRICTION,
   RIGID_NAME,
-  wallSlopeNotice,
   wallTitleOf,
   wallToSlope,
   type WallToSlopeResult,
@@ -395,10 +394,6 @@ describe('bloqueos', () => {
 });
 
 describe('textos y utilidades', () => {
-  it('el aviso del talud es el del contrato', () => {
-    expect(wallSlopeNotice('Craig')).toBe('Talud creado desde el muro «Craig» para revisar su estabilidad global: el muro es una región rígida y los anclajes, refuerzos. Pulse «Calcular».');
-  });
-
   it('el título del muro: su título, su id o «sin título»', () => {
     expect(wallTitleOf({ meta: { title: ' X ', id: 'a' } })).toBe('X');
     expect(wallTitleOf({ meta: { id: 'a' } })).toBe('a');

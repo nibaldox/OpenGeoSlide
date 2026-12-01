@@ -88,11 +88,6 @@ export function wallTitleOf(doc: unknown): string {
   return typeof id === 'string' && id.trim() !== '' ? id.trim() : 'sin título';
 }
 
-/** Texto del aviso del talud creado (MB-E27.3). */
-export function wallSlopeNotice(wallTitle: string): string {
-  return `Talud creado desde el muro «${wallTitle}» para revisar su estabilidad global: el muro es una región rígida y los anclajes, refuerzos. Pulse «Calcular».`;
-}
-
 /** Mayor k_h de la lista o de la grilla del muro, o `null` si no hay ninguno legible. */
 export function maxKh(kh: unknown): number | null {
   if (Array.isArray(kh)) {

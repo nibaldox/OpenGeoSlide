@@ -5,7 +5,7 @@
 // El documento vive en el store de `wall/state` (historial, revisión, guardado); la lógica pura de este armazón está en
 // `wall/panels/model.ts`. `App` lo monta con `initial` y `onSwitchToSlope` (MB-E20): el muro y el talud son un solo documento activo.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import '../App.css';
 import '../ui/targets.css';
@@ -45,7 +45,7 @@ import { SymbolText } from './labels';
 import { capitalizeFirst } from './text';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
-import { WallMenus } from './panels/WallMenus';
+import { globalReviewTitle, WallMenus } from './panels/WallMenus';
 import {
   activeStepOf,
   activeViewOf,
@@ -143,6 +143,9 @@ function failureOf(error: unknown, revision: number): WallRun {
 }
 
 const noop = (): void => undefined;
+
+// «Revisar la estabilidad global…» (MB-E27): el diálogo y el módulo del mapeo se piden al pulsar, no con la ruta de muros.
+const WallToSlopeDialog = lazy(() => import('../bridge/WallToSlopeDialog'));
 
 export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }: WallAppProps) {
   // ───────── Documento (store de `wall/state`) ─────────
@@ -332,10 +335,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     setNotice(newDocumentNotice(next));
   }
 
-  /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). */
+  /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). `false` si no se confirmó. */
   async function switchToSlope(open: SlopeOpen) {
-    if (!(await leaveDocument())) return;
+    if (!(await leaveDocument())) return false;
     onSwitchToSlope(open);
+    return true;
   }
 
   /** «Abrir»: un `.ogw.json` reemplaza el documento; un `.ogs.json`, cambia al editor de taludes (MB-E20.2). */
@@ -456,6 +460,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     }
   }
 
+  const [globalOpen, setGlobalOpen] = useState(false);
   const hintShown = exportHintVisible({ blocked, stale, attempted: exportAttempted });
   const hintText = hintShown ? blocked : null;
   const wallExports: WallExports = {
@@ -642,6 +647,8 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       onExportOpen={() => setExportAttempted(true)}
       onNew={(k) => void chooseKind(k)}
       onNewSlope={(k) => void switchToSlope({ newSlope: k })}
+      onGlobal={() => setGlobalOpen(true)}
+      globalBlocked={globalReviewTitle(kind, blocked)}
       onOpen={() => fileInput.current?.click()}
       onSave={save}
       onPickExample={(file) => void chooseExample(file)}
@@ -828,6 +835,20 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
         <span className="ua-spacer" />
       </footer>
 
+      {globalOpen && run.kind === 'ok' ? (
+        <Suspense fallback={null}>
+          <WallToSlopeDialog
+            text={run.text}
+            report={run.report}
+            onCancel={() => setGlobalOpen(false)}
+            onCreate={(seed) => switchToSlope({ fromWall: seed })}
+            onGoToField={(path) => {
+              setGlobalOpen(false);
+              goToField(path);
+            }}
+          />
+        </Suspense>
+      ) : null}
       <input
         ref={fileInput}
         type="file"

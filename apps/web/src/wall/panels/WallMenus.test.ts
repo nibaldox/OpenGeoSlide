@@ -2,9 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { WALL_TYPE_TITLES } from '../../appKind';
+import { EARTH_THRUST_BLOCKED } from '../../bridge/wallToSlope';
+import { exportBlockedReason } from './model';
 import { WALL_KINDS } from '../types';
 import type { WallExports } from '../views/types';
-import { WallMenus, type WallMenusProps } from './WallMenus';
+import { GLOBAL_EARTH_THRUST_TITLE, globalReviewTitle, WallMenus, type WallMenusProps } from './WallMenus';
 
 const exports: WallExports = { blocked: null, onReportJson: () => undefined, onAlternativesCsv: null };
 const props = (extra: Partial<WallMenusProps> = {}): WallMenusProps => ({
@@ -15,6 +17,8 @@ const props = (extra: Partial<WallMenusProps> = {}): WallMenusProps => ({
   onExportOpen: () => undefined,
   onNew: () => undefined,
   onNewSlope: () => undefined,
+  onGlobal: () => undefined,
+  globalBlocked: null,
   onOpen: () => undefined,
   onSave: () => undefined,
   onPickExample: () => undefined,
@@ -45,5 +49,36 @@ describe('WallMenus: «Archivo» con el bloque «Nuevo» del talud (MB-E22.1, .3
 
   it('el ejemplo publicado sigue en su selector con el id de los guiones', () => {
     expect(html()).toContain('id="wall-example"');
+  });
+});
+
+describe('WallMenus: «Revisar la estabilidad global…» (MB-E27.1)', () => {
+  it('va después del bloque «Nuevo» y antes de «Abrir», con su separador', () => {
+    const out = html();
+    const at = out.indexOf('Revisar la estabilidad global…');
+    expect(at).toBeGreaterThan(out.indexOf('Talud simple…'));
+    expect(at).toBeLessThan(out.indexOf('>Abrir<'));
+    expect(out.slice(out.indexOf('>Muro'), at)).toContain('<hr');
+    expect(out.slice(at, out.indexOf('>Abrir<'))).toContain('<hr');
+  });
+
+  it('con resultado al día está habilitado y sin `title`', () => {
+    const out = html();
+    expect(out).toMatch(/<button type="button">Revisar la estabilidad global…<\/button>/);
+  });
+
+  it('deshabilitado, su `title` dice por qué', () => {
+    const out = html({ globalBlocked: 'Pulse «Calcular» antes de revisar la estabilidad global.' });
+    expect(out).toMatch(/<button type="button" disabled="" title="Pulse «Calcular» antes de revisar la estabilidad global\.">Revisar la estabilidad global…<\/button>/);
+  });
+
+  it('globalReviewTitle: la misma regla que «Informe PDF» y, en el empuje sísmico, el motivo del contrato', () => {
+    const sin = exportBlockedReason({ drafts: 0, jsonError: false, run: { kind: 'idle' }, current: false });
+    expect(globalReviewTitle('cantilever_retaining', sin)).toBe('Pulse «Calcular» antes de revisar la estabilidad global.');
+    expect(globalReviewTitle('soldier_pile_lagging', 'Hay cambios sin calcular: pulse «Calcular» antes de exportar.')).toBe('Hay cambios sin calcular: pulse «Calcular» antes de revisar la estabilidad global.');
+    expect(globalReviewTitle('cantilever_sheet_pile', null)).toBeNull();
+    expect(globalReviewTitle('earth_thrust', null)).toBe('El empuje sísmico no define un muro: no hay estabilidad global que revisar');
+    expect(globalReviewTitle('earth_thrust', sin)).toBe(GLOBAL_EARTH_THRUST_TITLE);
+    expect(GLOBAL_EARTH_THRUST_TITLE).toBe(EARTH_THRUST_BLOCKED);
   });
 });

@@ -69,6 +69,7 @@ import { shortcutDisposition, viewTitle, type ViewId } from './app/shell/views';
 import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
+import { WallReviewBlock } from '../bridge/WallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -211,8 +212,12 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const openedDoc = arrival.from === 'file' && opening?.doc ? opening.doc : null;
   const [store] = useState<EditorStoreWithSave>(() => {
     if (openedDoc && arrival.from === 'file') return createEditorStore(openedDoc, arrival.fileName);
+    if (arrival.from === 'wall') return createEditorStore(arrival.model, null);
     return createEditorStore(arrival.from === 'empty' ? emptyModel() : initialDoc().doc, null);
   });
+  // «Revisar la estabilidad global…» desde el muro (MB-E27.4): el origen (polígonos rígidos, pie y anclajes) se conserva en memoria mientras
+  // el documento esté abierto; no se guarda en el archivo, porque el formato no cambia.
+  const [wallOrigin] = useState(() => (arrival.from === 'wall' ? arrival.origin : null));
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -231,6 +236,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       for (const i of opening.issues) first = addNotice(first, { id: first.length + 1, kind: i.severity === 'error' ? 'error' : 'aviso', text: `${arrival.fileName}: ${i.text}` });
       if (openedDoc) first = addNotice(first, { id: first.length + 1, kind: 'info', text: `Abierto «${arrival.fileName}» desde el muro.` });
     }
+    if (arrival.from === 'wall') first = addNotice(first, { id: first.length + 1, kind: 'info', text: arrival.notice });
     return first;
   });
   const noticeId = useRef(100);
@@ -274,7 +280,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   }, []);
   const [reportBusy, setReportBusy] = useState(false);
   // El modelo de partida y los de «Ejemplos» son ejemplos hasta que se guardan con nombre propio (UX-11).
-  const [isExample, setIsExample] = useState(() => openedDoc === null && arrival.from !== 'empty');
+  const [isExample, setIsExample] = useState(() => openedDoc === null && arrival.from !== 'empty' && arrival.from !== 'wall');
   const saveFlight = useRef(createSingleFlight());
   const engineStatus = useSyncExternalStore(
     useCallback((listener: () => void) => client.subscribe(listener), [client]),
@@ -294,7 +300,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   // RCM-B-09: el documento de arranque, por identidad. Al deshacer hasta él (p. ej. la primera importación) vuelve el rótulo de ejemplo,
   // el estado limpio y «Reemplazar» por defecto, sin comparar documentos enteros en cada render. Un «Talud vacío» que llega del muro
   // no es el de arranque (como «Nuevo» en el talud): su identidad no es la del modelo del store.
-  const [startDoc] = useState(() => (arrival.from === 'empty' ? emptyModel() : store.getState().doc));
+  const [startDoc] = useState(() => (arrival.from === 'empty' || arrival.from === 'wall' ? emptyModel() : store.getState().doc));
   const atStart = useEditorStore(store, (s) => isStartDocument(s, startDoc));
   // Los modelos nuevos que crea «Reemplazar» sobre el arranque: Deshacer y Rehacer cruzan esa frontera y el rótulo la sigue.
   const [freshDocs] = useState(() => new WeakSet<ModelDoc>());
@@ -1141,6 +1147,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
+              review={wallOrigin ? <WallReviewBlock origin={wallOrigin} regions={doc.regions} report={engine.run?.report ?? null} /> : undefined}
               diagnostics={
                 <DiagnosticsPanel
                   store={store}

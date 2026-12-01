@@ -89,6 +89,20 @@ dialog.ea-dialog:has(.br-body) {
   font-weight: 600;
 }
 
+/* Bloque «Revisión del muro» de Resultados (MB-E27.4). */
+.br-review-line {
+  margin: 6px 0;
+}
+
+.br-review-block {
+  color: var(--ui-err-ink);
+  font-weight: 600;
+}
+
+.br-review[data-status='blocked'] {
+  border-color: var(--ui-err-ink);
+}
+
 /* En pantallas estrechas cada fila es una tarjeta: el estado y «Ir al campo» quedan a la vista sin desplazar la tabla. */
 @media (max-width: 640px) {
   .br-table,

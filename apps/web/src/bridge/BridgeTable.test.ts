@@ -1,8 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BridgeTable, symbolNodes } from './BridgeTable';
+import { BridgeTable } from './BridgeTable';
 import type { BridgeRow } from './rows';
+import { symbolNodes } from './symbols';
 
 const rows: BridgeRow[] = [
   { id: 'a', datum: 'γ del suelo', slope: '18,0 kN/m³', wall: 'γ = 18,0 kN/m³', status: 'copy', note: null, goTo: null },

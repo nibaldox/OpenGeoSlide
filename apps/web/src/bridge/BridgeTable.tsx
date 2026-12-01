@@ -5,6 +5,7 @@
 
 import type { ReactNode } from 'react';
 import { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
+import { symbolNodes } from './symbols';
 import './bridge.css';
 
 const TONES: Readonly<Record<BridgeStatus, 'ok' | 'accent' | 'neutral' | 'nok'>> = {
@@ -13,28 +14,6 @@ const TONES: Readonly<Record<BridgeStatus, 'ok' | 'accent' | 'neutral' | 'nok'>>
   skip: 'neutral',
   block: 'nok',
 };
-
-/** Subíndices: lo que sigue a «_» (letras, cifras y comas entre ellas) va en `<sub>`. */
-const SUBSCRIPT = /_([\p{L}\p{N}]+(?:,[\p{L}\p{N}]+)*)/gu;
-
-/** Un texto con símbolos (`k_v`, `γ_sat`): subíndice real fuera de «…», literal dentro (un título o un archivo puede llevar «_»). */
-export function symbolNodes(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  text.split(/(«[^»]*»)/).forEach((part, i) => {
-    if (i % 2 === 1) {
-      out.push(part);
-      return;
-    }
-    let last = 0;
-    for (const m of part.matchAll(SUBSCRIPT)) {
-      const at = m.index ?? 0;
-      out.push(part.slice(last, at), <sub key={`${i}-${at}`}>{m[1]}</sub>);
-      last = at + m[0].length;
-    }
-    out.push(part.slice(last));
-  });
-  return out;
-}
 
 export function BridgeTable({
   rows,
