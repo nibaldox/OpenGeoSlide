@@ -41,6 +41,7 @@ import { alternativesFileName, reportFileName, serializeReport, serializeWall, w
 import { newDocumentNotice, wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
 import { missingFields } from './state/steps';
+import { SymbolText } from './labels';
 import { capitalizeFirst } from './text';
 import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
@@ -236,7 +237,13 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
 
   // ───────── Archivo: ejemplos, nuevo, abrir, guardar, borrador ─────────
   const [example, setExample] = useState<string>(start.example); // '' = documento nuevo o editado
-  const [notice, setNotice] = useState<string | null>(start.notice ?? boot.notice);
+  // El aviso: el texto y si lleva símbolos con «_» (k_v) que se pintan con subíndice (MB-E26.1). Todo `setNotice` lo apaga.
+  const [noticeState, setNoticeState] = useState<{ text: string; symbols: boolean } | null>(() => {
+    const text = start.notice ?? boot.notice;
+    return text === null ? null : { text, symbols: start.notice !== null && start.noticeSymbols === true };
+  });
+  const notice = noticeState?.text ?? null;
+  const setNotice = useCallback((text: string | null) => setNoticeState(text === null ? null : { text, symbols: false }), []);
   const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0); // cambia al cargar otro documento: los formularios se montan de nuevo
@@ -743,7 +750,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
           {storageNote ? <div className="banner banner-sim" role="status">{storageNote}</div> : null}
           {notice ? (
             <div className="banner" role="status">
-              {notice}
+              {noticeState?.symbols ? <SymbolText text={notice} /> : notice}
             </div>
           ) : null}
           {draftNote ? (

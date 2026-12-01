@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { WarningList } from './labels';
+import { SymbolText, WarningList } from './labels';
 
 const html = (message: string): string => renderToStaticMarkup(createElement(WarningList, { items: [{ path: '', message }] }));
 
@@ -17,5 +17,18 @@ describe('WarningList: mayúscula inicial (MB-E26.3)', () => {
     expect(html('φ′ fuera de rango')).toContain('φ′ fuera de rango');
     expect(html('δ_b mayor que φ′')).toContain('δ<sub>b</sub> mayor');
     expect(html('q = 10 kPa')).toContain('q = 10 kPa');
+  });
+});
+
+describe('SymbolText (MB-E26.1)', () => {
+  it('pinta k_v con subíndice real y no deja guion bajo fuera de las comillas', () => {
+    const out = renderToStaticMarkup(createElement(SymbolText, { text: 'se invirtió el signo de k_v (en el muro, positivo hacia arriba).' }));
+    expect(out).toBe('se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba).');
+    expect(out).not.toContain('_');
+  });
+
+  it('lo que va entre «…» queda tal cual, con su guion bajo', () => {
+    const out = renderToStaticMarkup(createElement(SymbolText, { text: 'Muro desde el talud «ACADS_1_a»: se invirtió k_v.' }));
+    expect(out).toBe('Muro desde el talud «ACADS_1_a»: se invirtió k<sub>v</sub>.');
   });
 });

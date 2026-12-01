@@ -27,6 +27,19 @@ export function Sub({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
+/**
+ * Una frase de la aplicación con símbolos (`k_v`): subíndices reales fuera de las comillas «…». Lo que va entre comillas es
+ * texto del usuario (el título de un talud, un nombre de archivo) y se pinta tal cual, con sus «_» si los tiene (MB-E26.1).
+ */
+export function SymbolText({ text }: { text: string }) {
+  const parts = text.split(/(«[^»]*»)/);
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 === 1 ? part : <Sub key={i} text={part} />))}
+    </>
+  );
+}
+
 /** Rótulo visible sin los códigos del contrato; los códigos quedan en `title` (U-13). Con subíndices. */
 export function Label({ text }: { text: string }) {
   const { text: plain, codes } = splitCode(text);
