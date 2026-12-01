@@ -1,0 +1,50 @@
+/* Casos de verificación de muros (MB-E28). Solo tokens del tema; la tabla usa las reglas de .checks (ui/checkTable.css). */
+.wc-data {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.wc-data dt {
+  color: var(--ui-ink-2, var(--ui-ink-muted));
+  font-weight: 600;
+}
+
+.wc-data dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.wc-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.wc-block {
+  display: block;
+  margin-top: 4px;
+}
+
+/* El rótulo de la magnitud es el encabezado de su fila: se ve como una celda más. */
+.checks th.wc-quantity {
+  background: transparent;
+  border-bottom: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .wc-data {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .wc-data dd {
+    margin-bottom: 8px;
+  }
+}
