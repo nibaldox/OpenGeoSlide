@@ -351,7 +351,9 @@ async function ayuda(browser) {
   try {
     await page.getByRole('button', { name: 'Ayuda', exact: true }).click();
     const texto = await page.locator('dialog[open]').innerText();
-    check('Ayuda: «Diseño de muros» explica el puente (qué copia, qué bloquea y el sentido de k_v)', /Diseñar un muro desde este talud/.test(texto) && /k_v del muro = −k_v del talud/.test(texto) && /se bloquea/.test(texto), {});
+    // MB-E27.6: el párrafo pinta k con v en subíndice real (`k<sub>v</sub>`): el texto visible dice «kv», sin «_».
+    const subs = await page.locator('dialog[open] h4:has-text("Diseñar un muro desde un talud") + p sub').allTextContents();
+    check('Ayuda: «Diseño de muros» explica el puente (qué copia, qué bloquea y el sentido de k_v, con v en subíndice real)', /Diseñar un muro desde este talud/.test(texto) && /kv del muro = −kv del talud/.test(texto) && !/k_v/.test(texto) && subs.includes('v') && /se bloquea/.test(texto), { subs });
   } catch (error) {
     check('Ayuda: el recorrido termina sin excepciones', false, { error: String(error?.message ?? error).slice(0, 300) });
   } finally {

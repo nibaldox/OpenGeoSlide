@@ -153,6 +153,18 @@ describe('sección «Diseño de muros» (MB-E20 punto 5)', () => {
     expect(text).toContain('k_v del muro = −k_v del talud');
     expect(text).toContain('Ir al campo');
   });
+  it('el puente muro → talud dice qué hace, qué no traslada, cuándo bloquea y lo validado (MB-E27.6)', () => {
+    const text = WALL_HELP.global;
+    expect(text).toContain('Revisar la estabilidad global…');
+    expect(text).toContain('región rígida');
+    expect(text).toContain('refuerzos activos');
+    expect(text).toContain('k_v del talud = −k_v del muro');
+    expect(text).toContain('bloquea el FS si la superficie crítica cruza el muro');
+    expect(text).toContain('no reemplaza el diseño estructural del muro ni la capacidad de soporte');
+    expect(text).toContain('validada contra GEO5');
+    expect(text).toContain('sin validar contra FHWA-IF-99-015');
+    expect(text).toContain('empuje sísmico');
+  });
   it('explica cómo se cambia de documento (Nuevo, Ejemplos, Abrir, la dirección) y que el muro calcula con «Calcular»', () => {
     const text = WALL_HELP.changing.join('\n');
     expect(text).toContain('Archivo ▸ Nuevo ▸ Muro');

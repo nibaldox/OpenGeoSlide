@@ -11,6 +11,17 @@ import { type WallKind } from '../types';
 import type { WallExports } from '../views/types';
 import type { SlopeNew } from '../../appKind';
 
+/** `title` del ítem «Revisar la estabilidad global…» del empuje sísmico: no define un muro (MB-E27.1). */
+export const GLOBAL_EARTH_THRUST_TITLE = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
+
+/**
+ * Por qué «Revisar la estabilidad global…» está deshabilitado, o `null` si se puede (MB-E27.1): con la misma regla que «Informe PDF»
+ * (`blocked`, el motivo de exportación), o porque el empuje sísmico no define un muro.
+ */
+export function globalReviewTitle(kind: WallKind | null, blocked: string | null): string | null {
+  return kind === 'earth_thrust' ? GLOBAL_EARTH_THRUST_TITLE : (blocked?.replace('exportar', 'revisar la estabilidad global') ?? null);
+}
+
 export interface WallMenusProps {
   /** Ejemplo cargado (`''` si el documento es nuevo o se editó desde otro origen). */
   example: string;
@@ -24,12 +35,15 @@ export interface WallMenusProps {
   onNew: (kind: WallKind) => void;
   /** «Talud vacío» y «Talud simple…» del bloque «Nuevo» (MB-E22.1): cambian al editor de taludes, tras confirmar el descarte. */
   onNewSlope: (kind: SlopeNew) => void;
+  /** «Revisar la estabilidad global…» (MB-E27.1): abre el diálogo del puente muro → talud. `globalBlocked` es por qué no se puede, o `null`. */
+  onGlobal: () => void;
+  globalBlocked: string | null;
   onOpen: () => void;
   onSave: () => void;
   onPickExample: (file: string) => void;
 }
 
-export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onNewSlope, onOpen, onSave, onPickExample }: WallMenusProps) {
+export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onNewSlope, onGlobal, globalBlocked, onOpen, onSave, onPickExample }: WallMenusProps) {
   return (
     <div
       className="ua-menus"
@@ -44,6 +58,10 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
       <DropdownMenu label="Archivo">
         {/* El mismo bloque «Nuevo» que el talud (MB-E22.1): mismos nombres, mismo orden. */}
         <NewDocumentItems onEmptySlope={() => onNewSlope('empty')} onSimpleSlope={() => onNewSlope('simple')} onNewWall={onNew} />
+        <hr />
+        <button type="button" onClick={onGlobal} disabled={globalBlocked !== null} title={globalBlocked ?? undefined}>
+          Revisar la estabilidad global…
+        </button>
         <hr />
         <button type="button" onClick={onOpen} title="Ctrl+O" aria-keyshortcuts="Control+O">
           Abrir

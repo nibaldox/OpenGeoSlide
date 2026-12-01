@@ -5,21 +5,15 @@
 
 import { useId, useMemo, useState } from 'react';
 import { WALL_TYPE_TITLES } from '../appKind';
-import { Modal } from '../editor/app/ImportDialogs';
+import { Modal } from '../ui/Modal';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
-import { bridgeSeed, slopeToWall, STATUS_LABELS, type BridgeSeed, type BridgeStatus } from './slopeToWall';
+import { BridgeTable } from './BridgeTable';
+import { bridgeSeed, slopeToWall, type BridgeSeed } from './slopeToWall';
 import './bridge.css';
 
 /** Los cuatro tipos en el orden de la maqueta: el voladizo es el de omisión. */
 export const BRIDGE_KINDS: readonly WallKind[] = ['cantilever_retaining', 'soldier_pile_lagging', 'cantilever_sheet_pile', 'earth_thrust'];
-
-const TONES: Readonly<Record<BridgeStatus, 'ok' | 'accent' | 'neutral' | 'nok'>> = {
-  copy: 'ok',
-  convert: 'accent',
-  skip: 'neutral',
-  block: 'nok',
-};
 
 /** Texto junto a «Crear el muro» con filas que bloquean: «1 fila bloquea el muro.» / «2 filas bloquean el muro.» */
 export function blockersText(n: number): string {
@@ -67,52 +61,7 @@ export function SlopeToWallDialog({ doc, onCancel, onCreate, onGoToField }: {
             ))}
           </div>
         </fieldset>
-        <div className="br-table-wrap" role="region" aria-label="Mapeo de los datos del talud al muro" tabIndex={0}>
-          <table className="br-table" data-testid="bridge-table" role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">
-                  Dato
-                </th>
-                <th scope="col" role="columnheader">
-                  En el talud
-                </th>
-                <th scope="col" role="columnheader">
-                  En el muro
-                </th>
-                <th scope="col" role="columnheader">
-                  Estado
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {result.rows.map((row) => (
-                <tr key={row.id} role="row" data-status={row.status} data-row={row.id}>
-                  <th scope="row" role="rowheader">
-                    {row.datum}
-                  </th>
-                  <td role="cell" className="br-num" data-label="En el talud">
-                    {row.slope}
-                  </td>
-                  <td role="cell" data-label="En el muro">
-                    {row.wall === '' ? '—' : row.wall}
-                  </td>
-                  <td role="cell" data-label="Estado">
-                    <span className="gs-chip br-status" data-tone={TONES[row.status] === 'neutral' ? undefined : TONES[row.status]}>
-                      {STATUS_LABELS[row.status]}
-                    </span>
-                    {row.note ? <span className="br-note">{row.note}</span> : null}
-                    {row.goTo ? (
-                      <button type="button" className="br-goto" aria-label={`Ir al campo: ${row.datum}`} onClick={() => onGoToField(row.goTo!)}>
-                        Ir al campo
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <BridgeTable rows={result.rows} ariaLabel="Mapeo de los datos del talud al muro" onGoToField={onGoToField} />
         <div className="ep-actions br-actions">
           <button type="submit" className="primary" disabled={blocked} aria-describedby={blocked ? blockedId : undefined}>
             Crear el muro

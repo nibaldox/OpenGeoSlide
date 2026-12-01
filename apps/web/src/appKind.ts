@@ -2,6 +2,7 @@
 // cabecera. Lógica pura, sin React ni DOM, para que `App` (la parte que siempre se descarga) no arrastre ni el editor ni el
 // muro: solo importa tipos y las listas de tipos de muro de `wall/types`, que no tienen código de cálculo.
 
+import type { WallToSlopeSeed } from './bridge/wallToSlope';
 import { WALL_KINDS, type WallKind } from './wall/types';
 
 export type AppKind = 'slope' | 'wall';
@@ -31,9 +32,10 @@ export type SlopeNew = 'empty' | 'simple';
 
 /**
  * Lo que el muro pasa al talud (MB-E22.2): un `.ogs.json` abierto, o un modelo nuevo («Talud vacío», con el modelo vacío;
- * «Talud simple…», con el modelo vacío y el diálogo de talud simple abierto). Nunca `null`: cada cambio dice qué abre.
+ * «Talud simple…», con el modelo vacío y el diálogo de talud simple abierto), o el talud que revisa la estabilidad global del
+ * muro (MB-E27: `fromWall`, el modelo y su origen; solo datos, `import type`). Nunca `null`: cada cambio dice qué abre.
  */
-export type SlopeOpen = { text: string; fileName: string } | { newSlope: SlopeNew };
+export type SlopeOpen = { text: string; fileName: string } | { newSlope: SlopeNew } | { fromWall: WallToSlopeSeed };
 
 /** El tipo que pide la URL: `?herramienta=muros` abre un muro; sin el parámetro, un talud (los enlaces viejos siguen valiendo). */
 export function kindFromSearch(search: string): AppKind {

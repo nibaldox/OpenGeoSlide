@@ -18,6 +18,7 @@ import {
   EXAMPLE_FILES,
   exampleFileUrl,
 } from '../onboarding/helpContent';
+import { symbolNodes } from '../bridge/symbols';
 import { restoreFocus } from './focusReturn';
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
@@ -201,11 +202,13 @@ export function HelpDialog({ onClose, onStartTour }: { onClose: () => void; onSt
             ))}
           </ul>
           <h4>Diseñar un muro desde un talud</h4>
-          <p>{WALL_HELP.bridge}</p>
-          <h4>Sentido de k_v</h4>
+          <p>{symbolNodes(WALL_HELP.bridge)}</p>
+          <h4>Revisar la estabilidad global de un muro</h4>
+          <p>{symbolNodes(WALL_HELP.global)}</p>
+          <h4>{symbolNodes('Sentido de k_v')}</h4>
           <ul>
             {WALL_HELP.kv.map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line}>{symbolNodes(line)}</li>
             ))}
           </ul>
           <p className="muted small">{WALL_HELP.calculate}</p>

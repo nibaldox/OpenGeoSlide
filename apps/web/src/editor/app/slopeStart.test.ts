@@ -1,7 +1,9 @@
 // MB-E22.2: con qué arranca el talud al llegar desde el muro. «Talud vacío» y «Talud simple…» arrancan con el modelo vacío
 // (el segundo, con el diálogo abierto); un `.ogs.json` arranca con su texto; sin nada, el modelo inicial del editor.
 import { describe, expect, it } from 'vitest';
-import { slopeStart } from './slopeStart';
+import type { ModelDoc } from '../types';
+import type { WallOrigin } from '../../bridge/wallToSlope';
+import { slopeStart, wallSlopeNotice } from './slopeStart';
 
 describe('slopeStart (MB-E22.2: qué abre el talud al llegar)', () => {
   it('sin nada que llegue, el modelo inicial del editor', () => {
@@ -22,5 +24,20 @@ describe('slopeStart (MB-E22.2: qué abre el talud al llegar)', () => {
       text: '{"format":"opengeoslide"}',
       fileName: 'acads1a.ogs.json',
     });
+  });
+
+  it('«Revisar la estabilidad global…» llega con el talud armado, su origen y el aviso del contrato (MB-E27.3)', () => {
+    const model = { format: 'opengeoslide', version: '0.3', meta: { id: 'estabilidad-global' }, materials: [], regions: [], analysis: {} } as unknown as ModelDoc;
+    const origin: WallOrigin = { regions: '[]', rigid: [], foot: [0, 0], anchors: [] };
+    expect(slopeStart({ fromWall: { kind: 'cantilever_retaining', model, origin, wallTitle: 'Craig' } })).toEqual({
+      from: 'wall',
+      model,
+      origin,
+      notice: 'Talud creado desde el muro «Craig» para revisar su estabilidad global: el muro es una región rígida y los anclajes, refuerzos. Pulse «Calcular».',
+    });
+  });
+
+  it('el aviso lleva el título del muro tal cual, también con «_»', () => {
+    expect(wallSlopeNotice('muro_1')).toContain('«muro_1»');
   });
 });
