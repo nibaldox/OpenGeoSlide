@@ -8,6 +8,9 @@
 //   - con c′ = 0 y un sismo (k_h = 0,15; k_v = 0,05) se desbloquea; «Seguir editando» conserva el talud y «Descartar cambios»
 //     crea el muro, que tiene los valores mapeados en sus campos (`wf-<ruta>`), el título nuevo, el aviso de origen, el chip
 //     «Faltan N datos» y k_v invertido (−0,05);
+//   - el aviso del muro nuevo dice «…se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba)…» con subíndice real
+//     (MB-E26.1); ningún paso del muro nuevo queda en rojo por datos que faltan (MB-E26.4); ningún texto visible lleva «_» fuera de
+//     `<code>` (MB-E26.2); k_h y k_v usan la misma familia tipográfica y el resumen de un k_v negativo usa «−» (MB-E26.5);
 //   - sin errores de consola ni de página.
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
@@ -114,6 +117,39 @@ const focoActual = (page) =>
 const valueById = (page, id) => page.evaluate((i) => document.getElementById(i)?.value ?? null, id);
 const chipText = (page) => page.evaluate(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() ?? null);
 const sinDesborde = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+/** Los «_» en el texto visible de la página, sin el contenido de `<code>` (rutas de campo), `<pre>` ni `<textarea>` (el JSON del documento). */
+const guionesBajos = (page) =>
+  page.evaluate(() => {
+    const hits = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.nodeValue.includes('_')) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('code, pre, textarea, script, style')) continue;
+      if (getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0) continue;
+      hits.push(n.nodeValue.trim().slice(0, 100));
+    }
+    return hits;
+  });
+/** Estado (`data-status`) y resumen de cada paso de la barra «Modelo» del muro. */
+const estadosDePasos = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[id^="wa-tab-"]')].map((t) => ({ paso: t.id.slice(7), estado: t.getAttribute('data-status'), resumen: t.closest('.ua-step-row')?.querySelector('.ua-step-sub')?.textContent.trim() ?? '' })),
+  );
+/** Recorre los pasos y las vistas del muro y junta los «_» visibles. */
+async function guionesBajosEnTodo(page) {
+  const out = [];
+  for (const sel of ['[id^="wa-tab-"]', '[id^="wa-view-"]:not([id$="-panel"])']) {
+    const ids = await page.evaluate((q) => [...document.querySelectorAll(q)].map((t) => t.id), sel);
+    for (const id of ids) {
+      await page.locator(`#${id}`).click();
+      await page.waitForTimeout(120);
+      for (const h of await guionesBajos(page)) out.push(`${id}: ${h}`);
+    }
+  }
+  return [...new Set(out)];
+}
 
 async function recorrido(browser, tema, vp) {
   const tag = `${tema === 'dark' ? 'oscuro' : 'claro'} ${vp.w}`;
@@ -243,14 +279,25 @@ async function recorrido(browser, tema, vp) {
       subtitulo: await page.locator('p.app-sub').textContent(),
     });
 
-    const aviso = await page.evaluate(() => {
-      const hit = [...document.querySelectorAll('[role="status"], [role="alert"], p, li, div')].find((e) => e.children.length === 0 && /^Muro creado desde el talud/.test(e.textContent.trim()));
-      return hit ? hit.textContent.trim() : null;
+    const avisoDom = await page.evaluate(() => {
+      const hit = [...document.querySelectorAll('.banner[role="status"]')].find((e) => /^Muro creado desde el talud/.test(e.textContent.trim()));
+      return hit ? { texto: hit.textContent.trim(), html: hit.innerHTML, subs: [...hit.querySelectorAll('sub')].map((x) => x.textContent) } : null;
     });
-    const m = /^Muro creado desde el talud «(ACADS 1\(a\)[^»]*)»: se copiaron (\d+) datos y se convirtió k_v\. Complete los (\d+) datos que faltan\.$/.exec(aviso ?? '');
-    check(`${tag}: el aviso nombra el talud, los datos copiados (7), la conversión de k_v y los que faltan`, !!m && m[2] === '7', { aviso });
+    const aviso = avisoDom?.texto ?? null;
+    const m = /^Muro creado desde el talud «(ACADS 1\(a\)[^»]*)»: se copiaron (\d+) datos y se invirtió el signo de kv \(en el muro, positivo hacia arriba\)\. Complete los (\d+) datos que faltan\.$/.exec(aviso ?? '');
+    check(`${tag}: el aviso nombra el talud, los datos copiados (7), la inversión del signo de kv y los que faltan`, !!m && m[2] === '7', { aviso });
+    check(
+      `${tag}: el aviso pinta k con v en subíndice real: sin «k_v» ni «k v» en el DOM`,
+      !!avisoDom && avisoDom.html.includes('k<sub>v</sub>') && avisoDom.subs.join() === 'v' && !/k_v|k v/.test(avisoDom.texto) && !avisoDom.html.includes('_'),
+      { html: avisoDom?.html.slice(0, 200) },
+    );
     const chip = await chipText(page);
     check(`${tag}: el chip dice «Faltan N datos» con los mismos N que el aviso`, !!m && chip === `Faltan ${m[3]} datos`, { chip, aviso: m?.[3] });
+
+    // MB-E26.4: a los pasos solo les faltan datos; ninguno queda en rojo («error») sin un valor inválido (el muro nuevo no tiene ninguno).
+    const pasos = await estadosDePasos(page);
+    check(`${tag}: ningún paso del muro nuevo queda en rojo: solo faltan datos`, pasos.length === 6 && pasos.every((p) => p.estado !== 'error'), { pasos });
+    check(`${tag}: «Interfaz y pasivo» con «Faltan 2 datos» usa el estado de faltante`, pasos.find((p) => p.paso === 'interfaz')?.estado === 'empty' && pasos.find((p) => p.paso === 'interfaz')?.resumen === 'Faltan 2 datos', { pasos });
 
     const estado = await page.evaluate(() => document.querySelector('[data-testid="file-status"]')?.textContent ?? '');
     check(`${tag}: el título del muro es «Muro desde «<título del talud>»» y el documento está sin guardar`, !!m && estado.includes(`Muro desde «${m[1]}»`) && /sin guardar/.test(estado), { estado });
@@ -278,6 +325,16 @@ async function recorrido(browser, tema, vp) {
     await page.waitForTimeout(150);
     const sismo = { kv: await valueById(page, 'wf-seismic-kv'), kh: await valueById(page, 'wf-seismic-kh-list') };
     check(`${tag}: k_v invertido: 0,05 del talud es −0,05 en el muro, y k_h = 0,15`, sismo.kv === '-0,05' && sismo.kh === '0,15', sismo);
+    const familias = await page.evaluate(() => ['wf-seismic-kh-list', 'wf-seismic-kv'].map((i) => (document.getElementById(i) ? getComputedStyle(document.getElementById(i)).fontFamily : null)));
+    check(`${tag}: el campo de k_h y el de k_v usan la misma familia tipográfica`, !!familias[0] && familias[0] === familias[1], { familias });
+    const resumenSismo = (await estadosDePasos(page)).find((p) => p.paso === 'sismo')?.resumen ?? '';
+    check(`${tag}: el resumen del paso Sismo escribe el k_v negativo con el signo menos tipográfico (U+2212)`, resumenSismo.includes('\u22120,05') && !resumenSismo.includes('-'), { resumenSismo });
+    // MB-E26.2: ningún «_» en el texto visible del muro creado, en ningún paso ni vista.
+    const subrayados = await guionesBajosEnTodo(page);
+    check(`${tag}: ningún texto visible del muro creado lleva «_» (fuera de <code>)`, subrayados.length === 0, { subrayados: subrayados.slice(0, 5) });
+    await page.locator('#wa-tab-sismo').click();
+    await page.locator('#wa-view-canvas').click();
+    await page.waitForTimeout(150);
     check(`${tag}: la página del muro no desborda`, await sinDesborde(page), {});
     await shot('muro-creado');
   } catch (error) {

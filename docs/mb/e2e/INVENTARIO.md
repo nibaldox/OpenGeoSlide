@@ -121,3 +121,15 @@ de esquema traducido.
 | N · Documento nuevo con aviso (P2-Y) | El estado «Nuevo ▸ Muro ▸ tipo + Ctrl+Intro» en los 4 tipos y los dos temas: ni el aviso de faltantes ni el formulario de cada paso (con el aviso a la vista) tienen notación con guion bajo; en el aviso, «γ_c» lleva `<sub>`. |
 | V · Faltantes por subsección (P2-Y) | En el aviso, dentro de cada grupo (paso y subsección del formulario) los rótulos son únicos; los grupos suman los N datos; el berlinés y el voladizo titulan sus dos estratos con los nombres que el formulario muestra. |
 | Aviso de la línea de avisos del HUD | Sin «Ver en Resultados»: la línea de avisos es texto y el único enlace es «Ver tabla de resultados» (prueba vitest `canvasLinks.test.ts`). |
+
+## Correcciones del puente y del informe PDF (MB-E26, MB-P3C)
+
+| Comprobación nueva | Dónde | Qué mide |
+|---|---|---|
+| Aviso del muro creado desde el talud | `puente.mjs` | Dice «…se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba)…» con `<sub>` real: sin «k_v» ni «k v» en el DOM. |
+| Pasos del muro creado, sin rojo por faltantes | `puente.mjs` | Ningún `#wa-tab-*` con `data-status="error"` (el muro nuevo no tiene valores inválidos); «Interfaz y pasivo» con «Faltan 2 datos» usa `empty`. |
+| E · Documento nuevo, sin rojo por faltantes | `muros.mjs` (`OGS_SOLO=texto`) | «Nuevo ▸ Muro ▸ tipo» en los cuatro tipos y los dos temas: ningún paso en `error`. |
+| Ningún «_» visible | `puente.mjs`, `muros.mjs` grupo E | Texto visible de toda la página en cada paso y vista (muro creado desde el talud, documento nuevo con el aviso de faltantes y ejemplo calculado), sin `<code>`, `<pre>` ni `<textarea>` (rutas de campo y JSON del documento). Se suma a «N · Notación con guion bajo». |
+| Misma familia en k_h y k_v | `puente.mjs`, `muros.mjs` grupo E | `font-family` calculado del campo de k_h y del de k_v: igual. |
+| Signo menos de los resúmenes | `puente.mjs`, `muros.mjs` grupo E | Con k_v = −0,05, el resumen del paso Sismo lleva U+2212 y no «-»; el campo editable conserva el guion. |
+| Rótulos de las figuras del PDF | vitest `figures.separation.test.ts` | Sin intersecciones entre rótulos, flechas, cotas, contornos y guías, y dentro del marco, en Craig, FHWA, Das, Kramer y S2. |
