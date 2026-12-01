@@ -144,8 +144,10 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
             <dd data-testid="wall-case-type">{summary?.type ?? '—'}</dd>
             <dt>Fuente</dt>
             <dd data-testid="wall-case-source">
-              {c.source}
-              <span className="muted small wc-block">{c.source_note}</span>
+              <Sub text={c.source} />
+              <span className="muted small wc-block">
+                <Sub text={c.source_note} />
+              </span>
             </dd>
             <dt>Datos</dt>
             <dd>
@@ -160,7 +162,9 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
               ) : (
                 '—'
               )}
-              <span className="muted small wc-block">Documento: {c.document.slice(c.document.lastIndexOf('/') + 1)} (el mismo ejemplo de la herramienta de muros).</span>
+              <span className="muted small wc-block">
+                Documento: <code>{c.document.slice(c.document.lastIndexOf('/') + 1)}</code> (el mismo ejemplo de la herramienta de muros).
+              </span>
             </dd>
           </dl>
         </section>
@@ -204,8 +208,12 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
                         {row.message ? <div className="muted small">{row.message}</div> : null}
                       </td>
                       <td>
-                        {row.check.published_by}
-                        {row.check.note ? <div className="muted small">{row.check.note}</div> : null}
+                        <Sub text={row.check.published_by} />
+                        {row.check.note ? (
+                          <div className="muted small">
+                            <Sub text={row.check.note} />
+                          </div>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -237,7 +245,9 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
                         <Quantity label={e.label} unit={e.unit} />
                       </th>
                       <td className="num">{e.published === undefined ? '—' : formatPublished(e.published)}</td>
-                      <td>{e.reason}</td>
+                      <td>
+                        <Sub text={e.reason} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
