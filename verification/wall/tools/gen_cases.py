@@ -1,0 +1,242 @@
+"""Genera los casos de verificación de muros (`verification/wall/cases/*.json`, MB-E28) desde los oráculos públicos.
+
+Los valores publicados y las tolerancias salen de un solo sitio: el bloque `comparacion` que escriben `oraculo.py` (FHWA) y
+`oraculo_t1.py` (Kramer, Das y Craig). Este script no tiene números propios salvo una conversión de unidades (S_req, de m³ a
+cm³, la unidad del informe). Lo que pone el script es lo que el oráculo no sabe: la ruta de cada valor en el informe JSON de
+`ogs wall`, el rótulo con subíndices, la unidad, la fuente y los motivos de lo que no se publica.
+
+Uso:
+    env -u PYTHONPATH -u PYTHONHOME python3 verification/wall/tools/gen_cases.py [--out verification/wall/cases]
+
+Con `--out`, escribe un JSON por caso (UTF-8, sangría de 2, sin escapar la tilde, un salto de línea final). La prueba
+`test_gen_cases.py` regenera en un directorio temporal y compara byte a byte con lo versionado.
+
+Rutas (`path`): puntos para entrar en un objeto, `[n]` para un elemento de una lista y `[clave=valor]` para el elemento cuyo
+campo `clave` escrito como texto es `valor` (`stability.cases[id=rankine].normal`, `seismic.rows[kh=0.15].kae`).
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WALL_DIR = HERE.parent
+CASES_DIR = WALL_DIR / "cases"
+EXAMPLES = "apps/web/src/wall/examples"
+
+
+def _entorno():
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
+    return env
+
+
+def cargar_oraculos():
+    """Corre los dos oráculos en un directorio temporal y devuelve sus bloques (FHWA, Kramer, Das y Craig)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        bloques = {}
+        for script, nombre in (("oraculo.py", "oraculo_mb.json"), ("oraculo_t1.py", "oraculo_mb2.json")):
+            salida = Path(tmp) / nombre
+            r = subprocess.run([sys.executable, str(WALL_DIR / script), "--out", str(salida)],
+                               env=_entorno(), capture_output=True, text=True)
+            if r.returncode != 0:
+                raise RuntimeError(f"{script} falló:\n{r.stdout}{r.stderr}")
+            bloques.update(json.loads(salida.read_text(encoding="utf-8")))
+    return bloques
+
+
+def _check(codigo, clave, label, unit, path, published_by, note=None, factor=None):
+    return {"codigo": codigo, "clave": clave, "label": label, "unit": unit, "path": path,
+            "published_by": published_by, "note": note, "factor": factor}
+
+
+def _excluido(codigo, clave, label, unit, reason):
+    return {"codigo": codigo, "clave": clave, "label": label, "unit": unit, "reason": reason}
+
+
+FHWA_POR = "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+FHWA_FIG = "FHWA-IF-99-015, ap. A, ej. de diseño 1, fig. A-3"
+FHWA_REDONDEO = ("El ejemplo redondea T_H y M antes de seguir; por eso la tolerancia es de 0,5 % (DL) y de 1 % "
+                 "(S_req).")
+
+CASOS = [
+    {
+        "id": "muro-a-fhwa-ejemplo-1",
+        "title": "FHWA ejemplo de diseño 1: muro berlinés anclado",
+        "document": f"{EXAMPLES}/fhwa_ejemplo_1.ogw.json",
+        "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1; "
+                  "largos libres de la figura A-3.",
+        "source_note": "El oráculo no indica páginas. No se compara el empotramiento: el ejemplo usa Wang-Reese y el "
+                       "motor usa Broms.",
+        "bloque": "fhwa_ejemplo_1",
+        "checks": [
+            _check("A1", "pe", "p_e", "kPa", "pressure.pe", FHWA_POR),
+            _check("A2", "ps", "p_s", "kPa", "pressure.ps", FHWA_POR),
+            _check("A3", "TH1", "T_H1", "kN/m", "loads.th[0]", FHWA_POR),
+            _check("A4", "TH2", "T_H2", "kN/m", "loads.th[1]", FHWA_POR),
+            _check("A5", "R", "R", "kN/m", "loads.reaction", FHWA_POR),
+            _check("A6", "M1", "M_1", "kN·m/m", "loads.m1", FHWA_POR),
+            _check("A7", "M23", "M_23", "kN·m/m", "loads.m23", FHWA_POR),
+            _check("A8", "DL1", "DL_1", "kN", "design.design_load[0]", FHWA_POR, FHWA_REDONDEO),
+            _check("A9", "DL2", "DL_2", "kN", "design.design_load[1]", FHWA_POR, FHWA_REDONDEO),
+            _check("A10", "Lb_req_max", "L_b,req (máx.)", "m", "design.bond_required[1]", FHWA_POR),
+            _check("A11", "Sreq_grado50_m3", "S_req (grado 50)", "cm³", "design.section_modulus_required", FHWA_POR,
+                   "El oráculo lo da en m³; aquí va en cm³, la unidad del informe. " + FHWA_REDONDEO, factor=1e6),
+            _check("A13", "Lf1_geom", "Largo libre geométrico, fila 1", "m", "design.unbonded_geometric[0]", FHWA_FIG),
+            _check("A14", "Lf2_geom", "Largo libre geométrico, fila 2", "m", "design.unbonded_geometric[1]", FHWA_FIG),
+        ],
+        "excluded": [
+            _excluido("A12", "Sreq_grado36_m3", "S_req (grado 36)", "cm³",
+                      "Solo se obtiene con otro documento (límite de fluencia de 248 MPa); el documento del caso usa "
+                      "el grado 50."),
+            _excluido("A15", "T_adm_3_torones", "Carga admisible de 3 torones", "kN",
+                      "El informe no la expone: da el número de torones, no su capacidad."),
+            _excluido("A16", "diametro_min_mm", "Diámetro mínimo de perforación", "mm", "El informe no la expone."),
+        ],
+    },
+    {
+        "id": "muro-b-kramer-11-1",
+        "title": "Kramer ejemplo 11.1: empuje sísmico sobre un muro vertical",
+        "document": f"{EXAMPLES}/kramer_ejemplo_11_1.ogw.json",
+        "source": "Kramer, S. L. (1996). Geotechnical Earthquake Engineering, ejemplo 11.1.",
+        "source_note": "El oráculo no indica páginas. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
+        "bloque": "kramer_ejemplo_11_1",
+        "checks": [
+            _check("B2", "PA", "P_A", "kN/m", "seismic.static_thrust", "Kramer (1996), ej. 11.1"),
+            _check("B3", "KAE", "K_AE", "", "seismic.rows[kh=0.15].kae", "Kramer (1996), ej. 11.1"),
+            _check("B4", "PAE", "P_AE", "kN/m", "seismic.rows[kh=0.15].pae", "Kramer (1996), ej. 11.1"),
+            _check("B5", "dPAE", "ΔP_AE", "kN/m", "seismic.rows[kh=0.15].delta_pae", "Kramer (1996), ej. 11.1"),
+            _check("B6", "altura_resultante", "Altura de la resultante", "m", "seismic.rows[kh=0.15].resultant_height",
+                   "Kramer (1996), ej. 11.1"),
+            _check("B7", "M_volcante", "Momento volcante", "kN·m/m", "seismic.rows[kh=0.15].overturning_moment",
+                   "Kramer (1996), ej. 11.1"),
+        ],
+        "excluded": [
+            _excluido("B1", "KA", "K_A", "", "El informe no lo expone: da el empuje estático P_A, no el coeficiente."),
+        ],
+    },
+    {
+        "id": "muro-c-das-tablestaca",
+        "title": "Das ejemplo 9.1: tablestaca en voladizo en arena",
+        "document": f"{EXAMPLES}/das_tablestaca.ogw.json",
+        "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed., ejemplo 9.1 (tablestaca en voladizo en "
+                  "suelo granular).",
+        "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro. El número de ejemplo "
+                       "cambia con la edición (14.1 en la 8.ª y 18.1 en la 9.ª).",
+        "bloque": "das_tablestaca_en_arena",
+        "checks": [
+            _check("C1", "Ka", "K_A", "", "sheet_pile.ka", "Das, ej. 9.1"),
+            _check("C2", "Kp", "K_P", "", "sheet_pile.kp_design", "Das, ej. 9.1"),
+            _check("C3", "sigma1", "σ′_1", "kPa", "sheet_pile.sigma1", "Das, ej. 9.1"),
+            _check("C4", "sigma2", "σ′_2", "kPa", "sheet_pile.sigma2", "Das, ej. 9.1"),
+            _check("C5", "L3", "L_3", "m", "sheet_pile.l3", "Das, ej. 9.1"),
+            _check("C6", "P", "P", "kN/m", "sheet_pile.p", "Das, ej. 9.1"),
+            _check("C7", "zbar", "z̄", "m", "sheet_pile.zbar", "Das, ej. 9.1"),
+            _check("C8", "sigma5", "σ′_5", "kPa", "sheet_pile.sigma5", "Das, ej. 9.1"),
+            _check("C9", "A1", "A_1", "m", "sheet_pile.a1", "Das, ej. 9.1",
+                   "Unidad inferida por dimensiones; el oráculo no la indica."),
+            _check("C10", "A2", "A_2", "m²", "sheet_pile.a2", "Das, ej. 9.1",
+                   "Unidad inferida por dimensiones; el oráculo no la indica."),
+            _check("C11", "A3", "A_3", "m³", "sheet_pile.a3", "Das, ej. 9.1",
+                   "Unidad inferida por dimensiones; el oráculo no la indica."),
+            _check("C12", "A4", "A_4", "m⁴", "sheet_pile.a4", "Das, ej. 9.1",
+                   "Unidad inferida por dimensiones; el oráculo no la indica."),
+            _check("C16", "z_prima", "z′", "m", "sheet_pile.z_prima", "Das, ej. 9.1"),
+            _check("C17", "Mmax", "M_máx", "kN·m/m", "sheet_pile.max_moment", "Das, ej. 9.1"),
+        ],
+        "excluded": [
+            _excluido("C13", "L4", "L_4 (valor del libro)", "m",
+                      "Conflicto de fuentes: el libro da 4,8 m por tanteo y la raíz de su propia cuártica es 4,747 m."),
+            _excluido("C14", "L4_raiz_de_la_cuartica_publicada", "L_4 (raíz de la cuártica publicada)", "m",
+                      "Conflicto de fuentes con el valor del libro (4,8 m): no se elige entre los dos."),
+            _excluido("C15", "D", "D (ficha)", "m",
+                      "Depende de L_4: 0,66 + 4,8 con el libro y 0,66 + 4,747 con la raíz."),
+        ],
+    },
+    {
+        "id": "muro-d-craig-6-4",
+        "title": "Craig ejemplo 6.4 (a): muro en voladizo, enfoque tradicional",
+        "document": f"{EXAMPLES}/craig_ejemplo_6_4.ogw.json",
+        "source": "Craig, R. F., Soil Mechanics, 7.ª ed., ejemplo 6.4 (a), pp. 189-190, tabla 6.3 (enfoque tradicional).",
+        "source_note": "Pasivo despreciado, como en el libro, y sobrecarga de 10 kPa. Caso Rankine del informe.",
+        "bloque": "craig_ejemplo_6_4",
+        "checks": [
+            _check("D1", "V", "V", "kN/m", "stability.cases[id=rankine].normal", "Craig, pp. 189-190, tabla 6.3"),
+            _check("D2", "M_V", "M_V", "kN·m/m", "stability.cases[id=rankine].resisting_moment",
+                   "Craig, pp. 189-190, tabla 6.3"),
+            _check("D3", "P_A", "P_A", "kN/m", "stability.cases[id=rankine].active_h", "Craig, pp. 189-190, tabla 6.3"),
+            _check("D5", "M_H", "M_H", "kN·m/m", "stability.cases[id=rankine].overturning_moment",
+                   "Craig, pp. 189-190, tabla 6.3"),
+            _check("D6", "P_q", "P_q", "kN/m", "stability.cases[id=rankine].surcharge_h", "Craig, pp. 189-190, tabla 6.3"),
+            _check("D7", "FS_volcamiento", "FS al volcamiento", "", "stability.cases[id=rankine].fs_overturning",
+                   "Craig, pp. 189-190, tabla 6.3"),
+            _check("D8", "FS_deslizamiento_sin_pasivo", "FS al deslizamiento (sin pasivo)", "",
+                   "stability.cases[id=rankine].fs_sliding_without_passive", "Craig, pp. 189-190, tabla 6.3"),
+        ],
+        "excluded": [
+            _excluido("D4", "H_total", "H total", "kN/m",
+                      "El informe no la expone: es la suma del empuje activo y el de la sobrecarga."),
+        ],
+    },
+]
+
+
+def _numero(valor, factor=None):
+    if factor is None:
+        return valor
+    return round(valor * factor, 6)
+
+
+def construir(caso, bloques):
+    """El JSON de un caso: los números del bloque `comparacion` del oráculo y el resto, de esta tabla."""
+    bloque = bloques[caso["bloque"]]
+    comparacion = bloque["comparacion"]
+    checks = []
+    for c in caso["checks"]:
+        fila = comparacion[c["clave"]]
+        item = {"id": c["codigo"], "label": c["label"], "unit": c["unit"], "path": c["path"],
+                "published": _numero(fila["publicado"], c["factor"]), "tolerance": fila["tolerancia_relativa"],
+                "published_by": c["published_by"]}
+        if c["note"]:
+            item["note"] = c["note"]
+        checks.append(item)
+    excluded = []
+    for e in caso["excluded"]:
+        item = {"id": e["codigo"], "label": e["label"], "unit": e["unit"]}
+        if e["clave"] in comparacion:
+            item["published"] = _numero(comparacion[e["clave"]]["publicado"], 1e6 if e["unit"] == "cm³" else None)
+        elif e["clave"] in bloque:
+            item["published"] = bloque[e["clave"]]
+        item["reason"] = e["reason"]
+        excluded.append(item)
+    out = {"id": caso["id"], "title": caso["title"], "document": caso["document"], "source": caso["source"],
+           "source_note": caso["source_note"], "checks": checks, "excluded": excluded}
+    return out
+
+
+def generar():
+    """{nombre de archivo: texto} de todos los casos, en el orden de CASOS."""
+    bloques = cargar_oraculos()
+    return {f"{c['id']}.json": json.dumps(construir(c, bloques), indent=2, ensure_ascii=False) + "\n" for c in CASOS}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Genera los casos de verificación de muros desde los oráculos.")
+    parser.add_argument("--out", default=str(CASES_DIR), metavar="CARPETA", help="carpeta de salida (por omisión, cases/)")
+    args = parser.parse_args()
+    salida = Path(args.out)
+    salida.mkdir(parents=True, exist_ok=True)
+    textos = generar()
+    for nombre, texto in textos.items():
+        (salida / nombre).write_bytes(texto.encode("utf-8"))
+    n = sum(len(json.loads(t)["checks"]) for t in textos.values())
+    print(f"{len(textos)} casos, {n} checks, escritos en {salida}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

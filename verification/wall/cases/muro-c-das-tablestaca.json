@@ -1,0 +1,162 @@
+{
+  "id": "muro-c-das-tablestaca",
+  "title": "Das ejemplo 9.1: tablestaca en voladizo en arena",
+  "document": "apps/web/src/wall/examples/das_tablestaca.ogw.json",
+  "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed., ejemplo 9.1 (tablestaca en voladizo en suelo granular).",
+  "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro. El número de ejemplo cambia con la edición (14.1 en la 8.ª y 18.1 en la 9.ª).",
+  "checks": [
+    {
+      "id": "C1",
+      "label": "K_A",
+      "unit": "",
+      "path": "sheet_pile.ka",
+      "published": 0.307,
+      "tolerance": 0.002,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C2",
+      "label": "K_P",
+      "unit": "",
+      "path": "sheet_pile.kp_design",
+      "published": 3.25,
+      "tolerance": 0.002,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C3",
+      "label": "σ′_1",
+      "unit": "kPa",
+      "path": "sheet_pile.sigma1",
+      "published": 9.763,
+      "tolerance": 0.002,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C4",
+      "label": "σ′_2",
+      "unit": "kPa",
+      "path": "sheet_pile.sigma2",
+      "published": 18.53,
+      "tolerance": 0.002,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C5",
+      "label": "L_3",
+      "unit": "m",
+      "path": "sheet_pile.l3",
+      "published": 0.66,
+      "tolerance": 0.01,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C6",
+      "label": "P",
+      "unit": "kN/m",
+      "path": "sheet_pile.p",
+      "published": 58.32,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C7",
+      "label": "z̄",
+      "unit": "m",
+      "path": "sheet_pile.zbar",
+      "published": 2.23,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C8",
+      "label": "σ′_5",
+      "unit": "kPa",
+      "path": "sheet_pile.sigma5",
+      "published": 214.66,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C9",
+      "label": "A_1",
+      "unit": "m",
+      "path": "sheet_pile.a1",
+      "published": 7.66,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1",
+      "note": "Unidad inferida por dimensiones; el oráculo no la indica."
+    },
+    {
+      "id": "C10",
+      "label": "A_2",
+      "unit": "m²",
+      "path": "sheet_pile.a2",
+      "published": 16.65,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1",
+      "note": "Unidad inferida por dimensiones; el oráculo no la indica."
+    },
+    {
+      "id": "C11",
+      "label": "A_3",
+      "unit": "m³",
+      "path": "sheet_pile.a3",
+      "published": 151.93,
+      "tolerance": 0.01,
+      "published_by": "Das, ej. 9.1",
+      "note": "Unidad inferida por dimensiones; el oráculo no la indica."
+    },
+    {
+      "id": "C12",
+      "label": "A_4",
+      "unit": "m⁴",
+      "path": "sheet_pile.a4",
+      "published": 230.72,
+      "tolerance": 0.01,
+      "published_by": "Das, ej. 9.1",
+      "note": "Unidad inferida por dimensiones; el oráculo no la indica."
+    },
+    {
+      "id": "C16",
+      "label": "z′",
+      "unit": "m",
+      "path": "sheet_pile.z_prima",
+      "published": 2.04,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1"
+    },
+    {
+      "id": "C17",
+      "label": "M_máx",
+      "unit": "kN·m/m",
+      "path": "sheet_pile.max_moment",
+      "published": 209.39,
+      "tolerance": 0.005,
+      "published_by": "Das, ej. 9.1"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "C13",
+      "label": "L_4 (valor del libro)",
+      "unit": "m",
+      "published": 4.8,
+      "reason": "Conflicto de fuentes: el libro da 4,8 m por tanteo y la raíz de su propia cuártica es 4,747 m."
+    },
+    {
+      "id": "C14",
+      "label": "L_4 (raíz de la cuártica publicada)",
+      "unit": "m",
+      "published": 4.746935994191155,
+      "reason": "Conflicto de fuentes con el valor del libro (4,8 m): no se elige entre los dos."
+    },
+    {
+      "id": "C15",
+      "label": "D (ficha)",
+      "unit": "m",
+      "published": 5.46,
+      "reason": "Depende de L_4: 0,66 + 4,8 con el libro y 0,66 + 4,747 con la raíz."
+    }
+  ]
+}

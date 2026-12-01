@@ -1,0 +1,152 @@
+{
+  "id": "muro-a-fhwa-ejemplo-1",
+  "title": "FHWA ejemplo de diseño 1: muro berlinés anclado",
+  "document": "apps/web/src/wall/examples/fhwa_ejemplo_1.ogw.json",
+  "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1; largos libres de la figura A-3.",
+  "source_note": "El oráculo no indica páginas. No se compara el empotramiento: el ejemplo usa Wang-Reese y el motor usa Broms.",
+  "checks": [
+    {
+      "id": "A1",
+      "label": "p_e",
+      "unit": "kPa",
+      "path": "pressure.pe",
+      "published": 43.6,
+      "tolerance": 0.005,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A2",
+      "label": "p_s",
+      "unit": "kPa",
+      "path": "pressure.ps",
+      "published": 3.2,
+      "tolerance": 0.03,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A3",
+      "label": "T_H1",
+      "unit": "kN/m",
+      "path": "loads.th[0]",
+      "published": 168,
+      "tolerance": 0.005,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A4",
+      "label": "T_H2",
+      "unit": "kN/m",
+      "path": "loads.th[1]",
+      "published": 172,
+      "tolerance": 0.005,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A5",
+      "label": "R",
+      "unit": "kN/m",
+      "path": "loads.reaction",
+      "published": 37,
+      "tolerance": 0.02,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A6",
+      "label": "M_1",
+      "unit": "kN·m/m",
+      "path": "loads.m1",
+      "published": 76,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A7",
+      "label": "M_23",
+      "unit": "kN·m/m",
+      "path": "loads.m23",
+      "published": 66,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A8",
+      "label": "DL_1",
+      "unit": "kN",
+      "path": "design.design_load[0]",
+      "published": 435,
+      "tolerance": 0.005,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1",
+      "note": "El ejemplo redondea T_H y M antes de seguir; por eso la tolerancia es de 0,5 % (DL) y de 1 % (S_req)."
+    },
+    {
+      "id": "A9",
+      "label": "DL_2",
+      "unit": "kN",
+      "path": "design.design_load[1]",
+      "published": 445,
+      "tolerance": 0.005,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1",
+      "note": "El ejemplo redondea T_H y M antes de seguir; por eso la tolerancia es de 0,5 % (DL) y de 1 % (S_req)."
+    },
+    {
+      "id": "A10",
+      "label": "L_b,req (máx.)",
+      "unit": "m",
+      "path": "design.bond_required[1]",
+      "published": 8.9,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1"
+    },
+    {
+      "id": "A11",
+      "label": "S_req (grado 50)",
+      "unit": "cm³",
+      "path": "design.section_modulus_required",
+      "published": 1001.0,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1",
+      "note": "El oráculo lo da en m³; aquí va en cm³, la unidad del informe. El ejemplo redondea T_H y M antes de seguir; por eso la tolerancia es de 0,5 % (DL) y de 1 % (S_req)."
+    },
+    {
+      "id": "A13",
+      "label": "Largo libre geométrico, fila 1",
+      "unit": "m",
+      "path": "design.unbonded_geometric[0]",
+      "published": 5.7,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1, fig. A-3"
+    },
+    {
+      "id": "A14",
+      "label": "Largo libre geométrico, fila 2",
+      "unit": "m",
+      "path": "design.unbonded_geometric[1]",
+      "published": 3.9,
+      "tolerance": 0.01,
+      "published_by": "FHWA-IF-99-015, ap. A, ej. de diseño 1, fig. A-3"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "A12",
+      "label": "S_req (grado 36)",
+      "unit": "cm³",
+      "published": 1393.0,
+      "reason": "Solo se obtiene con otro documento (límite de fluencia de 248 MPa); el documento del caso usa el grado 50."
+    },
+    {
+      "id": "A15",
+      "label": "Carga admisible de 3 torones",
+      "unit": "kN",
+      "published": 469,
+      "reason": "El informe no la expone: da el número de torones, no su capacidad."
+    },
+    {
+      "id": "A16",
+      "label": "Diámetro mínimo de perforación",
+      "unit": "mm",
+      "published": 454,
+      "reason": "El informe no la expone."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "id": "muro-b-kramer-11-1",
+  "title": "Kramer ejemplo 11.1: empuje sísmico sobre un muro vertical",
+  "document": "apps/web/src/wall/examples/kramer_ejemplo_11_1.ogw.json",
+  "source": "Kramer, S. L. (1996). Geotechnical Earthquake Engineering, ejemplo 11.1.",
+  "source_note": "El oráculo no indica páginas. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
+  "checks": [
+    {
+      "id": "B2",
+      "label": "P_A",
+      "unit": "kN/m",
+      "path": "seismic.static_thrust",
+      "published": 55.3,
+      "tolerance": 0.005,
+      "published_by": "Kramer (1996), ej. 11.1"
+    },
+    {
+      "id": "B3",
+      "label": "K_AE",
+      "unit": "",
+      "path": "seismic.rows[kh=0.15].kae",
+      "published": 0.362,
+      "tolerance": 0.005,
+      "published_by": "Kramer (1996), ej. 11.1"
+    },
+    {
+      "id": "B4",
+      "label": "P_AE",
+      "unit": "kN/m",
+      "path": "seismic.rows[kh=0.15].pae",
+      "published": 72.3,
+      "tolerance": 0.005,
+      "published_by": "Kramer (1996), ej. 11.1"
+    },
+    {
+      "id": "B5",
+      "label": "ΔP_AE",
+      "unit": "kN/m",
+      "path": "seismic.rows[kh=0.15].delta_pae",
+      "published": 17.0,
+      "tolerance": 0.02,
+      "published_by": "Kramer (1996), ej. 11.1"
+    },
+    {
+      "id": "B6",
+      "label": "Altura de la resultante",
+      "unit": "m",
+      "path": "seismic.rows[kh=0.15].resultant_height",
+      "published": 1.98,
+      "tolerance": 0.01,
+      "published_by": "Kramer (1996), ej. 11.1"
+    },
+    {
+      "id": "B7",
+      "label": "Momento volcante",
+      "unit": "kN·m/m",
+      "path": "seismic.rows[kh=0.15].overturning_moment",
+      "published": 137.0,
+      "tolerance": 0.01,
+      "published_by": "Kramer (1996), ej. 11.1"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "B1",
+      "label": "K_A",
+      "unit": "",
+      "published": 0.256,
+      "reason": "El informe no lo expone: da el empuje estático P_A, no el coeficiente."
+    }
+  ]
+}
