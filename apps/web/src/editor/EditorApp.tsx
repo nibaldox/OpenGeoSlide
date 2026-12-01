@@ -40,7 +40,7 @@ import { CsvImportDialog, DxfImportDialog } from './app/ImportDialogs';
 import type { RegionImportPlan } from './app/importPlan';
 import type { PanelTabId } from './app/issueNav';
 import { documentTitle } from './app/docTitle';
-import { fieldSelector, findIssueFocus, type IssueTarget } from './app/issueNav';
+import { fieldSelector, findIssueFocus, issueTarget, type IssueTarget } from './app/issueNav';
 import { LiveRegions } from './app/LiveRegions';
 import { NoticeList } from './app/NoticeList';
 import { addNotice, noticeLifetimeMs, type Notice } from './app/notices';
@@ -68,6 +68,8 @@ import { ViewTabs } from './app/shell/ViewTabs';
 import { shortcutDisposition, viewTitle, type ViewId } from './app/shell/views';
 import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
+import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
+import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
 import { WALL_EXAMPLE_GROUPS } from '../wall/examples';
@@ -261,6 +263,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const [csv, setCsv] = useState<{ fileName: string; result: CsvImportResult } | null>(null);
   // «Talud simple…» que llega del muro abre el diálogo al montarse (MB-E22.2); si se cancela, queda el modelo vacío.
   const [slopeOpen, setSlopeOpen] = useState(() => arrival.from === 'empty' && arrival.simpleDialog);
+  // «Diseñar un muro desde este talud…» (MB-E24): el diálogo del puente talud → muro.
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [shownMethod, setShownMethod] = useState<MethodKind | null>(null);
   // `true` si el usuario eligió el método mostrado (en Resultados): un nuevo cálculo lo respeta. Si no, se muestra el del FS mínimo (B-05).
   const methodChosen = useRef(false);
@@ -696,6 +700,22 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     },
     [setTab, onViewChange, expandSide],
   );
+  /** «Ir al campo» del puente (MB-E24.2): cierra el diálogo y lleva al paso del talud y al campo, como un destino de Diagnósticos. */
+  const onBridgeGoToField = useCallback(
+    (pointer: string): void => {
+      setBridgeOpen(false);
+      const target = issueTarget(pointer, store.getState().doc);
+      if (!target) return;
+      store.dispatch({ type: 'ui/select', selection: target.selection });
+      navigateIssue(null, target);
+    },
+    [store, navigateIssue],
+  );
+  /** «Crear el muro» del puente: confirma el descarte del talud (como MB-E20) y abre el muro con los datos mapeados. */
+  const onBridgeCreate = useCallback(
+    (seed: BridgeSeed): Promise<boolean> => runIfDiscarded(confirmDiscard, () => goToWall({ fromSlope: seed })),
+    [confirmDiscard, goToWall],
+  );
   /** «Editar título» del informe: confirma el cambio de paso (borradores), despliega la barra y enfoca el título (A-09). */
   const editTitle = useCallback((): void => {
     void (async () => {
@@ -767,7 +787,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (dxf || csv || slopeOpen) return;
+      if (dxf || csv || slopeOpen || bridgeOpen) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       // Con un diálogo modal abierto (confirmación, ayuda) las teclas son del diálogo: Ctrl+Z o R no deben tocar el modelo de detrás.
       if (t?.closest('dialog')) return;
@@ -789,7 +809,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dxf, csv, slopeOpen, view]);
+  }, [dxf, csv, slopeOpen, bridgeOpen, view]);
 
   // ───────── Presentación ─────────
 
@@ -905,6 +925,14 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     >
       <DropdownMenu label="Archivo">
         <NewDocumentItems onEmptySlope={onNew} onSimpleSlope={() => setSlopeOpen(true)} onNewWall={onSwitchToWall ? newWall : undefined} />
+        {onSwitchToWall ? (
+          <>
+            <hr />
+            <button type="button" onClick={() => setBridgeOpen(true)}>
+              Diseñar un muro desde este talud…
+            </button>
+          </>
+        ) : null}
         <hr />
         <button type="button" onClick={() => openRef.current?.click()} title="Ctrl+O">
           Abrir
@@ -1170,6 +1198,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       <input ref={csvRef} type="file" accept=".csv,text/csv" hidden data-testid="file-csv" onChange={(e) => void onCsvFile(e)} />
 
       {slopeOpen && <NewSlopeDialog initialUnits={isImperialUnits(doc.units) ? 'imperial' : 'SI'} onCancel={() => setSlopeOpen(false)} onCreate={onCreateSlope} />}
+      {bridgeOpen && onSwitchToWall ? <SlopeToWallDialog doc={doc} onCancel={() => setBridgeOpen(false)} onCreate={onBridgeCreate} onGoToField={onBridgeGoToField} /> : null}
       {dxf && (
         <DxfImportDialog
           fileName={dxf.fileName}

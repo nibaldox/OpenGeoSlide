@@ -1,0 +1,134 @@
+/* Diálogo «Diseñar un muro desde este talud» (MB-E24). Solo consume tokens `var(--ui-*)`. */
+
+/* La tabla de cuatro columnas pide más ancho que los demás diálogos. */
+dialog.ea-dialog:has(.br-body) {
+  width: min(1040px, calc(100% - 32px));
+}
+
+.br-kinds {
+  margin: 10px 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.br-kinds legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.br-table-wrap {
+  max-width: 100%;
+  margin: 8px 0 12px;
+  overflow-x: auto;
+}
+
+.br-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.br-table th,
+.br-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.br-table thead th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.br-table tbody th {
+  font-weight: 400;
+}
+
+.br-num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.br-status {
+  vertical-align: top;
+}
+
+.br-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--ui-ink-muted);
+  font-size: 0.88em;
+  line-height: 1.35;
+}
+
+.br-goto {
+  display: block;
+  margin-top: 6px;
+  width: auto;
+}
+
+.br-table tr[data-status='block'] > th,
+.br-table tr[data-status='block'] > td {
+  background: var(--ui-err-bg);
+}
+
+.br-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.br-actions button {
+  width: auto;
+}
+
+.br-blocked {
+  color: var(--ui-err-ink);
+  font-weight: 600;
+}
+
+/* En pantallas estrechas cada fila es una tarjeta: el estado y «Ir al campo» quedan a la vista sin desplazar la tabla. */
+@media (max-width: 640px) {
+  .br-table,
+  .br-table tbody,
+  .br-table tr,
+  .br-table th,
+  .br-table td {
+    display: block;
+  }
+
+  .br-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .br-table tr {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  .br-table th,
+  .br-table td {
+    padding: 2px 8px;
+    border-bottom: 0;
+  }
+
+  .br-table tbody th {
+    font-weight: 600;
+  }
+
+  .br-table td::before {
+    content: attr(data-label) ': ';
+    color: var(--ui-ink-muted);
+  }
+
+  .br-table td[data-label='Estado']::before {
+    content: none;
+  }
+}

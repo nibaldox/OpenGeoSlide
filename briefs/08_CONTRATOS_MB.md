@@ -1276,3 +1276,54 @@ cambian el motor, `ogs-wall`, los formatos ni los WASM.
      - la descarga existe, empieza por `%PDF` y pesa menos de 1,5 MB;
      - el botón está deshabilitado sin resultado y con resultado desactualizado;
      - `carga_diferida.mjs` mide que jsPDF no se pide al abrir la ruta.
+
+### MB-E26 · Correcciones de la ola 1 de la fase 3 (puente e informe PDF)
+
+Sale de la revisión del coordinador sobre `mb-p3` (capturas de `puente.mjs` y páginas de los PDF). Corrige MB-E24.4 y
+MB-E25.3. No cambian el motor, `ogs-wall`, los formatos ni los WASM.
+
+1. **Aviso del muro creado desde el talud** (corrige MB-E24.4). El texto pasa a ser:
+   «Muro creado desde el talud «X»: se copiaron N datos y se invirtió el signo de k<sub>v</sub> (en el muro, positivo
+   hacia arriba). Complete los M datos que faltan.»
+   - El símbolo se pinta con subíndice real, con el mismo mecanismo que los rótulos (`<Sub>`/`fieldLabels`). En el
+     DOM no puede quedar «k_v» ni «k v».
+   - Si no hubo conversión de k<sub>v</sub>, esa parte no aparece (como hoy).
+2. **Ningún texto visible del muro lleva guion bajo.** Avisos, aviso de faltantes, resúmenes de los pasos, HUD, chip,
+   Resultados e Informe. Se exceptúa el contenido de `<code>`, que muestra rutas de campo.
+   - `puente.mjs` y `muros.mjs` lo comprueban sobre el `innerText` de `main` y del armazón, sin los `<code>`, en cada
+     tipo y tema que ya recorren.
+3. **Mayúscula inicial sin romper símbolos.** Hoy hay tres `capitalize` (`wall/labels.tsx`, `wall/WallApp.tsx` y
+   `wall/report/content.ts`) que convierten «k_h = 0,550…» en «K_h…», que es otro símbolo.
+   - Se reemplazan por una sola función compartida que solo pone mayúscula si la primera palabra tiene dos o más
+     letras latinas en minúscula, sin `_`, `′`, dígitos ni letras griegas.
+   - «el muro…» → «El muro…»; «k_h = 0,550…», «φ′ …», «δ_b …» y «q = 10…» quedan como están.
+   - Se usa en la app y en el PDF, con pruebas de esos cinco casos.
+4. **Estado de los pasos tras crear el muro desde el talud.** En la captura `muro-creado-*-1440`, el paso «Interfaz y
+   pasivo» aparece en rojo («!») cuando su resumen dice solo «Faltan 2 datos». Los demás pasos con faltantes muestran
+   el estado de faltante.
+   - La regla es la de MB-E23: el rojo es solo para un valor inválido; un paso al que solo le faltan datos usa el
+     estado de faltante.
+   - Averigua la causa y corrígela donde esté:
+     - si el puente escribe un valor que el muro rechaza, se corrige el mapeo y se suma una prueba;
+     - si el estado del paso confunde faltante con inválido, se corrige el cálculo del estado.
+   - Comprueba también un voladizo creado con «Nuevo ▸ Muro ▸ Muro en voladizo».
+   - El e2e lee el estado de cada paso del muro creado y exige que ninguno quede en rojo sin un valor inválido.
+5. **Campo k<sub>v</sub>.** En la captura, «−0,05» se ve en letra monoespaciada y «0,15» de k<sub>h</sub> en la letra de
+   la interfaz.
+   - Todos los campos numéricos del formulario usan la misma familia tipográfica; el e2e compara el `font-family`
+     calculado de k<sub>h</sub> y k<sub>v</sub>.
+   - En los resúmenes de los pasos y en el PDF, un número negativo usa el signo menos tipográfico «−» (U+2212). Los
+     campos editables conservan el guion para poder escribir.
+6. **Rótulos de las figuras del PDF** (corrige MB-E25.3).
+   - **Voladizo (Craig, p. 2):** la cota «H = 5,40 m» cae justo en la punta de la flecha de P<sub>qh</sub> y se lee
+     como su rótulo.
+   - **Berlinés (FHWA, p. 2):** el rótulo «p<sub>e</sub> = 43,6 kPa» cruza el borde del diagrama de presiones.
+   - **Regla para las cuatro figuras:**
+     - ningún rótulo se superpone a otro;
+     - ningún rótulo queda a menos de 1,5 mm de una punta de flecha, de una cota o del contorno de un diagrama que no sea
+       el suyo;
+     - todo rótulo queda dentro del marco de la figura.
+   - Las cotas van por fuera de las flechas de fuerza.
+   - Pruebas en Node para Craig, FHWA, Das, Kramer y S2: con las cajas de los rótulos (ancho medido con la métrica de
+     jsPDF) y los segmentos de flechas, cotas y contornos, no hay intersecciones.
+   - Revisa las páginas en PNG y descríbelas en el informe.

@@ -19,6 +19,7 @@
 # necesita el servidor de docs/mb/e2e/run.sh) y la carga diferida del editor (docs/mb/e2e/carga_diferida.mjs)
 # y, desde MB-E20 (fase 2, P2-A), el documento único: el talud y el muro bajo la misma cabecera (docs/mb/e2e/documento_unico.mjs)
 # y, desde MB-E21 (fase 2, P2-C), el verbo «Calcular» en el talud y en el muro, en claro y oscuro, a 1440 y 390 (docs/mb/e2e/verbo.mjs)
+# y, desde MB-E24 (fase 3, P3-T), el puente talud → muro: «Diseñar un muro desde este talud…» con su diálogo de mapeo, «Ir al campo» y el muro creado (docs/mb/e2e/puente.mjs)
 # Los puertos son 5186 y 5187 salvo que se fijen OGS_PORT_PREVIEW y OGS_PORT_HOOK (para correrla en otro lado sin pisar la regresión del coordinador).
 # Los guiones salen con código 0 aunque fallen: se cuentan las líneas ^FAIL de cada registro y se marcan los que no tienen ^OK.
 # Uso: TMPDIR=<scratch> OGS_REPO=<repo> bash docs/fase3/iw/e2e/run_regression.sh <carpeta de registros>
@@ -37,14 +38,16 @@ for port in "$port_preview" "$port_hook"; do
 done
 env -u PYTHONPATH -u PYTHONHOME python3 docs/fase2/ux/u6g-e2e/make_fixtures.py "$OGS_FX" > /dev/null
 {
-for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs; do
+for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs; do
   case "$f" in */lib.mjs|*/m1_lib.mjs|*/m1_panel_lib.mjs|*explore*|*dbg*) continue;; esac
   n=$(basename "$f" .mjs)
   url=$OGS_URL; [ "$n" = w1f_canvas ] && url="http://127.0.0.1:$port_hook/"
   extra=(); [ "$n" = aceptacion_ua ] && extra=(OUT="$logs/aceptacion_ua.out" OGS_LABEL=regresion)
   [ "$n" = muros ] && extra=(OGS_MUROS_SIN_CONEXION=0 OUT="$logs/muros.out")
   case "$n" in m1_*) extra=(OGS_V08_ENGINE=1);; esac
-  env ${extra[@]+"${extra[@]}"} OGS_URL="$url" timeout 600 node "$f" > "$logs/$n.log" 2>&1; rc=$?
+  # muros.mjs ya rozaba los 600 s (588 s en MB-P2Y) y el grupo P del informe PDF lo pasa: 1200 s solo para él.
+  to=600; [ "$n" = muros ] && to=1200
+  env ${extra[@]+"${extra[@]}"} OGS_URL="$url" timeout "$to" node "$f" > "$logs/$n.log" 2>&1; rc=$?
   ok=$(grep -c "^OK" "$logs/$n.log"); fail=$(grep -c "^FAIL" "$logs/$n.log")
   echo "$n exit=$rc OK=$ok FAIL=$fail"
 done

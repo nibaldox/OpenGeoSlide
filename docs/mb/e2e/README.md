@@ -102,6 +102,7 @@ Los nombres de grupo son los del inventario. Cada comprobación imprime `OK` o `
   talud; «Nuevo ▸ Muro ▸ mismo tipo» vacía el documento (con diálogo si hay cambios sin guardar). La plantilla del voladizo con
   los datos de Craig da «Listo para calcular» y 1,380; con un dato menos, el resultado anterior sigue. Un campo desconocido
   muestra el texto traducido, sin «missing field», «unknown field», «invalid type» ni «expected».
+- **P · Informe PDF del muro (MB-E25).** Para los cuatro tipos, en los dos temas, a 1440: el botón «Informe PDF» del pie y de la vista Informe está deshabilitado sin resultado («Pulse «Calcular»…») y con el resultado desactualizado («Hay cambios sin calcular…»), y habilitado con el resultado al día; al pulsar baja `<meta.id>-informe.pdf`, que empieza por `%PDF-`, tiene al menos dos páginas y pesa menos de 1,5 MB; antes de pulsar no se pidió jsPDF ni las fuentes DejaVu, y al pulsar sí (jsPDF y las dos fuentes); la página avisa «Informe PDF generado»; la vista Informe también descarga; al recalcular vuelve a habilitarse. Además, la vista Informe (berlinés) a 1440 y a 390: sin desbordar y con axe sin violaciones serias. `OGS_SOLO=pdf` corre solo este grupo. El contenido del PDF (texto, figuras, escala) se prueba en Node (`apps/web/src/wall/report/*.test.ts`); `carga_diferida.mjs` mide que la ruta de muros no crece más de 2 kB.
 
 ## Fallas conocidas del producto
 
