@@ -354,8 +354,8 @@ export function validateLocal(doc: Doc): Issue[] {
   const tendonType = at('anchors.tendon.type');
   const smts = at('anchors.tendon.strand_smts');
   if (tendonType === 'strand') {
-    if (smts === undefined) out.push({ path: 'anchors.tendon.strand_smts', message: 'es obligatorio con type "strand"' });
-    else positive('anchors.tendon.strand_smts');
+    // Sin la carga de rotura solo falta el dato (MB-E26.4).
+    if (smts !== undefined) positive('anchors.tendon.strand_smts');
   } else if (tendonType === 'bar' && smts !== undefined) {
     out.push({ path: 'anchors.tendon.strand_smts', message: 'no corresponde con type "bar"' });
   }

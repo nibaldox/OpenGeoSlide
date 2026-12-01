@@ -10,7 +10,6 @@ import { wallStart } from '../start';
 import { WALL_KINDS, type WallKind } from '../types';
 import { missingFields } from './steps';
 import { wallStepStates } from './stepStates';
-import { isMissingIssue, withoutMissingIssues } from './invalid';
 
 const errors = (kind: WallKind, doc: Doc): string[] =>
   Object.entries(wallStepStates(kind, doc, validateDocument(doc)))
@@ -44,19 +43,10 @@ describe('el faltante no es un error (MB-E26.4)', () => {
     expect(errors(kind, start.doc)).toEqual([]);
   });
 
-  it('causa: el esqueleto del voladizo da incidencias de ausencia (interface sin razón ni ángulo, teorías vacías)', () => {
-    const doc = skeletonOf('cantilever_retaining');
-    const issues = validateDocument(doc);
-    expect(issues.map((i) => i.path)).toEqual(['interface', 'interface', 'stability.theories']);
-    expect(issues.every((i) => isMissingIssue(doc, i))).toBe(true);
-    expect(withoutMissingIssues(doc, issues)).toEqual([]);
-  });
-
-  it('el berlinés sin SMTS del torón: la ausencia no es un error', () => {
-    const doc = skeletonOf('soldier_pile_lagging');
-    const issues = validateDocument(doc);
-    expect(issues.map((i) => i.path)).toEqual(['anchors.tendon.strand_smts']);
-    expect(withoutMissingIssues(doc, issues)).toEqual([]);
+  it('causa: la validación local ya no da incidencia por un dato que falta (interface sin razón ni ángulo, teorías vacías, γ_sat, torón)', () => {
+    // Antes del arreglo, `validateDocument(skeletonOf('cantilever_retaining'))` daba tres incidencias (form02.ts, `frictionPairAt` dos
+    // veces y `retainingAt`), y `wallStepStates` pone en `error` el paso de toda incidencia: «Interfaz y pasivo» salía rojo con «Faltan 2 datos».
+    for (const kind of WALL_KINDS) expect(validateDocument(skeletonOf(kind)), kind).toEqual([]);
   });
 
   describe('un valor inválido sigue en rojo', () => {
@@ -69,11 +59,11 @@ describe('el faltante no es un error (MB-E26.4)', () => {
       expect(errors('cantilever_retaining', doc)).toContain('interfaz');
     });
 
-    it('un par completo no oculta el error del otro: el de la base con razón y ángulo, el del muro sin nada', () => {
+    it('el par de la base con razón y ángulo es un error aunque el del muro no tenga nada', () => {
       let doc = setAt(voladizo(), 'interface.base_friction_ratio', 0.5);
       doc = setAt(doc, 'interface.base_friction', 10);
-      const rest = withoutMissingIssues(doc, validateDocument(doc));
-      expect(rest.map((i) => i.message)).toEqual(['indique exactamente uno de base_friction_ratio y base_friction']);
+      expect(validateDocument(doc).map((i) => i.message)).toEqual(['indique exactamente uno de base_friction_ratio y base_friction']);
+      expect(errors('cantilever_retaining', doc)).toContain('interfaz');
     });
 
     it('razón fuera de [0, 1], teorías repetidas o más de dos, y torón con barra', () => {
@@ -84,6 +74,11 @@ describe('el faltante no es un error (MB-E26.4)', () => {
       berlines = setAt(berlines, 'anchors.tendon.type', 'bar');
       berlines = setAt(berlines, 'anchors.tendon.strand_smts', 100);
       expect(errors('soldier_pile_lagging', berlines)).toContain('anclajes');
+    });
+
+    it('γ_sat con agua que no supera a γ_w', () => {
+      const das = setAt(setAt(skeletonOf('cantilever_sheet_pile'), 'ground.water', { depth: 1 }), 'ground.soil.unit_weight_sat', 5);
+      expect(errors('cantilever_sheet_pile', das)).toContain('suelo');
     });
   });
 });

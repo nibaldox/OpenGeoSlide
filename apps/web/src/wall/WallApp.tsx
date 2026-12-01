@@ -40,7 +40,6 @@ import { skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
 import { newDocumentNotice, wallStart, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
-import { withoutMissingIssues } from './state/invalid';
 import { missingFields } from './state/steps';
 import { SymbolText } from './labels';
 import { capitalizeFirst } from './text';
@@ -154,8 +153,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const doc = state.doc;
   const kind = wallKind(doc);
-  // Sin las incidencias que solo dicen «falta un dato»: la ausencia es del estado de faltante, no un error del formulario (MB-E26.4).
-  const issues = useMemo(() => withoutMissingIssues(doc, validateDocument(doc)), [doc]);
+  const issues = useMemo(() => validateDocument(doc), [doc]);
   const docIsDirty = stateDirty(state);
 
   // Borradores de campos (MB-E16 punto 8): cada campo con texto inválido se anota aquí, por su ruta.
@@ -239,13 +237,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
 
   // ───────── Archivo: ejemplos, nuevo, abrir, guardar, borrador ─────────
   const [example, setExample] = useState<string>(start.example); // '' = documento nuevo o editado
-  // El aviso: el texto y si lleva símbolos con «_» (k_v) que se pintan con subíndice (MB-E26.1). Todo `setNotice` lo apaga.
-  const [noticeState, setNoticeState] = useState<{ text: string; symbols: boolean } | null>(() => {
-    const text = start.notice ?? boot.notice;
-    return text === null ? null : { text, symbols: start.notice !== null && start.noticeSymbols === true };
-  });
-  const notice = noticeState?.text ?? null;
-  const setNotice = useCallback((text: string | null) => setNoticeState(text === null ? null : { text, symbols: false }), []);
+  const [notice, setNotice] = useState<string | null>(start.notice ?? boot.notice);
   const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0); // cambia al cargar otro documento: los formularios se montan de nuevo
@@ -752,7 +744,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
           {storageNote ? <div className="banner banner-sim" role="status">{storageNote}</div> : null}
           {notice ? (
             <div className="banner" role="status">
-              {noticeState?.symbols ? <SymbolText text={notice} /> : notice}
+              {start.noticeSymbols && notice === start.notice ? <SymbolText text={notice} /> : notice}
             </div>
           ) : null}
           {draftNote ? (

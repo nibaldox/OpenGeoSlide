@@ -45,7 +45,6 @@ const MSG = {
   kv: 'debe estar entre −1 y 1, sin incluirlos',
   reduction: 'debe ser mayor que 0 y como máximo 1',
   passiveFactor: 'debe ser mayor o igual que 1',
-  satRequired: 'es obligatorio con agua',
   waterDepth: 'debe estar entre 0 y retained_height',
 } as const;
 
@@ -149,7 +148,9 @@ function frictionPairAt(out: Issue[], doc: Doc, pair: 'wall' | 'base', phi: unkn
   const angle = getAt(doc, `interface.${angleKey}`);
   const hasRatio = ratio !== undefined;
   const hasAngle = angle !== undefined;
-  if (hasRatio === hasAngle) {
+  // Sin ninguno de los dos solo falta el dato (lo dice «Faltan N datos»): el error es tener los dos a la vez (MB-E26.4).
+  if (!hasRatio && !hasAngle) return;
+  if (hasRatio && hasAngle) {
     out.push({ path: 'interface', message: `indique exactamente uno de ${ratioKey} y ${angleKey}` });
     return;
   }
@@ -229,7 +230,8 @@ function retainingAt(out: Issue[], doc: Doc) {
   nonNegativeAt(out, doc, 'interface.base_adhesion');
 
   const theories = getAt(doc, 'stability.theories');
-  if (Array.isArray(theories) && (theories.length === 0 || theories.length > 2 || new Set(theories).size !== theories.length)) {
+  // Una lista vacía es un dato que falta, no un error (MB-E26.4).
+  if (Array.isArray(theories) && (theories.length > 2 || new Set(theories).size !== theories.length)) {
     out.push({ path: 'stability.theories', message: MSG.theories });
   }
   nonNegativeAt(out, doc, 'stability.passive.depth');
@@ -259,9 +261,9 @@ function sheetPileAt(out: Issue[], doc: Doc) {
   if (isObj(water)) {
     const gammaW = isNum(water.unit_weight) ? water.unit_weight : DEFAULTS02.waterUnitWeight;
     if (gammaW <= 0) out.push({ path: 'ground.water.unit_weight', message: MSG.positive });
+    // Sin γ_sat solo falta el dato (MB-E26.4); si está, debe superar a γ_w.
     const sat = getAt(doc, 'ground.soil.unit_weight_sat');
-    if (sat === undefined) out.push({ path: 'ground.soil.unit_weight_sat', message: MSG.satRequired });
-    else if (isNum(sat) && sat <= gammaW) {
+    if (isNum(sat) && sat <= gammaW) {
       out.push({ path: 'ground.soil.unit_weight_sat', message: `debe ser mayor que γ_w = ${es(gammaW)} kN/m³` });
     }
     const depth = water.depth;

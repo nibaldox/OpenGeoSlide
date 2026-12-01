@@ -10,7 +10,6 @@ import { plainSub } from '../plainSub';
 import type { StepState, StepStatus } from '../../editor/app/shellModel';
 import type { Doc, Issue } from '../form';
 import type { WallKind } from '../types';
-import { withoutMissingIssues } from './invalid';
 import { oneLine } from './summaries';
 import { missingText } from './summaries';
 import { stepOfPath, wallStepRules } from './steps';
@@ -18,8 +17,7 @@ import { stepOfPath, wallStepRules } from './steps';
 /**
  * Resumen y estado de los pasos de un tipo de muro.
  *
- * - `issues`: la salida de `validateDocument(doc)`. Cada incidencia de un valor inválido cuenta como error del paso que contiene
- *   su ruta; las que solo dicen que falta un dato (`isMissingIssue`) no: eso es el estado de faltante (MB-E26.4).
+ * - `issues`: la salida de `validateDocument(doc)`. Cada incidencia cuenta como error del paso que contiene su ruta.
  * - `draftKeys`: **rutas JSON** (p. ej. `pile.catalog[0].depth`, no etiquetas como en el talud) de los campos con un
  *   borrador sin aplicar, como un número a medio escribir. La ola 2 pasará la ruta de cada campo con borrador. Cada
  *   ruta cuenta como borrador de su paso.
@@ -33,7 +31,7 @@ export function wallStepStates(
   draftKeys: readonly string[] = [],
 ): Record<string, StepState> {
   const errors = new Map<string, number>();
-  for (const issue of withoutMissingIssues(doc, issues)) {
+  for (const issue of issues) {
     const id = stepOfPath(kind, issue.path);
     if (id !== null) errors.set(id, (errors.get(id) ?? 0) + 1);
   }

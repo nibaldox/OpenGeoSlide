@@ -238,10 +238,10 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
     expect(wallStepStates('cantilever_retaining', two, []).geometria.summary).toBe('Faltan 2 datos');
   });
 
-  it('sin teorías: «empty» con «Falta 1 dato» (la teoría es obligatoria, MB-E23), también con la incidencia del motor (MB-E26.4: ausencia no es error)', () => {
+  it('sin teorías: «empty» con «Falta 1 dato» (la teoría es obligatoria, MB-E23), la validación local no da incidencia (MB-E26.4: ausencia no es error)', () => {
     const doc = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', []);
     expect(wallStepStates('cantilever_retaining', doc, []).teorias).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
-    expect(validateDocument(doc).map((i) => i.path)).toEqual(['stability.theories']);
+    expect(validateDocument(doc)).toEqual([]);
     expect(wallStepStates('cantilever_retaining', doc, validateDocument(doc)).teorias).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     // Un valor inválido (dos veces la misma teoría) sí es un error.
     const bad = setAt(parse('craig_ejemplo_6_4'), 'stability.theories', ['rankine', 'rankine']);
@@ -251,7 +251,7 @@ describe('estados del talud: error › borrador › vacío u opcional › hecho'
   it('la tablestaca con nivel freático pide γ_sat (su ausencia no es un error); sin agua, el paso «Agua» es opcional con «Sin agua»', () => {
     const level = drop(parse('das_tablestaca'), 'ground.soil.unit_weight_sat');
     const states = wallStepStates('cantilever_sheet_pile', level, validateDocument(level));
-    expect(validateDocument(level).map((i) => i.path)).toEqual(['ground.soil.unit_weight_sat']);
+    expect(validateDocument(level)).toEqual([]);
     expect(states.suelo).toEqual({ summary: 'Falta 1 dato', status: 'empty', errorCount: 0 });
     expect(wallStepStates('cantilever_sheet_pile', level, []).suelo).toEqual({
       summary: 'Falta 1 dato',
