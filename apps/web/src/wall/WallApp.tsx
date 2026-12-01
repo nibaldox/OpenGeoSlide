@@ -322,6 +322,8 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     if (!(await leaveDocument())) return;
     setExample(file);
     replaceDocument(parsed.doc, null, true);
+    // El aviso era del documento que se reemplaza («Documento abierto: <archivo>.»): ya no dice nada cierto.
+    setNotice(null);
   }
 
   /**
