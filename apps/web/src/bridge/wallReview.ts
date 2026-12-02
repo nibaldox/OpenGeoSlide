@@ -354,6 +354,12 @@ export interface SearchMinima {
   /** Algún método trae el refinamiento no circular (`search.non_circular`) o una polilínea. */
   nonCircularActive: boolean;
   circular: SearchMinimum | null;
+  /**
+   * MB-E33.5: de dónde sale el mínimo circular con la no circular activa: `'previous'`, el cálculo circular de antes del botón (Bishop incluido, del
+   * modelo vigente); `'seeds'`, solo los círculos semilla de los métodos de esta corrida (sin Bishop, que la búsqueda no circular no admite).
+   * `null` sin búsqueda no circular o sin mínimo circular.
+   */
+  circularFrom: 'previous' | 'seeds' | null;
   nonCircular: SearchMinimum | null;
   /** El menor de los dos. */
   best: SearchMinimum | null;
@@ -387,6 +393,7 @@ export function searchMinima(report: AnalysisReport, circularReport: AnalysisRep
       circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
     }
   }
+  const circularFrom = active && circular !== null ? (circularReport !== null ? 'previous' : 'seeds') : null;
   if (active && circularReport !== null) {
     for (const r of circularReport.results) {
       if (r.status !== 'converged' || r.fos === null || !Number.isFinite(r.fos) || 'points' in r.surface || r.search?.non_circular) continue;
@@ -394,7 +401,7 @@ export function searchMinima(report: AnalysisReport, circularReport: AnalysisRep
     }
   }
   const best = circular === null ? nonCircular : nonCircular === null ? circular : lower(circular, nonCircular);
-  return { nonCircularActive: active, circular, nonCircular, best };
+  return { nonCircularActive: active, circular, circularFrom, nonCircular, best };
 }
 
 // ───────── Textos del bloque, el Informe y el PDF ─────────
@@ -471,8 +478,12 @@ export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | 
   let searchNote: string | null = null;
   if (minima?.nonCircularActive && minima.best && !blocked) {
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
-    const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
-    search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
+    // MB-E33.5: sin el cálculo circular de antes (tras editar y recalcular) el círculo es el de las semillas de los métodos de esta corrida, sin Bishop:
+    // el texto dice qué se comparó y no llama «mínimo de las dos búsquedas» a lo que no incluye el círculo completo.
+    const seedsOnly = minima.circularFrom === 'seeds';
+    const circularText = minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]}${seedsOnly ? '; Bishop no se calculó en esta corrida' : ''})` : null;
+    const parts = [circularText, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
+    search = `FS mínimo ${seedsOnly ? 'de esta corrida' : 'de las dos búsquedas'}: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
     // MB-E32.3: la frase va si cualquier método de la búsqueda no circular trae alguno de los códigos; la línea fija, con todo mínimo no circular.
     if (report && nonCircularFlagged(report)) search += ` ${ENGINE_FLAGGED_TEXT}`;
     if (minima.best.surface === 'non_circular') searchNote = NON_CIRCULAR_FIXED_TEXT;

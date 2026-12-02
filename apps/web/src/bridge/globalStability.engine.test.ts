@@ -196,13 +196,33 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     expect(minima.best).toMatchObject({ method: 'morgenstern_price', surface: 'non_circular' });
     within(minima.circular!.fos, 1.5752, 0.005);
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,097 (Morgenstern-Price, superficie no circular)');
+    expect(text.search).toContain('FS mínimo de esta corrida: 1,097 (Morgenstern-Price, superficie no circular)');
     // Spencer trae avisos de severidad «aviso» (λ negativo con normal efectiva negativa: la rama de tracción) y Morgenstern-Price, que da el mínimo, solo notas:
     // la frase va cuando cualquier método de la búsqueda que dio el mínimo trae un aviso (decisión del coordinador): Spencer y M-P comparten el mecanismo.
     const warningsOf = (method: string) => report.results.find((r) => r.method === method)!.warnings;
     expect(warningsOf('spencer')).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
     expect(warningsOf('morgenstern_price')).not.toContain('negative_effective_normal_major');
     expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+  }, SLOW);
+
+  it('MB-E33.5 (R-W-05): FHWA con la búsqueda no circular y luego 20 dovelas: sin el circular de antes, el texto nombra Spencer y dice que Bishop no se calculó; con el de antes, el circular es el de Bishop', async () => {
+    const { seed, report: previous } = await once('fhwa_ejemplo_1'); // el círculo vigente antes del botón: Bishop, Spencer y M-P
+    const model = withNonCircular(seed.model);
+    const edited = { ...model, analysis: { ...model.analysis, slices: 20 } } as Model; // editar y recalcular: el previo ya no es de este modelo
+    const report = await analyzeWithWasm(edited);
+    const minima = searchMinima(report);
+    expect(minima.circularFrom).toBe('seeds');
+    expect(minima.circular!.method).not.toBe('bishop');
+    const review = reviewOf(seed.origin, seed.model.materials, report);
+    const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
+    expect(text.search).toContain(`FS mínimo de esta corrida: `);
+    expect(text.search).toContain('; Bishop no se calculó en esta corrida)');
+    expect(text.search).not.toContain('de las dos búsquedas');
+    // Con el previo del mismo modelo (justo después del botón): el circular es el de Bishop, el menor, y el texto dice «las dos búsquedas».
+    const withPrevious = searchMinima(report, previous);
+    expect(withPrevious.circularFrom).toBe('previous');
+    expect(withPrevious.circular).toMatchObject({ method: 'bishop', surface: 'circular' });
+    expect(reviewText(review, seed.origin, report, '', previous).search).toContain('FS mínimo de las dos búsquedas: ');
   }, SLOW);
 
   it('FHWA con la búsqueda no circular solo con Spencer: el mínimo es Spencer, con avisos del motor, y el bloque agrega la frase (MB-E31.5)', async () => {
@@ -215,7 +235,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const review = reviewOf(seed.origin, seed.model.materials, report);
     expect(review.status).toBe('embedded');
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,110 (Spencer, superficie no circular)');
+    expect(text.search).toContain('FS mínimo de esta corrida: 1,110 (Spencer, superficie no circular)');
     expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
   }, SLOW);
 
