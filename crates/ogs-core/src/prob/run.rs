@@ -34,8 +34,9 @@ use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
 use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
-    AnalysisReport, BetaOut, FailureCount, FosStats, ProbVariableOut, ProbabilisticReport,
-    ReliabilityMethodOut, SensitivityMethodOut, SurfaceOut, TaylorOut, TaylorTerm,
+    AnalysisReport, BetaOut, FailureCount, FosStats, HistogramOut, PofOut, ProbVariableOut,
+    ProbabilisticReport, ReliabilityMethodOut, SamplesOut, SensitivityMethodOut, SurfaceOut,
+    TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
@@ -150,31 +151,80 @@ pub fn run(
 }
 
 /// `Σ x` in index order (`ref_prob.seq_sum`: a strict accumulation, not a pairwise sum). **M2-E2.**
-pub fn seq_sum(_x: &[f64]) -> f64 {
-    todo!("M2-E2")
+pub fn seq_sum(x: &[f64]) -> f64 {
+    let mut sum = 0.0;
+    for &v in x {
+        sum += v;
+    }
+    sum
 }
 
 /// `μ` and `σ` (n − 1) of two passes, both sequential (`ref_prob.mean_sd`). **M2-E2.**
-pub fn mean_sd(_x: &[f64]) -> (f64, f64) {
-    todo!("M2-E2")
+pub fn mean_sd(x: &[f64]) -> (f64, f64) {
+    let n = x.len();
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    let mu = seq_sum(x) / n as f64;
+    if n == 1 {
+        // The reference divides by zero here; the callers need at least two valid samples (F9.4).
+        return (mu, 0.0);
+    }
+    let mut squares = 0.0;
+    for &v in x {
+        let d = v - mu;
+        squares += d * d;
+    }
+    (mu, (squares / (n - 1) as f64).sqrt())
 }
 
 /// Percentile of type 7 of Hyndman and Fan (1996), of a sorted vector: `h = (n − 1)·p`, linear interpolation
 /// (`ref_prob.percentile7`). **M2-E2.**
-pub fn percentile7(_sorted: &[f64], _p: f64) -> f64 {
-    todo!("M2-E2")
+pub fn percentile7(sorted: &[f64], p: f64) -> f64 {
+    let n = sorted.len();
+    let h = (n - 1) as f64 * p;
+    let lo = h.floor() as usize;
+    let hi = (lo + 1).min(n - 1);
+    sorted[lo] + (h - lo as f64) * (sorted[hi] - sorted[lo])
 }
 
 /// 30 classes between the minimum and the maximum: class `min(29, ⌊30(x − min)/(max − min)⌋)`, all in class 0 when
 /// `max = min`. Returns `(min, max, counts)` (`ref_prob.histogram30`). **M2-E2.**
-pub fn histogram30(_f: &[f64]) -> (f64, f64, Vec<usize>) {
-    todo!("M2-E2")
+pub fn histogram30(f: &[f64]) -> (f64, f64, Vec<usize>) {
+    let lo = f.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = f.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut counts = vec![0_usize; 30];
+    if hi > lo {
+        for &v in f {
+            let class = (30.0 * (v - lo) / (hi - lo)).floor() as usize;
+            counts[class.min(29)] += 1;
+        }
+    } else {
+        counts[0] = f.len();
+    }
+    (lo, hi, counts)
 }
 
 /// Wilson interval at 95 % of `k` failures in `n` (`ref_prob.wilson`, with [`Z95`]); the lower limit is exactly 0 when
 /// `k = 0`. **M2-E2.**
-pub fn wilson(_k: usize, _n: usize) -> (f64, f64) {
-    todo!("M2-E2")
+pub fn wilson(k: usize, n: usize) -> (f64, f64) {
+    let (kf, nf) = (k as f64, n as f64);
+    let p = kf / nf;
+    let den = 1.0 + Z95 * Z95 / nf;
+    let centre = (p + Z95 * Z95 / (2.0 * nf)) / den;
+    let half = Z95 * (p * (1.0 - p) / nf + Z95 * Z95 / (4.0 * nf * nf)).sqrt() / den;
+    // With no failures the lower limit is exactly 0, and with all of them the upper one is exactly 1.
+    let lo = if k == 0 {
+        0.0
+    } else {
+        (centre - half).max(0.0)
+    };
+    let hi = if k == n {
+        1.0
+    } else {
+        (centre + half).min(1.0)
+    };
+    (lo, hi)
 }
 
 /// `β = (μ − 1)/σ`; `None` when `σ = 0` (`ref_prob.beta_normal`). **M2-E2.**
@@ -200,18 +250,44 @@ pub fn pof_from_beta(beta: Option<f64>) -> Option<f64> {
 }
 
 /// `√(p(1 − p)/n)`, the standard error of a probability by count (`ref_prob.se_pof`). **M2-E2.**
-pub fn se_pof(_p: f64, _n: usize) -> f64 {
-    todo!("M2-E2")
+pub fn se_pof(p: f64, n: usize) -> f64 {
+    (p * (1.0 - p) / n as f64).sqrt()
 }
 
 /// Standard error of `β_N` by the delta method (`PROPUESTA.md` §4, `ref_prob.se_beta_normal`). **M2-E2.**
-pub fn se_beta_normal(_f: &[f64]) -> f64 {
-    todo!("M2-E2")
+pub fn se_beta_normal(f: &[f64]) -> f64 {
+    let (mu, sd, g, k) = moments(f);
+    let b = (mu - 1.0) / sd;
+    ((1.0 + b * b * (k - 1.0) / 4.0 - b * g).max(0.0) / f.len() as f64).sqrt()
+}
+
+/// `(μ, σ, skewness γ, kurtosis κ)` of the sample (kurtosis not excess), for the delta method (`ref_prob._moments`).
+fn moments(f: &[f64]) -> (f64, f64, f64, f64) {
+    let (mu, sd) = mean_sd(f);
+    let n = f.len() as f64;
+    let (mut cubes, mut fourths) = (0.0, 0.0);
+    for &v in f {
+        let d = (v - mu) / sd;
+        cubes += d.powi(3);
+        fourths += d.powi(4);
+    }
+    (mu, sd, cubes / n, fourths / n)
 }
 
 /// Standard error of `β_LN` by the delta method (`PROPUESTA.md` §4, `ref_prob.se_beta_lognormal`). **M2-E2.**
-pub fn se_beta_lognormal(_f: &[f64]) -> f64 {
-    todo!("M2-E2")
+pub fn se_beta_lognormal(f: &[f64]) -> f64 {
+    let (mu, sd, g, k) = moments(f);
+    let v = sd / mu;
+    let s2 = (v * v).ln_1p();
+    // ∂β/∂s² with μ fixed, and the gradient of β with respect to (μ, σ).
+    let dbs = -0.5 * mu.ln() * s2.powf(-1.5) - 0.25 * s2.powf(-0.5);
+    let ds_dmu = -2.0 * v * v / (mu * (1.0 + v * v));
+    let ds_dsd = 2.0 * v / (mu * (1.0 + v * v));
+    let gm = 1.0 / (mu * s2.sqrt()) + dbs * ds_dmu;
+    let gs = dbs * ds_dsd;
+    let var =
+        gm * gm * sd * sd + gs * gs * sd * sd * (k - 1.0) / 4.0 + 2.0 * gm * gs * g * sd * sd / 2.0;
+    (var.max(0.0) / f.len() as f64).sqrt()
 }
 
 /// A copy of `prepared` with the values of the sample applied (F9.2, `ref_prob.apply_sample`): the materials, with
@@ -402,16 +478,110 @@ pub(crate) fn run_samples(
 /// (`ref_prob.reliability_stats`): `probabilistic_failed_samples`, `prob_no_valid_samples`, `pof_zero_count`,
 /// `pof_few_failures`, `prob_constant_fos`. **M2-E2.**
 pub fn reliability_stats(
-    _method: MethodKind,
-    _surface: crate::report::SurfaceOut,
-    _f: &[Option<f64>],
-    _causes: &[Option<FailureCause>],
-    _x: &[Vec<f64>],
-    _variables: &[Variable],
-    _store_samples: bool,
+    method: MethodKind,
+    surface: SurfaceOut,
+    f: &[Option<f64>],
+    causes: &[Option<FailureCause>],
+    x: &[Vec<f64>],
+    variables: &[Variable],
+    store_samples: bool,
 ) -> ReliabilityMethodOut {
-    todo!("M2-E2")
+    let n = f.len();
+    let valid: Vec<f64> = f.iter().filter_map(|v| *v).collect();
+    let (n_valid, n_failed) = (valid.len(), n - valid.len());
+    let mut by_cause = Causes::default();
+    for cause in causes.iter().flatten() {
+        by_cause.add(cause);
+    }
+    let mut out = ReliabilityMethodOut {
+        method,
+        surface,
+        status: SolveStatus::Converged,
+        message: None,
+        n_valid,
+        n_failed,
+        failures: by_cause.into_counts(),
+        fos: None,
+        pof: None,
+        beta: None,
+        histogram: None,
+        taylor: None,
+        samples: None,
+        warnings: Vec::new(),
+    };
+    if n_failed as f64 > 0.01 * n as f64 {
+        out.warnings.push(PROBABILISTIC_FAILED_SAMPLES.to_string());
+    }
+    if n_valid < 2 {
+        out.status = SolveStatus::NotConverged;
+        out.message = Some(PROB_NO_VALID_SAMPLES.to_string());
+    } else {
+        let (mu, mut sd) = mean_sd(&valid);
+        let mut sorted = valid.clone();
+        sorted.sort_by(f64::total_cmp);
+        let (lowest, highest) = (sorted[0], sorted[n_valid - 1]);
+        // Every valid FS is the same: σ is exactly 0 and the indices are null, with a note (decision 12).
+        if lowest == highest {
+            sd = 0.0;
+            out.warnings.push(PROB_CONSTANT_FOS.to_string());
+        }
+        out.fos = Some(FosStats {
+            mean: mu,
+            sd,
+            min: Some(lowest),
+            max: Some(highest),
+            p5: Some(percentile7(&sorted, 0.05)),
+            p50: Some(percentile7(&sorted, 0.50)),
+            p95: Some(percentile7(&sorted, 0.95)),
+        });
+        // The PoF is the count of `F < 1` (strict) among the valid samples, with its Wilson interval.
+        let count = valid.iter().filter(|&&v| v < 1.0).count();
+        let (ci_low, ci_high) = wilson(count, n_valid);
+        let mut pof = PofOut {
+            count,
+            value: count as f64 / n_valid as f64,
+            ci_low,
+            ci_high,
+            upper_bound: None,
+        };
+        if count == 0 {
+            // Rule of three; the web shows «PoF < 3/N», never «0 %».
+            pof.upper_bound = Some(3.0 / n_valid as f64);
+            out.warnings.push(POF_ZERO_COUNT.to_string());
+        } else if count < 10 {
+            out.warnings.push(POF_FEW_FAILURES.to_string());
+        }
+        out.pof = Some(pof);
+        let (bn, bl) = (beta_normal(mu, sd), beta_lognormal(mu, sd));
+        out.beta = Some(BetaOut {
+            normal: bn,
+            lognormal: bl,
+            pof_normal: pof_from_beta(bn),
+            pof_lognormal: pof_from_beta(bl),
+        });
+        let (min, max, counts) = histogram30(&valid);
+        out.histogram = Some(HistogramOut { min, max, counts });
+    }
+    if store_samples {
+        out.samples = Some(SamplesOut {
+            variables: variables.iter().map(|v| v.id.clone()).collect(),
+            values: x.to_vec(),
+            fos: f.to_vec(),
+            failure: causes
+                .iter()
+                .map(|cause| cause.as_ref().map(cause_text))
+                .collect(),
+        });
+    }
+    out
 }
+
+/// More than 1 % of the samples of a method failed (F9.4).
+pub const PROBABILISTIC_FAILED_SAMPLES: &str = "probabilistic_failed_samples";
+/// No valid sample has `F < 1`: `pof = 0` with the upper bound `3/n` (informative note, F9.4).
+pub const POF_ZERO_COUNT: &str = "pof_zero_count";
+/// Fewer than 10 failures: the PoF by count is poorly determined (warning, F9.4).
+pub const POF_FEW_FAILURES: &str = "pof_few_failures";
 
 /// First-order second-moment of Duncan (2000): `2n + 1` evaluations on the fixed surface, with the steps cut to the
 /// domain (`ref_prob.taylor`). **M2-E2.**
