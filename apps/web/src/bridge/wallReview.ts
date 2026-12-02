@@ -1,41 +1,89 @@
-// Revisión del muro en el resultado del talud creado desde un muro (MB-E27.4). Lógica pura, sin React ni WASM: con el origen que el
-// editor conserva en memoria (los polígonos rígidos, el pie y los anclajes) y el informe del motor, dice si la superficie crítica
-// de algún método cruza el muro (entra más de 0,01 m en un polígono rígido: el FS no es el de estabilidad global y el resultado
-// se bloquea) o si pasa bajo el pie, y a qué distancia, medida en la vertical del pie. Rozar la esquina es lo normal (X7a: 0,014 y
-// 0,026 m), así que no hay margen mínimo bajo el pie.
+// Revisión del muro en el resultado del talud creado desde un muro (MB-E27.4, corregida por MB-E31). Lógica pura, sin React ni WASM: con
+// el origen que el editor conserva (los polígonos rígidos, el pie y los anclajes) y el informe del motor dice si el resultado se bloquea
+// o a qué distancia pasa la superficie bajo el pie.
+//
+// - **Bloqueo (MB-E31.4).** Sin tolerancia geométrica: bloquea si alguna dovela de cualquier método que convergió tiene la base en el
+//   material «Muro (región rígida)» (`slices[].material`, índice en los materiales del modelo calculado), o si la distancia con signo
+//   bajo el pie es negativa (la superficie pasa dentro del muro). Con una región de c′ = 5000 kPa, 8 mm dentro de la tablestaca duplican
+//   el FS (4,123 frente a 2,162): una medida geométrica con margen deja pasar justo lo que la revisión debe atajar.
+// - **Distancia bajo el pie.** Se mide contra la unión de los polígonos rígidos (no rectángulo por rectángulo: las juntas internas no son
+//   borde) en la vertical del pie, y se informa con su signo: positiva si la superficie pasa bajo el fondo del muro, negativa si lo cruza.
+// - **Vigencia y descarte (MB-E31.3).** Con el resultado desactualizado el bloque no dice nada del muro; si el talud cambió (regiones,
+//   material rígido, anclajes, k_h o k_v) el origen se descarta y no revive al deshacer.
 
-import type { AnalysisReport, MethodReport, Point, Region } from '../engine/types';
+import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
+import { METHOD_LABELS } from '../ui/methodLabels';
+import { formatFs } from '../ui/formatFs';
 import type { WallOrigin } from './wallToSlope';
 
-/** Lo que una superficie puede entrar en la región rígida sin que se cuente como cruce, m (MB-E27.4). */
-export const CROSS_TOLERANCE = 0.01;
-/** Paso máximo del muestreo de la superficie, m. */
-const STEP = 0.0025;
-const MAX_SAMPLES = 24000;
-
-export type WallReviewStatus = 'changed' | 'blocked' | 'under' | 'apart';
-
-export interface WallReviewResult {
-  status: WallReviewStatus;
-  /** Mayor penetración en la región rígida entre los métodos, m (0 si ninguno entra). */
-  penetration: number;
-  /** Distancia vertical del pie a la superficie del método con menor FS, m (≥ 0), o `null` si esa superficie no llega a la vertical del pie. */
-  depth: number | null;
-  /** El motor avisó `reinforcement_outside_mass`: los anclajes no intervienen en la superficie crítica. */
-  outsideMass: boolean;
-}
+// ───────── Textos fijos ─────────
 
 export const BLOCKED_TEXT = 'La superficie crítica cruza el muro: este FS no es el de estabilidad global.';
 export const APART_TEXT = 'La superficie crítica no llega a la vertical del pie del muro.';
 export const CHANGED_TEXT = 'El talud cambió: la revisión del muro ya no aplica.';
+export const STALE_TEXT = 'Resultados desactualizados: pulse «Calcular»';
 export const OUTSIDE_MASS_TEXT = 'Los anclajes no intervienen en la superficie crítica.';
 export const NOT_A_DESIGN_TEXT = 'Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.';
-export const VALIDATION_TEXT = 'Representación validada contra GEO5 (talud con muro de gravedad, ±2 %). Sin validar contra FHWA-IF-99-015, ej. 1: la fuente no da método ni superficie.';
+/** MB-E31.11. */
+export const FS_REQUIRED_TEXT =
+  'El FS mínimo exigible lo fija la norma o el criterio del proyecto; esta revisión no lo compara. No revisa la capacidad de soporte, las etapas constructivas ni la condición no drenada.';
+/** MB-E31.5: la nota de que la búsqueda es circular. */
+export const CIRCULAR_NOTE =
+  'La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).';
+export const NON_CIRCULAR_BUTTON = 'Buscar también superficies no circulares';
+/** MB-E31.6: igual para todos los tipos de muro. */
+export const VALIDATION_TEXT =
+  'El motor de taludes está verificado en los casos de verificación de taludes. La representación del muro como región rígida no tiene un caso publicado que la valide para este tipo de muro. GEO5, cap. 8 (muro de gravedad) reproduce el FS publicado a ±2 % sobre su superficie, que no cruza el muro.';
+/** Chip de la cabecera, HUD, anuncio y cada método con el resultado bloqueado (MB-E31.2). */
+export const CHIP_BLOCKED_TEXT = 'Bloqueado: la superficie cruza el muro';
+export const HUD_BLOCKED_TEXT = 'FS no válido para la estabilidad global';
+export const INVALID_FS_TEXT = 'FS no válido';
+export const REVIEW_TITLE = 'Revisión del muro';
+
+/** FS publicado de GEO5, cap. 8, con la búsqueda poligonal (Spencer) y con la circular (Bishop). */
+export const GEO5_POLYGONAL_FS = 1.58;
+/**
+ * Lo que el motor da sobre el modelo de GEO5, cap. 8 (`bridge/fixtures/geo5_cap8_restringida.ogs.json`), con la búsqueda no circular que
+ * activa el botón (3 semillas, 33 vértices; Spencer): 1,457, a −7,8 % de 1,58, fuera de ±5 %. No se ajustó la representación para forzarlo:
+ * `globalStability.engine.test.ts` lo mide con el WASM y falla si cambia.
+ */
+export const GEO5_NON_CIRCULAR_MEASURED = 1.457;
+/** FHWA-IF-99-015, ap. A, ej. 1: FS publicado (el mínimo tras el anclaje superior). */
+export const FHWA_PUBLISHED_FS = 2.5;
+export const FHWA_TITLE_MARK = 'FHWA-IF-99-015';
+
+const MINUS = '\u2212';
+const comma = (n: number, digits: number): string => n.toFixed(digits).replace('.', ',').replace('-', MINUS);
+/** «−18,9 %», «+3,2 %». */
+export function percentText(value: number, reference: number): string {
+  const p = ((value - reference) / reference) * 100;
+  return `${p >= 0 ? '+' : ''}${comma(p, 1)} %`;
+}
 
 /** «La superficie crítica pasa bajo el pie del muro (a 0,03 m).» */
 export function underFootText(depth: number): string {
-  return `La superficie crítica pasa bajo el pie del muro (a ${depth.toFixed(2).replace('.', ',')} m).`;
+  return `La superficie crítica pasa bajo el pie del muro (a ${comma(depth, 2)} m).`;
 }
+
+/** Texto con símbolos para el PDF y los anuncios, que no llevan subíndice real: `k_h` → `kh`, salvo dentro de «…». */
+export function plainSymbols(text: string): string {
+  return text
+    .split(/(«[^»]*»)/)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/_([\p{L}\p{N}]+)/gu, '$1')))
+    .join('');
+}
+
+// ───────── Material rígido ─────────
+
+/** `RIGID_NAME` de `wallToSlope.ts` (una prueba comprueba que coinciden): aquí no se importa para que el editor no cargue el mapeo. */
+export const RIGID_NAME_PREFIX = 'Muro (región rígida)';
+
+/** El material de la región rígida del puente (o el de su tramo bajo el fondo). */
+export function isRigidMaterial(m: { id: string; name?: string | null }): boolean {
+  return m.id.startsWith('muro-rigido') || (m.name ?? '').startsWith(RIGID_NAME_PREFIX);
+}
+
+// ───────── Geometría ─────────
 
 /** Ordenada de la superficie de un método en cada abscisa de su tramo `[x0, x1]`. */
 interface Curve {
@@ -70,67 +118,277 @@ function curveOf(r: MethodReport): Curve | null {
   return { x0, x1, y: (x) => s.yc - Math.sqrt(Math.max(0, s.r * s.r - (x - s.xc) ** 2)) };
 }
 
-/** Distancia de un punto a un segmento. */
-function distToSegment(p: Point, a: Point, b: Point): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
-
-/** Cuánto entra el punto en el polígono: su distancia al contorno si está dentro, 0 si está fuera o sobre el borde. */
-export function depthInside(p: Point, polygon: readonly Point[]): number {
-  let inside = false;
-  let edge = Infinity;
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i]!;
-    const b = polygon[(i + 1) % polygon.length]!;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-    edge = Math.min(edge, distToSegment(p, a, b));
+/** Ordenadas en que la vertical `x` corta el polígono (cerrado): de la menor a la mayor, o `null` si no lo toca. */
+function verticalSpan(poly: readonly Point[], x: number): [number, number] | null {
+  const ys: number[] = [];
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    if (a[0] === x && b[0] === x) ys.push(a[1], b[1]);
+    else if ((a[0] <= x && x <= b[0]) || (b[0] <= x && x <= a[0])) ys.push(a[1] + ((x - a[0]) * (b[1] - a[1])) / (b[0] - a[0]));
   }
-  return inside ? edge : 0;
-}
-
-/** Mayor penetración de la superficie en los polígonos rígidos, m. */
-export function penetration(curve: Curve, rigid: readonly Point[][]): number {
-  const n = Math.min(MAX_SAMPLES, Math.max(2, Math.ceil((curve.x1 - curve.x0) / STEP)));
-  const boxes = rigid.map((poly) => {
-    const xs = poly.map((q) => q[0]);
-    const ys = poly.map((q) => q[1]);
-    return { poly, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-  });
-  let max = 0;
-  for (let i = 0; i <= n; i += 1) {
-    const x = curve.x0 + ((curve.x1 - curve.x0) * i) / n;
-    const p: Point = [x, curve.y(x)];
-    for (const box of boxes) {
-      if (p[0] <= box.x0 || p[0] >= box.x1 || p[1] <= box.y0 || p[1] >= box.y1) continue;
-      max = Math.max(max, depthInside(p, box.poly));
-    }
-  }
-  return max;
+  return ys.length === 0 ? null : [Math.min(...ys), Math.max(...ys)];
 }
 
 /**
- * Revisa la superficie crítica contra el origen del muro. `regions` son las del talud actual: si cambiaron, la revisión ya no
- * aplica. Sin un método convergido con superficie, no hay revisión (`null`).
+ * Cota más baja de la unión de los polígonos rígidos en la vertical `x`: los tramos de cada polígono se funden (las juntas internas no
+ * cuentan) y vale el tramo continuo que contiene la cota `near` (el pie); si ninguno la contiene, el más cercano. `null` si la vertical no
+ * toca ningún polígono.
  */
-export function reviewWall(origin: WallOrigin, regions: readonly Region[], report: AnalysisReport | null): WallReviewResult | null {
+export function unionBottomAt(rigid: readonly (readonly Point[])[], x: number, near: number): number | null {
+  const spans = rigid.flatMap((poly) => {
+    const s = verticalSpan(poly, x);
+    return s ? [s] : [];
+  });
+  if (spans.length === 0) return null;
+  spans.sort((a, b) => a[0] - b[0]);
+  const runs: [number, number][] = [];
+  for (const [lo, hi] of spans) {
+    const last = runs[runs.length - 1];
+    if (last && lo <= last[1] + 1e-9) last[1] = Math.max(last[1], hi);
+    else runs.push([lo, hi]);
+  }
+  const distance = ([lo, hi]: [number, number]): number => (near < lo ? lo - near : near > hi ? near - hi : 0);
+  return runs.reduce((a, b) => (distance(b) < distance(a) ? b : a))[0];
+}
+
+/** Distancia con signo del fondo del muro (la unión de los polígonos rígidos, en la vertical del pie) a la superficie: negativa si la cruza. */
+export function signedDepth(curve: Curve, rigid: readonly (readonly Point[])[], foot: Point): number | null {
+  const [fx, fy] = foot;
+  if (fx < curve.x0 || fx > curve.x1) return null;
+  const bottom = unionBottomAt(rigid, fx, fy) ?? fy;
+  return bottom - curve.y(fx);
+}
+
+// ───────── Revisión ─────────
+
+export type WallReviewStatus = 'changed' | 'stale' | 'blocked' | 'under' | 'apart';
+
+export interface ReviewContext {
+  /** Los materiales del modelo que se calculó: `slices[].material` es el índice en esta lista. */
+  materials: readonly { id: string; name?: string | null }[];
+  /** El resultado es el del modelo que se ve (sin ediciones ni borradores sin aplicar desde el cálculo). */
+  current: boolean;
+  /** El origen se descartó: cambió algo de lo que la revisión valida (`WallState.changed`). */
+  changed: boolean;
+}
+
+export interface WallReviewResult {
+  status: WallReviewStatus;
+  /** Métodos que convergieron y cruzan el muro (base de una dovela en el rígido, o distancia con signo negativa). */
+  crossing: MethodKind[];
+  /** Distancia con signo bajo el pie de la superficie del método con menor FS, m; `null` si no llega a la vertical del pie. */
+  depth: number | null;
+  /** El motor avisó `reinforcement_outside_mass`: los anclajes no intervienen en la superficie crítica. */
+  outsideMass: boolean;
+  /** Métodos que convergieron, en el orden del informe (para «FS no válido» junto a cada uno). */
+  methods: MethodKind[];
+}
+
+/**
+ * Revisa el resultado contra el origen del muro. Sin informe, o sin un método convergido con superficie, no hay revisión (`null`). Si el
+ * origen se descartó, `changed`; si el resultado no es el del modelo que se ve, `stale`: en los dos casos no se mide nada.
+ */
+export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ctx: ReviewContext): WallReviewResult | null {
   if (report === null) return null;
   const outsideMass = report.results.some((r) => r.warnings.includes('reinforcement_outside_mass'));
-  if (JSON.stringify(regions) !== origin.regions) return { status: 'changed', penetration: 0, depth: null, outsideMass };
   const curves = report.results.flatMap((r) => {
     const curve = curveOf(r);
     return curve ? [{ r, curve }] : [];
   });
   if (curves.length === 0) return null;
-  const worst = Math.max(...curves.map(({ curve }) => penetration(curve, origin.rigid)));
+  const methods = curves.map(({ r }) => r.method);
+  const base = { crossing: [] as MethodKind[], depth: null, outsideMass, methods };
+  if (ctx.changed) return { ...base, status: 'changed' };
+  if (!ctx.current) return { ...base, status: 'stale' };
+  const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m) ? [i] : [])));
+  const measured = curves.map(({ r, curve }) => {
+    const depth = signedDepth(curve, origin.rigid, origin.foot);
+    const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
+    return { r, depth, crosses: inRigid || (depth !== null && depth < 0) };
+  });
+  const crossing = measured.filter((m) => m.crosses).map((m) => m.r.method);
   // La superficie «crítica» es la del método con el menor FS.
-  const critical = curves.reduce((a, b) => ((b.r.fos ?? Infinity) < (a.r.fos ?? Infinity) ? b : a));
-  const [fx, fy] = origin.foot;
-  const reaches = fx >= critical.curve.x0 && fx <= critical.curve.x1;
-  const depth = reaches ? Math.max(0, fy - critical.curve.y(fx)) : null;
-  if (worst > CROSS_TOLERANCE) return { status: 'blocked', penetration: worst, depth, outsideMass };
-  return { status: depth === null ? 'apart' : 'under', penetration: worst, depth, outsideMass };
+  const critical = measured.reduce((a, b) => ((b.r.fos ?? Infinity) < (a.r.fos ?? Infinity) ? b : a));
+  const depth = critical.depth;
+  if (crossing.length > 0) return { status: 'blocked', crossing, depth, outsideMass, methods };
+  return { status: depth === null ? 'apart' : 'under', crossing, depth, outsideMass, methods };
+}
+
+// ───────── Búsqueda circular y no circular ─────────
+
+export interface SearchMinimum {
+  fos: number;
+  method: MethodKind;
+  surface: 'circular' | 'non_circular';
+}
+
+export interface SearchMinima {
+  /** Algún método trae el refinamiento no circular (`search.non_circular`) o una polilínea. */
+  nonCircularActive: boolean;
+  circular: SearchMinimum | null;
+  nonCircular: SearchMinimum | null;
+  /** El menor de los dos. */
+  best: SearchMinimum | null;
+}
+
+/**
+ * El mínimo de la búsqueda circular y el de la no circular de los métodos que convergieron (MB-E31.5). Con `search.non_circular`, el FS
+ * circular es el del mejor círculo antes de refinar (`seed_fos`) y el no circular el de la mejor polilínea (`polyline_fos`); sin él, la
+ * forma de la superficie dice de cuál se trata.
+ */
+export function searchMinima(report: AnalysisReport): SearchMinima {
+  let circular: SearchMinimum | null = null;
+  let nonCircular: SearchMinimum | null = null;
+  let active = false;
+  const lower = (cur: SearchMinimum | null, next: SearchMinimum): SearchMinimum => (cur === null || next.fos < cur.fos ? next : cur);
+  for (const r of report.results) {
+    if (r.status !== 'converged' || r.fos === null || !Number.isFinite(r.fos)) continue;
+    const nc = r.search?.non_circular;
+    if (nc) {
+      active = true;
+      if (Number.isFinite(nc.seed_fos)) circular = lower(circular, { fos: nc.seed_fos, method: r.method, surface: 'circular' });
+      if (nc.polyline_fos !== undefined && Number.isFinite(nc.polyline_fos)) nonCircular = lower(nonCircular, { fos: nc.polyline_fos, method: r.method, surface: 'non_circular' });
+    } else if ('points' in r.surface) {
+      active = true;
+      nonCircular = lower(nonCircular, { fos: r.fos, method: r.method, surface: 'non_circular' });
+    } else {
+      circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
+    }
+  }
+  const best = circular === null ? nonCircular : nonCircular === null ? circular : lower(circular, nonCircular);
+  return { nonCircularActive: active, circular, nonCircular, best };
+}
+
+// ───────── Textos del bloque, el Informe y el PDF ─────────
+
+/** Lo que el bloque, la vista Informe y el PDF dicen de la revisión. Los símbolos llevan `_` (`k_h`): la app los pinta con subíndice real; `plainSymbols` para el PDF. */
+export interface ReviewText {
+  /** La línea de estado, según el contrato de cada estado. */
+  status: string;
+  blocked: boolean;
+  /** Detalle del resultado: la distancia ya está en `status`; aquí el sismo, la representación y el aviso de los anclajes. */
+  details: string[];
+  /** El FS mínimo de las búsquedas circular y no circular, si la no circular está activa. */
+  search: string | null;
+  /** Lo que la revisión no es: el descargo, el FS exigible y la nota de la búsqueda circular. */
+  notes: string[];
+  /** La línea de validación honesta y, según el caso, la de FHWA y la de GEO5 no circular. */
+  validation: string[];
+}
+
+function seismicLine(origin: WallOrigin): string | null {
+  const s = origin.seismic;
+  if (s === undefined) return null;
+  if (s === null) return 'Caso estático: k_h = 0.';
+  return `Sismo pseudoestático: k_h = ${comma(s.kh, 3)} y k_v = ${comma(s.kv, 3)} (k_v positivo hacia abajo, como en el talud).`;
+}
+
+/** FHWA-IF-99-015, ej. 1: «el motor da X frente a 2,5 publicado (Y %)», solo si el título del talud lo nombra. */
+export function fhwaLine(title: string, fos: number): string | null {
+  if (!title.includes(FHWA_TITLE_MARK)) return null;
+  return `FHWA-IF-99-015, ej. 1: el motor da ${formatFs(fos)} frente a ${comma(FHWA_PUBLISHED_FS, 1)} publicado (${percentText(fos, FHWA_PUBLISHED_FS)}), sin validar: la fuente no da método ni superficie.`;
+}
+
+function geo5NonCircularLine(): string {
+  const measured = formatFs(GEO5_NON_CIRCULAR_MEASURED);
+  return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${measured} sobre su modelo (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)}): no validado.`;
+}
+
+/** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
+export function reviewText(review: WallReviewResult, origin: WallOrigin, report: AnalysisReport | null, title: string): ReviewText {
+  const empty: ReviewText = { status: '', blocked: false, details: [], search: null, notes: [], validation: [] };
+  if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
+  if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
+  const blocked = review.status === 'blocked';
+  const details: string[] = [];
+  const seismic = seismicLine(origin);
+  if (seismic) details.push(seismic);
+  if (origin.representation) details.push(origin.representation);
+  if (blocked && review.crossing.length > 0) details.push(`Cruzan el muro: ${review.crossing.map((m) => METHOD_LABELS[m]).join(', ')}.`);
+  if (review.outsideMass) details.push(OUTSIDE_MASS_TEXT);
+  const minima = report ? searchMinima(report) : null;
+  let search: string | null = null;
+  if (minima?.nonCircularActive && minima.best && !blocked) {
+    const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
+    const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
+    search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
+  }
+  const notes = [NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT];
+  if (!minima?.nonCircularActive) notes.push(CIRCULAR_NOTE);
+  const validation = [VALIDATION_TEXT];
+  // La cifra de FHWA es la del motor sobre este talud: con la superficie cruzando el muro no es de nadie.
+  const fhwa = !blocked && minima?.best ? fhwaLine(title, minima.best.fos) : null;
+  if (fhwa) validation.push(fhwa);
+  if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
+  const status = blocked ? BLOCKED_TEXT : review.status === 'under' && review.depth !== null ? underFootText(review.depth) : APART_TEXT;
+  return { status, blocked, details, search, notes, validation };
+}
+
+// ───────── Vigencia y descarte del origen (MB-E31.3) ─────────
+
+/** Lo que de un talud (`ModelDoc`) mira la firma del origen. */
+export interface SignedDoc {
+  regions: readonly { material: string; polygon: readonly Point[] }[];
+  materials: readonly { id: string; name?: string | null; cohesion?: number | null; friction_angle?: number | null; unit_weight?: number | null }[];
+  reinforcements?: readonly unknown[];
+  analysis?: { seismic?: { kh?: number; kv?: number } | null };
+}
+
+/** JSON con las claves ordenadas y sin `undefined` ni `null`: igual para un documento y para su copia canónica del borrador. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined || v === null ? 'null' : stable(v))).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined && v !== null)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * La firma de lo que la revisión valida: las regiones (y con ellas el material de cada una), c′, φ′ y γ del material rígido, los refuerzos
+ * (cabezas, puntas y capacidades, y todo lo demás de cada uno) y k_h y k_v. Cambiar cualquiera de ellos descarta el origen.
+ */
+export function originSignature(doc: SignedDoc): string {
+  return stable({
+    regions: doc.regions.map((r) => [r.material, r.polygon]),
+    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.cohesion, m.friction_angle, m.unit_weight]),
+    reinforcements: doc.reinforcements ?? [],
+    seismic: [doc.analysis?.seismic?.kh ?? 0, doc.analysis?.seismic?.kv ?? 0],
+  });
+}
+
+/** El origen con la firma del talud que lo creó y si ya se descartó (no revive al deshacer). */
+export interface WallState {
+  origin: WallOrigin;
+  signature: string;
+  changed: boolean;
+}
+
+export function startWallState(origin: WallOrigin, doc: SignedDoc): WallState {
+  return { origin, signature: originSignature(doc), changed: false };
+}
+
+/** ¿Cambió el talud respecto del que creó el origen? Una vez que cambia, queda descartado. */
+export function wallChanged(state: WallState, doc: SignedDoc): boolean {
+  return state.changed || originSignature(doc) !== state.signature;
+}
+
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isPoint = (x: unknown): x is Point => Array.isArray(x) && x.length === 2 && isNum(x[0]) && isNum(x[1]);
+
+/** El origen que el borrador guardó, o `null` si no trae uno válido (un borrador sin origen es un talud como cualquiera). */
+export function parseWallState(raw: unknown): WallState | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const s = raw as Record<string, unknown>;
+  const o = s.origin as Record<string, unknown> | null | undefined;
+  if (typeof o !== 'object' || o === null || typeof s.signature !== 'string' || typeof s.changed !== 'boolean') return null;
+  if (typeof o.regions !== 'string' || !Array.isArray(o.rigid) || !o.rigid.every((p) => Array.isArray(p) && p.every(isPoint)) || !isPoint(o.foot)) return null;
+  if (!Array.isArray(o.anchors) || !o.anchors.every((a) => typeof a === 'object' && a !== null && typeof (a as { id?: unknown }).id === 'string' && isPoint((a as { head?: unknown }).head) && isPoint((a as { tip?: unknown }).tip))) return null;
+  const seismic = o.seismic;
+  if (seismic !== undefined && seismic !== null && !(typeof seismic === 'object' && isNum((seismic as { kh?: unknown }).kh) && isNum((seismic as { kv?: unknown }).kv))) return null;
+  if (o.representation !== undefined && typeof o.representation !== 'string') return null;
+  return { origin: o as unknown as WallOrigin, signature: s.signature, changed: s.changed };
 }

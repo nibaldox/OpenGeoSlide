@@ -70,6 +70,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
+import { reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -215,9 +216,10 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     if (arrival.from === 'wall') return createEditorStore(arrival.model, null);
     return createEditorStore(arrival.from === 'empty' ? emptyModel() : initialDoc().doc, null);
   });
-  // «Revisar la estabilidad global…» desde el muro (MB-E27.4): el origen (polígonos rígidos, pie y anclajes) se conserva en memoria mientras
-  // el documento esté abierto; no se guarda en el archivo, porque el formato no cambia.
-  const [wallOrigin] = useState(() => (arrival.from === 'wall' ? arrival.origin : null));
+  // «Revisar la estabilidad global…» desde el muro (MB-E27.4, MB-E31.3): el origen (polígonos rígidos, pie y anclajes) con la firma del talud que
+  // lo creó. No se guarda en el archivo, porque el formato no cambia. Se descarta (y no revive al deshacer) cuando cambia algo de lo que la
+  // revisión valida, y al abrir, crear o recuperar otro documento.
+  const [wallState, setWallState] = useState<WallState | null>(() => (arrival.from === 'wall' ? startWallState(arrival.origin, arrival.model) : null));
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -391,6 +393,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const loadDoc = useCallback(
     (next: ModelDoc, name: string | null, opts: { saved: boolean; example: boolean }) => {
       store.dispatch({ type: 'doc/load', doc: next, fileName: name });
+      setWallState(null); // otro documento: la revisión del muro de este talud no le corresponde (MB-E31.3)
       if (opts.saved) store.markSaved(name);
       store.dispatch({ type: 'ui/viewport', viewport: null });
       resetEngine();
@@ -560,6 +563,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       // CM-W2: es otro modelo (el de «Nuevo» con lo importado): el resultado y el método elegido del ejemplo de arranque ya no le corresponden, y
       // deja de ser un «ejemplo» en el rótulo.
       resetEngine();
+      setWallState(null);
       setShownMethod(null);
       methodChosen.current = false;
       setIsExample(false);
@@ -579,6 +583,20 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   // R15B-01: tampoco se permite comprobar ni exportar mientras exista un borrador sin aplicar en cualquier tarjeta.
   const pendingDrafts = engine.pendingDrafts;
   const hasDrafts = pendingDrafts.length > 0;
+  // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
+  const resultCurrent = engine.current && !hasDrafts;
+  // La revisión del muro (MB-E31.2 y .3): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente.
+  const wallIsChanged = wallState !== null && wallChanged(wallState, doc);
+  useEffect(() => {
+    if (wallState !== null && !wallState.changed && wallIsChanged) setWallState({ ...wallState, changed: true });
+  }, [wallState, wallIsChanged]);
+  const wallReviewView = useMemo(() => {
+    if (wallState === null) return null;
+    const run = engine.run;
+    const report = run?.report ?? null;
+    const review = reviewWall(wallState.origin, report, { materials: run?.doc.materials ?? doc.materials, current: resultCurrent, changed: wallIsChanged });
+    return review === null ? null : { review, text: reviewText(review, wallState.origin, report, run?.doc.meta.title ?? doc.meta.title ?? '') };
+  }, [wallState, wallIsChanged, engine.run, resultCurrent, doc.materials, doc.meta.title]);
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
   const canExportSurface = rawExport.canExportSurface && !hasDrafts;
@@ -848,8 +866,6 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useCanvasHeight(canvasCardRef, view === 'canvas');
   const localIssues = useLocalIssues(store);
   const steps = useMemo(() => stepStates(doc, localIssues, pendingDrafts), [doc, localIssues, pendingDrafts]);
-  // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
-  const resultCurrent = engine.current && !hasDrafts;
   // UA-E3 §4: avisos locales y avisos del cálculo actual. Los del cálculo solo cuentan si es el del modelo que se ve.
   const advisories = advisoryCounts(localIssues, resultCurrent && engine.run ? engine.run.report : null);
   // A-03: un fallo del motor (`NoValidSurface`…) llega al chip aunque `engine.message` esté vacío.
@@ -1147,7 +1163,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
-              review={wallOrigin ? <WallReviewBlock origin={wallOrigin} regions={doc.regions} report={engine.run?.report ?? null} /> : undefined}
+              review={wallReviewView ? <WallReviewBlock review={wallReviewView.review} text={wallReviewView.text} /> : undefined}
               diagnostics={
                 <DiagnosticsPanel
                   store={store}
