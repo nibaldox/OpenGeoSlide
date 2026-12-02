@@ -100,7 +100,7 @@ function fit(...forms: string[]): string {
  * | water | `water:unit_weight`, `water:piezometric_line` | `Agua: peso unitario γw`, `Agua: línea piezométrica` | WaterPanel |
  * | surface | `surface:polyline`, `surface:circle` | `Superficie fija: polilínea`, `Superficie fija: círculo` | SurfacePanel |
  * | search | `search` | `Búsqueda` | SearchPanel |
- * | analysis | `analysis`, `analysis:interslice`, `analysis:crack` | `Análisis`, `Función entre dovelas`, `Grieta de tracción` | AnalysisPanel |
+ * | analysis | `analysis`, `analysis:interslice`, `analysis:crack`, `analysis:prob:…` | `Análisis`, `Función entre dovelas`, `Grieta de tracción`, `Probabilidad: …` | AnalysisPanel (con ProbabilityPanel) |
  * | loads | `load:<i>` | `Carga n` | LoadsPanel |
  * | reinforcements | `reinforcement:<i>` | `Refuerzo n` | ReinforcementsPanel |
  * | seismic | `seismic` | `Sismo` | SeismicPanel |
@@ -113,7 +113,7 @@ const DRAFT_RULES: ReadonlyArray<readonly [RegExp, PanelTabId]> = [
   [/^(water:|Agua: )/, 'water'],
   [/^(surface:|Superficie fija: )/, 'surface'],
   [/^(search$|Búsqueda$)/, 'search'],
-  [/^(analysis(:|$)|Análisis$|Función entre dovelas$|Grieta de tracción$)/, 'analysis'],
+  [/^(analysis(:|$)|Análisis$|Función entre dovelas$|Grieta de tracción$|Probabilidad(: |$))/, 'analysis'],
   [/^(load:|Carga )/, 'loads'],
   [/^(reinforcement:|Refuerzo )/, 'reinforcements'],
   [/^(seismic$|Sismo$)/, 'seismic'],
@@ -232,11 +232,13 @@ function analysisSummary(doc: ModelDoc): Summary {
   if (methods.length === 0) return { summary: 'Sin métodos', base: 'empty' };
   // v0.8 (F8.6): con el estado «Residual» el cálculo usa otra resistencia; el resumen lo dice. «Pico» es el predeterminado y no se nombra.
   const state = a?.strength_state === 'residual' ? ' · residual' : '';
+  // v0.9 (F9.8): con el bloque probabilístico, el resumen lo dice («prob.»), con el mismo orden de formas que el resto.
+  const prob = a?.probabilistic != null ? ' · prob.' : '';
   return {
     summary: fit(
-      `${methods.map((m) => METHOD_SHORT_LABELS[m]).join(' · ')} · ${slices}${state}`,
-      `${count(methods.length, 'método', 'métodos')} · ${slices}${state}`,
-      `${slices}${state}`,
+      `${methods.map((m) => METHOD_SHORT_LABELS[m]).join(' · ')} · ${slices}${state}${prob}`,
+      `${count(methods.length, 'método', 'métodos')} · ${slices}${state}${prob}`,
+      `${slices}${state}${prob}`,
     ),
     base: 'done',
   };

@@ -10,11 +10,12 @@ import type { AnalysisSettings, GlobalSpec, JointSpec, Material, MaterialModel, 
 import { GLOBAL_GENERATED_MAX, GLOBAL_GENERATED_MIN, GLOBAL_SEED_MAX, GLOBAL_SEED_MIN, isGlobalAlgorithm } from '../../engine/globalSearch';
 import type { Issue, ModelDoc } from '../types';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
-import { ENGINE_GATE_FROM, OGS_V08, hasNonLinearStrength, isJointModel, isKnownOgsVersion, modelsIntroducedIn, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
+import { ENGINE_GATE_FROM, OGS_V08, OGS_V09, hasNonLinearStrength, isJointModel, isKnownOgsVersion, modelsIntroducedIn, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
 import { isFiniteNumber } from './docUtils';
 import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
 import { geotechAdvisories, validPiezo } from './geotech';
 import { checkPolylineAgainstModel } from './polylineGround';
+import { validateProbabilistic } from './probabilistic';
 import { isImperialUnits } from './units';
 import { boundsOf, dedupeConsecutive, findSelfIntersection, isDegenerateRegion, polygonsOverlap } from './polygonChecks';
 
@@ -1535,11 +1536,29 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   validateLoads(doc, extent, tol, issues);
   validateReinforcements(doc, tol, issues);
   validateAnalysis(doc, extent, tol, issues);
+  validateProbabilisticLocal(doc, issues);
   for (const a of geotechAdvisories(doc)) issues.push(warning(a.code, a.text, a.path));
   for (const a of strengthShapeAdvisories(doc)) issues.push(a);
   const crackNote = crackFixedSearchNote(doc, issues);
   if (crackNote) issues.push(crackNote);
   return issues;
+}
+
+/**
+ * `analysis.probabilistic` (v0.9, F9.1): los errores E-02 a E-22 con los textos del motor (`probabilistic.ts`) y la nota `variables_without_source`.
+ * Con una versión anterior a la 0.9 la puerta de `VERSION_FIELD_TABLE` ya dio E-01 y no se repite.
+ */
+function validateProbabilisticLocal(doc: ModelDoc, issues: Issue[]): void {
+  const spec = doc.analysis.probabilistic;
+  if (spec == null || typeof spec !== 'object' || !versionAtLeast(doc.version, OGS_V09)) return;
+  for (const e of validateProbabilistic(doc)) issues.push(error('editor.probabilistic', e.text, e.path));
+  const withoutSource = (Array.isArray(spec.variables) ? spec.variables : []).filter(
+    (v) => v != null && typeof v === 'object' && v.target != null && (v.target as { material?: unknown }).material != null && (v.source == null || String(v.source).trim() === ''),
+  );
+  if (withoutSource.length > 0) {
+    const ids = withoutSource.map((v) => `«${v.id}»`).join(', ');
+    issues.push(note('editor.variables_without_source', `Sin fuente (campo source): ${ids}. Indique de dónde sale la desviación o el rango de cada variable de material.`, '/analysis/probabilistic/variables'));
+  }
 }
 
 /** Rangos de `analysis.search.non_circular.global` (F7.1), con el mismo patrón de mensajes que `seeds` y `max_vertices`. */

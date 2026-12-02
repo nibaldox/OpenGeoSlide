@@ -72,8 +72,8 @@ describe('v0.4: versión mínima y compuerta', () => {
     expect(errors(model('0.2', []))).toEqual([]);
   });
 
-  it('la versión 0.9 se rechaza y el texto nombra la 0.4, la 0.5, la 0.6, la 0.7 y la 0.8', () => {
-    const e = errors(model('0.9', [anchor()])).find((i) => i.code === 'io.version');
+  it('la versión 1.0 se rechaza y el texto nombra la 0.4, la 0.5, la 0.6, la 0.7, la 0.8 y la 0.9', () => {
+    const e = errors(model('1.0', [anchor()])).find((i) => i.code === 'io.version');
     expect(e?.text).toContain('0.4');
     expect(e?.text).toContain('0.5');
     expect(e?.text).toContain('0.6');
