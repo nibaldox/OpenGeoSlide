@@ -621,7 +621,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const exportResults = (): void => {
     if (hasDrafts || !engine.run || !engine.current) return;
-    downloadText(resultsCsv(engine.run.report, engine.run.doc.units), `${baseFileName(fileName, doc)}-resultados.csv`, 'text/csv;charset=utf-8');
+    // MB-E32.1: con el cruce del muro, el CSV rotula los FS que no son los de la estabilidad global (columna `fs_valido_global`).
+    const invalid = wallReviewView?.review.status === 'blocked' ? wallReviewView.review.crossing : undefined;
+    downloadText(resultsCsv(engine.run.report, engine.run.doc.units, invalid), `${baseFileName(fileName, doc)}-resultados.csv`, 'text/csv;charset=utf-8');
   };
   const exportSlices = (): void => {
     if (hasDrafts || !engine.run || !engine.current || !hasExportableSurface(engine.run.report.results)) return;
