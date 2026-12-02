@@ -1,10 +1,11 @@
 // Abrir y guardar `.ogs.json` (X3 §2.6, F1.1, F1.4).
 //
-// - `openOgsJson` acepta v0.1 a v0.8 (y `{model, checks}`), valida la forma y devuelve un `ModelDoc` con la versión
+// - `openOgsJson` acepta v0.1 a v0.9 (y `{model, checks}`), valida la forma y devuelve un `ModelDoc` con la versión
 //   mínima que lo describe (F3.9, F4.1, F5.1, F6.1, F8.1): `"0.2"` sin campos posteriores, `"0.3"` con alguno de v0.3, `"0.4"` si hay
 //   refuerzos, `"0.5"` con grieta de tracción o pilote con presión del suelo `"0.6"` si usa Hoek-Brown, SHANSEP o búsqueda no circular,
 //   `"0.7"` con la búsqueda global (`non_circular.global`) y `"0.8"` con Barton-Bandis, la curva τ–σ′n, la moduladora, las juntas, la residual
-//   o `analysis.strength_state` (la tabla única es `VERSION_FIELD_TABLE`).
+//   o `analysis.strength_state`, y `"0.9"` con `analysis.probabilistic` (variables aleatorias, confiabilidad y sensibilidad; F9.1). La tabla única es
+//   `VERSION_FIELD_TABLE`.
 // - `saveOgsJson` escribe esa versión mínima, con el orden de claves canónico de 00_CONTRATOS.md §1
 //   (`loads` después de `water`, `reinforcements` después de `loads`, `analysis.seismic`, `interslice` y `tension_crack` al
 //   final de `analysis`) y 2 espacios. Los números se escriben
@@ -30,6 +31,7 @@ import {
   OGS_V06,
   OGS_V07,
   OGS_V08,
+  OGS_V09,
   isJointModel,
   isKnownOgsVersion,
   isMaterialModel,
@@ -54,6 +56,7 @@ export {
   OGS_V06,
   OGS_V07,
   OGS_V08,
+  OGS_V09,
   OGS_VERSIONS,
   isKnownOgsVersion,
   supportedVersionsText,
@@ -148,7 +151,20 @@ const ANALYSIS_KEYS = [
   'interslice',
   'tension_crack',
   'strength_state',
+  'probabilistic',
 ] as const;
+// v0.9 (F9.1, PROPUESTA §5.1): el orden de campos de `ProbabilisticSpec` y sus partes. `target` es un registro plano (E-05).
+const PROB_KEYS = ['variables', 'correlations', 'reliability', 'sensitivity'] as const;
+const PROB_VARIABLE_KEYS = ['id', 'target', 'dist', 'sd', 'min', 'max', 'source'] as const;
+const PROB_VARIABLE_OPTIONAL_KEYS = ['sd', 'min', 'max', 'source'] as const;
+const PROB_TARGET_KEYS = ['material', 'param', 'water', 'seismic'] as const;
+const PROB_CORRELATION_KEYS = ['a', 'b', 'rho'] as const;
+const PROB_RELIABILITY_KEYS = ['method', 'samples', 'seed', 'mode', 'store_samples'] as const;
+const PROB_RELIABILITY_OPTIONAL_KEYS = ['samples', 'seed', 'mode', 'store_samples'] as const;
+const PROB_SENSITIVITY_KEYS = ['points', 'span_sd'] as const;
+const PROB_DISTS: readonly string[] = ['normal', 'lognormal', 'uniform', 'triangular'];
+const PROB_METHODS: readonly string[] = ['monte_carlo', 'latin_hypercube', 'taylor'];
+const PROB_MODES: readonly string[] = ['fixed_surface', 'search_per_sample'];
 const CRACK_KEYS = ['depth', 'water_fill'] as const;
 const SURFACE_KEYS = ['type', 'xc', 'yc', 'r', 'points'] as const;
 const INTERSLICE_KEYS = ['function', 'points'] as const;
@@ -257,6 +273,26 @@ const FIELD_NAME: Readonly<Record<string, string>> = {
   b: 'ángulo B',
   strength: 'resistencia de la junta',
   strength_state: 'estado de resistencia',
+  probabilistic: 'análisis probabilístico',
+  variables: 'variables aleatorias',
+  correlations: 'correlaciones',
+  reliability: 'confiabilidad',
+  sensitivity: 'sensibilidad',
+  dist: 'distribución',
+  sd: 'desviación estándar',
+  min: 'mínimo',
+  max: 'máximo',
+  source: 'fuente',
+  target: 'campo apuntado',
+  param: 'parámetro',
+  rho: 'coeficiente de correlación',
+  method: 'método',
+  samples: 'muestras',
+  mode: 'modo',
+  store_samples: 'guardar las muestras',
+  span_sd: 'amplitud en desviaciones',
+  water: 'agua',
+  seismic: 'sismo',
 };
 
 /** Campos de un refuerzo en palabras de la interfaz (v0.4). */
@@ -357,6 +393,18 @@ export function describePath(path: string): string {
         tension_crack: 'la grieta de tracción',
       };
       if (b === undefined) return 'la configuración del análisis';
+      if (b === 'probabilistic') {
+        if (c === undefined) return 'el análisis probabilístico';
+        if (c === 'variables' && d !== undefined) {
+          const e = seg[4];
+          const who = `la variable ${n(d)}`;
+          if (e === undefined) return who;
+          return e === 'target' && seg[5] !== undefined ? `${who} (campo apuntado, ${field(seg[5])})` : `${who} (${field(e)})`;
+        }
+        if (c === 'correlations' && d !== undefined) return seg[4] === undefined ? `la correlación ${n(d)}` : `la correlación ${n(d)} (${field(seg[4])})`;
+        if (c === 'reliability' || c === 'sensitivity') return d === undefined ? `la ${field(c)}` : `la ${field(c)} (${field(d)})`;
+        return `el análisis probabilístico (${field(c)})`;
+      }
       if (b === 'surface' && c === 'points' && d !== undefined) return `la polilínea fija, punto ${n(d)}`;
       if (b === 'interslice' && c === 'points' && d !== undefined) return `la función de fuerzas entre dovelas, punto ${n(d)}`;
       if (b === 'search' && c === 'non_circular') {
@@ -618,8 +666,25 @@ const globalSub: Sub = dropNull(orderedWith(GLOBAL_KEYS), GLOBAL_KEYS);
 const nonCircularSub: Sub = dropNull(orderedWith(NON_CIRCULAR_KEYS, { global: globalSub }), NON_CIRCULAR_KEYS);
 const searchSub: Sub = dropNull(orderedWith(SEARCH_KEYS, { non_circular: nonCircularSub }), ['non_circular']);
 
+// v0.9: un `null` es ausente y no se escribe (los opcionales de cada parte), y `correlations` vacía tampoco (el motor la omite).
+const probVariableSub: Sub = dropNull(orderedWith(PROB_VARIABLE_KEYS, { target: dropNull(orderedWith(PROB_TARGET_KEYS), PROB_TARGET_KEYS) }), PROB_VARIABLE_OPTIONAL_KEYS);
+const probabilisticSub: Sub = (v, path, ctx) => {
+  const out = dropNull(
+    orderedWith(PROB_KEYS, {
+      variables: listOf(probVariableSub),
+      correlations: listOf(orderedWith(PROB_CORRELATION_KEYS)),
+      reliability: dropNull(orderedWith(PROB_RELIABILITY_KEYS), PROB_RELIABILITY_OPTIONAL_KEYS),
+      sensitivity: dropNull(orderedWith(PROB_SENSITIVITY_KEYS), PROB_SENSITIVITY_KEYS),
+    }),
+    ['reliability', 'sensitivity'],
+  )(v, path, ctx);
+  if (isRecord(out) && Array.isArray(out.correlations) && out.correlations.length === 0) delete out.correlations;
+  return out;
+};
+
 const analysisSub: Sub = (v, path, ctx) => {
   const out = orderedWith(ANALYSIS_KEYS, {
+    probabilistic: probabilisticSub,
     surface: orderedWith(SURFACE_KEYS),
     search: searchSub,
     seismic: orderedWith(SEISMIC_KEYS),
@@ -631,6 +696,8 @@ const analysisSub: Sub = (v, path, ctx) => {
   if (isRecord(out) && out.tension_crack === null) delete out.tension_crack;
   // v0.8: `strength_state: null` es ausente y no se escribe.
   if (isRecord(out) && out.strength_state === null) delete out.strength_state;
+  // v0.9: `probabilistic: null` es ausente.
+  if (isRecord(out) && out.probabilistic === null) delete out.probabilistic;
   return out;
 };
 
@@ -859,6 +926,19 @@ export function v08Fields(model: unknown): VersionField[] {
   return out;
 }
 
+/**
+ * Campos de la v0.9 que usa un modelo (F9.1, `first_v09_field` del motor): `analysis.probabilistic`. Un `null` cuenta como ausente. El bloque es el primero de
+ * sus campos que exige la 0.9, porque el motor (`deny_unknown_fields`) deja todo lo demás dentro de él.
+ */
+export function v09Fields(model: unknown): VersionField[] {
+  const out: VersionField[] = [];
+  if (!isRecord(model)) return out;
+  if (isRecord(model.analysis) && present(model.analysis.probabilistic)) {
+    out.push({ path: '/analysis/probabilistic', field: 'analysis.probabilistic', what: 'el análisis probabilístico (variables aleatorias, confiabilidad y sensibilidad)' });
+  }
+  return out;
+}
+
 export interface VersionGate {
   readonly version: OgsVersion;
   readonly fields: (model: unknown) => VersionField[];
@@ -877,6 +957,7 @@ export const VERSION_FIELD_TABLE: readonly VersionGate[] = [
   { version: OGS_V06, fields: v06Fields },
   { version: OGS_V07, fields: v07Fields },
   { version: OGS_V08, fields: v08Fields },
+  { version: OGS_V09, fields: v09Fields },
 ] as const;
 
 /**
@@ -915,7 +996,7 @@ function canonicalObject(doc: ModelDoc, ctx: Ctx, version: OgsVersion): Rec {
   return result;
 }
 
-/** Documento en orden canónico y con la versión mínima (`"0.2"` a `"0.8"`), sin serializar (para borradores y pruebas). Sin redondeo. */
+/** Documento en orden canónico y con la versión mínima (`"0.2"` a `"0.9"`), sin serializar (para borradores y pruebas). Sin redondeo. */
 export function canonicalDoc(doc: ModelDoc): ModelDoc {
   const version = minimalVersion(doc);
   const withVersion = { ...doc, format: OGS_FORMAT, version } as ModelDoc;
@@ -1124,6 +1205,106 @@ function checkMaterialV08Shape(m: Rec, i: number, err: ShapeErr): void {
   });
 }
 
+/**
+ * Forma de `analysis.probabilistic` (v0.9, F9.1, E19a.10): solo mapas (`[]` y un arreglo posicional se rechazan), `variables` como lista de mapas, y los
+ * tipos que serde exige (texto, número, entero ≥ 0 en `samples`, `seed` y `points`, sí/no en `store_samples`, y las enumeraciones cerradas). Solo la forma:
+ * los rangos, la existencia de los materiales y los textos E-01 a E-22 los da `validateLocal`, igual que en el motor.
+ */
+function checkProbabilisticShape(spec: unknown, err: ShapeErr): void {
+  const base = '/analysis/probabilistic';
+  if (OPTIONAL_ABSENT(spec)) return;
+  if (!isRecord(spec)) {
+    err('io.shape', 'El análisis probabilístico no tiene la forma esperada: debe ser un bloque de datos { … } o estar vacío (null).', base);
+    return;
+  }
+  const bad = (path: string, what: string): void => err('io.shape', `En ${describePath(path)} ${what}`, path, `${path.split('/').pop()} = ${JSON.stringify(valueAt(spec, path)) ?? 'ausente'}`);
+  const optText = (rec: Rec, key: string, path: string): void => {
+    if (!OPTIONAL_ABSENT(rec[key]) && typeof rec[key] !== 'string') bad(`${path}/${key}`, 'falta un valor de texto.');
+  };
+  const optNumber = (rec: Rec, key: string, path: string): void => {
+    if (!OPTIONAL_ABSENT(rec[key]) && !isNum(rec[key])) bad(`${path}/${key}`, 'falta un valor numérico.');
+  };
+  const optCount = (rec: Rec, key: string, path: string): void => {
+    const v = rec[key];
+    if (OPTIONAL_ABSENT(v)) return;
+    if (!isNum(v) || !Number.isInteger(v) || (v as number) < 0) bad(`${path}/${key}`, 'debe ser un número entero de 0 en adelante.');
+  };
+  if (!Array.isArray(spec.variables)) {
+    bad(`${base}/variables`, 'debe ser una lista de variables (al menos una).');
+  } else {
+    spec.variables.forEach((v, i) => {
+      const vb = `${base}/variables/${i}`;
+      if (!isRecord(v)) {
+        bad(vb, 'los datos deben ser un bloque { … }.');
+        return;
+      }
+      if (typeof v.id !== 'string') bad(`${vb}/id`, 'falta el identificador de texto.');
+      if (typeof v.dist !== 'string' || !PROB_DISTS.includes(v.dist)) {
+        bad(`${vb}/dist`, 'la distribución no se reconoce: debe ser normal (normal), lognormal (lognormal), uniforme (uniform) o triangular (triangular).');
+      }
+      for (const key of ['sd', 'min', 'max'] as const) optNumber(v, key, vb);
+      optText(v, 'source', vb);
+      if (!isRecord(v.target)) {
+        bad(`${vb}/target`, 'el campo apuntado debe ser un bloque { material, param }, { water } o { seismic }.');
+      } else {
+        for (const key of PROB_TARGET_KEYS) optText(v.target, key, `${vb}/target`);
+      }
+    });
+  }
+  if (!OPTIONAL_ABSENT(spec.correlations)) {
+    if (!Array.isArray(spec.correlations)) {
+      bad(`${base}/correlations`, 'debe ser una lista de pares (puede estar vacía).');
+    } else {
+      spec.correlations.forEach((c, i) => {
+        const cb = `${base}/correlations/${i}`;
+        if (!isRecord(c)) {
+          bad(cb, 'los datos deben ser un bloque { a, b, rho }.');
+          return;
+        }
+        for (const key of ['a', 'b'] as const) if (typeof c[key] !== 'string') bad(`${cb}/${key}`, 'falta el identificador de texto de la variable.');
+        if (!isNum(c.rho)) bad(`${cb}/rho`, 'falta el valor numérico.');
+      });
+    }
+  }
+  const rel = spec.reliability;
+  if (!OPTIONAL_ABSENT(rel)) {
+    const rb = `${base}/reliability`;
+    if (!isRecord(rel)) {
+      bad(rb, 'los datos deben ser un bloque { method, … }.');
+    } else {
+      if (typeof rel.method !== 'string' || !PROB_METHODS.includes(rel.method)) {
+        bad(`${rb}/method`, 'el método no se reconoce: debe ser Monte Carlo (monte_carlo), hipercubo latino (latin_hypercube) o Taylor (taylor).');
+      }
+      optCount(rel, 'samples', rb);
+      optCount(rel, 'seed', rb);
+      if (!OPTIONAL_ABSENT(rel.mode) && !(typeof rel.mode === 'string' && PROB_MODES.includes(rel.mode))) {
+        bad(`${rb}/mode`, 'el modo no se reconoce: debe ser superficie fija (fixed_surface) o búsqueda por muestra (search_per_sample).');
+      }
+      if (!OPTIONAL_ABSENT(rel.store_samples) && typeof rel.store_samples !== 'boolean') bad(`${rb}/store_samples`, 'falta un valor de sí o no.');
+    }
+  }
+  const sens = spec.sensitivity;
+  if (!OPTIONAL_ABSENT(sens)) {
+    const sb = `${base}/sensitivity`;
+    if (!isRecord(sens)) {
+      bad(sb, 'los datos deben ser un bloque { points, span_sd } (puede estar vacío).');
+    } else {
+      optCount(sens, 'points', sb);
+      optNumber(sens, 'span_sd', sb);
+    }
+  }
+}
+
+/** Valor de un puntero JSON dentro de `root` (solo para el detalle de un error de forma). */
+function valueAt(root: unknown, path: string): unknown {
+  let cur: unknown = root;
+  for (const seg of path.split('/').slice(3)) {
+    if (cur === null || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string, unknown>)[seg];
+  }
+  return cur;
+}
+
 function checkShape(model: Rec, issues: Issue[]): void {
   const err = (code: string, text: string, path: string, detail?: string): void => {
     issues.push(issue('error', code, text, path, detail));
@@ -1233,6 +1414,8 @@ function checkShape(model: Rec, issues: Issue[]): void {
         `strength_state = ${JSON.stringify(state) ?? 'ausente'}`,
       );
     }
+    // F9.1: el bloque probabilístico (solo mapas, E19a.10).
+    checkProbabilisticShape(model.analysis.probabilistic, err);
     // F5.2: `depth` es un número o «auto»; `water_fill` es un número y no tiene valor por defecto. Los rangos son de `validateLocal`.
     const crack = model.analysis.tension_crack;
     if (isRecord(crack)) {
@@ -1452,7 +1635,7 @@ export function openOgsJson(text: string): OpenOgsResult {
   if (issues.some((i) => i.severity === 'error')) return { doc: null, issues };
 
   // Compuertas de versión a partir de la tabla única `VERSION_FIELD_TABLE` (E12a/E12h, E13a, E14a, E15a, E16a):
-  // las puertas anteriores quedan abiertas a 0.8; las de 0.6 en adelante emiten el mensaje exacto del motor (`<campo> requiere version "0.8"`).
+  // las puertas anteriores quedan abiertas a 0.9; las de 0.6 en adelante emiten el mensaje exacto del motor (`<campo> requiere version "<v>"`).
   for (const gate of VERSION_FIELD_TABLE) {
     if (versionAtLeast(model.version, gate.version)) continue;
     for (const { path, field, what } of gate.fields(model)) {

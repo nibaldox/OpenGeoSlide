@@ -5,7 +5,8 @@
 // Solo simula la versión 0.2 del formato: rechaza con un error explícito todo modelo con campos de la versión 0.3
 // (material no drenado, polilínea, Morgenstern-Price, Janbu, interslice; F3.9), de la 0.4 (refuerzos; F4.11), de la 0.5
 // (grieta de tracción y agua embalsada), de la 0.6 (Hoek-Brown, SHANSEP y búsqueda no circular; F6.13), de la 0.7 (búsqueda global) o de la 0.8
-// (Barton-Bandis, curva τ–σ′n, moduladora, juntas, residual y estado de resistencia; F8.1, F8.11). Nunca inventa un FS para ellos.
+// (Barton-Bandis, curva τ–σ′n, moduladora, juntas, residual y estado de resistencia; F8.1, F8.11) o de la 0.9 (análisis probabilístico; F9.8). Nunca
+// inventa un FS para ellos.
 //
 // Diferencias con el motor real (se avisan en `warnings` de cada resultado):
 // - Fellenius en lugar de Bishop/Spencer; `lambda` es null e `iterations` vale 1.
@@ -114,6 +115,11 @@ function validateModel(model: Model): void {
   }
   if (model.version !== undefined && !isKnownOgsVersion(model.version)) {
     throw new EngineError(`InvalidModel: ${unknownVersionMessage(model.version)}`);
+  }
+  // Análisis probabilístico (v0.9, F9.8): el simulado no muestrea ni propaga incertidumbre. Se rechaza el bloque, con o sin `reliability`, en vez de
+  // ignorarlo y devolver solo el FS determinista como si fuera el resultado pedido. `null` equivale a «sin bloque».
+  if (model.analysis != null && (model.analysis as { probabilistic?: unknown }).probabilistic != null) {
+    throw new EngineError('InvalidModel: el motor simulado no calcula análisis probabilísticos: use el motor WASM');
   }
   if (Array.isArray(model.reinforcements) && model.reinforcements.length > 0) {
     throw new EngineError(

@@ -51,16 +51,16 @@ const saved = (doc: ModelDoc): Json => JSON.parse(saveOgsJson(doc)) as Json;
 const nonCircularOf = (j: Json): Json => ((j.analysis as Json).search as Json).non_circular as Json;
 
 describe('v0.7: puerta, versión mínima y tabla (F7.1)', () => {
-  it('OGS_V07 es una versión conocida y el mensaje de versión desconocida la nombra (la última es la 0.8, M1-0W)', () => {
+  it('OGS_V07 es una versión conocida y el mensaje de versión desconocida la nombra (la última es la 0.9, M2-WA)', () => {
     expect(OGS_V07).toBe('0.7');
-    expect(OGS_VERSIONS.at(-2)).toBe('0.7');
-    expect(OGS_VERSIONS.at(-1)).toBe('0.8');
+    expect(OGS_VERSIONS.at(-3)).toBe('0.7');
+    expect(OGS_VERSIONS.at(-1)).toBe('0.9');
     expect(isKnownOgsVersion('0.7')).toBe(true);
     expect(isKnownOgsVersion('0.8')).toBe(true);
-    expect(isKnownOgsVersion('0.9')).toBe(false);
+    expect(isKnownOgsVersion('1.0')).toBe(false);
     expect(versionAtLeast('0.7', '0.6')).toBe(true);
     expect(versionAtLeast('0.6', '0.7')).toBe(false);
-    expect(unknownVersionMessage('0.9')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no "0.9"');
+    expect(unknownVersionMessage('1.0')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"');
   });
 
   it('v07Fields detecta global (también vacío) y trata null y ausente como sin campo', () => {
@@ -75,8 +75,8 @@ describe('v0.7: puerta, versión mínima y tabla (F7.1)', () => {
     expect(v07Fields(null)).toEqual([]);
   });
 
-  it('la puerta 0.7 es la penúltima de la tabla y la versión mínima sube a 0.7 solo con global', () => {
-    expect(VERSION_FIELD_TABLE.at(-2)).toMatchObject({ version: '0.7', fields: v07Fields });
+  it('la puerta 0.7 es la antepenúltima de la tabla (la 0.8 y la 0.9 la siguen) y la versión mínima sube a 0.7 solo con global', () => {
+    expect(VERSION_FIELD_TABLE.at(-3)).toMatchObject({ version: '0.7', fields: v07Fields });
     const ver = (nc: unknown): string => minimalVersion(open(model('0.7', nc)).doc);
     expect(ver({ global: {} })).toBe('0.7');
     expect(ver({ global: { algorithm: 'block', generated: 100, seed: 7, polish: false } })).toBe('0.7');

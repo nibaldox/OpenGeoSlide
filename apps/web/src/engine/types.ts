@@ -1,7 +1,7 @@
 // Tipos fieles a briefs/00_CONTRATOS.md: §1 (modelo .ogs.json), §2 (caso de verificación)
 // y §3 (AnalysisReport), con las enmiendas de briefs/01_CONTRATOS_FASE1.md (v0.2),
 // briefs/02_CONTRATOS_FASE3.md (v0.3, F3.1-F3.7), briefs/03_CONTRATOS_REFUERZOS.md (v0.4, F4.1-F4.2 y F4.9),
-// briefs/04_CONTRATOS_GRIETA_AGUA.md (v0.5, F5.1-F5.2) y briefs/05_CONTRATOS_FASE3B.md (v0.6, F6.1-F6.4 y F6.6) y briefs/07_CONTRATOS_M1.md (v0.8, F8.1-F8.7 y F8.10).
+// briefs/04_CONTRATOS_GRIETA_AGUA.md (v0.5, F5.1-F5.2) y briefs/05_CONTRATOS_FASE3B.md (v0.6, F6.1-F6.4 y F6.6) briefs/07_CONTRATOS_M1.md (v0.8, F8.1-F8.7 y F8.10) y briefs/09_CONTRATOS_M2.md con la enmienda E19a (v0.9, F9.1-F9.8).
 // Los nombres son snake_case, igual que el JSON del motor.
 // Los campos marcados como opcionales son los que tienen default en el motor (#[serde(default)]).
 
@@ -391,6 +391,80 @@ export interface TensionCrack {
   water_fill: number;
 }
 
+/** Distribución de una variable aleatoria (v0.9, F9.2). Beta, exponencial y gamma quedan fuera de la v0.9. */
+export type ProbDist = 'normal' | 'lognormal' | 'uniform' | 'triangular';
+
+/**
+ * Parámetro de un material que admite variable aleatoria (v0.9, F9.0 y E19a.2): `unit_weight` en todo modelo; `cohesion`, `friction_angle` y `ru` solo en
+ * `mohr_coulomb`; `undrained_strength` y `strength_gradient` en `undrained`; `ucs`, `gsi`, `mi` y `disturbance` en `hoek_brown`.
+ */
+export type ProbMaterialParam =
+  | 'unit_weight'
+  | 'cohesion'
+  | 'friction_angle'
+  | 'ru'
+  | 'undrained_strength'
+  | 'strength_gradient'
+  | 'ucs'
+  | 'gsi'
+  | 'mi'
+  | 'disturbance';
+
+/** Campo al que apunta una variable: un parámetro de material, el desplazamiento vertical de la piezométrica o el `kh` del sismo. Una sola forma por variable (E-05). */
+export type ProbTarget = { material: string; param: ProbMaterialParam } | { water: 'piezometric_shift' } | { seismic: 'kh' };
+
+/**
+ * Variable aleatoria (v0.9, F9.2). Su media es el valor determinista del campo apuntado: no trae media propia.
+ * `sd` en `normal` y `lognormal` (obligatoria, > 0); `min` y `max` en `uniform` y `triangular` (obligatorios) y, en `normal` y `lognormal`, el truncamiento
+ * absoluto opcional. Todos en la unidad del campo apuntado (la unidad del modelo).
+ */
+export interface ProbVariable {
+  id: string;
+  target: ProbTarget;
+  dist: ProbDist;
+  /** normal y lognormal: obligatoria (> 0). uniform y triangular: no va. */
+  sd?: number | null;
+  /** uniform y triangular: obligatorios. normal y lognormal: truncamiento absoluto opcional. */
+  min?: number | null;
+  max?: number | null;
+  source?: string | null;
+}
+
+/** Correlación de puntajes normales entre dos variables (cópula gaussiana, F9.4); `rho` en (−1, 1). */
+export interface ProbCorrelation {
+  a: string;
+  b: string;
+  rho: number;
+}
+
+export type ReliabilityMethod = 'monte_carlo' | 'latin_hypercube' | 'taylor';
+export type ProbMode = 'fixed_surface' | 'search_per_sample';
+
+/** Confiabilidad (v0.9, F9.4). `samples`, `seed`, `store_samples` y `mode` "search_per_sample" no van con `taylor` (E-17, E-18). */
+export interface ReliabilitySpec {
+  method: ReliabilityMethod;
+  /** [10, 100000]; por omisión 1000. No va con `taylor`. */
+  samples?: number | null;
+  /** [0, 2^53 − 1]; por omisión 0. No va con `taylor`. */
+  seed?: number | null;
+  mode?: ProbMode | null;
+  store_samples?: boolean | null;
+}
+
+/** Sensibilidad de una variable a la vez (v0.9, F9.6): `points` impar en [3, 101] (11 por omisión) y `span_sd` en (0, 5] (2 por omisión). */
+export interface SensitivitySpec {
+  points?: number | null;
+  span_sd?: number | null;
+}
+
+/** `analysis.probabilistic` (v0.9, F9.1). Exige version \"0.9\"; con `reliability`, `sensitivity` o ambos (E-03). */
+export interface ProbabilisticSpec {
+  variables: ProbVariable[];
+  correlations?: ProbCorrelation[];
+  reliability?: ReliabilitySpec | null;
+  sensitivity?: SensitivitySpec | null;
+}
+
 export interface AnalysisSettings {
   /** Por defecto ["bishop"]. */
   methods?: MethodKind[];
@@ -409,11 +483,13 @@ export interface AnalysisSettings {
   tension_crack?: TensionCrack | null;
   /** `"peak"` (por defecto) o `"residual"` (v0.8, F8.6). Un `null` cuenta como ausente. Exige version "0.8". */
   strength_state?: StrengthState | null;
+  /** Variables aleatorias, confiabilidad y sensibilidad (v0.9, F9.1). Un `null` cuenta como ausente. Exige version "0.9". */
+  probabilistic?: ProbabilisticSpec | null;
 }
 
 export interface Model {
   format: string;
-  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8';
+  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8' | '0.9';
   meta: Meta;
   units?: string;
   materials: Material[];
@@ -679,8 +755,148 @@ export interface MethodReport {
   strength?: StrengthReport;
 }
 
+// v0.9 (F9.7): salida probabilística. Solo existe si el documento trae `analysis.probabilistic`.
+
+/** Variable aleatoria en la salida: el eco de la entrada con su media y desviación nominales y las efectivas tras truncar. */
+export interface ProbVariableOut {
+  id: string;
+  target: ProbTarget;
+  dist: ProbDist;
+  /** Valor del modelo (la media nominal). */
+  value: number;
+  /** Desviación nominal. */
+  sd: number;
+  lower?: number;
+  upper?: number;
+  effective_mean: number;
+  effective_sd: number;
+  truncated: boolean;
+}
+
+/** Muestras fallidas con la misma causa (estado y razón del motor). */
+export interface FailureCount {
+  status: SolveStatus;
+  reason: string;
+  count: number;
+}
+
+/** Estadísticos del FS sobre las muestras válidas, en orden de índice (percentiles tipo 7). */
+export interface FosStats {
+  mean: number;
+  sd: number;
+  min?: number;
+  max?: number;
+  p5?: number;
+  p50?: number;
+  p95?: number;
+}
+
+/** PoF por conteo (F < 1, estricto) con su intervalo de Wilson al 95 %; con conteo 0, `upper_bound` = 3/n (regla de tres). */
+export interface PofOut {
+  count: number;
+  value: number;
+  ci_low: number;
+  ci_high: number;
+  upper_bound?: number;
+}
+
+/** Índices de confiabilidad y su Φ(−β); nulos cuando no existen (σ = 0, μ ≤ 0 en el lognormal). */
+export interface BetaOut {
+  normal: number | null;
+  lognormal: number | null;
+  pof_normal: number | null;
+  pof_lognormal: number | null;
+}
+
+export interface HistogramOut {
+  min: number;
+  max: number;
+  /** 30 clases entre el mínimo y el máximo. */
+  counts: number[];
+}
+
+export interface TaylorTerm {
+  variable: string;
+  fos_plus: number;
+  fos_minus: number;
+  step_plus: number;
+  step_minus: number;
+  half_delta: number;
+}
+
+export interface TaylorOut {
+  fos_mean: number;
+  sd: number;
+  terms: TaylorTerm[];
+}
+
+/** Muestras (solo con `store_samples`): los valores de cada variable y el FS de cada muestra; las fallidas llevan su causa. */
+export interface SamplesOut {
+  variables: string[];
+  values: number[][];
+  fos: (number | null)[];
+  failure: (string | null)[];
+}
+
+export interface ReliabilityMethodOut {
+  method: MethodKind;
+  surface: ReportSurface;
+  status: SolveStatus;
+  message?: string;
+  n_valid: number;
+  n_failed: number;
+  failures: FailureCount[];
+  fos?: FosStats;
+  pof?: PofOut;
+  beta?: BetaOut;
+  histogram?: HistogramOut;
+  taylor?: TaylorOut;
+  samples?: SamplesOut;
+  warnings: string[];
+}
+
+export interface ReliabilityOut {
+  method: ReliabilityMethod;
+  mode?: ProbMode;
+  samples?: number;
+  seed?: number;
+  results: ReliabilityMethodOut[];
+}
+
+export interface SensitivityVar {
+  variable: string;
+  values: number[];
+  fos: (number | null)[];
+  failure: (string | null)[];
+  fos_at_low: number | null;
+  fos_at_high: number | null;
+  swing: number | null;
+}
+
+export interface SensitivityMethodOut {
+  method: MethodKind;
+  surface: ReportSurface;
+  variables: SensitivityVar[];
+}
+
+export interface SensitivityOut {
+  points: number;
+  span_sd: number;
+  results: SensitivityMethodOut[];
+}
+
+export interface ProbabilisticReport {
+  variables: ProbVariableOut[];
+  correlation: number[][];
+  warnings: string[];
+  reliability?: ReliabilityOut;
+  sensitivity?: SensitivityOut;
+}
+
 export interface AnalysisReport {
   /** "ogs-core <version>" en el motor real; "mock" en el simulado. */
   engine: string;
   results: MethodReport[];
+  /** Solo si el documento trae `analysis.probabilistic` (v0.9, F9.7). */
+  probabilistic?: ProbabilisticReport;
 }

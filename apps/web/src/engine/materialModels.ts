@@ -28,12 +28,14 @@ export const OGS_V06 = '0.6';
 export const OGS_V07 = '0.7';
 /** Versión que se guarda cuando el modelo usa algún campo de F8.1: `barton_bandis`, `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`. */
 export const OGS_V08 = '0.8';
+/** Versión que se guarda cuando el modelo trae `analysis.probabilistic` (variables aleatorias, confiabilidad y sensibilidad; F9.1). */
+export const OGS_V09 = '0.9';
 
 /** Todas las versiones que abre la web, en orden creciente. La última es la que escribe el motor y la que enumera el mensaje de F8.1. */
-export const OGS_VERSIONS = ['0.1', OGS_SAVE_VERSION, OGS_V03, OGS_V04, OGS_V05, OGS_V06, OGS_V07, OGS_V08] as const;
+export const OGS_VERSIONS = ['0.1', OGS_SAVE_VERSION, OGS_V03, OGS_V04, OGS_V05, OGS_V06, OGS_V07, OGS_V08, OGS_V09] as const;
 export type KnownOgsVersion = (typeof OGS_VERSIONS)[number];
 
-/** Versiones a partir de las cuales el motor da el error `<campo> requiere version "<v>"` (F6.1, F7.1, F8.1); las anteriores tienen textos propios. */
+/** Versiones a partir de las cuales el motor da el error `<campo> requiere version "<v>"` (F6.1, F7.1, F8.1, F9.1); las anteriores tienen textos propios. */
 export const ENGINE_GATE_FROM: KnownOgsVersion = OGS_V06;
 
 export function isKnownOgsVersion(v: unknown): v is KnownOgsVersion {
@@ -47,23 +49,23 @@ export function versionAtLeast(declared: string, required: KnownOgsVersion): boo
   return d >= r && r >= 0;
 }
 
-/** `"0.1", "0.2", … o "0.8"`: la lista del mensaje de versión desconocida, generada de `OGS_VERSIONS`. */
+/** `"0.1", "0.2", … o "0.9"`: la lista del mensaje de versión desconocida, generada de `OGS_VERSIONS`. */
 function quotedVersionList(): string {
   const quoted = OGS_VERSIONS.map((v) => `"${v}"`);
   return `${quoted.slice(0, -1).join(', ')} o ${quoted[quoted.length - 1]}`;
 }
 
-/** Mensaje de versión desconocida, igual en Rust, Python y la web (F6.1, F8.1): enumera las ocho versiones. */
+/** Mensaje de versión desconocida, igual en Rust, Python y la web (F6.1, F8.1): enumera las nueve versiones. */
 export function unknownVersionMessage(version: unknown): string {
   return `version debe ser ${quotedVersionList()}, no "${String(version)}"`;
 }
 
-/** `0.1, 0.2, … y 0.8`: la lista de versiones del aviso de apertura de un archivo con otra versión. */
+/** `0.1, 0.2, … y 0.9`: la lista de versiones del aviso de apertura de un archivo con otra versión. */
 export function supportedVersionsText(): string {
   return `${OGS_VERSIONS.slice(0, -1).join(', ')} y ${OGS_VERSIONS[OGS_VERSIONS.length - 1]}`;
 }
 
-/** Error de la puerta de versión del motor (F6.1, F7.1, F8.1): `<campo> requiere version "<v>"`. */
+/** Error de la puerta de versión del motor (F6.1, F7.1, F8.1, F9.1): `<campo> requiere version "<v>"`. */
 export function versionGateMessage(field: string, version: KnownOgsVersion): string {
   return `${field} requiere version "${version}"`;
 }
