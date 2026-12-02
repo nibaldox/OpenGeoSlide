@@ -14,12 +14,17 @@ import type { SlopeNew } from '../../appKind';
 /** `title` del ítem «Revisar la estabilidad global…» del empuje sísmico: no define un muro (MB-E27.1). */
 export const GLOBAL_EARTH_THRUST_TITLE = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
 
+/** `title` del ítem con el muro no factible (MB-E31.8): no hay muro que revisar. */
+export const GLOBAL_NOT_FEASIBLE_TITLE = 'El muro no es factible: corríjalo antes de revisar su estabilidad global';
+
 /**
  * Por qué «Revisar la estabilidad global…» está deshabilitado, o `null` si se puede (MB-E27.1): con la misma regla que «Informe PDF»
- * (`blocked`, el motivo de exportación), o porque el empuje sísmico no define un muro.
+ * (`blocked`, el motivo de exportación), porque el empuje sísmico no define un muro, o (MB-E31.8) porque el informe del muro no es
+ * factible (`feasible === false`; solo el berlinés lo informa): revisar la estabilidad global de un muro que no existe tranquiliza sin base.
  */
-export function globalReviewTitle(kind: WallKind | null, blocked: string | null): string | null {
-  return kind === 'earth_thrust' ? GLOBAL_EARTH_THRUST_TITLE : (blocked?.replace('exportar', 'revisar la estabilidad global') ?? null);
+export function globalReviewTitle(kind: WallKind | null, blocked: string | null, feasible: boolean | null = null): string | null {
+  if (kind === 'earth_thrust') return GLOBAL_EARTH_THRUST_TITLE;
+  return blocked?.replace('exportar', 'revisar la estabilidad global') ?? (feasible === false ? GLOBAL_NOT_FEASIBLE_TITLE : null);
 }
 
 export interface WallMenusProps {

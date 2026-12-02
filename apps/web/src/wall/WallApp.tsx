@@ -62,7 +62,7 @@ import {
 } from './panels/model';
 import { WallAlternativesView, WallCanvasView, WallReportView, WallResultsView, wallRunStatus, wallViews, type WallExports, type WallJsonEditor, type WallRun, type WallViewId, type WallViewProps } from './views';
 import { wallEngine } from './wasm';
-import { wallKind, type WallAnyReport, type WallKind } from './types';
+import { wallKind, type WallAnyReport, type WallKind, type WallReport } from './types';
 
 
 /** Nodos de la cabecera donde `WallApp` pone el chip de estado y los menús (los crea `WallPage`, como `App` para el editor). */
@@ -650,7 +650,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       onNew={(k) => void chooseKind(k)}
       onNewSlope={(k) => void switchToSlope({ newSlope: k })}
       onGlobal={() => setGlobalOpen(true)}
-      globalBlocked={globalReviewTitle(kind, blocked)}
+      globalBlocked={globalReviewTitle(kind, blocked, run.kind === 'ok' && kind === 'soldier_pile_lagging' ? (run.report as WallReport).design.feasible : null)}
       onOpen={() => fileInput.current?.click()}
       onSave={save}
       onPickExample={(file) => void chooseExample(file)}
