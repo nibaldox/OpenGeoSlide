@@ -737,7 +737,7 @@ a uno, 38 casos con el texto exacto (salida en `sondas/s10_errores.out.txt`).
 | E-04b | id repetido | `id de variable duplicado: '{id}'` |
 | E-05 | `target` sin forma única | `la variable '{id}' debe tener exactamente un target: {material, param}, {water} o {seismic}` |
 | E-06 | material inexistente | `la variable '{id}' usa el material '{m}', que no existe` |
-| E-07 | parámetro fuera de alcance o desconocido | `el parámetro '{p}' de la variable '{id}' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)` |
+| E-07 | parámetro fuera de alcance o desconocido | `el parámetro '{p}' de la variable '{id}' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance)` (E19a.2; texto vigente: `sondas/s10_errores.out.txt`) |
 | E-08 | parámetro que el `model` no tiene | `la variable '{id}': el material '{m}' con model "{model}" no admite el parámetro '{p}'` |
 | E-09 | `water`/`seismic` desconocido | `la variable '{id}': el target water solo admite "piezometric_shift"` · `…el target seismic solo admite "kh"` |
 | E-09b | desplazamiento sin línea | `la variable '{id}': water.piezometric_shift requiere water.piezometric_line` |
