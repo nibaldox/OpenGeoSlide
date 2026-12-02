@@ -80,7 +80,7 @@ s1 = rp.reliability_stats(F_seq, [None] * 400, X, vars_, False)
 s2 = rp.reliability_stats(F_par, [None] * 400, X, vars_, False)
 print("   estadísticos (μ, σ, percentiles, PoF, β, histograma) idénticos, comparados como JSON:", json.dumps(s1) == json.dumps(s2))
 print("   np.sum (por pares) frente a la suma secuencial en orden de índice (por qué el contrato exige acumular en orden):",
-      f"{float(np.sum(F_seq)) - rp.seq_sum(F_seq):+.3e}", "(dif. de un ulp: no es bit a bit)")
+      f"{float(np.sum(F_seq)) - rp.seq_sum(F_seq):+.3e}", "(unos pocos ulp: no es bit a bit)")
 r1 = rp.probabilistic(base, ev)
 r2 = rp.probabilistic(base, ev)
 print("   dos corridas completas del mismo documento: informes idénticos:", json.dumps(r1, sort_keys=True) == json.dumps(r2, sort_keys=True))

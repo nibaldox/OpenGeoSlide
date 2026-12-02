@@ -15,10 +15,10 @@ def F_of(X):
 
 
 mdl = synthetic_model()
-mdl["materials"][0].update({"cohesion": 8.0, "friction_angle": 30.0, "unit_weight": 18.0})
+mdl["materials"][0].update({"cohesion": 3.0, "friction_angle": 28.0, "unit_weight": 18.0})
 spec = dict(
     variables=[
-        {"id": "c", "target": {"material": "m", "param": "cohesion"}, "dist": "lognormal", "sd": 2.4},
+        {"id": "c", "target": {"material": "m", "param": "cohesion"}, "dist": "lognormal", "sd": 1.5},
         {"id": "phi", "target": {"material": "m", "param": "friction_angle"}, "dist": "lognormal", "sd": 3.0},
         {"id": "g", "target": {"material": "m", "param": "unit_weight"}, "dist": "lognormal", "sd": 0.9},
     ],

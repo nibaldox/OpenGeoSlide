@@ -1,0 +1,28 @@
+V101 determinista (búsqueda Bishop): FS = 1.3339159041527973  superficie {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
+FS en la media sobre la superficie fija = 1.3339159041527973  (diferencia con el informe: 0.00e+00)
+
+== 1. Degenerada: sd → 1e-12 (normal/lognormal) y min = max ± 1e-9 (uniform); μ_F igual al FS determinista a 1e-9 ==
+   monte_carlo      μ_F = 1.3339159042084203  |μ_F − FS_det| = 5.56e-11  σ_F = 7.544e-10  PoF = 0.0  β_N = 4.426e+08  ≤ 1e-9: True
+   latin_hypercube  μ_F = 1.3339159041528426  |μ_F − FS_det| = 4.53e-14  σ_F = 7.624e-10  PoF = 0.0  β_N = 4.380e+08  ≤ 1e-9: True
+   taylor           μ_F = 1.3339159041527973  |μ_F − FS_det| = 0.00e+00  σ_F = 7.609e-10  PoF = (no informa)  β_N = 4.388e+08  ≤ 1e-9: True
+
+== 2. Determinismo ==
+   misma muestra k con N = 100 y N = 1000 (MC), bit a bit: True
+   bloque k = 500..599 calculado aparte == filas 500..599 de N = 1000: True
+   F secuencial (0.76 s) y en 12 hilos reunida por índice (0.31 s) idénticas bit a bit: True
+   F evaluada en orden aleatorio == F en orden de índice: True
+   estadísticos (μ, σ, percentiles, PoF, β, histograma) idénticos, comparados como JSON: True
+   np.sum (por pares) frente a la suma secuencial en orden de índice (por qué el contrato exige acumular en orden): -4.547e-13 (unos pocos ulp: no es bit a bit)
+   dos corridas completas del mismo documento: informes idénticos: True
+   semilla distinta: informe distinto: True
+
+== 3. Taylor ≈ MC en lo lineal (c y φ de σ chica, γ casi fija; N = 100000, 12 hilos) ==
+   100000 muestras en 74 s; válidas 100000
+   MC:     μ_F 1.334005  σ_F 0.014395  β_N 23.2029  β_LN 26.7020  SE(β_N) 0.0521
+   Taylor: μ_F 1.333916  σ_F 0.014414  β_N 23.1654  β_LN 26.6580
+   diferencia relativa β_N 0.162%  β_LN 0.165%  (criterio 2 %)
+
+== 4. Espejo: el modelo espejado en x da la misma salida probabilística ==
+   FS determinista original 1.3339159041527973; espejado 1.333915904152797; superficie espejada {'xc': -4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
+   300 muestras: máx |F original − F espejada| = 1.78e-15
+   μ: 1.342591373365859 vs 1.3425913733658592; σ: 0.13502649790249224 vs 0.13502649790249224; mismos conteos: True

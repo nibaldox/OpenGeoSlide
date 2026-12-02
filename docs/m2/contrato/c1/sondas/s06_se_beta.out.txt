@@ -1,0 +1,14 @@
+F cerrada (talud infinito): población (N = 400000): μ = 1.23165  σ = 0.13225  β_N = 1.7516  β_LN = 1.8924
+   PoF = P(F < 1) = 0.02227; asimetría +0.548, curtosis 3.667
+
+     N semillas |  sd emp. β_N  SE delta (media)  cociente |  sd emp. β_LN  SE delta (media)  cociente | sd emp. PoF  √(p(1−p)/N)
+   200      400 |       0.1127            0.0999     0.887 |        0.1300            0.1157     0.890 |     0.01053      0.01040
+  1000      400 |       0.0473            0.0453     0.958 |        0.0547            0.0524     0.959 |     0.00440      0.00465
+  5000      400 |       0.0213            0.0204     0.960 |        0.0246            0.0236     0.962 |     0.00206      0.00209
+
+Con la normalidad exacta de F el SE de β_N es √((1 + β²/2)/N); la versión con γ y κ muestrales lo generaliza.
+Verificación del gradiente analítico de β_LN contra diferencias finitas (μ, σ de la población):
+   ∂β/∂μ: analítico 9.19725542, diferencias finitas 9.19725542;  ∂β/∂σ: analítico -15.03267034, diferencias finitas -15.03267034
+
+LHS: el SE delta supone muestras independientes y sobrestima (X48 §1.1, XSLOPE); con N = 1000 y 200 semillas:
+   sd emp. β_N (LHS) 0.0063; SE delta medio 0.0453; cociente SE/emp. 7.22 (> 1: conservador)
