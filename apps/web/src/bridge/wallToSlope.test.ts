@@ -5,6 +5,7 @@ import type { Point, Region, TensionReinforcement } from '../engine/types';
 import { WALL_EXAMPLES } from '../wall/examples';
 import {
   decompose,
+  DIRECTION_TEXT,
   EARTH_THRUST_BLOCKED,
   RIGID_COHESION,
   RIGID_FRICTION,
@@ -77,36 +78,39 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     expect(ret).toMatchObject({ id: 'suelo-retenido', name: 'Suelo retenido', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 33 });
     expect(bel).toMatchObject({ id: 'suelo-bajo-fondo', name: 'Suelo bajo el fondo', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 39 });
     expect(regionsOf(r, 'suelo-retenido').map((x) => box(x.polygon))).toEqual([[-30.6, 0, -0.6, 10]]);
-    // El suelo de bajo el fondo está a los dos lados y bajo el pie de la franja; nada de suelo sobre la cota 0 delante.
+    // El suelo de bajo el fondo es continuo bajo la cota 0 (la franja del berlinés llega solo hasta el fondo); nada de suelo sobre la cota 0 delante.
     expect(regionsOf(r, 'suelo-bajo-fondo').map((x) => box(x.polygon))).toEqual([
-      [-30.6, -12, -0.6, 0],
-      [-0.6, -12, 0, -2],
-      [0, -12, 20, 0],
+      [-30.6, -12, 20, 0], // sin la franja bajo el fondo (MB-E31.7): el suelo es continuo bajo el fondo
     ]);
   });
 
-  it('muro: una franja del diámetro de la pila desde la coronación hasta el pie (fondo − empotramiento adoptado), c′ = 5000 y φ′ = 45°', () => {
+  it('muro (MB-E31.7): una franja del diámetro de la pila solo desde la coronación hasta el fondo, c′ = 5000 y φ′ = 45°; el pie es la punta de la pila', () => {
     const rigid = model.materials.find((m) => m.name === RIGID_NAME)!;
     expect(rigid).toMatchObject({ cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION, unit_weight: 18 });
     expect(RIGID_COHESION).toBe(5000);
     expect(RIGID_FRICTION).toBe(45);
-    expect(regionsOf(r, rigid.id).map((x) => box(x.polygon))).toEqual([[-0.6, -2, 0, 10]]);
-    expect(seed.origin.rigid.map(box)).toEqual([[-0.6, -2, 0, 10]]);
+    expect(regionsOf(r, rigid.id).map((x) => box(x.polygon))).toEqual([[-0.6, 0, 0, 10]]);
+    expect(seed.origin.rigid.map(box)).toEqual([[-0.6, 0, 0, 10]]);
     expect(seed.origin.foot).toEqual([0, -2]);
+    expect(model.materials.some((m) => m.id === 'muro-rigido-bajo-fondo')).toBe(false);
   });
 
-  it('con γ distintos sobre y bajo el fondo la franja son dos tramos, cada uno con el γ del suelo que desplaza', () => {
+  it('las pilas bajo el fondo no se cuentan: la fila lo dice y el origen declara la representación (el catálogo no da A_w)', () => {
+    expect(row(r, 'piles')).toMatchObject({ status: 'skip', datum: 'Pilas del berlinés bajo el fondo', wall: 'Pilas de acero Ø 0,60 m cada 2,50 m · empotramiento D = 2,00 m' });
+    expect(row(r, 'piles')!.note).toContain('las pilas bajo el fondo no se cuentan: conservador');
+    expect(seed.origin.representation).toContain('franja rígida solo desde la coronación hasta el fondo');
+    expect(seed.origin.representation).toContain('bajo el fondo las pilas no se cuentan (conservador)');
+    expect(seed.origin.representation).toContain(DIRECTION_TEXT);
+    expect(model.reinforcements!.every((x) => x.type === 'anchor')).toBe(true);
+  });
+
+  it('con γ distintos sobre y bajo el fondo la franja sigue siendo un solo tramo, con el γ del suelo retenido', () => {
     const doc = fhwa();
     (doc.ground as Record<string, Record<string, number>>).below_subgrade!.unit_weight = 20;
     const two = wallToSlope(doc, FHWA_REPORT);
     const m = seedOf(two).model;
-    const upper = m.materials.find((x) => x.id === 'muro-rigido')!;
-    const lower = m.materials.find((x) => x.id === 'muro-rigido-bajo-fondo')!;
-    expect([upper.unit_weight, lower.unit_weight]).toEqual([18, 20]);
-    expect(lower).toMatchObject({ cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION });
+    expect(m.materials.filter((x) => x.name.startsWith(RIGID_NAME)).map((x) => [x.id, x.unit_weight])).toEqual([['muro-rigido', 18]]);
     expect(regionsOf(two, 'muro-rigido').map((x) => box(x.polygon))).toEqual([[-0.6, 0, 0, 10]]);
-    expect(regionsOf(two, 'muro-rigido-bajo-fondo').map((x) => box(x.polygon))).toEqual([[-0.6, -2, 0, 0]]);
-    expect(seedOf(two).origin.rigid.map(box)).toEqual([[-0.6, -2, 0, 0], [-0.6, 0, 0, 10]]);
   });
 
   it('anclajes: uno por fila, activos, con la cabeza en la cara y los largos y la carga del informe', () => {
@@ -169,11 +173,11 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     const by = (s: string) => r.rows.filter((x) => x.status === s).map((x) => x.id);
     expect(by('block')).toEqual([]);
     expect(row(r, 'anchor-A1')).toMatchObject({ status: 'convert' });
-    expect(row(r, 'body')!.slope).toContain('Franja rígida «Muro (región rígida)» de 0,60 m, de y = −2,00 a y = 10,00 m');
+    expect(row(r, 'body')!.slope).toContain('Franja rígida «Muro (región rígida)» de 0,60 m, de y = 0,00 a y = 10,00 m');
     expect(row(r, 'surcharge')).toMatchObject({ status: 'convert' });
     expect(row(r, 'water')).toMatchObject({ status: 'copy', wall: 'Sin agua' });
     const skipped = r.rows.filter((x) => x.status === 'skip').map((x) => x.datum);
-    expect(skipped).toEqual(['Pilas del berlinés', 'Momentos y perfil de la pila', 'Pretensado de los anclajes', 'Deflexión del muro', 'Interfaz muro–suelo']);
+    expect(skipped).toEqual(['Pilas del berlinés bajo el fondo', 'Momentos y perfil de la pila', 'Pretensado de los anclajes', 'Deflexión del muro', 'Interfaz muro–suelo']);
     for (const x of r.rows.filter((y) => y.status === 'skip' || y.status === 'convert')) expect(x.note, x.id).toBeTruthy();
   });
 });

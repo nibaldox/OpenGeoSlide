@@ -27,6 +27,10 @@ export const SEARCH_GRID = 30;
 /** Separación de la entrada detrás de la cara trasera de una franja, y de la salida delante de la cara, m. */
 export const ENTRY_MARGIN = 0.5;
 export const EXIT_MARGIN = 0.1;
+/** MB-E31.10: cómo se orienta el talud creado frente a la figura del muro (la del PDF del berlinés lo dibuja al revés). */
+export const DIRECTION_TEXT = 'En el talud, el terreno retenido queda a la izquierda (x < 0).';
+export const PILES_NOTE =
+  'las pilas bajo el fondo no se cuentan: conservador. La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. El catálogo de perfiles no da el área del alma (A_w) con la que se sumaría su resistencia al corte (0,6·f_y·A_w) como refuerzo «pile»; la franja continua que se usaba antes daba un FS mayor y no era conservadora';
 export const EARTH_THRUST_BLOCKED = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
 
 type Rec = Record<string, unknown>;
@@ -158,7 +162,7 @@ interface Rect {
   x1: number;
   y0: number;
   y1: number;
-  material: 'rigid' | 'rigid-below';
+  material: 'rigid';
 }
 
 const rectPolygon = (x0: number, y0: number, x1: number, y1: number): Point[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -296,8 +300,9 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
   let front = 0; // x de lo más delantero del muro
   let foot: Point = [0, 0];
   let rigidGamma = DEFAULT_CONCRETE_GAMMA;
-  let rigidGammaBelow = DEFAULT_CONCRETE_GAMMA;
   let udlX2 = 0;
+  let pileText = 'Pila de acero en cada espaciamiento';
+  let representation = '';
   let entryMargin = ENTRY_MARGIN;
   let bodyRow: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string } | null = null;
   let heightRow: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string } | null = null;
@@ -316,7 +321,6 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     const fc = num(doc, 'ground.front_cover') ?? 0;
     const concrete = num(doc, 'wall.unit_weight');
     rigidGamma = concrete ?? DEFAULT_CONCRETE_GAMMA;
-    rigidGammaBelow = rigidGamma;
     if (t === null || h === null || e === null || toe === null || heel === null) {
       block('geometry', 'Geometría del muro', 'incompleta', 'faltan el vástago o la losa (espesores, altura, puntera o talón)', 'wall.stem.height');
     } else {
@@ -327,6 +331,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       front = toe;
       udlX2 = -back;
       entryMargin = 0;
+      representation = 'Representación: vástago, losa y llave como regiones rígidas; la superficie debe pasar bajo la losa.';
       rects.push({ id: 'slab', x0: -back, x1: toe, y0: yb, y1: slabTop, material: 'rigid' });
       rects.push({ id: 'stem', x0: -t, x1: 0, y0: slabTop, y1: crest, material: 'rigid' });
       foot = [toe, yb];
@@ -374,16 +379,13 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       back = w;
       udlX2 = -w;
       foot = [0, clean(-D)];
-      const gamma = retained?.gamma ?? DEFAULT_CONCRETE_GAMMA;
-      const gammaBelow = below?.gamma ?? gamma;
-      rigidGamma = gamma;
-      rigidGammaBelow = gammaBelow;
-      if (gamma === gammaBelow) {
-        rects.push({ id: 'strip', x0: -w, x1: 0, y0: clean(-D), y1: crest, material: 'rigid' });
-      } else {
-        rects.push({ id: 'strip-below', x0: -w, x1: 0, y0: clean(-D), y1: 0, material: 'rigid-below' });
-        rects.push({ id: 'strip', x0: -w, x1: 0, y0: 0, y1: crest, material: 'rigid' });
-      }
+      rigidGamma = retained?.gamma ?? DEFAULT_CONCRETE_GAMMA;
+      // MB-E31.7: la tablestaca es una pantalla continua hasta el pie; en el berlinés la franja llega solo hasta el fondo y la pila bajo él es suelo.
+      rects.push({ id: 'strip', x0: -w, x1: 0, y0: sheetPile ? clean(-D) : 0, y1: crest, material: 'rigid' });
+      pileText = `Pilas de acero Ø ${es(w)} m cada ${es(num(report, 'design.spacing') ?? 0)} m · empotramiento D = ${es(D)} m`;
+      representation = sheetPile
+        ? `Representación: la tablestaca es una franja rígida continua de ${es(w)} m desde la coronación hasta el pie.`
+        : `Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas.`;
       heightRow = {
         id: 'height',
         datum: sheetPile ? 'Altura retenida H' : 'Altura de la excavación H',
@@ -396,9 +398,9 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
         id: 'body',
         datum: sheetPile ? 'Tablestaca' : 'Pilas y entablado',
         wall: sheetPile ? `Empotramiento adoptado D = ${es(D)} m` : `Ø ${es(w)} m · empotramiento adoptado D = ${es(D)} m`,
-        slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(-D)} a y = ${es(crest)} m`,
+        slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(sheetPile ? -D : 0)} a y = ${es(crest)} m`,
         status: 'convert',
-        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo que desplaza en cada tramo (el retenido sobre el fondo y el de bajo el fondo debajo)${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca' : ''}`,
+        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : '; llega solo hasta el fondo: bajo él las pilas se representan aparte'}`,
       };
     }
   }
@@ -523,15 +525,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     });
     materials.push(soilMaterial('suelo-retenido', 'Suelo retenido', retained), soilMaterial('suelo-bajo-fondo', 'Suelo bajo el fondo', below));
     materials.push(rigidMaterial('muro-rigido', RIGID_NAME, rigidGamma, retained.gammaSat));
-    if (rects.some((r) => r.material === 'rigid-below')) {
-      materials.push(rigidMaterial('muro-rigido-bajo-fondo', `${RIGID_NAME}, bajo el fondo`, rigidGammaBelow, below.gammaSat));
-    }
-    const materialId: Record<string, string> = {
-      retained: 'suelo-retenido',
-      below: 'suelo-bajo-fondo',
-      rigid: 'muro-rigido',
-      'rigid-below': 'muro-rigido-bajo-fondo',
-    };
+    const materialId: Record<string, string> = { retained: 'suelo-retenido', below: 'suelo-bajo-fondo', rigid: 'muro-rigido' };
     const regions: Region[] = decompose(rects, xL, xR, yB, crest).map((r) => ({ material: materialId[r.material]!, polygon: r.polygon }));
     const loads: Load[] = surchargeQ > 0 ? [{ type: 'udl', id: 'sobrecarga', x1: xL, x2: clean(udlX2), q: surchargeQ }] : [];
     let piezometric: Point[] | null = null;
@@ -584,6 +578,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
         rigid: rects.map((r) => rectPolygon(r.x0, r.y0, r.x1, r.y1)),
         foot,
         anchors,
+        representation: `${representation} ${DIRECTION_TEXT}`,
         ...(kind === 'cantilever_retaining' ? { seismic: seismicOut } : {}),
       },
     };
@@ -604,7 +599,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
   }
   for (const row of anchorRows) rows.push(row);
   if (kind === 'soldier_pile_lagging') {
-    add({ id: 'piles', datum: 'Pilas del berlinés', wall: 'Pila de acero en cada espaciamiento', slope: '', status: 'skip', note: 'no van como refuerzo aparte: la franja rígida ya las representa' });
+    add({ id: 'piles', datum: 'Pilas del berlinés bajo el fondo', wall: pileText, slope: 'Suelo bajo el fondo: las pilas no se cuentan', status: 'skip', note: PILES_NOTE });
   }
   if (surchargeQ > 0) {
     add({

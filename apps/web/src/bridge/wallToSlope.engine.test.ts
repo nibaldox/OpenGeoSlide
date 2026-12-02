@@ -1,0 +1,55 @@
+// Cifras del puente muro → talud con el motor real (MB-E31): el k_h elegido, la representación de las pilas del berlinés y el agua de
+// la tablestaca. Como `globalStability.engine.test.ts`: el motor corre en Node con el WASM real (sin los módulos generados, se omiten).
+
+import { describe, expect, it } from 'vitest';
+import { WALL_EXAMPLES } from '../wall/examples';
+import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
+import { analyzeWithWasm, slopeWasmBuilt } from './slopeWasm.testutil';
+import { wallToSlope, type WallToSlopeOptions } from './wallToSlope';
+
+const SLOW = 120_000;
+const within = (value: number, expected: number, tol: number): void => {
+  expect(Math.abs(value - expected) / expected, `${value} frente a ${expected}`).toBeLessThanOrEqual(tol);
+};
+
+const run = async (file: string, options: WallToSlopeOptions = {}) => {
+  const wall = (await loadRealWallModule())!;
+  const example = WALL_EXAMPLES.find((x) => x.file === file)!;
+  const result = wallToSlope(JSON.parse(example.text), JSON.parse(wall.wall_design_json(example.text)), options);
+  expect(result.blockers, result.rows.filter((x) => x.status === 'block').map((x) => x.note).join(' | ')).toBe(0);
+  const report = await analyzeWithWasm(result.seed!.model);
+  const fos = (method: string): number => {
+    const m = report.results.find((x) => x.method === method)!;
+    expect(m.status, method).toBe('converged');
+    return m.fos!;
+  };
+  return { result, report, fos };
+};
+
+describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('berlinés: las pilas bajo el fondo no se cuentan (MB-E31.7)', () => {
+  it('FHWA, ej. 1: sin la franja bajo el fondo el motor da 1,563 / 1,575 / 1,583 (con la franja continua daba 2,027 / 2,047 / 2,054), −37 % frente al 2,5 publicado', async () => {
+    const { fos } = await run('fhwa_ejemplo_1');
+    within(fos('bishop'), 1.5633, 0.005);
+    within(fos('spencer'), 1.5752, 0.005);
+    within(fos('morgenstern_price'), 1.5834, 0.005);
+    expect(fos('bishop')).toBeLessThan(2.0272 * 0.8);
+    expect((fos('bishop') - 2.5) / 2.5).toBeLessThan(-0.35);
+  }, SLOW);
+
+  it('el sintético S1 (berlinés con sobrecarga) baja de 1,967 a 1,535 con el mismo criterio', async () => {
+    const { fos } = await run('sintetico_s1');
+    within(fos('bishop'), 1.5354, 0.005);
+  }, SLOW);
+});
+
+describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('voladizo con sismo (S2): el k_h elegido (MB-E31.1)', () => {
+  it('por omisión el mayor con solución (0,60): FS por debajo de 1 y no el 0,774 del k_h = 0,70 del barrido; con 0,15 da 1,702 y el estático, 2,205', async () => {
+    const top = await run('sintetico_s2_muro');
+    expect(top.result.seed!.model.analysis.seismic).toEqual({ kh: 0.6, kv: -0.05 });
+    within(top.fos('bishop'), 0.8725, 0.005);
+    const mid = await run('sintetico_s2_muro', { kh: 0.15 });
+    within(mid.fos('bishop'), 1.7023, 0.005);
+    const still = await run('sintetico_s2_muro', { kh: 0 });
+    within(still.fos('bishop'), 2.2047, 0.005);
+  }, SLOW);
+});
