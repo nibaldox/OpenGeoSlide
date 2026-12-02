@@ -193,6 +193,18 @@ Informe v0.6 (``results[i]``):
   ``negative_effective_normal_major`` en una búsqueda no circular, el FS puede venir de una rama con tracción y quedar bajo el
   real: compárelo con Janbu o Bishop circular y revise N′.
 
+Formato v0.9 (``\"version\": \"0.9\"``), todavía sin publicar: el bloque ``analysis.probabilistic`` agrega variables
+aleatorias (``target`` con ``material`` y ``param``, ``{\"water\": \"piezometric_shift\"}`` o ``{\"seismic\": \"kh\"}``; las
+distribuciones ``normal``, ``lognormal``, ``uniform`` y ``triangular``), ``correlations``, ``reliability`` (``method``
+``monte_carlo``, ``latin_hypercube`` o ``taylor``, con ``samples``, ``seed``, ``mode`` y ``store_samples``) y ``sensitivity``
+(``points`` y ``span_sd``). El valor del campo apuntado es la media del modelo (la moda, en ``triangular``). Un campo de 0.9
+con una versión menor es ``InvalidModel`` (``analysis.probabilistic requiere version \"0.9\"``). El informe trae
+``probabilistic``: las variables con su media y desviación nominales y efectivas, la matriz de correlación, ``reliability``
+por método (estadísticos del FS; con Monte Carlo y LHS, ``pof`` por conteo con su intervalo de Wilson, el histograma de 30
+clases y ``samples``, ``seed`` y ``mode``; con Taylor, ``taylor`` con los términos y sin ``pof``; ``beta`` normal y lognormal,
+con sus Φ(−β)) y ``sensitivity`` (barrido y tornado, ordenado por ``swing``). Sin el bloque, la salida es la de la v0.7.0.
+Límites: ``docs/limitaciones.md``; verificación: ``docs/verificacion.md``.
+
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
 Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos
@@ -222,6 +234,11 @@ __all__ = [
 
 def analyze(model: dict[str, Any]) -> dict[str, Any]:
     """Analiza un modelo ``.ogs.json`` ya cargado como ``dict`` y devuelve el informe como ``dict``.
+
+    Con ``analysis.probabilistic`` (formato 0.9, sin publicar), el informe trae la clave ``probabilistic``: las variables
+    con su media y desviación efectivas, la matriz de correlación usada, ``reliability`` por método (con ``pof`` por conteo
+    en Monte Carlo y LHS; Taylor no lo informa) y ``sensitivity``. El resultado es reproducible con la misma ``seed``.
+    Un documento sin el bloque da la misma salida que la v0.7.0. Véase el módulo para la forma y los errores.
 
     Un NaN o un infinito en el ``dict`` no es JSON válido: se rechaza antes de llegar al motor con
     ``ValueError`` (código ``InvalidModel``, con la ruta del valor).

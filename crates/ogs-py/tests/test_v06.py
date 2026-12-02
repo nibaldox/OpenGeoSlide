@@ -140,10 +140,10 @@ def test_non_circular_requires_version_06(version):
 
 def test_unknown_version_names_supported_versions():
     model = hb_model('X28-F-HAM1', ['bishop'], constant=False)
-    model['version'] = '0.9'
+    model['version'] = '1.0'
     message = error_of(model)
     assert message.endswith(
-        'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no "0.9"'
+        'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"'
     ), message
 
 
