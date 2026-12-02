@@ -1,0 +1,184 @@
+{
+ "_meta": {
+  "fila": "MIN-relave-taylor",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "a764599e26706b965959f3610a17566f1bdcd714ef9a50a006a8956642a89bbb",
+  "metodo": "taylor",
+  "samples": null,
+  "seed": null,
+  "llamadas_al_cli": 15
+ },
+ "variables": [
+  {
+   "id": "su",
+   "target": {
+    "material": "relave",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 15.0,
+   "sd": 3.0,
+   "effective_mean": 15.000004460159822,
+   "effective_sd": 2.9999888495764058,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "gradiente",
+   "target": {
+    "material": "relave",
+    "param": "strength_gradient"
+   },
+   "dist": "normal",
+   "value": 1.5,
+   "sd": 0.4,
+   "effective_mean": 1.5,
+   "effective_sd": 0.4,
+   "truncated": false
+  },
+  {
+   "id": "gamma",
+   "target": {
+    "material": "relave",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 16.0,
+   "sd": 0.5,
+   "effective_mean": 16.0,
+   "effective_sd": 0.5,
+   "truncated": false,
+   "lower": 5e-324
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.5,
+   0.0
+  ],
+  [
+   0.5,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "taylor",
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": 23.46581374302712,
+     "yc": 27.704908744970133,
+     "r": 27.651997522629795
+    },
+    "n_valid": 7,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.2343937795135107,
+     "sd": 0.25563628194303156
+    },
+    "beta": {
+     "normal": 0.9169034134432656,
+     "lognormal": 0.9251369547058225,
+     "pof_normal": 0.17959662756164835,
+     "pof_lognormal": 0.17744733626635062
+    },
+    "taylor": {
+     "fos_mean": 1.2343937795135107,
+     "sd": 0.25563628194303156,
+     "terms": [
+      {
+       "variable": "su",
+       "fos_plus": 1.3517723739071905,
+       "fos_minus": 1.117015185119831,
+       "step_plus": 3.0,
+       "step_minus": 3.0,
+       "half_delta": 0.11737859439367981
+      },
+      {
+       "variable": "gradiente",
+       "fos_plus": 1.4070606615255397,
+       "fos_minus": 1.0617268975014809,
+       "step_plus": 0.4,
+       "step_minus": 0.4,
+       "half_delta": 0.1726668820120294
+      },
+      {
+       "variable": "gamma",
+       "fos_plus": 1.1969879074070409,
+       "fos_minus": 1.2742129336913661,
+       "step_plus": 0.5,
+       "step_minus": 0.5,
+       "half_delta": -0.03861251314216263
+      }
+     ]
+    }
+   },
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": 23.46581374302712,
+     "yc": 27.704908744970133,
+     "r": 27.651997522629795
+    },
+    "n_valid": 7,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.234420254292394,
+     "sd": 0.2556424815956841
+    },
+    "beta": {
+     "normal": 0.9169847391136877,
+     "lognormal": 0.9252385110963142,
+     "pof_normal": 0.17957531855217393,
+     "pof_lognormal": 0.17742092767171014
+    },
+    "taylor": {
+     "fos_mean": 1.234420254292394,
+     "sd": 0.2556424815956841,
+     "terms": [
+      {
+       "variable": "su",
+       "fos_plus": 1.3517995989284672,
+       "fos_minus": 1.1170409100790766,
+       "step_plus": 3.0,
+       "step_minus": 3.0,
+       "half_delta": 0.11737934442469533
+      },
+      {
+       "variable": "gradiente",
+       "fos_plus": 1.407093196485172,
+       "fos_minus": 1.061747329157502,
+       "step_plus": 0.4,
+       "step_minus": 0.4,
+       "half_delta": 0.17267293366383504
+      },
+      {
+       "variable": "gamma",
+       "fos_plus": 1.1970135799198973,
+       "fos_minus": 1.2742402624953748,
+       "step_plus": 0.5,
+       "step_minus": 0.5,
+       "half_delta": -0.038613341287738745
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

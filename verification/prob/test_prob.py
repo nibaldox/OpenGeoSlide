@@ -26,8 +26,11 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "mining"))
 import build_cases  # noqa: E402
+import build_mining  # noqa: E402
 import criteria  # noqa: E402
+import models  # noqa: E402
 import run  # noqa: E402
 
 CASES_DIR = os.path.join(HERE, "cases")
@@ -44,6 +47,10 @@ def all_cases() -> list[dict]:
 
 def row_cases() -> list[dict]:
     return [c for c in all_cases() if "row" in c["source"]]
+
+
+def mining_cases() -> list[dict]:
+    return [c for c in all_cases() if c["source"].get("mining")]
 
 
 def ref_of(case: dict) -> dict:
@@ -111,6 +118,81 @@ def test_the_references_are_the_figures_of_the_rows():
             assert r["n_valid"] + r["n_failed"] == rel["samples"]
             assert "samples" not in r, "la referencia no guarda las muestras"
         assert ref["_meta"]["fila"] and ref["_meta"]["ref_prob_sha256"]
+
+
+# --------------------------------------------------------------------------------------------- batería de minería
+def test_mining_battery_has_three_models_with_taylor_and_monte_carlo_and_is_up_to_date():
+    cases = {c["id"]: c for c in mining_cases()}
+    assert sorted(cases) == sorted(i for i, *_ in build_mining.CASE_LIST)
+    assert {c["model"]["meta"]["id"].split("_napa")[0] for c in cases.values()} == {"rajo_hoek_brown", "botadero_mohr_coulomb", "relave_su_gradiente"}
+    oracle = load(build_mining.ORACLE_OUT)
+    for item in build_mining.CASE_LIST:
+        case = build_mining.case_for(item, oracle)
+        assert cases[case["id"]] == json.loads(build_cases.dump(case)), f"{case['id']}: cases/ no está al día, corra build_mining.py --stage cases"
+    assert {rel_of(c) for i, c in cases.items() if i.endswith("-taylor")} == {"taylor"}
+    assert {rel_of(c) for i, c in cases.items() if i.endswith("-mc")} == {"monte_carlo"}
+    assert rel_of(cases["MIN-rajo-napa-kh-lhs"]) == "latin_hypercube"
+
+
+def rel_of(case: dict) -> str:
+    return case["model"]["analysis"]["probabilistic"]["reliability"]["method"]
+
+
+def test_mining_models_use_a_fixed_surface_from_the_bishop_search_and_variables_of_every_kind():
+    surfaces = load(build_mining.SURFACES)
+    assert sorted(surfaces) == sorted(models.MODELS)
+    params = set()
+    for c in mining_cases():
+        a = c["model"]["analysis"]
+        assert c["model"]["version"] == "0.9" and "search" not in a and a["surface"]["type"] == "circle"
+        mid = {i: m for i, m, *_ in build_mining.CASE_LIST}[c["id"]]
+        assert a["surface"] == surfaces[mid]["surface"]
+        for v in a["probabilistic"]["variables"]:
+            params.add(v["target"].get("param") or v["target"].get("water") or "seismic")
+        # las variables del bloque son las de `models.variables` (salvo la variante de napa y kh)
+        if c["id"] != "MIN-rajo-napa-kh-lhs":
+            assert a["probabilistic"]["variables"] == models.variables(mid)[0]
+            assert a["probabilistic"]["correlations"] == models.variables(mid)[1]
+    assert {"gsi", "mi", "ucs", "disturbance", "unit_weight", "cohesion", "friction_angle", "undrained_strength",
+            "strength_gradient", "piezometric_shift", "seismic"} <= params, params
+
+
+def test_mining_oracle_checks_are_the_ones_the_tolerances_say_and_the_variant_is_identity_only():
+    for c in mining_cases():
+        methods = c["model"]["analysis"]["methods"]
+        by = {}
+        for k in c["checks"]:
+            by.setdefault(k["method"], []).append(k)
+        assert sorted(by) == sorted(methods)
+        for method, ks in by.items():
+            kinds = [k["criterion"] for k in ks]
+            assert kinds.count("identity") == 1
+            if c["id"] == "MIN-rajo-napa-kh-lhs":
+                assert kinds == ["identity"]
+            elif rel_of(c) == "taylor":
+                assert "oracle_taylor" in kinds and all(k["tol_rel"] == 0.005 for k in ks if k["criterion"] == "oracle_taylor")
+            else:
+                for k in ks:
+                    if k["criterion"] == "oracle_mc":
+                        assert k["tol_caso"] == (0.02 if k["quantity"] == "pof" else 0.04) and k["seeds"] == 20 and k["se_ref"] > 0
+        if c["id"].startswith("MIN-rajo-") and c["id"] != "MIN-rajo-napa-kh-lhs":
+            assert methods == ["bishop"]  # con Spencer el motor v0.7.0 no converge en el rajo HB (truncated_mass): ver README
+
+
+def test_mining_oracle_summary_has_20_seeds_per_model_and_method_and_the_oracle_agrees_with_the_reference_in_the_mean():
+    oracle = load(build_mining.ORACLE_OUT)
+    assert oracle["semillas"] == list(range(20)) and oracle["muestras"] == 10000
+    res = oracle["resultados"]
+    assert sorted(res) == sorted(f"{m}|{x}" for m in models.MODELS for x in ("bishop", "spencer"))
+    for key, r in res.items():
+        assert len(r["mc"]["pf_by_seed"]) == 20 and len(r["mc"]["beta_lognormal_by_seed"]) == 20
+    # el FS del oráculo en la media coincide con el de ref_prob (CLI v0.7.0) a 0,5 % (E9b, superficie fija)
+    for case_id in ("MIN-rajo-taylor", "MIN-botadero-taylor", "MIN-relave-taylor"):
+        ref = load(os.path.join(HERE, "refs", case_id + ".json"))
+        mid = {"rajo": "rajo_hoek_brown", "botadero": "botadero_mohr_coulomb", "relave": "relave_su_gradiente"}[case_id.split("-")[1]]
+        for r in ref["reliability"]["results"]:
+            o = res[f"{mid}|{r['method']}"]["taylor"]["fos"]
+            assert abs(r["fos"]["mean"] - o) <= 0.005 * o, (case_id, r["method"], r["fos"]["mean"], o)
 
 
 # ------------------------------------------------------------------------------------------- criterios, por unidad

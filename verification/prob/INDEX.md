@@ -3,12 +3,19 @@
 Generado por `build_cases.py` y `mining/build_mining.py`. No editar a mano.
 Fuente de las filas y del oráculo: cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope, entradas de `reliability` en el commit `0f07e7a`.
 
-Casos: **26** (filas de cSlope: **26**; modelos de minería: **0**), con **88** checks (vinculantes: **66**; informativos: **22**).
+Casos: **33** (filas de cSlope: **26**; modelos de minería: **7**), con **120** checks (vinculantes: **98**; informativos: **22**).
 
 Checks por método: Bishop / Spencer / Morgenstern-Price / Janbu simplificado / Janbu corregido.
 
 | id | título | confiabilidad | checks (B/S/MP/JS/JC) | criterios | versión |
 |---|---|---|---|---|---|
+| MIN-botadero-mc | Botadero Mohr-Coulomb con c y φ correlacionados (batería probabilística M2) · monte_carlo | monte_carlo | 3 / 3 / 0 / 0 / 0 | identity, oracle_mc | 0.9 |
+| MIN-botadero-taylor | Botadero Mohr-Coulomb con c y φ correlacionados (batería probabilística M2) · taylor | taylor | 3 / 3 / 0 / 0 / 0 | identity, oracle_taylor | 0.9 |
+| MIN-rajo-mc | Rajo con macizo Hoek-Brown, napa y kh (batería probabilística M2) · monte_carlo | monte_carlo | 3 / 0 / 0 / 0 / 0 | identity, oracle_mc | 0.9 |
+| MIN-rajo-napa-kh-lhs | Rajo con macizo Hoek-Brown: la napa y kh como variables (solo identidad con ref_prob.py) · latin_hypercube | latin_hypercube | 1 / 1 / 0 / 0 / 0 | identity | 0.9 |
+| MIN-rajo-taylor | Rajo con macizo Hoek-Brown, napa y kh (batería probabilística M2) · taylor | taylor | 3 / 0 / 0 / 0 / 0 | identity, oracle_taylor | 0.9 |
+| MIN-relave-mc | Relave con Su y gradiente de Su (batería probabilística M2) · monte_carlo | monte_carlo | 3 / 3 / 0 / 0 / 0 | identity, oracle_mc | 0.9 |
+| MIN-relave-taylor | Relave con Su y gradiente de Su (batería probabilística M2) · taylor | taylor | 3 / 3 / 0 / 0 / 0 | identity, oracle_taylor | 0.9 |
 | V021a-beta-mc-00 | Congress Street cut, probabilistic (tangent to clay 2) (beta-mc) · Bishop, superficie c-22.151_20.872_30.012, fuente s2 | monte_carlo | 3 / 0 / 0 / 0 / 0 | identity, oracle_mc, programs | 0.9 |
 | V021a-pf-mc-00 | Congress Street cut, probabilistic (tangent to clay 2) (pf-mc) · Bishop, superficie c-22.151_20.872_30.012, fuente s2 | monte_carlo | 3 / 0 / 0 / 0 / 0 | identity, oracle_mc, programs | 0.9 |
 | V021a-pf-mc-15 | Chowdhury & Xu (1995) example 1, probability of failure (pf-mc) · Morgenstern-Price, superficie c-22.188_20.908_30.049, fuente sw | monte_carlo | 0 / 0 / 3 / 0 / 0 | identity, oracle_mc, programs | 0.9 |
