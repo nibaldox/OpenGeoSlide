@@ -457,7 +457,16 @@ export function buildWallReview(
 /** Lo que de un talud (`ModelDoc`) mira la firma del origen. */
 export interface SignedDoc {
   regions: readonly { material: string; polygon: readonly Point[] }[];
-  materials: readonly { id: string; name?: string | null; cohesion?: number | null; friction_angle?: number | null; unit_weight?: number | null }[];
+  materials: readonly {
+    id: string;
+    name?: string | null;
+    model?: string | null;
+    cohesion?: number | null;
+    friction_angle?: number | null;
+    unit_weight?: number | null;
+    unit_weight_sat?: number | null;
+    ru?: number | null;
+  }[];
   reinforcements?: readonly unknown[];
   analysis?: { seismic?: { kh?: number; kv?: number } | null };
 }
@@ -475,13 +484,14 @@ function stable(value: unknown): string {
 }
 
 /**
- * La firma de lo que la revisión valida: las regiones (y con ellas el material de cada una), c′, φ′ y γ del material rígido, los refuerzos
- * (cabezas, puntas y capacidades, y todo lo demás de cada uno) y k_h y k_v. Cambiar cualquiera de ellos descarta el origen.
+ * La firma de lo que la revisión valida: las regiones (y con ellas el material de cada una), el modelo, c′, φ′, γ, γ_sat y r_u del material
+ * rígido (MB-E32.10: γ_sat y r_u cambian el peso y el empuje sin tocar la geometría; r_u ausente es 0), los refuerzos (cabezas, puntas y
+ * capacidades, y todo lo demás de cada uno) y k_h y k_v. Cambiar cualquiera de ellos descarta el origen.
  */
 export function originSignature(doc: SignedDoc): string {
   return stable({
     regions: doc.regions.map((r) => [r.material, r.polygon]),
-    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.cohesion, m.friction_angle, m.unit_weight]),
+    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
     reinforcements: doc.reinforcements ?? [],
     seismic: [doc.analysis?.seismic?.kh ?? 0, doc.analysis?.seismic?.kv ?? 0],
   });

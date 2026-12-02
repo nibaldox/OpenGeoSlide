@@ -516,6 +516,25 @@ describe('firma del origen: qué lo descarta (MB-E31.3)', () => {
     }
   });
 
+  it('MB-E32.10 (R-3-13a): γ_sat y r_u del material «Muro (región rígida)» también descartan; r_u ausente es lo mismo que 0', () => {
+    const withSat = (): SignedDoc => {
+      const d = doc();
+      d.materials = [d.materials[0]!, { ...d.materials[1]!, unit_weight_sat: 25, ru: 0 }];
+      return d;
+    };
+    const base = startWallState(BERLIN, withSat());
+    expect(wallChanged(base, withSat())).toBe(false);
+    for (const patch of [{ unit_weight_sat: 22 }, { ru: 0.3 }, { model: 'undrained' }]) {
+      const d = withSat();
+      d.materials = [d.materials[0]!, { ...d.materials[1]!, ...patch }];
+      expect(wallChanged(base, d), JSON.stringify(patch)).toBe(true);
+    }
+    // El mismo talud sin `ru` (la copia canónica del borrador lo puede omitir) no cambia.
+    const noRu = withSat();
+    noRu.materials = [noRu.materials[0]!, { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45, unit_weight: 24, unit_weight_sat: 25 }];
+    expect(wallChanged(base, noRu)).toBe(false);
+  });
+
   it('los anclajes: quitarlos, o cambiar su punta, su cabeza o su capacidad, descartan', () => {
     const removed = doc();
     removed.reinforcements = [];
