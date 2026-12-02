@@ -44,7 +44,7 @@ const MURO_OLA_MAX_CRECIMIENTO = 1024;
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
 const WALL_PDF_MARK = Buffer.from(WALL_PDF_TEXT, 'utf8');
 // El módulo de los casos de muro (MB-E28) se reconoce por el título de su sección, que solo aparece en él.
-const WALL_CASES_TEXT = 'Magnitudes no publicadas';
+const WALL_CASES_TEXT = 'Magnitudes publicadas que no se comparan';
 const WALL_CASES_MARK = Buffer.from(WALL_CASES_TEXT, 'utf8');
 // El banco (`/?bench=1`) se reconoce por su texto de fin de medición, que solo aparece en su módulo.
 const BENCH_TEXT = 'Benchmark terminado.';

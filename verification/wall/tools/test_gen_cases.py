@@ -24,6 +24,8 @@ ESPERADOS = {
     "muro-c-das-tablestaca": (14, {"C13", "C14", "C15"}),
     "muro-d-craig-6-4": (7, {"D4"}),
 }
+# MB-E31.10: solo Das lleva una nota bajo «Magnitudes publicadas que no se comparan».
+CON_NOTA = {"muro-c-das-tablestaca"}
 CLAVES_CASO = ["id", "title", "document", "source", "source_note", "checks", "excluded"]
 CLAVES_CHECK = {"id", "label", "unit", "path", "published", "tolerance", "published_by", "note"}
 RUTA = re.compile(r"^[a-z_0-9]+(\[\d+\]|\[[a-z_]+=[^\]]+\])*(\.[a-z_0-9]+(\[\d+\]|\[[a-z_]+=[^\]]+\])*)*$")
@@ -64,7 +66,7 @@ def test_checks_y_excluidos_por_caso():
 
 def test_forma_de_cada_caso_y_de_cada_check():
     for nombre, caso in _cargar().items():
-        assert list(caso) == CLAVES_CASO, nombre
+        assert list(caso) == CLAVES_CASO + (["excluded_note"] if nombre in CON_NOTA else []), nombre
         assert caso["id"] == nombre
         ids = [c["id"] for c in caso["checks"]]
         assert len(ids) == len(set(ids)), nombre
@@ -107,3 +109,14 @@ def test_sin_rutas_locales_ni_nombres_del_curso():
         # Las rutas locales no entran en lo versionado (el literal se arma por partes para no ser él mismo un hallazgo).
         assert "/ho" + "me/" not in texto and "/Us" + "ers/" not in texto, p.name
         assert texto.endswith("}\n"), p.name
+
+
+def test_fuentes_con_pagina_o_sin_ella_dicho_y_das_no_confirmado():
+    """MB-E31.10: cada caso da sus páginas (pp.) o dice «página no indicada en la fuente consultada»; Das, además, no confirmado."""
+    for nombre, caso in _cargar().items():
+        texto = caso["source"] + " " + caso["source_note"]
+        assert re.search(r"pp?\. \d|[Pp]ágina no indicada en la fuente consultada", texto), nombre
+        assert "El oráculo no indica páginas" not in texto, nombre
+    das = _cargar()["muro-c-das-tablestaca"]
+    assert all("no confirmada en el libro" in c["published_by"] for c in das["checks"])
+    assert "no valida el diseño de la ficha" in das["excluded_note"]

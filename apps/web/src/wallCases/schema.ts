@@ -2,6 +2,7 @@
 // `verification/wall/cases/`, y lo que protege a la vista de un caso mal formado. Devuelve los problemas; vacío si es válido.
 
 const CASE_KEYS = ['id', 'title', 'document', 'source', 'source_note', 'checks', 'excluded'];
+const CASE_ALLOWED = [...CASE_KEYS, 'excluded_note'];
 const CHECK_REQUIRED = ['id', 'label', 'unit', 'path', 'published', 'tolerance', 'published_by'];
 const CHECK_KEYS = [...CHECK_REQUIRED, 'note'];
 const EXCLUDED_REQUIRED = ['id', 'label', 'unit', 'reason'];
@@ -19,7 +20,8 @@ function keysOf(where: string, obj: Record<string, unknown>, required: string[],
 export function validateWallCase(data: unknown): string[] {
   const out: string[] = [];
   if (!isObject(data)) return ['el caso no es un objeto'];
-  keysOf('caso', data, CASE_KEYS, CASE_KEYS, out);
+  keysOf('caso', data, CASE_KEYS, CASE_ALLOWED, out);
+  if ('excluded_note' in data && !isText(data.excluded_note)) out.push('caso: «excluded_note» debe ser un texto no vacío');
   for (const k of ['id', 'title', 'document', 'source', 'source_note'] as const) if (k in data && !isText(data[k])) out.push(`caso: «${k}» debe ser un texto no vacío`);
   if (isText(data.document) && !/^apps\/web\/src\/wall\/examples\/[^/]+\.ogw\.json$/.test(data.document)) {
     out.push('caso: «document» debe ser una ruta de apps/web/src/wall/examples/*.ogw.json');

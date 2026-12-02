@@ -3,7 +3,7 @@
   "title": "Das ejemplo 9.1: tablestaca en voladizo en arena",
   "document": "apps/web/src/wall/examples/das_tablestaca.ogw.json",
   "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed., ejemplo 9.1 (tablestaca en voladizo en suelo granular).",
-  "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro. El número de ejemplo cambia con la edición (14.1 en la 8.ª y 18.1 en la 9.ª).",
+  "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro; página no indicada en la fuente consultada. El número de ejemplo cambia con la edición (14.1 en la 8.ª y 18.1 en la 9.ª).",
   "checks": [
     {
       "id": "C1",
@@ -12,7 +12,7 @@
       "path": "sheet_pile.ka",
       "published": 0.307,
       "tolerance": 0.002,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C2",
@@ -21,7 +21,7 @@
       "path": "sheet_pile.kp_design",
       "published": 3.25,
       "tolerance": 0.002,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C3",
@@ -30,7 +30,7 @@
       "path": "sheet_pile.sigma1",
       "published": 9.763,
       "tolerance": 0.002,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C4",
@@ -39,7 +39,7 @@
       "path": "sheet_pile.sigma2",
       "published": 18.53,
       "tolerance": 0.002,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C5",
@@ -48,7 +48,7 @@
       "path": "sheet_pile.l3",
       "published": 0.66,
       "tolerance": 0.01,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C6",
@@ -57,7 +57,7 @@
       "path": "sheet_pile.p",
       "published": 58.32,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C7",
@@ -66,7 +66,7 @@
       "path": "sheet_pile.zbar",
       "published": 2.23,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C8",
@@ -75,7 +75,7 @@
       "path": "sheet_pile.sigma5",
       "published": 214.66,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C9",
@@ -84,7 +84,7 @@
       "path": "sheet_pile.a1",
       "published": 7.66,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1",
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)",
       "note": "Unidad inferida por dimensiones; el oráculo no la indica."
     },
     {
@@ -94,7 +94,7 @@
       "path": "sheet_pile.a2",
       "published": 16.65,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1",
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)",
       "note": "Unidad inferida por dimensiones; el oráculo no la indica."
     },
     {
@@ -104,7 +104,7 @@
       "path": "sheet_pile.a3",
       "published": 151.93,
       "tolerance": 0.01,
-      "published_by": "Das, ej. 9.1",
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)",
       "note": "Unidad inferida por dimensiones; el oráculo no la indica."
     },
     {
@@ -114,7 +114,7 @@
       "path": "sheet_pile.a4",
       "published": 230.72,
       "tolerance": 0.01,
-      "published_by": "Das, ej. 9.1",
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)",
       "note": "Unidad inferida por dimensiones; el oráculo no la indica."
     },
     {
@@ -124,7 +124,7 @@
       "path": "sheet_pile.z_prime",
       "published": 2.04,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     },
     {
       "id": "C17",
@@ -133,7 +133,7 @@
       "path": "sheet_pile.max_moment",
       "published": 209.39,
       "tolerance": 0.005,
-      "published_by": "Das, ej. 9.1"
+      "published_by": "Das, ej. 9.1 (cifra no confirmada en el libro)"
     }
   ],
   "excluded": [
@@ -158,5 +158,6 @@
       "published": 5.46,
       "reason": "Depende de L_4: 0,66 + 4,8 con el libro y 0,66 + 4,747 con la raíz."
     }
-  ]
+  ],
+  "excluded_note": "La ficha D y L_4 no se comparan (conflicto de fuentes): «Cumple» en este caso no valida el diseño de la ficha, solo los pasos intermedios."
 }

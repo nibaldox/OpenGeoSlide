@@ -3,7 +3,7 @@
   "title": "Kramer ejemplo 11.1: empuje sísmico sobre un muro vertical",
   "document": "apps/web/src/wall/examples/kramer_ejemplo_11_1.ogw.json",
   "source": "Kramer, S. L. (1996). Geotechnical Earthquake Engineering, ejemplo 11.1.",
-  "source_note": "El oráculo no indica páginas. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
+  "source_note": "Página no indicada en la fuente consultada. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
   "checks": [
     {
       "id": "B2",

@@ -4,7 +4,7 @@
 // Comprueba, en cada tema y ancho:
 //   - el filtro: «Taludes» es lo de hoy (métodos, «Medir», sección); «Muros» lista los cuatro casos, sin esos controles;
 //   - los cuatro casos calculan con todos sus checks «Cumple» y el número de filas esperado (13, 6, 14 y 7), con las
-//     columnas Magnitud, Publicado, Calculado, Diferencia (%), Tolerancia (%), Estado y Fuente y «Magnitudes no publicadas»;
+//     columnas Magnitud, Publicado, Calculado, Diferencia (%), Tolerancia (%), Estado y Fuente y «Magnitudes publicadas que no se comparan»;
 //   - «Taludes» sigue igual: un caso de talud calcula y su tabla «Verificación» aparece;
 //   - axe sin violaciones serias ni críticas, sin errores de consola ni de página, sin respuestas HTTP ≥ 400 y sin «_»
 //     visible fuera de `code`, `pre` y `textarea`.
@@ -36,12 +36,12 @@ const ANCHOS = [
   { w: 1440, h: 900 },
   { w: 390, h: 844 },
 ];
-/** Los cuatro casos de MB-E28: filas de la tabla «Verificación» y de «Magnitudes no publicadas». */
+/** Los cuatro casos de MB-E28: filas de la tabla «Verificación» y de «Magnitudes publicadas que no se comparan». */
 const CASOS = [
-  { titulo: /FHWA ejemplo de diseño 1/, tipo: 'Muro berlinés anclado', fuente: /FHWA-IF-99-015/, filas: 13, excluidas: 3 },
-  { titulo: /Kramer ejemplo 11\.1/, tipo: 'Empuje sísmico', fuente: /Kramer, S\. L\. \(1996\)/, filas: 6, excluidas: 1 },
-  { titulo: /Das ejemplo 9\.1/, tipo: 'Tablestaca en voladizo', fuente: /copias de terceros/, filas: 14, excluidas: 3 },
-  { titulo: /Craig ejemplo 6\.4/, tipo: 'Muro en voladizo', fuente: /pp\. 189-190/, filas: 7, excluidas: 1 },
+  { titulo: /FHWA ejemplo de diseño 1/, tipo: 'Muro berlinés anclado', fuente: /FHWA-IF-99-015/, filas: 13, excluidas: 3, nota: false, pagina: /[Pp]ágina no indicada en la fuente consultada/ },
+  { titulo: /Kramer ejemplo 11\.1/, tipo: 'Empuje sísmico', fuente: /Kramer, S\. L\. \(1996\)/, filas: 6, excluidas: 1, nota: false, pagina: /[Pp]ágina no indicada en la fuente consultada/ },
+  { titulo: /Das ejemplo 9\.1/, tipo: 'Tablestaca en voladizo', fuente: /copias de terceros/, filas: 14, excluidas: 3, nota: true, pagina: /página no indicada en la fuente consultada/ },
+  { titulo: /Craig ejemplo 6\.4/, tipo: 'Muro en voladizo', fuente: /pp\. 189-190/, filas: 7, excluidas: 1, nota: false, pagina: /pp\. 189-190/ },
 ];
 /** Los títulos completos, de los JSON de `verification/wall/cases/` (en el orden del selector: A, B, C, D). */
 const CARPETA_CASOS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../verification/wall/cases');
@@ -147,7 +147,7 @@ async function recorrido(browser, { tema, tag }, vp) {
     check(`${etiqueta}: «Muros» muestra los casos de muro sin los métodos, «Medir» ni la sección del talud`, (await radioMuros.isChecked()) && (await page.getByText('Métodos', { exact: true }).count()) === 0 && (await page.getByRole('button', { name: /^Medir/ }).count()) === 0 && (await page.getByRole('heading', { name: 'Sección', exact: true }).count()) === 0, {});
     const opciones = await page.locator('[data-testid="wall-case-select"] option').allTextContents();
     check(`${etiqueta}: el selector lista los cuatro casos de muro`, opciones.length === 4 && CASOS.every((c, i) => c.titulo.test(opciones[i] ?? '')), { opciones });
-    check(`${etiqueta}: antes de calcular no hay tabla «Verificación» y sí «Magnitudes no publicadas»`, (await page.locator('[data-testid="wall-cases-table"]').count()) === 0 && (await page.getByRole('heading', { name: 'Magnitudes no publicadas', exact: true }).isVisible()), {});
+    check(`${etiqueta}: antes de calcular no hay tabla «Verificación» y sí «Magnitudes publicadas que no se comparan» (MB-E31.10, antes «no publicadas»)`, (await page.locator('[data-testid="wall-cases-table"]').count()) === 0 && (await page.getByRole('heading', { name: 'Magnitudes publicadas que no se comparan', exact: true }).isVisible()) && (await page.getByRole('heading', { name: 'Magnitudes no publicadas', exact: true }).count()) === 0, {});
 
     for (const [i, caso] of CASOS.entries()) {
       const id = `${etiqueta}: ${opciones[i]?.slice(0, 22)}`;
@@ -173,7 +173,13 @@ async function recorrido(browser, { tema, tag }, vp) {
       check(`${id}: el resumen dice «${caso.filas} de ${caso.filas} magnitudes cumplen»`, (await page.locator('[data-testid="wall-cases-summary"]').innerText()).trim() === `${caso.filas} de ${caso.filas} magnitudes cumplen.`, {});
       check(`${id}: cada fila trae publicado, calculado, diferencia, tolerancia y fuente`, filas.every((f) => f.length === 7 && f.slice(1, 5).every((c) => c !== '' && c !== '—') && f[6] !== ''), { filas: filas.filter((f) => f.slice(1, 5).some((c) => c === '' || c === '—')) });
       const noPub = await filasDe(page, '[data-testid="wall-cases-excluded"]');
-      check(`${id}: «Magnitudes no publicadas» lista ${caso.excluidas} con su motivo, debajo de la tabla`, noPub.length === caso.excluidas && noPub.every((f) => f.length === 3 && f[2].length > 10) && (await page.evaluate(() => document.querySelector('[data-testid="wall-cases-table"]').getBoundingClientRect().top < document.querySelector('[data-testid="wall-cases-excluded"]').getBoundingClientRect().top)), { noPub });
+      check(`${id}: «Magnitudes publicadas que no se comparan» lista ${caso.excluidas} con su motivo, debajo de la tabla`, noPub.length === caso.excluidas && noPub.every((f) => f.length === 3 && f[2].length > 10) && (await page.evaluate(() => document.querySelector('[data-testid="wall-cases-table"]').getBoundingClientRect().top < document.querySelector('[data-testid="wall-cases-excluded"]').getBoundingClientRect().top)), { noPub });
+      // MB-E31.10: la nota de Das, y las fuentes con página o con «página no indicada en la fuente consultada».
+      const nota = await page.locator('[data-testid="wall-cases-excluded-note"]').allInnerTexts();
+      check(`${id}: ${caso.nota ? 'una nota dice que la ficha D y L4 no se comparan y que «Cumple» no valida el diseño de la ficha' : 'sin nota de magnitudes no comparadas'}`, caso.nota ? nota.length === 1 && /La ficha D y L4 no se comparan/.test(nota[0]) && /«Cumple» en este caso no valida el diseño de la ficha/.test(nota[0]) : nota.length === 0, { nota });
+      const fuente = await page.locator('[data-testid="wall-case-source"]').innerText();
+      check(`${id}: la fuente dice la página o «página no indicada en la fuente consultada»`, caso.pagina.test(fuente), { fuente });
+      if (i === 2) check(`${id}: cada cifra de la columna Fuente dice que no está confirmada en el libro`, filas.every((f) => /no confirmada en el libro/.test(f[6])), { fuentes: filas.map((f) => f[6]).slice(0, 3) });
       if (i === 3) {
         const d7 = filas.find((f) => f[0].startsWith('FS al volcamiento'));
         check(`${id}: FS al volcamiento: publicado 2,58, calculado 2,5844, diferencia +0,17 %, tolerancia 1 %`, d7 !== undefined && d7[1] === '2,58' && d7[2] === '2,5844' && d7[3] === '+0,17' && d7[4] === '1', { d7 });

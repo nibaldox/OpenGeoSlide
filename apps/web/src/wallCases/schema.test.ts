@@ -64,6 +64,13 @@ describe('validateWallCase', () => {
     expect(mut((c) => ((c.checks[1] as { id: string }).id = (c.checks[0] as { id: string }).id)).join()).toContain('repetido');
     expect(mut((c) => ((c.excluded[0] as { id: string }).id = (c.checks[0] as { id: string }).id)).join()).toContain('ya es un check');
   });
+  it('la nota de las magnitudes no comparadas es opcional, de texto, y solo Das la trae (MB-E31.10)', () => {
+    expect(entries.filter((e) => e.wallCase.excluded_note !== undefined).map((e) => e.wallCase.id)).toEqual(['muro-c-das-tablestaca']);
+    expect(entries.find((e) => e.wallCase.id === 'muro-c-das-tablestaca')!.wallCase.excluded_note).toContain('no valida el diseño de la ficha');
+    expect(mut((c) => ((c as unknown as Record<string, unknown>).excluded_note = '  ')).join()).toContain('«excluded_note» debe ser un texto no vacío');
+    expect(mut((c) => ((c as unknown as Record<string, unknown>).nota = 'x')).join()).toContain('campo desconocido «nota»');
+  });
+
   it('un caso sin checks no vale', () => {
     expect(mut((c) => (c.checks = [])).join()).toContain('«checks»');
   });
