@@ -4198,6 +4198,8 @@ Solo aparece con el bloque. Todo número es finito; un resultado no finito es `I
   `pof_normal`, `pof_lognormal`), `histogram` (`min`, `max` y 30 `counts`; solo MC y LHS), `taylor` (solo con Taylor: `fos_mean`,
   `sd` y `terms[]` con `fos_plus`, `fos_minus`, `step_plus`, `step_minus` y `half_delta`), y `warnings`.
 - `reliability.samples`, `seed` y `mode` aparecen con MC y LHS; con `taylor` no.
+- Con `store_samples: true`, cada método trae `samples`: `variables`, `values` (N × n, en orden de índice), `fos` (nulo en las
+  fallidas) y `failure` (la causa de cada fallida, nula en las válidas).
 - `sensitivity.results[].variables[]`, ordenadas por `swing`: `values`, `fos` (nulo con su causa en `failure` si no
   converge), `fos_at_low`, `fos_at_high` y `swing = |alto − bajo|`.
 
