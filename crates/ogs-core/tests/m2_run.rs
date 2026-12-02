@@ -246,7 +246,8 @@ fn the_indices_and_their_probabilities_are_the_reference() {
         "a mean below 1 has a negative index"
     );
     assert_eq!(pof_from_beta(None), None);
-    // PROPUESTA §8 (Taylor of V101): F = 1.333916, σF = 0.128404 → β_N 2.6005, β_LN 2.9520, Φ(−β_LN) 0.001579.
+    // Prototipo lognormal de s07 (PROPUESTA §8): F = 1.333916, σF = 0.128404 → β_N 2.6005, β_LN 2.9520, Φ(−β_LN) 0.001579.
+    // No es la fila Taylor de V101 (normales, círculo de E19a.8; β_LN 2.3268): son c, φ y γ lognormales.
     let bl = beta_lognormal(1.333916, 0.128404).unwrap();
     assert!((beta_normal(1.333916, 0.128404).unwrap() - 2.6005).abs() < 5e-5);
     assert!((bl - 2.9520).abs() < 5e-5, "{bl}");
@@ -704,8 +705,8 @@ fn f64_of(v: &Value) -> f64 {
 }
 
 #[test]
-fn taylor_of_v101_is_the_reference_through_analyze() {
-    // PROPUESTA §8 (s07): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
+fn taylor_of_the_lognormal_prototype_s07_is_the_reference_through_analyze() {
+    // Prototipo lognormal de s07 (PROPUESTA §8): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
     // +0.075367, −0.035679; 7 evaluations, and no PoF by count (Taylor has no sample).
     let doc = reliability(s07(), json!({"method": "taylor"}));
     let (report, p) = run(&doc);

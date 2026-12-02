@@ -867,7 +867,7 @@ Arnés `verification/prob/run.py` con el `ogs` de este worktree (`ogs 0.7.0` del
 
 | criterio | vinculantes | pasan | informativos | cumplen |
 |---|---|---|---|---|
-| `identity` (misma semilla y N que `ref_prob.py`, 1e-12) | 38 | 38 | — | — |
+| `identity` (misma semilla y N que `ref_prob.py`, 1e-12; también la causa de las fallidas, las cotas de la PoF y `failures_seen_by`) | 38 | 38 | — | — |
 | `oracle_taylor` (0,5 % de β del oráculo) | 17 | 17 | — | — |
 | `oracle_mc` (media de 20 semillas del oráculo) | 21 | 21 | 9 | 3 |
 | `programs` (rango de cSlope) | 13 | 13 | 10 | 1 |
@@ -894,13 +894,14 @@ Notas de lectura:
 
 | caso | modelo | variables | notas |
 |---|---|---|---|
-| `MIN-rajo-{taylor,mc}` | pared de 100 m, Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8), napa que sube hacia la cresta, `kh` = 0,05 | GSI, mi (ρ 0,4), σci, D, γ | solo con Bishop: con Spencer, el motor no converge en 1,6 % a 5 % de las muestras |
+| `MIN-rajo-{taylor,mc}` | pared de 100 m, Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8), napa que sube hacia la cresta, `kh` = 0,05 | GSI, mi (ρ 0,4), σci, D, γ | solo con Bishop: con Spencer, el motor no converge (`no_lambda_root`, guarda `m_α`) en 1,4 % de las muestras con el círculo de Bishop y en 4,1 % con el de Spencer (X51); [límites](limitaciones.md#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b) |
 | `MIN-botadero-{taylor,mc}` | botadero de 40 m a 36° (c 10 kPa, φ 33°, γ 19) sobre fundación competente | c, φ (ρ −0,5), γ | |
 | `MIN-relave-{taylor,mc}` | talud de relave de 15 m a 2,5H:1V, Su = 15 kPa en la cresta, gradiente de 1,5 kPa/m | Su, gradiente (ρ 0,5), γ | |
-| `MIN-rajo-napa-kh-lhs` | el rajo con napa (uniforme −10 a +2,5 m) y `kh` (triangular 0 a 0,12) como variables; LHS N = 2000; Bishop y Spencer | GSI, mi, napa, kh | solo se compara con `ref_prob.py` (identidad); no hay oráculo para esas variables |
+| `MIN-rajo-napa-kh-lhs` | el rajo con napa (uniforme −10 a +2,5 m) y `kh` (triangular 0 a 0,12) como variables; LHS N = 2000; Bishop y Spencer | GSI, mi, napa, kh | solo se compara con `ref_prob.py` (identidad, también la causa `no_lambda_root` de las 232 fallidas de Spencer, las cotas de la PoF y `failures_seen_by`, E19b); no hay oráculo para esas variables |
 
-Las tolerancias de la batería (`tol_caso` de 0,02 en la PoF y de 0,04 en β_LN; 0,5 % en Taylor) se fijaron antes de ver
-los resultados, según `verification/prob/README.md`.
+Las tolerancias de la batería (`tol_caso` de la PoF a 0,10 relativo a la referencia, E19b.5, y de 0,04 en β_LN; 0,5 % en
+Taylor) se fijaron antes de ver los resultados, según `verification/prob/README.md`. Con `max(tol_caso, 3·SE_dif)`, la banda de
+la PoF la fija `tol_caso` solo en `MIN-relave-mc`; en los demás casos manda 3·SE_dif.
 
 ### Lo que no cubre
 

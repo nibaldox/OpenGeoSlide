@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, publicado con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18t, y con el bloque M2: análisis probabilístico, formato v0.9, todavía sin publicar, según `briefs/09_CONTRATOS_M2.md` y su enmienda E19a), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, publicado con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18t, y con el bloque M2: análisis probabilístico, formato v0.9, todavía sin publicar, según `briefs/09_CONTRATOS_M2.md` y sus enmiendas E19a y E19b), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -1253,11 +1253,12 @@ el 75,6 % de los vectores y lleva ρ a −0,47; la CDF por variable conserva la 
 | V062h | +0,247 | 0,129 | sí |
 | V062i | +0,145 | 0,148 | **sí según el texto; no según la tabla** |
 
-Las nueve filas van de +0,035 a +0,316. El texto de `REGLA_CONVERSION.md` §3.2 cuenta V062i entre las cinco que caen fuera
-de `max(tol_caso, 3·SE)`, pero con las columnas de esa tabla (+0,145 frente a 0,148) queda dentro por poco. Esa discrepancia
-está sin resolver en la fuente. Para las filas V062, la referencia vinculante es la de F9.2 (`ref_f92`, E19a.4), y la banda
-de cSlope es informativa. Un usuario que compare β_LN con cSlope en esas filas verá diferencias de hasta +0,316. No se
-ajustó ninguna tolerancia (E19a.7).
+Cifras corregidas (E19b.6): con truncamiento y correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a
++0,316 en las nueve filas V062. El texto de `REGLA_CONVERSION.md` §3.2 cuenta cinco filas fuera de `max(tol_caso, 3·SE)`, con
++0,145 a +0,316; con las columnas de la tabla, V062i (+0,145 frente a 3·SE = 0,148) queda dentro por poco, y fuera quedan
+cuatro (a, d, e y h, de +0,247 a +0,316). Para las filas V062, la referencia vinculante es la de F9.2 (`ref_f92`, E19a.4), y
+la banda de cSlope es informativa. Un usuario que compare β_LN con cSlope en esas filas verá diferencias de hasta +0,316. No
+se ajustó ninguna tolerancia (E19a.7).
 
 ### 3. PoF por conteo y Φ(−β) no coinciden
 
@@ -1305,12 +1306,63 @@ v0.7.0). El módulo probabilístico usa fdlibm para `erfc` (`crates/ogs-core/src
   `invalid_unit_weight_sat`.
 - **Muestras fallidas.** No entran en el denominador de la PoF. Si son más del 1 % de N, el motor avisa
   `probabilistic_failed_samples`. Con menos de 2 válidas, el método queda en `NotConverged("prob_no_valid_samples")` y no
-  informa estadísticos. Una PoF calculada sobre pocas válidas describe solo las muestras que convergieron.
+  informa estadísticos. Una PoF calculada sobre pocas válidas describe solo las muestras que convergieron. Con fallidas,
+  el informe trae además las cotas de la PoF, lo que ven los otros métodos y el aviso `pof_failed_sensitive`
+  ([sección 8](#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b)).
 - **Taylor es lineal.** Su β vale mientras F sea casi lineal en las variables. X48 §0 compara en dos casos: Taylor da β 2,95
   frente a 2,98 ± 0,10 de Monte Carlo (caso A), y 1,41 frente a 1,43 ± 0,05 (caso B). Esos son valores del prototipo, no del motor.
 - **Sensibilidad (F9.6).** Varía una variable a la vez, con las demás en la media. No ve interacciones entre variables.
 
-### 8. Lo que el bloque no mide todavía
+### 8. Muestras fallidas: la cola débil y las cotas de la PoF (E19b)
+
+Una muestra es fallida cuando el método no converge o su FS no es finito y positivo (F9.4). No entra en el denominador de la
+PoF. Eso es del lado inseguro cuando las fallidas son las muestras débiles, que es donde está la cola de F.
+
+**Cotas de la PoF (E19b.1).** Con `n_failed > 0`, Monte Carlo y LHS informan `pof.bounds = { low, high }`, con
+`low = #(F < 1)/N` (las fallidas como seguras) y `high = (#(F < 1) + n_failed)/N` (las fallidas como fallas), `N` las muestras
+pedidas. La PoF primaria sigue siendo la de F9.4 y queda entre las dos. Sin fallidas, el campo no se serializa.
+
+**Lo que ven los otros métodos (E19b.2).** Con más de un método, cada método con fallidas informa `failures_seen_by`: por cada
+otro método, cuántas de sus muestras fallidas convergieron en él y en cuántas dio F < 1.
+
+**Aviso `pof_failed_sensitive` (E19b.3).** Cuando hay fallidas y `bounds.high ≥ 2·pof` (o `pof = 0`), contar las fallidas como
+fallas podría al menos duplicar la PoF. El aviso no dice que la PoF sea errónea: dice que depende de lo que se suponga de
+las muestras que no convergieron. Taylor no tiene PoF por conteo y no cambia.
+
+**El rajo con Hoek-Brown (E19b.7, X51).** El caso `MIN-rajo-napa-kh-lhs` (`verification/prob/cases/`: GSI y mi, la napa y `kh`
+como variables; LHS de 2000 muestras, semilla 0, Bishop y Spencer sobre el mismo círculo) da, con el CLI del bloque:
+
+| | Bishop | Spencer |
+|---|---|---|
+| válidas / fallidas | 2000 / 0 | 1768 / 232 (`no_lambda_root`) |
+| PoF por conteo | 41/2000 = 0,0205 | 14/1768 = 0,0079 |
+| `pof.bounds` | no hay | 14/2000 = 0,0070 a 246/2000 = 0,123 |
+| FS mínimo | 0,788 | 0,942 |
+| β lognormal | 2,18 | 2,53 |
+| `failures_seen_by` | no hay | Bishop: las 232 convergen y 23 dan F < 1 |
+| avisos | — | `probabilistic_failed_samples`, `pof_failed_sensitive` |
+
+Las 232 fallidas de Spencer son las muestras débiles (GSI y σci bajos; D y γ altos). La PoF de Spencer (0,0079) es menos
+de la mitad de la de Bishop (0,0205) sobre las mismas muestras y el mismo círculo, y excluir esas muestras del
+denominador da una PoF menor y un β mayor que los de las muestras que sí se evaluaron: del lado inseguro. En ese caso, compare
+con Bishop, que converge en las 2000, y lea la PoF de Spencer con sus cotas. La tasa de fallo depende de la superficie: con las
+10 000 muestras de Monte Carlo de `MIN-rajo-mc` (semilla 0) evaluadas con Spencer, Spencer no converge en 143 (1,4 %) sobre el
+círculo de Bishop y en 408 (4,1 %) sobre el que Spencer encuentra con el modelo en la media (X51 §1; con el círculo de Bishop,
+el CLI del bloque y el v0.7.0 en modo determinista dan los mismos estados muestra a muestra).
+
+**Spencer con raíz de λ fuera de la admisibilidad (bajo confinamiento Hoek-Brown).** La razón de estado es `no_lambda_root`, no
+`truncated_mass`: `truncated_mass` es una nota informativa de corte de la masa (E10a) que va primero en `warnings`, y la razón
+del estado va después (X51 §2). En algunas superficies de bajo confinamiento (GSI bajo, σci bajo, D alto), la raíz de momentos
+de Spencer tiene λ ≈ 1,05 a 1,07 y un F justo por debajo de la cota de admisibilidad `m_α(λ)` (E11b), que sube con λ. Con 50
+dovelas la raíz queda fuera del rango admisible y el motor informa `not_converged` con `no_lambda_root`. En la muestra k16 de
+X51 (GSI 32,78; σci 49 546 kPa; D 0,876; γ 27,87) la misma superficie converge con 40 dovelas (FS 0,869914; cSlope 0,869999) y no
+con 50, y Bishop converge en ambas (0,8605 y 0,8603); las cifras se reprodujeron con el CLI del bloque. cSlope converge con 50 dovelas;
+no se verificó por qué. La guarda no se relaja (E11b; relajarla ya dio raíces espurias, M1-BB-02). **Qué hacer:** pruebe
+otro número de dovelas (por ejemplo 40 o 60), use Bishop o Morgenstern-Price, o use la búsqueda. Un `not_converged` con
+`no_lambda_root` y un vecino de cSlope convergente no indica un FS erróneo. La comparación del rajo con cSlope de la batería
+se hace solo con Bishop; la variante con Spencer solo se compara con `ref_prob.py`, con las fallidas contadas también por causa.
+
+### 9. Lo que el bloque no mide todavía
 
 - La web de esta rama no tiene la tarjeta de resultados, el histograma, la CDF ni el tornado del análisis probabilístico: son del bloque M2-WB.
 - No hay medición de la identidad nativo/WASM (sección 6).
