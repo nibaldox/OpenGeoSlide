@@ -1,0 +1,24 @@
+matriz pedida R:
+[[ 1.  -0.5  0.   0. ]
+ [-0.5  1.   0.3  0. ]
+ [ 0.   0.3  1.   0.8]
+ [ 0.   0.   0.8  1. ]]
+pares (i, j) con ρ pedido: {('c', 'phi'): -0.5, ('phi', 'g'): 0.3, ('g', 'ru'): 0.8}
+
+método      N semillas | desv. máx. |ρ lograda − ρ pedida| sobre los 6 pares de las 4 variables
+                       |    media     peor |  ≤ 0,02 | ρ lograda de los 3 pares pedidos (media sobre semillas)
+MC       1000       20 |   0.0470   0.0953 |   False | -0.4951 +0.2958 +0.7957   máx |dev|/SE = 3.31  (SE = (1 − ρ²)/√N)
+MC      10000        8 |   0.0109   0.0188 |    True | -0.4991 +0.3009 +0.7983   máx |dev|/SE = 1.88  (SE = (1 − ρ²)/√N)
+LHS      1000       20 |   0.0023   0.0042 |    True | -0.4990 +0.2990 +0.7995   máx |dev|/SE = 0.32  (SE = (1 − ρ²)/√N)
+LHS     10000        8 |   0.0002   0.0005 |    True | -0.4999 +0.2998 +0.8000   máx |dev|/SE = 0.06  (SE = (1 − ρ²)/√N)
+peor desviación en todo el barrido: 0.0953
+Lectura: LHS con Iman-Conover cumple ±0,02 con mucho margen (peor 0,004). Monte Carlo NO puede cumplirlo con N = 1000: el error
+estándar de un coeficiente muestral ya es (1 − ρ²)/√N ≈ 0,024 a 0,032 (el MC logra la matriz «en esperanza»). Fracción de las
+parejas (semilla, par) de MC con N = 1000 que quedan a ±0,02: 0.56 (200 semillas x 6 pares)
+
+Control: LHS sin Iman-Conover (columnas independientes) no logra la correlación (la trampa de X48 §6.3c):
+   ρ(c, φ) de LHS sin correlación (pedida -0.5): -0.0144
+
+Correlación de los valores (no de los puntajes) en variables lognormales: se mide, no se exige
+   MC: ρ puntajes (c, φ) = -0.5092; ρ valores (c, φ) = -0.4851; ρ puntajes (γ, ru) = +0.7938
+   LHS: ρ puntajes (c, φ) = -0.5000; ρ valores (c, φ) = -0.4777; ρ puntajes (γ, ru) = +0.8002

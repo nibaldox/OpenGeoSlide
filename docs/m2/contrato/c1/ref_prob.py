@@ -65,22 +65,33 @@ class SplitMix64:
 STREAM_NORMAL = 0  # ε_kj de Monte Carlo
 STREAM_JITTER = 1  # v_kj de LHS (posición dentro del estrato)
 STREAM_SHUFFLE = 2  # Fisher-Yates de LHS (el paso i de la permutación de la variable j)
-MAX_K = (1 << 40) - 1  # k < 2^40
-MAX_J = (1 << 16) - 1  # j < 2^16
+MAX_J = (1 << 56) - 1  # j < 2^56 (en la práctica, el número de variables)
+
+
+def stream_state(seed: int, j: int, stream: int) -> int:
+    """Estado inicial del generador de (seed, j, flujo): dos pasos de SplitMix64 que reparten (seed, flujo, j) en 64 bits.
+
+    key = SplitMix64(seed).next()                  # separa semillas vecinas
+    s0  = SplitMix64(key ^ (flujo << 56 | j)).next()
+    """
+    if not (0 <= j <= MAX_J and 0 <= stream < 256 and 0 <= seed <= MASK64):
+        raise ValueError("(seed, j, flujo) fuera de rango")
+    key = SplitMix64(seed).next()
+    return SplitMix64(key ^ ((stream << 56) | j)).next()
 
 
 def counter_u64(seed: int, k: int, j: int, stream: int) -> int:
     """Mezcla fija de (seed, k, j, flujo) → u64. **La mezcla propuesta para F9.3.**
 
-    key  = SplitMix64(seed).next()               # un paso: separa semillas vecinas
-    word = stream << 56 | j << 40 | k            # inyectiva: flujo < 2^8, j < 2^16, k < 2^40
-    out  = SplitMix64(key ^ word).next()         # un paso: el finalizador sobre key ^ word
+    La salida es la k-ésima (k = 0, 1, …) de `SplitMix64(stream_state(seed, j, flujo))`, con acceso directo: el estado de
+    SplitMix64 es una secuencia de Weyl, `estado_k = s0 + k·γ`, y la salida es el finalizador del paso siguiente:
+
+        out = SplitMix64((s0 + k·γ) mod 2^64).next()
     """
-    if not (0 <= k <= MAX_K and 0 <= j <= MAX_J and 0 <= stream < 256 and 0 <= seed <= MASK64):
-        raise ValueError("(seed, k, j, flujo) fuera de rango")
-    key = SplitMix64(seed).next()
-    word = (stream << 56) | (j << 40) | k
-    return SplitMix64(key ^ word).next()
+    if not 0 <= k <= MASK64:
+        raise ValueError("k fuera de rango")
+    s0 = stream_state(seed, j, stream)
+    return SplitMix64((s0 + k * GAMMA) & MASK64).next()
 
 
 def to_unit(x: int) -> float:
@@ -95,10 +106,9 @@ def u_of(seed: int, k: int, j: int, stream: int = STREAM_NORMAL) -> float:
 
 def counter_u64_np(seed: int, k: np.ndarray, j: int, stream: int) -> np.ndarray:
     """Versión vectorizada de `counter_u64` para un vector de k (uint64). Idéntica bit a bit (lo prueba la sonda s01)."""
-    key = np.uint64(SplitMix64(seed).next())
-    word = np.uint64((stream << 56) | (j << 40)) | np.asarray(k, dtype=np.uint64)
+    s0 = np.uint64(stream_state(seed, j, stream))
     with np.errstate(over="ignore"):
-        z = (key ^ word) + np.uint64(GAMMA)
+        z = s0 + np.asarray(k, dtype=np.uint64) * np.uint64(GAMMA) + np.uint64(GAMMA)  # estado_k + γ
         z = (z ^ (z >> np.uint64(30))) * np.uint64(MUL1)
         z = (z ^ (z >> np.uint64(27))) * np.uint64(MUL2)
         return z ^ (z >> np.uint64(31))

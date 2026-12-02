@@ -1,0 +1,31 @@
+== Normal truncada en [μ − σ, μ + σ] (F9.9), MC y LHS, N = 200000 ==
+   normal c=20 sd=4 [16, 24] MC                   dentro de [a, b]: True  media emp. 20.009690 vs teórica 20.000000  (+2.01 SE)  sd emp. 2.158015 vs 2.158240  | scipy: 20.000000 / 2.158240
+   normal c=20 sd=4 [16, 24] LHS                  dentro de [a, b]: True  media emp. 20.000000 vs teórica 20.000000  (-0.00 SE)  sd emp. 2.158246 vs 2.158240  | scipy: 20.000000 / 2.158240
+   masa F(b) − F(a) = 0.682689 (teórica 0.682689)
+
+== Normal con el dominio físico solo (cohesión ≥ 0, sd grande: se recorta mucha masa) ==
+   normal c=20 sd=10 [0, ∞)                       dentro de [a, b]: True  media emp. 20.564120 vs teórica 20.552479  (+0.55 SE)  sd emp. 9.413717 vs 9.415158  | scipy: 20.552479 / 9.415158
+   min(X) = 1.431e-04 (>= 0: True); muestras exactamente en 0: 0 (sin masa puntual)
+
+== Lognormal truncada ==
+   lognormal c=20 sd=8 [8, 40]                    dentro de [a, b]: True  media emp. 19.560871 vs teórica 19.552509  (+0.55 SE)  sd emp. 6.748237 vs 6.750838  | scipy: 19.552509 / 6.750838
+
+== Uniforme y triangular recortadas por el dominio (φ ≤ 89) ==
+   uniforme φ en [20, 95]: límites efectivos [20.0, 89.0]; máx de la muestra 88.999542; masa 0.92000 (teórica 0.92000)
+   uniforme φ [20, 95] → [20, 89]                 dentro de [a, b]: True  media emp. 54.530880 vs teórica 54.500000  (+0.69 SE)  sd emp. 19.911512 vs 19.918584  | scipy: 54.500000 / 19.918584
+   triangular φ [10, 30, 100] → [10, 89]          dentro de [a, b]: True  media emp. 45.778632 vs teórica 45.765874  (+0.31 SE)  sd emp. 18.391109 vs 18.361147  | scipy: 45.765874 / 18.361147
+
+== Extremos abiertos: «el siguiente flotante» ==
+   unit_weight (0, ∞): a = 5e-324 (nextafter(0, +∞))
+   ru [0, 1): b = 0.9999999999999999 (nextafter(1, −∞) = 1 − 2^-53); máx de 200000 muestras = np.float64(0.9999862021757607) < 1: True
+   normal ru=0,1 sd=0,5 [0, 1)                    dentro de [a, b]: True  media emp. 0.387351 vs teórica 0.387204  (+0.26 SE)  sd emp. 0.257118 vs 0.257176  | scipy: 0.387204 / 0.257176
+
+== Ventana con el valor del modelo en su borde inferior (min = μ): rama por simetría de _trunc_std_normal (za = 0) ==
+   normal c=20 sd=4 [20, ∞) (media normal media)  dentro de [a, b]: True  media emp. 23.185399 vs teórica 23.191538  (-1.14 SE)  sd emp. 2.412145 vs 2.411241  | scipy: 23.191538 / 2.411241
+   (como el valor del modelo debe quedar dentro de [min, max] (E-13), la ventana siempre contiene la media: no hay colas aisladas)
+
+== Masa nula (F9.2): F(b) − F(a) < 1e-12 → InvalidModel ==
+    InvalidModel: la truncación de la variable 'c' deja una probabilidad nula (F(max) − F(min) < 1e-12)
+   (ventana de ±1e-12 alrededor de la media con sd = 4: masa ≈ 2e-13)
+
+Todas las comprobaciones de media a 3·SE y de límites: True

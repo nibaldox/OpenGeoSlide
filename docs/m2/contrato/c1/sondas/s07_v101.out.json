@@ -1,0 +1,566 @@
+{
+ "monte_carlo": {
+  "variables": [
+   {
+    "id": "c",
+    "target": {
+     "material": "soil",
+     "param": "cohesion"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 3.6,
+    "effective_mean": 18.0,
+    "effective_sd": 3.6,
+    "truncated": false,
+    "lower": 0.0
+   },
+   {
+    "id": "phi",
+    "target": {
+     "material": "soil",
+     "param": "friction_angle"
+    },
+    "dist": "lognormal",
+    "value": 30.0,
+    "sd": 3.0,
+    "effective_mean": 30.0,
+    "effective_sd": 3.0,
+    "truncated": false,
+    "lower": 0.0,
+    "upper": 89.0
+   },
+   {
+    "id": "gamma",
+    "target": {
+     "material": "soil",
+     "param": "unit_weight"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 0.9,
+    "effective_mean": 18.0,
+    "effective_sd": 0.9,
+    "truncated": false,
+    "lower": 5e-324
+   }
+  ],
+  "correlation": [
+   [
+    1.0,
+    -0.5,
+    0.0
+   ],
+   [
+    -0.5,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "warnings": [],
+  "reliability": {
+   "method": "monte_carlo",
+   "mode": "fixed_surface",
+   "samples": 2000,
+   "seed": 0,
+   "results": [
+    {
+     "method": "bishop",
+     "surface": {
+      "xc": 4.053090991453137,
+      "yc": 19.421236873498685,
+      "r": 14.452289498763337
+     },
+     "n_valid": 2000,
+     "n_failed": 0,
+     "failures": [],
+     "warnings": [
+      "pof_few_failures"
+     ],
+     "status": "converged",
+     "fos": {
+      "mean": 1.3370895212412743,
+      "sd": 0.1312043716139657,
+      "min": 0.9325892123665211,
+      "max": 1.8033481246227412,
+      "p5": 1.1434433824474886,
+      "p50": 1.3266758759232316,
+      "p95": 1.5723759158701482
+     },
+     "pof": {
+      "count": 5,
+      "value": 0.0025,
+      "ci_low": 0.0010683087284139143,
+      "ci_high": 0.005839153316432755
+     },
+     "beta": {
+      "normal": 2.569194281369461,
+      "lognormal": 2.918566121944441,
+      "pof_normal": 0.005096764539527191,
+      "pof_lognormal": 0.0017582264429853204
+     },
+     "histogram": {
+      "min": 0.9325892123665211,
+      "max": 1.8033481246227412,
+      "counts": [
+       3,
+       1,
+       1,
+       7,
+       4,
+       32,
+       34,
+       65,
+       113,
+       131,
+       143,
+       195,
+       174,
+       176,
+       160,
+       158,
+       140,
+       119,
+       88,
+       64,
+       50,
+       39,
+       33,
+       20,
+       18,
+       8,
+       11,
+       3,
+       3,
+       7
+      ]
+     }
+    }
+   ]
+  },
+  "sensitivity": {
+   "points": 11,
+   "span_sd": 2.0,
+   "results": [
+    {
+     "method": "bishop",
+     "surface": {
+      "xc": 4.053090991453137,
+      "yc": 19.421236873498685,
+      "r": 14.452289498763337
+     },
+     "variables": [
+      {
+       "variable": "c",
+       "values": [
+        10.8,
+        12.24,
+        13.68,
+        15.120000000000001,
+        16.560000000000002,
+        18.0,
+        19.439999999999998,
+        20.88,
+        22.32,
+        23.759999999999998,
+        25.2
+       ],
+       "fos": [
+        1.0499404926946536,
+        1.1066188402614547,
+        1.1633558697966504,
+        1.2201518880335098,
+        1.2770064846369837,
+        1.3339159041527973,
+        1.390885101115603,
+        1.4479090678492532,
+        1.5049861680619805,
+        1.5621146643038448,
+        1.6192927653162437
+       ],
+       "failure": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ],
+       "fos_at_low": 1.0499404926946536,
+       "fos_at_high": 1.6192927653162437,
+       "swing": 0.56935227262159
+      },
+      {
+       "variable": "phi",
+       "values": [
+        24.0,
+        25.2,
+        26.4,
+        27.6,
+        28.8,
+        30.0,
+        31.2,
+        32.4,
+        33.6,
+        34.8,
+        36.0
+       ],
+       "fos": [
+        1.1918307555581298,
+        1.2190236932864313,
+        1.2467876626100403,
+        1.275162078645475,
+        1.3041895033946596,
+        1.3339159041527973,
+        1.3643909559312486,
+        1.3956723922553842,
+        1.4278111051884355,
+        1.4608736024727262,
+        1.494928462738248
+       ],
+       "failure": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ],
+       "fos_at_low": 1.1918307555581298,
+       "fos_at_high": 1.494928462738248,
+       "swing": 0.3030977071801182
+      },
+      {
+       "variable": "gamma",
+       "values": [
+        16.2,
+        16.56,
+        16.919999999999998,
+        17.28,
+        17.64,
+        18.0,
+        18.36,
+        18.72,
+        19.080000000000002,
+        19.44,
+        19.8
+       ],
+       "fos": [
+        1.4130546671643558,
+        1.3958415553026176,
+        1.3793655838400525,
+        1.3635804313211084,
+        1.3484435738622145,
+        1.3339159041527973,
+        1.3199613953891876,
+        1.3065468040818562,
+        1.2936447208678543,
+        1.2812202438730742,
+        1.2692501650319161
+       ],
+       "failure": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ],
+       "fos_at_low": 1.4130546671643558,
+       "fos_at_high": 1.2692501650319161,
+       "swing": 0.14380450213243967
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "latin_hypercube": {
+  "variables": [
+   {
+    "id": "c",
+    "target": {
+     "material": "soil",
+     "param": "cohesion"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 3.6,
+    "effective_mean": 18.0,
+    "effective_sd": 3.6,
+    "truncated": false,
+    "lower": 0.0
+   },
+   {
+    "id": "phi",
+    "target": {
+     "material": "soil",
+     "param": "friction_angle"
+    },
+    "dist": "lognormal",
+    "value": 30.0,
+    "sd": 3.0,
+    "effective_mean": 30.0,
+    "effective_sd": 3.0,
+    "truncated": false,
+    "lower": 0.0,
+    "upper": 89.0
+   },
+   {
+    "id": "gamma",
+    "target": {
+     "material": "soil",
+     "param": "unit_weight"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 0.9,
+    "effective_mean": 18.0,
+    "effective_sd": 0.9,
+    "truncated": false,
+    "lower": 5e-324
+   }
+  ],
+  "correlation": [
+   [
+    1.0,
+    -0.5,
+    0.0
+   ],
+   [
+    -0.5,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "warnings": [],
+  "reliability": {
+   "method": "latin_hypercube",
+   "mode": "fixed_surface",
+   "samples": 2000,
+   "seed": 0,
+   "results": [
+    {
+     "method": "bishop",
+     "surface": {
+      "xc": 4.053090991453137,
+      "yc": 19.421236873498685,
+      "r": 14.452289498763337
+     },
+     "n_valid": 2000,
+     "n_failed": 0,
+     "failures": [],
+     "warnings": [
+      "pof_few_failures"
+     ],
+     "status": "converged",
+     "fos": {
+      "mean": 1.3385410937640145,
+      "sd": 0.13158290784845067,
+      "min": 0.9963154269620724,
+      "max": 2.081411491867635,
+      "p5": 1.1451419935015392,
+      "p50": 1.3246896250733504,
+      "p95": 1.5769242632097262
+     },
+     "pof": {
+      "count": 1,
+      "value": 0.0005,
+      "ci_low": 8.826773070546787e-05,
+      "ci_high": 0.0028268625032662133
+     },
+     "beta": {
+      "normal": 2.5728348711819464,
+      "lognormal": 2.9242436318165668,
+      "pof_normal": 0.005043466072308072,
+      "pof_lognormal": 0.0017264718818806137
+     },
+     "histogram": {
+      "min": 0.9963154269620724,
+      "max": 2.081411491867635,
+      "counts": [
+       5,
+       13,
+       20,
+       57,
+       93,
+       127,
+       187,
+       228,
+       251,
+       221,
+       179,
+       184,
+       132,
+       92,
+       65,
+       43,
+       36,
+       32,
+       13,
+       7,
+       4,
+       3,
+       3,
+       2,
+       1,
+       0,
+       1,
+       0,
+       0,
+       1
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "taylor": {
+  "variables": [
+   {
+    "id": "c",
+    "target": {
+     "material": "soil",
+     "param": "cohesion"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 3.6,
+    "effective_mean": 18.0,
+    "effective_sd": 3.6,
+    "truncated": false,
+    "lower": 0.0
+   },
+   {
+    "id": "phi",
+    "target": {
+     "material": "soil",
+     "param": "friction_angle"
+    },
+    "dist": "lognormal",
+    "value": 30.0,
+    "sd": 3.0,
+    "effective_mean": 30.0,
+    "effective_sd": 3.0,
+    "truncated": false,
+    "lower": 0.0,
+    "upper": 89.0
+   },
+   {
+    "id": "gamma",
+    "target": {
+     "material": "soil",
+     "param": "unit_weight"
+    },
+    "dist": "lognormal",
+    "value": 18.0,
+    "sd": 0.9,
+    "effective_mean": 18.0,
+    "effective_sd": 0.9,
+    "truncated": false,
+    "lower": 5e-324
+   }
+  ],
+  "correlation": [
+   [
+    1.0,
+    -0.5,
+    0.0
+   ],
+   [
+    -0.5,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "warnings": [],
+  "reliability": {
+   "method": "taylor",
+   "results": [
+    {
+     "method": "bishop",
+     "surface": {
+      "xc": 4.053090991453137,
+      "yc": 19.421236873498685,
+      "r": 14.452289498763337
+     },
+     "n_valid": 7,
+     "n_failed": 0,
+     "failures": [],
+     "warnings": [],
+     "status": "converged",
+     "fos": {
+      "mean": 1.3339159041527973,
+      "sd": 0.12840407666364792
+     },
+     "beta": {
+      "normal": 2.6005085884265475,
+      "lognormal": 2.951996600369438,
+      "pof_normal": 0.004654284448474015,
+      "pof_lognormal": 0.0015786320346281525
+     },
+     "taylor": {
+      "fos_mean": 1.3339159041527973,
+      "sd": 0.12840407666364792,
+      "terms": [
+       {
+        "variable": "c",
+        "fos_plus": 1.4764410831156622,
+        "fos_minus": 1.1917465169666577,
+        "step_plus": 3.6,
+        "step_minus": 3.6,
+        "half_delta": 0.14234728307450228
+       },
+       {
+        "variable": "phi",
+        "fos_plus": 1.4116303422577472,
+        "fos_minus": 1.260895981239775,
+        "step_plus": 3.0,
+        "step_minus": 3.0,
+        "half_delta": 0.07536718050898605
+       },
+       {
+        "variable": "gamma",
+        "fos_plus": 1.3000322844905297,
+        "fos_minus": 1.3713893972605162,
+        "step_plus": 0.9,
+        "step_minus": 0.9,
+        "half_delta": -0.035678556384993294
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
