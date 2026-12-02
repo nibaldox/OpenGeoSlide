@@ -10,7 +10,7 @@ import type { MethodKind } from '../engine/types';
 import { loadDraftChain, type Draft } from '../io/draft';
 import { parseCsv } from '../io/csv';
 import { parseDxf, type DxfParseResult } from '../io/dxf';
-import { sha256Hex, openOgsJson } from '../io/ogsJson';
+import { sha256Hex, openOgsJson, saveOgsJson } from '../io/ogsJson';
 import type { CsvImportResult } from '../io/types';
 import { buildReportPdf } from '../report/pdf';
 import './app/editor-app.css';
@@ -50,6 +50,7 @@ import { useAnnouncer } from './app/useAnnouncer';
 import { checkButtonState } from './app/engineCheck';
 import { reportContents, runStatus, stepStates, STEP_ORDER } from './app/shellModel';
 import { hasSamples, hasSensitivity, samplesCsv, sensitivityCsv } from '../prob/csv';
+import { guardSearchPerSample, searchPerSampleSamples } from '../prob/searchCost';
 import { withProbSection } from '../prob/reportContents';
 import { ActionFoot, CollapsedActions, ExportHint } from './app/shell/ActionFoot';
 import { advisoryCounts, focusDiagnostics } from './app/shell/advisories';
@@ -673,15 +674,34 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const checkState = checkButtonState({ busy: engine.busy, engineStatus });
   const checkDisabled = checkState.disabled || hasDrafts;
+  const costGuard = useRef(false);
   const onCheck = useCallback(async () => {
     if (hasDrafts) {
       notify('aviso', pendingDraftsNotice(pendingDrafts));
       return;
     }
     if (engineStatus !== 'ready') return; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
+    // M2-WB (F9.8): «Búsqueda en cada muestra» repite la búsqueda completa en cada muestra: tope de 200 y aviso de costo con la estimación antes de calcular.
+    const spsSamples = searchPerSampleSamples(store.getState().doc);
+    if (spsSamples !== null) {
+      if (costGuard.current) return; // la medición del costo ya está en curso: un segundo clic no abre otro aviso
+      costGuard.current = true;
+      try {
+        const verdict = await guardSearchPerSample({
+          json: saveOgsJson(store.getState().doc),
+          samples: spsSamples,
+          analyze: (json) => client.analyze(json),
+          confirm: (o) => confirm(o),
+          warn: (text) => notify('aviso', text),
+        });
+        if (verdict === 'stop') return;
+      } finally {
+        costGuard.current = false;
+      }
+    }
     const run = await engine.check();
     if (run) setShownMethod((m) => pickShownMethod(run.report, methodChosen.current ? m : null));
-  }, [engine, engineStatus, hasDrafts, pendingDrafts, notify]);
+  }, [engine, engineStatus, hasDrafts, pendingDrafts, notify, store, client, confirm]);
 
   // ───────── Anuncios (regiones vivas persistentes) ─────────
 
