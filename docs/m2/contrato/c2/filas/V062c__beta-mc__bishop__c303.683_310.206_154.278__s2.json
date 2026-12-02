@@ -44,7 +44,7 @@
    4.450483410762953
   ],
   "banda_programs": {
-   "regla": "INFORMATIVA en esta fila (las fuentes publicadas truncan como cSlope): INFORMATIVA en esta fila: el propio oráculo la incumple con 4 de 20 semillas (sesgo cSlope-programa ≈ tol_caso); distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "regla": "INFORMATIVA en esta fila (D2: el β publicado queda más cerca del esquema de cSlope que del de F9.2); distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
    "programs": {
     "min": 4.263,
     "max": 4.263

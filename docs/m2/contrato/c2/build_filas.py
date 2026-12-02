@@ -147,7 +147,10 @@ def criterio(kind, q, ref, prog, pubs, tol_caso, o, i=None):
         if TR[i]["correlations"] and max(x["masa_fuera"] for x in TR[i]["trunc_masa"]) > 1e-3:
             c["semantica_truncamiento_distinta"] = True
             c["ref_principal"] = "ref_F92"; c["ref_F92"] = b; c["banda_ref_F92"] = [b - tol, b + tol]
-            if "banda_programs" in c: c["banda_programs"]["vinculante"] = False; c["banda_programs"]["regla"] = "INFORMATIVA en esta fila (las fuentes publicadas truncan como cSlope): " + c["banda_programs"]["regla"]
+            if "banda_programs" in c:
+                c["banda_programs"]["vinculante"] = False
+                c["banda_programs"]["regla"] = ("INFORMATIVA en esta fila (D2: el β publicado queda más cerca del esquema de cSlope que del de F9.2); "
+                                                "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)")
             c["nota"] = ("cSlope trunca por rechazo del vector conjunto (reliability.rs:821-849); F9.2 por CDF de cada marginal. Con "
                          "correlación las leyes difieren: la banda contra el oráculo es informativa y la de aceptación es banda_ref_F92 "
                          "(mismo evaluador ogs, muestreo independiente en numpy/scipy). Decisión D2.")

@@ -44,7 +44,7 @@
    6.579996634730369
   ],
   "banda_programs": {
-   "regla": "INFORMATIVA en esta fila (las fuentes publicadas truncan como cSlope): distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "regla": "INFORMATIVA en esta fila (D2: el β publicado queda más cerca del esquema de cSlope que del de F9.2); distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
    "programs": {
     "min": 6.394,
     "max": 6.394
