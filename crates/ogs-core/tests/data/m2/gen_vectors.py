@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -44,7 +45,11 @@ def hxs(xs) -> str:
 
 def write(name: str, obj: dict) -> None:
     path = HERE / name
-    path.write_text(json.dumps(obj, indent=1, sort_keys=False) + "\n", encoding="utf-8")
+    text = json.dumps(obj, indent=1, sort_keys=False)
+    # a list of integers (a permutation) on one line: 1000 values per line instead of 1000 lines
+    text = re.sub(r"\[\s*(-?\d+(?:,\s*-?\d+)*)\s*\]", lambda m: "[" + re.sub(r"\s+", "", m.group(1)) + "]", text)
+    assert json.loads(text) == obj
+    path.write_text(text + "\n", encoding="utf-8")
     print(f"{name}: {path.stat().st_size} bytes")
 
 
