@@ -1766,3 +1766,53 @@ reproducción de esta enmienda pasa a prueba en rojo antes de la corrección.
     suma 377 B. El guion sumaba las dos olas contra un solo tope (`MURO_JS_BASE_OLA` seguía en la base de MB-E31).
 19. **W05 de `muros.mjs`.** El color de «Calcular» se lee en reposo (puntero fuera y transiciones terminadas): la lectura
     con el puntero encima o a mitad de la transición dio rgb(37, 105, 174) y rgb(43, 117, 192) frente a rgb(44, 119, 195).
+
+### MB-E33 · Correcciones de la revisión de confirmación RMD (lentes W y C)
+
+Evidencia: `docs/reviews/RMD_W.md` (Terra, NO APTO: 2 ALTA, 4 MEDIA, 1 BAJA) y `docs/reviews/RMD_C.md` (Antigravity, APTO
+CON CORRECCIONES: 1 ALTA, 4 MEDIA, 3 BAJA), sobre `f9f20b43`; arbitraje en `briefs/ARBITRAJE_RMD.md`. Manda sobre MB-E32 y
+sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión del usuario pendiente).
+
+1. **Identificación del muro rígido** (R-W-01, R-W-06, R-C-06). Un solo criterio, en un solo módulo compartido por
+   `wallReview.ts` y `slopeToWall.ts`: un material es **muro rígido** si (a) tiene exactamente las propiedades que escribe
+   el puente (`c′ = RIGID_COHESION` y `φ′ = RIGID_FRICTION`, comparación exacta), o (b) tiene `id = "muro-rigido"` y
+   `name = RIGID_NAME`. Un material con `id = "muro-rigido"` que no cumple (a) ni (b) no es muro: no bloquea, y el bloque
+   de diagnóstico dice «El material «{nombre}» usa el identificador reservado `muro-rigido` pero no tiene las propiedades
+   de la región rígida del puente; no se trata como muro». `formato-ogs-json.md` documenta el id y las propiedades
+   reservadas. Garantía declarada (en `limitaciones.md`): la protección cubre los documentos del puente editados en la
+   aplicación y los archivos editados a mano que conservan el id con el nombre, o las propiedades; quien cambia a la vez
+   las propiedades y la identidad del material modela otro material, y la aplicación no puede saber que era el muro.
+2. **Resistencia y leyes del talud → muro** (R-W-02). El puente copia el par de resistencia **que usa el análisis del
+   talud** (con `strength_state: "residual"`, el residual) y la fila lo dice: «se copió la resistencia residual (la del
+   análisis del talud); la de pico es φ′ = …, c′ = …: elija en el muro cuál corresponde al diseño». Anisotropía, juntas
+   y cualquier otra ley o modificador del material que el muro no representa se **nombran** en una fila «no se copia» y en
+   el aviso final; el aviso no dice «No falta ningún dato» cuando hay alguna. Recorre la lista completa de campos de
+   material del formato vigente y documenta en la prueba cuáles se copian, cuáles se nombran y cuáles bloquean.
+3. **Zonas del puente talud → muro** (R-C-01, R-C-04, R-C-07, R-W-07; precisa MB-E32.6 y la nota 16).
+   - La zona bajo el fondo va de `x_pie − dir·H` hasta `x_corona + dir·2H` (el mismo extremo retenido que la zona
+     retenida); con cara vertical coincide con MB-E32.6.
+   - En la tablestaca la zona bajo el fondo tiene profundidad **2H** (la ficha suele estar entre 1,2 H y 2 H).
+   - La tablestaca bloquea con `below-none` cuando no hay suelo bajo el fondo, como los otros tipos, y ese bloqueo no
+     queda oculto por un bloqueo del retenido.
+   - La fila «Otros materiales del talud» **nombra** los materiales («Arcilla blanda» y …), no solo los cuenta; en la
+     tablestaca la nota dice «la tablestaca usa un solo suelo a ambos lados; los estratos bajo el fondo más allá de 2H no
+     se revisan».
+   - El área de intersección se calcula en coordenadas locales (restando la esquina del rectángulo), con una prueba de
+     invariancia por traslación hasta 1e9.
+4. **Vigencia de la comparación publicada** (R-W-03; amplía MB-E32.4). La línea «FHWA … publicado» solo se muestra si
+   además la **firma del origen** del talud (MB-E32.10) coincide con la del talud que creó el puente; si el talud se
+   editó después, «Modelo modificado: no se compara con el ejemplo publicado».
+5. **Mínimo circular tras editar** (R-W-05; precisa MB-E32.2). Al cambiar el modelo, el informe circular guardado deja de
+   valer. El texto nombra los métodos que realmente se compararon en la corrida vigente («Circular 1,597 (Spencer; Bishop
+   no se calculó en esta corrida)»), y solo dice «el mínimo de las dos búsquedas» cuando ambas corrieron sobre el modelo
+   vigente con los mismos métodos.
+6. **Textos** (R-W-04, R-C-02, R-C-03, R-C-08; cierra la nota 17). Ningún texto del puente dice «conservador» ni «lado
+   seguro» sobre las pilas del berlinés (`PILES_NOTE`, `representation`, `bodyRow.note`): todos toman el texto de
+   MB-E32.12. La fila «Extensión del modelo» dice `3H`/`2H` cuando el tipo no amplía el dominio y `3(H + D)`/`2(H + D)`
+   solo en la tablestaca. `docs/limitaciones.md` se pone al día con MB-E32.1, .3, .4, .5 (con «Solo vertical»), .12 y esta
+   enmienda (garantía del punto 1, residual del punto 2, zonas del punto 3).
+7. **HUD compacto del voladizo** (R-C-05; precisa MB-E32.11). El rótulo de caso y la figura por omisión (`caseFor`) son
+   los del caso del mínimo global (`lowestFs`), no los del deslizamiento con pasivo.
+8. **Fuera de esta ola, con su causa:** la batería de dominios del berlinés con resolución comparable (pendiente de
+   MB-E34); un caso propio donde Bishop circular gobierne el mínimo total (pendiente de prueba, no hallazgo); un rol
+   estructural explícito en el formato (requiere una versión nueva del formato; el punto 1 cubre el caso práctico).
