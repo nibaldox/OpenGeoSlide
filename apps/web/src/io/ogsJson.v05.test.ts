@@ -67,8 +67,8 @@ describe('v0.5: versión mínima y compuerta (F5.1)', () => {
     }
   });
 
-  it('la versión 0.9 se rechaza y el texto nombra de la 0.1 a la 0.8', () => {
-    const e = errors(model('0.9')).find((i) => i.code === 'io.version');
+  it('la versión 1.0 se rechaza y el texto nombra de la 0.1 a la 0.9', () => {
+    const e = errors(model('1.0')).find((i) => i.code === 'io.version');
     expect(e?.text).toContain('0.5');
     expect(e?.text).toContain('0.6');
     expect(e?.text).toContain('0.7');
