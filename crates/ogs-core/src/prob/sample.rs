@@ -1,14 +1,19 @@
 //! Sampling: the counter generator, `Φ`, `Φ⁻¹`, the truncated marginals, the Gaussian copula and Latin hypercube with
 //! Iman-Conover (F9.2 to F9.4, `PROPUESTA.md` §2 and §3, `ref_prob.py` sections 1 to 4).
 //!
-//! **Owner in wave 1: M2-E1.** Wave 0 (M2-0E) implements what the validation needs and what E1 and E2 share:
+//! **Owner in wave 1: M2-E1**, who implemented the rest of the sampling (`todo!` of wave 0) with the vectors of
+//! `tests/data/m2/` (`gen_vectors.py` runs `ref_prob.py`) and the tests of `tests/m2_sample.rs`. Wave 0 (M2-0E) had
+//! implemented what the validation needs and what E1 and E2 share, which E1 verified against the reference:
 //! - the generator: [`next_from`], [`stream_state`], [`counter_u64`], [`to_unit`], [`below`], [`u_of`] (test vector of
 //!   `PROPUESTA.md` §2.1 in `tests/m2_generator.rs`);
 //! - [`erfc`] and [`ndtr`] (fdlibm, §2.3), [`std_mass`], [`tri_cdf`] and [`Variable::prepare`], which E-14 needs to know
-//!   the mass that a truncation leaves, and [`correlation_matrix`] and [`cholesky`], which E-16 needs. E1 verifies them
-//!   against the reference (they are not stubs, but nothing in them is final until E1's tests say so);
-//! - everything else has the body `todo!("M2-E1")`: [`ndtri`], [`fisher_yates`], [`Variable::ppf`],
-//!   [`Variable::effective_moments`], [`draw_mc`], [`draw_lhs`] and their helpers.
+//!   the mass that a truncation leaves, and [`correlation_matrix`] and [`cholesky`], which E-16 needs;
+//!
+//! and E1 wrote [`ndtri`] (AS 241), [`phi`], [`trunc_std_normal`], [`tri_ppf`], [`tri_moment`], [`Variable::ppf`],
+//! [`Variable::effective_moments`], [`lower_solve_rows`], [`lower_mul_rows`], [`fisher_yates`], [`draw_mc`] and [`draw_lhs`].
+//! Every function keeps the order of the operations of its pair in `ref_prob.py` (sequential sums, no fused multiply-add),
+//! so the results agree with the reference bit by bit except where a transcendental function (`exp`, `ln`, `pow`) enters:
+//! there the tests allow 4 ulp and measure at most 1.
 //!
 //! The generator uses no random crate and keeps no state: `u(seed, k, j, stream)` is a pure function, so no sample
 //! depends on `N`, on the order of evaluation or on the number of threads (F9.3).

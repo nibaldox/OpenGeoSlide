@@ -1178,3 +1178,152 @@ fn lhs_with_correlations_needs_more_samples_than_correlated_variables() {
     assert!(draw_lhs(&vars, &id, 0, 0).unwrap().x.is_empty());
     assert!(draw_lhs(&vars, &[vec![1.0]], 10, 0).is_err());
 }
+
+// ------------------------------------------------------------------- closed forms and the identities of F9.9
+
+/// A prepared variable written by hand (not from the vectors).
+fn hand_variable(
+    param: ProbParam,
+    dist: ProbDist,
+    value: f64,
+    (sd, min, max): (Option<f64>, Option<f64>, Option<f64>),
+) -> Variable {
+    let target = ProbTarget {
+        material: Some("m".into()),
+        param: Some(param.name().into()),
+        water: None,
+        seismic: None,
+    };
+    let mut v = Variable::new(
+        "v".into(),
+        0,
+        target,
+        param,
+        dist,
+        value,
+        (sd, min, max),
+        None,
+    );
+    v.prepare();
+    v
+}
+
+#[test]
+fn effective_moments_match_the_closed_forms_of_the_textbooks() {
+    // Truncated normal at [μ − σ, μ + σ]: symmetric, so the mean is μ, and var = σ²·(1 − 2φ(1)/(2Φ(1) − 1)).
+    let two_phi_over_mass: f64 = 2.0 * 0.24197072451914337 / 0.6826894921370859;
+    let v = hand_variable(
+        ProbParam::Cohesion,
+        ProbDist::Normal,
+        10.0,
+        (Some(4.0), Some(6.0), Some(14.0)),
+    );
+    let (m, s) = v.effective_moments();
+    assert!((m - 10.0).abs() < 1e-13, "{m}");
+    assert!(
+        (s - 4.0 * (1.0 - two_phi_over_mass).sqrt()).abs() < 1e-13,
+        "{s}"
+    );
+    // Half normal (the reflected branch, `min = μ`): mean μ + σ√(2/π), sd σ√(1 − 2/π).
+    let v = hand_variable(
+        ProbParam::Cohesion,
+        ProbDist::Normal,
+        10.0,
+        (Some(4.0), Some(10.0), None),
+    );
+    let (m, s) = v.effective_moments();
+    let (c1, c2) = (
+        (2.0 / std::f64::consts::PI).sqrt(),
+        (1.0 - 2.0 / std::f64::consts::PI).sqrt(),
+    );
+    assert!((m - (10.0 + 4.0 * c1)).abs() < 1e-13, "{m}");
+    assert!((s - 4.0 * c2).abs() < 1e-13, "{s}");
+    // Lognormal without truncation: the mean and sd of the input (the domain cuts 1e-12 of mass or less).
+    let v = hand_variable(
+        ProbParam::UnitWeight,
+        ProbDist::Lognormal,
+        20.0,
+        (Some(2.0), None, None),
+    );
+    assert_eq!(v.effective_moments(), (20.0, 2.0));
+    // Lognormal cut at its median (`Z > 0`): E[X | Z > 0] = 2·e^{μ + s²/2}·Φ(s) and E[X² | Z > 0] = 2·e^{2μ + 2s²}·Φ(2s).
+    let mut v = hand_variable(
+        ProbParam::Cohesion,
+        ProbDist::Lognormal,
+        10.0,
+        (Some(8.0), None, None),
+    );
+    v.min_in = Some(v.mu_ln.exp());
+    v.prepare();
+    let (mu, sg) = (v.mu_ln, v.sig_ln);
+    let m1 = 2.0 * (mu + 0.5 * sg * sg).exp() * ndtr(sg);
+    let m2 = 2.0 * (2.0 * mu + 2.0 * sg * sg).exp() * ndtr(2.0 * sg);
+    let (m, s) = v.effective_moments();
+    assert!((m - m1).abs() < 1e-12 * m1, "{m} against {m1}");
+    assert!((s - (m2 - m1 * m1).sqrt()).abs() < 1e-11 * s, "{s}");
+    // Uniform: mean (a + b)/2 and sd (b − a)/√12; triangular (0, 0.1, 0.2): mean 0.1, sd √(0.03/18).
+    let v = hand_variable(
+        ProbParam::Cohesion,
+        ProbDist::Uniform,
+        8.0,
+        (None, Some(5.0), Some(15.0)),
+    );
+    let (m, s) = v.effective_moments();
+    assert!((m - 10.0).abs() < 1e-14 && (s - 10.0 / 12.0_f64.sqrt()).abs() < 1e-14);
+    let v = hand_variable(
+        ProbParam::Kh,
+        ProbDist::Triangular,
+        0.1,
+        (None, Some(0.0), Some(0.2)),
+    );
+    let (m, s) = v.effective_moments();
+    assert!(
+        (m - 0.1).abs() < 1e-14 && (s - (0.03_f64 / 18.0).sqrt()).abs() < 1e-14,
+        "{m} {s}"
+    );
+}
+
+#[test]
+fn a_normal_truncated_at_one_sd_gives_no_sample_outside_and_the_theoretical_mean() {
+    // F9.9, «Truncamiento exacto», with Monte Carlo and with LHS, N = 10 000, and a correlated pair next to it.
+    let v0 = hand_variable(
+        ProbParam::Cohesion,
+        ProbDist::Normal,
+        10.0,
+        (Some(4.0), Some(6.0), Some(14.0)),
+    );
+    let mut v1 = hand_variable(
+        ProbParam::FrictionAngle,
+        ProbDist::Normal,
+        30.0,
+        (Some(5.0), None, None),
+    );
+    v1.index = 1;
+    v1.id = "w".into();
+    let vars = vec![v0, v1];
+    let pair = ProbCorrelation {
+        a: "v".into(),
+        b: "w".into(),
+        rho: -0.6,
+    };
+    let r = correlation_matrix(&vars, &[pair]);
+    let n = 10_000;
+    for (method, draw) in [
+        ("monte carlo", draw_mc(&vars, &r, n, 1, 0).unwrap()),
+        ("lhs", draw_lhs(&vars, &r, n, 1).unwrap()),
+    ] {
+        let xs = column(&draw.x, 0);
+        assert!(
+            xs.iter().all(|&x| (6.0..=14.0).contains(&x)),
+            "{method}: a sample outside [μ − σ, μ + σ]"
+        );
+        let (em, es) = vars[0].effective_moments();
+        let mean = xs.iter().sum::<f64>() / n as f64;
+        let se = es / (n as f64).sqrt();
+        println!(
+            "{method}: mean {mean:.4} against {em:.4}, {:.2} SE",
+            (mean - em).abs() / se
+        );
+        assert!((mean - em).abs() <= 3.0 * se, "{method}");
+    }
+}
