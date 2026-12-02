@@ -1,0 +1,239 @@
+{
+ "id": "V022a-pf-mc-16",
+ "clave": {
+  "id": "V022a",
+  "entrada": 16,
+  "cantidad": "pf-mc",
+  "metodo": "Morgenstern-Price",
+  "superficie": "c37.396_41.99_26.99",
+  "fuente": "sw"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": 1,
+  "muestras": 10000,
+  "valor": 0.2079,
+  "valor_ref": 0.210155,
+  "sd_entre_semillas_0_19": 0.00482814936759308,
+  "fos_media": 1.1571946094092942,
+  "se_ref": 0.004074185513387922
+ },
+ "programs": {
+  "min": 0.2098,
+  "max": 0.2098
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 0.2098,
+   "fuente": "SLOPE/W (manual Oct 2022)",
+   "tol_cslope": 0.02
+  }
+ ],
+ "tol_caso": 0.02,
+ "salida_comparada": "probabilistic.methods[m].pof",
+ "criterio": {
+  "regla": "MC con seed y samples fijos: |ours − ref| ≤ max(tol_caso, 3·SE), SE de ours (pof: binomial; β: delta, oraculo/../se_beta.py)",
+  "ref": 0.210155,
+  "tol_caso": 0.02,
+  "se_ref": 0.004074185513387922,
+  "tolerancia_efectiva_con_se_ref": 0.02,
+  "banda_oraculo": [
+   0.19015500000000002,
+   0.230155
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "programs": {
+    "min": 0.2098,
+    "max": 0.2098
+   },
+   "banda": [
+    0.1898,
+    0.22979999999999998
+   ]
+  }
+ },
+ "taylor_ogs": null,
+ "truncamiento": {
+  "masa_fuera_max_por_variable": 3.167124183311997e-05,
+  "oraculo_con_truncamiento_cslope": {
+   "pf": 0.210155,
+   "beta_ln": 0.7921461318616143
+  },
+  "oraculo_sin_truncamiento": {
+   "pf": 0.21019000000000002,
+   "beta_ln": 0.7917575087865667
+  }
+ },
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V022a-pf-mc",
+   "title": "Chowdhury & Xu (1995) example 5, probability of failure (pf-mc)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 16 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "layer_1",
+    "name": "Layer 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 10,
+    "friction_angle": 12,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "layer_2",
+    "name": "Layer 2",
+    "model": "undrained",
+    "unit_weight": 18,
+    "undrained_strength": 40,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "hard_layer",
+    "name": "Hard layer",
+    "model": "undrained",
+    "unit_weight": 20,
+    "undrained_strength": 1000,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "layer_1",
+    "polygon": [
+     [
+      80.0,
+      15.0
+     ],
+     [
+      60.0,
+      25.0
+     ],
+     [
+      55.0,
+      25.0
+     ],
+     [
+      30.0,
+      15.0
+     ]
+    ]
+   },
+   {
+    "material": "layer_2",
+    "polygon": [
+     [
+      90.0,
+      5.0
+     ],
+     [
+      90.0,
+      15.0
+     ],
+     [
+      80.0,
+      15.0
+     ],
+     [
+      30.0,
+      15.0
+     ],
+     [
+      0.0,
+      15.0
+     ],
+     [
+      0.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "material": "hard_layer",
+    "polygon": [
+     [
+      90.0,
+      0.0
+     ],
+     [
+      90.0,
+      5.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "morgenstern_price"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 37.396,
+    "yc": 41.99,
+    "r": 26.99
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "layer_1_cohesion",
+      "target": {
+       "material": "layer_1",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995)."
+     },
+     {
+      "id": "layer_1_friction_angle",
+      "target": {
+       "material": "layer_1",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 3,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995)."
+     },
+     {
+      "id": "layer_2_undrained_strength",
+      "target": {
+       "material": "layer_2",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 8,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995)."
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "mode": "fixed_surface",
+     "samples": 10000,
+     "seed": 0,
+     "store_samples": false
+    }
+   }
+  }
+ }
+}

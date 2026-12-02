@@ -1,0 +1,300 @@
+{
+ "id": "V021b-beta-mc-01",
+ "clave": {
+  "id": "V021b",
+  "entrada": 1,
+  "cantidad": "beta-mc",
+  "metodo": "Bishop",
+  "superficie": "c-19.814_20.872_33.062",
+  "fuente": "s2"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": 1,
+  "muestras": 10000,
+  "valor": 0.5548330625523387,
+  "valor_ref": 0.5606968954666702,
+  "sd_entre_semillas_0_19": 0.013097276173841028,
+  "fos_media": 1.1126617885038077,
+  "se_ref": 0.01234485977242567
+ },
+ "programs": {
+  "min": 0.537,
+  "max": 0.537
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 0.537,
+   "fuente": "Slide2 v7.0 (manual 2022), β lognormal",
+   "tol_cslope": 0.04
+  }
+ ],
+ "tol_caso": 0.04,
+ "salida_comparada": "…beta_lognormal",
+ "criterio": {
+  "regla": "MC con seed y samples fijos: |ours − ref| ≤ max(tol_caso, 3·SE), SE de ours (pof: binomial; β: delta, oraculo/../se_beta.py)",
+  "ref": 0.5606968954666702,
+  "tol_caso": 0.04,
+  "se_ref": 0.01234485977242567,
+  "tolerancia_efectiva_con_se_ref": 0.04,
+  "banda_oraculo": [
+   0.5206968954666702,
+   0.6006968954666703
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "programs": {
+    "min": 0.537,
+    "max": 0.537
+   },
+   "banda": [
+    0.49700000000000005,
+    0.5770000000000001
+   ]
+  }
+ },
+ "taylor_ogs": null,
+ "truncamiento": {
+  "masa_fuera_max_por_variable": 0.003508057225704395,
+  "oraculo_con_truncamiento_cslope": {
+   "pf": 0.272745,
+   "beta_ln": 0.5606968954666702
+  },
+  "oraculo_sin_truncamiento": {
+   "pf": 0.273895,
+   "beta_ln": 0.5567030048994095
+  }
+ },
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V021b-beta-mc",
+   "title": "Congress Street cut, probabilistic (tangent to clay 3) (beta-mc)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 1 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "sand",
+    "name": "Sand",
+    "model": "undrained",
+    "unit_weight": 22,
+    "undrained_strength": 0,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "clay_1",
+    "name": "Clay 1",
+    "model": "undrained",
+    "unit_weight": 21,
+    "undrained_strength": 55,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "clay_2",
+    "name": "Clay 2",
+    "model": "undrained",
+    "unit_weight": 22,
+    "undrained_strength": 43,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "clay_3",
+    "name": "Clay 3",
+    "model": "undrained",
+    "unit_weight": 22,
+    "undrained_strength": 56,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "material_5",
+    "name": "Material 5",
+    "model": "undrained",
+    "unit_weight": 22,
+    "undrained_strength": 56,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "sand",
+    "polygon": [
+     [
+      -31.0,
+      1.0
+     ],
+     [
+      -36.0,
+      4.579
+     ],
+     [
+      -57.0,
+      4.579
+     ],
+     [
+      -57.0,
+      1.0
+     ]
+    ]
+   },
+   {
+    "material": "clay_1",
+    "polygon": [
+     [
+      -22.0,
+      -3.0
+     ],
+     [
+      -28.0,
+      -1.0
+     ],
+     [
+      -31.0,
+      1.0
+     ],
+     [
+      -57.0,
+      1.0
+     ],
+     [
+      -57.0,
+      -3.0
+     ]
+    ]
+   },
+   {
+    "material": "clay_2",
+    "polygon": [
+     [
+      -8.0,
+      -9.144
+     ],
+     [
+      -22.0,
+      -3.0
+     ],
+     [
+      -57.0,
+      -3.0
+     ],
+     [
+      -57.0,
+      -9.144
+     ]
+    ]
+   },
+   {
+    "material": "clay_3",
+    "polygon": [
+     [
+      5.0,
+      -12.192
+     ],
+     [
+      5.0,
+      -10.0
+     ],
+     [
+      -7.0,
+      -10.0
+     ],
+     [
+      -8.0,
+      -9.144
+     ],
+     [
+      -57.0,
+      -9.144
+     ],
+     [
+      -57.0,
+      -12.192
+     ]
+    ]
+   },
+   {
+    "material": "material_5",
+    "polygon": [
+     [
+      5.0,
+      -15.0
+     ],
+     [
+      5.0,
+      -12.192
+     ],
+     [
+      -57.0,
+      -12.192
+     ],
+     [
+      -57.0,
+      -15.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": -19.814,
+    "yc": 20.872,
+    "r": 33.062
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "clay_1_undrained_strength",
+      "target": {
+       "material": "clay_1",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 20.4,
+      "source": "cSlope 0f07e7a reliability-cases.ts V021b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "clay_2_undrained_strength",
+      "target": {
+       "material": "clay_2",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 8.2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V021b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "clay_3_undrained_strength",
+      "target": {
+       "material": "clay_3",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 13.2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V021b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "mode": "fixed_surface",
+     "samples": 10000,
+     "seed": 0,
+     "store_samples": false
+    }
+   }
+  }
+ }
+}

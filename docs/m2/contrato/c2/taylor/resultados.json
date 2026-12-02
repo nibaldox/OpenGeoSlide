@@ -1,0 +1,320 @@
+{
+ "2:beta-taylor": {
+  "corridas_cli": 7,
+  "fos_media": 1.158692108152426,
+  "sd_fos": 0.196861203549752,
+  "beta_normal": 0.8061116425731913,
+  "beta_lognormal": 0.7887935568823682,
+  "pof_lognormal": 0.2151163379617193,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "layer_1_cohesion",
+    "mean": 10,
+    "sd": 2,
+    "x_minus": 8,
+    "x_plus": 12,
+    "F_minus": 1.0584208116677352,
+    "F_plus": 1.2589718736663915,
+    "dF": 0.20055106199865635
+   },
+   {
+    "id": "layer_1_friction_angle",
+    "mean": 12,
+    "sd": 3,
+    "x_minus": 9,
+    "x_plus": 15,
+    "F_minus": 0.9911786039237112,
+    "F_plus": 1.3299950813616284,
+    "dF": 0.3388164774379172
+   },
+   {
+    "id": "layer_2_undrained_strength",
+    "mean": 40,
+    "sd": 8,
+    "x_minus": 32,
+    "x_plus": 48,
+    "F_minus": 1.158692108152426,
+    "F_plus": 1.158692108152426,
+    "dF": 0.0
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.15869862332821,
+   "sd_fos": 0.1968623368621998,
+   "beta_normal": 0.8061400969719068,
+   "beta_lognormal": 0.7888267623780767,
+   "pof_lognormal": 0.21510656547119575
+  },
+  "cantidad": "beta-taylor",
+  "ours": 0.7887935568823682,
+  "ref": 0.7888267623780767,
+  "dif_rel": -4.2094788478497236e-05,
+  "cumple_0_5_pct": true
+ },
+ "3:beta-taylor": {
+  "corridas_cli": 7,
+  "fos_media": 1.1787735641033268,
+  "sd_fos": 0.21808175695149665,
+  "beta_normal": 0.819754786472523,
+  "beta_lognormal": 0.8048225450830793,
+  "pof_lognormal": 0.21046104488291043,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "layer_1_cohesion",
+    "mean": 10,
+    "sd": 2,
+    "x_minus": 8,
+    "x_plus": 12,
+    "F_minus": 1.1711143983310193,
+    "F_plus": 1.1864583905971633,
+    "dF": 0.015343992266144024
+   },
+   {
+    "id": "layer_1_friction_angle",
+    "mean": 12,
+    "sd": 3,
+    "x_minus": 9,
+    "x_plus": 15,
+    "F_minus": 1.1643847295400926,
+    "F_plus": 1.1919953038326339,
+    "dF": 0.027610574292541212
+   },
+   {
+    "id": "layer_2_undrained_strength",
+    "mean": 40,
+    "sd": 8,
+    "x_minus": 32,
+    "x_plus": 48,
+    "F_minus": 0.9604561566051883,
+    "F_plus": 1.3954743504187106,
+    "dF": 0.43501819381352225
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.1789539308288,
+   "sd_fos": 0.21811634651624873,
+   "beta_normal": 0.8204517161920675,
+   "beta_lognormal": 0.8056511069711847,
+   "pof_lognormal": 0.2102219606322481
+  },
+  "cantidad": "beta-taylor",
+  "ours": 0.8048225450830793,
+  "ref": 0.8056511069711847,
+  "dif_rel": -0.0010284375965426973,
+  "cumple_0_5_pct": true
+ },
+ "4:beta-taylor": {
+  "corridas_cli": 9,
+  "fos_media": 2.9743744070702745,
+  "sd_fos": 0.9466830127988338,
+  "beta_normal": 2.0855707563961756,
+  "beta_lognormal": 3.3537516903980915,
+  "pof_lognormal": 0.00039861935553544837,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "phase_ii_clay_fill_cohesion",
+    "mean": 143.64,
+    "sd": 79,
+    "x_minus": 64.63999999999999,
+    "x_plus": 222.64,
+    "F_minus": 2.5283285131322364,
+    "F_plus": 3.422449373094612,
+    "dF": 0.8941208599623756
+   },
+   {
+    "id": "phase_ii_clay_fill_friction_angle",
+    "mean": 15,
+    "sd": 9,
+    "x_minus": 6,
+    "x_plus": 24,
+    "F_minus": 2.709634282609318,
+    "F_plus": 3.2541639821060193,
+    "dF": 0.5445296994967013
+   },
+   {
+    "id": "phase_i_clay_fill_cohesion",
+    "mean": 117.79,
+    "sd": 58.89,
+    "x_minus": 58.900000000000006,
+    "x_plus": 176.68,
+    "F_minus": 2.450483991049719,
+    "F_plus": 3.494091019509714,
+    "dF": 1.043607028459995
+   },
+   {
+    "id": "phase_i_clay_fill_friction_angle",
+    "mean": 8.5,
+    "sd": 8.5,
+    "x_minus": 0.0,
+    "x_plus": 17.0,
+    "F_minus": 2.392500231737299,
+    "F_plus": 3.5756124712068185,
+    "dF": 1.1831122394695193
+   }
+  ],
+  "oraculo": {
+   "fos_media": 2.9744842455837777,
+   "sd_fos": 0.9467179363253156,
+   "beta_normal": 2.085609841984969,
+   "beta_lognormal": 3.3538707010367803,
+   "pof_lognormal": 0.00039850275534182263
+  },
+  "cantidad": "beta-taylor",
+  "ours": 3.3537516903980915,
+  "ref": 3.3538707010367803,
+  "dif_rel": -3.548456374657949e-05,
+  "cumple_0_5_pct": true
+ },
+ "5:beta-taylor": {
+  "corridas_cli": 5,
+  "fos_media": 1.1376398860585037,
+  "sd_fos": 0.1541040959135667,
+  "beta_normal": 0.8931617634336123,
+  "beta_lognormal": 0.8889102177777372,
+  "pof_lognormal": 0.1870256668131552,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "san_francisco_bay_mud_unit_weight",
+    "mean": 15.70875,
+    "sd": 0.51839,
+    "x_minus": 15.19036,
+    "x_plus": 16.22714,
+    "F_minus": 1.247205333338326,
+    "F_plus": 1.0457702609601072,
+    "dF": -0.2014350723782191
+   },
+   {
+    "id": "san_francisco_bay_mud_strength_gradient",
+    "mean": 1.53946,
+    "sd": 0.1885,
+    "x_minus": 1.3509600000000002,
+    "x_plus": 1.72796,
+    "F_minus": 1.0211772679037292,
+    "F_plus": 1.2544500719879872,
+    "dF": 0.23327280408425813
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.1376490845829024,
+   "sd_fos": 0.15410560653697974,
+   "beta_normal": 0.8932126979421193,
+   "beta_lognormal": 0.8889684382496734,
+   "pof_lognormal": 0.18700998323110174
+  },
+  "cantidad": "beta-taylor",
+  "ours": 0.8889102177777372,
+  "ref": 0.8889684382496734,
+  "dif_rel": -6.549216983553485e-05,
+  "cumple_0_5_pct": true
+ },
+ "5:pf-taylor": {
+  "corridas_cli": 5,
+  "fos_media": 1.1376398860585037,
+  "sd_fos": 0.1541040959135667,
+  "beta_normal": 0.8931617634336123,
+  "beta_lognormal": 0.8889102177777372,
+  "pof_lognormal": 0.1870256668131552,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "san_francisco_bay_mud_unit_weight",
+    "mean": 15.70875,
+    "sd": 0.51839,
+    "x_minus": 15.19036,
+    "x_plus": 16.22714,
+    "F_minus": 1.247205333338326,
+    "F_plus": 1.0457702609601072,
+    "dF": -0.2014350723782191
+   },
+   {
+    "id": "san_francisco_bay_mud_strength_gradient",
+    "mean": 1.53946,
+    "sd": 0.1885,
+    "x_minus": 1.3509600000000002,
+    "x_plus": 1.72796,
+    "F_minus": 1.0211772679037292,
+    "F_plus": 1.2544500719879872,
+    "dF": 0.23327280408425813
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.1376490845829024,
+   "sd_fos": 0.15410560653697974,
+   "beta_normal": 0.8932126979421193,
+   "beta_lognormal": 0.8889684382496734,
+   "pof_lognormal": 0.18700998323110174
+  },
+  "cantidad": "pf-taylor",
+  "ours": 0.1870256668131552,
+  "ref": 0.18700998323110174,
+  "dif_rel": 8.386494550971513e-05,
+  "cumple_0_5_pct": true
+ },
+ "18:beta-taylor": {
+  "corridas_cli": 9,
+  "fos_media": 1.3339159041527966,
+  "sd_fos": 0.16158888744113586,
+  "beta_normal": 2.0664533894661328,
+  "beta_lognormal": 2.3267605419659714,
+  "pof_lognormal": 0.009989006793722319,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "soil_cohesion",
+    "mean": 18,
+    "sd": 3.6,
+    "x_minus": 14.4,
+    "x_plus": 21.6,
+    "F_minus": 1.191746516966658,
+    "F_plus": 1.4764410831156622,
+    "dF": 0.28469456614900435
+   },
+   {
+    "id": "soil_unit_weight",
+    "mean": 18,
+    "sd": 0.9,
+    "x_minus": 17.1,
+    "x_plus": 18.9,
+    "F_minus": 1.3713893972605165,
+    "F_plus": 1.3000322844905292,
+    "dF": -0.07135711276998737
+   },
+   {
+    "id": "soil_friction_angle",
+    "mean": 30,
+    "sd": 2.481,
+    "x_minus": 27.519,
+    "x_plus": 32.481,
+    "F_minus": 1.2732267485946314,
+    "F_plus": 1.397813989643574,
+    "dF": 0.12458724104894249
+   },
+   {
+    "id": "soil_ru",
+    "mean": 0.2,
+    "sd": 0.02,
+    "x_minus": 0.18000000000000002,
+    "x_plus": 0.22,
+    "F_minus": 1.3602871867698025,
+    "F_plus": 1.3075703961995249,
+    "dF": -0.0527167905702777
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.3339749187259395,
+   "sd_fos": 0.16152186854555747,
+   "beta_normal": 2.067676171240809,
+   "beta_lognormal": 2.3282429198628676,
+   "pof_lognormal": 0.009949581273621685
+  },
+  "cantidad": "beta-taylor",
+  "ours": 2.3267605419659714,
+  "ref": 2.3282429198628676,
+  "dif_rel": -0.0006366938278861145,
+  "cumple_0_5_pct": true
+ }
+}

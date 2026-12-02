@@ -1,0 +1,231 @@
+{
+ "id": "V023-pf-taylor-05",
+ "clave": {
+  "id": "V023",
+  "entrada": 5,
+  "cantidad": "pf-taylor",
+  "metodo": "Spencer",
+  "superficie": "c-2.00833_125.03841_167.5129",
+  "fuente": "dun"
+ },
+ "estado": "retenida",
+ "causa_retencion": "El formato congelado (F9.0/F9.2.1) no incluye `strength_gradient` de `undrained` como variable; V023 varía la tasa de la resistencia con la profundidad (suRateOfChange, σ = 0,1885 kPa/m). Ver «Decisiones pedidas» D1.",
+ "cifra_oraculo": {
+  "semilla": null,
+  "valor": 0.18700998323110174,
+  "fos_media": 1.1376490845829024,
+  "beta_normal": 0.8932126979421193,
+  "sd_fos": 0.15410560653697974
+ },
+ "programs": null,
+ "publicado": [
+  {
+   "value": 0.18,
+   "source": "Duncan (2000)"
+  }
+ ],
+ "fuentes_cslope": [
+  {
+   "valor": 0.18,
+   "fuente": "Duncan (2000)",
+   "tol_cslope": 0.01
+  }
+ ],
+ "tol_caso": 0.01,
+ "salida_comparada": "…pof_lognormal (Φ(−β_lognormal))",
+ "criterio": {
+  "regla": "Taylor determinista: |ours − ref| ≤ 0,5 % relativo de ref en β_lognormal y en Φ(−β) (valor ≥ 1e-3)",
+  "ref": 0.18700998323110174,
+  "tol_rel": 0.005,
+  "banda_oraculo": [
+   0.18607493331494623,
+   0.18794503314725722
+  ],
+  "banda_publicado": {
+   "regla": "|ours − publicado| ≤ tol_caso (informativa: no hay programs)",
+   "publicado": 0.18,
+   "fuente": "Duncan (2000)",
+   "tol_caso": 0.01,
+   "banda": [
+    0.16999999999999998,
+    0.19
+   ]
+  }
+ },
+ "taylor_ogs": {
+  "corridas_cli": 5,
+  "fos_media": 1.1376398860585037,
+  "sd_fos": 0.1541040959135667,
+  "beta_normal": 0.8931617634336123,
+  "beta_lognormal": 0.8889102177777372,
+  "pof_lognormal": 0.1870256668131552,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "san_francisco_bay_mud_unit_weight",
+    "mean": 15.70875,
+    "sd": 0.51839,
+    "x_minus": 15.19036,
+    "x_plus": 16.22714,
+    "F_minus": 1.247205333338326,
+    "F_plus": 1.0457702609601072,
+    "dF": -0.2014350723782191
+   },
+   {
+    "id": "san_francisco_bay_mud_strength_gradient",
+    "mean": 1.53946,
+    "sd": 0.1885,
+    "x_minus": 1.3509600000000002,
+    "x_plus": 1.72796,
+    "F_minus": 1.0211772679037292,
+    "F_plus": 1.2544500719879872,
+    "dF": 0.23327280408425813
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.1376490845829024,
+   "sd_fos": 0.15410560653697974,
+   "beta_normal": 0.8932126979421193,
+   "beta_lognormal": 0.8889684382496734,
+   "pof_lognormal": 0.18700998323110174
+  },
+  "cantidad": "pf-taylor",
+  "ours": 0.1870256668131552,
+  "ref": 0.18700998323110174,
+  "dif_rel": 8.386494550971513e-05,
+  "cumple_0_5_pct": true
+ },
+ "truncamiento": null,
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V023-pf-taylor",
+   "title": "LASH terminal trench, Duncan's Taylor series example (pf-taylor)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 5 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "san_francisco_bay_mud",
+    "name": "San Francisco Bay Mud",
+    "model": "undrained",
+    "unit_weight": 15.70875,
+    "undrained_strength": 4.78803,
+    "strength_datum": -6.096,
+    "strength_gradient": 1.53946,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "san_francisco_bay_mud",
+    "polygon": [
+     [
+      140.5128,
+      -43.5864
+     ],
+     [
+      140.5128,
+      6.7056
+     ],
+     [
+      118.5672,
+      6.7056
+     ],
+     [
+      106.68,
+      -2.4384
+     ],
+     [
+      86.2584,
+      -5.1816
+     ],
+     [
+      69.4944,
+      -5.4864
+     ],
+     [
+      42.0624,
+      -36.576
+     ],
+     [
+      21.6408,
+      -36.576
+     ],
+     [
+      0.0,
+      -12.192
+     ],
+     [
+      -8.5344,
+      -12.192
+     ],
+     [
+      -8.5344,
+      -43.5864
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.807,
+   "piezometric_line": [
+    [
+     -8.5344,
+     0
+    ],
+    [
+     140.5128,
+     0
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "spencer"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": -2.00833,
+    "yc": 125.03841,
+    "r": 167.5129
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "san_francisco_bay_mud_unit_weight",
+      "target": {
+       "material": "san_francisco_bay_mud",
+       "param": "unit_weight"
+      },
+      "dist": "normal",
+      "sd": 0.51839,
+      "source": "cSlope 0f07e7a reliability-cases.ts V023: Duncan (2000), J. Geotech. Geoenviron. Eng. 126(4)."
+     },
+     {
+      "id": "san_francisco_bay_mud_strength_gradient",
+      "target": {
+       "material": "san_francisco_bay_mud",
+       "param": "strength_gradient"
+      },
+      "dist": "normal",
+      "sd": 0.1885,
+      "source": "cSlope 0f07e7a reliability-cases.ts V023: Duncan (2000), J. Geotech. Geoenviron. Eng. 126(4)."
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ }
+}

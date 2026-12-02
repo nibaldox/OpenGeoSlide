@@ -1,0 +1,450 @@
+{
+ "id": "V062g-beta-mc-12",
+ "clave": {
+  "id": "V062g",
+  "entrada": 12,
+  "cantidad": "beta-mc",
+  "metodo": "Bishop",
+  "superficie": "c313.114_304.784_144.416",
+  "fuente": "s2"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": 1,
+  "muestras": 10000,
+  "valor": 5.528346193099058,
+  "valor_ref": 5.564154687443424,
+  "sd_entre_semillas_0_19": 0.03405912289210836,
+  "fos_media": 3.592296907497739,
+  "se_ref": 0.04360901046086108
+ },
+ "programs": {
+  "min": 5.485,
+  "max": 5.485
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 5.485,
+   "fuente": "Slide2 v7.0 (manual 2022), β lognormal",
+   "tol_cslope": 0.11
+  }
+ ],
+ "tol_caso": 0.11,
+ "salida_comparada": "…beta_lognormal",
+ "criterio": {
+  "regla": "MC con seed y samples fijos: |ours − ref| ≤ max(tol_caso, 3·SE), SE de ours (pof: binomial; β: delta, oraculo/../se_beta.py)",
+  "ref": 5.564154687443424,
+  "tol_caso": 0.11,
+  "se_ref": 0.04360901046086108,
+  "tolerancia_efectiva_con_se_ref": 0.13082703138258325,
+  "banda_oraculo": [
+   5.433327656060841,
+   5.694981718826008
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "programs": {
+    "min": 5.485,
+    "max": 5.485
+   },
+   "banda": [
+    5.354172968617417,
+    5.615827031382584
+   ]
+  }
+ },
+ "taylor_ogs": null,
+ "truncamiento": {
+  "masa_fuera_max_por_variable": 0.15865525393145707,
+  "oraculo_con_truncamiento_cslope": {
+   "pf": 0.00012,
+   "beta_ln": 5.564154687443424
+  },
+  "oraculo_sin_truncamiento": {
+   "pf": 0.0023853595970837285,
+   "beta_ln": 4.713713411387697
+  }
+ },
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V062g-beta-mc",
+   "title": "Clarence Cannon Dam, surface 8F (beta-mc)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 12 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "phase_ii_fill",
+    "name": "Phase II fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 143.64,
+    "friction_angle": 15,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "phase_i_fill",
+    "name": "Phase I fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 117.79,
+    "friction_angle": 8.5,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "sand_filter",
+    "name": "Sand filter",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 0,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "spoil_fill",
+    "name": "Spoil fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 25,
+    "cohesion": 5,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "foundation_sand",
+    "name": "Foundation sand",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 5,
+    "friction_angle": 18,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "limestone",
+    "name": "Limestone",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 100,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "phase_ii_fill",
+    "polygon": [
+     [
+      215.2,
+      165.456
+     ],
+     [
+      215.2,
+      193.894
+     ],
+     [
+      218.244,
+      193.894
+     ],
+     [
+      218.625,
+      165.456
+     ],
+     [
+      357.596,
+      163.266
+     ],
+     [
+      349.162,
+      166.112
+     ],
+     [
+      320.999,
+      174.865
+     ],
+     [
+      306.537,
+      175.627
+     ],
+     [
+      258.205,
+      185.141
+     ],
+     [
+      219.767,
+      198.842
+     ],
+     [
+      210.633,
+      198.842
+     ],
+     [
+      158.875,
+      182.857
+     ],
+     [
+      101.028,
+      177.529
+     ],
+     [
+      66.125,
+      165.456
+     ]
+    ]
+   },
+   {
+    "material": "phase_i_fill",
+    "polygon": [
+     [
+      174.098,
+      156.598
+     ],
+     [
+      204.163,
+      139.853
+     ],
+     [
+      225.856,
+      139.853
+     ],
+     [
+      255.921,
+      155.837
+     ],
+     [
+      379.607,
+      155.837
+     ],
+     [
+      357.596,
+      163.266
+     ],
+     [
+      218.625,
+      165.456
+     ],
+     [
+      215.2,
+      165.456
+     ],
+     [
+      66.125,
+      165.456
+     ],
+     [
+      40.517,
+      156.598
+     ]
+    ]
+   },
+   {
+    "material": "sand_filter",
+    "polygon": [
+     [
+      218.244,
+      193.894
+     ],
+     [
+      215.2,
+      193.894
+     ],
+     [
+      215.2,
+      165.456
+     ],
+     [
+      218.625,
+      165.456
+     ]
+    ]
+   },
+   {
+    "material": "spoil_fill",
+    "polygon": [
+     [
+      357.596,
+      163.266
+     ],
+     [
+      379.607,
+      155.837
+     ],
+     [
+      423.373,
+      155.837
+     ],
+     [
+      423.373,
+      166.112
+     ],
+     [
+      349.162,
+      166.112
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      204.163,
+      139.853
+     ],
+     [
+      174.098,
+      156.598
+     ],
+     [
+      40.517,
+      156.598
+     ],
+     [
+      0.937,
+      156.598
+     ],
+     [
+      0.937,
+      139.853
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      379.607,
+      155.837
+     ],
+     [
+      255.921,
+      155.837
+     ],
+     [
+      225.856,
+      139.853
+     ],
+     [
+      423.373,
+      139.853
+     ],
+     [
+      423.373,
+      155.837
+     ]
+    ]
+   },
+   {
+    "material": "limestone",
+    "polygon": [
+     [
+      423.373,
+      120.824
+     ],
+     [
+      423.373,
+      139.853
+     ],
+     [
+      225.856,
+      139.853
+     ],
+     [
+      204.163,
+      139.853
+     ],
+     [
+      0.937,
+      139.853
+     ],
+     [
+      0.937,
+      121.205
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "left_to_right"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 313.114,
+    "yc": 304.784,
+    "r": 144.416
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "phase_ii_fill_cohesion",
+      "target": {
+       "material": "phase_ii_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 79,
+      "source": "cSlope 0f07e7a reliability-cases.ts V062g: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_ii_fill_friction_angle",
+      "target": {
+       "material": "phase_ii_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 9,
+      "source": "cSlope 0f07e7a reliability-cases.ts V062g: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_fill_cohesion",
+      "target": {
+       "material": "phase_i_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 58.89,
+      "source": "cSlope 0f07e7a reliability-cases.ts V062g: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_fill_friction_angle",
+      "target": {
+       "material": "phase_i_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 8.5,
+      "source": "cSlope 0f07e7a reliability-cases.ts V062g: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     }
+    ],
+    "correlations": [
+     {
+      "a": "phase_ii_fill_cohesion",
+      "b": "phase_ii_fill_friction_angle",
+      "rho": -0.55
+     },
+     {
+      "a": "phase_i_fill_cohesion",
+      "b": "phase_i_fill_friction_angle",
+      "rho": 0.1
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "mode": "fixed_surface",
+     "samples": 10000,
+     "seed": 0,
+     "store_samples": false
+    }
+   }
+  }
+ }
+}
