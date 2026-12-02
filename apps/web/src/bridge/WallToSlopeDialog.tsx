@@ -29,7 +29,7 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
   onGoToField: (path: string) => void;
 }) {
   const uid = useId();
-  const [kh, setKh] = useState<number | undefined>(undefined);
+  const [kh, setKh] = useState<number | 'vertical' | undefined>(undefined);
   const result = useMemo(() => wallToSlope(JSON.parse(text), report, { kh }), [text, report, kh]);
   const choice = result.kh;
   const khId = `${uid}-kh`;
@@ -55,8 +55,14 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
         {choice ? (
           <div className="br-kh">
             <label htmlFor={khId}>{symbolNodes('k_h para la revisión')}</label>
-            <select id={khId} data-testid="bridge-kh" value={String(choice.selected)} onChange={(e) => setKh(Number(e.target.value))}>
+            <select
+              id={khId}
+              data-testid="bridge-kh"
+              value={choice.mode === 'vertical' ? 'vertical' : String(choice.selected)}
+              onChange={(e) => setKh(e.target.value === 'vertical' ? 'vertical' : Number(e.target.value))}
+            >
               <option value="0">Estático (kh = 0)</option>
+              {choice.vertical ? <option value="vertical">Solo vertical (kh = 0, kv = {es(choice.verticalKv, 3)})</option> : null}
               {choice.options.map((v) => (
                 <option key={v} value={String(v)}>
                   kh = {es(v, 3)}

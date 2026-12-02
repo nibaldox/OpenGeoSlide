@@ -299,16 +299,17 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(row(still, 'kv')).toBeUndefined();
   });
 
-  it('sismo: sin el informe se usa la lista del documento, sin k_v no hay fila de k_v y k_h = 0 deja el talud estático', () => {
+  it('sismo: con k_h,lím y sin filas se usa la lista del documento (MB-E32.5), sin k_v no hay fila de k_v y k_h = 0 deja el talud estático', () => {
     const doc = s2();
     const seismic = doc.seismic as Record<string, unknown>;
     seismic.kv = 0;
     seismic.kh = [0.1, 0.25, 0.15];
-    const d = wallToSlope(doc, {});
+    const limitOnly = { seismic: { kh_limit: 0.64 } };
+    const d = wallToSlope(doc, limitOnly);
     expect(seedOf(d).model.analysis.seismic).toEqual({ kh: 0.25, kv: 0 });
     expect(row(d, 'kv')).toBeUndefined();
     seismic.kh = [0];
-    const zero = wallToSlope(doc, {});
+    const zero = wallToSlope(doc, limitOnly);
     expect(seedOf(zero).model.analysis.seismic == null).toBe(true);
     expect(zero.kh).toBeNull();
     expect(row(zero, 'seismic')).toMatchObject({ wall: 'Sin sismo en el muro' });
@@ -428,7 +429,7 @@ describe('bloqueos', () => {
   it('k_h de 1 o más no se ofrece (el talud admite k_h menor que 1) y no bloquea: queda el resto de la lista', () => {
     const doc = s2();
     (doc.seismic as Record<string, unknown>).kh = [0.5, 1.2];
-    const r = wallToSlope(doc, {});
+    const r = wallToSlope(doc, { seismic: { rows: [{ kh: 0.5, status: 'ok' }, { kh: 1.2, status: 'ok' }] } });
     expect(r.kh).toMatchObject({ options: [0.5], excluded: [1.2], selected: 0.5 });
     expect(r.seed).not.toBeNull();
     expect(r.rows.some((x) => x.id === 'kh' && x.status === 'block')).toBe(false);
