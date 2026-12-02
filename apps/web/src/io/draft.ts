@@ -4,7 +4,8 @@
 // - Autoguardado 1 s después de la última edición (`createDraftAutosaver`).
 // - El almacenamiento es inyectable (pruebas en Node). Si `localStorage` no existe o falla, se pasa a un
 //   almacenamiento en memoria y se devuelve un aviso.
-// - Metadatos de UI (vista, selección) no se guardan: solo el documento.
+// - Metadatos de UI (vista, selección) no se guardan: solo el documento y, si el talud viene de un muro (MB-E31.3), su origen
+//   (`wallOrigin`, opaco para este módulo: lo escribe y lo valida el editor). Sin él, el valor es el de siempre; el formato `.ogs.json` no cambia.
 
 import type { Issue, ModelDoc } from '../editor/types';
 import { canonicalDoc, openOgsJson } from './ogsJson';
@@ -25,6 +26,13 @@ export interface Draft {
   savedAt: string;
   fileName: string | null;
   doc: ModelDoc;
+  /** El origen del muro del que viene el talud (MB-E31.3), tal como se guardó; el editor lo valida con `parseWallState`. */
+  wallOrigin?: unknown;
+}
+
+/** Lo que se guarda además del documento. */
+export interface DraftExtra {
+  wallOrigin?: unknown;
 }
 
 export type DraftSaveResult =
@@ -87,11 +95,11 @@ function utf8Length(s: string): number {
 }
 
 /** Guarda el documento como borrador. No lanza: devuelve el motivo del fallo. */
-export function saveDraft(storage: DraftStorage, doc: ModelDoc, fileName: string | null, now: Date = new Date()): DraftSaveResult {
+export function saveDraft(storage: DraftStorage, doc: ModelDoc, fileName: string | null, now: Date = new Date(), extra?: DraftExtra): DraftSaveResult {
   const savedAt = now.toISOString();
   let payload: string;
   try {
-    const draft: Draft = { schema: 1, savedAt, fileName, doc: canonicalDoc(doc) };
+    const draft: Draft = { schema: 1, savedAt, fileName, doc: canonicalDoc(doc), ...(extra?.wallOrigin !== undefined && extra.wallOrigin !== null ? { wallOrigin: extra.wallOrigin } : {}) };
     payload = JSON.stringify(draft);
   } catch (e) {
     return { ok: false, reason: 'storage_error', text: `No se pudo preparar el borrador: ${e instanceof Error ? e.message : String(e)}` };
@@ -155,7 +163,7 @@ export function loadDraft(storage: DraftStorage): LoadDraftResult {
   if (r.fileName !== null && typeof r.fileName !== 'string') return discard('nombre de archivo inválido');
   const opened = openOgsJson(JSON.stringify(r.doc));
   if (opened.doc === null) return discard('el modelo no es válido');
-  return { draft: { schema: 1, savedAt: r.savedAt, fileName: r.fileName, doc: opened.doc }, issues: [] };
+  return { draft: { schema: 1, savedAt: r.savedAt, fileName: r.fileName, doc: opened.doc, ...(r.wallOrigin !== undefined ? { wallOrigin: r.wallOrigin } : {}) }, issues: [] };
 }
 
 /**
@@ -187,6 +195,8 @@ export interface DraftAutosaverOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   onResult?: (result: DraftSaveResult) => void;
+  /** Lo que se guarda además del documento, leído al escribir (no al programar): el origen del muro cambia sin que cambie el documento. */
+  extra?: () => DraftExtra | undefined;
 }
 
 export interface DraftAutosaver {
@@ -211,7 +221,7 @@ export function createDraftAutosaver(options: DraftAutosaverOptions): DraftAutos
     if (!pending) return null;
     const { doc, fileName } = pending;
     pending = null;
-    const result = saveDraft(options.storage, doc, fileName, now());
+    const result = saveDraft(options.storage, doc, fileName, now(), options.extra?.());
     options.onResult?.(result);
     return result;
   };

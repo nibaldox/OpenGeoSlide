@@ -70,7 +70,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
-import { reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
+import { parseWallState, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -293,7 +293,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const csvRef = useRef<HTMLInputElement>(null);
 
   const engine = useEngineCheck(store, client);
-  const draftFailure = useDraftAutosave(store, draftStorage.storage, draft === null);
+  // El origen del muro va en el borrador (MB-E31.3): se lee al escribir, con lo que valga entonces (la ref se pone más abajo, tras calcular `wallIsChanged`).
+  const wallStateRef = useRef<WallState | null>(null);
+  const draftFailure = useDraftAutosave(store, draftStorage.storage, draft === null, () => (wallStateRef.current ? { wallOrigin: wallStateRef.current } : undefined));
   const sameDraftElsewhere = useSameDraftWarning();
 
   const doc = useEditorStore(store, (s) => s.doc);
@@ -590,6 +592,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (wallState !== null && !wallState.changed && wallIsChanged) setWallState({ ...wallState, changed: true });
   }, [wallState, wallIsChanged]);
+  wallStateRef.current = wallState !== null && wallIsChanged && !wallState.changed ? { ...wallState, changed: true } : wallState;
   const wallReviewView = useMemo(() => {
     if (wallState === null) return null;
     const run = engine.run;
@@ -775,6 +778,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     if (!(await confirmDiscard())) return;
     // Lo recuperado sigue siendo trabajo sin guardar en archivo: no se marca como guardado y el borrador se conserva.
     loadDoc(draft.doc, draft.fileName, { saved: false, example: false });
+    setWallState(parseWallState(draft.wallOrigin)); // el origen del muro vuelve con el borrador (MB-E31.3); sin él, es un talud como cualquiera
     setDraft(null);
     notify('info', `Borrador recuperado (${formatWhen(draft.savedAt)}).`);
   };

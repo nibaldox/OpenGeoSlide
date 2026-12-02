@@ -2,7 +2,7 @@
 // No guarda mientras `enabled` sea falso (p. ej. mientras se ofrece «Recuperar», para no pisar el borrador).
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { clearDraft, createDraftAutosaver, resolveDraftStorage, type DraftAutosaver, type DraftSaveResult, type DraftStorage, type ResolvedDraftStorage } from '../../io/draft';
+import { clearDraft, createDraftAutosaver, resolveDraftStorage, type DraftAutosaver, type DraftExtra, type DraftSaveResult, type DraftStorage, type ResolvedDraftStorage } from '../../io/draft';
 import { createPresence, ensureTabId, offeredDraftElsewhere, tabDraftStorage, TAB_ID_KEY, type DraftIndexEntry, type Presence, type TabDraftStorage } from './draftTabs';
 import type { EditorStore } from '../types';
 
@@ -65,7 +65,7 @@ export function attachDraftAutosave(store: AutosaveSource, saver: Pick<DraftAuto
 }
 
 /** Último fallo del autosave (`null` si el último guardado fue bien). */
-export function useDraftAutosave(store: EditorStore, storage: DraftStorage, enabled: boolean): string | null {
+export function useDraftAutosave(store: EditorStore, storage: DraftStorage, enabled: boolean, extra?: () => DraftExtra | undefined): string | null {
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,6 +73,7 @@ export function useDraftAutosave(store: EditorStore, storage: DraftStorage, enab
     const saver = createDraftAutosaver({
       storage,
       onResult: (r: DraftSaveResult) => setFailure(r.ok ? null : r.text),
+      ...(extra ? { extra } : {}),
     });
     const unsubscribe = attachDraftAutosave(store, saver);
     const flush = (): void => {
@@ -89,6 +90,7 @@ export function useDraftAutosave(store: EditorStore, storage: DraftStorage, enab
       document.removeEventListener('visibilitychange', onVisibility);
       saver.flush();
     };
+    // `extra` lee una referencia estable (el origen del muro de `EditorApp`): no hace falta reconectar cuando cambia.
   }, [store, storage, enabled]);
 
   return failure;
