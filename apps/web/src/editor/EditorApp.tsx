@@ -1251,7 +1251,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       <input ref={csvRef} type="file" accept=".csv,text/csv" hidden data-testid="file-csv" onChange={(e) => void onCsvFile(e)} />
 
       {slopeOpen && <NewSlopeDialog initialUnits={isImperialUnits(doc.units) ? 'imperial' : 'SI'} onCancel={() => setSlopeOpen(false)} onCreate={onCreateSlope} />}
-      {bridgeOpen && onSwitchToWall ? <SlopeToWallDialog doc={doc} onCancel={() => setBridgeOpen(false)} onCreate={onBridgeCreate} onGoToField={onBridgeGoToField} /> : null}
+      {bridgeOpen && onSwitchToWall ? <SlopeToWallDialog doc={doc} fromWall={wallState !== null} onCancel={() => setBridgeOpen(false)} onCreate={onBridgeCreate} onGoToField={onBridgeGoToField} /> : null}
       {dxf && (
         <DxfImportDialog
           fileName={dxf.fileName}

@@ -400,7 +400,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
         wall: sheetPile ? `Empotramiento adoptado D = ${es(D)} m` : `Ø ${es(w)} m · empotramiento adoptado D = ${es(D)} m`,
         slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(sheetPile ? -D : 0)} a y = ${es(crest)} m`,
         status: 'convert',
-        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : '; llega solo hasta el fondo: bajo él las pilas se representan aparte'}`,
+        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : '; llega solo hasta el fondo; bajo él las pilas no se cuentan (el catálogo de perfiles no da el área del alma para su capacidad al corte): es el lado seguro'}`,
       };
     }
   }

@@ -85,11 +85,13 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 /** Estados del bloque sin bloqueo: la crítica pasa bajo el pie, o (berlinés con pilas bajo el fondo, MB-E31.7) corta el tramo empotrado de las pilas. */
 const SIN_BLOQUEO = ['under', 'embedded'];
 const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador\. El empotramiento lo revisa el diseño del muro\./;
+const AVISOS_DEL_MOTOR = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
 const GEO5_NO_CIRCULAR = 'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.';
 
 /** FS de las pruebas con el WASM (`bridge/globalStability.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const CASOS = {
-  fhwa_ejemplo_1: { nombre: 'FHWA, berlinés', fs: [2.0272, 2.0467, 2.0542], anclajes: 2 },
+  // `fs`: Bishop, Spencer y M-P con círculos; `fsNoCircular`: el mínimo de la búsqueda del botón (M-P 1,0970; Spencer da 1,1096 con avisos del motor).
+  fhwa_ejemplo_1: { nombre: 'FHWA, berlinés', fs: [1.5633, 1.5752, 1.5834], fsNoCircular: 1.097, anclajes: 2 },
   craig_ejemplo_6_4: { nombre: 'Craig, voladizo', fs: [1.5259, 1.5278, 1.5339], anclajes: 0 },
 };
 
@@ -693,6 +695,7 @@ async function flujosDeEstado(browser, tema, vp) {
       // Vigencia: una edición que no descarta (el número de dovelas) deja el resultado desactualizado.
       await page.locator('#mode-edit').click();
       await page.locator('#ea-tab-analysis').click();
+      const dovelas = await page.locator('[data-path="/analysis/slices"]').inputValue();
       await poner(page, '/analysis/slices', '40');
       await verResultados(page);
       const viejo = await textoDelBloque(page);
@@ -706,21 +709,34 @@ async function flujosDeEstado(browser, tema, vp) {
       await shot('vigencia');
       check(`${tag}: FHWA: al recalcular el bloque vuelve a medir`, (await calcular(page)) === 'current' && SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
 
+      // Se vuelve al número de dovelas de origen: con 40 dovelas Spencer ya no trae avisos del motor (1,1046, solo notas) y la frase no aplicaría.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      await poner(page, '/analysis/slices', dovelas === '' ? '50' : dovelas);
+      check(`${tag}: FHWA: con las dovelas de origen recalcula`, (await calcular(page)) === 'current', { dovelas });
+
       // El botón no circular.
       await verResultados(page);
       await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).click();
       check(`${tag}: FHWA: «${BOTON_NO_CIRCULAR}» recalcula`, (await esperar(page)) === 'current', {});
       await verResultados(page);
       const nc = await textoDelBloque(page);
-      const minimo = /FS mínimo de las dos búsquedas: (\d,\d{3}) \(Spencer, superficie no circular\)\./.exec(nc);
+      const minimo = /FS mínimo de las dos búsquedas: (\d,\d{3}) \((Spencer|Morgenstern-Price), superficie no circular\)\./.exec(nc);
       const fsNc = minimo ? Number(minimo[1].replace(',', '.')) : NaN;
       const circ = /Circular (\d,\d{3}) \(Spencer\)/.exec(nc);
       const fsCirc = circ ? Number(circ[1].replace(',', '.')) : NaN;
       check(
-        `${tag}: FHWA: el bloque informa el mínimo de las dos búsquedas con el método y el tipo de superficie: el no circular de Spencer, menor que el circular (${caso.fs[1]} ±2 %)`,
+        `${tag}: FHWA: el bloque informa el mínimo de las dos búsquedas con el método y el tipo de superficie: el no circular, menor que el circular (Spencer ${caso.fs[1]} ±2 %)`,
         fsNc < fsCirc && Math.abs(fsCirc - caso.fs[1]) / caso.fs[1] <= 0.02,
         { minimo: minimo?.[0] ?? null, circular: circ?.[0] ?? null },
       );
+      check(
+        `${tag}: FHWA: el mínimo no circular es el de Morgenstern-Price (${caso.fsNoCircular} ±1 %, medido con el WASM)`,
+        minimo?.[2] === 'Morgenstern-Price' && Math.abs(fsNc - caso.fsNoCircular) / caso.fsNoCircular <= 0.01,
+        { minimo: minimo?.[0] ?? null },
+      );
+      // MB-E31.5: la frase va si cualquier método de la búsqueda que dio el mínimo trae avisos: Spencer los trae (rama de tracción) y Morgenstern-Price da el mínimo.
+      check(`${tag}: FHWA: Spencer trae avisos del motor aunque el mínimo sea de Morgenstern-Price: el bloque termina la línea de la búsqueda con «El motor marcó esta búsqueda con avisos…»`, nc.includes(AVISOS_DEL_MOTOR) && !nc.includes('El motor marcó este resultado'), { texto: nc.slice(-300) });
       check(`${tag}: FHWA: con la no circular activa ya no dice que la búsqueda es circular, trae la cifra medida de GEO5 («no validado») y no repite el botón`, !nc.includes(NOTA_CIRCULAR) && nc.includes(GEO5_NO_CIRCULAR) && (await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).count()) === 0, {});
       const fhwaNc = /el motor da (\d,\d{3}) frente a 2,5 publicado \((−\d+,\d) %\)/.exec(nc);
       check(
