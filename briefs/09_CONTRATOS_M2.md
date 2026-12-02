@@ -1,0 +1,217 @@
+# Contrato del bloque M2: probabilidad y sensibilidad (formato `.ogs.json` v0.9)
+
+Normativo. Solo el coordinador lo edita. Los cambios van como enmiendas numeradas **E19a, E19b…** al final; una
+enmienda manda sobre el texto anterior, y la regla derogada se marca «derogada por E19x» en su lugar.
+
+Fuentes: exploración `docs/m2/exploracion/X47.md` a `X50.md`; plan maestro
+`.hermes/plans/2026-12-02_163607-paridad-slope.md`. Base: `m2-integracion` (= `mb-integracion` `5787fdf9` + la
+exploración). El motor de taludes (`crates/ogs-core`) es el de la v0.7.0: base de identidad
+`~/archivos/opengeoslide-wt/_coord-bin/v0.7.0/ogs`.
+
+Las secciones marcadas **[M2-C]** las completa el redactor M2-C con evidencia medida (sondas en
+`docs/m2/contrato/sondas/`) y el coordinador las congela en la enmienda E19a antes de despachar la ola 0. Todo lo demás
+es normativo desde ya.
+
+## F9.0 Alcance
+
+Entra en v0.9:
+- **Variables aleatorias** (F9.2) sobre: `unit_weight` de cualquier material; `cohesion`, `friction_angle` y `ru` de
+  `mohr_coulomb`; `undrained_strength` de `undrained`; `ucs`, `gsi`, `mi` y `disturbance` de `hoek_brown`; el desplazamiento
+  vertical uniforme de la línea piezométrica (`water.piezometric_shift`); `analysis.seismic.kh`.
+- **Confiabilidad** (F9.4): Monte Carlo, hipercubo latino (LHS) y Taylor (FOSM).
+- **Sensibilidad** determinista, una variable a la vez (F9.6).
+- Salida nueva `probabilistic` (F9.7), en el motor, el CLI, el WASM, el wheel, la web (panel, resultados, PDF, CSV).
+
+Fuera de v0.9 (`InvalidModel` si se pide; se documenta en `limitaciones.md`): variables sobre `shansep`,
+`barton_bandis`, `shear_normal`, juntas, moduladora, residual, refuerzos, cargas y geometría; distribuciones beta,
+exponencial y gamma; variabilidad espacial; superficie crítica probabilística; progreso por lotes en la web.
+
+## F9.1 Formato y versión
+
+- Bloque nuevo `analysis.probabilistic`. Él y todos sus campos exigen `"version": "0.9"`; con una versión anterior el
+  error nombra el primer campo, con el patrón de la compuerta existente (`docs/formato-ogs-json.md`, «Compuerta de
+  versión»). Esquema nuevo `schema/ogs-0.9.schema.json` que acepta todas las versiones anteriores.
+- **Identidad:** un documento sin `analysis.probabilistic` (de cualquier versión, también declarado `"0.9"`) da la
+  salida de la v0.7.0 byte a byte, con la versión del motor normalizada. La salida nueva se serializa solo si el bloque
+  existe.
+- Forma (normativa en nombres y semántica; la forma JSON exacta la congela E19a a partir de la propuesta de M2-C):
+
+```json
+"probabilistic": {
+  "variables": [
+    { "id": "c_arcilla", "target": { "material": "arcilla", "param": "cohesion" },
+      "dist": "normal", "sd": 4.0, "min": 0.0, "source": "ensayos CD, informe X" },
+    { "id": "phi_arcilla", "target": { "material": "arcilla", "param": "friction_angle" },
+      "dist": "lognormal", "sd": 2.5 },
+    { "id": "napa", "target": { "water": "piezometric_shift" },
+      "dist": "uniform", "min": -1.5, "max": 1.0 },
+    { "id": "kh", "target": { "seismic": "kh" },
+      "dist": "triangular", "min": 0.0, "max": 0.15 }
+  ],
+  "correlations": [ { "a": "c_arcilla", "b": "phi_arcilla", "rho": -0.5 } ],
+  "reliability": { "method": "monte_carlo", "samples": 5000, "seed": 0, "mode": "fixed_surface",
+                   "store_samples": false },
+  "sensitivity": { "points": 11, "span_sd": 2.0 }
+}
+```
+
+## F9.2 Variables
+
+- **La media es el valor determinista del modelo.** Una variable no trae su propia media: el valor del campo apuntado
+  (`cohesion` del material, el `kh` del análisis, 0 para `piezometric_shift`) es la media de `normal` y `lognormal`, la
+  moda de `triangular`, y debe quedar dentro de `[min, max]` en `uniform`. Así, el análisis determinista del mismo
+  documento es el análisis en la media. Si el campo apuntado no existe (un `ru` que el material no declara, `kh` sin
+  `seismic`), su valor es el por omisión del formato (0); si el formato no tiene uno, `InvalidModel`.
+- Distribuciones: `normal {sd}`, `lognormal {sd}` (media y desviación de la variable, no de su logaritmo; exige media
+  > 0), `uniform {min, max}`, `triangular {min, max}` (moda = valor del modelo). `sd > 0` finito; `min < max`.
+- **Truncamiento exacto por la CDF.** `min` y `max` opcionales y absolutos en `normal` y `lognormal`. Además, cada
+  parámetro tiene su dominio físico (F9.2.1), que trunca siempre. La muestra se obtiene por la inversa de la CDF
+  restringida: `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, con `[a, b]` la intersección de `[min, max]` y el dominio. Sin rechazo
+  ni recorte: no hay masa puntual en los bordes. Si `F(b) − F(a) < 1e-12`, `InvalidModel` («la truncación deja una
+  probabilidad nula»). La salida informa la media y la desviación efectivas de cada variable truncada (F9.7).
+- **F9.2.1 Dominios:** `unit_weight` (0, ∞); `cohesion` y `undrained_strength` [0, ∞); `friction_angle` [0, 89];
+  `ru` [0, 1); `ucs` (0, ∞); `gsi` [5, 100]; `mi` (0, ∞); `disturbance` [0, 1]; `kh` [0, 1); `piezometric_shift` sin
+  dominio propio. Un extremo abierto se trunca en el siguiente flotante representable. **[M2-C]** confirma cada dominio
+  contra la validación actual del motor (`validate_document` y `strength.rs`) y propone la cita `archivo:línea`.
+- `id` único, no vacío; `target` válido y existente (material por `id`); dos variables no pueden apuntar al mismo campo.
+  `source` opcional; si falta en alguna variable de material, nota `variables_without_source`.
+- Aplicación de una muestra: se copian los parámetros del material afectado, se reemplaza el valor y se vuelve a
+  resolver **ese** material con la función existente (`resolve_materials` o su equivalente por material), de modo que
+  las leyes derivadas (Hoek-Brown: mb, s, a) salgan de la misma ruta que en el análisis determinista. La línea
+  piezométrica se desplaza entera en y (el agua sobre el terreno es agua embalsada automática, como hoy). `kh` reemplaza
+  el del caso de carga.
+
+## F9.3 Generador y determinismo
+
+- **Generador de contador**, sin estado compartido: `u(seed, k, j) ∈ (0, 1)` para la muestra `k` y la variable `j`,
+  con `SplitMix64` (el de `global.rs`) sobre una mezcla fija de `(seed, k, j, flujo)`. Ninguna muestra depende de `N`,
+  del orden de evaluación ni del número de hilos. No se usa ningún crate de aleatoriedad. **[M2-C]** fija la mezcla exacta
+  y la conversión a `(0, 1)` (53 bits, sin 0 ni 1) con una sonda que imprima los 5 primeros `u` para `seed = 0`.
+- Normal estándar por la inversa: `z = Φ⁻¹(u)` con un algoritmo de doble precisión citado (Wichura AS241 o Acklam con un
+  paso de Newton) e implementado en el motor; `Φ` por `erfc` propio. **[M2-C]** elige uno, con la cita y el error máximo.
+- Con `parallel`, las muestras se evalúan en paralelo y se reúnen **por índice**; toda suma y todo estadístico se
+  acumulan en orden de índice. El resultado es idéntico con y sin `parallel` (bit a bit, como la búsqueda).
+- Nativo frente a WASM: mismos conteos (F < 1, fallidas) y estadísticos dentro de 1e-12 relativo. Una muestra con
+  `|F − 1| < 1e-12` puede cambiar de lado: se documenta, no se oculta.
+
+## F9.4 Confiabilidad
+
+- `method`: `monte_carlo` | `latin_hypercube` | `taylor`. `samples` (MC y LHS): entero en [10, 100 000], por omisión
+  1000. `seed`: `u64`, por omisión 0, siempre en la salida. `mode`: `fixed_surface` (por omisión) | `search_per_sample`.
+- **Correlación (cópula gaussiana).** La matriz de correlación de los puntajes normales se arma con los pares dados
+  (diagonal 1, el resto 0). Debe ser simétrica definida positiva (Cholesky); si no, `InvalidModel` con los pares.
+  - MC: `z = L·ε`, `ε` normales independientes del generador, `u = Φ(z)`, y cada marginal por F9.2.
+  - LHS: estratos `u_kj = (π_j(k) + v_kj)/N` con una permutación `π_j` por variable (Fisher-Yates con el generador,
+    flujo propio), y, si hay correlación, Iman-Conover sobre los puntajes de van der Waerden para imponer la matriz;
+    luego cada marginal por F9.2. Sin correlación, LHS no reordena.
+  - Aceptación: la correlación de Pearson de los puntajes normales lograda queda a ±0,02 de la pedida con N ≥ 1000.
+- **Modos.** `fixed_surface`: si el documento trae `analysis.surface`, esa superficie; si trae `analysis.search`, la
+  superficie crítica de la búsqueda determinista de cada método, calculada una vez con el modelo en la media (la del
+  informe determinista). Cada muestra evalúa esa superficie con el mismo método. `search_per_sample`: cada muestra repite
+  la búsqueda completa del documento. El motor no pone tope; la web sí (F9.8).
+- **Por método.** Cada método de `analysis.methods` se analiza por separado con las mismas muestras.
+- **Muestra válida:** estado `Converged`, FS finito y > 0 (la regla de la búsqueda). Las demás son **fallidas**, se
+  cuentan por causa (estado y razón del motor) y no entran en el denominador. Si son más del 1 % de N, aviso
+  `probabilistic_failed_samples`. Si quedan menos de 2 válidas, el método lleva estado `NotConverged("prob_no_valid_samples")`
+  y no informa estadísticos.
+- **Estadísticos** sobre las válidas, en orden de índice: media μ, desviación σ (n − 1), mínimo, máximo, percentiles 5,
+  50 y 95 (interpolación lineal tipo 7 de Hyndman y Fan), histograma de 30 clases entre mínimo y máximo.
+- **PoF primaria por conteo:** `pof = #(F < 1)/n_válidas` (desigualdad estricta), con su intervalo de Wilson al 95 %.
+  Con conteo 0, `pof = 0` y la salida da el límite superior `3/n_válidas` (regla de tres) y la nota `pof_zero_count`;
+  la web no muestra «0 %» (F9.8). Con 0 < conteo < 10, aviso `pof_few_failures`.
+- **Índices:** `beta_normal = (μ − 1)/σ`; `beta_lognormal = ln(μ/√(1+V²))/√ln(1+V²)` con `V = σ/μ`; y la PoF de cada
+  uno, `Φ(−β)`, con su etiqueta. Si μ ≤ 0, sin β lognormal (nulo con nota).
+- **Taylor (FOSM).** Para cada variable, `F(μᵢ + σᵢ)` y `F(μᵢ − σᵢ)` con las demás en la media (2n + 1 evaluaciones
+  sobre la superficie fija; con truncamiento, el paso se recorta al dominio y se usa la diferencia centrada con el paso
+  real). `σ_F² = Σᵢ Σⱼ ρᵢⱼ (ΔFᵢ/2)(ΔFⱼ/2)` con `ΔFᵢ = F(μᵢ+σᵢ) − F(μᵢ−σᵢ)`; `μ_F = F(μ)`. Informa `beta_normal`,
+  `beta_lognormal` y sus `Φ(−β)`; **no** informa `pof` por conteo. Para `uniform` y `triangular`, σᵢ es la desviación de
+  la distribución. Fuentes: Duncan (2000), *J. Geotech. Geoenviron. Eng.* 126(4), ec. (2a)-(2b); USACE ETL 1110-2-588
+  (2020). Taylor no usa el generador: es determinista.
+- `store_samples: true` agrega a la salida los valores de cada variable y el FS de cada muestra (también las fallidas,
+  con su causa).
+
+## F9.5 Costo
+
+- `fixed_surface` reutiliza el modelo preparado: ninguna muestra reconstruye la geometría ni serializa JSON. Meta: el
+  costo por muestra no supera 1,5 veces el de una evaluación de superficie fija del mismo método (X49 §3.2), medido en
+  el banco del bloque.
+
+## F9.6 Sensibilidad
+
+- `sensitivity: { points, span_sd }` (por omisión 11 y 2,0; `points` impar en [3, 101], `span_sd` en (0, 5]). Para cada
+  variable, un barrido de `points` valores equiespaciados entre `max(a, μ − span_sd·σ)` y `min(b, μ + span_sd·σ)` (para
+  `uniform` y `triangular`, entre `min` y `max`), con las demás en la media, sobre la superficie de F9.4 (siempre
+  `fixed_surface`). Salida por método y variable: los valores, los FS (nulos con su causa cuando no convergen), y el
+  resumen de tornado `fos_at_low`, `fos_at_high`, `swing = |alto − bajo|`, ordenado por `swing`. Determinista.
+
+## F9.7 Salida
+
+- `AnalysisReport.probabilistic` (solo si existe el bloque de entrada), con: el eco de las variables con su media y
+  desviación nominales y **efectivas** (tras truncar), la matriz de correlación usada, `method`, `mode`, `samples`,
+  `seed`, y por método: la superficie usada, `n_valid`, `n_failed` y sus causas, los estadísticos, la PoF con su
+  intervalo, los β y sus Φ(−β), el histograma, las notas y avisos, la sensibilidad y, con `store_samples`, las muestras.
+  Todo número serializado es finito; un cociente no finito es `InvalidModel` (regla vigente de finitud).
+- **[M2-C]** propone los nombres exactos de campos (Rust con `serde`, TS y JSON) a partir del `report.rs` actual, con
+  `skip_serializing_if` para la identidad.
+- Códigos nuevos (inglés, en la lista de códigos del contrato base cuando la web los incorpore):
+  - informativos: `variables_without_source`, `pof_zero_count`, `prob_truncated_variables`;
+  - avisos: `probabilistic_failed_samples`, `pof_few_failures`;
+  - estado: `prob_no_valid_samples`.
+
+## F9.8 Web, CLI y Python
+
+- **Web** (sin el progreso por lotes, fuera de v0.9):
+  - Panel «Probabilidad» en el paso Análisis: variables (material y parámetro, distribución, sd o rango, truncamiento,
+    fuente), correlaciones, confiabilidad y sensibilidad; validación local con los mensajes del motor; ayuda por campo.
+  - Resultados: tarjeta con PoF (conteo, IC 95 %; con conteo 0, «0 de N muestras: PoF < 3/N»), β normal y lognormal,
+    μ y σ del FS, n válidas y fallidas; histograma y CDF del FS con la línea FS = 1; gráfico de sensibilidad y tornado.
+  - Informe PDF (sección nueva) y CSV (muestras con `store_samples`, y sensibilidad).
+  - `search_per_sample` en la web: tope de 200 muestras, aviso de costo con la estimación (tiempo de una búsqueda × N)
+    y «Cancelar» (el `cancel()` existente del cliente).
+  - El motor simulado (`mockEngine`) rechaza `analysis.probabilistic` con su mensaje (regla de propagación).
+- **CLI:** sin comando nuevo; `ogs analyze` imprime el bloque. **Python:** `analyze` lo devuelve; docstring y versión de
+  formato actualizados.
+
+## F9.9 Verificación (tres patas)
+
+1. **Casos publicados:** las filas de confiabilidad de cSlope (`verification.json`, clave `reliability`: 19 entradas,
+   26 filas; clave de fila = id, cantidad, método, superficie y fuente) y, si se reconstruyen, Slide2 #28-#36 y
+   GeoStudio §2.22-2.23 (X47 §4). **[M2-C]** convierte cada fila a un caso v0.9 y fija su criterio:
+   - Taylor (determinista): contra el oráculo, a 0,5 % relativo en β (y en `Φ(−β)` si el valor ≥ 1e-3), y dentro del
+     rango de `programs` cuando exista;
+   - Monte Carlo y LHS: con `seed` y `samples` fijos en el caso, `|ours − ref| ≤ max(tol_caso, 3·SE)`, con
+     `SE(pof) = √(p(1−p)/n)` y `SE(β)` por la fórmula delta (M2-C la escribe y la cita), contra el valor del oráculo y
+     contra el rango de `programs`. Ninguna tolerancia se ajusta a mano por caso.
+2. **Oráculo:** el WASM versionado de cSlope en `0f07e7a` (X47 §3.1; no el wheel 0.1.0, que es 51 commits más viejo).
+   **[M2-C]** deja el arnés reproducible (comando y hash) y sus cifras.
+3. **Batería diferencial:** modelos sintéticos de minería (rajo con Hoek-Brown y napa, botadero, relave con Su) en
+   Taylor y en MC con N grande contra el oráculo.
+
+Identidades del bloque (pruebas de aceptación del motor):
+- **Neutralidad:** sin el bloque, salida idéntica (F9.1).
+- **Degenerada:** con todas las `sd` → 1e-12 (o `min = max` ± 1e-9 en uniforme), μ_F igual al FS determinista a 1e-9.
+- **Determinismo:** misma salida con y sin `parallel`; misma muestra `k` con N distinto.
+- **Taylor = MC en lo lineal:** en un modelo donde F es casi lineal en las variables (c y φ chicas σ), β de Taylor y de MC
+  con N = 100 000 coinciden a 2 %.
+- **Correlación lograda** (F9.4).
+- **Truncamiento exacto:** con `normal` truncada en [μ − σ, μ + σ], ninguna muestra fuera y la media empírica a 3·SE de la
+  media teórica de la truncada.
+- **Espejo:** el modelo espejado en x da la misma salida probabilística (las variables no dependen de la dirección).
+
+## F9.10 Olas
+
+- **M2-C** (redactor del anexo, Sonnet `xhigh`): sondas y propuestas marcadas [M2-C]; filas de aceptación con su JSON y la
+  cifra del oráculo en `docs/m2/contrato/`. No toca código del producto.
+- **M2-0** (Sonnet `xhigh`): esquema 0.9, tipos, compuerta de versión, `prob.rs` con `todo!("M2-E1")`/`todo!("M2-E2")`,
+  refactor `prepare`/`run_prepared` con identidad probada, prueba RED con las filas; tipos web.
+- **Ola 1:** E1 (muestreo: generador, Φ⁻¹, distribuciones truncadas, cópula, LHS e Iman-Conover; módulo puro con sus
+  pruebas) ∥ E2 (driver: aplicar muestras, modos, estadísticos, PoF, β, Taylor, sensibilidad, salida) ∥ V1 (casos,
+  arnés y batería; fase A sin motor, fase B con el CLI integrado) ∥ W-A (panel e I/O) ∥ W-B (resultados, PDF, CSV).
+  Como máximo tres escritores a la vez en la cuenta Anthropic.
+- **Cierre:** docs (formato, limitaciones —incluida la frase «No hay aleatoriedad» de `limitaciones.md`—, verificación,
+  README), CHANGELOG del coordinador, revisión adversarial (agy Gemini: A matemática/datos, B propagación; Terra: C
+  ingeniero que firma), correcciones, release propuesta 0.9.0 tras la de MB.
+
+## Enmiendas
+
+(ninguna todavía)
