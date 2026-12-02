@@ -509,20 +509,29 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
     const TRACTION = ['negative_lambda', 'negative_effective_normal_major'];
     const NOTES_ONLY = ['negative_lambda', 'multiple_admissible_roots', 'non_circular_large_change'];
 
-    it('el método del mínimo trae un aviso (no una nota): la línea de la búsqueda agrega la frase', () => {
+    it('el mínimo y un método de su búsqueda con un aviso (no una nota): la línea de la búsqueda agrega la frase', () => {
       const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.2, [])));
-      expect(ENGINE_FLAGGED_TEXT).toBe('El motor marcó este resultado con avisos (ver Diagnósticos): tómelo como indicio de un mecanismo a revisar, no como el FS de diseño.');
-      expect(t.search).toMatch(/^FS mínimo de las dos búsquedas: 1,110 \(Spencer, superficie no circular\)\. .*\. El motor marcó este resultado con avisos/);
+      expect(ENGINE_FLAGGED_TEXT).toBe('El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.');
+      expect(t.search).toMatch(/^FS mínimo de las dos búsquedas: 1,110 \(Spencer, superficie no circular\)\. .*\. El motor marcó esta búsqueda con avisos/);
       expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
     });
 
-    it('solo notas en el método del mínimo: sin la frase', () => {
+    it('solo notas en los métodos de la búsqueda del mínimo: sin la frase', () => {
       expect(text(report(nc('spencer', 1.11, NOTES_ONLY))).search).not.toContain(ENGINE_FLAGGED_TEXT);
     });
 
-    it('el aviso es de otro método, que no da el mínimo: sin la frase', () => {
+    it('el aviso es de otro método de la misma búsqueda que da el mínimo (Spencer con aviso, Morgenstern-Price con el mínimo y solo notas): la frase va', () => {
       const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.05, NOTES_ONLY)));
       expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
+      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+    });
+
+    it('el mínimo es el círculo semilla: la frase solo mira los resultados circulares, no los avisos de las polilíneas', () => {
+      const withSeed = (method: MethodKind, seed: number, poly: number, warnings: string[]): MethodReport =>
+        polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed, polyline_fos: poly } } });
+      // Con la polilínea por encima del círculo semilla el mínimo es circular; los avisos de las polilíneas no son los de esa superficie.
+      const t = text(report(withSeed('spencer', 1.5, 1.6, TRACTION), withSeed('morgenstern_price', 1.55, 1.7, NOTES_ONLY)));
+      expect(t.search).toContain('(Spencer, superficie circular)');
       expect(t.search).not.toContain(ENGINE_FLAGGED_TEXT);
     });
 

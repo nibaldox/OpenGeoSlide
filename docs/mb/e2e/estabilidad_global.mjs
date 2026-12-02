@@ -85,7 +85,7 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 /** Estados del bloque sin bloqueo: la crítica pasa bajo el pie, o (berlinés con pilas bajo el fondo, MB-E31.7) corta el tramo empotrado de las pilas. */
 const SIN_BLOQUEO = ['under', 'embedded'];
 const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador\. El empotramiento lo revisa el diseño del muro\./;
-const AVISOS_DEL_MOTOR = 'El motor marcó este resultado con avisos (ver Diagnósticos): tómelo como indicio de un mecanismo a revisar, no como el FS de diseño.';
+const AVISOS_DEL_MOTOR = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
 const GEO5_NO_CIRCULAR = 'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.';
 
 /** FS de las pruebas con el WASM (`bridge/globalStability.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
@@ -695,6 +695,7 @@ async function flujosDeEstado(browser, tema, vp) {
       // Vigencia: una edición que no descarta (el número de dovelas) deja el resultado desactualizado.
       await page.locator('#mode-edit').click();
       await page.locator('#ea-tab-analysis').click();
+      const dovelas = await page.locator('[data-path="/analysis/slices"]').inputValue();
       await poner(page, '/analysis/slices', '40');
       await verResultados(page);
       const viejo = await textoDelBloque(page);
@@ -707,6 +708,12 @@ async function flujosDeEstado(browser, tema, vp) {
       check(`${tag}: FHWA: el chip también dice «Resultados desactualizados»`, chipV.texto === 'Resultados desactualizados', chipV);
       await shot('vigencia');
       check(`${tag}: FHWA: al recalcular el bloque vuelve a medir`, (await calcular(page)) === 'current' && SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
+
+      // Se vuelve al número de dovelas de origen: con 40 dovelas Spencer ya no trae avisos del motor (1,1046, solo notas) y la frase no aplicaría.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      await poner(page, '/analysis/slices', dovelas === '' ? '50' : dovelas);
+      check(`${tag}: FHWA: con las dovelas de origen recalcula`, (await calcular(page)) === 'current', { dovelas });
 
       // El botón no circular.
       await verResultados(page);
@@ -728,8 +735,8 @@ async function flujosDeEstado(browser, tema, vp) {
         minimo?.[2] === 'Morgenstern-Price' && Math.abs(fsNc - caso.fsNoCircular) / caso.fsNoCircular <= 0.01,
         { minimo: minimo?.[0] ?? null },
       );
-      // MB-E31.5: la frase de los avisos del motor depende del método que da el mínimo; el de Morgenstern-Price trae solo notas (Spencer es el que trae avisos).
-      check(`${tag}: FHWA: el método del mínimo (Morgenstern-Price) trae solo notas: el bloque no agrega «El motor marcó este resultado con avisos»`, !nc.includes(AVISOS_DEL_MOTOR), { texto: nc.slice(-300) });
+      // MB-E31.5: la frase va si cualquier método de la búsqueda que dio el mínimo trae avisos: Spencer los trae (rama de tracción) y Morgenstern-Price da el mínimo.
+      check(`${tag}: FHWA: Spencer trae avisos del motor aunque el mínimo sea de Morgenstern-Price: el bloque termina la línea de la búsqueda con «El motor marcó esta búsqueda con avisos…»`, nc.includes(AVISOS_DEL_MOTOR) && !nc.includes('El motor marcó este resultado'), { texto: nc.slice(-300) });
       check(`${tag}: FHWA: con la no circular activa ya no dice que la búsqueda es circular, trae la cifra medida de GEO5 («no validado») y no repite el botón`, !nc.includes(NOTA_CIRCULAR) && nc.includes(GEO5_NO_CIRCULAR) && (await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).count()) === 0, {});
       const fhwaNc = /el motor da (\d,\d{3}) frente a 2,5 publicado \((−\d+,\d) %\)/.exec(nc);
       check(

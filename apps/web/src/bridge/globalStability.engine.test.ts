@@ -14,9 +14,9 @@
 //   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5633 / 1,5752 / 1,5834 (Bishop, Spencer, Morgenstern-Price;
 //   −37,5 % / −37,0 % / −36,7 % frente a 2,5). Se fija como regresión (±0,5 %). Historia: con la franja continua bajo el fondo daba 2,027 /
 //   2,047 / 2,054 (−18,9 %), que no era el lado seguro. Con la búsqueda no circular del botón (3 semillas): Spencer 1,1096 y
-//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas.
+//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda del mínimo los trae.
 // - GEO5, cap. 8, con la búsqueda no circular del botón: Spencer 1,457 y Morgenstern-Price 1,342, ambos solo con la nota
-//   `non_circular_large_change`: la frase de «el motor marcó este resultado con avisos» no aplica (MB-E31.5).
+//   `non_circular_large_change`: la frase de «El motor marcó esta búsqueda con avisos» no aplica (MB-E31.5).
 // - Craig, ejemplo 6.4, por el puente: sin FS publicado; regresión (±0,5 %).
 
 import { readFileSync } from 'node:fs';
@@ -176,7 +176,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
   }, SLOW);
 
-  it('FHWA con la búsqueda no circular del botón: Spencer 1,1096 y Morgenstern-Price 1,0970 (el mínimo), sin cruzar el muro; el mínimo trae solo notas y no lleva la frase de los avisos (MB-E31.5)', async () => {
+  it('FHWA con la búsqueda no circular del botón: Spencer 1,1096 (con avisos) y Morgenstern-Price 1,0970 (el mínimo, solo notas), sin cruzar el muro; el bloque lleva la frase de los avisos (MB-E31.5)', async () => {
     const { seed } = await once('fhwa_ejemplo_1');
     const report = await analyzeWithWasm(withNonCircular(seed.model));
     // Medido con el WASM sobre el talud que genera el puente (3 semillas): los círculos semilla son 1,5752 y 1,5834.
@@ -191,11 +191,11 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
     expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,097 (Morgenstern-Price, superficie no circular)');
     // Spencer trae avisos de severidad «aviso» (λ negativo con normal efectiva negativa: la rama de tracción) y Morgenstern-Price, que da el mínimo, solo notas:
-    // la frase se decide por el método del mínimo.
+    // la frase va cuando cualquier método de la búsqueda que dio el mínimo trae un aviso (decisión del coordinador): Spencer y M-P comparten el mecanismo.
     const warningsOf = (method: string) => report.results.find((r) => r.method === method)!.warnings;
     expect(warningsOf('spencer')).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
     expect(warningsOf('morgenstern_price')).not.toContain('negative_effective_normal_major');
-    expect(text.search).not.toContain(ENGINE_FLAGGED_TEXT);
+    expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
   }, SLOW);
 
   it('FHWA con la búsqueda no circular solo con Spencer: el mínimo es Spencer, con avisos del motor, y el bloque agrega la frase (MB-E31.5)', async () => {

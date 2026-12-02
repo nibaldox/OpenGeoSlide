@@ -32,8 +32,8 @@ export const FS_REQUIRED_TEXT =
 /** MB-E31.5: la nota de que la búsqueda es circular. */
 export const CIRCULAR_NOTE =
   'La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).';
-/** MB-E31.5: el mínimo no circular viene de un método con avisos del motor (los de severidad «aviso» de Diagnósticos, no las notas). */
-export const ENGINE_FLAGGED_TEXT = 'El motor marcó este resultado con avisos (ver Diagnósticos): tómelo como indicio de un mecanismo a revisar, no como el FS de diseño.';
+/** MB-E31.5: algún método de la búsqueda que dio el mínimo trae avisos del motor (los de severidad «aviso» de Diagnósticos, no las notas). */
+export const ENGINE_FLAGGED_TEXT = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
 export const NON_CIRCULAR_BUTTON = 'Buscar también superficies no circulares';
 /** MB-E31.6: igual para todos los tipos de muro. */
 export const VALIDATION_TEXT =
@@ -371,9 +371,9 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin, report:
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
     const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
     search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
-    // MB-E31.5: el mínimo no circular de un método con avisos del motor no es un FS de diseño.
-    const bestResult = report?.results.find((r) => r.status === 'converged' && r.method === minima.best!.method);
-    if (minima.best.surface === 'non_circular' && bestResult && hasEngineWarning(bestResult)) search += ` ${ENGINE_FLAGGED_TEXT}`;
+    // MB-E31.5: si algún método de la búsqueda que dio el mínimo (la misma superficie: polilínea o círculo) trae un aviso del motor, la cifra entera es dudosa.
+    const sameSurface = report?.results.filter((r) => r.status === 'converged' && ('points' in r.surface) === (minima.best!.surface === 'non_circular')) ?? [];
+    if (sameSurface.some(hasEngineWarning)) search += ` ${ENGINE_FLAGGED_TEXT}`;
   }
   const notes = [NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT];
   if (!minima?.nonCircularActive) notes.push(CIRCULAR_NOTE);
