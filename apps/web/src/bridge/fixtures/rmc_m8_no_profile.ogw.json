@@ -1,0 +1,69 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.1",
+  "units": "SI",
+  "meta": {
+    "id": "m8_no_profile",
+    "title": "Berlinés propio m8_no_profile"
+  },
+  "wall": {
+    "type": "soldier_pile_lagging",
+    "height": 8.5,
+    "shaft_diameter": 0.35,
+    "length": 50
+  },
+  "ground": {
+    "retained": {
+      "unit_weight": 19,
+      "friction_angle": 33,
+      "cohesion": 0
+    },
+    "below_subgrade": {
+      "unit_weight": 20.5,
+      "friction_angle": 37,
+      "cohesion": 0
+    },
+    "surcharge": 10,
+    "water": "none"
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 2
+      },
+      {
+        "depth": 5.2
+      }
+    ],
+    "inclination": 15,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 120,
+      "factor_of_safety": 2,
+      "min_length": 4.5,
+      "max_length": 12,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  },
+  "pile": {
+    "steel_yield": 345,
+    "allowable_ratio": 0.55,
+    "catalog": "builtin_w_shapes",
+    "radial_clearance": 0.05,
+    "embedment": {
+      "method": "broms",
+      "active_pressure": true,
+      "factor_of_safety": 1.5,
+      "length_step": 0.5
+    }
+  }
+}
