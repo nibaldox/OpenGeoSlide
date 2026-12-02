@@ -3,6 +3,8 @@
 // «Cancelar cálculo» (el `cancel()` del cliente) mientras corre. Lógica pura: se prueba en Node; `EditorApp` la usa antes de «Calcular».
 
 import type { Model } from '../engine/types';
+import type { ModelDoc } from '../editor/types';
+import { saveOgsJson } from '../io/ogsJson';
 
 /** Tope de muestras de «Búsqueda en cada muestra» en la web (F9.8). */
 export const SEARCH_PER_SAMPLE_CAP = 200;
@@ -21,6 +23,11 @@ export function capMessage(samples: number): string {
   return samples > SEARCH_PER_SAMPLE_CAP
     ? `«Búsqueda en cada muestra» admite como máximo ${SEARCH_PER_SAMPLE_CAP} muestras en la web: el documento pide ${samples}, y cada muestra repite la búsqueda completa. Baje las muestras a ${SEARCH_PER_SAMPLE_CAP} o menos, o use «Superficie fija».`
     : '';
+}
+
+/** El texto `.ogs.json` que se enviaría al motor (el de «Calcular»). Está aquí porque `EditorApp` no debe llamar a `saveOgsJson` (R16B-01: Guardar va por `saveDocument`). */
+export function engineJson(doc: ModelDoc): string {
+  return saveOgsJson(doc);
 }
 
 /** El texto del documento sin `analysis.probabilistic`: el análisis determinista cuyo tiempo mide la estimación. */

@@ -10,7 +10,7 @@ import type { MethodKind } from '../engine/types';
 import { loadDraftChain, type Draft } from '../io/draft';
 import { parseCsv } from '../io/csv';
 import { parseDxf, type DxfParseResult } from '../io/dxf';
-import { sha256Hex, openOgsJson, saveOgsJson } from '../io/ogsJson';
+import { sha256Hex, openOgsJson } from '../io/ogsJson';
 import type { CsvImportResult } from '../io/types';
 import { buildReportPdf } from '../report/pdf';
 import './app/editor-app.css';
@@ -50,7 +50,7 @@ import { useAnnouncer } from './app/useAnnouncer';
 import { checkButtonState } from './app/engineCheck';
 import { reportContents, runStatus, stepStates, STEP_ORDER } from './app/shellModel';
 import { hasSamples, hasSensitivity, samplesCsv, sensitivityCsv } from '../prob/csv';
-import { guardSearchPerSample, searchPerSampleSamples } from '../prob/searchCost';
+import { engineJson, guardSearchPerSample, searchPerSampleSamples } from '../prob/searchCost';
 import { withProbSection } from '../prob/reportContents';
 import { ActionFoot, CollapsedActions, ExportHint } from './app/shell/ActionFoot';
 import { advisoryCounts, focusDiagnostics } from './app/shell/advisories';
@@ -688,7 +688,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       costGuard.current = true;
       try {
         const verdict = await guardSearchPerSample({
-          json: saveOgsJson(store.getState().doc),
+          json: engineJson(store.getState().doc),
           samples: spsSamples,
           analyze: (json) => client.analyze(json),
           confirm: (o) => confirm(o),
