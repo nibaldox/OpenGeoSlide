@@ -100,6 +100,7 @@ import {
 import { DocEpochContext } from './panels/useStoreSelector';
 import { exampleLabelFor, isStartDocument, startRestoration } from './app/startDocument';
 import { slopeStart } from './app/slopeStart';
+import { canSearchNonCircular, nonCircularCommands } from './app/nonCircular';
 import { createEditorStore, useEditorStore, useLocalIssues, type EditorStoreWithSave } from './state';
 import type { EditorStore, ModelDoc } from './types';
 
@@ -797,6 +798,15 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const onCheckRef = useRef(onCheck);
   onCheckRef.current = onCheck;
+  /** «Buscar también superficies no circulares» del bloque «Revisión del muro» (MB-E31.5): activa la búsqueda no circular en el mismo modelo (un solo paso deshacible) y recalcula. */
+  const onSearchNonCircular = useCallback((): void => {
+    const commands = nonCircularCommands(store.getState().doc);
+    if (commands.length === 0) return;
+    store.beginGesture('Búsqueda no circular');
+    for (const command of commands) store.dispatch(command);
+    store.endGesture();
+    void onCheckRef.current();
+  }, [store]);
   const actions = useRef<Record<ShortcutAction, () => void>>({} as Record<ShortcutAction, () => void>);
   actions.current = {
     undo: () => store.undo(),
@@ -1174,7 +1184,15 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
-              review={wallReviewView ? <WallReviewBlock review={wallReviewView.review} text={wallReviewView.text} /> : undefined}
+              review={
+                wallReviewView ? (
+                  <WallReviewBlock
+                    review={wallReviewView.review}
+                    text={wallReviewView.text}
+                    onSearchNonCircular={wallReviewView.review.status !== 'changed' && wallReviewView.review.status !== 'stale' && !engine.busy && canSearchNonCircular(doc) ? onSearchNonCircular : undefined}
+                  />
+                ) : undefined
+              }
               diagnostics={
                 <DiagnosticsPanel
                   store={store}
