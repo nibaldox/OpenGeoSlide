@@ -1140,7 +1140,7 @@
     ]
    }
   },
-  "expected": "el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)"
+  "expected": "el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance)"
  },
  {
   "id": "E-08",

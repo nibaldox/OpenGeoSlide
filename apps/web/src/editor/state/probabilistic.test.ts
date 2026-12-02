@@ -51,12 +51,9 @@ describe('validateProbabilistic: los 38 casos de la sonda s10 (los textos del mo
     it(`${c.id}: ${c.expected === null ? 'sin error' : c.expected.slice(0, 70)}`, () => {
       const issues = validateProbabilistic(clone(c.model));
       if (c.expected === null) expect(issues.map((i) => i.text)).toEqual([]);
-      else expect(issues[0]?.text).toBe(withTenParams(c.expected));
+      else expect(issues[0]?.text).toBe(c.expected);
     });
   }
-
-  /** E19a.2: la sonda de C1 listaba nueve parámetros en E-07; el motor lista diez (con `strength_gradient`, tras `undrained_strength`). */
-  const withTenParams = (text: string): string => text.replace('undrained_strength, ucs', 'undrained_strength, strength_gradient, ucs');
 
   it('cada texto coincide con el `.out.txt` versionado de la sonda (la lista del motor)', () => {
     const oracle = oracleTexts();
@@ -64,7 +61,7 @@ describe('validateProbabilistic: los 38 casos de la sonda s10 (los textos del mo
     for (const c of CASES) {
       if (c.expected === null) continue;
       expect(oracle.get(c.id), c.id).toBe(c.expected);
-      expect(validateProbabilistic(clone(c.model))[0]?.text, c.id).toBe(withTenParams(oracle.get(c.id)!));
+      expect(validateProbabilistic(clone(c.model))[0]?.text, c.id).toBe(oracle.get(c.id)!);
     }
   });
 
