@@ -293,9 +293,11 @@ dio raíces espurias, M1-BB-02); cambia lo que se informa.
 5. **Tolerancia de PoF en los modelos de minería.** `tol_caso` de la PoF Monte Carlo/LHS contra el oráculo pasa de 0,02
    absoluto a 0,10 relativo a la referencia, con `max(tol_caso, 3·SE_dif)` (punto 7 de E19a). Con PoF de 0,01-0,04 el
    0,02 absoluto no discriminaba. Se fija antes de volver a correr; si un caso falla, se retiene con su causa.
-6. **Cifras de E19a.4, corregidas.** Con truncamiento y correlación a la vez, el β lognormal de F9.2 supera al de cSlope
-   en +0,035 a +0,316 en las 9 filas V062; 5 quedan fuera de `max(tol, 3·SE)`, con +0,145 a +0,316. V062i (+0,145
-   frente a 3·SE = 0,148) queda dentro por poco. `limitaciones.md` usa estas cifras.
+6. **Cifras de E19a.4, corregidas** (manda sobre E19a.4, `FILAS.md` y `REGLA_CONVERSION.md`). Con truncamiento y
+   correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a +0,316 en las 9 filas V062. Con las
+   columnas de la tabla de `REGLA_CONVERSION.md` §3.2, 4 quedan fuera de `max(tol_caso, 3·SE)` (a, d, e y h, de +0,247 a
+   +0,316) y V062i queda dentro por 0,003 (+0,145 frente a 0,148); el «5 de 9» del texto de C2 contaba V062i.
+   `limitaciones.md` usa estas cifras.
 7. **Spencer en el rajo.** `limitaciones.md` documenta el caso con el texto de X51 §5, más el efecto en la PoF del punto 1
    con las cifras de esta enmienda. La comparación del rajo con cSlope sigue solo con Bishop; la variante
    `MIN-rajo-napa-kh-lhs` conserva Spencer y sus fallidas, que ahora se comparan también por causa.

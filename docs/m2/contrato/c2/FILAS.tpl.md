@@ -13,8 +13,8 @@ Contrato: `briefs/09_CONTRATOS_M2.md` (F9.1-F9.9); regla de conversión y medici
 - **Taylor con ogs** (6 filas Taylor, 2n + 1 corridas del CLI): diferencia con el oráculo **−0,004 % a −0,103 %** → la tolerancia de
   0,5 % de F9.9 **se cumple en las 6** con margen ×5 (peor: V022b, −0,103 %). §5.
 - **Truncamiento**: irrelevante en V021/V022 (< 1,5 SE), **decisivo en V062** (β 4,4 con el min = 0 de cSlope y 3,4 sin él). Y la CDF
-  por variable de F9.2 difiere del rechazo conjunto de cSlope cuando hay correlación: **5 de las 9 filas V062 caerían fuera de la
-  banda del oráculo** (+0,16 a +0,34 en β) con F9.2 tal cual. D2. `REGLA_CONVERSION.md` §3.
+  por variable de F9.2 difiere del rechazo conjunto de cSlope cuando hay correlación: **4 de las 9 filas V062 caerían fuera de la
+  banda del oráculo** (+0,247 a +0,316 en β; V062i dentro por 0,003; E19b.6) con F9.2 tal cual. D2. `REGLA_CONVERSION.md` §3.
 - **Criterio probado contra el propio oráculo** (20 semillas): `|v − ref| ≤ max(tol_caso, 3·SE)` lo pasan 20/20 semillas en las 20
   filas MC. El literal «dentro del rango `programs`» lo incumple el oráculo en **17 de 20 filas MC** (0/20 semillas): D3. §4.
 - **No hecho** (presupuesto, opcional): casos externos Slide2 #28-#36 y GeoStudio §2.22-2.23 (§8).

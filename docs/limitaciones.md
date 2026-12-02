@@ -1251,14 +1251,13 @@ el 75,6 % de los vectores y lleva ρ a −0,47; la CDF por variable conserva la 
 | V062f | +0,067 | 0,116 | no |
 | V062g | +0,106 | 0,131 | no |
 | V062h | +0,247 | 0,129 | sí |
-| V062i | +0,145 | 0,148 | **sí según el texto; no según la tabla** |
+| V062i | +0,145 | 0,148 | no (por 0,003) |
 
-Cifras corregidas (E19b.6): con truncamiento y correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a
-+0,316 en las nueve filas V062. El texto de `REGLA_CONVERSION.md` §3.2 cuenta cinco filas fuera de `max(tol_caso, 3·SE)`, con
-+0,145 a +0,316; con las columnas de la tabla, V062i (+0,145 frente a 3·SE = 0,148) queda dentro por poco, y fuera quedan
-cuatro (a, d, e y h, de +0,247 a +0,316). Para las filas V062, la referencia vinculante es la de F9.2 (`ref_f92`, E19a.4), y
-la banda de cSlope es informativa. Un usuario que compare β_LN con cSlope en esas filas verá diferencias de hasta +0,316. No
-se ajustó ninguna tolerancia (E19a.7).
+Con truncamiento y correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a +0,316 en las nueve
+filas V062, siempre por arriba (menos masa en la cola de baja resistencia). Cuatro quedan fuera de `max(tol_caso, 3·SE)`:
+a, d, e y h, de +0,247 a +0,316; V062i queda dentro por 0,003 (+0,145 frente a 0,148). Para las filas V062, la referencia
+vinculante es la de F9.2 (`ref_f92`, E19a.4) y la banda de cSlope es informativa. Un usuario que compare β_LN con cSlope
+en esas filas verá diferencias de hasta +0,316. No se ajustó ninguna tolerancia (E19a.7).
 
 ### 3. PoF por conteo y Φ(−β) no coinciden
 

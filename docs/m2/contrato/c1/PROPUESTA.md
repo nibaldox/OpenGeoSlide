@@ -906,7 +906,7 @@ Lista de funciones y tipos a exponer como `pub(crate)` (todos hoy privados o de 
 | 17 | `PreparedModel` | `#[derive(Clone)]` y clon por muestra; medir contra 1,5× (F9.5) | §7.1 |
 | 18 | LHS con correlación y N ≤ variables correlacionadas + 1 | `InvalidModel` E-22 | §3.4 |
 | 19 | `sd` en `uniform` y `triangular` | no se admite (E-11); la sd de la distribución sale en la salida | §5 |
-| 20 | Causa de fallida | `status` + razón de `MethodResult.message`; el JSON actual no la trae | §8.1 |
+| 20 | Causa de fallida | `status` + razón de `MethodResult.message`; en el JSON va dentro de `warnings`, después de las notas (`status_reason`, E19b.4) | §8.1 |
 | 21 | Fila V023 (`suRateOfChange`) | añadir `strength_gradient` (undrained) como parámetro de variable (dominio sin restricción de signo, `normal`), o retener la fila con su causa | §8.1 |
 | 22 | Fila V101 con polilínea y Bishop | correrla sobre el círculo crítico de Bishop (o con Spencer): el motor no admite Bishop sobre polilínea fija | §8.1 |
 
