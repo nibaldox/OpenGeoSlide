@@ -22,6 +22,8 @@ export interface StatusInputSource {
   engineErrorText: string | null;
   /** Avisos locales más avisos del cálculo actual (`advisoryCounts().total`). */
   advisories: number;
+  /** El resultado vigente cruza el muro del que viene el talud (MB-E31.2). */
+  wallBlocked?: boolean;
 }
 
 export function buildRunStatusInput(s: StatusInputSource): RunStatusInput {
@@ -39,5 +41,6 @@ export function buildRunStatusInput(s: StatusInputSource): RunStatusInput {
     message: s.message ?? s.engineErrorText,
     messageKind: engineFailure ? 'error' : s.messageKind,
     advisories: s.advisories,
+    ...(s.wallBlocked ? { wallBlocked: true } : {}),
   };
 }

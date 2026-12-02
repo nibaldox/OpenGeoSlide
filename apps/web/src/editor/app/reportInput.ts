@@ -3,7 +3,7 @@
 import { polylineSurfaceRows, reinforcementForcesToCsv, resultsToCsv, slicesToCsv, surfaceToCsv, type CsvCell } from '../../io/csv';
 import { forceRecords } from '../../report/reinforcementReport';
 import { baseSurfacePoints, professionalDisclaimer } from '../../report/content';
-import type { ReportInput } from '../../report/types';
+import type { ReportInput, WallReviewSection } from '../../report/types';
 import { isPolylineReport } from '../../engine/surface';
 import { describeResultWarnings } from '../../engine/warnings';
 import type { AnalysisReport, MethodKind, MethodReport, SolveStatus } from '../../engine/types';
@@ -26,7 +26,8 @@ export function isRunCurrent(run: EngineRun | null, revision: number): run is En
   return run !== null && run.revision === revision;
 }
 
-export function buildReportInput(run: EngineRun, now: Date = new Date()): ReportInput {
+/** `wallReview`: la sección «Revisión del muro» de un talud creado desde un muro (MB-E31.2); sin ella, la entrada es la de siempre. */
+export function buildReportInput(run: EngineRun, now: Date = new Date(), wallReview?: WallReviewSection | null): ReportInput {
   const warnings = run.report.results.flatMap((r) =>
     describeResultWarnings(r).map((w) => ({ method: r.method, severity: w.severity, code: w.code, text: w.text })),
   );
@@ -39,6 +40,7 @@ export function buildReportInput(run: EngineRun, now: Date = new Date()): Report
     warnings,
     checks: [],
     disclaimer: professionalDisclaimer(run.report.engine),
+    ...(wallReview ? { wallReview } : {}),
   };
 }
 

@@ -1,16 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import type { AnalysisReport, Circle, MethodKind, MethodReport, Point, Region } from '../engine/types';
-import { CROSS_TOLERANCE, depthInside, NOT_A_DESIGN_TEXT, penetration, reviewWall, underFootText, VALIDATION_TEXT } from './wallReview';
-import type { WallOrigin } from './wallToSlope';
+import type { AnalysisReport, Circle, MethodKind, MethodReport, Point } from '../engine/types';
+import {
+  APART_TEXT,
+  BLOCKED_TEXT,
+  CHANGED_TEXT,
+  CIRCULAR_NOTE,
+  embeddedText,
+  FS_REQUIRED_TEXT,
+  footMeasure,
+  GEO5_NON_CIRCULAR_MEASURED,
+  lowestRigid,
+  NOT_A_DESIGN_TEXT,
+  originSignature,
+  parseWallState,
+  percentText,
+  plainSymbols,
+  reviewText,
+  reviewWall,
+  RIGID_NAME_PREFIX,
+  searchMinima,
+  signedDepth,
+  STALE_TEXT,
+  startWallState,
+  underFootText,
+  unionBottomAt,
+  VALIDATION_TEXT,
+  wallChanged,
+  type ReviewContext,
+  type SignedDoc,
+} from './wallReview';
+import { RIGID_NAME, type WallOrigin } from './wallToSlope';
 
 const strip = (x0: number, y0: number, x1: number, y1: number): Point[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-const REGIONS: Region[] = [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 10) }];
-/** Una franja rígida de 0,6 m con el pie en (0; −2), como el berlinés de FHWA (X7a: el pie es la esquina delantera). */
-const BERLIN: WallOrigin = { regions: JSON.stringify(REGIONS), rigid: [strip(-0.6, -2, 0, 10)], foot: [0, -2], anchors: [] };
+/** Los materiales del talud que crea el puente: el suelo (0) y la región rígida (1). */
+const MATERIALS = [
+  { id: 'suelo-retenido', name: 'Suelo retenido' },
+  { id: 'muro-rigido', name: RIGID_NAME },
+];
+const RIGID = 1;
+const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ materials: MATERIALS, current: true, changed: false, ...over });
 
-/** Un círculo con la rama inferior dada: dovelas de x = −10 a 10 (el tramo que el motor informa). */
-function circleResult(method: MethodKind, c: Circle, over: Partial<MethodReport> = {}, span: [number, number] = [-10, 10]): MethodReport {
+/** Una franja rígida de 0,6 m con el pie en (0; −2), como el berlinés de FHWA (X7a: el pie es la esquina delantera). */
+const BERLIN: WallOrigin = { regions: '[]', rigid: [strip(-0.6, -2, 0, 10)], foot: [0, -2], anchors: [] };
+
+/** Un círculo con la rama inferior dada: dovelas de x = −10 a 10 (el tramo que el motor informa), todas en el suelo salvo `material`. */
+function circleResult(method: MethodKind, c: Circle, over: Partial<MethodReport> = {}, span: [number, number] = [-10, 10], material = 0): MethodReport {
   return {
     method,
     fos: 2,
@@ -18,12 +53,16 @@ function circleResult(method: MethodKind, c: Circle, over: Partial<MethodReport>
     iterations: 5,
     lambda: null,
     surface: c,
-    slices: [{ x_left: span[0], x_right: span[1] } as MethodReport['slices'][number]],
+    slices: [{ x_left: span[0], x_right: span[1], material } as MethodReport['slices'][number]],
     search: null,
     warnings: [],
     ...over,
   };
 }
+const polyResult = (method: MethodKind, points: Point[], over: Partial<MethodReport> = {}, material = 0): MethodReport => ({
+  ...circleResult(method, { xc: 0, yc: 0, r: 1 }, over, [points[0]![0], points[points.length - 1]![0]], material),
+  surface: { points },
+});
 const report = (...results: MethodReport[]): AnalysisReport => ({ engine: 'ogs-core test', results });
 
 /** Círculo de centro (3; 11,5) cuya rama inferior pasa por y = `yBack` en la esquina trasera de la base de la franja (−0,6). */
@@ -33,123 +72,431 @@ function arcThroughBack(yBack: number): Circle {
   return { xc, yc, r: Math.hypot(-0.6 - xc, yBack - yc) };
 }
 
-describe('depthInside', () => {
-  const box = strip(0, 0, 4, 2);
-  it('dentro: la distancia al contorno más cercano', () => {
-    expect(depthInside([2, 1], box)).toBeCloseTo(1, 12);
-    expect(depthInside([0.3, 1], box)).toBeCloseTo(0.3, 12);
-  });
-  it('fuera o sobre el borde: 0', () => {
-    expect(depthInside([5, 1], box)).toBe(0);
-    expect(depthInside([2, -0.1], box)).toBe(0);
-    expect(depthInside([4, 1], box)).toBe(0);
+describe('el prefijo del material rígido es el del puente', () => {
+  it('RIGID_NAME_PREFIX = RIGID_NAME', () => {
+    expect(RIGID_NAME_PREFIX).toBe(RIGID_NAME);
   });
 });
 
-describe('penetration', () => {
-  it('una superficie que atraviesa la franja entra la mitad de su ancho', () => {
-    const curve = { x0: -5, x1: 5, y: () => 4 };
-    expect(penetration(curve, [strip(-0.6, -2, 0, 10)])).toBeCloseTo(0.3, 3);
+describe('unionBottomAt y signedDepth: la unión de los polígonos rígidos, con signo (MB-E31.4)', () => {
+  // El voladizo del puente: losa, vástago y llave. Las juntas internas no son borde.
+  const slab = strip(-2.4, -0.8, 1, -0.3);
+  const stem = strip(-0.4, -0.3, 0, 3.3);
+  const key = strip(0.3, -1.4, 0.7, -0.8);
+  const L = [slab, stem, key];
+
+  it('la cota más baja del tramo continuo que contiene el pie, sin tomar una junta por borde', () => {
+    expect(unionBottomAt(L, 0.5, -1.4)).toBeCloseTo(-1.4, 12); // llave + losa fundidas: el fondo es el de la llave
+    expect(unionBottomAt(L, 0.7, -1.4)).toBeCloseTo(-1.4, 12); // sobre el borde trasero de la llave
+    expect(unionBottomAt(L, -0.2, 3.3)).toBeCloseTo(-0.8, 12); // vástago + losa: el fondo es el de la losa
+    expect(unionBottomAt(L, 5, -1.4)).toBeNull();
   });
-  it('una superficie que no toca el polígono no entra', () => {
-    expect(penetration({ x0: -5, x1: 5, y: () => -3 }, [strip(-0.6, -2, 0, 10)])).toBe(0);
+
+  it('A-02: una superficie que corta la losa a media altura sale con distancia NEGATIVA, no recortada a 0', () => {
+    // La polilínea de la revisión: [[-4, 3,3], [-0,4, -0,296], [1,0, -0,296], [1,3, 0]].
+    const y = (x: number): number => (x < -0.4 ? 3.3 + ((x + 4) * (-0.296 - 3.3)) / 3.6 : x < 1 ? -0.296 : -0.296 + ((x - 1) * 0.296) / 0.3);
+    const d = signedDepth({ x0: -4, x1: 1.3, y }, L, [0.7, -1.4]);
+    expect(d).not.toBeNull();
+    expect(d!).toBeCloseTo(-1.4 - -0.296, 9); // −1,104: la superficie pasa 1,1 m por encima del fondo de la llave
+    expect(d!).toBeLessThan(0);
+  });
+
+  it('bajo el fondo es positiva; sin llegar a la vertical del pie es nula', () => {
+    expect(signedDepth({ x0: -5, x1: 5, y: () => -3 }, [strip(-0.6, -2, 0, 10)], [0, -2])).toBeCloseTo(1, 12);
+    expect(signedDepth({ x0: -5, x1: -1, y: () => -3 }, [strip(-0.6, -2, 0, 10)], [0, -2])).toBeNull();
   });
 });
 
-describe('reviewWall: cruzar, rozar y pasar bajo el pie (MB-E27.4)', () => {
-  it('pasa bajo el pie: sin bloqueo, con la distancia vertical del pie a la superficie', () => {
+describe('reviewWall: cruzar y pasar bajo el pie (MB-E31.4)', () => {
+  it('pasa bajo el pie: sin bloqueo, con la distancia con signo del fondo del muro a la superficie', () => {
     const c = arcThroughBack(-2.2); // bajo la base en toda la franja
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', c)))!;
+    const r = reviewWall(BERLIN, report(circleResult('bishop', c)), ctx())!;
     expect(r.status).toBe('under');
-    expect(r.penetration).toBe(0);
+    expect(r.crossing).toEqual([]);
     const expected = -2 - (c.yc - Math.sqrt(c.r ** 2 - (0 - c.xc) ** 2));
     expect(r.depth).toBeCloseTo(expected, 9);
-    expect(r.depth!).toBeGreaterThan(0.2);
+    expect(r.depth!).toBeGreaterThan(0.1);
     expect(underFootText(r.depth!)).toMatch(/^La superficie crítica pasa bajo el pie del muro \(a \d,\d\d m\)\.$/);
   });
 
-  it('roza la esquina de atrás por menos de 0,01 m: no bloquea (rozar es lo normal)', () => {
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', arcThroughBack(-1.995))))!;
+  it('A-04: una dovela con la base en el material rígido bloquea, aunque la superficie solo entre unos milímetros', () => {
+    // 8 mm dentro de la franja: con c′ = 5000 kPa el FS sube de 2,162 a 4,123 (Das). Sin tolerancia geométrica: lo dice el material.
+    const c = arcThroughBack(-1.992);
+    const r = reviewWall(BERLIN, report(circleResult('bishop', c, {}, [-10, 10], RIGID)), ctx())!;
+    expect(r.status).toBe('blocked');
+    expect(r.crossing).toEqual(['bishop']);
+  });
+
+  it('sin dovelas en el rígido, rozar la esquina no bloquea (no hay tolerancia ni margen)', () => {
+    const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-1.995))), ctx())!;
     expect(r.status).toBe('under');
-    expect(r.penetration).toBeGreaterThan(0);
-    expect(r.penetration).toBeLessThan(CROSS_TOLERANCE);
+    expect(r.crossing).toEqual([]);
   });
 
-  it('entra 0,02 m en la esquina: cruza y bloquea', () => {
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', arcThroughBack(-1.98))))!;
+  it('cruza el muro de lado a lado: bloquea (distancia negativa) aunque ninguna dovela venga marcada', () => {
+    const r = reviewWall(BERLIN, report(circleResult('bishop', { xc: 3, yc: 11.5, r: 12.5 })), ctx())!;
     expect(r.status).toBe('blocked');
-    expect(r.penetration).toBeGreaterThan(CROSS_TOLERANCE);
-  });
-
-  it('cruza el muro de lado a lado: bloquea con una penetración de media franja o más', () => {
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', { xc: 3, yc: 11.5, r: 12.5 })))!;
-    expect(r.status).toBe('blocked');
-    expect(r.penetration).toBeGreaterThan(0.25);
+    expect(r.depth!).toBeLessThan(0);
   });
 
   it('bloquea si cualquier método cruza, aunque el de menor FS pase bajo el pie', () => {
     const under = circleResult('bishop', arcThroughBack(-2.2), { fos: 1.9 });
-    const cross = circleResult('spencer', { xc: 3, yc: 11.5, r: 12.5 }, { fos: 2.1 });
-    const r = reviewWall(BERLIN, REGIONS, report(under, cross))!;
+    const cross = circleResult('spencer', arcThroughBack(-2.2), { fos: 2.1 }, [-10, 10], RIGID);
+    const r = reviewWall(BERLIN, report(under, cross), ctx())!;
     expect(r.status).toBe('blocked');
+    expect(r.crossing).toEqual(['spencer']);
+    expect(r.methods).toEqual(['bishop', 'spencer']);
   });
 
   it('la distancia al pie es la de la superficie del método con el menor FS', () => {
     const deep = circleResult('bishop', arcThroughBack(-2.6), { fos: 2.2 });
     const shallow = circleResult('spencer', arcThroughBack(-2.1), { fos: 1.8 });
-    const r = reviewWall(BERLIN, REGIONS, report(deep, shallow))!;
+    const r = reviewWall(BERLIN, report(deep, shallow), ctx())!;
     const c = shallow.surface as Circle;
     expect(r.depth).toBeCloseTo(-2 - (c.yc - Math.sqrt(c.r ** 2 - c.xc ** 2)), 9);
   });
 
-  it('una polilínea se revisa igual: pasa bajo el pie o cruza', () => {
-    const poly = (y: number): MethodReport => ({ ...circleResult('spencer', { xc: 0, yc: 0, r: 1 }), surface: { points: [[-10, 8], [-1, y], [1, y], [10, 6]] } });
-    expect(reviewWall(BERLIN, REGIONS, report(poly(-2.5)))!.status).toBe('under');
-    expect(reviewWall(BERLIN, REGIONS, report(poly(-1.5)))!.status).toBe('blocked');
+  it('una polilínea se revisa igual: pasa bajo el pie, o cruza por el material o por la distancia', () => {
+    const poly = (y: number, material = 0): MethodReport => polyResult('spencer', [[-10, 8], [-1, y], [1, y], [10, 6]], {}, material);
+    expect(reviewWall(BERLIN, report(poly(-2.5)), ctx())!.status).toBe('under');
+    expect(reviewWall(BERLIN, report(poly(-2.5, RIGID)), ctx())!.status).toBe('blocked');
+    expect(reviewWall(BERLIN, report(poly(-1.5)), ctx())!.status).toBe('blocked');
   });
 
   it('una superficie que no llega a la vertical del pie no es «bajo el pie»', () => {
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', { xc: -8, yc: 5, r: 4 }, {}, [-12, -4])))!;
+    const r = reviewWall(BERLIN, report(circleResult('bishop', { xc: -8, yc: 5, r: 4 }, {}, [-12, -4])), ctx())!;
     expect(r.status).toBe('apart');
     expect(r.depth).toBeNull();
   });
 
-  it('con una región cambiada la revisión ya no aplica', () => {
-    const edited: Region[] = [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 11) }];
-    const r = reviewWall(BERLIN, edited, report(circleResult('bishop', arcThroughBack(-2.2))))!;
-    expect(r.status).toBe('changed');
-  });
-
   it('los métodos que no convergieron no cuentan, y sin ninguno no hay revisión', () => {
-    const bad = circleResult('bishop', { xc: 3, yc: 11.5, r: 12.5 }, { status: 'not_converged', fos: null });
+    const bad = circleResult('bishop', { xc: 3, yc: 11.5, r: 12.5 }, { status: 'not_converged', fos: null }, [-10, 10], RIGID);
     const good = circleResult('spencer', arcThroughBack(-2.2));
-    expect(reviewWall(BERLIN, REGIONS, report(bad, good))!.status).toBe('under');
-    expect(reviewWall(BERLIN, REGIONS, report(bad))).toBeNull();
-    expect(reviewWall(BERLIN, REGIONS, null)).toBeNull();
+    expect(reviewWall(BERLIN, report(bad, good), ctx())!.status).toBe('under');
+    expect(reviewWall(BERLIN, report(bad), ctx())).toBeNull();
+    expect(reviewWall(BERLIN, null, ctx())).toBeNull();
   });
 
   it('avisa si el motor dijo reinforcement_outside_mass', () => {
-    const r = reviewWall(BERLIN, REGIONS, report(circleResult('bishop', arcThroughBack(-2.2), { warnings: ['reinforcement_outside_mass'] })))!;
+    const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2), { warnings: ['reinforcement_outside_mass'] })), ctx())!;
     expect(r.outsideMass).toBe(true);
-    expect(reviewWall(BERLIN, REGIONS, report(circleResult('bishop', arcThroughBack(-2.2))))!.outsideMass).toBe(false);
+    expect(reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2))), ctx())!.outsideMass).toBe(false);
   });
 
   it('en un voladizo (losa y vástago) el pie es la puntera y una superficie por la losa bloquea', () => {
     const slab = strip(-2.05, 0, 0.95, 0.4);
     const stem = strip(-0.3, 0.4, 0, 5.4);
-    const regions: Region[] = [{ material: 'suelo-retenido', polygon: strip(-18, 0, -2.05, 5.4) }];
-    const origin: WallOrigin = { regions: JSON.stringify(regions), rigid: [slab, stem], foot: [0.95, 0], anchors: [] };
-    const under = reviewWall(origin, regions, report(circleResult('bishop', { xc: 1.3, yc: 5.76, r: 6.667 }, {}, [-5, 6])))!;
+    const origin: WallOrigin = { regions: '[]', rigid: [slab, stem], foot: [0.95, 0], anchors: [] };
+    const under = reviewWall(origin, report(circleResult('bishop', { xc: 1.3, yc: 5.76, r: 6.667 }, {}, [-5, 6])), ctx())!;
     expect(under.status).toBe('under');
     expect(under.depth).toBeCloseTo(0 - (5.76 - Math.sqrt(6.667 ** 2 - (0.95 - 1.3) ** 2)), 9);
-    const cross = reviewWall(origin, regions, report(circleResult('bishop', { xc: 1.3, yc: 5.76, r: 5.5 }, {}, [-4, 6])))!;
+    const cross = reviewWall(origin, report(circleResult('bishop', { xc: 1.3, yc: 5.76, r: 5.5 }, {}, [-4, 6], RIGID)), ctx())!;
     expect(cross.status).toBe('blocked');
+  });
+
+  it('un material rígido del tramo bajo el fondo también bloquea', () => {
+    const materials = [...MATERIALS, { id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }];
+    const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2), {}, [-10, 10], 2)), ctx({ materials }))!;
+    expect(r.status).toBe('blocked');
   });
 });
 
-describe('textos fijos de la revisión', () => {
-  it('el descargo y la línea de validación son los del contrato', () => {
-    expect(NOT_A_DESIGN_TEXT).toBe('Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.');
-    expect(VALIDATION_TEXT).toBe('Representación validada contra GEO5 (talud con muro de gravedad, ±2 %). Sin validar contra FHWA-IF-99-015, ej. 1: la fuente no da método ni superficie.');
+describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotrado» (MB-E31.7)', () => {
+  // El origen que P3-R2 da al berlinés de FHWA: la franja rígida va de la coronación (y = 10) al fondo (y = 0) y el pie es la punta de la
+  // pila, (0; −2), por debajo de ella. Con la representación que escribe el puente.
+  const REPRESENTATION =
+    'Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas. En el talud, el terreno retenido queda a la izquierda (x < 0).';
+  const PILES: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [], representation: REPRESENTATION };
+  // La superficie crítica de FHWA ej. 1 con esa representación (Bishop 1,5633, Spencer 1,5752, M-P 1,5834, medida con el WASM): un círculo
+  // que a x = 0 pasa por y = −0,2385.
+  const FHWA_CRITICAL: Circle = { xc: 3.653174983388915, yc: 10.001859421824053, r: 10.872517814802197 };
+  const fhwa = (): AnalysisReport =>
+    report(
+      circleResult('bishop', FHWA_CRITICAL, { fos: 1.5633 }, [-12, 3.5]),
+      circleResult('spencer', FHWA_CRITICAL, { fos: 1.5752 }, [-12, 3.5]),
+      circleResult('morgenstern_price', FHWA_CRITICAL, { fos: 1.5834 }, [-12, 3.5]),
+    );
+  /** Una superficie casi plana cuya ordenada a x = 0 es `y`. */
+  const flat = (y: number): Circle => ({ xc: 0, yc: y + 50, r: 50 });
+
+  it('el pie bajo todos los polígonos: la geometría que lo detecta', () => {
+    expect(lowestRigid(PILES.rigid)).toBe(0);
+    expect(lowestRigid([])).toBeNull();
+    const curve = { x0: -12, x1: 3.5, y: (x: number) => FHWA_CRITICAL.yc - Math.sqrt(FHWA_CRITICAL.r ** 2 - (x - FHWA_CRITICAL.xc) ** 2) };
+    expect(curve.y(0)).toBeCloseTo(-0.2385, 3); // «y ≈ −0,25 en x = 0»
+    const m = footMeasure(curve, PILES.rigid, PILES.foot);
+    expect(m.embedded).not.toBeNull();
+    expect(m.embedded!.depth).toBeCloseTo(0.2385, 3);
+    expect(m.embedded!.tip).toBeCloseTo(2, 12);
+    // Con el pie sobre los polígonos (la puntera de un voladizo) no hay tramo empotrado.
+    expect(footMeasure({ x0: -5, x1: 5, y: () => -3 }, [strip(-0.6, -2, 0, 10)], [0, -2]).embedded).toBeNull();
+  });
+
+  it('FHWA: la crítica corta el tramo empotrado a 0,24 m bajo el fondo (la punta, a 2,00 m): no bloquea y no «pasa bajo el pie»', () => {
+    const r = reviewWall(PILES, fhwa(), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.crossing).toEqual([]);
+    expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
+    expect(r.embedded!.tip).toBeCloseTo(2, 12);
+    const t = reviewText(r, PILES, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
+    expect(t.blocked).toBe(false);
+    expect(t.status).toBe(
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.',
+    );
+    expect(t.status).not.toContain('pasa bajo el pie');
+    // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
+    expect(t.details).toContain(REPRESENTATION);
+    expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+  });
+
+  it('el texto sale de la geometría del origen: d y D se calculan, no se escriben', () => {
+    // Otra franja (el fondo en y = 1) y otra punta (a 3,5 m): d y D cambian con el origen.
+    const origin: WallOrigin = { ...PILES, rigid: [[[-0.6, 1], [0, 1], [0, 10], [-0.6, 10]]], foot: [0, -2.5] };
+    const r = reviewWall(origin, report(circleResult('bishop', flat(0.25), {}, [-10, 10])), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.embedded).toEqual({ depth: 0.75, tip: 3.5 });
+    expect(embeddedText(r.embedded!)).toContain('(a 0,75 m bajo el fondo; la punta está a 3,50 m)');
+  });
+
+  it('sin `representation` el bloque no muestra esa línea, pero el caso se detecta igual', () => {
+    const bare: WallOrigin = { regions: PILES.regions, rigid: PILES.rigid, foot: PILES.foot, anchors: PILES.anchors };
+    const t = reviewText(reviewWall(bare, fhwa(), ctx())!, bare, fhwa(), '');
+    expect(t.status).toContain('corta el tramo empotrado de las pilas');
+    expect(t.details).toEqual([]);
+  });
+
+  it('por debajo de la punta es «pasa bajo el pie», con la distancia a la punta (el pie es la punta de la pila)', () => {
+    const rep = report(circleResult('bishop', flat(-2.5), {}, [-10, 10]));
+    const r = reviewWall(PILES, rep, ctx())!;
+    expect(r.status).toBe('under');
+    expect(r.depth!).toBeCloseTo(0.5, 12);
+    expect(r.embedded).toBeNull();
+    expect(reviewText(r, PILES, rep, '').status).toBe('La superficie crítica pasa bajo el pie del muro (a 0,50 m).');
+  });
+
+  it('cruzar la franja bloquea también con el pie bajo ella: por la distancia y por el material de la base', () => {
+    const above = report(circleResult('bishop', flat(0.4), {}, [-10, 10])); // a 0,4 m sobre el fondo de la franja, sin dovelas marcadas
+    const a = reviewWall(PILES, above, ctx())!;
+    expect(a.status).toBe('blocked');
+    expect(a.depth!).toBeCloseTo(-0.4, 12);
+    expect(a.embedded).toBeNull();
+    // Pasa bajo el fondo pero una dovela viene en el material rígido: bloquea aunque la geometría diga «empotrado».
+    const inRigid = report(circleResult('bishop', FHWA_CRITICAL, {}, [-12, 3.5], RIGID));
+    expect(reviewWall(PILES, inRigid, ctx())!.status).toBe('blocked');
+  });
+
+  it('si la vertical del pie no toca la franja (x = 0 fuera de ella), el fondo es el de la franja', () => {
+    const origin: WallOrigin = { ...PILES, rigid: [[[-0.6, 0], [-0.1, 0], [-0.1, 10], [-0.6, 10]]] };
+    const r = reviewWall(origin, fhwa(), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
+  });
+
+  it('una superficie que no llega a la vertical del pie sigue sin «pasar bajo el pie» ni empotrarse', () => {
+    const r = reviewWall(PILES, report(circleResult('bishop', { xc: -8, yc: 5, r: 4 }, {}, [-12, -4])), ctx())!;
+    expect(r.status).toBe('apart');
+    expect(r.embedded).toBeNull();
+  });
+
+  it('el empotrado cuenta solo para la crítica (el método de menor FS): los otros no cambian el estado', () => {
+    const rep = report(circleResult('bishop', flat(-2.5), { fos: 1.9 }, [-10, 10]), circleResult('spencer', flat(-0.5), { fos: 1.6 }, [-10, 10]));
+    expect(reviewWall(PILES, rep, ctx())!.status).toBe('embedded');
+  });
+});
+
+describe('reviewWall: vigencia y descarte (MB-E31.3)', () => {
+  const ok = report(circleResult('bishop', arcThroughBack(-2.2)));
+  it('con el resultado desactualizado el bloque no mide nada: ni distancia ni bloqueo', () => {
+    const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-1.5), {}, [-10, 10], RIGID)), ctx({ current: false }))!;
+    expect(r.status).toBe('stale');
+    expect(r.depth).toBeNull();
+    expect(r.crossing).toEqual([]);
+  });
+
+  it('con el origen descartado manda «El talud cambió», también si además está desactualizado', () => {
+    expect(reviewWall(BERLIN, ok, ctx({ changed: true }))!.status).toBe('changed');
+    expect(reviewWall(BERLIN, ok, ctx({ changed: true, current: false }))!.status).toBe('changed');
+  });
+});
+
+describe('firma del origen: qué lo descarta (MB-E31.3)', () => {
+  const doc = (): SignedDoc => ({
+    regions: [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 10) }, { material: 'muro-rigido', polygon: strip(-0.6, -2, 0, 10) }],
+    materials: [
+      { id: 'suelo-retenido', name: 'Suelo retenido', cohesion: 0, friction_angle: 33, unit_weight: 18 },
+      { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45, unit_weight: 24 },
+    ],
+    reinforcements: [{ id: 'A1', type: 'anchor', end1: [0, 7.5], end2: [-14, 3.6], tensile_capacity: 436.09, spacing: 2.5 }],
+    analysis: { seismic: { kh: 0.15, kv: -0.05 } },
+  });
+  const state = () => startWallState(BERLIN, doc());
+
+  it('un talud igual no cambia; los parámetros de los otros materiales no descartan', () => {
+    expect(wallChanged(state(), doc())).toBe(false);
+    const d = doc();
+    d.materials = [{ ...d.materials[0]!, cohesion: 5, friction_angle: 30, unit_weight: 19 }, d.materials[1]!];
+    expect(wallChanged(state(), d)).toBe(false);
+  });
+
+  it('las regiones: cambiar un vértice o reasignar una región descarta', () => {
+    const a = doc();
+    a.regions = [a.regions[0]!, { material: 'muro-rigido', polygon: strip(-0.6, -2, 0, 11) }];
+    expect(wallChanged(state(), a)).toBe(true);
+    const b = doc();
+    b.regions = [b.regions[0]!, { material: 'suelo-retenido', polygon: b.regions[1]!.polygon }];
+    expect(wallChanged(state(), b)).toBe(true);
+  });
+
+  it('B-02: c′, φ′ o γ del material «Muro (región rígida)» descartan', () => {
+    for (const patch of [{ cohesion: 0 }, { friction_angle: 0 }, { unit_weight: 22 }]) {
+      const d = doc();
+      d.materials = [d.materials[0]!, { ...d.materials[1]!, ...patch }];
+      expect(wallChanged(state(), d), JSON.stringify(patch)).toBe(true);
+    }
+  });
+
+  it('los anclajes: quitarlos, o cambiar su punta, su cabeza o su capacidad, descartan', () => {
+    const removed = doc();
+    removed.reinforcements = [];
+    expect(wallChanged(state(), removed)).toBe(true);
+    for (const patch of [{ end2: [-13, 3.6] }, { end1: [0, 7] }, { tensile_capacity: 300 }]) {
+      const d = doc();
+      d.reinforcements = [{ ...(d.reinforcements![0] as object), ...patch }];
+      expect(wallChanged(state(), d), JSON.stringify(patch)).toBe(true);
+    }
+  });
+
+  it('k_h y k_v descartan, también si se quita el sismo', () => {
+    for (const seismic of [{ kh: 0.2, kv: -0.05 }, { kh: 0.15, kv: 0 }, undefined]) {
+      const d = doc();
+      d.analysis = seismic ? { seismic } : {};
+      expect(wallChanged(state(), d), JSON.stringify(seismic)).toBe(true);
+    }
+  });
+
+  it('es independiente del orden de las claves y de los campos nulos (la copia canónica del borrador)', () => {
+    const d = doc();
+    const shuffled: SignedDoc = JSON.parse(
+      JSON.stringify({ analysis: d.analysis, reinforcements: [{ spacing: 2.5, tensile_capacity: 436.09, end2: [-14, 3.6], end1: [0, 7.5], type: 'anchor', id: 'A1', name: null }], materials: d.materials, regions: d.regions }),
+    );
+    expect(originSignature(shuffled)).toBe(originSignature(d));
+  });
+
+  it('una vez descartado no revive: deshacer hasta el talud original no repone la revisión', () => {
+    const s = { ...state(), changed: true };
+    expect(wallChanged(s, doc())).toBe(true);
+  });
+
+  it('el estado que guarda el borrador se lee de vuelta; uno mal formado se ignora', () => {
+    const s = startWallState({ ...BERLIN, seismic: { kh: 0.15, kv: -0.05 }, representation: 'pilas' }, doc());
+    const back = parseWallState(JSON.parse(JSON.stringify(s)));
+    expect(back).toEqual(s);
+    expect(parseWallState(null)).toBeNull();
+    expect(parseWallState({ origin: { regions: '[]' }, signature: 'x', changed: false })).toBeNull();
+    expect(parseWallState({ ...JSON.parse(JSON.stringify(s)), changed: 'no' })).toBeNull();
+    expect(parseWallState({ ...JSON.parse(JSON.stringify(s)), origin: { ...BERLIN, foot: [0] } })).toBeNull();
+  });
+});
+
+describe('searchMinima: circular y no circular (MB-E31.5)', () => {
+  it('solo círculos: el mínimo es el circular y la no circular no está activa', () => {
+    const m = searchMinima(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2.03 }), circleResult('spencer', arcThroughBack(-2.2), { fos: 2.05 })));
+    expect(m.nonCircularActive).toBe(false);
+    expect(m.circular).toEqual({ fos: 2.03, method: 'bishop', surface: 'circular' });
+    expect(m.nonCircular).toBeNull();
+    expect(m.best?.fos).toBe(2.03);
+  });
+
+  it('con el refinamiento no circular: el círculo semilla y la polilínea, y el mínimo de las dos con su método', () => {
+    const withNc = (method: MethodKind, seed: number, poly: number | undefined): MethodReport =>
+      polyResult(method, [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]], {
+        fos: poly ?? seed,
+        search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 10, seed_fos: seed, ...(poly === undefined ? {} : { polyline_fos: poly }) } },
+      });
+    const m = searchMinima(report(withNc('spencer', 2.05, 1.63), withNc('morgenstern_price', 2.06, 1.7)));
+    expect(m.nonCircularActive).toBe(true);
+    expect(m.circular).toEqual({ fos: 2.05, method: 'spencer', surface: 'circular' });
+    expect(m.nonCircular).toEqual({ fos: 1.63, method: 'spencer', surface: 'non_circular' });
+    expect(m.best).toEqual({ fos: 1.63, method: 'spencer', surface: 'non_circular' });
+    // Sin polilínea admisible (el motor omite `polyline_fos`): el mínimo es el círculo.
+    const none = searchMinima(report(withNc('spencer', 2.05, undefined)));
+    expect(none.nonCircular).toBeNull();
+    expect(none.best).toEqual({ fos: 2.05, method: 'spencer', surface: 'circular' });
+  });
+});
+
+describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
+  const under = report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2.0272 }));
+  const text = (r: AnalysisReport, o: WallOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
+
+  it('con un resultado desactualizado, solo «Resultados desactualizados: pulse «Calcular»»', () => {
+    const t = text(under, BERLIN, 'x', { current: false });
+    expect(t).toMatchObject({ status: STALE_TEXT, details: [], notes: [], validation: [], search: null });
+    expect(STALE_TEXT).toBe('Resultados desactualizados: pulse «Calcular»');
+  });
+
+  it('con el origen descartado, solo «El talud cambió»', () => {
+    expect(text(under, BERLIN, 'x', { changed: true })).toMatchObject({ status: CHANGED_TEXT, notes: [], validation: [] });
+  });
+
+  it('bloquea: el texto del contrato y los métodos que cruzan; sin la cifra de FHWA', () => {
+    const r = report(circleResult('bishop', arcThroughBack(-1.99), { fos: 7.8 }, [-10, 10], RIGID));
+    const t = text(r, BERLIN, 'Estabilidad global de «FHWA-IF-99-015, ap. A»');
+    expect(t.blocked).toBe(true);
+    expect(t.status).toBe(BLOCKED_TEXT);
+    expect(t.details).toContain('Cruzan el muro: Bishop simplificado.');
+    expect(t.validation.join(' ')).not.toContain('2,5 publicado');
+  });
+
+  it('sin bloqueo: dónde pasa, el k_h usado, la representación y el aviso de los anclajes', () => {
+    const o: WallOrigin = { ...BERLIN, seismic: { kh: 0.15, kv: -0.05 }, representation: 'La franja rígida va hasta el fondo; bajo él, cada pila es un refuerzo.' };
+    const t = text(report(circleResult('bishop', arcThroughBack(-2.2), { warnings: ['reinforcement_outside_mass'] })), o);
+    expect(t.status).toMatch(/^La superficie crítica pasa bajo el pie del muro \(a \d,\d\d m\)\.$/);
+    expect(t.details).toEqual([
+      'Sismo pseudoestático: k_h = 0,150 y k_v = −0,050 (k_v positivo hacia abajo, como en el talud).',
+      'La franja rígida va hasta el fondo; bajo él, cada pila es un refuerzo.',
+      'Los anclajes no intervienen en la superficie crítica.',
+    ]);
+    expect(plainSymbols(t.details[0]!)).toContain('kh = 0,150 y kv = −0,050');
+    expect(text(under, { ...BERLIN, seismic: null }).details).toEqual(['Caso estático: k_h = 0.']);
+    expect(text(under).details).toEqual([]); // sin `seismic` ni `representation` (P3-R2 aún no los escribe), el bloque no inventa líneas
+  });
+
+  it('no llega a la vertical del pie: el texto de siempre', () => {
+    const t = text(report(circleResult('bishop', { xc: -8, yc: 5, r: 4 }, {}, [-12, -4])));
+    expect(t.status).toBe(APART_TEXT);
+  });
+
+  it('las notas: el descargo, el FS mínimo exigible y que la búsqueda es circular', () => {
+    const t = text(under);
+    expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT, CIRCULAR_NOTE]);
+    expect(FS_REQUIRED_TEXT).toBe('El FS mínimo exigible lo fija la norma o el criterio del proyecto; esta revisión no lo compara. No revisa la capacidad de soporte, las etapas constructivas ni la condición no drenada.');
+    expect(CIRCULAR_NOTE).toBe('La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).');
+  });
+
+  it('la línea de validación es la honesta y es igual para todos los tipos', () => {
+    expect(VALIDATION_TEXT).toBe(
+      'El motor de taludes está verificado en los casos de verificación de taludes. La representación del muro como región rígida no tiene un caso publicado que la valide para este tipo de muro. GEO5, cap. 8 (muro de gravedad) reproduce el FS publicado a ±2 % sobre su superficie, que no cruza el muro.',
+    );
+    expect(text(under, BERLIN, 'Estabilidad global de «Craig»').validation).toEqual([VALIDATION_TEXT]);
+    expect(VALIDATION_TEXT).not.toMatch(/validada contra GEO5/);
+  });
+
+  it('FHWA: agrega el FS del motor frente a 2,5 y la diferencia, calculados', () => {
+    const t = text(under, BERLIN, 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»');
+    expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 2,027 frente a 2,5 publicado (−18,9 %), sin validar: la fuente no da método ni superficie.');
+    expect(percentText(2.6, 2.5)).toBe('+4,0 %');
+  });
+
+  it('con la búsqueda no circular activa: el mínimo de las dos con método y tipo de superficie, la cifra medida de GEO5 y sin la nota de búsqueda circular', () => {
+    const nc = polyResult('spencer', [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]], {
+      fos: 1.6285,
+      search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2.0467, polyline_fos: 1.6285 } },
+    });
+    const t = text(report(nc), BERLIN, 'Estabilidad global de «FHWA-IF-99-015»');
+    expect(t.search).toBe('FS mínimo de las dos búsquedas: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer); no circular 1,629 (Spencer).');
+    expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT]);
+    expect(t.validation[1]).toContain('el motor da 1,629 frente a 2,5 publicado (−34,9 %)');
+    expect(t.validation[2]).toBe(`Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da ${GEO5_NON_CIRCULAR_MEASURED.toFixed(3).replace('.', ',')} sobre su modelo (−7,8 %): no validado.`);
   });
 });

@@ -6,7 +6,7 @@ import { EARTH_THRUST_BLOCKED } from '../../bridge/wallToSlope';
 import { exportBlockedReason } from './model';
 import { WALL_KINDS } from '../types';
 import type { WallExports } from '../views/types';
-import { GLOBAL_EARTH_THRUST_TITLE, globalReviewTitle, WallMenus, type WallMenusProps } from './WallMenus';
+import { GLOBAL_EARTH_THRUST_TITLE, GLOBAL_NOT_FEASIBLE_TITLE, globalReviewTitle, WallMenus, type WallMenusProps } from './WallMenus';
 
 const exports: WallExports = { blocked: null, onReportJson: () => undefined, onAlternativesCsv: null };
 const props = (extra: Partial<WallMenusProps> = {}): WallMenusProps => ({
@@ -80,5 +80,18 @@ describe('WallMenus: «Revisar la estabilidad global…» (MB-E27.1)', () => {
     expect(globalReviewTitle('earth_thrust', null)).toBe('El empuje sísmico no define un muro: no hay estabilidad global que revisar');
     expect(globalReviewTitle('earth_thrust', sin)).toBe(GLOBAL_EARTH_THRUST_TITLE);
     expect(GLOBAL_EARTH_THRUST_TITLE).toBe(EARTH_THRUST_BLOCKED);
+  });
+
+  it('B-07: con el informe del muro no factible se deshabilita, con el `title` del contrato', () => {
+    expect(GLOBAL_NOT_FEASIBLE_TITLE).toBe('El muro no es factible: corríjalo antes de revisar su estabilidad global');
+    expect(globalReviewTitle('soldier_pile_lagging', null, false)).toBe(GLOBAL_NOT_FEASIBLE_TITLE);
+    expect(globalReviewTitle('soldier_pile_lagging', null, true)).toBeNull();
+    expect(globalReviewTitle('soldier_pile_lagging', null, null)).toBeNull();
+    expect(globalReviewTitle('soldier_pile_lagging', null)).toBeNull();
+    // Sin resultado al día manda el motivo de siempre; el empuje sísmico, el suyo.
+    expect(globalReviewTitle('soldier_pile_lagging', 'Pulse «Calcular» antes de exportar.', false)).toBe('Pulse «Calcular» antes de revisar la estabilidad global.');
+    expect(globalReviewTitle('earth_thrust', null, false)).toBe(GLOBAL_EARTH_THRUST_TITLE);
+    const out = html({ globalBlocked: GLOBAL_NOT_FEASIBLE_TITLE });
+    expect(out).toContain(`disabled="" title="${GLOBAL_NOT_FEASIBLE_TITLE}">Revisar la estabilidad global…`);
   });
 });

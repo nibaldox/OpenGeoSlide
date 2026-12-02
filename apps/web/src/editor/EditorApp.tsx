@@ -70,6 +70,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
+import { parseWallState, reviewSection, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -99,6 +100,7 @@ import {
 import { DocEpochContext } from './panels/useStoreSelector';
 import { exampleLabelFor, isStartDocument, startRestoration } from './app/startDocument';
 import { slopeStart } from './app/slopeStart';
+import { canSearchNonCircular, nonCircularCommands } from './app/nonCircular';
 import { createEditorStore, useEditorStore, useLocalIssues, type EditorStoreWithSave } from './state';
 import type { EditorStore, ModelDoc } from './types';
 
@@ -215,9 +217,10 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     if (arrival.from === 'wall') return createEditorStore(arrival.model, null);
     return createEditorStore(arrival.from === 'empty' ? emptyModel() : initialDoc().doc, null);
   });
-  // «Revisar la estabilidad global…» desde el muro (MB-E27.4): el origen (polígonos rígidos, pie y anclajes) se conserva en memoria mientras
-  // el documento esté abierto; no se guarda en el archivo, porque el formato no cambia.
-  const [wallOrigin] = useState(() => (arrival.from === 'wall' ? arrival.origin : null));
+  // «Revisar la estabilidad global…» desde el muro (MB-E27.4, MB-E31.3): el origen (polígonos rígidos, pie y anclajes) con la firma del talud que
+  // lo creó. No se guarda en el archivo, porque el formato no cambia. Se descarta (y no revive al deshacer) cuando cambia algo de lo que la
+  // revisión valida, y al abrir, crear o recuperar otro documento.
+  const [wallState, setWallState] = useState<WallState | null>(() => (arrival.from === 'wall' ? startWallState(arrival.origin, arrival.model) : null));
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -291,7 +294,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const csvRef = useRef<HTMLInputElement>(null);
 
   const engine = useEngineCheck(store, client);
-  const draftFailure = useDraftAutosave(store, draftStorage.storage, draft === null);
+  // El origen del muro va en el borrador (MB-E31.3): se lee al escribir, con lo que valga entonces (la ref se pone más abajo, tras calcular `wallIsChanged`).
+  const wallStateRef = useRef<WallState | null>(null);
+  const draftFailure = useDraftAutosave(store, draftStorage.storage, draft === null, () => (wallStateRef.current ? { wallOrigin: wallStateRef.current } : undefined));
   const sameDraftElsewhere = useSameDraftWarning();
 
   const doc = useEditorStore(store, (s) => s.doc);
@@ -391,6 +396,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const loadDoc = useCallback(
     (next: ModelDoc, name: string | null, opts: { saved: boolean; example: boolean }) => {
       store.dispatch({ type: 'doc/load', doc: next, fileName: name });
+      setWallState(null); // otro documento: la revisión del muro de este talud no le corresponde (MB-E31.3)
       if (opts.saved) store.markSaved(name);
       store.dispatch({ type: 'ui/viewport', viewport: null });
       resetEngine();
@@ -560,6 +566,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       // CM-W2: es otro modelo (el de «Nuevo» con lo importado): el resultado y el método elegido del ejemplo de arranque ya no le corresponden, y
       // deja de ser un «ejemplo» en el rótulo.
       resetEngine();
+      setWallState(null);
       setShownMethod(null);
       methodChosen.current = false;
       setIsExample(false);
@@ -579,6 +586,22 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   // R15B-01: tampoco se permite comprobar ni exportar mientras exista un borrador sin aplicar en cualquier tarjeta.
   const pendingDrafts = engine.pendingDrafts;
   const hasDrafts = pendingDrafts.length > 0;
+  // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
+  const resultCurrent = engine.current && !hasDrafts;
+  // La revisión del muro (MB-E31.2 y .3): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente.
+  const wallIsChanged = wallState !== null && wallChanged(wallState, doc);
+  useEffect(() => {
+    if (wallState !== null && !wallState.changed && wallIsChanged) setWallState({ ...wallState, changed: true });
+  }, [wallState, wallIsChanged]);
+  wallStateRef.current = wallState !== null && wallIsChanged && !wallState.changed ? { ...wallState, changed: true } : wallState;
+  const wallReviewView = useMemo(() => {
+    if (wallState === null) return null;
+    const run = engine.run;
+    const report = run?.report ?? null;
+    const review = reviewWall(wallState.origin, report, { materials: run?.doc.materials ?? doc.materials, current: resultCurrent, changed: wallIsChanged });
+    return review === null ? null : { review, text: reviewText(review, wallState.origin, report, run?.doc.meta.title ?? doc.meta.title ?? '') };
+  }, [wallState, wallIsChanged, engine.run, resultCurrent, doc.materials, doc.meta.title]);
+  const wallBlocked = wallReviewView?.review.status === 'blocked';
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
   const canExportSurface = rawExport.canExportSurface && !hasDrafts;
@@ -624,7 +647,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }
     setReportBusy(true);
     try {
-      const blob = await buildReportPdf(buildReportInput(engine.run));
+      const blob = await buildReportPdf(buildReportInput(engine.run, new Date(), wallReviewView ? reviewSection(wallReviewView.review, wallReviewView.text) : null));
       downloadBlob(blob, `${baseFileName(fileName, doc)}-informe.pdf`);
       notify('info', `Informe PDF generado (${Math.round(blob.size / 1024)} kB).`);
     } catch (err) {
@@ -653,7 +676,10 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (engine.run && engine.run !== announcedRun.current) {
       announcedRun.current = engine.run;
-      announce(calcAnnouncement(engine.run.report));
+      // MB-E31.2: el anuncio nombra el bloqueo del muro (con el origen vigente para el modelo que se calculó).
+      const origin = wallStateRef.current;
+      const review = origin === null ? null : reviewWall(origin.origin, engine.run.report, { materials: engine.run.doc.materials, current: true, changed: wallChanged(origin, engine.run.doc) });
+      announce(calcAnnouncement(engine.run.report, review?.status === 'blocked'));
     }
   }, [engine.run, announce]);
   // Errores del motor y mensajes de la última pulsación (errores locales, cálculo cancelado).
@@ -757,6 +783,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     if (!(await confirmDiscard())) return;
     // Lo recuperado sigue siendo trabajo sin guardar en archivo: no se marca como guardado y el borrador se conserva.
     loadDoc(draft.doc, draft.fileName, { saved: false, example: false });
+    setWallState(parseWallState(draft.wallOrigin)); // el origen del muro vuelve con el borrador (MB-E31.3); sin él, es un talud como cualquiera
     setDraft(null);
     notify('info', `Borrador recuperado (${formatWhen(draft.savedAt)}).`);
   };
@@ -771,6 +798,15 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const onCheckRef = useRef(onCheck);
   onCheckRef.current = onCheck;
+  /** «Buscar también superficies no circulares» del bloque «Revisión del muro» (MB-E31.5): activa la búsqueda no circular en el mismo modelo (un solo paso deshacible) y recalcula. */
+  const onSearchNonCircular = useCallback((): void => {
+    const commands = nonCircularCommands(store.getState().doc);
+    if (commands.length === 0) return;
+    store.beginGesture('Búsqueda no circular');
+    for (const command of commands) store.dispatch(command);
+    store.endGesture();
+    void onCheckRef.current();
+  }, [store]);
   const actions = useRef<Record<ShortcutAction, () => void>>({} as Record<ShortcutAction, () => void>);
   actions.current = {
     undo: () => store.undo(),
@@ -848,8 +884,6 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useCanvasHeight(canvasCardRef, view === 'canvas');
   const localIssues = useLocalIssues(store);
   const steps = useMemo(() => stepStates(doc, localIssues, pendingDrafts), [doc, localIssues, pendingDrafts]);
-  // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
-  const resultCurrent = engine.current && !hasDrafts;
   // UA-E3 §4: avisos locales y avisos del cálculo actual. Los del cálculo solo cuentan si es el del modelo que se ve.
   const advisories = advisoryCounts(localIssues, resultCurrent && engine.run ? engine.run.report : null);
   // A-03: un fallo del motor (`NoValidSurface`…) llega al chip aunque `engine.message` esté vacío.
@@ -867,9 +901,12 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       messageKind: engine.messageKind,
       engineErrorText,
       advisories: advisories.total,
+      wallBlocked,
     }),
   );
-  const contents = useMemo(() => reportContents(engine.run), [engine.run]);
+  const hasWallReview = wallReviewView !== null;
+  const contents = useMemo(() => reportContents(engine.run, hasWallReview), [engine.run, hasWallReview]);
+  const wallReviewReport = useMemo(() => (wallReviewView ? reviewSection(wallReviewView.review, wallReviewView.text) : null), [wallReviewView]);
 
   // UA-E4: el HUD muestra el error del motor (A-03) con «Ver diagnósticos». La prop `engineError` la declara `ResultSummary` en la rama de C2;
   // va como objeto para compilar también contra la firma anterior.
@@ -1106,7 +1143,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
                 />
               </div>
               {/* El HUD y la leyenda se colocan solos sobre la tarjeta (posicionada): `resultSummary.css` y `legend.css`. */}
-              <ResultSummary run={engine.run} current={engine.current} hasPendingDrafts={hasDrafts} busy={engine.busy} shownMethod={shownMethod ?? shown?.method ?? null} onShowTable={showTable} compact={hudCompact} localAdvisories={advisories.local} onShowAdvisories={showAdvisories} engineError={engineErrorText} />
+              <ResultSummary run={engine.run} current={engine.current} hasPendingDrafts={hasDrafts} busy={engine.busy} shownMethod={shownMethod ?? shown?.method ?? null} onShowTable={showTable} compact={hudCompact} localAdvisories={advisories.local} onShowAdvisories={showAdvisories} engineError={engineErrorText} wallBlocked={wallBlocked} />
               <Legend
                 scene={scene}
                 label="Leyenda de la sección"
@@ -1147,7 +1184,15 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
-              review={wallOrigin ? <WallReviewBlock origin={wallOrigin} regions={doc.regions} report={engine.run?.report ?? null} /> : undefined}
+              review={
+                wallReviewView ? (
+                  <WallReviewBlock
+                    review={wallReviewView.review}
+                    text={wallReviewView.text}
+                    onSearchNonCircular={wallReviewView.review.status !== 'changed' && wallReviewView.review.status !== 'stale' && !engine.busy && canSearchNonCircular(doc) ? onSearchNonCircular : undefined}
+                  />
+                ) : undefined
+              }
               diagnostics={
                 <DiagnosticsPanel
                   store={store}
@@ -1175,6 +1220,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               csvDisabled={!canExport}
               onCsv={exportResults}
               onEditTitle={editTitle}
+              wallReview={wallReviewReport}
             />
           </div>
         </div>

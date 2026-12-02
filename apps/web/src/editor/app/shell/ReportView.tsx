@@ -1,6 +1,7 @@
 // Vista «Informe» (contrato UA §4.7): título del documento, lo que incluirá el PDF y las acciones de exportación.
 
 import { IconCheck, IconExport, IconPdf } from '../../../ui/icons';
+import type { WallReviewSection } from '../../../report/types';
 import type { ReportContentItem } from '../shellModel';
 
 export function ReportView({
@@ -15,6 +16,7 @@ export function ReportView({
   csvDisabled,
   onCsv,
   onEditTitle,
+  wallReview,
 }: {
   /** Título que se muestra: el del PDF (`reportDocTitle`). */
   title: string;
@@ -30,6 +32,8 @@ export function ReportView({
   onCsv: () => void;
   /** Abre el paso «Proyecto» de la barra lateral. */
   onEditTitle: () => void;
+  /** MB-E31.2: la sección «Revisión del muro» del informe de un talud creado desde un muro (el estado, el texto del bloque y «FS no válido» por método). */
+  wallReview?: WallReviewSection | null;
 }) {
   const describedBy = notice ? 'ua-report-notice' : undefined;
   return (
@@ -53,6 +57,32 @@ export function ReportView({
             </button>
           </dd>
         </dl>
+        {wallReview ? (
+          <section className="ua-report-review" aria-labelledby="ua-report-review-title" data-testid="report-wall-review" data-blocked={wallReview.blocked ? 'true' : 'false'}>
+            <h3 id="ua-report-review-title" className="gs-eyebrow">
+              Revisión del muro
+            </h3>
+            <p>
+              <span className="gs-chip" data-tone={wallReview.blocked ? 'nok' : 'neutral'} data-testid="report-wall-review-state">
+                {wallReview.state}
+              </span>
+            </p>
+            {wallReview.paragraphs.map((text, i) => (
+              <p key={i} className="small">
+                {text}
+              </p>
+            ))}
+            {wallReview.methods.length > 0 ? (
+              <ul className="small" data-testid="report-wall-review-methods">
+                {wallReview.methods.map((m) => (
+                  <li key={m.name}>
+                    {m.name}: {m.fs}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
         <div>
           <span className="gs-eyebrow" id="ua-report-contents-label">
             Contenido
