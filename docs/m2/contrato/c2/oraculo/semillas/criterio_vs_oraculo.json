@@ -1,0 +1,222 @@
+[
+ {
+  "fila": "V021a/beta-mc/Bishop",
+  "entrada": 0,
+  "ref20": 0.6643793021113134,
+  "tol_caso": 0.04,
+  "tres_se": 0.03851552006545801,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 19,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V021a/pf-mc/Bishop",
+  "entrada": 0,
+  "ref20": 0.243075,
+  "tol_caso": 0.02,
+  "tres_se": 0.01286820072650019,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V021a/pf-mc/Morgenstern-Price",
+  "entrada": 15,
+  "ref20": 0.2494537508676853,
+  "tol_caso": 0.02,
+  "tres_se": 0.012981555046229904,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V021b/beta-mc/Bishop",
+  "entrada": 1,
+  "ref20": 0.5606968954666702,
+  "tol_caso": 0.04,
+  "tres_se": 0.03703457931727701,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 18,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V021b/pf-mc/Bishop",
+  "entrada": 1,
+  "ref20": 0.272745,
+  "tol_caso": 0.02,
+  "tres_se": 0.013361124521442797,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022a/beta-mc/Bishop",
+  "entrada": 2,
+  "ref20": 0.7986787924889469,
+  "tol_caso": 0.04,
+  "tres_se": 0.0400358508288141,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022a/pf-mc/Bishop",
+  "entrada": 2,
+  "ref20": 0.20879,
+  "tol_caso": 0.02,
+  "tres_se": 0.012193320397250292,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 10,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022a/pf-mc/Morgenstern-Price",
+  "entrada": 16,
+  "ref20": 0.210155,
+  "tol_caso": 0.02,
+  "tres_se": 0.012222556540163765,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022b/beta-mc/Bishop",
+  "entrada": 3,
+  "ref20": 0.7980514494418602,
+  "tol_caso": 0.04,
+  "tres_se": 0.041330439182585145,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 13,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022b/pf-mc/Bishop",
+  "entrada": 3,
+  "ref20": 0.207185,
+  "tol_caso": 0.02,
+  "tres_se": 0.012158677485545045,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 11,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V022b/pf-mc/Morgenstern-Price",
+  "entrada": 17,
+  "ref20": 0.21114,
+  "tol_caso": 0.02,
+  "tres_se": 0.012243525242347484,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062a/beta-mc/Bishop",
+  "entrada": 6,
+  "ref20": 11.134734648891069,
+  "tol_caso": 0.219,
+  "tres_se": 0.23820694614233,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 15,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062b/beta-mc/Bishop",
+  "entrada": 7,
+  "ref20": 4.42662597865001,
+  "tol_caso": 0.087,
+  "tres_se": 0.10677314868389194,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 16,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062c/beta-mc/Bishop",
+  "entrada": 8,
+  "ref20": 4.345512319400067,
+  "tol_caso": 0.085,
+  "tres_se": 0.10497109136288574,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 16,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062d/beta-mc/Bishop",
+  "entrada": 9,
+  "ref20": 11.178263584425425,
+  "tol_caso": 0.222,
+  "tres_se": 0.2388385077961011,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062e/beta-mc/Bishop",
+  "entrada": 10,
+  "ref20": 10.424251983292818,
+  "tol_caso": 0.206,
+  "tres_se": 0.22319848751612534,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 19,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062f/beta-mc/Bishop",
+  "entrada": 11,
+  "ref20": 4.958372270527316,
+  "tol_caso": 0.097,
+  "tres_se": 0.11552831635278468,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 14,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062g/beta-mc/Bishop",
+  "entrada": 12,
+  "ref20": 5.564154687443424,
+  "tol_caso": 0.11,
+  "tres_se": 0.13082703138258325,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062h/beta-mc/Bishop",
+  "entrada": 13,
+  "ref20": 5.511283754496262,
+  "tol_caso": 0.111,
+  "tres_se": 0.1291018294939167,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 17,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ },
+ {
+  "fila": "V062i/beta-mc/Bishop",
+  "entrada": 14,
+  "ref20": 6.43237191240309,
+  "tol_caso": 0.128,
+  "tres_se": 0.14762472232727947,
+  "pasan_vs_oraculo": 20,
+  "pasan_vs_programs_con_tol": 20,
+  "pasan_programs_literal": 0,
+  "n_semillas": 20
+ }
+]

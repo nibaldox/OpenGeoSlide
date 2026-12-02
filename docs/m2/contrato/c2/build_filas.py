@@ -97,7 +97,7 @@ def main():
                 "programs": prog, "publicado": pubs or None, "fuentes_cslope": fuentes, "tol_caso": tol_caso,
                 "salida_comparada": {"pf-mc": "probabilistic.methods[m].pof", "beta-mc": "…beta_lognormal", "beta-taylor": "…beta_lognormal",
                                      "pf-taylor": "…pof_lognormal (Φ(−β_lognormal))"}[q],
-                "criterio": criterio(kind, q, ref, prog, pubs, tol_caso, oraculo),
+                "criterio": criterio(kind, q, ref, prog, pubs, tol_caso, oraculo, i),
                 "taylor_ogs": TAY.get(f'{i}:{q}'), "truncamiento": trunc_info(i, q), "model": model,
             }
             name = f'{e["id"]}__{q}__{e["method"].lower().replace("morgenstern-price","mp")}__{fila["clave"]["superficie"]}__{fila["clave"]["fuente"]}.json'
@@ -114,7 +114,7 @@ def trunc_info(i, q):
     if f"{i}:{q}" in TOG: r["ogs_cdf_vs_rechazo_conjunto"] = TOG[f"{i}:{q}"]
     return r
 
-def criterio(kind, q, ref, prog, pubs, tol_caso, o):
+def criterio(kind, q, ref, prog, pubs, tol_caso, o, i=None):
     if kind == "taylor":
         c = {"regla": "Taylor determinista: |ours − ref| ≤ 0,5 % relativo de ref en β_lognormal"
                       + ("" if q == "beta-taylor" else " y en Φ(−β) (valor ≥ 1e-3)"), "ref": ref, "tol_rel": 0.005,
@@ -129,8 +129,28 @@ def criterio(kind, q, ref, prog, pubs, tol_caso, o):
          "ref": ref, "tol_caso": tol_caso, "se_ref": o["se_ref"], "tolerancia_efectiva_con_se_ref": tol, "banda_oraculo": [ref - tol, ref + tol]}
     if prog:
         lo, hi = min(prog.values()), max(prog.values())
+        vals = [m["pf" if q == "pf-mc" else "betaLognormal"] for m in S20[i]["mc"]]
+        npass = sum(lo - tol <= v <= hi + tol for v in vals)
         c["banda_programs"] = {"regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)", "programs": prog,
-                              "banda": [lo - tol, hi + tol]}
+                              "banda": [lo - tol, hi + tol], "oraculo_20_semillas_que_la_pasan": npass,
+                              "vinculante": npass >= 19}
+        if npass < 19:
+            c["banda_programs"]["regla"] = ("INFORMATIVA en esta fila: el propio oráculo la incumple con %d de 20 semillas (sesgo cSlope-programa "
+                                            "≈ tol_caso); " % (20 - npass)) + c["banda_programs"]["regla"]
+    t = TOG.get(f"{i}:{q}")
+    if t:
+        b = t["B_cdf_f92"]; a = t["A_cslope_rechazo"]
+        c["medido_con_ogs_N100000"] = {"A_rechazo_conjunto_cslope": a, "B_cdf_F92": b, "dentro_banda_oraculo_B": ref - tol <= b <= ref + tol,
+                                      "dentro_banda_programs_B": (lo - tol <= b <= hi + tol) if prog else None}
+        # regla estructural (no depende del resultado): variables correlacionadas Y truncamiento con masa > 1e-3 -> las dos
+        # semánticas difieren (rechazo conjunto frente a CDF por variable); la referencia principal es la de F9.2 medida con ogs.
+        if TR[i]["correlations"] and max(x["masa_fuera"] for x in TR[i]["trunc_masa"]) > 1e-3:
+            c["semantica_truncamiento_distinta"] = True
+            c["ref_principal"] = "ref_F92"; c["ref_F92"] = b; c["banda_ref_F92"] = [b - tol, b + tol]
+            if "banda_programs" in c: c["banda_programs"]["vinculante"] = False; c["banda_programs"]["regla"] = "INFORMATIVA en esta fila (las fuentes publicadas truncan como cSlope): " + c["banda_programs"]["regla"]
+            c["nota"] = ("cSlope trunca por rechazo del vector conjunto (reliability.rs:821-849); F9.2 por CDF de cada marginal. Con "
+                         "correlación las leyes difieren: la banda contra el oráculo es informativa y la de aceptación es banda_ref_F92 "
+                         "(mismo evaluador ogs, muestreo independiente en numpy/scipy). Decisión D2.")
     return c
 
 if __name__ == "__main__":

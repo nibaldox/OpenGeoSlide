@@ -44,7 +44,7 @@
    0.6006968954666703
   ],
   "banda_programs": {
-   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "regla": "INFORMATIVA en esta fila: el propio oráculo la incumple con 2 de 20 semillas (sesgo cSlope-programa ≈ tol_caso); distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
    "programs": {
     "min": 0.537,
     "max": 0.537
@@ -52,7 +52,15 @@
    "banda": [
     0.49700000000000005,
     0.5770000000000001
-   ]
+   ],
+   "oraculo_20_semillas_que_la_pasan": 18,
+   "vinculante": false
+  },
+  "medido_con_ogs_N100000": {
+   "A_rechazo_conjunto_cslope": 0.5565715681910269,
+   "B_cdf_F92": 0.5557142589138391,
+   "dentro_banda_oraculo_B": true,
+   "dentro_banda_programs_B": true
   }
  },
  "taylor_ogs": null,
@@ -65,6 +73,16 @@
   "oraculo_sin_truncamiento": {
    "pf": 0.273895,
    "beta_ln": 0.5567030048994095
+  },
+  "ogs_cdf_vs_rechazo_conjunto": {
+   "N": 100000,
+   "A_cslope_rechazo": 0.5565715681910269,
+   "B_cdf_f92": 0.5557142589138391,
+   "delta_B_menos_A": -0.0008573092771878565,
+   "se_B_beta_ln": 0.003918984189602027,
+   "aceptacion_rechazo_conjunto": 0.9964233333333333,
+   "corr_A": 0.0004437961542053891,
+   "corr_B": 0.00037274891883872424
   }
  },
  "model": {

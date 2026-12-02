@@ -44,7 +44,7 @@
    5.694981718826008
   ],
   "banda_programs": {
-   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "regla": "INFORMATIVA en esta fila (las fuentes publicadas truncan como cSlope): distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
    "programs": {
     "min": 5.485,
     "max": 5.485
@@ -52,8 +52,24 @@
    "banda": [
     5.354172968617417,
     5.615827031382584
-   ]
-  }
+   ],
+   "oraculo_20_semillas_que_la_pasan": 20,
+   "vinculante": false
+  },
+  "medido_con_ogs_N100000": {
+   "A_rechazo_conjunto_cslope": 5.542596060299984,
+   "B_cdf_F92": 5.648679144126552,
+   "dentro_banda_oraculo_B": true,
+   "dentro_banda_programs_B": false
+  },
+  "semantica_truncamiento_distinta": true,
+  "ref_principal": "ref_F92",
+  "ref_F92": 5.648679144126552,
+  "banda_ref_F92": [
+   5.517852112743968,
+   5.779506175509136
+  ],
+  "nota": "cSlope trunca por rechazo del vector conjunto (reliability.rs:821-849); F9.2 por CDF de cada marginal. Con correlación las leyes difieren: la banda contra el oráculo es informativa y la de aceptación es banda_ref_F92 (mismo evaluador ogs, muestreo independiente en numpy/scipy). Decisión D2."
  },
  "taylor_ogs": null,
  "truncamiento": {
@@ -65,6 +81,16 @@
   "oraculo_sin_truncamiento": {
    "pf": 0.0023853595970837285,
    "beta_ln": 4.713713411387697
+  },
+  "ogs_cdf_vs_rechazo_conjunto": {
+   "N": 100000,
+   "A_cslope_rechazo": 5.542596060299984,
+   "B_cdf_f92": 5.648679144126552,
+   "delta_B_menos_A": 0.10608308382656784,
+   "se_B_beta_ln": 0.013824152167518842,
+   "aceptacion_rechazo_conjunto": 0.7564666666666666,
+   "corr_A": -0.47165866307948817,
+   "corr_B": -0.5423612445002777
   }
  },
  "model": {

@@ -52,7 +52,15 @@
    "banda": [
     0.25889999999999996,
     0.2989
-   ]
+   ],
+   "oraculo_20_semillas_que_la_pasan": 20,
+   "vinculante": true
+  },
+  "medido_con_ogs_N100000": {
+   "A_rechazo_conjunto_cslope": 0.27388,
+   "B_cdf_F92": 0.27403,
+   "dentro_banda_oraculo_B": true,
+   "dentro_banda_programs_B": true
   }
  },
  "taylor_ogs": null,
@@ -65,6 +73,16 @@
   "oraculo_sin_truncamiento": {
    "pf": 0.273895,
    "beta_ln": 0.5567030048994095
+  },
+  "ogs_cdf_vs_rechazo_conjunto": {
+   "N": 100000,
+   "A_cslope_rechazo": 0.27388,
+   "B_cdf_f92": 0.27403,
+   "delta_B_menos_A": 0.00014999999999998348,
+   "se_B_beta_ln": 0.003918984189602027,
+   "aceptacion_rechazo_conjunto": 0.9964233333333333,
+   "corr_A": 0.0004437961542053891,
+   "corr_B": 0.00037274891883872424
   }
  },
  "model": {
