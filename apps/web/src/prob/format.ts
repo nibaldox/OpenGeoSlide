@@ -77,3 +77,8 @@ export function limitsText(lower: number | undefined, upper: number | undefined,
   if (lower === undefined && upper === undefined) return '—';
   return `[${boundText(lower, '−∞')}; ${boundText(upper, '+∞')}]${truncated ? ' trunca' : ''}`;
 }
+
+/** Cotas de la PoF con muestras fallidas (E19b.1): «entre 0,79 % y 1,5 %». */
+export function boundsText(b: { low: number; high: number }): string {
+  return `entre ${percent(b.low)} y ${percent(b.high)}`;
+}

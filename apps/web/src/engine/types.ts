@@ -798,6 +798,24 @@ export interface PofOut {
   ci_low: number;
   ci_high: number;
   upper_bound?: number;
+  /**
+   * E19b.1: solo con muestras fallidas. La PoF con las fallidas como seguras (`low` = #(F < 1)/N) y como fallas (`high` = (#(F < 1) + fallidas)/N), con N las
+   * muestras pedidas. La PoF primaria (`value`) no cambia.
+   */
+  bounds?: PofBounds;
+}
+
+/** Cotas de la PoF con muestras fallidas (E19b.1). */
+export interface PofBounds {
+  low: number;
+  high: number;
+}
+
+/** Lo que otro método da en las muestras que fallaron en este (E19b.2): de las fallidas, cuántas convergen en `method` y en cuántas de ellas da F < 1. */
+export interface FailureSeenBy {
+  method: MethodKind;
+  n_converged: number;
+  n_below_one: number;
 }
 
 /** Índices de confiabilidad y su Φ(−β); nulos cuando no existen (σ = 0, μ ≤ 0 en el lognormal). */
@@ -846,6 +864,8 @@ export interface ReliabilityMethodOut {
   n_valid: number;
   n_failed: number;
   failures: FailureCount[];
+  /** E19b.2: solo con fallidas y más de un método: qué dan los otros métodos en las muestras que fallaron en este. */
+  failures_seen_by?: FailureSeenBy[];
   fos?: FosStats;
   pof?: PofOut;
   beta?: BetaOut;

@@ -3,6 +3,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { AnalysisReport } from '../engine/types';
 import { ProbResults } from './ProbResults';
 import { analyzeFixture, probEngineBuilt, type Analyzed } from './fixtures.testutil';
 
@@ -21,6 +22,59 @@ const text = (markup: string): string =>
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ');
+
+// Un informe a mano (sin motor): los campos de E19b son opcionales, y la tarjeta los muestra cuando existen y se calla cuando no.
+describe('E19b con un informe de ejemplo (sin motor)', () => {
+  const minimal = (): Analyzed => {
+    const doc = { units: 'SI', materials: [{ id: 'a', name: 'Arcilla' }], analysis: { probabilistic: { variables: [] } } } as unknown as Analyzed['doc'];
+    const method = (m: string, extra: object) => ({
+      method: m, surface: { xc: 0, yc: 10, r: 12 }, status: 'converged', n_valid: 1768, n_failed: 232,
+      failures: [{ status: 'not_converged', reason: 'no_lambda_root', count: 232 }],
+      fos: { mean: 1.4, sd: 0.2, min: 0.94, max: 2, p5: 1.1, p50: 1.4, p95: 1.8 },
+      pof: { count: 14, value: 14 / 1768, ci_low: 0.004, ci_high: 0.013, ...extra },
+      beta: { normal: 2.1, lognormal: 2.5, pof_normal: 0.018, pof_lognormal: 0.006 },
+      warnings: [],
+    });
+    const spencer = { ...method('spencer', { bounds: { low: 14 / 2000, high: 246 / 2000 } }), warnings: ['probabilistic_failed_samples', 'pof_failed_sensitive'], failures_seen_by: [{ method: 'bishop', n_converged: 180, n_below_one: 41 }] };
+    const report = {
+      engine: 'ogs-core test',
+      results: [],
+      probabilistic: { variables: [], correlation: [], warnings: [], reliability: { method: 'latin_hypercube', mode: 'fixed_surface', samples: 2000, seed: 0, results: [spencer] } },
+    } as unknown as AnalysisReport;
+    return { doc, report, run: {} as Analyzed['run'] };
+  };
+
+  it('muestra las cotas junto a la PoF, la línea de fallidas y el aviso con las cotas, con data-* sin redondeo', () => {
+    const a = minimal();
+    const h = html(a);
+    const t = text(h);
+    expect(t).toContain('Cotas con las 232 fallidas (como seguras / como fallas): entre 0,7 % y 12,3 %');
+    expect(t).toContain('De las 232 fallidas, 180 convergen con Bishop simplificado y 41 dan FS < 1');
+    expect(t).toContain('Las muestras que no convergieron podrían cambiar la PoF: entre 0,7 % y 12,3 %. Revise las fallidas o use otro método.');
+    expect(/data-testid="pof-bounds"[^>]*data-high="([^"]*)"/.exec(h)![1]).toBe(String(246 / 2000));
+    expect(h).toMatch(/data-method="bishop" data-converged="180" data-below-one="41"/);
+    expect(h).toMatch(/<strong>Aviso:<\/strong> Las muestras que no convergieron/);
+  });
+
+  it('si el motor emite el aviso sin las cotas, el texto no inventa cifras', () => {
+    const a = minimal();
+    delete (a.report.probabilistic!.reliability!.results[0]!.pof as { bounds?: unknown }).bounds;
+    const t = text(html(a));
+    expect(t).toContain('ver las cotas de la tarjeta');
+    expect(t).not.toContain('entre 0,7 %');
+  });
+
+  it('un informe sin los campos de E19b (motor anterior) se muestra como antes', () => {
+    const a = minimal();
+    const m = a.report.probabilistic!.reliability!.results[0] as unknown as Record<string, unknown>;
+    delete (m.pof as { bounds?: unknown }).bounds;
+    delete m.failures_seen_by;
+    m.warnings = [];
+    const h = html(a);
+    expect(h).not.toContain('pof-bounds');
+    expect(h).not.toContain('prob-seen-by');
+  });
+});
 
 describe.skipIf(!probEngineBuilt)('tarjeta probabilística con el motor real', () => {
   let mc: Analyzed;
@@ -89,6 +143,23 @@ describe.skipIf(!probEngineBuilt)('tarjeta probabilística con el motor real', (
     expect(t).toContain('gsi ~ mi = 0,40');
     // las fuentes se leen del documento
     expect(t).toContain('sonda s11');
+  });
+
+  it('E19b: Spencer con fallidas: cotas de la PoF, «De las N fallidas, M convergen con Bishop y K dan FS < 1» y el aviso con las cotas', () => {
+    const t = text(html(rajo));
+    expect(t).toContain('Cotas con las 208 fallidas (como seguras / como fallas): entre 0 % y 69,3 %');
+    expect(t).toContain('De las 208 fallidas, 208 convergen con Bishop simplificado y 126 dan FS < 1');
+    expect(t).toContain('Las muestras que no convergieron podrían cambiar la PoF: entre 0 % y 69,3 %. Revise las fallidas o use otro método.');
+    const h = html(rajo);
+    expect(Number(/data-testid="pof-bounds"[^>]*data-low="([^"]*)"/.exec(h)![1])).toBe(0);
+    expect(Number(/data-testid="pof-bounds"[^>]*data-high="([^"]*)"/.exec(h)![1])).toBeCloseTo(208 / 300, 12);
+  });
+
+  it('E19b: sin fallidas no hay cotas ni líneas de «fallidas vistas por otros métodos»', () => {
+    const h = html(mc);
+    expect(h).not.toContain('data-testid="pof-bounds"');
+    expect(h).not.toContain('data-testid="prob-seen-by"');
+    expect(text(h)).not.toContain('podrían cambiar la PoF');
   });
 
   it('histograma y CDF con role="img", título, descripción y tabla equivalente; la línea FS = 1 existe', () => {

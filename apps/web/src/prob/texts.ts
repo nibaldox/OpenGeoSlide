@@ -3,8 +3,8 @@
 // entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
 
 import { describeWarning } from '../engine/warnings';
-import type { FailureCount, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
-import { fixed } from './format';
+import type { FailureCount, FailureSeenBy, PofBounds, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import { fixed, percent } from './format';
 
 export type ProbSeverity = 'nota' | 'aviso';
 
@@ -14,9 +14,14 @@ export interface ProbWarning {
   text: string;
 }
 
+/** Lo que algunos textos citan del método que emitió el código (E19b.3: las cotas de la PoF). */
+export interface ProbWarningContext {
+  bounds?: PofBounds;
+}
+
 interface Entry {
   severity: ProbSeverity;
-  text: string;
+  text: string | ((ctx: ProbWarningContext) => string);
 }
 
 /** Códigos de M2 (F9.7 y `prob_constant_fos` de E19a.9): `nota` informa, `aviso` condiciona el resultado. */
@@ -45,6 +50,12 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
     severity: 'aviso',
     text: 'Más del 1 % de las muestras fallaron (ver las causas): no entran en el denominador de la PoF, que puede quedar sesgada. Revise los rangos de las variables.',
   },
+  pof_failed_sensitive: {
+    severity: 'aviso',
+    // E19b.3: sin las cotas (un motor que no las emitió) el texto no inventa cifras.
+    text: ({ bounds }) =>
+      `Las muestras que no convergieron podrían cambiar la PoF: ${bounds ? `entre ${percent(bounds.low)} y ${percent(bounds.high)}` : 'ver las cotas de la tarjeta'}. Revise las fallidas o use otro método.`,
+  },
   prob_no_valid_samples: {
     severity: 'aviso',
     text: 'Quedaron menos de 2 muestras válidas: no hay estadísticos ni índices de confiabilidad para este método.',
@@ -52,13 +63,18 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
 };
 
 /** Texto de un código de M2; uno desconocido se muestra tal cual y como aviso (nunca se oculta, como en `engine/warnings.ts`). */
-export function describeProbWarning(code: string): ProbWarning {
+export function describeProbWarning(code: string, ctx: ProbWarningContext = {}): ProbWarning {
   const entry = PROB_WARNING_CATALOG[code];
-  return entry ? { code, ...entry } : { code, severity: 'aviso', text: code };
+  return entry ? { code, severity: entry.severity, text: typeof entry.text === 'function' ? entry.text(ctx) : entry.text } : { code, severity: 'aviso', text: code };
 }
 
-export function describeProbWarnings(codes: readonly string[]): ProbWarning[] {
-  return codes.map(describeProbWarning);
+export function describeProbWarnings(codes: readonly string[], ctx: ProbWarningContext = {}): ProbWarning[] {
+  return codes.map((c) => describeProbWarning(c, ctx));
+}
+
+/** «De las 232 fallidas, 180 convergen con Bishop simplificado y 41 dan FS < 1» (E19b.2): una línea por otro método. */
+export function seenByText(nFailed: number, s: FailureSeenBy, methodLabel: string): string {
+  return `De las ${nFailed} fallidas, ${s.n_converged} convergen con ${methodLabel} y ${s.n_below_one} dan FS < 1`;
 }
 
 const STATUS_LABEL: Record<SolveStatus, string> = { converged: 'Convergió', not_converged: 'No convergió', invalid: 'No válida' };

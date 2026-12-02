@@ -7,13 +7,14 @@ import type { MethodKind, ProbabilisticReport, ReliabilityMethodOut, Sensitivity
 import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { cdfModel, histogramModel, type CdfModel, type HistogramModel } from '../prob/charts';
-import { count, fixed, limitsText, percent, pofCountText, sig } from '../prob/format';
+import { boundsText, count, fixed, limitsText, percent, pofCountText, sig } from '../prob/format';
 import {
   DIST_LABEL,
   MODE_LABEL,
   RELIABILITY_LABEL,
   describeProbWarnings,
   failureText,
+  seenByText,
   surfaceText,
   targetLabel,
   targetUnit,
@@ -45,19 +46,27 @@ function pofCell(m: ReliabilityMethodOut): string {
     : `${count(m.pof.count)} de ${n}: ${percent(m.pof.value)}`;
 }
 
+/** Celda de las cotas de la PoF con fallidas (E19b.1): «entre 0,79 % y 1,5 %»; «—» sin fallidas. */
+function boundsCell(m: ReliabilityMethodOut): string {
+  return m.pof?.bounds ? boundsText(m.pof.bounds) : '—';
+}
+
 function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[], taylor: boolean): ReportBlock[] {
   const rel = prob.reliability;
   if (!rel) return [];
   const ok = rel.results.filter((m) => m.status === 'converged' && m.fos);
   const blocks: ReportBlock[] = [];
+  // E19b.1: la columna de las cotas solo existe si algún método las trae (con fallidas); sin ellas la tabla es la de siempre.
+  const withBounds = rel.results.some((m) => m.pof?.bounds);
   blocks.push({
     kind: 'table',
     title: 'Confiabilidad por método',
-    header: ['Método', 'Válidas / fallidas', 'PoF por conteo (FS < 1)', 'IC 95 % de Wilson', 'β lognormal', 'PoF (β lognormal)', 'β normal', 'PoF (β normal)'],
+    header: ['Método', 'Válidas / fallidas', 'PoF por conteo (FS < 1)', ...(withBounds ? ['Cotas de la PoF con las fallidas'] : []), 'IC 95 % de Wilson', 'β lognormal', 'PoF (β lognormal)', 'β normal', 'PoF (β normal)'],
     rows: rel.results.map((m) => [
       label(m.method),
       `${count(m.n_valid)} / ${count(m.n_failed)}`,
       m.status === 'converged' ? pofCell(m) : '—',
+      ...(withBounds ? [boundsCell(m)] : []),
       m.pof ? `${percent(m.pof.ci_low)} a ${percent(m.pof.ci_high)}` : '—',
       m.beta?.lognormal == null ? '—' : fixed(m.beta.lognormal, 3),
       percent(m.beta?.pof_lognormal),
@@ -83,6 +92,8 @@ function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[
   }
   const failures = rel.results.flatMap((m) => m.failures.map((f) => [label(m.method), failureText(f), count(f.count)]));
   if (failures.length > 0) blocks.push({ kind: 'table', title: 'Muestras fallidas por causa', header: ['Método', 'Causa', 'Cantidad'], rows: failures, keepWholeChars: 18 });
+  const seen = rel.results.flatMap((m) => (m.failures_seen_by ?? []).map((v) => [label(m.method), seenByText(m.n_failed, v, label(v.method))]));
+  if (seen.length > 0) blocks.push({ kind: 'table', title: 'Las muestras fallidas vistas con los otros métodos', header: ['Método con fallidas', 'Lectura'], rows: seen, keepWholeChars: 18 });
   const taylorRows = taylor ? rel.results.flatMap((m) => (m.taylor?.terms ?? []).map((t) => [label(m.method), t.variable, fixed(t.fos_plus, 4), fixed(t.fos_minus, 4), fixed(t.half_delta, 4)])) : [];
   if (taylorRows.length > 0) blocks.push({ kind: 'table', title: 'Términos de Taylor (FOSM)', header: ['Método', 'Variable', 'FS (μ + σ)', 'FS (μ − σ)', 'ΔF/2'], rows: taylorRows, keepWholeChars: 18 });
   return blocks;
@@ -92,7 +103,7 @@ function notesBlock(prob: ProbabilisticReport): ReportBlock | null {
   const items = [
     ...describeProbWarnings(prob.warnings).map((w) => ({ severity: w.severity, label: 'General', text: w.text })),
     ...(prob.reliability?.results ?? []).flatMap((m) =>
-      describeProbWarnings(m.message ? [m.message, ...m.warnings] : m.warnings).map((w) => ({ severity: w.severity, label: label(m.method), text: w.text })),
+      describeProbWarnings(m.message ? [m.message, ...m.warnings] : m.warnings, { bounds: m.pof?.bounds }).map((w) => ({ severity: w.severity, label: label(m.method), text: w.text })),
     ),
   ];
   return items.length > 0 ? { kind: 'list', items } : null;

@@ -3,19 +3,20 @@
 // Vive en la vista «Resultados» (`ResultsView`) bajo la tabla de métodos. Solo se monta si el informe trae `probabilistic`.
 
 import type { ReactNode } from 'react';
-import type { AnalysisReport, MethodKind, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, SensitivityMethodOut } from '../engine/types';
+import type { AnalysisReport, MethodKind, PofBounds, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, SensitivityMethodOut } from '../engine/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { convergedFos } from '../analysis/runner';
 import { CdfFigure, HistogramFigure, SensitivityFigure, TornadoFigure } from './ProbCharts';
-import { count, fixed, limitsText, pofCountText, percent, raw, wilsonText } from './format';
+import { boundsText, count, fixed, limitsText, pofCountText, percent, raw, wilsonText } from './format';
 import {
   DIST_LABEL,
   MODE_LABEL,
   RELIABILITY_LABEL,
   describeProbWarnings,
   failureText,
+  seenByText,
   surfaceText,
   targetLabel,
   targetUnit,
@@ -26,8 +27,8 @@ function lengthOf(units: string | undefined | null): 'm' | 'ft' {
   return isImperialUnits(units) ? 'ft' : 'm';
 }
 
-function Notes({ codes, label }: { codes: readonly string[]; label: string }) {
-  const items = describeProbWarnings(codes);
+function Notes({ codes, label, bounds }: { codes: readonly string[]; label: string; bounds?: PofBounds }) {
+  const items = describeProbWarnings(codes, { bounds });
   const notes = items.filter((w) => w.severity === 'nota');
   const avisos = items.filter((w) => w.severity === 'aviso');
   return (
@@ -149,6 +150,11 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
                 <span className="small muted pr-ci" data-testid="pof-ci" data-low={raw(m.pof.ci_low)} data-high={raw(m.pof.ci_high)}>
                   {wilsonText(m.pof)}
                 </span>
+                {m.pof.bounds ? (
+                  <span className="small pr-ci" data-testid="pof-bounds" data-low={raw(m.pof.bounds.low)} data-high={raw(m.pof.bounds.high)}>
+                    Cotas con las {count(m.n_failed)} fallidas (como seguras / como fallas): {boundsText(m.pof.bounds)}
+                  </span>
+                ) : null}
               </Row>
             ) : (
               <Row label="PoF por conteo (FS < 1)" testId="pof-count">
@@ -196,6 +202,15 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
             </Row>
             <Row label={taylorOnly ? 'Evaluaciones fallidas' : 'Muestras fallidas'} testId="n-failed" value={m.n_failed}>
               {count(m.n_failed)}
+              {m.failures_seen_by && m.failures_seen_by.length > 0 && (
+                <ul className="pr-failures pr-seen" aria-label={`Qué dan los otros métodos en las muestras fallidas de ${label}`} data-testid="prob-seen-by">
+                  {m.failures_seen_by.map((s) => (
+                    <li key={s.method} data-method={s.method} data-converged={s.n_converged} data-below-one={s.n_below_one}>
+                      {seenByText(m.n_failed, s, METHOD_LABELS[s.method] ?? s.method)}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {m.failures.length > 0 && (
                 <ul className="pr-failures" aria-label={`Causas de las muestras fallidas: ${label}`} data-testid="prob-failures">
                   {m.failures.map((f) => (
@@ -207,7 +222,7 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
               )}
             </Row>
           </dl>
-          <Notes codes={m.warnings} label={label} />
+          <Notes codes={m.warnings} label={label} bounds={m.pof?.bounds} />
           {m.taylor ? (
             <div className="results pr-table-wrap" tabIndex={0} role="region" aria-label={`Términos de Taylor: ${label}`}>
               <table data-testid="prob-taylor">

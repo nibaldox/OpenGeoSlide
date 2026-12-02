@@ -69,6 +69,17 @@ describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor r
     expect(rel.rows[0]![2]).toBe('0 de 1000: < 0,3 %');
   });
 
+  it('E19b: con fallidas la tabla trae la columna de cotas y la tabla de lo que ven los otros métodos; sin ellas, la tabla es la de siempre', () => {
+    const rel = tables(rajo).find((x) => x.title === 'Confiabilidad por método')!;
+    expect(rel.header).toContain('Cotas de la PoF con las fallidas');
+    expect(rel.rows[1]![3]).toBe('entre 0 % y 69,3 %');
+    expect(rel.rows[0]![3]).toBe('—');
+    const seen = tables(rajo).find((x) => x.title === 'Las muestras fallidas vistas con los otros métodos')!;
+    expect(seen.rows).toEqual([['Spencer', 'De las 208 fallidas, 208 convergen con Bishop simplificado y 126 dan FS < 1']]);
+    expect(tables(mc).find((x) => x.title === 'Confiabilidad por método')!.header).not.toContain('Cotas de la PoF con las fallidas');
+    expect(tables(mc).find((x) => x.title === 'Las muestras fallidas vistas con los otros métodos')).toBeUndefined();
+  });
+
   it('Taylor: sin PoF por conteo, con los términos y β', () => {
     const t = tables(taylor);
     expect(t.find((x) => x.title === 'Confiabilidad por método')!.rows[0]![2]).toBe('No aplica (Taylor)');
