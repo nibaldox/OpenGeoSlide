@@ -6,7 +6,6 @@ import { WALL_EXAMPLES } from '../wall/examples';
 import {
   decompose,
   EARTH_THRUST_BLOCKED,
-  maxKh,
   RIGID_COHESION,
   RIGID_FRICTION,
   RIGID_NAME,
@@ -26,6 +25,13 @@ const FHWA_REPORT = {
     design_load: [436.09012570524084, 445.52724151906364],
     inclination: 15.0,
     spacing: 2.5,
+  },
+};
+/** El informe de S2 (`ogs wall`): el barrido de k_h de 0 a 0,70 y k_h,lím = 0,6408; 0,65 y 0,70 salen «no_solution». */
+const S2_REPORT = {
+  seismic: {
+    kh_limit: 0.6407830910003054,
+    rows: Array.from({ length: 15 }, (_, i) => ({ kh: Math.round(i * 5) / 100, status: i <= 12 ? 'ok' : 'no_solution' })),
   },
 };
 const DAS_REPORT = { sheet_pile: { embedment_adopted: 5.402678764696016 } };
@@ -255,15 +261,34 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(model.materials[1]).toMatchObject({ unit_weight: 19.5, friction_angle: 30, cohesion: 8 });
   });
 
-  it('sismo: k_h es el mayor valor del barrido del muro y k_v se invierte (↑ del muro → ↓ del talud)', () => {
-    expect(model.analysis.seismic).toEqual({ kh: 0.7, kv: -0.05 });
-    expect(row(r, 'kh')).toMatchObject({ status: 'convert', slope: 'k_h = 0,700' });
-    expect(row(r, 'kh')!.note).toContain('el mayor valor');
-    expect(row(r, 'kv')).toMatchObject({ status: 'convert', wall: '0,050', slope: '−0,050' });
-    expect(row(r, 'kv')!.note).toContain('k_v del talud = −k_v del muro');
+  it('sismo (MB-E31.1): por omisión k_h es el mayor con solución (0,60, no el 0,70 del barrido) y k_v se invierte (↑ del muro → ↓ del talud)', () => {
+    const r2 = wallToSlope(s2(), S2_REPORT);
+    expect(seedOf(r2).model.analysis.seismic).toEqual({ kh: 0.6, kv: -0.05 });
+    expect(seedOf(r2).origin.seismic).toEqual({ kh: 0.6, kv: -0.05 });
+    expect(r2.kh).toMatchObject({ selected: 0.6, isDefault: true, excluded: [0.65, 0.7] });
+    expect(r2.kh!.options).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]);
+    expect(row(r2, 'kh')).toMatchObject({ status: 'convert', slope: 'k_h = 0,600' });
+    expect(row(r2, 'kh')!.note).toContain('el mayor con solución, que es el conservador');
+    expect(row(r2, 'kh')!.note).toContain('no se ofrecen k_h = 0,650, 0,700: sin solución en el muro (k_h,lím = 0,641)');
+    expect(row(r2, 'kv')).toMatchObject({ status: 'convert', wall: '0,050', slope: '−0,050' });
+    expect(row(r2, 'kv')!.note).toContain('k_v del talud = −k_v del muro');
   });
 
-  it('sin k_v no hay fila de k_v y con k_h = 0 y k_v = 0 el talud queda estático', () => {
+  it('sismo: el valor elegido gobierna el talud y el origen; un valor sin solución no se acepta y el estático no lleva sismo', () => {
+    const pick = wallToSlope(s2(), S2_REPORT, { kh: 0.15 });
+    expect(seedOf(pick).model.analysis.seismic).toEqual({ kh: 0.15, kv: -0.05 });
+    expect(seedOf(pick).origin.seismic).toEqual({ kh: 0.15, kv: -0.05 });
+    expect(pick.kh).toMatchObject({ selected: 0.15, isDefault: false });
+    expect(row(pick, 'kh')!.note).toContain('el valor que eligió');
+    for (const bad of [0.7, 0.65, 0.33]) expect(seedOf(wallToSlope(s2(), S2_REPORT, { kh: bad })).model.analysis.seismic).toEqual({ kh: 0.6, kv: -0.05 });
+    const still = wallToSlope(s2(), S2_REPORT, { kh: 0 });
+    expect(seedOf(still).model.analysis.seismic == null).toBe(true);
+    expect(seedOf(still).origin.seismic).toBeNull();
+    expect(row(still, 'kh')).toMatchObject({ slope: 'Estático (k_h = 0)' });
+    expect(row(still, 'kv')).toBeUndefined();
+  });
+
+  it('sismo: sin el informe se usa la lista del documento, sin k_v no hay fila de k_v y k_h = 0 deja el talud estático', () => {
     const doc = s2();
     const seismic = doc.seismic as Record<string, unknown>;
     seismic.kv = 0;
@@ -272,7 +297,23 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(seedOf(d).model.analysis.seismic).toEqual({ kh: 0.25, kv: 0 });
     expect(row(d, 'kv')).toBeUndefined();
     seismic.kh = [0];
-    expect(seedOf(wallToSlope(doc, {})).model.analysis.seismic == null).toBe(true);
+    const zero = wallToSlope(doc, {});
+    expect(seedOf(zero).model.analysis.seismic == null).toBe(true);
+    expect(zero.kh).toBeNull();
+    expect(row(zero, 'seismic')).toMatchObject({ wall: 'Sin sismo en el muro' });
+  });
+
+  it('sismo: sin ningún valor con solución la revisión es estática y la fila nombra los excluidos', () => {
+    const doc = s2();
+    (doc.seismic as Record<string, unknown>).kh = [0.7, 0.8];
+    const r = wallToSlope(doc, { seismic: { kh_limit: 0.64, rows: [{ kh: 0.7, status: 'no_solution' }, { kh: 0.8, status: 'no_solution' }] } });
+    expect(seedOf(r).model.analysis.seismic == null).toBe(true);
+    expect(r.kh).toMatchObject({ options: [], excluded: [0.7, 0.8], selected: 0 });
+    expect(row(r, 'kh')!.note).toContain('ningún valor del muro tiene solución');
+  });
+
+  it('el origen de los muros sin sismo no trae «seismic»', () => {
+    expect('seismic' in seedOf(wallToSlope(fhwa(), FHWA_REPORT)).origin).toBe(false);
   });
 
   it('las regiones no se solapan y el documento no tiene errores locales', () => {
@@ -362,12 +403,13 @@ describe('bloqueos', () => {
     expect(row(r, 'anchor-rows')).toMatchObject({ status: 'block' });
   });
 
-  it('k_h de 1 o más: el talud admite k_h menor que 1, y «Ir al campo» lleva a seismic.kh', () => {
+  it('k_h de 1 o más no se ofrece (el talud admite k_h menor que 1) y no bloquea: queda el resto de la lista', () => {
     const doc = s2();
     (doc.seismic as Record<string, unknown>).kh = [0.5, 1.2];
     const r = wallToSlope(doc, {});
-    expect(r.seed).toBeNull();
-    expect(row(r, 'kh')).toMatchObject({ status: 'block', goTo: 'seismic.kh' });
+    expect(r.kh).toMatchObject({ options: [0.5], excluded: [1.2], selected: 0.5 });
+    expect(r.seed).not.toBeNull();
+    expect(r.rows.some((x) => x.id === 'kh' && x.status === 'block')).toBe(false);
   });
 
   it('el empuje sísmico no define un muro: no hay revisión', () => {
@@ -398,13 +440,6 @@ describe('textos y utilidades', () => {
     expect(wallTitleOf({ meta: { title: ' X ', id: 'a' } })).toBe('X');
     expect(wallTitleOf({ meta: { id: 'a' } })).toBe('a');
     expect(wallTitleOf({})).toBe('sin título');
-  });
-
-  it('el mayor k_h de una lista o de un barrido', () => {
-    expect(maxKh([0.1, 0.3, 0.2])).toBe(0.3);
-    expect(maxKh({ from: 0, to: 0.7, step: 0.05 })).toBe(0.7);
-    expect(maxKh([])).toBeNull();
-    expect(maxKh(undefined)).toBeNull();
   });
 
   it('el texto visible de la tabla no deja «_» fuera de los símbolos (k_h, k_v, γ_sat) ni de las comillas', () => {

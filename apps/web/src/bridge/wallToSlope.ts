@@ -82,6 +82,14 @@ export interface WallToSlopeResult {
   blockers: number;
   /** El talud y su origen, o `null` si algo bloquea. */
   seed: WallToSlopeSeed | null;
+  /** El selector «k_h para la revisión»; `null` si el muro no tiene sismo (solo el voladizo lo tiene). */
+  kh: KhChoice | null;
+}
+
+/** Lo que el diálogo elige antes de armar el talud. */
+export interface WallToSlopeOptions {
+  /** k_h para la revisión (MB-E31.1): 0 es el caso estático. Sin él, el mayor con solución. */
+  kh?: number;
 }
 
 /** Título del muro para el título del talud y el aviso: su título, o su id, o «sin título». */
@@ -92,18 +100,14 @@ export function wallTitleOf(doc: unknown): string {
   return typeof id === 'string' && id.trim() !== '' ? id.trim() : 'sin título';
 }
 
-/** Mayor k_h de la lista o de la grilla del muro, o `null` si no hay ninguno legible. */
-export function maxKh(kh: unknown): number | null {
-  if (Array.isArray(kh)) {
-    const xs = kh.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
-    return xs.length === 0 ? null : Math.max(...xs);
+/** Los valores de k_h que el muro declara: una lista, o la grilla de un barrido (de `from` a `to` cada `step`). */
+function khValues(kh: unknown): number[] {
+  if (Array.isArray(kh)) return kh.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  if (isRec(kh) && typeof kh.from === 'number' && typeof kh.to === 'number' && typeof kh.step === 'number' && kh.step > 0) {
+    const n = Math.min(1000, Math.round((kh.to - kh.from) / kh.step));
+    return Array.from({ length: n + 1 }, (_, i) => clean(kh.from as number + i * (kh.step as number)));
   }
-  if (isRec(kh)) {
-    const to = kh.to;
-    const from = kh.from;
-    if (typeof to === 'number' && typeof from === 'number') return Math.max(to, from);
-  }
-  return null;
+  return [];
 }
 
 /** Cómo dice la fila el k_h del muro: una lista de valores o un barrido con su paso. */
@@ -113,6 +117,36 @@ function khText(kh: unknown): string {
     return `barrido de ${es(kh.from, 3)} a ${es(kh.to, 3)}${typeof kh.step === 'number' ? ` (paso ${es(kh.step, 3)})` : ''}`;
   }
   return 'sin dato';
+}
+
+/** El k_h para la revisión (MB-E31.1): lo que ofrece el selector del diálogo y lo que se eligió. */
+export interface KhChoice {
+  /** Valores con solución en el informe del muro y menores que k_h,lím, de menor a mayor, sin el 0 (el estático siempre se ofrece). */
+  options: number[];
+  /** Valores del muro que no se ofrecen: sin solución, o con k_h ≥ k_h,lím. */
+  excluded: number[];
+  /** k_h,lím del informe, o `null`. */
+  limit: number | null;
+  /** El elegido: 0 es el caso estático. */
+  selected: number;
+  /** ¿Es el de omisión (el mayor con solución)? */
+  isDefault: boolean;
+}
+
+/** Los valores de k_h del muro con y sin solución. Con filas del informe manda su `status`; sin ellas, k_h < k_h,lím y < 1. */
+function khCandidates(kh: unknown, report: unknown): Pick<KhChoice, 'options' | 'excluded' | 'limit'> {
+  const limit = num(report, 'seismic.kh_limit');
+  const rows = at(report, 'seismic.rows');
+  const fromReport = Array.isArray(rows) ? rows.filter(isRec).map((r) => ({ kh: r.kh, solved: r.status === 'ok' })) : [];
+  const all = fromReport.length > 0 ? fromReport : khValues(kh).map((v) => ({ kh: v, solved: true }));
+  const options: number[] = [];
+  const excluded: number[] = [];
+  for (const { kh: v, solved } of all) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
+    const list = solved && v < 1 && (limit === null || v < limit) ? options : excluded;
+    if (!list.includes(clean(v))) list.push(clean(v));
+  }
+  return { options: options.sort((a, b) => a - b), excluded: excluded.sort((a, b) => a - b), limit };
 }
 
 // ── Geometría ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -216,7 +250,7 @@ const soilText = (s: Soil): string => `γ = ${es(s.gamma, 1)} kN/m³ · φ′ = 
  * Mapeo del documento `doc` del muro y de su informe `report` al talud que revisa la estabilidad global (MB-E27.2). Cada dato de la
  * tabla va con su estado; con al menos una fila «Bloquea» no se arma el talud (`seed` es `null`).
  */
-export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
+export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeOptions = {}): WallToSlopeResult {
   const type = at(doc, 'wall.type');
   const kind = typeof type === 'string' && (KINDS as readonly string[]).includes(type) ? (type as WallKind) : null;
   const rows: BridgeRow[] = [];
@@ -226,9 +260,10 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   const block = (id: string, datum: string, wall: string, note: string, goTo?: string): void => {
     add({ id, datum, wall, slope: '', status: 'block', note, goTo });
   };
+  let khChoice: KhChoice | null = null;
   const done = (seed: WallToSlopeSeed | null): WallToSlopeResult => {
     const blockers = rows.filter((r) => r.status === 'block').length;
-    return { kind, rows, blockers, seed: blockers === 0 ? seed : null };
+    return { kind, rows, blockers, seed: blockers === 0 ? seed : null, kh: khChoice };
   };
 
   if (kind === null) {
@@ -442,11 +477,14 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   // Sobrecarga, agua y sismo ───────────────────────────────────────────────────────────────────────────────
   const surchargeQ = kind === 'cantilever_sheet_pile' ? 0 : (num(doc, 'ground.surcharge') ?? 0);
   const seismic = kind === 'cantilever_retaining' ? at(doc, 'seismic') : undefined;
-  const khMax = seismic === undefined ? null : maxKh(at(seismic, 'kh'));
   const kv = seismic === undefined ? 0 : (num(seismic, 'kv') ?? 0);
-  if (seismic !== undefined && khMax !== null && khMax >= 1) {
-    block('kh', 'k_h', es(khMax, 3), 'el talud admite k_h menor que 1', 'seismic.kh');
+  const cand = seismic === undefined ? null : khCandidates(at(seismic, 'kh'), report);
+  if (cand !== null && cand.options.length + cand.excluded.length > 0) {
+    const top = cand.options.length > 0 ? cand.options[cand.options.length - 1]! : 0;
+    const chosen = options.kh === undefined ? undefined : [0, ...cand.options].find((v) => Math.abs(v - options.kh!) < 1e-9);
+    khChoice = { ...cand, selected: chosen ?? top, isDefault: chosen === undefined || chosen === top };
   }
+  const khSel = khChoice?.selected ?? 0;
 
   // Extensión del modelo (MB-E27.2) ─────────────────────────────────────────────────────────────────────────
   const hasBody = rects.length > 0;
@@ -457,7 +495,8 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   const yB = clean(foot[1] - Math.max(crest, 5));
   const entry: [number, number] = [xL, clean(-back - entryMargin)];
   const exit: [number, number] = [clean(front + EXIT_MARGIN), xR];
-  const seismicOut = khMax !== null && (khMax > 0 || kv !== 0) ? { kh: khMax, kv: kv === 0 ? 0 : clean(-kv) } : null;
+  // MB-E31.1: el caso estático no lleva sismo; con sismo, k_v va invertido al signo del talud.
+  const seismicOut = khSel > 0 ? { kh: khSel, kv: kv === 0 ? 0 : clean(-kv) } : null;
   const title = wallTitleOf(doc);
 
   let seed: WallToSlopeSeed | null = null;
@@ -545,6 +584,7 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
         rigid: rects.map((r) => rectPolygon(r.x0, r.y0, r.x1, r.y1)),
         foot,
         anchors,
+        ...(kind === 'cantilever_retaining' ? { seismic: seismicOut } : {}),
       },
     };
   }
@@ -589,18 +629,26 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
     add({ id: 'water', datum: 'Nivel freático', wall: 'Sin agua', slope: 'Sin línea piezométrica', status: 'copy' });
   }
   if (kind === 'cantilever_retaining') {
-    if (seismicOut === null) {
+    if (khChoice === null) {
       add({ id: 'seismic', datum: 'Sismo', wall: 'Sin sismo en el muro', slope: 'Talud estático', status: 'copy' });
     } else {
+      const { options: offered, excluded, limit, selected, isDefault } = khChoice;
+      const lim = limit === null ? '' : ` (k_h,lím = ${es(limit, 3)})`;
+      const named = excluded.length === 0 ? '' : `; no se ofrece${excluded.length === 1 ? '' : 'n'} k_h = ${excluded.map((v) => es(v, 3)).join(', ')}: sin solución en el muro${lim}`;
+      const why = selected === 0
+        ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática`
+        : isDefault && offered.length > 1
+          ? 'el mayor con solución, que es el conservador; elíjalo en «k_h para la revisión»'
+          : 'el valor que eligió en «k_h para la revisión»';
       add({
         id: 'kh',
         datum: 'k_h',
         wall: khText(at(seismic, 'kh')),
-        slope: `k_h = ${es(seismicOut.kh, 3)}`,
+        slope: selected === 0 ? 'Estático (k_h = 0)' : `k_h = ${es(selected, 3)}`,
         status: 'convert',
-        note: `el mayor valor de la lista del muro (${es(seismicOut.kh, 3)}); la fuerza actúa hacia la excavación, en el sentido del deslizamiento`,
+        note: `${why}${named}${selected > 0 ? '; la fuerza actúa hacia la excavación, en el sentido del deslizamiento' : ''}`,
       });
-      if (kv !== 0) {
+      if (kv !== 0 && seismicOut) {
         add({
           id: 'kv',
           datum: 'k_v',

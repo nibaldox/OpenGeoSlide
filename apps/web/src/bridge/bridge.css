@@ -18,6 +18,23 @@ dialog.ea-dialog:has(.br-body) {
   font-weight: 600;
 }
 
+.br-kh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.br-kh label {
+  font-weight: 600;
+}
+
+.br-kh select {
+  width: auto;
+  max-width: 100%;
+}
+
 .br-table-wrap {
   max-width: 100%;
   margin: 8px 0 12px;
