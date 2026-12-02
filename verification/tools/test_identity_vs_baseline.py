@@ -338,3 +338,47 @@ def test_a_v08_field_never_reaches_the_comparison(tmp_path):
     path.write_text(json.dumps({"id": "V100", "model": doc, "checks": []}))
     rest, skipped = ivb.split_v08({"V100.json": str(path)})
     assert rest == {} and list(skipped) == ["V100.json"]
+
+
+# ----------------------------------------------------- M2 (F9.1, E19a): base v0.7.0, the block and the variants @0.9
+
+def test_has_v09_fields_only_when_the_block_is_present():
+    assert ivb.has_v09_fields({"analysis": {"probabilistic": {"variables": []}}})
+    # a null counts as absent, and a plain document that only declares "0.9" is not a v0.9 model (it runs @0.9)
+    assert not ivb.has_v09_fields({"analysis": {"probabilistic": None}})
+    assert not ivb.has_v09_fields({"version": "0.9", "analysis": {"methods": ["bishop"]}})
+    assert not ivb.has_v09_fields({})
+
+
+def test_split_v09_always_separates_the_models_with_the_block(tmp_path):
+    paths = {"prob.json": _write(tmp_path, "prob.json", analysis={"probabilistic": {"variables": []}}),
+             "plain.json": _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})}
+    rest, skipped = ivb.split_v09(paths)
+    assert sorted(rest) == ["plain.json"] and sorted(skipped) == ["prob.json"]
+
+
+def test_every_model_runs_the_variants_at_0_9(tmp_path):
+    """F9.1: own@0.9, search@0.9 and fixed@0.9 are always on, run by the new binary only."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})
+    ivb.STATS.clear()
+    assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+    variants = {variant for variant, _ in ivb.STATS}
+    assert {"own@0.9", "search@0.9", "fixed@0.9", "own@0.8", "search@0.8", "fixed@0.8"} <= variants
+
+
+def test_a_v08_model_has_no_variants_at_0_4_or_0_6_when_it_is_included(tmp_path):
+    """`--include-v08` runs the v0.8 models (the v0.7.0 baseline reads them) without the variants that cannot hold them."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "bb.json", version="0.8", materials=[{"id": "r", "model": "barton_bandis"}],
+                  analysis={"methods": ["spencer"]})
+    ivb.STATS.clear()
+    old = ivb.WITH_V06
+    ivb.WITH_V06 = True
+    try:
+        assert ivb.check("bb", path, stub, stub, str(tmp_path)) == []
+    finally:
+        ivb.WITH_V06 = old
+    variants = {variant for variant, _ in ivb.STATS}
+    assert {"own", "own@0.8", "own@0.9", "search", "fixed", "search@0.9", "fixed@0.9"} <= variants
+    assert not variants & {"search@0.4", "fixed@0.4", "search@0.6", "fixed@0.6"}

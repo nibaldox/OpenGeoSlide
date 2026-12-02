@@ -1,5 +1,5 @@
 //! Seismic coefficients and surface loads (schema v0.2, amendments E12a and E12b), and the version gate of the
-//! document (the fields of v0.2 to v0.8, E13a, E14a, E15a, F6.1, F7.1 and F8.1) with the rules of the v0.8 materials
+//! document (the fields of v0.2 to v0.9, E13a, E14a, E15a, F6.1, F7.1, F8.1 and F9.1) with the rules of the v0.8 materials
 //! (F8.2 to F8.7).
 //!
 //! - [`validate_document`] checks the new fields that do not need the geometry: the version (and which fields each
@@ -13,9 +13,9 @@
 use crate::OgsError;
 use crate::model::{
     CrackDepth, FORMAT_VERSION, FORMAT_VERSION_V02, FORMAT_VERSION_V03, FORMAT_VERSION_V04,
-    FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08, JointModel,
-    JointStrength, Load, MAX_GLOBAL_SEED, Material, MaterialModel, MethodKind, Model, ResidualSpec,
-    StrengthState, SurfaceSpec,
+    FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08,
+    FORMAT_VERSION_V09, JointModel, JointStrength, Load, MAX_GLOBAL_SEED, Material, MaterialModel,
+    MethodKind, Model, ResidualSpec, StrengthState, SurfaceSpec,
 };
 use crate::slicer::Slice;
 
@@ -350,6 +350,17 @@ fn first_v08_field(model: &Model) -> Option<String> {
         .strength_state
         .is_some()
         .then(|| "analysis.strength_state".to_string())
+}
+
+/// The first field of the document that needs version `"0.9"` (F9.1), named as in the JSON, or `None`. The block
+/// `analysis.probabilistic` is the first one, because `deny_unknown_fields` keeps every other v0.9 field inside it. A
+/// `null` counts as absent (serde `Option`).
+fn first_v09_field(model: &Model) -> Option<&'static str> {
+    model
+        .analysis
+        .probabilistic
+        .is_some()
+        .then_some("analysis.probabilistic")
 }
 
 /// Where a strength rule applies, in the messages (F8.7): `del material 'roca'`, or `de la junta 1 del material 'roca'`
@@ -775,11 +786,12 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
         FORMAT_VERSION_V08,
+        FORMAT_VERSION_V09,
     ]
     .contains(&model.version.as_str())
     {
         return Err(invalid(format!(
-            "version debe ser \"{FORMAT_VERSION}\", \"{FORMAT_VERSION_V02}\", \"{FORMAT_VERSION_V03}\", \"{FORMAT_VERSION_V04}\", \"{FORMAT_VERSION_V05}\", \"{FORMAT_VERSION_V06}\", \"{FORMAT_VERSION_V07}\" o \"{FORMAT_VERSION_V08}\", no \"{}\"",
+            "version debe ser \"{FORMAT_VERSION}\", \"{FORMAT_VERSION_V02}\", \"{FORMAT_VERSION_V03}\", \"{FORMAT_VERSION_V04}\", \"{FORMAT_VERSION_V05}\", \"{FORMAT_VERSION_V06}\", \"{FORMAT_VERSION_V07}\", \"{FORMAT_VERSION_V08}\" o \"{FORMAT_VERSION_V09}\", no \"{}\"",
             model.version
         )));
     }
@@ -795,6 +807,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
         FORMAT_VERSION_V08,
+        FORMAT_VERSION_V09,
     ]
     .contains(&model.version.as_str())
         && let Some(field) = first_v03_field(model)
@@ -809,6 +822,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
         FORMAT_VERSION_V08,
+        FORMAT_VERSION_V09,
     ]
     .contains(&model.version.as_str())
         && let Some(field) = first_v04_field(model)
@@ -822,6 +836,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
         FORMAT_VERSION_V06,
         FORMAT_VERSION_V07,
         FORMAT_VERSION_V08,
+        FORMAT_VERSION_V09,
     ]
     .contains(&model.version.as_str())
         && let Some(field) = first_v05_field(model)
@@ -830,26 +845,40 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
             "{field} requiere version \"{FORMAT_VERSION_V05}\""
         )));
     }
-    if ![FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08]
-        .contains(&model.version.as_str())
+    if ![
+        FORMAT_VERSION_V06,
+        FORMAT_VERSION_V07,
+        FORMAT_VERSION_V08,
+        FORMAT_VERSION_V09,
+    ]
+    .contains(&model.version.as_str())
         && let Some(field) = first_v06_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V06}\""
         )));
     }
-    if ![FORMAT_VERSION_V07, FORMAT_VERSION_V08].contains(&model.version.as_str())
+    if ![FORMAT_VERSION_V07, FORMAT_VERSION_V08, FORMAT_VERSION_V09]
+        .contains(&model.version.as_str())
         && let Some(field) = first_v07_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V07}\""
         )));
     }
-    if model.version != FORMAT_VERSION_V08
+    if ![FORMAT_VERSION_V08, FORMAT_VERSION_V09].contains(&model.version.as_str())
         && let Some(field) = first_v08_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V08}\""
+        )));
+    }
+    // F9.1 (E-01): `analysis.probabilistic` and every field inside it need exactly version "0.9".
+    if model.version != FORMAT_VERSION_V09
+        && let Some(field) = first_v09_field(model)
+    {
+        return Err(invalid(format!(
+            "{field} requiere version \"{FORMAT_VERSION_V09}\""
         )));
     }
     validate_v06(model)?;

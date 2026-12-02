@@ -41,8 +41,9 @@ pub(crate) struct PreparedRegion {
     pub(crate) polygon: Vec<Point>,
 }
 
-/// Model prepared for evaluation.
-#[derive(Debug)]
+/// Model prepared for evaluation. `Clone`: the probabilistic analysis clones it for each sample and patches the clone
+/// (materials, piezometric line; F9.2).
+#[derive(Debug, Clone)]
 pub struct PreparedModel {
     /// Same order as `Model.materials`, so slice material indices match the model.
     pub(crate) materials: Vec<ResolvedMaterial>,

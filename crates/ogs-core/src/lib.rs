@@ -38,6 +38,7 @@ pub mod methods;
 pub mod model;
 pub mod noncircular;
 pub mod nonlinear;
+pub mod prob;
 pub mod reinforcement;
 pub mod report;
 pub mod search;
@@ -94,12 +95,40 @@ pub enum OgsError {
     Json(String),
 }
 
+/// What an analysis needs once the document is valid and the geometry is built (F9, `PROPUESTA.md` §7.1): the prepared
+/// model, the resolved seismic coefficients and loads, and the options of the solver. [`prepare`] builds it and
+/// [`run_prepared`] runs the methods on it; `prob` clones it for each sample and patches the clone (`Clone`).
+#[derive(Debug, Clone)]
+pub struct Prepared {
+    pub(crate) pm: PreparedModel,
+    pub(crate) load_case: LoadCase,
+    pub(crate) opts: SolveOptions,
+}
+
 /// Runs the analysis for every method listed in `model.analysis.methods`.
 ///
 /// Input is validated first (`InvalidModel` with a Spanish message). Each method is resolved
 /// separately; with `search`, the critical surface is searched per method. A method that fails on a
 /// fixed surface is reported with its status (`Invalid`, `NotConverged`), not as an error.
+///
+/// With `analysis.probabilistic` (v0.9) the report also carries `probabilistic` (F9.7): the block is validated before
+/// any search, and the deterministic report of the same prepared model gives the surface of each method.
 pub fn analyze(model: &Model) -> Result<AnalysisReport, OgsError> {
+    let prepared = prepare(model)?;
+    if model.analysis.probabilistic.is_some() {
+        // F9.1: `analysis.probabilistic` (E-02 to E-22), before any search.
+        prob::validate(model)?;
+    }
+    let mut report = run_prepared(model, &prepared)?;
+    if model.analysis.probabilistic.is_some() {
+        report.probabilistic = Some(prob::run(model, &prepared, &report)?);
+    }
+    Ok(report)
+}
+
+/// Validates the document and builds everything that an analysis needs besides the methods: the geometry, the loads
+/// and the options of the solver (the first half of `analyze`).
+pub fn prepare(model: &Model) -> Result<Prepared, OgsError> {
     validate_document(model)?;
     let analysis = &model.analysis;
     if analysis.search.is_none() && analysis.surface.is_none() {
@@ -124,18 +153,38 @@ pub fn analyze(model: &Model) -> Result<AnalysisReport, OgsError> {
         circular: !(analysis.search.is_none()
             && matches!(analysis.surface, Some(SurfaceSpec::Polyline { .. }))),
     };
-    let results = analysis
+    Ok(Prepared {
+        pm,
+        load_case,
+        opts,
+    })
+}
+
+/// Runs every method of `model.analysis.methods` on a prepared model (the second half of `analyze`). `model` is the
+/// one that `prepared` came from. It never fills `probabilistic`: that is `analyze`'s, after this.
+pub fn run_prepared(model: &Model, prepared: &Prepared) -> Result<AnalysisReport, OgsError> {
+    let results = model
+        .analysis
         .methods
         .iter()
-        .map(|&method| analyze_method(model, &pm, &load_case, method, &opts))
+        .map(|&method| {
+            analyze_method(
+                model,
+                &prepared.pm,
+                &prepared.load_case,
+                method,
+                &prepared.opts,
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(AnalysisReport {
         engine: format!("ogs-core {VERSION}"),
         results,
+        probabilistic: None,
     })
 }
 
-fn invalid(msg: impl Into<String>) -> OgsError {
+pub(crate) fn invalid(msg: impl Into<String>) -> OgsError {
     OgsError::InvalidModel(msg.into())
 }
 
@@ -162,7 +211,7 @@ fn shansep_invalid(model: &Model, error: shansep::ShansepError) -> OgsError {
 }
 
 /// Name of a method, as written in the JSON.
-fn method_name(method: MethodKind) -> &'static str {
+pub(crate) fn method_name(method: MethodKind) -> &'static str {
     match method {
         MethodKind::Bishop => "bishop",
         MethodKind::Spencer => "spencer",
@@ -404,7 +453,7 @@ fn is_global_tension(warnings: &[String]) -> bool {
         .any(|w| w == "negative_lambda" || w == "negative_effective_normal_major")
 }
 
-fn analyze_method(
+pub(crate) fn analyze_method(
     model: &Model,
     pm: &PreparedModel,
     load_case: &LoadCase,
@@ -864,7 +913,31 @@ fn evaluate_surface(
     .map(|result| result.fos)
 }
 
-fn evaluate_surface_result(
+/// Why a surface evaluation gave no valid factor of safety (F9.4, `PROPUESTA.md` §7.1): the cause of a failed sample of
+/// the probabilistic analysis. `evaluate_surface_result` drops it; `prob` counts it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SampleFailure {
+    /// The surface cannot be sliced (it misses the ground, leaves the model, has no material under the base…).
+    NoSlices,
+    /// The surface does not get to the tension crack (E15d): there is no sliding mass.
+    CrackNotReached,
+    /// A SHANSEP strength that is not finite (E16y); the error itself is recorded in the slot.
+    Shansep,
+    /// The solver did not give an admissible answer: its status (`NotConverged` or `Invalid`) and its reason
+    /// (`MethodResult.message`, the stable code of E8d), when it has one.
+    Solver {
+        status: SolveStatus,
+        message: Option<String>,
+    },
+    /// `Converged`, but the factor of safety is not finite.
+    NonFinite,
+    /// `Converged`, but the factor of safety is not positive.
+    NonPositive,
+}
+
+/// Slices and solves `surface` with the steps of the fixed-surface analysis and keeps the cause when it fails. `Ok` only
+/// for a valid result: `Converged`, with a finite `FS > 0` (the rule of the search).
+pub(crate) fn evaluate_surface_raw(
     model: &Model,
     pm: &PreparedModel,
     load_case: &LoadCase,
@@ -872,14 +945,14 @@ fn evaluate_surface_result(
     method: MethodKind,
     (opts, shansep_error): (&SolveOptions, &Mutex<Option<shansep::ShansepError>>),
     surface: &Surface,
-) -> Option<methods::MethodResult> {
+) -> Result<methods::MethodResult, SampleFailure> {
     let analysis = &model.analysis;
     let n = analysis.slices;
     let plan = match &analysis.tension_crack {
         Some(tc) => match crack::locate(tc, pm, surface, load_case) {
             Ok(plan) => Some(plan),
             Err(crack::CrackError::NoGround) => None,
-            Err(crack::CrackError::NotReached) => return None,
+            Err(crack::CrackError::NotReached) => return Err(SampleFailure::CrackNotReached),
         },
         None => None,
     };
@@ -903,7 +976,7 @@ fn evaluate_surface_result(
         .filter(|plan| !plan.breaks.is_empty())
         .map(|plan| plan.x_c);
     let mut slices = slice_surface_cracked(pm, surface, n, slicing_case, crack_x)
-        .ok()?
+        .map_err(|_| SampleFailure::NoSlices)?
         .slices;
     if let Some(plan) = &plan {
         crack::truncate(plan, pm, surface, &mut slices);
@@ -911,7 +984,7 @@ fn evaluate_surface_result(
     let _ = water::apply_ponded(pm, surface, &mut slices, load_case.kv);
     if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
         record_shansep_error(shansep_error, material);
-        return None;
+        return Err(SampleFailure::Shansep);
     }
     if !model.reinforcements.is_empty() {
         reinforcement::apply_to_slices_with(
@@ -924,7 +997,41 @@ fn evaluate_surface_result(
     }
     let (res, _strength) =
         strength_loop::solve(pm, &mut slices, method, opts, analysis.interslice.as_ref());
-    (res.status == SolveStatus::Converged && res.fos.is_finite() && res.fos > 0.0).then_some(res)
+    if res.status != SolveStatus::Converged {
+        return Err(SampleFailure::Solver {
+            status: res.status,
+            message: res.message,
+        });
+    }
+    if !res.fos.is_finite() {
+        return Err(SampleFailure::NonFinite);
+    }
+    if res.fos <= 0.0 {
+        return Err(SampleFailure::NonPositive);
+    }
+    Ok(res)
+}
+
+/// `Some(result)` only for a valid, converged surface (the cause of a failure is dropped, see [`evaluate_surface_raw`]).
+pub(crate) fn evaluate_surface_result(
+    model: &Model,
+    pm: &PreparedModel,
+    load_case: &LoadCase,
+    pile_profiles: &reinforcement::PileProfiles,
+    method: MethodKind,
+    (opts, shansep_error): (&SolveOptions, &Mutex<Option<shansep::ShansepError>>),
+    surface: &Surface,
+) -> Option<methods::MethodResult> {
+    evaluate_surface_raw(
+        model,
+        pm,
+        load_case,
+        pile_profiles,
+        method,
+        (opts, shansep_error),
+        surface,
+    )
+    .ok()
 }
 
 /// E15m-6: the model is imperial, uses water and takes the default `γw` (no `water.unit_weight`). The water is in use

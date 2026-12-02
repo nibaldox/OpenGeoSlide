@@ -741,11 +741,156 @@ fn validate_model_fields(m: &Material) -> Result<(), OgsError> {
     Ok(())
 }
 
+/// The rules of one material of the document that do not look at the others (F3.2, F6.2, F6.3, F8.2 to F8.7): the unit
+/// weights, the fields of its `model` and `ru`. The ids (empty, repeated) need the whole list and stay in
+/// [`resolve_materials`]. `i` is the position of the material, for the messages of v0.8.
+fn validate_material(i: usize, m: &Material, state: StrengthState) -> Result<(), OgsError> {
+    if !(m.unit_weight.is_finite() && m.unit_weight > 0.0) {
+        return Err(invalid(format!(
+            "el material '{}' debe tener peso unitario > 0",
+            m.id
+        )));
+    }
+    if let Some(gs) = m.unit_weight_sat
+        && !(gs.is_finite() && gs > 0.0)
+    {
+        return Err(invalid(format!(
+            "el peso unitario saturado del material '{}' debe ser > 0",
+            m.id
+        )));
+    }
+    // F8.2 to F8.7: nothing to check in a material without v0.8 fields.
+    crate::loads::validate_v08_material(i, m, state)?;
+    validate_model_fields(m)?;
+    if let Some(ru) = m.ru
+        && !(0.0..1.0).contains(&ru)
+    {
+        return Err(invalid(format!(
+            "ru del material '{}' debe estar en [0, 1)",
+            m.id
+        )));
+    }
+    Ok(())
+}
+
+/// Resolves one material that [`validate_material`] accepted (or that is a validated one with a field replaced, as a
+/// sample of `prob` does): `tan φ`, the Hoek-Brown constants `(mb, s, a)`, the profile of Su and the laws, by the same
+/// path as the deterministic analysis. It does not validate: it is total, because the optional fields that it reads with
+/// `unwrap_or_default` are the ones that `validate_material` requires for each `model`.
+pub(crate) fn resolve_one(m: &Material, state: StrengthState) -> ResolvedMaterial {
+    let residual = state == StrengthState::Residual;
+    let mut friction_angle = 0.0;
+    let (cohesion, tan_phi, profile, law) = match m.model {
+        // F8.6: under "residual" the residual pair replaces the peak one, here and only here.
+        MaterialModel::MohrCoulomb => {
+            let (c, phi) = match (residual, m.residual) {
+                (true, Some(r)) => (r.cohesion, r.friction_angle),
+                _ => (
+                    m.cohesion.unwrap_or_default(),
+                    m.friction_angle.unwrap_or_default(),
+                ),
+            };
+            friction_angle = phi;
+            (c, phi.to_radians().tan(), None, StrengthLaw::Linear)
+        }
+        MaterialModel::Undrained => (
+            m.undrained_strength.unwrap_or_default(),
+            // The same value as `0.0_f64.to_radians().tan()` of a Mohr-Coulomb material with φ = 0.
+            0.0_f64.to_radians().tan(),
+            match (m.strength_datum, m.strength_gradient) {
+                (Some(datum), Some(gradient)) => Some(SuProfile {
+                    datum,
+                    gradient,
+                    limit: m.strength_limit,
+                }),
+                _ => None,
+            },
+            StrengthLaw::Linear,
+        ),
+        MaterialModel::HoekBrown => {
+            let ucs = m.ucs.unwrap_or_default();
+            let gsi = m.gsi.unwrap_or_default();
+            let mi = m.mi.unwrap_or_default();
+            let disturbance = m.disturbance.unwrap_or_default();
+            let (mb, s, a) = hoek_brown_mb_s_a(gsi, mi, disturbance);
+            (
+                0.0,
+                0.0,
+                None,
+                StrengthLaw::HoekBrown(HoekBrownParams::new(ucs, mb, s, a)),
+            )
+        }
+        MaterialModel::Shansep => {
+            let spec = m.shansep.as_ref().expect("validated: shansep is present");
+            let ocr = if let Some(ocr) = spec.ocr {
+                OcrSource::Ocr(ocr)
+            } else if let Some(pop) = spec.pop {
+                OcrSource::Pop(pop)
+            } else {
+                OcrSource::ByElevation(spec.ocr_by_elevation.clone().unwrap_or_default())
+            };
+            (
+                0.0,
+                0.0,
+                None,
+                StrengthLaw::Shansep(ShansepParams {
+                    ratio: spec.ratio,
+                    exponent: spec.exponent(),
+                    ocr,
+                }),
+            )
+        }
+        MaterialModel::BartonBandis => (
+            0.0,
+            0.0,
+            None,
+            StrengthLaw::BartonBandis(barton_bandis_params(
+                m.phi_r.unwrap_or_default(),
+                m.jrc.unwrap_or_default(),
+                m.jcs.unwrap_or_default(),
+                residual,
+            )),
+        ),
+        MaterialModel::ShearNormal => (
+            0.0,
+            0.0,
+            None,
+            StrengthLaw::ShearNormal(ShearNormalParams {
+                points: m.strength_curve.clone().unwrap_or_default(),
+            }),
+        ),
+    };
+    let joints = m.joints.as_deref().unwrap_or_default();
+    ResolvedMaterial {
+        unit_weight: m.unit_weight,
+        unit_weight_sat: m.unit_weight_sat,
+        cohesion,
+        tan_phi,
+        ru: m.ru,
+        profile,
+        law,
+        friction_angle,
+        anisotropy: m.anisotropy.clone(),
+        joint_windows: joints
+            .iter()
+            .map(|j| crate::joints::JointWindow {
+                dip: j.dip,
+                dip_direction: j.dip_direction,
+                a: j.a,
+                b: j.b,
+            })
+            .collect(),
+        joint_laws: joints
+            .iter()
+            .map(|j| joint_law(&j.strength, residual))
+            .collect(),
+    }
+}
+
 /// Validates and resolves the materials of a model, in the order of `Model.materials` (slice material indices
 /// match the model).
 pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, OgsError> {
     let state = model.analysis.strength_state();
-    let residual = state == StrengthState::Residual;
     let mut out = Vec::with_capacity(model.materials.len());
     for (i, m) in model.materials.iter().enumerate() {
         // E12j (R5-10): an empty id cannot be told apart from "no material" by the editor, and no region can name it.
@@ -757,137 +902,8 @@ pub(crate) fn resolve_materials(model: &Model) -> Result<Vec<ResolvedMaterial>, 
         if model.materials[..i].iter().any(|other| other.id == m.id) {
             return Err(invalid(format!("id de material duplicado: '{}'", m.id)));
         }
-        if !(m.unit_weight.is_finite() && m.unit_weight > 0.0) {
-            return Err(invalid(format!(
-                "el material '{}' debe tener peso unitario > 0",
-                m.id
-            )));
-        }
-        if let Some(gs) = m.unit_weight_sat
-            && !(gs.is_finite() && gs > 0.0)
-        {
-            return Err(invalid(format!(
-                "el peso unitario saturado del material '{}' debe ser > 0",
-                m.id
-            )));
-        }
-        // F8.2 to F8.7: nothing to check in a material without v0.8 fields.
-        crate::loads::validate_v08_material(i, m, state)?;
-        validate_model_fields(m)?;
-        if let Some(ru) = m.ru
-            && !(0.0..1.0).contains(&ru)
-        {
-            return Err(invalid(format!(
-                "ru del material '{}' debe estar en [0, 1)",
-                m.id
-            )));
-        }
-        let mut friction_angle = 0.0;
-        let (cohesion, tan_phi, profile, law) = match m.model {
-            // F8.6: under "residual" the residual pair replaces the peak one, here and only here.
-            MaterialModel::MohrCoulomb => {
-                let (c, phi) = match (residual, m.residual) {
-                    (true, Some(r)) => (r.cohesion, r.friction_angle),
-                    _ => (
-                        m.cohesion.unwrap_or_default(),
-                        m.friction_angle.unwrap_or_default(),
-                    ),
-                };
-                friction_angle = phi;
-                (c, phi.to_radians().tan(), None, StrengthLaw::Linear)
-            }
-            MaterialModel::Undrained => (
-                m.undrained_strength.unwrap_or_default(),
-                // The same value as `0.0_f64.to_radians().tan()` of a Mohr-Coulomb material with φ = 0.
-                0.0_f64.to_radians().tan(),
-                match (m.strength_datum, m.strength_gradient) {
-                    (Some(datum), Some(gradient)) => Some(SuProfile {
-                        datum,
-                        gradient,
-                        limit: m.strength_limit,
-                    }),
-                    _ => None,
-                },
-                StrengthLaw::Linear,
-            ),
-            MaterialModel::HoekBrown => {
-                let ucs = m.ucs.unwrap_or_default();
-                let gsi = m.gsi.unwrap_or_default();
-                let mi = m.mi.unwrap_or_default();
-                let disturbance = m.disturbance.unwrap_or_default();
-                let (mb, s, a) = hoek_brown_mb_s_a(gsi, mi, disturbance);
-                (
-                    0.0,
-                    0.0,
-                    None,
-                    StrengthLaw::HoekBrown(HoekBrownParams::new(ucs, mb, s, a)),
-                )
-            }
-            MaterialModel::Shansep => {
-                let spec = m.shansep.as_ref().expect("validated: shansep is present");
-                let ocr = if let Some(ocr) = spec.ocr {
-                    OcrSource::Ocr(ocr)
-                } else if let Some(pop) = spec.pop {
-                    OcrSource::Pop(pop)
-                } else {
-                    OcrSource::ByElevation(spec.ocr_by_elevation.clone().unwrap_or_default())
-                };
-                (
-                    0.0,
-                    0.0,
-                    None,
-                    StrengthLaw::Shansep(ShansepParams {
-                        ratio: spec.ratio,
-                        exponent: spec.exponent(),
-                        ocr,
-                    }),
-                )
-            }
-            MaterialModel::BartonBandis => (
-                0.0,
-                0.0,
-                None,
-                StrengthLaw::BartonBandis(barton_bandis_params(
-                    m.phi_r.unwrap_or_default(),
-                    m.jrc.unwrap_or_default(),
-                    m.jcs.unwrap_or_default(),
-                    residual,
-                )),
-            ),
-            MaterialModel::ShearNormal => (
-                0.0,
-                0.0,
-                None,
-                StrengthLaw::ShearNormal(ShearNormalParams {
-                    points: m.strength_curve.clone().unwrap_or_default(),
-                }),
-            ),
-        };
-        let joints = m.joints.as_deref().unwrap_or_default();
-        out.push(ResolvedMaterial {
-            unit_weight: m.unit_weight,
-            unit_weight_sat: m.unit_weight_sat,
-            cohesion,
-            tan_phi,
-            ru: m.ru,
-            profile,
-            law,
-            friction_angle,
-            anisotropy: m.anisotropy.clone(),
-            joint_windows: joints
-                .iter()
-                .map(|j| crate::joints::JointWindow {
-                    dip: j.dip,
-                    dip_direction: j.dip_direction,
-                    a: j.a,
-                    b: j.b,
-                })
-                .collect(),
-            joint_laws: joints
-                .iter()
-                .map(|j| joint_law(&j.strength, residual))
-                .collect(),
-        });
+        validate_material(i, m, state)?;
+        out.push(resolve_one(m, state));
     }
     Ok(out)
 }
@@ -1051,5 +1067,109 @@ mod tests {
         assert!((mb - 0.067225).abs() < 1e-6, "{mb}");
         assert!((s - 2.6048e-5).abs() < 1e-9, "{s}");
         assert!((a - 0.61921).abs() < 1e-5, "{a}");
+    }
+
+    /// M2-0E (E19a, `PROPUESTA.md` §7.2): `resolve_one` is what `resolve_materials` pushes for each material, for every
+    /// material of every verification case and example (all models of strength, both strength states), and it is total
+    /// on a validated material whose parameter was replaced (what a sample of `prob` does).
+    #[test]
+    fn resolve_one_is_the_body_of_resolve_materials() {
+        use crate::model::StrengthState;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        for dir in ["verification/cases", "verification/pending/F3B", "examples"] {
+            for entry in std::fs::read_dir(root.join(dir)).expect("directory") {
+                let path = entry.expect("entry").path();
+                if path.extension().is_some_and(|e| e == "json") {
+                    files.push(path);
+                }
+            }
+        }
+        let (mut checked, mut materials) = (0, 0);
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("file");
+            let doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+            let model_json = doc.get("model").cloned().unwrap_or(doc);
+            let Ok(mut model) = serde_json::from_value::<Model>(model_json) else {
+                continue;
+            };
+            for state in [StrengthState::Peak, StrengthState::Residual] {
+                model.analysis.strength_state = Some(state);
+                // Under `residual` a document may be invalid (it needs the residual pair): only the ones that resolve.
+                let Ok(all) = resolve_materials(&model) else {
+                    continue;
+                };
+                let one_by_one: Vec<ResolvedMaterial> = model
+                    .materials
+                    .iter()
+                    .map(|m| resolve_one(m, state))
+                    .collect();
+                assert_eq!(all, one_by_one, "{}", path.display());
+                checked += 1;
+                materials += all.len();
+            }
+        }
+        assert!(
+            checked > 150 && materials > 150,
+            "{checked} models, {materials} materials"
+        );
+    }
+
+    #[test]
+    fn resolve_one_recomputes_tan_phi_and_the_hoek_brown_constants_from_the_replaced_field() {
+        use crate::model::StrengthState;
+        let mut mc = Material {
+            id: "m".into(),
+            name: "m".into(),
+            model: MaterialModel::MohrCoulomb,
+            unit_weight: 20.0,
+            unit_weight_sat: None,
+            cohesion: Some(5.0),
+            friction_angle: Some(30.0),
+            ru: None,
+            undrained_strength: None,
+            strength_datum: None,
+            strength_gradient: None,
+            strength_limit: None,
+            ucs: None,
+            gsi: None,
+            mi: None,
+            disturbance: None,
+            shansep: None,
+            phi_r: None,
+            jrc: None,
+            jcs: None,
+            strength_curve: None,
+            anisotropy: None,
+            joints: None,
+            residual: None,
+        };
+        let a = resolve_one(&mc, StrengthState::Peak);
+        assert_eq!((a.cohesion, a.tan_phi), (5.0, 30.0_f64.to_radians().tan()));
+        mc.friction_angle = Some(35.0);
+        mc.cohesion = Some(7.5);
+        let b = resolve_one(&mc, StrengthState::Peak);
+        assert_eq!((b.cohesion, b.tan_phi), (7.5, 35.0_f64.to_radians().tan()));
+        assert_eq!(b.friction_angle, 35.0);
+        // Hoek-Brown: (mb, s, a) come from the same function as the deterministic analysis.
+        let mut hb = Material {
+            model: MaterialModel::HoekBrown,
+            cohesion: None,
+            friction_angle: None,
+            ucs: Some(60.0),
+            gsi: Some(45.0),
+            mi: Some(10.0),
+            disturbance: Some(0.2),
+            ..mc
+        };
+        let law = |m: &Material| match resolve_one(m, StrengthState::Peak).law {
+            StrengthLaw::HoekBrown(p) => p,
+            other => panic!("{other:?}"),
+        };
+        let (mb, s, a) = hoek_brown_mb_s_a(45.0, 10.0, 0.2);
+        assert_eq!(law(&hb), HoekBrownParams::new(60.0, mb, s, a));
+        hb.gsi = Some(55.0);
+        let (mb, s, a) = hoek_brown_mb_s_a(55.0, 10.0, 0.2);
+        assert_eq!(law(&hb), HoekBrownParams::new(60.0, mb, s, a));
     }
 }
