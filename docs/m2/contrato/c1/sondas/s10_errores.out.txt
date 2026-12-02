@@ -6,7 +6,7 @@ ok  E-04b  InvalidModel: id de variable duplicado: 'x'
 ok  E-05   InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
 ok  E-05b  InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
 ok  E-06   InvalidModel: la variable 'x' usa el material 'zz', que no existe
-ok  E-07   InvalidModel: el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)
+ok  E-07   InvalidModel: el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance)
 ok  E-08   InvalidModel: la variable 'x': el material 'u' con model "undrained" no admite el parámetro 'cohesion'
 ok  E-09   InvalidModel: la variable 'x': el target water solo admite "piezometric_shift"
 ok  E-09s  InvalidModel: la variable 'x': el target seismic solo admite "kh"

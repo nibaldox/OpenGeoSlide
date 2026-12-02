@@ -1,0 +1,424 @@
+{
+ "id": "V060b-beta-taylor-04",
+ "title": "Cannon Dam end of construction (Hassan & Wolff), reliability on the minimum-β circle (beta-taylor) · Bishop, superficie c340.248_283.967_125.967, fuente pD",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V060b-beta-taylor",
+   "title": "Cannon Dam end of construction (Hassan & Wolff), reliability on the minimum-β circle (beta-taylor)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 4 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "phase_ii_clay_fill",
+    "name": "Phase II clay fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 143.64,
+    "friction_angle": 15,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "sand_filter",
+    "name": "Sand filter",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 0,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "spoil_fill",
+    "name": "Spoil fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 25,
+    "cohesion": 5,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "phase_i_clay_fill",
+    "name": "Phase I clay fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 117.79,
+    "friction_angle": 8.5,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "foundation_sand",
+    "name": "Foundation sand",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 5,
+    "friction_angle": 18,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "limestone",
+    "name": "Limestone",
+    "model": "mohr_coulomb",
+    "unit_weight": 23,
+    "cohesion": 1000,
+    "friction_angle": 45,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "phase_ii_clay_fill",
+    "polygon": [
+     [
+      263.9,
+      166.12
+     ],
+     [
+      264.4,
+      199.0
+     ],
+     [
+      268.6,
+      199.0
+     ],
+     [
+      269.1,
+      166.12
+     ],
+     [
+      410.0,
+      166.12
+     ],
+     [
+      402.4,
+      169.16
+     ],
+     [
+      364.3,
+      176.17
+     ],
+     [
+      308.7,
+      186.23
+     ],
+     [
+      269.4,
+      199.34
+     ],
+     [
+      261.4,
+      199.34
+     ],
+     [
+      208.0,
+      184.1
+     ],
+     [
+      146.02,
+      178.31
+     ],
+     [
+      109.45,
+      166.12
+     ]
+    ]
+   },
+   {
+    "material": "sand_filter",
+    "polygon": [
+     [
+      269.1,
+      166.12
+     ],
+     [
+      268.6,
+      199.0
+     ],
+     [
+      264.4,
+      199.0
+     ],
+     [
+      263.9,
+      166.12
+     ]
+    ]
+   },
+   {
+    "material": "spoil_fill",
+    "polygon": [
+     [
+      410.0,
+      166.12
+     ],
+     [
+      432.88,
+      156.97
+     ],
+     [
+      477.5,
+      156.97
+     ],
+     [
+      477.5,
+      167.4
+     ],
+     [
+      402.4,
+      169.16
+     ]
+    ]
+   },
+   {
+    "material": "phase_i_clay_fill",
+    "polygon": [
+     [
+      220.5,
+      156.97
+     ],
+     [
+      254.0,
+      140.21
+     ],
+     [
+      282.0,
+      140.21
+     ],
+     [
+      307.7,
+      156.97
+     ],
+     [
+      432.88,
+      156.97
+     ],
+     [
+      410.0,
+      166.12
+     ],
+     [
+      269.1,
+      166.12
+     ],
+     [
+      263.9,
+      166.12
+     ],
+     [
+      109.45,
+      166.12
+     ],
+     [
+      82.0,
+      156.97
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      254.0,
+      140.21
+     ],
+     [
+      220.5,
+      156.97
+     ],
+     [
+      82.0,
+      156.97
+     ],
+     [
+      40.0,
+      156.97
+     ],
+     [
+      40.0,
+      140.21
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      432.88,
+      156.97
+     ],
+     [
+      307.7,
+      156.97
+     ],
+     [
+      282.0,
+      140.21
+     ],
+     [
+      477.5,
+      140.21
+     ],
+     [
+      477.5,
+      156.97
+     ]
+    ]
+   },
+   {
+    "material": "limestone",
+    "polygon": [
+     [
+      282.0,
+      140.21
+     ],
+     [
+      254.0,
+      140.21
+     ],
+     [
+      40.0,
+      140.21
+     ],
+     [
+      40.0,
+      121.92
+     ],
+     [
+      477.5,
+      121.92
+     ],
+     [
+      477.5,
+      140.21
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "left_to_right"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 340.248,
+    "yc": 283.967,
+    "r": 125.967
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "phase_ii_clay_fill_cohesion",
+      "target": {
+       "material": "phase_ii_clay_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 79,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_ii_clay_fill_friction_angle",
+      "target": {
+       "material": "phase_ii_clay_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 9,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_clay_fill_cohesion",
+      "target": {
+       "material": "phase_i_clay_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 58.89,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_clay_fill_friction_angle",
+      "target": {
+       "material": "phase_i_clay_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 8.5,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "docs/m2/contrato/ref/V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_taylor",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 3.3538707010367803,
+   "tol_rel": 0.005,
+   "published_by": "oráculo cSlope 0f07e7a (Taylor, search: false)",
+   "tolerance": 0.005,
+   "rule": "|ours − ref| ≤ tol_rel·|ref|"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "programs",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "min": 3.353,
+   "max": 3.353,
+   "tol_caso": 0.05,
+   "published": 3.353,
+   "published_by": "Program D (no identificado) 3.353",
+   "tolerance": 0.05,
+   "oracle_seeds_passing": null,
+   "rule": "distancia al rango programs ≤ tol_caso"
+  }
+ ],
+ "source": {
+  "reference": "Cannon Dam end of construction (Hassan & Wolff), reliability on the minimum-β circle (beta-taylor)",
+  "derived_from": "fila docs/m2/contrato/c2/filas/V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD.json; entrada de reliability de cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "row": "docs/m2/contrato/c2/filas/V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD.json",
+  "oracle": {
+   "semilla": null,
+   "valor": 3.3538707010367803,
+   "fos_media": 2.9744842455837777,
+   "beta_normal": 2.085609841984969,
+   "sd_fos": 0.9467179363253156
+  },
+  "programs": {
+   "min": 3.353,
+   "max": 3.353
+  },
+  "notes": [
+   "Oráculo: WASM de cSlope 0f07e7a (docs/m2/contrato/c2/oraculo/README.md).",
+   "La referencia de identidad es la salida de ref_prob.probabilistic con la misma semilla y N (gen_refs.py)."
+  ]
+ }
+}

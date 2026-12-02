@@ -1,0 +1,254 @@
+{
+ "_meta": {
+  "fila": "MIN-rajo-napa-kh-lhs",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "a764599e26706b965959f3610a17566f1bdcd714ef9a50a006a8956642a89bbb",
+  "metodo": "latin_hypercube",
+  "samples": 2000,
+  "seed": 0,
+  "llamadas_al_cli": 4001
+ },
+ "variables": [
+  {
+   "id": "gsi",
+   "target": {
+    "material": "macizo",
+    "param": "gsi"
+   },
+   "dist": "normal",
+   "value": 45.0,
+   "sd": 5.0,
+   "effective_mean": 45.0,
+   "effective_sd": 5.0,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 100.0
+  },
+  {
+   "id": "mi",
+   "target": {
+    "material": "macizo",
+    "param": "mi"
+   },
+   "dist": "lognormal",
+   "value": 11.0,
+   "sd": 2.2,
+   "effective_mean": 11.0,
+   "effective_sd": 2.2,
+   "truncated": false,
+   "lower": 5e-324
+  },
+  {
+   "id": "napa",
+   "target": {
+    "water": "piezometric_shift"
+   },
+   "dist": "uniform",
+   "value": 0.0,
+   "sd": 3.6084391824351614,
+   "effective_mean": -3.75,
+   "effective_sd": 3.6084391824351614,
+   "truncated": false,
+   "lower": -10.0,
+   "upper": 2.5
+  },
+  {
+   "id": "kh",
+   "target": {
+    "seismic": "kh"
+   },
+   "dist": "triangular",
+   "value": 0.05,
+   "sd": 0.02460803843372233,
+   "effective_mean": 0.056666666666666685,
+   "effective_sd": 0.024608038433722286,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 0.12
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.4,
+   0.0,
+   0.0
+  ],
+  [
+   0.4,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "latin_hypercube",
+  "mode": "fixed_surface",
+  "samples": 2000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": -41.02672025305501,
+     "yc": 124.39130170429064,
+     "r": 130.98228504583594
+    },
+    "n_valid": 2000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.436027995272859,
+     "sd": 0.23154034781667818,
+     "min": 0.7877893743280012,
+     "max": 2.5700155133528413,
+     "p5": 1.0958941568201979,
+     "p50": 1.413659918933098,
+     "p95": 1.840607889336772
+    },
+    "pof": {
+     "count": 41,
+     "value": 0.0205,
+     "ci_low": 0.01514715886374858,
+     "ci_high": 0.02769128947897298
+    },
+    "beta": {
+     "normal": 1.8831620466342378,
+     "lognormal": 2.1787852272997092,
+     "pof_normal": 0.02983920537355745,
+     "pof_lognormal": 0.014673813444186177
+    },
+    "histogram": {
+     "min": 0.7877893743280012,
+     "max": 2.5700155133528413,
+     "counts": [
+      3,
+      6,
+      18,
+      26,
+      36,
+      98,
+      115,
+      152,
+      179,
+      237,
+      220,
+      192,
+      166,
+      141,
+      114,
+      87,
+      73,
+      44,
+      36,
+      23,
+      11,
+      8,
+      6,
+      3,
+      3,
+      2,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": -41.02672025305501,
+     "yc": 124.39130170429064,
+     "r": 130.98228504583594
+    },
+    "n_valid": 1768,
+    "n_failed": 232,
+    "failures": [
+     {
+      "status": "not_converged",
+      "reason": "truncated_mass",
+      "count": 232
+     }
+    ],
+    "warnings": [
+     "probabilistic_failed_samples"
+    ],
+    "status": "converged",
+    "fos": {
+     "mean": 1.4776364874276993,
+     "sd": 0.22307585703741387,
+     "min": 0.9424958260064663,
+     "max": 2.602799785399047,
+     "p5": 1.143167543121861,
+     "p50": 1.4555052619670494,
+     "p95": 1.8727629700014161
+    },
+    "pof": {
+     "count": 14,
+     "value": 0.007918552036199095,
+     "ci_low": 0.004722768670114767,
+     "ci_high": 0.013248059736783006
+    },
+    "beta": {
+     "normal": 2.1411393136442864,
+     "lognormal": 2.5258487405451873,
+     "pof_normal": 0.0161314025809815,
+     "pof_lognormal": 0.005770958164501755
+    },
+    "histogram": {
+     "min": 0.9424958260064663,
+     "max": 2.602799785399047,
+     "counts": [
+      13,
+      15,
+      27,
+      59,
+      78,
+      115,
+      140,
+      190,
+      205,
+      178,
+      145,
+      132,
+      133,
+      83,
+      77,
+      58,
+      37,
+      30,
+      21,
+      9,
+      8,
+      6,
+      2,
+      3,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  ]
+ }
+}
