@@ -31,11 +31,23 @@ print("   extremos: Φ⁻¹(2^-53) =", rp.ndtri_s(rp.U_MIN), "; Φ⁻¹(1 - 2^-5
 print("   Φ⁻¹(0) =", rp.ndtri_s(0.0), "; Φ⁻¹(1) =", rp.ndtri_s(1.0), "(el motor nunca los pide: u está en (0, 1))")
 
 print()
-print("== Φ por erfc (rp.ndtr = ½·erfc(−x/√2), erfc de la libm) contra scipy.special.ndtr ==")
+print("== erfc propio (portación de fdlibm s_erf.c, rp.erfc_msun) y Φ = ½·erfc(−x/√2) ==")
+import math
+import struct
+xe = np.concatenate([np.linspace(-26.5, 26.5, 400_000), rng.normal(size=300_000) * 3.0, [0.0, 1e-20, -1e-20, 0.84375, 1.25, 1 / 0.35, 6.0, -6.0]])
+ae = np.array([rp.erfc_msun(float(v)) for v in xe])
+be = np.array([math.erfc(float(v)) for v in xe])
+norm = be > 2.3e-308
+ulp = np.abs(ae - be)[norm] / np.spacing(be[norm])
+print(f"   erfc_msun contra math.erfc (libm) en {len(xe)} puntos de [-26,5, 26,5]: error máximo {ulp.max():.1f} ulp ({(np.abs(ae - be)[norm] / be[norm]).max():.2e} relativo; {int(norm.sum())} resultados normales)")
+print("   (más allá de x ≈ 26,6 el resultado es subnormal y puede diferir en 1 unidad de 4,9e-324: sin consecuencia, Φ(−37,6) ya es 1e-309)")
+print("   casos especiales: erfc(+inf) =", rp.erfc_msun(math.inf), "; erfc(-inf) =", rp.erfc_msun(-math.inf), "; erfc(0) =", rp.erfc_msun(0.0),
+      "; erfc(28) =", rp.erfc_msun(28.0), "; erfc(-28) =", rp.erfc_msun(-28.0))
 x = np.concatenate([np.linspace(-38.0, 8.0, 600_000), rng.normal(size=400_000) * 3.0])
 pa, pb = rp.ndtr(x), ndtr(x)
 r2 = np.abs(pa - pb) / np.where(pb > 0, pb, 1.0)
-print(f"   error relativo máximo en {len(x)} puntos de [-38, 8]: {r2.max():.3e}  (x = {x[r2.argmax()]:.3f})")
+print(f"   Φ propio contra scipy.special.ndtr en {len(x)} puntos de [-38, 8]: error relativo máximo {r2[pb > 2.3e-308].max():.3e}"
+      f" (x = {x[pb > 2.3e-308][r2[pb > 2.3e-308].argmax()]:.3f})")
 print("   ida y vuelta Φ(Φ⁻¹(u)) contra u (malla central, error relativo máximo):",
       f"{(np.abs(rp.ndtr(rp.ndtri(u[:n1])) - u[:n1]) / u[:n1]).max():.2e}")
 xx = np.linspace(-8, 8, 100001)

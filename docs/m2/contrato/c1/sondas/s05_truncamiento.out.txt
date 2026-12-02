@@ -17,7 +17,7 @@
 
 == Extremos abiertos: «el siguiente flotante» ==
    unit_weight (0, ∞): a = 5e-324 (nextafter(0, +∞))
-   ru [0, 1): b = 0.9999999999999999 (nextafter(1, −∞) = 1 − 2^-53); máx de 200000 muestras = np.float64(0.9999862021757607) < 1: True
+   ru [0, 1): b = 0.9999999999999999 (nextafter(1, −∞) = 1 − 2^-53); máx de 200000 muestras = np.float64(0.9999862021757614) < 1: True
    normal ru=0,1 sd=0,5 [0, 1)                    dentro de [a, b]: True  media emp. 0.387351 vs teórica 0.387204  (+0.26 SE)  sd emp. 0.257118 vs 0.257176  | scipy: 0.387204 / 0.257176
 
 == Ventana con el valor del modelo en su borde inferior (min = μ): rama por simetría de _trunc_std_normal (za = 0) ==

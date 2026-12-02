@@ -11,9 +11,12 @@
    extremos: Φ⁻¹(2^-53) = -8.209536151601386 ; Φ⁻¹(1 - 2^-53) = 8.209536151601386
    Φ⁻¹(0) = -inf ; Φ⁻¹(1) = inf (el motor nunca los pide: u está en (0, 1))
 
-== Φ por erfc (rp.ndtr = ½·erfc(−x/√2), erfc de la libm) contra scipy.special.ndtr ==
-   error relativo máximo en 1000000 puntos de [-38, 8]: 4.665e-13  (x = -37.675)
-   ida y vuelta Φ(Φ⁻¹(u)) contra u (malla central, error relativo máximo): 7.71e-15
+== erfc propio (portación de fdlibm s_erf.c, rp.erfc_msun) y Φ = ½·erfc(−x/√2) ==
+   erfc_msun contra math.erfc (libm) en 700008 puntos de [-26,5, 26,5]: error máximo 2.0 ulp (4.44e-16 relativo; 700008 resultados normales)
+   (más allá de x ≈ 26,6 el resultado es subnormal y puede diferir en 1 unidad de 4,9e-324: sin consecuencia, Φ(−37,6) ya es 1e-309)
+   casos especiales: erfc(+inf) = 0.0 ; erfc(-inf) = 2.0 ; erfc(0) = 1.0 ; erfc(28) = 0.0 ; erfc(-28) = 2.0
+   Φ propio contra scipy.special.ndtr en 1000000 puntos de [-38, 8]: error relativo máximo 4.303e-13 (x = -37.348)
+   ida y vuelta Φ(Φ⁻¹(u)) contra u (malla central, error relativo máximo): 7.92e-15
    ida y vuelta Φ⁻¹(Φ(x)) contra x (error absoluto máximo):
       x en [-8, 0]: 5.33e-15
       x en [0, 4]: 4.02e-13

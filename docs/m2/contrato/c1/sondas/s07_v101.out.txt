@@ -1,4 +1,4 @@
-== monte_carlo ==  (2034 llamadas al CLI, 4.0 s, 1.95 ms por llamada)
+== monte_carlo ==  (2034 llamadas al CLI, 2.0 s, 0.96 ms por llamada)
    superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
    n_valid 2000  n_failed 0  failures []  status converged
    FS: media 1.337090  sd 0.131204  min 0.9326  p5 1.1434  p50 1.3267  p95 1.5724  max 1.8033
@@ -10,7 +10,7 @@
       c      FS bajo 1.04994  FS alto 1.61929  swing 0.56935   valores [10.800 … 25.200]
       phi    FS bajo 1.19183  FS alto 1.49493  swing 0.30310   valores [24.000 … 36.000]
       gamma  FS bajo 1.41305  FS alto 1.26925  swing 0.14380   valores [16.200 … 19.800]
-== latin_hypercube ==  (2001 llamadas al CLI, 4.2 s, 2.08 ms por llamada)
+== latin_hypercube ==  (2001 llamadas al CLI, 1.9 s, 0.97 ms por llamada)
    superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
    n_valid 2000  n_failed 0  failures []  status converged
    FS: media 1.338541  sd 0.131583  min 0.9963  p5 1.1451  p50 1.3247  p95 1.5769  max 2.0814
@@ -18,7 +18,7 @@
    β normal 2.5728 (Φ(−β) = 0.00504);  β lognormal 2.9242 (Φ(−β) = 0.00173)
    avisos: ['pof_few_failures']
    histograma (30 clases en [0.9963, 2.0814]): suma 2000  [5, 13, 20, 57, 93, 127, 187, 228, 251, 221, 179, 184, 132, 92, 65, 43, 36, 32, 13, 7, 4, 3, 3, 2, 1, 0, 1, 0, 0, 1]
-== taylor ==  (8 llamadas al CLI, 0.1 s, 14.29 ms por llamada)
+== taylor ==  (8 llamadas al CLI, 0.1 s, 10.17 ms por llamada)
    superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
    n_valid 7  n_failed 0  failures []  status converged
    FS: media 1.333916  sd 0.128404
@@ -36,4 +36,4 @@
 == Contraste con X48 (§4.1, §6.3), ogs v0.7.0, mismas COV y ρ ==
    Taylor X48: F(μ) 1,333916  σF 0,128404  β_LN 2,9520  Pf_LN 0,001579   | aquí: F(μ) 1.333916  σF 0.128404  β_LN 2.9520  Pf_LN 0.001579
    MC X48 (N=500, 30 semillas): β_LN 2,976 ± 0,096; LHS+IC: 2,956 ± 0,019 | aquí N = 2000 semilla 0 (arriba).
-   tiempo total 16.1 s; llamadas al CLI 8043
+   tiempo total 7.9 s; llamadas al CLI 8043

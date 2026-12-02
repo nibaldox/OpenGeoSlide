@@ -19,6 +19,7 @@ import copy
 import json
 import math
 import os
+import struct
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -190,11 +191,123 @@ def ndtri(p) -> np.ndarray:
 
 
 _SQRT2 = math.sqrt(2.0)
-_erfc_vec = np.frompyfunc(math.erfc, 1, 1)
+# ---- 2b. erfc propio: portación de FreeBSD msun `s_erf.c` (fdlibm, Sun Microsystems 1993) ---------------------------------------
+# «Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunPro, a Sun Microsystems, Inc. business.
+#  Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved.»
+# Fuente: https://www.netlib.org/fdlibm/s_erf.c y su portación a Rust en el crate `libm` (src/math/erf.rs, que `libm::erfc` expone).
+# Error < 1 ulp. Los 55 coeficientes están copiados con los 64 bits de cada uno en el comentario; la sonda s02 verifica que decimal
+# y bits coinciden. Aritmética pura de f64 más `exp`: es lo que el motor debe llevar (Rust `std` no trae erfc).
+ERX = 8.45062911510467529297e-01  # 0x3FEB0AC160000000
+EFX8 = 1.02703333676410069053e+00  # 0x3FF06EBA8214DB69
+PP0 = 1.28379167095512558561e-01  # 0x3FC06EBA8214DB68
+PP1 = -3.25042107247001499370e-01  # 0xBFD4CD7D691CB913
+PP2 = -2.84817495755985104766e-02  # 0xBF9D2A51DBD7194F
+PP3 = -5.77027029648944159157e-03  # 0xBF77A291236668E4
+PP4 = -2.37630166566501626084e-05  # 0xBEF8EAD6120016AC
+QQ1 = 3.97917223959155352819e-01  # 0x3FD97779CDDADC09
+QQ2 = 6.50222499887672944485e-02  # 0x3FB0A54C5536CEBA
+QQ3 = 5.08130628187576562776e-03  # 0x3F74D022C4D36B0F
+QQ4 = 1.32494738004321644526e-04  # 0x3F215DC9221C1A10
+QQ5 = -3.96022827877536812320e-06  # 0xBED09C4342A26120
+PA0 = -2.36211856075265944077e-03  # 0xBF6359B8BEF77538
+PA1 = 4.14856118683748331666e-01  # 0x3FDA8D00AD92B34D
+PA2 = -3.72207876035701323847e-01  # 0xBFD7D240FBB8C3F1
+PA3 = 3.18346619901161753674e-01  # 0x3FD45FCA805120E4
+PA4 = -1.10894694282396677476e-01  # 0xBFBC63983D3E28EC
+PA5 = 3.54783043256182359371e-02  # 0x3FA22A36599795EB
+PA6 = -2.16637559486879084300e-03  # 0xBF61BF380A96073F
+QA1 = 1.06420880400844228286e-01  # 0x3FBB3E6618EEE323
+QA2 = 5.40397917702171048937e-01  # 0x3FE14AF092EB6F33
+QA3 = 7.18286544141962662868e-02  # 0x3FB2635CD99FE9A7
+QA4 = 1.26171219808761642112e-01  # 0x3FC02660E763351F
+QA5 = 1.36370839120290507362e-02  # 0x3F8BEDC26B51DD1C
+QA6 = 1.19844998467991074170e-02  # 0x3F888B545735151D
+RA0 = -9.86494403484714822705e-03  # 0xBF843412600D6435
+RA1 = -6.93858572707181764372e-01  # 0xBFE63416E4BA7360
+RA2 = -1.05586262253232909814e+01  # 0xC0251E0441B0E726
+RA3 = -6.23753324503260060396e+01  # 0xC04F300AE4CBA38D
+RA4 = -1.62396669462573470355e+02  # 0xC0644CB184282266
+RA5 = -1.84605092906711035994e+02  # 0xC067135CEBCCABB2
+RA6 = -8.12874355063065934246e+01  # 0xC054526557E4D2F2
+RA7 = -9.81432934416914548592e+00  # 0xC023A0EFC69AC25C
+SA1 = 1.96512716674392571292e+01  # 0x4033A6B9BD707687
+SA2 = 1.37657754143519042600e+02  # 0x4061350C526AE721
+SA3 = 4.34565877475229228821e+02  # 0x407B290DD58A1A71
+SA4 = 6.45387271733267880336e+02  # 0x40842B1921EC2868
+SA5 = 4.29008140027567833386e+02  # 0x407AD02157700314
+SA6 = 1.08635005541779435134e+02  # 0x405B28A3EE48AE2C
+SA7 = 6.57024977031928170135e+00  # 0x401A47EF8E484A93
+SA8 = -6.04244152148580987438e-02  # 0xBFAEEFF2EE749A62
+RB0 = -9.86494292470009928597e-03  # 0xBF84341239E86F4A
+RB1 = -7.99283237680523006574e-01  # 0xBFE993BA70C285DE
+RB2 = -1.77579549177547519889e+01  # 0xC031C209555F995A
+RB3 = -1.60636384855821916062e+02  # 0xC064145D43C5ED98
+RB4 = -6.37566443368389627722e+02  # 0xC083EC881375F228
+RB5 = -1.02509513161107724954e+03  # 0xC09004616A2E5992
+RB6 = -4.83519191608651397019e+02  # 0xC07E384E9BDC383F
+SB1 = 3.03380607434824582924e+01  # 0x403E568B261D5190
+SB2 = 3.25792512996573918826e+02  # 0x40745CAE221B9F0A
+SB3 = 1.53672958608443695994e+03  # 0x409802EB189D5118
+SB4 = 3.19985821950859553908e+03  # 0x40A8FFB7688C246A
+SB5 = 2.55305040643316442583e+03  # 0x40A3F219CEDF3BE6
+SB6 = 4.74528541206955367215e+02  # 0x407DA874E79FE763
+SB7 = -2.24409524465858183362e+01  # 0xC03670E242712D62
+
+
+def _hi_word(x: float) -> int:
+    return (struct.unpack(">Q", struct.pack(">d", x))[0] >> 32) & 0xFFFFFFFF
+
+
+def _erfc1(x: float) -> float:  # |x| en [0,84375; 1,25)
+    s = abs(x) - 1.0
+    p = PA0 + s * (PA1 + s * (PA2 + s * (PA3 + s * (PA4 + s * (PA5 + s * PA6)))))
+    q = 1.0 + s * (QA1 + s * (QA2 + s * (QA3 + s * (QA4 + s * (QA5 + s * QA6)))))
+    return 1.0 - ERX - p / q
+
+
+def _erfc2(ix: int, x: float) -> float:  # |x| en [0,84375; 28)
+    if ix < 0x3FF40000:  # |x| < 1,25
+        return _erfc1(x)
+    x = abs(x)
+    s = 1.0 / (x * x)
+    if ix < 0x4006DB6D:  # |x| < 1/0,35
+        r = RA0 + s * (RA1 + s * (RA2 + s * (RA3 + s * (RA4 + s * (RA5 + s * (RA6 + s * RA7))))))
+        big_s = 1.0 + s * (SA1 + s * (SA2 + s * (SA3 + s * (SA4 + s * (SA5 + s * (SA6 + s * (SA7 + s * SA8)))))))
+    else:
+        r = RB0 + s * (RB1 + s * (RB2 + s * (RB3 + s * (RB4 + s * (RB5 + s * RB6)))))
+        big_s = 1.0 + s * (SB1 + s * (SB2 + s * (SB3 + s * (SB4 + s * (SB5 + s * (SB6 + s * SB7))))))
+    z = struct.unpack(">d", struct.pack(">Q", struct.unpack(">Q", struct.pack(">d", x))[0] & 0xFFFFFFFF00000000))[0]  # x con la parte baja en 0
+    return math.exp(-z * z - 0.5625) * math.exp((z - x) * (z + x) + r / big_s) / x
+
+
+def erfc_msun(x: float) -> float:
+    """erfc(x) de fdlibm. Es el `erfc propio` de PROPUESTA §2.4."""
+    ix = _hi_word(x)
+    sign = ix >> 31
+    ix &= 0x7FFFFFFF
+    if ix >= 0x7FF00000:  # NaN, ±∞
+        return 2.0 * sign + 1.0 / x if x == x else x
+    if ix < 0x3FEB0000:  # |x| < 0,84375
+        if ix < 0x3C700000:  # |x| < 2^-56
+            return 1.0 - x
+        z = x * x
+        r = PP0 + z * (PP1 + z * (PP2 + z * (PP3 + z * PP4)))
+        s = 1.0 + z * (QQ1 + z * (QQ2 + z * (QQ3 + z * (QQ4 + z * QQ5))))
+        y = r / s
+        if sign != 0 or ix < 0x3FD00000:  # x < 1/4
+            return 1.0 - (x + x * y)
+        return 0.5 - (x - 0.5 + x * y)
+    if ix < 0x403C0000:  # |x| < 28
+        return 2.0 - _erfc2(ix, x) if sign != 0 else _erfc2(ix, x)
+    tiny = 2.2250738585072014e-308  # 2^-1022
+    return 2.0 - tiny if sign != 0 else tiny * tiny
+
+
+_erfc_vec = np.frompyfunc(erfc_msun, 1, 1)
 
 
 def ndtr(x) -> np.ndarray:
-    """Φ(x) = ½·erfc(−x/√2), vectorizada. `math.erfc` es el de la libm; el motor debe llevar el suyo (PROPUESTA §2.4)."""
+    """Φ(x) = ½·erfc(−x/√2), vectorizada, con el erfc propio de fdlibm (`erfc_msun`)."""
     x = np.asarray(x, dtype=np.float64)
     return 0.5 * _erfc_vec(-x / _SQRT2).astype(np.float64)
 
@@ -204,7 +317,7 @@ def ndtr_s(x: float) -> float:
         return 1.0
     if x == -math.inf:
         return 0.0
-    return 0.5 * math.erfc(-x / _SQRT2)
+    return 0.5 * erfc_msun(-x / _SQRT2)
 
 
 def ndtri_s(p: float) -> float:
@@ -932,14 +1045,16 @@ class CliEvaluator:
         m["analysis"].pop("probabilistic", None)
         return self.run(m)
 
-    def fos(self, model: dict, method: str, surface: dict) -> tuple[float | None, str | None]:
-        """(F, None) si la muestra es válida (Converged, finito, > 0); (None, causa) si no: causa = «estado: razón»."""
+    def fos(self, model: dict, method: str, surface: dict | None) -> tuple[float | None, str | None]:
+        """(F, None) si la muestra es válida (Converged, finito, > 0); (None, causa) si no: causa = «estado: razón».
+        `surface = None` es el modo `search_per_sample`: se conserva `analysis.search` y cada muestra repite la búsqueda."""
         m = copy.deepcopy(model)
         a = m["analysis"]
         a["methods"] = [method]
-        a.pop("search", None)
-        a["surface"] = {"type": "polyline", "points": surface["points"]} if "points" in surface else \
-            {"type": "circle", "xc": surface["xc"], "yc": surface["yc"], "r": surface["r"]}
+        if surface is not None:
+            a.pop("search", None)
+            a["surface"] = {"type": "polyline", "points": surface["points"]} if "points" in surface else \
+                {"type": "circle", "xc": surface["xc"], "yc": surface["yc"], "r": surface["r"]}
         try:
             res = self.run(m)["results"][0]
         except RuntimeError as e:
@@ -1147,7 +1262,8 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
                 if meth == "taylor":
                     r = taylor(model, vars_, R, name, surf, ev)
                 else:
-                    F, why = run_samples(model, vars_, draw.X, name, surf, ev)
+                    # `search_per_sample`: la superficie de cada muestra es la de su propia búsqueda (surface=None al CLI)
+                    F, why = run_samples(model, vars_, draw.X, name, None if mode == "search_per_sample" else surf, ev)
                     r = reliability_stats(F, why, draw.X, vars_, store)
                 ro["results"].append({"method": name, "surface": surf, **r})
             rep["reliability"] = ro
