@@ -10,9 +10,11 @@
 //   borde) en la vertical del pie, y se informa con su signo: positiva si la superficie pasa bajo el fondo del muro, negativa si lo cruza.
 // - **Vigencia y descarte (MB-E31.3).** Con el resultado desactualizado el bloque no dice nada del muro; si el talud cambió (regiones,
 //   material rígido, anclajes, k_h o k_v) el origen se descarta y no revive al deshacer.
+// - **Sin origen (MB-E32.1).** La detección de bases en el material del muro (`id` exacto `muro-rigido`) no depende del origen: con el origen
+//   descartado, o sin origen (un archivo reabierto, un borrador sin origen), una base en él bloquea igual. La vigencia se agrega al bloqueo,
+//   no lo reemplaza.
 
 import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
-import { describeWarning, warningContext } from '../engine/warnings';
 import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import { formatFs } from '../ui/formatFs';
@@ -23,6 +25,10 @@ import type { WallOrigin } from './wallToSlope';
 export const BLOCKED_TEXT = 'La superficie crítica cruza el muro: este FS no es el de estabilidad global.';
 export const APART_TEXT = 'La superficie crítica no llega a la vertical del pie del muro.';
 export const CHANGED_TEXT = 'El talud cambió: la revisión del muro ya no aplica.';
+/** MB-E32.1: el bloqueo cuando el origen está descartado o no existe (la revisión contra el pie no aplica, pero la base en el rígido sí). */
+export const BLOCKED_NO_ORIGIN_TEXT = 'La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.';
+/** MB-E32.1: sin origen (archivo reabierto o borrador sin origen) solo se puede revisar el material de las bases. */
+export const NO_ORIGIN_TEXT = 'Este talud no conserva el origen del muro (por ejemplo, se abrió desde un archivo): solo se revisa si la superficie cruza la región rígida.';
 export const STALE_TEXT = 'Resultados desactualizados: pulse «Calcular»';
 export const OUTSIDE_MASS_TEXT = 'Los anclajes no intervienen en la superficie crítica.';
 export const NOT_A_DESIGN_TEXT = 'Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.';
@@ -32,8 +38,23 @@ export const FS_REQUIRED_TEXT =
 /** MB-E31.5: la nota de que la búsqueda es circular. */
 export const CIRCULAR_NOTE =
   'La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).';
-/** MB-E31.5: algún método de la búsqueda que dio el mínimo trae avisos del motor (los de severidad «aviso» de Diagnósticos, no las notas). */
+/** MB-E32.3 (sobre MB-E31.5): algún método de la búsqueda no circular trae uno de `NON_CIRCULAR_FLAG_CODES`, sea nota o aviso en Diagnósticos. */
 export const ENGINE_FLAGGED_TEXT = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
+/** MB-E32.3: la línea fija de todo mínimo no circular, con o sin avisos del motor. */
+export const NON_CIRCULAR_FIXED_TEXT = 'Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.';
+/**
+ * MB-E32.3: los códigos del motor que marcan una búsqueda no circular como dudosa (raíz con λ negativo, varias raíces admisibles, normal efectiva
+ * negativa, cortante entre dovelas sobre la resistencia, tracción global rechazada). Importa el código, no su severidad en Diagnósticos: la misma
+ * condición era «nota» o «aviso» según una dovela más o menos (FHWA con 20, 30, 40, 60 y 80 dovelas no llevaba la frase, y con 45, 50 y 100, sí).
+ */
+export const NON_CIRCULAR_FLAG_CODES: readonly string[] = [
+  'negative_lambda',
+  'multiple_admissible_roots',
+  'negative_effective_normal',
+  'negative_effective_normal_major',
+  'interslice_shear_exceeds_strength',
+  'non_circular_global_tension_rejected',
+];
 export const NON_CIRCULAR_BUTTON = 'Buscar también superficies no circulares';
 /** MB-E31.6: igual para todos los tipos de muro. */
 export const VALIDATION_TEXT =
@@ -48,13 +69,27 @@ export const REVIEW_TITLE = 'Revisión del muro';
 export const GEO5_POLYGONAL_FS = 1.58;
 /**
  * Lo que el motor da sobre el modelo de GEO5, cap. 8 (`bridge/fixtures/geo5_cap8_restringida.ogs.json`), con la búsqueda no circular que
- * activa el botón (3 semillas, 33 vértices; Spencer): 1,457, a −7,8 % de 1,58, fuera de ±5 %. No se ajustó la representación para forzarlo:
- * `globalStability.engine.test.ts` lo mide con el WASM y falla si cambia.
+ * activa el botón (3 semillas, 33 vértices): Spencer 1,457, a −7,8 % de 1,58, y Morgenstern-Price 1,342 (MB-E32.4), a −15,1 %: los dos
+ * fuera de ±5 %. No se ajustó la representación para forzarlo: `globalStability.engine.test.ts` lo mide con el WASM y falla si cambia.
  */
 export const GEO5_NON_CIRCULAR_MEASURED = 1.457;
+export const GEO5_NON_CIRCULAR_MP_MEASURED = 1.342;
 /** FHWA-IF-99-015, ap. A, ej. 1: FS publicado (el mínimo tras el anclaje superior). */
 export const FHWA_PUBLISHED_FS = 2.5;
 export const FHWA_TITLE_MARK = 'FHWA-IF-99-015';
+/** MB-E32.4: la línea de un ejemplo publicado cuando el muro de origen no es el del catálogo. */
+export const MODIFIED_MODEL_TEXT = 'Modelo modificado: no se compara con el ejemplo publicado.';
+
+/**
+ * MB-E32.4: los ejemplos publicados del catálogo (`wall/examples`) con los que se compara, por el `file` del ejemplo. `key` es la clave de sus
+ * entradas (`wallInputsKey`: el documento sin `meta`, con las claves ordenadas): se copia aquí para que el editor no cargue el catálogo (la ruta
+ * de muros mide su JS) y una prueba (`wallReview.test.ts`) falla si el ejemplo del catálogo deja de coincidir con ella.
+ */
+export const PUBLISHED_EXAMPLES: Readonly<Record<string, { key: string }>> = {
+  fhwa_ejemplo_1: {
+    key: '{"anchors":{"bond":{"factor_of_safety":2,"length_step":0.5,"max_length":12,"min_length":4.5,"ultimate_transfer":100},"inclination":15,"min_cover":4.5,"rows":[{"depth":2.5},{"depth":6.25}],"spacing":2.5,"tendon":{"strand_smts":260.7,"type":"strand"},"unbonded":{"margin":"auto","min_length":4.5}},"format":"opengeoslide-wall","ground":{"below_subgrade":{"cohesion":0,"friction_angle":39,"unit_weight":18},"retained":{"cohesion":0,"friction_angle":33,"unit_weight":18},"surcharge":11,"water":"none"},"optimization":{"inclination":{"from":10,"step":5,"to":30},"objective":{"count":"ceil","embedment":"minimum"},"spacing":{"from":2,"step":0.2,"to":3.6}},"pile":{"allowable_ratio":0.55,"catalog":"builtin_w_shapes","embedment":{"active_pressure":true,"factor_of_safety":1.5,"length_step":0.5,"method":"broms"},"radial_clearance":0.05,"steel_yield":345},"units":"SI","version":"0.1","wall":{"height":10,"length":100,"shaft_diameter":0.6,"type":"soldier_pile_lagging"}}',
+  },
+};
 
 const MINUS = '\u2212';
 const comma = (n: number, digits: number): string => n.toFixed(digits).replace('.', ',').replace('-', MINUS);
@@ -69,9 +104,13 @@ export function underFootText(depth: number): string {
   return `La superficie crítica pasa bajo el pie del muro (a ${comma(depth, 2)} m).`;
 }
 
-/** «La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). …» */
+/** MB-E32.12: lo que el modelo no hace con las pilas bajo el fondo (no se cuenta su resistencia) y lo que eso no es. Sin «el FS es conservador». */
+export const PILES_TEXT =
+  'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
+
+/** «La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan…» */
 export function embeddedText(cut: EmbeddedCut): string {
-  return `La superficie crítica corta el tramo empotrado de las pilas (a ${comma(cut.depth, 2)} m bajo el fondo; la punta está a ${comma(cut.tip, 2)} m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.`;
+  return `La superficie crítica corta el tramo empotrado de las pilas (a ${comma(cut.depth, 2)} m bajo el fondo; la punta está a ${comma(cut.tip, 2)} m). ${PILES_TEXT}`;
 }
 
 /** Texto con símbolos para el PDF y los anuncios, que no llevan subíndice real: `k_h` → `kh`, salvo dentro de «…». */
@@ -82,14 +121,38 @@ export function plainSymbols(text: string): string {
     .join('');
 }
 
+/**
+ * El origen con la identidad del muro de que viene (MB-E32.4): `example` es el `file` del ejemplo del catálogo con cuyas entradas el muro es
+ * igual, o `null` si no es igual a ninguno. Sin el campo (un borrador anterior, un origen que no lo trae), la identidad se desconoce.
+ */
+export type IdentifiedOrigin = WallOrigin & { example?: string | null };
+
+/** Las entradas de un documento de muro: todo menos `meta` (título e identificador), con las claves ordenadas y sin nulos. `null` si no es JSON. */
+export function wallInputsKey(text: string): string | null {
+  try {
+    const doc: unknown = JSON.parse(text);
+    if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return null;
+    const { meta: _meta, ...inputs } = doc as Record<string, unknown>;
+    return stable(inputs);
+  } catch {
+    return null;
+  }
+}
+
+/** El ejemplo publicado del catálogo al que el muro es igual campo a campo en sus entradas, o `null` (muro modificado, sin texto o sin ejemplo igual). */
+export function publishedExampleOf(text: string | undefined): string | null {
+  const key = text === undefined ? null : wallInputsKey(text);
+  return key === null ? null : (Object.entries(PUBLISHED_EXAMPLES).find(([, p]) => p.key === key)?.[0] ?? null);
+}
+
 // ───────── Material rígido ─────────
 
-/** `RIGID_NAME` de `wallToSlope.ts` (una prueba comprueba que coinciden): aquí no se importa para que el editor no cargue el mapeo. */
-export const RIGID_NAME_PREFIX = 'Muro (región rígida)';
+/** El `id` del material de la región rígida que crea el puente (`RIGID_IDS` de `rows.ts`; una prueba lo comprueba): aquí no se importa para que el editor no cargue el mapeo. */
+export const RIGID_MATERIAL_ID = 'muro-rigido';
 
-/** El material de la región rígida del puente (o el de su tramo bajo el fondo). */
+/** El material de la región rígida del puente (MB-E32.1): por su `id` exacto, no por el nombre ni por un prefijo (R-3-13b). */
 export function isRigidMaterial(m: { id: string; name?: string | null }): boolean {
-  return m.id.startsWith('muro-rigido') || (m.name ?? '').startsWith(RIGID_NAME_PREFIX);
+  return m.id === RIGID_MATERIAL_ID;
 }
 
 // ───────── Geometría ─────────
@@ -221,8 +284,12 @@ export interface ReviewContext {
   changed: boolean;
 }
 
+/** MB-E32.1: de dónde viene lo que el bloque sabe del muro: el origen vigente, el origen descartado o ningún origen (archivo reabierto, borrador sin origen). */
+export type OriginState = 'current' | 'changed' | 'none';
+
 export interface WallReviewResult {
   status: WallReviewStatus;
+  originState: OriginState;
   /** Métodos que convergieron y cruzan el muro (base de una dovela en el rígido, o distancia con signo negativa). */
   crossing: MethodKind[];
   /** Distancia con signo bajo el pie de la superficie del método con menor FS, m; `null` si no llega a la vertical del pie. */
@@ -236,10 +303,14 @@ export interface WallReviewResult {
 }
 
 /**
- * Revisa el resultado contra el origen del muro. Sin informe, o sin un método convergido con superficie, no hay revisión (`null`). Si el
- * origen se descartó, `changed`; si el resultado no es el del modelo que se ve, `stale`: en los dos casos no se mide nada.
+ * Revisa el resultado contra el origen del muro. Sin informe, o sin un método convergido con superficie, no hay revisión (`null`).
+ * - Con el origen vigente (MB-E31.4): una base en el material del muro o una distancia con signo negativa bloquea.
+ * - MB-E32.1: con el origen descartado (`ctx.changed`) o sin origen (`origin` nulo), una base en el material del muro bloquea igual; la
+ *   distancia al pie ya no se mide (el origen no es el de este talud). Sin cruce, el origen descartado dice `changed` y sin origen no hay
+ *   revisión: es un talud como cualquiera.
+ * - Si el resultado no es el del modelo que se ve, `stale`: no se mide nada (con el origen descartado, `changed`; sin origen, nada).
  */
-export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ctx: ReviewContext): WallReviewResult | null {
+export function reviewWall(origin: WallOrigin | null, report: AnalysisReport | null, ctx: ReviewContext): WallReviewResult | null {
   if (report === null) return null;
   const outsideMass = report.results.some((r) => r.warnings.includes('reinforcement_outside_mass'));
   const curves = report.results.flatMap((r) => {
@@ -248,23 +319,27 @@ export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ct
   });
   if (curves.length === 0) return null;
   const methods = curves.map(({ r }) => r.method);
-  const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods };
-  if (ctx.changed) return { ...base, status: 'changed' };
-  if (!ctx.current) return { ...base, status: 'stale' };
+  const originState: OriginState = origin === null ? 'none' : ctx.changed ? 'changed' : 'current';
+  const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods, originState };
+  if (originState === 'changed' && !ctx.current) return { ...base, status: 'changed' };
+  if (!ctx.current) return originState === 'none' ? null : { ...base, status: 'stale' };
   const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
-    const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
+    if (origin === null || originState !== 'current') return { r, depth: null, embedded: null, crosses: inRigid };
+    const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     return { r, depth, embedded, crosses: inRigid || (depth !== null && depth < 0) };
   });
   const crossing = measured.filter((m) => m.crosses).map((m) => m.r.method);
   // La superficie «crítica» es la del método con el menor FS.
   const critical = measured.reduce((a, b) => ((b.r.fos ?? Infinity) < (a.r.fos ?? Infinity) ? b : a));
   const { depth, embedded } = critical;
-  if (crossing.length > 0) return { status: 'blocked', crossing, depth, embedded: null, outsideMass, methods };
+  if (crossing.length > 0) return { status: 'blocked', crossing, depth, embedded: null, outsideMass, methods, originState };
+  if (originState === 'changed') return { ...base, status: 'changed' };
+  if (originState === 'none') return null;
   // La crítica corta el tramo empotrado: no «pasa bajo el pie» (la punta de la pila está más abajo) y no cruza ningún polígono rígido.
-  if (embedded !== null) return { status: 'embedded', crossing, depth, embedded, outsideMass, methods };
-  return { status: depth === null ? 'apart' : 'under', crossing, depth, embedded: null, outsideMass, methods };
+  if (embedded !== null) return { status: 'embedded', crossing, depth, embedded, outsideMass, methods, originState };
+  return { status: depth === null ? 'apart' : 'under', crossing, depth, embedded: null, outsideMass, methods, originState };
 }
 
 // ───────── Búsqueda circular y no circular ─────────
@@ -288,8 +363,12 @@ export interface SearchMinima {
  * El mínimo de la búsqueda circular y el de la no circular de los métodos que convergieron (MB-E31.5). Con `search.non_circular`, el FS
  * circular es el del mejor círculo antes de refinar (`seed_fos`) y el no circular el de la mejor polilínea (`polyline_fos`); sin él, la
  * forma de la superficie dice de cuál se trata.
+ *
+ * MB-E32.2: `circularReport` es el resultado circular vigente antes de pulsar «Buscar también superficies no circulares» (todos sus métodos,
+ * Bishop incluido): la búsqueda no circular no admite Bishop, y sin él el «circular» saldría de las semillas de Spencer y M-P, más alto que el
+ * que ya se había calculado. Su mínimo (con el método que lo dio) se compara con el del nuevo informe.
  */
-export function searchMinima(report: AnalysisReport): SearchMinima {
+export function searchMinima(report: AnalysisReport, circularReport: AnalysisReport | null = null): SearchMinima {
   let circular: SearchMinimum | null = null;
   let nonCircular: SearchMinimum | null = null;
   let active = false;
@@ -308,6 +387,12 @@ export function searchMinima(report: AnalysisReport): SearchMinima {
       circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
     }
   }
+  if (active && circularReport !== null) {
+    for (const r of circularReport.results) {
+      if (r.status !== 'converged' || r.fos === null || !Number.isFinite(r.fos) || 'points' in r.surface || r.search?.non_circular) continue;
+      circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
+    }
+  }
   const best = circular === null ? nonCircular : nonCircular === null ? circular : lower(circular, nonCircular);
   return { nonCircularActive: active, circular, nonCircular, best };
 }
@@ -321,8 +406,10 @@ export interface ReviewText {
   blocked: boolean;
   /** Detalle del resultado: la distancia ya está en `status`; aquí el sismo, la representación y el aviso de los anclajes. */
   details: string[];
-  /** El FS mínimo de las búsquedas circular y no circular, si la no circular está activa. */
+  /** El FS mínimo de las búsquedas circular y no circular, si la no circular está activa (con la frase de los avisos del motor, si la hay). */
   search: string | null;
+  /** MB-E32.3: la línea fija de todo mínimo no circular (`NON_CIRCULAR_FIXED_TEXT`); `null` si el mínimo no es no circular o no se da. */
+  searchNote: string | null;
   /** Lo que la revisión no es: el descargo, el FS exigible y la nota de la búsqueda circular. */
   notes: string[];
   /** La línea de validación honesta y, según el caso, la de FHWA y la de GEO5 no circular. */
@@ -336,60 +423,77 @@ function seismicLine(origin: WallOrigin): string | null {
   return `Sismo pseudoestático: k_h = ${comma(s.kh, 3)} y k_v = ${comma(s.kv, 3)} (k_v positivo hacia abajo, como en el talud).`;
 }
 
-/** FHWA-IF-99-015, ej. 1: «el motor da X frente a 2,5 publicado (Y %)», solo si el título del talud lo nombra. */
-export function fhwaLine(title: string, fos: number): string | null {
-  if (!title.includes(FHWA_TITLE_MARK)) return null;
-  return `FHWA-IF-99-015, ej. 1: el motor da ${formatFs(fos)} frente a ${comma(FHWA_PUBLISHED_FS, 1)} publicado (${percentText(fos, FHWA_PUBLISHED_FS)}), sin validar: la fuente no da método ni superficie.`;
+/**
+ * FHWA-IF-99-015, ej. 1: «el motor da X frente a 2,5 publicado (Y %)», solo si el muro de origen es el ejemplo canónico del catálogo, por su
+ * identidad (`example`, MB-E32.4) y no por el título. Con el título de FHWA pero otro muro, o sin identidad, «Modelo modificado…»; sin el título,
+ * nada.
+ */
+export function fhwaLine(example: string | null | undefined, title: string, fos: number): string | null {
+  if (example === 'fhwa_ejemplo_1') {
+    return `FHWA-IF-99-015, ej. 1: el motor da ${formatFs(fos)} frente a ${comma(FHWA_PUBLISHED_FS, 1)} publicado (${percentText(fos, FHWA_PUBLISHED_FS)}), sin validar: la fuente no da método ni superficie.`;
+  }
+  return title.includes(FHWA_TITLE_MARK) ? MODIFIED_MODEL_TEXT : null;
 }
 
 function geo5NonCircularLine(): string {
-  const measured = formatFs(GEO5_NON_CIRCULAR_MEASURED);
-  return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${measured} sobre su modelo (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)}): no validado.`;
+  const spencer = `${formatFs(GEO5_NON_CIRCULAR_MEASURED)} con Spencer (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)})`;
+  const mp = `${formatFs(GEO5_NON_CIRCULAR_MP_MEASURED)} con Morgenstern-Price (${percentText(GEO5_NON_CIRCULAR_MP_MEASURED, GEO5_POLYGONAL_FS)})`;
+  return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${spencer} y ${mp} sobre su modelo: no validado.`;
 }
 
-/** ¿El resultado trae algún aviso del motor de severidad «aviso»? La misma clasificación que `issuesFromReport` (editor/app/diagnostics.ts). */
-function hasEngineWarning(r: MethodReport): boolean {
-  const ctx = warningContext(r);
-  return r.warnings.some((code) => describeWarning(code, ctx).severity === 'aviso');
+/**
+ * ¿Algún método de la búsqueda no circular trae uno de los códigos que la marcan? Se clasifica por la búsqueda ejecutada (MB-E32.3), no por la
+ * forma final de la superficie: un método con `search.non_circular` cuenta aunque su resultado sea un círculo, y también una polilínea fija.
+ */
+function nonCircularFlagged(report: AnalysisReport): boolean {
+  return report.results.some((r) => (r.search?.non_circular !== undefined || 'points' in r.surface) && r.warnings.some((code) => NON_CIRCULAR_FLAG_CODES.includes(code)));
 }
 
 /** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
-export function reviewText(review: WallReviewResult, origin: WallOrigin, report: AnalysisReport | null, title: string): ReviewText {
-  const empty: ReviewText = { status: '', blocked: false, details: [], search: null, notes: [], validation: [] };
+export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | null, report: AnalysisReport | null, title: string, circularReport: AnalysisReport | null = null): ReviewText {
+  const empty: ReviewText = { status: '', blocked: false, details: [], search: null, searchNote: null, notes: [], validation: [] };
   if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
   if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
   const blocked = review.status === 'blocked';
   const details: string[] = [];
-  const seismic = seismicLine(origin);
+  // Lo que el origen dice (k_h y representación) solo vale mientras el origen es el de este talud.
+  const valid = origin !== null && review.originState === 'current';
+  const seismic = valid ? seismicLine(origin) : null;
   if (seismic) details.push(seismic);
-  if (origin.representation) details.push(origin.representation);
+  if (valid && origin.representation) details.push(origin.representation);
   if (blocked && review.crossing.length > 0) details.push(`Cruzan el muro: ${review.crossing.map((m) => METHOD_LABELS[m]).join(', ')}.`);
+  // MB-E32.1: la vigencia se agrega al bloqueo, no lo reemplaza.
+  if (blocked && review.originState === 'changed') details.push(CHANGED_TEXT);
+  if (blocked && review.originState === 'none') details.push(NO_ORIGIN_TEXT);
   if (review.outsideMass) details.push(OUTSIDE_MASS_TEXT);
-  const minima = report ? searchMinima(report) : null;
+  const minima = report ? searchMinima(report, circularReport) : null;
   let search: string | null = null;
+  let searchNote: string | null = null;
   if (minima?.nonCircularActive && minima.best && !blocked) {
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
     const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
     search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
-    // MB-E31.5: si algún método de la búsqueda que dio el mínimo (la misma superficie: polilínea o círculo) trae un aviso del motor, la cifra entera es dudosa.
-    const sameSurface = report?.results.filter((r) => r.status === 'converged' && ('points' in r.surface) === (minima.best!.surface === 'non_circular')) ?? [];
-    if (sameSurface.some(hasEngineWarning)) search += ` ${ENGINE_FLAGGED_TEXT}`;
+    // MB-E32.3: la frase va si cualquier método de la búsqueda no circular trae alguno de los códigos; la línea fija, con todo mínimo no circular.
+    if (report && nonCircularFlagged(report)) search += ` ${ENGINE_FLAGGED_TEXT}`;
+    if (minima.best.surface === 'non_circular') searchNote = NON_CIRCULAR_FIXED_TEXT;
   }
   const notes = [NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT];
   if (!minima?.nonCircularActive) notes.push(CIRCULAR_NOTE);
   const validation = [VALIDATION_TEXT];
   // La cifra de FHWA es la del motor sobre este talud: con la superficie cruzando el muro no es de nadie.
-  const fhwa = !blocked && minima?.best ? fhwaLine(title, minima.best.fos) : null;
+  const fhwa = !blocked && minima?.best ? fhwaLine(origin?.example, title, minima.best.fos) : null;
   if (fhwa) validation.push(fhwa);
   if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
   const status = blocked
-    ? BLOCKED_TEXT
+    ? valid
+      ? BLOCKED_TEXT
+      : BLOCKED_NO_ORIGIN_TEXT
     : review.status === 'embedded' && review.embedded !== null
       ? embeddedText(review.embedded)
       : review.status === 'under' && review.depth !== null
         ? underFootText(review.depth)
         : APART_TEXT;
-  return { status, blocked, details, search, notes, validation };
+  return { status, blocked, details, search, searchNote, notes, validation };
 }
 
 /**
@@ -398,9 +502,33 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin, report:
  */
 export function reviewSection(review: WallReviewResult, text: ReviewText): WallReviewSection {
   const state = review.status === 'changed' ? 'El talud cambió' : review.status === 'stale' ? 'Resultados desactualizados' : text.blocked ? 'Bloquea' : 'Sin bloqueo';
-  const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...text.notes, ...text.validation].map(plainSymbols);
+  const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...(text.searchNote ? [text.searchNote] : []), ...text.notes, ...text.validation].map(plainSymbols);
   const methods = text.blocked ? review.methods.map((m) => ({ name: METHOD_LABELS[m], fs: INVALID_FS_TEXT })) : [];
   return { state, blocked: text.blocked, paragraphs, methods };
+}
+
+/** Lo que el editor necesita de un cálculo para revisar el muro: el informe y el modelo que se calculó. */
+export interface ReviewedRun {
+  report: AnalysisReport;
+  doc: { materials: ReviewContext['materials']; meta?: { title?: string | null } };
+}
+
+/**
+ * La revisión y sus textos tal como el editor los muestra (bloque, chip, HUD, anuncio, tabla, Informe y PDF), con el estado del origen
+ * (`null` si el talud no viene de un muro o se abrió sin él) y el documento que se ve. `null` si no hay nada que decir.
+ */
+export function buildWallReview(
+  state: WallState | null,
+  doc: SignedDoc & { meta?: { title?: string | null } },
+  run: ReviewedRun | null,
+  current: boolean,
+  circularReport: AnalysisReport | null = null,
+): { review: WallReviewResult; text: ReviewText } | null {
+  const report = run?.report ?? null;
+  const changed = state !== null && wallChanged(state, doc);
+  const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
+  if (review === null) return null;
+  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────
@@ -408,7 +536,16 @@ export function reviewSection(review: WallReviewResult, text: ReviewText): WallR
 /** Lo que de un talud (`ModelDoc`) mira la firma del origen. */
 export interface SignedDoc {
   regions: readonly { material: string; polygon: readonly Point[] }[];
-  materials: readonly { id: string; name?: string | null; cohesion?: number | null; friction_angle?: number | null; unit_weight?: number | null }[];
+  materials: readonly {
+    id: string;
+    name?: string | null;
+    model?: string | null;
+    cohesion?: number | null;
+    friction_angle?: number | null;
+    unit_weight?: number | null;
+    unit_weight_sat?: number | null;
+    ru?: number | null;
+  }[];
   reinforcements?: readonly unknown[];
   analysis?: { seismic?: { kh?: number; kv?: number } | null };
 }
@@ -426,13 +563,14 @@ function stable(value: unknown): string {
 }
 
 /**
- * La firma de lo que la revisión valida: las regiones (y con ellas el material de cada una), c′, φ′ y γ del material rígido, los refuerzos
- * (cabezas, puntas y capacidades, y todo lo demás de cada uno) y k_h y k_v. Cambiar cualquiera de ellos descarta el origen.
+ * La firma de lo que la revisión valida: las regiones (y con ellas el material de cada una), el modelo, c′, φ′, γ, γ_sat y r_u del material
+ * rígido (MB-E32.10: γ_sat y r_u cambian el peso y el empuje sin tocar la geometría; r_u ausente es 0), los refuerzos (cabezas, puntas y
+ * capacidades, y todo lo demás de cada uno) y k_h y k_v. Cambiar cualquiera de ellos descarta el origen.
  */
 export function originSignature(doc: SignedDoc): string {
   return stable({
     regions: doc.regions.map((r) => [r.material, r.polygon]),
-    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.cohesion, m.friction_angle, m.unit_weight]),
+    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
     reinforcements: doc.reinforcements ?? [],
     seismic: [doc.analysis?.seismic?.kh ?? 0, doc.analysis?.seismic?.kv ?? 0],
   });
@@ -440,12 +578,12 @@ export function originSignature(doc: SignedDoc): string {
 
 /** El origen con la firma del talud que lo creó y si ya se descartó (no revive al deshacer). */
 export interface WallState {
-  origin: WallOrigin;
+  origin: IdentifiedOrigin;
   signature: string;
   changed: boolean;
 }
 
-export function startWallState(origin: WallOrigin, doc: SignedDoc): WallState {
+export function startWallState(origin: IdentifiedOrigin, doc: SignedDoc): WallState {
   return { origin, signature: originSignature(doc), changed: false };
 }
 
@@ -468,5 +606,6 @@ export function parseWallState(raw: unknown): WallState | null {
   const seismic = o.seismic;
   if (seismic !== undefined && seismic !== null && !(typeof seismic === 'object' && isNum((seismic as { kh?: unknown }).kh) && isNum((seismic as { kv?: unknown }).kv))) return null;
   if (o.representation !== undefined && typeof o.representation !== 'string') return null;
-  return { origin: o as unknown as WallOrigin, signature: s.signature, changed: s.changed };
+  if (o.example !== undefined && o.example !== null && typeof o.example !== 'string') return null;
+  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, changed: s.changed };
 }

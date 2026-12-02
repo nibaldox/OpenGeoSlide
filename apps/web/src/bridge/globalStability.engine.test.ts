@@ -14,9 +14,9 @@
 //   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5633 / 1,5752 / 1,5834 (Bishop, Spencer, Morgenstern-Price;
 //   −37,5 % / −37,0 % / −36,7 % frente a 2,5). Se fija como regresión (±0,5 %). Historia: con la franja continua bajo el fondo daba 2,027 /
 //   2,047 / 2,054 (−18,9 %), que no era el lado seguro. Con la búsqueda no circular del botón (3 semillas): Spencer 1,1096 y
-//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda del mínimo los trae.
+//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda trae alguno de los seis códigos de MB-E32.3 (nota o aviso).
 // - GEO5, cap. 8, con la búsqueda no circular del botón: Spencer 1,457 y Morgenstern-Price 1,342, ambos solo con la nota
-//   `non_circular_large_change`: la frase de «El motor marcó esta búsqueda con avisos» no aplica (MB-E31.5).
+//   `non_circular_large_change`, que no es uno de los seis códigos de MB-E32.3: la frase de «El motor marcó esta búsqueda con avisos» no aplica.
 // - Craig, ejemplo 6.4, por el puente: sin FS publicado; regresión (±0,5 %).
 
 import { readFileSync } from 'node:fs';
@@ -28,8 +28,9 @@ import type { Circle, Model } from '../engine/types';
 import { WALL_EXAMPLES } from '../wall/examples';
 import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
 import { analyzeWithWasm, slopeWasmBuilt } from './slopeWasm.testutil';
-import { ENGINE_FLAGGED_TEXT, GEO5_NON_CIRCULAR_MEASURED, fhwaLine, GEO5_POLYGONAL_FS, isRigidMaterial, reviewText, reviewWall, searchMinima } from './wallReview';
-import { RIGID_COHESION, RIGID_FRICTION, wallToSlope } from './wallToSlope';
+import { slopeStart } from '../editor/app/slopeStart';
+import { ENGINE_FLAGGED_TEXT, GEO5_NON_CIRCULAR_MEASURED, GEO5_NON_CIRCULAR_MP_MEASURED, MODIFIED_MODEL_TEXT, type IdentifiedOrigin, fhwaLine, GEO5_POLYGONAL_FS, isRigidMaterial, NON_CIRCULAR_FIXED_TEXT, NON_CIRCULAR_FLAG_CODES, reviewText, reviewWall, searchMinima } from './wallReview';
+import { RIGID_COHESION, RIGID_FRICTION, wallToSlope, type WallToSlopeSeed } from './wallToSlope';
 
 type Report = Awaited<ReturnType<typeof analyzeWithWasm>>;
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -120,6 +121,9 @@ describe.skipIf(!slopeWasmBuilt)('GEO5, manual de ingeniería, cap. 8: talud con
     within(spencer, GEO5_NON_CIRCULAR_MEASURED, 0.005);
     expect(Math.abs(spencer - GEO5_POLYGONAL_FS) / GEO5_POLYGONAL_FS, 'fuera de ±5 %: la línea de validación no puede decir «validado»').toBeGreaterThan(0.05);
     expect(mp).toBeLessThan(spencer);
+    // MB-E32.4: la línea de GEO5 cita los dos métodos; sus cifras son las medidas aquí (±0,5 %).
+    within(mp, GEO5_NON_CIRCULAR_MP_MEASURED, 0.005);
+    expect(Math.abs(mp - GEO5_POLYGONAL_FS) / GEO5_POLYGONAL_FS, 'M-P también fuera de ±5 %').toBeGreaterThan(0.05);
     // Las superficies son polilíneas y no cruzan el muro (ninguna dovela en el rígido).
     expect(r.results.every((m) => 'points' in m.surface)).toBe(true);
     const rigid = restringida.regions.filter((x) => x.material === 'muro-rigido').map((x) => x.polygon);
@@ -140,7 +144,9 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const example = WALL_EXAMPLES.find((e) => e.file === file)!;
     const result = wallToSlope(JSON.parse(example.text), JSON.parse(wall.wall_design_json(example.text)));
     expect(result.blockers, result.rows.filter((x) => x.status === 'block').map((x) => x.note).join(' | ')).toBe(0);
-    const seed = result.seed!;
+    // El origen lleva la identidad del muro como en la web: `slopeStart` con el texto del muro (MB-E32.4).
+    const start = slopeStart({ fromWall: result.seed!, wallText: example.text });
+    const seed: Omit<WallToSlopeSeed, 'origin'> & { origin: IdentifiedOrigin } = { ...result.seed!, origin: start.from === 'wall' ? start.origin : result.seed!.origin };
     const report = await analyzeWithWasm(seed.model);
     return { seed, report, review: reviewOf(seed.origin, seed.model.materials, report) };
   };
@@ -172,7 +178,8 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     // La línea de FHWA del bloque trae el FS del motor y su diferencia con 2,5, calculados por `fhwaLine` con la cifra mínima (Bishop).
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
     const minimum = fos(report, 'bishop');
-    expect(text.validation[1]).toBe(fhwaLine(seed.model.meta.title ?? '', minimum));
+    expect(text.validation[1]).toBe(fhwaLine(seed.origin.example, seed.model.meta.title ?? '', minimum));
+    expect(seed.origin.example).toBe('fhwa_ejemplo_1');
     expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
   }, SLOW);
 
@@ -225,6 +232,75 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const names = new Set(report.results[0]!.slices.map((s) => s.material));
     expect([...names].sort()).toEqual([0, 1]);
   }, SLOW);
+
+  it('MB-E32.4 (R-1-04, R-2-03, R-3-10): FHWA con H = 9,8 m y con H = 6 m (mismo título) dice «Modelo modificado…» y no compara con 2,5; el canónico compara', async () => {
+    const wall = (await loadRealWallModule())!;
+    const fhwa = WALL_EXAMPLES.find((e) => e.file === 'fhwa_ejemplo_1')!;
+    const variants: [string, string][] = [
+      ['H = 9,8 m', JSON.stringify({ ...JSON.parse(fhwa.text), wall: { ...JSON.parse(fhwa.text).wall, height: 9.8 } })],
+      ['H = 6 m', JSON.stringify({ ...JSON.parse(fhwa.text), wall: { ...JSON.parse(fhwa.text).wall, height: 6 }, anchors: { ...JSON.parse(fhwa.text).anchors, rows: [{ depth: 1.5 }, { depth: 3.8 }] } })],
+    ];
+    for (const [name, text] of variants) {
+      const result = wallToSlope(JSON.parse(text), JSON.parse(wall.wall_design_json(text)));
+      expect(result.blockers, `${name}: ${result.rows.filter((x) => x.status === 'block').map((x) => x.note).join(' | ')}`).toBe(0);
+      const start = slopeStart({ fromWall: result.seed!, wallText: text });
+      if (start.from !== 'wall') throw new Error('no llegó del muro');
+      expect(start.origin.example, name).toBeNull();
+      const report = await analyzeWithWasm(result.seed!.model);
+      const review = reviewOf(start.origin, result.seed!.model.materials, report);
+      expect(result.seed!.model.meta.title, name).toContain('FHWA-IF-99-015'); // el título es el mismo: antes bastaba para comparar
+      const lines = reviewText(review, start.origin, report, result.seed!.model.meta.title ?? '').validation;
+      expect(lines, name).toContain(MODIFIED_MODEL_TEXT);
+      expect(lines.join(' '), name).not.toContain('2,5 publicado');
+    }
+    // El canónico compara (y su FS sigue siendo el de la regresión de arriba).
+    const { seed, report, review } = await once('fhwa_ejemplo_1');
+    expect(reviewText(review, seed.origin, report, seed.model.meta.title ?? '').validation.join(' ')).toContain('frente a 2,5 publicado');
+  }, SLOW);
+
+  it('MB-E32.2 (R-1-03, R-2-02, R-3-09): al buscar también superficies no circulares se conserva el Bishop circular: Craig 1,526 y FHWA 1,563', async () => {
+    for (const [file, bishop, seed] of [['craig_ejemplo_6_4', 1.5259, 1.5278], ['fhwa_ejemplo_1', 1.5633, 1.5752]] as const) {
+      const { seed: wall, report } = await once(file);
+      const nc = await analyzeWithWasm(withNonCircular(wall.model));
+      expect(nc.results.map((m) => m.method), file).toEqual(['spencer', 'morgenstern_price']); // sin Bishop
+      // Sin el resultado previo (MB-E31.5) el «circular» era el de las semillas de Spencer y M-P: más alto que el Bishop que ya se había calculado.
+      const lost = searchMinima(nc).circular!;
+      expect(lost.method, file).toBe('spencer');
+      within(lost.fos, seed, 0.005);
+      // Con él, el mínimo circular es el de Bishop, con su método.
+      const kept = searchMinima(nc, report);
+      expect(kept.circular!.method, file).toBe('bishop');
+      within(kept.circular!.fos, bishop, 0.005);
+      expect(kept.circular!.fos, file).toBeLessThan(lost.fos);
+      expect(kept.best!.fos, file).toBeLessThanOrEqual(kept.circular!.fos);
+      const review = reviewOf(wall.origin, wall.model.materials, nc);
+      expect(reviewText(review, wall.origin, nc, wall.model.meta.title ?? '', report).search, file).toContain(`Circular ${bishop.toFixed(3).replace('.', ',')} (Bishop simplificado)`);
+    }
+  }, SLOW);
+
+  it('MB-E32.3 (R-1-02, R-3-04): FHWA con 20, 30, 40, 50, 60 y 80 dovelas: la frase de los avisos sale cuando la búsqueda trae alguno de los seis códigos, en cualquier método; la línea fija, siempre', async () => {
+    const { seed, report: circular } = await once('fhwa_ejemplo_1');
+    const flagged: Record<number, string[]> = {};
+    for (const slices of [20, 30, 40, 50, 60, 80]) {
+      const base = withNonCircular(seed.model);
+      const model = { ...base, analysis: { ...base.analysis, slices } } as unknown as Model;
+      const report = await analyzeWithWasm(model);
+      const codes = report.results.flatMap((r) => r.warnings).filter((c) => NON_CIRCULAR_FLAG_CODES.includes(c as never));
+      flagged[slices] = [...new Set(codes)];
+      const review = reviewOf(seed.origin, seed.model.materials, report);
+      const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '', circular);
+      // Sin bloqueo: el mínimo es no circular (Spencer o M-P bajo el círculo semilla de 1,575) y lleva siempre la línea fija.
+      expect(review.status, `${slices}`).not.toBe('blocked');
+      expect(searchMinima(report, circular).best!.surface, `${slices}`).toBe('non_circular');
+      expect(text.searchNote, `${slices}`).toBe(NON_CIRCULAR_FIXED_TEXT);
+      // La frase va si y solo si algún método de la búsqueda trae un código de la lista.
+      expect(text.search!.includes(ENGINE_FLAGGED_TEXT), `${slices} dovelas: ${codes.join(', ') || 'sin códigos'}`).toBe(codes.length > 0);
+    }
+    // Medido: con 20, 30, 40, 50, 60 y 80 dovelas los dos métodos traen `negative_lambda` y `multiple_admissible_roots` (más `negative_effective_normal` en uno o en
+    // los dos). Con 20, 30, 40, 60 y 80 todo eso es «nota» en Diagnósticos: con el criterio de MB-E31.5 (solo «aviso») la frase salía con 50 (y con 45 y 100),
+    // por `negative_effective_normal_major`, y con las demás no.
+    for (const slices of [20, 30, 40, 50, 60, 80]) expect(flagged[slices]!.length, `${slices}: ${JSON.stringify(flagged[slices])}`).toBeGreaterThan(0);
+  }, 600_000);
 
   it('el voladizo con llave y sismo (S2) y la tablestaca con agua (Das) convergen con los tres métodos y ninguna crítica los cruza', async () => {
     for (const file of ['sintetico_s2_muro', 'das_tablestaca']) {
