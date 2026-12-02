@@ -3,6 +3,7 @@
 // Números con coma decimal (UI en español). El FS solo se muestra si el método convergió (R4-06). Los avisos usan
 // el catálogo de `engine/warnings.ts` y la advertencia profesional es la aprobada en F1.4.
 
+import { probabilisticSection, type ProbChartsBlock } from './probContent';
 import { slideDirection } from '../editor/canvas/layout';
 import { geotechAdvisories, piezoExtension } from '../editor/state/geotech';
 import { UNIT_FACTORS, WATER_UNIT_WEIGHT_SI, isImperialUnits } from '../editor/state/units';
@@ -114,9 +115,11 @@ export type ReportBlock =
   | { kind: 'paragraph'; text: string }
   | { kind: 'bullets'; title: string; items: string[] }
   | { kind: 'list'; items: { severity: 'nota' | 'aviso'; label: string; text: string }[] }
-  | { kind: 'drawing'; drawing: SectionDrawing };
+  | { kind: 'drawing'; drawing: SectionDrawing }
+  /** M2-WB (F9.8): el histograma y la CDF del FS de un método; solo en la sección «Análisis probabilístico». */
+  | ProbChartsBlock;
 
-export type ReportSectionId = 'cover' | 'wallReview' | 'model' | 'materials' | 'section' | 'results' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
+export type ReportSectionId = 'cover' | 'wallReview' | 'model' | 'materials' | 'section' | 'results' | 'probabilistic' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
 
 export interface ReportSection {
   id: ReportSectionId;
@@ -1007,6 +1010,8 @@ export function buildReportContent(input: ReportInput, options: { previousRules?
     materialsSection(model),
     { id: 'section', title: 'Sección analizada', blocks: [{ kind: 'drawing', drawing }] },
     resultsSection(input.results, model, input.wallReview?.blocked === true),
+    // M2-WB (F9.8): solo con el bloque `analysis.probabilistic` calculado; sin él, el informe es el de siempre.
+    ...(input.probabilistic ? [probabilisticSection(input.probabilistic, model, input.results)] : []),
   ];
   const crackBlock = crackSection(input);
   if (crackBlock) sections.push(crackBlock);

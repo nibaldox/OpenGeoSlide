@@ -1,0 +1,221 @@
+/*
+ * Resultados probabilísticos (M2-WB, F9.8): tarjeta por método, histograma, CDF, sensibilidad y tornado.
+ * Solo var(--…) de tokens.css (claro y oscuro) y medidas; ningún color literal. Prefijo `pr-`.
+ */
+
+.pr-root {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  /* Un hijo de rejilla no se encoge por debajo de su contenido: la tabla de variables (720 px) ensancharía la tarjeta más allá de la ventana. */
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-root > * {
+  min-width: 0;
+}
+/* Con el bloque probabilístico la vista Resultados no se ensancha más que la ventana: las tablas anchas (la de métodos, la de variables) se desplazan
+   dentro de su propio contenedor en lugar de arrastrar la columna única de la vista (sin el bloque, la vista es la de siempre). */
+.ua-results-prob {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-root > h2,
+.pr-root h3 {
+  margin: 0;
+}
+.pr-root h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pr-root p {
+  margin: 0;
+}
+.pr-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-subtle);
+  min-width: 0;
+}
+.pr-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.pr-row {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+}
+.pr-row dt {
+  font-size: 0.78rem;
+  color: var(--ui-ink-muted);
+}
+.pr-row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pr-main {
+  display: block;
+  font-weight: 600;
+}
+.pr-ci {
+  display: block;
+}
+.pr-failures {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 0.82rem;
+  color: var(--ui-warn-ink);
+}
+.pr-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.pr-details > summary:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.pr-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.pr-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.pr-figure {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.pr-svg {
+  width: 100%;
+  height: auto;
+  background: var(--canvas-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+}
+.pr-text {
+  fill: var(--canvas-axis-text);
+  font-size: 11px;
+  font-family: var(--ui-font-sans);
+}
+.pr-label {
+  font-size: 11.5px;
+}
+.pr-muted {
+  fill: var(--ui-ink-muted);
+}
+.pr-panel-title {
+  font-weight: 600;
+  fill: var(--ui-ink);
+}
+.pr-halo {
+  paint-order: stroke;
+  stroke: var(--canvas-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.pr-grid {
+  stroke: var(--canvas-grid-major);
+  stroke-width: 1;
+}
+.pr-axis {
+  stroke: var(--canvas-axis);
+  stroke-width: 1.2;
+}
+.pr-bar {
+  fill: var(--ui-accent-bright);
+  fill-opacity: 0.75;
+  stroke: var(--canvas-axis);
+  stroke-width: 0.5;
+}
+.pr-bar-below {
+  fill: var(--canvas-surface);
+  fill-opacity: 0.7;
+}
+.pr-hatch-line {
+  stroke: var(--canvas-halo);
+  stroke-width: 2;
+  stroke-opacity: 0.8;
+}
+.pr-one {
+  stroke: var(--canvas-surface);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+}
+.pr-one-h {
+  stroke-width: 1.2;
+}
+.pr-one-label {
+  fill: var(--canvas-surface);
+  font-weight: 600;
+}
+.pr-cdf,
+.pr-line {
+  stroke: var(--ui-accent-bright);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.pr-dot {
+  fill: var(--ui-accent-bright);
+  stroke: var(--canvas-halo);
+  stroke-width: 0.8;
+}
+.pr-guide {
+  stroke: var(--canvas-axis);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.pr-mark {
+  fill: var(--canvas-surface);
+  stroke: var(--canvas-halo);
+  stroke-width: 1.5;
+}
+.pr-tornado-bar {
+  fill: var(--ui-accent-bright);
+  fill-opacity: 0.8;
+  stroke: var(--canvas-axis);
+  stroke-width: 0.6;
+}
+.pr-base {
+  stroke: var(--canvas-region-edge);
+  stroke-width: 1.4;
+}
+@media (max-width: 480px) {
+  .pr-card {
+    padding: 10px;
+  }
+  .pr-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pr-row-wide {
+  grid-column: span 2;
+}
+.pr-table-wrap table {
+  min-width: 720px;
+}
+.pr-table-wrap th[scope='row'] {
+  text-align: left;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .pr-row-wide {
+    grid-column: auto;
+  }
+}

@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import type { MethodKind } from '../../../engine/types';
+import { ProbResults } from '../../../prob/ProbResults';
 import { ResultsTable } from '../../../ui/ResultsTable';
 import { lengthUnitOf } from '../../canvas/layout';
 import type { EngineRun } from '../reportInput';
@@ -27,7 +28,7 @@ export function ResultsView({
   review?: ReactNode;
 }) {
   return (
-    <div className="ua-scroll ua-results">
+    <div className={run?.report.probabilistic ? 'ua-scroll ua-results ua-results-prob' : 'ua-scroll ua-results'}>
       {/* «Revisión del muro» (MB-E27.4) arriba: con una superficie que cruza el muro, el FS de la tabla de abajo no es el de estabilidad global. */}
       {review}
       {run ? (
@@ -53,6 +54,8 @@ export function ResultsView({
           <p className="muted">Calcule el factor de seguridad del modelo con «Calcular» para ver aquí la tabla por método.</p>
         </section>
       )}
+      {/* M2-WB (F9.8): resultados probabilísticos: solo si el motor devolvió `probabilistic` (el modelo trae el bloque). */}
+      {run?.report.probabilistic ? <ProbResults report={run.report} prob={run.report.probabilistic} model={run.doc} current={current && !hasDrafts} /> : null}
       {diagnostics}
     </div>
   );

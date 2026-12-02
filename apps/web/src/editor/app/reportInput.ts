@@ -41,6 +41,7 @@ export function buildReportInput(run: EngineRun, now: Date = new Date(), wallRev
     checks: [],
     disclaimer: professionalDisclaimer(run.report.engine),
     ...(wallReview ? { wallReview } : {}),
+    ...(run.report.probabilistic ? { probabilistic: run.report.probabilistic } : {}),
   };
 }
 

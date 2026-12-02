@@ -49,6 +49,9 @@ import { calcAnnouncement, focusResultsTable } from './app/resultSummary';
 import { useAnnouncer } from './app/useAnnouncer';
 import { checkButtonState } from './app/engineCheck';
 import { reportContents, runStatus, stepStates, STEP_ORDER } from './app/shellModel';
+import { hasSamples, hasSensitivity, samplesCsv, sensitivityCsv } from '../prob/csv';
+import { engineJson, guardSearchPerSample, searchPerSampleSamples } from '../prob/searchCost';
+import { withProbSection } from '../prob/reportContents';
 import { ActionFoot, CollapsedActions, ExportHint } from './app/shell/ActionFoot';
 import { advisoryCounts, focusDiagnostics } from './app/shell/advisories';
 import { issueNavPlan } from './app/shell/issueNavPlan';
@@ -634,6 +637,18 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     downloadText(reinforcementForcesCsv(engine.run), `${baseFileName(fileName, doc)}-fuerzas-refuerzos.csv`, 'text/csv;charset=utf-8');
   };
 
+  // M2-WB (F9.8): CSV de la sensibilidad y de las muestras (`store_samples`); solo existen con el bloque probabilístico calculado.
+  const exportSensitivity = (): void => {
+    const prob = engine.run?.report.probabilistic;
+    if (hasDrafts || !engine.run || !engine.current || !prob || !hasSensitivity(prob)) return;
+    downloadText(sensitivityCsv(prob, engine.run.doc.units), `${baseFileName(fileName, doc)}-sensibilidad.csv`, 'text/csv;charset=utf-8');
+  };
+  const exportSamples = (): void => {
+    const prob = engine.run?.report.probabilistic;
+    if (hasDrafts || !engine.run || !engine.current || !prob || !hasSamples(prob)) return;
+    downloadText(samplesCsv(prob, engine.run.doc.units), `${baseFileName(fileName, doc)}-muestras.csv`, 'text/csv;charset=utf-8');
+  };
+
   const onReport = async (): Promise<void> => {
     if (reportBusy) return;
     if (hasDrafts) {
@@ -659,15 +674,34 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const checkState = checkButtonState({ busy: engine.busy, engineStatus });
   const checkDisabled = checkState.disabled || hasDrafts;
+  const costGuard = useRef(false);
   const onCheck = useCallback(async () => {
     if (hasDrafts) {
       notify('aviso', pendingDraftsNotice(pendingDrafts));
       return;
     }
     if (engineStatus !== 'ready') return; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
+    // M2-WB (F9.8): «Búsqueda en cada muestra» repite la búsqueda completa en cada muestra: tope de 200 y aviso de costo con la estimación antes de calcular.
+    const spsSamples = searchPerSampleSamples(store.getState().doc);
+    if (spsSamples !== null) {
+      if (costGuard.current) return; // la medición del costo ya está en curso: un segundo clic no abre otro aviso
+      costGuard.current = true;
+      try {
+        const verdict = await guardSearchPerSample({
+          json: engineJson(store.getState().doc),
+          samples: spsSamples,
+          analyze: (json) => client.analyze(json),
+          confirm: (o) => confirm(o),
+          warn: (text) => notify('aviso', text),
+        });
+        if (verdict === 'stop') return;
+      } finally {
+        costGuard.current = false;
+      }
+    }
     const run = await engine.check();
     if (run) setShownMethod((m) => pickShownMethod(run.report, methodChosen.current ? m : null));
-  }, [engine, engineStatus, hasDrafts, pendingDrafts, notify]);
+  }, [engine, engineStatus, hasDrafts, pendingDrafts, notify, store, client, confirm]);
 
   // ───────── Anuncios (regiones vivas persistentes) ─────────
 
@@ -905,7 +939,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }),
   );
   const hasWallReview = wallReviewView !== null;
-  const contents = useMemo(() => reportContents(engine.run, hasWallReview), [engine.run, hasWallReview]);
+  const contents = useMemo(() => (engine.run ? withProbSection(reportContents(engine.run, hasWallReview), engine.run.report) : reportContents(engine.run, hasWallReview)), [engine.run, hasWallReview]);
   const wallReviewReport = useMemo(() => (wallReviewView ? reviewSection(wallReviewView.review, wallReviewView.text) : null), [wallReviewView]);
 
   // UA-E4: el HUD muestra el error del motor (A-03) con «Ver diagnósticos». La prop `engineError` la declara `ResultSummary` en la rama de C2;
@@ -1012,6 +1046,16 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
         {engine.run && hasReinforcementForces(engine.run.report.results) ? (
           <button type="button" onClick={exportForces} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
             Exportar fuerzas de refuerzos (CSV)
+          </button>
+        ) : null}
+        {hasSensitivity(engine.run?.report.probabilistic) ? (
+          <button type="button" onClick={exportSensitivity} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
+            Exportar sensibilidad (CSV)
+          </button>
+        ) : null}
+        {hasSamples(engine.run?.report.probabilistic) ? (
+          <button type="button" onClick={exportSamples} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
+            Exportar muestras (CSV)
           </button>
         ) : null}
       </DropdownMenu>

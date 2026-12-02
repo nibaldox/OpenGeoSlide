@@ -1,0 +1,182 @@
+// Textos en español de la salida probabilística (M2-WB, F9.7 y F9.8): notas y avisos por código del motor, causas de las muestras
+// fallidas, rótulos de variables y de métodos de confiabilidad. Es un catálogo aparte de `engine/warnings.ts`: los códigos de M2 no
+// entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
+
+import { describeWarning } from '../engine/warnings';
+import type { FailureCount, FailureSeenBy, PofBounds, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import { fixed, percent } from './format';
+
+export type ProbSeverity = 'nota' | 'aviso';
+
+export interface ProbWarning {
+  code: string;
+  severity: ProbSeverity;
+  text: string;
+}
+
+/** Lo que algunos textos citan del método que emitió el código (E19b.3: las cotas de la PoF). */
+export interface ProbWarningContext {
+  bounds?: PofBounds;
+}
+
+interface Entry {
+  severity: ProbSeverity;
+  text: string | ((ctx: ProbWarningContext) => string);
+}
+
+/** Códigos de M2 (F9.7 y `prob_constant_fos` de E19a.9): `nota` informa, `aviso` condiciona el resultado. */
+export const PROB_WARNING_CATALOG: Record<string, Entry> = {
+  variables_without_source: {
+    severity: 'nota',
+    text: 'Alguna variable aleatoria no declara su fuente (campo «source»): documente de dónde salen su media y su desviación (ensayos, informe, literatura).',
+  },
+  prob_truncated_variables: {
+    severity: 'nota',
+    text: 'Alguna variable queda truncada por su dominio físico o por sus límites mínimo y máximo: su media y su desviación efectivas difieren de las nominales (ver la tabla de variables).',
+  },
+  pof_zero_count: {
+    severity: 'nota',
+    text: 'Ninguna muestra válida dio FS < 1: la PoF por conteo no es 0 %, solo queda acotada por 3/N (regla de tres). Use más muestras o los índices β para comparar.',
+  },
+  prob_constant_fos: {
+    severity: 'nota',
+    text: 'Todas las muestras válidas dieron el mismo FS (σ = 0): β y Φ(−β) no están definidos. Revise que las variables aleatorias afecten a la superficie analizada.',
+  },
+  pof_few_failures: {
+    severity: 'aviso',
+    text: 'Menos de 10 muestras con FS < 1: la PoF por conteo es poco precisa y su intervalo de Wilson es amplio. Aumente el número de muestras antes de concluir.',
+  },
+  probabilistic_failed_samples: {
+    severity: 'aviso',
+    text: 'Más del 1 % de las muestras fallaron (ver las causas): no entran en el denominador de la PoF, que puede quedar sesgada. Revise los rangos de las variables.',
+  },
+  pof_failed_sensitive: {
+    severity: 'aviso',
+    // E19b.3: sin las cotas (un motor que no las emitió) el texto no inventa cifras.
+    text: ({ bounds }) =>
+      `Las muestras que no convergieron podrían cambiar la PoF: ${bounds ? `entre ${percent(bounds.low)} y ${percent(bounds.high)}` : 'ver las cotas de la tarjeta'}. Revise las fallidas o use otro método.`,
+  },
+  prob_no_valid_samples: {
+    severity: 'aviso',
+    text: 'Quedaron menos de 2 muestras válidas: no hay estadísticos ni índices de confiabilidad para este método.',
+  },
+};
+
+/** Texto de un código de M2; uno desconocido se muestra tal cual y como aviso (nunca se oculta, como en `engine/warnings.ts`). */
+export function describeProbWarning(code: string, ctx: ProbWarningContext = {}): ProbWarning {
+  const entry = PROB_WARNING_CATALOG[code];
+  return entry ? { code, severity: entry.severity, text: typeof entry.text === 'function' ? entry.text(ctx) : entry.text } : { code, severity: 'aviso', text: code };
+}
+
+export function describeProbWarnings(codes: readonly string[], ctx: ProbWarningContext = {}): ProbWarning[] {
+  return codes.map((c) => describeProbWarning(c, ctx));
+}
+
+/** «De las 232 fallidas, 180 convergen con Bishop simplificado y 41 dan FS < 1» (E19b.2): una línea por otro método. */
+export function seenByText(nFailed: number, s: FailureSeenBy, methodLabel: string): string {
+  return `De las ${nFailed} fallidas, ${s.n_converged} convergen con ${methodLabel} y ${s.n_below_one} dan FS < 1`;
+}
+
+const STATUS_LABEL: Record<SolveStatus, string> = { converged: 'Convergió', not_converged: 'No convergió', invalid: 'No válida' };
+
+const FAILURE_REASON_LABEL: Record<string, string> = {
+  invalid_unit_weight_sat: 'peso unitario saturado no positivo tras desplazarlo con γ',
+};
+
+/** Causa de una muestra fallida: «No convergió: <razón en español si hay>». El código del motor queda entre paréntesis. */
+export function failureText(f: Pick<FailureCount, 'status' | 'reason'>): string {
+  const known = FAILURE_REASON_LABEL[f.reason] ?? safeWarningText(f.reason);
+  const reason = known ? `${known} (${f.reason})` : f.reason;
+  return `${STATUS_LABEL[f.status] ?? f.status}: ${reason}`;
+}
+
+function safeWarningText(code: string): string | null {
+  const info = describeWarning(code);
+  // `describeWarning` devuelve el código tal cual cuando no lo conoce.
+  return info.text && info.text !== code ? firstSentence(info.text) : null;
+}
+
+function firstSentence(text: string): string {
+  const cut = text.search(/[.;]\s/);
+  const head = cut > 0 ? text.slice(0, cut) : text.replace(/[.]$/, '');
+  return head.length > 140 ? `${head.slice(0, 137)}…` : head;
+}
+
+/** Causa guardada en `samples.failure` («<estado>: <razón>», texto del motor). */
+export function sampleFailureText(cause: string): string {
+  return cause;
+}
+
+export const DIST_LABEL: Record<ProbDist, string> = {
+  normal: 'Normal',
+  lognormal: 'Lognormal',
+  uniform: 'Uniforme',
+  triangular: 'Triangular',
+};
+
+export const RELIABILITY_LABEL: Record<ReliabilityMethod, string> = {
+  monte_carlo: 'Monte Carlo',
+  latin_hypercube: 'Hipercubo latino (LHS)',
+  taylor: 'Taylor (FOSM)',
+};
+
+export const MODE_LABEL: Record<ProbMode, string> = {
+  fixed_surface: 'Superficie fija (la del análisis determinista)',
+  search_per_sample: 'Búsqueda en cada muestra',
+};
+
+const PARAM_LABEL: Record<ProbMaterialParam, string> = {
+  unit_weight: 'peso unitario γ',
+  cohesion: 'cohesión c′',
+  friction_angle: 'ángulo de fricción φ′',
+  ru: 'coeficiente de presión de poros ru',
+  undrained_strength: 'resistencia no drenada Su',
+  strength_gradient: 'gradiente de resistencia',
+  ucs: 'resistencia a compresión simple σci',
+  gsi: 'GSI',
+  mi: 'mi',
+  disturbance: 'perturbación D',
+};
+
+/** Unidad del campo apuntado según el sistema del modelo; vacía si no tiene. */
+export function paramUnit(param: ProbMaterialParam, length: 'm' | 'ft'): string {
+  const si = length === 'm';
+  switch (param) {
+    case 'unit_weight':
+      return si ? 'kN/m³' : 'pcf';
+    case 'cohesion':
+    case 'undrained_strength':
+    case 'ucs':
+      return si ? 'kPa' : 'psf';
+    case 'strength_gradient':
+      return si ? 'kPa/m' : 'psf/ft';
+    case 'friction_angle':
+      return '°';
+    default:
+      return '';
+  }
+}
+
+/** Rótulo de a qué apunta una variable: «Material arcilla: cohesión c′», «Piezométrica: desplazamiento vertical», «Sismo: kh». */
+export function targetLabel(target: ProbTarget, materialName?: (id: string) => string | undefined): string {
+  if ('material' in target) {
+    const name = materialName?.(target.material) ?? target.material;
+    return `Material ${name}: ${PARAM_LABEL[target.param] ?? target.param}`;
+  }
+  if ('water' in target) return 'Piezométrica: desplazamiento vertical';
+  return 'Sismo: kh';
+}
+
+/** Unidad de la variable según su `target`. */
+export function targetUnit(target: ProbTarget, length: 'm' | 'ft'): string {
+  if ('material' in target) return paramUnit(target.param, length);
+  if ('water' in target) return length;
+  return '';
+}
+
+/** Superficie usada por un método: «Círculo (xc; yc) = (4,05; 19,42), R = 14,45 m» o «Polilínea (n puntos)». */
+export function surfaceText(surface: ReportSurface, length: 'm' | 'ft'): string {
+  if ('points' in surface) return `Polilínea (${surface.points.length} puntos)`;
+  const n = (v: number): string => fixed(v, 2);
+  return `Círculo (xc; yc) = (${n(surface.xc)}; ${n(surface.yc)}) ${length}, R = ${n(surface.r)} ${length}`;
+}

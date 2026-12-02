@@ -1,0 +1,84 @@
+// Formato de las cifras probabilísticas (M2-WB, F9.8): coma decimal, cifras significativas y la PoF siempre acompañada de su
+// conteo. Lógica pura, sin React ni DOM: la comparten la tarjeta de resultados, el informe PDF y las pruebas.
+
+import type { PofOut } from '../engine/types';
+
+const integer = new Intl.NumberFormat('es', { useGrouping: false, maximumFractionDigits: 0 });
+const decimals = (digits: number): Intl.NumberFormat => new Intl.NumberFormat('es', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+const fixedCache = new Map<number, Intl.NumberFormat>();
+
+/** `value` con `digits` decimales fijos y coma decimal; «—» si no es un número finito. */
+export function fixed(value: number | null | undefined, digits = 3): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  let f = fixedCache.get(digits);
+  if (!f) {
+    f = decimals(digits);
+    fixedCache.set(digits, f);
+  }
+  // `-0,000` no es un resultado: un cero redondeado no lleva signo.
+  const text = f.format(value);
+  return /^-0(,0+)?$/.test(text) ? text.slice(1) : text;
+}
+
+/** Entero sin separador de miles (muestras): 2000 → «2000», 100000 → «100000». Node y Chrome no coinciden en el agrupado de `es`, así que no se agrupa. */
+export function count(value: number): string {
+  return integer.format(value);
+}
+
+/**
+ * `value` con `digits` cifras significativas; exponente («3,62e-25») fuera de [1e-3, 1e7). Es el formato de las PoF pequeñas (Φ(−β) con β = 10
+ * da 4e-25): un redondeo a decimales fijos las mostraría como «0».
+ */
+export function sig(value: number | null | undefined, digits = 3): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value === 0) return '0';
+  const abs = Math.abs(value);
+  if (abs < 1e-3 || abs >= 1e7) return value.toExponential(digits - 1).replace('.', ',');
+  return new Intl.NumberFormat('es', { maximumFractionDigits: 12, useGrouping: false }).format(Number(value.toPrecision(digits)));
+}
+
+/** Probabilidad en porcentaje con 3 cifras significativas: 0.0025 → «0,25 %». */
+export function percent(p: number | null | undefined, digits = 3): string {
+  if (p === null || p === undefined || !Number.isFinite(p)) return '—';
+  return `${sig(p * 100, digits)} %`;
+}
+
+/**
+ * Texto de la PoF por conteo (F9.4, F9.8). Con conteo 0 no es «0 %»: dice cuántas muestras se miraron y la cota de la regla de tres
+ * (`upper_bound` = 3/n): «0 de 1000 muestras con FS < 1: PoF < 3/1000 = 0,3 %».
+ */
+export function pofCountText(pof: PofOut, nValid: number): string {
+  if (pof.count === 0) {
+    const bound = pof.upper_bound ?? (nValid > 0 ? 3 / nValid : NaN);
+    return `0 de ${count(nValid)} muestras con FS < 1: PoF < 3/${count(nValid)} = ${percent(bound)}`;
+  }
+  return `${count(pof.count)} de ${count(nValid)} muestras con FS < 1: PoF = ${percent(pof.value)}`;
+}
+
+/** Intervalo de Wilson al 95 % de la PoF por conteo. */
+export function wilsonText(pof: PofOut): string {
+  return `IC 95 % de Wilson: ${percent(pof.ci_low)} a ${percent(pof.ci_high)}`;
+}
+
+/** Número para un CSV o un atributo de datos: sin redondeo, con punto decimal (`null` y no finitos → cadena vacía). */
+export function raw(value: number | null | undefined): string {
+  return value === null || value === undefined || !Number.isFinite(value) ? '' : String(value);
+}
+
+/** Un límite del dominio de una variable: los extremos abiertos del motor son el siguiente flotante (5e-324 para «> 0», 1 − ε para «< 1»), que se leen como 0 y 1. */
+function boundText(v: number | undefined, infinite: string): string {
+  if (v === undefined) return infinite;
+  if (Math.abs(v) < 1e-300) return '0';
+  return sig(v, 4);
+}
+
+/** «[0; +∞]», «[0; 89]» o «[−15; 15] trunca»; «—» si la variable no tiene límites efectivos. */
+export function limitsText(lower: number | undefined, upper: number | undefined, truncated: boolean): string {
+  if (lower === undefined && upper === undefined) return '—';
+  return `[${boundText(lower, '−∞')}; ${boundText(upper, '+∞')}]${truncated ? ' trunca' : ''}`;
+}
+
+/** Cotas de la PoF con muestras fallidas (E19b.1): «entre 0,79 % y 1,5 %». */
+export function boundsText(b: { low: number; high: number }): string {
+  return `entre ${percent(b.low)} y ${percent(b.high)}`;
+}

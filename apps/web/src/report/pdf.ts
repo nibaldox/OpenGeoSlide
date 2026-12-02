@@ -20,6 +20,7 @@ import {
   type SectionDrawing,
 } from './content';
 import { PDF_PALETTE as P } from './palette';
+import { drawProbCharts } from './probPdf';
 import type { BuildReportPdf, ReportInput } from './types';
 import { CONTENT_W, drawFooter, fetchFont, type FontLoader, MARGIN, registerFonts, Writer } from './writer';
 
@@ -521,6 +522,9 @@ class SlopeWriter extends Writer {
         break;
       case 'drawing':
         this.drawing(b.drawing);
+        break;
+      case 'prob_charts':
+        drawProbCharts(this, b);
         break;
     }
   }
