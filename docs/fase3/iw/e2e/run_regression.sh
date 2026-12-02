@@ -23,6 +23,8 @@
 # y, desde MB-E28 (fase 3, P3-K), los casos de verificación de muros: el filtro «Taludes | Muros» y los cuatro casos con todos sus checks «Cumple» (docs/mb/e2e/casos_muro.mjs)
 # y, desde MB-E27 (fase 3, P3-G), el puente muro → talud: «Revisar la estabilidad global…» con su diálogo, el talud creado, el bloque «Revisión del muro» y la Ayuda (docs/mb/e2e/estabilidad_global.mjs)
 # y, desde MB-E31 (fase 3, P3-R2), los datos del puente muro → talud: el selector de k_h, las pilas del berlinés, el agua de la tablestaca y las filas que exceden límites (docs/mb/e2e/muro_talud_datos.mjs)
+# y, desde M2-WB, los resultados probabilísticos de la v0.9 (docs/m2/e2e/m2_prob.mjs: la tarjeta contra el CLI, histograma, CDF, sensibilidad y tornado, PDF, CSV, PoF 0,
+# Taylor, minería y search_per_sample con su tope y su aviso de costo; claro y oscuro, a 1440 y 390, con axe). Calcula con el WASM y la CLI del repo, que desde M2 conocen la 0.9
 # Los puertos son 5186 y 5187 salvo que se fijen OGS_PORT_PREVIEW y OGS_PORT_HOOK (para correrla en otro lado sin pisar la regresión del coordinador).
 # Los guiones salen con código 0 aunque fallen: se cuentan las líneas ^FAIL de cada registro y se marcan los que no tienen ^OK.
 # Uso: TMPDIR=<scratch> OGS_REPO=<repo> bash docs/fase3/iw/e2e/run_regression.sh <carpeta de registros>
@@ -41,7 +43,7 @@ for port in "$port_preview" "$port_hook"; do
 done
 env -u PYTHONPATH -u PYTHONHOME python3 docs/fase2/ux/u6g-e2e/make_fixtures.py "$OGS_FX" > /dev/null
 {
-for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs; do
+for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/m2/e2e/m2_prob.mjs; do
   case "$f" in */lib.mjs|*/m1_lib.mjs|*/m1_panel_lib.mjs|*explore*|*dbg*) continue;; esac
   n=$(basename "$f" .mjs)
   url=$OGS_URL; [ "$n" = w1f_canvas ] && url="http://127.0.0.1:$port_hook/"

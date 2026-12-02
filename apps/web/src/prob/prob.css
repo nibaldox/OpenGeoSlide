@@ -7,6 +7,18 @@
   display: grid;
   gap: 14px;
   margin-top: 14px;
+  /* Un hijo de rejilla no se encoge por debajo de su contenido: la tabla de variables (720 px) ensancharía la tarjeta más allá de la ventana. */
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-root > * {
+  min-width: 0;
+}
+/* Con el bloque probabilístico la vista Resultados no se ensancha más que la ventana: las tablas anchas (la de métodos, la de variables) se desplazan
+   dentro de su propio contenedor en lugar de arrastrar la columna única de la vista (sin el bloque, la vista es la de siempre). */
+.ua-results-prob {
+  grid-template-columns: minmax(0, 1fr);
 }
 .pr-root > h2,
 .pr-root h3 {
@@ -30,7 +42,7 @@
 }
 .pr-kv {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   gap: 8px 16px;
   margin: 0;
 }
@@ -78,7 +90,7 @@
 }
 .pr-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 12px;
   align-items: start;
 }

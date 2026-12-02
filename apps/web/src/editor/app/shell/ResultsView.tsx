@@ -28,7 +28,7 @@ export function ResultsView({
   review?: ReactNode;
 }) {
   return (
-    <div className="ua-scroll ua-results">
+    <div className={run?.report.probabilistic ? 'ua-scroll ua-results ua-results-prob' : 'ua-scroll ua-results'}>
       {/* «Revisión del muro» (MB-E27.4) arriba: con una superficie que cruza el muro, el FS de la tabla de abajo no es el de estabilidad global. */}
       {review}
       {run ? (
