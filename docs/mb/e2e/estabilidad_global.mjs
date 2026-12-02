@@ -84,7 +84,7 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 /** Lo que el motor da sobre el modelo de GEO5 cap. 8 con la búsqueda no circular (`bridge/globalStability.engine.test.ts`): −7,8 % frente a 1,58, no validado. */
 /** Estados del bloque sin bloqueo: la crítica pasa bajo el pie, o (berlinés con pilas bajo el fondo, MB-E31.7) corta el tramo empotrado de las pilas. */
 const SIN_BLOQUEO = ['under', 'embedded'];
-const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador\. El empotramiento lo revisa el diseño del muro\./;
+const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. Las pilas bajo el fondo no se modelan \(no se cuenta su resistencia\): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo\./;
 const AVISOS_DEL_MOTOR = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
 const GEO5_NO_CIRCULAR = 'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.';
 

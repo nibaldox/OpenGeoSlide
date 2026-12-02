@@ -76,9 +76,13 @@ export function underFootText(depth: number): string {
   return `La superficie crítica pasa bajo el pie del muro (a ${comma(depth, 2)} m).`;
 }
 
-/** «La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). …» */
+/** MB-E32.12: lo que el modelo no hace con las pilas bajo el fondo (no se cuenta su resistencia) y lo que eso no es. Sin «el FS es conservador». */
+export const PILES_TEXT =
+  'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
+
+/** «La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan…» */
 export function embeddedText(cut: EmbeddedCut): string {
-  return `La superficie crítica corta el tramo empotrado de las pilas (a ${comma(cut.depth, 2)} m bajo el fondo; la punta está a ${comma(cut.tip, 2)} m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.`;
+  return `La superficie crítica corta el tramo empotrado de las pilas (a ${comma(cut.depth, 2)} m bajo el fondo; la punta está a ${comma(cut.tip, 2)} m). ${PILES_TEXT}`;
 }
 
 /** Texto con símbolos para el PDF y los anuncios, que no llevan subíndice real: `k_h` → `kh`, salvo dentro de «…». */

@@ -47,6 +47,7 @@ const MATERIALS = [
   { id: 'muro-rigido', name: RIGID_NAME },
 ];
 const RIGID = 1;
+const comma2 = (n: number): string => n.toFixed(2).replace('.', ',');
 const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ materials: MATERIALS, current: true, changed: false, ...over });
 
 /** Una franja rígida de 0,6 m con el pie en (0; −2), como el berlinés de FHWA (X7a: el pie es la esquina delantera). */
@@ -258,12 +259,29 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
     const t = reviewText(r, PILES, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
     expect(t.blocked).toBe(false);
     expect(t.status).toBe(
-      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.',
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.',
     );
     expect(t.status).not.toContain('pasa bajo el pie');
+    expect(t.status).not.toMatch(/conservador/);
     // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
     expect(t.details).toContain(REPRESENTATION);
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+  });
+
+  it('MB-E32.12 (R-3-06): el texto de las pilas no dice que el FS es conservador ni que el empotramiento lo revisa el diseño; dice que no valida el FS', () => {
+    const text = embeddedText({ depth: 0.2385, tip: 2 });
+    expect(text).toBe(
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.',
+    );
+    expect(text).not.toMatch(/conservador/i);
+    expect(text).not.toContain('el FS es conservador');
+    expect(text).not.toContain('El empotramiento lo revisa el diseño del muro');
+    // El estado «embedded» sale igual en el Informe y el PDF, con el mismo texto.
+    const origin: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [] };
+    const rep = report(circleResult('bishop', { xc: 0, yc: 49.75, r: 50 }, {}, [-10, 10]));
+    const review = reviewWall(origin, rep, ctx())!;
+    expect(review.status).toBe('embedded');
+    expect(reviewSection(review, reviewText(review, origin, rep, '')).paragraphs[0]).toBe(plainSymbols(text.replace('0,24', comma2(review.embedded!.depth)).replace('2,00', comma2(review.embedded!.tip))));
   });
 
   it('el texto sale de la geometría del origen: d y D se calculan, no se escriben', () => {
