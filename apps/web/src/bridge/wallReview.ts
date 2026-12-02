@@ -15,7 +15,6 @@
 //   no lo reemplaza.
 
 import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
-import { describeWarning, warningContext } from '../engine/warnings';
 import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import { formatFs } from '../ui/formatFs';
@@ -39,8 +38,23 @@ export const FS_REQUIRED_TEXT =
 /** MB-E31.5: la nota de que la búsqueda es circular. */
 export const CIRCULAR_NOTE =
   'La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).';
-/** MB-E31.5: algún método de la búsqueda que dio el mínimo trae avisos del motor (los de severidad «aviso» de Diagnósticos, no las notas). */
+/** MB-E32.3 (sobre MB-E31.5): algún método de la búsqueda no circular trae uno de `NON_CIRCULAR_FLAG_CODES`, sea nota o aviso en Diagnósticos. */
 export const ENGINE_FLAGGED_TEXT = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
+/** MB-E32.3: la línea fija de todo mínimo no circular, con o sin avisos del motor. */
+export const NON_CIRCULAR_FIXED_TEXT = 'Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.';
+/**
+ * MB-E32.3: los códigos del motor que marcan una búsqueda no circular como dudosa (raíz con λ negativo, varias raíces admisibles, normal efectiva
+ * negativa, cortante entre dovelas sobre la resistencia, tracción global rechazada). Importa el código, no su severidad en Diagnósticos: la misma
+ * condición era «nota» o «aviso» según una dovela más o menos (FHWA con 20, 30, 40, 60 y 80 dovelas no llevaba la frase, y con 45, 50 y 100, sí).
+ */
+export const NON_CIRCULAR_FLAG_CODES: readonly string[] = [
+  'negative_lambda',
+  'multiple_admissible_roots',
+  'negative_effective_normal',
+  'negative_effective_normal_major',
+  'interslice_shear_exceeds_strength',
+  'non_circular_global_tension_rejected',
+];
 export const NON_CIRCULAR_BUTTON = 'Buscar también superficies no circulares';
 /** MB-E31.6: igual para todos los tipos de muro. */
 export const VALIDATION_TEXT =
@@ -354,8 +368,10 @@ export interface ReviewText {
   blocked: boolean;
   /** Detalle del resultado: la distancia ya está en `status`; aquí el sismo, la representación y el aviso de los anclajes. */
   details: string[];
-  /** El FS mínimo de las búsquedas circular y no circular, si la no circular está activa. */
+  /** El FS mínimo de las búsquedas circular y no circular, si la no circular está activa (con la frase de los avisos del motor, si la hay). */
   search: string | null;
+  /** MB-E32.3: la línea fija de todo mínimo no circular (`NON_CIRCULAR_FIXED_TEXT`); `null` si el mínimo no es no circular o no se da. */
+  searchNote: string | null;
   /** Lo que la revisión no es: el descargo, el FS exigible y la nota de la búsqueda circular. */
   notes: string[];
   /** La línea de validación honesta y, según el caso, la de FHWA y la de GEO5 no circular. */
@@ -380,15 +396,17 @@ function geo5NonCircularLine(): string {
   return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${measured} sobre su modelo (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)}): no validado.`;
 }
 
-/** ¿El resultado trae algún aviso del motor de severidad «aviso»? La misma clasificación que `issuesFromReport` (editor/app/diagnostics.ts). */
-function hasEngineWarning(r: MethodReport): boolean {
-  const ctx = warningContext(r);
-  return r.warnings.some((code) => describeWarning(code, ctx).severity === 'aviso');
+/**
+ * ¿Algún método de la búsqueda no circular trae uno de los códigos que la marcan? Se clasifica por la búsqueda ejecutada (MB-E32.3), no por la
+ * forma final de la superficie: un método con `search.non_circular` cuenta aunque su resultado sea un círculo, y también una polilínea fija.
+ */
+function nonCircularFlagged(report: AnalysisReport): boolean {
+  return report.results.some((r) => (r.search?.non_circular !== undefined || 'points' in r.surface) && r.warnings.some((code) => NON_CIRCULAR_FLAG_CODES.includes(code)));
 }
 
 /** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
 export function reviewText(review: WallReviewResult, origin: WallOrigin | null, report: AnalysisReport | null, title: string, circularReport: AnalysisReport | null = null): ReviewText {
-  const empty: ReviewText = { status: '', blocked: false, details: [], search: null, notes: [], validation: [] };
+  const empty: ReviewText = { status: '', blocked: false, details: [], search: null, searchNote: null, notes: [], validation: [] };
   if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
   if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
   const blocked = review.status === 'blocked';
@@ -405,13 +423,14 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin | null, 
   if (review.outsideMass) details.push(OUTSIDE_MASS_TEXT);
   const minima = report ? searchMinima(report, circularReport) : null;
   let search: string | null = null;
+  let searchNote: string | null = null;
   if (minima?.nonCircularActive && minima.best && !blocked) {
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
     const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
     search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
-    // MB-E31.5: si algún método de la búsqueda que dio el mínimo (la misma superficie: polilínea o círculo) trae un aviso del motor, la cifra entera es dudosa.
-    const sameSurface = report?.results.filter((r) => r.status === 'converged' && ('points' in r.surface) === (minima.best!.surface === 'non_circular')) ?? [];
-    if (sameSurface.some(hasEngineWarning)) search += ` ${ENGINE_FLAGGED_TEXT}`;
+    // MB-E32.3: la frase va si cualquier método de la búsqueda no circular trae alguno de los códigos; la línea fija, con todo mínimo no circular.
+    if (report && nonCircularFlagged(report)) search += ` ${ENGINE_FLAGGED_TEXT}`;
+    if (minima.best.surface === 'non_circular') searchNote = NON_CIRCULAR_FIXED_TEXT;
   }
   const notes = [NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT];
   if (!minima?.nonCircularActive) notes.push(CIRCULAR_NOTE);
@@ -429,7 +448,7 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin | null, 
       : review.status === 'under' && review.depth !== null
         ? underFootText(review.depth)
         : APART_TEXT;
-  return { status, blocked, details, search, notes, validation };
+  return { status, blocked, details, search, searchNote, notes, validation };
 }
 
 /**
@@ -438,7 +457,7 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin | null, 
  */
 export function reviewSection(review: WallReviewResult, text: ReviewText): WallReviewSection {
   const state = review.status === 'changed' ? 'El talud cambió' : review.status === 'stale' ? 'Resultados desactualizados' : text.blocked ? 'Bloquea' : 'Sin bloqueo';
-  const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...text.notes, ...text.validation].map(plainSymbols);
+  const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...(text.searchNote ? [text.searchNote] : []), ...text.notes, ...text.validation].map(plainSymbols);
   const methods = text.blocked ? review.methods.map((m) => ({ name: METHOD_LABELS[m], fs: INVALID_FS_TEXT })) : [];
   return { state, blocked: text.blocked, paragraphs, methods };
 }

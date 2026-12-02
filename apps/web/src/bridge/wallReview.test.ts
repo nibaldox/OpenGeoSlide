@@ -16,6 +16,8 @@ import {
   isRigidMaterial,
   lowestRigid,
   NO_ORIGIN_TEXT,
+  NON_CIRCULAR_FIXED_TEXT,
+  NON_CIRCULAR_FLAG_CODES,
   NOT_A_DESIGN_TEXT,
   originSignature,
   parseWallState,
@@ -747,46 +749,85 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
     expect(t.validation[2]).toBe(`Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da ${GEO5_NON_CIRCULAR_MEASURED.toFixed(3).replace('.', ',')} sobre su modelo (−7,8 %): no validado.`);
   });
 
-  describe('el mínimo no circular con avisos del motor (MB-E31.5, aclaración del coordinador)', () => {
+  describe('la frase de los avisos del motor se clasifica por la búsqueda ejecutada (MB-E32.3, R-1-02, R-2-07, R-3-04; manda sobre MB-E31.5)', () => {
     const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
-    const nc = (method: MethodKind, poly: number, warnings: string[]): MethodReport =>
-      polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: poly } } });
-    // `negative_lambda` con `negative_effective_normal_major`: la clasificación de Diagnósticos lo eleva a «aviso» (rama de tracción).
-    const TRACTION = ['negative_lambda', 'negative_effective_normal_major'];
-    const NOTES_ONLY = ['negative_lambda', 'multiple_admissible_roots', 'non_circular_large_change'];
+    const nc = (method: MethodKind, poly: number | undefined, warnings: string[], seed = 2): MethodReport =>
+      polyResult(method, POLY, { fos: poly ?? seed, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed, ...(poly === undefined ? {} : { polyline_fos: poly }) } } });
+    /** El resultado de un método de la búsqueda cuya superficie final es un círculo (la polilínea no mejoró al semilla). */
+    const circleOfNc = (method: MethodKind, seed: number, warnings: string[]): MethodReport =>
+      circleResult(method, arcThroughBack(-2.2), { fos: seed, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed } } });
+    const CODES = ['negative_lambda', 'multiple_admissible_roots', 'negative_effective_normal', 'negative_effective_normal_major', 'interslice_shear_exceeds_strength', 'non_circular_global_tension_rejected'];
 
-    it('el mínimo y un método de su búsqueda con un aviso (no una nota): la línea de la búsqueda agrega la frase', () => {
-      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.2, [])));
+    it('los textos: la frase de siempre y la línea fija', () => {
       expect(ENGINE_FLAGGED_TEXT).toBe('El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.');
-      expect(t.search).toMatch(/^FS mínimo de las dos búsquedas: 1,110 \(Spencer, superficie no circular\)\. .*\. El motor marcó esta búsqueda con avisos/);
-      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(NON_CIRCULAR_FIXED_TEXT).toBe('Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.');
+      expect(NON_CIRCULAR_FLAG_CODES).toEqual(CODES);
     });
 
-    it('solo notas en los métodos de la búsqueda del mínimo: sin la frase', () => {
-      expect(text(report(nc('spencer', 1.11, NOTES_ONLY))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+    it('cada uno de los seis códigos, sea nota o aviso, agrega la frase (con el motor, solo `negative_effective_normal_major` y la combinación λ negativo con él eran «aviso»)', () => {
+      for (const code of CODES) {
+        const t = text(report(nc('spencer', 1.11, [code])));
+        expect(t.search, code).toContain(ENGINE_FLAGGED_TEXT);
+      }
     });
 
-    it('el aviso es de otro método de la misma búsqueda que da el mínimo (Spencer con aviso, Morgenstern-Price con el mínimo y solo notas): la frase va', () => {
-      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.05, NOTES_ONLY)));
+    it('`non_circular_large_change` por sí solo no es uno de los códigos: sin frase', () => {
+      expect(text(report(nc('spencer', 1.11, ['non_circular_large_change']))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+      expect(text(report(nc('spencer', 1.11, []))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('un método con el código y el mínimo de otro método de la misma búsqueda: la frase va', () => {
+      const t = text(report(nc('spencer', 1.11, ['negative_lambda']), nc('morgenstern_price', 1.05, ['non_circular_large_change'])));
       expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
-      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
     });
 
-    it('el mínimo es el círculo semilla: la frase solo mira los resultados circulares, no los avisos de las polilíneas', () => {
+    it('R-2-07: se clasifica por la búsqueda, no por la forma final: un método cuyo resultado es un círculo pero trae el código de la búsqueda no circular también cuenta', () => {
+      // Spencer terminó en un círculo (sin polilínea admisible) con `negative_lambda`; M-P dio la polilínea mínima sin códigos.
+      const r = report(circleOfNc('spencer', 1.5, ['negative_lambda']), nc('morgenstern_price', 1.05, []));
+      const t = text(r);
+      expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('el mínimo es el círculo semilla: la frase mira los métodos de la búsqueda no circular, aunque la polilínea no ganara', () => {
       const withSeed = (method: MethodKind, seed: number, poly: number, warnings: string[]): MethodReport =>
         polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed, polyline_fos: poly } } });
-      // Con la polilínea por encima del círculo semilla el mínimo es circular; los avisos de las polilíneas no son los de esa superficie.
-      const t = text(report(withSeed('spencer', 1.5, 1.6, TRACTION), withSeed('morgenstern_price', 1.55, 1.7, NOTES_ONLY)));
+      const t = text(report(withSeed('spencer', 1.5, 1.6, ['negative_lambda']), withSeed('morgenstern_price', 1.55, 1.7, [])));
       expect(t.search).toContain('(Spencer, superficie circular)');
-      expect(t.search).not.toContain(ENGINE_FLAGGED_TEXT);
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
+      expect(t.searchNote).toBeNull(); // el mínimo no es no circular: no lleva la línea fija
     });
 
-    it('un aviso de severidad «aviso» por sí solo (no combinado) también la agrega', () => {
-      expect(text(report(nc('spencer', 1.11, ['negative_effective_normal_major']))).search).toContain(ENGINE_FLAGGED_TEXT);
+    it('todo mínimo no circular lleva siempre la línea fija, con o sin avisos', () => {
+      for (const warnings of [[], ['non_circular_large_change'], ['negative_lambda']]) {
+        const t = text(report(nc('spencer', 1.11, warnings)));
+        expect(t.searchNote, warnings.join()).toBe(NON_CIRCULAR_FIXED_TEXT);
+      }
     });
 
-    it('sin búsqueda no circular no hay línea de búsqueda ni frase', () => {
-      expect(text(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2, warnings: ['negative_effective_normal_major'] }))).search).toBeNull();
+    it('sin búsqueda no circular no hay línea de búsqueda, frase ni línea fija', () => {
+      const t = text(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2, warnings: ['negative_effective_normal_major'] })));
+      expect(t.search).toBeNull();
+      expect(t.searchNote).toBeNull();
+    });
+
+    it('con el resultado bloqueado no se da el mínimo: ni frase ni línea fija', () => {
+      const blocked = polyResult('spencer', POLY, { fos: 1.1, warnings: ['negative_lambda'], search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: 1.1 } } }, RIGID);
+      const t = text(report(blocked));
+      expect(t.blocked).toBe(true);
+      expect(t.search).toBeNull();
+      expect(t.searchNote).toBeNull();
+    });
+
+    it('el Informe y el PDF llevan los dos: la línea del mínimo con la frase, y la línea fija', () => {
+      const r = report(nc('spencer', 1.11, ['negative_lambda']));
+      const review = reviewWall(BERLIN, r, ctx())!;
+      const paragraphs = reviewSection(review, reviewText(review, BERLIN, r, 'x')).paragraphs;
+      const i = paragraphs.findIndex((p) => p.startsWith('FS mínimo de las dos búsquedas'));
+      expect(paragraphs[i]!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(paragraphs[i + 1]).toBe(NON_CIRCULAR_FIXED_TEXT);
     });
   });
+
 });

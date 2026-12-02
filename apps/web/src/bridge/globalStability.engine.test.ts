@@ -14,9 +14,9 @@
 //   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5633 / 1,5752 / 1,5834 (Bishop, Spencer, Morgenstern-Price;
 //   −37,5 % / −37,0 % / −36,7 % frente a 2,5). Se fija como regresión (±0,5 %). Historia: con la franja continua bajo el fondo daba 2,027 /
 //   2,047 / 2,054 (−18,9 %), que no era el lado seguro. Con la búsqueda no circular del botón (3 semillas): Spencer 1,1096 y
-//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda del mínimo los trae.
+//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda trae alguno de los seis códigos de MB-E32.3 (nota o aviso).
 // - GEO5, cap. 8, con la búsqueda no circular del botón: Spencer 1,457 y Morgenstern-Price 1,342, ambos solo con la nota
-//   `non_circular_large_change`: la frase de «El motor marcó esta búsqueda con avisos» no aplica (MB-E31.5).
+//   `non_circular_large_change`, que no es uno de los seis códigos de MB-E32.3: la frase de «El motor marcó esta búsqueda con avisos» no aplica.
 // - Craig, ejemplo 6.4, por el puente: sin FS publicado; regresión (±0,5 %).
 
 import { readFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ import type { Circle, Model } from '../engine/types';
 import { WALL_EXAMPLES } from '../wall/examples';
 import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
 import { analyzeWithWasm, slopeWasmBuilt } from './slopeWasm.testutil';
-import { ENGINE_FLAGGED_TEXT, GEO5_NON_CIRCULAR_MEASURED, fhwaLine, GEO5_POLYGONAL_FS, isRigidMaterial, reviewText, reviewWall, searchMinima } from './wallReview';
+import { ENGINE_FLAGGED_TEXT, GEO5_NON_CIRCULAR_MEASURED, fhwaLine, GEO5_POLYGONAL_FS, isRigidMaterial, NON_CIRCULAR_FIXED_TEXT, NON_CIRCULAR_FLAG_CODES, reviewText, reviewWall, searchMinima } from './wallReview';
 import { RIGID_COHESION, RIGID_FRICTION, wallToSlope } from './wallToSlope';
 
 type Report = Awaited<ReturnType<typeof analyzeWithWasm>>;
@@ -245,6 +245,30 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
       expect(reviewText(review, wall.origin, nc, wall.model.meta.title ?? '', report).search, file).toContain(`Circular ${bishop.toFixed(3).replace('.', ',')} (Bishop simplificado)`);
     }
   }, SLOW);
+
+  it('MB-E32.3 (R-1-02, R-3-04): FHWA con 20, 30, 40, 50, 60 y 80 dovelas: la frase de los avisos sale cuando la búsqueda trae alguno de los seis códigos, en cualquier método; la línea fija, siempre', async () => {
+    const { seed, report: circular } = await once('fhwa_ejemplo_1');
+    const flagged: Record<number, string[]> = {};
+    for (const slices of [20, 30, 40, 50, 60, 80]) {
+      const base = withNonCircular(seed.model);
+      const model = { ...base, analysis: { ...base.analysis, slices } } as unknown as Model;
+      const report = await analyzeWithWasm(model);
+      const codes = report.results.flatMap((r) => r.warnings).filter((c) => NON_CIRCULAR_FLAG_CODES.includes(c as never));
+      flagged[slices] = [...new Set(codes)];
+      const review = reviewOf(seed.origin, seed.model.materials, report);
+      const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '', circular);
+      // Sin bloqueo: el mínimo es no circular (Spencer o M-P bajo el círculo semilla de 1,575) y lleva siempre la línea fija.
+      expect(review.status, `${slices}`).not.toBe('blocked');
+      expect(searchMinima(report, circular).best!.surface, `${slices}`).toBe('non_circular');
+      expect(text.searchNote, `${slices}`).toBe(NON_CIRCULAR_FIXED_TEXT);
+      // La frase va si y solo si algún método de la búsqueda trae un código de la lista.
+      expect(text.search!.includes(ENGINE_FLAGGED_TEXT), `${slices} dovelas: ${codes.join(', ') || 'sin códigos'}`).toBe(codes.length > 0);
+    }
+    // Medido: con 20, 30, 40, 50, 60 y 80 dovelas los dos métodos traen `negative_lambda` y `multiple_admissible_roots` (más `negative_effective_normal` en uno o en
+    // los dos). Con 20, 30, 40, 60 y 80 todo eso es «nota» en Diagnósticos: con el criterio de MB-E31.5 (solo «aviso») la frase salía con 50 (y con 45 y 100),
+    // por `negative_effective_normal_major`, y con las demás no.
+    for (const slices of [20, 30, 40, 50, 60, 80]) expect(flagged[slices]!.length, `${slices}: ${JSON.stringify(flagged[slices])}`).toBeGreaterThan(0);
+  }, 600_000);
 
   it('el voladizo con llave y sismo (S2) y la tablestaca con agua (Das) convergen con los tres métodos y ninguna crítica los cruza', async () => {
     for (const file of ['sintetico_s2_muro', 'das_tablestaca']) {
