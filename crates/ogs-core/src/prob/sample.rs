@@ -22,7 +22,7 @@ use crate::prob::ProbParam;
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// `γ`, `μ₁` and `μ₂` of `SplitMix64` (`global.rs`, `ref_prob.GAMMA`, `MUL1`, `MUL2`).
-const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
+pub const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
 const MUL1: u64 = 0xbf58_476d_1ce4_e5b9;
 const MUL2: u64 = 0x94d0_49bb_1331_11eb;
 

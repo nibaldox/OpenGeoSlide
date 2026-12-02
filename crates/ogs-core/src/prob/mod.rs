@@ -17,13 +17,24 @@
 //! | `_lower_solve_rows`, `_lower_mul_rows`                                 | [`sample::lower_solve_rows`], [`sample::lower_mul_rows`] | E1 |
 //! | `draw_mc`, `draw_lhs`, `Draw`                                          | [`sample::draw_mc`], [`sample::draw_lhs`], [`sample::Draw`] | E1 |
 //! | `validate_probabilistic`, `model_value`, `target_key`                  | [`validate::validate`]                           | M2-0E |
+//! | `seq_sum`, `mean_sd`, `percentile7`, `histogram30`, `wilson`           | [`run::seq_sum`], [`run::mean_sd`], [`run::percentile7`], [`run::histogram30`], [`run::wilson`] | E2 |
+//! | `beta_normal`, `beta_lognormal`, `pof_from_beta`, `se_pof`, `se_beta_*` | [`run::beta_normal`], [`run::beta_lognormal`], [`run::pof_from_beta`], [`run::se_pof`], [`run::se_beta_normal`], [`run::se_beta_lognormal`] | E2 |
+//! | `apply_sample`                                                         | [`run::apply_sample`]                            | E2 |
+//! | `CliEvaluator.fos`, `fixed_surfaces`, `run_samples`                    | [`run::evaluate_sample`], [`run::fixed_surfaces`], [`run::run_samples`] (`crate::evaluate_surface_raw`) | E2 |
+//! | `reliability_stats`, `taylor`, `sensitivity`, `variable_out`           | [`run::reliability_stats`], [`run::taylor`], [`run::sensitivity`], [`run::variable_out`] | E2 |
+//! | `probabilistic`                                                        | [`run`] (this module) and [`run::run`]           | E2 |
 //!
+//! Flow: `analyze` → `prepare` → [`validate`] (cheap, before any search) → `run_prepared` → [`run`], which validates again
+//! (it is idempotent, and `run` is public) and calls [`run::run`] with the report of the deterministic analysis: with
 //! `fixed_surface` the surface of each method is the one of that report, with no extra search.
 
+pub mod run;
 pub mod sample;
 pub mod validate;
 
-use crate::model::MaterialModel;
+use crate::model::{MaterialModel, Model};
+use crate::report::{AnalysisReport, ProbabilisticReport};
+use crate::{OgsError, Prepared};
 
 pub use validate::validate;
 
@@ -161,4 +172,16 @@ impl ProbParam {
             }
         }
     }
+}
+
+/// The probabilistic analysis of a document that has `analysis.probabilistic` (F9.7): it validates (E-01 to E-22),
+/// samples and evaluates. `report` is the deterministic report of the same `prepared` model, whose surfaces are the
+/// ones of `fixed_surface`. Called by [`crate::analyze`] only when the block exists.
+pub fn run(
+    model: &Model,
+    prepared: &Prepared,
+    report: &AnalysisReport,
+) -> Result<ProbabilisticReport, OgsError> {
+    let variables = validate(model)?;
+    run::run(model, prepared, report, &variables)
 }

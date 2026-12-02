@@ -119,7 +119,11 @@ pub fn analyze(model: &Model) -> Result<AnalysisReport, OgsError> {
         // F9.1: `analysis.probabilistic` (E-02 to E-22), before any search.
         prob::validate(model)?;
     }
-    run_prepared(model, &prepared)
+    let mut report = run_prepared(model, &prepared)?;
+    if model.analysis.probabilistic.is_some() {
+        report.probabilistic = Some(prob::run(model, &prepared, &report)?);
+    }
+    Ok(report)
 }
 
 /// Validates the document and builds everything that an analysis needs besides the methods: the geometry, the loads

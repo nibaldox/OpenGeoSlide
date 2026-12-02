@@ -33,3 +33,11 @@ SOFTWARE.
 ---
 
 This product also embeds the font DejaVu Sans 2.37 in the PDF report of the web editor (apps/web/public/fonts/DejaVuSans.ttf and apps/web/public/fonts/DejaVuSans-Bold.ttf). DejaVu Sans is licensed under the Bitstream Vera / DejaVu license (the changes made by DejaVu are in the public domain). The full license text is in apps/web/public/fonts/LICENSE-DejaVu.txt.
+
+---
+
+This product also includes a port to Rust of the function `erfc` of fdlibm (FreeBSD `msun/s_erf.c`) in crates/ogs-core/src/prob/sample.rs, used by the probabilistic analysis of the format v0.9. Its notice follows:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved.
