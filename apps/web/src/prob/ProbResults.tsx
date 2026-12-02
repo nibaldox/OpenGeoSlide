@@ -9,7 +9,7 @@ import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { convergedFos } from '../analysis/runner';
 import { CdfFigure, HistogramFigure, SensitivityFigure, TornadoFigure } from './ProbCharts';
-import { count, fixed, pofCountText, percent, raw, wilsonText } from './format';
+import { count, fixed, limitsText, pofCountText, percent, raw, wilsonText } from './format';
 import {
   DIST_LABEL,
   MODE_LABEL,
@@ -99,8 +99,7 @@ function VariablesTable({
           {variables.map((v) => {
             const unit = targetUnit(v.target, length);
             const u = unit ? ` ${unit}` : '';
-            const limits =
-              v.lower === undefined && v.upper === undefined ? '—' : `[${v.lower === undefined ? '−∞' : fixed(v.lower, 4)}; ${v.upper === undefined ? '+∞' : fixed(v.upper, 4)}]${v.truncated ? ' (trunca)' : ''}`;
+            const limits = limitsText(v.lower, v.upper, v.truncated);
             return (
               <tr key={v.id} data-variable={v.id} data-truncated={v.truncated ? 'true' : 'false'}>
                 <th scope="row">{v.id}</th>

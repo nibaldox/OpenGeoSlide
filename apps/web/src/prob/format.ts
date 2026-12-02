@@ -64,3 +64,16 @@ export function wilsonText(pof: PofOut): string {
 export function raw(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? '' : String(value);
 }
+
+/** Un límite del dominio de una variable: los extremos abiertos del motor son el siguiente flotante (5e-324 para «> 0», 1 − ε para «< 1»), que se leen como 0 y 1. */
+function boundText(v: number | undefined, infinite: string): string {
+  if (v === undefined) return infinite;
+  if (Math.abs(v) < 1e-300) return '0';
+  return sig(v, 4);
+}
+
+/** «[0; +∞]», «[0; 89]» o «[−15; 15] trunca»; «—» si la variable no tiene límites efectivos. */
+export function limitsText(lower: number | undefined, upper: number | undefined, truncated: boolean): string {
+  if (lower === undefined && upper === undefined) return '—';
+  return `[${boundText(lower, '−∞')}; ${boundText(upper, '+∞')}]${truncated ? ' trunca' : ''}`;
+}

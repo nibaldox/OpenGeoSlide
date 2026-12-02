@@ -1,4 +1,4 @@
-import type { MethodKind, MethodReport } from '../engine/types';
+import type { MethodKind, MethodReport, ProbabilisticReport } from '../engine/types';
 import type { ModelDoc } from '../editor/types';
 
 /**
@@ -26,6 +26,8 @@ export interface ReportInput {
   disclaimer: string;                        // texto aprobado por el coordinador
   /** Solo en un talud creado desde un muro (MB-E31.2): la sección «Revisión del muro», antes de los datos y los resultados. Sin ella, el informe es el de siempre. */
   wallReview?: WallReviewSection;
+  /** Solo con `analysis.probabilistic` (v0.9): la salida probabilística del motor; agrega la sección «Análisis probabilístico». Sin ella, el informe es el de siempre. */
+  probabilistic?: ProbabilisticReport;
 }
 
 /** Firma de `buildReportPdf` (la implementa W4 en `src/report/pdf.ts`). */
