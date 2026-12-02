@@ -342,6 +342,7 @@ DOMAINS = {
     "undrained_strength": (0.0, INF, False, False, "[0, ∞)"),  # strength.rs:578
     "friction_angle": (0.0, 89.0, False, False, "[0, 89]"),  # strength.rs:559 admite [0, 90)
     "ru": (0.0, 1.0, False, True, "[0, 1)"),  # strength.rs:778
+    "strength_gradient": (-INF, INF, False, False, "(-∞, ∞)"),  # E19a.2: sin restricción de signo (strength.rs:585: solo finito)
     "ucs": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:629
     "gsi": (0.0, 100.0, False, False, "[0, 100]"),  # strength.rs:636
     "mi": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:643
@@ -350,11 +351,13 @@ DOMAINS = {
     "piezometric_shift": (-INF, INF, False, False, "(-∞, ∞)"),  # sin dominio propio
 }
 
-MATERIAL_PARAMS = ("unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "ucs", "gsi", "mi", "disturbance")
+# E19a.2: diez parámetros (el texto de E-07 los lista en este orden); `strength_gradient` es de `undrained`.
+MATERIAL_PARAMS = ("unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "strength_gradient", "ucs", "gsi", "mi",
+                   "disturbance")
 # §1.1 de la propuesta: parámetros por `model`
 PARAMS_BY_MODEL = {
     "mohr_coulomb": ("unit_weight", "cohesion", "friction_angle", "ru"),
-    "undrained": ("unit_weight", "undrained_strength"),
+    "undrained": ("unit_weight", "undrained_strength", "strength_gradient"),
     "hoek_brown": ("unit_weight", "ucs", "gsi", "mi", "disturbance"),
     "shansep": ("unit_weight",),
     "barton_bandis": ("unit_weight",),
@@ -986,10 +989,23 @@ OGS_CLI = os.path.expanduser("~/archivos/opengeoslide-wt/_coord-bin/v0.7.0/ogs")
 CLI_VERSION = "0.8"  # el CLI v0.7.0 no lee "0.9": el modelo de cada muestra se escribe con la versión del formato que sí lee
 
 
+class InvalidSample(Exception):
+    """La muestra produce un material inválido (E19a.3): es una muestra fallida, no un error del documento. `cause` es la
+    causa con la forma «estado: razón» de `failures` (aquí estado `invalid`)."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.cause = f"invalid: {reason}"
+
+
 def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
     """F9.2: copia el modelo y reemplaza el campo de cada variable. Material: el valor del campo (el CLI vuelve a resolver
     tan φ, mb, s, a por la misma ruta que el análisis determinista); `piezometric_shift`: suma a toda y de la línea; `kh`:
-    `analysis.seismic.kh`. Quita `analysis.probabilistic` y sube la versión a la que lee el CLI."""
+    `analysis.seismic.kh`. Quita `analysis.probabilistic` y sube la versión a la que lee el CLI.
+
+    E19a.3 (γ y γsat): si el material declara `unit_weight_sat`, una variable sobre `unit_weight` desplaza `unit_weight_sat` en
+    la misma cantidad (`x − γ`, la convención de cSlope); si el desplazado queda ≤ 0 lanza `InvalidSample("invalid_unit_weight_sat")`
+    (la muestra es fallida)."""
     m = copy.deepcopy(model)
     m["version"] = CLI_VERSION
     m["analysis"].pop("probabilistic", None)
@@ -1002,6 +1018,11 @@ def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
             if var.param in ("cohesion", "friction_angle") and residual and mat.get("residual"):
                 mat["residual"][var.param] = x
             else:
+                if var.param == "unit_weight" and mat.get("unit_weight_sat") is not None:
+                    sat = mat["unit_weight_sat"] + (x - mat["unit_weight"])  # desplazamiento = muestra − valor del modelo
+                    if not sat > 0.0:
+                        raise InvalidSample("invalid_unit_weight_sat")
+                    mat["unit_weight_sat"] = sat
                 mat[var.param] = x
         elif "water" in t:
             m["water"]["piezometric_line"] = [[px, py + x] for px, py in m["water"]["piezometric_line"]]
@@ -1045,6 +1066,15 @@ class CliEvaluator:
         m["analysis"].pop("probabilistic", None)
         return self.run(m)
 
+    def fos_sample(self, model: dict, vars_: list[Variable], values, method: str,
+                   surface: dict | None) -> tuple[float | None, str | None]:
+        """`fos` de la muestra `values`: una muestra con material inválido (E19a.3) es fallida con su causa."""
+        try:
+            m = apply_sample(model, vars_, values)
+        except InvalidSample as e:
+            return None, e.cause
+        return self.fos(m, method, surface)
+
     def fos(self, model: dict, method: str, surface: dict | None) -> tuple[float | None, str | None]:
         """(F, None) si la muestra es válida (Converged, finito, > 0); (None, causa) si no: causa = «estado: razón».
         `surface = None` es el modo `search_per_sample`: se conserva `analysis.search` y cada muestra repite la búsqueda."""
@@ -1085,7 +1115,7 @@ def run_samples(model, vars_, X, method, surface, ev):
     F = np.full(len(X), np.nan)
     why: list[str | None] = [None] * len(X)
     for k in range(len(X)):
-        f, cause = ev.fos(apply_sample(model, vars_, X[k]), method, surface)
+        f, cause = ev.fos_sample(model, vars_, X[k], method, surface)
         if f is None:
             why[k] = cause
         else:
@@ -1152,7 +1182,7 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
     n = len(vars_)
     mean = np.array([v.value for v in vars_])
     evals = 1
-    f0, c0 = ev.fos(apply_sample(model, vars_, mean), method, surface)
+    f0, c0 = ev.fos_sample(model, vars_, mean, method, surface)
     terms = []
     failed: dict[str, int] = {}
     if f0 is None:
@@ -1169,7 +1199,7 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
                 f, c = f0, c0
             else:
                 evals += 1
-                f, c = ev.fos(apply_sample(model, vars_, x), method, surface)
+                f, c = ev.fos_sample(model, vars_, x, method, surface)
             if f is None:
                 failed[c] = failed.get(c, 0) + 1
             res.append(f)
@@ -1214,7 +1244,7 @@ def sensitivity(model, vars_, method, surface, ev, points: int, span_sd: float) 
         for x in vals:
             xs = mean.copy()
             xs[i] = x
-            f, c = ev.fos(apply_sample(model, vars_, xs), method, surface)
+            f, c = ev.fos_sample(model, vars_, xs, method, surface)
             fos.append(f)
             why.append(c)
         fl, fh = fos[0], fos[-1]

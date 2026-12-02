@@ -1,0 +1,21 @@
+modelo: γ 18, γsat 19, piezométrica a y = 6; superficie de Bishop {xc 3.914, yc 20.015, r 15.055}
+
+== apply_sample: γ = 20 desplaza γsat 19 → 21 ==
+unit_weight 18.0 → 20.0 ; unit_weight_sat 19.0 → 21.0
+F con γsat desplazado 1.491712; con γsat fijo (derogado) 1.489353; diferencia +0.002359
+
+== material sin γsat: nada cambia (null explícito y ausente) ==
+   γsat None: unit_weight_sat tras la muestra = None
+   γsat ausente: unit_weight_sat tras la muestra = None
+
+== γsat desplazado ≤ 0: muestra fallida con su causa (γsat 1,5 con γ 18 → falla si γ ≤ 16,5) ==
+   γ = 16.5: InvalidSample(invalid_unit_weight_sat) → causa «invalid: invalid_unit_weight_sat»
+   γ = 16.4: InvalidSample(invalid_unit_weight_sat) → causa «invalid: invalid_unit_weight_sat»
+   γ = 17.0: γsat → 0.5
+   γ = 18.0: γsat → 1.5
+   fos_sample(γ = 16.4): (None, 'invalid: invalid_unit_weight_sat')
+   MC N = 400, sd 1,5: n_valid 338, n_failed 62, causas [{'status': 'invalid', 'reason': 'invalid_unit_weight_sat', 'count': 62}], avisos ['probabilistic_failed_samples', 'pof_zero_count']
+   muestras con γ ≤ 16,5 en la malla: 62 (= n_failed)
+
+== Taylor con γsat: el paso γ ± σ también desplaza γsat ==
+   β_LN 15.579350; F± 1.530535 / 1.622078
