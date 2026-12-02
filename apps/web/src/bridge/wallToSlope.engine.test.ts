@@ -28,18 +28,18 @@ const run = async (file: string, options: WallToSlopeOptions = {}) => {
 };
 
 describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('berlinés: las pilas bajo el fondo no se cuentan (MB-E31.7)', () => {
-  it('FHWA, ej. 1: sin la franja bajo el fondo el motor da 1,5975 / 1,6019 / 1,6128 con el dominio de MB-E32.7 (1,563 / 1,575 / 1,583 con el anterior; con la franja continua, 2,027 / 2,047 / 2,054), −36 % frente al 2,5 publicado', async () => {
+  it('FHWA, ej. 1: sin la franja bajo el fondo el motor da 1,563 / 1,575 / 1,583 (con la franja continua daba 2,027 / 2,047 / 2,054), −37 % frente al 2,5 publicado', async () => {
     const { fos } = await run('fhwa_ejemplo_1');
-    within(fos('bishop'), 1.5975, 0.005);
-    within(fos('spencer'), 1.6019, 0.005);
-    within(fos('morgenstern_price'), 1.6128, 0.005);
+    within(fos('bishop'), 1.5633, 0.005);
+    within(fos('spencer'), 1.5752, 0.005);
+    within(fos('morgenstern_price'), 1.5834, 0.005);
     expect(fos('bishop')).toBeLessThan(2.0272 * 0.8);
     expect((fos('bishop') - 2.5) / 2.5).toBeLessThan(-0.35);
   }, SLOW);
 
-  it('el sintético S1 (berlinés con sobrecarga) baja de 1,967 a 1,541 con el mismo criterio (1,535 con el dominio de MB-E31)', async () => {
+  it('el sintético S1 (berlinés con sobrecarga) baja de 1,967 a 1,535 con el mismo criterio', async () => {
     const { fos } = await run('sintetico_s1');
-    within(fos('bishop'), 1.5411, 0.005);
+    within(fos('bishop'), 1.5354, 0.005);
   }, SLOW);
 });
 

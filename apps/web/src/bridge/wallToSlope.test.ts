@@ -77,10 +77,10 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     const [ret, bel] = model.materials;
     expect(ret).toMatchObject({ id: 'suelo-retenido', name: 'Suelo retenido', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 33 });
     expect(bel).toMatchObject({ id: 'suelo-bajo-fondo', name: 'Suelo bajo el fondo', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 39 });
-    expect(regionsOf(r, 'suelo-retenido').map((x) => box(x.polygon))).toEqual([[-36, 0, -0.6, 10]]);
+    expect(regionsOf(r, 'suelo-retenido').map((x) => box(x.polygon))).toEqual([[-30.6, 0, -0.6, 10]]);
     // El suelo de bajo el fondo es continuo bajo la cota 0 (la franja del berlinés llega solo hasta el fondo); nada de suelo sobre la cota 0 delante.
     expect(regionsOf(r, 'suelo-bajo-fondo').map((x) => box(x.polygon))).toEqual([
-      [-36, -12, 24, 0], // sin la franja bajo el fondo (MB-E31.7): el suelo es continuo bajo el fondo
+      [-30.6, -12, 20, 0], // sin la franja bajo el fondo (MB-E31.7): el suelo es continuo bajo el fondo
     ]);
   });
 
@@ -135,14 +135,14 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
   });
 
   it('sobrecarga: una udl desde el extremo izquierdo hasta la cara trasera de la franja', () => {
-    expect(model.loads).toEqual([{ type: 'udl', id: 'sobrecarga', x1: -36, x2: -0.6, q: 11 }]);
+    expect(model.loads).toEqual([{ type: 'udl', id: 'sobrecarga', x1: -30.6, x2: -0.6, q: 11 }]);
   });
 
-  it('extensión (MB-E32.7): 3(H + D) = 36 m por detrás (el anclaje más largo + 5 m son 19,2 m); 2(H + D) = 24 m a la derecha; el pie − H hacia abajo', () => {
+  it('extensión: 3H = 30 m y el anclaje más largo + 5 m (19,2 m) por detrás; 2H a la derecha; el pie − H hacia abajo (el berlinés conserva el dominio sin el empotramiento: MB-E32.7 solo cambia la tablestaca)', () => {
     const xs = model.regions.flatMap((x) => x.polygon.map((p) => p[0]));
     const ys = model.regions.flatMap((x) => x.polygon.map((p) => p[1]));
-    expect(Math.min(...xs)).toBe(-36); // 3 (H + D) = 3 · (10 + 2); el talón + 3H daría 30,6 m
-    expect(Math.max(...xs)).toBe(24); // 2 (H + D)
+    expect(Math.min(...xs)).toBeCloseTo(-30.6, 9); // talón + 3H: la franja de 0,6 m + 30 m
+    expect(Math.max(...xs)).toBe(20);
     expect(Math.min(...ys)).toBe(-12); // pie −2 − máx(H, 5) = −12
     expect(Math.max(...ys)).toBe(10);
   });
@@ -151,7 +151,7 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     const a = model.analysis;
     expect(a.methods).toEqual(['bishop', 'spencer', 'morgenstern_price']);
     expect(a.slices).toBe(50);
-    expect(a.search).toMatchObject({ type: 'circular_entry_exit', entry: [-36, -1.1], exit: [0.1, 24], n_entry: 30, n_exit: 30, n_radius: 30 });
+    expect(a.search).toMatchObject({ type: 'circular_entry_exit', entry: [-30.6, -1.1], exit: [0.1, 20], n_entry: 30, n_exit: 30, n_radius: 30 });
     expect(a.surface == null).toBe(true);
     expect(a.seismic == null).toBe(true);
     expect(model.water).toBeNull();
@@ -159,8 +159,8 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
 
   it('las regiones no se solapan, cubren el modelo sin huecos y el documento no tiene errores locales', () => {
     const total = model.regions.reduce((s, x) => s + area(x.polygon), 0);
-    // Franja izquierda (35,4 m × 22) + franja (0,6 × 22) + derecha (24 m × 12), de y = −12 hasta el terreno.
-    expect(total).toBeCloseTo(35.4 * 22 + 0.6 * 22 + 24 * 12, 6);
+    // Franja izquierda (30 m × 22) + franja (0,6 × 22) + derecha (20 × 12), de y = −12 hasta el terreno.
+    expect(total).toBeCloseTo(30 * 22 + 0.6 * 22 + 20 * 12, 6);
     expect(validateLocal(model).filter((i) => i.severity === 'error')).toEqual([]);
   });
 

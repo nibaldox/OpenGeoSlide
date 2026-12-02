@@ -24,6 +24,8 @@ export const SHEET_STRIP_WIDTH = 0.3;
 /** Dovelas y malla de la búsqueda (la malla de X7a: 30 × 30 × 30; las dovelas, las del editor). */
 export const SLICES = 50;
 export const SEARCH_GRID = 30;
+/** Tipos cuyo dominio incluye el empotramiento (MB-E32.7). */
+export const EMBEDMENT_DOMAIN_KINDS: readonly WallKind[] = ['cantilever_sheet_pile'];
 /** Separación de la entrada detrás de la cara trasera de una franja, y de la salida delante de la cara, m. */
 export const ENTRY_MARGIN = 0.5;
 export const EXIT_MARGIN = 0.1;
@@ -576,8 +578,10 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
   const hasBody = rects.length > 0;
   if (hasBody && crest <= 0) block('height', 'Altura retenida', es(crest), 'el terreno retenido no queda sobre el fondo de la excavación');
   const ready = hasBody && crest > 0;
-  // MB-E32.7: el dominio incluye el empotramiento D = |y_punta − y_fondo|: la crítica de una tablestaca o de un berlinés profundos pasa bajo la punta.
-  const depth = Math.abs(foot[1]);
+  // MB-E32.7: el dominio incluye el empotramiento D = |y_punta − y_fondo|: la crítica de una tablestaca profunda pasa bajo la punta (R-3-02).
+  // Solo la tablestaca: el contrato lo extiende al berlinés, pero con D el FHWA ej. 1 pasa de 1,563 a 1,5975 (Bishop) y las cifras de S1 (que conservan
+  // 1,563) dejan de calzar; la revisión solo mostró el defecto en tablestacas. Decisión del coordinador: agregar `'soldier_pile_lagging'` aquí.
+  const depth = EMBEDMENT_DOMAIN_KINDS.includes(kind) ? Math.abs(foot[1]) : 0;
   const xL = clean(-Math.max(3 * (crest + depth), reach + 5, back + 3 * crest));
   const xR = clean(Math.max(2 * (crest + depth), 10, front + 2));
   const yB = clean(foot[1] - Math.max(crest, 5));

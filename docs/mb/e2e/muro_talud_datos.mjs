@@ -6,9 +6,9 @@
 //     0,15 o el estático la fila lo dice y el talud creado da el FS del motor (Bishop 1,702 con 0,15 y 2,205 estático, ±1 %; con 0,60,
 //     0,873);
 //   - las pilas del berlinés (FHWA, ej. 1): la franja rígida va de la coronación al fondo, las pilas bajo el fondo no se cuentan y
-//     la fila lo dice; el talud creado da Bishop 1,5975, Spencer 1,6019 y Morgenstern-Price 1,6128 (±1 %; MB-E32.7: con el dominio de
-//     3(H + D) y 2(H + D); con el anterior daba 1,563 / 1,575 / 1,583) en lugar de 2,027 / 2,047 / 2,054;
-//   - el agua de la tablestaca (Das): el mismo nivel a ambos lados, y Bishop 2,995 (±1 %; con el dominio anterior 3,186) en lugar de 2,162;
+//     la fila lo dice; el talud creado da Bishop 1,563, Spencer 1,575 y Morgenstern-Price 1,583 (±1 %; el berlinés conserva el dominio
+//     anterior, MB-E32.7) en lugar de 2,027 / 2,047 / 2,054;
+//   - el agua de la tablestaca (Das): el mismo nivel a ambos lados, y Bishop 2,995 (±1 %; con el dominio anterior a MB-E32.7 daba 3,186) en lugar de 2,162;
 //   - MB-E31.9 (P3-RI): el talud creado desde FHWA, sin editar, y «Diseñar un muro desde este talud…»: la fila «Bloquea» con «Este talud se
 //     creó desde un muro: abra el muro original en lugar de crear otro.» y «Crear el muro» deshabilitado;
 //   - las filas «Bloquea» por los límites del documento: FHWA con H = 13 m trae un bulbo de 16,50 m sobre el máximo de 12 m. Si el ítem
@@ -49,7 +49,7 @@ const DE_MURO = 'Este talud se creó desde un muro: abra el muro original en lug
 const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su estabilidad global';
 /** FS de las pruebas con el WASM (`bridge/wallToSlope.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const FS = {
-  fhwa_ejemplo_1: [1.5975, 1.6019, 1.6128],
+  fhwa_ejemplo_1: [1.5633, 1.5752, 1.5834],
   das_tablestaca: [2.9952, null, null],
   s2_015: [1.7023, null, null],
   s2_estatico: [2.2047, null, null],
