@@ -1668,3 +1668,79 @@ MB-E27.1, .2, .4 y .5.
     - Los e2e cubren, en la lente B, del flujo 1 al 7: bloqueo en el chip, en el HUD, en el Informe y en el PDF;
       material rígido editado; borrador recuperado; ida y vuelta; muro no factible; y k<sub>h</sub> elegido.
     - **Tope de carga de la ruta de muros para esta ola:** 1 kB. La base es 499 609 B (`6f3008cb`).
+
+### MB-E32 · Arbitraje de la revisión de confirmación RMC y correcciones
+
+Revisión RMC sobre `5787fdf9` (MB-E31 integrada), tres lentes en clones congelados: **1** cálculo, datos y contratos
+(Terra `gpt-6.1-terra`, NO APTO), **2** estado en la web, informe y lectura del ingeniero (Terra, NO APTO) y **3** la lente 1
+con otra familia (Antigravity, `gemini-4-neon-high`, APTO CON CORRECCIONES). Informes en `docs/reviews/RMC_1.md`,
+`RMC_2.md` y `RMC_3.md`; tabla de arbitraje en `briefs/ARBITRAJE_RMC.md`. El coordinador reprodujo:
+- R-1-01 (sonda de la lente): estrato de φ′ = 10° de 0,20 m bajo el fondo → 0 bloqueos y φ′ = 35° copiado en los tres tipos;
+- R-1-05: muro con `kh: [0]`, `kv: 0,08` → «Sin sismo en el muro» / «Talud estático»;
+- R-2-01/R-2-05 con el CLI: el talud con k<sub>h</sub> cambiado tiene 4 de 55 bases en `muro-rigido` en los tres métodos
+  y FS 7,876 / 7,938 / 7,831 «converged», mientras la web ya no bloquea;
+- R-3-01: `ogs wall m8_table6.ogw.json` da `feasible: true` y el puente lo bloquea por «sin dato»;
+- R-3-02: tablestaca `m8_sheet_d1_5`: 6,404 con 2 bases en la tablestaca (dominio corto) frente a 4,425 sin cruce con
+  el dominio ampliado;
+- R-3-06: berlinés `m7_strong_ret_weak_sub` no circular: Spencer 0,9678 (nuevo) frente a 0,9443 (anterior); M-P 0,8865
+  frente a 0,9330 (el mínimo informado baja).
+
+Esta enmienda manda sobre MB-E31.2, .3, .5, .6, .7 (solo el texto), .9 y MB-E27.2.
+
+**Invariante que se restituye.** Lo que la web dice de un resultado es cierto del modelo actual: ningún FS cuya
+superficie tenga una base en el material del muro se muestra como válido, con o sin origen; y ningún dato del talud
+que cambie el diseño del muro se pierde sin bloquear o sin nombrarlo.
+
+1. **Protección del muro rígido sin origen** (R-2-01, R-2-05, R-2-06). La detección de bases en el material del muro
+   deja de depender del origen. Se reconoce el material por su `id` exacto `muro-rigido` (el que crea el puente; la misma
+   comparación exacta en `wallReview.ts` y `slopeToWall.ts`, R-3-13b). Si cualquier método tiene una base en él:
+   - con origen vigente, como hoy (MB-E31.2);
+   - con origen descartado o sin origen (archivo reabierto, borrador sin origen), el bloque «Revisión del muro» aparece
+     igual con «La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global», y chip,
+     HUD, anuncio vivo, vista Informe y PDF bloquean como en MB-E31.2. El texto de vigencia («El talud cambió…») se
+     agrega, no reemplaza al bloqueo;
+   - la tabla de Resultados marca «FS no válido (cruza el muro)» en cada método con base rígida, con el valor crudo solo
+     como diagnóstico rotulado.
+2. **Mínimo circular conservado** (R-1-03, R-2-02, R-3-09). «Buscar también superficies no circulares» conserva el
+   resultado circular vigente completo (todos sus métodos, incluido Bishop, con superficies y avisos) y compara el nuevo
+   informe con él. El texto nombra el método de cada mínimo.
+3. **Frase de los avisos** (R-1-02, R-2-07, R-3-04; manda sobre MB-E31.5). Se clasifica por la **búsqueda ejecutada**, no
+   por la forma final de la superficie: la frase va si cualquier método de la búsqueda no circular trae cualquiera de
+   `negative_lambda`, `multiple_admissible_roots`, `negative_effective_normal`, `negative_effective_normal_major`,
+   `interslice_shear_exceeds_strength` o `non_circular_global_tension_rejected`, sea nota o aviso. Además, todo mínimo
+   no circular lleva siempre una línea fija: «Búsqueda no circular: el FS es sensible a la discretización; repita con
+   otro número de dovelas antes de usarlo.»
+4. **Comparaciones publicadas por identidad** (R-1-04, R-2-03, R-3-10; manda sobre MB-E31.6). La línea de FHWA (y la de
+   cualquier ejemplo publicado) aparece solo si el documento de muro de origen es igual, campo a campo en sus entradas, al
+   ejemplo canónico del catálogo (`examples` de la web); si no, la línea dice «Modelo modificado: no se compara con el
+   ejemplo publicado». La de GEO5 cap. 8 no circular cita los dos métodos: Spencer 1,457 y M-P 1,342 frente a 1,58.
+5. **Sismo solo vertical** (R-1-05, R-3-08). Un muro con k<sub>h</sub> = 0 y k<sub>v</sub> ≠ 0 se ofrece en el selector
+   como «Solo vertical (k<sub>h</sub> = 0, k<sub>v</sub> = …)», además de «Estático»; nunca se rotula «Sin sismo». Sin
+   filas sísmicas ni `kh_limit` en el informe, no se ofrece ningún k<sub>h</sub> > 0 (solo «Estático») y una nota lo
+   dice (manda sobre MB-E27.2). Con un solo valor válido, la nota no habla de «el valor que eligió».
+6. **Suelo del puente talud → muro por intersección exacta** (R-1-01, R-2-04, R-3-03, R-3-05, R-3-11, R-1-06; manda sobre
+   MB-E31.9). Se intersectan los polígonos de las regiones, sin muestreo, con dos rectángulos: retenido
+   `[x_cara, x_cara + 2H] × [y_fondo, y_corona]` y bajo el fondo `[x_cara − H, x_cara + 2H] × [y_fondo − H, y_fondo]`
+   (H, la altura del muro). En cada zona se cuentan materiales distintos por `id` (dos regiones del mismo material son
+   uno) con área de intersección > 1e-6·H². Más de uno en una zona que el tipo de muro representa con un solo estrato →
+   «Bloquea», con los nombres y la zona. La tablestaca revisa también la zona bajo el fondo.
+7. **Dominio de la tablestaca y del berlinés** (R-3-02). La extensión horizontal y las ventanas de búsqueda del talud
+   generado incluyen el empotramiento: con `D = |y_punta − y_fondo|`, `xL = −max(3(H + D), …)` y
+   `xR = max(2(H + D), 10, x_frente + 2)` (las otras cotas como hoy).
+8. **Datos de anclaje** (R-3-01). `anchors.bond.ultimate_transfer` dado como tabla 6 de FHWA se toma del supuesto
+   `bond_transfer` del informe del muro (`assumptions[].id = "bond_transfer"`, `value`).
+9. **Bloqueos del módulo puro** (R-3-07). `wallToSlope` bloquea por cada causa de `design.feasible = false`, no solo por
+   `bond_exceeds_max`, aunque el menú ya deshabilite el ítem.
+10. **Firma del origen** (R-3-13a). Incluye `unit_weight_sat` y `ru` del material rígido.
+11. **HUD del voladizo** (R-3-12). El HUD muestra el mismo mínimo que el chip (MB-E31.10), con su modo.
+12. **Texto de las pilas del berlinés** (R-3-06, nota de la lente 2; manda sobre el texto de MB-E31.7). Se quita «el FS es
+    conservador». Texto: «Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni
+    reemplaza revisar el empotramiento y los mecanismos bajo el fondo.» La representación física de las pilas bajo el
+    fondo queda **pendiente de la decisión del usuario** (MB-E33).
+
+Escritores: **P3-S1** (revisión, Sonnet `xhigh`): 1, 2, 3, 4, 10 y 12, dueño de `apps/web/src/bridge/wallReview.ts`,
+`apps/web/src/editor/EditorApp.tsx`, `apps/web/src/editor/app/nonCircular.ts`, el panel de Resultados, el contenido del
+informe y PDF del talud, sus pruebas y `docs/mb/e2e/estabilidad_global.mjs`. **P3-S2** (puentes, Sonnet `high`): 5, 6, 7,
+8, 9 y 11, dueño de `apps/web/src/bridge/slopeToWall.ts`, `apps/web/src/bridge/wallToSlope.ts`, los dos diálogos del
+puente, `apps/web/src/wall/views/runModel.ts`, sus pruebas y `docs/mb/e2e/{muro_talud_datos,puente}.mjs`. Cada
+reproducción de esta enmienda pasa a prueba en rojo antes de la corrección.
