@@ -22,12 +22,14 @@
 //!   accumulated in index order: the output is the same with and without it, bit by bit (F9.3);
 //! - every serialized number is finite; a quotient that is not is `InvalidModel` E-21 (F9.7).
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use crate::methods::{SolveOptions, SolveStatus};
 use crate::model::{
-    Material, MaterialModel, MethodKind, Model, ProbMode, ReliabilityMethod, StrengthState,
+    Material, MaterialModel, MethodKind, Model, ProbDist, ProbMode, ReliabilityMethod,
+    StrengthState,
 };
 use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
@@ -35,7 +37,7 @@ use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
     AnalysisReport, BetaOut, FailureCount, FosStats, HistogramOut, PofOut, ProbVariableOut,
     ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut, SensitivityMethodOut,
-    SensitivityOut, SurfaceOut, TaylorOut, TaylorTerm,
+    SensitivityOut, SensitivityVar, SurfaceOut, TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
@@ -1011,14 +1013,87 @@ pub const PROB_CONSTANT_FOS: &str = "prob_constant_fos";
 /// The deterministic sweep of each variable, one at a time, and the tornado summary (`ref_prob.sensitivity`).
 /// **M2-E2.**
 pub(crate) fn sensitivity(
-    _model: &Model,
-    _prepared: &Prepared,
-    _variables: &[Variable],
-    _method: MethodKind,
-    (_surface, _surface_out): (&Surface, &SurfaceOut),
-    (_points, _span_sd): (usize, f64),
+    model: &Model,
+    prepared: &Prepared,
+    variables: &[Variable],
+    method: MethodKind,
+    (surface, surface_out): (&Surface, &SurfaceOut),
+    (points, span_sd): (usize, f64),
 ) -> Result<SensitivityMethodOut, OgsError> {
-    todo!("M2-E2")
+    let mean: Vec<f64> = variables.iter().map(|v| v.value).collect();
+    let mut sweeps = Vec::with_capacity(variables.len());
+    for (i, v) in variables.iter().enumerate() {
+        // The sweep goes from `max(a, μ − span·σ)` to `min(b, μ + span·σ)`; `uniform` and `triangular` span their whole
+        // range (`min` to `max`, cut to the domain).
+        let (lo, hi) = match v.dist {
+            ProbDist::Uniform | ProbDist::Triangular => (
+                v.a.max(v.min_in.unwrap_or(v.a)),
+                v.b.min(v.max_in.unwrap_or(v.b)),
+            ),
+            ProbDist::Normal | ProbDist::Lognormal => (
+                v.a.max(v.value - span_sd * v.sd),
+                v.b.min(v.value + span_sd * v.sd),
+            ),
+        };
+        let mut values: Vec<f64> = (0..points)
+            .map(|t| lo + (hi - lo) * t as f64 / (points - 1) as f64)
+            .collect();
+        if let Some(last) = values.last_mut() {
+            *last = hi;
+        }
+        let mut fos = Vec::with_capacity(points);
+        let mut failure = Vec::with_capacity(points);
+        for &x in &values {
+            // The others stay at the mean.
+            let mut sample = mean.clone();
+            sample[i] = x;
+            match apply_sample(model, prepared, variables, &sample)
+                .and_then(|p| evaluate_sample(model, &p, method, surface))
+                .map_err(failure_cause)
+            {
+                Ok(f) => {
+                    fos.push(Some(f));
+                    failure.push(None);
+                }
+                Err(cause) => {
+                    fos.push(None);
+                    failure.push(Some(cause_text(&cause)));
+                }
+            }
+        }
+        let (fos_at_low, fos_at_high) = (
+            fos.first().copied().flatten(),
+            fos.last().copied().flatten(),
+        );
+        sweeps.push(SensitivityVar {
+            variable: v.id.clone(),
+            values,
+            fos,
+            failure,
+            fos_at_low,
+            fos_at_high,
+            swing: fos_at_low
+                .zip(fos_at_high)
+                .map(|(low, high)| (high - low).abs()),
+        });
+    }
+    // Tornado: by `swing`, descending; the ties keep the order of the input (the sort is stable) and the null `swing`
+    // (an end that does not converge) goes last.
+    tornado_order(&mut sweeps);
+    Ok(SensitivityMethodOut {
+        method,
+        surface: surface_out.clone(),
+        variables: sweeps,
+    })
+}
+
+/// The order of the tornado (`ref_prob.sensitivity`): by `swing`, descending; the ties keep the order of the input (the
+/// sort is stable) and the null `swing` goes last, also in the order of the input.
+pub(crate) fn tornado_order(sweeps: &mut [SensitivityVar]) {
+    sweeps.sort_by(|a, b| {
+        let key = |s: &SensitivityVar| (s.swing.is_none(), -s.swing.unwrap_or(0.0));
+        key(a).partial_cmp(&key(b)).unwrap_or(Ordering::Equal)
+    });
 }
 
 /// The echo of a variable with its nominal and effective moments (`ref_prob.variable_out`). **M2-E2.**
@@ -1617,5 +1692,263 @@ mod tests {
         assert!(err.to_string().contains("taylor.phi.half_delta"), "{err}");
         // An index that is `None` by design is not a number.
         assert!(check_finite(&make(&|m| m.beta.as_mut().unwrap().lognormal = None)).is_ok());
+    }
+    // ----------------------------------------------------------------------------------------------- sensitivity
+
+    /// The sensitivity of every scenario is the one of the reference (`ref_prob.sensitivity` on the CLI of the v0.7.0),
+    /// variable by variable: the values of the sweep to 1e-15, the FS to 1e-12 and the status of the null ones; and the
+    /// order is the tornado.
+    #[test]
+    fn sensitivity_is_the_reference_in_every_scenario() {
+        let (mut sweeps, mut nulls, mut points_seen) = (0_usize, 0_usize, 0_usize);
+        for sc in &run_vectors() {
+            if sc["sensitivity"].is_null() {
+                continue;
+            }
+            let name = sc["name"].as_str().unwrap();
+            let (points, span) = (
+                sc["sensitivity_points"].as_u64().unwrap() as usize,
+                sc["sensitivity_span_sd"].as_f64().unwrap(),
+            );
+            let (model, prepared, vars, _, report, fixed) = scenario(sc);
+            for (((method, surface), method_report), expected) in fixed
+                .iter()
+                .zip(&report.results)
+                .zip(sc["sensitivity"].as_array().unwrap())
+            {
+                let what = format!("{name}/{}", crate::method_name(*method));
+                let out = sensitivity(
+                    &model,
+                    &prepared,
+                    &vars,
+                    *method,
+                    (surface, &method_report.surface),
+                    (points, span),
+                )
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert_eq!(out.method, *method);
+                assert_eq!(out.surface, method_report.surface);
+                let reference = expected["variables"].as_array().unwrap();
+                assert_eq!(out.variables.len(), vars.len(), "{what}");
+                assert_eq!(reference.len(), vars.len(), "{what}");
+                for (pos, got) in out.variables.iter().enumerate() {
+                    let want = reference
+                        .iter()
+                        .find(|r| r["variable"] == got.variable.as_str())
+                        .unwrap_or_else(|| panic!("{what}: falta {}", got.variable));
+                    let v = format!("{what}/{}", got.variable);
+                    assert_eq!(got.values.len(), points, "{v}");
+                    for (k, x) in got.values.iter().enumerate() {
+                        // The ends of the sweep come from the model as the engine reads it: `serde_json` (without
+                        // `float_roundtrip`) can read a decimal of 17 digits one ulp away from Python's double
+                        // (0.21000000000000002 of `kh`), and the equispaced values inherit it.
+                        let want_x = bits(&want["values"][k]).unwrap();
+                        assert!(
+                            (x - want_x).abs() <= 1e-15 * want_x.abs().max(1e-3),
+                            "{v}: valor {k} del barrido {x:e} contra {want_x:e}"
+                        );
+                        points_seen += 1;
+                        match (got.fos[k], bits(&want["fos"][k])) {
+                            (Some(f), Some(g)) => {
+                                assert!(
+                                    (f - g).abs() <= 1e-12 * g.abs(),
+                                    "{v}[{k}]: {f:e} contra {g:e}"
+                                );
+                                assert!(got.failure[k].is_none(), "{v}[{k}]");
+                            }
+                            (None, None) => {
+                                nulls += 1;
+                                let status = got.failure[k]
+                                    .as_deref()
+                                    .expect("cause")
+                                    .split(": ")
+                                    .next()
+                                    .unwrap();
+                                let wanted = want["failure"][k].as_str().expect("cause");
+                                assert_eq!(status, wanted.split(": ").next().unwrap(), "{v}[{k}]");
+                            }
+                            other => panic!("{v}[{k}]: {other:?}"),
+                        }
+                    }
+                    // The summary is the end points of the sweep.
+                    assert_eq!(got.fos_at_low, got.fos[0], "{v}");
+                    assert_eq!(got.fos_at_high, got.fos[points - 1], "{v}");
+                    let swing = got
+                        .fos_at_low
+                        .zip(got.fos_at_high)
+                        .map(|(l, h)| (h - l).abs());
+                    assert_eq!(got.swing, swing, "{v}");
+                    assert_eq!(got.swing.is_none(), bits(&want["swing"]).is_none(), "{v}");
+                    sweeps += 1;
+                    // The order of the reference holds where the swings are not tied to 1e-9.
+                    if let (Some(a), Some(b)) =
+                        (got.swing, out.variables.get(pos + 1).and_then(|n| n.swing))
+                    {
+                        assert!(a >= b, "{what}: el tornado no baja en {}", got.variable);
+                    }
+                }
+                let order: Vec<&str> = out.variables.iter().map(|v| v.variable.as_str()).collect();
+                let wanted: Vec<&str> = reference
+                    .iter()
+                    .map(|r| r["variable"].as_str().unwrap())
+                    .collect();
+                let swings: Vec<Option<f64>> =
+                    reference.iter().map(|r| bits(&r["swing"])).collect();
+                let distinct = swings.windows(2).all(|w| match (w[0], w[1]) {
+                    (Some(a), Some(b)) => (a - b).abs() > 1e-9,
+                    _ => true,
+                });
+                if distinct {
+                    assert_eq!(order, wanted, "{what}: orden del tornado");
+                }
+            }
+        }
+        eprintln!("sensibilidad: {sweeps} barridos, {points_seen} puntos, {nulls} sin FS");
+        assert!(sweeps >= 60 && nulls >= 5, "{sweeps} {nulls}");
+    }
+
+    #[test]
+    fn the_tornado_of_v101_is_the_one_of_the_proposal() {
+        // PROPUESTA §8 (s07), 11 points and ±2 sd: c 0.569 > φ 0.303 > γ 0.144.
+        let model = v101();
+        let (prepared, fixed, report) = v101_fixed(&model);
+        let vars = prob::validate(&model).expect("validate");
+        let out = sensitivity(
+            &model,
+            &prepared,
+            &vars,
+            MethodKind::Bishop,
+            (&fixed[0].1, &report.results[0].surface),
+            (11, 2.0),
+        )
+        .expect("sensitivity");
+        let names: Vec<&str> = out.variables.iter().map(|v| v.variable.as_str()).collect();
+        assert_eq!(names, ["c", "phi", "gamma"]);
+        let close =
+            |a: Option<f64>, b: f64| assert!((a.unwrap() - b).abs() <= 5e-6, "{a:?} contra {b}");
+        let (c, phi, gamma) = (&out.variables[0], &out.variables[1], &out.variables[2]);
+        close(c.fos_at_low, 1.04994);
+        close(c.fos_at_high, 1.61929);
+        close(c.swing, 0.56935);
+        close(phi.fos_at_low, 1.19183);
+        close(phi.fos_at_high, 1.49493);
+        close(phi.swing, 0.30310);
+        close(gamma.fos_at_low, 1.41305);
+        close(gamma.fos_at_high, 1.26925);
+        close(gamma.swing, 0.14380);
+        // The sweep: 11 equispaced values, from 10.8 to 25.2 for c (18 ± 2·3.6), and γ has the opposite sign.
+        assert_eq!(c.values.len(), 11);
+        assert_eq!((c.values[0], c.values[10]), (10.8, 25.2));
+        assert!((c.values[5] - 18.0).abs() < 1e-12);
+        assert!(
+            gamma.fos_at_low > gamma.fos_at_high,
+            "a heavier soil is less safe"
+        );
+        assert!(c.fos.iter().all(Option::is_some) && c.failure.iter().all(Option::is_none));
+        // The mean of the sweep is the deterministic FS: the middle point has every variable at its mean.
+        assert!((c.fos[5].unwrap() - report.results[0].fos.unwrap()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_sweep_is_cut_to_the_domain_and_the_range_of_uniform_and_triangular() {
+        // ru = 0.1, sd 0.1: μ − 2σ = −0.1 is outside [0, 1): the sweep starts at 0. `napa` uniform and `kh` triangular
+        // sweep from `min` to `max`, whatever `span_sd` says.
+        let model = with_block(
+            slope(hoek()),
+            json!([
+                var("ru", "m", "ru", 0.1),
+                {"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -1.0, "max": 1.0},
+                {"id": "kh", "target": {"seismic": "kh"}, "dist": "triangular", "min": 0.0, "max": 0.15}
+            ]),
+        );
+        let prepared = prepare(&model).expect("prepare");
+        let report = run_prepared(&model, &prepared).expect("report");
+        let fixed = fixed_surfaces(&model, &report);
+        let vars = prob::validate(&model).expect("validate");
+        let out = sensitivity(
+            &model,
+            &prepared,
+            &vars,
+            MethodKind::Bishop,
+            (&fixed[0].1, &report.results[0].surface),
+            (7, 1.0),
+        )
+        .expect("sensitivity");
+        let by = |id: &str| out.variables.iter().find(|v| v.variable == id).unwrap();
+        let ru = by("ru");
+        assert_eq!((ru.values[0], ru.values[6]), (0.0, 0.2), "{:?}", ru.values);
+        let napa = by("napa");
+        let expected: Vec<f64> = (0..7).map(|t| -1.0 + 2.0 * f64::from(t) / 6.0).collect();
+        assert_eq!(napa.values, expected);
+        assert_eq!(
+            (napa.values[0], napa.values[3], napa.values[6]),
+            (-1.0, 0.0, 1.0)
+        );
+        let kh = by("kh");
+        assert_eq!((kh.values[0], kh.values[6]), (0.0, 0.15));
+        // Higher kh is less safe, and a higher ru is less safe.
+        assert!(kh.fos_at_low > kh.fos_at_high);
+        assert!(ru.fos_at_low > ru.fos_at_high);
+    }
+
+    #[test]
+    fn a_higher_water_table_is_less_safe() {
+        // The material has no `ru` (it takes precedence over the piezometric line): the line at y = 3 moves from 0 to 7.2,
+        // across the base of the circle (y ≈ 5) and under the ground of the slope (above y = 5 at the toe the water is ponded
+        // and the FS rises again, which is why the sweep stops here).
+        let mut doc = slope(hoek());
+        doc["materials"][0].as_object_mut().unwrap().remove("ru");
+        let model = with_block(
+            doc,
+            json!([{"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -3.0, "max": 4.2}]),
+        );
+        let prepared = prepare(&model).expect("prepare");
+        let report = run_prepared(&model, &prepared).expect("report");
+        let fixed = fixed_surfaces(&model, &report);
+        let vars = prob::validate(&model).expect("validate");
+        let out = sensitivity(
+            &model,
+            &prepared,
+            &vars,
+            MethodKind::Bishop,
+            (&fixed[0].1, &report.results[0].surface),
+            (11, 2.0),
+        )
+        .expect("sensitivity");
+        let napa = &out.variables[0];
+        assert_eq!((napa.values[0], napa.values[10]), (-3.0, 4.2));
+        assert!(
+            napa.fos_at_low.unwrap() > napa.fos_at_high.unwrap(),
+            "{:?}",
+            napa.fos
+        );
+        // Monotone: every point is not above the previous one.
+        let fos: Vec<f64> = napa.fos.iter().map(|f| f.unwrap()).collect();
+        assert!(fos.windows(2).all(|w| w[1] <= w[0] + 1e-12), "{fos:?}");
+    }
+
+    #[test]
+    fn the_tornado_sorts_by_swing_with_ties_in_input_order_and_the_null_ones_last() {
+        let sweep = |id: &str, swing: Option<f64>| SensitivityVar {
+            variable: id.to_string(),
+            values: Vec::new(),
+            fos: Vec::new(),
+            failure: Vec::new(),
+            fos_at_low: None,
+            fos_at_high: None,
+            swing,
+        };
+        let mut v = vec![
+            sweep("a", Some(0.1)),
+            sweep("n1", None),
+            sweep("b", Some(0.3)),
+            sweep("c", Some(0.1)),
+            sweep("n2", None),
+            sweep("d", Some(0.0)),
+            sweep("e", Some(0.3)),
+        ];
+        tornado_order(&mut v);
+        let ids: Vec<&str> = v.iter().map(|s| s.variable.as_str()).collect();
+        assert_eq!(ids, ["b", "e", "a", "c", "d", "n1", "n2"]);
     }
 }

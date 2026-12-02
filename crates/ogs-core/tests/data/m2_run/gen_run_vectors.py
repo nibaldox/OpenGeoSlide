@@ -40,6 +40,22 @@ def enc(o):
     raise TypeError(type(o))
 
 
+
+SENS_POINTS, SENS_SPAN = 7, 1.7
+
+
+def sens_ref(model, vars_, surfaces, ev):
+    """La sensibilidad de la referencia (7 puntos, ±1,7 sd) en la superficie fija de cada método."""
+    out = []
+    for method, surface, _ in surfaces:
+        rows_ = rp.sensitivity(model, vars_, method, surface, ev, SENS_POINTS, SENS_SPAN)
+        out.append({"method": method, "variables": [
+            {"variable": r["variable"], "values": enc(r["values"]), "fos": enc(r["fos"]), "failure": r["failure"],
+             "fos_at_low": enc(r["fos_at_low"]), "fos_at_high": enc(r["fos_at_high"]), "swing": enc(r["swing"])}
+            for r in rows_]})
+    return out
+
+
 def load_case(name):
     return json.load(open(os.path.join(REPO, "verification", "cases", name + ".json")))["model"]
 
@@ -91,16 +107,23 @@ def scenario(name, model, kinds, methods=None, n=40, search_per_sample=False, se
                                           "reliability": {"method": "monte_carlo", "samples": 100, "seed": 0}}
     vars_ = rp.validate_probabilistic(model)
     X = rows(vars_, n, np.random.default_rng(seed))
+    return evaluate(name, model, vars_, X, n, search_per_sample)
+
+
+def evaluate(name, model, vars_, X, n, search_per_sample):
     ev = rp.CliEvaluator()
     res = []
-    for method, surface, _ in rp.fixed_surfaces(model, ev):
+    surfaces = rp.fixed_surfaces(model, ev)
+    for method, surface, _ in surfaces:
         F, why = rp.run_samples(model, vars_, X, method, None if search_per_sample else surface, ev)
         res.append({"method": method, "surface": surface, "f": enc([None if np.isnan(f) else float(f) for f in F]), "causes": why})
+    sens = None if search_per_sample else sens_ref(model, vars_, surfaces, ev)
     ev.close()
     ok = sum(1 for r in res for f in r["f"] if f is not None)
     bad = sum(1 for r in res for f in r["f"] if f is None)
     print(f"  {name:<28} {len(vars_)} variables, {n} filas, métodos {[r['method'] for r in res]}: {ok} válidas, {bad} fallidas")
-    return {"name": name, "search_per_sample": search_per_sample, "model": model, "x": enc(X), "results": res}
+    return {"name": name, "search_per_sample": search_per_sample, "model": model, "x": enc(X), "results": res,
+            "sensitivity": sens, "sensitivity_points": SENS_POINTS, "sensitivity_span_sd": SENS_SPAN}
 
 
 def rajo():
@@ -130,16 +153,7 @@ def with_given_block(name, model, n, search_per_sample=False, seed=11):
     model = copy.deepcopy(model)
     vars_ = rp.validate_probabilistic(model)
     X = rows(vars_, n, np.random.default_rng(seed))
-    ev = rp.CliEvaluator()
-    res = []
-    for method, surface, _ in rp.fixed_surfaces(model, ev):
-        F, why = rp.run_samples(model, vars_, X, method, None if search_per_sample else surface, ev)
-        res.append({"method": method, "surface": surface, "f": enc([None if np.isnan(f) else float(f) for f in F]), "causes": why})
-    ev.close()
-    ok = sum(1 for r in res for f in r["f"] if f is not None)
-    bad = sum(1 for r in res for f in r["f"] if f is None)
-    print(f"  {name:<28} {len(vars_)} variables, {n} filas, métodos {[r['method'] for r in res]}: {ok} válidas, {bad} fallidas")
-    return {"name": name, "search_per_sample": search_per_sample, "model": model, "x": enc(X), "results": res}
+    return evaluate(name, model, vars_, X, n, search_per_sample)
 
 
 v101_row = json.load(open(os.path.join(REPO, "docs", "m2", "contrato", "c2", "filas",
