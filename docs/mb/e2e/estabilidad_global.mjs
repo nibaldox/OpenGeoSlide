@@ -21,6 +21,15 @@
 //     no muestra la distancia; con el material rígido editado, «El talud cambió» (también tras recalcular); el borrador recuperado
 //     trae el origen (y un origen descartado sigue descartado); abrir otro documento descarta el origen; con el muro no factible el
 //     ítem del menú se deshabilita;
+//   - MB-E32 (revisión de confirmación RMC), en los flujos de estado:
+//       · el cruce sin origen (E): tras cambiar solo k_h, tras guardar y reabrir el `.ogs.json` y con un borrador recuperado sin origen, el
+//         chip, el HUD, el anuncio vivo, la tabla de Resultados («FS no válido (cruza el muro)» con el valor crudo rotulado), el bloque, la
+//         vista Informe y el PDF bloquean, con la vigencia («El talud cambió…» o la ausencia del origen) agregada; sin cruce no hay bloque;
+//       · el material rígido editado (A): con c′ = 0 la crítica cruza el muro y, con el origen descartado, el bloqueo sigue;
+//       · la frase de los avisos del motor y la línea fija sobre la discretización con FHWA y 20, 30, 40, 50, 60 y 80 dovelas (A);
+//       · el mínimo circular conserva a Bishop al buscar también no circulares: FHWA 1,563 (A) y Craig 1,526 (G);
+//       · FHWA con H = 9,8 m y con H = 6 m dice «Modelo modificado…» y no compara con 2,5 (F); el canónico compara (recorrido);
+//       · GEO5 cap. 8 no circular cita Spencer 1,457 y Morgenstern-Price 1,342; el texto de las pilas no dice «el FS es conservador».
 //   - con cambios sin guardar, «Crear el talud» pide confirmar (MB-E20): «Seguir editando» conserva el muro y el diálogo y
 //     «Descartar cambios» abre el talud;
 //   - la Ayuda trae el párrafo del puente, con k y v en subíndice real;
@@ -31,7 +40,7 @@
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
 // Uso: OGS_URL=http://127.0.0.1:5231/ OGS_Q=<carpeta con playwright-core y axe-core> node docs/mb/e2e/estabilidad_global.mjs
-// Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_CHROME (Chrome; por
+// Variables: OGS_SOLO (recorridos tema-ancho que se corren, p. ej. `dark-1440,light-390`; por omisión los seis), OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_CHROME (Chrome; por
 // omisión /usr/bin/google-chrome-stable), OUT (por omisión $TMPDIR/estabilidad_global; escribe `estabilidad_global.json` y las
 // capturas). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
@@ -50,6 +59,7 @@ const BASE = process.env.OGS_URL ?? 'http://127.0.0.1:5195/';
 const OUT = process.env.OUT ?? path.join(TMP, 'estabilidad_global');
 /** Un `.ogw.json` del repositorio, para «Abrir» (el aviso del archivo abierto lleva el nombre que se le da, no este). */
 const EJEMPLO_ABIERTO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/wall/examples/craig_ejemplo_6_4.ogw.json');
+const EJEMPLO_FHWA = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/wall/examples/fhwa_ejemplo_1.ogw.json');
 const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 mkdirSync(OUT, { recursive: true });
 
@@ -57,6 +67,8 @@ const TEMAS = ['dark', 'light'];
 /** Combinaciones (tema-ancho) donde se baja el PDF del talud bloqueado y se corren los flujos de estado (cada una tarda lo suyo). */
 const PDF_EN = new Set(['dark-1440', 'light-390']);
 const FLUJOS_EN = new Set(['dark-1440', 'light-390']);
+/** `OGS_SOLO=dark-1440,light-390` corre solo esos recorridos (para iterar); sin la variable, los seis. */
+const SOLO = process.env.OGS_SOLO ? new Set(process.env.OGS_SOLO.split(',')) : null;
 const ANCHOS = [
   { w: 1440, h: 900 },
   { w: 1024, h: 768 },
@@ -86,6 +98,15 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 const SIN_BLOQUEO = ['under', 'embedded'];
 const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. Las pilas bajo el fondo no se modelan \(no se cuenta su resistencia\): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo\./;
 const AVISOS_DEL_MOTOR = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
+/** MB-E32.1: el bloqueo con el origen descartado o sin origen, y la ausencia del origen. */
+const BLOQUEA_SIN_ORIGEN = 'La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.';
+const SIN_ORIGEN = 'Este talud no conserva el origen del muro (por ejemplo, se abrió desde un archivo): solo se revisa si la superficie cruza la región rígida.';
+/** MB-E32.3: la línea fija de todo mínimo no circular. */
+const LINEA_FIJA = 'Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.';
+/** MB-E32.4: la línea de un ejemplo publicado cuando el muro de origen no es el del catálogo. */
+const MODIFICADO = 'Modelo modificado: no se compara con el ejemplo publicado.';
+/** MB-E32.1 (R-2-06): la celda del FS de la tabla de Resultados de un método que cruza el muro. */
+const FS_NO_VALIDO_TABLA = 'FS no válido (cruza el muro)';
 const GEO5_NO_CIRCULAR =
   'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 con Spencer (−7,8 %) y 1,342 con Morgenstern-Price (−15,1 %) sobre su modelo: no validado.';
 
@@ -337,6 +358,78 @@ async function textoDelPdf(page, nombre) {
   const archivoPdf = path.join(OUT, `${nombre}.pdf`);
   await descarga.saveAs(archivoPdf);
   return execFileSync('pdftotext', ['-enc', 'UTF-8', archivoPdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+}
+
+/** La tabla de Resultados: por método, si su celda de FS trae el rótulo de «FS no válido» y lo que dice. */
+const tablaDeResultados = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="results-panel"] table[data-results-table] tbody tr')].map((tr) => ({
+      metodo: tr.querySelector('td')?.textContent.trim() ?? '',
+      invalido: tr.querySelector('td[data-fs-invalid]') !== null,
+      fs: tr.querySelector('td.num')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
+    })),
+  );
+
+/** Archivo ▸ Guardar del talud: baja el `.ogs.json` y devuelve su ruta. */
+async function guardarModelo(page, nombre) {
+  await archivo(page).click();
+  const [descarga] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Guardar', exact: true }).click()]);
+  const ruta = path.join(OUT, nombre);
+  await descarga.saveAs(ruta);
+  return ruta;
+}
+
+/** Abre un archivo en el editor del talud (con el diálogo de descarte, si lo pide). */
+async function abrirArchivo(page, ruta) {
+  await page.setInputFiles('[data-testid="file-open"]', ruta);
+  await page.waitForTimeout(1000);
+  const descartar = page.getByRole('button', { name: 'Descartar cambios', exact: true });
+  if (await descartar.isVisible().catch(() => false)) await descartar.click();
+  await page.waitForTimeout(500);
+}
+
+/**
+ * El bloqueo del muro en todo lo que muestra el FS, con el origen descartado o sin origen (MB-E32.1): chip, HUD, anuncio vivo, tabla de
+ * Resultados, bloque, vista Informe y, si se pide, PDF. `vigencia` es el texto que se agrega al bloqueo («El talud cambió…» o la ausencia del origen).
+ */
+async function comprobarBloqueo(page, tag, rotulo, { vigencia, pdf = null, metodos = 3 }) {
+  const chip = await chipDeCabecera(page);
+  check(`${tag}: ${rotulo}: el chip dice «${CHIP_BLOQUEADO}», en rojo y sin cifra de FS`, chip.texto === CHIP_BLOQUEADO && chip.tono === 'nok' && !/\d,\d{3}/.test(chip.texto), chip);
+  const hud = await hudDelLienzo(page);
+  check(
+    `${tag}: ${rotulo}: el HUD dice «${HUD_BLOQUEADO}» y cada método «FS no válido»`,
+    hud?.bloqueado === 'true' && hud.fsMin === HUD_BLOQUEADO && hud.metodos.length === metodos && hud.metodos.every((t) => t === 'FS no válido') && !/\d,\d{3}/.test(hud.texto),
+    hud ?? {},
+  );
+  const anuncio = await anuncioVivo(page);
+  check(`${tag}: ${rotulo}: el anuncio vivo nombra el bloqueo y no da los FS`, anuncio.startsWith('Cálculo completado: Bloqueado: la superficie cruza el muro.') && !/\d,\d{3}/.test(anuncio), { anuncio });
+  await verResultados(page);
+  const filas = await tablaDeResultados(page);
+  check(
+    `${tag}: ${rotulo}: la tabla de Resultados marca «${FS_NO_VALIDO_TABLA}» en cada método y deja el valor crudo solo como diagnóstico rotulado`,
+    filas.length === metodos && filas.every((f) => f.invalido && f.fs.includes(FS_NO_VALIDO_TABLA) && /Valor crudo \(solo diagnóstico\): \d,\d{3}/.test(f.fs) && !/^\d,\d{3}$/.test(f.fs)),
+    { filas },
+  );
+  const texto = await textoDelBloque(page);
+  check(
+    `${tag}: ${rotulo}: el bloque «Revisión del muro» aparece, bloquea con «${BLOQUEA_SIN_ORIGEN}» y agrega la vigencia`,
+    (await estadoDelBloque(page)) === 'blocked' && texto.includes('Bloquea') && texto.includes(BLOQUEA_SIN_ORIGEN) && texto.includes(vigencia) && !texto.includes('pasa bajo el pie'),
+    { texto: texto.slice(0, 220) },
+  );
+  const informe = await seccionDelInforme(page);
+  check(
+    `${tag}: ${rotulo}: la vista Informe lleva «Revisión del muro» con «Bloquea», el bloqueo, la vigencia y «FS no válido» junto a cada método`,
+    informe !== null && informe.bloquea === 'true' && informe.estado === 'Bloquea' && informe.texto.includes(BLOQUEA_SIN_ORIGEN) && informe.texto.includes(vigencia) && informe.metodos.length === metodos && informe.metodos.every((t) => /: FS no válido$/.test(t)),
+    informe ?? {},
+  );
+  if (pdf !== null) {
+    const texto = await textoDelPdf(page, pdf);
+    check(
+      `${tag}: ${rotulo}: el PDF lleva «Revisión del muro» con «Bloquea», el bloqueo, la vigencia y «FS no válido» por método`,
+      texto.includes('Revisión del muro') && texto.includes(BLOQUEA_SIN_ORIGEN) && texto.includes(vigencia) && (texto.match(/FS no válido/g) ?? []).length >= 4 && /Estado Bloquea/.test(texto),
+      { noValidos: (texto.match(/FS no válido/g) ?? []).length },
+    );
+  }
 }
 
 /** Muro → «Revisar la estabilidad global…» → «Crear el talud», con el muro ya calculado. Devuelve el estado del cálculo del muro. */
@@ -724,11 +817,12 @@ async function flujosDeEstado(browser, tema, vp) {
       const nc = await textoDelBloque(page);
       const minimo = /FS mínimo de las dos búsquedas: (\d,\d{3}) \((Spencer|Morgenstern-Price), superficie no circular\)\./.exec(nc);
       const fsNc = minimo ? Number(minimo[1].replace(',', '.')) : NaN;
-      const circ = /Circular (\d,\d{3}) \(Spencer\)/.exec(nc);
+      // MB-E32.2: el botón quita Bishop del modelo, pero el mínimo circular es el del resultado vigente de antes (Bishop 1,5633), con su método.
+      const circ = /Circular (\d,\d{3}) \(Bishop simplificado\)/.exec(nc);
       const fsCirc = circ ? Number(circ[1].replace(',', '.')) : NaN;
       check(
-        `${tag}: FHWA: el bloque informa el mínimo de las dos búsquedas con el método y el tipo de superficie: el no circular, menor que el circular (Spencer ${caso.fs[1]} ±2 %)`,
-        fsNc < fsCirc && Math.abs(fsCirc - caso.fs[1]) / caso.fs[1] <= 0.02,
+        `${tag}: FHWA: el bloque informa el mínimo de las dos búsquedas con el método y el tipo de superficie: el no circular, menor que el circular, y el circular conserva a Bishop (${caso.fs[0]} ±1 %)`,
+        fsNc < fsCirc && Math.abs(fsCirc - caso.fs[0]) / caso.fs[0] <= 0.01,
         { minimo: minimo?.[0] ?? null, circular: circ?.[0] ?? null },
       );
       check(
@@ -738,6 +832,7 @@ async function flujosDeEstado(browser, tema, vp) {
       );
       // MB-E31.5: la frase va si cualquier método de la búsqueda que dio el mínimo trae avisos: Spencer los trae (rama de tracción) y Morgenstern-Price da el mínimo.
       check(`${tag}: FHWA: Spencer trae avisos del motor aunque el mínimo sea de Morgenstern-Price: el bloque termina la línea de la búsqueda con «El motor marcó esta búsqueda con avisos…»`, nc.includes(AVISOS_DEL_MOTOR) && !nc.includes('El motor marcó este resultado'), { texto: nc.slice(-300) });
+      check(`${tag}: FHWA: todo mínimo no circular lleva la línea fija sobre la discretización (MB-E32.3)`, nc.includes(LINEA_FIJA), { texto: nc.slice(-420) });
       check(`${tag}: FHWA: con la no circular activa ya no dice que la búsqueda es circular, trae la cifra medida de GEO5 («no validado») y no repite el botón`, !nc.includes(NOTA_CIRCULAR) && nc.includes(GEO5_NO_CIRCULAR) && (await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).count()) === 0, {});
       const fhwaNc = /el motor da (\d,\d{3}) frente a 2,5 publicado \((−\d+,\d) %\)/.exec(nc);
       check(
@@ -750,15 +845,41 @@ async function flujosDeEstado(browser, tema, vp) {
       check(`${tag}: FHWA: la superficie no circular no cruza el muro (el bloque sigue sin bloquear)`, SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
       await shot('no-circular');
 
+      // MB-E32.3: la frase de los avisos del motor no oscila con el número de dovelas: con 20, 30, 40, 50, 60 y 80 el motor marca la búsqueda con
+      // `negative_lambda` y `multiple_admissible_roots` (nota o aviso) y el bloque dice la frase; la línea fija sale siempre con un mínimo no circular.
+      for (const n of [20, 30, 40, 50, 60, 80]) {
+        await page.locator('#mode-edit').click();
+        await page.locator('#ea-tab-analysis').click();
+        await poner(page, '/analysis/slices', String(n));
+        const estadoN = await calcular(page);
+        await verResultados(page);
+        const textoN = await textoDelBloque(page);
+        const minN = /FS mínimo de las dos búsquedas: (\d,\d{3}) \((Spencer|Morgenstern-Price), superficie (no circular|circular)\)/.exec(textoN);
+        check(
+          `${tag}: FHWA con ${n} dovelas: calcula, el mínimo es no circular, y el bloque trae la frase de los avisos del motor y la línea fija`,
+          estadoN === 'current' && minN?.[3] === 'no circular' && textoN.includes(AVISOS_DEL_MOTOR) && textoN.includes(LINEA_FIJA) && SIN_BLOQUEO.includes(await estadoDelBloque(page)),
+          { minimo: minN?.[0] ?? null, frase: textoN.includes(AVISOS_DEL_MOTOR), linea: textoN.includes(LINEA_FIJA) },
+        );
+      }
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      await poner(page, '/analysis/slices', dovelas === '' ? '50' : dovelas);
+      await calcular(page);
+
       // Material rígido editado: «El talud cambió», sin recalcular y recalculando.
       const ruta = await editarMaterialRigido(page, '0');
       check(`${tag}: FHWA: el material «Muro (región rígida)» está en el paso Materiales`, ruta !== null, { ruta });
       await verResultados(page);
       const sinCalcular = await textoDelBloque(page);
       check(`${tag}: FHWA: con c′ del material rígido en 0 y sin recalcular, el bloque dice «${CAMBIO}», sin distancia ni validación`, (await estadoDelBloque(page)) === 'changed' && sinCalcular === `Revisión del muro${CAMBIO}`, { texto: sinCalcular.slice(0, 120) });
-      check(`${tag}: FHWA: al recalcular sigue diciendo «${CAMBIO}» (no supone un FS inflado) y no bloquea`, (await calcular(page)) === 'current' && (await estadoDelBloque(page)) === 'changed' && !(await textoDelBloque(page)).includes('Bloquea'), {});
-      const chipR = await chipDeCabecera(page);
-      check(`${tag}: FHWA: con el origen descartado el chip y el HUD son los de cualquier talud (no «Bloqueado»)`, chipR.texto !== CHIP_BLOQUEADO && (await hudDelLienzo(page))?.bloqueado === null, chipR);
+      // MB-E32.1: con c′ = 0 la región rígida es un suelo más y la crítica la cruza: con el origen descartado el bloqueo sigue (no se supone un FS válido)
+      // y «El talud cambió…» se agrega. Si no cruzara, el bloque diría solo «El talud cambió…».
+      check(`${tag}: FHWA: al recalcular con c′ del material rígido en 0 calcula`, (await calcular(page)) === 'current', {});
+      const tras = await textoDelBloque(page);
+      const cruza = (await estadoDelBloque(page)) === 'blocked';
+      check(`${tag}: FHWA: con el origen descartado el bloque sigue «${CAMBIO}» y, si la crítica cruza el muro, además bloquea (no supone un FS inflado)`, tras.includes(CAMBIO) && (cruza ? tras.includes(BLOQUEA_SIN_ORIGEN) : (await estadoDelBloque(page)) === 'changed'), { cruza, texto: tras.slice(0, 200) });
+      if (cruza) await comprobarBloqueo(page, tag, 'material rígido editado', { vigencia: CAMBIO, metodos: 2 }); // con la búsqueda no circular activa, Spencer y M-P
+      else check(`${tag}: FHWA: con c′ = 0 la crítica cruza el muro (se esperaba el bloqueo con el origen descartado)`, false, { texto: tras.slice(0, 200) });
       await shot('rigido-editado');
     } catch (e) {
       check(`${tag}: el flujo A termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
@@ -797,7 +918,12 @@ async function flujosDeEstado(browser, tema, vp) {
       check(`${tag}: borrador: el talud recuperado calcula`, (await calcular(page)) === 'current', {});
       await verResultados(page);
       const descartado = await textoDelBloque(page);
-      check(`${tag}: borrador: el origen descartado sigue descartado al recuperar el borrador («${CAMBIO}»)`, (await estadoDelBloque(page)) === 'changed' && descartado.includes(CAMBIO), { texto: descartado.slice(0, 120) });
+      // La búsqueda cruza el muro: con el origen descartado el bloqueo sigue y «El talud cambió…» se agrega (MB-E32.1).
+      check(
+        `${tag}: borrador: el origen descartado sigue descartado al recuperar el borrador («${CAMBIO}») y, como la búsqueda cruza el muro, el bloqueo sigue`,
+        (await estadoDelBloque(page)) === 'blocked' && descartado.includes(CAMBIO) && descartado.includes(BLOQUEA_SIN_ORIGEN),
+        { texto: descartado.slice(0, 160) },
+      );
     } catch (e) {
       check(`${tag}: el flujo B termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
       await shot('excepcion-b').catch(() => {});
@@ -832,6 +958,141 @@ async function flujosDeEstado(browser, tema, vp) {
     } catch (e) {
       check(`${tag}: el flujo C termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
       await shot('excepcion-c').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // E. El cruce sin origen (MB-E32.1, R-2-01, R-2-05, R-2-06): k_h cambiado tras el cruce, archivo guardado y reabierto, borrador recuperado sin origen.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await taludDesdeMuro(page, 'fhwa_ejemplo_1');
+      const sinCruzar = await guardarModelo(page, `sin-cruce-${clave}.ogs.json`); // el talud tal como lo arma el puente, con su búsqueda, que no cruza el muro
+      await cruzarElMuro(page);
+      check(`${tag}: sin origen: con la búsqueda que cruza el muro calcula y, con el origen vigente, bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, {});
+
+      // 1. Cambiar solo k_h después del cruce: el origen se descarta y el cruce sigue bloqueando.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-seismic').click();
+      await poner(page, '/analysis/seismic/kh', '0,01');
+      await verResultados(page);
+      check(`${tag}: sin origen: tras cambiar solo k_h y sin recalcular, el bloque dice «${CAMBIO}»`, (await estadoDelBloque(page)) === 'changed' && (await textoDelBloque(page)).includes(CAMBIO), { estado: await estadoDelBloque(page) });
+      check(`${tag}: sin origen: tras cambiar k_h y recalcular, el talud calcula`, (await calcular(page)) === 'current', {});
+      await comprobarBloqueo(page, tag, 'k_h cambiado después del cruce', { vigencia: CAMBIO, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `kh-cambiado-${clave}` : null });
+      await shot('kh-cambiado');
+      const guardado = await guardarModelo(page, `cruce-kh-${clave}.ogs.json`);
+
+      // 2. Guardar y reabrir el `.ogs.json`: no hay origen (el formato no lo guarda) y el cruce bloquea igual.
+      await abrirArchivo(page, guardado);
+      check(`${tag}: sin origen: el archivo reabierto calcula`, (await calcular(page)) === 'current', {});
+      await comprobarBloqueo(page, tag, 'archivo guardado y reabierto', { vigencia: SIN_ORIGEN, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `reabierto-${clave}` : null });
+      await shot('archivo-reabierto');
+
+      // 3. Un borrador recuperado sin origen: se edita algo del archivo reabierto (el autoguardado escribe un borrador sin origen), se recarga y se recupera.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      const dovelasE = await page.locator('[data-path="/analysis/slices"]').inputValue();
+      await poner(page, '/analysis/slices', dovelasE === '51' ? '52' : '51');
+      await recuperarBorrador(page);
+      check(`${tag}: sin origen: el borrador recuperado calcula`, (await calcular(page)) === 'current', {});
+      await comprobarBloqueo(page, tag, 'borrador recuperado sin origen', { vigencia: SIN_ORIGEN });
+      await shot('borrador-sin-origen');
+
+      // 4. Un talud abierto desde un archivo y sin cruce no lleva el bloque (no es un talud del muro a revisar).
+      await abrirArchivo(page, sinCruzar);
+      check(`${tag}: sin origen: con la búsqueda del puente (no cruza el muro) el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const sinCruce = { bloque: await page.locator('[data-testid="wall-review"]').count(), chip: (await chipDeCabecera(page)).texto, tabla: await tablaDeResultados(page) };
+      check(
+        `${tag}: sin origen: sin base en el muro no hay bloque ni «FS no válido»: es un talud como cualquiera`,
+        sinCruce.bloque === 0 && sinCruce.chip !== CHIP_BLOQUEADO && sinCruce.tabla.every((f) => !f.invalido),
+        sinCruce,
+      );
+    } catch (e) {
+      check(`${tag}: el flujo E termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-e').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // F. Comparaciones publicadas por identidad (MB-E32.4): FHWA con H = 9,8 m y con H = 6 m (mismo título) dice «Modelo modificado…» y no compara con 2,5.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      const fhwa = JSON.parse(readFileSync(EJEMPLO_FHWA, 'utf8'));
+      const h6 = path.join(OUT, `fhwa-h6-${clave}.ogw.json`);
+      writeFileSync(h6, JSON.stringify({ ...fhwa, wall: { ...fhwa.wall, height: 6 }, anchors: { ...fhwa.anchors, rows: [{ depth: 1.5 }, { depth: 3.8 }] } }, null, 2));
+      for (const variante of ['H = 9,8 m', 'H = 6 m']) {
+        await abrirMuro(page);
+        if (variante === 'H = 9,8 m') {
+          await elegirEjemplo(page, 'fhwa_ejemplo_1');
+          await page.locator('#wa-tab-muro').click();
+          await page.waitForTimeout(150);
+          await page.locator('#wf-wall-height').fill('9,8');
+          await page.locator('#wf-wall-height').press('Tab');
+          await page.waitForTimeout(200);
+        } else {
+          await page.setInputFiles('[data-testid="file-open"]', h6);
+          await page.waitForFunction(() => /Documento abierto/.test(document.querySelector('.ua-notices')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+        }
+        check(`${tag}: identidad: FHWA con ${variante}: el muro calcula`, (await calcular(page)) === 'current', {});
+        await abrirPuente(page);
+        await crear(page).click();
+        const confirmar = page.getByRole('alertdialog'); // el muro editado tiene cambios sin guardar
+        await confirmar.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+        if ((await confirmar.count()) > 0) await confirmar.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+        await page.waitForSelector('[data-testid="editor-app"]', { timeout: 30000 });
+        await page.waitForTimeout(400);
+        check(`${tag}: identidad: FHWA con ${variante}: el talud conserva el título de FHWA`, /FHWA-IF-99-015/.test(((await page.locator('[data-testid="doc-label"]').textContent()) ?? '').trim()), {});
+        check(`${tag}: identidad: FHWA con ${variante}: el talud calcula`, (await calcular(page)) === 'current', {});
+        await verResultados(page);
+        const t = await textoDelBloque(page);
+        check(
+          `${tag}: identidad: FHWA con ${variante}: la línea dice «${MODIFICADO}» y no compara con 2,5 publicado`,
+          t.includes(MODIFICADO) && !t.includes('2,5 publicado') && !/FHWA-IF-99-015, ej\. 1/.test(t),
+          { texto: t.slice(-260) },
+        );
+        if (variante === 'H = 9,8 m') {
+          await shot('modelo-modificado');
+          if (PDF_EN.has(`${tema}-${vp.w}`)) {
+            const pdf = await textoDelPdf(page, `modificado-${clave}`);
+            check(`${tag}: identidad: FHWA con ${variante}: el PDF dice «${MODIFICADO}» y no compara con 2,5`, pdf.includes(MODIFICADO) && !pdf.includes('2,5 publicado'), { pdf: pdf.includes(MODIFICADO) });
+          }
+        }
+      }
+    } catch (e) {
+      check(`${tag}: el flujo F termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-f').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // G. El circular conserva a Bishop con otro muro (MB-E32.2): Craig 6.4, Bishop 1,526.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await taludDesdeMuro(page, 'craig_ejemplo_6_4');
+      check(`${tag}: Craig: el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).click();
+      check(`${tag}: Craig: «${BOTON_NO_CIRCULAR}» recalcula`, (await esperar(page)) === 'current', {});
+      await verResultados(page);
+      const t = await textoDelBloque(page);
+      const circ = /Circular (\d,\d{3}) \(Bishop simplificado\)/.exec(t);
+      const min = /FS mínimo de las dos búsquedas: (\d,\d{3}) \(([^,]+), superficie (no circular|circular)\)/.exec(t);
+      const fsC = circ ? Number(circ[1].replace(',', '.')) : NaN;
+      check(`${tag}: Craig: el mínimo circular conserva a Bishop (${CASOS.craig_ejemplo_6_4.fs[0]} ±1 %), con su método`, Math.abs(fsC - CASOS.craig_ejemplo_6_4.fs[0]) / CASOS.craig_ejemplo_6_4.fs[0] <= 0.01, { circular: circ?.[0] ?? null, minimo: min?.[0] ?? null });
+      check(`${tag}: Craig: la línea fija sale si y solo si el mínimo es no circular`, t.includes(LINEA_FIJA) === (min?.[3] === 'no circular'), { minimo: min?.[0] ?? null, linea: t.includes(LINEA_FIJA) });
+      await shot('craig-no-circular');
+    } catch (e) {
+      check(`${tag}: el flujo G termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-g').catch(() => {});
     } finally {
       await ctx.close();
     }
@@ -877,6 +1138,7 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 try {
   for (const tema of TEMAS) {
     for (const vp of ANCHOS) {
+      if (SOLO !== null && !SOLO.has(`${tema}-${vp.w}`)) continue;
       await recorrido(browser, tema, vp);
       if (FLUJOS_EN.has(`${tema}-${vp.w}`)) await flujosDeEstado(browser, tema, vp);
     }
