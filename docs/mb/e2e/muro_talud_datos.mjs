@@ -8,6 +8,8 @@
 //   - las pilas del berlinés (FHWA, ej. 1): la franja rígida va de la coronación al fondo, las pilas bajo el fondo no se cuentan y
 //     la fila lo dice; el talud creado da Bishop 1,563, Spencer 1,575 y Morgenstern-Price 1,583 (±1 %) en lugar de 2,027 / 2,047 / 2,054;
 //   - el agua de la tablestaca (Das): el mismo nivel a ambos lados, y Bishop 3,186 (±1 %) en lugar de 2,162;
+//   - MB-E31.9 (P3-RI): el talud creado desde FHWA, sin editar, y «Diseñar un muro desde este talud…»: la fila «Bloquea» con «Este talud se
+//     creó desde un muro: abra el muro original en lugar de crear otro.» y «Crear el muro» deshabilitado;
 //   - las filas «Bloquea» por los límites del documento: FHWA con H = 13 m trae un bulbo de 16,50 m sobre el máximo de 12 m. Si el ítem
 //     del menú ya está deshabilitado por un muro no factible (P3-R1, «El muro no es factible…»), basta con comprobar ese motivo;
 //   - la dirección del talud en el diálogo (MB-E31.10);
@@ -37,6 +39,8 @@ const EJEMPLOS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '
 mkdirSync(OUT, { recursive: true });
 
 const ITEM = 'Revisar la estabilidad global…';
+const ITEM_TALUD = 'Diseñar un muro desde este talud…';
+const DE_MURO = 'Este talud se creó desde un muro: abra el muro original en lugar de crear otro.';
 const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su estabilidad global';
 /** FS de las pruebas con el WASM (`bridge/wallToSlope.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const FS = {
@@ -231,6 +235,19 @@ async function recorrido(browser, tema, vp) {
     if (completo) {
       const fs = await crearYCalcular(page);
       check(`${tag}: FHWA: Bishop, Spencer y Morgenstern-Price dan ${FS.fhwa_ejemplo_1.join(' / ')} (±1 %) y no ${ANTES.fhwa_ejemplo_1} (la franja continua)`, FS.fhwa_ejemplo_1.every((v, i) => within(fs[i], v)) && !within(fs[0], ANTES.fhwa_ejemplo_1, 0.02), { fs });
+      // MB-E31.9: el talud creado desde FHWA, sin editar, no se convierte en otro muro (la prop `fromWall` del diálogo, con el origen vigente).
+      await page.getByRole('button', { name: 'Archivo', exact: true }).click();
+      await page.getByRole('button', { name: ITEM_TALUD, exact: true }).click();
+      await dialogo(page).waitFor({ state: 'visible', timeout: 15000 });
+      await page.waitForTimeout(250);
+      const vuelta = await filas(page);
+      const deMuro = vuelta.find((x) => x.id === 'from-wall');
+      check(
+        `${tag}: FHWA: el talud creado desde el muro, sin editar, más «${ITEM_TALUD}» da la fila «Bloquea» con «${DE_MURO}»`,
+        !!deMuro && deMuro.estado === 'block' && deMuro.texto.includes(DE_MURO) && vuelta.length === 1 && (await dialogo(page).getByRole('button', { name: 'Crear el muro', exact: true }).isDisabled()),
+        { filas: vuelta.length, fila: deMuro?.texto ?? null },
+      );
+      await shot(page, 'talud-desde-muro');
     }
     await ctx.close();
 

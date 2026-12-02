@@ -20,8 +20,10 @@ export function blockersText(n: number): string {
   return n === 1 ? '1 fila bloquea el muro.' : `${n} filas bloquean el muro.`;
 }
 
-export function SlopeToWallDialog({ doc, onCancel, onCreate, onGoToField }: {
+export function SlopeToWallDialog({ doc, fromWall, onCancel, onCreate, onGoToField }: {
   doc: ModelDoc;
+  /** El talud tiene un origen de muro (se creó desde un muro): el mapeo bloquea y remite al muro original (MB-E31.9). */
+  fromWall: boolean;
   onCancel: () => void;
   /** Resuelve a `false` si no se creó (el usuario no confirmó descartar los cambios): el diálogo sigue abierto. */
   onCreate: (seed: BridgeSeed) => boolean | Promise<boolean>;
@@ -30,7 +32,7 @@ export function SlopeToWallDialog({ doc, onCancel, onCreate, onGoToField }: {
 }) {
   const uid = useId();
   const [kind, setKind] = useState<WallKind>('cantilever_retaining');
-  const result = useMemo(() => slopeToWall(doc, kind), [doc, kind]);
+  const result = useMemo(() => slopeToWall(doc, kind, { fromWall }), [doc, kind, fromWall]);
   const blockedId = `${uid}-blocked`;
   const blocked = result.blockers > 0;
 
