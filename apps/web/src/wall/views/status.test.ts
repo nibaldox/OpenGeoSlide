@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { wallWasmBuilt } from '../realWasm';
 import type { WallAnyReport, WallRetainingReport } from '../types';
 import { hudInStage, stageFor } from './stage';
+import { fsText } from '../format';
+import { caseRows } from '../results02';
 import { wallRunStatus } from './status';
 import type { WallRun } from './types';
 import { realReport } from './testReports';
@@ -63,17 +65,35 @@ describe('chip de estado con datos que faltan (MB-E23.2)', () => {
 describe.skipIf(!wallWasmBuilt)('chip de estado (informes reales del motor)', () => {
   it('voladizo vigente (Craig 6.4): «Calculado · FS mín. 1,380», tono neutral, y el título dice de dónde sale', async () => {
     const status = wallRunStatus(ok(await realReport('craig_ejemplo_6_4')), true);
-    expect(status.text).toBe('Calculado · FS mín. 1,380');
+    expect(status.text).toBe('Calculado · FS mín. 1,380 · deslizamiento');
     expect(status.tone).toBe('neutral');
     expect(status.title).toContain('1,380');
     expect(status.title).toContain('deslizamiento');
   });
 
+  it('MB-E31.10: el voladizo con sismo (S2) dice el menor de las tres columnas «(mín.)», con cuál es', async () => {
+    const report = (await realReport('sintetico_s2_muro')) as WallRetainingReport;
+    const rows = caseRows(report.stability.cases, report.stability.default_case);
+    const picks: [number, string][] = [];
+    report.stability.cases.forEach((c, i) => {
+      if (rows[i]!.minSliding) picks.push([c.fs_sliding!, 'deslizamiento']);
+      if (rows[i]!.minSlidingWithout) picks.push([c.fs_sliding_without_passive, 'deslizamiento sin pasivo']);
+      if (rows[i]!.minOverturning) picks.push([c.fs_overturning, 'volcamiento']);
+    });
+    expect(picks).toHaveLength(3);
+    const [value, column] = picks.reduce((a, b) => (b[0] < a[0] ? b : a));
+    expect(wallRunStatus(ok(report), true).text).toBe(`Calculado · FS mín. ${fsText(value)} · ${column}`);
+    expect(wallRunStatus(ok(report), true).title).toContain('menor de las columnas «(mín.)»');
+  });
+
   it('el FS mínimo es el menor de los dos: si no hay FS al deslizamiento, el del volcamiento (2,584 en Craig)', async () => {
     const report = (await realReport('craig_ejemplo_6_4')) as WallRetainingReport;
-    for (const c of report.stability.cases) c.fs_sliding = null;
+    for (const c of report.stability.cases) {
+      c.fs_sliding = null;
+      c.fs_sliding_without_passive = 99;
+    }
     const status = wallRunStatus(ok(report), true);
-    expect(status.text).toBe('Calculado · FS mín. 2,584');
+    expect(status.text).toBe('Calculado · FS mín. 2,584 · volcamiento');
     expect(status.title).toContain('volcamiento');
   });
 

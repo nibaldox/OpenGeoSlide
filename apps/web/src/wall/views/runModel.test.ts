@@ -3,7 +3,7 @@ import { formatNumber, fsText, FS_DECIMALS, NO_VALUE } from '../format';
 import { slidingText, CASE_LABEL } from '../results02';
 import { wallWasmBuilt } from '../realWasm';
 import type { WallAnyReport, WallEarthThrustReport, WallReport, WallRetainingCase, WallRetainingReport, WallSheetPileReport } from '../types';
-import { caseFor, governingFs, hudOf, NO_CRITERION_TEXT, reachable, retainingExtremes, SEISMIC_NOT_FS_TEXT } from './runModel';
+import { caseFor, governingFs, hudOf, lowestFs, NO_CRITERION_TEXT, reachable, retainingExtremes, SEISMIC_NOT_FS_TEXT } from './runModel';
 import { realReport } from './testReports';
 
 // Lógica de las vistas del muro (MB-P1U2): FS mínimos, caso que sigue la figura, datos del HUD por tipo y el alcance del
@@ -44,6 +44,16 @@ describe('FS mínimos y caso de la figura', () => {
     expect(governingFs(retainingExtremes(CASES))).toEqual({ value: 1.38, caseId: 'rankine', kind: 'sliding' });
     expect(governingFs(retainingExtremes([CASE('rankine', null, 0.5, 2)]))).toEqual({ value: 2, caseId: 'rankine', kind: 'overturning' });
     expect(governingFs(retainingExtremes([CASE('rankine', null, 0.5, Number.NaN)]))).toBeNull();
+  });
+
+  it('MB-E31.10: el menor de todas las columnas «(mín.)» incluye el deslizamiento sin pasivo, con su caso y su columna', () => {
+    expect(lowestFs(CASES)).toEqual({ value: 0.7, caseId: 'coulomb_wedge_without_adhesion', kind: 'sliding_without_passive' });
+    // Con el pasivo igual al de sin pasivo (empate), gana el deslizamiento; el HUD y la figura siguen `governingFs`.
+    expect(lowestFs([CASE('rankine', 1.38, 1.38, 2.584)])).toEqual({ value: 1.38, caseId: 'rankine', kind: 'sliding' });
+    expect(lowestFs([CASE('rankine', 2.1, 1.629, 3)])).toEqual({ value: 1.629, caseId: 'rankine', kind: 'sliding_without_passive' });
+    expect(lowestFs([CASE('rankine', null, Number.NaN, 2)])).toEqual({ value: 2, caseId: 'rankine', kind: 'overturning' });
+    expect(lowestFs([CASE('rankine', null, Number.NaN, Number.NaN)])).toBeNull();
+    expect(governingFs(retainingExtremes(CASES))).toEqual({ value: 1.38, caseId: 'rankine', kind: 'sliding' });
   });
 
   it('sin elección, la figura sigue el caso del FS mínimo; con elección, el elegido; una elección que no existe cuenta como sin elección', () => {

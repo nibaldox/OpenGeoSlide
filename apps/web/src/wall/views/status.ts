@@ -4,19 +4,20 @@
 import { fsText } from '../format';
 import { CASE_LABEL } from '../results02';
 import { reportKind, type WallAnyReport, type WallReport, type WallRetainingReport } from '../types';
-import { governingFs, retainingExtremes } from './runModel';
+import { lowestFs } from './runModel';
 import type { WallRun, WallRunStatus } from './types';
 
 /** Texto del chip con un cálculo vigente: «Calculado · FS mín. 1,380», «Calculado · factible» o «Calculado». */
 function calculatedText(report: WallAnyReport): { text: string; title: string } {
   const kind = reportKind(report);
   if (kind === 'cantilever_retaining') {
-    const governing = governingFs(retainingExtremes((report as WallRetainingReport).stability.cases));
+    // MB-E31.10: el menor de las tres columnas «(mín.)» del informe, con la columna que lo da.
+    const governing = lowestFs((report as WallRetainingReport).stability.cases);
     if (governing === null) return { text: 'Calculado', title: 'Calculado' };
-    const where = governing.kind === 'sliding' ? 'deslizamiento' : 'volcamiento';
+    const where = { sliding: 'deslizamiento', sliding_without_passive: 'deslizamiento sin pasivo', overturning: 'volcamiento' }[governing.kind];
     return {
-      text: `Calculado · FS mín. ${fsText(governing.value)}`,
-      title: `FS mínimo ${fsText(governing.value)} al ${where} (caso ${CASE_LABEL[governing.caseId]}), entre los casos del informe`,
+      text: `Calculado · FS mín. ${fsText(governing.value)} · ${where}`,
+      title: `FS mínimo ${fsText(governing.value)} al ${where} (caso ${CASE_LABEL[governing.caseId]}), el menor de las columnas «(mín.)» del informe`,
     };
   }
   if (kind === 'soldier_pile_lagging') {
