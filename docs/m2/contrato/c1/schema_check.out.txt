@@ -1,0 +1,37 @@
+modelos de verification/cases validados con el esquema 0.9: 182 válidos, 0 inválidos (el 0.8 acepta los mismos: la identidad)
+modelo v0.9 de la fila V101 (sondas/s07_v101.model.ogs.json): válido
+examples/acads1a.ogs.json: válido; con version 0.9 declarada: válido
+examples/rajo_estratificado.ogs.json: válido; con version 0.9 declarada: válido
+ok  inválido bloque con version 0.8 (compuerta)
+ok  válido   bloque null con version 0.8 (cuenta como ausente)
+ok  inválido campo desconocido en una variable
+ok  inválido dist beta
+ok  inválido normal sin sd
+ok  inválido sd <= 0
+ok  inválido uniform con sd
+ok  inválido uniform sin max
+ok  inválido target con dos formas
+ok  inválido param fuera de alcance (phi_r)
+ok  inválido id vacío
+ok  inválido rho = 1
+ok  inválido samples = 5
+ok  inválido samples = 100001
+ok  inválido seed negativa
+ok  inválido seed 2^53
+ok  inválido method desconocido
+ok  inválido taylor con samples
+ok  válido   taylor sin samples ni seed
+ok  inválido taylor con search_per_sample
+ok  inválido sin reliability ni sensitivity
+ok  válido   solo sensitivity vacío
+ok  inválido points = 2
+ok  inválido points = 102
+ok  inválido span_sd = 6
+ok  inválido variables vacío
+ok  válido   [motor] points = 10 (par): E-20
+ok  válido   [motor] id repetido: E-04b
+ok  válido   [motor] material inexistente: E-06
+ok  válido   [motor] min > max: E-11c
+ok  válido   [motor] correlación con id inexistente: E-15
+ok  válido   [motor] search_per_sample sin analysis.search: E-17
+casos: 32 con resultado inesperado: 0

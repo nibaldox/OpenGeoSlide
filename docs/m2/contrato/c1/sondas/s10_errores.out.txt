@@ -1,0 +1,40 @@
+ok  E-01   InvalidModel: analysis.probabilistic requiere version "0.9"
+ok  E-02   InvalidModel: analysis.probabilistic.variables está vacío
+ok  E-03   InvalidModel: analysis.probabilistic requiere reliability, sensitivity o ambos
+ok  E-04   InvalidModel: el id de la variable 0 está vacío: debe tener al menos un carácter
+ok  E-04b  InvalidModel: id de variable duplicado: 'x'
+ok  E-05   InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
+ok  E-05b  InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
+ok  E-06   InvalidModel: la variable 'x' usa el material 'zz', que no existe
+ok  E-07   InvalidModel: el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)
+ok  E-08   InvalidModel: la variable 'x': el material 'u' con model "undrained" no admite el parámetro 'cohesion'
+ok  E-09   InvalidModel: la variable 'x': el target water solo admite "piezometric_shift"
+ok  E-09s  InvalidModel: la variable 'x': el target seismic solo admite "kh"
+ok  E-09b  InvalidModel: la variable 'x': water.piezometric_shift requiere water.piezometric_line
+ok  E-10   InvalidModel: las variables 'a' y 'b' apuntan al mismo campo
+ok  E-11   InvalidModel: la variable 'x' con dist "normal" requiere el campo 'sd'
+ok  E-11u  InvalidModel: la variable 'x' con dist "uniform" requiere el campo 'max'
+ok  E-11s  InvalidModel: la variable 'x' con dist "triangular" no admite el campo 'sd'
+ok  E-11b  InvalidModel: la variable 'x': sd debe ser finita y > 0, no 0
+ok  E-11c  InvalidModel: la variable 'x': min debe ser menor que max (30 y 10)
+ok  E-12   InvalidModel: la variable 'x' es lognormal: el valor del modelo (0) debe ser > 0
+ok  E-13   InvalidModel: la variable 'x': el valor del modelo (89.5) está fuera del dominio de friction_angle: [0, 89]
+ok  E-13b  InvalidModel: la variable 'x': el valor del modelo (20) está fuera de [min, max] = [25, 40]
+ok  E-13c  OK (con el dominio [0, 100] propuesto; con [5, 100] del contrato daría E-13: GSI = 3 fuera del dominio)
+ok  E-14   InvalidModel: la truncación de la variable 'x' deja una probabilidad nula (F(max) − F(min) < 1e-12)
+ok  E-15   InvalidModel: la correlación 0 nombra la variable 'zz', que no existe
+ok  E-15b  InvalidModel: la correlación 0 une la variable 'a' consigo misma
+ok  E-15c  InvalidModel: la correlación 0 debe tener rho finito en (-1, 1), no 1
+ok  E-15d  InvalidModel: el par ('b', 'a') está repetido en analysis.probabilistic.correlations
+ok  E-16   InvalidModel: la matriz de correlación no es definida positiva (pares: a~b = 0.9, b~c = 0.9, a~c = -0.9)
+ok  E-17   InvalidModel: analysis.probabilistic.reliability.mode "search_per_sample" requiere analysis.search
+ok  E-17b  InvalidModel: analysis.probabilistic.reliability.mode "search_per_sample" no se admite con method "taylor"
+ok  E-18   InvalidModel: analysis.probabilistic.reliability.samples no se admite con method "taylor"
+ok  E-18b  InvalidModel: analysis.probabilistic.reliability.samples debe estar en [10, 100000], no 5
+ok  E-19   InvalidModel: analysis.probabilistic.reliability.seed debe estar en [0, 9007199254740991], no 9007199254740992
+ok  E-20   InvalidModel: analysis.probabilistic.sensitivity.points debe ser impar y estar en [3, 101], no 10
+ok  E-20b  InvalidModel: analysis.probabilistic.sensitivity.span_sd debe ser finito y estar en (0, 5], no 6
+ok  E-22   OK en la validación (10 > 2 + 1); el motor falla en la muestra si C_S no es definida positiva (ver E-22 en PROPUESTA §6)
+ok  R-1    OK: bajo strength_state = residual, `cohesion` apunta a residual.cohesion (2): el valor del modelo es 2 y está en [1, 30]
+
+casos: 38 fallos: 0

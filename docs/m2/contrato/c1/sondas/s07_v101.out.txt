@@ -1,0 +1,39 @@
+== monte_carlo ==  (2034 llamadas al CLI, 2.0 s, 0.96 ms por llamada)
+   superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
+   n_valid 2000  n_failed 0  failures []  status converged
+   FS: media 1.337090  sd 0.131204  min 0.9326  p5 1.1434  p50 1.3267  p95 1.5724  max 1.8033
+   PoF por conteo: 5 de 2000 = 0.00250; Wilson 95 % [0.00107, 0.00584]
+   β normal 2.5692 (Φ(−β) = 0.00510);  β lognormal 2.9186 (Φ(−β) = 0.00176)
+   avisos: ['pof_few_failures']
+   histograma (30 clases en [0.9326, 1.8033]): suma 2000  [3, 1, 1, 7, 4, 32, 34, 65, 113, 131, 143, 195, 174, 176, 160, 158, 140, 119, 88, 64, 50, 39, 33, 20, 18, 8, 11, 3, 3, 7]
+   sensibilidad (11 puntos, ±2.0 sd), tornado:
+      c      FS bajo 1.04994  FS alto 1.61929  swing 0.56935   valores [10.800 … 25.200]
+      phi    FS bajo 1.19183  FS alto 1.49493  swing 0.30310   valores [24.000 … 36.000]
+      gamma  FS bajo 1.41305  FS alto 1.26925  swing 0.14380   valores [16.200 … 19.800]
+== latin_hypercube ==  (2001 llamadas al CLI, 1.9 s, 0.97 ms por llamada)
+   superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
+   n_valid 2000  n_failed 0  failures []  status converged
+   FS: media 1.338541  sd 0.131583  min 0.9963  p5 1.1451  p50 1.3247  p95 1.5769  max 2.0814
+   PoF por conteo: 1 de 2000 = 0.00050; Wilson 95 % [0.00009, 0.00283]
+   β normal 2.5728 (Φ(−β) = 0.00504);  β lognormal 2.9242 (Φ(−β) = 0.00173)
+   avisos: ['pof_few_failures']
+   histograma (30 clases en [0.9963, 2.0814]): suma 2000  [5, 13, 20, 57, 93, 127, 187, 228, 251, 221, 179, 184, 132, 92, 65, 43, 36, 32, 13, 7, 4, 3, 3, 2, 1, 0, 1, 0, 0, 1]
+== taylor ==  (8 llamadas al CLI, 0.1 s, 10.17 ms por llamada)
+   superficie: {'xc': 4.053090991453137, 'yc': 19.421236873498685, 'r': 14.452289498763337}
+   n_valid 7  n_failed 0  failures []  status converged
+   FS: media 1.333916  sd 0.128404
+   β normal 2.6005 (Φ(−β) = 0.00465);  β lognormal 2.9520 (Φ(−β) = 0.00158)
+   avisos: []
+   Taylor c      F+ 1.476441  F− 1.191747  pasos (3.600, 3.600)  ΔF/2 = +0.142347
+   Taylor phi    F+ 1.411630  F− 1.260896  pasos (3.000, 3.000)  ΔF/2 = +0.075367
+   Taylor gamma  F+ 1.300032  F− 1.371389  pasos (0.900, 0.900)  ΔF/2 = -0.035679
+
+== Errores estándar (método delta, PROPUESTA §4) con las muestras de MC y de LHS ==
+   monte_carlo      SE(β_N) = 0.0426   SE(β_LN) = 0.0505   SE(PoF) con p = 0,0015: 0.00087
+   latin_hypercube  SE(β_N) = 0.0472   SE(β_LN) = 0.0555   SE(PoF) con p = 0,0015: 0.00087
+   (con LHS el SE delta es conservador: asume muestras independientes; X48 midió β_LN sd entre semillas 0,096 (MC) y 0,019 (LHS+IC) con N = 500)
+
+== Contraste con X48 (§4.1, §6.3), ogs v0.7.0, mismas COV y ρ ==
+   Taylor X48: F(μ) 1,333916  σF 0,128404  β_LN 2,9520  Pf_LN 0,001579   | aquí: F(μ) 1.333916  σF 0.128404  β_LN 2.9520  Pf_LN 0.001579
+   MC X48 (N=500, 30 semillas): β_LN 2,976 ± 0,096; LHS+IC: 2,956 ± 0,019 | aquí N = 2000 semilla 0 (arriba).
+   tiempo total 7.9 s; llamadas al CLI 8043

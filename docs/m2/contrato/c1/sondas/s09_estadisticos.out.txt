@@ -1,0 +1,110 @@
+== Percentiles tipo 7 (Hyndman y Fan 1996) contra numpy.percentile(method='linear') ==
+   discrepancias > 1e-12 en 18 casos: 0
+
+== Media, σ (n − 1) y suma secuencial ==
+   μ 1.3003872415340447 vs numpy np.float64(1.3003872415340607); σ 0.20080278607782673 vs numpy(ddof=1) np.float64(0.2008027860778272); |dif| 4.7e-16
+
+== Histograma de 30 clases entre mínimo y máximo ==
+   suma 100000 = n; igual a numpy.histogram: True; diferencias de clase: 0
+   caso degenerado (todos iguales): (1.25, 1.25, [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+== Intervalo de Wilson al 95 % contra scipy.stats.binomtest(...).proportion_ci(method='wilson') ==
+   diferencia máxima en 21 casos: 2.22e-16
+   z usado: 1.959963984540054 = Φ⁻¹(0,975) = 1.9599639845400536
+
+== Regla de tres: conteo 0 y límite superior 3/n ==
+   n =   100: cota 3/n = 0.03000; Wilson superior con k=0 = 0.03699 (≈ z²/(n + z²) = 0.03699); P(0 fallas | p = 3/n) = 0.0476 (≈ e^-3 = 0.0498)
+   n =  1000: cota 3/n = 0.00300; Wilson superior con k=0 = 0.00383 (≈ z²/(n + z²) = 0.00383); P(0 fallas | p = 3/n) = 0.0496 (≈ e^-3 = 0.0498)
+   n = 10000: cota 3/n = 0.00030; Wilson superior con k=0 = 0.00038 (≈ z²/(n + z²) = 0.00038); P(0 fallas | p = 3/n) = 0.0498 (≈ e^-3 = 0.0498)
+
+== β: fórmulas exactas cuando F es lognormal ==
+   F ~ LN(μ_ln = 0.31, σ_ln = 0.12): β_LN = 2.583333333333334 debe ser μ_ln/σ_ln = 2.5833333333333335
+   Φ(−β_LN) = 0.0048925366022349774; P(F < 1) exacta = np.float64(0.004892536602234974)
+   μ ≤ 0 → β_LN nulo: None ; σ = 0 → β nulo (cociente no finito, ver PROPUESTA §9): None
+
+== reliability_stats con fallidas y con store_samples (forma de la salida) ==
+{
+ "n_valid": 10,
+ "n_failed": 2,
+ "failures": [
+  {
+   "status": "invalid",
+   "reason": "m_alpha",
+   "count": 1
+  },
+  {
+   "status": "not_converged",
+   "reason": "no_convergence",
+   "count": 1
+  }
+ ],
+ "warnings": [
+  "probabilistic_failed_samples",
+  "pof_few_failures"
+ ],
+ "status": "converged",
+ "fos": {
+  "mean": 1.275,
+  "sd": 0.21889875894272826,
+  "min": 0.9,
+  "max": 1.6,
+  "p5": 0.9675,
+  "p50": 1.275,
+  "p95": 1.555
+ },
+ "pof": {
+  "count": 1,
+  "value": 0.1,
+  "ci_low": 0.017876213095072896,
+  "ci_high": 0.4041500267952385
+ },
+ "beta": {
+  "normal": 1.2562885295843533,
+  "lognormal": 1.3401861826069499,
+  "pof_normal": 0.1045056895654953,
+  "pof_lognormal": 0.09009241131567622
+ },
+ "histogram": {
+  "min": 0.9,
+  "max": 1.6,
+  "counts": [
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   0,
+   1,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   0,
+   1,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1
+  ]
+ }
+}
+   samples.fos: [1.2, 1.5, None, 0.9] ...; samples.failure: [None, None, 'not_converged: no_convergence', None] ...
+
+== Menos de 2 válidas → NotConverged("prob_no_valid_samples") sin estadísticos ==
+   {'n_valid': 1, 'n_failed': 2, 'failures': [{'status': 'invalid', 'reason': 'x', 'count': 2}], 'warnings': ['probabilistic_failed_samples'], 'status': 'not_converged', 'message': 'prob_no_valid_samples'}
+
+== FS constante (todas las válidas idénticas): σ = 0 exacto, β nulo y la nota prob_constant_fos (decisión 12 de PROPUESTA §9) ==
+   {'warnings': ['prob_constant_fos', 'pof_zero_count'], 'beta': {'normal': None, 'lognormal': None, 'pof_normal': None, 'pof_lognormal': None}, 'pof': {'count': 0, 'value': 0.0, 'ci_low': 0.0, 'ci_high': 0.07134759913335872, 'upper_bound': 0.06}} ; sd: 0.0

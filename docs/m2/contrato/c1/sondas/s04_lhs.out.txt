@@ -1,0 +1,37 @@
+== Un punto por estrato (LHS con y sin Iman-Conover) ==
+   N=   10 con correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N=   10 sin correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N=  100 con correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N=  100 sin correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N= 1000 con correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N= 1000 sin correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N=10000 con correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+   N=10000 sin correlación: cada estrato tiene exactamente un punto en las 4 variables: True
+
+== Fisher-Yates: permutación válida y sin dependencia del orden ==
+   es permutación de 0..999: True
+   (q0, q1) en 30000 semillas, N=6: chi² = 25.4 con 29 g.l. (p = 0.660)
+   posición de cada elemento (N=6, 30000 semillas): chi² = 26.1 con 25 g.l. (p = 0.403)
+
+== Marginales de LHS (Kolmogorov-Smirnov contra la distribución teórica, N=10000) ==
+   c    (lognormal ) KS(u contra U(0,1)): D = 1.00e-04; media 19.99969, desv. 5.99783
+   phi  (normal    ) KS(u contra U(0,1)): D = 1.00e-04; media 30.00021, desv. 3.00042
+   g    (uniform   ) KS(u contra U(0,1)): D = 1.00e-04; media 18.00000, desv. 1.15476
+   kh   (triangular) KS(u contra U(0,1)): D = 1.00e-04; media 0.06667, desv. 0.03118
+   (con LHS el KS es mucho menor que 1/sqrt(N) = 1.0e-02: la malla de estratos es casi exacta)
+
+== Efecto de la correlación en la LHS: la matriz de rangos de Iman-Conover (Spearman) ==
+   Spearman de los valores:
+ [[ 1.000e+00 -4.882e-01 -1.808e-03  7.938e-04]
+ [-4.882e-01  1.000e+00 -1.801e-03 -3.784e-03]
+ [-1.808e-03 -1.801e-03  1.000e+00  3.908e-01]
+ [ 7.938e-04 -3.784e-03  3.908e-01  1.000e+00]]
+   Pearson de los puntajes:
+ [[ 1.000e+00 -4.994e-01 -1.162e-04  7.435e-05]
+ [-4.994e-01  1.000e+00  4.103e-04  1.176e-05]
+ [-1.162e-04  4.103e-04  1.000e+00  3.994e-01]
+ [ 7.435e-05  1.176e-05  3.994e-01  1.000e+00]]
+
+== LHS depende de N (los estratos) y MC no: la fila k de MC es la misma con N distinto; la de LHS, no ==
+   MC fila k<100 con N=100 y N=1000 idénticas (bit a bit): True
+   LHS fila k<100 con N=100 y N=1000 idénticas: False (esperado: no; los estratos cambian con N)
