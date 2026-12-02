@@ -13,8 +13,9 @@
 // convertir: ese redondeo cambia el FS en la 6.ª cifra. Siempre que el modelo usa el agua (piezométrica o grieta con `water_fill > 0`,
 // E15l-14), el γw (explícito o el 9,81 por defecto) se escribe explícito al pasar a imperial, aunque no exista `water`.
 
-import type { JointSpec, JointStrength, Load, Material, PileCapacity, PileReinforcement, Point, Pullout, Reinforcement, ResidualSpec, SearchSpec, SurfaceSpec, Water } from '../../engine/types';
+import type { JointSpec, JointStrength, Load, Material, PileCapacity, PileReinforcement, Point, ProbVariable, ProbabilisticSpec, Pullout, Reinforcement, ResidualSpec, SearchSpec, SurfaceSpec, Water } from '../../engine/types';
 import type { ModelDoc } from '../types';
+import { probQuantityOf } from './probabilistic';
 
 export type UnitSystem = 'SI' | 'imperial';
 
@@ -84,7 +85,7 @@ const optional = (v: number | null | undefined, f: Scale): number | null | undef
  * fija, rangos y ancho mínimo de la búsqueda, x de las cargas, cota de referencia de Su), pesos unitarios (γ, γsat, γw), tensiones (c, q,
  * Su y su límite, JCS, las dos columnas de la curva τ–σ′n y las cohesiones de la residual y de las juntas), la carga lineal p y el gradiente
  * de Su (esfuerzo por longitud). No cambian φ, φr, JRC, la moduladora, el buzamiento ni la ventana de las juntas, ru, kh, kv, los ángulos, la tolerancia,
- * el número de dovelas ni de intentos, ni los puntos (ξ, f) de la función entre dovelas, que son adimensionales. Si ya está en `to`, devuelve el mismo documento.
+ * el número de dovelas ni de intentos, ni los puntos (ξ, f) de la función entre dovelas, que son adimensionales. De `analysis.probabilistic` (v0.9) se convierten `sd`, `min` y `max` de cada variable con la magnitud de su campo apuntado (peso unitario, esfuerzo, gradiente o longitud); ρ, las muestras, la semilla y la sensibilidad no tienen unidad. Si ya está en `to`, devuelve el mismo documento.
  */
 export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   if (unitSystemOf(doc) === to && (doc.units === to || (to === 'SI' && (doc.units === undefined || doc.units === null)))) return doc;
@@ -154,6 +155,10 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   const crack = doc.analysis.tension_crack;
   if (crack) analysis.tension_crack = { ...crack, depth: typeof crack.depth === 'number' ? k.length(crack.depth) : crack.depth };
 
+  // v0.9 (F9.8): `sd`, `min` y `max` de cada variable están en la unidad del campo apuntado y se convierten con él; `rho`, `samples`, `seed`, los puntos y la
+  // amplitud (en desviaciones) no tienen unidad. La media es el valor del modelo, que ya se convirtió arriba, así que el CV y el FS no cambian.
+  if (doc.analysis.probabilistic) analysis.probabilistic = convertProbabilistic(doc.analysis.probabilistic, k);
+
   const next: ModelDoc = {
     ...doc,
     units: to,
@@ -165,6 +170,24 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   if (loads) next.loads = loads;
   if (reinforcements) next.reinforcements = reinforcements;
   return next;
+}
+
+/** `analysis.probabilistic` (F9.8): `sd`, `min` y `max` de cada variable se escalan con la magnitud de su campo (peso unitario, esfuerzo, gradiente, longitud; sin unidad, igual). */
+function convertProbabilistic(spec: ProbabilisticSpec, k: Record<keyof typeof UNIT_FACTORS, Scale>): ProbabilisticSpec {
+  const scaleFor = (target: unknown): Scale | null => {
+    const q = probQuantityOf(target);
+    return q === 'none' ? null : k[q];
+  };
+  return {
+    ...spec,
+    variables: spec.variables.map((v) => {
+      const f = scaleFor(v.target);
+      if (f === null) return v;
+      const out: ProbVariable = { ...v };
+      for (const key of ['sd', 'min', 'max'] as const) if (typeof v[key] === 'number') out[key] = f(v[key] as number);
+      return out;
+    }),
+  };
 }
 
 /** Curva τ–σ′n `[[σ′n, τ], …]` (F8.3): las dos columnas son esfuerzos. Una fila que no es un par se deja como está (la señala la validación). */

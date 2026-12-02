@@ -4,6 +4,7 @@ import type { EditorStore } from '../types';
 import { crackEditCommands } from './crackWater';
 import { applyCommands } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
+import { ProbabilityPanel } from './ProbabilityPanel';
 import { useDraft, useStoreSelector } from './useStoreSelector';
 import {
   CRACK_DEFAULT_FIXED_DEPTH,
@@ -335,7 +336,7 @@ function StrengthStateSection({ store }: { store: EditorStore }) {
   );
 }
 
-export function AnalysisPanel({ store }: { store: EditorStore }) {
+function AnalysisSection({ store }: { store: EditorStore }) {
   const analysis = useStoreSelector(store, (s) => s.doc.analysis);
   const slope = useStoreSelector(store, (s) => s.doc.slope);
   const noteId = useId();
@@ -434,5 +435,15 @@ export function AnalysisPanel({ store }: { store: EditorStore }) {
         </select>
       </label>
     </PanelSection>
+  );
+}
+
+/** El paso «Análisis»: la configuración del cálculo determinista y, debajo, la sección «Probabilidad» (v0.9, M2-WA). */
+export function AnalysisPanel({ store }: { store: EditorStore }) {
+  return (
+    <>
+      <AnalysisSection store={store} />
+      <ProbabilityPanel store={store} />
+    </>
   );
 }

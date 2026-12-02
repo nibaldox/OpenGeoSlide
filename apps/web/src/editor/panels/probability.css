@@ -1,0 +1,72 @@
+/*
+ * Panel «Probabilidad» (v0.9, M2-WA): tarjetas de variables y correlaciones, secciones y la ayuda plegable. Solo var(--…) y medidas (ningún color
+ * literal: `styles/no-hardcoded-colors.test.ts`). Las tarjetas y los campos usan la piel de `panels.css`.
+ */
+
+.ep-panel .pp-section {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.pp-stats {
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--ui-accent);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pp-help {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md, 8px);
+  background: var(--ui-surface-subtle);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pp-help > summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--ui-ink);
+  font-weight: 600;
+}
+
+.pp-help p {
+  margin: 6px 0;
+}
+
+.pp-help ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.pp-cov {
+  margin-top: 4px;
+}
+
+.pp-cov th,
+.pp-cov td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+}
+
+.pp-cov th[scope='row'] {
+  color: var(--ui-ink);
+  font-weight: 500;
+}
+
+.pp-var,
+.pp-corr {
+  margin-bottom: 12px;
+}
