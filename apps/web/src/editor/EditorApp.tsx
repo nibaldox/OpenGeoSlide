@@ -70,7 +70,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
-import { parseWallState, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
+import { parseWallState, reviewSection, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -600,6 +600,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     const review = reviewWall(wallState.origin, report, { materials: run?.doc.materials ?? doc.materials, current: resultCurrent, changed: wallIsChanged });
     return review === null ? null : { review, text: reviewText(review, wallState.origin, report, run?.doc.meta.title ?? doc.meta.title ?? '') };
   }, [wallState, wallIsChanged, engine.run, resultCurrent, doc.materials, doc.meta.title]);
+  const wallBlocked = wallReviewView?.review.status === 'blocked';
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
   const canExportSurface = rawExport.canExportSurface && !hasDrafts;
@@ -645,7 +646,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }
     setReportBusy(true);
     try {
-      const blob = await buildReportPdf(buildReportInput(engine.run));
+      const blob = await buildReportPdf(buildReportInput(engine.run, new Date(), wallReviewView ? reviewSection(wallReviewView.review, wallReviewView.text) : null));
       downloadBlob(blob, `${baseFileName(fileName, doc)}-informe.pdf`);
       notify('info', `Informe PDF generado (${Math.round(blob.size / 1024)} kB).`);
     } catch (err) {
@@ -674,7 +675,10 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (engine.run && engine.run !== announcedRun.current) {
       announcedRun.current = engine.run;
-      announce(calcAnnouncement(engine.run.report));
+      // MB-E31.2: el anuncio nombra el bloqueo del muro (con el origen vigente para el modelo que se calculó).
+      const origin = wallStateRef.current;
+      const review = origin === null ? null : reviewWall(origin.origin, engine.run.report, { materials: engine.run.doc.materials, current: true, changed: wallChanged(origin, engine.run.doc) });
+      announce(calcAnnouncement(engine.run.report, review?.status === 'blocked'));
     }
   }, [engine.run, announce]);
   // Errores del motor y mensajes de la última pulsación (errores locales, cálculo cancelado).
@@ -887,9 +891,12 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       messageKind: engine.messageKind,
       engineErrorText,
       advisories: advisories.total,
+      wallBlocked,
     }),
   );
-  const contents = useMemo(() => reportContents(engine.run), [engine.run]);
+  const hasWallReview = wallReviewView !== null;
+  const contents = useMemo(() => reportContents(engine.run, hasWallReview), [engine.run, hasWallReview]);
+  const wallReviewReport = useMemo(() => (wallReviewView ? reviewSection(wallReviewView.review, wallReviewView.text) : null), [wallReviewView]);
 
   // UA-E4: el HUD muestra el error del motor (A-03) con «Ver diagnósticos». La prop `engineError` la declara `ResultSummary` en la rama de C2;
   // va como objeto para compilar también contra la firma anterior.
@@ -1126,7 +1133,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
                 />
               </div>
               {/* El HUD y la leyenda se colocan solos sobre la tarjeta (posicionada): `resultSummary.css` y `legend.css`. */}
-              <ResultSummary run={engine.run} current={engine.current} hasPendingDrafts={hasDrafts} busy={engine.busy} shownMethod={shownMethod ?? shown?.method ?? null} onShowTable={showTable} compact={hudCompact} localAdvisories={advisories.local} onShowAdvisories={showAdvisories} engineError={engineErrorText} />
+              <ResultSummary run={engine.run} current={engine.current} hasPendingDrafts={hasDrafts} busy={engine.busy} shownMethod={shownMethod ?? shown?.method ?? null} onShowTable={showTable} compact={hudCompact} localAdvisories={advisories.local} onShowAdvisories={showAdvisories} engineError={engineErrorText} wallBlocked={wallBlocked} />
               <Legend
                 scene={scene}
                 label="Leyenda de la sección"
@@ -1195,6 +1202,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               csvDisabled={!canExport}
               onCsv={exportResults}
               onEditTitle={editTitle}
+              wallReview={wallReviewReport}
             />
           </div>
         </div>

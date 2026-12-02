@@ -3,6 +3,7 @@
 
 import { convergedFos } from '../../analysis/runner';
 import type { AnalysisReport, MethodKind, SolveStatus } from '../../engine/types';
+import { CHIP_BLOCKED_TEXT, HUD_BLOCKED_TEXT } from '../../bridge/wallReview';
 import { describeResultWarnings } from '../../engine/warnings';
 import { formatFs } from '../../ui/formatFs';
 import { fsMinimum } from './shellModel';
@@ -90,8 +91,16 @@ export function warningCountsText({ avisos, notas }: WarningCounts): string | nu
   return parts.length === 0 ? null : parts.join(' y ');
 }
 
-/** Mensaje para la región `aria-live="polite"` al terminar un cálculo: «Cálculo completado: Bishop FS 0,985; Spencer FS 0,984; 2 notas». */
-export function calcAnnouncement(report: AnalysisReport): string {
+/**
+ * Mensaje para la región `aria-live="polite"` al terminar un cálculo: «Cálculo completado: Bishop FS 0,985; Spencer FS 0,984; 2 notas».
+ * Con `wallBlocked` (MB-E31.2: la superficie cruza el muro del que viene el talud) nombra el bloqueo y no da los FS: «Cálculo completado:
+ * Bloqueado: la superficie cruza el muro. FS no válido para la estabilidad global; 5 avisos y 5 notas».
+ */
+export function calcAnnouncement(report: AnalysisReport, wallBlocked = false): string {
+  if (wallBlocked) {
+    const counts = warningCountsText(warningCounts(report));
+    return `Cálculo completado: ${CHIP_BLOCKED_TEXT}. ${HUD_BLOCKED_TEXT}${counts ? `; ${counts}` : ''}`;
+  }
   const parts = summaryItems(report).map((i) => (i.converged ? `${SHORT_NAME[i.method]} FS ${i.fs}${i.flagged ? ' con aviso' : ''}` : `${SHORT_NAME[i.method]} sin convergencia`));
   const counts = warningCountsText(warningCounts(report));
   if (counts) parts.push(counts);

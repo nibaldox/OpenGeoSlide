@@ -3,6 +3,7 @@
 // del informe. Lógica pura, probada en Node. Las firmas son contrato (briefs/UA_CONTRATO.md §4.1).
 
 import { convergedFos } from '../../analysis/runner';
+import { CHIP_BLOCKED_TEXT, HUD_BLOCKED_TEXT, REVIEW_TITLE } from '../../bridge/wallReview';
 import type { EngineStatus } from '../../engine/client';
 import { modelsPresent } from '../../engine/materialModels';
 import type { AnalysisReport, MethodKind } from '../../engine/types';
@@ -344,6 +345,11 @@ export interface RunStatusInput {
    * actual). Opcional; por omisión 0.
    */
   advisories?: number;
+  /**
+   * MB-E31.2: el talud viene de un muro y la superficie crítica de algún método lo cruza (`reviewWall` dice `blocked` con el resultado
+   * vigente): el chip no da FS. Opcional; por omisión, `false`.
+   */
+  wallBlocked?: boolean;
 }
 
 export interface RunStatus {
@@ -391,6 +397,7 @@ export function runStatus(input: RunStatusInput): RunStatus {
     const full = `Error: ${message}`;
     return { tone: 'nok', text: full.length <= MAX_CHARS ? full : `${full.slice(0, MAX_CHARS - 1).trimEnd()}${ELLIPSIS}`, title: full };
   }
+  if (run !== null && input.wallBlocked === true) return { tone: 'nok', text: CHIP_BLOCKED_TEXT, title: `${CHIP_BLOCKED_TEXT}. ${HUD_BLOCKED_TEXT}.` };
   if (run !== null) {
     const advisories = Number.isFinite(input.advisories) ? Math.max(0, Math.trunc(input.advisories ?? 0)) : 0;
     const fs = fsMinimum(run.report);
@@ -475,6 +482,8 @@ export interface ReportContentItem {
  */
 const REPORT_SECTIONS: ReadonlyArray<{ id: string; label: string; included: (model: ModelDoc) => boolean }> = [
   { id: 'cover', label: 'Portada', included: () => true },
+  // MB-E31.2: solo en un talud creado desde un muro (`reportContents` la quita en los demás).
+  { id: 'wallReview', label: REVIEW_TITLE, included: () => true },
   { id: 'model', label: 'Datos del modelo', included: () => true },
   { id: 'materials', label: 'Materiales', included: () => true },
   { id: 'section', label: 'Sección analizada', included: () => true },
@@ -488,7 +497,7 @@ const REPORT_SECTIONS: ReadonlyArray<{ id: string; label: string; included: (mod
 ];
 
 /** Lista de lo que incluirá el informe PDF con el cálculo actual (vista «Informe»). `run` nulo: lista vacía. */
-export function reportContents(run: EngineRun | null): ReportContentItem[] {
+export function reportContents(run: EngineRun | null, wallReview = false): ReportContentItem[] {
   if (run === null) return [];
-  return REPORT_SECTIONS.map((section) => ({ label: section.label, included: section.included(run.doc) }));
+  return REPORT_SECTIONS.filter((section) => wallReview || section.id !== 'wallReview').map((section) => ({ label: section.label, included: section.included(run.doc) }));
 }

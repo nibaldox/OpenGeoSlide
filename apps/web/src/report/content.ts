@@ -36,7 +36,7 @@ import {
   reinforcementsOf,
   uncrossedByMethod,
 } from './reinforcementReport';
-import type { ReportInput } from './types';
+import type { ReportInput, WallReviewSection } from './types';
 
 export type { Rgb };
 export { clipPolylineX };
@@ -116,7 +116,7 @@ export type ReportBlock =
   | { kind: 'list'; items: { severity: 'nota' | 'aviso'; label: string; text: string }[] }
   | { kind: 'drawing'; drawing: SectionDrawing };
 
-export type ReportSectionId = 'cover' | 'model' | 'materials' | 'section' | 'results' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
+export type ReportSectionId = 'cover' | 'wallReview' | 'model' | 'materials' | 'section' | 'results' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
 
 export interface ReportSection {
   id: ReportSectionId;
@@ -789,7 +789,16 @@ function fittedPolylineTables(results: MethodReport[], model: ModelDoc): ReportB
   });
 }
 
-function resultsSection(results: MethodReport[], model: ModelDoc): ReportSection {
+/** «Revisión del muro» (MB-E31.2): antes de los datos y los resultados, con el estado, el texto del bloque y «FS no válido» junto a cada método si bloquea. */
+export const WALL_REVIEW_TITLE = 'Revisión del muro';
+export const WALL_BLOCKED_RESULTS_TEXT = 'FS no válido para la estabilidad global: la superficie crítica cruza el muro (ver «Revisión del muro»). Las cifras de esta tabla no son las de la estabilidad global.';
+function wallReviewSection(review: WallReviewSection): ReportSection {
+  const blocks: ReportBlock[] = [{ kind: 'kv', rows: [['Estado', review.state]] }, ...review.paragraphs.map((text): ReportBlock => ({ kind: 'paragraph', text }))];
+  if (review.blocked && review.methods.length > 0) blocks.push({ kind: 'table', header: ['Método', 'FS'], rows: review.methods.map((m) => [m.name, m.fs]), keepWholeChars: 18 });
+  return { id: 'wallReview', title: WALL_REVIEW_TITLE, blocks };
+}
+
+function resultsSection(results: MethodReport[], model: ModelDoc, wallBlocked = false): ReportSection {
   const u = units(model);
   const summaries = results.map((r) => resultSurfaceSummary(r));
   // Con polilínea no hay centro ni radio: si todos los métodos la usan, una sola columna; en un informe mixto, el resumen va en la celda del centro.
@@ -802,6 +811,7 @@ function resultsSection(results: MethodReport[], model: ModelDoc): ReportSection
     return c ? [`${fmt(c.xc, 2)}; ${fmt(c.yc, 2)}`, fmt(c.r, 2)] : [summaries[i] ?? DASH, DASH];
   };
   const blocks: ReportBlock[] = [
+    ...(wallBlocked ? [{ kind: 'paragraph', text: WALL_BLOCKED_RESULTS_TEXT } as ReportBlock] : []),
     {
       kind: 'table',
       header: ['Método', 'Estado', 'FS', 'Iter.', 'λ', 'Evaluadas', 'Válidas', ...surfaceHeader],
@@ -992,10 +1002,11 @@ export function buildReportContent(input: ReportInput, options: { previousRules?
   const drawing = buildSectionDrawing(model, input.results, options.previousRules === true);
   const sections: ReportSection[] = [
     cover,
+    ...(input.wallReview ? [wallReviewSection(input.wallReview)] : []),
     modelSection(model),
     materialsSection(model),
     { id: 'section', title: 'Sección analizada', blocks: [{ kind: 'drawing', drawing }] },
-    resultsSection(input.results, model),
+    resultsSection(input.results, model, input.wallReview?.blocked === true),
   ];
   const crackBlock = crackSection(input);
   if (crackBlock) sections.push(crackBlock);

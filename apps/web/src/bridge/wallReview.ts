@@ -12,6 +12,7 @@
 //   material rígido, anclajes, k_h o k_v) el origen se descarta y no revive al deshacer.
 
 import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
+import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import { formatFs } from '../ui/formatFs';
 import type { WallOrigin } from './wallToSlope';
@@ -323,6 +324,17 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin, report:
   if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
   const status = blocked ? BLOCKED_TEXT : review.status === 'under' && review.depth !== null ? underFootText(review.depth) : APART_TEXT;
   return { status, blocked, details, search, notes, validation };
+}
+
+/**
+ * La sección «Revisión del muro» de la vista Informe y del PDF (MB-E31.2): el estado, el texto del bloque con los símbolos sin `_`
+ * (`kh`, no k_h) y, si bloquea, «FS no válido» junto a cada método.
+ */
+export function reviewSection(review: WallReviewResult, text: ReviewText): WallReviewSection {
+  const state = review.status === 'changed' ? 'El talud cambió' : review.status === 'stale' ? 'Resultados desactualizados' : text.blocked ? 'Bloquea' : 'Sin bloqueo';
+  const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...text.notes, ...text.validation].map(plainSymbols);
+  const methods = text.blocked ? review.methods.map((m) => ({ name: METHOD_LABELS[m], fs: INVALID_FS_TEXT })) : [];
+  return { state, blocked: text.blocked, paragraphs, methods };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────

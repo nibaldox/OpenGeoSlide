@@ -150,6 +150,14 @@ div.rs[data-collapsed='true'] {
   color: var(--ui-err-ink);
 }
 
+/* MB-E31.2: con el resultado bloqueado por el muro, en lugar de la cifra va el texto, que parte líneas. */
+.rs[data-wall-blocked='true'] .rs-fs-min {
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
 .rs .rs-fs-methods {
   min-width: 0;
   color: var(--ui-ink-muted);

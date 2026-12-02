@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { convergedFos } from '../../analysis/runner';
 import type { MethodKind } from '../../engine/types';
+import { HUD_BLOCKED_TEXT, INVALID_FS_TEXT } from '../../bridge/wallReview';
 import { IconCheck, IconChevronDown, IconWarning } from '../../ui/icons';
 import { METHOD_LABELS } from '../../ui/methodLabels';
 import { fsMinimum, fsText } from './shellModel';
@@ -49,7 +50,9 @@ export const resetCompactChoice = (fold: HudFold): HudFold => (fold.expandedInCo
  * y, si procede, el estado («FS < 1,0» con el resultado vigente, «Desactualizado» si no lo es). El nombre accesible del botón lo
  * contiene entero (WCAG 2.5.3). Sin `method` (HUD sin método que nombrar), solo la cifra.
  */
-export function pillParts(fsMinText: string, below1: boolean, current: boolean, method?: string | null): { figure: string; method?: string; status: string | null } {
+export function pillParts(fsMinText: string, below1: boolean, current: boolean, method?: string | null, wallBlocked = false): { figure: string; method?: string; status: string | null } {
+  // MB-E31.2: con el resultado bloqueado por el muro la píldora no lleva cifra ni método.
+  if (wallBlocked) return { figure: INVALID_FS_TEXT, status: null };
   return { figure: `FS mín. ${fsMinText}`, ...(method ? { method } : {}), status: !current ? 'Desactualizado' : below1 ? 'FS < 1,0' : null };
 }
 
@@ -73,6 +76,7 @@ export function ResultSummary({
   localAdvisories = 0,
   onShowAdvisories,
   engineError = null,
+  wallBlocked = false,
 }: {
   run: EngineRun | null;
   current: boolean;
@@ -100,6 +104,11 @@ export function ResultSummary({
    * (que llama a `onShowAdvisories`, si existe). El armazón pasa el mismo texto que el chip de la cabecera.
    */
   engineError?: string | null;
+  /**
+   * MB-E31.2: el talud viene de un muro y el resultado vigente cruza el muro (`reviewWall` dice `blocked`): el HUD dice «FS no válido para la
+   * estabilidad global» en lugar de la cifra, y cada método «FS no válido».
+   */
+  wallBlocked?: boolean;
 }) {
   const staleNoteId = useId();
   const bodyId = useId();
@@ -173,8 +182,9 @@ export function ResultSummary({
         ) : null}
       </p>
     ) : null;
-  const methodText = min ? governingMethodText(min.methods) : '';
-  const pill = min ? pillParts(min.text, min.below1, effectiveCurrent, methodText) : null;
+  const blocked = wallBlocked && effectiveCurrent;
+  const methodText = min && !blocked ? governingMethodText(min.methods) : '';
+  const pill = min ? pillParts(min.text, min.below1, effectiveCurrent, methodText, blocked) : null;
 
   return (
     <div
@@ -186,6 +196,7 @@ export function ResultSummary({
       data-stale-reason={busy || !run || effectiveCurrent ? undefined : hasPendingDrafts ? 'drafts' : 'model'}
       data-collapsed={run && !busy && collapsed ? 'true' : undefined}
       data-compact={compact ? 'true' : undefined}
+      data-wall-blocked={run && !busy && blocked ? 'true' : undefined}
     >
       {busy ? (
         <p className="rs-empty" data-testid="calc-progress">
@@ -248,15 +259,15 @@ export function ResultSummary({
           <div id={bodyId} className="rs-body" hidden={collapsed}>
             {errorLine}
             <div className="rs-top">
-              <span className="rs-fs-min gs-mono" data-testid="fs-min" data-tone={effectiveCurrent && min.below1 ? 'nok' : undefined}>
-                {min.text}
+              <span className={blocked ? 'rs-fs-min' : 'rs-fs-min gs-mono'} data-testid="fs-min" data-tone={blocked || (effectiveCurrent && min.below1) ? 'nok' : undefined}>
+                {blocked ? HUD_BLOCKED_TEXT : min.text}
               </span>
-              {min.methods.length > 0 ? (
+              {min.methods.length > 0 && !blocked ? (
                 <span className="rs-fs-methods" data-testid="fs-min-method">
                   {methodText}
                 </span>
               ) : null}
-              {effectiveCurrent && min.below1 ? (
+              {effectiveCurrent && min.below1 && !blocked ? (
                 <span className="gs-chip rs-chip" data-tone="nok">
                   FS &lt; 1,0
                 </span>
@@ -275,7 +286,11 @@ export function ResultSummary({
                 >
                   <span className="rs-method">{i.name}</span>
                   <span className="rs-fs gs-mono" data-testid={`fs-${i.method}`}>
-                    <span className="rs-fs-label">FS</span> {fsText(fosByMethod.get(i.method) ?? null)}
+                    {blocked && i.converged ? INVALID_FS_TEXT : (
+                      <>
+                        <span className="rs-fs-label">FS</span> {fsText(fosByMethod.get(i.method) ?? null)}
+                      </>
+                    )}
                   </span>
                   {i.flagged ? (
                     <span className="rs-flag" data-testid={`warn-${i.method}`}>
