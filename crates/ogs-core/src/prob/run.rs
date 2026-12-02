@@ -2,11 +2,12 @@
 //! on the fixed surface (or searches again per sample), and builds the statistics, the PoF, the indices, Taylor, the
 //! sensitivity and the report (F9.3 to F9.7, `PROPUESTA.md` §3, §4, §7 and §8, `ref_prob.py` sections 5, 7, 8 and 9).
 //!
-//! **Owner in wave 1: M2-E2.** Wave 0 (M2-0E) freezes the signatures that `ref_prob.py` implies and the part that has no
-//! decision left: [`run`] builds the correlation matrix and the sample with the sampling module of E1 (so the RED rows
-//! of Monte Carlo and LHS stop at `M2-E1` until E1 lands) and then reaches `todo!("M2-E2")`. Every body below is
-//! `todo!("M2-E2")`. The signatures are the ones that the reference consumes; E2 may change the ones that depend on a
-//! crate-private type (`pub(crate)`), never a name of the report (`crate::report`, frozen).
+//! **Owner in wave 1: M2-E2.** Every body of the skeleton of wave 0 is implemented here; the sampling that [`run`] calls
+//! (`draw_mc`, `draw_lhs`) and the effective moments that [`variable_out`] echoes are **M2-E1**'s. The signatures are the
+//! ones that the reference consumes, with these changes in the `pub(crate)` ones (the names of the report are frozen and
+//! untouched): `fixed_surfaces` also takes the model (the surface that the document declares is used as it is, not the
+//! trimmed copy of the report), and `taylor` and `sensitivity` take the surface of the report next to the one that is
+//! evaluated, as `(surface, surface_out)`, and `sensitivity` its `(points, span_sd)`.
 //!
 //! What E2 must keep (E19a, F9):
 //! - the material of a sample is re-resolved with [`crate::strength::resolve_one`] on a copy of the material with the
