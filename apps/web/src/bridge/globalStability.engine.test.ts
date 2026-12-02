@@ -11,7 +11,7 @@
 //   de ±5 %): NO VALIDADO. No se ajustó la representación para forzarlo.
 // - FHWA-IF-99-015, ap. A, ej. 1, por el puente: NO VALIDADO. La fuente publica FS = 2,5 y 2,6 («el mínimo tras cada anclaje») sin método,
 //   programa ni superficie. Representación vigente (MB-E31.7): la franja rígida del berlinés llega solo hasta el fondo y las pilas bajo él
-//   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5633 / 1,5752 / 1,5834 (Bishop, Spencer, Morgenstern-Price;
+//   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5975 / 1,6019 / 1,6128 con el dominio de MB-E32.7 (1,5633 / 1,5752 / 1,5834 con el anterior; Bishop, Spencer, Morgenstern-Price;
 //   −37,5 % / −37,0 % / −36,7 % frente a 2,5). Se fija como regresión (±0,5 %). Historia: con la franja continua bajo el fondo daba 2,027 /
 //   2,047 / 2,054 (−18,9 %), que no era el lado seguro. Con la búsqueda no circular del botón (3 semillas): Spencer 1,1096 y
 //   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas: la frase de los avisos va si cualquier método de la búsqueda del mínimo los trae.
@@ -157,9 +157,11 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     // −37,0 % (Spencer) y −36,7 % (Morgenstern-Price) contra 2,5: NO VALIDADO. Historia: con la franja continua bajo el fondo daba 2,027 / 2,047 /
     // 2,054, y X7a midió −11 a −14 % con otra representación (sin sobrecarga, con la arena densa desde 1 m sobre el fondo, franja de 0,3 m).
     // Estas cifras son del motor, no de la fuente.
-    within(fos(report, 'bishop'), 1.5633, 0.005);
-    within(fos(report, 'spencer'), 1.5752, 0.005);
-    within(fos(report, 'morgenstern_price'), 1.5834, 0.005);
+    // MB-E32.7: con el dominio ampliado al empotramiento (3(H + D) = 36 m y 2(H + D) = 24 m, antes 30,6 y 20) el motor da 1,5975 / 1,6019 / 1,6128
+    // (+2,2 %: la búsqueda 30 × 30 × 30 cubre un dominio mayor). Antes: 1,5633 / 1,5752 / 1,5834.
+    within(fos(report, 'bishop'), 1.5975, 0.005);
+    within(fos(report, 'spencer'), 1.6019, 0.005);
+    within(fos(report, 'morgenstern_price'), 1.6128, 0.005);
     expect(['under', 'embedded']).toContain(review.status);
     expect(review.crossing).toEqual([]);
     expect(review.depth!).toBeGreaterThan(0);
@@ -173,43 +175,38 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
     const minimum = fos(report, 'bishop');
     expect(text.validation[1]).toBe(fhwaLine(seed.model.meta.title ?? '', minimum));
-    expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+    expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,597 frente a 2,5 publicado (−36,1 %), sin validar: la fuente no da método ni superficie.');
   }, SLOW);
 
-  it('FHWA con la búsqueda no circular del botón: Spencer 1,1096 (con avisos) y Morgenstern-Price 1,0970 (el mínimo, solo notas), sin cruzar el muro; el bloque lleva la frase de los avisos (MB-E31.5)', async () => {
+  it('FHWA con la búsqueda no circular del botón: Spencer 1,1133 y Morgenstern-Price 1,0987 (el mínimo), sin cruzar el muro (MB-E31.5, con el dominio de MB-E32.7)', async () => {
     const { seed } = await once('fhwa_ejemplo_1');
     const report = await analyzeWithWasm(withNonCircular(seed.model));
-    // Medido con el WASM sobre el talud que genera el puente (3 semillas): los círculos semilla son 1,5752 y 1,5834.
-    within(fos(report, 'spencer'), 1.1096, 0.005);
-    within(fos(report, 'morgenstern_price'), 1.097, 0.005);
+    // Medido con el WASM sobre el talud que genera el puente (3 semillas): los círculos semilla son 1,6019 y 1,6128. Con el dominio anterior (MB-E31) daba
+    // Spencer 1,1096 y M-P 1,0970 y Spencer traía `negative_effective_normal_major`; con 3(H + D) y 2(H + D) los dos traen las cuatro notas y ninguno ese aviso.
+    within(fos(report, 'spencer'), 1.1133, 0.005);
+    within(fos(report, 'morgenstern_price'), 1.0987, 0.005);
     const review = reviewOf(seed.origin, seed.model.materials, report);
     expect(review.status).toBe('embedded'); // la crítica corta el tramo empotrado: no cruza el muro, pasa bajo la franja
     expect(review.crossing).toEqual([]);
     const minima = searchMinima(report);
     expect(minima.best).toMatchObject({ method: 'morgenstern_price', surface: 'non_circular' });
-    within(minima.circular!.fos, 1.5752, 0.005);
+    within(minima.circular!.fos, 1.6019, 0.005);
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,097 (Morgenstern-Price, superficie no circular)');
-    // Spencer trae avisos de severidad «aviso» (λ negativo con normal efectiva negativa: la rama de tracción) y Morgenstern-Price, que da el mínimo, solo notas:
-    // la frase va cuando cualquier método de la búsqueda que dio el mínimo trae un aviso (decisión del coordinador): Spencer y M-P comparten el mecanismo.
+    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,099 (Morgenstern-Price, superficie no circular)');
     const warningsOf = (method: string) => report.results.find((r) => r.method === method)!.warnings;
-    expect(warningsOf('spencer')).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
-    expect(warningsOf('morgenstern_price')).not.toContain('negative_effective_normal_major');
-    expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+    expect(warningsOf('spencer')).toEqual(expect.arrayContaining(['negative_lambda', 'multiple_admissible_roots', 'negative_effective_normal']));
   }, SLOW);
 
-  it('FHWA con la búsqueda no circular solo con Spencer: el mínimo es Spencer, con avisos del motor, y el bloque agrega la frase (MB-E31.5)', async () => {
+  it('FHWA con la búsqueda no circular solo con Spencer: el mínimo es Spencer, con notas del motor (λ negativo con tracción en la base)', async () => {
     const { seed } = await once('fhwa_ejemplo_1');
     const model = { ...seed.model, analysis: { ...seed.model.analysis, methods: ['spencer'] } } as unknown as Model;
     const report = await analyzeWithWasm(withNonCircular(model));
-    within(fos(report, 'spencer'), 1.1096, 0.005);
-    // Los avisos que Diagnósticos clasifica «aviso»: negative_lambda (elevado por la rama de tracción) y negative_effective_normal_major.
-    expect(report.results[0]!.warnings).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
+    within(fos(report, 'spencer'), 1.1133, 0.005);
+    expect(report.results[0]!.warnings).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal']));
     const review = reviewOf(seed.origin, seed.model.materials, report);
     expect(review.status).toBe('embedded');
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,110 (Spencer, superficie no circular)');
-    expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,113 (Spencer, superficie no circular)');
   }, SLOW);
 
   it('Craig, ejemplo 6.4: regresión del FS dentro de ±0,5 % y la crítica pasa bajo la losa', async () => {
@@ -235,7 +232,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     }
   }, SLOW);
 
-  it('A-04, Das: 10 mm dentro de la tablestaca duplican el FS (2,162 → 4,123) y la revisión bloquea por el material de la dovela, sin tolerancia', async () => {
+  it('A-04, Das: 10 mm dentro de la tablestaca inflan el FS (2,995 → 3,813) y la revisión bloquea por el material de la dovela, sin tolerancia', async () => {
     const { seed, report } = await once('das_tablestaca');
     const base = fos(report, 'bishop');
     const c = report.results.find((r) => r.method === 'bishop')!.surface as Circle;
@@ -246,7 +243,8 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const review = reviewOf(seed.origin, seed.model.materials, shifted);
     const rigidIndex = seed.model.materials.findIndex(isRigidMaterial);
     expect(shifted.results[0]!.slices.some((s) => s.material === rigidIndex)).toBe(true);
-    expect(inflated / base, `${inflated} frente a ${base}`).toBeGreaterThan(1.5);
+    // Con el dominio de MB-E32.7 el FS base es 2,995 (antes 2,162) y 9,9 mm dentro de la tablestaca dan 3,813: +27 %.
+    expect(inflated / base, `${inflated} frente a ${base}`).toBeGreaterThan(1.2);
     expect(review.status).toBe('blocked');
     expect(review.crossing).toEqual(['bishop']);
     // Con el resultado vigente y sin la dovela en el rígido, el mismo círculo 3 cm más abajo pasa bajo el pie.

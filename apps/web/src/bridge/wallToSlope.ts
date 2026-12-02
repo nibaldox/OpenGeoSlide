@@ -541,8 +541,10 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
   const hasBody = rects.length > 0;
   if (hasBody && crest <= 0) block('height', 'Altura retenida', es(crest), 'el terreno retenido no queda sobre el fondo de la excavación');
   const ready = hasBody && crest > 0;
-  const xL = clean(-Math.max(3 * crest, reach + 5, back + 3 * crest));
-  const xR = clean(Math.max(2 * crest, 10, front + 2));
+  // MB-E32.7: el dominio incluye el empotramiento D = |y_punta − y_fondo|: la crítica de una tablestaca o de un berlinés profundos pasa bajo la punta.
+  const depth = Math.abs(foot[1]);
+  const xL = clean(-Math.max(3 * (crest + depth), reach + 5, back + 3 * crest));
+  const xR = clean(Math.max(2 * (crest + depth), 10, front + 2));
   const yB = clean(foot[1] - Math.max(crest, 5));
   const entry: [number, number] = [xL, clean(-back - entryMargin)];
   const exit: [number, number] = [clean(front + EXIT_MARGIN), xR];
@@ -723,7 +725,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       wall: '',
       slope: `x de ${es(xL)} a ${es(xR)} m · y de ${es(yB)} a ${es(crest)} m`,
       status: 'convert',
-      note: 'del lado retenido, hasta el mayor de 3 H, el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de 2 H y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m',
+      note: 'del lado retenido, hasta el mayor de 3 (H + D), el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de 2 (H + D) y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m; D es el empotramiento bajo el fondo',
     });
     add({
       id: 'search',
