@@ -1,0 +1,262 @@
+{
+ "id": "V022a-pf-mc-02",
+ "clave": {
+  "id": "V022a",
+  "entrada": 2,
+  "cantidad": "pf-mc",
+  "metodo": "Bishop",
+  "superficie": "c37.369_42.429_27.429",
+  "fuente": "s2+pD"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": 1,
+  "muestras": 10000,
+  "valor": 0.2059,
+  "valor_ref": 0.20879,
+  "sd_entre_semillas_0_19": 0.004824160685112955,
+  "fos_media": 1.15869862332821,
+  "se_ref": 0.004064440132416764
+ },
+ "programs": {
+  "min": 0.206,
+  "max": 0.2117
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 0.2117,
+   "fuente": "Slide2 v7.0 (manual 2022)",
+   "tol_cslope": 0.02
+  },
+  {
+   "valor": 0.206,
+   "fuente": "Program D (no identificado)",
+   "tol_cslope": 0.02
+  }
+ ],
+ "tol_caso": 0.02,
+ "salida_comparada": "probabilistic.methods[m].pof",
+ "criterio": {
+  "regla": "MC con seed y samples fijos: |ours − ref| ≤ max(tol_caso, 3·SE), SE de ours (pof: binomial; β: delta, oraculo/../se_beta.py)",
+  "ref": 0.20879,
+  "tol_caso": 0.02,
+  "se_ref": 0.004064440132416764,
+  "tolerancia_efectiva_con_se_ref": 0.02,
+  "banda_oraculo": [
+   0.18879,
+   0.22879
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ max(tol_caso, 3·SE)",
+   "programs": {
+    "min": 0.206,
+    "max": 0.2117
+   },
+   "banda": [
+    0.186,
+    0.2317
+   ],
+   "oraculo_20_semillas_que_la_pasan": 20,
+   "vinculante": true
+  },
+  "medido_con_ogs_N100000": {
+   "A_rechazo_conjunto_cslope": 0.20807,
+   "B_cdf_F92": 0.20807,
+   "dentro_banda_oraculo_B": true,
+   "dentro_banda_programs_B": true
+  }
+ },
+ "taylor_ogs": null,
+ "truncamiento": {
+  "masa_fuera_max_por_variable": 3.167124183311997e-05,
+  "oraculo_con_truncamiento_cslope": {
+   "pf": 0.20879,
+   "beta_ln": 0.7986787924889469
+  },
+  "oraculo_sin_truncamiento": {
+   "pf": 0.208825,
+   "beta_ln": 0.7982870248676248
+  },
+  "ogs_cdf_vs_rechazo_conjunto": {
+   "N": 100000,
+   "A_cslope_rechazo": 0.20807,
+   "B_cdf_f92": 0.20807,
+   "delta_B_menos_A": 0.0,
+   "se_B_beta_ln": 0.0042210591875690845,
+   "aceptacion_rechazo_conjunto": 0.9999816666666667,
+   "corr_A": 0.002171815125063614,
+   "corr_B": 0.002223851382392299
+  }
+ },
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V022a-pf-mc",
+   "title": "Embankment on soft clay, probabilistic (tangent to the interface) (pf-mc)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 2 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "layer_1",
+    "name": "Layer 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 10,
+    "friction_angle": 12,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "layer_2",
+    "name": "Layer 2",
+    "model": "undrained",
+    "unit_weight": 18,
+    "undrained_strength": 40,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "hard_layer",
+    "name": "Hard layer",
+    "model": "undrained",
+    "unit_weight": 20,
+    "undrained_strength": 1000,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "layer_1",
+    "polygon": [
+     [
+      80.0,
+      15.0
+     ],
+     [
+      60.0,
+      25.0
+     ],
+     [
+      55.0,
+      25.0
+     ],
+     [
+      30.0,
+      15.0
+     ]
+    ]
+   },
+   {
+    "material": "layer_2",
+    "polygon": [
+     [
+      90.0,
+      5.0
+     ],
+     [
+      90.0,
+      15.0
+     ],
+     [
+      80.0,
+      15.0
+     ],
+     [
+      30.0,
+      15.0
+     ],
+     [
+      0.0,
+      15.0
+     ],
+     [
+      0.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "material": "hard_layer",
+    "polygon": [
+     [
+      90.0,
+      0.0
+     ],
+     [
+      90.0,
+      5.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 37.369,
+    "yc": 42.429,
+    "r": 27.429
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "layer_1_cohesion",
+      "target": {
+       "material": "layer_1",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_1_friction_angle",
+      "target": {
+       "material": "layer_1",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 3,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_2_undrained_strength",
+      "target": {
+       "material": "layer_2",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 8,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "mode": "fixed_surface",
+     "samples": 10000,
+     "seed": 0,
+     "store_samples": false
+    }
+   }
+  }
+ }
+}

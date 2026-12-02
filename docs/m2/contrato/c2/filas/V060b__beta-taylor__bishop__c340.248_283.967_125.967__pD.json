@@ -1,0 +1,480 @@
+{
+ "id": "V060b-beta-taylor-04",
+ "clave": {
+  "id": "V060b",
+  "entrada": 4,
+  "cantidad": "beta-taylor",
+  "metodo": "Bishop",
+  "superficie": "c340.248_283.967_125.967",
+  "fuente": "pD"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": null,
+  "valor": 3.3538707010367803,
+  "fos_media": 2.9744842455837777,
+  "beta_normal": 2.085609841984969,
+  "sd_fos": 0.9467179363253156
+ },
+ "programs": {
+  "min": 3.353,
+  "max": 3.353
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 3.353,
+   "fuente": "Program D (no identificado)",
+   "tol_cslope": 0.05
+  }
+ ],
+ "tol_caso": 0.05,
+ "salida_comparada": "…beta_lognormal",
+ "criterio": {
+  "regla": "Taylor determinista: |ours − ref| ≤ 0,5 % relativo de ref en β_lognormal",
+  "ref": 3.3538707010367803,
+  "tol_rel": 0.005,
+  "banda_oraculo": [
+   3.3371013475315965,
+   3.3706400545419637
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ tol_caso",
+   "programs": {
+    "min": 3.353,
+    "max": 3.353
+   },
+   "tol_caso": 0.05,
+   "banda": [
+    3.3030000000000004,
+    3.403
+   ]
+  }
+ },
+ "taylor_ogs": {
+  "corridas_cli": 9,
+  "fos_media": 2.9743744070702745,
+  "sd_fos": 0.9466830127988338,
+  "beta_normal": 2.0855707563961756,
+  "beta_lognormal": 3.3537516903980915,
+  "pof_lognormal": 0.00039861935553544837,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "phase_ii_clay_fill_cohesion",
+    "mean": 143.64,
+    "sd": 79,
+    "x_minus": 64.63999999999999,
+    "x_plus": 222.64,
+    "F_minus": 2.5283285131322364,
+    "F_plus": 3.422449373094612,
+    "dF": 0.8941208599623756
+   },
+   {
+    "id": "phase_ii_clay_fill_friction_angle",
+    "mean": 15,
+    "sd": 9,
+    "x_minus": 6,
+    "x_plus": 24,
+    "F_minus": 2.709634282609318,
+    "F_plus": 3.2541639821060193,
+    "dF": 0.5445296994967013
+   },
+   {
+    "id": "phase_i_clay_fill_cohesion",
+    "mean": 117.79,
+    "sd": 58.89,
+    "x_minus": 58.900000000000006,
+    "x_plus": 176.68,
+    "F_minus": 2.450483991049719,
+    "F_plus": 3.494091019509714,
+    "dF": 1.043607028459995
+   },
+   {
+    "id": "phase_i_clay_fill_friction_angle",
+    "mean": 8.5,
+    "sd": 8.5,
+    "x_minus": 0.0,
+    "x_plus": 17.0,
+    "F_minus": 2.392500231737299,
+    "F_plus": 3.5756124712068185,
+    "dF": 1.1831122394695193
+   }
+  ],
+  "oraculo": {
+   "fos_media": 2.9744842455837777,
+   "sd_fos": 0.9467179363253156,
+   "beta_normal": 2.085609841984969,
+   "beta_lognormal": 3.3538707010367803,
+   "pof_lognormal": 0.00039850275534182263
+  },
+  "cantidad": "beta-taylor",
+  "ours": 3.3537516903980915,
+  "ref": 3.3538707010367803,
+  "dif_rel": -3.548456374657949e-05,
+  "cumple_0_5_pct": true
+ },
+ "truncamiento": null,
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V060b-beta-taylor",
+   "title": "Cannon Dam end of construction (Hassan & Wolff), reliability on the minimum-β circle (beta-taylor)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 4 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "phase_ii_clay_fill",
+    "name": "Phase II clay fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 143.64,
+    "friction_angle": 15,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "sand_filter",
+    "name": "Sand filter",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 0,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "spoil_fill",
+    "name": "Spoil fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 25,
+    "cohesion": 5,
+    "friction_angle": 35,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "phase_i_clay_fill",
+    "name": "Phase I clay fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 22,
+    "cohesion": 117.79,
+    "friction_angle": 8.5,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "foundation_sand",
+    "name": "Foundation sand",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 5,
+    "friction_angle": 18,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "limestone",
+    "name": "Limestone",
+    "model": "mohr_coulomb",
+    "unit_weight": 23,
+    "cohesion": 1000,
+    "friction_angle": 45,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "phase_ii_clay_fill",
+    "polygon": [
+     [
+      263.9,
+      166.12
+     ],
+     [
+      264.4,
+      199.0
+     ],
+     [
+      268.6,
+      199.0
+     ],
+     [
+      269.1,
+      166.12
+     ],
+     [
+      410.0,
+      166.12
+     ],
+     [
+      402.4,
+      169.16
+     ],
+     [
+      364.3,
+      176.17
+     ],
+     [
+      308.7,
+      186.23
+     ],
+     [
+      269.4,
+      199.34
+     ],
+     [
+      261.4,
+      199.34
+     ],
+     [
+      208.0,
+      184.1
+     ],
+     [
+      146.02,
+      178.31
+     ],
+     [
+      109.45,
+      166.12
+     ]
+    ]
+   },
+   {
+    "material": "sand_filter",
+    "polygon": [
+     [
+      269.1,
+      166.12
+     ],
+     [
+      268.6,
+      199.0
+     ],
+     [
+      264.4,
+      199.0
+     ],
+     [
+      263.9,
+      166.12
+     ]
+    ]
+   },
+   {
+    "material": "spoil_fill",
+    "polygon": [
+     [
+      410.0,
+      166.12
+     ],
+     [
+      432.88,
+      156.97
+     ],
+     [
+      477.5,
+      156.97
+     ],
+     [
+      477.5,
+      167.4
+     ],
+     [
+      402.4,
+      169.16
+     ]
+    ]
+   },
+   {
+    "material": "phase_i_clay_fill",
+    "polygon": [
+     [
+      220.5,
+      156.97
+     ],
+     [
+      254.0,
+      140.21
+     ],
+     [
+      282.0,
+      140.21
+     ],
+     [
+      307.7,
+      156.97
+     ],
+     [
+      432.88,
+      156.97
+     ],
+     [
+      410.0,
+      166.12
+     ],
+     [
+      269.1,
+      166.12
+     ],
+     [
+      263.9,
+      166.12
+     ],
+     [
+      109.45,
+      166.12
+     ],
+     [
+      82.0,
+      156.97
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      254.0,
+      140.21
+     ],
+     [
+      220.5,
+      156.97
+     ],
+     [
+      82.0,
+      156.97
+     ],
+     [
+      40.0,
+      156.97
+     ],
+     [
+      40.0,
+      140.21
+     ]
+    ]
+   },
+   {
+    "material": "foundation_sand",
+    "polygon": [
+     [
+      432.88,
+      156.97
+     ],
+     [
+      307.7,
+      156.97
+     ],
+     [
+      282.0,
+      140.21
+     ],
+     [
+      477.5,
+      140.21
+     ],
+     [
+      477.5,
+      156.97
+     ]
+    ]
+   },
+   {
+    "material": "limestone",
+    "polygon": [
+     [
+      282.0,
+      140.21
+     ],
+     [
+      254.0,
+      140.21
+     ],
+     [
+      40.0,
+      140.21
+     ],
+     [
+      40.0,
+      121.92
+     ],
+     [
+      477.5,
+      121.92
+     ],
+     [
+      477.5,
+      140.21
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "left_to_right"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 340.248,
+    "yc": 283.967,
+    "r": 125.967
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "phase_ii_clay_fill_cohesion",
+      "target": {
+       "material": "phase_ii_clay_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 79,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_ii_clay_fill_friction_angle",
+      "target": {
+       "material": "phase_ii_clay_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 9,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_clay_fill_cohesion",
+      "target": {
+       "material": "phase_i_clay_fill",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 58.89,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     },
+     {
+      "id": "phase_i_clay_fill_friction_angle",
+      "target": {
+       "material": "phase_i_clay_fill",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 8.5,
+      "source": "cSlope 0f07e7a reliability-cases.ts V060b: Hassan & Wolff (1999), J. Geotech. Geoenviron. Eng. 125(4)."
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ }
+}

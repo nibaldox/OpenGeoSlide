@@ -1,0 +1,238 @@
+{
+ "id": "V101-beta-taylor-18",
+ "clave": {
+  "id": "V101",
+  "entrada": 18,
+  "cantidad": "beta-taylor",
+  "metodo": "Bishop",
+  "superficie": "arco41",
+  "fuente": "hw"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": null,
+  "valor": 2.3282429198628676,
+  "fos_media": 1.3339749187259395,
+  "beta_normal": 2.067676171240809,
+  "sd_fos": 0.16152186854555747
+ },
+ "programs": null,
+ "publicado": [
+  {
+   "value": 2.336,
+   "source": "Hassan & Wolff (1999)"
+  }
+ ],
+ "fuentes_cslope": [
+  {
+   "valor": 2.336,
+   "fuente": "Hassan & Wolff (1999)",
+   "tol_cslope": 0.03
+  }
+ ],
+ "tol_caso": 0.03,
+ "salida_comparada": "…beta_lognormal",
+ "criterio": {
+  "regla": "Taylor determinista: |ours − ref| ≤ 0,5 % relativo de ref en β_lognormal",
+  "ref": 2.3282429198628676,
+  "tol_rel": 0.005,
+  "banda_oraculo": [
+   2.3166017052635532,
+   2.3398841344621815
+  ],
+  "banda_publicado": {
+   "regla": "|ours − publicado| ≤ tol_caso (informativa: no hay programs)",
+   "publicado": 2.336,
+   "fuente": "Hassan & Wolff (1999)",
+   "tol_caso": 0.03,
+   "banda": [
+    2.306,
+    2.3659999999999997
+   ]
+  }
+ },
+ "taylor_ogs": {
+  "corridas_cli": 9,
+  "fos_media": 1.3339159041527966,
+  "sd_fos": 0.16158888744113586,
+  "beta_normal": 2.0664533894661328,
+  "beta_lognormal": 2.3267605419659714,
+  "pof_lognormal": 0.009989006793722319,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "soil_cohesion",
+    "mean": 18,
+    "sd": 3.6,
+    "x_minus": 14.4,
+    "x_plus": 21.6,
+    "F_minus": 1.191746516966658,
+    "F_plus": 1.4764410831156622,
+    "dF": 0.28469456614900435
+   },
+   {
+    "id": "soil_unit_weight",
+    "mean": 18,
+    "sd": 0.9,
+    "x_minus": 17.1,
+    "x_plus": 18.9,
+    "F_minus": 1.3713893972605165,
+    "F_plus": 1.3000322844905292,
+    "dF": -0.07135711276998737
+   },
+   {
+    "id": "soil_friction_angle",
+    "mean": 30,
+    "sd": 2.481,
+    "x_minus": 27.519,
+    "x_plus": 32.481,
+    "F_minus": 1.2732267485946314,
+    "F_plus": 1.397813989643574,
+    "dF": 0.12458724104894249
+   },
+   {
+    "id": "soil_ru",
+    "mean": 0.2,
+    "sd": 0.02,
+    "x_minus": 0.18000000000000002,
+    "x_plus": 0.22,
+    "F_minus": 1.3602871867698025,
+    "F_plus": 1.3075703961995249,
+    "dF": -0.0527167905702777
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.3339749187259395,
+   "sd_fos": 0.16152186854555747,
+   "beta_normal": 2.067676171240809,
+   "beta_lognormal": 2.3282429198628676,
+   "pof_lognormal": 0.009949581273621685
+  },
+  "cantidad": "beta-taylor",
+  "ours": 2.3267605419659714,
+  "ref": 2.3282429198628676,
+  "dif_rel": -0.0006366938278861145,
+  "cumple_0_5_pct": true
+ },
+ "truncamiento": null,
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V101-beta-taylor",
+   "title": "Li & Lumb (1987) homogeneous slope, reliability index on the critical circle (beta-taylor)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 18 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "soil",
+    "name": "Soil",
+    "model": "mohr_coulomb",
+    "unit_weight": 18,
+    "cohesion": 18,
+    "friction_angle": 30,
+    "ru": 0.2,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "soil",
+    "polygon": [
+     [
+      20.0,
+      0.0
+     ],
+     [
+      20.0,
+      15.0
+     ],
+     [
+      15.0,
+      15.0
+     ],
+     [
+      5.0,
+      5.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 4.053090991453137,
+    "yc": 19.421236873498685,
+    "r": 14.452289498763337
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "soil_cohesion",
+      "target": {
+       "material": "soil",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 3.6,
+      "source": "cSlope 0f07e7a reliability-cases.ts V101: Hassan, A.M. & Wolff, T.F. (1999). J. Geotech. Geoenviron. Eng. 125(4), 301–308; Li, K.S. & Lumb, P. (1987). Can. Geotech. J. 24(4), 520–535."
+     },
+     {
+      "id": "soil_unit_weight",
+      "target": {
+       "material": "soil",
+       "param": "unit_weight"
+      },
+      "dist": "normal",
+      "sd": 0.9,
+      "source": "cSlope 0f07e7a reliability-cases.ts V101: Hassan, A.M. & Wolff, T.F. (1999). J. Geotech. Geoenviron. Eng. 125(4), 301–308; Li, K.S. & Lumb, P. (1987). Can. Geotech. J. 24(4), 520–535."
+     },
+     {
+      "id": "soil_friction_angle",
+      "target": {
+       "material": "soil",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 2.481,
+      "source": "cSlope 0f07e7a reliability-cases.ts V101: Hassan, A.M. & Wolff, T.F. (1999). J. Geotech. Geoenviron. Eng. 125(4), 301–308; Li, K.S. & Lumb, P. (1987). Can. Geotech. J. 24(4), 520–535."
+     },
+     {
+      "id": "soil_ru",
+      "target": {
+       "material": "soil",
+       "param": "ru"
+      },
+      "dist": "normal",
+      "sd": 0.02,
+      "source": "cSlope 0f07e7a reliability-cases.ts V101: Hassan, A.M. & Wolff, T.F. (1999). J. Geotech. Geoenviron. Eng. 125(4), 301–308; Li, K.S. & Lumb, P. (1987). Can. Geotech. J. 24(4), 520–535."
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ }
+}

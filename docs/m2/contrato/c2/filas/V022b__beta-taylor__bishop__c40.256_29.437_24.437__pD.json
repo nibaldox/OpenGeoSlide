@@ -1,0 +1,285 @@
+{
+ "id": "V022b-beta-taylor-03",
+ "clave": {
+  "id": "V022b",
+  "entrada": 3,
+  "cantidad": "beta-taylor",
+  "metodo": "Bishop",
+  "superficie": "c40.256_29.437_24.437",
+  "fuente": "pD"
+ },
+ "estado": "lista",
+ "causa_retencion": null,
+ "cifra_oraculo": {
+  "semilla": null,
+  "valor": 0.8056511069711847,
+  "fos_media": 1.1789539308288,
+  "beta_normal": 0.8204517161920675,
+  "sd_fos": 0.21811634651624873
+ },
+ "programs": {
+  "min": 0.798,
+  "max": 0.798
+ },
+ "publicado": null,
+ "fuentes_cslope": [
+  {
+   "valor": 0.798,
+   "fuente": "Program D (no identificado)",
+   "tol_cslope": 0.03
+  }
+ ],
+ "tol_caso": 0.03,
+ "salida_comparada": "…beta_lognormal",
+ "criterio": {
+  "regla": "Taylor determinista: |ours − ref| ≤ 0,5 % relativo de ref en β_lognormal",
+  "ref": 0.8056511069711847,
+  "tol_rel": 0.005,
+  "banda_oraculo": [
+   0.8016228514363287,
+   0.8096793625060406
+  ],
+  "banda_programs": {
+   "regla": "distancia de ours al intervalo programs ≤ tol_caso",
+   "programs": {
+    "min": 0.798,
+    "max": 0.798
+   },
+   "tol_caso": 0.03,
+   "banda": [
+    0.768,
+    0.8280000000000001
+   ]
+  }
+ },
+ "taylor_ogs": {
+  "corridas_cli": 7,
+  "fos_media": 1.1787735641033268,
+  "sd_fos": 0.21808175695149665,
+  "beta_normal": 0.819754786472523,
+  "beta_lognormal": 0.8048225450830793,
+  "pof_lognormal": 0.21046104488291043,
+  "paso_recortado": false,
+  "terminos": [
+   {
+    "id": "layer_1_cohesion",
+    "mean": 10,
+    "sd": 2,
+    "x_minus": 8,
+    "x_plus": 12,
+    "F_minus": 1.1711143983310193,
+    "F_plus": 1.1864583905971633,
+    "dF": 0.015343992266144024
+   },
+   {
+    "id": "layer_1_friction_angle",
+    "mean": 12,
+    "sd": 3,
+    "x_minus": 9,
+    "x_plus": 15,
+    "F_minus": 1.1643847295400926,
+    "F_plus": 1.1919953038326339,
+    "dF": 0.027610574292541212
+   },
+   {
+    "id": "layer_2_undrained_strength",
+    "mean": 40,
+    "sd": 8,
+    "x_minus": 32,
+    "x_plus": 48,
+    "F_minus": 0.9604561566051883,
+    "F_plus": 1.3954743504187106,
+    "dF": 0.43501819381352225
+   }
+  ],
+  "oraculo": {
+   "fos_media": 1.1789539308288,
+   "sd_fos": 0.21811634651624873,
+   "beta_normal": 0.8204517161920675,
+   "beta_lognormal": 0.8056511069711847,
+   "pof_lognormal": 0.2102219606322481
+  },
+  "cantidad": "beta-taylor",
+  "ours": 0.8048225450830793,
+  "ref": 0.8056511069711847,
+  "dif_rel": -0.0010284375965426973,
+  "cumple_0_5_pct": true
+ },
+ "truncamiento": {
+  "masa_fuera_max_por_variable": 3.167124183311997e-05,
+  "oraculo_con_truncamiento_cslope": {
+   "pf": 0.207185,
+   "beta_ln": 0.7980514494418602
+  },
+  "oraculo_sin_truncamiento": {
+   "pf": 0.20719,
+   "beta_ln": 0.798030357044089
+  }
+ },
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V022b-beta-taylor",
+   "title": "Embankment on soft clay, probabilistic (tangent to the clay base) (beta-taylor)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 3 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "layer_1",
+    "name": "Layer 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 10,
+    "friction_angle": 12,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "layer_2",
+    "name": "Layer 2",
+    "model": "undrained",
+    "unit_weight": 18,
+    "undrained_strength": 40,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "hard_layer",
+    "name": "Hard layer",
+    "model": "undrained",
+    "unit_weight": 20,
+    "undrained_strength": 1000,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "layer_1",
+    "polygon": [
+     [
+      80.0,
+      15.0
+     ],
+     [
+      60.0,
+      25.0
+     ],
+     [
+      55.0,
+      25.0
+     ],
+     [
+      30.0,
+      15.0
+     ]
+    ]
+   },
+   {
+    "material": "layer_2",
+    "polygon": [
+     [
+      90.0,
+      5.0
+     ],
+     [
+      90.0,
+      15.0
+     ],
+     [
+      80.0,
+      15.0
+     ],
+     [
+      30.0,
+      15.0
+     ],
+     [
+      0.0,
+      15.0
+     ],
+     [
+      0.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "material": "hard_layer",
+    "polygon": [
+     [
+      90.0,
+      0.0
+     ],
+     [
+      90.0,
+      5.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 40.256,
+    "yc": 29.437,
+    "r": 24.437
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "layer_1_cohesion",
+      "target": {
+       "material": "layer_1",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_1_friction_angle",
+      "target": {
+       "material": "layer_1",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 3,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_2_undrained_strength",
+      "target": {
+       "material": "layer_2",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 8,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022b: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ }
+}

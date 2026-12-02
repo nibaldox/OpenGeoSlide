@@ -1,0 +1,184 @@
+{
+ "V021a__pf-mc__bishop__c-22.151_20.872_30.012__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.132861697463621,
+  "fos_oraculo": 1.1328827610941297,
+  "dif_rel": -1.8592948213269622e-05
+ },
+ "V021a__beta-mc__bishop__c-22.151_20.872_30.012__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.132861697463621,
+  "fos_oraculo": 1.1328827610941297,
+  "dif_rel": -1.8592948213269622e-05
+ },
+ "V021b__pf-mc__bishop__c-19.814_20.872_33.062__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.112572272576799,
+  "fos_oraculo": 1.1126617885038077,
+  "dif_rel": -8.04520546436871e-05
+ },
+ "V021b__beta-mc__bishop__c-19.814_20.872_33.062__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.112572272576799,
+  "fos_oraculo": 1.1126617885038077,
+  "dif_rel": -8.04520546436871e-05
+ },
+ "V022a__pf-mc__bishop__c37.369_42.429_27.429__s2+pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.158692108152426,
+  "fos_oraculo": 1.15869862332821,
+  "dif_rel": -5.622838978869282e-06
+ },
+ "V022a__beta-mc__bishop__c37.369_42.429_27.429__s2+pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.158692108152426,
+  "fos_oraculo": 1.15869862332821,
+  "dif_rel": -5.622838978869282e-06
+ },
+ "V022a__beta-taylor__bishop__c37.369_42.429_27.429__pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.158692108152426,
+  "fos_oraculo": 1.15869862332821,
+  "dif_rel": -5.622838978869282e-06
+ },
+ "V022b__pf-mc__bishop__c40.256_29.437_24.437__s2+pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1787735641033268,
+  "fos_oraculo": 1.1789539308288,
+  "dif_rel": -0.00015298878162806062
+ },
+ "V022b__beta-mc__bishop__c40.256_29.437_24.437__s2+pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1787735641033268,
+  "fos_oraculo": 1.1789539308288,
+  "dif_rel": -0.00015298878162806062
+ },
+ "V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1787735641033268,
+  "fos_oraculo": 1.1789539308288,
+  "dif_rel": -0.00015298878162806062
+ },
+ "V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.9743744070702745,
+  "fos_oraculo": 2.9744842455837777,
+  "dif_rel": -3.692691049428376e-05
+ },
+ "V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1376398860585037,
+  "fos_oraculo": 1.1376490845829024,
+  "dif_rel": -8.085555135872724e-06
+ },
+ "V023__pf-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1376398860585037,
+  "fos_oraculo": 1.1376490845829024,
+  "dif_rel": -8.085555135872724e-06
+ },
+ "V062a__beta-mc__bishop__c320.175_313.336_167.989__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.5485461215762055,
+  "fos_oraculo": 2.548583745860231,
+  "dif_rel": -1.4762820365166185e-05
+ },
+ "V062b__beta-mc__bishop__c295.235_277.589_121.291__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.8156281422219913,
+  "fos_oraculo": 2.8156984096251523,
+  "dif_rel": -2.4955585768982047e-05
+ },
+ "V062c__beta-mc__bishop__c303.683_310.206_154.278__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.7793819310327392,
+  "fos_oraculo": 2.7794357368865947,
+  "dif_rel": -1.935855293988542e-05
+ },
+ "V062d__beta-mc__bishop__c322.152_310.206_164.846__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.5766846505171817,
+  "fos_oraculo": 2.5767540286826676,
+  "dif_rel": -2.692463646647436e-05
+ },
+ "V062e__beta-mc__bishop__c327.693_324.018_176.855__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.6899686071014153,
+  "fos_oraculo": 2.690032421237457,
+  "dif_rel": -2.372244123816092e-05
+ },
+ "V062f__beta-mc__bishop__c304.239_307.858_152.547__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 2.673357863503418,
+  "fos_oraculo": 2.6734037653363685,
+  "dif_rel": -1.7169809344075304e-05
+ },
+ "V062g__beta-mc__bishop__c313.114_304.784_144.416__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 3.5922021691768267,
+  "fos_oraculo": 3.592296907497739,
+  "dif_rel": -2.6372631035775917e-05
+ },
+ "V062h__beta-mc__bishop__c314.856_305.604_139.848__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 6.064114174706319,
+  "fos_oraculo": 6.064134829818455,
+  "dif_rel": -3.406110305248511e-06
+ },
+ "V062i__beta-mc__bishop__c316.198_305.604_135.067__s2.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 11.569186670911156,
+  "fos_oraculo": 11.569212452283585,
+  "dif_rel": -2.2284466237865175e-06
+ },
+ "V021a__pf-mc__mp__c-22.188_20.908_30.049__sw.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.128465841856228,
+  "fos_oraculo": 1.1284629685429817,
+  "dif_rel": 2.5462184638502805e-06
+ },
+ "V022a__pf-mc__mp__c37.396_41.99_26.99__sw.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.1571956454355916,
+  "fos_oraculo": 1.1571946094092942,
+  "dif_rel": 8.952913270743323e-07
+ },
+ "V022b__pf-mc__mp__c40.313_28.685_23.685__sw.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.175211828686922,
+  "fos_oraculo": 1.1751569766495704,
+  "dif_rel": 4.6676349152896535e-05
+ },
+ "V101__beta-taylor__bishop__arco41__hw.json": {
+  "engine": "ogs-core 0.7.0",
+  "status": "converged",
+  "fos_ogs": 1.3339159041527966,
+  "fos_oraculo": 1.3339749187259395,
+  "dif_rel": -4.423964222599608e-05
+ }
+}
