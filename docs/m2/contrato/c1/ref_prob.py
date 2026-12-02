@@ -1,0 +1,1153 @@
+"""Implementación de referencia del bloque M2 (probabilidad y sensibilidad), M2-C1.
+
+Es una especificación ejecutable del contrato `briefs/09_CONTRATOS_M2.md` (F9.2 a F9.7) en Python y numpy, **sin scipy**
+en el núcleo (scipy solo lo usan las sondas para comparar). Lo que aquí está escrito es lo que `crates/ogs-core/src/prob.rs`
+(M2-E1 y M2-E2) debe reproducir. Los textos de error son los de `PROPUESTA.md` §6.
+
+Orden del archivo: 1 generador de contador (SplitMix64) · 2 Φ⁻¹ (AS241) y Φ · 3 variables y marginales truncadas ·
+4 cópula, Monte Carlo, LHS e Iman-Conover · 5 estadísticos, PoF, β · 6 validación · 7 aplicar una muestra y evaluar F con el
+CLI · 8 Monte Carlo/LHS, Taylor y sensibilidad · 9 `probabilistic()`, el informe completo.
+
+Uso rápido (con `env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python`):
+
+    import ref_prob as rp
+    report = rp.probabilistic(model_dict)        # model_dict con analysis.probabilistic; usa el CLI v0.7.0
+"""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+
+import numpy as np
+
+# ======================================================================================================================
+# 1. Generador de contador (F9.3)
+# ======================================================================================================================
+# SplitMix64 idéntico al de `crates/ogs-core/src/global.rs:12-26` (Steele, Lea y Flood 2014, «Fast splittable
+# pseudorandom number generators», OOPSLA; sin estado compartido: el contador es la entrada).
+MASK64 = (1 << 64) - 1
+GAMMA = 0x9E3779B97F4A7C15  # global.rs:15 (`wrapping_add`)
+MUL1 = 0xBF58476D1CE4E5B9  # global.rs:17
+MUL2 = 0x94D049BB133111EB  # global.rs:18
+TWO53 = 9007199254740992.0  # global.rs:25 (`as f64 / 9007199254740992.0`)
+
+
+def _mix(z: int) -> int:
+    """Finalizador de SplitMix64 (global.rs:16-19)."""
+    z = ((z ^ (z >> 30)) * MUL1) & MASK64
+    z = ((z ^ (z >> 27)) * MUL2) & MASK64
+    return z ^ (z >> 31)
+
+
+class SplitMix64:
+    """Réplica línea por línea de `struct SplitMix64(u64)` de global.rs (`next`, `below`, `uniform`)."""
+
+    def __init__(self, state: int):
+        self.state = state & MASK64
+
+    def next(self) -> int:  # global.rs:14-20
+        self.state = (self.state + GAMMA) & MASK64
+        return _mix(self.state)
+
+    def below(self, n: int) -> int:  # global.rs:21-23 (con sesgo de módulo; el contrato NO lo usa, ver `_below`)
+        return self.next() % n
+
+    def uniform(self, a: float, b: float) -> float:  # global.rs:24-26 (puede dar 0; el contrato NO lo usa)
+        return a + (b - a) * ((self.next() >> 11) / TWO53)
+
+
+# Flujos del contrato: cada uso del generador tiene su número, de modo que ninguno comparte puntos con otro.
+STREAM_NORMAL = 0  # ε_kj de Monte Carlo
+STREAM_JITTER = 1  # v_kj de LHS (posición dentro del estrato)
+STREAM_SHUFFLE = 2  # Fisher-Yates de LHS (el paso i de la permutación de la variable j)
+MAX_K = (1 << 40) - 1  # k < 2^40
+MAX_J = (1 << 16) - 1  # j < 2^16
+
+
+def counter_u64(seed: int, k: int, j: int, stream: int) -> int:
+    """Mezcla fija de (seed, k, j, flujo) → u64. **La mezcla propuesta para F9.3.**
+
+    key  = SplitMix64(seed).next()               # un paso: separa semillas vecinas
+    word = stream << 56 | j << 40 | k            # inyectiva: flujo < 2^8, j < 2^16, k < 2^40
+    out  = SplitMix64(key ^ word).next()         # un paso: el finalizador sobre key ^ word
+    """
+    if not (0 <= k <= MAX_K and 0 <= j <= MAX_J and 0 <= stream < 256 and 0 <= seed <= MASK64):
+        raise ValueError("(seed, k, j, flujo) fuera de rango")
+    key = SplitMix64(seed).next()
+    word = (stream << 56) | (j << 40) | k
+    return SplitMix64(key ^ word).next()
+
+
+def to_unit(x: int) -> float:
+    """u64 → (0, 1) con 53 bits: `((x >> 11) | 1) / 2^53`. Numerador impar en [1, 2^53 − 1]: exacto en f64, nunca 0 ni 1,
+    simétrico (u ↔ 1 − u) y compatible con el `>> 11` de global.rs:25."""
+    return float(((x >> 11) | 1)) / TWO53
+
+
+def u_of(seed: int, k: int, j: int, stream: int = STREAM_NORMAL) -> float:
+    return to_unit(counter_u64(seed, k, j, stream))
+
+
+def counter_u64_np(seed: int, k: np.ndarray, j: int, stream: int) -> np.ndarray:
+    """Versión vectorizada de `counter_u64` para un vector de k (uint64). Idéntica bit a bit (lo prueba la sonda s01)."""
+    key = np.uint64(SplitMix64(seed).next())
+    word = np.uint64((stream << 56) | (j << 40)) | np.asarray(k, dtype=np.uint64)
+    with np.errstate(over="ignore"):
+        z = (key ^ word) + np.uint64(GAMMA)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(MUL1)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(MUL2)
+        return z ^ (z >> np.uint64(31))
+
+
+def to_unit_np(x: np.ndarray) -> np.ndarray:
+    return ((x >> np.uint64(11)) | np.uint64(1)).astype(np.float64) / TWO53
+
+
+def u_np(seed: int, k: np.ndarray, j: int, stream: int = STREAM_NORMAL) -> np.ndarray:
+    return to_unit_np(counter_u64_np(seed, k, j, stream))
+
+
+def _below(x: int, n: int) -> int:
+    """Entero en [0, n) sin sesgo de módulo: parte alta del producto de 128 bits (Lemire 2019, ACM TOMS 29(1))."""
+    return (x * n) >> 64
+
+
+def fisher_yates(n: int, seed: int, j: int) -> np.ndarray:
+    """Permutación de 0..n−1 de la variable j (flujo STREAM_SHUFFLE): Durstenfeld (1964), de i = n−1 a 1, con
+    r = below(u64(seed, i, j, SHUFFLE), i + 1) e intercambio de a[i] y a[r]. Independiente del orden de evaluación."""
+    a = list(range(n))
+    if n > 1:
+        xs = counter_u64_np(seed, np.arange(1, n, dtype=np.uint64), j, STREAM_SHUFFLE)
+        for i in range(n - 1, 0, -1):
+            r = _below(int(xs[i - 1]), i + 1)
+            a[i], a[r] = a[r], a[i]
+    return np.array(a, dtype=np.int64)
+
+
+# ======================================================================================================================
+# 2. Φ⁻¹ (AS241, Wichura 1988) y Φ por erfc
+# ======================================================================================================================
+# Wichura, M. J. (1988), «Algorithm AS 241: The percentage points of the normal distribution», Applied Statistics
+# 37(3), 477-484, rutina PPND16 (precisión de unos 1e-16). Coeficientes de la publicación (versión de R, `qnorm.c`).
+_A = (3.3871328727963666080, 1.3314166789178437745e2, 1.9715909503065514427e3, 1.3731693765509461125e4,
+      4.5921953931549871457e4, 6.7265770927008700853e4, 3.3430575583588128105e4, 2.5090809287301226727e3)
+_B = (1.0, 4.2313330701600911252e1, 6.8718700749205790830e2, 5.3941960214247511077e3,
+      2.1213794301586595867e4, 3.9307895800092710610e4, 2.8729085735721942674e4, 5.2264952788528545610e3)
+_C = (1.42343711074968357734, 4.63033784615654529590, 5.76949722146069140550, 3.64784832476320460504,
+      1.27045825245236838258, 2.41780725177450611770e-1, 2.27238449892691845833e-2, 7.74545014278341407640e-4)
+_D = (1.0, 2.05319162663775882187, 1.67638483018380384940, 6.89767334985100004550e-1,
+      1.48103976427480074590e-1, 1.51986665636164571966e-2, 5.47593808499534494600e-4, 1.05075007164441684324e-9)
+_E = (6.65790464350110377720, 5.46378491116411436990, 1.78482653991729133580, 2.96560571828504891230e-1,
+      2.65321895265761230930e-2, 1.24266094738807843860e-3, 2.71155556874348757815e-5, 2.01033439929228813265e-7)
+_F = (1.0, 5.99832206555887937690e-1, 1.36929880922735805310e-1, 1.48753612908506148525e-2,
+      7.86869131145613259100e-4, 1.84631831751005468180e-5, 1.42151175831644588870e-7, 2.04426310338993978564e-15)
+
+
+def _horner(coef, r):
+    acc = coef[7]
+    for c in coef[6::-1]:
+        acc = acc * r + c
+    return acc
+
+
+def ndtri(p) -> np.ndarray:
+    """Φ⁻¹(p) para p en (0, 1), vectorizada (AS241 PPND16). p = 0 y p = 1 dan −∞ y +∞."""
+    p = np.asarray(p, dtype=np.float64)
+    q = p - 0.5
+    out = np.empty_like(p)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        central = np.abs(q) <= 0.425
+        r = 0.180625 - q * q
+        out_c = q * _horner(_A, r) / _horner(_B, r)
+        tail = np.where(q < 0.0, p, 1.0 - p)
+        s = np.sqrt(-np.log(tail))
+        near = s <= 5.0
+        s1 = s - 1.6
+        out_n = _horner(_C, s1) / _horner(_D, s1)
+        s2 = s - 5.0
+        out_f = _horner(_E, s2) / _horner(_F, s2)
+        out_t = np.where(near, out_n, out_f)
+        out_t = np.where(q < 0.0, -out_t, out_t)
+        out = np.where(central, out_c, out_t)
+    out = np.where(p <= 0.0, -np.inf, out)
+    out = np.where(p >= 1.0, np.inf, out)
+    return out
+
+
+_SQRT2 = math.sqrt(2.0)
+_erfc_vec = np.frompyfunc(math.erfc, 1, 1)
+
+
+def ndtr(x) -> np.ndarray:
+    """Φ(x) = ½·erfc(−x/√2), vectorizada. `math.erfc` es el de la libm; el motor debe llevar el suyo (PROPUESTA §2.4)."""
+    x = np.asarray(x, dtype=np.float64)
+    return 0.5 * _erfc_vec(-x / _SQRT2).astype(np.float64)
+
+
+def ndtr_s(x: float) -> float:
+    if x == math.inf:
+        return 1.0
+    if x == -math.inf:
+        return 0.0
+    return 0.5 * math.erfc(-x / _SQRT2)
+
+
+def ndtri_s(p: float) -> float:
+    return float(ndtri(np.array([p]))[0])
+
+
+# ======================================================================================================================
+# 3. Variables y marginales truncadas por la CDF (F9.2)
+# ======================================================================================================================
+INF = math.inf
+P_MIN = math.nextafter(0.0, 1.0)  # 5e-324
+ONE_MINUS = math.nextafter(1.0, 0.0)  # 1 − 2^-53
+U_MIN = 1.0 / TWO53  # mínimo de to_unit
+U_MAX = (TWO53 - 1.0) / TWO53  # máximo de to_unit
+MASS_MIN = 1e-12  # F9.2: si F(b) − F(a) < 1e-12, InvalidModel
+
+# F9.2.1: (inferior, superior, inferior_abierto, superior_abierto, texto). GSI: ver PROPUESTA §1 nota 1 (el contrato dice
+# [5, 100]; el motor acepta [0, 100], strength.rs:636).
+DOMAINS = {
+    "unit_weight": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:760
+    "cohesion": (0.0, INF, False, False, "[0, ∞)"),  # strength.rs:552
+    "undrained_strength": (0.0, INF, False, False, "[0, ∞)"),  # strength.rs:578
+    "friction_angle": (0.0, 89.0, False, False, "[0, 89]"),  # strength.rs:559 admite [0, 90)
+    "ru": (0.0, 1.0, False, True, "[0, 1)"),  # strength.rs:778
+    "ucs": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:629
+    "gsi": (0.0, 100.0, False, False, "[0, 100]"),  # strength.rs:636
+    "mi": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:643
+    "disturbance": (0.0, 1.0, False, False, "[0, 1]"),  # strength.rs:650
+    "kh": (0.0, 1.0, False, True, "[0, 1)"),  # loads.rs:859
+    "piezometric_shift": (-INF, INF, False, False, "(-∞, ∞)"),  # sin dominio propio
+}
+
+MATERIAL_PARAMS = ("unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "ucs", "gsi", "mi", "disturbance")
+# §1.1 de la propuesta: parámetros por `model`
+PARAMS_BY_MODEL = {
+    "mohr_coulomb": ("unit_weight", "cohesion", "friction_angle", "ru"),
+    "undrained": ("unit_weight", "undrained_strength"),
+    "hoek_brown": ("unit_weight", "ucs", "gsi", "mi", "disturbance"),
+    "shansep": ("unit_weight",),
+    "barton_bandis": ("unit_weight",),
+    "shear_normal": ("unit_weight",),
+}
+
+
+class InvalidModel(Exception):
+    """`InvalidModel: <mensaje>` del motor (el prefijo lo pone `__str__`)."""
+
+    def __init__(self, msg: str):
+        super().__init__(msg)
+        self.msg = msg
+
+    def __str__(self) -> str:
+        return f"InvalidModel: {self.msg}"
+
+
+def _fmt(x: float) -> str:
+    """Número como lo escribe `format!("{x}")` de Rust para los enteros y los decimales cortos (Python repr coincide)."""
+    if isinstance(x, float) and x == int(x) and abs(x) < 1e16:
+        return f"{x:.0f}" if abs(x) >= 1 or x == 0 else repr(x)
+    return repr(x)
+
+
+@dataclass
+class Variable:
+    """Una variable ya validada: la distribución con su valor del modelo y los límites efectivos [a, b]."""
+
+    id: str
+    index: int
+    target: dict
+    param: str  # clave de DOMAINS
+    dist: str
+    value: float  # valor del modelo = media (normal, lognormal), moda (triangular)
+    sd_in: float | None  # sd de la entrada (normal, lognormal)
+    min_in: float | None
+    max_in: float | None
+    source: str | None
+    a: float = -INF  # límites efectivos tras intersectar [min, max] con el dominio
+    b: float = INF
+    # derivados
+    sd: float = 0.0  # normal, lognormal: sd_in; uniform, triangular: la de la distribución sin truncar
+    mu_ln: float = 0.0
+    sig_ln: float = 0.0
+    za: float = -INF  # extremos en el espacio normal estándar (normal y lognormal)
+    zb: float = INF
+    mass: float = 1.0  # F(b) − F(a)
+    lost: float = 0.0  # 1 − mass (masa recortada)
+
+    # ---- construcción -------------------------------------------------------------------------------------------
+    def prepare(self) -> None:
+        lo, hi, lo_open, hi_open, _ = DOMAINS[self.param]
+        dom_a = math.nextafter(lo, INF) if (lo_open and lo > -INF) else lo
+        dom_b = math.nextafter(hi, -INF) if (hi_open and hi < INF) else hi
+        a = dom_a if self.min_in is None else max(self.min_in, dom_a)
+        b = dom_b if self.max_in is None else min(self.max_in, dom_b)
+        self.a, self.b = a, b
+        m = self.value
+        if self.dist == "normal":
+            self.sd = self.sd_in
+            self.za = (a - m) / self.sd if a > -INF else -INF
+            self.zb = (b - m) / self.sd if b < INF else INF
+            self.mass, self.lost = _std_mass(self.za, self.zb)
+        elif self.dist == "lognormal":
+            self.sd = self.sd_in
+            s2 = math.log1p((self.sd / m) ** 2)
+            self.sig_ln = math.sqrt(s2)
+            self.mu_ln = math.log(m) - 0.5 * s2
+            self.za = (math.log(a) - self.mu_ln) / self.sig_ln if a > 0.0 else -INF
+            self.zb = (math.log(b) - self.mu_ln) / self.sig_ln if b < INF else INF
+            self.mass, self.lost = _std_mass(self.za, self.zb)
+        elif self.dist == "uniform":
+            lo_, hi_ = self.min_in, self.max_in
+            self.sd = (hi_ - lo_) / math.sqrt(12.0)
+            self.mass = (min(b, hi_) - max(a, lo_)) / (hi_ - lo_)
+            self.lost = 1.0 - self.mass
+        else:  # triangular: min, moda = value, max
+            lo_, hi_, mo = self.min_in, self.max_in, self.value
+            self.sd = math.sqrt((lo_ * lo_ + hi_ * hi_ + mo * mo - lo_ * hi_ - lo_ * mo - hi_ * mo) / 18.0)
+            self.mass = _tri_cdf(b, lo_, mo, hi_) - _tri_cdf(a, lo_, mo, hi_)
+            self.lost = 1.0 - self.mass
+
+    # ---- F⁻¹ restringida ----------------------------------------------------------------------------------------
+    def ppf(self, u: np.ndarray) -> np.ndarray:
+        """x = F⁻¹(F(a) + u·(F(b) − F(a))), con u en (0, 1). Sin rechazo ni recorte de masa."""
+        u = np.clip(np.asarray(u, dtype=np.float64), U_MIN, U_MAX)
+        a, b = self.a, self.b
+        if self.dist in ("normal", "lognormal"):
+            z = _trunc_std_normal(u, self.za, self.zb)
+            x = self.value + self.sd * z if self.dist == "normal" else np.exp(self.mu_ln + self.sig_ln * z)
+        elif self.dist == "uniform":
+            lo_, hi_ = self.min_in, self.max_in
+            a0, b0 = max(a, lo_), min(b, hi_)
+            x = a0 + u * (b0 - a0)
+        else:
+            lo_, hi_, mo = self.min_in, self.max_in, self.value
+            fa, fb = _tri_cdf(a, lo_, mo, hi_), _tri_cdf(b, lo_, mo, hi_)
+            p = np.clip(fa + u * (fb - fa), 0.0, 1.0)
+            x = _tri_ppf(p, lo_, mo, hi_)
+        return np.minimum(np.maximum(x, a), b)
+
+    # ---- media y desviación de la distribución truncada (F9.7) --------------------------------------------------
+    def effective_moments(self) -> tuple[float, float]:
+        if self.dist in ("normal", "lognormal") and self.lost < 1e-12:
+            return self.value, self.sd  # sin masa recortada: los nominales (evita el ruido de 1e-14 de la fórmula cerrada)
+        if self.dist == "normal":
+            al, be, z = self.za, self.zb, self.mass
+            pa, pb = _phi(al), _phi(be)
+            m1 = (pa - pb) / z
+            apa = al * pa if math.isfinite(al) else 0.0
+            bpb = be * pb if math.isfinite(be) else 0.0
+            var = 1.0 + (apa - bpb) / z - m1 * m1
+            return self.value + self.sd * m1, self.sd * math.sqrt(max(var, 0.0))
+        if self.dist == "lognormal":
+            s, mu = self.sig_ln, self.mu_ln
+            z = self.mass
+            def mk(k):
+                num = _std_mass(self.za - k * s, self.zb - k * s)[0]
+                return math.exp(k * mu + 0.5 * k * k * s * s) * num / z
+            m1, m2 = mk(1), mk(2)
+            return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
+        if self.dist == "uniform":
+            a0, b0 = max(self.a, self.min_in), min(self.b, self.max_in)
+            return 0.5 * (a0 + b0), (b0 - a0) / math.sqrt(12.0)
+        lo_, hi_, mo = self.min_in, self.max_in, self.value
+        a0, b0 = max(self.a, lo_), min(self.b, hi_)
+        m0 = _tri_moment(0, a0, b0, lo_, mo, hi_)
+        m1 = _tri_moment(1, a0, b0, lo_, mo, hi_) / m0
+        m2 = _tri_moment(2, a0, b0, lo_, mo, hi_) / m0
+        return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
+
+
+def _phi(z: float) -> float:
+    """Densidad normal estándar (0 en ±∞)."""
+    return 0.0 if not math.isfinite(z) else math.exp(-0.5 * z * z) / math.sqrt(2.0 * math.pi)
+
+
+def _std_mass(za: float, zb: float) -> tuple[float, float]:
+    """(Φ(zb) − Φ(za), 1 − eso), calculados en la cola que conserva la precisión (por simetría si za ≥ 0)."""
+    if za >= 0.0:
+        mass = ndtr_s(-za) - ndtr_s(-zb)
+        return mass, 1.0 - mass
+    mass = ndtr_s(zb) - ndtr_s(za)
+    lost = ndtr_s(za) + ndtr_s(-zb) if zb > 0.0 else 1.0 - mass
+    return mass, lost
+
+
+def _trunc_std_normal(u: np.ndarray, za: float, zb: float) -> np.ndarray:
+    """z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za))). Si el intervalo está en la cola superior (za ≥ 0) se refleja, para no perder
+    la masa pequeña contra 1 (cancelación): z = −Φ⁻¹(Φ(−zb) + (1 − u)·(Φ(−za) − Φ(−zb)))."""
+    if za >= 0.0:
+        pa, pb = ndtr_s(-zb), ndtr_s(-za)
+        p = pa + (1.0 - u) * (pb - pa)
+        return -ndtri(np.clip(p, P_MIN, ONE_MINUS))
+    pa, pb = ndtr_s(za), ndtr_s(zb)
+    p = pa + u * (pb - pa)
+    return ndtri(np.clip(p, P_MIN, ONE_MINUS))
+
+
+def _tri_cdf(x: float, lo: float, mo: float, hi: float) -> float:
+    if x <= lo:
+        return 0.0
+    if x >= hi:
+        return 1.0
+    if x <= mo:
+        return (x - lo) ** 2 / ((hi - lo) * (mo - lo))
+    return 1.0 - (hi - x) ** 2 / ((hi - lo) * (hi - mo))
+
+
+def _tri_ppf(p: np.ndarray, lo: float, mo: float, hi: float) -> np.ndarray:
+    pc = (mo - lo) / (hi - lo)
+    left = lo + np.sqrt(np.maximum(p * (hi - lo) * (mo - lo), 0.0))
+    right = hi - np.sqrt(np.maximum((1.0 - p) * (hi - lo) * (hi - mo), 0.0))
+    return np.where(p <= pc, left, right)
+
+
+def _int_xp_lin(p: int, c0: float, c1: float, x0: float, x1: float) -> float:
+    """∫ x^p (c0 + c1·x) dx entre x0 y x1."""
+    def prim(x):
+        return c0 * x ** (p + 1) / (p + 1) + c1 * x ** (p + 2) / (p + 2)
+    return prim(x1) - prim(x0)
+
+
+def _tri_moment(p: int, a: float, b: float, lo: float, mo: float, hi: float) -> float:
+    """∫ x^p f(x) dx sobre [a, b] de la triangular (lo, mo, hi) (sin dividir por la masa)."""
+    tot = 0.0
+    if mo > lo:  # tramo creciente: f = 2(x − lo)/((hi − lo)(mo − lo))
+        x0, x1 = max(a, lo), min(b, mo)
+        if x1 > x0:
+            k = 2.0 / ((hi - lo) * (mo - lo))
+            tot += k * _int_xp_lin(p, -lo, 1.0, x0, x1)
+    if hi > mo:  # tramo decreciente: f = 2(hi − x)/((hi − lo)(hi − mo))
+        x0, x1 = max(a, mo), min(b, hi)
+        if x1 > x0:
+            k = 2.0 / ((hi - lo) * (hi - mo))
+            tot += k * _int_xp_lin(p, hi, -1.0, x0, x1)
+    return tot
+
+
+# ======================================================================================================================
+# 4. Cópula gaussiana, Monte Carlo, LHS e Iman-Conover (F9.4)
+# ======================================================================================================================
+def correlation_matrix(vars_: list[Variable], pairs: list[dict]) -> np.ndarray:
+    n = len(vars_)
+    idx = {v.id: v.index for v in vars_}
+    R = np.eye(n)
+    for p in pairs:
+        i, j = idx[p["a"]], idx[p["b"]]
+        R[i, j] = R[j, i] = float(p["rho"])
+    return R
+
+
+def cholesky(R: np.ndarray) -> np.ndarray | None:
+    """Cholesky–Banachiewicz con suma secuencial. None si la matriz no es definida positiva."""
+    n = R.shape[0]
+    L = np.zeros((n, n))
+    for i in range(n):
+        for j in range(i + 1):
+            s = 0.0
+            for k in range(j):
+                s += L[i, k] * L[j, k]
+            if i == j:
+                d = R[i, i] - s
+                if not d > 0.0:
+                    return None
+                L[i, i] = math.sqrt(d)
+            else:
+                L[i, j] = (R[i, j] - s) / L[j, j]
+    return L
+
+
+def _lower_solve_rows(L: np.ndarray, S: np.ndarray) -> np.ndarray:
+    """Para cada fila s de S resuelve L·w = s (sustitución hacia delante, suma secuencial). Devuelve W (misma forma)."""
+    n = L.shape[0]
+    W = np.empty_like(S)
+    for i in range(n):
+        acc = S[:, i].copy()
+        for j in range(i):
+            acc = acc - L[i, j] * W[:, j]
+        W[:, i] = acc / L[i, i]
+    return W
+
+
+def _lower_mul_rows(L: np.ndarray, W: np.ndarray) -> np.ndarray:
+    """Para cada fila w de W calcula L·w (suma secuencial en j creciente)."""
+    n = L.shape[0]
+    Z = np.empty_like(W)
+    for i in range(n):
+        acc = np.zeros(W.shape[0])
+        for j in range(i + 1):
+            acc = acc + L[i, j] * W[:, j]
+        Z[:, i] = acc
+    return Z
+
+
+@dataclass
+class Draw:
+    """Una muestra de N filas: puntajes normales Z, uniformes U (de cada marginal) y valores X."""
+
+    Z: np.ndarray
+    U: np.ndarray
+    X: np.ndarray
+
+
+def draw_mc(vars_: list[Variable], R: np.ndarray, N: int, seed: int, k0: int = 0) -> Draw:
+    """Monte Carlo con cópula gaussiana (F9.4): z = L·ε, ε_kj = Φ⁻¹(u(seed, k, j, NORMAL)), u = Φ(z), x por F⁻¹ truncada.
+    Las filas k0..k0+N−1: cada fila depende solo de (seed, k, j), no de N."""
+    n = len(vars_)
+    L = cholesky(R)
+    if L is None:
+        raise InvalidModel("la matriz de correlación no es definida positiva")
+    ks = np.arange(k0, k0 + N, dtype=np.uint64)
+    eps = np.empty((N, n))
+    for j in range(n):
+        eps[:, j] = ndtri(u_np(seed, ks, j, STREAM_NORMAL))
+    Z = _lower_mul_rows(L, eps)
+    U = ndtr(Z)
+    X = np.empty_like(U)
+    for j, v in enumerate(vars_):
+        X[:, j] = v.ppf(U[:, j])
+    return Draw(Z, U, X)
+
+
+def draw_lhs(vars_: list[Variable], R: np.ndarray, N: int, seed: int) -> Draw:
+    """LHS (McKay, Beckman y Conover 1979) con jitter dentro del estrato e Iman-Conover (1982) sobre los puntajes de van der
+    Waerden: u_kj = (σ_j(k) + v_kj)/N con v_kj = u(seed, k, j, JITTER), σ_j = π_j (Fisher-Yates) y, con correlación,
+    σ_j = rango de la columna j de T = S·Q⁻ᵀ·Pᵀ (S: puntajes de π; Q Qᵀ = corr(S); P Pᵀ = R)."""
+    n = len(vars_)
+    perm = np.empty((N, n), dtype=np.int64)
+    for j in range(n):
+        perm[:, j] = fisher_yates(N, seed, j)
+    sub = [j for j in range(n) if any(R[j, i] != 0.0 for i in range(n) if i != j)]
+    if sub:
+        if N <= len(sub) + 1:
+            raise InvalidModel(
+                f"latin_hypercube con correlaciones necesita más muestras que variables correlacionadas "
+                f"({len(sub)} variables, samples = {N})")
+        S = ndtri((perm[:, sub].astype(np.float64) + 1.0) / (N + 1.0))  # puntajes de van der Waerden de π_j(k)
+        Cs = np.corrcoef(S, rowvar=False).reshape(len(sub), len(sub))
+        Q = cholesky(Cs)
+        P = cholesky(R[np.ix_(sub, sub)])
+        if Q is None or P is None:
+            raise InvalidModel(
+                f"latin_hypercube con correlaciones necesita más muestras que variables correlacionadas "
+                f"({len(sub)} variables, samples = {N})")
+        T = _lower_mul_rows(P, _lower_solve_rows(Q, S))
+        for c, j in enumerate(sub):
+            order = np.argsort(T[:, c], kind="stable")
+            ranks = np.empty(N, dtype=np.int64)
+            ranks[order] = np.arange(N)
+            perm[:, j] = ranks
+    ks = np.arange(N, dtype=np.uint64)
+    U = np.empty((N, n))
+    for j in range(n):
+        v = u_np(seed, ks, j, STREAM_JITTER)
+        U[:, j] = np.clip((perm[:, j] + v) / N, U_MIN, U_MAX)
+    Z = ndtri(U)
+    X = np.empty_like(U)
+    for j, var in enumerate(vars_):
+        X[:, j] = var.ppf(U[:, j])
+    return Draw(Z, U, X)
+
+
+def pearson(x: np.ndarray, y: np.ndarray) -> float:
+    xm, ym = x - x.mean(), y - y.mean()
+    return float((xm * ym).sum() / math.sqrt((xm * xm).sum() * (ym * ym).sum()))
+
+
+# ======================================================================================================================
+# 5. Estadísticos, PoF, β (F9.4)
+# ======================================================================================================================
+Z95 = 1.959963984540054  # Φ⁻¹(0,975)
+
+
+def seq_sum(x: np.ndarray) -> float:
+    """Suma secuencial en orden de índice (np.cumsum es una acumulación estricta; np.sum es por pares y no lo es)."""
+    return float(np.cumsum(x)[-1]) if len(x) else 0.0
+
+
+def mean_sd(F: np.ndarray) -> tuple[float, float]:
+    """μ y σ (n − 1) de dos pasadas, ambas secuenciales."""
+    n = len(F)
+    mu = seq_sum(F) / n
+    d = F - mu
+    return mu, math.sqrt(seq_sum(d * d) / (n - 1))
+
+
+def percentile7(sorted_x: np.ndarray, p: float) -> float:
+    """Percentil tipo 7 de Hyndman y Fan (1996), Am. Statistician 50(4), 361-365: h = (n − 1)·p; interpolación lineal."""
+    n = len(sorted_x)
+    h = (n - 1) * p
+    lo = int(math.floor(h))
+    hi = min(lo + 1, n - 1)
+    return float(sorted_x[lo] + (h - lo) * (sorted_x[hi] - sorted_x[lo]))
+
+
+def histogram30(F: np.ndarray) -> tuple[float, float, list[int]]:
+    """30 clases entre mínimo y máximo: clase = min(29, floor(30·(x − min)/(max − min))). Con max = min, todo en la clase 0."""
+    lo, hi = float(F.min()), float(F.max())
+    counts = [0] * 30
+    if hi > lo:
+        idx = np.minimum(np.floor(30.0 * (F - lo) / (hi - lo)).astype(np.int64), 29)
+        for i in idx:
+            counts[int(i)] += 1
+    else:
+        counts[0] = len(F)
+    return lo, hi, counts
+
+
+def wilson(k: int, n: int, z: float = Z95) -> tuple[float, float]:
+    """Intervalo de Wilson (1927), JASA 22(158), 209-212; Brown, Cai y DasGupta (2001), Stat. Sci. 16(2), 101-133."""
+    p = k / n
+    den = 1.0 + z * z / n
+    centre = (p + z * z / (2.0 * n)) / den
+    half = z * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / den
+    lo = 0.0 if k == 0 else max(0.0, centre - half)  # en k = 0 el límite inferior es exactamente 0
+    hi = 1.0 if k == n else min(1.0, centre + half)
+    return lo, hi
+
+
+def beta_normal(mu: float, sd: float) -> float | None:
+    return (mu - 1.0) / sd if sd > 0.0 else None
+
+
+def beta_lognormal(mu: float, sd: float) -> float | None:
+    """ln(μ/√(1+V²))/√ln(1+V²), V = σ/μ. Nulo si μ ≤ 0 (o σ = 0)."""
+    if not (mu > 0.0 and sd > 0.0):
+        return None
+    v2 = (sd / mu) ** 2
+    s2 = math.log1p(v2)
+    return (math.log(mu) - 0.5 * math.log1p(v2)) / math.sqrt(s2)
+
+
+def pof_from_beta(b: float | None) -> float | None:
+    return None if b is None else ndtr_s(-b)
+
+
+def se_pof(p: float, n: int) -> float:
+    return math.sqrt(p * (1.0 - p) / n)
+
+
+def _moments(F: np.ndarray) -> tuple[float, float, float, float]:
+    """(μ, σ, asimetría γ, curtosis κ no exceso) muestrales, para el método delta."""
+    mu, sd = mean_sd(F)
+    d = (F - mu) / sd
+    return mu, sd, float((d ** 3).mean()), float((d ** 4).mean())
+
+
+def se_beta_normal(F: np.ndarray) -> float:
+    """SE de β_N = (μ − 1)/σ por el método delta: Var ≈ (1 + β²(κ − 1)/4 − β·γ)/n (PROPUESTA §4)."""
+    mu, sd, g, k = _moments(F)
+    b = (mu - 1.0) / sd
+    return math.sqrt(max(1.0 + b * b * (k - 1.0) / 4.0 - b * g, 0.0) / len(F))
+
+
+def se_beta_lognormal(F: np.ndarray) -> float:
+    """SE de β_LN por el método delta con el gradiente analítico respecto de (μ, σ) y la covarianza
+    n·Σ = [[σ², γσ²/2], [γσ²/2, σ²(κ − 1)/4]] de (μ̂, σ̂)."""
+    mu, sd, g, k = _moments(F)
+    v = sd / mu
+    s2 = math.log1p(v * v)
+    dbs = -0.5 * math.log(mu) * s2 ** -1.5 - 0.25 * s2 ** -0.5  # ∂β/∂s2 con μ fija
+    ds_dmu = -2.0 * v * v / (mu * (1.0 + v * v))
+    ds_dsd = 2.0 * v / (mu * (1.0 + v * v))
+    gm = 1.0 / (mu * math.sqrt(s2)) + dbs * ds_dmu
+    gs = dbs * ds_dsd
+    var = gm * gm * sd * sd + gs * gs * sd * sd * (k - 1.0) / 4.0 + 2.0 * gm * gs * g * sd * sd / 2.0
+    return math.sqrt(max(var, 0.0) / len(F))
+
+
+# ======================================================================================================================
+# 6. Validación (F9.1, F9.2, F9.4, F9.6): los textos son los de PROPUESTA §6
+# ======================================================================================================================
+def _mat_index(model: dict, mid: str) -> int | None:
+    for i, m in enumerate(model["materials"]):
+        if m["id"] == mid:
+            return i
+    return None
+
+
+def model_value(model: dict, target: dict) -> float | None:
+    """El valor determinista del campo apuntado (F9.2): la media. None si el campo no existe y el formato no da omisión."""
+    if "material" in target:
+        m = model["materials"][_mat_index(model, target["material"])]
+        p = target["param"]
+        if p in ("cohesion", "friction_angle") and m["model"] == "mohr_coulomb" \
+                and model.get("analysis", {}).get("strength_state") == "residual" and m.get("residual"):
+            return float(m["residual"][p])  # bajo `residual`, el par que el análisis usa (strength.rs:789-795)
+        v = m.get(p)
+        if v is None:
+            return 0.0 if p == "ru" else None
+        return float(v)
+    if "water" in target:
+        return 0.0
+    seis = model.get("analysis", {}).get("seismic")
+    return float(seis["kh"]) if seis and seis.get("kh") is not None else 0.0
+
+
+def target_key(t: dict) -> tuple:
+    if "material" in t:
+        return ("material", t["material"], t.get("param"))
+    return ("water", t["water"]) if "water" in t else ("seismic", t.get("seismic"))
+
+
+def validate_probabilistic(model: dict) -> list[Variable]:
+    """Valida `analysis.probabilistic` en el orden de PROPUESTA §6 y devuelve las variables listas (con `prepare()` hecho).
+    Lanza `InvalidModel` con el primer error."""
+    an = model.get("analysis", {})
+    spec = an.get("probabilistic")
+    if spec is None:
+        raise InvalidModel("el modelo no trae analysis.probabilistic")
+    if model.get("version") != "0.9":
+        raise InvalidModel('analysis.probabilistic requiere version "0.9"')  # E-01
+    vs = spec.get("variables") or []
+    if not vs:
+        raise InvalidModel("analysis.probabilistic.variables está vacío")  # E-02
+    if spec.get("reliability") is None and spec.get("sensitivity") is None:
+        raise InvalidModel("analysis.probabilistic requiere reliability, sensitivity o ambos")  # E-03
+    out: list[Variable] = []
+    seen: dict[tuple, str] = {}
+    for i, v in enumerate(vs):
+        vid = v.get("id", "")
+        if vid == "":
+            raise InvalidModel(f"el id de la variable {i} está vacío: debe tener al menos un carácter")  # E-04
+        if any(o.id == vid for o in out):
+            raise InvalidModel(f"id de variable duplicado: '{vid}'")  # E-04b
+        t = v.get("target") or {}
+        forms = [k for k in ("material", "water", "seismic") if t.get(k) is not None]
+        if len(forms) != 1 or (forms[0] == "material") != (t.get("param") is not None):
+            raise InvalidModel(
+                f"la variable '{vid}' debe tener exactamente un target: {{material, param}}, {{water}} o {{seismic}}")  # E-05
+        if forms[0] == "material":
+            mi = _mat_index(model, t["material"])
+            if mi is None:
+                raise InvalidModel(f"la variable '{vid}' usa el material '{t['material']}', que no existe")  # E-06
+            mat = model["materials"][mi]
+            p = t["param"]
+            if p not in MATERIAL_PARAMS:
+                raise InvalidModel(
+                    f"el parámetro '{p}' de la variable '{vid}' no admite variables aleatorias en la versión 0.9 "
+                    f"(admite: {', '.join(MATERIAL_PARAMS)})")  # E-07
+            if p not in PARAMS_BY_MODEL.get(mat["model"], ()):
+                raise InvalidModel(
+                    f"la variable '{vid}': el material '{mat['id']}' con model \"{mat['model']}\" no admite el parámetro '{p}'")  # E-08
+            param = p
+        elif forms[0] == "water":
+            if t["water"] != "piezometric_shift":
+                raise InvalidModel(f"la variable '{vid}': el target water solo admite \"piezometric_shift\"")  # E-09
+            if not (model.get("water") or {}).get("piezometric_line"):
+                raise InvalidModel(
+                    f"la variable '{vid}': water.piezometric_shift requiere water.piezometric_line")  # E-09b
+            param = "piezometric_shift"
+        else:
+            if t["seismic"] != "kh":
+                raise InvalidModel(f"la variable '{vid}': el target seismic solo admite \"kh\"")  # E-09
+            param = "kh"
+        key = target_key(t)
+        if key in seen:
+            raise InvalidModel(f"las variables '{seen[key]}' y '{vid}' apuntan al mismo campo")  # E-10
+        seen[key] = vid
+        d = v.get("dist")
+        sd, mn, mx = v.get("sd"), v.get("min"), v.get("max")
+        if d in ("normal", "lognormal"):
+            if sd is None:
+                raise InvalidModel(f"la variable '{vid}' con dist \"{d}\" requiere el campo 'sd'")  # E-11
+            if not (isinstance(sd, (int, float)) and math.isfinite(sd) and sd > 0.0):
+                raise InvalidModel(f"la variable '{vid}': sd debe ser finita y > 0, no {_fmt(sd)}")  # E-11b
+        elif d in ("uniform", "triangular"):
+            if sd is not None:
+                raise InvalidModel(f"la variable '{vid}' con dist \"{d}\" no admite el campo 'sd'")  # E-11
+            for f, val in (("min", mn), ("max", mx)):
+                if val is None:
+                    raise InvalidModel(f"la variable '{vid}' con dist \"{d}\" requiere el campo '{f}'")  # E-11
+        else:
+            raise InvalidModel(f"la variable '{vid}' tiene una dist desconocida: \"{d}\"")
+        for val in (mn, mx):
+            if val is not None and not math.isfinite(val):
+                raise InvalidModel(f"la variable '{vid}': min y max deben ser finitos")  # E-11c
+        if mn is not None and mx is not None and not mn < mx:
+            raise InvalidModel(f"la variable '{vid}': min debe ser menor que max ({_fmt(mn)} y {_fmt(mx)})")  # E-11c
+        val = model_value(model, t)
+        if val is None:  # no debería ocurrir tras E-08
+            raise InvalidModel(f"la variable '{vid}': el campo apuntado no tiene valor en el modelo")
+        if d == "lognormal" and not val > 0.0:
+            raise InvalidModel(f"la variable '{vid}' es lognormal: el valor del modelo ({_fmt(val)}) debe ser > 0")  # E-12
+        lo, hi, lo_open, hi_open, text = DOMAINS[param]
+        if (val < lo or (lo_open and val == lo)) or (val > hi or (hi_open and val == hi)):
+            raise InvalidModel(
+                f"la variable '{vid}': el valor del modelo ({_fmt(val)}) está fuera del dominio de {param}: {text}")  # E-13
+        if (mn is not None and val < mn) or (mx is not None and val > mx):
+            raise InvalidModel(
+                f"la variable '{vid}': el valor del modelo ({_fmt(val)}) está fuera de [min, max] = "
+                f"[{_fmt(mn) if mn is not None else '-∞'}, {_fmt(mx) if mx is not None else '∞'}]")  # E-13
+        var = Variable(id=vid, index=i, target=t, param=param, dist=d, value=val, sd_in=sd, min_in=mn, max_in=mx,
+                       source=v.get("source"))
+        out.append(var)
+    for var in out:
+        var.prepare()
+        if not var.mass >= MASS_MIN:
+            raise InvalidModel(
+                f"la truncación de la variable '{var.id}' deja una probabilidad nula (F(max) − F(min) < 1e-12)")  # E-14
+    ids = [v.id for v in out]
+    pairs = spec.get("correlations") or []
+    seen_pairs: set = set()
+    for i, p in enumerate(pairs):
+        for side in ("a", "b"):
+            if p[side] not in ids:
+                raise InvalidModel(f"la correlación {i} nombra la variable '{p[side]}', que no existe")  # E-15
+        if p["a"] == p["b"]:
+            raise InvalidModel(f"la correlación {i} une la variable '{p['a']}' consigo misma")
+        rho = p["rho"]
+        if not (isinstance(rho, (int, float)) and math.isfinite(rho) and -1.0 < rho < 1.0):
+            raise InvalidModel(f"la correlación {i} debe tener rho finito en (-1, 1), no {_fmt(rho)}")
+        pk = frozenset((p["a"], p["b"]))
+        if pk in seen_pairs:
+            raise InvalidModel(
+                f"el par ('{p['a']}', '{p['b']}') está repetido en analysis.probabilistic.correlations")
+        seen_pairs.add(pk)
+    if pairs:
+        R = correlation_matrix(out, pairs)
+        if cholesky(R) is None:
+            lst = ", ".join(f"{p['a']}~{p['b']} = {_fmt(p['rho'])}" for p in pairs)
+            raise InvalidModel(f"la matriz de correlación no es definida positiva (pares: {lst})")  # E-16
+    rel = spec.get("reliability")
+    if rel is not None:
+        meth = rel.get("method")
+        if meth == "taylor":
+            for f in ("samples", "seed", "store_samples"):
+                if rel.get(f) is not None:
+                    raise InvalidModel(
+                        f'analysis.probabilistic.reliability.{f} no se admite con method "taylor"')  # E-18
+        n = rel.get("samples")
+        if n is not None and not 10 <= n <= 100000:
+            raise InvalidModel(f"analysis.probabilistic.reliability.samples debe estar en [10, 100000], no {n}")  # E-18b
+        s = rel.get("seed")
+        if s is not None and not 0 <= s <= 9007199254740991:
+            raise InvalidModel(
+                f"analysis.probabilistic.reliability.seed debe estar en [0, 9007199254740991], no {s}")  # E-19
+        mode = rel.get("mode")
+        if mode == "search_per_sample":
+            if meth == "taylor":
+                raise InvalidModel(
+                    'analysis.probabilistic.reliability.mode "search_per_sample" no se admite con method "taylor"')  # E-17
+            if an.get("search") is None:
+                raise InvalidModel(
+                    'analysis.probabilistic.reliability.mode "search_per_sample" requiere analysis.search')  # E-17
+        if meth == "latin_hypercube" and pairs:
+            nsub = len({x for p in pairs for x in (p["a"], p["b"])})
+            if (n or 1000) <= nsub + 1:
+                raise InvalidModel(
+                    f"latin_hypercube con correlaciones necesita más muestras que variables correlacionadas "
+                    f"({nsub} variables, samples = {n or 1000})")  # E-22
+    sens = spec.get("sensitivity")
+    if sens is not None:
+        pts, span = sens.get("points"), sens.get("span_sd")
+        if pts is not None and not (3 <= pts <= 101 and pts % 2 == 1):
+            raise InvalidModel(f"analysis.probabilistic.sensitivity.points debe ser impar y estar en [3, 101], no {pts}")  # E-20
+        if span is not None and not (math.isfinite(span) and 0.0 < span <= 5.0):
+            raise InvalidModel(
+                f"analysis.probabilistic.sensitivity.span_sd debe ser finito y estar en (0, 5], no {_fmt(span)}")
+    return out
+
+
+# ======================================================================================================================
+# 7. Aplicar una muestra y evaluar F con el CLI en superficie fija
+# ======================================================================================================================
+OGS_CLI = os.path.expanduser("~/archivos/opengeoslide-wt/_coord-bin/v0.7.0/ogs")
+CLI_VERSION = "0.8"  # el CLI v0.7.0 no lee "0.9": el modelo de cada muestra se escribe con la versión del formato que sí lee
+
+
+def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
+    """F9.2: copia el modelo y reemplaza el campo de cada variable. Material: el valor del campo (el CLI vuelve a resolver
+    tan φ, mb, s, a por la misma ruta que el análisis determinista); `piezometric_shift`: suma a toda y de la línea; `kh`:
+    `analysis.seismic.kh`. Quita `analysis.probabilistic` y sube la versión a la que lee el CLI."""
+    m = copy.deepcopy(model)
+    m["version"] = CLI_VERSION
+    m["analysis"].pop("probabilistic", None)
+    residual = m["analysis"].get("strength_state") == "residual"
+    for var, x in zip(vars_, values):
+        x = float(x)
+        t = var.target
+        if "material" in t:
+            mat = m["materials"][_mat_index(m, t["material"])]
+            if var.param in ("cohesion", "friction_angle") and residual and mat.get("residual"):
+                mat["residual"][var.param] = x
+            else:
+                mat[var.param] = x
+        elif "water" in t:
+            m["water"]["piezometric_line"] = [[px, py + x] for px, py in m["water"]["piezometric_line"]]
+        else:
+            seis = m["analysis"].get("seismic") or {}
+            m["analysis"]["seismic"] = {"kh": x, "kv": seis.get("kv", 0.0)}
+    return m
+
+
+class CliEvaluator:
+    """Evalúa F = FS de un método sobre una superficie fija, llamando a `ogs analyze` (v0.7.0)."""
+
+    def __init__(self, exe: str = OGS_CLI):
+        self.exe = exe
+        self.calls = 0
+        d = os.environ.get("TMPDIR") or tempfile.gettempdir()
+        self._fd, self._path = tempfile.mkstemp(suffix=".ogs.json", dir=d)
+        os.close(self._fd)
+
+    def close(self) -> None:
+        try:
+            os.remove(self._path)
+        except OSError:
+            pass
+
+    def __del__(self):
+        self.close()
+
+    def run(self, model: dict) -> dict:
+        with open(self._path, "w") as f:
+            json.dump(model, f)
+        self.calls += 1
+        p = subprocess.run([self.exe, "analyze", self._path], capture_output=True, text=True, timeout=120)
+        if p.returncode != 0:
+            raise RuntimeError(p.stderr.strip() or p.stdout.strip())
+        return json.loads(p.stdout)
+
+    def deterministic(self, model: dict) -> dict:
+        m = copy.deepcopy(model)
+        m["version"] = CLI_VERSION
+        m["analysis"].pop("probabilistic", None)
+        return self.run(m)
+
+    def fos(self, model: dict, method: str, surface: dict) -> tuple[float | None, str | None]:
+        """(F, None) si la muestra es válida (Converged, finito, > 0); (None, causa) si no: causa = «estado: razón»."""
+        m = copy.deepcopy(model)
+        a = m["analysis"]
+        a["methods"] = [method]
+        a.pop("search", None)
+        a["surface"] = {"type": "polyline", "points": surface["points"]} if "points" in surface else \
+            {"type": "circle", "xc": surface["xc"], "yc": surface["yc"], "r": surface["r"]}
+        try:
+            res = self.run(m)["results"][0]
+        except RuntimeError as e:
+            return None, "invalid: no_valid_surface"
+        f = res["fos"]
+        if res["status"] != "converged":
+            why = res["warnings"][0] if res["warnings"] else ""
+            return None, f"{res['status']}: {why}".rstrip(": ")
+        if f is None or not math.isfinite(f):
+            return None, "converged: non_finite_fos"
+        if not f > 0.0:
+            return None, "converged: non_positive_fos"
+        return float(f), None
+
+
+# ======================================================================================================================
+# 8. Monte Carlo y LHS, Taylor y sensibilidad
+# ======================================================================================================================
+def fixed_surfaces(model: dict, ev: CliEvaluator) -> list[tuple[str, dict, dict]]:
+    """F9.4 `fixed_surface`: la superficie del informe determinista de cada método (la crítica de la búsqueda, calculada una
+    vez con el modelo en la media; o `analysis.surface`). Devuelve (método, superficie del informe, informe del método)."""
+    rep = ev.deterministic(model)
+    return [(r["method"], r["surface"], r) for r in rep["results"]]
+
+
+def run_samples(model, vars_, X, method, surface, ev):
+    """F de cada fila de X sobre la superficie fija. Devuelve (F con NaN en las fallidas, causas)."""
+    F = np.full(len(X), np.nan)
+    why: list[str | None] = [None] * len(X)
+    for k in range(len(X)):
+        f, cause = ev.fos(apply_sample(model, vars_, X[k]), method, surface)
+        if f is None:
+            why[k] = cause
+        else:
+            F[k] = f
+    return F, why
+
+
+def _failures(causes: dict) -> list[dict]:
+    """Fallidas por causa, «estado: razón» → {status, reason, count}, ordenadas por (estado, razón)."""
+    out = []
+    for c, n in sorted(causes.items()):
+        st, _, why = c.partition(": ")
+        out.append({"status": st, "reason": why, "count": n})
+    return out
+
+
+def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: bool) -> dict:
+    """Estadísticos, PoF y β de las muestras válidas (en orden de índice) y notas/avisos (F9.4, F9.7)."""
+    N = len(F)
+    ok = ~np.isnan(F)
+    Fv = F[ok]
+    nv, nf = int(ok.sum()), int((~ok).sum())
+    causes: dict[str, int] = {}
+    for w in why:
+        if w:
+            causes[w] = causes.get(w, 0) + 1
+    out: dict = {"n_valid": nv, "n_failed": nf,
+                 "failures": _failures(causes), "warnings": []}
+    if nf > 0.01 * N:
+        out["warnings"].append("probabilistic_failed_samples")
+    if nv < 2:
+        out["status"], out["message"] = "not_converged", "prob_no_valid_samples"
+    else:
+        out["status"] = "converged"
+        mu, sd = mean_sd(Fv)
+        s = np.sort(Fv)
+        out["fos"] = {"mean": mu, "sd": sd, "min": float(s[0]), "max": float(s[-1]),
+                      "p5": percentile7(s, 0.05), "p50": percentile7(s, 0.50), "p95": percentile7(s, 0.95)}
+        k = int((Fv < 1.0).sum())
+        lo, hi = wilson(k, nv)
+        pof = {"count": k, "value": k / nv, "ci_low": lo, "ci_high": hi}
+        if k == 0:
+            pof["upper_bound"] = 3.0 / nv  # regla de tres
+            out["warnings"].append("pof_zero_count")
+        elif k < 10:
+            out["warnings"].append("pof_few_failures")
+        out["pof"] = pof
+        bn, bl = beta_normal(mu, sd), beta_lognormal(mu, sd)
+        out["beta"] = {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)}
+        h0, h1, cnt = histogram30(Fv)
+        out["histogram"] = {"min": h0, "max": h1, "counts": cnt}
+    if store:
+        out["samples"] = {"variables": [v.id for v in vars_], "values": X.tolist(),
+                          "fos": [None if np.isnan(f) else float(f) for f in F], "failure": why}
+    return out
+
+
+def taylor(model, vars_, R, method, surface, ev) -> dict:
+    """FOSM de Duncan (2000): 2n + 1 evaluaciones sobre la superficie fija. ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h
+    recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2); σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); μ_F = F(μ)."""
+    n = len(vars_)
+    mean = np.array([v.value for v in vars_])
+    evals = 1
+    f0, c0 = ev.fos(apply_sample(model, vars_, mean), method, surface)
+    terms = []
+    failed: dict[str, int] = {}
+    if f0 is None:
+        failed[c0] = failed.get(c0, 0) + 1
+    half = np.zeros(n)
+    for i, v in enumerate(vars_):
+        hp = min(v.sd, v.b - v.value)
+        hm = min(v.sd, v.value - v.a)
+        res = []
+        for sgn, h in ((+1, hp), (-1, hm)):
+            x = mean.copy()
+            x[i] = v.value + sgn * h
+            if h == 0.0:
+                f, c = f0, c0
+            else:
+                evals += 1
+                f, c = ev.fos(apply_sample(model, vars_, x), method, surface)
+            if f is None:
+                failed[c] = failed.get(c, 0) + 1
+            res.append(f)
+        fp, fm = res
+        if fp is not None and fm is not None and hp + hm > 0.0:
+            half[i] = v.sd * (fp - fm) / (hp + hm)
+        terms.append({"variable": v.id, "fos_plus": fp, "fos_minus": fm, "step_plus": hp, "step_minus": hm,
+                      "half_delta": float(half[i])})
+    out = {"n_valid": evals - sum(failed.values()), "n_failed": sum(failed.values()),
+           "failures": _failures(failed), "warnings": []}
+    if failed:
+        out["status"], out["message"] = "not_converged", "prob_no_valid_samples"
+        return out
+    var_f = 0.0
+    for i in range(n):
+        for j in range(n):
+            var_f += R[i, j] * half[i] * half[j]
+    sd_f = math.sqrt(max(var_f, 0.0))
+    bn, bl = beta_normal(f0, sd_f), beta_lognormal(f0, sd_f)
+    out.update({"status": "converged", "fos": {"mean": f0, "sd": sd_f},
+                "beta": {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)},
+                "taylor": {"fos_mean": f0, "sd": sd_f, "terms": terms}})
+    return out
+
+
+def sensitivity(model, vars_, method, surface, ev, points: int, span_sd: float) -> list[dict]:
+    """F9.6: barrido de `points` valores equiespaciados entre máx(a, μ − span·σ) y mín(b, μ + span·σ) (uniform y triangular:
+    entre min y max), con las demás variables en la media. Ordenado por swing descendente."""
+    mean = np.array([v.value for v in vars_])
+    res = []
+    for i, v in enumerate(vars_):
+        if v.dist in ("uniform", "triangular"):
+            lo, hi = max(v.a, v.min_in), min(v.b, v.max_in)
+        else:
+            lo, hi = max(v.a, v.value - span_sd * v.sd), min(v.b, v.value + span_sd * v.sd)
+        vals = [lo + (hi - lo) * t / (points - 1) for t in range(points)]
+        vals[-1] = hi
+        fos: list = []
+        why: list = []
+        for x in vals:
+            xs = mean.copy()
+            xs[i] = x
+            f, c = ev.fos(apply_sample(model, vars_, xs), method, surface)
+            fos.append(f)
+            why.append(c)
+        fl, fh = fos[0], fos[-1]
+        res.append({"variable": v.id, "values": vals, "fos": fos, "failure": why, "fos_at_low": fl, "fos_at_high": fh,
+                    "swing": None if fl is None or fh is None else abs(fh - fl)})
+    res.sort(key=lambda r: (r["swing"] is None, -(r["swing"] or 0.0)))  # estable: empates en orden de entrada
+    return res
+
+
+# ======================================================================================================================
+# 9. El informe completo (F9.7)
+# ======================================================================================================================
+def variable_out(v: Variable) -> dict:
+    em, es = v.effective_moments()
+    d = {"id": v.id, "target": v.target, "dist": v.dist, "value": v.value, "sd": v.sd,
+         "effective_mean": em, "effective_sd": es, "truncated": bool(v.lost >= 1e-6)}
+    if math.isfinite(v.a):
+        d["lower"] = v.a
+    if math.isfinite(v.b):
+        d["upper"] = v.b
+    return d
+
+
+def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Variable] | None = None) -> dict:
+    """`AnalysisReport.probabilistic` de F9.7 con la forma de PROPUESTA §5.2. `model` con analysis.probabilistic y version 0.9."""
+    vars_ = vars_ or validate_probabilistic(model)
+    spec = model["analysis"]["probabilistic"]
+    pairs = spec.get("correlations") or []
+    R = correlation_matrix(vars_, pairs)
+    own = ev is None
+    ev = ev or CliEvaluator()
+    try:
+        warnings = []
+        if any(v.source is None and "material" in v.target for v in vars_):
+            warnings.append("variables_without_source")
+        if any(v.lost >= 1e-6 for v in vars_):
+            warnings.append("prob_truncated_variables")
+        rep: dict = {"variables": [variable_out(v) for v in vars_], "correlation": R.tolist(), "warnings": warnings}
+        surfaces = fixed_surfaces(model, ev)
+        rel = spec.get("reliability")
+        if rel is not None:
+            meth, mode = rel["method"], rel.get("mode") or "fixed_surface"
+            N, seed, store = rel.get("samples") or 1000, rel.get("seed") or 0, bool(rel.get("store_samples"))
+            ro: dict = {"method": meth}
+            if meth != "taylor":
+                ro.update({"mode": mode, "samples": N, "seed": seed})
+                draw = (draw_mc if meth == "monte_carlo" else draw_lhs)(vars_, R, N, seed)
+            ro["results"] = []
+            for name, surf, _ in surfaces:
+                if meth == "taylor":
+                    r = taylor(model, vars_, R, name, surf, ev)
+                else:
+                    F, why = run_samples(model, vars_, draw.X, name, surf, ev)
+                    r = reliability_stats(F, why, draw.X, vars_, store)
+                ro["results"].append({"method": name, "surface": surf, **r})
+            rep["reliability"] = ro
+        sens = spec.get("sensitivity")
+        if sens is not None:
+            pts, span = sens.get("points") or 11, sens.get("span_sd") or 2.0
+            rep["sensitivity"] = {"points": pts, "span_sd": span, "results": [
+                {"method": name, "surface": surf, "variables": sensitivity(model, vars_, name, surf, ev, pts, span)}
+                for name, surf, _ in surfaces]}
+        return rep
+    finally:
+        if own:
+            ev.close()
