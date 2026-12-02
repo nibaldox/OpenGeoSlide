@@ -126,10 +126,26 @@ de esquema traducido.
 
 | Comprobación nueva | Dónde | Qué mide |
 |---|---|---|
-| Aviso del muro creado desde el talud | `puente.mjs` | Dice «…se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba)…» con `<sub>` real: sin «k_v» ni «k v» en el DOM. |
+| Aviso del muro creado desde el talud | `puente.mjs` | Dice «…se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba)…» con `<sub>` real: sin «k_v» ni «k v» en el DOM. Con MB-E31.9 nombra además lo que no se trasladó: «No se trasladó: la altura total (H = 10,00 m: escriba la altura del vástago y el espesor de la base)» en el voladizo y «No se trasladaron: carga parcial y sismo.» en el berlinés, y no dice «No falta ningún dato» si se perdió algo. |
 | Pasos del muro creado, sin rojo por faltantes | `puente.mjs` | Ningún `#wa-tab-*` con `data-status="error"` (el muro nuevo no tiene valores inválidos); «Interfaz y pasivo» con «Faltan 2 datos» usa `empty`. |
 | E · Documento nuevo, sin rojo por faltantes | `muros.mjs` (`OGS_SOLO=texto`) | «Nuevo ▸ Muro ▸ tipo» en los cuatro tipos y los dos temas: ningún paso en `error`. |
 | Ningún «_» visible | `puente.mjs`, `muros.mjs` grupo E | Texto visible de toda la página en cada paso y vista (muro creado desde el talud, documento nuevo con el aviso de faltantes y ejemplo calculado), sin `<code>`, `<pre>` ni `<textarea>` (rutas de campo y JSON del documento). Se suma a «N · Notación con guion bajo». |
 | Misma familia en k_h y k_v | `puente.mjs`, `muros.mjs` grupo E | `font-family` calculado del campo de k_h y del de k_v: igual. |
 | Signo menos de los resúmenes | `puente.mjs`, `muros.mjs` grupo E | Con k_v = −0,05, el resumen del paso Sismo lleva U+2212 y no «-»; el campo editable conserva el guion. |
 | Rótulos de las figuras del PDF | vitest `figures.separation.test.ts` | Sin intersecciones entre rótulos, flechas, cotas, contornos y guías, y dentro del marco, en Craig, FHWA, Das, Kramer y S2. |
+
+## Estabilidad global desde el muro: cierre de la integración (MB-E31, MB-P3R1, MB-P3R2, MB-P3RI)
+
+| Comprobación nueva | Dónde | Qué mide |
+|---|---|---|
+| FS de FHWA con la franja solo hasta el fondo | `estabilidad_global.mjs` (`CASOS.fhwa_ejemplo_1`) | Bishop, Spencer y Morgenstern-Price dan 1,5633 / 1,5752 / 1,5834 (±1 %), las cifras de `globalStability.engine.test.ts`; no las 2,027 / 2,047 / 2,054 de la franja continua. La línea de FHWA del bloque trae el FS del motor y su diferencia con 2,5, calculados, y el chip da el mínimo sin «Bloqueado». |
+| Búsqueda no circular de FHWA (MB-E31.5) | `estabilidad_global.mjs` (flujo A) | «Buscar también superficies no circulares» recalcula; el mínimo de las dos es el de Morgenstern-Price, 1,097 (±1 %), menor que el circular de Spencer (1,5752 ±2 %); no cruza el muro. |
+| Sin la frase de los avisos del motor | `estabilidad_global.mjs` (flujo A) | El método que da el mínimo (Morgenstern-Price) trae solo notas: el bloque no agrega «El motor marcó este resultado con avisos». Con Spencer solo, que trae avisos de la rama de tracción, la frase aparece (prueba vitest `globalStability.engine.test.ts`). |
+| Cifra medida de GEO5 no circular | `estabilidad_global.mjs` (flujo A) | La línea «Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.». |
+| El talud creado desde un muro no se convierte en otro muro (MB-E31.9) | `muro_talud_datos.mjs` (FHWA, 1440), prueba vitest `SlopeToWallDialog.test.ts` | Con el talud creado desde FHWA, sin editar, «Diseñar un muro desde este talud…» da una sola fila «Bloquea» con «Este talud se creó desde un muro: abra el muro original en lugar de crear otro.» y «Crear el muro» deshabilitado; la prueba de componente cubre la prop `fromWall` sobre un talud sin región rígida. |
+| Selector «k<sub>h</sub> para la revisión» (MB-E31.1) | `muro_talud_datos.mjs` (S2) | Ofrece «Estático (k<sub>h</sub> = 0)» y cada valor del barrido con solución (0,05 a 0,60); no ofrece 0,65 ni 0,70 y la fila los nombra; por omisión elige 0,60. El talud creado da Bishop 0,873 con 0,60, 1,702 con 0,15 y 2,205 estático (±1 %), no el 0,774 del barrido. |
+| Pilas del berlinés bajo el fondo (MB-E31.7) | `muro_talud_datos.mjs` (FHWA) | La franja rígida va de y = 0,00 a la coronación; la fila «Pilas del berlinés bajo el fondo» dice «las pilas bajo el fondo no se cuentan: conservador»; la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan (el catálogo de perfiles no da el área del alma para su capacidad al corte): es el lado seguro». |
+| Agua de la tablestaca (MB-E31.8) | `muro_talud_datos.mjs` (Das) | El agua va al mismo nivel a ambos lados; Bishop da 3,186 (±1 %), no el 2,162 del agua que bajaba hasta el fondo. |
+| Filas que exceden los límites del documento (MB-E31.8) | `muro_talud_datos.mjs` (FHWA con H = 13 m) | El ítem del menú queda deshabilitado con «El muro no es factible: corríjalo antes de revisar su estabilidad global», o el bulbo de 16,50 m sobre el máximo de 12 m es una fila «Bloquea» con «Ir al campo» y «Crear el talud» deshabilitado. |
+| Dirección del talud (MB-E31.10) | `muro_talud_datos.mjs` | El diálogo dice «En el talud, el terreno retenido queda a la izquierda (x < 0).». |
+| Sin desborde, axe y sin «_» | `muro_talud_datos.mjs` | A 390 y a 1440, sin desborde horizontal, ningún «_» visible, axe sin violaciones serias ni críticas con el diálogo abierto, y sin errores de consola ni de página. |
