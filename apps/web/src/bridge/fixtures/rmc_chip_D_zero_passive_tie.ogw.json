@@ -1,0 +1,53 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "units": "SI",
+  "meta": {
+    "id": "chip_D_zero_passive_tie",
+    "title": "Voladizo chip chip_D_zero_passive_tie"
+  },
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24,
+    "stem": {
+      "height": 4,
+      "thickness": 0.4
+    },
+    "base": {
+      "thickness": 0.5,
+      "toe": 0.8,
+      "heel": 1.8
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19,
+      "friction_angle": 32,
+      "cohesion": 0
+    },
+    "foundation": {
+      "unit_weight": 20,
+      "friction_angle": 34,
+      "cohesion": 0
+    },
+    "front_cover": 0,
+    "surcharge": 0,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6667,
+    "base_friction_ratio": 0.6667,
+    "base_adhesion": 0
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_base_bottom",
+      "reduction": 1,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "units": "SI",
+  "meta": {
+    "id": "chip_C_uplift_or_low_rho",
+    "title": "Voladizo chip chip_C_uplift_or_low_rho"
+  },
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24,
+    "stem": {
+      "height": 3,
+      "thickness": 0.35
+    },
+    "base": {
+      "thickness": 0.4,
+      "toe": 0.6,
+      "heel": 1.4
+    },
+    "key": {
+      "depth": 1.2,
+      "width": 0.4,
+      "offset": 0.3
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19,
+      "friction_angle": 32,
+      "cohesion": 0
+    },
+    "foundation": {
+      "unit_weight": 20,
+      "friction_angle": 38,
+      "cohesion": 35
+    },
+    "front_cover": 1.5,
+    "surcharge": 0,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6667,
+    "base_friction_ratio": 0.9,
+    "base_adhesion": 0
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_key_bottom",
+      "reduction": 0.1,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  }
+}

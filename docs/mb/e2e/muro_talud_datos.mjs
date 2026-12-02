@@ -6,13 +6,18 @@
 //     0,15 o el estático la fila lo dice y el talud creado da el FS del motor (Bishop 1,702 con 0,15 y 2,205 estático, ±1 %; con 0,60,
 //     0,873);
 //   - las pilas del berlinés (FHWA, ej. 1): la franja rígida va de la coronación al fondo, las pilas bajo el fondo no se cuentan y
-//     la fila lo dice; el talud creado da Bishop 1,563, Spencer 1,575 y Morgenstern-Price 1,583 (±1 %) en lugar de 2,027 / 2,047 / 2,054;
-//   - el agua de la tablestaca (Das): el mismo nivel a ambos lados, y Bishop 3,186 (±1 %) en lugar de 2,162;
+//     la fila lo dice; el talud creado da Bishop 1,563, Spencer 1,575 y Morgenstern-Price 1,583 (±1 %; el berlinés conserva el dominio
+//     anterior, MB-E32.7) en lugar de 2,027 / 2,047 / 2,054;
+//   - el agua de la tablestaca (Das): el mismo nivel a ambos lados, y Bishop 2,995 (±1 %; con el dominio anterior a MB-E32.7 daba 3,186) en lugar de 2,162;
 //   - MB-E31.9 (P3-RI): el talud creado desde FHWA, sin editar, y «Diseñar un muro desde este talud…»: la fila «Bloquea» con «Este talud se
 //     creó desde un muro: abra el muro original en lugar de crear otro.» y «Crear el muro» deshabilitado;
 //   - las filas «Bloquea» por los límites del documento: FHWA con H = 13 m trae un bulbo de 16,50 m sobre el máximo de 12 m. Si el ítem
 //     del menú ya está deshabilitado por un muro no factible (P3-R1, «El muro no es factible…»), basta con comprobar ese motivo;
 //   - la dirección del talud en el diálogo (MB-E31.10);
+//   - MB-E32 (P3-S2): sismo solo vertical (kh = [0] con kv = ±0,08: «Solo vertical», nunca «Sin sismo», y el talud lleva kh = 0 y el kv
+//     invertido), dominio con empotramiento (m8_sheet_d1_5 y das_std ya no bloquean por dominio corto: Bishop 4,424 y 4,383 bajo la
+//     punta), tabla 6 de FHWA (m8_table6 crea el talud), muros no factibles (el ítem sigue deshabilitado) y HUD del voladizo con el
+//     mismo mínimo que el chip (chip_A y chip_C: el deslizamiento sin pasivo);
 //   - sin desborde horizontal a 390 y a 1440, axe sin violaciones serias ni críticas con el diálogo abierto, ningún «_» visible
 //     y sin errores de consola ni de página.
 //
@@ -45,11 +50,21 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 /** FS de las pruebas con el WASM (`bridge/wallToSlope.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const FS = {
   fhwa_ejemplo_1: [1.5633, 1.5752, 1.5834],
-  das_tablestaca: [3.1858, null, null],
+  das_tablestaca: [2.9952, null, null],
   s2_015: [1.7023, null, null],
   s2_estatico: [2.2047, null, null],
   s2_omision: [0.8725, null, null],
+  // MB-E32.5: S2 con kh = [0] (`wallToSlope.engine.test.ts`).
+  solo_vertical_kv_pos: [2.2447, null, null],
+  solo_vertical_kv_neg: [2.1721, null, null],
+  // MB-E32.7: dominio con empotramiento.
+  m8_sheet_d1_5: [4.4244, 4.4414, 4.4396],
+  das_std: [4.3827, 4.3998, 4.3977],
+  // MB-E32.8: tabla 6 de FHWA.
+  m8_table6: [1.5634, 1.584, 1.5902],
 };
+/** Los muros de la revisión RMC (`apps/web/src/bridge/fixtures`). */
+const FIXTURES = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/bridge/fixtures');
 /** Los FS que el motor dio antes de MB-E31: no deben volver. */
 const ANTES = { fhwa_ejemplo_1: 2.0272, das_tablestaca: 2.162, s2_omision: 0.774 };
 
@@ -183,8 +198,9 @@ async function recorrido(browser, tema, vp) {
     check(`${tag}: S2: hay un selector «kh para la revisión»`, (await sel.count()) === 1 && etiqueta === 'kh para la revisión', { etiqueta });
     const opciones = await sel.locator('option').allTextContents();
     const valores = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value));
-    const esperadas = ['Estático (kh = 0)', ...Array.from({ length: 12 }, (_, i) => `kh = ${(0.05 * (i + 1)).toFixed(3).replace('.', ',')}`)];
-    check(`${tag}: S2: ofrece el estático y de 0,050 a 0,600 (con solución); no ofrece 0,650 ni 0,700 (sin solución, k_h,lím = 0,641)`, JSON.stringify(opciones) === JSON.stringify(esperadas) && !opciones.some((o) => /0,650|0,700/.test(o)), { opciones });
+    // MB-E32.5: el barrido de S2 trae el caso kh = 0 con kv = 0,05: se ofrece también «Solo vertical» (kv ya con el signo del talud).
+    const esperadas = ['Estático (kh = 0)', 'Solo vertical (kh = 0, kv = −0,050)', ...Array.from({ length: 12 }, (_, i) => `kh = ${(0.05 * (i + 1)).toFixed(3).replace('.', ',')}`)];
+    check(`${tag}: S2: ofrece el estático, «Solo vertical» y de 0,050 a 0,600 (con solución); no ofrece 0,650 ni 0,700 (sin solución, k_h,lím = 0,641)`, JSON.stringify(opciones) === JSON.stringify(esperadas) && !opciones.some((o) => /0,650|0,700/.test(o)), { opciones });
     check(`${tag}: S2: por omisión elige el mayor con solución (0,60)`, (await sel.inputValue()) === '0.6', { valor: await sel.inputValue(), valores: valores.slice(-2) });
     let f = await filas(page);
     const kh = f.find((x) => x.id === 'kh');
@@ -288,8 +304,128 @@ async function recorrido(browser, tema, vp) {
       await shot(page, 'limite');
     }
     await ctx.close();
+
+    // 5. MB-E32 (P3-S2): sismo solo vertical, dominio con empotramiento, tabla 6, muros no factibles y HUD del voladizo.
+    await mbE32(browser, tema, vp, tag, completo, shot);
   } catch (error) {
     check(`${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 400) });
+  }
+}
+
+/** Abre un documento de muro por «Abrir» (el mismo `<input type=file>` del menú). */
+async function abrirMuro(page, ruta) {
+  await page.locator('[data-testid="file-open"]').setInputFiles(ruta);
+  await page.waitForTimeout(600);
+}
+const chipDelMuro = (page) => page.evaluate(() => document.querySelector('[data-testid="run-status"]')?.textContent.trim() ?? null);
+const numeroDe = (texto) => Number(String(texto ?? '').replace(/\u2212/g, '-').replace(',', '.'));
+
+/** MB-E32 (P3-S2): puntos 5, 7, 8, 9 y 11 por la interfaz. */
+async function mbE32(browser, tema, vp, tag, completo, shot) {
+  const s2 = JSON.parse(readFileSync(path.join(EJEMPLOS, 'sintetico_s2_muro.ogw.json'), 'utf8'));
+
+  // 5. Sismo solo vertical: kh = [0] con kv = ±0,08.
+  for (const kv of [0.08, -0.08]) {
+    const clave = kv > 0 ? 'solo_vertical_kv_pos' : 'solo_vertical_kv_neg';
+    const talud = kv > 0 ? -0.08 : 0.08;
+    const doc = structuredClone(s2);
+    doc.seismic.kh = [0];
+    doc.seismic.kv = kv;
+    doc.meta.title = `S2 solo vertical, kv ${kv}`;
+    writeFileSync(path.join(OUT, `${clave.replaceAll('_', '-')}.ogw.json`), JSON.stringify(doc, null, 2));
+    let { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirMuro(page, path.join(OUT, `${clave.replaceAll('_', '-')}.ogw.json`));
+    check(`${tag}: solo vertical (kv ${kv}): el muro calcula`, (await calcular(page)) === 'current', {});
+    await abrirPuente(page);
+    const sel = page.locator('[data-testid="bridge-kh"]');
+    const opciones = await sel.locator('option').allTextContents();
+    const esperadas = ['Estático (kh = 0)', `Solo vertical (kh = 0, kv = ${talud < 0 ? '\u2212' : ''}0,080)`];
+    check(`${tag}: solo vertical (kv ${kv}): el selector ofrece «Estático» y «Solo vertical (kh = 0, kv = ${talud < 0 ? '−' : ''}0,080)», con ese por omisión`, JSON.stringify(opciones) === JSON.stringify(esperadas) && (await sel.inputValue()) === 'vertical', { opciones, valor: await sel.inputValue() });
+    let f = await filas(page);
+    const fkh = f.find((x) => x.id === 'kh');
+    const textoDialogo = (await dialogo(page).innerText()).replace(/\s+/g, ' ');
+    check(`${tag}: solo vertical (kv ${kv}): la fila de kh dice «Solo vertical», no «Sin sismo» ni «Talud estático»`, !!fkh && /Solo vertical \(kh = 0, kv = /.test(fkh.texto) && !/Sin sismo|Talud estático/.test(textoDialogo) && f.some((x) => x.id === 'kv' && x.estado === 'convert'), { fila: fkh?.texto, kv: f.find((x) => x.id === 'kv')?.texto });
+    check(`${tag}: solo vertical (kv ${kv}): sin desborde ni «_» visibles con el diálogo abierto`, (await sinDesborde(page)) && (await guionesBajos(page)).length === 0, {});
+    if (kv > 0) await shot(page, 'solo-vertical');
+    await sel.selectOption('0');
+    await page.waitForTimeout(100);
+    f = await filas(page);
+    const est = f.find((x) => x.id === 'kh');
+    check(`${tag}: solo vertical (kv ${kv}): al elegir «Estático» la fila dice que no se aplica kv del muro`, !!est && /Estático \(kh = 0\)/.test(est.texto) && /no se aplica kv = [\u2212]?0,080 del muro/.test(est.texto) && !f.some((x) => x.id === 'kv'), { fila: est?.texto });
+    await sel.selectOption('vertical');
+    await page.waitForTimeout(100);
+    if (completo) {
+      const fs = await crearYCalcular(page);
+      check(`${tag}: solo vertical (kv ${kv}): el talud da Bishop ${FS[clave][0]} (±1 %), distinto del estático 2,2047`, within(fs[0], FS[clave][0]) && !within(fs[0], FS.s2_estatico[0], 0.005), { fs });
+      await page.locator('#ea-tab-seismic').click();
+      await page.waitForTimeout(150);
+      const campos = await page.evaluate(() => ({ kh: document.querySelector('[data-path="/analysis/seismic/kh"]')?.value ?? null, kv: document.querySelector('[data-path="/analysis/seismic/kv"]')?.value ?? null }));
+      check(`${tag}: solo vertical (kv ${kv}): el talud creado tiene kh = 0 y kv = ${talud} (el signo del talud)`, numeroDe(campos.kh) === 0 && Math.abs(numeroDe(campos.kv) - talud) < 1e-9, campos);
+    }
+    await ctx.close();
+  }
+
+  // 7 y 8. Dominio con empotramiento y tabla 6 de FHWA.
+  const casos = [
+    { clave: 'm8_sheet_d1_5', ext: /x de −45,93 a 30,62 m/, nombre: 'tablestaca H = 6 m con FS_p = 1,5 y +30 % (D ≈ 9,3 m)' },
+    { clave: 'das_std', ext: /x de −42,\d\d a 28,\d\d m/, nombre: 'tablestaca de Das con FS_p = 1,5 y +30 % (D ≈ 9,2 m)' },
+  ];
+  for (const c of casos) {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirMuro(page, path.join(FIXTURES, `rmc_${c.clave}.ogw.json`));
+    check(`${tag}: ${c.clave}: el muro calcula`, (await calcular(page)) === 'current', {});
+    await abrirPuente(page);
+    const f = await filas(page);
+    const ext = f.find((x) => x.id === 'extent');
+    check(`${tag}: ${c.clave} (${c.nombre}): sin filas que bloqueen y la extensión incluye el empotramiento: 3(H + D) a la izquierda y 2(H + D) a la derecha`, f.every((x) => x.estado !== 'block') && !!ext && c.ext.test(ext.texto) && (await crear(page).isEnabled()), { extension: ext?.texto });
+    if (completo) {
+      const fs = await crearYCalcular(page);
+      const revision = await page.evaluate(() => document.querySelector('[data-testid="wall-review"]')?.getAttribute('data-status') ?? null);
+      check(`${tag}: ${c.clave}: Bishop da ${FS[c.clave][0]} (±1 %) bajo la punta, no el valor que cruzaba la tablestaca, y la revisión no bloquea`, within(fs[0], FS[c.clave][0]) && revision === 'under', { fs, revision });
+      await shot(page, `dominio-${c.clave}`);
+    }
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirMuro(page, path.join(FIXTURES, 'rmc_m8_table6.ogw.json'));
+    check(`${tag}: m8_table6: el muro calcula y es factible`, (await calcular(page)) === 'current' && /factible/.test((await chipDelMuro(page)) ?? '') && !/no factible/.test((await chipDelMuro(page)) ?? ''), { chip: await chipDelMuro(page) });
+    await abrirPuente(page);
+    const f = await filas(page);
+    const a1 = f.find((x) => x.id === 'anchor-A1');
+    check(`${tag}: m8_table6 (tabla 6 de FHWA): ninguna fila bloquea, el anclaje usa la transferencia del informe (145,0 / 2,0 kN/m) y «Crear el talud» se habilita`, f.every((x) => x.estado !== 'block') && !!a1 && /tabla 6 de FHWA/.test(a1.texto) && /145,0 \/ 2,0 kN\/m/.test(a1.texto) && (await crear(page).isEnabled()) && (await page.locator('[data-testid="bridge-blocked"]').count()) === 0, { fila: a1?.texto });
+    if (completo) {
+      const fs = await crearYCalcular(page);
+      check(`${tag}: m8_table6: el talud creado da Bishop ${FS.m8_table6[0]} (±1 %)`, within(fs[0], FS.m8_table6[0]), { fs });
+    }
+    await ctx.close();
+  }
+
+  // 9. Muros no factibles: el ítem sigue deshabilitado por cada causa (el módulo puro, además, bloquea: pruebas unitarias).
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    for (const [clave, causa] of [['m8_cover_min', 'recubrimiento'], ['m8_no_profile', 'sin perfil'], ['m8_spacing_3b', 'separación < 3b'], ['m8_bond_max', 'bulbo > máximo']]) {
+      await abrirMuro(page, path.join(FIXTURES, `rmc_${clave}.ogw.json`));
+      const estado = await calcular(page);
+      await archivo(page).click();
+      const deshabilitado = await item(page).isDisabled();
+      const title = await item(page).getAttribute('title');
+      await page.keyboard.press('Escape');
+      check(`${tag}: ${clave} (${causa}): calcula como no factible y «${ITEM}» queda deshabilitado con el motivo del contrato`, estado === 'current' && /no factible/.test((await chipDelMuro(page)) ?? '') && deshabilitado && title === NO_FACTIBLE, { estado, chip: await chipDelMuro(page), title });
+    }
+    await ctx.close();
+  }
+
+  // 11. HUD del voladizo: el mismo mínimo que el chip.
+  for (const [clave, valor] of [['chip_A_no_passive_min', '1,293'], ['chip_C_uplift_or_low_rho', '2,801']]) {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirMuro(page, path.join(FIXTURES, `rmc_${clave}.ogw.json`));
+    check(`${tag}: ${clave}: el muro calcula`, (await calcular(page)) === 'current', {});
+    const chip = await chipDelMuro(page);
+    const hud = ((await page.locator('[data-testid="result-summary"]').first().textContent()) ?? '').replace(/\s+/g, ' ').trim();
+    check(`${tag}: ${clave}: el chip dice «FS mín. ${valor} · deslizamiento sin pasivo» y el HUD lleva la misma cifra con su modo`, chip === `Calculado · FS mín. ${valor} · deslizamiento sin pasivo` && (vp.w >= 1200 ? hud.includes(`FS al deslizamiento sin pasivo (mínimo)${valor}Caso: Rankine`) : hud.includes(`FS mín. ${valor} sin pasivo`)) && /FS al deslizamiento \(mínimo\)|FS desliz\./.test(hud), { chip, hud: hud.slice(0, 200) });
+    await shot(page, `hud-${clave}`);
+    await ctx.close();
   }
 }
 

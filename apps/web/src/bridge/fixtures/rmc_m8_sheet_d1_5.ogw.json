@@ -1,0 +1,30 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "units": "SI",
+  "meta": {
+    "id": "m8_sheet_d1_5",
+    "title": "Tablestaca propia m8_sheet_d1_5"
+  },
+  "wall": {
+    "type": "cantilever_sheet_pile",
+    "retained_height": 6
+  },
+  "ground": {
+    "soil": {
+      "unit_weight": 17.5,
+      "unit_weight_sat": 20.5,
+      "friction_angle": 34,
+      "cohesion": 0
+    },
+    "water": {
+      "depth": 1.5,
+      "unit_weight": 9.81
+    }
+  },
+  "design": {
+    "theory": "rankine",
+    "passive_factor_of_safety": 1.5,
+    "embedment_increase": 0.3
+  }
+}

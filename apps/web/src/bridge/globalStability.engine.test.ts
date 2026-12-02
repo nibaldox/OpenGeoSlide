@@ -311,7 +311,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     }
   }, SLOW);
 
-  it('A-04, Das: 10 mm dentro de la tablestaca duplican el FS (2,162 → 4,123) y la revisión bloquea por el material de la dovela, sin tolerancia', async () => {
+  it('A-04, Das: 10 mm dentro de la tablestaca inflan el FS (2,995 → 3,813) y la revisión bloquea por el material de la dovela, sin tolerancia', async () => {
     const { seed, report } = await once('das_tablestaca');
     const base = fos(report, 'bishop');
     const c = report.results.find((r) => r.method === 'bishop')!.surface as Circle;
@@ -322,7 +322,8 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const review = reviewOf(seed.origin, seed.model.materials, shifted);
     const rigidIndex = seed.model.materials.findIndex(isRigidMaterial);
     expect(shifted.results[0]!.slices.some((s) => s.material === rigidIndex)).toBe(true);
-    expect(inflated / base, `${inflated} frente a ${base}`).toBeGreaterThan(1.5);
+    // Con el dominio de MB-E32.7 el FS base es 2,995 (antes 2,162) y 9,9 mm dentro de la tablestaca dan 3,813: +27 %.
+    expect(inflated / base, `${inflated} frente a ${base}`).toBeGreaterThan(1.2);
     expect(review.status).toBe('blocked');
     expect(review.crossing).toEqual(['bishop']);
     // Con el resultado vigente y sin la dovela en el rígido, el mismo círculo 3 cm más abajo pasa bajo el pie.

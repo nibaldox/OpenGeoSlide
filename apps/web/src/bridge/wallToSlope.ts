@@ -24,6 +24,8 @@ export const SHEET_STRIP_WIDTH = 0.3;
 /** Dovelas y malla de la búsqueda (la malla de X7a: 30 × 30 × 30; las dovelas, las del editor). */
 export const SLICES = 50;
 export const SEARCH_GRID = 30;
+/** Tipos cuyo dominio incluye el empotramiento (MB-E32.7). */
+export const EMBEDMENT_DOMAIN_KINDS: readonly WallKind[] = ['cantilever_sheet_pile'];
 /** Separación de la entrada detrás de la cara trasera de una franja, y de la salida delante de la cara, m. */
 export const ENTRY_MARGIN = 0.5;
 export const EXIT_MARGIN = 0.1;
@@ -46,6 +48,22 @@ function at(root: unknown, path: string): unknown {
   }
   return node;
 }
+/** El valor numérico del supuesto `id` del informe (`assumptions[].id`), o `null`. */
+function assumptionValue(report: unknown, id: string): number | null {
+  const list = at(report, 'assumptions');
+  if (!Array.isArray(list)) return null;
+  const found = list.find((a) => isRec(a) && a.id === id);
+  return isRec(found) && typeof found.value === 'number' && Number.isFinite(found.value) ? found.value : null;
+}
+
+/** Las causas de que el diseño del muro no sea factible (MB-E32.9): el motivo, y el campo del muro al que lleva «Ir al campo». */
+const INFEASIBLE: Readonly<Record<string, { label: string; goTo: string }>> = {
+  bond_exceeds_max: { label: 'el bulbo supera la longitud máxima', goTo: 'anchors.bond.max_length' },
+  cover_below_min: { label: 'el recubrimiento queda bajo el mínimo', goTo: 'anchors.min_cover' },
+  no_profile: { label: 'ningún perfil del catálogo resiste el momento', goTo: 'anchors.spacing' },
+  spacing_below_3b: { label: 'el espaciamiento es menor que 3b (Broms)', goTo: 'anchors.spacing' },
+};
+
 const num = (root: unknown, path: string): number | null => {
   const v = at(root, path);
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -92,8 +110,8 @@ export interface WallToSlopeResult {
 
 /** Lo que el diálogo elige antes de armar el talud. */
 export interface WallToSlopeOptions {
-  /** k_h para la revisión (MB-E31.1): 0 es el caso estático. Sin él, el mayor con solución. */
-  kh?: number;
+  /** k_h para la revisión (MB-E31.1): 0 es el caso estático y `'vertical'` el sismo solo vertical (MB-E32.5). Sin él, el mayor con solución. */
+  kh?: number | 'vertical';
 }
 
 /** Título del muro para el título del talud y el aviso: su título, o su id, o «sin título». */
@@ -123,6 +141,9 @@ function khText(kh: unknown): string {
   return 'sin dato';
 }
 
+/** El caso sísmico de la revisión: estático (k_h = 0 y k_v = 0), solo vertical (k_h = 0 y k_v ≠ 0, MB-E32.5) o con un k_h > 0. */
+export type KhMode = 'static' | 'vertical' | 'kh';
+
 /** El k_h para la revisión (MB-E31.1): lo que ofrece el selector del diálogo y lo que se eligió. */
 export interface KhChoice {
   /** Valores con solución en el informe del muro y menores que k_h,lím, de menor a mayor, sin el 0 (el estático siempre se ofrece). */
@@ -131,26 +152,41 @@ export interface KhChoice {
   excluded: number[];
   /** k_h,lím del informe, o `null`. */
   limit: number | null;
-  /** El elegido: 0 es el caso estático. */
+  /** El elegido: 0 es el caso estático o el solo vertical (ver `mode`). */
   selected: number;
-  /** ¿Es el de omisión (el mayor con solución)? */
+  /** ¿Es el de omisión (el mayor con solución, o el solo vertical si es el único)? */
   isDefault: boolean;
+  /** El caso elegido (MB-E32.5). */
+  mode: KhMode;
+  /** ¿Se ofrece «Solo vertical»? El muro tiene k_v ≠ 0 y su caso k_h = 0 tiene solución en el informe. */
+  vertical: boolean;
+  /** El k_v que lleva el talud en ese caso (con el signo del talud, ya invertido); 0 si no se ofrece. */
+  verticalKv: number;
+  /** El informe no trae filas sísmicas ni k_h,lím: no se ofrece ningún k_h > 0 y solo queda el estático (MB-E32.5). */
+  unavailable: boolean;
 }
 
-/** Los valores de k_h del muro con y sin solución. Con filas del informe manda su `status`; sin ellas, k_h < k_h,lím y < 1. */
-function khCandidates(kh: unknown, report: unknown): Pick<KhChoice, 'options' | 'excluded' | 'limit'> {
+/** Los valores de k_h del muro con y sin solución. Con filas del informe manda su `status`; sin ellas, k_h < k_h,lím y < 1; sin filas ni k_h,lím no hay ninguno (MB-E32.5). */
+function khCandidates(kh: unknown, report: unknown): Pick<KhChoice, 'options' | 'excluded' | 'limit' | 'unavailable'> & { zeroSolved: boolean } {
   const limit = num(report, 'seismic.kh_limit');
   const rows = at(report, 'seismic.rows');
   const fromReport = Array.isArray(rows) ? rows.filter(isRec).map((r) => ({ kh: r.kh, solved: r.status === 'ok' })) : [];
-  const all = fromReport.length > 0 ? fromReport : khValues(kh).map((v) => ({ kh: v, solved: true }));
+  const unavailable = fromReport.length === 0 && limit === null;
+  const all = fromReport.length > 0 ? fromReport : unavailable ? [] : khValues(kh).map((v) => ({ kh: v, solved: true }));
   const options: number[] = [];
   const excluded: number[] = [];
+  let zeroSolved = false;
   for (const { kh: v, solved } of all) {
-    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    if (v === 0) {
+      zeroSolved = zeroSolved || solved;
+      continue;
+    }
+    if (v < 0) continue;
     const list = solved && v < 1 && (limit === null || v < limit) ? options : excluded;
     if (!list.includes(clean(v))) list.push(clean(v));
   }
-  return { options: options.sort((a, b) => a - b), excluded: excluded.sort((a, b) => a - b), limit };
+  return { options: options.sort((a, b) => a - b), excluded: excluded.sort((a, b) => a - b), limit, unavailable, zeroSolved };
 }
 
 // ── Geometría ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -418,7 +454,10 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     const load = nums(report, 'design.design_load');
     const incl = num(doc, 'anchors.inclination');
     const spacing = num(doc, 'anchors.spacing');
-    const ult = num(doc, 'anchors.bond.ultimate_transfer');
+    // MB-E32.8: con la tabla 6 de FHWA (`ultimate_transfer` es un objeto) la transferencia última sale del supuesto `bond_transfer` del informe.
+    const ultRaw = at(doc, 'anchors.bond.ultimate_transfer');
+    const table6 = isRec(ultRaw);
+    const ult = table6 ? assumptionValue(report, 'bond_transfer') : num(doc, 'anchors.bond.ultimate_transfer');
     const fs = num(doc, 'anchors.bond.factor_of_safety');
     const maxBulb = num(doc, 'anchors.bond.max_length');
     let ok = true;
@@ -433,7 +472,8 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     need(load, 'design.design_load', true);
     need(incl, 'anchors.inclination', false);
     need(spacing, 'anchors.spacing', false);
-    need(ult, 'anchors.bond.ultimate_transfer', false);
+    if (table6) need(ult, 'assumptions.bond_transfer', true);
+    else need(ult, 'anchors.bond.ultimate_transfer', false);
     need(fs, 'anchors.bond.factor_of_safety', false);
     if (ok && free && bulb && load && incl !== null && spacing !== null && ult !== null && fs !== null) {
       if (depths.length === 0 || depths.some((d) => !Number.isFinite(d)) || free.length !== depths.length || bulb.length !== depths.length || load.length !== depths.length) {
@@ -481,7 +521,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
             wall: `Carga de diseño ${es(load[i]!, 1)} kN · largo libre ${es(free[i]!)} m · bulbo ${es(bulb[i]!)} m · ${es(incl, 1)}° · s = ${es(spacing)} m`,
             slope: `Anclaje activo de ${es(load[i]!, 1)} kN con la cabeza en la cara a y = ${es(head[1])} m; el bulbo resiste ${es(strength, 1)} kN/m`,
             status: 'convert',
-            note: `largos y carga de diseño del informe; el arrancamiento del bulbo es la transferencia última entre el factor de seguridad (${es(ult, 1)} / ${es(fs, 1)} kN/m)`,
+            note: `largos y carga de diseño del informe; el arrancamiento del bulbo es la transferencia última${table6 ? ' (tabla 6 de FHWA, del informe del muro)' : ''} entre el factor de seguridad (${es(ult, 1)} / ${es(fs, 1)} kN/m)`,
             goTo: null,
           });
         });
@@ -489,29 +529,67 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     }
   }
 
+  // MB-E32.9: un diseño que el propio muro marca no factible no se revisa, aunque el menú ya deshabilite el ítem: una fila por causa.
+  if (kind === 'soldier_pile_lagging' && at(report, 'design.feasible') === false) {
+    const reasons = at(report, 'design.reasons');
+    const list = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [];
+    // `bond_exceeds_max` ya tiene una fila por anclaje con su bulbo y el máximo.
+    const covered = anchorRows.some((r) => r.status === 'block');
+    const note = 'el muro no es factible: no se revisa su estabilidad global; corríjalo en el muro';
+    for (const reason of list) {
+      if (reason === 'bond_exceeds_max' && covered) continue;
+      const info = INFEASIBLE[reason];
+      block(`design-${reason}`, 'Diseño del muro', info?.label ?? reason, note, info?.goTo);
+    }
+    if (list.length === 0) block('design-infeasible', 'Diseño del muro', 'no factible', note);
+  }
+
   // Sobrecarga, agua y sismo ───────────────────────────────────────────────────────────────────────────────
   const surchargeQ = kind === 'cantilever_sheet_pile' ? 0 : (num(doc, 'ground.surcharge') ?? 0);
   const seismic = kind === 'cantilever_retaining' ? at(doc, 'seismic') : undefined;
   const kv = seismic === undefined ? 0 : (num(seismic, 'kv') ?? 0);
   const cand = seismic === undefined ? null : khCandidates(at(seismic, 'kh'), report);
-  if (cand !== null && cand.options.length + cand.excluded.length > 0) {
+  const hasSeismic = cand !== null && (cand.options.length + cand.excluded.length > 0 || kv !== 0 || khValues(at(seismic, 'kh')).some((v) => v > 0));
+  if (cand !== null && hasSeismic) {
+    // MB-E32.5: «Solo vertical» (k_h = 0, k_v ≠ 0) se ofrece además del estático si el caso k_h = 0 del muro tiene solución.
+    const vertical = kv !== 0 && cand.zeroSolved;
     const top = cand.options.length > 0 ? cand.options[cand.options.length - 1]! : 0;
-    const chosen = options.kh === undefined ? undefined : [0, ...cand.options].find((v) => Math.abs(v - options.kh!) < 1e-9);
-    khChoice = { ...cand, selected: chosen ?? top, isDefault: chosen === undefined || chosen === top };
+    const defaultMode: KhMode = cand.options.length > 0 ? 'kh' : vertical ? 'vertical' : 'static';
+    let mode: KhMode = defaultMode;
+    let selected = top;
+    if (options.kh === 'vertical') {
+      if (vertical) mode = 'vertical';
+      selected = vertical ? 0 : top;
+    } else if (options.kh !== undefined) {
+      const want = options.kh;
+      const chosen = [0, ...cand.options].find((v) => Math.abs(v - want) < 1e-9);
+      if (chosen !== undefined) {
+        selected = chosen;
+        mode = chosen === 0 ? 'static' : 'kh';
+      }
+    }
+    if (mode === 'vertical') selected = 0;
+    khChoice = { ...cand, selected, mode, vertical, verticalKv: vertical ? clean(-kv) : 0, isDefault: mode === defaultMode && selected === (defaultMode === 'kh' ? top : 0) };
   }
   const khSel = khChoice?.selected ?? 0;
+  const khMode: KhMode = khChoice?.mode ?? 'static';
 
   // Extensión del modelo (MB-E27.2) ─────────────────────────────────────────────────────────────────────────
   const hasBody = rects.length > 0;
   if (hasBody && crest <= 0) block('height', 'Altura retenida', es(crest), 'el terreno retenido no queda sobre el fondo de la excavación');
   const ready = hasBody && crest > 0;
-  const xL = clean(-Math.max(3 * crest, reach + 5, back + 3 * crest));
-  const xR = clean(Math.max(2 * crest, 10, front + 2));
+  // MB-E32.7: el dominio incluye el empotramiento D = |y_punta − y_fondo|: la crítica de una tablestaca profunda pasa bajo la punta (R-3-02).
+  // Solo la tablestaca: el contrato lo extiende al berlinés, pero con D el FHWA ej. 1 pasa de 1,563 a 1,5975 (Bishop) y las cifras de S1 (que conservan
+  // 1,563) dejan de calzar; la revisión solo mostró el defecto en tablestacas. Decisión del coordinador: agregar `'soldier_pile_lagging'` aquí.
+  const depth = EMBEDMENT_DOMAIN_KINDS.includes(kind) ? Math.abs(foot[1]) : 0;
+  const xL = clean(-Math.max(3 * (crest + depth), reach + 5, back + 3 * crest));
+  const xR = clean(Math.max(2 * (crest + depth), 10, front + 2));
   const yB = clean(foot[1] - Math.max(crest, 5));
   const entry: [number, number] = [xL, clean(-back - entryMargin)];
   const exit: [number, number] = [clean(front + EXIT_MARGIN), xR];
   // MB-E31.1: el caso estático no lleva sismo; con sismo, k_v va invertido al signo del talud.
-  const seismicOut = khSel > 0 ? { kh: khSel, kv: kv === 0 ? 0 : clean(-kv) } : null;
+  // MB-E32.5: el sismo solo vertical lleva k_h = 0 y k_v.
+  const seismicOut = khMode === 'static' ? null : { kh: khSel, kv: kv === 0 ? 0 : clean(-kv) };
   const title = wallTitleOf(doc);
 
   let seed: WallToSlopeSeed | null = null;
@@ -640,23 +718,32 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     if (khChoice === null) {
       add({ id: 'seismic', datum: 'Sismo', wall: 'Sin sismo en el muro', slope: 'Talud estático', status: 'copy' });
     } else {
-      const { options: offered, excluded, limit, selected, isDefault } = khChoice;
+      const { options: offered, excluded, limit, selected, isDefault, mode, unavailable, vertical } = khChoice;
       const lim = limit === null ? '' : ` (k_h,lím = ${es(limit, 3)})`;
       const named = excluded.length === 0 ? '' : `; no se ofrece${excluded.length === 1 ? '' : 'n'} k_h = ${excluded.map((v) => es(v, 3)).join(', ')}: sin solución en el muro${lim}`;
-      const why = selected === 0
-        ? offered.length === 0
-          ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática`
-          : 'el caso estático que eligió en el selector de k_h: la revisión va sin sismo'
-        : isDefault && offered.length > 1
-          ? 'el mayor con solución, que es el conservador; puede elegir otro en el selector de k_h'
-          : 'el valor que eligió en el selector de k_h';
+      let why: string;
+      if (mode === 'vertical') {
+        why = isDefault ? 'el caso del muro: k_h = 0 con solo la componente vertical; puede elegir el caso estático en el selector de k_h' : 'el caso solo vertical que eligió en el selector de k_h';
+      } else if (unavailable) {
+        why = 'el informe del muro no trae filas sísmicas ni k_h,lím: solo se ofrece el caso estático, la revisión va sin sismo';
+      } else if (mode === 'static') {
+        why = offered.length === 0 && isDefault ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática` : 'el caso estático que eligió en el selector de k_h: la revisión va sin sismo';
+      } else if (isDefault && offered.length > 1) {
+        why = 'el mayor con solución, que es el conservador; puede elegir otro en el selector de k_h';
+      } else if (isDefault) {
+        why = 'el único valor del muro con solución';
+      } else {
+        why = 'el valor que eligió en el selector de k_h';
+      }
+      // MB-E32.5: un k_v que el caso elegido no aplica se nombra, no se pierde.
+      const dropped = mode === 'static' && kv !== 0 ? `; no se aplica k_v = ${es(kv, 3)} del muro${vertical ? ' (elija «Solo vertical» para incluirlo)' : ''}` : '';
       add({
         id: 'kh',
         datum: 'k_h',
         wall: khText(at(seismic, 'kh')),
-        slope: selected === 0 ? 'Estático (k_h = 0)' : `k_h = ${es(selected, 3)}`,
+        slope: mode === 'vertical' ? `Solo vertical (k_h = 0, k_v = ${es(seismicOut!.kv, 3)})` : selected === 0 ? 'Estático (k_h = 0)' : `k_h = ${es(selected, 3)}`,
         status: 'convert',
-        note: `${why}${named}${selected > 0 ? '; la fuerza actúa hacia la excavación, en el sentido del deslizamiento' : ''}`,
+        note: `${why}${named}${selected > 0 ? '; la fuerza actúa hacia la excavación, en el sentido del deslizamiento' : ''}${dropped}`,
       });
       if (kv !== 0 && seismicOut) {
         add({
@@ -677,7 +764,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       wall: '',
       slope: `x de ${es(xL)} a ${es(xR)} m · y de ${es(yB)} a ${es(crest)} m`,
       status: 'convert',
-      note: 'del lado retenido, hasta el mayor de 3 H, el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de 2 H y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m',
+      note: 'del lado retenido, hasta el mayor de 3 (H + D), el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de 2 (H + D) y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m; D es el empotramiento bajo el fondo',
     });
     add({
       id: 'search',

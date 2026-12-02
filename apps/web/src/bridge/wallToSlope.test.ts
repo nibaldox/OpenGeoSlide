@@ -138,7 +138,7 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     expect(model.loads).toEqual([{ type: 'udl', id: 'sobrecarga', x1: -30.6, x2: -0.6, q: 11 }]);
   });
 
-  it('extensión: 3H = 30 m y el anclaje más largo + 5 m (19,2 m) por detrás; 2H a la derecha; el pie − H hacia abajo', () => {
+  it('extensión: 3H = 30 m y el anclaje más largo + 5 m (19,2 m) por detrás; 2H a la derecha; el pie − H hacia abajo (el berlinés conserva el dominio sin el empotramiento: MB-E32.7 solo cambia la tablestaca)', () => {
     const xs = model.regions.flatMap((x) => x.polygon.map((p) => p[0]));
     const ys = model.regions.flatMap((x) => x.polygon.map((p) => p[1]));
     expect(Math.min(...xs)).toBeCloseTo(-30.6, 9); // talón + 3H: la franja de 0,6 m + 30 m
@@ -299,16 +299,17 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(row(still, 'kv')).toBeUndefined();
   });
 
-  it('sismo: sin el informe se usa la lista del documento, sin k_v no hay fila de k_v y k_h = 0 deja el talud estático', () => {
+  it('sismo: con k_h,lím y sin filas se usa la lista del documento (MB-E32.5), sin k_v no hay fila de k_v y k_h = 0 deja el talud estático', () => {
     const doc = s2();
     const seismic = doc.seismic as Record<string, unknown>;
     seismic.kv = 0;
     seismic.kh = [0.1, 0.25, 0.15];
-    const d = wallToSlope(doc, {});
+    const limitOnly = { seismic: { kh_limit: 0.64 } };
+    const d = wallToSlope(doc, limitOnly);
     expect(seedOf(d).model.analysis.seismic).toEqual({ kh: 0.25, kv: 0 });
     expect(row(d, 'kv')).toBeUndefined();
     seismic.kh = [0];
-    const zero = wallToSlope(doc, {});
+    const zero = wallToSlope(doc, limitOnly);
     expect(seedOf(zero).model.analysis.seismic == null).toBe(true);
     expect(zero.kh).toBeNull();
     expect(row(zero, 'seismic')).toMatchObject({ wall: 'Sin sismo en el muro' });
@@ -354,7 +355,7 @@ describe('tablestaca en voladizo (Das)', () => {
   });
 
   it('agua (MB-E31.8): el mismo nivel a ambos lados, la hipótesis del muro; delante queda agua embalsada sobre el fondo', () => {
-    expect(model.water).toEqual({ unit_weight: 9.81, piezometric_line: [[-15.3, 3], [10, 3]] });
+    expect(model.water).toEqual({ unit_weight: 9.81, piezometric_line: [[-31.208037, 3], [20.805358, 3]] });
     expect(model.materials[0]).toMatchObject({ unit_weight: 15.9, unit_weight_sat: 19.33 });
     expect(model.materials[1]).toMatchObject({ unit_weight: 15.9, unit_weight_sat: 19.33 });
     expect(row(r, 'water')).toMatchObject({ status: 'convert', wall: 'Agua · profundidad = 2,00 m' });
@@ -368,14 +369,14 @@ describe('tablestaca en voladizo (Das)', () => {
     const doc = das();
     (doc.ground as Record<string, Record<string, number>>).water!.depth = 5;
     const dry = wallToSlope(doc, DAS_REPORT);
-    expect(seedOf(dry).model.water!.piezometric_line).toEqual([[-15.3, 0], [10, 0]]);
+    expect(seedOf(dry).model.water!.piezometric_line).toEqual([[-31.208037, 0], [20.805358, 0]]);
     expect(row(dry, 'water')!.note).not.toContain('embalsada');
   });
 
   it('sin sobrecarga ni sismo: ni udl ni seismic; la búsqueda entra detrás de la franja + 0,5 m', () => {
     expect(model.loads).toEqual([]);
     expect(model.analysis.seismic == null).toBe(true);
-    expect(model.analysis.search).toMatchObject({ entry: [-15.3, -0.8], exit: [0.1, 10] });
+    expect(model.analysis.search).toMatchObject({ entry: [-31.208037, -0.8], exit: [0.1, 20.805358] });
   });
 
   it('sin agua, el documento no trae piezométrica ni γ_sat', () => {
@@ -428,7 +429,7 @@ describe('bloqueos', () => {
   it('k_h de 1 o más no se ofrece (el talud admite k_h menor que 1) y no bloquea: queda el resto de la lista', () => {
     const doc = s2();
     (doc.seismic as Record<string, unknown>).kh = [0.5, 1.2];
-    const r = wallToSlope(doc, {});
+    const r = wallToSlope(doc, { seismic: { rows: [{ kh: 0.5, status: 'ok' }, { kh: 1.2, status: 'ok' }] } });
     expect(r.kh).toMatchObject({ options: [0.5], excluded: [1.2], selected: 0.5 });
     expect(r.seed).not.toBeNull();
     expect(r.rows.some((x) => x.id === 'kh' && x.status === 'block')).toBe(false);

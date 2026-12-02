@@ -86,6 +86,15 @@ export function lowestFs(cases: readonly WallRetainingCase[]): (FsExtreme & { ki
 }
 
 /**
+ * MB-E32.11: el mínimo del chip si es el deslizamiento sin pasivo (menor que los dos extremos que el HUD ya muestra); `null` si el
+ * mínimo del chip es el deslizamiento con pasivo o el volcamiento (empate incluido), que el HUD ya lleva.
+ */
+export function noPassiveMinimum(cases: readonly WallRetainingCase[]): (FsExtreme & { kind: FsColumn }) | null {
+  const low = lowestFs(cases);
+  return low !== null && low.kind === 'sliding_without_passive' ? low : null;
+}
+
+/**
  * El caso que dibuja la figura y que describe el HUD cuando hay una elección: el elegido en la tabla. Sin elección (`null`),
  * el que da el FS mínimo; y si no hay FS numérico, el caso por omisión del informe.
  */
@@ -166,8 +175,9 @@ function hudCompactParts(report: WallAnyReport, selected: string | null, warning
         avisos,
       ]);
     }
-    const ex = retainingExtremes(r.stability.cases);
+    const ex = { ...retainingExtremes(r.stability.cases), noPassive: noPassiveMinimum(r.stability.cases) };
     return parts([
+      ex.noPassive ? { text: `FS mín. ${fsText(ex.noPassive.value)} sin pasivo`, optional: false } : null,
       { text: `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`, optional: false },
       { text: `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`, optional: false },
       ex.sliding ? { text: CASE_LABEL[ex.sliding.caseId], optional: true } : null,
@@ -229,9 +239,14 @@ function hudBody(report: WallAnyReport, selected: string | null): HudBody | null
       };
     }
     const extremes = retainingExtremes(cases);
+    const noPassive = noPassiveMinimum(cases);
     return {
       title,
       lines: [
+        // MB-E32.11: el mínimo del chip (MB-E31.10) cuando es el deslizamiento sin pasivo, que las dos líneas de abajo no muestran.
+        ...(noPassive
+          ? [{ label: 'FS al deslizamiento sin pasivo (mínimo)', value: fsText(noPassive.value), detail: `Caso: ${CASE_LABEL[noPassive.caseId]} · es el FS mínimo del muro, el del chip` }]
+          : []),
         {
           label: 'FS al deslizamiento (mínimo)',
           value: extremes.sliding ? fsText(extremes.sliding.value) : NO_VALUE,

@@ -15,8 +15,8 @@ export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 
 /** Tolerancia de «horizontal» y de coincidencia de cotas, en m (MB-E24.3). */
 export const TERRAIN_TOLERANCE = 0.01;
-/** Distancia a la cara de los puntos donde se lee el suelo (MB-E24.3), en m. */
-const PROBE = 0.5;
+/** Un estrato cuenta en una zona si su área de intersección con ella pasa de esta fracción de H² (MB-E32.6). */
+const AREA_FRACTION = 1e-6;
 
 /** Un dato que va al documento de muro: ruta con puntos (`ground.soil.unit_weight`) y valor. */
 export interface BridgePatch {
@@ -50,8 +50,6 @@ export interface SlopeToWallOptions {
 
 /** MB-E31.9: el talud se creó desde un muro. */
 export const FROM_WALL_TEXT = 'Este talud se creó desde un muro: abra el muro original en lugar de crear otro.';
-/** Cada cuánto se muestrea el suelo bajo el fondo (MB-E31.9), m. */
-const BELOW_STEP = 0.5;
 
 /** Lo que el muro necesita para arrancar desde un talud (`WallInitial` de `wall/start.ts`): solo datos. */
 export interface BridgeSeed {
@@ -218,34 +216,63 @@ export function analyzeTerrain(regions: readonly Region[]): Terrain {
   };
 }
 
-/** Intervalos de y de un polígono sobre la vertical x = `x` (regla de semiabierto: un vértice no cuenta dos veces). */
-function verticalIntervals(polygon: readonly Point[], x: number): [number, number][] {
-  const ys: number[] = [];
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i]!;
-    const b = polygon[(i + 1) % polygon.length]!;
-    if (a[0] === b[0]) continue;
-    if ((a[0] <= x && x < b[0]) || (b[0] <= x && x < a[0])) ys.push(a[1] + ((x - a[0]) * (b[1] - a[1])) / (b[0] - a[0]));
+/** Un rectángulo `[x0, y0, x1, y1]`. */
+export type Box = readonly [number, number, number, number];
+
+/** Área del polígono `polygon` dentro del rectángulo `box`, exacta (recorte de Sutherland–Hodgman contra los cuatro lados; vale para polígonos cóncavos). */
+export function clipArea(polygon: readonly Point[], box: Box): number {
+  const [x0, y0, x1, y1] = box;
+  // Cada lado: ¿está dentro? y el cruce del segmento con el lado.
+  const sides: { inside: (p: Point) => boolean; cut: (a: Point, b: Point) => Point }[] = [
+    { inside: (p) => p[0] >= x0, cut: (a, b) => [x0, a[1] + ((x0 - a[0]) * (b[1] - a[1])) / (b[0] - a[0])] },
+    { inside: (p) => p[0] <= x1, cut: (a, b) => [x1, a[1] + ((x1 - a[0]) * (b[1] - a[1])) / (b[0] - a[0])] },
+    { inside: (p) => p[1] >= y0, cut: (a, b) => [a[0] + ((y0 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y0] },
+    { inside: (p) => p[1] <= y1, cut: (a, b) => [a[0] + ((y1 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y1] },
+  ];
+  let poly: Point[] = polygon.map((p) => [p[0], p[1]] as Point);
+  for (const side of sides) {
+    const next: Point[] = [];
+    for (let i = 0; i < poly.length; i += 1) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const aIn = side.inside(a);
+      const bIn = side.inside(b);
+      if (aIn !== bIn) next.push(side.cut(a, b));
+      if (bIn) next.push(b);
+    }
+    poly = next;
+    if (poly.length === 0) return 0;
   }
-  ys.sort((p, q) => p - q);
-  const out: [number, number][] = [];
-  for (let i = 0; i + 1 < ys.length; i += 2) out.push([ys[i]!, ys[i + 1]!]);
-  return out;
+  let area = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(area) / 2;
 }
 
-/** Índice de la región que contiene el punto (par-impar), o −1. */
-function regionAt(regions: readonly Region[], x: number, y: number): number {
-  return regions.findIndex((r) => verticalIntervals(r.polygon, x).some(([lo, hi]) => y >= lo && y <= hi));
+/** Un material presente en una zona: su área de intersección total y la primera región que lo trae en ella. */
+interface ZoneMaterial {
+  id: string;
+  area: number;
+  region: number;
 }
 
-/** Índices de las regiones que ocupan algún tramo de la vertical `x` entre `y0` y `y1` (más de la tolerancia). */
-function regionsAlong(regions: readonly Region[], x: number, y0: number, y1: number): number[] {
-  const out: number[] = [];
+/**
+ * Materiales distintos (por `id`: dos regiones del mismo material son uno) con área de intersección con `box` mayor que
+ * `AREA_FRACTION·H²` (MB-E32.6), de mayor a menor área.
+ */
+function zoneMaterials(regions: readonly Region[], box: Box, height: number): ZoneMaterial[] {
+  const byId = new Map<string, ZoneMaterial>();
   regions.forEach((r, k) => {
-    const covered = verticalIntervals(r.polygon, x).some(([lo, hi]) => Math.min(hi, y1) - Math.max(lo, y0) > TERRAIN_TOLERANCE);
-    if (covered) out.push(k);
+    const area = clipArea(r.polygon, box);
+    if (area <= 0) return;
+    const prev = byId.get(r.material);
+    if (prev) prev.area += area;
+    else byId.set(r.material, { id: r.material, area, region: k });
   });
-  return out;
+  return [...byId.values()].filter((m) => m.area > AREA_FRACTION * height * height).sort((a, b) => b.area - a.area);
 }
 
 // ── Mapeo ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -367,16 +394,33 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   };
 
   if (terrain.ok) {
-    const xr = terrain.xCrest + terrain.dir * PROBE;
-    const along = regionsAlong(regions, xr, terrain.yLow, terrain.yHigh);
-    const retainedIdx = regionAt(regions, xr, terrain.yLow + terrain.height / 2);
-    if (along.length > 1) {
-      block('retained-strata', 'Suelo retenido', `${along.length} materiales entre las mesetas`, 'el muro admite un solo estrato retenido', `/regions/${along[0]}/material`);
-    } else if (retainedIdx < 0) {
+    // MB-E32.6: el suelo sale de la intersección exacta de las regiones con dos rectángulos, sin muestreo. H es la altura del muro.
+    // Con la cara vertical, x_cara = xCrest = xToe; con una cara inclinada, el retenido arranca en el pie y cubre 2H detrás de la coronación.
+    const H = terrain.height;
+    const { dir } = terrain;
+    const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
+    const [rx0, rx1] = span(terrain.xToe, terrain.xCrest + dir * 2 * H);
+    const retainedBox: Box = [rx0, terrain.yLow, rx1, terrain.yHigh];
+    const [bx0, bx1] = span(terrain.xToe - dir * H, terrain.xToe + dir * 2 * H);
+    const belowBox: Box = [bx0, terrain.yLow - H, bx1, terrain.yLow];
+    const nameOf = (id: string): string => `«${materials.find((x) => x.id === id)?.name ?? id}»`;
+    const namesOf = (zone: readonly ZoneMaterial[]): string => zone.map((z) => nameOf(z.id)).join(', ');
+    const retainedZone = zoneMaterials(regions, retainedBox, H);
+    const belowZone = spec.below !== null || kind === 'cantilever_sheet_pile' ? zoneMaterials(regions, belowBox, H) : [];
+
+    if (retainedZone.length > 1) {
+      block(
+        'retained-strata',
+        'Suelo retenido',
+        `${retainedZone.length} materiales hasta ${es(2 * H)} m detrás de la cara: ${namesOf(retainedZone)}`,
+        'el muro admite un solo estrato retenido',
+        `/regions/${Math.min(...retainedZone.map((z) => z.region))}/material`,
+      );
+    } else if (retainedZone.length === 0) {
       block('retained-none', 'Suelo retenido', 'sin región', 'no hay suelo en el lado retenido, junto a la cara', '/regions');
     } else {
-      const m = materials.find((x) => x.id === regions[retainedIdx]!.material);
-      if (!m) block('retained-none', 'Suelo retenido', 'sin material', 'la región retenida no tiene un material que exista', `/regions/${retainedIdx}/material`);
+      const m = materials.find((x) => x.id === retainedZone[0]!.id);
+      if (!m) block('retained-none', 'Suelo retenido', 'sin material', 'la región retenida no tiene un material que exista', `/regions/${retainedZone[0]!.region}/material`);
       else {
         retainedMaterial = m;
         usedMaterialIds.add(m.id);
@@ -384,23 +428,31 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
       }
     }
     if (spec.below) {
-      const xb = terrain.xToe - terrain.dir * PROBE;
-      const belowIdx = regionAt(regions, xb, terrain.yLow - PROBE);
-      // MB-E31.9: el muro admite un solo estrato bajo el fondo, y empotra hasta ~H: se muestrea cada 0,5 m hasta H bajo el fondo.
-      const under = new Map<string, number>();
-      for (let d = BELOW_STEP; d <= terrain.height + 1e-9; d += BELOW_STEP) {
-        const idx = regionAt(regions, xb, terrain.yLow - d);
-        if (idx >= 0 && !under.has(regions[idx]!.material)) under.set(regions[idx]!.material, idx);
+      // MB-E32.6: el muro admite un solo estrato bajo el fondo; el rectángulo cubre H bajo el fondo, H hacia la excavación y 2H hacia el retenido.
+      if (belowZone.length > 1) {
+        const second = [...belowZone].sort((a, b) => a.region - b.region)[1]!;
+        block('below-strata', 'Suelo bajo el fondo', `${belowZone.length} materiales hasta ${es(H)} m bajo el fondo: ${namesOf(belowZone)}`, 'el muro admite un solo estrato bajo el fondo', `/regions/${second.region}/material`);
       }
-      if (under.size > 1) {
-        block('below-strata', 'Suelo bajo el fondo', `${under.size} materiales hasta ${es(terrain.height)} m bajo el fondo`, 'el muro admite un solo estrato bajo el fondo', `/regions/${[...under.values()][1]}/material`);
-      }
-      const m = belowIdx < 0 ? undefined : materials.find((x) => x.id === regions[belowIdx]!.material);
-      if (belowIdx < 0 || !m) {
-        block('below-none', 'Suelo bajo el fondo', 'sin región', 'no hay suelo bajo el fondo de la excavación', belowIdx < 0 ? '/regions' : `/regions/${belowIdx}/material`);
+      const m = belowZone.length === 0 ? undefined : materials.find((x) => x.id === belowZone[0]!.id);
+      if (belowZone.length === 0 || !m) {
+        block('below-none', 'Suelo bajo el fondo', 'sin región', 'no hay suelo bajo el fondo de la excavación', belowZone.length === 0 ? '/regions' : `/regions/${belowZone[0]!.region}/material`);
       } else {
         usedMaterialIds.add(m.id);
         soilRows(spec.below, m, materials.indexOf(m), 'below');
+      }
+    } else if (kind === 'cantilever_sheet_pile' && retainedZone.length <= 1) {
+      // MB-E32.6 (R-3-03): la tablestaca tiene un solo suelo para los dos lados, así que también se revisa la zona bajo el fondo.
+      const all = new Map<string, ZoneMaterial>();
+      for (const z of [...retainedZone, ...belowZone]) if (!all.has(z.id)) all.set(z.id, z);
+      if (all.size > 1) {
+        const zones = [...all.values()];
+        block(
+          'below-strata',
+          'Suelo bajo el fondo',
+          `${zones.length} materiales entre el retenido y hasta ${es(H)} m bajo el fondo: ${namesOf(zones)}`,
+          'la tablestaca admite un solo suelo, el mismo a los dos lados',
+          `/regions/${(belowZone.find((z) => z.id !== retainedZone[0]?.id) ?? zones[1]!).region}/material`,
+        );
       }
     }
     const used = new Set(regions.map((r) => r.material));
