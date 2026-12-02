@@ -1,0 +1,53 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "units": "SI",
+  "meta": {
+    "id": "chip_B_overturning_min",
+    "title": "Voladizo chip chip_B_overturning_min"
+  },
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24,
+    "stem": {
+      "height": 6,
+      "thickness": 0.4
+    },
+    "base": {
+      "thickness": 0.5,
+      "toe": 0.5,
+      "heel": 1.2
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19,
+      "friction_angle": 28,
+      "cohesion": 0
+    },
+    "foundation": {
+      "unit_weight": 20,
+      "friction_angle": 42,
+      "cohesion": 40
+    },
+    "front_cover": 0.6,
+    "surcharge": 15,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6667,
+    "base_friction_ratio": 0.6667,
+    "base_adhesion": 35
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_base_bottom",
+      "reduction": 1,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  }
+}
