@@ -22,25 +22,24 @@
 //!   accumulated in index order: the output is the same with and without it, bit by bit (F9.3);
 //! - every serialized number is finite; a quotient that is not is `InvalidModel` E-21 (F9.7).
 
-// The `pub(crate)` stubs below are not called until E2 wires them (it deletes this line).
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use crate::methods::{SolveOptions, SolveStatus};
-use crate::model::{Material, MaterialModel, MethodKind, Model, ReliabilityMethod, StrengthState};
+use crate::model::{
+    Material, MaterialModel, MethodKind, Model, ProbMode, ReliabilityMethod, StrengthState,
+};
 use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
 use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
     AnalysisReport, BetaOut, FailureCount, FosStats, HistogramOut, PofOut, ProbVariableOut,
-    ProbabilisticReport, ReliabilityMethodOut, SamplesOut, SensitivityMethodOut, SurfaceOut,
-    TaylorOut, TaylorTerm,
+    ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut, SensitivityMethodOut,
+    SensitivityOut, SurfaceOut, TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
-use crate::{OgsError, Prepared, SampleFailure, evaluate_surface_raw};
+use crate::{OgsError, Prepared, SampleFailure, analyze_method, evaluate_surface_raw};
 
 /// `Φ⁻¹(0.975)`: the `z` of the Wilson interval at 95 % (not 1.96; `PROPUESTA.md` §3.9).
 pub const Z95: f64 = 1.959963984540054;
@@ -146,9 +145,212 @@ pub fn run(
         }
         _ => None,
     };
-    let _ = (prepared, report, draw);
-    todo!("M2-E2")
+    // Global notes (F9.7): a variable of a material with no `source`, and a truncation that cuts a mass of 1e-6 or more.
+    let mut warnings = Vec::new();
+    if variables
+        .iter()
+        .any(|v| v.source.is_none() && v.target.material.is_some())
+    {
+        warnings.push(VARIABLES_WITHOUT_SOURCE.to_string());
+    }
+    if variables.iter().any(|v| v.lost >= sample::TRUNCATED_MASS) {
+        warnings.push(PROB_TRUNCATED_VARIABLES.to_string());
+    }
+    let mut out = ProbabilisticReport {
+        variables: variables.iter().map(variable_out).collect(),
+        correlation: r.clone(),
+        warnings,
+        reliability: None,
+        sensitivity: None,
+    };
+    // `fixed_surface`: the surface of each method is the one of the deterministic report (zero extra searches).
+    let fixed = fixed_surfaces(model, report);
+    if let Some(rel) = &spec.reliability {
+        let method = rel.method;
+        let sampled = method != ReliabilityMethod::Taylor;
+        let search_per_sample = rel.mode() == ProbMode::SearchPerSample;
+        let mut results = Vec::with_capacity(fixed.len());
+        for ((m, surface), method_report) in fixed.iter().zip(&report.results) {
+            let surface_out = &method_report.surface;
+            results.push(match &draw {
+                Some(draw) => {
+                    // `search_per_sample`: the surface of each sample is the one of its own search (no surface here).
+                    let (f, causes) = run_samples(
+                        model,
+                        prepared,
+                        variables,
+                        &draw.x,
+                        *m,
+                        (!search_per_sample).then_some(surface),
+                    );
+                    reliability_stats(
+                        *m,
+                        surface_out.clone(),
+                        &f,
+                        &causes,
+                        &draw.x,
+                        variables,
+                        rel.store_samples(),
+                    )
+                }
+                None => taylor(model, prepared, variables, &r, *m, (surface, surface_out))?,
+            });
+        }
+        out.reliability = Some(ReliabilityOut {
+            method,
+            mode: sampled.then(|| rel.mode()),
+            samples: sampled.then(|| rel.samples()),
+            seed: sampled.then(|| rel.seed()),
+            results,
+        });
+    }
+    // The sensitivity is always on the fixed surface (F9.6).
+    if let Some(sens) = &spec.sensitivity {
+        let (points, span_sd) = (sens.points(), sens.span_sd());
+        let mut results = Vec::with_capacity(fixed.len());
+        for ((m, surface), method_report) in fixed.iter().zip(&report.results) {
+            results.push(sensitivity(
+                model,
+                prepared,
+                variables,
+                *m,
+                (surface, &method_report.surface),
+                (points, span_sd),
+            )?);
+        }
+        out.sensitivity = Some(SensitivityOut {
+            points,
+            span_sd,
+            results,
+        });
+    }
+    check_finite(&out)?;
+    Ok(out)
 }
+
+/// E-21: every number of the report is finite (the rule of finitude of the engine: a `null` in the output rejects the
+/// whole report in the web). The indices that are `None` by design (σ = 0, μ ≤ 0) are not numbers and pass.
+fn check_finite(out: &ProbabilisticReport) -> Result<(), OgsError> {
+    fn finite(x: f64, what: impl FnOnce() -> String) -> Result<(), OgsError> {
+        if x.is_finite() {
+            Ok(())
+        } else {
+            Err(crate::invalid(format!(
+                "el resultado probabilístico no es finito ({})",
+                what()
+            )))
+        }
+    }
+    fn finite_opt(x: Option<f64>, what: impl FnOnce() -> String) -> Result<(), OgsError> {
+        x.map_or(Ok(()), |x| finite(x, what))
+    }
+    for v in &out.variables {
+        for (name, x) in [
+            ("value", v.value),
+            ("sd", v.sd),
+            ("effective_mean", v.effective_mean),
+            ("effective_sd", v.effective_sd),
+        ] {
+            finite(x, || format!("la variable '{}': {name}", v.id))?;
+        }
+    }
+    for (i, row) in out.correlation.iter().enumerate() {
+        for &x in row {
+            finite(x, || format!("la matriz de correlación, fila {i}"))?;
+        }
+    }
+    if let Some(rel) = &out.reliability {
+        for m in &rel.results {
+            let method = crate::method_name(m.method);
+            let at = |what: &str| format!("{method}: {what}");
+            if let Some(f) = &m.fos {
+                finite(f.mean, || at("fos.mean"))?;
+                finite(f.sd, || at("fos.sd"))?;
+                for (name, x) in [
+                    ("fos.min", f.min),
+                    ("fos.max", f.max),
+                    ("fos.p5", f.p5),
+                    ("fos.p50", f.p50),
+                    ("fos.p95", f.p95),
+                ] {
+                    finite_opt(x, || at(name))?;
+                }
+            }
+            if let Some(p) = &m.pof {
+                finite(p.value, || at("pof.value"))?;
+                finite(p.ci_low, || at("pof.ci_low"))?;
+                finite(p.ci_high, || at("pof.ci_high"))?;
+                finite_opt(p.upper_bound, || at("pof.upper_bound"))?;
+            }
+            if let Some(b) = &m.beta {
+                for (name, x) in [
+                    ("beta.normal", b.normal),
+                    ("beta.lognormal", b.lognormal),
+                    ("beta.pof_normal", b.pof_normal),
+                    ("beta.pof_lognormal", b.pof_lognormal),
+                ] {
+                    finite_opt(x, || at(name))?;
+                }
+            }
+            if let Some(h) = &m.histogram {
+                finite(h.min, || at("histogram.min"))?;
+                finite(h.max, || at("histogram.max"))?;
+            }
+            if let Some(t) = &m.taylor {
+                finite(t.fos_mean, || at("taylor.fos_mean"))?;
+                finite(t.sd, || at("taylor.sd"))?;
+                for term in &t.terms {
+                    for (name, x) in [
+                        ("fos_plus", term.fos_plus),
+                        ("fos_minus", term.fos_minus),
+                        ("step_plus", term.step_plus),
+                        ("step_minus", term.step_minus),
+                        ("half_delta", term.half_delta),
+                    ] {
+                        finite(x, || at(&format!("taylor.{}.{name}", term.variable)))?;
+                    }
+                }
+            }
+            if let Some(s) = &m.samples {
+                for row in &s.values {
+                    for &x in row {
+                        finite(x, || at("samples.values"))?;
+                    }
+                }
+                for &x in s.fos.iter().flatten() {
+                    finite(x, || at("samples.fos"))?;
+                }
+            }
+        }
+    }
+    if let Some(sens) = &out.sensitivity {
+        for m in &sens.results {
+            let method = crate::method_name(m.method);
+            for v in &m.variables {
+                let at = |what: &str| format!("{method}: sensitivity.{}.{what}", v.variable);
+                for &x in &v.values {
+                    finite(x, || at("values"))?;
+                }
+                for &x in v.fos.iter().flatten() {
+                    finite(x, || at("fos"))?;
+                }
+                for (name, x) in [
+                    ("fos_at_low", v.fos_at_low),
+                    ("fos_at_high", v.fos_at_high),
+                    ("swing", v.swing),
+                ] {
+                    finite_opt(x, || at(name))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Informative note: a material variable has no `source` (F9.2).
+pub const VARIABLES_WITHOUT_SOURCE: &str = "variables_without_source";
+/// Informative note: some variable loses a mass of 1e-6 or more by its truncation (F9.7).
+pub const PROB_TRUNCATED_VARIABLES: &str = "prob_truncated_variables";
 
 /// `Σ x` in index order (`ref_prob.seq_sum`: a strict accumulation, not a pairwise sum). **M2-E2.**
 pub fn seq_sum(x: &[f64]) -> f64 {
@@ -464,14 +666,96 @@ pub(crate) fn fixed_surfaces(model: &Model, report: &AnalysisReport) -> Vec<(Met
 /// (`search_per_sample`). **M2-E2.**
 #[allow(clippy::type_complexity)]
 pub(crate) fn run_samples(
-    _model: &Model,
-    _prepared: &Prepared,
-    _variables: &[Variable],
-    _x: &[Vec<f64>],
-    _method: MethodKind,
-    _surface: Option<&Surface>,
+    model: &Model,
+    prepared: &Prepared,
+    variables: &[Variable],
+    x: &[Vec<f64>],
+    method: MethodKind,
+    surface: Option<&Surface>,
 ) -> (Vec<Option<f64>>, Vec<Option<FailureCause>>) {
-    todo!("M2-E2")
+    // Each row depends only on itself (the generator is a counter, the clone of `prepared` is its own), so the order of
+    // evaluation and the number of threads change nothing; the results are gathered by index.
+    let rows = map_range(x.len(), |k| {
+        let row = &x[k];
+        match surface {
+            Some(surface) => apply_sample(model, prepared, variables, row)
+                .and_then(|sample| evaluate_sample(model, &sample, method, surface))
+                .map_err(failure_cause),
+            None => apply_sample(model, prepared, variables, row)
+                .map_err(failure_cause)
+                .and_then(|sample| search_sample(model, &sample, method)),
+        }
+    });
+    let mut f = Vec::with_capacity(rows.len());
+    let mut causes = Vec::with_capacity(rows.len());
+    for row in rows {
+        match row {
+            Ok(fos) => {
+                f.push(Some(fos));
+                causes.push(None);
+            }
+            Err(cause) => {
+                f.push(None);
+                causes.push(Some(cause));
+            }
+        }
+    }
+    (f, causes)
+}
+
+/// `0..n` mapped to a vector in index order: in parallel with the feature `parallel` and in order without it; the
+/// output is the same in both builds.
+#[cfg(feature = "parallel")]
+fn map_range<R, F>(n: usize, f: F) -> Vec<R>
+where
+    R: Send,
+    F: Fn(usize) -> R + Sync + Send,
+{
+    use rayon::prelude::*;
+    (0..n).into_par_iter().map(f).collect()
+}
+
+#[cfg(not(feature = "parallel"))]
+fn map_range<R, F>(n: usize, f: F) -> Vec<R>
+where
+    F: Fn(usize) -> R + Sync,
+{
+    (0..n).map(f).collect()
+}
+
+/// `search_per_sample`: the whole search of the document, repeated on the sample already applied in `prepared`, and the
+/// factor of safety of the critical surface it finds (`ref_prob.CliEvaluator.fos` with `surface = None`).
+fn search_sample(
+    model: &Model,
+    prepared: &Prepared,
+    method: MethodKind,
+) -> Result<f64, FailureCause> {
+    let report = match analyze_method(
+        model,
+        &prepared.pm,
+        &prepared.load_case,
+        method,
+        &prepared.opts,
+    ) {
+        Ok(report) => report,
+        // No admissible surface in this sample: the reference says `invalid: no_valid_surface`.
+        Err(OgsError::NoValidSurface(_) | OgsError::NoSurface) => {
+            return Err((SolveStatus::Invalid, "no_valid_surface".to_string()));
+        }
+        Err(_) => return Err((SolveStatus::Invalid, "invalid_model".to_string())),
+    };
+    if report.status != SolveStatus::Converged {
+        let reason = report.warnings.first().cloned().unwrap_or_default();
+        return Err((report.status, reason));
+    }
+    match report.fos {
+        Some(fos) if !fos.is_finite() => {
+            Err((SolveStatus::Converged, "non_finite_fos".to_string()))
+        }
+        Some(fos) if fos > 0.0 => Ok(fos),
+        Some(_) => Err((SolveStatus::Converged, "non_positive_fos".to_string())),
+        None => Err((SolveStatus::Converged, "non_finite_fos".to_string())),
+    }
 }
 
 /// Statistics, PoF and `β` of the valid samples, in index order, and the notes and warnings of the method
@@ -731,9 +1015,8 @@ pub(crate) fn sensitivity(
     _prepared: &Prepared,
     _variables: &[Variable],
     _method: MethodKind,
-    _surface: &Surface,
-    _points: usize,
-    _span_sd: f64,
+    (_surface, _surface_out): (&Surface, &SurfaceOut),
+    (_points, _span_sd): (usize, f64),
 ) -> Result<SensitivityMethodOut, OgsError> {
     todo!("M2-E2")
 }
@@ -1029,5 +1312,310 @@ mod tests {
         assert!(out.warnings.is_empty());
         // F(μ) of Taylor is the deterministic FS, bit by bit.
         assert_eq!(Some(t.fos_mean), report.results[0].fos);
+    }
+
+    // ------------------------------------------------------------------- the cross-check with the CLI of the v0.7.0
+
+    fn run_vectors() -> Vec<Value> {
+        serde_json::from_str(&read("crates/ogs-core/tests/data/m2_run/run_vectors.json"))
+            .expect("run_vectors.json")
+    }
+
+    /// `"f64:<hex>"` of the vectors.
+    fn bits(v: &Value) -> Option<f64> {
+        let s = v.as_str()?;
+        Some(f64::from_bits(
+            u64::from_str_radix(s.strip_prefix("f64:").expect("hex"), 16).expect("hex"),
+        ))
+    }
+
+    /// The model of a scenario, its prepared form, its variables, the rows, the report of the deterministic analysis and
+    /// the fixed surface of each method.
+    #[allow(clippy::type_complexity)]
+    fn scenario(
+        sc: &Value,
+    ) -> (
+        Model,
+        Prepared,
+        Vec<Variable>,
+        Vec<Vec<f64>>,
+        AnalysisReport,
+        Vec<(MethodKind, Surface)>,
+    ) {
+        let name = sc["name"].as_str().unwrap();
+        let model: Model =
+            serde_json::from_value(sc["model"].clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let prepared = prepare(&model).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let vars = prob::validate(&model).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let x: Vec<Vec<f64>> = sc["x"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                row.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| bits(v).unwrap())
+                    .collect()
+            })
+            .collect();
+        let report = run_prepared(&model, &prepared).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let fixed = fixed_surfaces(&model, &report);
+        (model, prepared, vars, x, report, fixed)
+    }
+
+    /// Every scenario, every method and every row: the engine gives the factor of safety that the CLI of the v0.7.0 gave
+    /// (`ref_prob.apply_sample` + `CliEvaluator.fos`) and fails the rows that it failed, with the same status.
+    #[test]
+    fn run_samples_is_the_cli_of_the_v0_7_0_in_every_row_of_every_scenario() {
+        let scenarios = run_vectors();
+        assert!(
+            scenarios.len() >= 11,
+            "sin escenarios un éxito vacío no cuenta"
+        );
+        let (mut compared, mut failed, mut worst) = (0_usize, 0_usize, 0.0_f64);
+        let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
+        for sc in &scenarios {
+            let name = sc["name"].as_str().unwrap();
+            let search = sc["search_per_sample"].as_bool().unwrap();
+            let (model, prepared, vars, x, _, fixed) = scenario(sc);
+            let results = sc["results"].as_array().unwrap();
+            assert_eq!(fixed.len(), results.len(), "{name}");
+            for ((method, surface), expected) in fixed.iter().zip(results) {
+                let what = format!("{name}/{}", crate::method_name(*method));
+                assert_eq!(expected["method"], crate::method_name(*method), "{what}");
+                let (f, causes) = run_samples(
+                    &model,
+                    &prepared,
+                    &vars,
+                    &x,
+                    *method,
+                    (!search).then_some(surface),
+                );
+                assert_eq!((f.len(), causes.len()), (x.len(), x.len()), "{what}");
+                for k in 0..x.len() {
+                    let want = bits(&expected["f"][k]);
+                    let cause = expected["causes"][k].as_str();
+                    match (f[k], want) {
+                        (Some(got), Some(want)) => {
+                            let rel = (got - want).abs() / want.abs();
+                            worst = worst.max(rel);
+                            assert!(
+                                rel <= 1e-12,
+                                "{what} fila {k}: {got:e} contra {want:e} de la v0.7.0"
+                            );
+                            assert!(causes[k].is_none(), "{what} fila {k}");
+                        }
+                        (None, None) => {
+                            let (status, reason) = causes[k].clone().expect("a cause");
+                            let want_status = cause.expect("cause").split(": ").next().unwrap();
+                            assert_eq!(
+                                status_name(status),
+                                want_status,
+                                "{what} fila {k}: {reason}"
+                            );
+                            *reasons.entry(cause_text(&(status, reason))).or_default() += 1;
+                            failed += 1;
+                        }
+                        other => {
+                            panic!("{what} fila {k}: {other:?} (causa de la v0.7.0: {cause:?})")
+                        }
+                    }
+                    compared += 1;
+                }
+            }
+        }
+        eprintln!(
+            "cruce con la v0.7.0: {compared} filas, {failed} fallidas, máxima diferencia relativa de F {worst:e}"
+        );
+        eprintln!("causas de las fallidas (estado: razón del motor): {reasons:?}");
+        assert!(compared >= 1000, "{compared}");
+        // The failed rows exist (s11: Spencer with the water above the ground) and the causes are never empty of status.
+        assert!(failed >= 30, "{failed}");
+    }
+
+    /// The fixed surface of the engine is the surface of the report of the deterministic analysis of the reference, and the
+    /// critical circle of each method is not the one of its neighbour (each method has its own).
+    #[test]
+    fn the_fixed_surface_of_each_method_is_the_one_of_the_deterministic_report() {
+        for sc in &run_vectors() {
+            let name = sc["name"].as_str().unwrap();
+            let (_, _, _, _, report, fixed) = scenario(sc);
+            for ((_, surface), (result, expected)) in fixed
+                .iter()
+                .zip(report.results.iter().zip(sc["results"].as_array().unwrap()))
+            {
+                if let (Surface::Circle(c), Some(xc)) =
+                    (surface, expected["surface"]["xc"].as_f64())
+                {
+                    let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs().max(1.0);
+                    assert!(
+                        close(c.xc, xc)
+                            && close(c.yc, expected["surface"]["yc"].as_f64().unwrap())
+                            && close(c.r, expected["surface"]["r"].as_f64().unwrap()),
+                        "{name}: {c:?} contra {}",
+                        expected["surface"]
+                    );
+                }
+                assert!(result.fos.is_some() || name.starts_with("s11"), "{name}");
+            }
+        }
+    }
+
+    /// The same rows give the same output in any order of evaluation and with any number of threads: `run_samples` is the
+    /// sequential loop of `apply_sample` and `evaluate_sample`, bit by bit (F9.3).
+    #[test]
+    fn run_samples_is_the_sequential_loop_bit_by_bit_and_independent_of_the_order() {
+        for sc in &run_vectors() {
+            let name = sc["name"].as_str().unwrap();
+            if sc["search_per_sample"].as_bool().unwrap() {
+                continue;
+            }
+            let (model, prepared, vars, x, _, fixed) = scenario(sc);
+            for (method, surface) in &fixed {
+                let (f, causes) = run_samples(&model, &prepared, &vars, &x, *method, Some(surface));
+                let sequential: Vec<Result<f64, FailureCause>> = x
+                    .iter()
+                    .map(|row| {
+                        apply_sample(&model, &prepared, &vars, row)
+                            .and_then(|p| evaluate_sample(&model, &p, *method, surface))
+                            .map_err(failure_cause)
+                    })
+                    .collect();
+                // The reverse order of evaluation gives the same value for each index.
+                let reversed: Vec<(usize, Result<f64, FailureCause>)> = (0..x.len())
+                    .rev()
+                    .map(|k| {
+                        let r = apply_sample(&model, &prepared, &vars, &x[k])
+                            .and_then(|p| evaluate_sample(&model, &p, *method, surface))
+                            .map_err(failure_cause);
+                        (k, r)
+                    })
+                    .collect();
+                for (k, r) in reversed {
+                    assert_eq!(r, sequential[k], "{name} fila {k}: orden inverso");
+                }
+                for (k, seq) in sequential.iter().enumerate() {
+                    match seq {
+                        Ok(v) => {
+                            assert_eq!(
+                                f[k].map(f64::to_bits),
+                                Some(v.to_bits()),
+                                "{name} fila {k}"
+                            );
+                            assert!(causes[k].is_none());
+                        }
+                        Err(c) => {
+                            assert_eq!(f[k], None, "{name} fila {k}");
+                            assert_eq!(causes[k].as_ref(), Some(c), "{name} fila {k}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// With the feature `parallel`, 1, 2 and 7 threads give the output of the sequential loop, bit by bit.
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn run_samples_gives_the_same_output_with_any_number_of_threads() {
+        for sc in run_vectors().iter().take(6) {
+            let name = sc["name"].as_str().unwrap();
+            let search = sc["search_per_sample"].as_bool().unwrap();
+            let (model, prepared, vars, x, _, fixed) = scenario(sc);
+            let (method, surface) = &fixed[0];
+            let surface = (!search).then_some(surface);
+            let reference = run_samples(&model, &prepared, &vars, &x, *method, surface);
+            for threads in [1, 2, 7] {
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .expect("pool");
+                let again =
+                    pool.install(|| run_samples(&model, &prepared, &vars, &x, *method, surface));
+                assert_eq!(again, reference, "{name} con {threads} hilos");
+            }
+        }
+    }
+
+    /// The digest (FNV-1a over the bits of every F and the text of every cause) of all the scenarios: it is printed so that
+    /// the gate can compare the build with `parallel` against the one without it (the values come from the system `libm`:
+    /// no bit is asserted here, only against the CLI in the test above).
+    #[test]
+    fn digest_of_the_samples_for_the_gate() {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let mut feed = |bytes: &[u8]| {
+            for b in bytes {
+                hash ^= u64::from(*b);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        for sc in &run_vectors() {
+            let search = sc["search_per_sample"].as_bool().unwrap();
+            let (model, prepared, vars, x, _, fixed) = scenario(sc);
+            for (method, surface) in &fixed {
+                let (f, causes) = run_samples(
+                    &model,
+                    &prepared,
+                    &vars,
+                    &x,
+                    *method,
+                    (!search).then_some(surface),
+                );
+                for (f, cause) in f.iter().zip(&causes) {
+                    feed(&f.map_or(u64::MAX, f64::to_bits).to_le_bytes());
+                    feed(cause.as_ref().map_or(String::new(), cause_text).as_bytes());
+                }
+            }
+        }
+        eprintln!("m2_run digest de las muestras: {hash:016x}");
+    }
+
+    /// E-21: a number that is not finite in the report is `InvalidModel`, with the name of the quantity.
+    #[test]
+    fn a_number_that_is_not_finite_is_invalid_model_e21() {
+        let model = v101();
+        let (prepared, fixed, report) = v101_fixed(&model);
+        let vars = prob::validate(&model).expect("validate");
+        let r = sample::correlation_matrix(&vars, &[]);
+        let taylor_out = taylor(
+            &model,
+            &prepared,
+            &vars,
+            &r,
+            MethodKind::Bishop,
+            (&fixed[0].1, &report.results[0].surface),
+        )
+        .expect("taylor");
+        let make = |edit: &dyn Fn(&mut ReliabilityMethodOut)| {
+            let mut m = taylor_out.clone();
+            edit(&mut m);
+            ProbabilisticReport {
+                variables: Vec::new(),
+                correlation: Vec::new(),
+                warnings: Vec::new(),
+                reliability: Some(ReliabilityOut {
+                    method: ReliabilityMethod::Taylor,
+                    mode: None,
+                    samples: None,
+                    seed: None,
+                    results: vec![m],
+                }),
+                sensitivity: None,
+            }
+        };
+        assert!(check_finite(&make(&|_| {})).is_ok());
+        let err = check_finite(&make(&|m| m.fos.as_mut().unwrap().sd = f64::INFINITY)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "InvalidModel: el resultado probabilístico no es finito (bishop: fos.sd)"
+        );
+        let err = check_finite(&make(&|m| {
+            m.taylor.as_mut().unwrap().terms[1].half_delta = f64::NAN
+        }))
+        .unwrap_err();
+        assert!(err.to_string().contains("taylor.phi.half_delta"), "{err}");
+        // An index that is `None` by design is not a number.
+        assert!(check_finite(&make(&|m| m.beta.as_mut().unwrap().lognormal = None)).is_ok());
     }
 }
