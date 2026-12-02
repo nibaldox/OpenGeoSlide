@@ -10,8 +10,7 @@
 //! Python's, the engine on Rust's).
 //!
 //! The tests that need the sampling of M2-E1 (`draw_mc`, `draw_lhs`, `Variable::ppf` and `effective_moments`, which the
-//! report of `analyze` calls for the echo of the variables) carry `#[ignore = "requiere M2-E1"]`; the coordinator turns
-//! them on at the integration.
+//! report of `analyze` calls for the echo of the variables) were ignored until M2-E1 was integrated; they run now.
 
 use ogs_core::methods::SolveStatus;
 use ogs_core::model::{Circle, MethodKind, ProbDist, ProbTarget};
@@ -637,8 +636,8 @@ fn a_failed_sample_is_not_below_one() {
 
 // ======================================================================================================================
 // The analysis of a document (`analyze`): it needs the sampling of M2-E1 (`draw_mc`, `draw_lhs` and the effective moments
-// that the report echoes for each variable), so these tests are `#[ignore = "requiere M2-E1"]` until the integration; the
-// coordinator turns them on. Each one says which identity of F9.9 or which figure of the proposal it checks.
+// that the report echoes for each variable); they were ignored until M2-E1 was integrated. Each one says which identity
+// of F9.9 or which figure of the proposal it checks.
 // ======================================================================================================================
 
 use ogs_core::analyze;
@@ -705,7 +704,6 @@ fn f64_of(v: &Value) -> f64 {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn taylor_of_v101_is_the_reference_through_analyze() {
     // PROPUESTA §8 (s07): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
     // +0.075367, −0.035679; 7 evaluations, and no PoF by count (Taylor has no sample).
@@ -747,7 +745,6 @@ fn taylor_of_v101_is_the_reference_through_analyze() {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn monte_carlo_of_v101_is_the_reference_of_the_probe_s07() {
     // PROPUESTA §8 (s07, ref_prob.py): MC N = 2000, seed 0: F μ 1.337090 σ 0.131204, PoF 5/2000 = 0.0025 (Wilson [0.0011,
     // 0.0058]), β_N 2.5692, β_LN 2.9186, one warning `pof_few_failures`; LHS: μ 1.338541 σ 0.131583, PoF 1/2000.
@@ -794,7 +791,6 @@ fn monte_carlo_of_v101_is_the_reference_of_the_probe_s07() {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn degenerate_distributions_give_the_deterministic_fos_to_1e_9() {
     // F9.9, «Degenerada»: every sd → 1e-12 (and `uniform` with min = max ± 1e-9): μ_F is the FS of the model to 1e-9.
     let mut normal = v101_row();
@@ -884,7 +880,6 @@ fn slope_with_water(mirror: bool) -> Value {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn the_mirror_in_x_gives_the_same_probabilistic_output() {
     // F9.9, «Espejo»: the variables do not depend on the direction of the sliding. PROPUESTA §8 (s08): |F − F_mirror| ≤ 1.8e-15
     // and the same μ, σ and counts.
@@ -955,7 +950,6 @@ fn digest(text: &str) -> u64 {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn the_output_is_deterministic_and_its_digest_is_printed_for_the_gate_with_and_without_parallel() {
     // F9.3: the same output in every run and with any number of threads. The values come from the system `libm`, so the
     // bits are not asserted against a constant: each configuration is run twice in this binary (equal text) and its digest
@@ -999,7 +993,6 @@ fn the_output_is_deterministic_and_its_digest_is_printed_for_the_gate_with_and_w
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn failed_samples_are_counted_by_cause_in_the_rajo_with_the_water_over_the_ground() {
     // PROPUESTA §8.1 (s11): with the piezometric line over the ground Spencer does not converge in most samples of the fixed
     // surface (208 of 300 with seed 0) and the report counts them: n_failed, the cause, the warning and the statistics over
@@ -1082,7 +1075,6 @@ fn failed_samples_are_counted_by_cause_in_the_rajo_with_the_water_over_the_groun
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn the_codes_of_the_report_come_out_of_the_analysis() {
     // pof_zero_count: variables with a small sd leave every sample above 1.
     let mut calm = v101_row();
@@ -1158,7 +1150,6 @@ fn the_codes_of_the_report_come_out_of_the_analysis() {
 }
 
 #[test]
-#[ignore = "requiere M2-E1"]
 fn search_per_sample_repeats_the_search_and_reports_the_critical_surface_of_the_mean() {
     // F9.4: in `search_per_sample` each sample searches again; the surface of the report is the deterministic critical one.
     let doc = reliability(
