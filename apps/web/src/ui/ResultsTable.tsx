@@ -134,7 +134,7 @@ export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, len
                 )}
               </td>
               {invalidMethods?.includes(r.method) ? (
-                <td className="num" data-fs-invalid="true">
+                <td className="fs-invalid-cell" data-fs-invalid="true">
                   <strong className="fs-invalid">{FS_INVALID_CROSSING_TEXT}</strong>
                   <br />
                   <span className="muted small">Valor crudo (solo diagnóstico): {formatFs(convergedFos(r))}</span>
