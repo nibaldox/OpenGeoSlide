@@ -51,6 +51,9 @@ pub const Z95: f64 = 1.959963984540054;
 /// as a [`crate::report::FailureCount`] in the totals.
 pub type FailureCause = (crate::methods::SolveStatus, String);
 
+/// The factor of safety of every sample of one method (`None` in the failed ones) and the cause of each failed one.
+pub type SampleColumn = (Vec<Option<f64>>, Vec<Option<FailureCause>>);
+
 /// The name of a status as the report writes it (`snake_case`), the key of the order of the causes.
 pub(crate) fn status_name(status: SolveStatus) -> &'static str {
     match status {
@@ -175,7 +178,7 @@ pub fn run(
         let mut results = Vec::with_capacity(fixed.len());
         // The factor of safety of every sample for every method, in index order: the ones that `failures_seen_by`
         // (E19b.2) reads. Each method is evaluated once, as before.
-        let mut columns: Vec<(Vec<Option<f64>>, Vec<Option<FailureCause>>)> = Vec::new();
+        let mut columns: Vec<SampleColumn> = Vec::new();
         for ((m, surface), method_report) in fixed.iter().zip(&report.results) {
             let surface_out = &method_report.surface;
             results.push(match &draw {
@@ -924,7 +927,7 @@ pub fn reliability_stats(
 pub fn failures_seen_by(
     this: usize,
     methods: &[MethodKind],
-    columns: &[(Vec<Option<f64>>, Vec<Option<FailureCause>>)],
+    columns: &[SampleColumn],
 ) -> Vec<FailureSeenBy> {
     let failed: Vec<usize> = columns[this]
         .0

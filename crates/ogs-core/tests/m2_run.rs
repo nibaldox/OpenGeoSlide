@@ -16,8 +16,9 @@ use ogs_core::methods::SolveStatus;
 use ogs_core::model::{Circle, MethodKind, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::run::{
-    FailureCause, Z95, beta_lognormal, beta_normal, histogram30, mean_sd, percentile7,
-    pof_from_beta, reliability_stats, se_beta_lognormal, se_beta_normal, se_pof, seq_sum, wilson,
+    FailureCause, SampleColumn, Z95, beta_lognormal, beta_normal, histogram30, mean_sd,
+    percentile7, pof_from_beta, reliability_stats, se_beta_lognormal, se_beta_normal, se_pof,
+    seq_sum, wilson,
 };
 use ogs_core::prob::sample::Variable;
 use ogs_core::report::{ReliabilityMethodOut, SurfaceOut};
@@ -1463,7 +1464,7 @@ fn failures_seen_by_is_the_reference_in_every_vector() {
                 other => panic!("método {other}"),
             })
             .collect();
-        let columns: Vec<(Vec<Option<f64>>, Vec<Option<FailureCause>>)> = c["columns"]
+        let columns: Vec<SampleColumn> = c["columns"]
             .as_array()
             .unwrap()
             .iter()
