@@ -1,6 +1,7 @@
 // Cifras del puente muro → talud con el motor real (MB-E31): el k_h elegido, la representación de las pilas del berlinés y el agua de
 // la tablestaca. Como `globalStability.engine.test.ts`: el motor corre en Node con el WASM real (sin los módulos generados, se omiten).
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from '../wall/examples';
 import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
@@ -59,5 +60,19 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('tablestaca con agua (Das): l
     const { fos, result } = await run('das_tablestaca');
     expect(result.seed!.model.water!.piezometric_line!.map((p) => p[1])).toEqual([3, 3]);
     within(fos('bishop'), 2.9952, 0.005);
+  }, SLOW);
+});
+
+describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('berlinés con la tabla 6 de FHWA (MB-E32.8)', () => {
+  it('m8_table6: el muro es factible, el puente toma q_u = 145 kN/m del informe real y el talud se calcula', async () => {
+    const wall = (await loadRealWallModule())!;
+    const text = readFileSync(new URL('./fixtures/rmc_m8_table6.ogw.json', import.meta.url), 'utf8');
+    const report = JSON.parse(wall.wall_design_json(text));
+    expect(report.design.feasible).toBe(true);
+    const result = wallToSlope(JSON.parse(text), report);
+    expect(result.blockers, result.rows.filter((x) => x.status === 'block').map((x) => x.note).join(' | ')).toBe(0);
+    expect((result.seed!.model.reinforcements as { pullout: { strength: number } }[]).map((a) => a.pullout.strength)).toEqual([72.5, 72.5]);
+    const analysis = await analyzeWithWasm(result.seed!.model);
+    expect(analysis.results.every((m) => m.status === 'converged' && m.fos! > 0.5)).toBe(true);
   }, SLOW);
 });

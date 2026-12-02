@@ -46,6 +46,22 @@ function at(root: unknown, path: string): unknown {
   }
   return node;
 }
+/** El valor numérico del supuesto `id` del informe (`assumptions[].id`), o `null`. */
+function assumptionValue(report: unknown, id: string): number | null {
+  const list = at(report, 'assumptions');
+  if (!Array.isArray(list)) return null;
+  const found = list.find((a) => isRec(a) && a.id === id);
+  return isRec(found) && typeof found.value === 'number' && Number.isFinite(found.value) ? found.value : null;
+}
+
+/** Las causas de que el diseño del muro no sea factible (MB-E32.9): el motivo, y el campo del muro al que lleva «Ir al campo». */
+const INFEASIBLE: Readonly<Record<string, { label: string; goTo: string }>> = {
+  bond_exceeds_max: { label: 'el bulbo supera la longitud máxima', goTo: 'anchors.bond.max_length' },
+  cover_below_min: { label: 'el recubrimiento queda bajo el mínimo', goTo: 'anchors.min_cover' },
+  no_profile: { label: 'ningún perfil del catálogo resiste el momento', goTo: 'anchors.spacing' },
+  spacing_below_3b: { label: 'el espaciamiento es menor que 3b (Broms)', goTo: 'anchors.spacing' },
+};
+
 const num = (root: unknown, path: string): number | null => {
   const v = at(root, path);
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -436,7 +452,10 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     const load = nums(report, 'design.design_load');
     const incl = num(doc, 'anchors.inclination');
     const spacing = num(doc, 'anchors.spacing');
-    const ult = num(doc, 'anchors.bond.ultimate_transfer');
+    // MB-E32.8: con la tabla 6 de FHWA (`ultimate_transfer` es un objeto) la transferencia última sale del supuesto `bond_transfer` del informe.
+    const ultRaw = at(doc, 'anchors.bond.ultimate_transfer');
+    const table6 = isRec(ultRaw);
+    const ult = table6 ? assumptionValue(report, 'bond_transfer') : num(doc, 'anchors.bond.ultimate_transfer');
     const fs = num(doc, 'anchors.bond.factor_of_safety');
     const maxBulb = num(doc, 'anchors.bond.max_length');
     let ok = true;
@@ -451,7 +470,8 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     need(load, 'design.design_load', true);
     need(incl, 'anchors.inclination', false);
     need(spacing, 'anchors.spacing', false);
-    need(ult, 'anchors.bond.ultimate_transfer', false);
+    if (table6) need(ult, 'assumptions.bond_transfer', true);
+    else need(ult, 'anchors.bond.ultimate_transfer', false);
     need(fs, 'anchors.bond.factor_of_safety', false);
     if (ok && free && bulb && load && incl !== null && spacing !== null && ult !== null && fs !== null) {
       if (depths.length === 0 || depths.some((d) => !Number.isFinite(d)) || free.length !== depths.length || bulb.length !== depths.length || load.length !== depths.length) {
@@ -499,12 +519,27 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
             wall: `Carga de diseño ${es(load[i]!, 1)} kN · largo libre ${es(free[i]!)} m · bulbo ${es(bulb[i]!)} m · ${es(incl, 1)}° · s = ${es(spacing)} m`,
             slope: `Anclaje activo de ${es(load[i]!, 1)} kN con la cabeza en la cara a y = ${es(head[1])} m; el bulbo resiste ${es(strength, 1)} kN/m`,
             status: 'convert',
-            note: `largos y carga de diseño del informe; el arrancamiento del bulbo es la transferencia última entre el factor de seguridad (${es(ult, 1)} / ${es(fs, 1)} kN/m)`,
+            note: `largos y carga de diseño del informe; el arrancamiento del bulbo es la transferencia última${table6 ? ' (tabla 6 de FHWA, del informe del muro)' : ''} entre el factor de seguridad (${es(ult, 1)} / ${es(fs, 1)} kN/m)`,
             goTo: null,
           });
         });
       }
     }
+  }
+
+  // MB-E32.9: un diseño que el propio muro marca no factible no se revisa, aunque el menú ya deshabilite el ítem: una fila por causa.
+  if (kind === 'soldier_pile_lagging' && at(report, 'design.feasible') === false) {
+    const reasons = at(report, 'design.reasons');
+    const list = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [];
+    // `bond_exceeds_max` ya tiene una fila por anclaje con su bulbo y el máximo.
+    const covered = anchorRows.some((r) => r.status === 'block');
+    const note = 'el muro no es factible: no se revisa su estabilidad global; corríjalo en el muro';
+    for (const reason of list) {
+      if (reason === 'bond_exceeds_max' && covered) continue;
+      const info = INFEASIBLE[reason];
+      block(`design-${reason}`, 'Diseño del muro', info?.label ?? reason, note, info?.goTo);
+    }
+    if (list.length === 0) block('design-infeasible', 'Diseño del muro', 'no factible', note);
   }
 
   // Sobrecarga, agua y sismo ───────────────────────────────────────────────────────────────────────────────
