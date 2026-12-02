@@ -28,10 +28,13 @@ export function newDocumentNotice(kind: WallKind): string {
  * datos y se invirtió el signo de k_v (en el muro, positivo hacia arriba). Complete los M datos que faltan.» Solo nombra la
  * conversión si la hubo. El texto lleva «k_v» con guion bajo: la aplicación lo pinta con subíndice (`SymbolText`).
  */
-export function bridgeNoticeText(seed: Pick<BridgeSeed, 'slopeTitle' | 'copied' | 'kvConverted'>, missing: number): string {
+export function bridgeNoticeText(seed: Pick<BridgeSeed, 'slopeTitle' | 'copied' | 'kvConverted' | 'notCarried'>, missing: number): string {
   const copied = seed.copied === 1 ? 'se copió 1 dato' : `se copiaron ${seed.copied} datos`;
   const todo = missing === 0 ? 'No falta ningún dato.' : missing === 1 ? 'Complete el dato que falta.' : `Complete los ${missing} datos que faltan.`;
-  return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se invirtió el signo de k_v (en el muro, positivo hacia arriba)' : ''}. ${todo}`;
+  const lost = seed.notCarried ?? [];
+  // MB-E31.9: lo que el muro no recibió se nombra aquí, no solo en las filas grises de un diálogo que ya se cerró.
+  const not = lost.length === 0 ? '' : ` ${lost.length === 1 ? 'No se trasladó' : 'No se trasladaron'}: ${lost.length === 1 ? lost[0] : `${lost.slice(0, -1).join(', ')} y ${lost[lost.length - 1]}`}.`;
+  return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se invirtió el signo de k_v (en el muro, positivo hacia arriba)' : ''}.${not} ${todo}`;
 }
 
 /** Con qué arranca el muro: un `.ogw.json` (su texto y su nombre, o `null` si viene de un ejemplo), un tipo nuevo o un talud (MB-E24). */

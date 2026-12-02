@@ -58,6 +58,7 @@ def _excluido(codigo, clave, label, unit, reason):
     return {"codigo": codigo, "clave": clave, "label": label, "unit": unit, "reason": reason}
 
 
+DAS_POR = "Das, ej. 9.1 (cifra no confirmada en el libro)"
 FHWA_POR = "FHWA-IF-99-015, ap. A, ej. de diseño 1"
 FHWA_FIG = "FHWA-IF-99-015, ap. A, ej. de diseño 1, fig. A-3"
 FHWA_REDONDEO = ("El ejemplo redondea T_H y M antes de seguir; por eso la tolerancia es de 0,5 % (DL) y de 1 % "
@@ -70,7 +71,7 @@ CASOS = [
         "document": f"{EXAMPLES}/fhwa_ejemplo_1.ogw.json",
         "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1; "
                   "largos libres de la figura A-3.",
-        "source_note": "El oráculo no indica páginas. No se compara el empotramiento: el ejemplo usa Wang-Reese y el "
+        "source_note": "Página no indicada en la fuente consultada. No se compara el empotramiento: el ejemplo usa Wang-Reese y el "
                        "motor usa Broms.",
         "bloque": "fhwa_ejemplo_1",
         "checks": [
@@ -103,7 +104,7 @@ CASOS = [
         "title": "Kramer ejemplo 11.1: empuje sísmico sobre un muro vertical",
         "document": f"{EXAMPLES}/kramer_ejemplo_11_1.ogw.json",
         "source": "Kramer, S. L. (1996). Geotechnical Earthquake Engineering, ejemplo 11.1.",
-        "source_note": "El oráculo no indica páginas. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
+        "source_note": "Página no indicada en la fuente consultada. Los datos del muro se confirman en el ejemplo 11.3 del mismo libro.",
         "bloque": "kramer_ejemplo_11_1",
         "checks": [
             _check("B2", "PA", "P_A", "kN/m", "seismic.static_thrust", "Kramer (1996), ej. 11.1"),
@@ -125,28 +126,30 @@ CASOS = [
         "document": f"{EXAMPLES}/das_tablestaca.ogw.json",
         "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed., ejemplo 9.1 (tablestaca en voladizo en "
                   "suelo granular).",
-        "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro. El número de ejemplo "
+        "source_note": "Cifras transcritas de copias de terceros, no confirmadas en el libro; página no indicada en la fuente consultada. El número de ejemplo "
                        "cambia con la edición (14.1 en la 8.ª y 18.1 en la 9.ª).",
+        "excluded_note": "La ficha D y L_4 no se comparan (conflicto de fuentes): «Cumple» en este caso no valida el diseño de la "
+                         "ficha, solo los pasos intermedios.",
         "bloque": "das_tablestaca_en_arena",
         "checks": [
-            _check("C1", "Ka", "K_A", "", "sheet_pile.ka", "Das, ej. 9.1"),
-            _check("C2", "Kp", "K_P", "", "sheet_pile.kp_design", "Das, ej. 9.1"),
-            _check("C3", "sigma1", "σ′_1", "kPa", "sheet_pile.sigma1", "Das, ej. 9.1"),
-            _check("C4", "sigma2", "σ′_2", "kPa", "sheet_pile.sigma2", "Das, ej. 9.1"),
-            _check("C5", "L3", "L_3", "m", "sheet_pile.l3", "Das, ej. 9.1"),
-            _check("C6", "P", "P", "kN/m", "sheet_pile.p", "Das, ej. 9.1"),
-            _check("C7", "zbar", "z̄", "m", "sheet_pile.zbar", "Das, ej. 9.1"),
-            _check("C8", "sigma5", "σ′_5", "kPa", "sheet_pile.sigma5", "Das, ej. 9.1"),
-            _check("C9", "A1", "A_1", "m", "sheet_pile.a1", "Das, ej. 9.1",
+            _check("C1", "Ka", "K_A", "", "sheet_pile.ka", DAS_POR),
+            _check("C2", "Kp", "K_P", "", "sheet_pile.kp_design", DAS_POR),
+            _check("C3", "sigma1", "σ′_1", "kPa", "sheet_pile.sigma1", DAS_POR),
+            _check("C4", "sigma2", "σ′_2", "kPa", "sheet_pile.sigma2", DAS_POR),
+            _check("C5", "L3", "L_3", "m", "sheet_pile.l3", DAS_POR),
+            _check("C6", "P", "P", "kN/m", "sheet_pile.p", DAS_POR),
+            _check("C7", "zbar", "z̄", "m", "sheet_pile.zbar", DAS_POR),
+            _check("C8", "sigma5", "σ′_5", "kPa", "sheet_pile.sigma5", DAS_POR),
+            _check("C9", "A1", "A_1", "m", "sheet_pile.a1", DAS_POR,
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
-            _check("C10", "A2", "A_2", "m²", "sheet_pile.a2", "Das, ej. 9.1",
+            _check("C10", "A2", "A_2", "m²", "sheet_pile.a2", DAS_POR,
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
-            _check("C11", "A3", "A_3", "m³", "sheet_pile.a3", "Das, ej. 9.1",
+            _check("C11", "A3", "A_3", "m³", "sheet_pile.a3", DAS_POR,
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
-            _check("C12", "A4", "A_4", "m⁴", "sheet_pile.a4", "Das, ej. 9.1",
+            _check("C12", "A4", "A_4", "m⁴", "sheet_pile.a4", DAS_POR,
                    "Unidad inferida por dimensiones; el oráculo no la indica."),
-            _check("C16", "z_prima", "z′", "m", "sheet_pile.z_prime", "Das, ej. 9.1"),
-            _check("C17", "Mmax", "M_máx", "kN·m/m", "sheet_pile.max_moment", "Das, ej. 9.1"),
+            _check("C16", "z_prima", "z′", "m", "sheet_pile.z_prime", DAS_POR),
+            _check("C17", "Mmax", "M_máx", "kN·m/m", "sheet_pile.max_moment", DAS_POR),
         ],
         "excluded": [
             _excluido("C13", "L4", "L_4 (valor del libro)", "m",
@@ -215,6 +218,8 @@ def construir(caso, bloques):
         excluded.append(item)
     out = {"id": caso["id"], "title": caso["title"], "document": caso["document"], "source": caso["source"],
            "source_note": caso["source_note"], "checks": checks, "excluded": excluded}
+    if "excluded_note" in caso:
+        out["excluded_note"] = caso["excluded_note"]
     return out
 
 

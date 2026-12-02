@@ -2526,7 +2526,7 @@ async function validationCraig(browser, theme) {
     check(`V ${tag}: con la plantilla completa (datos del ejemplo de Craig) el chip dice «Listo para calcular»`, (await chipText(page)) === 'Listo para calcular', { chip: await chipText(page), pasos: await stepSubs(page) });
     const calc = await calcNow(page);
     const chip = await chipText(page);
-    check(`V ${tag}: «Calcular» da el FS de Craig (1,380)`, calc && chip.includes('Calculado · FS mín. 1,380'), { chip, vigente: calc });
+    check(`V ${tag}: «Calcular» da el FS de Craig (1,380) y el chip dice de qué columna (MB-E31.10)`, calc && chip.includes('Calculado · FS mín. 1,380 · deslizamiento'), { chip, vigente: calc });
     check(`V ${tag}: sin aviso de faltantes tras calcular`, (await page.locator('[data-testid="wall-missing"]').count()) === 0, {});
     // Cambio sin calcular con un dato menos: el resultado anterior sigue; el aviso dice «Falta 1 dato para calcular:».
     await goStep(page, 'geometria');
@@ -2558,7 +2558,7 @@ async function validationSameKind(browser, theme) {
     const askedClean = await newKindAsked(page, 'Muro en voladizo');
     const cleanDoc = await docJson(page);
     const clean = { chip: await chipText(page), backfillVacio: Object.keys(cleanDoc.ground?.backfill ?? {}).length === 0, meta: cleanDoc.meta, confirmo: askedClean };
-    check(`V ${tag}: «Nuevo ▸ Muro ▸ mismo tipo» sin cambios no pide confirmación y vacía el documento (id «muro-nuevo», título del tipo)`, before === 'Calculado · FS mín. 1,380' && !askedClean && clean.backfillVacio && clean.meta?.id === 'muro-nuevo' && clean.meta?.title === 'Muro en voladizo' && clean.chip === chipFor(16), clean);
+    check(`V ${tag}: «Nuevo ▸ Muro ▸ mismo tipo» sin cambios no pide confirmación y vacía el documento (id «muro-nuevo», título del tipo)`, before === 'Calculado · FS mín. 1,380 · deslizamiento' && !askedClean && clean.backfillVacio && clean.meta?.id === 'muro-nuevo' && clean.meta?.title === 'Muro en voladizo' && clean.chip === chipFor(16), clean);
     // Con cambios sin guardar: pide confirmación; «Descartar cambios» vacía el documento.
     await goStep(page, 'geometria');
     await page.fill('#wf-wall-unit-weight', '24');

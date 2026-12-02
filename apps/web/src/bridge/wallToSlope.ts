@@ -11,10 +11,10 @@
 import type { ModelDoc } from '../editor/types';
 import type { Load, Material, Point, Reinforcement, Region } from '../engine/types';
 import type { WallKind } from '../wall/types';
-import { clean, count, es, type BridgeRow } from './rows';
+import { clean, count, es, RIGID_NAME, type BridgeRow } from './rows';
 
-/** Material de la región rígida del muro (MB-E27.2). */
-export const RIGID_NAME = 'Muro (región rígida)';
+export { RIGID_NAME };
+
 export const RIGID_COHESION = 5000;
 export const RIGID_FRICTION = 45;
 /** γ del hormigón si el documento no lo trae, kN/m³. */
@@ -27,6 +27,10 @@ export const SEARCH_GRID = 30;
 /** Separación de la entrada detrás de la cara trasera de una franja, y de la salida delante de la cara, m. */
 export const ENTRY_MARGIN = 0.5;
 export const EXIT_MARGIN = 0.1;
+/** MB-E31.10: cómo se orienta el talud creado frente a la figura del muro (la del PDF del berlinés lo dibuja al revés). */
+export const DIRECTION_TEXT = 'En el talud, el terreno retenido queda a la izquierda (x < 0).';
+export const PILES_NOTE =
+  'las pilas bajo el fondo no se cuentan: conservador. La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. El catálogo de perfiles no da el área del alma (A_w) con la que se sumaría su resistencia al corte (0,6·f_y·A_w) como refuerzo «pile»; la franja continua que se usaba antes daba un FS mayor y no era conservadora';
 export const EARTH_THRUST_BLOCKED = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
 
 type Rec = Record<string, unknown>;
@@ -82,6 +86,14 @@ export interface WallToSlopeResult {
   blockers: number;
   /** El talud y su origen, o `null` si algo bloquea. */
   seed: WallToSlopeSeed | null;
+  /** El selector «k_h para la revisión»; `null` si el muro no tiene sismo (solo el voladizo lo tiene). */
+  kh: KhChoice | null;
+}
+
+/** Lo que el diálogo elige antes de armar el talud. */
+export interface WallToSlopeOptions {
+  /** k_h para la revisión (MB-E31.1): 0 es el caso estático. Sin él, el mayor con solución. */
+  kh?: number;
 }
 
 /** Título del muro para el título del talud y el aviso: su título, o su id, o «sin título». */
@@ -92,18 +104,14 @@ export function wallTitleOf(doc: unknown): string {
   return typeof id === 'string' && id.trim() !== '' ? id.trim() : 'sin título';
 }
 
-/** Mayor k_h de la lista o de la grilla del muro, o `null` si no hay ninguno legible. */
-export function maxKh(kh: unknown): number | null {
-  if (Array.isArray(kh)) {
-    const xs = kh.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
-    return xs.length === 0 ? null : Math.max(...xs);
+/** Los valores de k_h que el muro declara: una lista, o la grilla de un barrido (de `from` a `to` cada `step`). */
+function khValues(kh: unknown): number[] {
+  if (Array.isArray(kh)) return kh.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  if (isRec(kh) && typeof kh.from === 'number' && typeof kh.to === 'number' && typeof kh.step === 'number' && kh.step > 0) {
+    const n = Math.min(1000, Math.round((kh.to - kh.from) / kh.step));
+    return Array.from({ length: n + 1 }, (_, i) => clean(kh.from as number + i * (kh.step as number)));
   }
-  if (isRec(kh)) {
-    const to = kh.to;
-    const from = kh.from;
-    if (typeof to === 'number' && typeof from === 'number') return Math.max(to, from);
-  }
-  return null;
+  return [];
 }
 
 /** Cómo dice la fila el k_h del muro: una lista de valores o un barrido con su paso. */
@@ -115,6 +123,36 @@ function khText(kh: unknown): string {
   return 'sin dato';
 }
 
+/** El k_h para la revisión (MB-E31.1): lo que ofrece el selector del diálogo y lo que se eligió. */
+export interface KhChoice {
+  /** Valores con solución en el informe del muro y menores que k_h,lím, de menor a mayor, sin el 0 (el estático siempre se ofrece). */
+  options: number[];
+  /** Valores del muro que no se ofrecen: sin solución, o con k_h ≥ k_h,lím. */
+  excluded: number[];
+  /** k_h,lím del informe, o `null`. */
+  limit: number | null;
+  /** El elegido: 0 es el caso estático. */
+  selected: number;
+  /** ¿Es el de omisión (el mayor con solución)? */
+  isDefault: boolean;
+}
+
+/** Los valores de k_h del muro con y sin solución. Con filas del informe manda su `status`; sin ellas, k_h < k_h,lím y < 1. */
+function khCandidates(kh: unknown, report: unknown): Pick<KhChoice, 'options' | 'excluded' | 'limit'> {
+  const limit = num(report, 'seismic.kh_limit');
+  const rows = at(report, 'seismic.rows');
+  const fromReport = Array.isArray(rows) ? rows.filter(isRec).map((r) => ({ kh: r.kh, solved: r.status === 'ok' })) : [];
+  const all = fromReport.length > 0 ? fromReport : khValues(kh).map((v) => ({ kh: v, solved: true }));
+  const options: number[] = [];
+  const excluded: number[] = [];
+  for (const { kh: v, solved } of all) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
+    const list = solved && v < 1 && (limit === null || v < limit) ? options : excluded;
+    if (!list.includes(clean(v))) list.push(clean(v));
+  }
+  return { options: options.sort((a, b) => a - b), excluded: excluded.sort((a, b) => a - b), limit };
+}
+
 // ── Geometría ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Un rectángulo de la región rígida. `soil` dice qué suelo desplaza, para su γ (la franja); el hormigón usa `concrete`. */
@@ -124,7 +162,7 @@ interface Rect {
   x1: number;
   y0: number;
   y1: number;
-  material: 'rigid' | 'rigid-below';
+  material: 'rigid';
 }
 
 const rectPolygon = (x0: number, y0: number, x1: number, y1: number): Point[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -216,7 +254,7 @@ const soilText = (s: Soil): string => `γ = ${es(s.gamma, 1)} kN/m³ · φ′ = 
  * Mapeo del documento `doc` del muro y de su informe `report` al talud que revisa la estabilidad global (MB-E27.2). Cada dato de la
  * tabla va con su estado; con al menos una fila «Bloquea» no se arma el talud (`seed` es `null`).
  */
-export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
+export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeOptions = {}): WallToSlopeResult {
   const type = at(doc, 'wall.type');
   const kind = typeof type === 'string' && (KINDS as readonly string[]).includes(type) ? (type as WallKind) : null;
   const rows: BridgeRow[] = [];
@@ -226,9 +264,10 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   const block = (id: string, datum: string, wall: string, note: string, goTo?: string): void => {
     add({ id, datum, wall, slope: '', status: 'block', note, goTo });
   };
+  let khChoice: KhChoice | null = null;
   const done = (seed: WallToSlopeSeed | null): WallToSlopeResult => {
     const blockers = rows.filter((r) => r.status === 'block').length;
-    return { kind, rows, blockers, seed: blockers === 0 ? seed : null };
+    return { kind, rows, blockers, seed: blockers === 0 ? seed : null, kh: khChoice };
   };
 
   if (kind === null) {
@@ -261,8 +300,9 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   let front = 0; // x de lo más delantero del muro
   let foot: Point = [0, 0];
   let rigidGamma = DEFAULT_CONCRETE_GAMMA;
-  let rigidGammaBelow = DEFAULT_CONCRETE_GAMMA;
   let udlX2 = 0;
+  let pileText = 'Pila de acero en cada espaciamiento';
+  let representation = '';
   let entryMargin = ENTRY_MARGIN;
   let bodyRow: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string } | null = null;
   let heightRow: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string } | null = null;
@@ -281,7 +321,6 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
     const fc = num(doc, 'ground.front_cover') ?? 0;
     const concrete = num(doc, 'wall.unit_weight');
     rigidGamma = concrete ?? DEFAULT_CONCRETE_GAMMA;
-    rigidGammaBelow = rigidGamma;
     if (t === null || h === null || e === null || toe === null || heel === null) {
       block('geometry', 'Geometría del muro', 'incompleta', 'faltan el vástago o la losa (espesores, altura, puntera o talón)', 'wall.stem.height');
     } else {
@@ -292,6 +331,7 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
       front = toe;
       udlX2 = -back;
       entryMargin = 0;
+      representation = 'Representación: vástago, losa y llave como regiones rígidas; la superficie debe pasar bajo la losa.';
       rects.push({ id: 'slab', x0: -back, x1: toe, y0: yb, y1: slabTop, material: 'rigid' });
       rects.push({ id: 'stem', x0: -t, x1: 0, y0: slabTop, y1: crest, material: 'rigid' });
       foot = [toe, yb];
@@ -339,16 +379,13 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
       back = w;
       udlX2 = -w;
       foot = [0, clean(-D)];
-      const gamma = retained?.gamma ?? DEFAULT_CONCRETE_GAMMA;
-      const gammaBelow = below?.gamma ?? gamma;
-      rigidGamma = gamma;
-      rigidGammaBelow = gammaBelow;
-      if (gamma === gammaBelow) {
-        rects.push({ id: 'strip', x0: -w, x1: 0, y0: clean(-D), y1: crest, material: 'rigid' });
-      } else {
-        rects.push({ id: 'strip-below', x0: -w, x1: 0, y0: clean(-D), y1: 0, material: 'rigid-below' });
-        rects.push({ id: 'strip', x0: -w, x1: 0, y0: 0, y1: crest, material: 'rigid' });
-      }
+      rigidGamma = retained?.gamma ?? DEFAULT_CONCRETE_GAMMA;
+      // MB-E31.7: la tablestaca es una pantalla continua hasta el pie; en el berlinés la franja llega solo hasta el fondo y la pila bajo él es suelo.
+      rects.push({ id: 'strip', x0: -w, x1: 0, y0: sheetPile ? clean(-D) : 0, y1: crest, material: 'rigid' });
+      pileText = `Pilas de acero Ø ${es(w)} m cada ${es(num(report, 'design.spacing') ?? 0)} m · empotramiento D = ${es(D)} m`;
+      representation = sheetPile
+        ? `Representación: la tablestaca es una franja rígida continua de ${es(w)} m desde la coronación hasta el pie.`
+        : `Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas.`;
       heightRow = {
         id: 'height',
         datum: sheetPile ? 'Altura retenida H' : 'Altura de la excavación H',
@@ -361,9 +398,9 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
         id: 'body',
         datum: sheetPile ? 'Tablestaca' : 'Pilas y entablado',
         wall: sheetPile ? `Empotramiento adoptado D = ${es(D)} m` : `Ø ${es(w)} m · empotramiento adoptado D = ${es(D)} m`,
-        slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(-D)} a y = ${es(crest)} m`,
+        slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(sheetPile ? -D : 0)} a y = ${es(crest)} m`,
         status: 'convert',
-        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo que desplaza en cada tramo (el retenido sobre el fondo y el de bajo el fondo debajo)${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca' : ''}`,
+        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : '; llega solo hasta el fondo: bajo él las pilas se representan aparte'}`,
       };
     }
   }
@@ -383,6 +420,7 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
     const spacing = num(doc, 'anchors.spacing');
     const ult = num(doc, 'anchors.bond.ultimate_transfer');
     const fs = num(doc, 'anchors.bond.factor_of_safety');
+    const maxBulb = num(doc, 'anchors.bond.max_length');
     let ok = true;
     const need = (value: unknown, path: string, fromReport: boolean): void => {
       if (value !== null && value !== undefined) return;
@@ -425,6 +463,18 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
             pullout: { model: 'bond', strength, bonded_length: clean(Math.min(bulb[i]!, length)) },
           });
           anchors.push({ id, head, tip });
+          // MB-E31.8: un bulbo que pasa el máximo del propio documento es un muro que no es factible: no se revisa.
+          if (maxBulb !== null && bulb[i]! > maxBulb + 1e-9) {
+            anchorRows.push({
+              id: `anchor-${id}-limit`,
+              datum: `Anclaje ${id}: bulbo frente al máximo del documento`,
+              wall: `Bulbo ${es(bulb[i]!)} m · máximo ${es(maxBulb)} m`,
+              slope: '',
+              status: 'block',
+              note: 'el bulbo del informe pasa el máximo del documento: el muro no es factible y sus anclajes no se revisan; corríjalo en el muro',
+              goTo: 'anchors.bond.max_length',
+            });
+          }
           anchorRows.push({
             id: `anchor-${id}`,
             datum: `Anclaje ${id} (fila a ${es(depth)} m de la coronación)`,
@@ -442,11 +492,14 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   // Sobrecarga, agua y sismo ───────────────────────────────────────────────────────────────────────────────
   const surchargeQ = kind === 'cantilever_sheet_pile' ? 0 : (num(doc, 'ground.surcharge') ?? 0);
   const seismic = kind === 'cantilever_retaining' ? at(doc, 'seismic') : undefined;
-  const khMax = seismic === undefined ? null : maxKh(at(seismic, 'kh'));
   const kv = seismic === undefined ? 0 : (num(seismic, 'kv') ?? 0);
-  if (seismic !== undefined && khMax !== null && khMax >= 1) {
-    block('kh', 'k_h', es(khMax, 3), 'el talud admite k_h menor que 1', 'seismic.kh');
+  const cand = seismic === undefined ? null : khCandidates(at(seismic, 'kh'), report);
+  if (cand !== null && cand.options.length + cand.excluded.length > 0) {
+    const top = cand.options.length > 0 ? cand.options[cand.options.length - 1]! : 0;
+    const chosen = options.kh === undefined ? undefined : [0, ...cand.options].find((v) => Math.abs(v - options.kh!) < 1e-9);
+    khChoice = { ...cand, selected: chosen ?? top, isDefault: chosen === undefined || chosen === top };
   }
+  const khSel = khChoice?.selected ?? 0;
 
   // Extensión del modelo (MB-E27.2) ─────────────────────────────────────────────────────────────────────────
   const hasBody = rects.length > 0;
@@ -457,7 +510,8 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   const yB = clean(foot[1] - Math.max(crest, 5));
   const entry: [number, number] = [xL, clean(-back - entryMargin)];
   const exit: [number, number] = [clean(front + EXIT_MARGIN), xR];
-  const seismicOut = khMax !== null && (khMax > 0 || kv !== 0) ? { kh: khMax, kv: kv === 0 ? 0 : clean(-kv) } : null;
+  // MB-E31.1: el caso estático no lleva sismo; con sismo, k_v va invertido al signo del talud.
+  const seismicOut = khSel > 0 ? { kh: khSel, kv: kv === 0 ? 0 : clean(-kv) } : null;
   const title = wallTitleOf(doc);
 
   let seed: WallToSlopeSeed | null = null;
@@ -484,21 +538,13 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
     });
     materials.push(soilMaterial('suelo-retenido', 'Suelo retenido', retained), soilMaterial('suelo-bajo-fondo', 'Suelo bajo el fondo', below));
     materials.push(rigidMaterial('muro-rigido', RIGID_NAME, rigidGamma, retained.gammaSat));
-    if (rects.some((r) => r.material === 'rigid-below')) {
-      materials.push(rigidMaterial('muro-rigido-bajo-fondo', `${RIGID_NAME}, bajo el fondo`, rigidGammaBelow, below.gammaSat));
-    }
-    const materialId: Record<string, string> = {
-      retained: 'suelo-retenido',
-      below: 'suelo-bajo-fondo',
-      rigid: 'muro-rigido',
-      'rigid-below': 'muro-rigido-bajo-fondo',
-    };
+    const materialId: Record<string, string> = { retained: 'suelo-retenido', below: 'suelo-bajo-fondo', rigid: 'muro-rigido' };
     const regions: Region[] = decompose(rects, xL, xR, yB, crest).map((r) => ({ material: materialId[r.material]!, polygon: r.polygon }));
     const loads: Load[] = surchargeQ > 0 ? [{ type: 'udl', id: 'sobrecarga', x1: xL, x2: clean(udlX2), q: surchargeQ }] : [];
     let piezometric: Point[] | null = null;
     if (waterDepth !== null) {
       const yw = clean(crest - waterDepth);
-      piezometric = [[xL, yw], [-back, yw], [0, 0], [xR, 0]];
+      piezometric = [[xL, yw], [xR, yw]]; // MB-E31.8: el mismo nivel a ambos lados, como en el muro (delante queda agua embalsada sobre el fondo)
     }
     const gw = isRec(water) && typeof water.unit_weight === 'number' ? water.unit_weight : 9.81;
     const model: ModelDoc = {
@@ -545,6 +591,8 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
         rigid: rects.map((r) => rectPolygon(r.x0, r.y0, r.x1, r.y1)),
         foot,
         anchors,
+        representation: `${representation} ${DIRECTION_TEXT}`,
+        ...(kind === 'cantilever_retaining' ? { seismic: seismicOut } : {}),
       },
     };
   }
@@ -564,7 +612,7 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
   }
   for (const row of anchorRows) rows.push(row);
   if (kind === 'soldier_pile_lagging') {
-    add({ id: 'piles', datum: 'Pilas del berlinés', wall: 'Pila de acero en cada espaciamiento', slope: '', status: 'skip', note: 'no van como refuerzo aparte: la franja rígida ya las representa' });
+    add({ id: 'piles', datum: 'Pilas del berlinés bajo el fondo', wall: pileText, slope: 'Suelo bajo el fondo: las pilas no se cuentan', status: 'skip', note: PILES_NOTE });
   }
   if (surchargeQ > 0) {
     add({
@@ -581,26 +629,36 @@ export function wallToSlope(doc: unknown, report: unknown): WallToSlopeResult {
       id: 'water',
       datum: 'Nivel freático',
       wall: `Agua · profundidad = ${es(waterDepth)} m`,
-      slope: `Línea piezométrica horizontal en y = ${es(clean(crest - waterDepth))} m detrás del muro, que baja hasta y = 0 en la cara`,
+      slope: `Línea piezométrica horizontal en y = ${es(clean(crest - waterDepth))} m a ambos lados del muro`,
       status: 'convert',
-      note: 'regla del muro (nivel a ambos lados entre la coronación y el fondo): detrás va horizontal a la profundidad del documento y delante baja hasta el terreno en el pie, para que no quede agua libre delante',
+      note: `la hipótesis del muro: el mismo nivel a ambos lados, sin diferencia de presión de agua sobre la tablestaca${crest - waterDepth > 0 ? '; delante queda agua embalsada hasta esa cota sobre el fondo' : ''}`,
     });
   } else if (sheet || kind === 'soldier_pile_lagging' || kind === 'cantilever_retaining') {
     add({ id: 'water', datum: 'Nivel freático', wall: 'Sin agua', slope: 'Sin línea piezométrica', status: 'copy' });
   }
   if (kind === 'cantilever_retaining') {
-    if (seismicOut === null) {
+    if (khChoice === null) {
       add({ id: 'seismic', datum: 'Sismo', wall: 'Sin sismo en el muro', slope: 'Talud estático', status: 'copy' });
     } else {
+      const { options: offered, excluded, limit, selected, isDefault } = khChoice;
+      const lim = limit === null ? '' : ` (k_h,lím = ${es(limit, 3)})`;
+      const named = excluded.length === 0 ? '' : `; no se ofrece${excluded.length === 1 ? '' : 'n'} k_h = ${excluded.map((v) => es(v, 3)).join(', ')}: sin solución en el muro${lim}`;
+      const why = selected === 0
+        ? offered.length === 0
+          ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática`
+          : 'el caso estático que eligió en el selector de k_h: la revisión va sin sismo'
+        : isDefault && offered.length > 1
+          ? 'el mayor con solución, que es el conservador; puede elegir otro en el selector de k_h'
+          : 'el valor que eligió en el selector de k_h';
       add({
         id: 'kh',
         datum: 'k_h',
         wall: khText(at(seismic, 'kh')),
-        slope: `k_h = ${es(seismicOut.kh, 3)}`,
+        slope: selected === 0 ? 'Estático (k_h = 0)' : `k_h = ${es(selected, 3)}`,
         status: 'convert',
-        note: `el mayor valor de la lista del muro (${es(seismicOut.kh, 3)}); la fuerza actúa hacia la excavación, en el sentido del deslizamiento`,
+        note: `${why}${named}${selected > 0 ? '; la fuerza actúa hacia la excavación, en el sentido del deslizamiento' : ''}`,
       });
-      if (kv !== 0) {
+      if (kv !== 0 && seismicOut) {
         add({
           id: 'kv',
           datum: 'k_v',

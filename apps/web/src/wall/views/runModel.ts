@@ -68,6 +68,23 @@ export function governingFs(extremes: RetainingExtremes): (FsExtreme & { kind: '
   return picks.reduce((best, p) => (p.value < best.value ? p : best));
 }
 
+/** Columnas de FS que el PDF y Resultados marcan «(mín.)». */
+export type FsColumn = 'sliding' | 'sliding_without_passive' | 'overturning';
+
+/**
+ * MB-E31.10: el menor de todas las columnas «(mín.)» —deslizamiento con pasivo, deslizamiento sin pasivo y volcamiento— con su caso y
+ * su columna. Es lo que dice el chip; el HUD y la figura siguen `governingFs`. En un empate gana el primero de esa lista.
+ */
+export function lowestFs(cases: readonly WallRetainingCase[]): (FsExtreme & { kind: FsColumn }) | null {
+  let best: (FsExtreme & { kind: FsColumn }) | null = governingFs(retainingExtremes(cases));
+  for (const c of cases) {
+    if (Number.isFinite(c.fs_sliding_without_passive) && (best === null || c.fs_sliding_without_passive < best.value)) {
+      best = { value: c.fs_sliding_without_passive, caseId: c.id, kind: 'sliding_without_passive' };
+    }
+  }
+  return best;
+}
+
 /**
  * El caso que dibuja la figura y que describe el HUD cuando hay una elección: el elegido en la tabla. Sin elección (`null`),
  * el que da el FS mínimo; y si no hay FS numérico, el caso por omisión del informe.

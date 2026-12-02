@@ -1,5 +1,5 @@
 // «Casos de verificación» con el filtro en «Muros» (MB-E28 punto 2): el selector de casos de muro, el resumen del caso, «Calcular
-// caso» con el motor de muros y la tabla «Verificación» frente a lo publicado, con «Magnitudes no publicadas» debajo. Este
+// caso» con el motor de muros y la tabla «Verificación» frente a lo publicado, con «Magnitudes publicadas que no se comparan» debajo. Este
 // módulo y el motor (`engine.ts`) se cargan con import() al elegir «Muros»; no importa `wall/WallApp.tsx` ni `ui/ResultsTable.tsx`.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -228,11 +228,16 @@ export default function WallCasesView({ filter }: { filter: ReactNode }) {
         )}
 
         <section className="panel" aria-labelledby="wc-excluded-title" data-testid="wall-cases-excluded">
-          <h2 id="wc-excluded-title">Magnitudes no publicadas</h2>
+          <h2 id="wc-excluded-title">Magnitudes publicadas que no se comparan</h2>
+          {c.excluded_note ? (
+            <p className="small muted" data-testid="wall-cases-excluded-note">
+              <Sub text={c.excluded_note} />
+            </p>
+          ) : null}
           {c.excluded.length === 0 ? (
-            <p className="small muted">Este caso publica todas las magnitudes de su fuente.</p>
+            <p className="small muted">Este caso compara todas las magnitudes que publica su fuente.</p>
           ) : (
-            <div className="table-scroll" role="region" aria-label="Magnitudes no publicadas del caso" tabIndex={0}>
+            <div className="table-scroll" role="region" aria-label="Magnitudes publicadas que no se comparan del caso" tabIndex={0}>
               <table className="checks">
                 <caption className="visually-hidden">Magnitudes de la fuente que este caso no compara, con el motivo</caption>
                 <thead>

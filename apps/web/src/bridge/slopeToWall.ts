@@ -9,7 +9,7 @@ import { isImperialUnits } from '../editor/state/units';
 import type { Material, Point, Region } from '../engine/types';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
-import { clean, count, es, type BridgeRow } from './rows';
+import { clean, count, es, RIGID_IDS, RIGID_NAME, type BridgeRow } from './rows';
 
 export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 
@@ -39,7 +39,19 @@ export interface BridgeResult {
   kvConverted: boolean;
   /** Altura retenida H (m), o `null` si el terreno no la da. */
   height: number | null;
+  /** Lo del talud que el muro no recibe (MB-E31.9): el aviso del muro creado lo nombra. Vacío si hay bloqueos. */
+  notCarried: string[];
 }
+
+export interface SlopeToWallOptions {
+  /** El talud trae el origen de un muro (MB-E31.9): bloquea igual que un material rígido. */
+  fromWall?: boolean;
+}
+
+/** MB-E31.9: el talud se creó desde un muro. */
+export const FROM_WALL_TEXT = 'Este talud se creó desde un muro: abra el muro original en lugar de crear otro.';
+/** Cada cuánto se muestrea el suelo bajo el fondo (MB-E31.9), m. */
+const BELOW_STEP = 0.5;
 
 /** Lo que el muro necesita para arrancar desde un talud (`WallInitial` de `wall/start.ts`): solo datos. */
 export interface BridgeSeed {
@@ -49,6 +61,8 @@ export interface BridgeSeed {
   slopeTitle: string;
   copied: number;
   kvConverted: boolean;
+  /** Lo que el muro no recibió (MB-E31.9), para el aviso: «No se trasladaron: sismo y carga parcial.». */
+  notCarried?: readonly string[];
 }
 
 // ── Qué admite cada tipo (del esquema `ogw-0.2`) ───────────────────────────────────────────────────────────
@@ -248,12 +262,14 @@ const REINFORCEMENT_LABELS: Readonly<Record<string, string>> = {
  * Mapeo del talud `doc` al muro de tipo `kind` (MB-E24.3). Cada dato de la tabla va con su estado; con al menos una fila
  * «Bloquea» no se arma documento (`patches` vacío).
  */
-export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
+export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallOptions = {}): BridgeResult {
   const spec = KIND_SPECS[kind];
   const rows: BridgeRow[] = [];
   const patches: BridgePatch[] = [];
   let kvConverted = false;
   let height: number | null = null;
+  const lost: string[] = [];
+  let heightLost: string | null = null;
 
   const add = (row: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string; goTo?: string }): void => {
     rows.push({ ...row, note: row.note ?? null, goTo: row.goTo ?? null });
@@ -268,6 +284,12 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
   const materials = doc.materials ?? [];
   const regions = doc.regions ?? [];
   const firstRegion = regions.length > 0 ? '/regions/0/polygon/0' : '/regions';
+
+  // MB-E31.9: un talud creado desde un muro (material rígido o su origen) no es un terreno: se abre el muro original.
+  if (options.fromWall || regions.some((r) => RIGID_IDS.includes(r.material) || materials.find((m) => m.id === r.material)?.name === RIGID_NAME)) {
+    block('from-wall', 'Región del muro', `material «${RIGID_NAME}»`, FROM_WALL_TEXT, firstRegion);
+    return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
+  }
 
   // Unidades: el muro trabaja solo en SI; copiar las cifras de un talud en otras unidades las falsearía.
   if (isImperialUnits(doc.units)) {
@@ -291,14 +313,16 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
       });
       put(spec.heightPath, terrain.height);
     } else {
+      const hText = `H = ${es(terrain.height)} m`;
       add({
         id: 'height',
         datum: `Altura H (meseta alta ${es(terrain.yHigh)} m − meseta baja ${es(terrain.yLow)} m)`,
         slope: `${es(terrain.height)} m`,
-        wall: `${spec.heightLabel} = ${es(terrain.height)} m`,
-        status: 'convert',
-        note: `H = altura del vástago + espesor de la base: se copia como altura retenida (${dirNote(terrain)}) y el reparto queda por completar`,
+        wall: '',
+        status: 'skip',
+        note: `No se traslada: el voladizo no tiene un campo de altura total; escriba la altura del vástago y el espesor de la base (${hText}; ${dirNote(terrain)})`,
       });
+      heightLost = `la altura total (${hText}: escriba la altura del vástago y el espesor de la base)`;
     }
   }
 
@@ -338,6 +362,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
     }
     if (material.ru != null && material.ru > 0) {
       add({ id: `${which}-ru`, datum: `r_u del suelo ${who}`, slope: es(material.ru, 2), wall: '', status: 'skip', note: 'el muro no usa la relación de presión de poros' });
+      lost.push('r_u');
     }
   };
 
@@ -361,6 +386,15 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
     if (spec.below) {
       const xb = terrain.xToe - terrain.dir * PROBE;
       const belowIdx = regionAt(regions, xb, terrain.yLow - PROBE);
+      // MB-E31.9: el muro admite un solo estrato bajo el fondo, y empotra hasta ~H: se muestrea cada 0,5 m hasta H bajo el fondo.
+      const under = new Map<string, number>();
+      for (let d = BELOW_STEP; d <= terrain.height + 1e-9; d += BELOW_STEP) {
+        const idx = regionAt(regions, xb, terrain.yLow - d);
+        if (idx >= 0 && !under.has(regions[idx]!.material)) under.set(regions[idx]!.material, idx);
+      }
+      if (under.size > 1) {
+        block('below-strata', 'Suelo bajo el fondo', `${under.size} materiales hasta ${es(terrain.height)} m bajo el fondo`, 'el muro admite un solo estrato bajo el fondo', `/regions/${[...under.values()][1]}/material`);
+      }
       const m = belowIdx < 0 ? undefined : materials.find((x) => x.id === regions[belowIdx]!.material);
       if (belowIdx < 0 || !m) {
         block('below-none', 'Suelo bajo el fondo', 'sin región', 'no hay suelo bajo el fondo de la excavación', belowIdx < 0 ? '/regions' : `/regions/${belowIdx}/material`);
@@ -380,6 +414,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
         status: 'skip',
         note: spec.below ? 'el muro tiene un estrato retenido y uno bajo el fondo' : 'el muro tiene un solo estrato retenido',
       });
+      lost.push('otros materiales');
     }
   }
 
@@ -388,7 +423,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
   if (piezo && piezo.length > 0) {
     const slopeText = `línea de ${count(piezo.length, 'punto', 'puntos')}`;
     if (spec.waterPath === null) {
-      block('water', 'Nivel freático', slopeText, `${spec.phrase} no admite agua; elija la tablestaca o quite el agua`, '/water/piezometric_line');
+      block('water', 'Nivel freático', slopeText, `${spec.phrase} no admite agua; si el agua es real, use la tablestaca, que sí la admite, y revise aparte lo que esta no traslada`, '/water/piezometric_line');
     } else if (terrain.ok) {
       const level = retainedWaterLevel(piezo, terrain);
       if (level === null) {
@@ -431,6 +466,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
     const lines = loads.length - udls.length;
     if (spec.surchargePath === null) {
       add({ id: 'surcharge', datum: 'Cargas del talud', slope: count(loads.length, 'carga', 'cargas'), wall: '', status: 'skip', note: `${spec.phrase} no tiene sobrecarga` });
+      lost.push('cargas');
     } else if (terrain.ok) {
       const lo = Math.min(terrain.xFar, terrain.xCrest);
       const hi = Math.max(terrain.xFar, terrain.xCrest);
@@ -449,8 +485,14 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
         put(spec.surchargePath, q);
       }
       const NOT_UNIFORM = 'el muro admite solo sobrecarga uniforme en todo el terreno retenido';
-      if (partial > 0) add({ id: 'udl-partial', datum: 'Carga uniforme parcial', slope: count(partial, 'carga', 'cargas'), wall: '', status: 'skip', note: NOT_UNIFORM });
-      if (lines > 0) add({ id: 'line-load', datum: 'Carga lineal', slope: count(lines, 'carga', 'cargas'), wall: '', status: 'skip', note: NOT_UNIFORM });
+      if (partial > 0) {
+        add({ id: 'udl-partial', datum: 'Carga uniforme parcial', slope: count(partial, 'carga', 'cargas'), wall: '', status: 'skip', note: NOT_UNIFORM });
+        lost.push('carga parcial');
+      }
+      if (lines > 0) {
+        add({ id: 'line-load', datum: 'Carga lineal', slope: count(lines, 'carga', 'cargas'), wall: '', status: 'skip', note: NOT_UNIFORM });
+        lost.push('carga lineal');
+      }
     }
   }
 
@@ -461,6 +503,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
   if (seismic && (kh !== 0 || kv !== 0)) {
     if (spec.seismicPath === null) {
       add({ id: 'seismic', datum: 'Sismo pseudoestático', slope: `k_h = ${es(kh, 3)} · k_v = ${es(kv, 3)}`, wall: '', status: 'skip', note: `${spec.phrase} no tiene sismo` });
+      lost.push('sismo');
     } else {
       add({ id: 'kh', datum: 'k_h', slope: es(kh, 3), wall: `Sismo · k_h = [${es(kh, 3)}]`, status: 'copy' });
       put(`${spec.seismicPath}.kh`, [kh]);
@@ -492,6 +535,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
       status: 'skip',
       note: 'el muro dimensiona sus propios anclajes y pilas; los refuerzos del talud no se trasladan',
     });
+    lost.push('refuerzos');
   }
   if (doc.analysis?.tension_crack) {
     add({ id: 'crack', datum: 'Grieta de tracción', slope: 'definida', wall: '', status: 'skip', note: 'el muro no revisa la estabilidad global' });
@@ -513,6 +557,7 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind): BridgeResult {
     copied: final.filter((p) => p.counted).length,
     kvConverted: blockers === 0 && kvConverted,
     height,
+    notCarried: blockers === 0 ? [...new Set(lost), ...(heightLost === null ? [] : [heightLost])] : [],
   };
 }
 
@@ -551,5 +596,6 @@ export function bridgeSeed(doc: ModelDoc, result: BridgeResult): BridgeSeed | nu
     slopeTitle: slopeTitleOf(doc),
     copied: result.copied,
     kvConverted: result.kvConverted,
+    notCarried: result.notCarried,
   };
 }

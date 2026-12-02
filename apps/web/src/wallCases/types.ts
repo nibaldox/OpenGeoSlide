@@ -35,6 +35,8 @@ export interface WallCase {
   source_note: string;
   checks: WallCaseCheck[];
   excluded: WallCaseExcluded[];
+  /** Nota bajo «Magnitudes publicadas que no se comparan» (MB-E31.10), p. ej. que en Das «Cumple» no valida la ficha. Opcional. */
+  excluded_note?: string;
 }
 
 /** Resultado de una comprobación: lo calculado, la diferencia relativa con signo y el estado. */

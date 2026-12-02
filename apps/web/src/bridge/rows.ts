@@ -2,6 +2,9 @@
 // rótulos y los formatos de número que comparten. Lógica pura, sin React ni WASM, y sin importar nada del código del muro ni
 // del editor: la usan el módulo de cada puente y el componente de la tabla.
 
+/** Material de la región rígida del muro (MB-E27.2) y los ids con que el puente muro → talud la crea: el puente talud → muro la reconoce (MB-E31.9). */
+export const RIGID_NAME = 'Muro (región rígida)';
+export const RIGID_IDS: readonly string[] = ['muro-rigido', 'muro-rigido-bajo-fondo'];
 export type BridgeStatus = 'copy' | 'convert' | 'skip' | 'block';
 
 /** Rótulos del estado de una fila. */

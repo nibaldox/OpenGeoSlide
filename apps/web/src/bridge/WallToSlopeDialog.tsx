@@ -4,10 +4,12 @@
 // Es el módulo que `WallApp` pide con `import()` al pulsar el ítem de «Archivo»: trae también el mapeo (`wallToSlope.ts`). Usa el
 // `<dialog>` modal nativo de la aplicación (`ui/Modal`: trampa de foco, Esc y foco de vuelta) y la misma tabla que el puente talud → muro.
 
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { BridgeTable } from './BridgeTable';
-import { wallToSlope, type WallToSlopeSeed } from './wallToSlope';
+import { es } from './rows';
+import { symbolNodes } from './symbols';
+import { DIRECTION_TEXT, wallToSlope, type WallToSlopeSeed } from './wallToSlope';
 import './bridge.css';
 
 /** Texto junto a «Crear el talud» con filas que bloquean: «1 fila bloquea el talud.» / «2 filas bloquean el talud.» */
@@ -27,7 +29,10 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
   onGoToField: (path: string) => void;
 }) {
   const uid = useId();
-  const result = useMemo(() => wallToSlope(JSON.parse(text), report), [text, report]);
+  const [kh, setKh] = useState<number | undefined>(undefined);
+  const result = useMemo(() => wallToSlope(JSON.parse(text), report, { kh }), [text, report, kh]);
+  const choice = result.kh;
+  const khId = `${uid}-kh`;
   const blockedId = `${uid}-blocked`;
   const blocked = result.blockers > 0;
 
@@ -45,8 +50,21 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
         <p className="muted small">
           Crea un talud nuevo para revisar la estabilidad global del muro con el motor de taludes, sin cambiar el muro. El muro es una región rígida de
           resistencia alta (c′ = 5000 kPa, φ′ = 45°) que fija la geometría y por la que la superficie de falla no debe pasar, y los anclajes son refuerzos que
-          aportan las fuerzas del informe. El muro se cierra y el talud se abre en su lugar.
+          aportan las fuerzas del informe. {DIRECTION_TEXT} El muro se cierra y el talud se abre en su lugar.
         </p>
+        {choice ? (
+          <div className="br-kh">
+            <label htmlFor={khId}>{symbolNodes('k_h para la revisión')}</label>
+            <select id={khId} data-testid="bridge-kh" value={String(choice.selected)} onChange={(e) => setKh(Number(e.target.value))}>
+              <option value="0">Estático (kh = 0)</option>
+              {choice.options.map((v) => (
+                <option key={v} value={String(v)}>
+                  kh = {es(v, 3)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <BridgeTable rows={result.rows} ariaLabel="Mapeo de los datos del muro al talud" onGoToField={onGoToField} order="wall-first" symbols />
         <div className="ep-actions br-actions">
           <button type="submit" className="primary" disabled={blocked} aria-describedby={blocked ? blockedId : undefined}>

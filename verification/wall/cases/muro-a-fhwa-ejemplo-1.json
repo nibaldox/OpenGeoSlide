@@ -3,7 +3,7 @@
   "title": "FHWA ejemplo de diseño 1: muro berlinés anclado",
   "document": "apps/web/src/wall/examples/fhwa_ejemplo_1.ogw.json",
   "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1; largos libres de la figura A-3.",
-  "source_note": "El oráculo no indica páginas. No se compara el empotramiento: el ejemplo usa Wang-Reese y el motor usa Broms.",
+  "source_note": "Página no indicada en la fuente consultada. No se compara el empotramiento: el ejemplo usa Wang-Reese y el motor usa Broms.",
   "checks": [
     {
       "id": "A1",

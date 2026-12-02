@@ -127,8 +127,11 @@ describe('slopeToWall · corte de 6 m en arena', () => {
   it('en el voladizo H se convierte (vástago + base) y el suelo bajo el fondo es la cimentación', () => {
     const r = slopeToWall(model(), 'cantilever_retaining');
     expect(r.blockers).toBe(0);
-    expect(row(r, 'height')).toMatchObject({ status: 'convert' });
-    expect(row(r, 'height')!.note).toContain('reparto');
+    // MB-E31.9: el esquema del voladizo no tiene un campo de altura total: la fila dice «No se traslada» y no promete copiarla.
+    expect(row(r, 'height')).toMatchObject({ status: 'skip', slope: '6,00 m', wall: '' });
+    expect(row(r, 'height')!.note).toContain('No se traslada: el voladizo no tiene un campo de altura total; escriba la altura del vástago y el espesor de la base (H = 6,00 m');
+    expect(patchOf(r)['wall.stem.height']).toBeUndefined();
+    expect(r.notCarried).toEqual(['la altura total (H = 6,00 m: escriba la altura del vástago y el espesor de la base)']);
     expect(Object.keys(patchOf(r))).toEqual([
       'ground.backfill.unit_weight',
       'ground.backfill.friction_angle',
@@ -219,10 +222,11 @@ describe('slopeToWall · agua', () => {
     const doc = model({ water: { piezometric_line: horizontal } });
     expect(row(slopeToWall(doc, 'cantilever_retaining'), 'water')).toMatchObject({
       status: 'block',
-      note: 'el muro en voladizo no admite agua; elija la tablestaca o quite el agua',
+      note: 'el muro en voladizo no admite agua; si el agua es real, use la tablestaca, que sí la admite, y revise aparte lo que esta no traslada',
       goTo: '/water/piezometric_line',
     });
     expect(row(slopeToWall(doc, 'soldier_pile_lagging'), 'water')!.note).toContain('el muro berlinés anclado no admite agua');
+    for (const kind of ['cantilever_retaining', 'soldier_pile_lagging', 'earth_thrust'] as const) expect(row(slopeToWall(doc, kind), 'water')!.note).not.toMatch(/quite el agua|quitar el agua/);
     expect(row(slopeToWall(doc, 'earth_thrust'), 'water')!.note).toContain('el empuje sísmico no admite agua');
   });
 
@@ -380,5 +384,86 @@ describe('bridgeSeed', () => {
       expect(r.kind).toBe(kind);
       for (const x of r.rows) expect(STATUS_LABELS[x.status]).toBeTruthy();
     }
+  });
+});
+
+describe('slopeToWall · talud creado desde un muro (MB-E31.9)', () => {
+  const rigid: Material = { id: 'muro-rigido', name: 'Muro (región rígida)', model: 'mohr_coulomb', unit_weight: 24, cohesion: 5000, friction_angle: 45 };
+  const fromWall = model({
+    materials: [sand, rigid],
+    regions: [
+      { material: 'sand', polygon: [[-20, -10], [-20, 6], [-0.5, 6], [-0.5, -10]] },
+      { material: 'muro-rigido', polygon: [[-0.5, -2], [-0.5, 6], [0, 6], [0, -2]] },
+      { material: 'sand', polygon: [[0, -10], [0, 0], [20, 0], [20, -10]] },
+    ],
+  });
+
+  it('una región con el material «Muro (región rígida)» bloquea, para los cuatro tipos, y lleva a la región', () => {
+    for (const kind of WALL_KINDS) {
+      const r = slopeToWall(fromWall, kind);
+      expect(r.blockers, kind).toBe(1);
+      expect(r.rows).toHaveLength(1);
+      expect(row(r, 'from-wall'), kind).toMatchObject({ status: 'block', note: 'Este talud se creó desde un muro: abra el muro original en lugar de crear otro.', goTo: '/regions/0/polygon/0' });
+      expect(r.patches).toEqual([]);
+      expect(bridgeSeed(fromWall, r)).toBeNull();
+    }
+  });
+
+  it('se reconoce por el nombre aunque el id sea otro, y con c′ = 0 también (el caso de la ida y vuelta)', () => {
+    const renamed = model({ ...fromWall, materials: [sand, { ...rigid, id: 'otro', cohesion: 0, friction_angle: 45 }], regions: fromWall.regions.map((x) => ({ ...x, material: x.material === 'muro-rigido' ? 'otro' : x.material })) });
+    expect(slopeToWall(renamed, 'soldier_pile_lagging').blockers).toBe(1);
+  });
+
+  it('el origen de muro bloquea igual aunque el material se haya renombrado', () => {
+    expect(slopeToWall(model(), 'cantilever_retaining', { fromWall: true }).rows.map((x) => x.id)).toEqual(['from-wall']);
+    expect(slopeToWall(model(), 'cantilever_retaining').blockers).toBe(0);
+  });
+});
+
+describe('slopeToWall · suelo bajo el fondo (MB-E31.9)', () => {
+  const strata = (sandBottom: number) =>
+    model({
+      materials: [sand, clay],
+      regions: [
+        { material: 'sand', polygon: [[0, sandBottom], [0, 6], [20, 6], [20, 0], [40, 0], [40, sandBottom]] },
+        { material: 'clay', polygon: [[0, -10], [0, sandBottom], [40, sandBottom], [40, -10]] },
+      ],
+    });
+
+  it('un segundo estrato dentro de H bajo el fondo bloquea en el berlinés y en el voladizo, aunque no esté a 0,5 m', () => {
+    for (const sandBottom of [-1, -3, -5.5]) {
+      for (const kind of ['soldier_pile_lagging', 'cantilever_retaining'] as const) {
+        const r = slopeToWall(strata(sandBottom), kind);
+        expect(row(r, 'below-strata'), `${kind} ${sandBottom}`).toMatchObject({ status: 'block', note: 'el muro admite un solo estrato bajo el fondo', goTo: '/regions/1/material' });
+      }
+    }
+  });
+
+  it('con un solo estrato hasta H bajo el fondo no bloquea, y un estrato más abajo (a más de H) tampoco', () => {
+    expect(row(slopeToWall(strata(-6.5), 'soldier_pile_lagging'), 'below-strata')).toBeUndefined();
+    expect(slopeToWall(model(), 'cantilever_retaining').blockers).toBe(0);
+  });
+});
+
+describe('slopeToWall · lo que no se traslada (MB-E31.9)', () => {
+  const crack: ModelDoc = model({
+    analysis: { methods: ['bishop'], seismic: { kh: 0.15, kv: 0.05 } },
+    loads: [{ type: 'udl', id: 'q', x1: 0, x2: 8, q: 15 }],
+  });
+
+  it('el voladizo con sismo y carga parcial: copia el sismo y nombra la carga parcial y la altura', () => {
+    const r = slopeToWall(crack, 'cantilever_retaining');
+    expect(r.notCarried).toEqual(['carga parcial', 'la altura total (H = 6,00 m: escriba la altura del vástago y el espesor de la base)']);
+    expect(bridgeSeed(crack, r)!.notCarried).toEqual(r.notCarried);
+  });
+
+  it('el berlinés no tiene sismo: lo nombra, con la carga parcial', () => {
+    expect(slopeToWall(crack, 'soldier_pile_lagging').notCarried).toEqual(['carga parcial', 'sismo']);
+  });
+
+  it('la tablestaca: sismo y cargas; sin nada que perder, la lista queda vacía; con bloqueos, vacía', () => {
+    expect(slopeToWall(crack, 'cantilever_sheet_pile').notCarried).toEqual(['cargas', 'sismo']);
+    expect(slopeToWall(model(), 'soldier_pile_lagging').notCarried).toEqual([]);
+    expect(slopeToWall(model({ units: 'imperial' }), 'earth_thrust').notCarried).toEqual([]);
   });
 });
