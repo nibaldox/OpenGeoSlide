@@ -214,4 +214,53 @@ Identidades del bloque (pruebas de aceptación del motor):
 
 ## Enmiendas
 
-(ninguna todavía)
+### E19a · Cierre del anexo M2-C (C1 referencia y tipos, C2 filas y oráculo)
+
+Evidencia: `docs/m2/contrato/c1/PROPUESTA.md` (con `ref_prob.py`, sondas `s01`-`s11` y sus `.out.txt`, `tipos_check.py`,
+`schema_check.py`) y `docs/m2/contrato/c2/FILAS.md` (con el arnés `c2/oraculo/`, las 26 filas `c2/filas/`,
+`REGLA_CONVERSION.md`, `taylor/` y `trunc_ogs/`). El coordinador volvió a correr el arnés: 26 filas, 0 difieren de
+`verification.json`.
+
+1. **Normativo por referencia.** `PROPUESTA.md` §1 (dominios), §2 (generador, `to_unit`, Φ⁻¹ AS241, Φ por `erfc` de fdlibm),
+   §3 (cópula, marginales truncadas con la reflexión, LHS, Iman-Conover, Taylor con pasos recortados, estadísticos con suma
+   secuencial y dos pasadas, histograma, Wilson con `z = Φ⁻¹(0,975)`, `truncated` con masa ≥ 1e-6), §4 (SE de β por el
+   método delta), §5 (tipos Rust, TS y fragmento de esquema), §6 (textos E-01 a E-22, su orden y los códigos) y §7
+   (`prepare`/`run_prepared`, `Prepared`, `resolve_one`) son texto del contrato, con los cambios de los puntos 2 a 9. Ante
+   una diferencia entre `PROPUESTA.md` y `ref_prob.py`, manda `ref_prob.py` salvo que esta enmienda diga otra cosa: es la
+   especificación ejecutable.
+2. **Alcance (manda sobre F9.0 y F9.2.1).** Se agrega `strength_gradient` de `undrained` como parámetro (dominio sin
+   restricción de signo; con `lognormal` rige E-12). El texto de E-07 lista los diez parámetros. `unit_weight` vale en
+   todo modelo de material; `ru` solo en `mohr_coulomb`. `gsi` tiene dominio [0, 100] (`strength.rs:636`). Con
+   `strength_state: "residual"`, `cohesion` y `friction_angle` apuntan al par que usa el análisis (el residual).
+3. **γ y γsat (C2-D5; rechaza la decisión 3 de C1).** Si el material declara `unit_weight_sat`, una variable sobre
+   `unit_weight` desplaza `unit_weight_sat` en la misma cantidad (convención de cSlope); si el desplazado queda ≤ 0, la
+   muestra es fallida con la causa `invalid_unit_weight_sat`.
+4. **Truncamiento con correlación (C2-D2).** Se mantiene la CDF exacta por variable sobre la cópula gaussiana (F9.2). No es
+   el rechazo conjunto de cSlope: con correlación y truncamiento a la vez difieren (β lognormal +0,03 a +0,32 en 5 de las 9
+   filas V062). `limitaciones.md` lo dice con esas cifras. Para esas filas la referencia vinculante es la del esquema F9.2
+   (punto 7) y la banda de cSlope es informativa.
+5. **Correlación lograda (manda sobre F9.4).** LHS: `|ρ̂ − ρ| ≤ 0,02` con N ≥ 1000. Monte Carlo:
+   `|ρ̂ − ρ| ≤ 3,5·(1 − ρ²)/√N`.
+6. **Identidades (manda sobre F9.9).** «La misma muestra `k` con N distinto» vale solo para Monte Carlo. Taylor no
+   tiene muestras.
+7. **Criterios de las filas (C2-D3, C2-D4; manda sobre F9.9.1).**
+   - **Identidad con la referencia (vinculante en todas las filas):** el motor reproduce `ref_prob.py` con la misma
+     semilla y N: conteos idénticos (válidas, fallidas, F < 1) y μ, σ, β y Φ(−β) a 1e-12 relativo (1e-15 absoluto cerca de
+     0). Las cifras de referencia de cada fila las genera V1 con `ref_prob.py` y quedan versionadas junto a la fila.
+   - **Taylor:** además, a 0,5 % relativo en β del oráculo.
+   - **Monte Carlo y LHS contra el oráculo:** la referencia es la **media de 20 semillas** del oráculo (0-19, ya medidas
+     en `c2/oraculo/`), con `|ours − ref| ≤ max(tol_caso, 3·SE_dif)`, `SE_dif = √(SE_ours² + SE_ref²/20)` y los SE del
+     punto 1 (§4). En V062 esta comparación es informativa (punto 4).
+   - **Rango `programs`:** vinculante solo en las filas donde el oráculo lo cumple en ≥ 19 de las 20 semillas (10 filas,
+     listadas en `FILAS.md`); en las demás, informativo.
+   - Ninguna tolerancia se ajusta a mano por fila. Una fila que falle se retiene con su causa (`HOLD.json`), no se relaja.
+8. **V101 y V023.** V101 se corre sobre el círculo crítico de Bishop (4,0531; 19,4212; 14,4523), porque el motor no admite
+   Bishop sobre una polilínea fija (E13f); su comparación es con el oráculo en ese mismo círculo, no con 2,336. V023 entra
+   con `strength_gradient` (punto 2).
+9. **Decisiones de C1 adoptadas tal cual:** 4, 5 (con el punto 5), 6, 7, 8 (`seed` en [0, 2⁵³ − 1]), 9, 10, 11, 12 (código
+   informativo nuevo `prob_constant_fos`), 13, 14, 15 (fdlibm en `prob.rs` y una línea en `NOTICE`), 16, 17
+   (`PreparedModel: Clone`, clon por muestra, medido contra el 1,5× de F9.5), 18, 19, 20 (la causa de una fallida sale de
+   `MethodResult.message`), 21 y 22.
+10. **Objetos de opciones solo como mapa.** Todo objeto nuevo (`probabilistic`, cada variable, `target`, correlación,
+    `reliability`, `sensitivity`) se deserializa con un visitante que solo acepta mapas: `[]` y un arreglo posicional se
+    rechazan, con pruebas (regla vigente de `slope-stability-lem-engine`, «Strict input»).
