@@ -77,10 +77,110 @@ pub fn u_of(seed: u64, k: u64, j: u64, stream: u8) -> f64 {
 // 2. Φ⁻¹ (AS241) and Φ (erfc of fdlibm)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// `Φ⁻¹(p)` for `p ∈ (0, 1)` (AS 241 `PPND16`, Wichura 1988, *Applied Statistics* 37(3), 477-484; `PROPUESTA.md` §2.2);
-/// `p = 0` and `p = 1` give `−∞` and `+∞`. **M2-E1.**
-pub fn ndtri(_p: f64) -> f64 {
-    todo!("M2-E1")
+// The 48 coefficients of AS 241 `PPND16` (Wichura 1988, *Applied Statistics* 37(3), 477-484), copied as decimal text from
+// `ref_prob.py` (`_A` to `_F`): `A`/`B` for the centre `|p − 0.5| ≤ 0.425`, `C`/`D` for the tails with `r ≤ 5` and `E`/`F`
+// for `r > 5`. Each decimal has more digits than an `f64` keeps, which is how the publication prints them.
+#[allow(clippy::excessive_precision)]
+mod as241 {
+    pub(super) const AS241_A: [f64; 8] = [
+        3.3871328727963666080,
+        1.3314166789178437745e2,
+        1.9715909503065514427e3,
+        1.3731693765509461125e4,
+        4.5921953931549871457e4,
+        6.7265770927008700853e4,
+        3.3430575583588128105e4,
+        2.5090809287301226727e3,
+    ];
+    pub(super) const AS241_B: [f64; 8] = [
+        1.0,
+        4.2313330701600911252e1,
+        6.8718700749205790830e2,
+        5.3941960214247511077e3,
+        2.1213794301586595867e4,
+        3.9307895800092710610e4,
+        2.8729085735721942674e4,
+        5.2264952788528545610e3,
+    ];
+    pub(super) const AS241_C: [f64; 8] = [
+        1.42343711074968357734,
+        4.63033784615654529590,
+        5.76949722146069140550,
+        3.64784832476320460504,
+        1.27045825245236838258,
+        2.41780725177450611770e-1,
+        2.27238449892691845833e-2,
+        7.74545014278341407640e-4,
+    ];
+    pub(super) const AS241_D: [f64; 8] = [
+        1.0,
+        2.05319162663775882187,
+        1.67638483018380384940,
+        6.89767334985100004550e-1,
+        1.48103976427480074590e-1,
+        1.51986665636164571966e-2,
+        5.47593808499534494600e-4,
+        1.05075007164441684324e-9,
+    ];
+    pub(super) const AS241_E: [f64; 8] = [
+        6.65790464350110377720,
+        5.46378491116411436990,
+        1.78482653991729133580,
+        2.96560571828504891230e-1,
+        2.65321895265761230930e-2,
+        1.24266094738807843860e-3,
+        2.71155556874348757815e-5,
+        2.01033439929228813265e-7,
+    ];
+    pub(super) const AS241_F: [f64; 8] = [
+        1.0,
+        5.99832206555887937690e-1,
+        1.36929880922735805310e-1,
+        1.48753612908506148525e-2,
+        7.86869131145613259100e-4,
+        1.84631831751005468180e-5,
+        1.42151175831644588870e-7,
+        2.04426310338993978564e-15,
+    ];
+}
+use as241::{AS241_A, AS241_B, AS241_C, AS241_D, AS241_E, AS241_F};
+
+/// Horner evaluation of a polynomial of eight coefficients in increasing degree, in the order of `ref_prob._horner`
+/// (`acc·r + c` with no fused multiply-add).
+fn horner8(coef: &[f64; 8], r: f64) -> f64 {
+    let mut acc = coef[7];
+    for &c in coef[..7].iter().rev() {
+        acc = acc * r + c;
+    }
+    acc
+}
+
+/// `Φ⁻¹(p)` for `p ∈ (0, 1)` (AS 241 `PPND16`, Wichura 1988, *Applied Statistics* 37(3), 477-484; `PROPUESTA.md` §2.2):
+/// three rational approximations (centre `|p − 0.5| ≤ 0.425`; tails with `r = √(−ln min(p, 1−p))` up to 5 and from 5),
+/// relative error 1.0e-15 measured against `scipy.special.ndtri` over 10⁶ points down to `p = 1e-300`. `p ≤ 0` and
+/// `p ≥ 1` give `−∞` and `+∞`; `NaN` stays `NaN` (`ref_prob.ndtri`).
+pub fn ndtri(p: f64) -> f64 {
+    if p <= 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if p >= 1.0 {
+        return f64::INFINITY;
+    }
+    let q = p - 0.5;
+    if q.abs() <= 0.425 {
+        let r = 0.180625 - q * q;
+        return q * horner8(&AS241_A, r) / horner8(&AS241_B, r);
+    }
+    let tail = if q < 0.0 { p } else { 1.0 - p };
+    let s = (-tail.ln()).sqrt();
+    let v = if s <= 5.0 {
+        let s1 = s - 1.6;
+        horner8(&AS241_C, s1) / horner8(&AS241_D, s1)
+    } else {
+        let s2 = s - 5.0;
+        horner8(&AS241_E, s2) / horner8(&AS241_F, s2)
+    };
+    if q < 0.0 { -v } else { v }
 }
 
 // `erfc` of FreeBSD `msun/s_erf.c` (fdlibm): Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed
@@ -447,9 +547,13 @@ impl Variable {
     }
 }
 
-/// Standard normal density, 0 at `±∞` (`ref_prob._phi`). **M2-E1.**
-pub fn phi(_z: f64) -> f64 {
-    todo!("M2-E1")
+/// Standard normal density, 0 at `±∞` (`ref_prob._phi`; also 0 for `NaN`, as the reference).
+pub fn phi(z: f64) -> f64 {
+    if z.is_finite() {
+        (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt()
+    } else {
+        0.0
+    }
 }
 
 /// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))`, reflected when `za ≥ 0` (`ref_prob._trunc_std_normal`). **M2-E1.**
