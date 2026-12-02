@@ -366,7 +366,7 @@ const tablaDeResultados = (page) =>
     [...document.querySelectorAll('[data-testid="results-panel"] table[data-results-table] tbody tr')].map((tr) => ({
       metodo: tr.querySelector('td')?.textContent.trim() ?? '',
       invalido: tr.querySelector('td[data-fs-invalid]') !== null,
-      fs: tr.querySelector('td.num')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
+      fs: tr.children[1]?.innerText.replace(/\s+/g, ' ').trim() ?? '', // la columna «FS» es la segunda
     })),
   );
 
@@ -392,7 +392,7 @@ async function abrirArchivo(page, ruta) {
  * El bloqueo del muro en todo lo que muestra el FS, con el origen descartado o sin origen (MB-E32.1): chip, HUD, anuncio vivo, tabla de
  * Resultados, bloque, vista Informe y, si se pide, PDF. `vigencia` es el texto que se agrega al bloqueo («El talud cambió…» o la ausencia del origen).
  */
-async function comprobarBloqueo(page, tag, rotulo, { vigencia, pdf = null, metodos = 3 }) {
+async function comprobarBloqueo(page, tag, rotulo, { vigencia, pdf = null, metodos = 3, captura = null }) {
   const chip = await chipDeCabecera(page);
   check(`${tag}: ${rotulo}: el chip dice «${CHIP_BLOQUEADO}», en rojo y sin cifra de FS`, chip.texto === CHIP_BLOQUEADO && chip.tono === 'nok' && !/\d,\d{3}/.test(chip.texto), chip);
   const hud = await hudDelLienzo(page);
@@ -405,6 +405,7 @@ async function comprobarBloqueo(page, tag, rotulo, { vigencia, pdf = null, metod
   check(`${tag}: ${rotulo}: el anuncio vivo nombra el bloqueo y no da los FS`, anuncio.startsWith('Cálculo completado: Bloqueado: la superficie cruza el muro.') && !/\d,\d{3}/.test(anuncio), { anuncio });
   await verResultados(page);
   const filas = await tablaDeResultados(page);
+  if (captura !== null) await page.screenshot({ path: path.join(OUT, `${captura}-resultados.png`) });
   check(
     `${tag}: ${rotulo}: la tabla de Resultados marca «${FS_NO_VALIDO_TABLA}» en cada método y deja el valor crudo solo como diagnóstico rotulado`,
     filas.length === metodos && filas.every((f) => f.invalido && f.fs.includes(FS_NO_VALIDO_TABLA) && /Valor crudo \(solo diagnóstico\): \d,\d{3}/.test(f.fs) && !/^\d,\d{3}$/.test(f.fs)),
@@ -878,7 +879,7 @@ async function flujosDeEstado(browser, tema, vp) {
       const tras = await textoDelBloque(page);
       const cruza = (await estadoDelBloque(page)) === 'blocked';
       check(`${tag}: FHWA: con el origen descartado el bloque sigue «${CAMBIO}» y, si la crítica cruza el muro, además bloquea (no supone un FS inflado)`, tras.includes(CAMBIO) && (cruza ? tras.includes(BLOQUEA_SIN_ORIGEN) : (await estadoDelBloque(page)) === 'changed'), { cruza, texto: tras.slice(0, 200) });
-      if (cruza) await comprobarBloqueo(page, tag, 'material rígido editado', { vigencia: CAMBIO, metodos: 2 }); // con la búsqueda no circular activa, Spencer y M-P
+      if (cruza) await comprobarBloqueo(page, tag, 'material rígido editado', { vigencia: CAMBIO, metodos: 2, captura: `rigido-editado-${clave}` }); // con la búsqueda no circular activa, Spencer y M-P
       else check(`${tag}: FHWA: con c′ = 0 la crítica cruza el muro (se esperaba el bloqueo con el origen descartado)`, false, { texto: tras.slice(0, 200) });
       await shot('rigido-editado');
     } catch (e) {
@@ -980,14 +981,14 @@ async function flujosDeEstado(browser, tema, vp) {
       await verResultados(page);
       check(`${tag}: sin origen: tras cambiar solo k_h y sin recalcular, el bloque dice «${CAMBIO}»`, (await estadoDelBloque(page)) === 'changed' && (await textoDelBloque(page)).includes(CAMBIO), { estado: await estadoDelBloque(page) });
       check(`${tag}: sin origen: tras cambiar k_h y recalcular, el talud calcula`, (await calcular(page)) === 'current', {});
-      await comprobarBloqueo(page, tag, 'k_h cambiado después del cruce', { vigencia: CAMBIO, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `kh-cambiado-${clave}` : null });
+      await comprobarBloqueo(page, tag, 'k_h cambiado después del cruce', { vigencia: CAMBIO, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `kh-cambiado-${clave}` : null, captura: `kh-cambiado-${clave}` });
       await shot('kh-cambiado');
       const guardado = await guardarModelo(page, `cruce-kh-${clave}.ogs.json`);
 
       // 2. Guardar y reabrir el `.ogs.json`: no hay origen (el formato no lo guarda) y el cruce bloquea igual.
       await abrirArchivo(page, guardado);
       check(`${tag}: sin origen: el archivo reabierto calcula`, (await calcular(page)) === 'current', {});
-      await comprobarBloqueo(page, tag, 'archivo guardado y reabierto', { vigencia: SIN_ORIGEN, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `reabierto-${clave}` : null });
+      await comprobarBloqueo(page, tag, 'archivo guardado y reabierto', { vigencia: SIN_ORIGEN, pdf: PDF_EN.has(`${tema}-${vp.w}`) ? `reabierto-${clave}` : null, captura: `archivo-reabierto-${clave}` });
       await shot('archivo-reabierto');
 
       // 3. Un borrador recuperado sin origen: se edita algo del archivo reabierto (el autoguardado escribe un borrador sin origen), se recarga y se recupera.
@@ -997,7 +998,7 @@ async function flujosDeEstado(browser, tema, vp) {
       await poner(page, '/analysis/slices', dovelasE === '51' ? '52' : '51');
       await recuperarBorrador(page);
       check(`${tag}: sin origen: el borrador recuperado calcula`, (await calcular(page)) === 'current', {});
-      await comprobarBloqueo(page, tag, 'borrador recuperado sin origen', { vigencia: SIN_ORIGEN });
+      await comprobarBloqueo(page, tag, 'borrador recuperado sin origen', { vigencia: SIN_ORIGEN, captura: `borrador-sin-origen-${clave}` });
       await shot('borrador-sin-origen');
 
       // 4. Un talud abierto desde un archivo y sin cruce no lleva el bloque (no es un talud del muro a revisar).
