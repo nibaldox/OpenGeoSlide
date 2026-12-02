@@ -25,14 +25,21 @@
 // The `pub(crate)` stubs below are not called until E2 wires them (it deletes this line).
 #![allow(dead_code)]
 
-use crate::model::{MethodKind, Model, ReliabilityMethod};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use crate::methods::{SolveOptions, SolveStatus};
+use crate::model::{Material, MaterialModel, MethodKind, Model, ReliabilityMethod, StrengthState};
+use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
+use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
-    AnalysisReport, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut,
-    SensitivityMethodOut,
+    AnalysisReport, BetaOut, FailureCount, FosStats, ProbVariableOut, ProbabilisticReport,
+    ReliabilityMethodOut, SensitivityMethodOut, SurfaceOut, TaylorOut, TaylorTerm,
 };
-use crate::surface::Surface;
-use crate::{OgsError, Prepared, SampleFailure};
+use crate::strength::resolve_one;
+use crate::surface::{Polyline, Surface};
+use crate::{OgsError, Prepared, SampleFailure, evaluate_surface_raw};
 
 /// `Φ⁻¹(0.975)`: the `z` of the Wilson interval at 95 % (not 1.96; `PROPUESTA.md` §3.9).
 pub const Z95: f64 = 1.959963984540054;
@@ -40,6 +47,74 @@ pub const Z95: f64 = 1.959963984540054;
 /// The cause of a failed sample: the status of the engine and the reason, as `"<status>: <reason>"` in the samples and
 /// as a [`crate::report::FailureCount`] in the totals.
 pub type FailureCause = (crate::methods::SolveStatus, String);
+
+/// The name of a status as the report writes it (`snake_case`), the key of the order of the causes.
+pub(crate) fn status_name(status: SolveStatus) -> &'static str {
+    match status {
+        SolveStatus::Converged => "converged",
+        SolveStatus::NotConverged => "not_converged",
+        SolveStatus::Invalid => "invalid",
+    }
+}
+
+/// `"<status>: <reason>"`, or just the status when the engine gave no reason (`ref_prob.CliEvaluator.fos`, which strips the
+/// trailing `": "`): the text of a failed sample in `samples.failure` and in the sensitivity.
+pub(crate) fn cause_text((status, reason): &FailureCause) -> String {
+    if reason.is_empty() {
+        status_name(*status).to_string()
+    } else {
+        format!("{}: {reason}", status_name(*status))
+    }
+}
+
+/// Why an evaluation gave no valid factor of safety, as a status and a reason (E19a.9, decision 20: the reason is
+/// `MethodResult.message`; the causes that have no result of the solver get a stable code of their own).
+pub(crate) fn failure_cause(failure: SampleFailure) -> FailureCause {
+    match failure {
+        // The surface cannot be sliced: the CLI of the reference exits with `NoValidSurface` (`invalid: no_valid_surface`).
+        SampleFailure::NoSlices => (SolveStatus::Invalid, "no_valid_surface".to_string()),
+        SampleFailure::CrackNotReached => (
+            SolveStatus::Invalid,
+            crate::crack::TENSION_CRACK_NOT_REACHED.to_string(),
+        ),
+        SampleFailure::Shansep => (
+            SolveStatus::Invalid,
+            "shansep_strength_not_finite".to_string(),
+        ),
+        SampleFailure::Solver { status, message } => (status, message.unwrap_or_default()),
+        SampleFailure::NonFinite => (SolveStatus::Converged, "non_finite_fos".to_string()),
+        SampleFailure::NonPositive => (SolveStatus::Converged, "non_positive_fos".to_string()),
+    }
+}
+
+/// The failed samples counted by cause, sorted by `(status, reason)` (`ref_prob._failures`).
+#[derive(Default)]
+pub(crate) struct Causes(BTreeMap<(&'static str, String), (SolveStatus, usize)>);
+
+impl Causes {
+    pub(crate) fn add(&mut self, cause: &FailureCause) {
+        let entry = self
+            .0
+            .entry((status_name(cause.0), cause.1.clone()))
+            .or_insert((cause.0, 0));
+        entry.1 += 1;
+    }
+
+    pub(crate) fn total(&self) -> usize {
+        self.0.values().map(|(_, n)| *n).sum()
+    }
+
+    pub(crate) fn into_counts(self) -> Vec<FailureCount> {
+        self.0
+            .into_iter()
+            .map(|((_, reason), (status, count))| FailureCount {
+                status,
+                reason,
+                count,
+            })
+            .collect()
+    }
+}
 
 /// The probabilistic analysis (`ref_prob.probabilistic`). `variables` come from [`crate::prob::validate`]; `report` is
 /// the deterministic report of the same `prepared` model, whose surfaces are the ones of `fixed_surface` (zero extra
@@ -103,19 +178,25 @@ pub fn wilson(_k: usize, _n: usize) -> (f64, f64) {
 }
 
 /// `β = (μ − 1)/σ`; `None` when `σ = 0` (`ref_prob.beta_normal`). **M2-E2.**
-pub fn beta_normal(_mu: f64, _sd: f64) -> Option<f64> {
-    todo!("M2-E2")
+pub fn beta_normal(mu: f64, sd: f64) -> Option<f64> {
+    (sd > 0.0).then(|| (mu - 1.0) / sd)
 }
 
 /// `β = ln(μ/√(1 + V²))/√ln(1 + V²)`, `V = σ/μ`; `None` when `μ ≤ 0` or `σ = 0` (`ref_prob.beta_lognormal`).
 /// **M2-E2.**
-pub fn beta_lognormal(_mu: f64, _sd: f64) -> Option<f64> {
-    todo!("M2-E2")
+pub fn beta_lognormal(mu: f64, sd: f64) -> Option<f64> {
+    if !(mu > 0.0 && sd > 0.0) {
+        return None;
+    }
+    let q = sd / mu;
+    let v2 = q * q;
+    let s2 = v2.ln_1p();
+    Some((mu.ln() - 0.5 * v2.ln_1p()) / s2.sqrt())
 }
 
 /// `Φ(−β)`, `None` for `None` (`ref_prob.pof_from_beta`). **M2-E2.**
-pub fn pof_from_beta(_beta: Option<f64>) -> Option<f64> {
-    todo!("M2-E2")
+pub fn pof_from_beta(beta: Option<f64>) -> Option<f64> {
+    beta.map(|b| sample::ndtr(-b))
 }
 
 /// `√(p(1 − p)/n)`, the standard error of a probability by count (`ref_prob.se_pof`). **M2-E2.**
@@ -137,29 +218,169 @@ pub fn se_beta_lognormal(_f: &[f64]) -> f64 {
 /// [`crate::strength::resolve_one`] and the `unit_weight_sat` of E19a.3, the piezometric line and the `kh` of the load
 /// case. `values[j]` is the value of `variables[j]`. **M2-E2.**
 pub(crate) fn apply_sample(
-    _model: &Model,
-    _prepared: &Prepared,
-    _variables: &[Variable],
-    _values: &[f64],
+    model: &Model,
+    prepared: &Prepared,
+    variables: &[Variable],
+    values: &[f64],
 ) -> Result<Prepared, SampleFailure> {
-    todo!("M2-E2")
+    debug_assert_eq!(variables.len(), values.len());
+    let mut out = prepared.clone();
+    let state = model.analysis.strength_state();
+    let residual = state == StrengthState::Residual;
+    // The materials that a variable changes: one copy of each, so that several variables of one material are applied to
+    // the same copy and the material is resolved once (`PROPUESTA.md` §7.2).
+    let mut patched: Vec<(usize, Material)> = Vec::new();
+    for (v, &x) in variables.iter().zip(values) {
+        match v.param {
+            // The whole piezometric line moves in `y`; the water over the ground is the ponded water of the engine.
+            ProbParam::PiezometricShift => {
+                if let Some(line) = out.pm.piezometric.as_mut() {
+                    for point in line.iter_mut() {
+                        point[1] += x;
+                    }
+                }
+            }
+            // `kh` replaces the one of the load case (`kv` stays).
+            ProbParam::Kh => out.load_case.kh = x,
+            param => {
+                let Some(i) = v
+                    .target
+                    .material
+                    .as_deref()
+                    .and_then(|id| model.materials.iter().position(|m| m.id == id))
+                else {
+                    continue;
+                };
+                let slot = match patched.iter().position(|(k, _)| *k == i) {
+                    Some(slot) => slot,
+                    None => {
+                        patched.push((i, model.materials[i].clone()));
+                        patched.len() - 1
+                    }
+                };
+                let m = &mut patched[slot].1;
+                // Under `strength_state = "residual"` the pair that the analysis uses is the residual one (E19a.2).
+                let use_residual = residual && m.model == MaterialModel::MohrCoulomb;
+                match param {
+                    ProbParam::UnitWeight => {
+                        m.unit_weight = x;
+                        // E19a.3: γsat moves by the same amount as γ (the convention of cSlope).
+                        if let Some(sat) = m.unit_weight_sat {
+                            let shifted = sat + (x - v.value);
+                            if !(shifted.is_finite() && shifted > 0.0) {
+                                return Err(SampleFailure::Solver {
+                                    status: SolveStatus::Invalid,
+                                    message: Some(INVALID_UNIT_WEIGHT_SAT.to_string()),
+                                });
+                            }
+                            m.unit_weight_sat = Some(shifted);
+                        }
+                    }
+                    ProbParam::Cohesion => match m.residual.as_mut() {
+                        Some(r) if use_residual => r.cohesion = x,
+                        _ => m.cohesion = Some(x),
+                    },
+                    ProbParam::FrictionAngle => match m.residual.as_mut() {
+                        Some(r) if use_residual => r.friction_angle = x,
+                        _ => m.friction_angle = Some(x),
+                    },
+                    ProbParam::Ru => m.ru = Some(x),
+                    ProbParam::UndrainedStrength => m.undrained_strength = Some(x),
+                    ProbParam::StrengthGradient => m.strength_gradient = Some(x),
+                    ProbParam::Ucs => m.ucs = Some(x),
+                    ProbParam::Gsi => m.gsi = Some(x),
+                    ProbParam::Mi => m.mi = Some(x),
+                    ProbParam::Disturbance => m.disturbance = Some(x),
+                    // Handled above.
+                    ProbParam::PiezometricShift | ProbParam::Kh => {}
+                }
+            }
+        }
+    }
+    // The re-resolution goes through the same function as the deterministic analysis (tan φ, mb, s, a, the profile of
+    // Su), without validating: the sample is inside the domain by construction.
+    for (i, m) in &patched {
+        out.pm.materials[*i] = resolve_one(m, state);
+    }
+    Ok(out)
 }
+
+/// The reason of a sample that has `γsat ≤ 0` after the shift of E19a.3.
+pub const INVALID_UNIT_WEIGHT_SAT: &str = "invalid_unit_weight_sat";
 
 /// The factor of safety of `method` on a fixed `surface` for the sample already applied in `prepared`, or the cause of
 /// the failure (`ref_prob.CliEvaluator.fos`, over [`crate::evaluate_surface_raw`]). **M2-E2.**
 pub(crate) fn evaluate_sample(
-    _model: &Model,
-    _prepared: &Prepared,
-    _method: MethodKind,
-    _surface: &Surface,
+    model: &Model,
+    prepared: &Prepared,
+    method: MethodKind,
+    surface: &Surface,
 ) -> Result<f64, SampleFailure> {
-    todo!("M2-E2")
+    // A polyline is fitted to the ground as in the deterministic path (`analyze_method`); a circle is as it is. The
+    // geometry does not depend on the sample, so the result is the one of the deterministic analysis.
+    let fitted;
+    let surface = if surface.is_polyline() {
+        fitted = surface
+            .fit_to_ground(&prepared.pm)
+            .map_err(|reason| SampleFailure::Solver {
+                status: SolveStatus::Invalid,
+                message: Some(reason.to_string()),
+            })?;
+        &fitted
+    } else {
+        surface
+    };
+    // The pressure profiles of the piles (Ito-Matsui) read the soil of the sample; free without such piles.
+    let profiles = PileProfiles::try_with_step(
+        &model.reinforcements,
+        &prepared.pm,
+        pressure_step(model.units.as_deref()),
+    )
+    .map_err(|_| SampleFailure::Solver {
+        status: SolveStatus::Invalid,
+        message: Some("invalid_pile_pressure".to_string()),
+    })?;
+    // As `analyze_method` solves the final surface: the options follow the kind of surface that is analysed.
+    let opts = SolveOptions {
+        circular: !surface.is_polyline(),
+        ..prepared.opts
+    };
+    let shansep_error = Mutex::new(None);
+    evaluate_surface_raw(
+        model,
+        &prepared.pm,
+        &prepared.load_case,
+        &profiles,
+        method,
+        (&opts, &shansep_error),
+        surface,
+    )
+    .map(|result| result.fos)
 }
 
-/// The surface of each method of the deterministic report, in the order of `analysis.methods` (`ref_prob.fixed_surfaces`).
-/// **M2-E2.**
-pub(crate) fn fixed_surfaces(_report: &AnalysisReport) -> Vec<(MethodKind, Surface)> {
-    todo!("M2-E2")
+/// The surface of each method of the deterministic report, in the order of `analysis.methods` (`ref_prob.fixed_surfaces`):
+/// the one of the document when it declares `analysis.surface` and no search, and the critical one of the search of the
+/// method otherwise. A polyline is returned as declared: [`evaluate_sample`] fits it to the ground, as the deterministic
+/// analysis does.
+pub(crate) fn fixed_surfaces(model: &Model, report: &AnalysisReport) -> Vec<(MethodKind, Surface)> {
+    report
+        .results
+        .iter()
+        .map(|result| {
+            let surface = match (&model.analysis.search, &model.analysis.surface) {
+                // The surface that the document declares: exactly that one (not the trimmed copy of the report).
+                (None, Some(spec)) => Surface::from_spec(spec),
+                // The critical one of the deterministic search of the method.
+                _ => match &result.surface {
+                    SurfaceOut::Circle(c) => Surface::Circle(*c),
+                    SurfaceOut::Polyline { points } => {
+                        Surface::Polyline(Polyline::declared(points.clone()))
+                    }
+                },
+            };
+            (result.method, surface)
+        })
+        .collect()
 }
 
 /// The factor of safety of each row of the sample, in index order, and the cause of each failed one
@@ -195,15 +416,143 @@ pub fn reliability_stats(
 /// First-order second-moment of Duncan (2000): `2n + 1` evaluations on the fixed surface, with the steps cut to the
 /// domain (`ref_prob.taylor`). **M2-E2.**
 pub(crate) fn taylor(
-    _model: &Model,
-    _prepared: &Prepared,
-    _variables: &[Variable],
-    _r: &[Vec<f64>],
-    _method: MethodKind,
-    _surface: &Surface,
+    model: &Model,
+    prepared: &Prepared,
+    variables: &[Variable],
+    r: &[Vec<f64>],
+    method: MethodKind,
+    (surface, surface_out): (&Surface, &SurfaceOut),
 ) -> Result<ReliabilityMethodOut, OgsError> {
-    todo!("M2-E2")
+    let n = variables.len();
+    let mean: Vec<f64> = variables.iter().map(|v| v.value).collect();
+    let eval = |values: &[f64]| -> Result<f64, FailureCause> {
+        apply_sample(model, prepared, variables, values)
+            .and_then(|p| evaluate_sample(model, &p, method, surface))
+            .map_err(failure_cause)
+    };
+    let mut evals = 1_usize;
+    let f0 = eval(&mean);
+    let mut failed = Causes::default();
+    if let Err(cause) = &f0 {
+        failed.add(cause);
+    }
+    let mut half = vec![0.0_f64; n];
+    let mut steps = Vec::with_capacity(n);
+    for (i, v) in variables.iter().enumerate() {
+        // The steps cut to the domain: with `h = σ` it is the formula of Duncan (2000).
+        let hp = v.sd.min(v.b - v.value);
+        let hm = v.sd.min(v.value - v.a);
+        let mut sides: Vec<Result<f64, FailureCause>> = Vec::with_capacity(2);
+        for (sign, h) in [(1.0, hp), (-1.0, hm)] {
+            let mut x = mean.clone();
+            x[i] = v.value + sign * h;
+            // A step of 0 (the mean on the edge of the domain): that side is F(μ).
+            let side = if h == 0.0 {
+                f0.clone()
+            } else {
+                evals += 1;
+                eval(&x)
+            };
+            if let Err(cause) = &side {
+                failed.add(cause);
+            }
+            sides.push(side);
+        }
+        if let (Ok(fp), Ok(fm)) = (&sides[0], &sides[1])
+            && hp + hm > 0.0
+        {
+            half[i] = v.sd * (fp - fm) / (hp + hm);
+        }
+        steps.push((hp, hm, sides));
+    }
+    let n_failed = failed.total();
+    let n_valid = evals.saturating_sub(n_failed);
+    if n_failed > 0 {
+        return Ok(ReliabilityMethodOut {
+            method,
+            surface: surface_out.clone(),
+            status: SolveStatus::NotConverged,
+            message: Some(PROB_NO_VALID_SAMPLES.to_string()),
+            n_valid,
+            n_failed,
+            failures: failed.into_counts(),
+            fos: None,
+            pof: None,
+            beta: None,
+            histogram: None,
+            taylor: None,
+            samples: None,
+            warnings: Vec::new(),
+        });
+    }
+    // No failed evaluation: every `Result` is `Ok`.
+    let f0 = f0.unwrap_or(f64::NAN);
+    let mut terms = Vec::with_capacity(n);
+    for (i, (v, (hp, hm, sides))) in variables.iter().zip(steps).enumerate() {
+        let (fp, fm) = match (&sides[0], &sides[1]) {
+            (Ok(fp), Ok(fm)) => (*fp, *fm),
+            _ => (f64::NAN, f64::NAN),
+        };
+        terms.push(TaylorTerm {
+            variable: v.id.clone(),
+            fos_plus: fp,
+            fos_minus: fm,
+            step_plus: hp,
+            step_minus: hm,
+            half_delta: half[i],
+        });
+    }
+    let mut var_f = 0.0_f64;
+    for i in 0..n {
+        for j in 0..n {
+            var_f += r[i][j] * half[i] * half[j];
+        }
+    }
+    let sd_f = var_f.max(0.0).sqrt();
+    let mut warnings = Vec::new();
+    if sd_f == 0.0 {
+        warnings.push(PROB_CONSTANT_FOS.to_string());
+    }
+    let (bn, bl) = (beta_normal(f0, sd_f), beta_lognormal(f0, sd_f));
+    Ok(ReliabilityMethodOut {
+        method,
+        surface: surface_out.clone(),
+        status: SolveStatus::Converged,
+        message: None,
+        n_valid,
+        n_failed: 0,
+        failures: Vec::new(),
+        fos: Some(FosStats {
+            mean: f0,
+            sd: sd_f,
+            min: None,
+            max: None,
+            p5: None,
+            p50: None,
+            p95: None,
+        }),
+        pof: None,
+        beta: Some(BetaOut {
+            normal: bn,
+            lognormal: bl,
+            pof_normal: pof_from_beta(bn),
+            pof_lognormal: pof_from_beta(bl),
+        }),
+        histogram: None,
+        taylor: Some(TaylorOut {
+            fos_mean: f0,
+            sd: sd_f,
+            terms,
+        }),
+        samples: None,
+        warnings,
+    })
 }
+
+/// The status of a method that has fewer than 2 valid samples (F9.4).
+pub const PROB_NO_VALID_SAMPLES: &str = "prob_no_valid_samples";
+/// Informative note: every valid sample has the same FS, so `σ = 0` and the indices are null (decision 12).
+pub const PROB_CONSTANT_FOS: &str = "prob_constant_fos";
 
 /// The deterministic sweep of each variable, one at a time, and the tornado summary (`ref_prob.sensitivity`).
 /// **M2-E2.**
@@ -220,6 +569,295 @@ pub(crate) fn sensitivity(
 }
 
 /// The echo of a variable with its nominal and effective moments (`ref_prob.variable_out`). **M2-E2.**
-pub fn variable_out(_v: &Variable) -> ProbVariableOut {
-    todo!("M2-E2")
+pub fn variable_out(v: &Variable) -> ProbVariableOut {
+    let (effective_mean, effective_sd) = v.effective_moments();
+    ProbVariableOut {
+        id: v.id.clone(),
+        target: v.target.clone(),
+        dist: v.dist,
+        value: v.value,
+        sd: v.sd,
+        lower: v.a.is_finite().then_some(v.a),
+        upper: v.b.is_finite().then_some(v.b),
+        effective_mean,
+        effective_sd,
+        truncated: v.lost >= sample::TRUNCATED_MASS,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tests of the crate-private parts (apply_sample, evaluate_sample, fixed_surfaces, taylor, …). The ones that go through
+// the public API are in `tests/m2_run.rs`.
+// ---------------------------------------------------------------------------------------------------------------------
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Model;
+    use crate::{prepare, prob, run_prepared};
+    use serde_json::{Value, json};
+
+    fn read(path: &str) -> String {
+        let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
+    }
+
+    /// The model of V101 of the probe `s07` (c, φ, γ lognormal with ρ(c, φ) = −0.5; Bishop with a circular search).
+    fn v101() -> Model {
+        serde_json::from_str(&read("docs/m2/contrato/c1/sondas/s07_v101.model.ogs.json"))
+            .expect("s07 model")
+    }
+
+    fn model_of(value: Value) -> Model {
+        serde_json::from_value(value).expect("model")
+    }
+
+    /// A slope with a Mohr-Coulomb material that has `unit_weight_sat`, a Hoek-Brown one, a piezometric line and `kh`.
+    fn slope(extra_material: Value) -> Value {
+        json!({
+            "format": "opengeoslide", "version": "0.9", "units": "SI",
+            "materials": [
+                {"id": "m", "name": "Suelo", "model": "mohr_coulomb", "unit_weight": 18.0, "unit_weight_sat": 15.0,
+                 "cohesion": 20.0, "friction_angle": 30.0, "ru": 0.1},
+                extra_material
+            ],
+            "regions": [
+                {"material": "m", "polygon": [[0, 0], [0, 5], [5, 5], [15, 15], [20, 15], [20, 8], [10, 8], [10, 0]]},
+                {"material": "h", "polygon": [[10, 0], [10, 8], [20, 8], [20, 0]]}
+            ],
+            "water": {"piezometric_line": [[0, 3], [20, 3]]},
+            "slope": {"direction": "auto"},
+            "analysis": {"methods": ["bishop"], "slices": 40, "seismic": {"kh": 0.05, "kv": 0.02},
+                         "surface": {"type": "circle", "xc": 4.0531, "yc": 19.4212, "r": 14.4523}}
+        })
+    }
+
+    fn hoek() -> Value {
+        json!({"id": "h", "name": "Roca", "model": "hoek_brown", "unit_weight": 26.0, "ucs": 60.0, "gsi": 40.0,
+               "mi": 10.0, "disturbance": 0.0})
+    }
+
+    fn block(variables: Value) -> Value {
+        json!({"variables": variables, "reliability": {"method": "monte_carlo", "samples": 100}})
+    }
+
+    fn with_block(mut doc: Value, variables: Value) -> Model {
+        doc["analysis"]["probabilistic"] = block(variables);
+        model_of(doc)
+    }
+
+    fn var(id: &str, material: &str, param: &str, sd: f64) -> Value {
+        json!({"id": id, "target": {"material": material, "param": param}, "dist": "normal", "sd": sd})
+    }
+
+    // ---------------------------------------------------------------------------------------------- apply_sample
+
+    #[test]
+    fn a_sample_at_the_mean_is_the_deterministic_model_bit_by_bit() {
+        let model = with_block(
+            slope(hoek()),
+            json!([
+                var("c", "m", "cohesion", 3.0),
+                var("f", "m", "friction_angle", 2.0),
+                var("g", "m", "unit_weight", 1.0),
+                var("ru", "m", "ru", 0.02),
+                var("gsi", "h", "gsi", 5.0),
+                {"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -1.0, "max": 1.0},
+                {"id": "kh", "target": {"seismic": "kh"}, "dist": "triangular", "min": 0.0, "max": 0.15}
+            ]),
+        );
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let mean: Vec<f64> = vars.iter().map(|v| v.value).collect();
+        let at_mean = apply_sample(&model, &prepared, &vars, &mean).expect("sample");
+        assert_eq!(at_mean.pm.materials, prepared.pm.materials);
+        assert_eq!(at_mean.pm.piezometric, prepared.pm.piezometric);
+        assert_eq!(at_mean.load_case, prepared.load_case);
+        // The input is not touched (the sample is applied to a clone).
+        let moved: Vec<f64> = vars.iter().map(|v| v.value + 0.5 * v.sd).collect();
+        let _ = apply_sample(&model, &prepared, &vars, &moved).expect("sample");
+        assert_eq!(prepared.pm.materials[0].cohesion, 20.0);
+    }
+
+    #[test]
+    fn every_field_reaches_the_resolved_material_by_the_route_of_the_deterministic_analysis() {
+        let model = with_block(
+            slope(hoek()),
+            json!([
+                var("c", "m", "cohesion", 3.0),
+                var("f", "m", "friction_angle", 2.0),
+                var("ru", "m", "ru", 0.02),
+                var("gsi", "h", "gsi", 5.0),
+                var("mi", "h", "mi", 1.0),
+                {"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -1.0, "max": 1.0},
+                {"id": "kh", "target": {"seismic": "kh"}, "dist": "triangular", "min": 0.0, "max": 0.15}
+            ]),
+        );
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let values = [24.0, 33.0, 0.15, 55.0, 12.0, -0.75, 0.1];
+        let sample = apply_sample(&model, &prepared, &vars, &values).expect("sample");
+        // The same materials, edited in the document and resolved by the engine, are the sample's (the oracle).
+        let mut doc = slope(hoek());
+        doc["materials"][0]["cohesion"] = json!(24.0);
+        doc["materials"][0]["friction_angle"] = json!(33.0);
+        doc["materials"][0]["ru"] = json!(0.15);
+        doc["materials"][1]["gsi"] = json!(55.0);
+        doc["materials"][1]["mi"] = json!(12.0);
+        doc["water"]["piezometric_line"] = json!([[0, 2.25], [20, 2.25]]);
+        doc["analysis"]["seismic"] = json!({"kh": 0.1, "kv": 0.02});
+        let edited = prepare(&model_of(doc)).expect("prepare edited");
+        assert_eq!(sample.pm.materials, edited.pm.materials);
+        assert_eq!(sample.pm.piezometric, edited.pm.piezometric);
+        assert_eq!(sample.load_case, edited.load_case);
+        // The mean is not the sample.
+        assert_ne!(sample.pm.materials[1], prepared.pm.materials[1]);
+    }
+
+    #[test]
+    fn unit_weight_moves_unit_weight_sat_by_the_same_amount_and_fails_when_it_gets_to_zero() {
+        // E19a.3. γ = 18, γsat = 15.
+        let model = with_block(slope(hoek()), json!([var("g", "m", "unit_weight", 2.0)]));
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let up = apply_sample(&model, &prepared, &vars, &[20.0]).expect("sample");
+        assert_eq!(up.pm.materials[0].unit_weight, 20.0);
+        assert_eq!(up.pm.materials[0].unit_weight_sat, Some(17.0));
+        let down = apply_sample(&model, &prepared, &vars, &[17.5]).expect("sample");
+        assert_eq!(down.pm.materials[0].unit_weight_sat, Some(14.5));
+        // γ = 2 → γsat = 15 + (2 − 18) = −1 ≤ 0: the sample is failed, with its own cause.
+        let failure = apply_sample(&model, &prepared, &vars, &[2.0]).expect_err("γsat ≤ 0");
+        assert_eq!(
+            failure_cause(failure),
+            (SolveStatus::Invalid, "invalid_unit_weight_sat".to_string())
+        );
+        // γsat = 0 exactly is also failed (the rule is ≤ 0).
+        let zero = apply_sample(&model, &prepared, &vars, &[3.0]).expect_err("γsat = 0");
+        assert_eq!(failure_cause(zero).1, INVALID_UNIT_WEIGHT_SAT);
+        // A material without γsat is not touched.
+        let model = with_block(slope(hoek()), json!([var("g", "h", "unit_weight", 1.0)]));
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let s = apply_sample(&model, &prepared, &vars, &[27.0]).expect("sample");
+        assert_eq!(s.pm.materials[1].unit_weight, 27.0);
+        assert_eq!(s.pm.materials[1].unit_weight_sat, None);
+    }
+
+    #[test]
+    fn with_a_residual_state_cohesion_and_friction_angle_are_the_residual_pair() {
+        let mut doc = slope(hoek());
+        doc["analysis"]["strength_state"] = json!("residual");
+        doc["materials"][0]["residual"] = json!({"cohesion": 5.0, "friction_angle": 20.0});
+        let model = with_block(
+            doc,
+            json!([
+                var("c", "m", "cohesion", 1.0),
+                var("f", "m", "friction_angle", 2.0)
+            ]),
+        );
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        // The value of the model is the residual pair (E19a.2).
+        assert_eq!((vars[0].value, vars[1].value), (5.0, 20.0));
+        let s = apply_sample(&model, &prepared, &vars, &[6.5, 22.0]).expect("sample");
+        assert_eq!(s.pm.materials[0].cohesion, 6.5);
+        assert_eq!(s.pm.materials[0].friction_angle, 22.0);
+        assert_eq!(s.pm.materials[0].tan_phi, 22.0_f64.to_radians().tan());
+    }
+
+    // -------------------------------------------------------------------------------- the factor of safety of V101
+
+    /// The deterministic report of V101 and the fixed surface of its method (the critical circle of the search).
+    fn v101_fixed(model: &Model) -> (Prepared, Vec<(MethodKind, Surface)>, AnalysisReport) {
+        let prepared = prepare(model).expect("prepare");
+        let report = run_prepared(model, &prepared).expect("deterministic");
+        (prepared, fixed_surfaces(model, &report), report)
+    }
+
+    #[test]
+    fn the_fixed_surface_of_a_search_is_the_critical_circle_of_the_report() {
+        let model = v101();
+        let (_, fixed, report) = v101_fixed(&model);
+        assert_eq!(fixed.len(), 1);
+        assert_eq!(fixed[0].0, MethodKind::Bishop);
+        let Surface::Circle(c) = fixed[0].1 else {
+            panic!("a circle")
+        };
+        // The circle of PROPUESTA §8: (4.0531, 19.4212, 14.4523).
+        assert!((c.xc - 4.0531).abs() < 1e-4, "{c:?}");
+        assert!((c.yc - 19.4212).abs() < 1e-4, "{c:?}");
+        assert!((c.r - 14.4523).abs() < 1e-4, "{c:?}");
+        assert_eq!(report.results[0].surface, SurfaceOut::Circle(c));
+    }
+
+    #[test]
+    fn the_fixed_surface_of_the_document_is_the_declared_one() {
+        let model = model_of(slope(hoek()));
+        let prepared = prepare(&model).expect("prepare");
+        let report = run_prepared(&model, &prepared).expect("report");
+        let fixed = fixed_surfaces(&model, &report);
+        assert_eq!(
+            fixed[0].1,
+            Surface::from_spec(model.analysis.surface.as_ref().unwrap())
+        );
+    }
+
+    #[test]
+    fn a_sample_at_the_mean_evaluates_to_the_deterministic_fos_bit_by_bit() {
+        let model = v101();
+        let (prepared, fixed, report) = v101_fixed(&model);
+        let vars = prob::validate(&model).expect("validate");
+        let mean: Vec<f64> = vars.iter().map(|v| v.value).collect();
+        let sample = apply_sample(&model, &prepared, &vars, &mean).expect("sample");
+        let fos = evaluate_sample(&model, &sample, MethodKind::Bishop, &fixed[0].1).expect("fos");
+        assert_eq!(Some(fos), report.results[0].fos);
+    }
+
+    // --------------------------------------------------------------------------------------------------- Taylor
+
+    #[test]
+    fn taylor_of_v101_is_the_reference_to_six_digits() {
+        // PROPUESTA §8 (sonda s07, X48 §4.1): F(μ) 1.333916; ΔF/2 = +0.142347, +0.075367, −0.035679; σF 0.128404;
+        // β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; 7 evaluations.
+        let model = v101();
+        let (prepared, fixed, report) = v101_fixed(&model);
+        let vars = prob::validate(&model).expect("validate");
+        let r = sample::correlation_matrix(
+            &vars,
+            &model.analysis.probabilistic.as_ref().unwrap().correlations,
+        );
+        let out = taylor(
+            &model,
+            &prepared,
+            &vars,
+            &r,
+            MethodKind::Bishop,
+            (&fixed[0].1, &report.results[0].surface),
+        )
+        .expect("taylor");
+        assert_eq!(out.status, SolveStatus::Converged, "{out:?}");
+        assert_eq!((out.n_valid, out.n_failed), (7, 0));
+        assert!(out.pof.is_none() && out.histogram.is_none() && out.samples.is_none());
+        let t = out.taylor.as_ref().expect("taylor block");
+        let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() <= tol, "{a} contra {b}");
+        close(t.fos_mean, 1.333916, 5e-7);
+        close(t.terms[0].half_delta, 0.142347, 5e-7);
+        close(t.terms[1].half_delta, 0.075367, 5e-7);
+        close(t.terms[2].half_delta, -0.035679, 5e-7);
+        close(t.sd, 0.128404, 5e-7);
+        // Steps of σ, not cut (the domain does not touch them).
+        assert_eq!(
+            (t.terms[0].step_plus, t.terms[0].step_minus),
+            (3.6, 3.6),
+            "{:?}",
+            t.terms[0]
+        );
+        let beta = out.beta.as_ref().expect("beta");
+        close(beta.normal.unwrap(), 2.6005, 5e-5);
+        close(beta.lognormal.unwrap(), 2.9520, 5e-5);
+        close(beta.pof_lognormal.unwrap(), 0.001579, 5e-7);
+        assert_eq!(out.fos.as_ref().unwrap().mean, t.fos_mean);
+        assert!(out.warnings.is_empty());
+        // F(μ) of Taylor is the deterministic FS, bit by bit.
+        assert_eq!(Some(t.fos_mean), report.results[0].fos);
+    }
 }
