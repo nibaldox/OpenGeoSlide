@@ -420,6 +420,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     const spacing = num(doc, 'anchors.spacing');
     const ult = num(doc, 'anchors.bond.ultimate_transfer');
     const fs = num(doc, 'anchors.bond.factor_of_safety');
+    const maxBulb = num(doc, 'anchors.bond.max_length');
     let ok = true;
     const need = (value: unknown, path: string, fromReport: boolean): void => {
       if (value !== null && value !== undefined) return;
@@ -462,6 +463,18 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
             pullout: { model: 'bond', strength, bonded_length: clean(Math.min(bulb[i]!, length)) },
           });
           anchors.push({ id, head, tip });
+          // MB-E31.8: un bulbo que pasa el máximo del propio documento es un muro que no es factible: no se revisa.
+          if (maxBulb !== null && bulb[i]! > maxBulb + 1e-9) {
+            anchorRows.push({
+              id: `anchor-${id}-limit`,
+              datum: `Anclaje ${id}: bulbo frente al máximo del documento`,
+              wall: `Bulbo ${es(bulb[i]!)} m · máximo ${es(maxBulb)} m`,
+              slope: '',
+              status: 'block',
+              note: 'el bulbo del informe pasa el máximo del documento: el muro no es factible y sus anclajes no se revisan; corríjalo en el muro',
+              goTo: 'anchors.bond.max_length',
+            });
+          }
           anchorRows.push({
             id: `anchor-${id}`,
             datum: `Anclaje ${id} (fila a ${es(depth)} m de la coronación)`,
@@ -531,7 +544,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     let piezometric: Point[] | null = null;
     if (waterDepth !== null) {
       const yw = clean(crest - waterDepth);
-      piezometric = [[xL, yw], [-back, yw], [0, 0], [xR, 0]];
+      piezometric = [[xL, yw], [xR, yw]]; // MB-E31.8: el mismo nivel a ambos lados, como en el muro (delante queda agua embalsada sobre el fondo)
     }
     const gw = isRec(water) && typeof water.unit_weight === 'number' ? water.unit_weight : 9.81;
     const model: ModelDoc = {
@@ -616,9 +629,9 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       id: 'water',
       datum: 'Nivel freático',
       wall: `Agua · profundidad = ${es(waterDepth)} m`,
-      slope: `Línea piezométrica horizontal en y = ${es(clean(crest - waterDepth))} m detrás del muro, que baja hasta y = 0 en la cara`,
+      slope: `Línea piezométrica horizontal en y = ${es(clean(crest - waterDepth))} m a ambos lados del muro`,
       status: 'convert',
-      note: 'regla del muro (nivel a ambos lados entre la coronación y el fondo): detrás va horizontal a la profundidad del documento y delante baja hasta el terreno en el pie, para que no quede agua libre delante',
+      note: `la hipótesis del muro: el mismo nivel a ambos lados, sin diferencia de presión de agua sobre la tablestaca${crest - waterDepth > 0 ? '; delante queda agua embalsada hasta esa cota sobre el fondo' : ''}`,
     });
   } else if (sheet || kind === 'soldier_pile_lagging' || kind === 'cantilever_retaining') {
     add({ id: 'water', datum: 'Nivel freático', wall: 'Sin agua', slope: 'Sin línea piezométrica', status: 'copy' });

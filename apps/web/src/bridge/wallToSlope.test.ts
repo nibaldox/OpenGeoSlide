@@ -346,12 +346,23 @@ describe('tablestaca en voladizo (Das)', () => {
     expect(seed.origin.foot).toEqual([0, -5.402679]);
   });
 
-  it('agua: horizontal a la profundidad del documento detrás del muro; delante baja hasta el terreno en el pie', () => {
-    expect(model.water).toEqual({ unit_weight: 9.81, piezometric_line: [[-15.3, 3], [-0.3, 3], [0, 0], [10, 0]] });
+  it('agua (MB-E31.8): el mismo nivel a ambos lados, la hipótesis del muro; delante queda agua embalsada sobre el fondo', () => {
+    expect(model.water).toEqual({ unit_weight: 9.81, piezometric_line: [[-15.3, 3], [10, 3]] });
     expect(model.materials[0]).toMatchObject({ unit_weight: 15.9, unit_weight_sat: 19.33 });
     expect(model.materials[1]).toMatchObject({ unit_weight: 15.9, unit_weight_sat: 19.33 });
     expect(row(r, 'water')).toMatchObject({ status: 'convert', wall: 'Agua · profundidad = 2,00 m' });
-    expect(row(r, 'water')!.note).toContain('no quede agua libre delante');
+    expect(row(r, 'water')!.slope).toContain('a ambos lados del muro');
+    expect(row(r, 'water')!.note).toContain('el mismo nivel a ambos lados');
+    expect(row(r, 'water')!.note).toContain('agua embalsada');
+    expect(row(r, 'water')!.note).not.toContain('no quede agua libre');
+  });
+
+  it('agua bajo el fondo del terreno delante: la fila no promete agua embalsada', () => {
+    const doc = das();
+    (doc.ground as Record<string, Record<string, number>>).water!.depth = 5;
+    const dry = wallToSlope(doc, DAS_REPORT);
+    expect(seedOf(dry).model.water!.piezometric_line).toEqual([[-15.3, 0], [10, 0]]);
+    expect(row(dry, 'water')!.note).not.toContain('embalsada');
   });
 
   it('sin sobrecarga ni sismo: ni udl ni seismic; la búsqueda entra detrás de la franja + 0,5 m', () => {
@@ -414,6 +425,20 @@ describe('bloqueos', () => {
     expect(r.kh).toMatchObject({ options: [0.5], excluded: [1.2], selected: 0.5 });
     expect(r.seed).not.toBeNull();
     expect(r.rows.some((x) => x.id === 'kh' && x.status === 'block')).toBe(false);
+  });
+
+  it('anclajes (MB-E31.8): un bulbo que pasa el máximo del documento bloquea, con «Ir al campo» al máximo', () => {
+    const doc = fhwa();
+    expect((doc.anchors as { bond: { max_length: number } }).bond.max_length).toBe(12);
+    const ok = wallToSlope(doc, FHWA_REPORT);
+    expect(ok.rows.some((x) => x.id.endsWith('-limit'))).toBe(false);
+    const over = wallToSlope(doc, { design: { ...FHWA_REPORT.design, bond_length: [9, 16.5] } });
+    expect(over.seed).toBeNull();
+    expect(row(over, 'anchor-A2-limit')).toMatchObject({ status: 'block', wall: 'Bulbo 16,50 m · máximo 12,00 m', goTo: 'anchors.bond.max_length' });
+    expect(row(over, 'anchor-A1-limit')).toBeUndefined();
+    // H = 10 000: el bulbo se dispara y bloquea igual (RMA-B-07).
+    const huge = wallToSlope(doc, { design: { ...FHWA_REPORT.design, bond_length: [9, 1e6], design_load: [436, 6.4e8] } });
+    expect(huge.seed).toBeNull();
   });
 
   it('el empuje sísmico no define un muro: no hay revisión', () => {
