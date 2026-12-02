@@ -63,3 +63,8 @@ print()
 print("== Menos de 2 válidas → NotConverged(\"prob_no_valid_samples\") sin estadísticos ==")
 out = rp.reliability_stats(np.array([1.2, np.nan, np.nan]), [None, "invalid: x", "invalid: x"], np.zeros((3, 1)), [V("c")], False)
 print("  ", {k: v for k, v in out.items()})
+
+print()
+print("== FS constante (todas las válidas idénticas): σ = 0 exacto, β nulo y la nota prob_constant_fos (decisión 12 de PROPUESTA §9) ==")
+out = rp.reliability_stats(np.full(50, 1.3), [None] * 50, np.zeros((50, 1)), [V("c")], False)
+print("  ", {k: out[k] for k in ("warnings", "beta", "pof")}, "; sd:", out["fos"]["sd"])

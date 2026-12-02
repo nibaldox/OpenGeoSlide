@@ -1121,6 +1121,9 @@ def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: boo
     else:
         out["status"] = "converged"
         mu, sd = mean_sd(Fv)
+        if Fv.min() == Fv.max():  # FS constante (todos idénticos): σ = 0 exacto, β nulo con nota (PROPUESTA §9, decisión 12)
+            sd = 0.0
+            out["warnings"].append("prob_constant_fos")
         s = np.sort(Fv)
         out["fos"] = {"mean": mu, "sd": sd, "min": float(s[0]), "max": float(s[-1]),
                       "p5": percentile7(s, 0.05), "p50": percentile7(s, 0.50), "p95": percentile7(s, 0.95)}
@@ -1185,6 +1188,8 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
         for j in range(n):
             var_f += R[i, j] * half[i] * half[j]
     sd_f = math.sqrt(max(var_f, 0.0))
+    if sd_f == 0.0:
+        out["warnings"].append("prob_constant_fos")
     bn, bl = beta_normal(f0, sd_f), beta_lognormal(f0, sd_f)
     out.update({"status": "converged", "fos": {"mean": f0, "sd": sd_f},
                 "beta": {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)},

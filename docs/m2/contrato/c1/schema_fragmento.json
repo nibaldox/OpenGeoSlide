@@ -1,0 +1,391 @@
+{
+ "descripcion": "Fragmento de schema/ogs-0.9.schema.json (propuesta M2-C1). Se aplica sobre ogs-0.8.schema.json con schema_check.py. Las claves son: version_enum_add (a properties.version.enum), analysis_property (a $defs.analysis.properties.probabilistic), defs (a $defs) y root_allof_gate (se agrega al final de allOf de la raíz).",
+ "version_enum_add": "0.9",
+ "analysis_property": {
+  "description": "Probabilidad y sensibilidad (solo version 0.9, F9.1). Un null cuenta como ausente.",
+  "anyOf": [
+   {
+    "$ref": "#/$defs/probabilistic"
+   },
+   {
+    "type": "null"
+   }
+  ]
+ },
+ "defs": {
+  "probabilistic": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "variables"
+   ],
+   "anyOf": [
+    {
+     "required": [
+      "reliability"
+     ],
+     "properties": {
+      "reliability": {
+       "type": "object"
+      }
+     }
+    },
+    {
+     "required": [
+      "sensitivity"
+     ],
+     "properties": {
+      "sensitivity": {
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "properties": {
+    "variables": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "$ref": "#/$defs/prob_variable"
+     }
+    },
+    "correlations": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/prob_correlation"
+     }
+    },
+    "reliability": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/prob_reliability"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sensitivity": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/prob_sensitivity"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "prob_variable": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "target",
+    "dist"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "target": {
+     "$ref": "#/$defs/prob_target"
+    },
+    "dist": {
+     "enum": [
+      "normal",
+      "lognormal",
+      "uniform",
+      "triangular"
+     ]
+    },
+    "sd": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "exclusiveMinimum": 0
+    },
+    "min": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "max": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "source": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "dist": {
+        "enum": [
+         "normal",
+         "lognormal"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "sd"
+      ],
+      "properties": {
+       "sd": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "dist": {
+        "enum": [
+         "uniform",
+         "triangular"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "min",
+       "max"
+      ],
+      "properties": {
+       "sd": {
+        "type": "null"
+       },
+       "min": {
+        "type": "number"
+       },
+       "max": {
+        "type": "number"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "prob_target": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "material",
+      "param"
+     ],
+     "properties": {
+      "material": {
+       "type": "string",
+       "minLength": 1
+      },
+      "param": {
+       "enum": [
+        "unit_weight",
+        "cohesion",
+        "friction_angle",
+        "ru",
+        "undrained_strength",
+        "ucs",
+        "gsi",
+        "mi",
+        "disturbance"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "water"
+     ],
+     "properties": {
+      "water": {
+       "const": "piezometric_shift"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "seismic"
+     ],
+     "properties": {
+      "seismic": {
+       "const": "kh"
+      }
+     }
+    }
+   ]
+  },
+  "prob_correlation": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "a",
+    "b",
+    "rho"
+   ],
+   "properties": {
+    "a": {
+     "type": "string"
+    },
+    "b": {
+     "type": "string"
+    },
+    "rho": {
+     "type": "number",
+     "exclusiveMinimum": -1,
+     "exclusiveMaximum": 1
+    }
+   }
+  },
+  "prob_reliability": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "method"
+   ],
+   "properties": {
+    "method": {
+     "enum": [
+      "monte_carlo",
+      "latin_hypercube",
+      "taylor"
+     ]
+    },
+    "samples": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 10,
+     "maximum": 100000,
+     "default": 1000
+    },
+    "seed": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "default": 0
+    },
+    "mode": {
+     "enum": [
+      "fixed_surface",
+      "search_per_sample",
+      null
+     ],
+     "default": "fixed_surface"
+    },
+    "store_samples": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "default": false
+    }
+   },
+   "if": {
+    "properties": {
+     "method": {
+      "const": "taylor"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "samples": {
+      "type": "null"
+     },
+     "seed": {
+      "type": "null"
+     },
+     "mode": {
+      "enum": [
+       "fixed_surface",
+       null
+      ]
+     },
+     "store_samples": {
+      "type": "null"
+     }
+    }
+   }
+  },
+  "prob_sensitivity": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "points": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 3,
+     "maximum": 101,
+     "default": 11
+    },
+    "span_sd": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "exclusiveMinimum": 0,
+     "maximum": 5,
+     "default": 2.0
+    }
+   }
+  }
+ },
+ "root_allof_gate": {
+  "description": "Versiones 0.1 a 0.8: ningún campo de M2 (F9.1; un null cuenta como ausente).",
+  "if": {
+   "properties": {
+    "version": {
+     "enum": [
+      "0.1",
+      "0.2",
+      "0.3",
+      "0.4",
+      "0.5",
+      "0.6",
+      "0.7",
+      "0.8"
+     ]
+    }
+   }
+  },
+  "then": {
+   "properties": {
+    "analysis": {
+     "properties": {
+      "probabilistic": {
+       "type": "null"
+      }
+     }
+    }
+   }
+  }
+ }
+}

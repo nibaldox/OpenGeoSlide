@@ -105,3 +105,6 @@
 
 == Menos de 2 válidas → NotConverged("prob_no_valid_samples") sin estadísticos ==
    {'n_valid': 1, 'n_failed': 2, 'failures': [{'status': 'invalid', 'reason': 'x', 'count': 2}], 'warnings': ['probabilistic_failed_samples'], 'status': 'not_converged', 'message': 'prob_no_valid_samples'}
+
+== FS constante (todas las válidas idénticas): σ = 0 exacto, β nulo y la nota prob_constant_fos (decisión 12 de PROPUESTA §9) ==
+   {'warnings': ['prob_constant_fos', 'pof_zero_count'], 'beta': {'normal': None, 'lognormal': None, 'pof_normal': None, 'pof_lognormal': None}, 'pof': {'count': 0, 'value': 0.0, 'ci_low': 0.0, 'ci_high': 0.07134759913335872, 'upper_bound': 0.06}} ; sd: 0.0
