@@ -132,6 +132,7 @@ pub fn analyze(model: &Model) -> Result<AnalysisReport, OgsError> {
     Ok(AnalysisReport {
         engine: format!("ogs-core {VERSION}"),
         results,
+        probabilistic: None,
     })
 }
 

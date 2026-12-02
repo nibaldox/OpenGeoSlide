@@ -234,12 +234,13 @@ fn same_json(a: &Value, b: &Value) -> bool {
 // ------------------------------------------------------------------------------------------------- F8.1 versions
 
 #[test]
-fn f8_1_unknown_version_lists_the_eight() {
+fn f8_1_unknown_version_is_rejected_and_the_list_names_0_8() {
+    // `"0.9"` is valid since F9.1 (M2): the unknown one is `"0.10"` and the list has nine versions.
     let mut doc = acads();
-    doc["version"] = json!("0.9");
+    doc["version"] = json!("0.10");
     expect_message(
         &doc,
-        "version debe ser \"0.1\", \"0.2\", \"0.3\", \"0.4\", \"0.5\", \"0.6\", \"0.7\" o \"0.8\", no \"0.9\"",
+        "version debe ser \"0.1\", \"0.2\", \"0.3\", \"0.4\", \"0.5\", \"0.6\", \"0.7\", \"0.8\" o \"0.9\", no \"0.10\"",
     );
 }
 

@@ -1,4 +1,5 @@
-//! `.ogs.json` model v0.1 to v0.8 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b, F6.1, F7.1 and F8.1).
+//! `.ogs.json` model v0.1 to v0.9 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b, F6.1, F7.1, F8.1 and
+//! F9.1 with E19a).
 //! Field names are snake_case and frozen. Angles are in degrees. Units are not converted by the engine.
 //!
 //! v0.2 adds `loads` (surface loads) and `analysis.seismic` (pseudo-static `kh`, `kv`). v0.3 adds the undrained
@@ -6,8 +7,9 @@
 //! `reinforcements` (anchors, nails, geosynthetics, piles and sheet piles). v0.5 adds `analysis.tension_crack` (a
 //! tension crack, dry or with water; E15b). v0.6 adds the `hoek_brown` and `shansep` materials and the non-circular
 //! search, v0.7 the global non-circular search. v0.8 adds the `barton_bandis` and `shear_normal` materials, the
-//! modifier `anisotropy`, the `joints`, the `residual` strength and `analysis.strength_state` (F8.1 to F8.6). A
-//! document without the fields of a later version gives the same result in every version.
+//! modifier `anisotropy`, the `joints`, the `residual` strength and `analysis.strength_state` (F8.1 to F8.6). v0.9 adds
+//! `analysis.probabilistic` (random variables, reliability and sensitivity; F9.1). A document without the fields of a
+//! later version gives the same result in every version.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +36,8 @@ pub const FORMAT_VERSION_V07: &str = "0.7";
 /// Version that admits the `barton_bandis` and `shear_normal` materials, the fields `phi_r`, `jrc`, `jcs`,
 /// `strength_curve`, `anisotropy`, `joints` and `residual` of a material, and `analysis.strength_state` (F8.1).
 pub const FORMAT_VERSION_V08: &str = "0.8";
+/// Version that admits `analysis.probabilistic` (F9.1, E19a).
+pub const FORMAT_VERSION_V09: &str = "0.9";
 
 /// `γw` by default in kN/m³ (SI), contract §1.
 pub const DEFAULT_WATER_UNIT_WEIGHT_SI: f64 = 9.81;
@@ -837,6 +841,185 @@ pub struct SeismicSettings {
     pub kv: f64,
 }
 
+/// Declares a struct of the v0.9 probabilistic block whose `Deserialize` takes only a JSON object (E19a.10): serde would
+/// also fill a struct from an array, by position, and the schema does not. The fields are `deny_unknown_fields`.
+macro_rules! map_only_struct {
+    (
+        $(#[$meta:meta])*
+        struct $name:ident [$expecting:literal] {
+            $( $(#[$fmeta:meta])* pub $field:ident : $ty:ty ),* $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Serialize)]
+        pub struct $name {
+            $( $(#[$fmeta])* pub $field : $ty ),*
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Raw {
+                    $( $(#[$fmeta])* $field : $ty ),*
+                }
+                let raw: Raw = only_object(deserializer, $expecting)?;
+                Ok($name { $( $field: raw.$field ),* })
+            }
+        }
+    };
+}
+
+map_only_struct! {
+    /// `analysis.probabilistic` (v0.9, F9.1). It needs `version: "0.9"` and at least one of `reliability` and
+    /// `sensitivity`. Which combinations are valid is checked by `prob::validate` (E-02 to E-22), not by serde.
+    struct ProbabilisticSpec ["un objeto analysis.probabilistic con variables, correlations, reliability y sensitivity"] {
+        pub variables: Vec<ProbVariable>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub correlations: Vec<ProbCorrelation>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub reliability: Option<ReliabilitySpec>,
+        /// `{}` activates the sensitivity with its defaults (11 points, ±2 sd).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub sensitivity: Option<SensitivitySpec>,
+    }
+}
+
+map_only_struct! {
+    /// A random variable (F9.2). Its mean is the value of the field it points at: there is no `mean` field.
+    struct ProbVariable ["un objeto de analysis.probabilistic.variables con id, target, dist, sd, min, max y source"] {
+        pub id: String,
+        pub target: ProbTarget,
+        pub dist: ProbDist,
+        /// `normal` and `lognormal`: required, finite and > 0. `uniform` and `triangular`: not admitted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub sd: Option<f64>,
+        /// `uniform` and `triangular`: required, with `min < max`. `normal` and `lognormal`: optional truncation,
+        /// absolute.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub min: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub max: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub source: Option<String>,
+    }
+}
+
+map_only_struct! {
+    /// Exactly one of three forms: `{material, param}`, `{water}` or `{seismic}`. It is a flat record (not an untagged
+    /// enum) so that the messages are the engine's own, in Spanish; `prob::validate` imposes «exactly one form» (E-05).
+    struct ProbTarget ["un objeto target con material y param, water o seismic"] {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub material: Option<String>,
+        /// `unit_weight`, `cohesion`, `friction_angle`, `ru`, `undrained_strength`, `strength_gradient`, `ucs`, `gsi`,
+        /// `mi` or `disturbance`. It is text, not an enum, to be able to say «this parameter exists but admits no
+        /// variable in v0.9» (E-07).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub param: Option<String>,
+        /// Only `"piezometric_shift"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub water: Option<String>,
+        /// Only `"kh"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub seismic: Option<String>,
+    }
+}
+
+/// Distribution of a random variable (F9.2). Beta, exponential and gamma are outside v0.9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbDist {
+    Normal,
+    Lognormal,
+    Uniform,
+    Triangular,
+}
+
+map_only_struct! {
+    /// Correlation of the normal scores of two variables, by id (the Gaussian copula of F9.4).
+    struct ProbCorrelation ["un objeto de analysis.probabilistic.correlations con a, b y rho"] {
+        pub a: String,
+        pub b: String,
+        pub rho: f64,
+    }
+}
+
+/// Reliability method (F9.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReliabilityMethod {
+    MonteCarlo,
+    LatinHypercube,
+    Taylor,
+}
+
+/// Surface of each sample (F9.4): the fixed one of the deterministic report, or a new search per sample.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbMode {
+    #[default]
+    FixedSurface,
+    SearchPerSample,
+}
+
+/// Default number of samples of Monte Carlo and LHS (F9.4).
+pub const DEFAULT_PROB_SAMPLES: usize = 1000;
+/// Default number of points of the sensitivity sweep (F9.6).
+pub const DEFAULT_SENSITIVITY_POINTS: usize = 11;
+/// Default half-width of the sensitivity sweep, in standard deviations (F9.6).
+pub const DEFAULT_SENSITIVITY_SPAN_SD: f64 = 2.0;
+
+map_only_struct! {
+    /// `analysis.probabilistic.reliability` (F9.4). `samples`, `seed`, `mode` and `store_samples` are `Option` so that
+    /// their presence can be rejected with `taylor` (E-18); their defaults are 1000, 0, `fixed_surface` and `false`.
+    struct ReliabilitySpec ["un objeto analysis.probabilistic.reliability con method, samples, seed, mode y store_samples"] {
+        pub method: ReliabilityMethod,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub samples: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub seed: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub mode: Option<ProbMode>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub store_samples: Option<bool>,
+    }
+}
+
+impl ReliabilitySpec {
+    pub fn samples(&self) -> usize {
+        self.samples.unwrap_or(DEFAULT_PROB_SAMPLES)
+    }
+    pub fn seed(&self) -> u64 {
+        self.seed.unwrap_or(0)
+    }
+    pub fn mode(&self) -> ProbMode {
+        self.mode.unwrap_or_default()
+    }
+    pub fn store_samples(&self) -> bool {
+        self.store_samples.unwrap_or(false)
+    }
+}
+
+map_only_struct! {
+    /// `analysis.probabilistic.sensitivity` (F9.6).
+    #[derive(Default)]
+    struct SensitivitySpec ["un objeto analysis.probabilistic.sensitivity con points y span_sd"] {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub points: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub span_sd: Option<f64>,
+    }
+}
+
+impl SensitivitySpec {
+    pub fn points(&self) -> usize {
+        self.points.unwrap_or(DEFAULT_SENSITIVITY_POINTS)
+    }
+    pub fn span_sd(&self) -> f64 {
+        self.span_sd.unwrap_or(DEFAULT_SENSITIVITY_SPAN_SD)
+    }
+}
+
 /// Direction in which the sliding mass moves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1136,6 +1319,10 @@ pub struct AnalysisSettings {
     /// Peak or residual strength (v0.8, F8.6). `None` is `peak`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strength_state: Option<StrengthState>,
+    /// Probability and sensitivity (v0.9, F9.1). `None` is absent (a `null` counts as absent); the block needs
+    /// `version: "0.9"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probabilistic: Option<ProbabilisticSpec>,
 }
 
 impl AnalysisSettings {
@@ -1159,6 +1346,7 @@ impl Default for AnalysisSettings {
             interslice: None,
             tension_crack: None,
             strength_state: None,
+            probabilistic: None,
         }
     }
 }

@@ -14,7 +14,9 @@ el muro en voladizo (wall.type \"cantilever_retaining\"), el empuje sísmico de 
 en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md). Imprime el informe JSON; \
 con --csv, la tabla de su tipo (RFC 4180): las alternativas del muro berlinés, los casos del muro en voladizo, las filas \
 sísmicas del empuje o el diagrama de la tablestaca\n\
-el modelo es un .ogs.json v0.1 a v0.8; analysis.search.non_circular.global pide \"version\": \"0.7\" \
+el modelo es un .ogs.json v0.1 a v0.9; analysis.probabilistic (variables aleatorias, confiabilidad y sensibilidad: variables, \
+correlations, reliability y sensitivity) pide \"version\": \"0.9\" y el informe trae probabilistic; \
+analysis.search.non_circular.global pide \"version\": \"0.7\" \
 (algorithm, generated, seed, polish); con un material model \"barton_bandis\" (phi_r, jrc, jcs) o model \"shear_normal\" \
 (strength_curve, pares [σ′n, τ]), con anisotropy (pares [α, f]), joints (familias de juntas: dip, dip_direction, a, b y \
 strength), residual (cohesion, friction_angle) o analysis.strength_state (peak o residual) pide \"version\": \"0.8\" y \
@@ -166,11 +168,29 @@ mod tests {
         );
     }
 
-    /// F8.9: the help names the versions v0.1 to v0.8 and the v0.8 fields and entries.
+    /// F9.1: the help names the versions v0.1 to v0.9 and the block `analysis.probabilistic`.
+    #[test]
+    fn usage_lists_the_v09_fields() {
+        for field in [
+            "v0.1 a v0.9",
+            "analysis.probabilistic",
+            "variables aleatorias",
+            "correlations",
+            "reliability",
+            "sensitivity",
+            "\"0.9\"",
+            "el informe trae probabilistic",
+        ] {
+            assert!(USAGE.contains(field), "USAGE does not mention {field}");
+        }
+        assert!(!USAGE.contains("v0.1 a v0.8"), "{USAGE}");
+    }
+
+    /// F8.9: the help names the v0.8 fields and entries (and, since F9.1, the versions v0.1 to v0.9).
     #[test]
     fn usage_lists_the_v08_fields() {
         for field in [
-            "v0.1 a v0.8",
+            "v0.1 a v0.9",
             "barton_bandis",
             "phi_r",
             "jrc",

@@ -3,7 +3,10 @@
 use serde::Serialize;
 
 use crate::methods::SolveStatus;
-use crate::model::{Application, Circle, IntersliceSpec, MethodKind, Point};
+use crate::model::{
+    Application, Circle, IntersliceSpec, MethodKind, Point, ProbDist, ProbMode, ProbTarget,
+    ReliabilityMethod,
+};
 use crate::search::SearchStats;
 use crate::slicer::Slice;
 
@@ -200,4 +203,222 @@ pub struct AnalysisReport {
     /// `"ogs-core <version>"`.
     pub engine: String,
     pub results: Vec<MethodReport>,
+    /// Only with `analysis.probabilistic` (v0.9, F9.7). Without the input block it is not serialized: a document
+    /// without it gives the report of v0.7.0 byte for byte (F9.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probabilistic: Option<ProbabilisticReport>,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Probability and sensitivity (v0.9, F9.7, E19a). Output only; every field of an optional part is skipped when absent.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// `AnalysisReport.probabilistic` (F9.7).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProbabilisticReport {
+    /// Echo of the variables, in the order of the input, with the nominal and the **effective** (truncated) moments.
+    pub variables: Vec<ProbVariableOut>,
+    /// Correlation matrix of the normal scores that was used (n × n, unit diagonal), in the order of `variables`.
+    pub correlation: Vec<Vec<f64>>,
+    /// Global codes: `variables_without_source`, `prob_truncated_variables`.
+    pub warnings: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reliability: Option<ReliabilityOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensitivity: Option<SensitivityOut>,
+}
+
+/// A variable of the report: the input echo plus its effective distribution (F9.7).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProbVariableOut {
+    pub id: String,
+    pub target: ProbTarget,
+    pub dist: ProbDist,
+    /// Value of the model: the mean of `normal` and `lognormal`, the mode of `triangular`.
+    pub value: f64,
+    /// `sd` of the input; for `uniform` and `triangular`, the one of the distribution.
+    pub sd: f64,
+    /// Effective limits `[a, b]` (the intersection of `min`/`max` and the domain). Omitted when infinite.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lower: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upper: Option<f64>,
+    /// Mean and standard deviation of the truncated distribution (F9.7).
+    pub effective_mean: f64,
+    pub effective_sd: f64,
+    /// `true` when `[a, b]` cuts a mass of at least 1e-6 off the untruncated distribution.
+    pub truncated: bool,
+}
+
+/// `probabilistic.reliability` (F9.4, F9.7).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReliabilityOut {
+    pub method: ReliabilityMethod,
+    /// `mode`, `samples` and `seed` are not emitted with `taylor`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ProbMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub samples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
+    /// One per method of `analysis.methods`, in that order.
+    pub results: Vec<ReliabilityMethodOut>,
+}
+
+/// The reliability of one method (F9.4, F9.7).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReliabilityMethodOut {
+    pub method: MethodKind,
+    /// The surface that was used: the one of the deterministic report with `fixed_surface`; the deterministic critical
+    /// one with `search_per_sample`, which also searches again in every sample.
+    pub surface: SurfaceOut,
+    /// `Converged`, or `NotConverged` with `message = "prob_no_valid_samples"` (F9.4: fewer than 2 valid samples).
+    pub status: SolveStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub n_valid: usize,
+    pub n_failed: usize,
+    /// The failed samples by cause (status and reason of the engine), sorted by (status, reason).
+    pub failures: Vec<FailureCount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fos: Option<FosStats>,
+    /// Only Monte Carlo and LHS. `taylor` has no PoF by count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pof: Option<PofOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beta: Option<BetaOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub histogram: Option<HistogramOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taylor: Option<TaylorOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub samples: Option<SamplesOut>,
+    /// Notes and warnings of the method (F9.7): `pof_zero_count`, `pof_few_failures`, `probabilistic_failed_samples`,
+    /// `prob_constant_fos`.
+    pub warnings: Vec<String>,
+}
+
+/// A failure cause and how many samples had it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FailureCount {
+    pub status: SolveStatus,
+    pub reason: String,
+    pub count: usize,
+}
+
+/// Mean, standard deviation (n − 1), minimum, maximum and percentiles 5, 50 and 95 (type 7) of the valid samples. With
+/// `taylor`: only `mean = F(μ)` and `sd`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FosStats {
+    pub mean: f64,
+    pub sd: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p5: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p50: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p95: Option<f64>,
+}
+
+/// Probability of failure by count, with its Wilson interval at 95 % (F9.4).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PofOut {
+    /// `#(F < 1)` and `value = count / n_valid`.
+    pub count: usize,
+    pub value: f64,
+    pub ci_low: f64,
+    pub ci_high: f64,
+    /// Only with `count = 0`: `3 / n_valid` (rule of three), and the note `pof_zero_count` in `warnings`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upper_bound: Option<f64>,
+}
+
+/// Reliability indices and their `Φ(−β)` (F9.4).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BetaOut {
+    /// `None` (JSON `null`) when σ = 0 (every valid sample has the same FS; note `prob_constant_fos`).
+    pub normal: Option<f64>,
+    /// `None` when μ ≤ 0 or σ = 0, with the note.
+    pub lognormal: Option<f64>,
+    /// `Φ(−β)` of each one, labelled as the index.
+    pub pof_normal: Option<f64>,
+    pub pof_lognormal: Option<f64>,
+}
+
+/// 30 classes between `min` and `max`; the edges are `min + i·(max − min)/30`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HistogramOut {
+    pub min: f64,
+    pub max: f64,
+    pub counts: Vec<usize>,
+}
+
+/// The first-order second-moment result (F9.4).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TaylorOut {
+    /// `F(μ)`.
+    pub fos_mean: f64,
+    pub sd: f64,
+    pub terms: Vec<TaylorTerm>,
+}
+
+/// One variable of the Taylor series.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TaylorTerm {
+    pub variable: String,
+    pub fos_plus: f64,
+    pub fos_minus: f64,
+    /// Actual step up and down (cut to the domain).
+    pub step_plus: f64,
+    pub step_minus: f64,
+    /// `ΔFᵢ/2` with the actual step rescaled to `σᵢ` (F9.4).
+    pub half_delta: f64,
+}
+
+/// The values of every sample (`store_samples`, F9.4).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SamplesOut {
+    /// Ids of the variables, the columns of `values`.
+    pub variables: Vec<String>,
+    /// N × n, in sample-index order.
+    pub values: Vec<Vec<f64>>,
+    /// FS of each sample; `null` in the failed ones.
+    pub fos: Vec<Option<f64>>,
+    /// Cause of each failed sample (`"<status>: <reason>"`); `null` in the valid ones.
+    pub failure: Vec<Option<String>>,
+}
+
+/// `probabilistic.sensitivity` (F9.6).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SensitivityOut {
+    pub points: usize,
+    pub span_sd: f64,
+    pub results: Vec<SensitivityMethodOut>,
+}
+
+/// The sensitivity of one method.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SensitivityMethodOut {
+    pub method: MethodKind,
+    pub surface: SurfaceOut,
+    /// Sorted by `swing`, descending (ties: input order; the null `swing` last).
+    pub variables: Vec<SensitivityVar>,
+}
+
+/// The sweep of one variable.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SensitivityVar {
+    pub variable: String,
+    pub values: Vec<f64>,
+    /// `null` where the method does not converge, with its cause in `failure` (same index).
+    pub fos: Vec<Option<f64>>,
+    pub failure: Vec<Option<String>>,
+    pub fos_at_low: Option<f64>,
+    pub fos_at_high: Option<f64>,
+    /// `|high − low|`; `None` when either end does not converge.
+    pub swing: Option<f64>,
 }
