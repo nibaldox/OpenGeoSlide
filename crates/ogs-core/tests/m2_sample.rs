@@ -13,7 +13,11 @@
 //! | `u` of LHS before the transcendental functions     | bit by bit (`(π + v)/N` is exact arithmetic)                 |
 //! | `z`, `u`, `x` of Monte Carlo and LHS               | ≤ 4 ulp, with an absolute floor where a sum cancels          |
 
-use ogs_core::prob::sample::{ndtri, phi};
+use ogs_core::model::{ProbDist, ProbTarget};
+use ogs_core::prob::ProbParam;
+use ogs_core::prob::sample::{
+    STREAM_NORMAL, Variable, ndtr, ndtri, phi, tri_cdf, tri_moment, trunc_std_normal, u_of,
+};
 use serde_json::Value;
 
 // ----------------------------------------------------------------------------------------------------- helpers
@@ -202,4 +206,348 @@ fn phi_agrees_with_the_reference_and_is_zero_where_it_should() {
         })
         .sum();
     assert!((sum * h - 1.0).abs() < 1e-12, "{}", sum * h);
+}
+
+// ------------------------------------------------------------------------------------ truncated marginals
+
+const MARGINALS: &str = include_str!("data/m2/marginals.json");
+
+/// The variable of a vector case, prepared as `prob::validate` does it (`Variable::new` and `prepare`).
+fn variable_of(index: usize, case: &Value) -> Variable {
+    let param_name = get(case, "param").as_str().unwrap();
+    let (param, target) = match param_name {
+        "piezometric_shift" => (
+            ProbParam::PiezometricShift,
+            ProbTarget {
+                material: None,
+                param: None,
+                water: Some("piezometric_shift".into()),
+                seismic: None,
+            },
+        ),
+        "kh" => (
+            ProbParam::Kh,
+            ProbTarget {
+                material: None,
+                param: None,
+                water: None,
+                seismic: Some("kh".into()),
+            },
+        ),
+        name => (
+            ProbParam::from_material_name(name).expect("a material parameter"),
+            ProbTarget {
+                material: Some("m".into()),
+                param: Some(name.into()),
+                water: None,
+                seismic: None,
+            },
+        ),
+    };
+    let dist = match get(case, "dist").as_str().unwrap() {
+        "normal" => ProbDist::Normal,
+        "lognormal" => ProbDist::Lognormal,
+        "uniform" => ProbDist::Uniform,
+        "triangular" => ProbDist::Triangular,
+        other => panic!("distribution {other}"),
+    };
+    let opt = |key: &str| get(case, key).as_str().map(|h| f64s(h)[0]);
+    let value = f64s(get(case, "value").as_str().unwrap())[0];
+    let mut v = Variable::new(
+        format!("v{index}"),
+        index,
+        target,
+        param,
+        dist,
+        value,
+        (opt("sd"), opt("min"), opt("max")),
+        None,
+    );
+    v.prepare();
+    v
+}
+
+fn cases(v: &Value) -> &Vec<Value> {
+    get(v, "cases").as_array().unwrap()
+}
+
+/// Declares the comparison and fails with the case and the position.
+fn assert_ulps(label: &str, got: &[f64], want: &[f64], limit: u128) -> u128 {
+    let (worst, at) = max_ulps(got, want);
+    assert!(
+        worst <= limit,
+        "{label}: {worst} ulp at {at} ({} against {})",
+        got[at],
+        want[at]
+    );
+    worst
+}
+
+#[test]
+fn prepare_agrees_with_the_reference_in_every_variant() {
+    let root = parse(MARGINALS);
+    let mut worst = 0;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let v = variable_of(i, case);
+        let name = get(case, "name").as_str().unwrap();
+        let p = get(case, "prepared");
+        for (key, got) in [
+            ("a", v.a),
+            ("b", v.b),
+            ("sd", v.sd),
+            ("mu_ln", v.mu_ln),
+            ("sig_ln", v.sig_ln),
+            ("za", v.za),
+            ("zb", v.zb),
+            ("mass", v.mass),
+            ("lost", v.lost),
+        ] {
+            let want = f64s(get(p, key).as_str().unwrap())[0];
+            worst = worst.max(assert_ulps(&format!("{name}.{key}"), &[got], &[want], 4));
+        }
+    }
+    println!(
+        "prepare: {} variants, worst {worst} ulp",
+        cases(&root).len()
+    );
+}
+
+#[test]
+fn ppf_agrees_with_the_reference_in_200_u_of_every_variant() {
+    let root = parse(MARGINALS);
+    let u = vec_f64(&root, "u");
+    assert_eq!(u.len(), 200);
+    let mut worst = 0;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let v = variable_of(i, case);
+        let name = get(case, "name").as_str().unwrap();
+        let want = vec_f64(case, "x");
+        let got: Vec<f64> = u.iter().map(|&q| v.ppf(q)).collect();
+        worst = worst.max(assert_ulps(&format!("ppf {name}"), &got, &want, 4));
+        assert!(
+            got.iter().all(|&x| x >= v.a && x <= v.b),
+            "{name}: a sample outside [a, b]"
+        );
+    }
+    println!(
+        "ppf: {} variants x 200 u, worst {worst} ulp",
+        cases(&root).len()
+    );
+}
+
+#[test]
+fn effective_moments_agree_with_the_reference_in_every_variant() {
+    let root = parse(MARGINALS);
+    let mut worst = 0;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let v = variable_of(i, case);
+        let name = get(case, "name").as_str().unwrap();
+        let (m, s) = v.effective_moments();
+        let (wm, ws) = (
+            f64s(get(case, "effective_mean").as_str().unwrap())[0],
+            f64s(get(case, "effective_sd").as_str().unwrap())[0],
+        );
+        worst = worst.max(assert_ulps(&format!("{name} mean"), &[m], &[wm], 4));
+        worst = worst.max(assert_ulps(&format!("{name} sd"), &[s], &[ws], 4));
+    }
+    println!(
+        "effective_moments: {} variants, worst {worst} ulp",
+        cases(&root).len()
+    );
+}
+
+#[test]
+fn trunc_std_normal_agrees_with_the_reference_and_stays_inside_its_window() {
+    let root = parse(MARGINALS);
+    let uw = vec_f64(&root, "uw");
+    let mut worst = 0;
+    for w in get(&root, "std_windows").as_array().unwrap() {
+        let (za, zb) = (
+            f64s(get(w, "za").as_str().unwrap())[0],
+            f64s(get(w, "zb").as_str().unwrap())[0],
+        );
+        let want = vec_f64(w, "z");
+        let got: Vec<f64> = uw.iter().map(|&u| trunc_std_normal(u, za, zb)).collect();
+        worst = worst.max(assert_ulps(&format!("window [{za}, {zb}]"), &got, &want, 4));
+        // Exact truncation: nothing outside of the limits, also far in the tail where `1 − Φ` would lose the mass and the
+        // reflection keeps it. The window is respected to the rounding of `Φ` (`[0, 0.001]` overshoots by 1.6e-17);
+        // `Variable::ppf` clips `x` to `[a, b]`, which absorbs that last bit.
+        let slack = |edge: f64| 1e-15 + 1e-14 * edge.abs();
+        for (&u, &z) in uw.iter().zip(&got) {
+            assert!(
+                z >= za - slack(za) && z <= zb + slack(zb),
+                "window [{za}, {zb}] u = {u}: z = {z} is outside"
+            );
+        }
+        assert!(
+            got.windows(2).all(|p| p[0] <= p[1]),
+            "[{za}, {zb}]: z does not grow with u"
+        );
+    }
+    println!("trunc_std_normal: worst {worst} ulp");
+}
+
+#[test]
+fn tri_moment_agrees_with_the_reference_and_integrates_the_density() {
+    let root = parse(MARGINALS);
+    let mut worst = 0;
+    for t in get(&root, "tri_moments").as_array().unwrap() {
+        let f = |key: &str| f64s(get(t, key).as_str().unwrap())[0];
+        let (lo, mo, hi, a, b) = (f("lo"), f("mo"), f("hi"), f("a"), f("b"));
+        let want = vec_f64(t, "m");
+        let got: Vec<f64> = (0..3).map(|p| tri_moment(p, a, b, lo, mo, hi)).collect();
+        worst = worst.max(assert_ulps(
+            &format!("tri({lo}, {mo}, {hi}) on [{a}, {b}]"),
+            &got,
+            &want,
+            4,
+        ));
+        // The zeroth moment is the mass: the difference of the CDF.
+        let mass = tri_cdf(b, lo, mo, hi) - tri_cdf(a, lo, mo, hi);
+        assert!(
+            (got[0] - mass).abs() < 1e-12,
+            "[{lo}, {mo}, {hi}]: {} against {mass}",
+            got[0]
+        );
+    }
+    println!("tri_moment: worst {worst} ulp");
+}
+
+/// The CDF of the untruncated distribution of a variable, written independently of `ppf` (it is not the reference's).
+fn cdf(v: &Variable, x: f64) -> f64 {
+    match v.dist {
+        ProbDist::Normal => ndtr((x - v.value) / v.sd),
+        ProbDist::Lognormal => ndtr((x.ln() - v.mu_ln) / v.sig_ln),
+        ProbDist::Uniform => {
+            let (lo, hi) = (v.min_in.unwrap(), v.max_in.unwrap());
+            ((x - lo) / (hi - lo)).clamp(0.0, 1.0)
+        }
+        ProbDist::Triangular => tri_cdf(x, v.min_in.unwrap(), v.value, v.max_in.unwrap()),
+    }
+}
+
+#[test]
+fn ppf_inverts_the_truncated_cdf_without_rejection() {
+    // F9.2: `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, so `(F(x) − F(a))/(F(b) − F(a)) = u`. Checked with an independent CDF at
+    // the 200 `u` of the vectors, wherever the mass of the window is large enough for that to be measurable in f64.
+    let root = parse(MARGINALS);
+    let u = vec_f64(&root, "u");
+    let mut checked = 0;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let v = variable_of(i, case);
+        let name = get(case, "name").as_str().unwrap();
+        if v.mass < 1e-3
+            || name.contains("degenerate")
+            || matches!(v.dist, ProbDist::Normal | ProbDist::Lognormal) && v.za >= 0.0
+        {
+            // The upper window: `Φ` itself is built by subtracting numbers near 1 (what the reflection avoids). The
+            // degenerate ones: `(x − μ)/sd` with `sd = 1e-12` loses 3 digits in the CDF of this check, not in `ppf`.
+            continue;
+        }
+        let (fa, fb) = (cdf(&v, v.a), cdf(&v, v.b));
+        for &q in &u[3..197] {
+            let x = v.ppf(q);
+            let back = (cdf(&v, x) - fa) / (fb - fa);
+            assert!((back - q).abs() < 1e-9, "{name}: u = {q}, back {back}");
+            checked += 1;
+        }
+    }
+    println!("ppf round trip: {checked} points");
+    assert!(checked > 4000);
+}
+
+#[test]
+fn the_empirical_mean_of_10000_draws_is_within_3_se_of_the_truncated_mean() {
+    // F9.9: with `normal` truncated at [μ − σ, μ + σ] (and every other variant), no sample outside the limits and the
+    // empirical mean within 3·SE of the theoretical one of the truncated distribution (`effective_moments`).
+    let root = parse(MARGINALS);
+    let n = 10_000_u64;
+    let mut checked = 0;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let name = get(case, "name").as_str().unwrap();
+        if name.contains("degenerate") {
+            continue; // sd = 1e-12: the mean is the value of the model to 1e-9 (identity of F9.9, in `run`)
+        }
+        let v = variable_of(i, case);
+        let (em, es) = v.effective_moments();
+        let xs: Vec<f64> = (0..n)
+            .map(|k| v.ppf(u_of(0, k, i as u64, STREAM_NORMAL)))
+            .collect();
+        assert!(
+            xs.iter().all(|&x| x >= v.a && x <= v.b),
+            "{name}: outside of [a, b]"
+        );
+        assert!(
+            xs.iter().all(|&x| x != v.a && x != v.b) || v.dist == ProbDist::Uniform,
+            "{name}: a point mass on a limit"
+        );
+        let mean = xs.iter().sum::<f64>() / n as f64;
+        let se = es / (n as f64).sqrt();
+        assert!(
+            (mean - em).abs() <= 3.0 * se,
+            "{name}: mean {mean} against {em}, {:.2} SE",
+            (mean - em).abs() / se
+        );
+        let var = xs.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / (n as f64 - 1.0);
+        assert!(
+            (var.sqrt() / es - 1.0).abs() < 0.06,
+            "{name}: sd {} against {es}",
+            var.sqrt()
+        );
+        checked += 1;
+    }
+    println!("{checked} variants of 10 000 draws");
+    assert!(checked >= 30);
+}
+
+#[test]
+fn effective_moments_are_the_nominal_ones_when_the_limits_cut_nothing() {
+    // F9.7: below a cut mass of 1e-12 the closed formula only adds noise of 1e-14, so the nominal ones are returned.
+    let root = parse(MARGINALS);
+    for (i, case) in cases(&root).iter().enumerate() {
+        let name = get(case, "name").as_str().unwrap();
+        if [
+            "normal_free",
+            "lognormal_free",
+            "normal_degenerate_sd",
+            "lognormal_degenerate_sd",
+        ]
+        .contains(&name)
+        {
+            let v = variable_of(i, case);
+            assert!(v.lost < 1e-12, "{name}: {}", v.lost);
+            assert_eq!(v.effective_moments(), (v.value, v.sd), "{name}");
+        }
+    }
+}
+
+#[test]
+fn the_effective_moments_match_a_numerical_integral_of_the_quantile() {
+    // E[X] = ∫₀¹ F⁻¹(u) du, with the midpoint rule on 2·10⁵ points, written without the closed formulas of the moments.
+    let root = parse(MARGINALS);
+    let n = 200_000_u32;
+    for (i, case) in cases(&root).iter().enumerate() {
+        let name = get(case, "name").as_str().unwrap();
+        if name.contains("degenerate") {
+            continue;
+        }
+        let v = variable_of(i, case);
+        let (em, es) = v.effective_moments();
+        let (mut s1, mut s2) = (0.0, 0.0);
+        for k in 0..n {
+            let x = v.ppf((f64::from(k) + 0.5) / f64::from(n));
+            s1 += x;
+            s2 += x * x;
+        }
+        let (m1, m2) = (s1 / f64::from(n), s2 / f64::from(n));
+        let sd = (m2 - m1 * m1).max(0.0).sqrt();
+        assert!(
+            (m1 - em).abs() <= 2e-3 * es.max(1e-12),
+            "{name}: mean {m1} against {em} (sd {es})"
+        );
+        assert!(
+            (sd - es).abs() <= 5e-3 * es.max(1e-12),
+            "{name}: sd {sd} against {es}"
+        );
+    }
 }

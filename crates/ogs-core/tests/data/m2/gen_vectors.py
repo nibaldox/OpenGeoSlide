@@ -4,7 +4,8 @@ writes next to itself.
 
     cd <repo> && env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python crates/ogs-core/tests/data/m2/gen_vectors.py [section ...]
 
-Sections: `ndtri` (`ndtri.json`, `phi`). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
+Sections: `ndtri` (`ndtri.json`: Φ⁻¹ and φ), `marginals` (`marginals.json`: the truncated marginals, `ppf`, the moments, the
+standard normal windows and the triangular moments). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
 uses scipy for a cross-check when it is installed (it does not change the vectors).
 
 Encoding. Every `f64` is stored as its 64 bits in hexadecimal (16 characters, big endian), never as a decimal: `serde_json`
@@ -100,7 +101,135 @@ def section_ndtri() -> None:
     )
 
 
-SECTIONS = {"ndtri": section_ndtri}
+# ---------------------------------------------------------------------------------------------------------------------
+# truncated marginals, effective moments
+# ---------------------------------------------------------------------------------------------------------------------
+INF = math.inf
+
+# name, parameter, distribution, value of the model, sd, min, max. One per branch of `ppf` and of `effective_moments`:
+# no truncation, truncation by `min`/`max`, truncation by the domain of the parameter, the reflected branch (`za >= 0`),
+# open ends of the domain (`ru`, `kh`), a mode on a limit, and the degenerate `sd` of the identity of F9.9.
+MARGINALS = [
+    ("normal_free", "unit_weight", "normal", 18.0, 1.0, None, None),
+    ("normal_min_max", "cohesion", "normal", 10.0, 4.0, 2.0, 20.0),
+    ("normal_min_only", "cohesion", "normal", 10.0, 4.0, 3.0, None),
+    ("normal_max_only", "cohesion", "normal", 10.0, 4.0, None, 14.0),
+    ("normal_reflected_min_eq_mean", "cohesion", "normal", 10.0, 4.0, 10.0, None),
+    ("normal_reflected_narrow", "cohesion", "normal", 10.0, 4.0, 10.0, 10.5),
+    ("normal_symmetric_one_sd", "cohesion", "normal", 10.0, 4.0, 6.0, 14.0),
+    ("normal_domain_friction", "friction_angle", "normal", 30.0, 15.0, None, None),
+    ("normal_domain_friction_narrow", "friction_angle", "normal", 30.0, 15.0, 25.0, 35.0),
+    ("normal_open_end_ru", "ru", "normal", 0.3, 0.3, None, None),
+    ("normal_open_end_ru_tiny_mean", "ru", "normal", 0.001, 0.5, None, None),
+    ("normal_kh_open_end", "kh", "normal", 0.15, 0.2, None, None),
+    ("normal_gsi", "gsi", "normal", 60.0, 15.0, None, None),
+    ("normal_no_domain_shift", "piezometric_shift", "normal", 0.0, 0.5, None, None),
+    ("normal_no_domain_shift_cut", "piezometric_shift", "normal", 0.0, 0.5, -0.4, 0.9),
+    ("normal_degenerate_sd", "cohesion", "normal", 10.0, 1e-12, None, None),
+    ("normal_far_tail_min", "cohesion", "normal", 10.0, 1e-3, 10.0, 10.005),
+    ("lognormal_free", "unit_weight", "lognormal", 20.0, 2.0, None, None),
+    ("lognormal_high_cov", "cohesion", "lognormal", 10.0, 15.0, None, None),
+    ("lognormal_reflected_min", "cohesion", "lognormal", 10.0, 8.0, 9.0, None),
+    ("lognormal_reflected_min_max", "cohesion", "lognormal", 10.0, 8.0, 9.0, 12.0),
+    ("lognormal_min_max", "cohesion", "lognormal", 10.0, 3.0, 4.0, 25.0),
+    ("lognormal_domain_friction", "friction_angle", "lognormal", 30.0, 12.0, None, None),
+    ("lognormal_degenerate_sd", "cohesion", "lognormal", 10.0, 1e-12, None, None),
+    ("lognormal_ru", "ru", "lognormal", 0.2, 0.15, None, None),
+    ("lognormal_mi", "mi", "lognormal", 10.0, 3.0, None, None),
+    ("uniform_free", "cohesion", "uniform", 8.0, None, 5.0, 15.0),
+    ("uniform_domain_cut", "cohesion", "uniform", 5.0, None, -5.0, 15.0),
+    ("uniform_shift", "piezometric_shift", "uniform", 0.0, None, -1.5, 1.0),
+    ("uniform_kh_open_end", "kh", "uniform", 0.05, None, 0.0, 2.0),
+    ("triangular_free", "kh", "triangular", 0.1, None, 0.0, 0.2),
+    ("triangular_asymmetric", "cohesion", "triangular", 4.0, None, 2.0, 20.0),
+    ("triangular_domain_cut", "cohesion", "triangular", 3.0, None, -2.0, 12.0),
+    ("triangular_mode_on_min", "cohesion", "triangular", 2.0, None, 2.0, 12.0),
+    ("triangular_mode_on_max", "cohesion", "triangular", 12.0, None, 2.0, 12.0),
+    ("triangular_shift", "piezometric_shift", "triangular", 0.0, None, -1.0, 2.5),
+    ("triangular_kh_open_end", "kh", "triangular", 0.5, None, 0.0, 3.0),
+]
+
+
+def u_grid() -> np.ndarray:
+    """200 uniforms: the extremes of `to_unit`, the tails, 190 midpoints, the middle and 3 of the generator."""
+    u = [rp.U_MIN, 1e-12, 1e-6]
+    u += [(k + 0.5) / 190.0 for k in range(190)]
+    u += [0.5, 1.0 - 1e-6, 1.0 - 1e-12, rp.U_MAX]
+    u += [rp.u_of(0, k, 0) for k in range(3)]
+    assert len(u) == 200
+    return np.array(u, dtype=np.float64)
+
+
+def make_variable(index: int, param: str, dist: str, value: float, sd, lo, hi) -> rp.Variable:
+    v = rp.Variable(
+        id=f"v{index}", index=index, target={}, param=param, dist=dist, value=value, sd_in=sd, min_in=lo, max_in=hi,
+        source=None,
+    )
+    v.prepare()
+    return v
+
+
+def opt(x) -> str | None:
+    return None if x is None else hx(x)
+
+
+def section_marginals() -> None:
+    u = u_grid()
+    cases = []
+    for i, (name, param, dist, value, sd, lo, hi) in enumerate(MARGINALS):
+        v = make_variable(i, param, dist, value, sd, lo, hi)
+        x = v.ppf(u)
+        assert np.all(np.isfinite(x)) and np.all(x >= v.a) and np.all(x <= v.b), name
+        em, es = v.effective_moments()
+        cases.append(
+            {
+                "name": name,
+                "param": param,
+                "dist": dist,
+                "value": hx(value),
+                "sd": opt(sd),
+                "min": opt(lo),
+                "max": opt(hi),
+                # `prepare`: the effective limits, the derived constants and the mass of the truncation
+                "prepared": {k: hx(getattr(v, k)) for k in ("a", "b", "sd", "mu_ln", "sig_ln", "za", "zb", "mass", "lost")},
+                "x": hxs(x),
+                "effective_mean": hx(em),
+                "effective_sd": hx(es),
+            }
+        )
+    # windows of the standard normal for `trunc_std_normal`: whole line, centred, both halves, far tails, tiny windows
+    windows = [
+        (-INF, INF), (-1.0, 1.0), (-INF, 0.0), (0.0, INF), (0.0, 1e-3), (1e-9, 2e-9), (3.0, 5.0), (8.0, 9.0), (-9.0, -8.0),
+        (-INF, -6.0), (6.0, INF), (-2.5, 0.3), (-0.2, 40.0), (37.0, 38.0), (-38.0, -37.0), (1.0, 1.0 + 1e-6),
+    ]
+    std_windows = []
+    uw = np.array([rp.U_MIN, 1e-9] + [(k + 0.5) / 48.0 for k in range(48)] + [1.0 - 1e-9, rp.U_MAX], dtype=np.float64)
+    for za, zb in windows:
+        z = rp._trunc_std_normal(uw, za, zb)
+        assert np.all(np.isfinite(z))
+        std_windows.append({"za": hx(za), "zb": hx(zb), "z": hxs(z)})
+    # `tri_moment` for p = 0, 1, 2 on windows of a triangular distribution (including a mode on a limit)
+    tri = []
+    for lo, mo, hi in [(0.0, 0.1, 0.2), (2.0, 4.0, 20.0), (-2.0, 3.0, 12.0), (2.0, 2.0, 12.0), (2.0, 12.0, 12.0), (-1.0, 0.0, 2.5)]:
+        for a, b in [(lo, hi), (lo + 0.1 * (hi - lo), hi - 0.2 * (hi - lo)), (mo, hi), (lo, mo), (max(lo, 0.0), hi)]:
+            vals = [rp._tri_moment(p, a, b, lo, mo, hi) for p in (0, 1, 2)]
+            tri.append({"lo": hx(lo), "mo": hx(mo), "hi": hx(hi), "a": hx(a), "b": hx(b), "m": hxs(vals)})
+    write(
+        "marginals.json",
+        {
+            "doc": "truncated marginals (`Variable.prepare`, `ppf`, `effective_moments`), `trunc_std_normal` and `tri_moment`",
+            "ulp": 4,
+            "exact": [],
+            "u": hxs(u),
+            "cases": cases,
+            "uw": hxs(uw),
+            "std_windows": std_windows,
+            "tri_moments": tri,
+        },
+    )
+
+
+SECTIONS = {"ndtri": section_ndtri, "marginals": section_marginals}
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(SECTIONS)

@@ -535,15 +535,85 @@ impl Variable {
     }
 
     /// `x = F⁻¹(F(a) + u·(F(b) − F(a)))` for `u ∈ (0, 1)`: the exact truncation by the CDF, with no rejection and no
-    /// point mass at the limits (F9.2, `ref_prob.Variable.ppf`). **M2-E1.**
-    pub fn ppf(&self, _u: f64) -> f64 {
-        todo!("M2-E1")
+    /// point mass at the limits (F9.2, `ref_prob.Variable.ppf`).
+    ///
+    /// `u` is clipped to `[2⁻⁵³, 1 − 2⁻⁵³]` first (the image of [`to_unit`]; `Φ(z)` of a copula can reach 0 or 1 in
+    /// `f64`), and `x` is clipped to `[a, b]` at the end, which only absorbs the last-bit rounding of the formulas: no
+    /// mass of the distribution is moved onto the limits (F9.2, `PROPUESTA.md` §3.2).
+    pub fn ppf(&self, u: f64) -> f64 {
+        let u = u.clamp(U_MIN, U_MAX);
+        let (a, b) = (self.a, self.b);
+        let x = match self.dist {
+            ProbDist::Normal | ProbDist::Lognormal => {
+                let z = trunc_std_normal(u, self.za, self.zb);
+                if self.dist == ProbDist::Normal {
+                    self.value + self.sd * z
+                } else {
+                    (self.mu_ln + self.sig_ln * z).exp()
+                }
+            }
+            ProbDist::Uniform => {
+                let (lo, hi) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0));
+                let (a0, b0) = (a.max(lo), b.min(hi));
+                a0 + u * (b0 - a0)
+            }
+            ProbDist::Triangular => {
+                let (lo, hi, mo) = (
+                    self.min_in.unwrap_or(0.0),
+                    self.max_in.unwrap_or(0.0),
+                    self.value,
+                );
+                let (fa, fb) = (tri_cdf(a, lo, mo, hi), tri_cdf(b, lo, mo, hi));
+                let p = (fa + u * (fb - fa)).clamp(0.0, 1.0);
+                tri_ppf(p, lo, mo, hi)
+            }
+        };
+        x.max(a).min(b)
     }
 
     /// Mean and standard deviation of the truncated distribution (F9.7, `ref_prob.Variable.effective_moments`): the
-    /// nominal ones when the limits cut a mass below 1e-12. **M2-E1.**
+    /// nominal ones when the limits cut a mass below 1e-12 (`normal` and `lognormal`: it avoids the noise of 1e-14 of the
+    /// closed formula). Normal: `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`. Lognormal: the raw moments
+    /// `E[Xᵏ] = e^{kμ + k²s²/2}·(Φ(β − ks) − Φ(α − ks))/Z`. Uniform and triangular: the integral over `[a, b]`.
     pub fn effective_moments(&self) -> (f64, f64) {
-        todo!("M2-E1")
+        match self.dist {
+            ProbDist::Normal | ProbDist::Lognormal if self.lost < MASS_MIN => (self.value, self.sd),
+            ProbDist::Normal => {
+                let (al, be, z) = (self.za, self.zb, self.mass);
+                let (pa, pb) = (phi(al), phi(be));
+                let m1 = (pa - pb) / z;
+                let apa = if al.is_finite() { al * pa } else { 0.0 };
+                let bpb = if be.is_finite() { be * pb } else { 0.0 };
+                let var = 1.0 + (apa - bpb) / z - m1 * m1;
+                (self.value + self.sd * m1, self.sd * var.max(0.0).sqrt())
+            }
+            ProbDist::Lognormal => {
+                let (s, mu, z) = (self.sig_ln, self.mu_ln, self.mass);
+                let moment = |k: f64| {
+                    let num = std_mass(self.za - k * s, self.zb - k * s).0;
+                    (k * mu + 0.5 * k * k * s * s).exp() * num / z
+                };
+                let (m1, m2) = (moment(1.0), moment(2.0));
+                (m1, (m2 - m1 * m1).max(0.0).sqrt())
+            }
+            ProbDist::Uniform => {
+                let (lo, hi) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0));
+                let (a0, b0) = (self.a.max(lo), self.b.min(hi));
+                (0.5 * (a0 + b0), (b0 - a0) / 12.0_f64.sqrt())
+            }
+            ProbDist::Triangular => {
+                let (lo, hi, mo) = (
+                    self.min_in.unwrap_or(0.0),
+                    self.max_in.unwrap_or(0.0),
+                    self.value,
+                );
+                let (a0, b0) = (self.a.max(lo), self.b.min(hi));
+                let m0 = tri_moment(0, a0, b0, lo, mo, hi);
+                let m1 = tri_moment(1, a0, b0, lo, mo, hi) / m0;
+                let m2 = tri_moment(2, a0, b0, lo, mo, hi) / m0;
+                (m1, (m2 - m1 * m1).max(0.0).sqrt())
+            }
+        }
     }
 }
 
@@ -556,20 +626,62 @@ pub fn phi(z: f64) -> f64 {
     }
 }
 
-/// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))`, reflected when `za ≥ 0` (`ref_prob._trunc_std_normal`). **M2-E1.**
-pub fn trunc_std_normal(_u: f64, _za: f64, _zb: f64) -> f64 {
-    todo!("M2-E1")
+/// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))` (`ref_prob._trunc_std_normal`). When the window is in the upper half
+/// (`za ≥ 0`) it is reflected, `z = −Φ⁻¹(Φ(−zb) + (1 − u)·(Φ(−za) − Φ(−zb)))`, so that the small mass of the window is
+/// not added to a number near 1 (cancellation). `p` is clipped to `[5e-324, 1 − 2⁻⁵³]` before `Φ⁻¹`: `pa + u·(pb − pa)`
+/// can round to exactly 1.0, and `Φ⁻¹(1)` is `∞`.
+pub fn trunc_std_normal(u: f64, za: f64, zb: f64) -> f64 {
+    let p_min = f64::from_bits(1);
+    let one_minus = f64::from_bits(1.0_f64.to_bits() - 1);
+    if za >= 0.0 {
+        let (pa, pb) = (ndtr(-zb), ndtr(-za));
+        let p = pa + (1.0 - u) * (pb - pa);
+        return -ndtri(p.clamp(p_min, one_minus));
+    }
+    let (pa, pb) = (ndtr(za), ndtr(zb));
+    let p = pa + u * (pb - pa);
+    ndtri(p.clamp(p_min, one_minus))
 }
 
-/// Inverse CDF of the triangular distribution (`ref_prob._tri_ppf`). **M2-E1.**
-pub fn tri_ppf(_p: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
-    todo!("M2-E1")
+/// Inverse CDF of the triangular distribution `(lo, mo, hi)` for `p ∈ [0, 1]` (`ref_prob._tri_ppf`): the rising branch up
+/// to `p = (mo − lo)/(hi − lo)` and the falling one after it.
+pub fn tri_ppf(p: f64, lo: f64, mo: f64, hi: f64) -> f64 {
+    let pc = (mo - lo) / (hi - lo);
+    if p <= pc {
+        lo + (p * (hi - lo) * (mo - lo)).max(0.0).sqrt()
+    } else {
+        hi - ((1.0 - p) * (hi - lo) * (hi - mo)).max(0.0).sqrt()
+    }
 }
 
-/// `∫ xᵖ f(x) dx` over `[a, b]` of the triangular `(lo, mo, hi)`, not divided by the mass (`ref_prob._tri_moment`).
-/// **M2-E1.**
-pub fn tri_moment(_p: i32, _a: f64, _b: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
-    todo!("M2-E1")
+/// `∫ xᵖ (c₀ + c₁x) dx` between `x0` and `x1` (`ref_prob._int_xp_lin`). `powf` and not `powi`: Python's `**` calls the
+/// `pow` of the C library, and so does `powf`.
+fn int_xp_lin(p: i32, c0: f64, c1: f64, x0: f64, x1: f64) -> f64 {
+    let (e1, e2) = (f64::from(p + 1), f64::from(p + 2));
+    let prim = |x: f64| c0 * x.powf(e1) / e1 + c1 * x.powf(e2) / e2;
+    prim(x1) - prim(x0)
+}
+
+/// `∫ xᵖ f(x) dx` over `[a, b]` of the triangular `(lo, mo, hi)`, not divided by the mass (`ref_prob._tri_moment`): the
+/// rising branch `f = 2(x − lo)/((hi − lo)(mo − lo))` over `[lo, mo]` and the falling one
+/// `f = 2(hi − x)/((hi − lo)(hi − mo))` over `[mo, hi]`, each cut to `[a, b]`.
+pub fn tri_moment(p: i32, a: f64, b: f64, lo: f64, mo: f64, hi: f64) -> f64 {
+    let mut tot = 0.0;
+    if mo > lo {
+        let (x0, x1) = (a.max(lo), b.min(mo));
+        if x1 > x0 {
+            let k = 2.0 / ((hi - lo) * (mo - lo));
+            tot += k * int_xp_lin(p, -lo, 1.0, x0, x1);
+        }
+    }
+    if hi > mo {
+        let (x0, x1) = (a.max(mo), b.min(hi));
+        if x1 > x0 {
+            let k = 2.0 / ((hi - lo) * (hi - mo));
+            tot += k * int_xp_lin(p, hi, -1.0, x0, x1);
+        }
+    }
+    tot
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
