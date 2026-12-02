@@ -30,8 +30,9 @@ export function newDocumentNotice(kind: WallKind): string {
  */
 export function bridgeNoticeText(seed: Pick<BridgeSeed, 'slopeTitle' | 'copied' | 'kvConverted' | 'notCarried'>, missing: number): string {
   const copied = seed.copied === 1 ? 'se copió 1 dato' : `se copiaron ${seed.copied} datos`;
-  const todo = missing === 0 ? 'No falta ningún dato.' : missing === 1 ? 'Complete el dato que falta.' : `Complete los ${missing} datos que faltan.`;
   const lost = seed.notCarried ?? [];
+  // MB-E33.2: con algo nombrado el aviso no afirma que no falte nada: lo no trasladado es trabajo del ingeniero.
+  const todo = missing === 0 ? (lost.length === 0 ? 'No falta ningún dato.' : 'Revise lo que no se trasladó.') : missing === 1 ? 'Complete el dato que falta.' : `Complete los ${missing} datos que faltan.`;
   // MB-E31.9: lo que el muro no recibió se nombra aquí, no solo en las filas grises de un diálogo que ya se cerró.
   const not = lost.length === 0 ? '' : ` ${lost.length === 1 ? 'No se trasladó' : 'No se trasladaron'}: ${lost.length === 1 ? lost[0] : `${lost.slice(0, -1).join(', ')} y ${lost[lost.length - 1]}`}.`;
   return `Muro creado desde el talud «${seed.slopeTitle}»: ${copied}${seed.kvConverted ? ' y se invirtió el signo de k_v (en el muro, positivo hacia arriba)' : ''}.${not} ${todo}`;

@@ -18,6 +18,12 @@ export const TERRAIN_TOLERANCE = 0.01;
 /** Un estrato cuenta en una zona si su área de intersección con ella pasa de esta fracción de H² (MB-E32.6). */
 const AREA_FRACTION = 1e-6;
 
+/** MB-E33.2: lo que el aviso del muro creado nombra cuando se copió la resistencia residual o se dejó la residual sin usar. */
+export const PEAK_NAMED = 'la resistencia de pico (se copió la residual)';
+export const RESIDUAL_UNUSED_NAMED = 'la resistencia residual (el análisis usa la de pico)';
+/** Campos de `materials[]` que el mapeo trata uno por uno; cualquier otro con valor se nombra (MB-E33.2). */
+const HANDLED_MATERIAL_FIELDS: ReadonlySet<string> = new Set(['id', 'name', 'model', 'unit_weight', 'unit_weight_sat', 'cohesion', 'friction_angle', 'ru', 'anisotropy', 'joints', 'residual']);
+
 /** Un dato que va al documento de muro: ruta con puntos (`ground.soil.unit_weight`) y valor. */
 export interface BridgePatch {
   path: string;
@@ -356,6 +362,8 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   // Suelo ────────────────────────────────────────────────────────────────────────────────────────────────
   let retainedMaterial: Material | null = null;
   const usedMaterialIds = new Set<string>();
+  // MB-E33.2: el par de resistencia que copia el puente es el que USA el análisis del talud (con `strength_state: "residual"`, el residual).
+  const residualState = doc.analysis?.strength_state === 'residual';
   const soilRows = (target: SoilTarget, material: Material, index: number, which: 'retained' | 'below'): void => {
     const who = which === 'retained' ? 'retenido' : 'bajo el fondo';
     const name = `«${material.name}»`;
@@ -367,19 +375,43 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
     }
     add({ id: `${which}-gamma`, datum: `γ del suelo ${who} ${name}`, slope: `${es(material.unit_weight, 1)} kN/m³`, wall: `${tag}γ = ${es(material.unit_weight, 1)} kN/m³`, status: 'copy' });
     put(`${target.path}.unit_weight`, material.unit_weight);
-    const phi = material.friction_angle ?? 0;
-    add({ id: `${which}-phi`, datum: `φ′ del suelo ${who}`, slope: `${es(phi, 1)}°`, wall: `${tag}φ′ = ${es(phi, 1)}°`, status: 'copy' });
+    const peakPhi = material.friction_angle ?? 0;
+    const peakC = material.cohesion ?? 0;
+    let phi = peakPhi;
+    let c = peakC;
+    // MB-E33.2: con el estado residual el material tiene que traer la residual (el motor lo exige); si difiere del pico, hay una elección que el muro no hace por el ingeniero.
+    let usesResidual = false;
+    if (residualState) {
+      const res = material.residual;
+      if (res == null) {
+        block(`${which}-residual`, `Resistencia residual del suelo ${who} ${name}`, 'sin dato', 'el análisis del talud usa la resistencia residual y este material no la define', pointer('residual'));
+        return;
+      }
+      phi = res.friction_angle;
+      c = res.cohesion;
+      usesResidual = phi !== peakPhi || c !== peakC;
+    }
+    const resTag = usesResidual ? ' residual' : '';
+    add({
+      id: `${which}-phi`,
+      datum: `φ′${resTag} del suelo ${who}`,
+      slope: `${es(phi, 1)}°`,
+      wall: `${tag}φ′ = ${es(phi, 1)}°`,
+      status: usesResidual ? 'convert' : 'copy',
+      ...(usesResidual ? { note: `se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = ${es(peakPhi, 1)}°, c′ = ${es(peakC, 1)} kPa: elija en el muro cuál corresponde al diseño` } : {}),
+    });
     put(`${target.path}.friction_angle`, phi);
-    const c = material.cohesion ?? 0;
+    if (usesResidual) lost.push(PEAK_NAMED);
     if (target.cohesionZero && c > 1e-9) {
-      block(`${which}-c`, `c′ del suelo ${who} ${name}`, `${es(c, 1)} kPa`, `el muro exige c′ = 0 (arena sin cohesión) y el suelo ${who} tiene c′ = ${es(c, 1)} kPa`, pointer('cohesion'));
+      block(`${which}-c`, `c′${resTag} del suelo ${who} ${name}`, `${es(c, 1)} kPa`, `el muro exige c′ = 0 (arena sin cohesión) y el suelo ${who} tiene c′${resTag} = ${es(c, 1)} kPa`, pointer(usesResidual ? 'residual' : 'cohesion'));
     } else {
       add({
         id: `${which}-c`,
-        datum: `c′ del suelo ${who}`,
+        datum: `c′${resTag} del suelo ${who}`,
         slope: `${es(c, 1)} kPa`,
         wall: `${tag}c′ = ${es(target.cohesionZero ? 0 : c, 1)} kPa${target.cohesionZero ? ' (exigido)' : ''}`,
-        status: 'copy',
+        status: usesResidual ? 'convert' : 'copy',
+        ...(usesResidual ? { note: 'residual, como φ′' } : {}),
       });
       put(`${target.path}.cohesion`, target.cohesionZero ? 0 : c);
     }
@@ -390,6 +422,56 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
     if (material.ru != null && material.ru > 0) {
       add({ id: `${which}-ru`, datum: `r_u del suelo ${who}`, slope: es(material.ru, 2), wall: '', status: 'skip', note: 'el muro no usa la relación de presión de poros' });
       lost.push('r_u');
+    }
+    // MB-E33.2: lo que el material trae y el muro no representa se nombra: ni la anisotropía, ni las juntas, ni la residual no usada, ni los campos de otros modelos se pierden en silencio.
+    const aniso = material.anisotropy;
+    if (aniso != null && aniso.length > 0) {
+      add({
+        id: `${which}-anisotropy`,
+        datum: `Anisotropía de la resistencia del suelo ${who} ${name}`,
+        slope: `${count(aniso.length, 'par', 'pares')} α–f`,
+        wall: '',
+        status: 'skip',
+        note: 'el muro usa un solo par c′, φ′, igual en todas las direcciones: la modulación de la resistencia por la inclinación de la base no se copia',
+      });
+      lost.push('anisotropía');
+    }
+    const joints = material.joints;
+    if (joints != null && joints.length > 0) {
+      add({
+        id: `${which}-joints`,
+        datum: `Juntas del suelo ${who} ${name}`,
+        slope: count(joints.length, 'familia de juntas', 'familias de juntas'),
+        wall: '',
+        status: 'skip',
+        note: 'el muro no representa juntas: usa la resistencia del material sin el plano débil',
+      });
+      lost.push('juntas');
+    }
+    if (!residualState && material.residual != null) {
+      add({
+        id: `${which}-residual-unused`,
+        datum: `Resistencia residual del suelo ${who} ${name}`,
+        slope: `φ′ = ${es(material.residual.friction_angle, 1)}°, c′ = ${es(material.residual.cohesion, 1)} kPa`,
+        wall: '',
+        status: 'skip',
+        note: 'el análisis del talud usa la resistencia de pico, que es la que se copió; la residual no se copia: si el diseño la exige, escríbala en el muro',
+      });
+      lost.push(RESIDUAL_UNUSED_NAMED);
+    }
+    const others = Object.entries(material)
+      .filter(([key, value]) => !HANDLED_MATERIAL_FIELDS.has(key) && value != null)
+      .map(([key]) => key);
+    if (others.length > 0) {
+      add({
+        id: `${which}-other`,
+        datum: `Otros datos del suelo ${who} ${name}`,
+        slope: others.join(', '),
+        wall: '',
+        status: 'skip',
+        note: 'el muro solo representa Mohr-Coulomb: estos campos son de otros modelos y no se copian',
+      });
+      lost.push('otros datos del material');
     }
   };
 
