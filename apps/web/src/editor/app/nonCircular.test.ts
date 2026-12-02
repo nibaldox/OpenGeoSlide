@@ -93,6 +93,11 @@ describe('el resultado circular vigente se conserva al buscar también no circul
     expect(circularReportFor(null, run(nonCircular, 'bbb'))).toBeNull();
   });
 
+  it('un resultado previo que cruzaba el muro no se conserva: su FS no es válido y no puede ser «el mínimo circular»', () => {
+    expect(circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'), true)).toBeNull();
+    expect(circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'), false)).toEqual({ report: circular, sha256: 'bbb' });
+  });
+
   it('sin resultado previo, con uno que ya era no circular o sin cálculo nuevo, no hay resultado circular que conservar', () => {
     expect(circularBaselineOf(null, run(nonCircular, 'bbb'))).toBeNull();
     expect(circularBaselineOf(run(nonCircular, 'aaa'), run(nonCircular, 'bbb'))).toBeNull();

@@ -42,9 +42,12 @@ export interface CircularBaseline {
   sha256: string;
 }
 
-/** El resultado previo que se conserva, o `null` si no había uno circular o el cálculo nuevo no cambió el modelo. */
-export function circularBaselineOf(before: EngineRun | null, after: EngineRun | null): CircularBaseline | null {
-  if (before === null || after === null || before.sha256 === after.sha256) return null;
+/**
+ * El resultado previo que se conserva, o `null` si no había uno circular o el cálculo nuevo no cambió el modelo. Un resultado previo que cruzaba
+ * el muro (`beforeBlocked`) no se conserva: su FS no es válido para la estabilidad global y no puede ser el mínimo circular que se compara.
+ */
+export function circularBaselineOf(before: EngineRun | null, after: EngineRun | null, beforeBlocked = false): CircularBaseline | null {
+  if (before === null || after === null || before.sha256 === after.sha256 || beforeBlocked) return null;
   if (searchMinima(before.report).nonCircularActive) return null; // el previo ya era no circular: no hay un circular que conservar
   return { report: before.report, sha256: after.sha256 };
 }

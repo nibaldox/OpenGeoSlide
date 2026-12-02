@@ -605,6 +605,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     [wallState, wallIsChanged, engine.run, resultCurrent, doc, circularBaseline],
   );
   const wallBlocked = wallReviewView?.review.status === 'blocked';
+  const wallBlockedRef = useRef(wallBlocked);
+  wallBlockedRef.current = wallBlocked;
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
   const canExportSurface = rawExport.canExportSurface && !hasDrafts;
@@ -812,10 +814,11 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     if (commands.length === 0) return;
     // MB-E32.2: el resultado circular vigente (con Bishop) es el de este momento; el botón quita Bishop del modelo y, después, se compara con él.
     const before = engineRef.current.current ? engineRef.current.run : null;
+    const beforeBlocked = wallBlockedRef.current; // un resultado que cruzaba el muro no es un mínimo circular válido
     store.beginGesture('Búsqueda no circular');
     for (const command of commands) store.dispatch(command);
     store.endGesture();
-    void onCheckRef.current().then((run) => setCircularBaseline(circularBaselineOf(before, run)));
+    void onCheckRef.current().then((run) => setCircularBaseline(circularBaselineOf(before, run, beforeBlocked)));
   }, [store]);
   const actions = useRef<Record<ShortcutAction, () => void>>({} as Record<ShortcutAction, () => void>);
   actions.current = {
