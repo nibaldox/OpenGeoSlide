@@ -175,9 +175,9 @@ function hudCompactParts(report: WallAnyReport, selected: string | null, warning
         avisos,
       ]);
     }
-    const ex = retainingExtremes(r.stability.cases);
+    const ex = { ...retainingExtremes(r.stability.cases), noPassive: noPassiveMinimum(r.stability.cases) };
     return parts([
-      noPassiveMinimum(r.stability.cases) ? { text: `FS mín. ${fsText(noPassiveMinimum(r.stability.cases)!.value)} (desliz. sin pasivo)`, optional: false } : null,
+      ex.noPassive ? { text: `FS mín. ${fsText(ex.noPassive.value)} sin pasivo`, optional: false } : null,
       { text: `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`, optional: false },
       { text: `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`, optional: false },
       ex.sliding ? { text: CASE_LABEL[ex.sliding.caseId], optional: true } : null,

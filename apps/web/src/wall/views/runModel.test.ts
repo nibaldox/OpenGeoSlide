@@ -190,14 +190,14 @@ describe.skipIf(!wallWasmBuilt)('HUD del voladizo frente al chip: el mismo míni
     expect(hud.lines[0]).toEqual({ label: 'FS al deslizamiento sin pasivo (mínimo)', value: '1,293', detail: 'Caso: Rankine · es el FS mínimo del muro, el del chip' });
     // Las otras dos líneas siguen: con pasivo 2,491 y volcamiento 3,450.
     expect(hud.lines.slice(1).map((l) => [l.label, l.value])).toEqual([['FS al deslizamiento (mínimo)', '2,491'], ['FS al volcamiento (mínimo)', '3,450']]);
-    expect(hud.compactParts[0]).toEqual({ text: 'FS mín. 1,293 (desliz. sin pasivo)', optional: false });
-    expect(hud.compact).toContain('FS mín. 1,293 (desliz. sin pasivo) · FS desliz. 2,491 · volc. 3,450');
+    expect(hud.compactParts[0]).toEqual({ text: 'FS mín. 1,293 sin pasivo', optional: false });
+    expect(hud.compact).toContain('FS mín. 1,293 sin pasivo · FS desliz. 2,491 · volc. 3,450');
   });
 
   it('chip_C: el mínimo también es el deslizamiento sin pasivo (2,801), con 4,858 al deslizamiento y 4,798 al volcamiento', async () => {
     const hud = hudOf(await reportOf('chip_C_uplift_or_low_rho'), null)!;
     expect(hud.lines[0]).toMatchObject({ label: 'FS al deslizamiento sin pasivo (mínimo)', value: '2,801' });
-    expect(hud.compactParts[0]!.text).toBe('FS mín. 2,801 (desliz. sin pasivo)');
+    expect(hud.compactParts[0]!.text).toBe('FS mín. 2,801 sin pasivo');
   });
 
   it('chip_B (volcamiento) y chip_D (empate con el sin pasivo): el HUD ya muestra el mínimo del chip y no agrega nada', async () => {
