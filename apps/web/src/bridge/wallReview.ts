@@ -66,6 +66,11 @@ export function underFootText(depth: number): string {
   return `La superficie crítica pasa bajo el pie del muro (a ${comma(depth, 2)} m).`;
 }
 
+/** «La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). …» */
+export function embeddedText(cut: EmbeddedCut): string {
+  return `La superficie crítica corta el tramo empotrado de las pilas (a ${comma(cut.depth, 2)} m bajo el fondo; la punta está a ${comma(cut.tip, 2)} m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.`;
+}
+
 /** Texto con símbolos para el PDF y los anuncios, que no llevan subíndice real: `k_h` → `kh`, salvo dentro de «…». */
 export function plainSymbols(text: string): string {
   return text
@@ -153,17 +158,56 @@ export function unionBottomAt(rigid: readonly (readonly Point[])[], x: number, n
   return runs.reduce((a, b) => (distance(b) < distance(a) ? b : a))[0];
 }
 
+/** Cota más baja de todos los polígonos rígidos, o `null` si no hay ninguno. */
+export function lowestRigid(rigid: readonly (readonly Point[])[]): number | null {
+  const ys = rigid.flatMap((poly) => poly.map((p) => p[1]));
+  return ys.length === 0 ? null : Math.min(...ys);
+}
+
+/** Margen numérico para decir que el pie está por debajo de los polígonos rígidos (m): no es una tolerancia geométrica del bloqueo. */
+const BELOW_EPS = 1e-6;
+
+/** La superficie crítica corta el tramo empotrado de las pilas: a `depth` m bajo el fondo de la franja rígida; la punta está a `tip` m. */
+export interface EmbeddedCut {
+  depth: number;
+  tip: number;
+}
+
+/** Lo que la vertical del pie dice de una superficie: la distancia con signo y, si corta el tramo empotrado, dónde. */
+export interface FootMeasure {
+  depth: number | null;
+  embedded: EmbeddedCut | null;
+}
+
+/**
+ * Mide una superficie contra el pie del muro en la vertical `x = foot.x` (MB-E31.4 y la punta de las pilas del berlinés, MB-E31.7).
+ * - Con el pie sobre los polígonos rígidos (la puntera, la esquina de la base): distancia con signo del fondo de la unión a la superficie,
+ *   negativa si la cruza.
+ * - Con el pie POR DEBAJO de todos los polígonos (la punta de la pila, bajo la franja): el fondo es el de la franja. Si la superficie lo
+ *   cruza, la distancia es negativa; si pasa bajo el fondo pero por encima de la punta, corta el tramo empotrado (`embedded`); si pasa bajo
+ *   la punta, la distancia es la de la superficie a la punta.
+ */
+export function footMeasure(curve: Curve, rigid: readonly (readonly Point[])[], foot: Point): FootMeasure {
+  const [fx, fy] = foot;
+  if (fx < curve.x0 || fx > curve.x1) return { depth: null, embedded: null };
+  const y = curve.y(fx);
+  const low = lowestRigid(rigid);
+  if (low === null || fy >= low - BELOW_EPS) return { depth: (unionBottomAt(rigid, fx, fy) ?? fy) - y, embedded: null };
+  const bottom = unionBottomAt(rigid, fx, fy) ?? low;
+  const fromBottom = bottom - y;
+  if (fromBottom < 0) return { depth: fromBottom, embedded: null };
+  if (y > fy) return { depth: fromBottom, embedded: { depth: fromBottom, tip: bottom - fy } };
+  return { depth: fy - y, embedded: null };
+}
+
 /** Distancia con signo del fondo del muro (la unión de los polígonos rígidos, en la vertical del pie) a la superficie: negativa si la cruza. */
 export function signedDepth(curve: Curve, rigid: readonly (readonly Point[])[], foot: Point): number | null {
-  const [fx, fy] = foot;
-  if (fx < curve.x0 || fx > curve.x1) return null;
-  const bottom = unionBottomAt(rigid, fx, fy) ?? fy;
-  return bottom - curve.y(fx);
+  return footMeasure(curve, rigid, foot).depth;
 }
 
 // ───────── Revisión ─────────
 
-export type WallReviewStatus = 'changed' | 'stale' | 'blocked' | 'under' | 'apart';
+export type WallReviewStatus = 'changed' | 'stale' | 'blocked' | 'under' | 'embedded' | 'apart';
 
 export interface ReviewContext {
   /** Los materiales del modelo que se calculó: `slices[].material` es el índice en esta lista. */
@@ -180,6 +224,8 @@ export interface WallReviewResult {
   crossing: MethodKind[];
   /** Distancia con signo bajo el pie de la superficie del método con menor FS, m; `null` si no llega a la vertical del pie. */
   depth: number | null;
+  /** La superficie crítica corta el tramo empotrado de las pilas, bajo la franja rígida y sobre la punta (`status: 'embedded'`). */
+  embedded: EmbeddedCut | null;
   /** El motor avisó `reinforcement_outside_mass`: los anclajes no intervienen en la superficie crítica. */
   outsideMass: boolean;
   /** Métodos que convergieron, en el orden del informe (para «FS no válido» junto a cada uno). */
@@ -199,21 +245,23 @@ export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ct
   });
   if (curves.length === 0) return null;
   const methods = curves.map(({ r }) => r.method);
-  const base = { crossing: [] as MethodKind[], depth: null, outsideMass, methods };
+  const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods };
   if (ctx.changed) return { ...base, status: 'changed' };
   if (!ctx.current) return { ...base, status: 'stale' };
   const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
-    const depth = signedDepth(curve, origin.rigid, origin.foot);
+    const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
-    return { r, depth, crosses: inRigid || (depth !== null && depth < 0) };
+    return { r, depth, embedded, crosses: inRigid || (depth !== null && depth < 0) };
   });
   const crossing = measured.filter((m) => m.crosses).map((m) => m.r.method);
   // La superficie «crítica» es la del método con el menor FS.
   const critical = measured.reduce((a, b) => ((b.r.fos ?? Infinity) < (a.r.fos ?? Infinity) ? b : a));
-  const depth = critical.depth;
-  if (crossing.length > 0) return { status: 'blocked', crossing, depth, outsideMass, methods };
-  return { status: depth === null ? 'apart' : 'under', crossing, depth, outsideMass, methods };
+  const { depth, embedded } = critical;
+  if (crossing.length > 0) return { status: 'blocked', crossing, depth, embedded: null, outsideMass, methods };
+  // La crítica corta el tramo empotrado: no «pasa bajo el pie» (la punta de la pila está más abajo) y no cruza ningún polígono rígido.
+  if (embedded !== null) return { status: 'embedded', crossing, depth, embedded, outsideMass, methods };
+  return { status: depth === null ? 'apart' : 'under', crossing, depth, embedded: null, outsideMass, methods };
 }
 
 // ───────── Búsqueda circular y no circular ─────────
@@ -322,7 +370,13 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin, report:
   const fhwa = !blocked && minima?.best ? fhwaLine(title, minima.best.fos) : null;
   if (fhwa) validation.push(fhwa);
   if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
-  const status = blocked ? BLOCKED_TEXT : review.status === 'under' && review.depth !== null ? underFootText(review.depth) : APART_TEXT;
+  const status = blocked
+    ? BLOCKED_TEXT
+    : review.status === 'embedded' && review.embedded !== null
+      ? embeddedText(review.embedded)
+      : review.status === 'under' && review.depth !== null
+        ? underFootText(review.depth)
+        : APART_TEXT;
   return { status, blocked, details, search, notes, validation };
 }
 

@@ -5,8 +5,11 @@ import {
   BLOCKED_TEXT,
   CHANGED_TEXT,
   CIRCULAR_NOTE,
+  embeddedText,
   FS_REQUIRED_TEXT,
+  footMeasure,
   GEO5_NON_CIRCULAR_MEASURED,
+  lowestRigid,
   NOT_A_DESIGN_TEXT,
   originSignature,
   parseWallState,
@@ -195,6 +198,109 @@ describe('reviewWall: cruzar y pasar bajo el pie (MB-E31.4)', () => {
     const materials = [...MATERIALS, { id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }];
     const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2), {}, [-10, 10], 2)), ctx({ materials }))!;
     expect(r.status).toBe('blocked');
+  });
+});
+
+describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotrado» (MB-E31.7)', () => {
+  // El origen que P3-R2 da al berlinés de FHWA: la franja rígida va de la coronación (y = 10) al fondo (y = 0) y el pie es la punta de la
+  // pila, (0; −2), por debajo de ella. Con la representación que escribe el puente.
+  const REPRESENTATION =
+    'Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas. En el talud, el terreno retenido queda a la izquierda (x < 0).';
+  const PILES: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [], representation: REPRESENTATION };
+  // La superficie crítica de FHWA ej. 1 con esa representación (Bishop 1,5633, Spencer 1,5752, M-P 1,5834, medida con el WASM): un círculo
+  // que a x = 0 pasa por y = −0,2385.
+  const FHWA_CRITICAL: Circle = { xc: 3.653174983388915, yc: 10.001859421824053, r: 10.872517814802197 };
+  const fhwa = (): AnalysisReport =>
+    report(
+      circleResult('bishop', FHWA_CRITICAL, { fos: 1.5633 }, [-12, 3.5]),
+      circleResult('spencer', FHWA_CRITICAL, { fos: 1.5752 }, [-12, 3.5]),
+      circleResult('morgenstern_price', FHWA_CRITICAL, { fos: 1.5834 }, [-12, 3.5]),
+    );
+  /** Una superficie casi plana cuya ordenada a x = 0 es `y`. */
+  const flat = (y: number): Circle => ({ xc: 0, yc: y + 50, r: 50 });
+
+  it('el pie bajo todos los polígonos: la geometría que lo detecta', () => {
+    expect(lowestRigid(PILES.rigid)).toBe(0);
+    expect(lowestRigid([])).toBeNull();
+    const curve = { x0: -12, x1: 3.5, y: (x: number) => FHWA_CRITICAL.yc - Math.sqrt(FHWA_CRITICAL.r ** 2 - (x - FHWA_CRITICAL.xc) ** 2) };
+    expect(curve.y(0)).toBeCloseTo(-0.2385, 3); // «y ≈ −0,25 en x = 0»
+    const m = footMeasure(curve, PILES.rigid, PILES.foot);
+    expect(m.embedded).not.toBeNull();
+    expect(m.embedded!.depth).toBeCloseTo(0.2385, 3);
+    expect(m.embedded!.tip).toBeCloseTo(2, 12);
+    // Con el pie sobre los polígonos (la puntera de un voladizo) no hay tramo empotrado.
+    expect(footMeasure({ x0: -5, x1: 5, y: () => -3 }, [strip(-0.6, -2, 0, 10)], [0, -2]).embedded).toBeNull();
+  });
+
+  it('FHWA: la crítica corta el tramo empotrado a 0,24 m bajo el fondo (la punta, a 2,00 m): no bloquea y no «pasa bajo el pie»', () => {
+    const r = reviewWall(PILES, fhwa(), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.crossing).toEqual([]);
+    expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
+    expect(r.embedded!.tip).toBeCloseTo(2, 12);
+    const t = reviewText(r, PILES, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
+    expect(t.blocked).toBe(false);
+    expect(t.status).toBe(
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.',
+    );
+    expect(t.status).not.toContain('pasa bajo el pie');
+    // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
+    expect(t.details).toContain(REPRESENTATION);
+    expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+  });
+
+  it('el texto sale de la geometría del origen: d y D se calculan, no se escriben', () => {
+    // Otra franja (el fondo en y = 1) y otra punta (a 3,5 m): d y D cambian con el origen.
+    const origin: WallOrigin = { ...PILES, rigid: [[[-0.6, 1], [0, 1], [0, 10], [-0.6, 10]]], foot: [0, -2.5] };
+    const r = reviewWall(origin, report(circleResult('bishop', flat(0.25), {}, [-10, 10])), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.embedded).toEqual({ depth: 0.75, tip: 3.5 });
+    expect(embeddedText(r.embedded!)).toContain('(a 0,75 m bajo el fondo; la punta está a 3,50 m)');
+  });
+
+  it('sin `representation` el bloque no muestra esa línea, pero el caso se detecta igual', () => {
+    const bare: WallOrigin = { regions: PILES.regions, rigid: PILES.rigid, foot: PILES.foot, anchors: PILES.anchors };
+    const t = reviewText(reviewWall(bare, fhwa(), ctx())!, bare, fhwa(), '');
+    expect(t.status).toContain('corta el tramo empotrado de las pilas');
+    expect(t.details).toEqual([]);
+  });
+
+  it('por debajo de la punta es «pasa bajo el pie», con la distancia a la punta (el pie es la punta de la pila)', () => {
+    const rep = report(circleResult('bishop', flat(-2.5), {}, [-10, 10]));
+    const r = reviewWall(PILES, rep, ctx())!;
+    expect(r.status).toBe('under');
+    expect(r.depth!).toBeCloseTo(0.5, 12);
+    expect(r.embedded).toBeNull();
+    expect(reviewText(r, PILES, rep, '').status).toBe('La superficie crítica pasa bajo el pie del muro (a 0,50 m).');
+  });
+
+  it('cruzar la franja bloquea también con el pie bajo ella: por la distancia y por el material de la base', () => {
+    const above = report(circleResult('bishop', flat(0.4), {}, [-10, 10])); // a 0,4 m sobre el fondo de la franja, sin dovelas marcadas
+    const a = reviewWall(PILES, above, ctx())!;
+    expect(a.status).toBe('blocked');
+    expect(a.depth!).toBeCloseTo(-0.4, 12);
+    expect(a.embedded).toBeNull();
+    // Pasa bajo el fondo pero una dovela viene en el material rígido: bloquea aunque la geometría diga «empotrado».
+    const inRigid = report(circleResult('bishop', FHWA_CRITICAL, {}, [-12, 3.5], RIGID));
+    expect(reviewWall(PILES, inRigid, ctx())!.status).toBe('blocked');
+  });
+
+  it('si la vertical del pie no toca la franja (x = 0 fuera de ella), el fondo es el de la franja', () => {
+    const origin: WallOrigin = { ...PILES, rigid: [[[-0.6, 0], [-0.1, 0], [-0.1, 10], [-0.6, 10]]] };
+    const r = reviewWall(origin, fhwa(), ctx())!;
+    expect(r.status).toBe('embedded');
+    expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
+  });
+
+  it('una superficie que no llega a la vertical del pie sigue sin «pasar bajo el pie» ni empotrarse', () => {
+    const r = reviewWall(PILES, report(circleResult('bishop', { xc: -8, yc: 5, r: 4 }, {}, [-12, -4])), ctx())!;
+    expect(r.status).toBe('apart');
+    expect(r.embedded).toBeNull();
+  });
+
+  it('el empotrado cuenta solo para la crítica (el método de menor FS): los otros no cambian el estado', () => {
+    const rep = report(circleResult('bishop', flat(-2.5), { fos: 1.9 }, [-10, 10]), circleResult('spencer', flat(-0.5), { fos: 1.6 }, [-10, 10]));
+    expect(reviewWall(PILES, rep, ctx())!.status).toBe('embedded');
   });
 });
 
