@@ -1744,3 +1744,25 @@ informe y PDF del talud, sus pruebas y `docs/mb/e2e/estabilidad_global.mjs`. **P
 8, 9 y 11, dueño de `apps/web/src/bridge/slopeToWall.ts`, `apps/web/src/bridge/wallToSlope.ts`, los dos diálogos del
 puente, `apps/web/src/wall/views/runModel.ts`, sus pruebas y `docs/mb/e2e/{muro_talud_datos,puente}.mjs`. Cada
 reproducción de esta enmienda pasa a prueba en rojo antes de la corrección.
+
+### MB-E32 · Notas de integración (P3-S1 y P3-S2)
+
+13. **Dominio del berlinés (manda sobre MB-E32.7 para el berlinés).** La ampliación `±(H + D)` queda solo en la
+    tablestaca, donde la revisión mostró el defecto (D ≈ 1,5-1,8 H; `m8_sheet_d1_5` 6,404 cruzando → 4,424 bajo la punta;
+    `das_std` 7,664 → 4,383). En el berlinés D es corto y, con el mismo número de entradas, ensanchar la ventana hace más
+    gruesa la grilla: FHWA Bishop sube de 1,5633 a 1,5975 (P3-S2). Las críticas de los cinco berlineses de RMC-3 pasan
+    0,17-0,43 m bajo el fondo, dentro del dominio anterior. `EMBEDMENT_DOMAIN_KINDS = ['cantilever_sheet_pile']`.
+14. **«Solo vertical» en un barrido** (amplía MB-E32.5). Se ofrece también cuando el barrido del muro trae el caso
+    k<sub>h</sub> = 0 con k<sub>v</sub> ≠ 0 y solución (S2: «Solo vertical (k<sub>h</sub> = 0, k<sub>v</sub> = −0,050)»).
+15. **CSV con cruce** (fuera de lista, adoptado). El CSV de Resultados agrega la columna `fs_valido_global` solo cuando
+    algún método cruza el muro; sin cruce, el CSV no cambia.
+16. **Retenido con cara inclinada** (precisa MB-E32.6). El rectángulo retenido empieza en el pie de la cara; con cara
+    vertical coincide con el texto de MB-E32.6.
+17. **Pendientes de cierre (docs):** `docs/limitaciones.md` todavía dice «Sin sismo en el muro, el talud queda estático»
+    (MB-E32.5 lo cambia); el bloque de muros de `limitaciones.md` y la ayuda deben tomar los textos de MB-E32.1, .3, .4 y
+    .12. Las pilas del berlinés bajo el fondo quedan sin modelar hasta MB-E33 (decisión del usuario pendiente).
+18. **Tope de bytes de la ola MB-E32.** La base de la ola es 500 266 B (ruta de muros de `5787fdf9`, medida por el
+    coordinador con `carga_diferida.mjs`); la ola suma como mucho 1 kB. Con P3-S1 y P3-S2 integradas la ruta mide 500 643 B:
+    suma 377 B. El guion sumaba las dos olas contra un solo tope (`MURO_JS_BASE_OLA` seguía en la base de MB-E31).
+19. **W05 de `muros.mjs`.** El color de «Calcular» se lee en reposo (puntero fuera y transiciones terminadas): la lectura
+    con el puntero encima o a mitad de la transición dio rgb(37, 105, 174) y rgb(43, 117, 192) frente a rgb(44, 119, 195).
