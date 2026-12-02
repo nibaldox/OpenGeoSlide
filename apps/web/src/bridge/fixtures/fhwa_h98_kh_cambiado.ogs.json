@@ -1,0 +1,184 @@
+{
+  "format": "opengeoslide",
+  "version": "0.4",
+  "meta": {
+    "id": "estabilidad-global",
+    "title": "Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»",
+    "notes": "Talud creado desde el muro berlinés anclado «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1» para revisar su estabilidad global con el motor de taludes, sin cambiar el muro. El muro es una región rígida (c′ = 5000 kPa, φ′ = 45°) que fija la geometría y los anclajes son refuerzos activos con la carga de diseño del informe. No reemplaza el diseño estructural del muro ni la capacidad de soporte."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "suelo-retenido",
+      "name": "Suelo retenido",
+      "model": "mohr_coulomb",
+      "unit_weight": 18,
+      "cohesion": 0,
+      "friction_angle": 33
+    },
+    {
+      "id": "suelo-bajo-fondo",
+      "name": "Suelo bajo el fondo",
+      "model": "mohr_coulomb",
+      "unit_weight": 18,
+      "cohesion": 0,
+      "friction_angle": 39
+    },
+    {
+      "id": "muro-rigido",
+      "name": "Muro (región rígida)",
+      "model": "mohr_coulomb",
+      "unit_weight": 18,
+      "cohesion": 5000,
+      "friction_angle": 45
+    }
+  ],
+  "regions": [
+    {
+      "material": "suelo-bajo-fondo",
+      "polygon": [
+        [
+          -30,
+          -11.8
+        ],
+        [
+          19.6,
+          -11.8
+        ],
+        [
+          19.6,
+          0
+        ],
+        [
+          -30,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "suelo-retenido",
+      "polygon": [
+        [
+          -30,
+          0
+        ],
+        [
+          -0.6,
+          0
+        ],
+        [
+          -0.6,
+          9.8
+        ],
+        [
+          -30,
+          9.8
+        ]
+      ]
+    },
+    {
+      "material": "muro-rigido",
+      "polygon": [
+        [
+          -0.6,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          9.8
+        ],
+        [
+          -0.6,
+          9.8
+        ]
+      ]
+    }
+  ],
+  "water": null,
+  "loads": [
+    {
+      "type": "udl",
+      "id": "sobrecarga",
+      "x1": -30,
+      "x2": -0.6,
+      "q": 11
+    }
+  ],
+  "reinforcements": [
+    {
+      "type": "anchor",
+      "id": "A1",
+      "x1": 0,
+      "y1": 7.3,
+      "x2": -14.100518,
+      "y2": 3.521778,
+      "application": "active",
+      "tensile_capacity": 426.845592,
+      "end1_capacity": 426.845592,
+      "spacing": 2.5,
+      "direction": "axial",
+      "pullout": {
+        "model": "bond",
+        "strength": 50,
+        "bonded_length": 9
+      }
+    },
+    {
+      "type": "anchor",
+      "id": "A2",
+      "x1": 0,
+      "y1": 3.55,
+      "x2": -12.557036,
+      "y2": 0.185352,
+      "application": "active",
+      "tensile_capacity": 424.547179,
+      "end1_capacity": 424.547179,
+      "spacing": 2.5,
+      "direction": "axial",
+      "pullout": {
+        "model": "bond",
+        "strength": 50,
+        "bonded_length": 8.5
+      }
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer",
+      "morgenstern_price"
+    ],
+    "slices": 50,
+    "tolerance": 0.00001,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "entry": [
+        -8.4,
+        -2.2
+      ],
+      "exit": [
+        0.1,
+        3.2
+      ],
+      "n_entry": 30,
+      "n_exit": 30,
+      "n_radius": 30,
+      "max_radius_factor": 1.5,
+      "min_width": null,
+      "refine": true
+    },
+    "seismic": {
+      "kh": 0.01,
+      "kv": 0
+    }
+  }
+}

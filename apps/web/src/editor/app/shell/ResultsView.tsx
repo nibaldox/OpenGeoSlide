@@ -15,6 +15,7 @@ export function ResultsView({
   onShowMethod,
   diagnostics,
   review,
+  invalidMethods,
 }: {
   run: EngineRun | null;
   current: boolean;
@@ -25,6 +26,8 @@ export function ResultsView({
   diagnostics: ReactNode;
   /** Bloque «Revisión del muro» (MB-E27.4): solo en un talud creado desde un muro. */
   review?: ReactNode;
+  /** Métodos cuya superficie cruza el muro (MB-E32.1): su FS se rotula «FS no válido (cruza el muro)». */
+  invalidMethods?: readonly MethodKind[];
 }) {
   return (
     <div className="ua-scroll ua-results">
@@ -41,6 +44,7 @@ export function ResultsView({
             lengthUnit={lengthUnitOf(run.doc.units)}
             reinforcements={run.doc.reinforcements}
             tensionCrack={run.doc.analysis.tension_crack}
+            invalidMethods={invalidMethods}
           />
           <p className="small muted ua-engine-line">
             Motor: {run.report.engine} · SHA-256 del modelo calculado: <code>{run.sha256.slice(0, 16)}…</code>

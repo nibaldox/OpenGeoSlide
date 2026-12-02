@@ -12,6 +12,9 @@ import { ReinforcementForces } from './ReinforcementForces';
 
 export { METHOD_LABELS };
 
+/** MB-E32.1 (R-2-06): la celda del FS de un método cuya superficie cruza el muro (base en el material del muro). */
+export const FS_INVALID_CROSSING_TEXT = 'FS no válido (cruza el muro)';
+
 const STATUS_LABELS: Record<SolveStatus, string> = {
   // Mismos términos que el informe PDF (report/content.ts).
   converged: 'Convergió',
@@ -51,6 +54,11 @@ interface Props {
   reinforcements?: readonly Reinforcement[];
   /** `analysis.tension_crack` del modelo calculado (F5.2): con ella la tabla de la grieta dice la fracción de agua. */
   tensionCrack?: TensionCrack | null;
+  /**
+   * Métodos cuya superficie cruza el muro del que viene el talud (MB-E32.1: `WallReviewResult.crossing`): su FS no es el de la estabilidad global,
+   * así que la celda dice «FS no válido (cruza el muro)» y deja el valor del motor solo como diagnóstico rotulado.
+   */
+  invalidMethods?: readonly MethodKind[];
 }
 
 /** Nota o aviso del motor con el método que lo emitió (R2-09: no se aplanan los avisos de todos los métodos). */
@@ -68,7 +76,7 @@ function methodWarnings(report: AnalysisReport, severity: 'nota' | 'aviso'): Met
   );
 }
 
-export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, lengthUnit, reinforcements, tensionCrack }: Props) {
+export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, lengthUnit, reinforcements, tensionCrack, invalidMethods }: Props) {
   const notes = methodWarnings(report, 'nota');
   const avisos = methodWarnings(report, 'aviso');
   // Con polilínea no hay centro ni radio: si todos los métodos la usan, una sola columna; en un informe mixto, el resumen va en la celda del centro.
@@ -125,7 +133,15 @@ export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, len
                   </>
                 )}
               </td>
-              <td className="num">{formatFs(convergedFos(r))}</td>
+              {invalidMethods?.includes(r.method) ? (
+                <td className="num" data-fs-invalid="true">
+                  <strong className="fs-invalid">{FS_INVALID_CROSSING_TEXT}</strong>
+                  <br />
+                  <span className="muted small">Valor crudo (solo diagnóstico): {formatFs(convergedFos(r))}</span>
+                </td>
+              ) : (
+                <td className="num">{formatFs(convergedFos(r))}</td>
+              )}
               <td>{STATUS_LABELS[r.status]}</td>
               <td className="num">{r.iterations}</td>
               <td className="num">{formatNumber(r.status === 'converged' ? r.lambda : null)}</td>

@@ -70,7 +70,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
-import { parseWallState, reviewSection, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
+import { buildWallReview, parseWallState, reviewSection, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -588,19 +588,17 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const hasDrafts = pendingDrafts.length > 0;
   // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
   const resultCurrent = engine.current && !hasDrafts;
-  // La revisión del muro (MB-E31.2 y .3): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente.
+  // La revisión del muro (MB-E31.2 y .3; MB-E32.1): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente. Sin origen
+  // (un archivo reabierto, un borrador sin él) o con el origen descartado, una base en el material del muro bloquea igual.
   const wallIsChanged = wallState !== null && wallChanged(wallState, doc);
   useEffect(() => {
     if (wallState !== null && !wallState.changed && wallIsChanged) setWallState({ ...wallState, changed: true });
   }, [wallState, wallIsChanged]);
   wallStateRef.current = wallState !== null && wallIsChanged && !wallState.changed ? { ...wallState, changed: true } : wallState;
-  const wallReviewView = useMemo(() => {
-    if (wallState === null) return null;
-    const run = engine.run;
-    const report = run?.report ?? null;
-    const review = reviewWall(wallState.origin, report, { materials: run?.doc.materials ?? doc.materials, current: resultCurrent, changed: wallIsChanged });
-    return review === null ? null : { review, text: reviewText(review, wallState.origin, report, run?.doc.meta.title ?? doc.meta.title ?? '') };
-  }, [wallState, wallIsChanged, engine.run, resultCurrent, doc.materials, doc.meta.title]);
+  const wallReviewView = useMemo(
+    () => buildWallReview(wallIsChanged && wallState !== null && !wallState.changed ? { ...wallState, changed: true } : wallState, doc, engine.run, resultCurrent),
+    [wallState, wallIsChanged, engine.run, resultCurrent, doc],
+  );
   const wallBlocked = wallReviewView?.review.status === 'blocked';
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
@@ -676,10 +674,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (engine.run && engine.run !== announcedRun.current) {
       announcedRun.current = engine.run;
-      // MB-E31.2: el anuncio nombra el bloqueo del muro (con el origen vigente para el modelo que se calculó).
-      const origin = wallStateRef.current;
-      const review = origin === null ? null : reviewWall(origin.origin, engine.run.report, { materials: engine.run.doc.materials, current: true, changed: wallChanged(origin, engine.run.doc) });
-      announce(calcAnnouncement(engine.run.report, review?.status === 'blocked'));
+      // MB-E31.2: el anuncio nombra el bloqueo del muro (MB-E32.1: también sin origen o con el origen descartado).
+      const review = buildWallReview(wallStateRef.current, engine.run.doc, engine.run, true);
+      announce(calcAnnouncement(engine.run.report, review?.review.status === 'blocked'));
     }
   }, [engine.run, announce]);
   // Errores del motor y mensajes de la última pulsación (errores locales, cálculo cancelado).
@@ -1184,6 +1181,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
+              invalidMethods={wallReviewView?.review.status === 'blocked' ? wallReviewView.review.crossing : undefined}
               review={
                 wallReviewView ? (
                   <WallReviewBlock

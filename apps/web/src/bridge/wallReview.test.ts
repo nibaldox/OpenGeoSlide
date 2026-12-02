@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { AnalysisReport, Circle, MethodKind, MethodReport, Point } from '../engine/types';
 import {
   APART_TEXT,
+  BLOCKED_NO_ORIGIN_TEXT,
   BLOCKED_TEXT,
+  buildWallReview,
   CHANGED_TEXT,
   CIRCULAR_NOTE,
   embeddedText,
@@ -10,15 +12,19 @@ import {
   FS_REQUIRED_TEXT,
   footMeasure,
   GEO5_NON_CIRCULAR_MEASURED,
+  INVALID_FS_TEXT,
+  isRigidMaterial,
   lowestRigid,
+  NO_ORIGIN_TEXT,
   NOT_A_DESIGN_TEXT,
   originSignature,
   parseWallState,
   percentText,
   plainSymbols,
+  reviewSection,
   reviewText,
   reviewWall,
-  RIGID_NAME_PREFIX,
+  RIGID_MATERIAL_ID,
   searchMinima,
   signedDepth,
   STALE_TEXT,
@@ -30,6 +36,7 @@ import {
   type ReviewContext,
   type SignedDoc,
 } from './wallReview';
+import { RIGID_IDS } from './rows';
 import { RIGID_NAME, type WallOrigin } from './wallToSlope';
 
 const strip = (x0: number, y0: number, x1: number, y1: number): Point[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -73,9 +80,18 @@ function arcThroughBack(yBack: number): Circle {
   return { xc, yc, r: Math.hypot(-0.6 - xc, yBack - yc) };
 }
 
-describe('el prefijo del material rígido es el del puente', () => {
-  it('RIGID_NAME_PREFIX = RIGID_NAME', () => {
-    expect(RIGID_NAME_PREFIX).toBe(RIGID_NAME);
+describe('el material del muro se reconoce por su id exacto (MB-E32.1, R-3-13b)', () => {
+  it('RIGID_MATERIAL_ID es el id que crea el puente, y solo ese id es el muro', () => {
+    expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
+    expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
+    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' })).toBe(true);
+  });
+
+  it('un id que solo empieza igual, o el nombre del muro con otro id, no es el material del muro', () => {
+    expect(isRigidMaterial({ id: 'muro-rigido-2' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` })).toBe(false);
+    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME })).toBe(false);
   });
 });
 
@@ -195,10 +211,10 @@ describe('reviewWall: cruzar y pasar bajo el pie (MB-E31.4)', () => {
     expect(cross.status).toBe('blocked');
   });
 
-  it('un material rígido del tramo bajo el fondo también bloquea', () => {
-    const materials = [...MATERIALS, { id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }];
+  it('un material que no es el del muro (otro id, aunque se parezca) no bloquea', () => {
+    const materials = [...MATERIALS, { id: 'muro-rigido-2', name: `${RIGID_NAME} 2` }];
     const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2), {}, [-10, 10], 2)), ctx({ materials }))!;
-    expect(r.status).toBe('blocked');
+    expect(r.status).toBe('under');
   });
 });
 
@@ -317,6 +333,150 @@ describe('reviewWall: vigencia y descarte (MB-E31.3)', () => {
   it('con el origen descartado manda «El talud cambió», también si además está desactualizado', () => {
     expect(reviewWall(BERLIN, ok, ctx({ changed: true }))!.status).toBe('changed');
     expect(reviewWall(BERLIN, ok, ctx({ changed: true, current: false }))!.status).toBe('changed');
+  });
+});
+
+describe('el muro rígido bloquea con o sin origen (MB-E32.1, R-2-01, R-2-05, R-2-06)', () => {
+  const methods = (material: number): MethodReport[] => [
+    circleResult('bishop', arcThroughBack(-1.99), { fos: 7.876 }, [-10, 10], material),
+    circleResult('spencer', arcThroughBack(-1.99), { fos: 7.938 }, [-10, 10], material),
+    circleResult('morgenstern_price', arcThroughBack(-1.99), { fos: 7.831 }, [-10, 10], material),
+  ];
+  const crossing = report(...methods(RIGID));
+  const clean = report(...methods(0));
+
+  it('sin origen (archivo reabierto, borrador sin origen): una base en el material del muro bloquea los tres métodos', () => {
+    const r = reviewWall(null, crossing, ctx())!;
+    expect(r.status).toBe('blocked');
+    expect(r.originState).toBe('none');
+    expect(r.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+    expect(r.methods).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+    expect(r.depth).toBeNull();
+    expect(r.embedded).toBeNull();
+  });
+
+  it('con el origen descartado (k_h cambió) el cruce sigue bloqueando, y la vigencia se agrega', () => {
+    const r = reviewWall(BERLIN, crossing, ctx({ changed: true }))!;
+    expect(r.status).toBe('blocked');
+    expect(r.originState).toBe('changed');
+    expect(r.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+  });
+
+  it('sin cruce: sin origen no hay revisión (es un talud como cualquiera); con el origen descartado sigue «El talud cambió»', () => {
+    expect(reviewWall(null, clean, ctx())).toBeNull();
+    expect(reviewWall(BERLIN, clean, ctx({ changed: true }))!.status).toBe('changed');
+    expect(reviewWall(BERLIN, clean, ctx({ changed: true }))!.originState).toBe('changed');
+  });
+
+  it('con el resultado desactualizado no se afirma nada del modelo que se ve: sin origen no hay bloque; con el origen descartado, «El talud cambió»', () => {
+    expect(reviewWall(null, crossing, ctx({ current: false }))).toBeNull();
+    expect(reviewWall(BERLIN, crossing, ctx({ changed: true, current: false }))!.status).toBe('changed');
+  });
+
+  it('un talud sin material del muro nunca bloquea sin origen', () => {
+    expect(reviewWall(null, crossing, ctx({ materials: [MATERIALS[0]!, { id: 'otro', name: RIGID_NAME }] }))).toBeNull();
+  });
+
+  it('el origen vigente sigue como en MB-E31.2: BLOCKED_TEXT y la distancia con signo', () => {
+    const r = reviewWall(BERLIN, crossing, ctx())!;
+    expect(r.originState).toBe('current');
+    expect(reviewText(r, BERLIN, crossing, 'x').status).toBe(BLOCKED_TEXT);
+  });
+
+  describe('los textos', () => {
+    const text = (origin: WallOrigin | null, changed = false) => reviewText(reviewWall(origin, crossing, ctx({ changed }))!, origin, crossing, 'Estabilidad global de «FHWA-IF-99-015»');
+    const SEISMIC_ORIGIN: WallOrigin = { ...BERLIN, seismic: { kh: 0.15, kv: -0.05 }, representation: 'La franja rígida llega hasta el fondo.' };
+
+    it('sin origen: «La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.», los métodos que cruzan y la ausencia del origen', () => {
+      const t = text(null);
+      expect(BLOCKED_NO_ORIGIN_TEXT).toBe('La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.');
+      expect(t.blocked).toBe(true);
+      expect(t.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+      expect(t.details).toEqual(['Cruzan el muro: Bishop simplificado, Spencer, Morgenstern-Price.', NO_ORIGIN_TEXT]);
+      expect(t.validation.join(' ')).not.toContain('2,5 publicado');
+    });
+
+    it('con el origen descartado: el bloqueo y, agregado, «El talud cambió…»; ni el k_h ni la representación del origen viejo', () => {
+      const t = text(SEISMIC_ORIGIN, true);
+      expect(t.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+      expect(t.details).toEqual(['Cruzan el muro: Bishop simplificado, Spencer, Morgenstern-Price.', CHANGED_TEXT]);
+      expect(t.details.join(' ')).not.toContain('k_h');
+      expect(t.details.join(' ')).not.toContain('La franja rígida llega hasta el fondo.');
+    });
+
+    it('con el origen vigente el texto es el de siempre (k_h, representación, BLOCKED_TEXT)', () => {
+      const t = text(SEISMIC_ORIGIN);
+      expect(t.status).toBe(BLOCKED_TEXT);
+      expect(t.details[0]).toContain('Sismo pseudoestático');
+      expect(t.details).not.toContain(CHANGED_TEXT);
+      expect(t.details).not.toContain(NO_ORIGIN_TEXT);
+    });
+
+    it('la sección del Informe y del PDF dice «Bloquea» y «FS no válido» junto a cada método, también sin origen o con el origen descartado', () => {
+      for (const [origin, changed] of [[null, false], [BERLIN, true]] as const) {
+        const review = reviewWall(origin, crossing, ctx({ changed }))!;
+        const section = reviewSection(review, reviewText(review, origin, crossing, 'x'));
+        expect(section.state).toBe('Bloquea');
+        expect(section.blocked).toBe(true);
+        expect(section.paragraphs[0]).toBe(BLOCKED_NO_ORIGIN_TEXT);
+        expect(section.methods).toEqual([
+          { name: 'Bishop simplificado', fs: INVALID_FS_TEXT },
+          { name: 'Spencer', fs: INVALID_FS_TEXT },
+          { name: 'Morgenstern-Price', fs: INVALID_FS_TEXT },
+        ]);
+      }
+    });
+  });
+
+  describe('buildWallReview: lo que el editor muestra en los tres caminos', () => {
+    const kh = (value: number): SignedDoc & { meta: { title: string } } => ({
+      regions: [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 10) }, { material: 'muro-rigido', polygon: strip(-0.6, -2, 0, 10) }],
+      materials: [
+        { id: 'suelo-retenido', name: 'Suelo retenido', cohesion: 0, friction_angle: 33, unit_weight: 18 },
+        { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45, unit_weight: 24 },
+      ],
+      analysis: { seismic: { kh: value, kv: 0 } },
+      meta: { title: 'Estabilidad global de «FHWA-IF-99-015»' },
+    });
+    const run = (doc: ReturnType<typeof kh>, r: AnalysisReport) => ({ report: r, doc });
+
+    it('cambiar k_h después del cruce (R-2-01): el bloque sigue bloqueando y chip, HUD, anuncio, tabla, Informe y PDF reciben «bloqueado»', () => {
+      const state = startWallState(BERLIN, kh(0));
+      const changedDoc = kh(0.01);
+      const view = buildWallReview(state, changedDoc, run(changedDoc, crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('changed');
+      expect(view.review.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']); // la tabla de Resultados marca cada uno
+      expect(view.text.blocked).toBe(true);
+      expect(view.text.details).toContain(CHANGED_TEXT);
+      // Mientras no se recalcula, el resultado no es del modelo que se ve: no afirma nada.
+      expect(buildWallReview(state, changedDoc, run(kh(0), crossing), false)!.review.status).toBe('changed');
+    });
+
+    it('guardar y reabrir el `.ogs.json` (R-2-05): sin origen, el mismo cruce bloquea', () => {
+      const view = buildWallReview(null, kh(0.01), run(kh(0.01), crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('none');
+      expect(view.text.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+    });
+
+    it('un borrador recuperado sin origen (o con uno mal formado) bloquea igual; con el origen que guardó, también', () => {
+      for (const raw of [undefined, null, { origin: { regions: '[]' }, signature: 'x', changed: false }]) {
+        const view = buildWallReview(parseWallState(raw), kh(0.01), run(kh(0.01), crossing), true)!;
+        expect(view.review.status).toBe('blocked');
+        expect(view.review.originState).toBe('none');
+      }
+      const saved = parseWallState(JSON.parse(JSON.stringify({ ...startWallState(BERLIN, kh(0)), changed: true })))!;
+      const view = buildWallReview(saved, kh(0), run(kh(0), crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('changed');
+    });
+
+    it('sin cruce, un talud sin origen no lleva bloque; el de un origen vigente, el de siempre', () => {
+      expect(buildWallReview(null, kh(0), run(kh(0), clean), true)).toBeNull();
+      expect(buildWallReview(startWallState(BERLIN, kh(0)), kh(0), run(kh(0), clean), true)!.review.status).not.toBe('blocked');
+      expect(buildWallReview(null, kh(0), null, true)).toBeNull();
+    });
   });
 });
 

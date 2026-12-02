@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AnalysisReport, MethodReport } from '../engine/types';
-import { formatNumber, METHOD_LABELS, ResultsTable } from './ResultsTable';
+import { FS_INVALID_CROSSING_TEXT, formatNumber, METHOD_LABELS, ResultsTable } from './ResultsTable';
 
 function methodReport(overrides: Partial<MethodReport>): MethodReport {
   return {
@@ -161,5 +161,47 @@ describe('ResultsTable', () => {
   it('UX-14: la tabla tiene <caption> con nombre accesible', () => {
     const html = render({ engine: 'ogs-core 0.1.0', results: [methodReport({})] });
     expect(html).toMatch(/<table[^>]*><caption[^>]*>Resultados del análisis por método<\/caption>/);
+  });
+});
+
+describe('MB-E32.1 (R-2-06): «FS no válido (cruza el muro)» en cada método que cruza', () => {
+  const report: AnalysisReport = {
+    engine: 'ogs-core 0.1.0',
+    results: [
+      methodReport({ method: 'bishop', fos: 7.876 }),
+      methodReport({ method: 'spencer', fos: 7.938 }),
+      methodReport({ method: 'morgenstern_price', fos: 7.831 }),
+    ],
+  };
+  const withInvalid = (invalidMethods: readonly ('bishop' | 'spencer' | 'morgenstern_price')[]): string =>
+    renderToStaticMarkup(createElement(ResultsTable, { report, elapsedMs: 3, shownMethod: null, onShowMethod: () => {}, invalidMethods }));
+  const visible = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+  it('el texto es «FS no válido (cruza el muro)»', () => {
+    expect(FS_INVALID_CROSSING_TEXT).toBe('FS no válido (cruza el muro)');
+  });
+
+  it('cada método que cruza lleva el rótulo, y el valor crudo solo como diagnóstico rotulado', () => {
+    const html = withInvalid(['bishop', 'spencer', 'morgenstern_price']);
+    expect(html.match(/FS no válido \(cruza el muro\)/g)).toHaveLength(3);
+    expect(visible(html)).toContain('Valor crudo (solo diagnóstico): 7,876');
+    expect(visible(html)).toContain('Valor crudo (solo diagnóstico): 7,938');
+    expect(visible(html)).toContain('Valor crudo (solo diagnóstico): 7,831');
+    // La cifra suelta, sin rótulo, no queda en una celda de FS.
+    expect(html).not.toMatch(/<td class="num">7,\d{3}<\/td>/);
+  });
+
+  it('solo los métodos que cruzan: los demás dejan su FS como siempre', () => {
+    const html = withInvalid(['spencer']);
+    expect(html.match(/FS no válido \(cruza el muro\)/g)).toHaveLength(1);
+    expect(html).toContain('<td class="num">7,876</td>');
+    expect(html).toContain('<td class="num">7,831</td>');
+    expect(visible(html)).toContain('Valor crudo (solo diagnóstico): 7,938');
+  });
+
+  it('sin `invalidMethods` la tabla es la de siempre', () => {
+    const html = renderToStaticMarkup(createElement(ResultsTable, { report, elapsedMs: 3, shownMethod: null, onShowMethod: () => {} }));
+    expect(html).not.toContain('FS no válido');
+    expect(html).toContain('<td class="num">7,876</td>');
   });
 });

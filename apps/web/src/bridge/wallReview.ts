@@ -10,6 +10,9 @@
 //   borde) en la vertical del pie, y se informa con su signo: positiva si la superficie pasa bajo el fondo del muro, negativa si lo cruza.
 // - **Vigencia y descarte (MB-E31.3).** Con el resultado desactualizado el bloque no dice nada del muro; si el talud cambió (regiones,
 //   material rígido, anclajes, k_h o k_v) el origen se descarta y no revive al deshacer.
+// - **Sin origen (MB-E32.1).** La detección de bases en el material del muro (`id` exacto `muro-rigido`) no depende del origen: con el origen
+//   descartado, o sin origen (un archivo reabierto, un borrador sin origen), una base en él bloquea igual. La vigencia se agrega al bloqueo,
+//   no lo reemplaza.
 
 import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
 import { describeWarning, warningContext } from '../engine/warnings';
@@ -23,6 +26,10 @@ import type { WallOrigin } from './wallToSlope';
 export const BLOCKED_TEXT = 'La superficie crítica cruza el muro: este FS no es el de estabilidad global.';
 export const APART_TEXT = 'La superficie crítica no llega a la vertical del pie del muro.';
 export const CHANGED_TEXT = 'El talud cambió: la revisión del muro ya no aplica.';
+/** MB-E32.1: el bloqueo cuando el origen está descartado o no existe (la revisión contra el pie no aplica, pero la base en el rígido sí). */
+export const BLOCKED_NO_ORIGIN_TEXT = 'La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.';
+/** MB-E32.1: sin origen (archivo reabierto o borrador sin origen) solo se puede revisar el material de las bases. */
+export const NO_ORIGIN_TEXT = 'Este talud no conserva el origen del muro (por ejemplo, se abrió desde un archivo): solo se revisa si la superficie cruza la región rígida.';
 export const STALE_TEXT = 'Resultados desactualizados: pulse «Calcular»';
 export const OUTSIDE_MASS_TEXT = 'Los anclajes no intervienen en la superficie crítica.';
 export const NOT_A_DESIGN_TEXT = 'Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.';
@@ -84,12 +91,12 @@ export function plainSymbols(text: string): string {
 
 // ───────── Material rígido ─────────
 
-/** `RIGID_NAME` de `wallToSlope.ts` (una prueba comprueba que coinciden): aquí no se importa para que el editor no cargue el mapeo. */
-export const RIGID_NAME_PREFIX = 'Muro (región rígida)';
+/** El `id` del material de la región rígida que crea el puente (`RIGID_IDS` de `rows.ts`; una prueba lo comprueba): aquí no se importa para que el editor no cargue el mapeo. */
+export const RIGID_MATERIAL_ID = 'muro-rigido';
 
-/** El material de la región rígida del puente (o el de su tramo bajo el fondo). */
+/** El material de la región rígida del puente (MB-E32.1): por su `id` exacto, no por el nombre ni por un prefijo (R-3-13b). */
 export function isRigidMaterial(m: { id: string; name?: string | null }): boolean {
-  return m.id.startsWith('muro-rigido') || (m.name ?? '').startsWith(RIGID_NAME_PREFIX);
+  return m.id === RIGID_MATERIAL_ID;
 }
 
 // ───────── Geometría ─────────
@@ -221,8 +228,12 @@ export interface ReviewContext {
   changed: boolean;
 }
 
+/** MB-E32.1: de dónde viene lo que el bloque sabe del muro: el origen vigente, el origen descartado o ningún origen (archivo reabierto, borrador sin origen). */
+export type OriginState = 'current' | 'changed' | 'none';
+
 export interface WallReviewResult {
   status: WallReviewStatus;
+  originState: OriginState;
   /** Métodos que convergieron y cruzan el muro (base de una dovela en el rígido, o distancia con signo negativa). */
   crossing: MethodKind[];
   /** Distancia con signo bajo el pie de la superficie del método con menor FS, m; `null` si no llega a la vertical del pie. */
@@ -236,10 +247,14 @@ export interface WallReviewResult {
 }
 
 /**
- * Revisa el resultado contra el origen del muro. Sin informe, o sin un método convergido con superficie, no hay revisión (`null`). Si el
- * origen se descartó, `changed`; si el resultado no es el del modelo que se ve, `stale`: en los dos casos no se mide nada.
+ * Revisa el resultado contra el origen del muro. Sin informe, o sin un método convergido con superficie, no hay revisión (`null`).
+ * - Con el origen vigente (MB-E31.4): una base en el material del muro o una distancia con signo negativa bloquea.
+ * - MB-E32.1: con el origen descartado (`ctx.changed`) o sin origen (`origin` nulo), una base en el material del muro bloquea igual; la
+ *   distancia al pie ya no se mide (el origen no es el de este talud). Sin cruce, el origen descartado dice `changed` y sin origen no hay
+ *   revisión: es un talud como cualquiera.
+ * - Si el resultado no es el del modelo que se ve, `stale`: no se mide nada (con el origen descartado, `changed`; sin origen, nada).
  */
-export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ctx: ReviewContext): WallReviewResult | null {
+export function reviewWall(origin: WallOrigin | null, report: AnalysisReport | null, ctx: ReviewContext): WallReviewResult | null {
   if (report === null) return null;
   const outsideMass = report.results.some((r) => r.warnings.includes('reinforcement_outside_mass'));
   const curves = report.results.flatMap((r) => {
@@ -248,23 +263,27 @@ export function reviewWall(origin: WallOrigin, report: AnalysisReport | null, ct
   });
   if (curves.length === 0) return null;
   const methods = curves.map(({ r }) => r.method);
-  const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods };
-  if (ctx.changed) return { ...base, status: 'changed' };
-  if (!ctx.current) return { ...base, status: 'stale' };
+  const originState: OriginState = origin === null ? 'none' : ctx.changed ? 'changed' : 'current';
+  const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods, originState };
+  if (originState === 'changed' && !ctx.current) return { ...base, status: 'changed' };
+  if (!ctx.current) return originState === 'none' ? null : { ...base, status: 'stale' };
   const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
-    const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
+    if (origin === null || originState !== 'current') return { r, depth: null, embedded: null, crosses: inRigid };
+    const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     return { r, depth, embedded, crosses: inRigid || (depth !== null && depth < 0) };
   });
   const crossing = measured.filter((m) => m.crosses).map((m) => m.r.method);
   // La superficie «crítica» es la del método con el menor FS.
   const critical = measured.reduce((a, b) => ((b.r.fos ?? Infinity) < (a.r.fos ?? Infinity) ? b : a));
   const { depth, embedded } = critical;
-  if (crossing.length > 0) return { status: 'blocked', crossing, depth, embedded: null, outsideMass, methods };
+  if (crossing.length > 0) return { status: 'blocked', crossing, depth, embedded: null, outsideMass, methods, originState };
+  if (originState === 'changed') return { ...base, status: 'changed' };
+  if (originState === 'none') return null;
   // La crítica corta el tramo empotrado: no «pasa bajo el pie» (la punta de la pila está más abajo) y no cruza ningún polígono rígido.
-  if (embedded !== null) return { status: 'embedded', crossing, depth, embedded, outsideMass, methods };
-  return { status: depth === null ? 'apart' : 'under', crossing, depth, embedded: null, outsideMass, methods };
+  if (embedded !== null) return { status: 'embedded', crossing, depth, embedded, outsideMass, methods, originState };
+  return { status: depth === null ? 'apart' : 'under', crossing, depth, embedded: null, outsideMass, methods, originState };
 }
 
 // ───────── Búsqueda circular y no circular ─────────
@@ -354,16 +373,21 @@ function hasEngineWarning(r: MethodReport): boolean {
 }
 
 /** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
-export function reviewText(review: WallReviewResult, origin: WallOrigin, report: AnalysisReport | null, title: string): ReviewText {
+export function reviewText(review: WallReviewResult, origin: WallOrigin | null, report: AnalysisReport | null, title: string): ReviewText {
   const empty: ReviewText = { status: '', blocked: false, details: [], search: null, notes: [], validation: [] };
   if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
   if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
   const blocked = review.status === 'blocked';
   const details: string[] = [];
-  const seismic = seismicLine(origin);
+  // Lo que el origen dice (k_h y representación) solo vale mientras el origen es el de este talud.
+  const valid = origin !== null && review.originState === 'current';
+  const seismic = valid ? seismicLine(origin) : null;
   if (seismic) details.push(seismic);
-  if (origin.representation) details.push(origin.representation);
+  if (valid && origin.representation) details.push(origin.representation);
   if (blocked && review.crossing.length > 0) details.push(`Cruzan el muro: ${review.crossing.map((m) => METHOD_LABELS[m]).join(', ')}.`);
+  // MB-E32.1: la vigencia se agrega al bloqueo, no lo reemplaza.
+  if (blocked && review.originState === 'changed') details.push(CHANGED_TEXT);
+  if (blocked && review.originState === 'none') details.push(NO_ORIGIN_TEXT);
   if (review.outsideMass) details.push(OUTSIDE_MASS_TEXT);
   const minima = report ? searchMinima(report) : null;
   let search: string | null = null;
@@ -383,7 +407,9 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin, report:
   if (fhwa) validation.push(fhwa);
   if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
   const status = blocked
-    ? BLOCKED_TEXT
+    ? valid
+      ? BLOCKED_TEXT
+      : BLOCKED_NO_ORIGIN_TEXT
     : review.status === 'embedded' && review.embedded !== null
       ? embeddedText(review.embedded)
       : review.status === 'under' && review.depth !== null
@@ -401,6 +427,29 @@ export function reviewSection(review: WallReviewResult, text: ReviewText): WallR
   const paragraphs = [text.status, ...text.details, ...(text.search ? [text.search] : []), ...text.notes, ...text.validation].map(plainSymbols);
   const methods = text.blocked ? review.methods.map((m) => ({ name: METHOD_LABELS[m], fs: INVALID_FS_TEXT })) : [];
   return { state, blocked: text.blocked, paragraphs, methods };
+}
+
+/** Lo que el editor necesita de un cálculo para revisar el muro: el informe y el modelo que se calculó. */
+export interface ReviewedRun {
+  report: AnalysisReport;
+  doc: { materials: ReviewContext['materials']; meta?: { title?: string | null } };
+}
+
+/**
+ * La revisión y sus textos tal como el editor los muestra (bloque, chip, HUD, anuncio, tabla, Informe y PDF), con el estado del origen
+ * (`null` si el talud no viene de un muro o se abrió sin él) y el documento que se ve. `null` si no hay nada que decir.
+ */
+export function buildWallReview(
+  state: WallState | null,
+  doc: SignedDoc & { meta?: { title?: string | null } },
+  run: ReviewedRun | null,
+  current: boolean,
+): { review: WallReviewResult; text: ReviewText } | null {
+  const report = run?.report ?? null;
+  const changed = state !== null && wallChanged(state, doc);
+  const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
+  if (review === null) return null;
+  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '') };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────
