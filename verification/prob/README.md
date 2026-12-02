@@ -33,7 +33,7 @@ python3 verification/prob/run.py --ogs <binario ogs> [--only V022a,MIN-rajo] [--
 
 | criterio | regla | vinculante |
 |---|---|---|
-| `identity` | el motor reproduce `ref_prob.py` con la misma semilla y N: conteos idénticos; μ, σ, β y Φ(−β) a 1e-12 relativo | todos los casos |
+| `identity` | el motor reproduce `ref_prob.py` con la misma semilla y N: conteos idénticos, la misma causa de las fallidas, las mismas cotas de la PoF (`pof.bounds`), `failures_seen_by` y avisos; μ, σ, β y Φ(−β) a 1e-12 relativo | todos los casos |
 | `oracle_taylor` | `\|ours − ref\| ≤ 0,5 % · ref` contra el oráculo (β_LN, y Φ(−β_LN) si el oráculo da ≥ 1e-3) | sí |
 | `oracle_mc` | contra la media de 20 semillas del oráculo, `\|ours − ref\| ≤ max(tol_caso, 3·SE_dif)`, `SE_dif = √(SE_ours² + SE_ref²/20)` | sí; informativo en V062 |
 | `programs` | distancia al rango de los programas comerciales ≤ `max(tol_caso, 3·SE)` (MC) o `tol_caso` (Taylor) | las 10 filas MC de `FILAS.md` y las 3 filas Taylor con rango (V022a, V022b, V060b, como exige `m2_rows.rs`); informativo en las demás |
@@ -56,10 +56,14 @@ Tres modelos sintéticos, sin valor publicado, cada uno sobre una superficie cir
 
 - La napa y `kh` del rajo son valores fijos del documento en los casos con oráculo: cSlope solo varía campos del modelo del material
   (`reliability.rs`). La variante `MIN-rajo-napa-kh-lhs` los varía y solo se compara con `ref_prob.py` (identidad), y de paso ejercita el
-  conteo de muestras fallidas por causa (Spencer no converge con HB en ~12 % de esas muestras).
-- El rajo se analiza solo con Bishop: con Spencer el motor v0.7.0 no converge (`truncated_mass`) en 1,6 % a 5 % de las muestras
-  sobre esta pared, y el oráculo sí; las PoF de los dos no se refieren a las mismas muestras.
-- Tolerancias fijadas antes de ver resultados (las de cSlope en sus filas de confiabilidad): `tol_caso` 0,02 en la PoF, 0,04 en β_LN; Taylor 0,5 %.
+  conteo de muestras fallidas por causa (Spencer no converge, `no_lambda_root`, en 232 de las 2000 muestras: 11,6 %), de las cotas de la PoF
+  y de `failures_seen_by` (E19b): la PoF de Spencer es 14/1768 = 0,0079 con `bounds` 14/2000 y 246/2000, y la de Bishop sobre el mismo
+  círculo, 0,0205.
+- El rajo se analiza solo con Bishop: con Spencer el motor no converge (`no_lambda_root`: la guarda de admisibilidad `m_α` de E11b rechaza
+  la raíz de λ; `truncated_mass` es solo una nota de corte que va antes en `warnings`, X51) en 1,4 % de las muestras con el círculo de
+  Bishop y en 4,1 % con el de Spencer, y el oráculo sí converge; las PoF de los dos no se refieren a las mismas muestras.
+- Tolerancias fijadas antes de ver resultados: `tol_caso` de la PoF a 0,10 relativo a la referencia (E19b.5: con PoF de 0,01-0,04 el 0,02
+  absoluto de cSlope no discriminaba), 0,04 absoluto en β_LN (el de cSlope); Taylor 0,5 %. Siempre con `max(tol_caso, 3·SE_dif)`.
 - Ninguna variable pierde más de 1e-4 de masa contra su dominio: la CDF por variable de F9.2 y el rechazo conjunto de cSlope dan la misma
   ley, de modo que E19a.4 no interviene.
 
@@ -78,8 +82,8 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest verification/prob -q
 
 ## Qué no cubre
 
-- No corre el motor v0.9: todo lo que depende de él (el arnés contra el binario real) queda por integrar con M2-E1 y M2-E2. Las pruebas usan un
-  `ogs` de mentira que contesta con las referencias.
+- Las pruebas de `test_prob.py` no corren el motor: usan un `ogs` de mentira que contesta con las referencias. El arnés contra el CLI
+  integrado (v0.9) se corre aparte con `run.py --ogs <binario>`; no está en `pytest`.
 - No convierte los casos externos de Slide2 #28-#36 ni GeoStudio §2.22-2.23 (FILAS.md §8).
 - `verification/cases/INDEX.md` y `verification/pending/` no se tocaron: el primero lo genera `import_cslope.py` y sus pruebas lo comparan byte
   a byte; los casos v0.9 no entran en `verification/cases/` (el CLI v0.7.0 y el arnés cruzado no los leen).

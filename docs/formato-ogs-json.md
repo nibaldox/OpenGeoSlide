@@ -4194,7 +4194,8 @@ Solo aparece con el bloque. Todo número es finito; un resultado no finito es `I
 - `warnings`: los avisos globales (`variables_without_source`, `prob_truncated_variables`).
 - `reliability.results[]`, uno por método: `method`, `surface`, `status`, `n_valid`, `n_failed`, `failures` (`{status, reason,
   count}`: las fallidas por causa), `fos` (`mean`, `sd` y, con MC y LHS, `min`, `max`, `p5`, `p50`, `p95`), `pof`
-  (`count`, `value`, `ci_low`, `ci_high`; el intervalo es de Wilson al 95 %; solo MC y LHS), `beta` (`normal`, `lognormal`,
+  (`count`, `value`, `ci_low`, `ci_high`; el intervalo es de Wilson al 95 %; `upper_bound` con conteo 0; `bounds` con fallidas;
+  solo MC y LHS), `failures_seen_by` (con fallidas y más de un método), `beta` (`normal`, `lognormal`,
   `pof_normal`, `pof_lognormal`), `histogram` (`min`, `max` y 30 `counts`; solo MC y LHS), `taylor` (solo con Taylor: `fos_mean`,
   `sd` y `terms[]` con `fos_plus`, `fos_minus`, `step_plus`, `step_minus` y `half_delta`), y `warnings`.
 - `reliability.samples`, `seed` y `mode` aparecen con MC y LHS; con `taylor` no.
@@ -4206,6 +4207,21 @@ Solo aparece con el bloque. Todo número es finito; un resultado no finito es `I
 Si la PoF por conteo es 0, `value` es 0 y `pof_zero_count` avisa del límite `3/n_válidas`. Con menos de 2 válidas, el método
 queda en `NotConverged("prob_no_valid_samples")` y no informa estadísticos.
 
+**Fallidas: `pof.bounds` y `failures_seen_by` (E19b).** La PoF primaria no cuenta las fallidas (no entran en el denominador).
+Con `n_failed > 0`, Monte Carlo y LHS informan además:
+
+- `pof.bounds = { low, high }`, con `low = #(F < 1)/N` (las fallidas como seguras) y `high = (#(F < 1) + n_failed)/N` (las
+  fallidas como fallas), con `N` las muestras pedidas (`samples`), no las válidas. La PoF primaria queda entre las dos cotas.
+- `failures_seen_by`, solo si el documento analiza más de un método: por cada otro método, `{ method, n_converged,
+  n_below_one }`, es decir, de las muestras fallidas de **este** método, cuántas convergieron en el otro y en cuántas de
+  ellas el otro dio F < 1.
+- el aviso `pof_failed_sensitive` cuando `bounds.high ≥ 2·pof` o `pof = 0`: contar las fallidas como fallas podría al menos
+  duplicar la PoF.
+
+Sin fallidas, los tres campos no se serializan y la salida es la de antes, byte a byte. Taylor no los tiene (no tiene PoF por
+conteo). Además, la causa de una fallida (`failures[].reason` y `samples.failure`) es la razón del estado del método, por
+ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
+
 ### Códigos
 
 | código | tipo | cuándo |
@@ -4216,6 +4232,7 @@ queda en `NotConverged("prob_no_valid_samples")` y no informa estadísticos.
 | `prob_constant_fos` | informativo | σ = 0: todas las válidas tienen el mismo FS |
 | `probabilistic_failed_samples` | aviso | fallidas por encima del 1 % de N |
 | `pof_few_failures` | aviso | 0 < conteo < 10 |
+| `pof_failed_sensitive` | aviso | hay fallidas y `pof.bounds.high ≥ 2·pof` (o `pof = 0`) (E19b.3) |
 | `prob_no_valid_samples` | estado | menos de 2 válidas (`NotConverged`) |
 | `invalid_unit_weight_sat` | causa de muestra fallida | `unit_weight_sat` desplazado queda ≤ 0 (E19a.3) |
 
@@ -4371,6 +4388,29 @@ probabilistic.sensitivity  bishop  5 puntos  ±2 sd   (ordenadas por swing)
 
 Con 9 muestras de FS < 1 entre 2000 válidas, la PoF cae en el aviso `pof_few_failures` (menos de 10 casos). El
 conteo necesita muchas muestras para ser preciso; el intervalo de Wilson es amplio.
+
+### Ejemplo con fallidas: el rajo con la napa y `kh`
+
+El caso `MIN-rajo-napa-kh-lhs` de `verification/prob/cases/` (macizo Hoek-Brown, GSI y mi correlacionados, el desplazamiento de
+la napa y `kh` como variables; LHS de 2000 muestras, semilla 0, Bishop y Spencer sobre el mismo círculo). Spencer no converge en
+232 muestras con `no_lambda_root` (la guarda de admisibilidad `m_α`, véase [Limitaciones](limitaciones.md#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b)).
+Salida resumida del CLI del bloque M2 (cifras medidas con `ogs analyze` sobre el modelo de ese caso):
+
+```text
+probabilistic.reliability  latin_hypercube  fixed_surface  N 2000  seed 0
+bishop   n_valid 2000  n_failed 0
+  pof    count 41  value 0.0205  IC 95 % [0.015147, 0.027691]
+  beta   lognormal 2.178785
+spencer  n_valid 1768  n_failed 232   failures  not_converged: no_lambda_root × 232
+  pof    count 14  value 0.007919  IC 95 % [0.004723, 0.013248]  bounds low 0.007  high 0.123
+  beta   lognormal 2.525849
+  failures_seen_by  bishop: n_converged 232  n_below_one 23
+  warnings  probabilistic_failed_samples  pof_failed_sensitive
+```
+
+La PoF de Spencer (0,0079) es menor que la de Bishop (0,0205) porque las 232 muestras que no convergieron son las débiles. Contadas
+como fallas, la PoF de Spencer sería 246/2000 = 0,123; y de esas 232 muestras, Bishop da F < 1 en 23. Por eso la PoF de
+Spencer no debe leerse sin sus cotas: el aviso `pof_failed_sensitive` lo señala.
 
 ### Errores de ejemplo
 

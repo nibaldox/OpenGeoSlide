@@ -152,7 +152,7 @@
    "reference": "verification/prob/refs/MIN-botadero-mc.json",
    "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
    "tolerance": 1e-12,
-   "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
   },
   {
    "method": "bishop",
@@ -175,12 +175,13 @@
    "quantity": "pof",
    "binding": true,
    "ref": 0.012875000000000001,
-   "tol_caso": 0.02,
+   "tol_caso": 0.0012875000000000002,
+   "tol_caso_rel": 0.1,
    "se_ref": 0.0011273524016473288,
    "seeds": 20,
-   "tolerance": 0.02,
+   "tolerance": 0.0012875000000000002,
    "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
-   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"
   },
   {
    "method": "spencer",
@@ -190,7 +191,7 @@
    "reference": "verification/prob/refs/MIN-botadero-mc.json",
    "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
    "tolerance": 1e-12,
-   "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
   },
   {
    "method": "spencer",
@@ -213,12 +214,13 @@
    "quantity": "pof",
    "binding": true,
    "ref": 0.013475,
-   "tol_caso": 0.02,
+   "tol_caso": 0.0013475000000000002,
+   "tol_caso_rel": 0.1,
    "se_ref": 0.0011529711347210737,
    "seeds": 20,
-   "tolerance": 0.02,
+   "tolerance": 0.0013475000000000002,
    "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
-   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"
   }
  ],
  "source": {

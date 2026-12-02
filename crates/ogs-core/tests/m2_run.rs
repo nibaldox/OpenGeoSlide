@@ -16,8 +16,9 @@ use ogs_core::methods::SolveStatus;
 use ogs_core::model::{Circle, MethodKind, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::run::{
-    FailureCause, Z95, beta_lognormal, beta_normal, histogram30, mean_sd, percentile7,
-    pof_from_beta, reliability_stats, se_beta_lognormal, se_beta_normal, se_pof, seq_sum, wilson,
+    FailureCause, SampleColumn, Z95, beta_lognormal, beta_normal, histogram30, mean_sd,
+    percentile7, pof_from_beta, reliability_stats, se_beta_lognormal, se_beta_normal, se_pof,
+    seq_sum, wilson,
 };
 use ogs_core::prob::sample::Variable;
 use ogs_core::report::{ReliabilityMethodOut, SurfaceOut};
@@ -246,7 +247,8 @@ fn the_indices_and_their_probabilities_are_the_reference() {
         "a mean below 1 has a negative index"
     );
     assert_eq!(pof_from_beta(None), None);
-    // PROPUESTA §8 (Taylor of V101): F = 1.333916, σF = 0.128404 → β_N 2.6005, β_LN 2.9520, Φ(−β_LN) 0.001579.
+    // Prototipo lognormal de s07 (PROPUESTA §8): F = 1.333916, σF = 0.128404 → β_N 2.6005, β_LN 2.9520, Φ(−β_LN) 0.001579.
+    // No es la fila Taylor de V101 (normales, círculo de E19a.8; β_LN 2.3268): son c, φ y γ lognormales.
     let bl = beta_lognormal(1.333916, 0.128404).unwrap();
     assert!((beta_normal(1.333916, 0.128404).unwrap() - 2.6005).abs() < 5e-5);
     assert!((bl - 2.9520).abs() < 5e-5, "{bl}");
@@ -704,8 +706,8 @@ fn f64_of(v: &Value) -> f64 {
 }
 
 #[test]
-fn taylor_of_v101_is_the_reference_through_analyze() {
-    // PROPUESTA §8 (s07): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
+fn taylor_of_the_lognormal_prototype_s07_is_the_reference_through_analyze() {
+    // Prototipo lognormal de s07 (PROPUESTA §8): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
     // +0.075367, −0.035679; 7 evaluations, and no PoF by count (Taylor has no sample).
     let doc = reliability(s07(), json!({"method": "taylor"}));
     let (report, p) = run(&doc);
@@ -973,6 +975,7 @@ fn the_output_is_deterministic_and_its_digest_is_printed_for_the_gate_with_and_w
         ),
         ("search_per_sample", search),
         ("s11", s11()),
+        ("rajo_lhs", rajo_lhs()),
     ];
     for (name, doc) in configs {
         let (_, first) = run(&doc);
@@ -1182,5 +1185,324 @@ fn search_per_sample_repeats_the_search_and_reports_the_critical_surface_of_the_
         .enumerate()
     {
         assert!(f64_of(s) <= f64_of(f) + 1e-9, "muestra {k}: {s} contra {f}");
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- E19b: failed samples
+//
+// E19b.1-3 (`briefs/09_CONTRATOS_M2.md`, evidence `docs/m2/exploracion/X51.md`): with failed samples a Monte Carlo or LHS
+// method also reports `pof.bounds = {low, high}`, `failures_seen_by` (what the other methods give in the failed samples
+// of this one) and the warning `pof_failed_sensitive`. Without failures none of the three is serialized.
+
+/// The rajo of the verification case `MIN-rajo-napa-kh-lhs`: Hoek-Brown with a piezometric line and `kh`, Bishop and
+/// Spencer on the same circle, LHS with 2000 samples and seed 0 (Spencer: 232 failed with `no_lambda_root`).
+fn rajo_lhs() -> Value {
+    read_json("verification/prob/cases/MIN-rajo-napa-kh-lhs.json")["model"].clone()
+}
+
+fn count_of(v: &Value) -> usize {
+    v.as_u64().unwrap_or_else(|| panic!("no es un entero: {v}")) as usize
+}
+
+fn has_warning(method: &Value, code: &str) -> bool {
+    method["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|w| w == code)
+}
+
+/// The synthetic input of `reliability_stats`: `n_valid` valid samples (the first `below` of them under 1, the rest
+/// over) followed by `n_failed` failed ones.
+fn synthetic(n_valid: usize, below: usize, n_failed: usize) -> Value {
+    let f: Vec<Option<f64>> = (0..n_valid)
+        .map(|k| {
+            Some(if k < below {
+                0.9
+            } else {
+                1.2 + k as f64 * 1e-3
+            })
+        })
+        .chain((0..n_failed).map(|_| None))
+        .collect();
+    let causes: Vec<Option<FailureCause>> = (0..n_valid)
+        .map(|_| None)
+        .chain(
+            (0..n_failed).map(|_| Some((SolveStatus::NotConverged, "no_lambda_root".to_string()))),
+        )
+        .collect();
+    let x: Vec<Vec<f64>> = (0..f.len()).map(|k| vec![k as f64]).collect();
+    let variables = vec![variable(0)];
+    let out = reliability_stats(
+        MethodKind::Spencer,
+        surface(),
+        &f,
+        &causes,
+        &x,
+        &variables,
+        false,
+    );
+    serde_json::to_value(out).unwrap()
+}
+
+#[test]
+fn pof_bounds_count_the_failed_samples_as_safe_and_as_failures() {
+    // E19b.1: low = #(F < 1)/N and high = (#(F < 1) + n_failed)/N, with N the requested samples (valid + failed); the
+    // primary PoF is still the count over the valid ones.
+    let out = synthetic(180, 18, 20);
+    let pof = &out["pof"];
+    assert_eq!(count_of(&pof["count"]), 18);
+    assert_eq!(f64_of(&pof["value"]), 18.0 / 180.0);
+    assert_eq!(f64_of(&pof["bounds"]["low"]), 18.0 / 200.0);
+    assert_eq!(f64_of(&pof["bounds"]["high"]), 38.0 / 200.0);
+    // Without failed samples the field is not serialized.
+    let clean = synthetic(200, 18, 0);
+    assert!(clean["pof"].get("bounds").is_none(), "{}", clean["pof"]);
+    assert!(
+        !has_warning(&clean, "pof_failed_sensitive"),
+        "{:?}",
+        clean["warnings"]
+    );
+}
+
+#[test]
+fn pof_failed_sensitive_is_when_counting_the_failed_as_failures_could_double_the_pof() {
+    // E19b.3: n_failed > 0 and bounds.high >= 2·pof (or pof = 0).
+    // 18 of 180 valid, 20 failed: pof 0.1, high 0.19 < 0.2 -> bounds, but no warning.
+    let below = synthetic(180, 18, 20);
+    assert!(below["pof"].get("bounds").is_some());
+    assert!(
+        !has_warning(&below, "pof_failed_sensitive"),
+        "{:?}",
+        below["warnings"]
+    );
+    // 18 of 180 valid, 30 failed: pof 0.1, high 48/210 = 0.2286 >= 0.2.
+    let over = synthetic(180, 18, 30);
+    assert!(
+        has_warning(&over, "pof_failed_sensitive"),
+        "{:?}",
+        over["warnings"]
+    );
+    // 10 of 100 valid, 100 failed: pof 0.1, high 110/200 = 0.55.
+    let edge = synthetic(100, 10, 100);
+    assert!(has_warning(&edge, "pof_failed_sensitive"));
+    // pof = 0 with failures: the warning, whatever the number of failed ones; the bounds are 0 and n_failed/N.
+    let zero = synthetic(298, 0, 2);
+    assert_eq!(f64_of(&zero["pof"]["bounds"]["low"]), 0.0);
+    assert_eq!(f64_of(&zero["pof"]["bounds"]["high"]), 2.0 / 300.0);
+    assert!(
+        has_warning(&zero, "pof_failed_sensitive"),
+        "{:?}",
+        zero["warnings"]
+    );
+    assert!(
+        has_warning(&zero, "pof_zero_count"),
+        "{:?}",
+        zero["warnings"]
+    );
+}
+
+#[test]
+fn the_rajo_of_the_pit_has_bounds_failures_seen_by_and_the_warning_in_spencer_only() {
+    // E19b (the evidence X51): the same 2000 LHS samples and the same circle. Bishop: 2000 valid, PoF 41/2000. Spencer:
+    // 1768 valid and 232 failed (`no_lambda_root`), PoF 14/1768; counting the failed ones as failures it is 246/2000.
+    let mut doc = rajo_lhs();
+    doc["analysis"]["probabilistic"]["reliability"]["store_samples"] = json!(true);
+    let (_, p) = run(&doc);
+    let results = p["reliability"]["results"].as_array().unwrap();
+    let (bishop, spencer) = (&results[0], &results[1]);
+    assert_eq!(
+        (bishop["method"].as_str(), spencer["method"].as_str()),
+        (Some("bishop"), Some("spencer"))
+    );
+    // Bishop: nothing new.
+    assert_eq!(count_of(&bishop["n_failed"]), 0);
+    assert!(bishop["pof"].get("bounds").is_none());
+    assert!(bishop.get("failures_seen_by").is_none());
+    assert!(!has_warning(bishop, "pof_failed_sensitive"));
+    assert_eq!(count_of(&bishop["pof"]["count"]), 41);
+    // Spencer: the bounds, 14/2000 and 246/2000.
+    assert_eq!(count_of(&spencer["n_valid"]), 1768);
+    assert_eq!(count_of(&spencer["n_failed"]), 232);
+    assert_eq!(spencer["failures"][0]["reason"], "no_lambda_root");
+    assert_eq!(count_of(&spencer["pof"]["count"]), 14);
+    assert_eq!(f64_of(&spencer["pof"]["bounds"]["low"]), 14.0 / 2000.0);
+    assert_eq!(f64_of(&spencer["pof"]["bounds"]["high"]), 246.0 / 2000.0);
+    assert_eq!(f64_of(&spencer["pof"]["value"]), 14.0 / 1768.0);
+    assert!(has_warning(spencer, "pof_failed_sensitive"));
+    // failures_seen_by against an independent count over the samples of the two methods.
+    let fos = |m: &Value| -> Vec<Option<f64>> {
+        m["samples"]["fos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64())
+            .collect()
+    };
+    let (fb, fs) = (fos(bishop), fos(spencer));
+    assert_eq!((fb.len(), fs.len()), (2000, 2000));
+    let mut converged = 0;
+    let mut below_one = 0;
+    for (b, s) in fb.iter().zip(&fs) {
+        if s.is_none()
+            && let Some(b) = b
+        {
+            converged += 1;
+            if *b < 1.0 {
+                below_one += 1;
+            }
+        }
+    }
+    assert!(converged > 0 && below_one > 0, "{converged} {below_one}");
+    let seen = spencer["failures_seen_by"].as_array().unwrap();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0]["method"], "bishop");
+    assert_eq!(count_of(&seen[0]["n_converged"]), converged);
+    assert_eq!(count_of(&seen[0]["n_below_one"]), below_one);
+    // It is the whole set of keys: nothing else is in the object.
+    assert_eq!(seen[0].as_object().unwrap().len(), 3);
+    eprintln!(
+        "E19b rajo: spencer n_failed 232, bounds 14/2000 = {:.4} and 246/2000 = {:.4}; failures_seen_by bishop: \
+         {converged} converged, {below_one} below one; bishop pof {:.4}, spencer pof {:.4}",
+        14.0 / 2000.0,
+        246.0 / 2000.0,
+        f64_of(&bishop["pof"]["value"]),
+        f64_of(&spencer["pof"]["value"]),
+    );
+}
+
+#[test]
+fn a_pof_of_zero_with_failed_samples_has_the_bounds_the_warning_and_the_note() {
+    // s11: Spencer does not converge in 208 of 300 samples and none of the 92 valid ones has F < 1: pof = 0,
+    // bounds 0 and 208/300, the warning and the note of the zero count.
+    let (_, p) = run(&s11());
+    let results = p["reliability"]["results"].as_array().unwrap();
+    let (bishop, spencer) = (&results[0], &results[1]);
+    assert_eq!(count_of(&spencer["pof"]["count"]), 0);
+    assert_eq!(f64_of(&spencer["pof"]["value"]), 0.0);
+    assert_eq!(f64_of(&spencer["pof"]["bounds"]["low"]), 0.0);
+    assert_eq!(f64_of(&spencer["pof"]["bounds"]["high"]), 208.0 / 300.0);
+    assert!(has_warning(spencer, "pof_failed_sensitive"));
+    assert!(has_warning(spencer, "pof_zero_count"));
+    // The other method converges in every one of those samples.
+    let seen = spencer["failures_seen_by"].as_array().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0]["method"], "bishop");
+    assert_eq!(count_of(&seen[0]["n_converged"]), 208);
+    assert!(count_of(&seen[0]["n_below_one"]) <= 208);
+    // Bishop has no failed samples: none of the three.
+    assert!(bishop["pof"].get("bounds").is_none());
+    assert!(bishop.get("failures_seen_by").is_none());
+    assert!(!has_warning(bishop, "pof_failed_sensitive"));
+}
+
+#[test]
+fn without_failed_samples_the_new_fields_are_absent() {
+    // E19b.1-2: no failures, nothing new in the output (byte for byte), with one method and with two.
+    let doc = reliability(
+        s07(),
+        json!({"method": "monte_carlo", "samples": 200, "seed": 3}),
+    );
+    let (_, p) = run(&doc);
+    let r = result(&p);
+    assert_eq!(count_of(&r["n_failed"]), 0);
+    assert!(r["pof"].get("bounds").is_none(), "{}", r["pof"]);
+    assert!(r.get("failures_seen_by").is_none());
+    assert!(!has_warning(r, "pof_failed_sensitive"));
+    // Two methods, no failures in any: the same.
+    let mut two = slope_with_water(false);
+    two["analysis"]["methods"] = json!(["bishop", "spencer"]);
+    let (_, q) = run(&reliability(
+        two,
+        json!({"method": "monte_carlo", "samples": 200, "seed": 3}),
+    ));
+    for m in q["reliability"]["results"].as_array().unwrap() {
+        if count_of(&m["n_failed"]) == 0 {
+            assert!(m["pof"].get("bounds").is_none());
+            assert!(m.get("failures_seen_by").is_none());
+        }
+    }
+    // Taylor: no bounds, no failures_seen_by (it has no PoF by count).
+    let (_, t) = run(&reliability(s11(), json!({"method": "taylor"})));
+    for m in t["reliability"]["results"].as_array().unwrap() {
+        assert!(m.get("pof").is_none());
+        assert!(m.get("failures_seen_by").is_none());
+        assert!(!has_warning(m, "pof_failed_sensitive"));
+    }
+}
+
+#[test]
+fn a_single_method_with_failed_samples_has_bounds_but_no_failures_seen_by() {
+    // E19b.2: with only one method there is nobody else to look at the failed samples.
+    let mut doc = rajo_lhs();
+    doc["analysis"]["methods"] = json!(["spencer"]);
+    let (_, p) = run(&doc);
+    let spencer = result(&p);
+    assert_eq!(count_of(&spencer["n_failed"]), 232);
+    assert_eq!(f64_of(&spencer["pof"]["bounds"]["high"]), 246.0 / 2000.0);
+    assert!(spencer.get("failures_seen_by").is_none());
+    assert!(has_warning(spencer, "pof_failed_sensitive"));
+}
+
+#[test]
+fn failures_seen_by_is_the_reference_in_every_vector() {
+    // E19b.2, `ref_prob.failures_seen_by`: integers, exact.
+    let v = vectors();
+    let cases = v["failures_seen_by"].as_array().expect("failures_seen_by");
+    assert!(cases.len() >= 4, "sin vectores un éxito vacío no cuenta");
+    let mut with_entries = 0;
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let methods: Vec<MethodKind> = c["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| match m.as_str().unwrap() {
+                "bishop" => MethodKind::Bishop,
+                "spencer" => MethodKind::Spencer,
+                "janbu_simplified" => MethodKind::JanbuSimplified,
+                other => panic!("método {other}"),
+            })
+            .collect();
+        let columns: Vec<SampleColumn> = c["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|col| {
+                (
+                    col.as_array().unwrap().iter().map(opt).collect(),
+                    Vec::new(),
+                )
+            })
+            .collect();
+        for (i, expected) in c["expected"].as_array().unwrap().iter().enumerate() {
+            let got = ogs_core::prob::run::failures_seen_by(i, &methods, &columns);
+            let got = serde_json::to_value(&got).unwrap();
+            assert_eq!(&got, expected, "{name}, método {i}");
+            with_entries += expected.as_array().unwrap().len();
+        }
+    }
+    assert!(with_entries >= 6, "{with_entries}");
+}
+
+#[test]
+fn the_reason_of_a_state_is_the_first_warning_that_is_not_a_note_before_it() {
+    // E19b.4, `ref_prob.status_reason`: `warnings[0]` was `truncated_mass` in the rajo (X51); the reason of the state is
+    // the first warning that is not one of the notes that the engine writes before it.
+    let v = vectors();
+    let cases = v["status_reason"].as_array().expect("status_reason");
+    assert!(cases.len() >= 9, "sin vectores un éxito vacío no cuenta");
+    for c in cases {
+        let warnings: Vec<String> = c[0]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            ogs_core::prob::run::status_reason(&warnings),
+            c[1].as_str().unwrap(),
+            "{warnings:?}"
+        );
     }
 }

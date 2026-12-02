@@ -1032,6 +1032,23 @@ def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
     return m
 
 
+# E19b.4: el CLI serializa la razón del estado (`MethodResult.message`) dentro de `warnings`, después de las notas que la
+# preceden (`lib.rs`: nota del agua, γw por omisión, carga fuera de la masa, notas de refuerzos, notas del rebanado E10a y
+# avisos de la masa efectiva de una búsqueda) y antes de los avisos del estado. La causa de una fallida es el primer aviso
+# que no es una de esas notas; `warnings[0]` era `truncated_mass` en el rajo (X51).
+PRE_MESSAGE_NOTES = frozenset({
+    "water_above_ground", "water_unit_weight_default", "load_outside_mass",
+    "reinforcement_outside_mass", "reinforcement_compression_ignored", "structural_checks_not_covered",
+    "reinforcement_active_compression", "truncated_mass", "truncated_driving_mass",
+    "effective_width_below_min", "effective_ends_outside_range",
+})
+
+
+def status_reason(warnings: list[str]) -> str:
+    """La razón del estado de un método que no convergió: el primer aviso que no es una nota anterior a ella; vacía si no hay."""
+    return next((w for w in warnings if w not in PRE_MESSAGE_NOTES), "")
+
+
 class CliEvaluator:
     """Evalúa F = FS de un método sobre una superficie fija, llamando a `ogs analyze` (v0.7.0)."""
 
@@ -1091,8 +1108,7 @@ class CliEvaluator:
             return None, "invalid: no_valid_surface"
         f = res["fos"]
         if res["status"] != "converged":
-            why = res["warnings"][0] if res["warnings"] else ""
-            return None, f"{res['status']}: {why}".rstrip(": ")
+            return None, f"{res['status']}: {status_reason(res['warnings'])}".rstrip(": ")
         if f is None or not math.isfinite(f):
             return None, "converged: non_finite_fos"
         if not f > 0.0:
@@ -1165,6 +1181,13 @@ def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: boo
             out["warnings"].append("pof_zero_count")
         elif k < 10:
             out["warnings"].append("pof_few_failures")
+        if nf > 0:
+            # E19b.1 y E19b.3: con fallidas, la PoF entre contarlas como seguras y como fallas, sobre las N pedidas; aviso
+            # cuando contarlas como fallas podría al menos duplicarla (o pof = 0).
+            high = (k + nf) / N
+            pof["bounds"] = {"low": k / N, "high": high}
+            if k == 0 or high >= 2.0 * pof["value"]:
+                out["warnings"].append("pof_failed_sensitive")
         out["pof"] = pof
         bn, bl = beta_normal(mu, sd), beta_lognormal(mu, sd)
         out["beta"] = {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)}
@@ -1173,6 +1196,22 @@ def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: boo
     if store:
         out["samples"] = {"variables": [v.id for v in vars_], "values": X.tolist(),
                           "fos": [None if np.isnan(f) else float(f) for f in F], "failure": why}
+    return out
+
+
+def failures_seen_by(this: int, names: list[str], Fs: list[np.ndarray]) -> list[dict]:
+    """E19b.2: de las muestras fallidas del método `this`, por cada otro método, cuántas convergieron en él y en cuántas dio
+    F < 1. Vacío sin fallidas o con un solo método."""
+    failed = np.isnan(Fs[this])
+    out = []
+    if not failed.any():
+        return out
+    for j, name in enumerate(names):
+        if j == this:
+            continue
+        seen = Fs[j][failed]
+        seen = seen[~np.isnan(seen)]
+        out.append({"method": name, "n_converged": int(seen.size), "n_below_one": int((seen < 1.0).sum())})
     return out
 
 
@@ -1293,6 +1332,7 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
                 ro.update({"mode": mode, "samples": N, "seed": seed})
                 draw = (draw_mc if meth == "monte_carlo" else draw_lhs)(vars_, R, N, seed)
             ro["results"] = []
+            Fs: list[np.ndarray] = []
             for name, surf, _ in surfaces:
                 if meth == "taylor":
                     r = taylor(model, vars_, R, name, surf, ev)
@@ -1300,7 +1340,15 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
                     # `search_per_sample`: la superficie de cada muestra es la de su propia búsqueda (surface=None al CLI)
                     F, why = run_samples(model, vars_, draw.X, name, None if mode == "search_per_sample" else surf, ev)
                     r = reliability_stats(F, why, draw.X, vars_, store)
+                    Fs.append(F)
                 ro["results"].append({"method": name, "surface": surf, **r})
+            if meth != "taylor":
+                # E19b.2: lo que ven los otros métodos en las fallidas de cada uno (solo con fallidas y más de un método)
+                names = [name for name, _, _ in surfaces]
+                for i, res in enumerate(ro["results"]):
+                    seen = failures_seen_by(i, names, Fs)
+                    if seen:
+                        res["failures_seen_by"] = seen
             rep["reliability"] = ro
         sens = spec.get("sensitivity")
         if sens is not None:

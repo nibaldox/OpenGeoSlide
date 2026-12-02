@@ -40,7 +40,8 @@
  ],
  "warnings": [
   "probabilistic_failed_samples",
-  "pof_few_failures"
+  "pof_few_failures",
+  "pof_failed_sensitive"
  ],
  "status": "converged",
  "fos": {
@@ -56,7 +57,11 @@
   "count": 1,
   "value": 0.1,
   "ci_low": 0.017876213095072896,
-  "ci_high": 0.4041500267952385
+  "ci_high": 0.4041500267952385,
+  "bounds": {
+   "low": 0.08333333333333333,
+   "high": 0.25
+  }
  },
  "beta": {
   "normal": 1.2562885295843533,

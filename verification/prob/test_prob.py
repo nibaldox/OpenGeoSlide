@@ -174,9 +174,14 @@ def test_mining_oracle_checks_are_the_ones_the_tolerances_say_and_the_variant_is
             else:
                 for k in ks:
                     if k["criterion"] == "oracle_mc":
-                        assert k["tol_caso"] == (0.02 if k["quantity"] == "pof" else 0.04) and k["seeds"] == 20 and k["se_ref"] > 0
+                        # E19b.5: la PoF a 0,10 relativo a la referencia (el 0,02 absoluto no discriminaba con PoF de 0,01-0,04)
+                        if k["quantity"] == "pof":
+                            assert k["tol_caso_rel"] == 0.10 and k["tol_caso"] == 0.10 * k["ref"] and 0.0 < k["ref"] < 0.2, k
+                        else:
+                            assert k["tol_caso"] == 0.04
+                        assert k["seeds"] == 20 and k["se_ref"] > 0
         if c["id"].startswith("MIN-rajo-") and c["id"] != "MIN-rajo-napa-kh-lhs":
-            assert methods == ["bishop"]  # con Spencer el motor v0.7.0 no converge en el rajo HB (truncated_mass): ver README
+            assert methods == ["bishop"]  # con Spencer el motor no converge en el rajo HB (no_lambda_root): ver README
 
 
 def test_mining_oracle_summary_has_20_seeds_per_model_and_method_and_the_oracle_agrees_with_the_reference_in_the_mean():
@@ -226,6 +231,37 @@ def test_identity_detects_a_count_and_a_figure_off_by_more_than_1e_minus_12():
     nullb = make_result(beta={"normal": None, "lognormal": None, "pof_normal": None, "pof_lognormal": None})
     assert criteria.check_identity(chk, nullb, ref)["status"] == "fail"  # un null donde la referencia trae un número
     assert criteria.check_identity(chk, make_result(), None)["status"] == "fail"
+
+
+def test_identity_compares_the_cause_of_the_failed_samples_and_the_fields_of_e19b():
+    """E19b.4: la identidad con `ref_prob.py` compara también la causa de las fallidas, las cotas de la PoF, `failures_seen_by`
+    y los avisos (la causa era `truncated_mass` en la referencia, `no_lambda_root` en el motor)."""
+    chk = {"criterion": "identity", "method": "spencer", "reference": "x"}
+    failed = {"n_valid": 1768, "n_failed": 232, "pof": {"count": 14, "value": 14 / 1768, "bounds": {"low": 0.007, "high": 0.123}},
+              "failures": [{"status": "not_converged", "reason": "no_lambda_root", "count": 232}],
+              "failures_seen_by": [{"method": "bishop", "n_converged": 232, "n_below_one": 23}],
+              "warnings": ["probabilistic_failed_samples", "pof_failed_sensitive"]}
+    ref = {"reliability": {"results": [make_result(method="spencer", **failed)]}}
+    assert criteria.check_identity(chk, make_result(method="spencer", **failed), ref)["status"] == "pass"
+    other = copy.deepcopy(failed)
+    other["failures"][0]["reason"] = "truncated_mass"
+    bad = criteria.check_identity(chk, make_result(method="spencer", **other), ref)
+    assert bad["status"] == "fail" and "failures" in bad["detail"] and "truncated_mass" in bad["detail"]
+    other = copy.deepcopy(failed)
+    other["pof"]["bounds"]["high"] = 0.124
+    assert "pof.bounds.high" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    other = copy.deepcopy(failed)
+    other["failures_seen_by"][0]["n_below_one"] = 22
+    assert "failures_seen_by" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    other = copy.deepcopy(failed)
+    del other["failures_seen_by"]
+    assert criteria.check_identity(chk, make_result(method="spencer", **other), ref)["status"] == "fail"
+    other = copy.deepcopy(failed)
+    other["warnings"] = ["probabilistic_failed_samples"]
+    assert "warnings" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    # sin fallidas: una lista vacía y un campo ausente son lo mismo
+    clean = {"reliability": {"results": [make_result(failures=[], warnings=[])]}}
+    assert criteria.check_identity({**chk, "method": "bishop"}, make_result(), clean)["status"] == "pass"
 
 
 def lognormal_samples(mu: float, sd: float, n: int, seed: int = 7) -> list[float]:

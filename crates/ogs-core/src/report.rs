@@ -280,6 +280,9 @@ pub struct ReliabilityMethodOut {
     pub n_failed: usize,
     /// The failed samples by cause (status and reason of the engine), sorted by (status, reason).
     pub failures: Vec<FailureCount>,
+    /// Only with failed samples and more than one method (E19b.2): what each other method gives in them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub failures_seen_by: Vec<FailureSeenBy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fos: Option<FosStats>,
     /// Only Monte Carlo and LHS. `taylor` has no PoF by count.
@@ -294,7 +297,7 @@ pub struct ReliabilityMethodOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub samples: Option<SamplesOut>,
     /// Notes and warnings of the method (F9.7): `pof_zero_count`, `pof_few_failures`, `probabilistic_failed_samples`,
-    /// `prob_constant_fos`.
+    /// `pof_failed_sensitive` (E19b.3), `prob_constant_fos`.
     pub warnings: Vec<String>,
 }
 
@@ -335,6 +338,29 @@ pub struct PofOut {
     /// Only with `count = 0`: `3 / n_valid` (rule of three), and the note `pof_zero_count` in `warnings`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upper_bound: Option<f64>,
+    /// Only with failed samples (E19b.1): the PoF counting them as safe (`low`) and as failures (`high`), over the
+    /// requested samples. The primary PoF above does not change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<PofBounds>,
+}
+
+/// Bounds of the PoF when some samples failed (E19b.1): `low = #(F < 1)/N` (the failed ones as safe) and
+/// `high = (#(F < 1) + n_failed)/N` (the failed ones as failures), with `N` the requested samples.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct PofBounds {
+    pub low: f64,
+    pub high: f64,
+}
+
+/// What another method gives in the samples that failed in this one (E19b.2).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct FailureSeenBy {
+    /// The other method.
+    pub method: MethodKind,
+    /// Of the failed samples of this method, how many converged (valid FS) in the other one.
+    pub n_converged: usize,
+    /// Of those, how many gave `F < 1` in the other one.
+    pub n_below_one: usize,
 }
 
 /// Reliability indices and their `Φ(−β)` (F9.4).

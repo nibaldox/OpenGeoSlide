@@ -14,7 +14,7 @@ F con γsat desplazado 1.491712; con γsat fijo (derogado) 1.489353; diferencia 
    γ = 17.0: γsat → 0.5
    γ = 18.0: γsat → 1.5
    fos_sample(γ = 16.4): (None, 'invalid: invalid_unit_weight_sat')
-   MC N = 400, sd 1,5: n_valid 338, n_failed 62, causas [{'status': 'invalid', 'reason': 'invalid_unit_weight_sat', 'count': 62}], avisos ['probabilistic_failed_samples', 'pof_zero_count']
+   MC N = 400, sd 1,5: n_valid 338, n_failed 62, causas [{'status': 'invalid', 'reason': 'invalid_unit_weight_sat', 'count': 62}], avisos ['probabilistic_failed_samples', 'pof_zero_count', 'pof_failed_sensitive']
    muestras con γ ≤ 16,5 en la malla: 62 (= n_failed)
 
 == Taylor con γsat: el paso γ ± σ también desplaza γsat ==

@@ -38,9 +38,10 @@ def _base(model_id: str, title: str, notes: str, materials: list, regions: list,
 
 def rajo_hoek_brown() -> dict:
     """Pared de rajo de 100 m (55° global) en un macizo Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8) con una napa que sube hacia la cresta y
-    `kh` = 0,05. Desliza hacia −x. Solo Bishop: con Spencer sobre esta pared el motor v0.7.0 no converge (`truncated_mass`) en 1,6 % a 5 % de
-    las muestras (según la superficie) y el oráculo sí, de modo que la PoF de los dos no se refiere a las mismas muestras; la variante de napa y kh
-    (`MIN-rajo-napa-kh-lhs`, solo identidad) conserva Spencer para ejercitar el conteo de fallidas por causa."""
+    `kh` = 0,05. Desliza hacia −x. Solo Bishop: con Spencer sobre esta pared el motor no converge (`no_lambda_root`, la guarda de admisibilidad
+    `m_α` de E11b; X51) en 1,4 % de las muestras con el círculo de Bishop y en 4,1 % con el de Spencer, y el oráculo sí converge, de modo que la
+    PoF de los dos no se refiere a las mismas muestras; la variante de napa y kh (`MIN-rajo-napa-kh-lhs`, solo identidad) conserva Spencer para
+    ejercitar el conteo de fallidas por causa, las cotas de la PoF y `failures_seen_by` (E19b)."""
     top = 65
     return _base(
         "rajo_hoek_brown", "Rajo con macizo Hoek-Brown, napa y kh (batería probabilística M2)",
