@@ -342,6 +342,7 @@ DOMAINS = {
     "undrained_strength": (0.0, INF, False, False, "[0, ∞)"),  # strength.rs:578
     "friction_angle": (0.0, 89.0, False, False, "[0, 89]"),  # strength.rs:559 admite [0, 90)
     "ru": (0.0, 1.0, False, True, "[0, 1)"),  # strength.rs:778
+    "strength_gradient": (-INF, INF, False, False, "(-∞, ∞)"),  # E19a.2: sin restricción de signo (strength.rs:585: solo finito)
     "ucs": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:629
     "gsi": (0.0, 100.0, False, False, "[0, 100]"),  # strength.rs:636
     "mi": (0.0, INF, True, False, "(0, ∞)"),  # strength.rs:643
@@ -350,11 +351,13 @@ DOMAINS = {
     "piezometric_shift": (-INF, INF, False, False, "(-∞, ∞)"),  # sin dominio propio
 }
 
-MATERIAL_PARAMS = ("unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "ucs", "gsi", "mi", "disturbance")
+# E19a.2: diez parámetros (el texto de E-07 los lista en este orden); `strength_gradient` es de `undrained`.
+MATERIAL_PARAMS = ("unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "strength_gradient", "ucs", "gsi", "mi",
+                   "disturbance")
 # §1.1 de la propuesta: parámetros por `model`
 PARAMS_BY_MODEL = {
     "mohr_coulomb": ("unit_weight", "cohesion", "friction_angle", "ru"),
-    "undrained": ("unit_weight", "undrained_strength"),
+    "undrained": ("unit_weight", "undrained_strength", "strength_gradient"),
     "hoek_brown": ("unit_weight", "ucs", "gsi", "mi", "disturbance"),
     "shansep": ("unit_weight",),
     "barton_bandis": ("unit_weight",),
@@ -986,10 +989,23 @@ OGS_CLI = os.path.expanduser("~/archivos/opengeoslide-wt/_coord-bin/v0.7.0/ogs")
 CLI_VERSION = "0.8"  # el CLI v0.7.0 no lee "0.9": el modelo de cada muestra se escribe con la versión del formato que sí lee
 
 
+class InvalidSample(Exception):
+    """La muestra produce un material inválido (E19a.3): es una muestra fallida, no un error del documento. `cause` es la
+    causa con la forma «estado: razón» de `failures` (aquí estado `invalid`)."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.cause = f"invalid: {reason}"
+
+
 def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
     """F9.2: copia el modelo y reemplaza el campo de cada variable. Material: el valor del campo (el CLI vuelve a resolver
     tan φ, mb, s, a por la misma ruta que el análisis determinista); `piezometric_shift`: suma a toda y de la línea; `kh`:
-    `analysis.seismic.kh`. Quita `analysis.probabilistic` y sube la versión a la que lee el CLI."""
+    `analysis.seismic.kh`. Quita `analysis.probabilistic` y sube la versión a la que lee el CLI.
+
+    E19a.3 (γ y γsat): si el material declara `unit_weight_sat`, una variable sobre `unit_weight` desplaza `unit_weight_sat` en
+    la misma cantidad (`x − γ`, la convención de cSlope); si el desplazado queda ≤ 0 lanza `InvalidSample("invalid_unit_weight_sat")`
+    (la muestra es fallida)."""
     m = copy.deepcopy(model)
     m["version"] = CLI_VERSION
     m["analysis"].pop("probabilistic", None)
@@ -1002,6 +1018,11 @@ def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
             if var.param in ("cohesion", "friction_angle") and residual and mat.get("residual"):
                 mat["residual"][var.param] = x
             else:
+                if var.param == "unit_weight" and mat.get("unit_weight_sat") is not None:
+                    sat = mat["unit_weight_sat"] + (x - mat["unit_weight"])  # desplazamiento = muestra − valor del modelo
+                    if not sat > 0.0:
+                        raise InvalidSample("invalid_unit_weight_sat")
+                    mat["unit_weight_sat"] = sat
                 mat[var.param] = x
         elif "water" in t:
             m["water"]["piezometric_line"] = [[px, py + x] for px, py in m["water"]["piezometric_line"]]
@@ -1009,6 +1030,23 @@ def apply_sample(model: dict, vars_: list[Variable], values) -> dict:
             seis = m["analysis"].get("seismic") or {}
             m["analysis"]["seismic"] = {"kh": x, "kv": seis.get("kv", 0.0)}
     return m
+
+
+# E19b.4: el CLI serializa la razón del estado (`MethodResult.message`) dentro de `warnings`, después de las notas que la
+# preceden (`lib.rs`: nota del agua, γw por omisión, carga fuera de la masa, notas de refuerzos, notas del rebanado E10a y
+# avisos de la masa efectiva de una búsqueda) y antes de los avisos del estado. La causa de una fallida es el primer aviso
+# que no es una de esas notas; `warnings[0]` era `truncated_mass` en el rajo (X51).
+PRE_MESSAGE_NOTES = frozenset({
+    "water_above_ground", "water_unit_weight_default", "load_outside_mass",
+    "reinforcement_outside_mass", "reinforcement_compression_ignored", "structural_checks_not_covered",
+    "reinforcement_active_compression", "truncated_mass", "truncated_driving_mass",
+    "effective_width_below_min", "effective_ends_outside_range",
+})
+
+
+def status_reason(warnings: list[str]) -> str:
+    """La razón del estado de un método que no convergió: el primer aviso que no es una nota anterior a ella; vacía si no hay."""
+    return next((w for w in warnings if w not in PRE_MESSAGE_NOTES), "")
 
 
 class CliEvaluator:
@@ -1045,6 +1083,15 @@ class CliEvaluator:
         m["analysis"].pop("probabilistic", None)
         return self.run(m)
 
+    def fos_sample(self, model: dict, vars_: list[Variable], values, method: str,
+                   surface: dict | None) -> tuple[float | None, str | None]:
+        """`fos` de la muestra `values`: una muestra con material inválido (E19a.3) es fallida con su causa."""
+        try:
+            m = apply_sample(model, vars_, values)
+        except InvalidSample as e:
+            return None, e.cause
+        return self.fos(m, method, surface)
+
     def fos(self, model: dict, method: str, surface: dict | None) -> tuple[float | None, str | None]:
         """(F, None) si la muestra es válida (Converged, finito, > 0); (None, causa) si no: causa = «estado: razón».
         `surface = None` es el modo `search_per_sample`: se conserva `analysis.search` y cada muestra repite la búsqueda."""
@@ -1061,8 +1108,7 @@ class CliEvaluator:
             return None, "invalid: no_valid_surface"
         f = res["fos"]
         if res["status"] != "converged":
-            why = res["warnings"][0] if res["warnings"] else ""
-            return None, f"{res['status']}: {why}".rstrip(": ")
+            return None, f"{res['status']}: {status_reason(res['warnings'])}".rstrip(": ")
         if f is None or not math.isfinite(f):
             return None, "converged: non_finite_fos"
         if not f > 0.0:
@@ -1085,7 +1131,7 @@ def run_samples(model, vars_, X, method, surface, ev):
     F = np.full(len(X), np.nan)
     why: list[str | None] = [None] * len(X)
     for k in range(len(X)):
-        f, cause = ev.fos(apply_sample(model, vars_, X[k]), method, surface)
+        f, cause = ev.fos_sample(model, vars_, X[k], method, surface)
         if f is None:
             why[k] = cause
         else:
@@ -1135,6 +1181,13 @@ def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: boo
             out["warnings"].append("pof_zero_count")
         elif k < 10:
             out["warnings"].append("pof_few_failures")
+        if nf > 0:
+            # E19b.1 y E19b.3: con fallidas, la PoF entre contarlas como seguras y como fallas, sobre las N pedidas; aviso
+            # cuando contarlas como fallas podría al menos duplicarla (o pof = 0).
+            high = (k + nf) / N
+            pof["bounds"] = {"low": k / N, "high": high}
+            if k == 0 or high >= 2.0 * pof["value"]:
+                out["warnings"].append("pof_failed_sensitive")
         out["pof"] = pof
         bn, bl = beta_normal(mu, sd), beta_lognormal(mu, sd)
         out["beta"] = {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)}
@@ -1146,13 +1199,29 @@ def reliability_stats(F: np.ndarray, why: list, X: np.ndarray, vars_, store: boo
     return out
 
 
+def failures_seen_by(this: int, names: list[str], Fs: list[np.ndarray]) -> list[dict]:
+    """E19b.2: de las muestras fallidas del método `this`, por cada otro método, cuántas convergieron en él y en cuántas dio
+    F < 1. Vacío sin fallidas o con un solo método."""
+    failed = np.isnan(Fs[this])
+    out = []
+    if not failed.any():
+        return out
+    for j, name in enumerate(names):
+        if j == this:
+            continue
+        seen = Fs[j][failed]
+        seen = seen[~np.isnan(seen)]
+        out.append({"method": name, "n_converged": int(seen.size), "n_below_one": int((seen < 1.0).sum())})
+    return out
+
+
 def taylor(model, vars_, R, method, surface, ev) -> dict:
     """FOSM de Duncan (2000): 2n + 1 evaluaciones sobre la superficie fija. ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h
     recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2); σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); μ_F = F(μ)."""
     n = len(vars_)
     mean = np.array([v.value for v in vars_])
     evals = 1
-    f0, c0 = ev.fos(apply_sample(model, vars_, mean), method, surface)
+    f0, c0 = ev.fos_sample(model, vars_, mean, method, surface)
     terms = []
     failed: dict[str, int] = {}
     if f0 is None:
@@ -1169,7 +1238,7 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
                 f, c = f0, c0
             else:
                 evals += 1
-                f, c = ev.fos(apply_sample(model, vars_, x), method, surface)
+                f, c = ev.fos_sample(model, vars_, x, method, surface)
             if f is None:
                 failed[c] = failed.get(c, 0) + 1
             res.append(f)
@@ -1214,7 +1283,7 @@ def sensitivity(model, vars_, method, surface, ev, points: int, span_sd: float) 
         for x in vals:
             xs = mean.copy()
             xs[i] = x
-            f, c = ev.fos(apply_sample(model, vars_, xs), method, surface)
+            f, c = ev.fos_sample(model, vars_, xs, method, surface)
             fos.append(f)
             why.append(c)
         fl, fh = fos[0], fos[-1]
@@ -1263,6 +1332,7 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
                 ro.update({"mode": mode, "samples": N, "seed": seed})
                 draw = (draw_mc if meth == "monte_carlo" else draw_lhs)(vars_, R, N, seed)
             ro["results"] = []
+            Fs: list[np.ndarray] = []
             for name, surf, _ in surfaces:
                 if meth == "taylor":
                     r = taylor(model, vars_, R, name, surf, ev)
@@ -1270,7 +1340,15 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
                     # `search_per_sample`: la superficie de cada muestra es la de su propia búsqueda (surface=None al CLI)
                     F, why = run_samples(model, vars_, draw.X, name, None if mode == "search_per_sample" else surf, ev)
                     r = reliability_stats(F, why, draw.X, vars_, store)
+                    Fs.append(F)
                 ro["results"].append({"method": name, "surface": surf, **r})
+            if meth != "taylor":
+                # E19b.2: lo que ven los otros métodos en las fallidas de cada uno (solo con fallidas y más de un método)
+                names = [name for name, _, _ in surfaces]
+                for i, res in enumerate(ro["results"]):
+                    seen = failures_seen_by(i, names, Fs)
+                    if seen:
+                        res["failures_seen_by"] = seen
             rep["reliability"] = ro
         sens = spec.get("sensitivity")
         if sens is not None:

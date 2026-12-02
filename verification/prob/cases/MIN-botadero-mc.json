@@ -1,0 +1,236 @@
+{
+ "id": "MIN-botadero-mc",
+ "title": "Botadero Mohr-Coulomb con c y φ correlacionados (batería probabilística M2) · monte_carlo",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "botadero_mohr_coulomb",
+   "title": "Botadero Mohr-Coulomb con c y φ correlacionados (batería probabilística M2)",
+   "notes": "Sintético, sin valor publicado. Botadero de 40 m a 36° (γ 19, c 10 kPa, φ 33°) sobre una fundación competente (c 150 kPa, φ 40°). Variables: c, φ y γ del botadero, con ρ(c, φ) = −0,5."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "botadero",
+    "name": "Material de botadero",
+    "model": "mohr_coulomb",
+    "unit_weight": 19.0,
+    "unit_weight_sat": null,
+    "cohesion": 10.0,
+    "friction_angle": 33.0,
+    "ru": 0.0
+   },
+   {
+    "id": "base",
+    "name": "Fundación competente",
+    "model": "mohr_coulomb",
+    "unit_weight": 24.0,
+    "unit_weight_sat": null,
+    "cohesion": 150.0,
+    "friction_angle": 40.0
+   }
+  ],
+  "regions": [
+   {
+    "material": "base",
+    "polygon": [
+     [
+      -100,
+      -40
+     ],
+     [
+      -100,
+      0
+     ],
+     [
+      250,
+      0
+     ],
+     [
+      250,
+      -40
+     ]
+    ]
+   },
+   {
+    "material": "botadero",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      55.0553,
+      40
+     ],
+     [
+      250,
+      40
+     ],
+     [
+      250,
+      0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop",
+    "spencer"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": -25.98242167057202,
+    "yc": 100.79791541238534,
+    "r": 104.09268850297377
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "c",
+      "target": {
+       "material": "botadero",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 2.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "phi",
+      "target": {
+       "material": "botadero",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 2.5,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "gamma",
+      "target": {
+       "material": "botadero",
+       "param": "unit_weight"
+      },
+      "dist": "normal",
+      "sd": 0.8,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     }
+    ],
+    "correlations": [
+     {
+      "a": "c",
+      "b": "phi",
+      "rho": -0.5
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "samples": 10000,
+     "seed": 0,
+     "mode": "fixed_surface",
+     "store_samples": false
+    }
+   }
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-botadero-mc.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 2.2667129254630263,
+   "tol_caso": 0.04,
+   "se_ref": 0.01928598350851664,
+   "seeds": 20,
+   "tolerance": 0.04,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "pof",
+   "binding": true,
+   "ref": 0.012875000000000001,
+   "tol_caso": 0.0012875000000000002,
+   "tol_caso_rel": 0.1,
+   "se_ref": 0.0011273524016473288,
+   "seeds": 20,
+   "tolerance": 0.0012875000000000002,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-botadero-mc.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 2.2461932470249444,
+   "tol_caso": 0.04,
+   "se_ref": 0.01916027092075008,
+   "seeds": 20,
+   "tolerance": 0.04,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "pof",
+   "binding": true,
+   "ref": 0.013475,
+   "tol_caso": 0.0013475000000000002,
+   "tol_caso_rel": 0.1,
+   "se_ref": 0.0011529711347210737,
+   "seeds": 20,
+   "tolerance": 0.0013475000000000002,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"
+  }
+ ],
+ "source": {
+  "reference": "Batería diferencial sintética de minería (F9.9, pata 3), sin valor publicado.",
+  "derived_from": "modelos de verification/prob/mining/models.py; oráculo cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "mining": true,
+  "notes": [
+   "Modelo sintético de minería, sin valor publicado: la referencia es el oráculo cSlope 0f07e7a y ref_prob.py.",
+   "Superficie fija: el círculo crítico de Bishop con el modelo en la media (mining/surfaces.json).",
+   "Oráculo: Taylor con search: false y Monte Carlo con 20 semillas sobre el documento convertido con verification/harness/to_cslope.py (mining/oracle_out.json)."
+  ]
+ }
+}

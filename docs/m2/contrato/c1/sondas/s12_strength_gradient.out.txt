@@ -1,0 +1,26 @@
+V023: material san_francisco_bay_mud (undrained), γ 15.70875, Su en la cota -6.096 = 4.78803, gradiente 1.53946
+variable san_francisco_bay_mud_strength_gradient: param strength_gradient, dist normal, valor 1.53946, sd 0.1885, ventana [-inf, inf], masa recortada 0, efectivas 1.53946 / 0.1885
+MATERIAL_PARAMS: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance (10)
+DOMAINS['strength_gradient']: (-inf, inf, False, False, '(-∞, ∞)')
+
+== errores (texto exacto) ==
+E-07 (strength_datum, fuera de alcance): InvalidModel: el parámetro 'strength_datum' de la variable 'san_francisco_bay_mud_strength_gradient' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance)
+E-08 (mohr_coulomb con strength_gradient): InvalidModel: la variable 'x': el material 'm' con model "mohr_coulomb" no admite el parámetro 'strength_gradient'
+E-12 (lognormal con gradiente −0,5): InvalidModel: la variable 'san_francisco_bay_mud_strength_gradient' es lognormal: el valor del modelo (-0.5) debe ser > 0
+normal con gradiente −0,5 (válido, sin restricción de signo): (sin error)
+lognormal con gradiente 1,539 (válido): (sin error)
+min explícito 1,2 (se respeta): ventana [1.2, inf], masa recortada 3.586e-02
+
+== apply_sample ==
+strength_gradient: 1.53946 → 1.8 ; undrained_strength y strength_datum intactos: True
+F con gradiente 1,8 sobre el círculo de la fila: (1.2990920125416128, None)
+F con gradiente +0.0: (0.18724706042689843, None)
+F con gradiente -0.4: (None, 'not_converged: no_lambda_root')
+
+== muestreo: el gradiente no se trunca, puede ser negativo (sd 1,2 sobre 1,539: P(< 0) = Φ(−1,283)) ==
+fracción negativa 0.09940 contra 0.09977 (3 SE = 0.00201); media 1.5399 sd 1.1999
+
+== Taylor con el CLI frente a la fila ==
+μ_F 1.137640 (fila 1.137640)  σ_F 0.154104 (fila 0.154104)  β_LN 0.888910 (fila 0.888910)  Φ(−β_LN) 0.187026 (fila 0.187026)
+   san_francisco_bay_mud_unit_weight          F− 1.247205  F+ 1.045770  ΔF/2 -0.100718
+   san_francisco_bay_mud_strength_gradient    F− 1.021177  F+ 1.254450  ΔF/2 +0.116636

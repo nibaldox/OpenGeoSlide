@@ -264,3 +264,40 @@ Evidencia: `docs/m2/contrato/c1/PROPUESTA.md` (con `ref_prob.py`, sondas `s01`-`
 10. **Objetos de opciones solo como mapa.** Todo objeto nuevo (`probabilistic`, cada variable, `target`, correlación,
     `reliability`, `sensitivity`) se deserializa con un visitante que solo acepta mapas: `[]` y un arreglo posicional se
     rechazan, con pruebas (regla vigente de `slope-stability-lem-engine`, «Strict input»).
+
+### E19b · Muestras fallidas en la cola débil (X51) y correcciones de cierre de la ola 1
+
+Evidencia: `docs/m2/exploracion/X51.md` y la corrida del coordinador de `verification/prob/cases/MIN-rajo-napa-kh-lhs.json`
+con el CLI integrado (`0c1ce53e`). Con las mismas 2000 muestras LHS y el mismo círculo: Bishop, 2000 válidas, PoF 41/2000
+= 0,0205, FS mínimo 0,788, β lognormal 2,18; Spencer, 1768 válidas y **232 fallidas** (`no_lambda_root`), PoF 14/1768 =
+0,0079, FS mínimo 0,942, β lognormal 2,53. Las fallidas de Spencer son las muestras débiles (GSI, σci bajos; D, γ altos):
+la guarda de admisibilidad `m_α` (E11b) rechaza la raíz de λ, y cSlope converge en ellas con FS 0,79-1,19. Excluirlas del
+denominador (F9.4) da una PoF menor y un β mayor que los reales, del lado inseguro. El motor no cambia (relajar `m_α` ya
+dio raíces espurias, M1-BB-02); cambia lo que se informa.
+
+1. **Cotas de la PoF con fallidas (manda sobre F9.4 y F9.7).** Con `n_failed > 0`, cada método de Monte Carlo y LHS
+   informa además `pof.bounds = { low, high }` con `low = #(F < 1)/N` (fallidas como seguras) y
+   `high = (#(F < 1) + n_failed)/N` (fallidas como fallas), N = muestras pedidas. Sin fallidas el campo no se serializa.
+   La PoF primaria sigue siendo la de F9.4.
+2. **Lo que ven los otros métodos.** Si el documento analiza más de un método, cada método con fallidas informa
+   `failures_seen_by`: por cada otro método, `{ method, n_converged, n_below_one }` = de las muestras fallidas de este
+   método, cuántas convergieron en el otro y en cuántas de ellas el otro dio F < 1. Sin fallidas, o con un solo método,
+   no se serializa. (En el caso del rajo: de las 232 fallidas de Spencer, cuántas dan F < 1 con Bishop.)
+3. **Aviso `pof_failed_sensitive`** (aviso, en la lista de F9.7): cuando `n_failed > 0` y `bounds.high ≥ 2·pof` (o
+   `pof = 0`), es decir, cuando contar las fallidas como fallas podría al menos duplicar la PoF. Texto en la web: «Las
+   muestras que no convergieron podrían cambiar la PoF: entre {low} y {high}. Revise las fallidas o use otro método.»
+   La web muestra las cotas junto a la PoF siempre que existan (F9.8). Taylor no cambia.
+4. **Causa de la fallida en la referencia.** `ref_prob.py` toma la causa del estado del método (lo que el motor serializa
+   en `MethodResult.message`, decisión 20 de C1), no `warnings[0]` (que puede ser una nota de corte como
+   `truncated_mass`). Se regeneran las referencias afectadas, y la identidad de las filas compara también la causa.
+5. **Tolerancia de PoF en los modelos de minería.** `tol_caso` de la PoF Monte Carlo/LHS contra el oráculo pasa de 0,02
+   absoluto a 0,10 relativo a la referencia, con `max(tol_caso, 3·SE_dif)` (punto 7 de E19a). Con PoF de 0,01-0,04 el
+   0,02 absoluto no discriminaba. Se fija antes de volver a correr; si un caso falla, se retiene con su causa.
+6. **Cifras de E19a.4, corregidas** (manda sobre E19a.4, `FILAS.md` y `REGLA_CONVERSION.md`). Con truncamiento y
+   correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a +0,316 en las 9 filas V062. Con las
+   columnas de la tabla de `REGLA_CONVERSION.md` §3.2, 4 quedan fuera de `max(tol_caso, 3·SE)` (a, d, e y h, de +0,247 a
+   +0,316) y V062i queda dentro por 0,003 (+0,145 frente a 0,148); el «5 de 9» del texto de C2 contaba V062i.
+   `limitaciones.md` usa estas cifras.
+7. **Spencer en el rajo.** `limitaciones.md` documenta el caso con el texto de X51 §5, más el efecto en la PoF del punto 1
+   con las cifras de esta enmienda. La comparación del rajo con cSlope sigue solo con Bishop; la variante
+   `MIN-rajo-napa-kh-lhs` conserva Spencer y sus fallidas, que ahora se comparan también por causa.

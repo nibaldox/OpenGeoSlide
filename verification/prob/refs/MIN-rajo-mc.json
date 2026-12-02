@@ -1,0 +1,204 @@
+{
+ "_meta": {
+  "fila": "MIN-rajo-mc",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "metodo": "monte_carlo",
+  "samples": 10000,
+  "seed": 0,
+  "llamadas_al_cli": 10001
+ },
+ "variables": [
+  {
+   "id": "gsi",
+   "target": {
+    "material": "macizo",
+    "param": "gsi"
+   },
+   "dist": "normal",
+   "value": 45.0,
+   "sd": 5.0,
+   "effective_mean": 45.0,
+   "effective_sd": 5.0,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 100.0
+  },
+  {
+   "id": "mi",
+   "target": {
+    "material": "macizo",
+    "param": "mi"
+   },
+   "dist": "lognormal",
+   "value": 11.0,
+   "sd": 2.2,
+   "effective_mean": 11.0,
+   "effective_sd": 2.2,
+   "truncated": false,
+   "lower": 5e-324
+  },
+  {
+   "id": "ucs",
+   "target": {
+    "material": "macizo",
+    "param": "ucs"
+   },
+   "dist": "lognormal",
+   "value": 50000.0,
+   "sd": 10000.0,
+   "effective_mean": 50000.0,
+   "effective_sd": 10000.0,
+   "truncated": false,
+   "lower": 5e-324
+  },
+  {
+   "id": "disturbance",
+   "target": {
+    "material": "macizo",
+    "param": "disturbance"
+   },
+   "dist": "normal",
+   "value": 0.8,
+   "sd": 0.05,
+   "effective_mean": 0.7999933082767766,
+   "effective_sd": 0.04998661431399565,
+   "truncated": true,
+   "lower": 0.0,
+   "upper": 1.0
+  },
+  {
+   "id": "gamma",
+   "target": {
+    "material": "macizo",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 26.0,
+   "sd": 1.0,
+   "effective_mean": 26.0,
+   "effective_sd": 1.0,
+   "truncated": false,
+   "lower": 5e-324
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.4,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.4,
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [
+  "prob_truncated_variables"
+ ],
+ "reliability": {
+  "method": "monte_carlo",
+  "mode": "fixed_surface",
+  "samples": 10000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": -41.02672025305501,
+     "yc": 124.39130170429064,
+     "r": 130.98228504583594
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.3864212594996954,
+     "sd": 0.24280040569343866,
+     "min": 0.6527513680190037,
+     "max": 2.547388815917583,
+     "p5": 1.0247844218372912,
+     "p50": 1.3651619425157941,
+     "p95": 1.8149387429465695
+    },
+    "pof": {
+     "count": 390,
+     "value": 0.039,
+     "ci_low": 0.035379232816902695,
+     "ci_high": 0.04297481368086112
+    },
+    "beta": {
+     "normal": 1.5915181788764938,
+     "lognormal": 1.7929214227159367,
+     "pof_normal": 0.055746503789028026,
+     "pof_lognormal": 0.03649274467485618
+    },
+    "histogram": {
+     "min": 0.6527513680190037,
+     "max": 2.547388815917583,
+     "counts": [
+      4,
+      9,
+      20,
+      81,
+      154,
+      269,
+      482,
+      650,
+      895,
+      1007,
+      1100,
+      1079,
+      943,
+      808,
+      679,
+      531,
+      419,
+      298,
+      187,
+      143,
+      87,
+      44,
+      44,
+      22,
+      16,
+      15,
+      6,
+      2,
+      2,
+      4
+     ]
+    }
+   }
+  ]
+ }
+}

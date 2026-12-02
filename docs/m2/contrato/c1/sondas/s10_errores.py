@@ -47,7 +47,7 @@ CASES = [
     ("E-05b", doc(variables=[V(target={"material": "m"})]), "InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}"),
     ("E-06", doc(variables=[V(target={"material": "zz", "param": "cohesion"})]), "InvalidModel: la variable 'x' usa el material 'zz', que no existe"),
     ("E-07", doc(variables=[V(target={"material": "m", "param": "phi_r"})]),
-     "InvalidModel: el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)"),
+     "InvalidModel: el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance)"),
     ("E-08", doc(variables=[V(target={"material": "u", "param": "cohesion"})]),
      "InvalidModel: la variable 'x': el material 'u' con model \"undrained\" no admite el parámetro 'cohesion'"),
     ("E-09", doc(variables=[V(target={"water": "level"})]), 'InvalidModel: la variable \'x\': el target water solo admite "piezometric_shift"'),

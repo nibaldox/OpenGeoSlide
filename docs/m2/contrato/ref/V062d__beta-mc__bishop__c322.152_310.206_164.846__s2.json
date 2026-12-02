@@ -1,0 +1,183 @@
+{
+ "_meta": {
+  "fila": "V062d__beta-mc__bishop__c322.152_310.206_164.846__s2",
+  "id": "V062d-beta-mc-09",
+  "generador": "docs/m2/contrato/ref/gen_refs.py",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "metodo": "monte_carlo",
+  "samples": 10000,
+  "seed": 0,
+  "llamadas_al_cli": 10001
+ },
+ "variables": [
+  {
+   "id": "phase_ii_fill_cohesion",
+   "target": {
+    "material": "phase_ii_fill",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 143.64,
+   "sd": 79,
+   "effective_mean": 149.89047477028626,
+   "effective_sd": 72.82934414878451,
+   "truncated": true,
+   "lower": 0.0
+  },
+  {
+   "id": "phase_ii_fill_friction_angle",
+   "target": {
+    "material": "phase_ii_fill",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 15.0,
+   "sd": 9,
+   "effective_mean": 15.940228080309515,
+   "effective_sd": 8.124810764095006,
+   "truncated": true,
+   "lower": 0.0,
+   "upper": 89.0
+  },
+  {
+   "id": "phase_i_fill_cohesion",
+   "target": {
+    "material": "phase_i_fill",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 117.79,
+   "sd": 58.89,
+   "effective_mean": 121.04241130919849,
+   "effective_sd": 55.44684294498027,
+   "truncated": true,
+   "lower": 0.0
+  },
+  {
+   "id": "phase_i_fill_friction_angle",
+   "target": {
+    "material": "phase_i_fill",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 8.5,
+   "sd": 8.5,
+   "effective_mean": 10.944599752983017,
+   "effective_sd": 6.744985852272764,
+   "truncated": true,
+   "lower": 0.0,
+   "upper": 89.0
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   -0.55,
+   0.0,
+   0.0
+  ],
+  [
+   -0.55,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.1
+  ],
+  [
+   0.0,
+   0.0,
+   0.1,
+   1.0
+  ]
+ ],
+ "warnings": [
+  "prob_truncated_variables"
+ ],
+ "reliability": {
+  "method": "monte_carlo",
+  "mode": "fixed_surface",
+  "samples": 10000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": 322.152,
+     "yc": 310.206,
+     "r": 164.846
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [
+     "pof_zero_count"
+    ],
+    "status": "converged",
+    "fos": {
+     "mean": 2.658320520050763,
+     "sd": 0.22393865126905324,
+     "min": 1.9205930335329393,
+     "max": 3.572539494105804,
+     "p5": 2.2968243088627376,
+     "p50": 2.6543408363205323,
+     "p95": 3.0341030960540873
+    },
+    "pof": {
+     "count": 0,
+     "value": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.00038399837067659573,
+     "upper_bound": 0.0003
+    },
+    "beta": {
+     "normal": 7.405244742937913,
+     "lognormal": 11.584472910234066,
+     "pof_normal": 6.545440604463195e-14,
+     "pof_lognormal": 2.4699793458147093e-31
+    },
+    "histogram": {
+     "min": 1.9205930335329393,
+     "max": 3.572539494105804,
+     "counts": [
+      3,
+      8,
+      22,
+      33,
+      88,
+      146,
+      246,
+      355,
+      499,
+      622,
+      784,
+      941,
+      950,
+      994,
+      938,
+      812,
+      694,
+      544,
+      436,
+      325,
+      219,
+      129,
+      87,
+      59,
+      37,
+      18,
+      2,
+      6,
+      1,
+      2
+     ]
+    }
+   }
+  ]
+ }
+}

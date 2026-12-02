@@ -36,9 +36,9 @@ use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
 use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
-    AnalysisReport, BetaOut, FailureCount, FosStats, HistogramOut, PofOut, ProbVariableOut,
-    ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut, SensitivityMethodOut,
-    SensitivityOut, SensitivityVar, SurfaceOut, TaylorOut, TaylorTerm,
+    AnalysisReport, BetaOut, FailureCount, FailureSeenBy, FosStats, HistogramOut, PofBounds,
+    PofOut, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut,
+    SensitivityMethodOut, SensitivityOut, SensitivityVar, SurfaceOut, TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
@@ -50,6 +50,9 @@ pub const Z95: f64 = 1.959963984540054;
 /// The cause of a failed sample: the status of the engine and the reason, as `"<status>: <reason>"` in the samples and
 /// as a [`crate::report::FailureCount`] in the totals.
 pub type FailureCause = (crate::methods::SolveStatus, String);
+
+/// The factor of safety of every sample of one method (`None` in the failed ones) and the cause of each failed one.
+pub type SampleColumn = (Vec<Option<f64>>, Vec<Option<FailureCause>>);
 
 /// The name of a status as the report writes it (`snake_case`), the key of the order of the causes.
 pub(crate) fn status_name(status: SolveStatus) -> &'static str {
@@ -173,6 +176,9 @@ pub fn run(
         let sampled = method != ReliabilityMethod::Taylor;
         let search_per_sample = rel.mode() == ProbMode::SearchPerSample;
         let mut results = Vec::with_capacity(fixed.len());
+        // The factor of safety of every sample for every method, in index order: the ones that `failures_seen_by`
+        // (E19b.2) reads. Each method is evaluated once, as before.
+        let mut columns: Vec<SampleColumn> = Vec::new();
         for ((m, surface), method_report) in fixed.iter().zip(&report.results) {
             let surface_out = &method_report.surface;
             results.push(match &draw {
@@ -186,7 +192,7 @@ pub fn run(
                         *m,
                         (!search_per_sample).then_some(surface),
                     );
-                    reliability_stats(
+                    let stats = reliability_stats(
                         *m,
                         surface_out.clone(),
                         &f,
@@ -194,10 +200,19 @@ pub fn run(
                         &draw.x,
                         variables,
                         rel.store_samples(),
-                    )
+                    );
+                    columns.push((f, causes));
+                    stats
                 }
                 None => taylor(model, prepared, variables, &r, *m, (surface, surface_out))?,
             });
+        }
+        // E19b.2: what the other methods give in the failed samples of each one.
+        if draw.is_some() {
+            for (i, result) in results.iter_mut().enumerate() {
+                let methods: Vec<MethodKind> = fixed.iter().map(|(m, _)| *m).collect();
+                result.failures_seen_by = failures_seen_by(i, &methods, &columns);
+            }
         }
         out.reliability = Some(ReliabilityOut {
             method,
@@ -284,6 +299,10 @@ fn check_finite(out: &ProbabilisticReport) -> Result<(), OgsError> {
                 finite(p.ci_low, || at("pof.ci_low"))?;
                 finite(p.ci_high, || at("pof.ci_high"))?;
                 finite_opt(p.upper_bound, || at("pof.upper_bound"))?;
+                if let Some(b) = &p.bounds {
+                    finite(b.low, || at("pof.bounds.low"))?;
+                    finite(b.high, || at("pof.bounds.high"))?;
+                }
             }
             if let Some(b) = &m.beta {
                 for (name, x) in [
@@ -748,8 +767,7 @@ fn search_sample(
         Err(_) => return Err((SolveStatus::Invalid, "invalid_model".to_string())),
     };
     if report.status != SolveStatus::Converged {
-        let reason = report.warnings.first().cloned().unwrap_or_default();
-        return Err((report.status, reason));
+        return Err((report.status, status_reason(&report.warnings)));
     }
     match report.fos {
         Some(fos) if !fos.is_finite() => {
@@ -759,6 +777,34 @@ fn search_sample(
         Some(_) => Err((SolveStatus::Converged, "non_positive_fos".to_string())),
         None => Err((SolveStatus::Converged, "non_finite_fos".to_string())),
     }
+}
+
+/// The notes that the report writes in `warnings` before the reason of the state (`lib.rs`, `analyze_method`: the water
+/// note, the default `γw`, a load outside the mass, the notes of the reinforcements, the notes of the slicing and the
+/// advisories of the effective block of a search).
+const NOTES_BEFORE_THE_REASON: [&str; 11] = [
+    "water_above_ground",
+    crate::model::WATER_UNIT_WEIGHT_DEFAULT,
+    crate::loads::LOAD_OUTSIDE_MASS,
+    crate::reinforcement::REINFORCEMENT_OUTSIDE_MASS,
+    crate::reinforcement::REINFORCEMENT_COMPRESSION_IGNORED,
+    crate::reinforcement::STRUCTURAL_CHECKS_NOT_COVERED,
+    crate::reinforcement::REINFORCEMENT_ACTIVE_COMPRESSION,
+    crate::slicer::TRUNCATED_MASS,
+    crate::slicer::TRUNCATED_DRIVING_MASS,
+    "effective_width_below_min",
+    "effective_ends_outside_range",
+];
+
+/// The reason of a method that did not converge, read from the `warnings` of its report (`MethodResult.message` goes
+/// there, after the notes that precede it and before the notes of the state): the first warning that is not one of those
+/// notes, or empty. `warnings[0]` was `truncated_mass` when the mass was cut (E19b.4, X51). `ref_prob.status_reason`.
+pub fn status_reason(warnings: &[String]) -> String {
+    warnings
+        .iter()
+        .find(|w| !NOTES_BEFORE_THE_REASON.contains(&w.as_str()))
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Statistics, PoF and `β` of the valid samples, in index order, and the notes and warnings of the method
@@ -788,6 +834,7 @@ pub fn reliability_stats(
         n_valid,
         n_failed,
         failures: by_cause.into_counts(),
+        failures_seen_by: Vec::new(),
         fos: None,
         pof: None,
         beta: None,
@@ -830,6 +877,7 @@ pub fn reliability_stats(
             ci_low,
             ci_high,
             upper_bound: None,
+            bounds: None,
         };
         if count == 0 {
             // Rule of three; the web shows «PoF < 3/N», never «0 %».
@@ -837,6 +885,16 @@ pub fn reliability_stats(
             out.warnings.push(POF_ZERO_COUNT.to_string());
         } else if count < 10 {
             out.warnings.push(POF_FEW_FAILURES.to_string());
+        }
+        // E19b.1 and E19b.3: with failed samples, the PoF between counting them as safe and as failures, over the
+        // requested samples; the warning when counting them as failures could at least double the PoF.
+        if n_failed > 0 {
+            let low = count as f64 / n as f64;
+            let high = (count + n_failed) as f64 / n as f64;
+            pof.bounds = Some(PofBounds { low, high });
+            if count == 0 || high >= 2.0 * pof.value {
+                out.warnings.push(POF_FAILED_SENSITIVE.to_string());
+            }
         }
         out.pof = Some(pof);
         let (bn, bl) = (beta_normal(mu, sd), beta_lognormal(mu, sd));
@@ -863,12 +921,47 @@ pub fn reliability_stats(
     out
 }
 
+/// `failures_seen_by` of the method `this` (E19b.2): for each other method, of the samples in which `this` failed, how
+/// many converged in the other one and in how many of them the other one gave `F < 1`. `columns[k]` is the `(F, causes)`
+/// of `methods[k]`, in index order. Empty without failed samples or with a single method.
+pub fn failures_seen_by(
+    this: usize,
+    methods: &[MethodKind],
+    columns: &[SampleColumn],
+) -> Vec<FailureSeenBy> {
+    let failed: Vec<usize> = columns[this]
+        .0
+        .iter()
+        .enumerate()
+        .filter_map(|(k, f)| f.is_none().then_some(k))
+        .collect();
+    if failed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (other, (f, _)) in columns.iter().enumerate() {
+        if other == this {
+            continue;
+        }
+        let seen: Vec<f64> = failed.iter().filter_map(|&k| f[k]).collect();
+        out.push(FailureSeenBy {
+            method: methods[other],
+            n_converged: seen.len(),
+            n_below_one: seen.iter().filter(|&&v| v < 1.0).count(),
+        });
+    }
+    out
+}
+
 /// More than 1 % of the samples of a method failed (F9.4).
 pub const PROBABILISTIC_FAILED_SAMPLES: &str = "probabilistic_failed_samples";
 /// No valid sample has `F < 1`: `pof = 0` with the upper bound `3/n` (informative note, F9.4).
 pub const POF_ZERO_COUNT: &str = "pof_zero_count";
 /// Fewer than 10 failures: the PoF by count is poorly determined (warning, F9.4).
 pub const POF_FEW_FAILURES: &str = "pof_few_failures";
+/// Failed samples and `bounds.high ≥ 2·pof` (or `pof = 0`): counting them as failures could at least double the PoF
+/// (warning, E19b.3).
+pub const POF_FAILED_SENSITIVE: &str = "pof_failed_sensitive";
 
 /// First-order second-moment of Duncan (2000): `2n + 1` evaluations on the fixed surface, with the steps cut to the
 /// domain (`ref_prob.taylor`). **M2-E2.**
@@ -933,6 +1026,7 @@ pub(crate) fn taylor(
             n_valid,
             n_failed,
             failures: failed.into_counts(),
+            failures_seen_by: Vec::new(),
             fos: None,
             pof: None,
             beta: None,
@@ -979,6 +1073,7 @@ pub(crate) fn taylor(
         n_valid,
         n_failed: 0,
         failures: Vec::new(),
+        failures_seen_by: Vec::new(),
         fos: Some(FosStats {
             mean: f0,
             sd: sd_f,

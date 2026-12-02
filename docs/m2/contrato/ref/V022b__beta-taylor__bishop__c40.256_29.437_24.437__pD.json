@@ -1,0 +1,136 @@
+{
+ "_meta": {
+  "fila": "V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD",
+  "id": "V022b-beta-taylor-03",
+  "generador": "docs/m2/contrato/ref/gen_refs.py",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "metodo": "taylor",
+  "samples": null,
+  "seed": null,
+  "llamadas_al_cli": 8
+ },
+ "variables": [
+  {
+   "id": "layer_1_cohesion",
+   "target": {
+    "material": "layer_1",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 10.0,
+   "sd": 2,
+   "effective_mean": 10.000002973439882,
+   "effective_sd": 1.9999925663842704,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "layer_1_friction_angle",
+   "target": {
+    "material": "layer_1",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 12.0,
+   "sd": 3,
+   "effective_mean": 12.000401503393405,
+   "effective_sd": 2.999196858839739,
+   "truncated": true,
+   "lower": 0.0,
+   "upper": 89.0
+  },
+  {
+   "id": "layer_2_undrained_strength",
+   "target": {
+    "material": "layer_2",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 40.0,
+   "sd": 8,
+   "effective_mean": 40.00001189375953,
+   "effective_sd": 7.9999702655370815,
+   "truncated": false,
+   "lower": 0.0
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [
+  "prob_truncated_variables"
+ ],
+ "reliability": {
+  "method": "taylor",
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": 40.256,
+     "yc": 29.437,
+     "r": 24.437
+    },
+    "n_valid": 7,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1787735641033268,
+     "sd": 0.21808175695149665
+    },
+    "beta": {
+     "normal": 0.819754786472523,
+     "lognormal": 0.8048225450830806,
+     "pof_normal": 0.2061779553835566,
+     "pof_lognormal": 0.21046104488291006
+    },
+    "taylor": {
+     "fos_mean": 1.1787735641033268,
+     "sd": 0.21808175695149665,
+     "terms": [
+      {
+       "variable": "layer_1_cohesion",
+       "fos_plus": 1.1864583905971633,
+       "fos_minus": 1.1711143983310193,
+       "step_plus": 2,
+       "step_minus": 2,
+       "half_delta": 0.007671996133072012
+      },
+      {
+       "variable": "layer_1_friction_angle",
+       "fos_plus": 1.1919953038326339,
+       "fos_minus": 1.1643847295400926,
+       "step_plus": 3,
+       "step_minus": 3,
+       "half_delta": 0.013805287146270606
+      },
+      {
+       "variable": "layer_2_undrained_strength",
+       "fos_plus": 1.3954743504187106,
+       "fos_minus": 0.9604561566051883,
+       "step_plus": 8,
+       "step_minus": 8,
+       "half_delta": 0.21750909690676112
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

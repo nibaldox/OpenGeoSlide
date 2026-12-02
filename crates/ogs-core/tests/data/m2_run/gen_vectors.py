@@ -134,9 +134,42 @@ F, w = draw_with_failures(12, 1.3, 0.1, [(i, "nv") for i in range(12)])
 cases.append(case("none_valid", F, w))
 F, w = draw_with_failures(40, 1.2, 0.2, [(1, "bare"), (5, "nv"), (9, "np"), (20, "adm"), (21, "bare")])
 cases.append(case("store_samples_and_sorted_causes", F, w, store=True))
+# E19b.1 y E19b.3: las cotas de la PoF con fallidas, con y sin el aviso `pof_failed_sensitive` (conteos exactos).
+cases.append(case("bounds_without_warning", [0.9] * 40 + [1.3] * 360 + [None] * 5, [None] * 400 + [CAUSES["wa"]] * 5))
+cases.append(case("bounds_and_warning", [0.9] * 10 + [1.3] * 190 + [None] * 30, [None] * 200 + [CAUSES["wa"]] * 30))
+cases.append(case("bounds_edge_exactly_double", [0.9] * 20 + [1.3] * 180 + [None] * 25, [None] * 200 + [CAUSES["nv"]] * 25))
+cases.append(case("zero_count_with_failures", [1.3 + 1e-3 * i for i in range(290)] + [None] * 10, [None] * 290 + [CAUSES["wa"]] * 10))
 cases.append(case("two_valid_one_below", [0.95, 1.05] + [None] * 98, [None] * 2 + [CAUSES["wa"]] * 98))
 
-out = {"stats": stats, "wilson": wilson, "betas": betas, "pof_beta": pof_beta, "se_pof": se_pof, "reliability_stats": cases}
+# E19b.2: lo que ven los otros métodos en las fallidas de cada uno (tres métodos, una columna de F por método).
+def fsb_case(name, cols):
+    Fs = [np.array([np.nan if f is None else f for f in c], dtype=float) for c in cols]
+    names = ["bishop", "spencer", "janbu_simplified"][: len(cols)]
+    return {"name": name, "methods": names, "columns": [[None if np.isnan(f) else float(f) for f in F] for F in Fs],
+            "expected": [rp.failures_seen_by(i, names, Fs) for i in range(len(cols))]}
+
+
+fsb = [
+    fsb_case("three_methods", [[0.8, 1.1, None, 0.9, None, 1.5, None], [None, 1.2, None, 0.7, 1.4, None, None],
+                               [0.95, None, 1.0, 0.99, None, 0.5, 2.0]]),
+    fsb_case("one_method", [[0.8, None, 1.2]]),
+    fsb_case("no_failures", [[0.8, 1.1], [0.7, 1.2]]),
+    fsb_case("exactly_one_is_not_below_one", [[None, None, 1.2], [1.0, 1.0 - 1e-16, 0.5]]),
+]
+
+# E19b.4: la razón del estado dentro de `warnings` del CLI: el primer aviso que no es una nota anterior a ella.
+reasons = [[w, rp.status_reason(w)] for w in [
+    [], ["truncated_mass"], ["truncated_mass", "no_lambda_root", "hoek_brown_low_confinement"],
+    ["no_lambda_root"], ["water_above_ground", "truncated_mass", "no_admissible_root"],
+    ["water_unit_weight_default", "load_outside_mass", "reinforcement_outside_mass", "structural_checks_not_covered",
+     "truncated_driving_mass", "effective_width_below_min", "effective_ends_outside_range", "max_iterations", "truncated_mass"],
+    ["reinforcement_compression_ignored", "reinforcement_active_compression", "m_alpha_below_min"],
+    ["hoek_brown_low_confinement"], ["non_positive_fos"],
+]]
+assert [r for _, r in reasons] == ["", "", "no_lambda_root", "no_lambda_root", "no_admissible_root", "max_iterations",
+                                   "m_alpha_below_min", "hoek_brown_low_confinement", "non_positive_fos"], reasons
+
+out = {"stats": stats, "wilson": wilson, "betas": betas, "pof_beta": pof_beta, "se_pof": se_pof, "reliability_stats": cases, "failures_seen_by": fsb, "status_reason": reasons}
 # Los avisos que cada caso debe llevar (un control de la propia generación: si el RNG cambia, el generador se detiene).
 want = {"normal": [], "few_failures": ["pof_few_failures"], "zero_count": ["pof_zero_count"], "many_failures": [],
         "failed_over_1pct": ["probabilistic_failed_samples"], "failed_exactly_1pct_no_warning": [],

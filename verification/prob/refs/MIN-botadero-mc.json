@@ -1,0 +1,223 @@
+{
+ "_meta": {
+  "fila": "MIN-botadero-mc",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "metodo": "monte_carlo",
+  "samples": 10000,
+  "seed": 0,
+  "llamadas_al_cli": 20001
+ },
+ "variables": [
+  {
+   "id": "c",
+   "target": {
+    "material": "botadero",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 10.0,
+   "sd": 2.0,
+   "effective_mean": 10.000002973439882,
+   "effective_sd": 1.9999925663842704,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "phi",
+   "target": {
+    "material": "botadero",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 33.0,
+   "sd": 2.5,
+   "effective_mean": 33.0,
+   "effective_sd": 2.5,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 89.0
+  },
+  {
+   "id": "gamma",
+   "target": {
+    "material": "botadero",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 19.0,
+   "sd": 0.8,
+   "effective_mean": 19.0,
+   "effective_sd": 0.8,
+   "truncated": false,
+   "lower": 5e-324
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   -0.5,
+   0.0
+  ],
+  [
+   -0.5,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "monte_carlo",
+  "mode": "fixed_surface",
+  "samples": 10000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": -25.98242167057202,
+     "yc": 100.79791541238534,
+     "r": 104.09268850297376
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.176084509773239,
+     "sd": 0.08316738351095933,
+     "min": 0.871980911831783,
+     "max": 1.5552250909621312,
+     "p5": 1.0429690000188676,
+     "p50": 1.1734783645065665,
+     "p95": 1.318852040146274
+    },
+    "pof": {
+     "count": 158,
+     "value": 0.0158,
+     "ci_low": 0.013535241574453728,
+     "ci_high": 0.01843662244770949
+    },
+    "beta": {
+     "normal": 2.1172303653154563,
+     "lognormal": 2.261116690059944,
+     "pof_normal": 0.01712015074010082,
+     "pof_lognormal": 0.01187601606601812
+    },
+    "histogram": {
+     "min": 0.871980911831783,
+     "max": 1.5552250909621312,
+     "counts": [
+      1,
+      3,
+      13,
+      20,
+      50,
+      107,
+      169,
+      313,
+      429,
+      640,
+      863,
+      1006,
+      1127,
+      1120,
+      1031,
+      858,
+      676,
+      541,
+      368,
+      264,
+      172,
+      110,
+      48,
+      29,
+      24,
+      12,
+      3,
+      2,
+      0,
+      1
+     ]
+    }
+   },
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": -25.98242167057202,
+     "yc": 100.79791541238534,
+     "r": 104.09268850297376
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1745784159142023,
+     "sd": 0.08314224687226401,
+     "min": 0.8704408671630719,
+     "max": 1.5540330762938515,
+     "p5": 1.0415314877137514,
+     "p50": 1.1719828901044425,
+     "p95": 1.3173221041703627
+    },
+    "pof": {
+     "count": 164,
+     "value": 0.0164,
+     "ci_low": 0.014089949587910894,
+     "ci_high": 0.019081453636207512
+    },
+    "beta": {
+     "normal": 2.0997558098522004,
+     "lognormal": 2.240714666587786,
+     "pof_normal": 0.01787516367780859,
+     "pof_lognormal": 0.012522281729237928
+    },
+    "histogram": {
+     "min": 0.8704408671630719,
+     "max": 1.5540330762938515,
+     "counts": [
+      1,
+      3,
+      13,
+      20,
+      51,
+      107,
+      166,
+      315,
+      432,
+      637,
+      862,
+      1009,
+      1128,
+      1127,
+      1030,
+      853,
+      673,
+      542,
+      367,
+      264,
+      173,
+      108,
+      48,
+      29,
+      24,
+      12,
+      3,
+      2,
+      0,
+      1
+     ]
+    }
+   }
+  ]
+ }
+}

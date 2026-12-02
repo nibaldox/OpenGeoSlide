@@ -1,0 +1,220 @@
+{
+ "id": "MIN-rajo-mc",
+ "title": "Rajo con macizo Hoek-Brown, napa y kh (batería probabilística M2) · monte_carlo",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "rajo_hoek_brown",
+   "title": "Rajo con macizo Hoek-Brown, napa y kh (batería probabilística M2)",
+   "notes": "Sintético, sin valor publicado. Pared de 100 m a 57° global, macizo Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8, γ 26), piezométrica que sube desde y = −8 hasta y = 55 en la cresta y kh = 0,05. Variables: GSI, mi, σci, D y γ."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "macizo",
+    "name": "Macizo Hoek-Brown",
+    "model": "hoek_brown",
+    "unit_weight": 26.0,
+    "unit_weight_sat": null,
+    "ucs": 50000.0,
+    "gsi": 45.0,
+    "mi": 11.0,
+    "disturbance": 0.8
+   }
+  ],
+  "regions": [
+   {
+    "material": "macizo",
+    "polygon": [
+     [
+      -100,
+      -50
+     ],
+     [
+      -100,
+      0
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      65,
+      100
+     ],
+     [
+      250,
+      100
+     ],
+     [
+      250,
+      -50
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "seismic": {
+    "kh": 0.05,
+    "kv": 0.0
+   },
+   "surface": {
+    "type": "circle",
+    "xc": -41.02672025305501,
+    "yc": 124.39130170429064,
+    "r": 130.98228504583594
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "gsi",
+      "target": {
+       "material": "macizo",
+       "param": "gsi"
+      },
+      "dist": "normal",
+      "sd": 5.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "mi",
+      "target": {
+       "material": "macizo",
+       "param": "mi"
+      },
+      "dist": "lognormal",
+      "sd": 2.2,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "ucs",
+      "target": {
+       "material": "macizo",
+       "param": "ucs"
+      },
+      "dist": "lognormal",
+      "sd": 10000.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "disturbance",
+      "target": {
+       "material": "macizo",
+       "param": "disturbance"
+      },
+      "dist": "normal",
+      "sd": 0.05,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)",
+      "max": 1.0
+     },
+     {
+      "id": "gamma",
+      "target": {
+       "material": "macizo",
+       "param": "unit_weight"
+      },
+      "dist": "normal",
+      "sd": 1.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     }
+    ],
+    "correlations": [
+     {
+      "a": "gsi",
+      "b": "mi",
+      "rho": 0.4
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "samples": 10000,
+     "seed": 0,
+     "mode": "fixed_surface",
+     "store_samples": false
+    }
+   }
+  },
+  "water": {
+   "piezometric_line": [
+    [
+     -100,
+     -8
+    ],
+    [
+     0,
+     -3
+    ],
+    [
+     65,
+     55
+    ],
+    [
+     250,
+     75
+    ]
+   ]
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-rajo-mc.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 1.7837204980510226,
+   "tol_caso": 0.04,
+   "se_ref": 0.01710840452969244,
+   "seeds": 20,
+   "tolerance": 0.04,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "pof",
+   "binding": true,
+   "ref": 0.038579999999999996,
+   "tol_caso": 0.003858,
+   "tol_caso_rel": 0.1,
+   "se_ref": 0.0019259175371754626,
+   "seeds": 20,
+   "tolerance": 0.003858,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"
+  }
+ ],
+ "source": {
+  "reference": "Batería diferencial sintética de minería (F9.9, pata 3), sin valor publicado.",
+  "derived_from": "modelos de verification/prob/mining/models.py; oráculo cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "mining": true,
+  "notes": [
+   "Modelo sintético de minería, sin valor publicado: la referencia es el oráculo cSlope 0f07e7a y ref_prob.py.",
+   "Superficie fija: el círculo crítico de Bishop con el modelo en la media (mining/surfaces.json).",
+   "Oráculo: Taylor con search: false y Monte Carlo con 20 semillas sobre el documento convertido con verification/harness/to_cslope.py (mining/oracle_out.json)."
+  ]
+ }
+}

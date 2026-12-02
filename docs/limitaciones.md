@@ -4,7 +4,7 @@ OpenGeoSlide es software en desarrollo y no es una herramienta certificada. Esta
 versión actual (con la Fase 3a: formato v0.3, material no drenado, superficies polilínea, Morgenstern-Price y Janbu;
 con el bloque de refuerzos: formato v0.4; con el de grieta de tracción, agua embalsada y pilotes de Ito-Matsui: formato
 v0.5, publicado con la 0.4.0, con el bloque F3B de Hoek-Brown, SHANSEP y búsqueda no circular: formato v0.6, publicado con la
-0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, publicado con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18t), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
+0.5.0, y con la búsqueda global no circular del bloque CM: formato v0.7, publicado con la 0.6.0, y con el bloque M1: formato v0.8, publicado con la 0.7.0, según el contrato `briefs/07_CONTRATOS_M1.md` y sus enmiendas E18a a E18t, y con el bloque M2: análisis probabilístico, formato v0.9, todavía sin publicar, según `briefs/09_CONTRATOS_M2.md` y sus enmiendas E19a y E19b), los avisos que muestra la aplicación y las limitaciones numéricas conocidas del motor, con lo que cambió y lo que
 quedó retenido tras la revisión R10 (enmiendas E13l), más lo que corrigió la revisión R11 del bloque de refuerzos
 (enmiendas E14o) y lo que documenta la revisión R12 del bloque v0.5 (enmiendas E15l), más lo que corrigió la revisión R15 del bloque F3B
 (enmiendas E16v a E16z), más lo que cierra el bloque CM (contrato `briefs/06_CONTRATOS_CM.md`, enmiendas E17a a E17f, con la
@@ -54,6 +54,7 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   [más abajo](#grieta-de-tracción-y-agua-embalsada-formato-v05-qué-hace-y-qué-no).
 - **Sismo solo pseudoestático** (`kh` y `kv`, aplicados al peso del suelo, nunca a las cargas) y **cargas solo `udl` y
   `line`**. No hay análisis dinámico ni de desplazamientos.
+- **Análisis probabilístico, con límites** (formato v0.9, sin publicar): variables aleatorias sobre parámetros de los materiales, la napa y `kh`; confiabilidad por Monte Carlo, LHS o Taylor, y sensibilidad determinista. La PoF primaria es por conteo sobre una superficie fija, no se busca la superficie de cada muestra, y el truncamiento con correlación difiere de cSlope. Los detalles están [más abajo](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no).
 - **No está en PyPI ni en crates.io**: se instala desde la web, desde el código fuente o desde los assets del
   [GitHub Release](https://github.com/nibaldox/OpenGeoSlide/releases).
 
@@ -322,6 +323,8 @@ global no circular, con un pulido final
   dejó fuera (el *path search* no mejoró ningún caso válido y es el más caro, X37).
 
 Lo que queda fuera tras el bloque M1 (formato v0.8) está en [Resistencia de roca y discontinuidades](#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
+
+Lo que queda fuera del análisis probabilístico (formato v0.9) está en [Análisis probabilístico](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no), con la lista de lo pospuesto por F9.0.
 
 ## Refuerzos (formato v0.4): qué hace y qué no
 
@@ -953,8 +956,9 @@ salida, byte a byte, que la 0.4.0** (con la versión del motor normalizada): est
 - **`non_circular_large_change`.** Si el FS baja más de 15 % respecto del mejor círculo (el criterio de SLOPE/W), el motor lo
   avisa: puede ser un mecanismo real (V050b, con una capa débil: 1,5117 → 1,2388, −18,05 %) o una superficie con una geometría
   que conviene revisar.
-- **Determinismo.** No hay aleatoriedad: el resultado es el mismo en dos corridas y con o sin la característica `parallel`
-  del motor. La búsqueda circular de cSlope, en cambio, es estocástica (V085 ×4, [Verificación](verificacion.md)).
+- **Determinismo.** La búsqueda no circular no usa aleatoriedad: el resultado es el mismo en dos corridas y con o sin la
+  característica `parallel` del motor. **Desde la v0.9 sí hay muestreo** (análisis probabilístico): con la misma `seed` y el
+  mismo `samples`, la salida es la misma, con o sin `parallel` ([sección del análisis probabilístico](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no)). La búsqueda circular de cSlope, en cambio, es estocástica (V085 ×4, [Verificación](verificacion.md)).
 - **Retenidos de F3B** (`verification/pending/F3B/HOLD.json`): V105a (SHANSEP, arriba), V002 (búsqueda no circular, E16u, arriba) y V009c (aviso `interslice_shear_exceeds_strength`, E13k).
 
 ### Contacto entre materiales con Hoek-Brown o SHANSEP (E16v)
@@ -1204,6 +1208,165 @@ Una polilínea fija se ajusta al terreno (E13c): se prolonga a lo largo de su tr
 **Límite del borde exacto (E18r §2).** El motor lee los números del archivo con el lector rápido de `serde_json`, que puede quedar a 1 ulp del valor correctamente redondeado (por ejemplo, 36.901954838789756). En el borde exacto δ = a, la clase de una base puede depender de ese último dígito, y otro programa que lea el mismo archivo puede clasificarla distinto. Por eso la medición declara no concluyente |δ − a| ≤ 1·10⁻⁹° (E18q §1) y `joint_step` recomienda A < B; el lector no cambia en la 0.7.0, porque cambiarlo exige volver a medir la identidad con la 0.6.0.
 
 **Tramos cortos (RM1C3B-02).** El error de 1 ulp al leer los números crece como ulp/L en un tramo de longitud L. Con coordenadas de decenas de metros, en tramos de menos de unos 0,4 mm puede cambiar la clase de una base a más de 1·10⁻⁹° del borde, fuera de la banda de la medición; la batería no tiene tramos así (E18s). Para los tramos extremos diminutos de la polilínea, véase [Ajuste de la polilínea al terreno](#ajuste-de-la-polilínea-al-terreno-primer-cruce).
+
+## Análisis probabilístico (formato v0.9): qué hace y qué no
+
+El bloque `analysis.probabilistic` pone variables aleatorias sobre parámetros de los materiales, sobre la línea
+piezométrica (`water.piezometric_shift`) y sobre `analysis.seismic.kh`. Calcula la confiabilidad por Monte Carlo, por
+hipercubo latino (LHS) o por Taylor (FOSM), y la sensibilidad determinista de una variable a la vez. El formato está en
+[`formato-ogs-json.md`](formato-ogs-json.md#v09-análisis-probabilístico-y-sensibilidad). **El formato v0.9 no está publicado:**
+el motor del bloque se identifica como `ogs-core 0.7.0`. Las cifras de esta sección vienen de los archivos citados; las que
+salen de un prototipo Python o de una estimación lo dicen.
+
+### 1. Lo que se pospone (F9.0)
+
+Fuera de v0.9 (`briefs/09_CONTRATOS_M2.md`, F9.0):
+
+- **Variables sobre** `shansep`, `barton_bandis`, `shear_normal`, juntas, moduladora, residual, refuerzos, cargas y geometría.
+  El motor rechaza un parámetro que el material no tiene: con `ucs` o `strength_gradient` sobre `mohr_coulomb` responde
+  `InvalidModel: … el material 'soil' con model "mohr_coulomb" no admite el parámetro 'ucs'` (probado con el CLI del bloque).
+  No probé uno a uno cada material de la lista.
+- **Distribuciones beta, exponencial y gamma.** El esquema rechaza cualquier otra distribución: con `gamma` responde
+  `unknown variant `gamma`, expected one of `normal`, `lognormal`, `uniform`, `triangular``.
+- **Variabilidad espacial** y **superficie crítica probabilística.** `search_per_sample` repite la búsqueda determinista
+  en cada muestra; no hay una búsqueda sobre la distribución.
+- **Progreso por lotes en la web.**
+
+### 2. Truncamiento con correlación frente a cSlope (E19a.4)
+
+F9.2 trunca cada variable con su CDF exacta, `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, y después aplica la cópula gaussiana. cSlope
+rechaza el vector entero y vuelve a muestrear (hasta 100 intentos, X48 §6.2). Con variables independientes las dos leyes coinciden: las
+diferencias son ≤ 0,001 en β con N = 10⁵ (`docs/m2/contrato/c2/REGLA_CONVERSION.md` §3.2). Con **correlación y
+truncamiento a la vez** difieren. En V062 (ρ(c, φ) = −0,55 en Phase II, P(φ < 0) = 16 %), el rechazo conjunto acepta
+el 75,6 % de los vectores y lleva ρ a −0,47; la CDF por variable conserva la cópula (ρ lograda −0,54). Son cifras de
+`REGLA_CONVERSION.md` §3.2, con 100 000 muestras por esquema y el motor v0.7.0 como evaluador de F:
+
+| fila | Δβ_LN (F9.2 − cSlope) | 3·SE (N = 10⁴) | fuera de la banda |
+|---|---|---|---|
+| V062a | +0,316 | 0,238 | sí |
+| V062b | +0,035 | 0,107 | no |
+| V062c | +0,037 | 0,105 | no |
+| V062d | +0,307 | 0,239 | sí |
+| V062e | +0,307 | 0,223 | sí |
+| V062f | +0,067 | 0,116 | no |
+| V062g | +0,106 | 0,131 | no |
+| V062h | +0,247 | 0,129 | sí |
+| V062i | +0,145 | 0,148 | no (por 0,003) |
+
+Con truncamiento y correlación a la vez, el β lognormal de F9.2 supera al de cSlope en +0,035 a +0,316 en las nueve
+filas V062, siempre por arriba (menos masa en la cola de baja resistencia). Cuatro quedan fuera de `max(tol_caso, 3·SE)`:
+a, d, e y h, de +0,247 a +0,316; V062i queda dentro por 0,003 (+0,145 frente a 0,148). Para las filas V062, la referencia
+vinculante es la de F9.2 (`ref_f92`, E19a.4) y la banda de cSlope es informativa. Un usuario que compare β_LN con cSlope
+en esas filas verá diferencias de hasta +0,316. No se ajustó ninguna tolerancia (E19a.7).
+
+### 3. PoF por conteo y Φ(−β) no coinciden
+
+La PoF primaria es la de conteo, `#(F < 1)/n_válidas`; Φ(−β) se reporta como cifra secundaria con su etiqueta (F9.4).
+Ambas no coinciden en la cola. Medido con el **prototipo Python** de X48 §3.1 (no con el motor), en el caso V101 con la
+especificación de X48 §6.1, N = 10⁵ y semillas 1 a 3: el conteo es 0,00042 a 0,00064 y Φ(−β_LN) es 0,00155 a 0,00158.
+La fracción con FS < 1 queda así **2,4 a 3,7 veces menor** que Φ(−β_LN). La causa medida es que la cola real de F es más
+delgada que la lognormal: con N = 10⁵, el cuantil 0,001 de F vale 1,020 y Φ(−β_N) = 0,0047 frente a 0,00042 de conteo
+(X48 §3.1).
+
+Consecuencias: con conteo 0, la PoF es 0 con límite superior `3/n_válidas` (regla de tres); con 0 < conteo < 10, el motor
+avisa `pof_few_failures`. Taylor asume lognormal y solo da Φ(−β_LN) (X48 §4.3), y no informa PoF por conteo (F9.4). Para
+comparar con Taylor hay que comparar β, no la PoF por conteo.
+
+### 4. `fixed_surface` no busca la superficie de cada muestra
+
+El modo por omisión (F9.4) evalúa **una** superficie en todas las muestras: la de `analysis.surface`, o la de la búsqueda
+determinista de cada método con el modelo en la media, calculada una vez. La PoF es, por tanto, la probabilidad de que
+F < 1 sobre esa superficie. Si la superficie crítica cambia con las variables, la PoF no la captura. El modo
+`search_per_sample` repite la búsqueda completa en cada muestra. X49 §4 estima ese costo en 3 477 a 13 255 veces el de
+una superficie fija (cifras de `circular/fija` con el CLI v0.7.0; es una extrapolación, `[inferido]`). El motor no pone
+tope. La web sí lo pondrá en 200 muestras (F9.8), pero esta rama todavía no lo aplica: la tarjeta de resultados, el tope y
+el aviso de costo de la web son del bloque M2-WB, que no está integrado aquí.
+
+### 5. Costo de `fixed_surface` (F9.5)
+
+La meta es que una muestra cueste no más de 1,5 veces una evaluación de superficie fija del mismo método. La prueba
+`f9_5_cost_per_sample_against_a_fixed_surface_evaluation` de `crates/ogs-core/src/prob/run.rs` la impone. El banco de M2-E2
+midió 1,00 a 1,02 veces (commit `25c8cc15`; el mensaje del commit es la única fuente: el repositorio no guarda la tabla ni
+dice en qué máquina se midió).
+
+### 6. Identidad nativo/WASM (F9.3): no medida
+
+F9.3 pide que nativo y WASM den los mismos conteos y estadísticos dentro de 1e-12 relativo. En este bloque solo se verifica
+el motor nativo contra `ref_prob.py` (E19a.7). No hay prueba que compare WASM con nativo en `crates/ogs-core/tests/m2_*.rs`
+ni en `apps/web`. El riesgo es real: el motor llama `sin`, `cos`, `exp`, `ln` y `powf` del `std` en 16 archivos (X48 §5.1, medido sobre la
+v0.7.0). El módulo probabilístico usa fdlibm para `erfc` (`crates/ogs-core/src/prob/sample.rs`).
+
+### 7. Lo que el muestreo no iguala a cSlope
+
+- **La muestra `k` no es la de cSlope.** cSlope usa otro generador (mulberry32); el criterio de comparación es estadístico y
+  no muestra a muestra (`REGLA_CONVERSION.md` §2, punto 7).
+- **γsat (E19a.3).** Si el material declara `unit_weight_sat`, una variable sobre `unit_weight` lo desplaza en la misma
+  cantidad, como cSlope. F9.2 original no lo decía. Si el valor desplazado queda ≤ 0, la muestra es fallida con la causa
+  `invalid_unit_weight_sat`.
+- **Muestras fallidas.** No entran en el denominador de la PoF. Si son más del 1 % de N, el motor avisa
+  `probabilistic_failed_samples`. Con menos de 2 válidas, el método queda en `NotConverged("prob_no_valid_samples")` y no
+  informa estadísticos. Una PoF calculada sobre pocas válidas describe solo las muestras que convergieron. Con fallidas,
+  el informe trae además las cotas de la PoF, lo que ven los otros métodos y el aviso `pof_failed_sensitive`
+  ([sección 8](#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b)).
+- **Taylor es lineal.** Su β vale mientras F sea casi lineal en las variables. X48 §0 compara en dos casos: Taylor da β 2,95
+  frente a 2,98 ± 0,10 de Monte Carlo (caso A), y 1,41 frente a 1,43 ± 0,05 (caso B). Esos son valores del prototipo, no del motor.
+- **Sensibilidad (F9.6).** Varía una variable a la vez, con las demás en la media. No ve interacciones entre variables.
+
+### 8. Muestras fallidas: la cola débil y las cotas de la PoF (E19b)
+
+Una muestra es fallida cuando el método no converge o su FS no es finito y positivo (F9.4). No entra en el denominador de la
+PoF. Eso es del lado inseguro cuando las fallidas son las muestras débiles, que es donde está la cola de F.
+
+**Cotas de la PoF (E19b.1).** Con `n_failed > 0`, Monte Carlo y LHS informan `pof.bounds = { low, high }`, con
+`low = #(F < 1)/N` (las fallidas como seguras) y `high = (#(F < 1) + n_failed)/N` (las fallidas como fallas), `N` las muestras
+pedidas. La PoF primaria sigue siendo la de F9.4 y queda entre las dos. Sin fallidas, el campo no se serializa.
+
+**Lo que ven los otros métodos (E19b.2).** Con más de un método, cada método con fallidas informa `failures_seen_by`: por cada
+otro método, cuántas de sus muestras fallidas convergieron en él y en cuántas dio F < 1.
+
+**Aviso `pof_failed_sensitive` (E19b.3).** Cuando hay fallidas y `bounds.high ≥ 2·pof` (o `pof = 0`), contar las fallidas como
+fallas podría al menos duplicar la PoF. El aviso no dice que la PoF sea errónea: dice que depende de lo que se suponga de
+las muestras que no convergieron. Taylor no tiene PoF por conteo y no cambia.
+
+**El rajo con Hoek-Brown (E19b.7, X51).** El caso `MIN-rajo-napa-kh-lhs` (`verification/prob/cases/`: GSI y mi, la napa y `kh`
+como variables; LHS de 2000 muestras, semilla 0, Bishop y Spencer sobre el mismo círculo) da, con el CLI del bloque:
+
+| | Bishop | Spencer |
+|---|---|---|
+| válidas / fallidas | 2000 / 0 | 1768 / 232 (`no_lambda_root`) |
+| PoF por conteo | 41/2000 = 0,0205 | 14/1768 = 0,0079 |
+| `pof.bounds` | no hay | 14/2000 = 0,0070 a 246/2000 = 0,123 |
+| FS mínimo | 0,788 | 0,942 |
+| β lognormal | 2,18 | 2,53 |
+| `failures_seen_by` | no hay | Bishop: las 232 convergen y 23 dan F < 1 |
+| avisos | — | `probabilistic_failed_samples`, `pof_failed_sensitive` |
+
+Las 232 fallidas de Spencer son las muestras débiles (GSI y σci bajos; D y γ altos). La PoF de Spencer (0,0079) es menos
+de la mitad de la de Bishop (0,0205) sobre las mismas muestras y el mismo círculo, y excluir esas muestras del
+denominador da una PoF menor y un β mayor que los de las muestras que sí se evaluaron: del lado inseguro. En ese caso, compare
+con Bishop, que converge en las 2000, y lea la PoF de Spencer con sus cotas. La tasa de fallo depende de la superficie: con las
+10 000 muestras de Monte Carlo de `MIN-rajo-mc` (semilla 0) evaluadas con Spencer, Spencer no converge en 143 (1,4 %) sobre el
+círculo de Bishop y en 408 (4,1 %) sobre el que Spencer encuentra con el modelo en la media (X51 §1; con el círculo de Bishop,
+el CLI del bloque y el v0.7.0 en modo determinista dan los mismos estados muestra a muestra).
+
+**Spencer con raíz de λ fuera de la admisibilidad (bajo confinamiento Hoek-Brown).** La razón de estado es `no_lambda_root`, no
+`truncated_mass`: `truncated_mass` es una nota informativa de corte de la masa (E10a) que va primero en `warnings`, y la razón
+del estado va después (X51 §2). En algunas superficies de bajo confinamiento (GSI bajo, σci bajo, D alto), la raíz de momentos
+de Spencer tiene λ ≈ 1,05 a 1,07 y un F justo por debajo de la cota de admisibilidad `m_α(λ)` (E11b), que sube con λ. Con 50
+dovelas la raíz queda fuera del rango admisible y el motor informa `not_converged` con `no_lambda_root`. En la muestra k16 de
+X51 (GSI 32,78; σci 49 546 kPa; D 0,876; γ 27,87) la misma superficie converge con 40 dovelas (FS 0,869914; cSlope 0,869999) y no
+con 50, y Bishop converge en ambas (0,8605 y 0,8603); las cifras se reprodujeron con el CLI del bloque. cSlope converge con 50 dovelas;
+no se verificó por qué. La guarda no se relaja (E11b; relajarla ya dio raíces espurias, M1-BB-02). **Qué hacer:** pruebe
+otro número de dovelas (por ejemplo 40 o 60), use Bishop o Morgenstern-Price, o use la búsqueda. Un `not_converged` con
+`no_lambda_root` y un vecino de cSlope convergente no indica un FS erróneo. La comparación del rajo con cSlope de la batería
+se hace solo con Bishop; la variante con Spencer solo se compara con `ref_prob.py`, con las fallidas contadas también por causa.
+
+### 9. Lo que el bloque no mide todavía
+
+- La web de esta rama no tiene la tarjeta de resultados, el histograma, la CDF ni el tornado del análisis probabilístico: son del bloque M2-WB.
+- No hay medición de la identidad nativo/WASM (sección 6).
+- La verificación cubre 26 filas de cSlope y 7 casos de minería contra el oráculo. Lo que no cubre está en
+  [verificacion.md](verificacion.md#análisis-probabilístico-formato-v09).
 
 ## Diseño de muros (`.ogw.json` v0.1 y v0.2): qué hace y qué no
 

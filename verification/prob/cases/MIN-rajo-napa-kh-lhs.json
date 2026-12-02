@@ -1,0 +1,192 @@
+{
+ "id": "MIN-rajo-napa-kh-lhs",
+ "title": "Rajo con macizo Hoek-Brown: la napa y kh como variables (solo identidad con ref_prob.py) · latin_hypercube",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "rajo_hoek_brown_napa_kh",
+   "title": "Rajo con macizo Hoek-Brown: la napa y kh como variables (solo identidad con ref_prob.py)",
+   "notes": "Sintético, sin valor publicado. Pared de 100 m a 57° global, macizo Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8, γ 26), piezométrica que sube desde y = −8 hasta y = 55 en la cresta y kh = 0,05. Variables: GSI, mi, σci, D y γ. Variante: además de GSI y mi (ρ 0,4), el desplazamiento de la napa (uniforme −10 a +2,5 m) y kh (triangular 0 a 0,12, moda 0,05); LHS."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "macizo",
+    "name": "Macizo Hoek-Brown",
+    "model": "hoek_brown",
+    "unit_weight": 26.0,
+    "unit_weight_sat": null,
+    "ucs": 50000.0,
+    "gsi": 45.0,
+    "mi": 11.0,
+    "disturbance": 0.8
+   }
+  ],
+  "regions": [
+   {
+    "material": "macizo",
+    "polygon": [
+     [
+      -100,
+      -50
+     ],
+     [
+      -100,
+      0
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      65,
+      100
+     ],
+     [
+      250,
+      100
+     ],
+     [
+      250,
+      -50
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop",
+    "spencer"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "seismic": {
+    "kh": 0.05,
+    "kv": 0.0
+   },
+   "surface": {
+    "type": "circle",
+    "xc": -41.02672025305501,
+    "yc": 124.39130170429064,
+    "r": 130.98228504583594
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "gsi",
+      "target": {
+       "material": "macizo",
+       "param": "gsi"
+      },
+      "dist": "normal",
+      "sd": 5.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "mi",
+      "target": {
+       "material": "macizo",
+       "param": "mi"
+      },
+      "dist": "lognormal",
+      "sd": 2.2,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "napa",
+      "target": {
+       "water": "piezometric_shift"
+      },
+      "dist": "uniform",
+      "min": -10.0,
+      "max": 2.5,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "kh",
+      "target": {
+       "seismic": "kh"
+      },
+      "dist": "triangular",
+      "min": 0.0,
+      "max": 0.12,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     }
+    ],
+    "correlations": [
+     {
+      "a": "gsi",
+      "b": "mi",
+      "rho": 0.4
+     }
+    ],
+    "reliability": {
+     "method": "latin_hypercube",
+     "samples": 2000,
+     "seed": 0,
+     "mode": "fixed_surface",
+     "store_samples": false
+    }
+   }
+  },
+  "water": {
+   "piezometric_line": [
+    [
+     -100,
+     -8
+    ],
+    [
+     0,
+     -3
+    ],
+    [
+     65,
+     55
+    ],
+    [
+     250,
+     75
+    ]
+   ]
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-rajo-napa-kh-lhs.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-rajo-napa-kh-lhs.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  }
+ ],
+ "source": {
+  "reference": "Batería diferencial sintética de minería (F9.9, pata 3), sin valor publicado.",
+  "derived_from": "modelos de verification/prob/mining/models.py; oráculo cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "mining": true,
+  "notes": [
+   "Modelo sintético de minería, sin valor publicado: la referencia es el oráculo cSlope 0f07e7a y ref_prob.py.",
+   "Superficie fija: el círculo crítico de Bishop con el modelo en la media (mining/surfaces.json).",
+   "Oráculo: Taylor con search: false y Monte Carlo con 20 semillas sobre el documento convertido con verification/harness/to_cslope.py (mining/oracle_out.json).",
+   "La napa y kh como variables no están en cSlope (reliability.rs solo varía campos del modelo del material): solo identidad con ref_prob.py."
+  ]
+ }
+}

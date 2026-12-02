@@ -1,0 +1,155 @@
+{
+ "_meta": {
+  "fila": "V021b__pf-mc__bishop__c-19.814_20.872_33.062__s2",
+  "id": "V021b-pf-mc-01",
+  "generador": "docs/m2/contrato/ref/gen_refs.py",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "metodo": "monte_carlo",
+  "samples": 10000,
+  "seed": 0,
+  "llamadas_al_cli": 10001
+ },
+ "variables": [
+  {
+   "id": "clay_1_undrained_strength",
+   "target": {
+    "material": "clay_1",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 55.0,
+   "sd": 20.4,
+   "effective_mean": 55.21560465235834,
+   "effective_sd": 20.1061000384006,
+   "truncated": true,
+   "lower": 0.0
+  },
+  {
+   "id": "clay_2_undrained_strength",
+   "target": {
+    "material": "clay_2",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 43.0,
+   "sd": 8.2,
+   "effective_mean": 43.00000349540714,
+   "effective_sd": 8.199990835207105,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "clay_3_undrained_strength",
+   "target": {
+    "material": "clay_3",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 56.0,
+   "sd": 13.2,
+   "effective_mean": 56.000650484964524,
+   "effective_sd": 13.198620095254494,
+   "truncated": true,
+   "lower": 0.0
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [
+  "prob_truncated_variables"
+ ],
+ "reliability": {
+  "method": "monte_carlo",
+  "mode": "fixed_surface",
+  "samples": 10000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": -19.814,
+     "yc": 20.872,
+     "r": 33.062
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1147696696545115,
+     "sd": 0.18714352655810254,
+     "min": 0.3711812506381092,
+     "max": 1.8194947820566116,
+     "p5": 0.8054167271481563,
+     "p50": 1.1149292515287663,
+     "p95": 1.417765898614587
+    },
+    "pof": {
+     "count": 2651,
+     "value": 0.2651,
+     "ci_low": 0.2565403767686736,
+     "ci_high": 0.2738400256658702
+    },
+    "beta": {
+     "normal": 0.6132708502683843,
+     "lognormal": 0.5683565289085398,
+     "pof_normal": 0.26984863213147947,
+     "pof_lognormal": 0.284896450934491
+    },
+    "histogram": {
+     "min": 0.3711812506381092,
+     "max": 1.8194947820566116,
+     "counts": [
+      3,
+      2,
+      0,
+      9,
+      23,
+      46,
+      72,
+      145,
+      202,
+      312,
+      452,
+      609,
+      753,
+      942,
+      1001,
+      1036,
+      982,
+      892,
+      767,
+      609,
+      413,
+      314,
+      164,
+      112,
+      62,
+      44,
+      21,
+      7,
+      5,
+      1
+     ]
+    }
+   }
+  ]
+ }
+}

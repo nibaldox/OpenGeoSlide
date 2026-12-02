@@ -1,0 +1,186 @@
+{
+ "_meta": {
+  "fila": "MIN-botadero-taylor",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "metodo": "taylor",
+  "samples": null,
+  "seed": null,
+  "llamadas_al_cli": 15
+ },
+ "variables": [
+  {
+   "id": "c",
+   "target": {
+    "material": "botadero",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 10.0,
+   "sd": 2.0,
+   "effective_mean": 10.000002973439882,
+   "effective_sd": 1.9999925663842704,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "phi",
+   "target": {
+    "material": "botadero",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 33.0,
+   "sd": 2.5,
+   "effective_mean": 33.0,
+   "effective_sd": 2.5,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 89.0
+  },
+  {
+   "id": "gamma",
+   "target": {
+    "material": "botadero",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 19.0,
+   "sd": 0.8,
+   "effective_mean": 19.0,
+   "effective_sd": 0.8,
+   "truncated": false,
+   "lower": 5e-324
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   -0.5,
+   0.0
+  ],
+  [
+   -0.5,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "taylor",
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": -25.98242167057202,
+     "yc": 100.79791541238534,
+     "r": 104.09268850297376
+    },
+    "n_valid": 7,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1731106968784923,
+     "sd": 0.08263997554225558
+    },
+    "beta": {
+     "normal": 2.094757358561622,
+     "lognormal": 2.2340573588484243,
+     "pof_normal": 0.018096283738761838,
+     "pof_lognormal": 0.012739649609262008
+    },
+    "taylor": {
+     "fos_mean": 1.1731106968784923,
+     "sd": 0.08263997554225558,
+     "terms": [
+      {
+       "variable": "c",
+       "fos_plus": 1.2105381050227337,
+       "fos_minus": 1.1356803968145277,
+       "step_plus": 2.0,
+       "step_minus": 2.0,
+       "half_delta": 0.037428854104103015
+      },
+      {
+       "variable": "phi",
+       "fos_plus": 1.2701073434260401,
+       "fos_minus": 1.0814649246520298,
+       "step_plus": 2.5,
+       "step_minus": 2.5,
+       "half_delta": 0.09432120938700517
+      },
+      {
+       "variable": "gamma",
+       "fos_plus": 1.1655521442795524,
+       "fos_minus": 1.1813370336259963,
+       "step_plus": 0.8,
+       "step_minus": 0.8,
+       "half_delta": -0.007892444673221921
+      }
+     ]
+    }
+   },
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": -25.98242167057202,
+     "yc": 100.79791541238534,
+     "r": 104.09268850297376
+    },
+    "n_valid": 7,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1715955220633418,
+     "sd": 0.0826165111792797
+    },
+    "beta": {
+     "normal": 2.0770124471968523,
+     "lognormal": 2.213389599200785,
+     "pof_normal": 0.018900205205312562,
+     "pof_lognormal": 0.013435398552504717
+    },
+    "taylor": {
+     "fos_mean": 1.1715955220633418,
+     "sd": 0.0826165111792797,
+     "terms": [
+      {
+       "variable": "c",
+       "fos_plus": 1.2088239780423118,
+       "fos_minus": 1.1343767578071458,
+       "step_plus": 2.0,
+       "step_minus": 2.0,
+       "half_delta": 0.03722361011758302
+      },
+      {
+       "variable": "phi",
+       "fos_plus": 1.2685429212279182,
+       "fos_minus": 1.0799963481125734,
+       "step_plus": 2.5,
+       "step_minus": 2.5,
+       "half_delta": 0.09427328655767242
+      },
+      {
+       "variable": "gamma",
+       "fos_plus": 1.164075789294774,
+       "fos_minus": 1.1797767796063663,
+       "step_plus": 0.8,
+       "step_minus": 0.8,
+       "half_delta": -0.007850495155796167
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

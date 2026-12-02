@@ -12,9 +12,9 @@ rajo: x en [-100, 250], y en [-50, 100]; piezométrica a y = 62.5; kh = 0,01
    mi: 12.0 → 14.0 ; piezométrica y: 62.5 → 65.0 ; kh: 0.01 → 0.02
    el documento original no cambió (copia profunda): True
 
-== monte_carlo ==  (6.5 s)   avisos globales: []
+== monte_carlo ==  (6.3 s)   avisos globales: []
    bishop   superficie {xc -430.35, yc 644.22, r 774.74}  n_valid 300 n_failed 0  FS μ 0.9910 σ 0.0156  β_N -0.581  β_LN -0.586  PoF 209/300  []
-   spencer  superficie {xc -279.74, yc 501.92, r 564.36}  n_valid 92 n_failed 208  FS μ 1.0378 σ 0.0135  β_N 2.802  β_LN 2.848  PoF 0/92  ['probabilistic_failed_samples', 'pof_zero_count']
+   spencer  superficie {xc -279.74, yc 501.92, r 564.36}  n_valid 92 n_failed 208  FS μ 1.0378 σ 0.0135  β_N 2.802  β_LN 2.848  PoF 0/92  ['probabilistic_failed_samples', 'pof_zero_count', 'pof_failed_sensitive']
    tornado bishop (5 puntos, ±1,5 sd):
       kh     FS [1.0213 → 0.9504] swing 0.0709
       napa   FS [0.9925 → 1.0085] swing 0.0159
@@ -28,20 +28,20 @@ rajo: x en [-100, 250], y en [-50, 100]; piezométrica a y = 62.5; kh = 0,01
       mi     FS [1.0473 → 1.0473] swing 0.0000
       ucs    FS [1.0473 → 1.0473] swing 0.0000
       D      FS [1.0473 → 1.0473] swing 0.0000
-      gamma  FS [null → 1.0426] swing null   sin FS en 2 de 5 puntos: (24.5, 'not_converged: water_above_ground')
-      napa   FS [1.0520 → null] swing null   sin FS en 3 de 5 puntos: (-7.5, 'not_converged: water_above_ground')
-      kh     FS [null → 1.0042] swing null   sin FS en 2 de 5 puntos: (0.0, 'not_converged: water_above_ground')
+      gamma  FS [null → 1.0426] swing null   sin FS en 2 de 5 puntos: (24.5, 'not_converged: no_lambda_root')
+      napa   FS [1.0520 → null] swing null   sin FS en 3 de 5 puntos: (-7.5, 'not_converged: no_lambda_root')
+      kh     FS [null → 1.0042] swing null   sin FS en 2 de 5 puntos: (0.0, 'not_converged: no_lambda_root')
 
-== latin_hypercube ==  (6.4 s)   avisos globales: []
+== latin_hypercube ==  (6.2 s)   avisos globales: []
    bishop   superficie {xc -430.35, yc 644.22, r 774.74}  n_valid 300 n_failed 0  FS μ 0.9903 σ 0.0153  β_N -0.635  β_LN -0.640  PoF 206/300  []
-   spencer  superficie {xc -279.74, yc 501.92, r 564.36}  n_valid 97 n_failed 203  FS μ 1.0381 σ 0.0123  β_N 3.086  β_LN 3.138  PoF 0/97  ['probabilistic_failed_samples', 'pof_zero_count']
+   spencer  superficie {xc -279.74, yc 501.92, r 564.36}  n_valid 97 n_failed 203  FS μ 1.0381 σ 0.0123  β_N 3.086  β_LN 3.138  PoF 0/97  ['probabilistic_failed_samples', 'pof_zero_count', 'pof_failed_sensitive']
 
-== taylor ==  (5.6 s)   avisos globales: []
+== taylor ==  (5.4 s)   avisos globales: []
    bishop   superficie {xc -430.35, yc 644.22, r 774.74}  n_valid 15 n_failed 0  FS μ 0.9970 σ 0.0159  β_N -0.186  β_LN -0.194  []
-   spencer  status not_converged (prob_no_valid_samples); n_valid 11 n_failed 4; fallidas por causa: [{'status': 'not_converged', 'reason': 'water_above_ground', 'count': 4}]
+   spencer  status not_converged (prob_no_valid_samples); n_valid 11 n_failed 4; fallidas por causa: [{'status': 'not_converged', 'reason': 'no_lambda_root', 'count': 4}]
    Taylor bishop: gsi ΔF/2=+0.0006; mi ΔF/2=-0.0001; ucs ΔF/2=+0.0002; D ΔF/2=-0.0002; gamma ΔF/2=-0.0030; napa ΔF/2=+0.0045; kh ΔF/2=-0.0149
 
 == search_per_sample sobre V101, 30 muestras (cada muestra repite la búsqueda del documento) ==
-   2.3 s (75 ms por muestra; X49 midió 70 ms por búsqueda de V101); n_valid 30; FS μ 1.3343 σ 0.1301 (fixed_surface con N = 2000: μ 1.3371 σ 0.1312)
+   2.2 s (73 ms por muestra; X49 midió 70 ms por búsqueda de V101); n_valid 30; FS μ 1.3343 σ 0.1301 (fixed_surface con N = 2000: μ 1.3371 σ 0.1312)
    mismas 30 muestras: FS de búsqueda por muestra ≤ FS de superficie fija en 30 de 30; mínimo de la diferencia -0.0277, máx +0.0000
    (la búsqueda por muestra puede hallar una superficie con FS menor que el círculo fijo: la PoF de la ladera es ≥ la de la superficie fija, X48 §2.2)

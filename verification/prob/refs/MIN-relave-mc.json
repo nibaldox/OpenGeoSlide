@@ -1,0 +1,221 @@
+{
+ "_meta": {
+  "fila": "MIN-relave-mc",
+  "generador": "verification/prob/mining/build_mining.py",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "metodo": "monte_carlo",
+  "samples": 10000,
+  "seed": 0,
+  "llamadas_al_cli": 20001
+ },
+ "variables": [
+  {
+   "id": "su",
+   "target": {
+    "material": "relave",
+    "param": "undrained_strength"
+   },
+   "dist": "normal",
+   "value": 15.0,
+   "sd": 3.0,
+   "effective_mean": 15.000004460159822,
+   "effective_sd": 2.9999888495764058,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "gradiente",
+   "target": {
+    "material": "relave",
+    "param": "strength_gradient"
+   },
+   "dist": "normal",
+   "value": 1.5,
+   "sd": 0.4,
+   "effective_mean": 1.5,
+   "effective_sd": 0.4,
+   "truncated": false
+  },
+  {
+   "id": "gamma",
+   "target": {
+    "material": "relave",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 16.0,
+   "sd": 0.5,
+   "effective_mean": 16.0,
+   "effective_sd": 0.5,
+   "truncated": false,
+   "lower": 5e-324
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.5,
+   0.0
+  ],
+  [
+   0.5,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "monte_carlo",
+  "mode": "fixed_surface",
+  "samples": 10000,
+  "seed": 0,
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": 23.46581374302712,
+     "yc": 27.704908744970133,
+     "r": 27.651997522629795
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.235692342852274,
+     "sd": 0.2559468175784161,
+     "min": 0.2952150990310048,
+     "max": 2.1573265090609466,
+     "p5": 0.8203695872589712,
+     "p50": 1.2345179819959937,
+     "p95": 1.66429305191985
+    },
+    "pof": {
+     "count": 1774,
+     "value": 0.1774,
+     "ci_low": 0.17003709377692994,
+     "ci_high": 0.18501066197183058
+    },
+    "beta": {
+     "normal": 0.9208645181925863,
+     "lognormal": 0.9300870524456505,
+     "pof_normal": 0.17856058268805636,
+     "pof_lognormal": 0.17616300697278844
+    },
+    "histogram": {
+     "min": 0.2952150990310048,
+     "max": 2.1573265090609466,
+     "counts": [
+      5,
+      3,
+      11,
+      17,
+      28,
+      68,
+      92,
+      183,
+      236,
+      402,
+      514,
+      629,
+      855,
+      906,
+      926,
+      962,
+      903,
+      841,
+      669,
+      557,
+      397,
+      282,
+      212,
+      131,
+      80,
+      51,
+      20,
+      11,
+      4,
+      5
+     ]
+    }
+   },
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": 23.46581374302712,
+     "yc": 27.704908744970133,
+     "r": 27.651997522629795
+    },
+    "n_valid": 10000,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.235718850399751,
+     "sd": 0.25595305889887027,
+     "min": 0.29521860038779746,
+     "max": 2.157377825943154,
+     "p5": 0.8203829726252878,
+     "p50": 1.234544938572443,
+     "p95": 1.6643273278603137
+    },
+    "pof": {
+     "count": 1774,
+     "value": 0.1774,
+     "ci_low": 0.17003709377692994,
+     "ci_high": 0.18501066197183058
+    },
+    "beta": {
+     "normal": 0.9209456273499194,
+     "lognormal": 0.9301884540911766,
+     "pof_normal": 0.17853940762413895,
+     "pof_lognormal": 0.17613675942240903
+    },
+    "histogram": {
+     "min": 0.29521860038779746,
+     "max": 2.157377825943154,
+     "counts": [
+      5,
+      3,
+      11,
+      17,
+      28,
+      68,
+      92,
+      183,
+      236,
+      402,
+      514,
+      629,
+      855,
+      906,
+      926,
+      962,
+      903,
+      841,
+      669,
+      557,
+      397,
+      282,
+      212,
+      131,
+      80,
+      51,
+      20,
+      11,
+      4,
+      5
+     ]
+    }
+   }
+  ]
+ }
+}

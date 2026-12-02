@@ -153,6 +153,36 @@ function v08MaterialField(k: number, material: Material, rest: readonly (string 
   return null;
 }
 
+const PROB_VARIABLE_FIELDS = new Set(['id', 'sd', 'min', 'max', 'dist', 'source']);
+
+/**
+ * `data-path` del campo de la sección «Probabilidad» al que lleva un puntero bajo `/analysis/probabilistic` (`rest` es lo que sigue): el de la variable,
+ * la correlación, la confiabilidad o la sensibilidad nombradas, o la casilla del bloque si el punto no existe. Las variables y correlaciones sin índice
+ * válido llevan a su botón «Agregar».
+ */
+function probabilisticField(rest: readonly string[], doc: ModelDoc): string {
+  const base = '/analysis/probabilistic';
+  const [c, d, e, f] = rest;
+  const spec = doc.analysis?.probabilistic;
+  if (c === 'variables') {
+    const k = index(d);
+    const v = k === null ? undefined : spec?.variables?.[k];
+    if (k === null || !v) return `${base}/variables`;
+    if (e !== undefined && PROB_VARIABLE_FIELDS.has(e)) return `${base}/variables/${k}/${e}`;
+    // El campo apuntado: material y parámetro solo existen cuando apunta a un material; si no, el selector del tipo de campo.
+    if (e === 'target') return `${base}/variables/${k}/target${f === 'material' || f === 'param' ? `/${f}` : ''}`;
+    return `${base}/variables/${k}/id`;
+  }
+  if (c === 'correlations') {
+    const k = index(d);
+    if (k === null || !spec?.correlations?.[k]) return `${base}/correlations`;
+    return `${base}/correlations/${k}/${e === 'a' || e === 'b' ? e : 'rho'}`;
+  }
+  if (c === 'reliability') return e === undefined && d === undefined ? `${base}/reliability` : `${base}/reliability${d !== undefined && ['method', 'samples', 'seed', 'mode', 'store_samples'].includes(d) ? `/${d}` : ''}`;
+  if (c === 'sensitivity') return `${base}/sensitivity${d === 'points' || d === 'span_sd' ? `/${d}` : ''}`;
+  return base;
+}
+
 /** Destino navegable de `path` (puntero JSON) o `null` si no hay ninguno. */
 export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | null {
   if (path === null || path === '') return null;
@@ -235,6 +265,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     if (ANALYSIS_FIELDS.has(b)) return { tab: 'analysis', selection, fieldPath: `/analysis/${b}` };
     // F8.6: «Estado de resistencia: Pico / Residual» vive en «Análisis» (el `data-path` está en la primera opción del grupo).
     if (b === 'strength_state') return { tab: 'analysis', selection, fieldPath: '/analysis/strength_state' };
+    // F9.8: el bloque probabilístico vive en «Análisis» (sección «Probabilidad»); cada campo tiene su `data-path`.
+    if (b === 'probabilistic') return { tab: 'analysis', selection, fieldPath: probabilisticField(seg.slice(2), doc) };
     // F5.7: la grieta de tracción vive en «Análisis»; cualquier subcampo desconocido lleva a la casilla.
     if (b === 'tension_crack') return { tab: 'analysis', selection, fieldPath: c === 'depth' || c === 'water_fill' ? `/analysis/tension_crack/${c}` : '/analysis/tension_crack' };
     if (b === 'surface') return { tab: 'surface', selection, fieldPath: c === 'r' || c === 'xc' || c === 'yc' ? `/analysis/surface/${c}` : '/analysis/surface/xc' };

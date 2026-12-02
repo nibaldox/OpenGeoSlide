@@ -1,0 +1,223 @@
+{
+ "id": "MIN-relave-taylor",
+ "title": "Relave con Su y gradiente de Su (batería probabilística M2) · taylor",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "relave_su_gradiente",
+   "title": "Relave con Su y gradiente de Su (batería probabilística M2)",
+   "notes": "Sintético, sin valor publicado. Talud de relave de 15 m a 2,5H:1V, Su = 15 kPa en la cota de la cresta (y = 15) y +1,5 kPa por metro de profundidad, γ 16, sobre una fundación firme. Variables: Su, gradiente de Su y γ, con ρ(Su, gradiente) = 0,5."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "relave",
+    "name": "Relave",
+    "model": "undrained",
+    "unit_weight": 16.0,
+    "unit_weight_sat": null,
+    "undrained_strength": 15.0,
+    "strength_datum": 15.0,
+    "strength_gradient": 1.5
+   },
+   {
+    "id": "base",
+    "name": "Fundación competente",
+    "model": "mohr_coulomb",
+    "unit_weight": 22.0,
+    "unit_weight_sat": null,
+    "cohesion": 120.0,
+    "friction_angle": 38.0
+   }
+  ],
+  "regions": [
+   {
+    "material": "base",
+    "polygon": [
+     [
+      -100,
+      -20
+     ],
+     [
+      -100,
+      0
+     ],
+     [
+      200,
+      0
+     ],
+     [
+      200,
+      -20
+     ]
+    ]
+   },
+   {
+    "material": "relave",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      37.5,
+      15
+     ],
+     [
+      200,
+      15
+     ],
+     [
+      200,
+      0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop",
+    "spencer"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 23.46581374302712,
+    "yc": 27.704908744970133,
+    "r": 27.651997522629795
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "su",
+      "target": {
+       "material": "relave",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 3.0,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "gradiente",
+      "target": {
+       "material": "relave",
+       "param": "strength_gradient"
+      },
+      "dist": "normal",
+      "sd": 0.4,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     },
+     {
+      "id": "gamma",
+      "target": {
+       "material": "relave",
+       "param": "unit_weight"
+      },
+      "dist": "normal",
+      "sd": 0.5,
+      "source": "batería sintética de minería M2-V1 (sin valor publicado)"
+     }
+    ],
+    "correlations": [
+     {
+      "a": "su",
+      "b": "gradiente",
+      "rho": 0.5
+     }
+    ],
+    "reliability": {
+     "method": "taylor",
+     "mode": "fixed_surface"
+    }
+   }
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-relave-taylor.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_taylor",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 0.9251881920611735,
+   "tol_rel": 0.005,
+   "published_by": "oráculo cSlope 0f07e7a (Taylor, search: false)",
+   "tolerance": 0.005,
+   "rule": "|ours − ref| ≤ tol_rel·|ref|"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_taylor",
+   "quantity": "pof_lognormal",
+   "binding": true,
+   "ref": 0.1774339881236234,
+   "tol_rel": 0.005,
+   "published_by": "oráculo cSlope 0f07e7a (Taylor, search: false)",
+   "tolerance": 0.005,
+   "rule": "Φ(−β_LN) a 0,5 % relativo (la cifra del oráculo es ≥ 1e-3)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "verification/prob/refs/MIN-relave-taylor.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "oracle_taylor",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 0.9251881920611735,
+   "tol_rel": 0.005,
+   "published_by": "oráculo cSlope 0f07e7a (Taylor, search: false)",
+   "tolerance": 0.005,
+   "rule": "|ours − ref| ≤ tol_rel·|ref|"
+  },
+  {
+   "method": "spencer",
+   "kind": "fixed",
+   "criterion": "oracle_taylor",
+   "quantity": "pof_lognormal",
+   "binding": true,
+   "ref": 0.1774339881236234,
+   "tol_rel": 0.005,
+   "published_by": "oráculo cSlope 0f07e7a (Taylor, search: false)",
+   "tolerance": 0.005,
+   "rule": "Φ(−β_LN) a 0,5 % relativo (la cifra del oráculo es ≥ 1e-3)"
+  }
+ ],
+ "source": {
+  "reference": "Batería diferencial sintética de minería (F9.9, pata 3), sin valor publicado.",
+  "derived_from": "modelos de verification/prob/mining/models.py; oráculo cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "mining": true,
+  "notes": [
+   "Modelo sintético de minería, sin valor publicado: la referencia es el oráculo cSlope 0f07e7a y ref_prob.py.",
+   "Superficie fija: el círculo crítico de Bishop con el modelo en la media (mining/surfaces.json).",
+   "Oráculo: Taylor con search: false y Monte Carlo con 20 semillas sobre el documento convertido con verification/harness/to_cslope.py (mining/oracle_out.json)."
+  ]
+ }
+}

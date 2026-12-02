@@ -1,0 +1,103 @@
+{
+ "_meta": {
+  "fila": "V023__pf-taylor__spencer__c-2.00833_125.03841_167.5129__dun",
+  "id": "V023-pf-taylor-05",
+  "generador": "docs/m2/contrato/ref/gen_refs.py",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "metodo": "taylor",
+  "samples": null,
+  "seed": null,
+  "llamadas_al_cli": 6
+ },
+ "variables": [
+  {
+   "id": "san_francisco_bay_mud_unit_weight",
+   "target": {
+    "material": "san_francisco_bay_mud",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 15.70875,
+   "sd": 0.51839,
+   "effective_mean": 15.70875,
+   "effective_sd": 0.51839,
+   "truncated": false,
+   "lower": 5e-324
+  },
+  {
+   "id": "san_francisco_bay_mud_strength_gradient",
+   "target": {
+    "material": "san_francisco_bay_mud",
+    "param": "strength_gradient"
+   },
+   "dist": "normal",
+   "value": 1.53946,
+   "sd": 0.1885,
+   "effective_mean": 1.53946,
+   "effective_sd": 0.1885,
+   "truncated": false
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "taylor",
+  "results": [
+   {
+    "method": "spencer",
+    "surface": {
+     "xc": -2.00833,
+     "yc": 125.03841,
+     "r": 167.5129
+    },
+    "n_valid": 5,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.1376398860585037,
+     "sd": 0.15410409591356652
+    },
+    "beta": {
+     "normal": 0.8931617634336132,
+     "lognormal": 0.8889102177777385,
+     "pof_normal": 0.1858852756331733,
+     "pof_lognormal": 0.1870256668131548
+    },
+    "taylor": {
+     "fos_mean": 1.1376398860585037,
+     "sd": 0.15410409591356652,
+     "terms": [
+      {
+       "variable": "san_francisco_bay_mud_unit_weight",
+       "fos_plus": 1.0457702609601072,
+       "fos_minus": 1.247205333338326,
+       "step_plus": 0.51839,
+       "step_minus": 0.51839,
+       "half_delta": -0.10071753618910939
+      },
+      {
+       "variable": "san_francisco_bay_mud_strength_gradient",
+       "fos_plus": 1.2544500719879872,
+       "fos_minus": 1.0211772679037292,
+       "step_plus": 0.1885,
+       "step_minus": 0.1885,
+       "half_delta": 0.116636402042129
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

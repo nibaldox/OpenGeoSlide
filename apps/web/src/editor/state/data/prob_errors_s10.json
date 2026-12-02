@@ -1,0 +1,4985 @@
+[
+ {
+  "id": "E-01",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.8",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic requiere version \"0.9\""
+ },
+ {
+  "id": "E-02",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.variables está vacío"
+ },
+ {
+  "id": "E-03",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ]
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic requiere reliability, sensitivity o ambos"
+ },
+ {
+  "id": "E-04",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "el id de la variable 0 está vacío: debe tener al menos un carácter"
+ },
+ {
+  "id": "E-04b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "id de variable duplicado: 'x'"
+ },
+ {
+  "id": "E-05",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {},
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}"
+ },
+ {
+  "id": "E-05b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}"
+ },
+ {
+  "id": "E-06",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "zz",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' usa el material 'zz', que no existe"
+ },
+ {
+  "id": "E-07",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "phi_r"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: unit_weight, cohesion, friction_angle, ru, undrained_strength, ucs, gsi, mi, disturbance)"
+ },
+ {
+  "id": "E-08",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "u",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': el material 'u' con model \"undrained\" no admite el parámetro 'cohesion'"
+ },
+ {
+  "id": "E-09",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "water": "level"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': el target water solo admite \"piezometric_shift\""
+ },
+ {
+  "id": "E-09s",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "seismic": "kv"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': el target seismic solo admite \"kh\""
+ },
+ {
+  "id": "E-09b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "water": "piezometric_shift"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   }
+  },
+  "expected": "la variable 'x': water.piezometric_shift requiere water.piezometric_line"
+ },
+ {
+  "id": "E-10",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "las variables 'a' y 'b' apuntan al mismo campo"
+ },
+ {
+  "id": "E-11",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": null
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' con dist \"normal\" requiere el campo 'sd'"
+ },
+ {
+  "id": "E-11u",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "uniform",
+       "sd": null,
+       "min": 10.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' con dist \"uniform\" requiere el campo 'max'"
+ },
+ {
+  "id": "E-11s",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "triangular",
+       "sd": 4.0,
+       "min": 10.0,
+       "max": 30.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' con dist \"triangular\" no admite el campo 'sd'"
+ },
+ {
+  "id": "E-11b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 0.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': sd debe ser finita y > 0, no 0"
+ },
+ {
+  "id": "E-11c",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0,
+       "min": 30.0,
+       "max": 10.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': min debe ser menor que max (30 y 10)"
+ },
+ {
+  "id": "E-12",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.0
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "ru"
+       },
+       "dist": "lognormal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x' es lognormal: el valor del modelo (0) debe ser > 0"
+ },
+ {
+  "id": "E-13",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 89.5,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 1.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': el valor del modelo (89.5) está fuera del dominio de friction_angle: [0, 89]"
+ },
+ {
+  "id": "E-13b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0,
+       "min": 25.0,
+       "max": 40.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la variable 'x': el valor del modelo (20) está fuera de [min, max] = [25, 40]"
+ },
+ {
+  "id": "E-13c",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "r",
+        "param": "gsi"
+       },
+       "dist": "normal",
+       "sd": 5.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": null
+ },
+ {
+  "id": "E-14",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0,
+       "min": 19.999999999999,
+       "max": 20.000000000001
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la truncación de la variable 'x' deja una probabilidad nula (F(max) − F(min) < 1e-12)"
+ },
+ {
+  "id": "E-15",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "zz",
+       "rho": 0.5
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la correlación 0 nombra la variable 'zz', que no existe"
+ },
+ {
+  "id": "E-15b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "a",
+       "rho": 0.5
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la correlación 0 une la variable 'a' consigo misma"
+ },
+ {
+  "id": "E-15c",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "b",
+       "rho": 1.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la correlación 0 debe tener rho finito en (-1, 1), no 1"
+ },
+ {
+  "id": "E-15d",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "b",
+       "rho": 0.5
+      },
+      {
+       "a": "b",
+       "b": "a",
+       "rho": 0.5
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "el par ('b', 'a') está repetido en analysis.probabilistic.correlations"
+ },
+ {
+  "id": "E-16",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "c",
+       "target": {
+        "material": "m",
+        "param": "unit_weight"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "b",
+       "rho": 0.9
+      },
+      {
+       "a": "b",
+       "b": "c",
+       "rho": 0.9
+      },
+      {
+       "a": "a",
+       "b": "c",
+       "rho": -0.9
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "la matriz de correlación no es definida positiva (pares: a~b = 0.9, b~c = 0.9, a~c = -0.9)"
+ },
+ {
+  "id": "E-17",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": null,
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "mode": "search_per_sample"
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.reliability.mode \"search_per_sample\" requiere analysis.search"
+ },
+ {
+  "id": "E-17b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "taylor",
+      "mode": "search_per_sample"
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.reliability.mode \"search_per_sample\" no se admite con method \"taylor\""
+ },
+ {
+  "id": "E-18",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "taylor",
+      "samples": 1000
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.reliability.samples no se admite con method \"taylor\""
+ },
+ {
+  "id": "E-18b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 5
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.reliability.samples debe estar en [10, 100000], no 5"
+ },
+ {
+  "id": "E-19",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "seed": 9007199254740992
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.reliability.seed debe estar en [0, 9007199254740991], no 9007199254740992"
+ },
+ {
+  "id": "E-20",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     },
+     "sensitivity": {
+      "points": 10
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.sensitivity.points debe ser impar y estar en [3, 101], no 10"
+ },
+ {
+  "id": "E-20b",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     },
+     "sensitivity": {
+      "span_sd": 6.0
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": "analysis.probabilistic.sensitivity.span_sd debe ser finito y estar en (0, 5], no 6"
+ },
+ {
+  "id": "E-22",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "a",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      },
+      {
+       "id": "b",
+       "target": {
+        "material": "m",
+        "param": "friction_angle"
+       },
+       "dist": "normal",
+       "sd": 4.0
+      }
+     ],
+     "correlations": [
+      {
+       "a": "a",
+       "b": "b",
+       "rho": 0.5
+      }
+     ],
+     "reliability": {
+      "method": "latin_hypercube",
+      "samples": 10
+     }
+    }
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": null
+ },
+ {
+  "id": "R-1",
+  "model": {
+   "format": "opengeoslide",
+   "version": "0.9",
+   "meta": {
+    "id": "V101",
+    "title": "Li & Lumb (1987) homogeneous slope, rᵤ = 0.2",
+    "notes": "10 m high 1:1 slope (Li & Lumb's illustrative example, Fig. 5) with the means of their random variables: c′ = 18 kPa, tan φ′ = tan 30°, γ = 18 kN/m³, rᵤ = 0.2; critical-circle search. The ground 5 m below and beyond the toe and 5 m behind the crest is a program manual's model; the critical circle passes through the toe."
+   },
+   "units": "SI",
+   "materials": [
+    {
+     "id": "m",
+     "name": "Soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 18.0,
+     "unit_weight_sat": null,
+     "cohesion": 20.0,
+     "friction_angle": 30.0,
+     "ru": 0.1,
+     "residual": {
+      "cohesion": 2.0,
+      "friction_angle": 20.0
+     }
+    },
+    {
+     "id": "u",
+     "name": "Arcilla",
+     "model": "undrained",
+     "unit_weight": 17.0,
+     "undrained_strength": 25.0
+    },
+    {
+     "id": "r",
+     "name": "Roca",
+     "model": "hoek_brown",
+     "unit_weight": 26.0,
+     "ucs": 60.0,
+     "gsi": 3.0,
+     "mi": 10.0,
+     "disturbance": 0.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "m",
+     "polygon": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       5.0
+      ],
+      [
+       5.0,
+       5.0
+      ],
+      [
+       15.0,
+       15.0
+      ],
+      [
+       20.0,
+       15.0
+      ],
+      [
+       20.0,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+     "type": "circular_entry_exit",
+     "n_entry": 20,
+     "n_exit": 20,
+     "n_radius": 20,
+     "max_radius_factor": 5.0,
+     "min_width": null,
+     "refine": true
+    },
+    "seismic": {
+     "kh": 0.05,
+     "kv": 0.0
+    },
+    "probabilistic": {
+     "variables": [
+      {
+       "id": "x",
+       "target": {
+        "material": "m",
+        "param": "cohesion"
+       },
+       "dist": "normal",
+       "sd": 4.0,
+       "min": 1.0,
+       "max": 30.0
+      }
+     ],
+     "reliability": {
+      "method": "monte_carlo",
+      "samples": 1000
+     }
+    },
+    "strength_state": "residual"
+   },
+   "water": {
+    "piezometric_line": [
+     [
+      0.0,
+      3.0
+     ],
+     [
+      20.0,
+      3.0
+     ]
+    ]
+   }
+  },
+  "expected": null
+ }
+]

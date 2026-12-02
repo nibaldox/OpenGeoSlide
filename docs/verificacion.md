@@ -22,6 +22,7 @@ un recuento propio de una tabla de esos informes, se dice.
 | Búsqueda global no circular v0.7 (compuertas A1 a A10 y A2b de F7.7) | **todas pasan**: V053 1,0103 (banda ≤ 1,0453) con 48 de 48 semillas en la banda; 0 diferencias de identidad en 202 modelos; costo ≤ 3,81 × el circular (en Chrome, 2,83 × en V053 y 1,94 × en S2) | [`verification/global/REPORT.md`](../verification/global/REPORT.md) |
 | cSlope 0.1.0, resistencia de roca y discontinuidades v0.8 (18 modelos, 66 checks) | **63/66**, con 3 retenidos (M1-BB-02 con Spencer en el círculo fijo, E18i; M1-CUR-02 con Bishop, por la ley de tracción, E18q §2 quater); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/differential/README.md`](../verification/differential/README.md) |
 | Valores publicados del bloque M1 (V100, RocPlane y *Compound*; 20 checks en 7 casos) | **20/20**; COMPOUND-I retenido en `verification/pending/M1/` (E18f); véase [abajo](#resistencia-de-roca-y-discontinuidades-v08) | [`verification/cases/INDEX.md`](../verification/cases/INDEX.md) |
+| Análisis probabilístico v0.9 (33 casos: 26 filas de cSlope y 7 de minería; 120 checks) | **98/98** vinculantes pasan y 0 retenidos; 7 de 22 informativos cumplen (véase [abajo](#análisis-probabilístico-formato-v09)) | `verification/prob/run.py` (escribe `REPORT.md` en `--out`) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija (máximo 0,116 %); la búsqueda va como diagnóstico; véase [abajo](#xslope-110-como-columna-informativa) | [`verification/xslope/REPORT.md`](../verification/xslope/REPORT.md) |
 | Muros de contención, `.ogw.json` v0.1 y v0.2 (6 casos publicados o de fuente secundaria, O1, O6, O7, O12, O13 y O14; contraste LEM en S2; regresión de S1) | **Cumple**: todas las cifras publicadas dentro de su tolerancia; LEM frente a EM-4 en S2 a 0,000002 % o menos; 244 pruebas de `ogs-wall` y 152 de Python | [abajo](#muros-de-contención-ogwjson-v01-y-v02) |
 | Identidad con la 0.6.0 (salida byte a byte, versión normalizada; base del bloque M1) | **0 diferencias en 228 modelos**; los 4 modelos con campos v0.8 se saltan (y lo mismo con la versión declarada como `"0.8"`) | `verification/tools/identity_vs_baseline.py` |
@@ -844,6 +845,99 @@ Un modelo sin campos v0.8 da la misma salida, byte a byte, que la v0.6.0 con la 
 - **Qué cubre la identidad (E18q §4 bis).** Las excepciones de la identidad (E17f §2 y E18n) se deciden por bytes con la opción `previousRules`, que dibuja con las reglas anteriores: si esa salida es igual a la de la base, todo lo que no es la regla nueva no cambió. Lo que solo dibuja la regla nueva (la figura del método que rige, el encabezado repetido, el pie abreviado) se prueba con sus propias pruebas, `pdf.e18q.test.ts` y `pdf.e18q4bis.test.ts`. E18t fija que esta última genere sus salidas con la misma compresión, que incluya un control positivo y que su prueba de la figura recorra cada método del informe con dovelas.
 - **Recorridos en Chrome.** `docs/m1/e2e/m1_*.mjs` cubren los paneles (Barton-Bandis, curva, moduladora, juntas, residual y estado de resistencia, las cinco capacidades juntas, el ejemplo `rajo_estratificado` desde el selector, Diagnósticos y axe) y el lienzo. `docs/fase3/iw/e2e/run_regression.sh` los corre con `OGS_V08_ENGINE=1`. La regresión completa da **66 guiones, 1780 OK y 0 FAIL**.
 
+## Análisis probabilístico (formato v0.9)
+
+La pata probabilística tiene tres partes (F9.9 de `briefs/09_CONTRATOS_M2.md`, con los criterios de la enmienda E19a.7):
+
+1. **Filas publicadas de cSlope:** las 26 filas de confiabilidad de `verification.json` (clave `reliability`: 19 entradas,
+   26 filas), convertidas a casos v0.9 en `verification/prob/cases/` (con `docs/m2/contrato/c2/filas/` como fuente).
+2. **Oráculo:** el WASM de cSlope en el commit `0f07e7a` (no el wheel 0.1.0, que es 51 commits más viejo). Cómo se
+   reproduce, con su hash, está en [`docs/m2/contrato/c2/oraculo/README.md`](../docs/m2/contrato/c2/oraculo/README.md).
+   E19a dice que el arnés vuelve a dar las 26 filas, 0 diferencias con `verification.json`.
+3. **Batería de minería:** tres modelos sintéticos (rajo con Hoek-Brown, napa y `kh`; botadero con c–φ correlacionados;
+   relave con Su y gradiente), en Taylor y en Monte Carlo, contra el oráculo y contra `ref_prob.py`. Son siete casos.
+
+Los 33 casos están en `verification/prob/cases/`, con su `INDEX.md`. Las referencias de identidad de las 26 filas están en
+`docs/m2/contrato/ref/` (generadas con `gen_refs.py`); las de minería, en `verification/prob/refs/`. Los criterios están en
+`verification/prob/criteria.py`, y el arnés es `verification/prob/run.py`.
+
+### Resultado en esta rama
+
+Arnés `verification/prob/run.py` con el `ogs` de este worktree (`ogs 0.7.0` del código de la rama), 33 casos:
+
+| criterio | vinculantes | pasan | informativos | cumplen |
+|---|---|---|---|---|
+| `identity` (misma semilla y N que `ref_prob.py`, 1e-12; también la causa de las fallidas, las cotas de la PoF y `failures_seen_by`) | 38 | 38 | — | — |
+| `oracle_taylor` (0,5 % de β del oráculo) | 17 | 17 | — | — |
+| `oracle_mc` (media de 20 semillas del oráculo) | 21 | 21 | 9 | 3 |
+| `programs` (rango de cSlope) | 13 | 13 | 10 | 1 |
+| `ref_f92` (banda del esquema de F9.2, V062) | 9 | 9 | — | — |
+| `published` (valor publicado) | — | — | 3 | 3 |
+| **total** | **98** | **98** | **22** | **7** |
+
+Son 120 checks: 98 vinculantes, todos pasan, 0 retenidos; 22 informativos, de los que cumplen 7. El recuento sale de la
+tabla de `REPORT.md` que genera `run.py`. Los 9 informativos de `oracle_mc` son las filas V062 (E19a.4): 3 cumplen (b, c, f)
+y 6 no. En V062 los 9 checks de `programs` son informativos y ninguno cumple.
+
+Notas de lectura:
+
+- **V101 (fila de Taylor, círculo de Bishop de E19a.8):** β lognormal = 2,326760541965967 en la referencia; el oráculo da
+  2,32824 (vinculante, Δ = 0,0015) y el valor publicado de Hassan y Wolff (1999) es 2,336 (informativo).
+- **El 2,9520 de V101 no es esta fila.** `docs/m2/contrato/c1/PROPUESTA.md` §8 y las pruebas de `m2_run.rs` lo dan para el
+  prototipo de X48 con c, φ y γ lognormales (`s07`). La fila publicada usa normales y el círculo de E19a.8.
+- **V062 (E19a.4):** el truncamiento con correlación difiere de cSlope; las cifras están en
+  [Límites](limitaciones.md#análisis-probabilístico-formato-v09-qué-hace-y-qué-no). La referencia vinculante es la de F9.2
+  (`ref_f92`), y la banda de cSlope es informativa.
+- **V023 y V101 (`published`):** informativos, como indica E19a.7.
+
+### Pata 3 en detalle: minería
+
+| caso | modelo | variables | notas |
+|---|---|---|---|
+| `MIN-rajo-{taylor,mc}` | pared de 100 m, Hoek-Brown (σci 50 MPa, GSI 45, mi 11, D 0,8), napa que sube hacia la cresta, `kh` = 0,05 | GSI, mi (ρ 0,4), σci, D, γ | solo con Bishop: con Spencer, el motor no converge (`no_lambda_root`, guarda `m_α`) en 1,4 % de las muestras con el círculo de Bishop y en 4,1 % con el de Spencer (X51); [límites](limitaciones.md#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b) |
+| `MIN-botadero-{taylor,mc}` | botadero de 40 m a 36° (c 10 kPa, φ 33°, γ 19) sobre fundación competente | c, φ (ρ −0,5), γ | |
+| `MIN-relave-{taylor,mc}` | talud de relave de 15 m a 2,5H:1V, Su = 15 kPa en la cresta, gradiente de 1,5 kPa/m | Su, gradiente (ρ 0,5), γ | |
+| `MIN-rajo-napa-kh-lhs` | el rajo con napa (uniforme −10 a +2,5 m) y `kh` (triangular 0 a 0,12) como variables; LHS N = 2000; Bishop y Spencer | GSI, mi, napa, kh | solo se compara con `ref_prob.py` (identidad, también la causa `no_lambda_root` de las 232 fallidas de Spencer, las cotas de la PoF y `failures_seen_by`, E19b); no hay oráculo para esas variables |
+
+Las tolerancias de la batería (`tol_caso` de la PoF a 0,10 relativo a la referencia, E19b.5, y de 0,04 en β_LN; 0,5 % en
+Taylor) se fijaron antes de ver los resultados, según `verification/prob/README.md`. Con `max(tol_caso, 3·SE_dif)`, la banda de
+la PoF la fija `tol_caso` solo en `MIN-relave-mc`; en los demás casos manda 3·SE_dif.
+
+### Lo que no cubre
+
+- **Slide2 #28-#36 y GeoStudio §2.22-2.23** no se convirtieron (`docs/m2/contrato/c2/FILAS.md` §8).
+- **La identidad nativo/WASM (F9.3)** no se verifica en el bloque (véase [Límites](limitaciones.md#análisis-probabilístico-formato-v09-qué-hace-y-qué-no)).
+- **`verification/cases/`** no incluye los casos v0.9: el CLI v0.7.0 y el arnés cruzado no los leen. Con el CLI v0.7.0, `run.py`
+  falla limpio: escribe `el motor no admite version 0.9` y sale con código 2 (medido).
+
+### Reproducir
+
+```sh
+# Arnés: corre ogs analyze por caso y escribe REPORT.md y report.json en --out (sale con 0 si todo vinculante pasa)
+python3 verification/prob/run.py --ogs <binario ogs> --out "$TMPDIR/prob" --jobs 4
+
+# Pruebas de los casos y del arnés (necesitan shapely)
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest verification/prob -q
+
+# Ejemplos de docs/formato-ogs-json.md contra el esquema 0.9 y el binario
+env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema \
+  python docs/tools/validar_ejemplos.py --ogs <binario ogs> --schema schema/ogs-0.9.schema.json
+
+# Wheel: construir como en .github/workflows/wheels.yml, instalar en un venv y correr su pytest
+cd crates/ogs-py && bash scripts/prepare-license-files.sh
+uv run --python 3.13 --no-project --with maturin maturin build --release --locked --compatibility pypi -i python3.13 --out "$TMPDIR/ogs-py-dist"
+uv venv -p 3.13 "$TMPDIR/ogs-py-venv" && VIRTUAL_ENV="$TMPDIR/ogs-py-venv" uv pip install "$TMPDIR"/ogs-py-dist/*.whl pytest
+OGS_PY_TEST_HOOKS=0 "$TMPDIR/ogs-py-venv/bin/python" -m pytest crates/ogs-py/tests -q
+```
+
+Medido en esta rama: el arnés da 33 casos, 98/98 vinculantes; `pytest verification/prob`, 19 pasan; el wheel, 397 pasan y 3
+se omiten (dos de pánico, que requieren el wheel con `test-hooks`, y una de `test_wall`, que pide `OGS_BIN`). Con
+`OGS_BIN` apuntando al `ogs` de la rama, el wheel da 398 pasan y 2 omitidas. El validador de ejemplos da 21 ejemplos y 162
+fragmentos, todos OK.
+
+Para regenerar las referencias, los casos y la minería (`gen_refs.py`, `build_cases.py`, `mining/build_mining.py`), véase la
+sección «Regenerar» de [`verification/prob/README.md`](../verification/prob/README.md).
+
 ## xslope 1.1.0 como columna informativa
 
 El harness tiene una tercera columna: [xslope](https://github.com/njones61/xslope) 1.1.0 (Apache-2.0) corre los mismos
@@ -1115,9 +1209,9 @@ uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with 
 # Tests de Python del binding (wheel de crates/ogs-py, véase su README)
 $TMPDIR/ogs-py-venv/bin/python -m pytest crates/ogs-py/tests -v
 
-# Ejemplos de docs/formato-ogs-json.md (contra schema/ogs-0.8.schema.json)
+# Ejemplos de docs/formato-ogs-json.md (contra schema/ogs-0.9.schema.json)
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python docs/tools/validar_ejemplos.py \
-  --schema schema/ogs-0.8.schema.json
+  --schema schema/ogs-0.9.schema.json
 
 # Bloque F3B (batería con --require-f3b, identidad con la 0.4.0 y pruebas de F3B): véase
 # «Reproducir F3B», en la sección «Hoek-Brown, SHANSEP y búsqueda no circular (v0.6)»

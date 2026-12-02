@@ -1,0 +1,166 @@
+{
+ "_meta": {
+  "fila": "V101__beta-taylor__bishop__arco41__hw",
+  "id": "V101-beta-taylor-18",
+  "generador": "docs/m2/contrato/ref/gen_refs.py",
+  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
+  "metodo": "taylor",
+  "samples": null,
+  "seed": null,
+  "llamadas_al_cli": 10
+ },
+ "variables": [
+  {
+   "id": "soil_cohesion",
+   "target": {
+    "material": "soil",
+    "param": "cohesion"
+   },
+   "dist": "normal",
+   "value": 18.0,
+   "sd": 3.6,
+   "effective_mean": 18.00000535219179,
+   "effective_sd": 3.5999866194916867,
+   "truncated": false,
+   "lower": 0.0
+  },
+  {
+   "id": "soil_unit_weight",
+   "target": {
+    "material": "soil",
+    "param": "unit_weight"
+   },
+   "dist": "normal",
+   "value": 18.0,
+   "sd": 0.9,
+   "effective_mean": 18.0,
+   "effective_sd": 0.9,
+   "truncated": false,
+   "lower": 5e-324
+  },
+  {
+   "id": "soil_friction_angle",
+   "target": {
+    "material": "soil",
+    "param": "friction_angle"
+   },
+   "dist": "normal",
+   "value": 30.0,
+   "sd": 2.481,
+   "effective_mean": 30.0,
+   "effective_sd": 2.481,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 89.0
+  },
+  {
+   "id": "soil_ru",
+   "target": {
+    "material": "soil",
+    "param": "ru"
+   },
+   "dist": "normal",
+   "value": 0.2,
+   "sd": 0.02,
+   "effective_mean": 0.2,
+   "effective_sd": 0.02,
+   "truncated": false,
+   "lower": 0.0,
+   "upper": 0.9999999999999999
+  }
+ ],
+ "correlation": [
+  [
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "warnings": [],
+ "reliability": {
+  "method": "taylor",
+  "results": [
+   {
+    "method": "bishop",
+    "surface": {
+     "xc": 4.053090991453137,
+     "yc": 19.421236873498685,
+     "r": 14.452289498763337
+    },
+    "n_valid": 9,
+    "n_failed": 0,
+    "failures": [],
+    "warnings": [],
+    "status": "converged",
+    "fos": {
+     "mean": 1.3339159041527966,
+     "sd": 0.1615888874411359
+    },
+    "beta": {
+     "normal": 2.0664533894661323,
+     "lognormal": 2.326760541965967,
+     "pof_normal": 0.019392844592881032,
+     "pof_lognormal": 0.009989006793722435
+    },
+    "taylor": {
+     "fos_mean": 1.3339159041527966,
+     "sd": 0.1615888874411359,
+     "terms": [
+      {
+       "variable": "soil_cohesion",
+       "fos_plus": 1.4764410831156622,
+       "fos_minus": 1.191746516966658,
+       "step_plus": 3.6,
+       "step_minus": 3.6,
+       "half_delta": 0.14234728307450217
+      },
+      {
+       "variable": "soil_unit_weight",
+       "fos_plus": 1.3000322844905292,
+       "fos_minus": 1.3713893972605165,
+       "step_plus": 0.9,
+       "step_minus": 0.9,
+       "half_delta": -0.03567855638499362
+      },
+      {
+       "variable": "soil_friction_angle",
+       "fos_plus": 1.397813989643574,
+       "fos_minus": 1.2732267485946314,
+       "step_plus": 2.481,
+       "step_minus": 2.481,
+       "half_delta": 0.06229362052447129
+      },
+      {
+       "variable": "soil_ru",
+       "fos_plus": 1.3075703961995249,
+       "fos_minus": 1.3602871867698025,
+       "step_plus": 0.02,
+       "step_minus": 0.02,
+       "half_delta": -0.026358395285138836
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

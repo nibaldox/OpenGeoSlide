@@ -1,4 +1,4 @@
-# Formato `.ogs.json` (v0.1 a v0.8)
+# Formato `.ogs.json` (v0.1 a v0.9)
 
 Los modelos de OpenGeoSlide se guardan como `.ogs.json`. La web los abre y los guarda, la CLI y el paquete de Python
 los leen. El motor acepta ocho versiones:
@@ -514,7 +514,8 @@ Con `"0.1"` o `"0.2"`, cada uso de un campo o variante de la 0.3 da
 `InvalidModel: <campo> requiere version "0.6"`, con el **primer** campo en ese orden
 ([Versión mínima 0.6](#versión-mínima-06)). `analysis.search.non_circular.global` exige `"0.7"`: con una versión menor, el error
 es `InvalidModel: analysis.search.non_circular.global requiere version "0.7"`
-([Versión mínima 0.7](#versión-mínima-07)). El agua embalsada **no** tiene compuerta: se aplica en todas las
+([Versión mínima 0.7](#versión-mínima-07)). `analysis.probabilistic` exige `"0.9"`: con una versión menor, el error es
+`InvalidModel: analysis.probabilistic requiere version "0.9"` ([Versión mínima 0.9](#versión-mínima-09)). El agua embalsada **no** tiene compuerta: se aplica en todas las
 versiones.
 
 Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arriba:
@@ -4056,6 +4057,379 @@ Spencer puede terminar en `not_converged` con el aviso `no_lambda_root` cuando l
 dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bishop y Morgenstern-Price convergen. Véase
 [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
+## v0.9: análisis probabilístico y sensibilidad
+
+La versión `"0.9"` agrega `analysis.probabilistic`: variables aleatorias sobre parámetros del modelo, la confiabilidad
+(Monte Carlo, hipercubo latino o Taylor) y la sensibilidad determinista de una variable a la vez. La salida nueva es el
+objeto `probabilistic` del informe. El análisis en la media es el determinista del mismo documento.
+
+El formato **no está publicado**: `ogs --version` da `0.7.0`. La especificación es `briefs/09_CONTRATOS_M2.md` (F9.1 a F9.8)
+con la enmienda E19a. Los textos de los errores E-01 a E-22 y su orden están en `docs/m2/contrato/c1/PROPUESTA.md` §6. Lo que
+queda fuera y las cifras de la verificación están en [Límites](limitaciones.md#análisis-probabilístico-formato-v09-qué-hace-y-qué-no)
+y [Verificación](verificacion.md#análisis-probabilístico-formato-v09).
+
+### Versión mínima 0.9
+
+`analysis.probabilistic` exige `"0.9"`. Con una versión menor, el error es el de la compuerta (E-01):
+
+```
+InvalidModel: analysis.probabilistic requiere version "0.9"
+```
+
+Con una versión que no existe, el motor enumera las admitidas: con `"1.0"`, `InvalidModel: version debe ser "0.1", "0.2", …,
+"0.8" o "0.9", no "1.0"`. Un documento **sin** `analysis.probabilistic` da la misma salida que la v0.7.0, también si declara
+`"0.9"`: con el modelo del ejemplo de abajo, las dos salidas (`ogs analyze`) son idénticas byte a byte. La salida
+`probabilistic` solo aparece si el bloque existe.
+
+### El bloque
+
+```
+analysis.probabilistic: { variables[], correlations?, reliability?, sensitivity? }
+```
+
+`variables` no puede estar vacío (E-02). Debe haber `reliability`, `sensitivity` o ambos (E-03). Cada objeto es un mapa: un
+arreglo en lugar de un objeto se rechaza con `InvalidModel: el documento no coincide con el esquema: …` (E19a.10).
+
+### Variables
+
+| campo | obligatorio | significado |
+|---|---|---|
+| `id` | sí | texto no vacío y único (E-04, E-04b) |
+| `target` | sí | exactamente uno de `{"material", "param"}`, `{"water": "piezometric_shift"}` o `{"seismic": "kh"}` (E-05) |
+| `dist` | sí | `normal`, `lognormal`, `uniform` o `triangular` |
+| `sd` | en `normal` y `lognormal` | desviación de la variable, no de su logaritmo; finita y > 0 (E-11, E-11b) |
+| `min`, `max` | en `uniform` y `triangular`, sí; en `normal` y `lognormal`, opcionales | `uniform` y `triangular` los exigen con min < max (E-11c). En `normal` y `lognormal` truncan de forma absoluta |
+| `source` | no | fuente del dato. Si falta en una variable de material, el informe trae la nota `variables_without_source` |
+
+Los parámetros que admite cada target (E19a.2):
+
+| target | parámetro | modelo del material |
+|---|---|---|
+| `{"material", "param"}` | `unit_weight` | cualquier material |
+| | `cohesion`, `friction_angle`, `ru` | `mohr_coulomb` (`ru` solo ahí) |
+| | `undrained_strength`, `strength_gradient` | `undrained` |
+| | `ucs`, `gsi`, `mi`, `disturbance` | `hoek_brown` |
+| `{"water": "piezometric_shift"}` | desplazamiento vertical de la línea | requiere `water.piezometric_line` (E-09b) |
+| `{"seismic": "kh"}` | `analysis.seismic.kh` | si no hay bloque sísmico, vale 0 (F9.2) |
+
+Un parámetro que el modelo del material no tiene se rechaza (E-08). Con `ucs` o `strength_gradient` sobre `mohr_coulomb`,
+el motor responde `InvalidModel: … con model "mohr_coulomb" no admite el parámetro 'ucs'`. Un parámetro de otro tipo de
+material que no figura en la tabla (por ejemplo, `ucs` en `shansep`) sale por el mismo camino (E-07 o E-08); no lo probé
+uno a uno.
+
+Dominios (F9.2.1, con E19a.2). Un extremo abierto se trunca en el flotante siguiente:
+
+| parámetro | dominio |
+|---|---|
+| `unit_weight` | (0, ∞) |
+| `cohesion`, `undrained_strength` | [0, ∞) |
+| `friction_angle` | [0, 89] |
+| `ru` | [0, 1) |
+| `ucs`, `mi` | (0, ∞) |
+| `gsi` | [0, 100] (`strength.rs:636`) |
+| `disturbance` | [0, 1] |
+| `kh` | [0, 1) |
+| `strength_gradient`, `piezometric_shift` | sin restricción de signo ni dominio propio |
+
+**La media es el valor del modelo.** Una variable no trae su propia media. El valor del campo apuntado (la `cohesion` del
+material, el `kh` del análisis, 0 para `piezometric_shift`) es la media de `normal` y `lognormal`, la moda de `triangular`,
+y debe quedar dentro de `[min, max]` en `uniform` y `triangular` (E-13). Así, el análisis determinista del mismo documento es
+el análisis en la media. Si el campo apuntado no existe, su valor es el por omisión del formato (0); si el formato no tiene
+uno, `InvalidModel`.
+
+Distribuciones:
+
+- `normal {sd}`: media = valor del modelo.
+- `lognormal {sd}`: media y desviación de la variable (no de su logaritmo). Exige valor del modelo > 0 (E-12).
+- `uniform {min, max}` y `triangular {min, max}`: el valor del modelo debe estar dentro de `[min, max]`.
+
+**Truncamiento exacto por la CDF.** La muestra se obtiene con `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, con `[a, b]` la intersección
+de `[min, max]` con el dominio. No hay rechazo ni recorte. Si `F(b) − F(a) < 1e-12`, el error es E-14. El informe marca
+`truncated` y da la media y la desviación efectivas (`effective_mean`, `effective_sd`).
+
+### Correlaciones
+
+`correlations` es una lista de `{"a", "b", "rho"}`: ids existentes, sin repetir el par, con `rho` finito en (−1, 1) (E-15). La
+matriz de los pares (diagonal 1) debe ser definida positiva; si no, E-16 nombra los pares. Se usa una cópula gaussiana sobre los
+puntajes normales. Sin `correlations`, las variables son independientes.
+
+### Confiabilidad (`reliability`)
+
+| campo | valores | por omisión |
+|---|---|---|
+| `method` | `monte_carlo`, `latin_hypercube` o `taylor` | obligatorio |
+| `samples` | entero en [10, 100 000]; MC y LHS | 1000 |
+| `seed` | entero en [0, 2⁵³ − 1] (E-19) | 0 |
+| `mode` | `fixed_surface` o `search_per_sample` | `fixed_surface` |
+| `store_samples` | `true` o `false` | `false` |
+
+- `search_per_sample` exige `analysis.search` (E-17) y no se admite con `taylor` (E-17).
+- Con `taylor`, `samples`, `seed` y `store_samples` no se admiten (E-18).
+- `fixed_surface` evalúa **una** superficie en todas las muestras: la de `analysis.surface` o, con `analysis.search`, la
+  superficie crítica de cada método con el modelo en la media, calculada una vez. `search_per_sample` repite la búsqueda
+  completa en cada muestra; el motor no pone tope (la web sí, en 200; ver los límites).
+- Una muestra es **válida** si converge y su FS es finito y > 0. Las demás son fallidas y no entran en el denominador.
+
+`taylor` no tiene muestras: evalúa la superficie fija 2n + 1 veces (una vez en la media y dos por variable) y da la media
+`F(μ)`, la desviación `σ_F` y `beta`. Los pasos se recortan al dominio y la diferencia es centrada con el paso real. Su
+informe no trae `pof` por conteo.
+
+### Sensibilidad (`sensitivity`)
+
+| campo | valores | por omisión |
+|---|---|---|
+| `points` | impar en [3, 101] (E-20) | 11 |
+| `span_sd` | finito en (0, 5] (E-20) | 2.0 |
+
+Para cada variable, un barrido de `points` valores equiespaciados entre `max(a, μ − span_sd·σ)` y `min(b, μ + span_sd·σ)` (para
+`uniform` y `triangular`, entre `min` y `max`), con las demás en la media y sobre la superficie fija. `sensitivity: {}` es válido.
+
+### La salida: `probabilistic`
+
+Solo aparece con el bloque. Todo número es finito; un resultado no finito es `InvalidModel` (E-21).
+
+- `variables[]`: `id`, `target`, `dist`, `value` (valor del modelo), `sd` (nominal), `lower` y `upper` (el dominio
+  intersectado con `min`/`max`, solo si acota), `effective_mean`, `effective_sd` y `truncated`.
+- `correlation`: la matriz usada, en el orden de `variables`.
+- `warnings`: los avisos globales (`variables_without_source`, `prob_truncated_variables`).
+- `reliability.results[]`, uno por método: `method`, `surface`, `status`, `n_valid`, `n_failed`, `failures` (`{status, reason,
+  count}`: las fallidas por causa), `fos` (`mean`, `sd` y, con MC y LHS, `min`, `max`, `p5`, `p50`, `p95`), `pof`
+  (`count`, `value`, `ci_low`, `ci_high`; el intervalo es de Wilson al 95 %; `upper_bound` con conteo 0; `bounds` con fallidas;
+  solo MC y LHS), `failures_seen_by` (con fallidas y más de un método), `beta` (`normal`, `lognormal`,
+  `pof_normal`, `pof_lognormal`), `histogram` (`min`, `max` y 30 `counts`; solo MC y LHS), `taylor` (solo con Taylor: `fos_mean`,
+  `sd` y `terms[]` con `fos_plus`, `fos_minus`, `step_plus`, `step_minus` y `half_delta`), y `warnings`.
+- `reliability.samples`, `seed` y `mode` aparecen con MC y LHS; con `taylor` no.
+- Con `store_samples: true`, cada método trae `samples`: `variables`, `values` (N × n, en orden de índice), `fos` (nulo en las
+  fallidas) y `failure` (la causa de cada fallida, nula en las válidas).
+- `sensitivity.results[].variables[]`, ordenadas por `swing`: `values`, `fos` (nulo con su causa en `failure` si no
+  converge), `fos_at_low`, `fos_at_high` y `swing = |alto − bajo|`.
+
+Si la PoF por conteo es 0, `value` es 0 y `pof_zero_count` avisa del límite `3/n_válidas`. Con menos de 2 válidas, el método
+queda en `NotConverged("prob_no_valid_samples")` y no informa estadísticos.
+
+**Fallidas: `pof.bounds` y `failures_seen_by` (E19b).** La PoF primaria no cuenta las fallidas (no entran en el denominador).
+Con `n_failed > 0`, Monte Carlo y LHS informan además:
+
+- `pof.bounds = { low, high }`, con `low = #(F < 1)/N` (las fallidas como seguras) y `high = (#(F < 1) + n_failed)/N` (las
+  fallidas como fallas), con `N` las muestras pedidas (`samples`), no las válidas. La PoF primaria queda entre las dos cotas.
+- `failures_seen_by`, solo si el documento analiza más de un método: por cada otro método, `{ method, n_converged,
+  n_below_one }`, es decir, de las muestras fallidas de **este** método, cuántas convergieron en el otro y en cuántas de
+  ellas el otro dio F < 1.
+- el aviso `pof_failed_sensitive` cuando `bounds.high ≥ 2·pof` o `pof = 0`: contar las fallidas como fallas podría al menos
+  duplicar la PoF.
+
+Sin fallidas, los tres campos no se serializan y la salida es la de antes, byte a byte. Taylor no los tiene (no tiene PoF por
+conteo). Además, la causa de una fallida (`failures[].reason` y `samples.failure`) es la razón del estado del método, por
+ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
+
+### Códigos
+
+| código | tipo | cuándo |
+|---|---|---|
+| `variables_without_source` | informativo | una variable de material no tiene `source` |
+| `prob_truncated_variables` | informativo | una variable pierde 1e-6 o más de masa por truncamiento |
+| `pof_zero_count` | informativo | el conteo es 0: PoF 0 y límite `3/n_válidas` |
+| `prob_constant_fos` | informativo | σ = 0: todas las válidas tienen el mismo FS |
+| `probabilistic_failed_samples` | aviso | fallidas por encima del 1 % de N |
+| `pof_few_failures` | aviso | 0 < conteo < 10 |
+| `pof_failed_sensitive` | aviso | hay fallidas y `pof.bounds.high ≥ 2·pof` (o `pof = 0`) (E19b.3) |
+| `prob_no_valid_samples` | estado | menos de 2 válidas (`NotConverged`) |
+| `invalid_unit_weight_sat` | causa de muestra fallida | `unit_weight_sat` desplazado queda ≤ 0 (E19a.3) |
+
+### Ejemplo
+
+Un talud homogéneo de 10 m (el de V101, con el círculo de Bishop fijo) con tres variables normales sobre el material, una
+correlación c–φ de −0,5, Monte Carlo de 2000 muestras con semilla 0 y sensibilidad a 5 puntos. Corre con el CLI
+(`ogs analyze ejemplo.ogs.json`):
+
+<!-- ogs-ejemplo nombre=probabilistico-mc-sensibilidad estado=converged fos=bishop:1.3339 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+    "id": "ejemplo-v09",
+    "title": "Talud homogéneo con análisis probabilístico (v0.9)",
+    "notes": "Ejemplo de docs/formato-ogs-json.md. Círculo de Bishop fijo (4,0531; 19,4212; 14,4523), c, φ y γ normales, ρ(c, φ) = −0,5."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "soil",
+      "name": "Soil",
+      "model": "mohr_coulomb",
+      "unit_weight": 18,
+      "cohesion": 18,
+      "friction_angle": 30,
+      "ru": 0.2,
+      "unit_weight_sat": null
+    }
+  ],
+  "regions": [
+    {
+      "material": "soil",
+      "polygon": [
+        [
+          20.0,
+          0.0
+        ],
+        [
+          20.0,
+          15.0
+        ],
+        [
+          15.0,
+          15.0
+        ],
+        [
+          5.0,
+          5.0
+        ],
+        [
+          0.0,
+          5.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+      "type": "circle",
+      "xc": 4.053090991453137,
+      "yc": 19.421236873498685,
+      "r": 14.452289498763337
+    },
+    "probabilistic": {
+      "variables": [
+        {
+          "id": "c",
+          "target": {
+            "material": "soil",
+            "param": "cohesion"
+          },
+          "dist": "normal",
+          "sd": 3.6,
+          "min": 0.0,
+          "source": "ejemplo; sd de V101"
+        },
+        {
+          "id": "phi",
+          "target": {
+            "material": "soil",
+            "param": "friction_angle"
+          },
+          "dist": "normal",
+          "sd": 2.481,
+          "source": "ejemplo; sd de V101"
+        },
+        {
+          "id": "gamma",
+          "target": {
+            "material": "soil",
+            "param": "unit_weight"
+          },
+          "dist": "normal",
+          "sd": 0.9,
+          "source": "ejemplo; sd de V101"
+        }
+      ],
+      "correlations": [
+        {
+          "a": "c",
+          "b": "phi",
+          "rho": -0.5
+        }
+      ],
+      "reliability": {
+        "method": "monte_carlo",
+        "samples": 2000,
+        "seed": 0,
+        "mode": "fixed_surface",
+        "store_samples": false
+      },
+      "sensitivity": {
+        "points": 5,
+        "span_sd": 2.0
+      }
+    }
+  }
+}
+```
+
+Salida resumida (`ogs analyze`, motor del bloque M2 con el CLI en la versión `ogs-core 0.7.0`):
+
+```text
+results[0]  bishop  converged  fos 1.333916   (análisis determinista, en la media)
+probabilistic.reliability  monte_carlo  fixed_surface  N 2000  seed 0
+  n_valid 2000   n_failed 0
+  fos   mean 1.335861  sd 0.130912  p5 1.126676  p50 1.332912  p95 1.562043
+  pof   count 9  value 0.0045  IC 95 % [0.002369, 0.008531]
+  beta  normal 2.565553  lognormal 2.913109  Φ(−β_LN) 0.001789
+  warnings  pof_few_failures
+probabilistic.sensitivity  bishop  5 puntos  ±2 sd   (ordenadas por swing)
+  c      bajo 1.049940  alto 1.619293  swing 0.569352
+  phi    bajo 1.215320  alto 1.465411  swing 0.250091
+  gamma  bajo 1.413055  alto 1.269250  swing 0.143805
+```
+
+Con 9 muestras de FS < 1 entre 2000 válidas, la PoF cae en el aviso `pof_few_failures` (menos de 10 casos). El
+conteo necesita muchas muestras para ser preciso; el intervalo de Wilson es amplio.
+
+### Ejemplo con fallidas: el rajo con la napa y `kh`
+
+El caso `MIN-rajo-napa-kh-lhs` de `verification/prob/cases/` (macizo Hoek-Brown, GSI y mi correlacionados, el desplazamiento de
+la napa y `kh` como variables; LHS de 2000 muestras, semilla 0, Bishop y Spencer sobre el mismo círculo). Spencer no converge en
+232 muestras con `no_lambda_root` (la guarda de admisibilidad `m_α`, véase [Limitaciones](limitaciones.md#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b)).
+Salida resumida del CLI del bloque M2 (cifras medidas con `ogs analyze` sobre el modelo de ese caso):
+
+```text
+probabilistic.reliability  latin_hypercube  fixed_surface  N 2000  seed 0
+bishop   n_valid 2000  n_failed 0
+  pof    count 41  value 0.0205  IC 95 % [0.015147, 0.027691]
+  beta   lognormal 2.178785
+spencer  n_valid 1768  n_failed 232   failures  not_converged: no_lambda_root × 232
+  pof    count 14  value 0.007919  IC 95 % [0.004723, 0.013248]  bounds low 0.007  high 0.123
+  beta   lognormal 2.525849
+  failures_seen_by  bishop: n_converged 232  n_below_one 23
+  warnings  probabilistic_failed_samples  pof_failed_sensitive
+```
+
+La PoF de Spencer (0,0079) es menor que la de Bishop (0,0205) porque las 232 muestras que no convergieron son las débiles. Contadas
+como fallas, la PoF de Spencer sería 246/2000 = 0,123; y de esas 232 muestras, Bishop da F < 1 en 23. Por eso la PoF de
+Spencer no debe leerse sin sus cotas: el aviso `pof_failed_sensitive` lo señala.
+
+### Errores de ejemplo
+
+<!-- ogs-fragmento base=probabilistico-mc-sensibilidad ruta=version esperado=error:analysis.probabilistic~requiere~version~"0.9" esquema=rechaza -->
+```json
+"0.8"
+```
+
+<!-- ogs-fragmento base=probabilistico-mc-sensibilidad ruta=analysis.probabilistic.reliability.samples esperado=error:samples~debe~estar~en~[10,~100000],~no~5 esquema=rechaza -->
+```json
+5
+```
+
+<!-- ogs-fragmento base=probabilistico-mc-sensibilidad ruta=analysis.probabilistic.sensitivity.points esperado=error:points~debe~ser~impar~y~estar~en~[3,~101],~no~10 esquema=acepta -->
+```json
+10
+```
+
+
 ## Qué valida el esquema y qué solo el motor
 
 El esquema y el binario `ogs` aceptan y rechazan los mismos documentos, salvo las reglas que JSON Schema no puede
@@ -4084,6 +4458,12 @@ expresar y que valida solo el motor:
   [0, 2^53 − 1]), la enumeración de `algorithm`, el tipo de `polish`, los campos desconocidos, que `global` sea un objeto y la
   puerta de versión. **Solo el motor** valida Bishop con `non_circular` (que cubre `global`) y rechaza un entero escrito como
   `50.0` (el esquema lo acepta, como `slices` y `seeds`).
+
+- **Análisis probabilístico (v0.9):** el esquema valida la forma de los objetos (sin campos desconocidos), las enumeraciones
+  de `dist`, `method` y `mode`, el rango de `samples` ([10, 100 000]) y la puerta de versión. **Solo el motor**
+  valida los rangos y reglas que relacionan campos: `points` impar en [3, 101] (E-20), `seed` en [0, 2⁵³ − 1] (E-19), ids
+  únicos, `min < max`, el valor del modelo dentro de `[min, max]` y del dominio, la correlación definida positiva y el
+  truncamiento con masa nula (E-01 a E-22, en `docs/m2/contrato/c1/PROPUESTA.md` §6).
 
 - **Materiales, moduladora, juntas y residual (v0.8):** el esquema valida los rangos de `phi_r`, `jrc`, `jcs`,
   `strength_curve`, `anisotropy`, `joints` y `residual`, los campos requeridos y prohibidos de cada `model` y la puerta de
@@ -4126,12 +4506,12 @@ expresar y que valida solo el motor:
 
 Cada bloque `json` de esta página precedido por un comentario `ogs-ejemplo` u `ogs-fragmento` se prueba con
 [`docs/tools/validar_ejemplos.py`](tools/validar_ejemplos.py): los ejemplos completos contra
-`schema/ogs-0.8.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
+`schema/ogs-0.9.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
 `status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global; en la v0.8, `ley=` y `pasadas=`); los fragmentos, sustituidos en su ejemplo base, con el resultado
 esperado del motor y del esquema.
 
 ```sh
 cargo build --release -p ogs-cli
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema \
-  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.8.schema.json
+  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.9.schema.json
 ```

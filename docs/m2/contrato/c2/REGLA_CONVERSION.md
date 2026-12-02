@@ -94,8 +94,8 @@ corre los medios. Medido con el motor de ogs v0.7.0 como evaluador de F, 100 000
 | 13 | V062h | 5,498 | 5,745 | **+0,247** | 0,111 | 0,129 |
 | 14 | V062i | 6,445 | 6,591 | +0,145 | 0,128 | 0,148 |
 
-**Resultado:** si F9.2 se implementa como está escrito (CDF por variable), 5 de las 9 filas V062 (a, d, e, h, i) caen **fuera** de
-`max(tol_caso, 3·SE)` contra el oráculo, siempre por arriba (B > A: menos masa en la cola de baja resistencia); las otras 4 (b, c, f, g) pasan. No es un error del motor sino de la semántica. Decisión D2 (en `FILAS.md`): las filas llevan
+**Resultado:** si F9.2 se implementa como está escrito (CDF por variable), 4 de las 9 filas V062 (a, d, e, h) caen **fuera** de
+`max(tol_caso, 3·SE)` contra el oráculo, siempre por arriba (B > A: menos masa en la cola de baja resistencia); las otras 5 (b, c, f, g, i) pasan; V062i por 0,003 (+0,145 frente a 0,148). (Corregido por E19b.6: el texto original contaba 5 fuera, con V062i.) No es un error del motor sino de la semántica. Decisión D2 (en `FILAS.md`): las filas llevan
 `ref_principal = ref_F92` (el valor B), con la banda contra cSlope como informativa. No se ajusta ninguna tolerancia.
 
 ## 4. Modelo base: por qué no el JSON del caso del repo
