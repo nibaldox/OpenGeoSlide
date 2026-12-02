@@ -764,8 +764,7 @@ fn search_sample(
         Err(_) => return Err((SolveStatus::Invalid, "invalid_model".to_string())),
     };
     if report.status != SolveStatus::Converged {
-        let reason = report.warnings.first().cloned().unwrap_or_default();
-        return Err((report.status, reason));
+        return Err((report.status, status_reason(&report.warnings)));
     }
     match report.fos {
         Some(fos) if !fos.is_finite() => {
@@ -775,6 +774,34 @@ fn search_sample(
         Some(_) => Err((SolveStatus::Converged, "non_positive_fos".to_string())),
         None => Err((SolveStatus::Converged, "non_finite_fos".to_string())),
     }
+}
+
+/// The notes that the report writes in `warnings` before the reason of the state (`lib.rs`, `analyze_method`: the water
+/// note, the default `γw`, a load outside the mass, the notes of the reinforcements, the notes of the slicing and the
+/// advisories of the effective block of a search).
+const NOTES_BEFORE_THE_REASON: [&str; 11] = [
+    "water_above_ground",
+    crate::model::WATER_UNIT_WEIGHT_DEFAULT,
+    crate::loads::LOAD_OUTSIDE_MASS,
+    crate::reinforcement::REINFORCEMENT_OUTSIDE_MASS,
+    crate::reinforcement::REINFORCEMENT_COMPRESSION_IGNORED,
+    crate::reinforcement::STRUCTURAL_CHECKS_NOT_COVERED,
+    crate::reinforcement::REINFORCEMENT_ACTIVE_COMPRESSION,
+    crate::slicer::TRUNCATED_MASS,
+    crate::slicer::TRUNCATED_DRIVING_MASS,
+    "effective_width_below_min",
+    "effective_ends_outside_range",
+];
+
+/// The reason of a method that did not converge, read from the `warnings` of its report (`MethodResult.message` goes
+/// there, after the notes that precede it and before the notes of the state): the first warning that is not one of those
+/// notes, or empty. `warnings[0]` was `truncated_mass` when the mass was cut (E19b.4, X51). `ref_prob.status_reason`.
+pub fn status_reason(warnings: &[String]) -> String {
+    warnings
+        .iter()
+        .find(|w| !NOTES_BEFORE_THE_REASON.contains(&w.as_str()))
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Statistics, PoF and `β` of the valid samples, in index order, and the notes and warnings of the method

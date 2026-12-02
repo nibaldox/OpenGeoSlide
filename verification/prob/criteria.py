@@ -3,8 +3,9 @@
 Un caso de `verification/prob/cases/*.json` trae una lista `checks`; cada check es un criterio con su `criterion`:
 
 - `identity`: el motor reproduce `ref_prob.py` con la misma semilla y N (E19a.7, vinculante en toda fila): conteos idénticos
-  (válidas, fallidas, F < 1) y μ, σ, β y Φ(−β) a 1e-12 relativo (1e-15 absoluto cerca de 0). Misma lógica que
-  `check_identity` de `crates/ogs-core/tests/m2_rows.rs`.
+  (válidas, fallidas, F < 1) y μ, σ, β y Φ(−β) a 1e-12 relativo (1e-15 absoluto cerca de 0); también la causa de las fallidas
+  (`failures`), las cotas de la PoF (`pof.bounds`), `failures_seen_by` y los avisos (E19b.4). Misma lógica que `check_identity`
+  de `crates/ogs-core/tests/m2_rows.rs`.
 - `oracle_taylor`: Taylor contra el oráculo cSlope, `|ours − ref| ≤ tol_rel·|ref|`.
 - `oracle_mc`: Monte Carlo y LHS contra la media de 20 semillas del oráculo, `|ours − ref| ≤ max(tol_caso, 3·SE_dif)` con
   `SE_dif = √(SE_ours² + SE_ref²/20)`; `SE(pof)` binomial y `SE(β_LN)` por el método delta (`PROPUESTA.md` §4) sobre las
@@ -27,6 +28,8 @@ IDENTITY_FIELDS = (
     ("n_valid", True),
     ("n_failed", True),
     ("pof.count", True),
+    ("pof.bounds.low", False),
+    ("pof.bounds.high", False),
     ("fos.mean", False),
     ("fos.sd", False),
     ("beta.normal", False),
@@ -34,6 +37,10 @@ IDENTITY_FIELDS = (
     ("beta.pof_normal", False),
     ("beta.pof_lognormal", False),
 )
+
+
+# E19b.4: las listas que se comparan exactas (una lista vacía y un campo ausente son lo mismo).
+IDENTITY_LISTS = ("failures", "failures_seen_by", "warnings")
 
 
 def _pick(obj: Any, path: str) -> Any:
@@ -154,10 +161,14 @@ def check_identity(check: dict, result: dict, ref: dict | None) -> dict:
                 bad.append(f"{path}: {a} contra {b}")
         elif not close(float(a), float(b)):
             bad.append(f"{path}: {a:.17g} contra {b:.17g}")
+    for path in IDENTITY_LISTS:
+        a, b = _pick(result, path) or [], _pick(r, path) or []
+        if a != b:
+            bad.append(f"{path}: {a} contra {b}")
     if bad:
         return _res(check, "fail", detail="; ".join(bad))
     return _res(check, "pass", value=_pick(result, "fos.mean"), expected=_pick(r, "fos.mean"),
-                detail=f"{len(IDENTITY_FIELDS)} cifras idénticas a la referencia")
+                detail=f"{len(IDENTITY_FIELDS)} cifras y {len(IDENTITY_LISTS)} listas idénticas a la referencia")
 
 
 def check_oracle_taylor(check: dict, result: dict) -> dict:

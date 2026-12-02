@@ -228,6 +228,37 @@ def test_identity_detects_a_count_and_a_figure_off_by_more_than_1e_minus_12():
     assert criteria.check_identity(chk, make_result(), None)["status"] == "fail"
 
 
+def test_identity_compares_the_cause_of_the_failed_samples_and_the_fields_of_e19b():
+    """E19b.4: la identidad con `ref_prob.py` compara también la causa de las fallidas, las cotas de la PoF, `failures_seen_by`
+    y los avisos (la causa era `truncated_mass` en la referencia, `no_lambda_root` en el motor)."""
+    chk = {"criterion": "identity", "method": "spencer", "reference": "x"}
+    failed = {"n_valid": 1768, "n_failed": 232, "pof": {"count": 14, "value": 14 / 1768, "bounds": {"low": 0.007, "high": 0.123}},
+              "failures": [{"status": "not_converged", "reason": "no_lambda_root", "count": 232}],
+              "failures_seen_by": [{"method": "bishop", "n_converged": 232, "n_below_one": 23}],
+              "warnings": ["probabilistic_failed_samples", "pof_failed_sensitive"]}
+    ref = {"reliability": {"results": [make_result(method="spencer", **failed)]}}
+    assert criteria.check_identity(chk, make_result(method="spencer", **failed), ref)["status"] == "pass"
+    other = copy.deepcopy(failed)
+    other["failures"][0]["reason"] = "truncated_mass"
+    bad = criteria.check_identity(chk, make_result(method="spencer", **other), ref)
+    assert bad["status"] == "fail" and "failures" in bad["detail"] and "truncated_mass" in bad["detail"]
+    other = copy.deepcopy(failed)
+    other["pof"]["bounds"]["high"] = 0.124
+    assert "pof.bounds.high" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    other = copy.deepcopy(failed)
+    other["failures_seen_by"][0]["n_below_one"] = 22
+    assert "failures_seen_by" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    other = copy.deepcopy(failed)
+    del other["failures_seen_by"]
+    assert criteria.check_identity(chk, make_result(method="spencer", **other), ref)["status"] == "fail"
+    other = copy.deepcopy(failed)
+    other["warnings"] = ["probabilistic_failed_samples"]
+    assert "warnings" in criteria.check_identity(chk, make_result(method="spencer", **other), ref)["detail"]
+    # sin fallidas: una lista vacía y un campo ausente son lo mismo
+    clean = {"reliability": {"results": [make_result(failures=[], warnings=[])]}}
+    assert criteria.check_identity({**chk, "method": "bishop"}, make_result(), clean)["status"] == "pass"
+
+
 def lognormal_samples(mu: float, sd: float, n: int, seed: int = 7) -> list[float]:
     s2 = math.log1p((sd / mu) ** 2)
     rng = random.Random(seed)

@@ -15,7 +15,7 @@ min explícito 1,2 (se respeta): ventana [1.2, inf], masa recortada 3.586e-02
 strength_gradient: 1.53946 → 1.8 ; undrained_strength y strength_datum intactos: True
 F con gradiente 1,8 sobre el círculo de la fila: (1.2990920125416128, None)
 F con gradiente +0.0: (0.18724706042689843, None)
-F con gradiente -0.4: (None, 'not_converged: water_above_ground')
+F con gradiente -0.4: (None, 'not_converged: no_lambda_root')
 
 == muestreo: el gradiente no se trunca, puede ser negativo (sd 1,2 sobre 1,539: P(< 0) = Φ(−1,283)) ==
 fracción negativa 0.09940 contra 0.09977 (3 SE = 0.00201); media 1.5399 sd 1.1999

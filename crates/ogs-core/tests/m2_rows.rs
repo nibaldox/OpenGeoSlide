@@ -133,10 +133,15 @@ fn close(a: f64, b: f64) -> bool {
 /// Compares the figures of E19a.7 between the report of the engine and the one of the reference: `(path, kind)` with
 /// `kind` `count` (an exact integer) or `real`. A `null` of the reference (no index, with a constant FS) must be `null`.
 fn check_identity(ours: &Value, reference: &Value, stem: &str) {
-    const FIELDS: [(&str, bool); 9] = [
+    // E19b: the cause of the failed samples, the bounds of the PoF and `failures_seen_by` are compared too; the lists
+    // (`failures`, `failures_seen_by`, `warnings`) exactly.
+    const EXACT_JSON: [&str; 3] = ["failures", "failures_seen_by", "warnings"];
+    const FIELDS: [(&str, bool); 11] = [
         ("n_valid", true),
         ("n_failed", true),
         ("pof.count", true),
+        ("pof.bounds.low", false),
+        ("pof.bounds.high", false),
         ("fos.mean", false),
         ("fos.sd", false),
         ("beta.normal", false),
@@ -171,6 +176,13 @@ fn check_identity(ours: &Value, reference: &Value, stem: &str) {
             }
             _ => panic!("{stem}: {path} = {a} contra {b} de la referencia"),
         }
+    }
+    for path in EXACT_JSON {
+        assert_eq!(
+            pick(ours, path),
+            pick(reference, path),
+            "{stem}: {path} contra la referencia"
+        );
     }
 }
 

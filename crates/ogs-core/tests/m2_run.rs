@@ -1441,3 +1441,66 @@ fn a_single_method_with_failed_samples_has_bounds_but_no_failures_seen_by() {
     assert!(spencer.get("failures_seen_by").is_none());
     assert!(has_warning(spencer, "pof_failed_sensitive"));
 }
+
+#[test]
+fn failures_seen_by_is_the_reference_in_every_vector() {
+    // E19b.2, `ref_prob.failures_seen_by`: integers, exact.
+    let v = vectors();
+    let cases = v["failures_seen_by"].as_array().expect("failures_seen_by");
+    assert!(cases.len() >= 4, "sin vectores un éxito vacío no cuenta");
+    let mut with_entries = 0;
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let methods: Vec<MethodKind> = c["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| match m.as_str().unwrap() {
+                "bishop" => MethodKind::Bishop,
+                "spencer" => MethodKind::Spencer,
+                "janbu_simplified" => MethodKind::JanbuSimplified,
+                other => panic!("método {other}"),
+            })
+            .collect();
+        let columns: Vec<(Vec<Option<f64>>, Vec<Option<FailureCause>>)> = c["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|col| {
+                (
+                    col.as_array().unwrap().iter().map(opt).collect(),
+                    Vec::new(),
+                )
+            })
+            .collect();
+        for (i, expected) in c["expected"].as_array().unwrap().iter().enumerate() {
+            let got = ogs_core::prob::run::failures_seen_by(i, &methods, &columns);
+            let got = serde_json::to_value(&got).unwrap();
+            assert_eq!(&got, expected, "{name}, método {i}");
+            with_entries += expected.as_array().unwrap().len();
+        }
+    }
+    assert!(with_entries >= 6, "{with_entries}");
+}
+
+#[test]
+fn the_reason_of_a_state_is_the_first_warning_that_is_not_a_note_before_it() {
+    // E19b.4, `ref_prob.status_reason`: `warnings[0]` was `truncated_mass` in the rajo (X51); the reason of the state is
+    // the first warning that is not one of the notes that the engine writes before it.
+    let v = vectors();
+    let cases = v["status_reason"].as_array().expect("status_reason");
+    assert!(cases.len() >= 9, "sin vectores un éxito vacío no cuenta");
+    for c in cases {
+        let warnings: Vec<String> = c[0]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            ogs_core::prob::run::status_reason(&warnings),
+            c[1].as_str().unwrap(),
+            "{warnings:?}"
+        );
+    }
+}
