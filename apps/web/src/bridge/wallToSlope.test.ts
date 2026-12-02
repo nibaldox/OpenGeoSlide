@@ -174,6 +174,10 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     expect(by('block')).toEqual([]);
     expect(row(r, 'anchor-A1')).toMatchObject({ status: 'convert' });
     expect(row(r, 'body')!.slope).toContain('Franja rígida «Muro (región rígida)» de 0,60 m, de y = 0,00 a y = 10,00 m');
+    // MB-E31.7 (P3-RI): la fila «Pilas y entablado» dice lo que se cuenta bajo el fondo, sin «las pilas se representan aparte».
+    expect(row(r, 'body')!.datum).toBe('Pilas y entablado');
+    expect(row(r, 'body')!.note).toContain('llega solo hasta el fondo; bajo él las pilas no se cuentan (el catálogo de perfiles no da el área del alma para su capacidad al corte): es el lado seguro');
+    expect(row(r, 'body')!.note).not.toContain('se representan aparte');
     expect(row(r, 'surcharge')).toMatchObject({ status: 'convert' });
     expect(row(r, 'water')).toMatchObject({ status: 'copy', wall: 'Sin agua' });
     const skipped = r.rows.filter((x) => x.status === 'skip').map((x) => x.datum);

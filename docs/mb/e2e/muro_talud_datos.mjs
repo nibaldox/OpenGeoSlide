@@ -227,6 +227,7 @@ async function recorrido(browser, tema, vp) {
     const body = f.find((x) => x.id === 'body');
     const piles = f.find((x) => x.id === 'piles');
     check(`${tag}: FHWA: la franja rígida va de y = 0,00 (el fondo) a la coronación`, !!body && /de y = 0,00 a y = 10,00 m/.test(body.texto), { fila: body?.texto });
+    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan (…): es el lado seguro», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan \(el catálogo de perfiles no da el área del alma para su capacidad al corte\): es el lado seguro/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
     check(`${tag}: FHWA: la fila de las pilas dice «las pilas bajo el fondo no se cuentan: conservador» y «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan: conservador/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
     const parrafo = ((await dialogo(page).locator('p').first().textContent()) ?? '').replace(/\s+/g, ' ');
     check(`${tag}: el diálogo dice la dirección del talud: «En el talud, el terreno retenido queda a la izquierda (x < 0).» (MB-E31.10)`, parrafo.includes('En el talud, el terreno retenido queda a la izquierda (x < 0).'), { parrafo: parrafo.slice(-160) });
