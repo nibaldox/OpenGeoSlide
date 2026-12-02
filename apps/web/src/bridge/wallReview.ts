@@ -528,7 +528,11 @@ export function buildWallReview(
   const changed = state !== null && wallChanged(state, doc);
   const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
   if (review === null) return null;
-  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
+  // MB-E33.4: la comparación publicada solo vale si el talud que se calculó es el que creó el puente; si no, el origen pierde su identidad.
+  const shown = run?.doc ?? doc;
+  const comparable = state !== null && state.model !== undefined && modelSignature(shown) === state.model;
+  const origin = state === null ? null : comparable ? state.origin : { ...state.origin, example: null };
+  return { review, text: reviewText(review, origin, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────
@@ -576,15 +580,30 @@ export function originSignature(doc: SignedDoc): string {
   });
 }
 
-/** El origen con la firma del talud que lo creó y si ya se descartó (no revive al deshacer). */
+/**
+ * MB-E33.4: la firma de las entradas del problema del talud, para decir si un resultado sigue siendo el del ejemplo publicado: todo menos `meta`,
+ * la versión y los controles de la búsqueda y la discretización (`analysis.methods`, `slices`, `search`, `tolerance`, `max_iterations`,
+ * `min_m_alpha`, `surface`, `interslice`: el botón «Buscar también superficies no circulares» y las dovelas no cambian el problema, y la línea
+ * ya dice que la fuente no da método ni superficie). Materiales, regiones, agua, cargas, refuerzos, sentido, unidades, sismo, grieta y
+ * estado de resistencia sí. Las claves van ordenadas y los nulos fuera, como en `originSignature`.
+ */
+export function modelSignature(doc: unknown): string {
+  const { meta: _meta, version: _version, analysis, ...inputs } = (doc ?? {}) as Record<string, unknown>;
+  const a = (analysis ?? {}) as Record<string, unknown>;
+  return stable({ ...inputs, analysis: { seismic: a.seismic, tension_crack: a.tension_crack, strength_state: a.strength_state } });
+}
+
+/** El origen con la firma del talud que lo creó (`signature`: lo que la revisión valida) y la de sus entradas (`model`, MB-E33.4), y si ya se descartó (no revive al deshacer). */
 export interface WallState {
   origin: IdentifiedOrigin;
   signature: string;
+  /** Un estado sin ella (un borrador anterior) no compara con el ejemplo publicado. */
+  model?: string;
   changed: boolean;
 }
 
 export function startWallState(origin: IdentifiedOrigin, doc: SignedDoc): WallState {
-  return { origin, signature: originSignature(doc), changed: false };
+  return { origin, signature: originSignature(doc), model: modelSignature(doc), changed: false };
 }
 
 /** ¿Cambió el talud respecto del que creó el origen? Una vez que cambia, queda descartado. */
@@ -601,11 +620,12 @@ export function parseWallState(raw: unknown): WallState | null {
   const s = raw as Record<string, unknown>;
   const o = s.origin as Record<string, unknown> | null | undefined;
   if (typeof o !== 'object' || o === null || typeof s.signature !== 'string' || typeof s.changed !== 'boolean') return null;
+  if (s.model !== undefined && typeof s.model !== 'string') return null;
   if (typeof o.regions !== 'string' || !Array.isArray(o.rigid) || !o.rigid.every((p) => Array.isArray(p) && p.every(isPoint)) || !isPoint(o.foot)) return null;
   if (!Array.isArray(o.anchors) || !o.anchors.every((a) => typeof a === 'object' && a !== null && typeof (a as { id?: unknown }).id === 'string' && isPoint((a as { head?: unknown }).head) && isPoint((a as { tip?: unknown }).tip))) return null;
   const seismic = o.seismic;
   if (seismic !== undefined && seismic !== null && !(typeof seismic === 'object' && isNum((seismic as { kh?: unknown }).kh) && isNum((seismic as { kv?: unknown }).kv))) return null;
   if (o.representation !== undefined && typeof o.representation !== 'string') return null;
   if (o.example !== undefined && o.example !== null && typeof o.example !== 'string') return null;
-  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, changed: s.changed };
+  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, ...(s.model === undefined ? {} : { model: s.model }), changed: s.changed };
 }
