@@ -11,6 +11,8 @@
 //   - el aviso del muro nuevo dice «…se invirtió el signo de k<sub>v</sub> (en el muro, positivo hacia arriba)…» con subíndice real
 //     (MB-E26.1); ningún paso del muro nuevo queda en rojo por datos que faltan (MB-E26.4); ningún texto visible lleva «_» fuera de
 //     `<code>` (MB-E26.2); k_h y k_v usan la misma familia tipográfica y el resumen de un k_v negativo usa «−» (MB-E26.5);
+//   - MB-E31.9: con agua, con la región rígida de un muro, con un segundo estrato bajo el fondo y con sismo y carga parcial: el
+//     texto del agua, el bloqueo del talud creado desde un muro, el del suelo bajo el fondo y lo que el aviso del muro nombra;
 //   - sin errores de consola ni de página.
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
@@ -189,12 +191,12 @@ async function recorrido(browser, tema, vp) {
     check(`${tag}: c′ = 3,0 kPa bloquea, con el motivo y «Ir al campo»`, !!c && c.estado === 'block' && /Bloquea/.test(c.texto) && /c′ = 0/.test(c.texto) && /Ir al campo/.test(c.texto), { fila: c?.texto });
     const estados = f.map((x) => x.estado);
     check(
-      `${tag}: las filas tienen los cuatro estados que corresponden (se copia, se convierte, no se traslada, bloquea)`,
-      ['copy', 'convert', 'skip', 'block'].every((e) => estados.includes(e)),
+      `${tag}: las filas tienen los estados que corresponden (se copia, no se traslada, bloquea; «se convierte» llega con k_v, MB-E31.9: la H del voladizo ya no se convierte)`,
+      ['copy', 'skip', 'block'].every((e) => estados.includes(e)),
       { estados },
     );
     const h = f.find((x) => x.id === 'height');
-    check(`${tag}: H = 10,00 m (35,00 − 25,00) y en el voladizo se convierte con la regla escrita`, !!h && /10,00 m/.test(h.texto) && h.estado === 'convert' && /vástago/.test(h.texto), { fila: h?.texto });
+    check(`${tag}: H = 10,00 m (35,00 − 25,00) y en el voladizo «No se traslada»: no hay campo de altura total (MB-E31.9)`, !!h && /10,00 m/.test(h.texto) && h.estado === 'skip' && /No se traslada: el voladizo no tiene un campo de altura total; escriba la altura del vástago y el espesor de la base \(H = 10,00 m/.test(h.texto), { fila: h?.texto });
     check(`${tag}: la búsqueda del talud «No se traslada»`, f.some((x) => x.id === 'search' && x.estado === 'skip'), {});
     check(`${tag}: «Crear el muro» deshabilitado y el texto dice cuántas filas bloquean`, (await crear(page).isDisabled()) && ((await page.locator('[data-testid="bridge-blocked"]').textContent()) ?? '').trim() === '1 fila bloquea el muro.', {
       texto: await page.locator('[data-testid="bridge-blocked"]').textContent(),
@@ -284,8 +286,8 @@ async function recorrido(browser, tema, vp) {
       return hit ? { texto: hit.textContent.trim(), html: hit.innerHTML, subs: [...hit.querySelectorAll('sub')].map((x) => x.textContent) } : null;
     });
     const aviso = avisoDom?.texto ?? null;
-    const m = /^Muro creado desde el talud «(ACADS 1\(a\)[^»]*)»: se copiaron (\d+) datos y se invirtió el signo de kv \(en el muro, positivo hacia arriba\)\. Complete los (\d+) datos que faltan\.$/.exec(aviso ?? '');
-    check(`${tag}: el aviso nombra el talud, los datos copiados (7), la inversión del signo de kv y los que faltan`, !!m && m[2] === '7', { aviso });
+    const m = /^Muro creado desde el talud «(ACADS 1\(a\)[^»]*)»: se copiaron (\d+) datos y se invirtió el signo de kv \(en el muro, positivo hacia arriba\)\. No se trasladó: la altura total \(H = 10,00 m: escriba la altura del vástago y el espesor de la base\)\. Complete los (\d+) datos que faltan\.$/.exec(aviso ?? '');
+    check(`${tag}: el aviso nombra el talud, los datos copiados (7), la inversión del signo de kv, la altura que no se trasladó y los que faltan`, !!m && m[2] === '7', { aviso });
     check(
       `${tag}: el aviso pinta k con v en subíndice real: sin «k_v» ni «k v» en el DOM`,
       !!avisoDom && avisoDom.html.includes('k<sub>v</sub>') && avisoDom.subs.join() === 'v' && !/k_v|k v/.test(avisoDom.texto) && !avisoDom.html.includes('_'),
@@ -345,6 +347,100 @@ async function recorrido(browser, tema, vp) {
   }
 }
 
+/** MB-E31.9: documentos del talud que el puente bloquea o que pierden datos, armados desde ACADS 1(a) con c′ = 0. */
+function documentosDelTalud() {
+  const acads = JSON.parse(readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/examples/acads1a.json'), 'utf8')).model;
+  const base = () => {
+    const d = JSON.parse(JSON.stringify(acads));
+    d.version = '0.3';
+    d.meta = { id: 'puente-datos', title: 'Talud de prueba' };
+    d.materials[0].cohesion = 0;
+    return d;
+  };
+  const agua = base();
+  agua.water = { unit_weight: 9.81, piezometric_line: [[20, 30], [70, 30]] };
+  const estratos = base();
+  estratos.materials.push({ id: 'arcilla', name: 'Arcilla', model: 'mohr_coulomb', unit_weight: 19, cohesion: 10, friction_angle: 20 });
+  estratos.regions = [
+    { material: 'soil', polygon: [[20, 23], [20, 25], [30, 25], [50, 35], [70, 35], [70, 23]] },
+    { material: 'arcilla', polygon: [[20, 10], [20, 23], [70, 23], [70, 10]] },
+  ];
+  const rigido = base();
+  rigido.materials.push({ id: 'muro-rigido', name: 'Muro (región rígida)', model: 'mohr_coulomb', unit_weight: 24, cohesion: 5000, friction_angle: 45 });
+  rigido.regions = [
+    { material: 'soil', polygon: [[20, 22], [20, 25], [30, 25], [50, 35], [70, 35], [70, 22]] },
+    { material: 'muro-rigido', polygon: [[20, 20], [20, 22], [70, 22], [70, 20]] },
+  ];
+  const perdidas = base();
+  perdidas.analysis.seismic = { kh: 0.15, kv: 0.05 };
+  perdidas.loads = [{ type: 'udl', id: 'q1', x1: 55, x2: 60, q: 15 }];
+  return { agua, estratos, rigido, perdidas };
+}
+
+async function abrirDocumento(page, nombre, documento) {
+  await page.setInputFiles('[data-testid="file-open"]', { name: `${nombre}.ogs.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(documento)) });
+  await page.waitForTimeout(500);
+}
+
+/** MB-E31.9: el agua, el material rígido, el suelo bajo el fondo y lo que no se traslada, por la interfaz (1440, oscuro). */
+async function datosDelTalud(browser) {
+  const docs = documentosDelTalud();
+  const tag = 'oscuro 1440';
+  const { ctx, page } = await open(browser, { theme: 'dark', w: 1440, h: 900 });
+  try {
+    await abrirDocumento(page, 'agua', docs.agua);
+    await abrirPuente(page);
+    const porTipo = async (nombre) => {
+      await dialogo(page).getByRole('radio', { name: nombre, exact: true }).check();
+      await page.waitForTimeout(80);
+      return filas(page);
+    };
+    for (const nombre of ['Muro en voladizo', 'Muro berlinés anclado', 'Empuje sísmico']) {
+      const a = (await porTipo(nombre)).find((x) => x.id === 'water');
+      check(`${tag}: ${nombre} con agua bloquea y el texto ya no aconseja quitarla: «si el agua es real, use la tablestaca…» (MB-E31.9)`, !!a && a.estado === 'block' && /si el agua es real, use la tablestaca, que sí la admite, y revise aparte lo que esta no traslada/.test(a.texto) && !/quite el agua|quitar el agua/i.test(a.texto), { fila: a?.texto });
+    }
+    const t = (await porTipo('Tablestaca en voladizo')).find((x) => x.id === 'water');
+    check(`${tag}: la tablestaca con agua la traslada («Se convierte»)`, !!t && t.estado === 'convert', { fila: t?.texto });
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    await abrirDocumento(page, 'rigido', docs.rigido);
+    await abrirPuente(page);
+    for (const nombre of ['Muro en voladizo', 'Muro berlinés anclado', 'Tablestaca en voladizo', 'Empuje sísmico']) {
+      const fs = await porTipo(nombre);
+      const r = fs.find((x) => x.id === 'from-wall');
+      check(`${tag}: ${nombre}: un talud con la región «Muro (región rígida)» bloquea con «abra el muro original en lugar de crear otro»`, !!r && r.estado === 'block' && /Este talud se creó desde un muro: abra el muro original en lugar de crear otro\./.test(r.texto) && fs.length === 1 && (await crear(page).isDisabled()), { fila: r?.texto, filas: fs.length });
+    }
+    await shot(page, 'rigido');
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    await abrirDocumento(page, 'estratos', docs.estratos);
+    await abrirPuente(page);
+    for (const nombre of ['Muro berlinés anclado', 'Muro en voladizo']) {
+      const e = (await porTipo(nombre)).find((x) => x.id === 'below-strata');
+      check(`${tag}: ${nombre}: un segundo estrato a 2 m bajo el fondo bloquea: «el muro admite un solo estrato bajo el fondo»`, !!e && e.estado === 'block' && /el muro admite un solo estrato bajo el fondo/.test(e.texto) && /Ir al campo/.test(e.texto), { fila: e?.texto });
+    }
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    await abrirDocumento(page, 'perdidas', docs.perdidas);
+    await abrirPuente(page);
+    await dialogo(page).getByRole('radio', { name: 'Muro berlinés anclado', exact: true }).check();
+    await crear(page).click();
+    await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+    await page.waitForTimeout(300);
+    const aviso = await page.evaluate(() => [...document.querySelectorAll('.banner[role="status"]')].map((e) => e.textContent.trim()).find((x) => /^Muro creado desde el talud/.test(x)) ?? null);
+    check(`${tag}: el aviso del berlinés creado nombra lo no trasladado: «No se trasladaron: carga parcial y sismo.»`, !!aviso && /No se trasladaron: carga parcial y sismo\. /.test(aviso) && /No se trasladaron: carga parcial y sismo\. (Complete|No falta)/.test(aviso), { aviso });
+    check(`${tag}: el aviso no dice «No falta ningún dato» sin nombrar lo que se perdió`, !!aviso && (!/No falta ningún dato/.test(aviso) || /No se trasladaron/.test(aviso)), { aviso });
+    await shot(page, 'perdidas');
+  } catch (error) {
+    check(`${tag}: los datos del talud terminan sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 400) });
+    await page.screenshot({ path: path.join(OUT, 'error-datos-talud.png') }).catch(() => {});
+  } finally {
+    await ctx.close();
+  }
+}
+
+const shot = (page, n) => page.screenshot({ path: path.join(OUT, `datos-${n}.png`) });
+
 /** Ayuda: el párrafo del puente. */
 async function ayuda(browser) {
   const { ctx, page } = await open(browser, { theme: 'light', w: 1440, h: 900 });
@@ -364,6 +460,7 @@ async function ayuda(browser) {
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 try {
   for (const tema of TEMAS) for (const vp of ANCHOS) await recorrido(browser, tema, vp);
+  await datosDelTalud(browser);
   await ayuda(browser);
 } finally {
   await browser.close();

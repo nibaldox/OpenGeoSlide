@@ -9,7 +9,7 @@ import { Modal } from '../ui/Modal';
 import { BridgeTable } from './BridgeTable';
 import { es } from './rows';
 import { symbolNodes } from './symbols';
-import { wallToSlope, type WallToSlopeSeed } from './wallToSlope';
+import { DIRECTION_TEXT, wallToSlope, type WallToSlopeSeed } from './wallToSlope';
 import './bridge.css';
 
 /** Texto junto a «Crear el talud» con filas que bloquean: «1 fila bloquea el talud.» / «2 filas bloquean el talud.» */
@@ -50,7 +50,7 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
         <p className="muted small">
           Crea un talud nuevo para revisar la estabilidad global del muro con el motor de taludes, sin cambiar el muro. El muro es una región rígida de
           resistencia alta (c′ = 5000 kPa, φ′ = 45°) que fija la geometría y por la que la superficie de falla no debe pasar, y los anclajes son refuerzos que
-          aportan las fuerzas del informe. El muro se cierra y el talud se abre en su lugar.
+          aportan las fuerzas del informe. {DIRECTION_TEXT} El muro se cierra y el talud se abre en su lugar.
         </p>
         {choice ? (
           <div className="br-kh">

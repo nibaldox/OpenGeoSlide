@@ -644,10 +644,12 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       const lim = limit === null ? '' : ` (k_h,lím = ${es(limit, 3)})`;
       const named = excluded.length === 0 ? '' : `; no se ofrece${excluded.length === 1 ? '' : 'n'} k_h = ${excluded.map((v) => es(v, 3)).join(', ')}: sin solución en el muro${lim}`;
       const why = selected === 0
-        ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática`
+        ? offered.length === 0
+          ? `ningún valor del muro tiene solución${lim}, así que la revisión es estática`
+          : 'el caso estático que eligió en el selector de k_h: la revisión va sin sismo'
         : isDefault && offered.length > 1
-          ? 'el mayor con solución, que es el conservador; elíjalo en «k_h para la revisión»'
-          : 'el valor que eligió en «k_h para la revisión»';
+          ? 'el mayor con solución, que es el conservador; puede elegir otro en el selector de k_h'
+          : 'el valor que eligió en el selector de k_h';
       add({
         id: 'kh',
         datum: 'k_h',

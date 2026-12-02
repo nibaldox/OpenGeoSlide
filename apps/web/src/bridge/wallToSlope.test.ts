@@ -273,6 +273,7 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(r2.kh!.options).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]);
     expect(row(r2, 'kh')).toMatchObject({ status: 'convert', slope: 'k_h = 0,600' });
     expect(row(r2, 'kh')!.note).toContain('el mayor con solución, que es el conservador');
+    expect(row(r2, 'kh')!.note).not.toContain('«k_h'); // un «_» entre comillas no se pinta como subíndice
     expect(row(r2, 'kh')!.note).toContain('no se ofrecen k_h = 0,650, 0,700: sin solución en el muro (k_h,lím = 0,641)');
     expect(row(r2, 'kv')).toMatchObject({ status: 'convert', wall: '0,050', slope: '−0,050' });
     expect(row(r2, 'kv')!.note).toContain('k_v del talud = −k_v del muro');
@@ -289,6 +290,8 @@ describe('voladizo con llave, recubrimiento, cimentación con cohesión y sismo 
     expect(seedOf(still).model.analysis.seismic == null).toBe(true);
     expect(seedOf(still).origin.seismic).toBeNull();
     expect(row(still, 'kh')).toMatchObject({ slope: 'Estático (k_h = 0)' });
+    expect(row(still, 'kh')!.note).toContain('el caso estático que eligió en el selector de k_h');
+    expect(row(still, 'kh')!.note).not.toContain('ningún valor del muro tiene solución');
     expect(row(still, 'kv')).toBeUndefined();
   });
 
