@@ -1552,3 +1552,119 @@ Lienzo. No cambian el motor, `ogs-wall`, los formatos ni los WASM.
    - El e2e mide la altura renderizada (`getBoundingClientRect`) de cada `<text>` a 390 en Craig, FHWA, Das y Kramer.
 4. **Tope de carga del pulido** (MB-E29.1). Base: 499 307 B al cerrar la ola 2 (`4684edb0`), que sumó 1 496 B de sus 3 kB.
    El pulido suma como mucho 1 kB a la ruta de muros.
+
+### MB-E31 · Arbitraje de la revisión adversarial RMA y correcciones
+
+Revisión RMA en `6f3008cb`, con tres lentes de Claude Opus 5.5 (Gemini y Terra sin cuota; decisión del usuario).
+Informes en `evidencia/rma/RMA_{A,B,C}.md`. Las tres lentes dieron «APTO CON CORRECCIONES», sin CRÍTICAS. El
+coordinador reprodujo con `ogs analyze` las cifras de cada ALTA numérica:
+- S2 con k<sub>h</sub> = 0,70: 0,774;
+- Das con 9 mm dentro del muro: 4,123 frente a 2,162;
+- FHWA con búsqueda no circular: Spencer 1,628;
+- FHWA con la franja solo sobre el fondo: 1,563.
+
+Las ALTAS de interfaz las verificó en las capturas y los registros de la lente B. Esta enmienda manda sobre MB-E24.3,
+MB-E27.1, .2, .4 y .5.
+
+**Decisiones por hallazgo.** Mismo número, misma causa.
+
+1. **k<sub>h</sub> del puente muro → talud** (A-01, B-06, C-01; A-11). El máximo de la lista o del barrido no es un
+   k<sub>h</sub> de diseño, y puede superar el k<sub>h,lím</sub> del propio muro.
+   - El diálogo tiene un selector «k<sub>h</sub> para la revisión» con «Estático (k<sub>h</sub> = 0)» y cada valor de la
+     lista que tenga solución en el informe del muro. Los valores con k<sub>h</sub> ≥ k<sub>h,lím</sub> o `no_solution`
+     no se ofrecen, y una nota los nombra.
+   - Por omisión se elige el mayor con solución, que es el conservador. La fila dice cuál es y por qué.
+   - k<sub>v</sub> sigue invertido.
+   - `WallOrigin` gana `seismic: { kh: number; kv: number } | null`.
+2. **El bloqueo debe verse en todo lo que muestra el FS** (B-01, B-11). Con «Bloquea»:
+   - el chip dice «Bloqueado: la superficie cruza el muro», sin FS;
+   - el HUD dice «FS no válido para la estabilidad global» en lugar de la cifra;
+   - el anuncio vivo (`aria-live`) nombra el bloqueo;
+   - la vista Informe y el PDF del talud llevan, antes de los resultados, una sección «Revisión del muro» con el estado,
+     el texto del bloque y, si bloquea, «FS no válido» junto a cada método.
+
+   Sin bloqueo, la misma sección del PDF dice dónde pasa la superficie, qué k<sub>h</sub> se usó y la línea de
+   validación.
+3. **Vigencia y descarte del origen** (B-02, B-03, B-05).
+   - **Desactualizado:** después de cualquier edición, el bloque sigue la vigencia del resultado. Si el resultado está
+     desactualizado, el bloque dice «Resultados desactualizados: pulse «Calcular»» y no muestra ni la distancia ni la
+     validación.
+   - **Se descarta** («El talud cambió: la revisión del muro ya no aplica.») cuando cambian:
+     - las regiones;
+     - c′, φ′ o γ del material «Muro (región rígida)», o se reasigna una región;
+     - se quitan anclajes o se cambian sus cabezas, puntas o capacidades;
+     - k<sub>h</sub> o k<sub>v</sub>.
+   - El origen se guarda en el borrador del editor (misma clave, sin cambiar el formato `.ogs.json`) y vuelve con
+     «Recuperar el borrador».
+   - Al abrir, crear o recuperar otro documento, el origen se descarta.
+   - Al abrir desde un archivo un `.ogs.json` que no trae origen, no hay bloque.
+4. **Medida de la penetración** (A-02, A-04, B-08). El bloqueo deja de medirse geométricamente con tolerancia.
+   - **Regla:** bloquea si alguna dovela de cualquier método tiene la base en el material «Muro (región rígida)»
+     (`slices[].material` del informe).
+   - **Distancia bajo el pie:** se mide contra la unión de los polígonos rígidos (no rectángulo por rectángulo) y se
+     informa con su signo.
+   - Se elimina la tolerancia de 0,01 m de MB-E27.4.
+5. **Búsqueda no circular** (A-03, C-06). El bloque suma la nota: «La búsqueda es circular. Con superficies no
+   circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).».
+   - Lleva el botón «Buscar también superficies no circulares». Activa en el mismo modelo la búsqueda no circular del
+     editor (semillas desde la circular, la versión de formato que pida), recalcula y el bloque informa el mínimo de
+     las dos, con el método y el tipo de superficie.
+   - El bloqueo de 4 vale también para la búsqueda no circular.
+   - **Validación:** prueba con el WASM sobre el modelo GEO5 cap. 8 con búsqueda no circular.
+     - Si cae a ±5 % de 1,58, la línea de validación lo dice.
+     - Si no, queda «no validado» con la cifra medida.
+     - No se ajusta la representación para forzarla.
+6. **Línea de validación honesta** (C-02, A-05, C-13). Texto nuevo, igual para todos los tipos:
+   «El motor de taludes está verificado en los casos de verificación de taludes. La representación del muro como
+   región rígida no tiene un caso publicado que la valide para este tipo de muro. GEO5, cap. 8 (muro de gravedad)
+   reproduce el FS publicado a ±2 % sobre su superficie, que no cruza el muro.»
+   - En FHWA agrega: «FHWA-IF-99-015, ej. 1: el motor da X frente a 2,5 publicado (Y %), sin validar: la fuente no da
+     método ni superficie.», con X e Y calculados.
+   - El comentario de `globalStability.engine.test.ts` y `docs/limitaciones.md` se ajustan a esto. Las cifras de FHWA
+     se escriben ya corregidas.
+7. **Pilas del berlinés bajo el fondo** (C-05, A-09). La franja continua bajo el fondo no es conservadora (FHWA 2,027
+   frente a 1,563 sin ella). Nueva representación, decisión del coordinador por el lado seguro y pendiente de
+   confirmar con el usuario:
+   - la franja rígida va solo desde la coronación hasta el fondo;
+   - bajo el fondo, cada pila es un refuerzo `pile` que cruza el empotramiento, con `spacing` igual al de las pilas y
+     el tope `capacity.shear` del perfil elegido (0,6·f<sub>y</sub>·A<sub>w</sub>, del catálogo de perfiles).
+   - Si el catálogo no da A<sub>w</sub>, la pila no se suma y la fila lo dice («las pilas bajo el fondo no se cuentan:
+     conservador»).
+   - El pie para «pasa bajo el pie» pasa a ser la punta de la pila.
+   - Las filas y el bloque declaran la representación.
+8. **Puente muro → talud: datos y habilitación** (A-06, B-07).
+   - Con agua en la tablestaca, el talud sigue la hipótesis del muro: el mismo nivel a ambos lados (MB-E27.2 ya lo
+     pedía).
+   - «Revisar la estabilidad global…» se deshabilita si el informe del muro no es factible, con el `title` «El muro no
+     es factible: corríjalo antes de revisar su estabilidad global».
+   - Una fila «Bloquea» cuando un largo, una carga o un bulbo trasladado excede un límite del propio documento.
+9. **Puente talud → muro** (B-04, A-07, A-08, C-03, C-04).
+   - Una región con el material «Muro (región rígida)», o un talud que trae origen de muro, bloquea: «Este talud se
+     creó desde un muro: abra el muro original en lugar de crear otro.».
+   - En el voladizo, la fila de H dice «No se traslada: el voladizo no tiene un campo de altura total; escriba la
+     altura del vástago y el espesor de la base (H = … m)», y el aviso lo repite.
+   - El suelo bajo el fondo se muestrea hasta H bajo el fondo (cada 0,5 m). Si encuentra más de un material, bloquea:
+     «el muro admite un solo estrato bajo el fondo».
+   - El aviso del muro creado nombra lo que no se trasladó, por ejemplo: «No se trasladaron: sismo y carga parcial.».
+   - El texto del bloqueo por agua deja de aconsejar quitarla: «el <tipo> no admite agua; si el agua es real, use la
+     tablestaca, que sí la admite, y revise aparte lo que esta no traslada».
+10. **Muro y casos.**
+    - **Chip del voladizo** (C-09): «FS mín.» es el menor de todas las columnas que el PDF y Resultados marcan
+      «(mín.)», y dice de cuál («FS mín. 1,629 · deslizamiento sin pasivo»).
+    - **Título de la sección de casos** (C-08): pasa a «Magnitudes publicadas que no se comparan». Una nota dice que
+      en Das la ficha D y L<sub>4</sub> no se comparan, así que «Cumple» no valida el diseño de la ficha.
+    - **Fuentes** (A-10): las páginas que se conozcan, y si no, «página no indicada en la fuente consultada».
+    - **Dirección de la figura** (C-10): el diálogo y el bloque dicen «En el talud, el terreno retenido queda a la
+      izquierda (x < 0)».
+11. **FS mínimo exigible** (C-07). El bloque agrega: «El FS mínimo exigible lo fija la norma o el criterio del proyecto;
+    esta revisión no lo compara. No revisa la capacidad de soporte, las etapas constructivas ni la condición no
+    drenada.»
+12. **Sin cambio** (B-10, B-09 BAJA o en otra ola, C-11, C-12, A-12). Van a «Problemas conocidos» del plan.
+    - B-10: la base por ola se mantiene. El tope global de +10 % sobre la fase 1 sigue y hoy está en +6,0 %.
+    - Partir `muros.mjs`: queda para otra ola.
+    - C-11 (unidades) y C-12 (un rótulo de la tablestaca) son BAJAS y entran solo si caen en un archivo que se toca.
+13. **Pruebas.**
+    - Cada hallazgo aceptado tiene una prueba que falla antes del arreglo.
+    - Los e2e cubren, en la lente B, del flujo 1 al 7: bloqueo en el chip, en el HUD, en el Informe y en el PDF;
+      material rígido editado; borrador recuperado; ida y vuelta; muro no factible; y k<sub>h</sub> elegido.
+    - **Tope de carga de la ruta de muros para esta ola:** 1 kB. La base es 499 609 B (`6f3008cb`).

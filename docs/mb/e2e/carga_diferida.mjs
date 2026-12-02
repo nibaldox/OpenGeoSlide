@@ -36,9 +36,9 @@ const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
 // Tope por ola (MB-E29.1): bytes crudos de la ruta de muros al cerrar la ola anterior, medidos con este guion, y lo que la ola
-// en curso puede sumar. La ola 2 de la fase 3 (P3-G, P3-K y P3-L) sumó 1 496 B de sus 3 kB: la base del pulido (MB-E30) es
-// 499 307 B (mb-integracion, 4684edb0) y el pulido suma como mucho 1 kB.
-const MURO_JS_BASE_OLA = 499307;
+// en curso puede sumar. El pulido (MB-E30) sumó 302 B: la base de las correcciones de la revisión RMA (MB-E31) es 499 609 B
+// (mb-integracion, 6f3008cb) y esa ola suma como mucho 1 kB.
+const MURO_JS_BASE_OLA = 499609;
 const MURO_OLA_MAX_CRECIMIENTO = 1024;
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
@@ -248,7 +248,7 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: el pulido de la fase 3 suma como mucho 1 kB al JS de la ruta (MB-E30.4)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
+    check('muros: las correcciones de la revisión RMA suman como mucho 1 kB al JS de la ruta (MB-E31.13)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
       base: MURO_JS_BASE_OLA,
       crece: wallRoute.js - MURO_JS_BASE_OLA,

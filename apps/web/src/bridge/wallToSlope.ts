@@ -60,6 +60,10 @@ export interface WallOrigin {
   /** El pie del muro: la esquina delantera de su punto más bajo. */
   foot: Point;
   anchors: { id: string; head: Point; tip: Point }[];
+  /** MB-E31.1: el caso sísmico que usó el puente (k_h elegido y k_v ya invertido al signo del talud); `null` si es estático. Lo escribe el puente; lo muestra «Revisión del muro». */
+  seismic?: { kh: number; kv: number } | null;
+  /** MB-E31.7: una línea que declara la representación del muro (p. ej. la de las pilas del berlinés bajo el fondo). Lo escribe el puente; el bloque la muestra tal cual. */
+  representation?: string;
 }
 
 /** Lo que el editor necesita para arrancar desde un muro (`SlopeOpen` de `appKind.ts`): solo datos. */
