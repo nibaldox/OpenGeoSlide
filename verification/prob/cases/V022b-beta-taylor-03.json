@@ -176,7 +176,7 @@
    "reference": "docs/m2/contrato/ref/V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD.json",
    "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
    "tolerance": 1e-12,
-   "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"
+   "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"
   },
   {
    "method": "bishop",

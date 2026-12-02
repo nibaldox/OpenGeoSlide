@@ -12,8 +12,9 @@ Etapas (por omisión, todas):
    modelo convertido con `verification/harness/to_cslope.py`; resumen en `mining/oracle_out.json` (versionado; las muestras no se guardan).
 4. `cases`: los casos, con los criterios de E19a.7 y la cifra del oráculo, y el índice de `verification/prob/INDEX.md`.
 
-Tolerancias de los checks Monte Carlo (fijadas antes de ver resultados, las mismas que usa cSlope en sus filas de confiabilidad): `tol_caso`
-0,02 en la PoF y 0,04 en β_LN; Taylor a 0,5 % relativo en β_LN (y en Φ(−β) si el valor del oráculo es ≥ 1e-3).
+Tolerancias de los checks Monte Carlo (fijadas antes de ver resultados): `tol_caso` de la PoF a 0,10 relativo a la referencia (E19b.5; con
+PoF de 0,01-0,04 el 0,02 absoluto de cSlope no discriminaba) y 0,04 absoluto en β_LN (el de cSlope); Taylor a 0,5 % relativo en β_LN (y en
+Φ(−β) si el valor del oráculo es ≥ 1e-3). Con `max(tol_caso, 3·SE_dif)` (E19a.7).
 """
 from __future__ import annotations
 
@@ -45,7 +46,7 @@ SURFACES = os.path.join(HERE, "surfaces.json")
 ORACLE_OUT = os.path.join(HERE, "oracle_out.json")
 SEEDS = list(range(20))
 N_MC = 10000
-TOL_POF, TOL_BETA, TOL_REL = 0.02, 0.04, 0.005
+TOL_POF_REL, TOL_BETA, TOL_REL = 0.10, 0.04, 0.005  # E19b.5: la PoF a 0,10 relativo a la referencia
 METHODS = ["bishop", "spencer"]
 ORACLE_METHOD = {"bishop": "Bishop", "spencer": "Spencer"}
 
@@ -110,7 +111,7 @@ def model_of(mid: str, reliability: dict, case_id: str) -> dict:
             {"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -10.0, "max": 2.5, "source": src},
             {"id": "kh", "target": {"seismic": "kh"}, "dist": "triangular", "min": 0.0, "max": 0.12, "source": src},
         ]
-        a["methods"] = ["bishop", "spencer"]  # Spencer falla en ~12 % de las muestras (truncated_mass): ejercita el conteo de fallidas
+        a["methods"] = ["bishop", "spencer"]  # Spencer falla en ~12 % de las muestras (no_lambda_root, X51): ejercita el conteo de fallidas por causa
         m["meta"]["id"] = "rajo_hoek_brown_napa_kh"
         m["meta"]["title"] = "Rajo con macizo Hoek-Brown: la napa y kh como variables (solo identidad con ref_prob.py)"
         m["meta"]["notes"] += " Variante: además de GSI y mi (ρ 0,4), el desplazamiento de la napa (uniforme −10 a +2,5 m) y kh (triangular 0 a 0,12, moda 0,05); LHS."
@@ -221,7 +222,7 @@ def checks_for(case_id: str, mid: str, rel: dict, oracle: dict | None) -> list[d
         base = {"method": method, "kind": "fixed"}
         out.append({**base, "criterion": "identity", "binding": True, "reference": f"verification/prob/refs/{case_id}.json",
                     "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0", "tolerance": 1e-12,
-                    "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"})
+                    "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)"})
         if oracle is None:
             continue
         o = oracle["resultados"][f"{mid}|{method}"]
@@ -241,10 +242,11 @@ def checks_for(case_id: str, mid: str, rel: dict, oracle: dict | None) -> list[d
                         "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
                         "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"})
             if m["pf_mean"] > 0.0:
-                out.append({**base, "criterion": "oracle_mc", "quantity": "pof", "binding": True, "ref": m["pf_mean"], "tol_caso": TOL_POF,
-                            "se_ref": m["se_pof_ref"], "seeds": len(SEEDS), "tolerance": TOL_POF,
+                out.append({**base, "criterion": "oracle_mc", "quantity": "pof", "binding": True, "ref": m["pf_mean"],
+                            "tol_caso": TOL_POF_REL * m["pf_mean"], "tol_caso_rel": TOL_POF_REL,
+                            "se_ref": m["se_pof_ref"], "seeds": len(SEEDS), "tolerance": TOL_POF_REL * m["pf_mean"],
                             "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
-                            "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"})
+                            "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20); tol_caso = 0,10·ref (E19b.5)"})
     return out
 
 

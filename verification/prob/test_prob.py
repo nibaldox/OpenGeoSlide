@@ -174,9 +174,14 @@ def test_mining_oracle_checks_are_the_ones_the_tolerances_say_and_the_variant_is
             else:
                 for k in ks:
                     if k["criterion"] == "oracle_mc":
-                        assert k["tol_caso"] == (0.02 if k["quantity"] == "pof" else 0.04) and k["seeds"] == 20 and k["se_ref"] > 0
+                        # E19b.5: la PoF a 0,10 relativo a la referencia (el 0,02 absoluto no discriminaba con PoF de 0,01-0,04)
+                        if k["quantity"] == "pof":
+                            assert k["tol_caso_rel"] == 0.10 and k["tol_caso"] == 0.10 * k["ref"] and 0.0 < k["ref"] < 0.2, k
+                        else:
+                            assert k["tol_caso"] == 0.04
+                        assert k["seeds"] == 20 and k["se_ref"] > 0
         if c["id"].startswith("MIN-rajo-") and c["id"] != "MIN-rajo-napa-kh-lhs":
-            assert methods == ["bishop"]  # con Spencer el motor v0.7.0 no converge en el rajo HB (truncated_mass): ver README
+            assert methods == ["bishop"]  # con Spencer el motor no converge en el rajo HB (no_lambda_root): ver README
 
 
 def test_mining_oracle_summary_has_20_seeds_per_model_and_method_and_the_oracle_agrees_with_the_reference_in_the_mean():

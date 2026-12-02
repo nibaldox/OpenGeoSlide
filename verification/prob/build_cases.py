@@ -49,7 +49,7 @@ def checks_of(row: dict, stem: str) -> list[dict]:
     out: list[dict] = [{
         **base, "criterion": "identity", "binding": True, "reference": f"{REF_DIR}/{stem}.json",
         "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0", "tolerance": 1e-12,
-        "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)",
+        "rule": "mismos conteos (válidas, fallidas, F < 1), misma causa de las fallidas, mismas cotas de la PoF y failures_seen_by, y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7, E19b.4)",
     }]
     if sampled:
         f92 = c.get("ref_principal") == "ref_F92"
