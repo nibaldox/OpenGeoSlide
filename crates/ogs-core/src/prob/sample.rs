@@ -1,14 +1,19 @@
 //! Sampling: the counter generator, `Φ`, `Φ⁻¹`, the truncated marginals, the Gaussian copula and Latin hypercube with
 //! Iman-Conover (F9.2 to F9.4, `PROPUESTA.md` §2 and §3, `ref_prob.py` sections 1 to 4).
 //!
-//! **Owner in wave 1: M2-E1.** Wave 0 (M2-0E) implements what the validation needs and what E1 and E2 share:
+//! **Owner in wave 1: M2-E1**, who implemented the rest of the sampling (`todo!` of wave 0) with the vectors of
+//! `tests/data/m2/` (`gen_vectors.py` runs `ref_prob.py`) and the tests of `tests/m2_sample.rs`. Wave 0 (M2-0E) had
+//! implemented what the validation needs and what E1 and E2 share, which E1 verified against the reference:
 //! - the generator: [`next_from`], [`stream_state`], [`counter_u64`], [`to_unit`], [`below`], [`u_of`] (test vector of
 //!   `PROPUESTA.md` §2.1 in `tests/m2_generator.rs`);
 //! - [`erfc`] and [`ndtr`] (fdlibm, §2.3), [`std_mass`], [`tri_cdf`] and [`Variable::prepare`], which E-14 needs to know
-//!   the mass that a truncation leaves, and [`correlation_matrix`] and [`cholesky`], which E-16 needs. E1 verifies them
-//!   against the reference (they are not stubs, but nothing in them is final until E1's tests say so);
-//! - everything else has the body `todo!("M2-E1")`: [`ndtri`], [`fisher_yates`], [`Variable::ppf`],
-//!   [`Variable::effective_moments`], [`draw_mc`], [`draw_lhs`] and their helpers.
+//!   the mass that a truncation leaves, and [`correlation_matrix`] and [`cholesky`], which E-16 needs;
+//!
+//! and E1 wrote [`ndtri`] (AS 241), [`phi`], [`trunc_std_normal`], [`tri_ppf`], [`tri_moment`], [`Variable::ppf`],
+//! [`Variable::effective_moments`], [`lower_solve_rows`], [`lower_mul_rows`], [`fisher_yates`], [`draw_mc`] and [`draw_lhs`].
+//! Every function keeps the order of the operations of its pair in `ref_prob.py` (sequential sums, no fused multiply-add),
+//! so the results agree with the reference bit by bit except where a transcendental function (`exp`, `ln`, `pow`) enters:
+//! there the tests allow 4 ulp and measure at most 1.
 //!
 //! The generator uses no random crate and keeps no state: `u(seed, k, j, stream)` is a pure function, so no sample
 //! depends on `N`, on the order of evaluation or on the number of threads (F9.3).
@@ -77,10 +82,110 @@ pub fn u_of(seed: u64, k: u64, j: u64, stream: u8) -> f64 {
 // 2. Φ⁻¹ (AS241) and Φ (erfc of fdlibm)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// `Φ⁻¹(p)` for `p ∈ (0, 1)` (AS 241 `PPND16`, Wichura 1988, *Applied Statistics* 37(3), 477-484; `PROPUESTA.md` §2.2);
-/// `p = 0` and `p = 1` give `−∞` and `+∞`. **M2-E1.**
-pub fn ndtri(_p: f64) -> f64 {
-    todo!("M2-E1")
+// The 48 coefficients of AS 241 `PPND16` (Wichura 1988, *Applied Statistics* 37(3), 477-484), copied as decimal text from
+// `ref_prob.py` (`_A` to `_F`): `A`/`B` for the centre `|p − 0.5| ≤ 0.425`, `C`/`D` for the tails with `r ≤ 5` and `E`/`F`
+// for `r > 5`. Each decimal has more digits than an `f64` keeps, which is how the publication prints them.
+#[allow(clippy::excessive_precision)]
+mod as241 {
+    pub(super) const AS241_A: [f64; 8] = [
+        3.3871328727963666080,
+        1.3314166789178437745e2,
+        1.9715909503065514427e3,
+        1.3731693765509461125e4,
+        4.5921953931549871457e4,
+        6.7265770927008700853e4,
+        3.3430575583588128105e4,
+        2.5090809287301226727e3,
+    ];
+    pub(super) const AS241_B: [f64; 8] = [
+        1.0,
+        4.2313330701600911252e1,
+        6.8718700749205790830e2,
+        5.3941960214247511077e3,
+        2.1213794301586595867e4,
+        3.9307895800092710610e4,
+        2.8729085735721942674e4,
+        5.2264952788528545610e3,
+    ];
+    pub(super) const AS241_C: [f64; 8] = [
+        1.42343711074968357734,
+        4.63033784615654529590,
+        5.76949722146069140550,
+        3.64784832476320460504,
+        1.27045825245236838258,
+        2.41780725177450611770e-1,
+        2.27238449892691845833e-2,
+        7.74545014278341407640e-4,
+    ];
+    pub(super) const AS241_D: [f64; 8] = [
+        1.0,
+        2.05319162663775882187,
+        1.67638483018380384940,
+        6.89767334985100004550e-1,
+        1.48103976427480074590e-1,
+        1.51986665636164571966e-2,
+        5.47593808499534494600e-4,
+        1.05075007164441684324e-9,
+    ];
+    pub(super) const AS241_E: [f64; 8] = [
+        6.65790464350110377720,
+        5.46378491116411436990,
+        1.78482653991729133580,
+        2.96560571828504891230e-1,
+        2.65321895265761230930e-2,
+        1.24266094738807843860e-3,
+        2.71155556874348757815e-5,
+        2.01033439929228813265e-7,
+    ];
+    pub(super) const AS241_F: [f64; 8] = [
+        1.0,
+        5.99832206555887937690e-1,
+        1.36929880922735805310e-1,
+        1.48753612908506148525e-2,
+        7.86869131145613259100e-4,
+        1.84631831751005468180e-5,
+        1.42151175831644588870e-7,
+        2.04426310338993978564e-15,
+    ];
+}
+use as241::{AS241_A, AS241_B, AS241_C, AS241_D, AS241_E, AS241_F};
+
+/// Horner evaluation of a polynomial of eight coefficients in increasing degree, in the order of `ref_prob._horner`
+/// (`acc·r + c` with no fused multiply-add).
+fn horner8(coef: &[f64; 8], r: f64) -> f64 {
+    let mut acc = coef[7];
+    for &c in coef[..7].iter().rev() {
+        acc = acc * r + c;
+    }
+    acc
+}
+
+/// `Φ⁻¹(p)` for `p ∈ (0, 1)` (AS 241 `PPND16`, Wichura 1988, *Applied Statistics* 37(3), 477-484; `PROPUESTA.md` §2.2):
+/// three rational approximations (centre `|p − 0.5| ≤ 0.425`; tails with `r = √(−ln min(p, 1−p))` up to 5 and from 5),
+/// relative error 1.0e-15 measured against `scipy.special.ndtri` over 10⁶ points down to `p = 1e-300`. `p ≤ 0` and
+/// `p ≥ 1` give `−∞` and `+∞`; `NaN` stays `NaN` (`ref_prob.ndtri`).
+pub fn ndtri(p: f64) -> f64 {
+    if p <= 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if p >= 1.0 {
+        return f64::INFINITY;
+    }
+    let q = p - 0.5;
+    if q.abs() <= 0.425 {
+        let r = 0.180625 - q * q;
+        return q * horner8(&AS241_A, r) / horner8(&AS241_B, r);
+    }
+    let tail = if q < 0.0 { p } else { 1.0 - p };
+    let s = (-tail.ln()).sqrt();
+    let v = if s <= 5.0 {
+        let s1 = s - 1.6;
+        horner8(&AS241_C, s1) / horner8(&AS241_D, s1)
+    } else {
+        let s2 = s - 5.0;
+        horner8(&AS241_E, s2) / horner8(&AS241_F, s2)
+    };
+    if q < 0.0 { -v } else { v }
 }
 
 // `erfc` of FreeBSD `msun/s_erf.c` (fdlibm): Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed
@@ -435,37 +540,153 @@ impl Variable {
     }
 
     /// `x = F⁻¹(F(a) + u·(F(b) − F(a)))` for `u ∈ (0, 1)`: the exact truncation by the CDF, with no rejection and no
-    /// point mass at the limits (F9.2, `ref_prob.Variable.ppf`). **M2-E1.**
-    pub fn ppf(&self, _u: f64) -> f64 {
-        todo!("M2-E1")
+    /// point mass at the limits (F9.2, `ref_prob.Variable.ppf`).
+    ///
+    /// `u` is clipped to `[2⁻⁵³, 1 − 2⁻⁵³]` first (the image of [`to_unit`]; `Φ(z)` of a copula can reach 0 or 1 in
+    /// `f64`), and `x` is clipped to `[a, b]` at the end, which only absorbs the last-bit rounding of the formulas: no
+    /// mass of the distribution is moved onto the limits (F9.2, `PROPUESTA.md` §3.2).
+    pub fn ppf(&self, u: f64) -> f64 {
+        let u = u.clamp(U_MIN, U_MAX);
+        let (a, b) = (self.a, self.b);
+        let x = match self.dist {
+            ProbDist::Normal | ProbDist::Lognormal => {
+                let z = trunc_std_normal(u, self.za, self.zb);
+                if self.dist == ProbDist::Normal {
+                    self.value + self.sd * z
+                } else {
+                    (self.mu_ln + self.sig_ln * z).exp()
+                }
+            }
+            ProbDist::Uniform => {
+                let (lo, hi) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0));
+                let (a0, b0) = (a.max(lo), b.min(hi));
+                a0 + u * (b0 - a0)
+            }
+            ProbDist::Triangular => {
+                let (lo, hi, mo) = (
+                    self.min_in.unwrap_or(0.0),
+                    self.max_in.unwrap_or(0.0),
+                    self.value,
+                );
+                let (fa, fb) = (tri_cdf(a, lo, mo, hi), tri_cdf(b, lo, mo, hi));
+                let p = (fa + u * (fb - fa)).clamp(0.0, 1.0);
+                tri_ppf(p, lo, mo, hi)
+            }
+        };
+        x.max(a).min(b)
     }
 
     /// Mean and standard deviation of the truncated distribution (F9.7, `ref_prob.Variable.effective_moments`): the
-    /// nominal ones when the limits cut a mass below 1e-12. **M2-E1.**
+    /// nominal ones when the limits cut a mass below 1e-12 (`normal` and `lognormal`: it avoids the noise of 1e-14 of the
+    /// closed formula). Normal: `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`. Lognormal: the raw moments
+    /// `E[Xᵏ] = e^{kμ + k²s²/2}·(Φ(β − ks) − Φ(α − ks))/Z`. Uniform and triangular: the integral over `[a, b]`.
     pub fn effective_moments(&self) -> (f64, f64) {
-        todo!("M2-E1")
+        match self.dist {
+            ProbDist::Normal | ProbDist::Lognormal if self.lost < MASS_MIN => (self.value, self.sd),
+            ProbDist::Normal => {
+                let (al, be, z) = (self.za, self.zb, self.mass);
+                let (pa, pb) = (phi(al), phi(be));
+                let m1 = (pa - pb) / z;
+                let apa = if al.is_finite() { al * pa } else { 0.0 };
+                let bpb = if be.is_finite() { be * pb } else { 0.0 };
+                let var = 1.0 + (apa - bpb) / z - m1 * m1;
+                (self.value + self.sd * m1, self.sd * var.max(0.0).sqrt())
+            }
+            ProbDist::Lognormal => {
+                let (s, mu, z) = (self.sig_ln, self.mu_ln, self.mass);
+                let moment = |k: f64| {
+                    let num = std_mass(self.za - k * s, self.zb - k * s).0;
+                    (k * mu + 0.5 * k * k * s * s).exp() * num / z
+                };
+                let (m1, m2) = (moment(1.0), moment(2.0));
+                (m1, (m2 - m1 * m1).max(0.0).sqrt())
+            }
+            ProbDist::Uniform => {
+                let (lo, hi) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0));
+                let (a0, b0) = (self.a.max(lo), self.b.min(hi));
+                (0.5 * (a0 + b0), (b0 - a0) / 12.0_f64.sqrt())
+            }
+            ProbDist::Triangular => {
+                let (lo, hi, mo) = (
+                    self.min_in.unwrap_or(0.0),
+                    self.max_in.unwrap_or(0.0),
+                    self.value,
+                );
+                let (a0, b0) = (self.a.max(lo), self.b.min(hi));
+                let m0 = tri_moment(0, a0, b0, lo, mo, hi);
+                let m1 = tri_moment(1, a0, b0, lo, mo, hi) / m0;
+                let m2 = tri_moment(2, a0, b0, lo, mo, hi) / m0;
+                (m1, (m2 - m1 * m1).max(0.0).sqrt())
+            }
+        }
     }
 }
 
-/// Standard normal density, 0 at `±∞` (`ref_prob._phi`). **M2-E1.**
-pub fn phi(_z: f64) -> f64 {
-    todo!("M2-E1")
+/// Standard normal density, 0 at `±∞` (`ref_prob._phi`; also 0 for `NaN`, as the reference).
+pub fn phi(z: f64) -> f64 {
+    if z.is_finite() {
+        (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt()
+    } else {
+        0.0
+    }
 }
 
-/// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))`, reflected when `za ≥ 0` (`ref_prob._trunc_std_normal`). **M2-E1.**
-pub fn trunc_std_normal(_u: f64, _za: f64, _zb: f64) -> f64 {
-    todo!("M2-E1")
+/// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))` (`ref_prob._trunc_std_normal`). When the window is in the upper half
+/// (`za ≥ 0`) it is reflected, `z = −Φ⁻¹(Φ(−zb) + (1 − u)·(Φ(−za) − Φ(−zb)))`, so that the small mass of the window is
+/// not added to a number near 1 (cancellation). `p` is clipped to `[5e-324, 1 − 2⁻⁵³]` before `Φ⁻¹`: `pa + u·(pb − pa)`
+/// can round to exactly 1.0, and `Φ⁻¹(1)` is `∞`.
+pub fn trunc_std_normal(u: f64, za: f64, zb: f64) -> f64 {
+    let p_min = f64::from_bits(1);
+    let one_minus = f64::from_bits(1.0_f64.to_bits() - 1);
+    if za >= 0.0 {
+        let (pa, pb) = (ndtr(-zb), ndtr(-za));
+        let p = pa + (1.0 - u) * (pb - pa);
+        return -ndtri(p.clamp(p_min, one_minus));
+    }
+    let (pa, pb) = (ndtr(za), ndtr(zb));
+    let p = pa + u * (pb - pa);
+    ndtri(p.clamp(p_min, one_minus))
 }
 
-/// Inverse CDF of the triangular distribution (`ref_prob._tri_ppf`). **M2-E1.**
-pub fn tri_ppf(_p: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
-    todo!("M2-E1")
+/// Inverse CDF of the triangular distribution `(lo, mo, hi)` for `p ∈ [0, 1]` (`ref_prob._tri_ppf`): the rising branch up
+/// to `p = (mo − lo)/(hi − lo)` and the falling one after it.
+pub fn tri_ppf(p: f64, lo: f64, mo: f64, hi: f64) -> f64 {
+    let pc = (mo - lo) / (hi - lo);
+    if p <= pc {
+        lo + (p * (hi - lo) * (mo - lo)).max(0.0).sqrt()
+    } else {
+        hi - ((1.0 - p) * (hi - lo) * (hi - mo)).max(0.0).sqrt()
+    }
 }
 
-/// `∫ xᵖ f(x) dx` over `[a, b]` of the triangular `(lo, mo, hi)`, not divided by the mass (`ref_prob._tri_moment`).
-/// **M2-E1.**
-pub fn tri_moment(_p: i32, _a: f64, _b: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
-    todo!("M2-E1")
+/// `∫ xᵖ (c₀ + c₁x) dx` between `x0` and `x1` (`ref_prob._int_xp_lin`). `powf` and not `powi`: Python's `**` calls the
+/// `pow` of the C library, and so does `powf`.
+fn int_xp_lin(p: i32, c0: f64, c1: f64, x0: f64, x1: f64) -> f64 {
+    let (e1, e2) = (f64::from(p + 1), f64::from(p + 2));
+    let prim = |x: f64| c0 * x.powf(e1) / e1 + c1 * x.powf(e2) / e2;
+    prim(x1) - prim(x0)
+}
+
+/// `∫ xᵖ f(x) dx` over `[a, b]` of the triangular `(lo, mo, hi)`, not divided by the mass (`ref_prob._tri_moment`): the
+/// rising branch `f = 2(x − lo)/((hi − lo)(mo − lo))` over `[lo, mo]` and the falling one
+/// `f = 2(hi − x)/((hi − lo)(hi − mo))` over `[mo, hi]`, each cut to `[a, b]`.
+pub fn tri_moment(p: i32, a: f64, b: f64, lo: f64, mo: f64, hi: f64) -> f64 {
+    let mut tot = 0.0;
+    if mo > lo {
+        let (x0, x1) = (a.max(lo), b.min(mo));
+        if x1 > x0 {
+            let k = 2.0 / ((hi - lo) * (mo - lo));
+            tot += k * int_xp_lin(p, -lo, 1.0, x0, x1);
+        }
+    }
+    if hi > mo {
+        let (x0, x1) = (a.max(mo), b.min(hi));
+        if x1 > x0 {
+            let k = 2.0 / ((hi - lo) * (hi - mo));
+            tot += k * int_xp_lin(p, hi, -1.0, x0, x1);
+        }
+    }
+    tot
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -516,20 +737,62 @@ pub fn cholesky(r: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
 }
 
 /// For each row `s` of `s_rows` solves `L·w = s` by forward substitution, with sequential sums
-/// (`ref_prob._lower_solve_rows`). **M2-E1.**
-pub fn lower_solve_rows(_l: &[Vec<f64>], _s_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    todo!("M2-E1")
+/// (`ref_prob._lower_solve_rows`): `wᵢ = (sᵢ − Σⱼ<ᵢ Lᵢⱼ wⱼ)/Lᵢᵢ`, subtracting in increasing `j`. `L` is lower triangular
+/// with a positive diagonal ([`cholesky`]).
+#[allow(clippy::needless_range_loop)] // line by line as the reference: the order of the sums is part of the contract
+pub fn lower_solve_rows(l: &[Vec<f64>], s_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = l.len();
+    s_rows
+        .iter()
+        .map(|s| {
+            let mut w = vec![0.0; n];
+            for i in 0..n {
+                let mut acc = s[i];
+                for j in 0..i {
+                    acc -= l[i][j] * w[j];
+                }
+                w[i] = acc / l[i][i];
+            }
+            w
+        })
+        .collect()
 }
 
-/// For each row `w` of `w_rows` computes `L·w`, summing in increasing `j` (`ref_prob._lower_mul_rows`). **M2-E1.**
-pub fn lower_mul_rows(_l: &[Vec<f64>], _w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    todo!("M2-E1")
+/// For each row `w` of `w_rows` computes `L·w`, summing in increasing `j` from 0 (`ref_prob._lower_mul_rows`): not a
+/// `matmul`, whose order of summation is not reproducible bit by bit (`PROPUESTA.md` §3.1).
+#[allow(clippy::needless_range_loop)] // line by line as the reference: the order of the sums is part of the contract
+pub fn lower_mul_rows(l: &[Vec<f64>], w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = l.len();
+    w_rows
+        .iter()
+        .map(|w| {
+            let mut z = vec![0.0; n];
+            for i in 0..n {
+                let mut acc = 0.0;
+                for j in 0..=i {
+                    acc += l[i][j] * w[j];
+                }
+                z[i] = acc;
+            }
+            z
+        })
+        .collect()
 }
 
 /// A permutation of `0..n` for variable `j` (stream [`STREAM_SHUFFLE`]): Durstenfeld (1964, *CACM* 7(7), 420) from
-/// `i = n − 1` to 1, with `r = below(counter(seed, i, j, shuffle), i + 1)` (`ref_prob.fisher_yates`). **M2-E1.**
-pub fn fisher_yates(_n: usize, _seed: u64, _j: u64) -> Vec<usize> {
-    todo!("M2-E1")
+/// `i = n − 1` to 1, with `r = below(counter(seed, i, j, shuffle), i + 1)` and the swap of `a[i]` and `a[r]`
+/// (`ref_prob.fisher_yates`). The draw of step `i` is the output `k = i` of the stream, so no step depends on the order of
+/// the others. `n = 0` and `n = 1` give the trivial permutation.
+pub fn fisher_yates(n: usize, seed: u64, j: u64) -> Vec<usize> {
+    let mut a: Vec<usize> = (0..n).collect();
+    if n > 1 {
+        let s0 = stream_state(seed, j, STREAM_SHUFFLE);
+        for i in (1..n).rev() {
+            let r = below(counter_u64(s0, i as u64), i as u64 + 1) as usize;
+            a.swap(i, r);
+        }
+    }
+    a
 }
 
 /// One sample of `N` rows: normal scores `z`, uniforms `u` of each marginal and values `x` (`ref_prob.Draw`).
@@ -541,26 +804,173 @@ pub struct Draw {
 }
 
 /// Monte Carlo with a Gaussian copula (F9.4): `z = L·ε`, `ε_kj = Φ⁻¹(u(seed, k, j, NORMAL))`, `u = Φ(z)`, `x` by the
-/// truncated inverse CDF. Rows `k0..k0 + n_samples`: each row depends only on `(seed, k, j)`, not on `N`.
-/// `r` is the matrix of [`correlation_matrix`] (positive definite, E-16). **M2-E1.**
+/// truncated inverse CDF (`ref_prob.draw_mc`). Rows `k0..k0 + n_samples`: each row depends only on `(seed, k, j)`, not on
+/// `N`, nor on `k0`, so a block drawn apart is the block of the whole run. `r` is the matrix of [`correlation_matrix`]
+/// (positive definite, E-16; the same text as the reference if it is not). Every output is `[k][j]`.
 pub fn draw_mc(
-    _vars: &[Variable],
-    _r: &[Vec<f64>],
-    _n_samples: usize,
-    _seed: u64,
-    _k0: usize,
+    vars: &[Variable],
+    r: &[Vec<f64>],
+    n_samples: usize,
+    seed: u64,
+    k0: usize,
 ) -> Result<Draw, OgsError> {
-    todo!("M2-E1")
+    let n = vars.len();
+    if r.len() != n || r.iter().any(|row| row.len() != n) {
+        return Err(OgsError::InvalidModel(format!(
+            "la matriz de correlación debe ser de {n} x {n}, una por variable"
+        )));
+    }
+    let l = cholesky(r).ok_or_else(|| {
+        OgsError::InvalidModel("la matriz de correlación no es definida positiva".to_string())
+    })?;
+    let eps: Vec<Vec<f64>> = (0..n_samples)
+        .map(|k| {
+            let k = (k0 + k) as u64;
+            (0..n)
+                .map(|j| ndtri(u_of(seed, k, j as u64, STREAM_NORMAL)))
+                .collect()
+        })
+        .collect();
+    let z = lower_mul_rows(&l, &eps);
+    let u: Vec<Vec<f64>> = z
+        .iter()
+        .map(|row| row.iter().map(|&v| ndtr(v)).collect())
+        .collect();
+    let x: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| vars.iter().zip(row).map(|(var, &q)| var.ppf(q)).collect())
+        .collect();
+    Ok(Draw { z, u, x })
+}
+
+/// The text of E-22 (`PROPUESTA.md` §6): the reference gives it both when `N` is too small and when the matrix of the
+/// scores of the strata or the one that is asked for is not positive definite.
+fn lhs_needs_more_samples(correlated: usize, n_samples: usize) -> OgsError {
+    OgsError::InvalidModel(format!(
+        "latin_hypercube con correlaciones necesita más muestras que variables correlacionadas \
+         ({correlated} variables, samples = {n_samples})"
+    ))
+}
+
+/// Correlation matrix of the columns of `rows` as `numpy.corrcoef(rows, rowvar=False)` does it, with sequential sums:
+/// the mean of each column, the sum of the products of the deviations times `1/(m − 1)`, divided by each standard
+/// deviation and clipped to `[−1, 1]`. numpy sums with BLAS, whose order is not reproducible: the matrix can differ from
+/// the reference in the last bits, which cannot change the ranks of [`draw_lhs`] unless two values of `T` are a few ulp
+/// apart (the tests of `m2_sample.rs` check that the permutations coincide).
+#[allow(clippy::needless_range_loop)] // the order of the sums is the specification
+fn correlation_of_columns(rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let m = rows.len();
+    let p = rows.first().map_or(0, Vec::len);
+    let mut mean = vec![0.0; p];
+    for row in rows {
+        for c in 0..p {
+            mean[c] += row[c];
+        }
+    }
+    for v in &mut mean {
+        *v /= m as f64;
+    }
+    let fact = 1.0 / (m as f64 - 1.0);
+    let mut cov = vec![vec![0.0; p]; p];
+    for a in 0..p {
+        for b in 0..=a {
+            let mut sum = 0.0;
+            for row in rows {
+                sum += (row[a] - mean[a]) * (row[b] - mean[b]);
+            }
+            let v = sum * fact;
+            cov[a][b] = v;
+            cov[b][a] = v;
+        }
+    }
+    let sd: Vec<f64> = (0..p).map(|a| cov[a][a].sqrt()).collect();
+    for a in 0..p {
+        for b in 0..p {
+            cov[a][b] = (cov[a][b] / sd[a] / sd[b]).clamp(-1.0, 1.0);
+        }
+    }
+    cov
 }
 
 /// Latin hypercube with jitter inside the stratum and Iman-Conover (1982) on the van der Waerden scores when there are
-/// correlations (F9.4, `ref_prob.draw_lhs`): `u_kj = (σ_j(k) + v_kj)/N`. E-22 when `C_S` is not positive definite or
-/// `N ≤ (correlated variables) + 1`. **M2-E1.**
+/// correlations (F9.4, `ref_prob.draw_lhs`): `u_kj = (σ_j(k) + v_kj)/N` with `v_kj = u(seed, k, j, JITTER)`, so the jitter
+/// goes with the sample `k` and not with the stratum, and `σ_j = π_j` (Fisher-Yates) or, for the variables that are in a
+/// pair, the rank of column `j` of `T = S·Q⁻ᵀ·Pᵀ` (`S` the scores `Φ⁻¹((π_j(k) + 1)/(N + 1))` of the strata, `Q Qᵀ` their
+/// sample correlation and `P Pᵀ = R` the one that is asked for). The ranks come from a stable sort. Without correlation it
+/// does not reorder. E-22 when `C_S` is not positive definite or `N ≤ (correlated variables) + 1`. Every output is `[k][j]`.
 pub fn draw_lhs(
-    _vars: &[Variable],
-    _r: &[Vec<f64>],
-    _n_samples: usize,
-    _seed: u64,
+    vars: &[Variable],
+    r: &[Vec<f64>],
+    n_samples: usize,
+    seed: u64,
 ) -> Result<Draw, OgsError> {
-    todo!("M2-E1")
+    let n = vars.len();
+    if r.len() != n || r.iter().any(|row| row.len() != n) {
+        return Err(OgsError::InvalidModel(format!(
+            "la matriz de correlación debe ser de {n} x {n}, una por variable"
+        )));
+    }
+    let big_n = n_samples;
+    // perm[j][k] = π_j(k): the stratum of sample k in variable j
+    let mut perm: Vec<Vec<usize>> = (0..n)
+        .map(|j| fisher_yates(big_n, seed, j as u64))
+        .collect();
+    // The variables that are in some pair keep the order that Iman-Conover gives; the rest keep their permutation.
+    let sub: Vec<usize> = (0..n)
+        .filter(|&j| (0..n).any(|i| i != j && r[j][i] != 0.0))
+        .collect();
+    if !sub.is_empty() {
+        if big_n <= sub.len() + 1 {
+            return Err(lhs_needs_more_samples(sub.len(), big_n));
+        }
+        let scores: Vec<Vec<f64>> = (0..big_n)
+            .map(|k| {
+                sub.iter()
+                    .map(|&j| ndtri((perm[j][k] as f64 + 1.0) / (big_n as f64 + 1.0)))
+                    .collect()
+            })
+            .collect();
+        let cs = correlation_of_columns(&scores);
+        let r_sub: Vec<Vec<f64>> = sub
+            .iter()
+            .map(|&a| sub.iter().map(|&b| r[a][b]).collect())
+            .collect();
+        let (Some(q), Some(p)) = (cholesky(&cs), cholesky(&r_sub)) else {
+            return Err(lhs_needs_more_samples(sub.len(), big_n));
+        };
+        let t = lower_mul_rows(&p, &lower_solve_rows(&q, &scores));
+        for (c, &j) in sub.iter().enumerate() {
+            // argsort (stable) and then the rank of each sample: ranks[order[position]] = position
+            let mut order: Vec<usize> = (0..big_n).collect();
+            order.sort_by(|&a, &b| {
+                t[a][c]
+                    .partial_cmp(&t[b][c])
+                    .unwrap_or_else(|| t[a][c].is_nan().cmp(&t[b][c].is_nan()))
+            });
+            let mut ranks = vec![0; big_n];
+            for (position, &sample) in order.iter().enumerate() {
+                ranks[sample] = position;
+            }
+            perm[j] = ranks;
+        }
+    }
+    let u: Vec<Vec<f64>> = (0..big_n)
+        .map(|k| {
+            (0..n)
+                .map(|j| {
+                    let v = u_of(seed, k as u64, j as u64, STREAM_JITTER);
+                    ((perm[j][k] as f64 + v) / big_n as f64).clamp(U_MIN, U_MAX)
+                })
+                .collect()
+        })
+        .collect();
+    let z: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| row.iter().map(|&q| ndtri(q)).collect())
+        .collect();
+    let x: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| vars.iter().zip(row).map(|(var, &q)| var.ppf(q)).collect())
+        .collect();
+    Ok(Draw { z, u, x })
 }

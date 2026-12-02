@@ -5,8 +5,8 @@
 //! - `erfc` of fdlibm and `ndtr` against the `libm` of the system (2 ulp, `s02`), and the identities of `Φ`;
 //! - `cholesky` against `numpy.linalg.cholesky`.
 //!
-//! One test is `#[ignore]`d: the `z` column of the table of §2.1 needs `ndtri` (AS241), which is M2-E1's. E1 removes the
-//! `ignore` and makes it pass.
+//! The `z` column of the table of §2.1 needs `ndtri` (AS241), which is M2-E1's: its test passes since E1 implemented it
+//! (the rest of E1's tests are in `m2_sample.rs`).
 
 use ogs_core::prob::sample::{
     GAMMA, STREAM_JITTER, STREAM_NORMAL, STREAM_SHUFFLE, below, cholesky, counter_u64, erfc, ndtr,
@@ -146,7 +146,6 @@ fn the_ten_pairs_of_the_table_of_the_proposal_u64_and_u() {
 
 /// The `z` column of the same table: `z = Φ⁻¹(u)` by AS241 (`PROPUESTA.md` §2.2), M2-E1's. Relative 1e-14.
 #[test]
-#[ignore = "M2-E1: ndtri (AS241) is a stub; E1 removes this ignore"]
 fn the_ten_pairs_of_the_table_of_the_proposal_z() {
     for (j, table) in [(0_u64, J0), (1, J1)] {
         for (k, _x, u, z) in table {
