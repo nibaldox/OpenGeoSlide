@@ -13,10 +13,11 @@
 //! | `u` of LHS before the transcendental functions     | bit by bit (`(π + v)/N` is exact arithmetic)                 |
 //! | `z`, `u`, `x` of Monte Carlo and LHS               | ≤ 4 ulp, with an absolute floor where a sum cancels          |
 
-use ogs_core::model::{ProbDist, ProbTarget};
+use ogs_core::model::{ProbCorrelation, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::sample::{
-    STREAM_NORMAL, Variable, ndtr, ndtri, phi, tri_cdf, tri_moment, trunc_std_normal, u_of,
+    Draw, STREAM_NORMAL, Variable, cholesky, correlation_matrix, draw_mc, lower_mul_rows,
+    lower_solve_rows, ndtr, ndtri, phi, tri_cdf, tri_moment, trunc_std_normal, u_of,
 };
 use serde_json::Value;
 
@@ -549,5 +550,331 @@ fn the_effective_moments_match_a_numerical_integral_of_the_quantile() {
             (sd - es).abs() <= 5e-3 * es.max(1e-12),
             "{name}: sd {sd} against {es}"
         );
+    }
+}
+
+// ------------------------------------------------------------------- Cholesky and the products by rows
+
+const CHOLESKY: &str = include_str!("data/m2/cholesky.json");
+
+/// A matrix (or a list of rows) of `cols` columns from a flat hexadecimal vector.
+fn rows_of(flat: &[f64], cols: usize) -> Vec<Vec<f64>> {
+    flat.chunks(cols).map(<[f64]>::to_vec).collect()
+}
+
+/// Bit by bit: the same value, or two `NaN`.
+fn assert_bits(label: &str, got: &[Vec<f64>], want: &[Vec<f64>]) {
+    assert_eq!(got.len(), want.len(), "{label}: number of rows");
+    for (k, (g, w)) in got.iter().zip(want).enumerate() {
+        assert_eq!(g.len(), w.len(), "{label}: row {k}");
+        for (j, (a, b)) in g.iter().zip(w).enumerate() {
+            assert_eq!(
+                a.to_bits(),
+                b.to_bits(),
+                "{label}[{k}][{j}]: {a} against {b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cholesky_and_the_products_by_rows_are_bit_by_bit_those_of_the_reference() {
+    let root = parse(CHOLESKY);
+    let matrices = get(&root, "matrices").as_array().unwrap();
+    assert_eq!(matrices.len(), 3);
+    for m in matrices {
+        let name = get(m, "name").as_str().unwrap();
+        let n = get(m, "n").as_u64().unwrap() as usize;
+        let r = rows_of(&vec_f64(m, "r"), n);
+        let l = cholesky(&r).unwrap_or_else(|| panic!("{name} is positive definite"));
+        assert_bits(
+            &format!("{name} cholesky"),
+            &l,
+            &rows_of(&vec_f64(m, "l"), n),
+        );
+        let s = rows_of(&vec_f64(m, "s"), n);
+        assert_eq!(s.len(), 20);
+        assert_bits(
+            &format!("{name} lower_solve_rows"),
+            &lower_solve_rows(&l, &s),
+            &rows_of(&vec_f64(m, "solve"), n),
+        );
+        assert_bits(
+            &format!("{name} lower_mul_rows"),
+            &lower_mul_rows(&l, &s),
+            &rows_of(&vec_f64(m, "mul"), n),
+        );
+        // Identities that do not need the reference: L·Lᵀ = R, and the product undoes the solve.
+        for i in 0..n {
+            for j in 0..n {
+                let rij: f64 = (0..n).map(|k| l[i][k] * l[j][k]).sum();
+                assert!(
+                    (rij - r[i][j]).abs() < 1e-14,
+                    "{name}: (L·Lᵀ)[{i}][{j}] = {rij}"
+                );
+            }
+        }
+        let back = lower_mul_rows(&l, &lower_solve_rows(&l, &s));
+        for (b, o) in back.iter().flatten().zip(s.iter().flatten()) {
+            assert!((b - o).abs() < 1e-13, "{name}: {b} against {o}");
+        }
+    }
+    let bad = rows_of(&vec_f64(&root, "not_positive_definite"), 3);
+    assert_eq!(cholesky(&bad), None);
+}
+
+// ---------------------------------------------------------------------------------------------- Monte Carlo
+
+const DRAWS_MC: &str = include_str!("data/m2/draws_mc.json");
+
+/// The variables and the correlation matrix of a case of draws.
+fn setup(case: &Value) -> (Vec<Variable>, Vec<Vec<f64>>) {
+    let vars: Vec<Variable> = get(case, "vars")
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, c)| variable_of(i, c))
+        .collect();
+    let pairs: Vec<ProbCorrelation> = get(case, "pairs")
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let p = p.as_array().unwrap();
+            ProbCorrelation {
+                a: format!("v{}", p[0].as_u64().unwrap()),
+                b: format!("v{}", p[1].as_u64().unwrap()),
+                rho: f64s(p[2].as_str().unwrap())[0],
+            }
+        })
+        .collect();
+    let r = correlation_matrix(&vars, &pairs);
+    (vars, r)
+}
+
+fn column(rows: &[Vec<f64>], j: usize) -> Vec<f64> {
+    rows.iter().map(|row| row[j]).collect()
+}
+
+/// Compares `z`, `u` (when the case has it) and `x` of a draw with the reference, in ulp, and reports the worst one.
+fn assert_draw_agrees(case: &Value, draw: &Draw, limit: u128) -> u128 {
+    let name = get(case, "name").as_str().unwrap();
+    let n = get(case, "n").as_u64().unwrap() as usize;
+    let nvars = get(case, "vars").as_array().unwrap().len();
+    let mut worst = 0;
+    for (key, got) in [("z", &draw.z), ("u", &draw.u), ("x", &draw.x)] {
+        let Some(hex) = get(case, key).as_str() else {
+            continue;
+        };
+        let want = f64s(hex);
+        assert_eq!(want.len(), n * nvars, "{name}.{key}");
+        let flat: Vec<f64> = got.iter().flatten().copied().collect();
+        assert_eq!(flat.len(), want.len(), "{name}.{key}");
+        worst = worst.max(assert_ulps(&format!("{name}.{key}"), &flat, &want, limit));
+    }
+    worst
+}
+
+#[test]
+fn draw_mc_agrees_with_the_reference_in_every_case() {
+    let root = parse(DRAWS_MC);
+    let limit = get(&root, "ulp").as_u64().unwrap() as u128;
+    let cases = get(&root, "cases").as_array().unwrap();
+    assert!(cases.len() >= 6);
+    for case in cases {
+        let (vars, r) = setup(case);
+        let (n, seed) = (
+            get(case, "n").as_u64().unwrap() as usize,
+            get(case, "seed").as_u64().unwrap(),
+        );
+        let draw = draw_mc(&vars, &r, n, seed, 0).expect("positive definite");
+        let worst = assert_draw_agrees(case, &draw, limit);
+        println!("{}: worst {worst} ulp", get(case, "name").as_str().unwrap());
+    }
+}
+
+fn plain_variables() -> Vec<Variable> {
+    let root = parse(DRAWS_MC);
+    let case = &get(&root, "cases").as_array().unwrap()[0];
+    setup(case).0
+}
+
+#[test]
+fn with_the_identity_the_scores_are_the_independent_normals_exactly() {
+    // `z = L·ε` with `L = I` is `ε` bit by bit (PROPUESTA §3.1), and `ε_kj = Φ⁻¹(u(seed, k, j, NORMAL))`.
+    let vars = plain_variables();
+    let id: Vec<Vec<f64>> = (0..3)
+        .map(|i| (0..3).map(|j| f64::from(u8::from(i == j))).collect())
+        .collect();
+    let draw = draw_mc(&vars, &id, 200, 5, 0).unwrap();
+    for k in 0..200_u64 {
+        for j in 0..3_u64 {
+            let eps = ndtri(u_of(5, k, j, STREAM_NORMAL));
+            assert_eq!(
+                draw.z[k as usize][j as usize].to_bits(),
+                eps.to_bits(),
+                "k {k} j {j}"
+            );
+        }
+    }
+}
+
+#[test]
+fn row_k_of_monte_carlo_is_the_same_with_n_100_n_1000_and_a_block_apart() {
+    // F9.3 and E19a.6: a sample does not depend on `N` (Monte Carlo only; the strata of LHS do depend on it).
+    let root = parse(DRAWS_MC);
+    let case = get(&root, "cases")
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| get(c, "name").as_str().unwrap().contains("full_n50"))
+        .expect("a correlated case");
+    let (vars, r) = setup(case);
+    let a = draw_mc(&vars, &r, 100, 9, 0).unwrap();
+    let b = draw_mc(&vars, &r, 1000, 9, 0).unwrap();
+    let c = draw_mc(&vars, &r, 50, 9, 500).unwrap();
+    for k in 0..100 {
+        for (x, y) in [(&a.z, &b.z), (&a.u, &b.u), (&a.x, &b.x)] {
+            assert_eq!(x[k], y[k], "row {k} with N = 100 and N = 1000");
+        }
+    }
+    for k in 0..50 {
+        for (x, y) in [(&c.z, &b.z), (&c.u, &b.u), (&c.x, &b.x)] {
+            assert_eq!(x[k], y[500 + k], "row {} of the block k0 = 500", 500 + k);
+        }
+    }
+    // Another seed gives another sample.
+    let d = draw_mc(&vars, &r, 100, 10, 0).unwrap();
+    assert_ne!(a.z, d.z);
+}
+
+/// Pearson correlation of two columns (two passes, sequential sums).
+fn pearson(x: &[f64], y: &[f64]) -> f64 {
+    let n = x.len() as f64;
+    let (mx, my) = (x.iter().sum::<f64>() / n, y.iter().sum::<f64>() / n);
+    let (mut sxy, mut sxx, mut syy) = (0.0, 0.0, 0.0);
+    for (a, b) in x.iter().zip(y) {
+        sxy += (a - mx) * (b - my);
+        sxx += (a - mx) * (a - mx);
+        syy += (b - my) * (b - my);
+    }
+    sxy / (sxx * syy).sqrt()
+}
+
+/// The correlation of three variables of the case `full` (−0.5, 0.3, 0.2) and the pairs that it asks for.
+type FullCase = (Vec<Variable>, Vec<Vec<f64>>, [(usize, usize, f64); 3]);
+
+fn full_case() -> FullCase {
+    let root = parse(DRAWS_MC);
+    let case = get(&root, "cases")
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| get(c, "name").as_str().unwrap().contains("full_n50"))
+        .unwrap();
+    let (vars, r) = setup(case);
+    (vars, r, [(0, 1, -0.5), (1, 2, 0.3), (0, 2, 0.2)])
+}
+
+#[test]
+fn the_achieved_correlation_of_monte_carlo_is_within_3_5_se_of_the_asked_one() {
+    // E19a.5: `|ρ̂ − ρ| ≤ 3.5·(1 − ρ²)/√N` for Monte Carlo (the bound ±0.02 of F9.4 does not hold for an independent
+    // sample of N = 1000: its own standard error is already 0.024 to 0.032). Pearson of the normal scores.
+    let (vars, r, pairs) = full_case();
+    let n = 1000;
+    let mut worst = 0.0_f64;
+    for seed in 0..20_u64 {
+        let d = draw_mc(&vars, &r, n, seed, 0).unwrap();
+        for (i, j, rho) in pairs {
+            let got = pearson(&column(&d.z, i), &column(&d.z, j));
+            let se = (1.0 - rho * rho) / (n as f64).sqrt();
+            worst = worst.max((got - rho).abs() / se);
+            assert!(
+                (got - rho).abs() <= 3.5 * se,
+                "seed {seed}, pair ({i}, {j}): {got} against {rho}, {:.2} SE",
+                (got - rho).abs() / se
+            );
+        }
+    }
+    println!("MC N = 1000, 20 seeds x 3 pairs: worst {worst:.2} SE of the 3.5 allowed");
+}
+
+#[test]
+fn monte_carlo_keeps_every_marginal_exact_with_correlation() {
+    // F9.9, truncation: with correlation the marginals are still the truncated ones. 10 000 draws: no sample outside the
+    // limits, the mean of each variable within 3 SE of the theoretical one of the truncated distribution, and `u` uniform.
+    let (vars, r, _) = full_case();
+    let n = 10_000;
+    let d = draw_mc(&vars, &r, n, 0, 0).unwrap();
+    for (j, v) in vars.iter().enumerate() {
+        let xs = column(&d.x, j);
+        assert!(xs.iter().all(|&x| x >= v.a && x <= v.b), "{}", v.id);
+        let (em, es) = v.effective_moments();
+        let mean = xs.iter().sum::<f64>() / n as f64;
+        let se = es / (n as f64).sqrt();
+        assert!(
+            (mean - em).abs() <= 3.0 * se,
+            "{}: {mean} against {em}, {:.2} SE",
+            v.id,
+            (mean - em).abs() / se
+        );
+        // Kolmogorov-Smirnov of `u` against the uniform: the critical value at 1 % is 1.63/√N.
+        let mut u = column(&d.u, j);
+        u.sort_by(f64::total_cmp);
+        let ks = u
+            .iter()
+            .enumerate()
+            .map(|(i, &q)| {
+                ((i as f64 + 1.0) / n as f64 - q)
+                    .abs()
+                    .max((q - i as f64 / n as f64).abs())
+            })
+            .fold(0.0, f64::max);
+        assert!(ks < 1.63 / (n as f64).sqrt(), "{}: KS {ks}", v.id);
+    }
+}
+
+#[test]
+fn draw_mc_refuses_what_is_not_a_correlation_matrix() {
+    let vars = plain_variables();
+    let bad = vec![
+        vec![1.0, 0.9, -0.9],
+        vec![0.9, 1.0, 0.9],
+        vec![-0.9, 0.9, 1.0],
+    ];
+    let err = draw_mc(&vars, &bad, 10, 0, 0).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "InvalidModel: la matriz de correlación no es definida positiva"
+    );
+    let small = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+    assert!(draw_mc(&vars, &small, 10, 0, 0).is_err());
+    // No rows: an empty draw, not an error.
+    let id: Vec<Vec<f64>> = (0..3)
+        .map(|i| (0..3).map(|j| f64::from(u8::from(i == j))).collect())
+        .collect();
+    assert!(draw_mc(&vars, &id, 0, 0, 0).unwrap().x.is_empty());
+}
+
+#[test]
+fn ppf_of_the_extreme_uniforms_stays_finite_and_inside_the_limits() {
+    // `Φ(z)` of a copula can reach exactly 0 or 1 (|z| > 8.3): `ppf` clips `u` and no variable gets an infinite value.
+    let root = parse(MARGINALS);
+    for (i, case) in cases(&root).iter().enumerate() {
+        let v = variable_of(i, case);
+        for u in [
+            0.0,
+            1.0,
+            ogs_core::prob::sample::U_MIN,
+            ogs_core::prob::sample::U_MAX,
+        ] {
+            let x = v.ppf(u);
+            assert!(
+                x.is_finite() && x >= v.a && x <= v.b,
+                "{}: ppf({u}) = {x}",
+                v.id
+            );
+        }
     }
 }

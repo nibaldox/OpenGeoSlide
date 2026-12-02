@@ -732,14 +732,46 @@ pub fn cholesky(r: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
 }
 
 /// For each row `s` of `s_rows` solves `L·w = s` by forward substitution, with sequential sums
-/// (`ref_prob._lower_solve_rows`). **M2-E1.**
-pub fn lower_solve_rows(_l: &[Vec<f64>], _s_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    todo!("M2-E1")
+/// (`ref_prob._lower_solve_rows`): `wᵢ = (sᵢ − Σⱼ<ᵢ Lᵢⱼ wⱼ)/Lᵢᵢ`, subtracting in increasing `j`. `L` is lower triangular
+/// with a positive diagonal ([`cholesky`]).
+#[allow(clippy::needless_range_loop)] // line by line as the reference: the order of the sums is part of the contract
+pub fn lower_solve_rows(l: &[Vec<f64>], s_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = l.len();
+    s_rows
+        .iter()
+        .map(|s| {
+            let mut w = vec![0.0; n];
+            for i in 0..n {
+                let mut acc = s[i];
+                for j in 0..i {
+                    acc -= l[i][j] * w[j];
+                }
+                w[i] = acc / l[i][i];
+            }
+            w
+        })
+        .collect()
 }
 
-/// For each row `w` of `w_rows` computes `L·w`, summing in increasing `j` (`ref_prob._lower_mul_rows`). **M2-E1.**
-pub fn lower_mul_rows(_l: &[Vec<f64>], _w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    todo!("M2-E1")
+/// For each row `w` of `w_rows` computes `L·w`, summing in increasing `j` from 0 (`ref_prob._lower_mul_rows`): not a
+/// `matmul`, whose order of summation is not reproducible bit by bit (`PROPUESTA.md` §3.1).
+#[allow(clippy::needless_range_loop)] // line by line as the reference: the order of the sums is part of the contract
+pub fn lower_mul_rows(l: &[Vec<f64>], w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = l.len();
+    w_rows
+        .iter()
+        .map(|w| {
+            let mut z = vec![0.0; n];
+            for i in 0..n {
+                let mut acc = 0.0;
+                for j in 0..=i {
+                    acc += l[i][j] * w[j];
+                }
+                z[i] = acc;
+            }
+            z
+        })
+        .collect()
 }
 
 /// A permutation of `0..n` for variable `j` (stream [`STREAM_SHUFFLE`]): Durstenfeld (1964, *CACM* 7(7), 420) from
@@ -757,16 +789,43 @@ pub struct Draw {
 }
 
 /// Monte Carlo with a Gaussian copula (F9.4): `z = L·ε`, `ε_kj = Φ⁻¹(u(seed, k, j, NORMAL))`, `u = Φ(z)`, `x` by the
-/// truncated inverse CDF. Rows `k0..k0 + n_samples`: each row depends only on `(seed, k, j)`, not on `N`.
-/// `r` is the matrix of [`correlation_matrix`] (positive definite, E-16). **M2-E1.**
+/// truncated inverse CDF (`ref_prob.draw_mc`). Rows `k0..k0 + n_samples`: each row depends only on `(seed, k, j)`, not on
+/// `N`, nor on `k0`, so a block drawn apart is the block of the whole run. `r` is the matrix of [`correlation_matrix`]
+/// (positive definite, E-16; the same text as the reference if it is not). Every output is `[k][j]`.
 pub fn draw_mc(
-    _vars: &[Variable],
-    _r: &[Vec<f64>],
-    _n_samples: usize,
-    _seed: u64,
-    _k0: usize,
+    vars: &[Variable],
+    r: &[Vec<f64>],
+    n_samples: usize,
+    seed: u64,
+    k0: usize,
 ) -> Result<Draw, OgsError> {
-    todo!("M2-E1")
+    let n = vars.len();
+    if r.len() != n || r.iter().any(|row| row.len() != n) {
+        return Err(OgsError::InvalidModel(format!(
+            "la matriz de correlación debe ser de {n} x {n}, una por variable"
+        )));
+    }
+    let l = cholesky(r).ok_or_else(|| {
+        OgsError::InvalidModel("la matriz de correlación no es definida positiva".to_string())
+    })?;
+    let eps: Vec<Vec<f64>> = (0..n_samples)
+        .map(|k| {
+            let k = (k0 + k) as u64;
+            (0..n)
+                .map(|j| ndtri(u_of(seed, k, j as u64, STREAM_NORMAL)))
+                .collect()
+        })
+        .collect();
+    let z = lower_mul_rows(&l, &eps);
+    let u: Vec<Vec<f64>> = z
+        .iter()
+        .map(|row| row.iter().map(|&v| ndtr(v)).collect())
+        .collect();
+    let x: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| vars.iter().zip(row).map(|(var, &q)| var.ppf(q)).collect())
+        .collect();
+    Ok(Draw { z, u, x })
 }
 
 /// Latin hypercube with jitter inside the stratum and Iman-Conover (1982) on the van der Waerden scores when there are

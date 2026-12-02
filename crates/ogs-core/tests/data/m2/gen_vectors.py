@@ -5,7 +5,8 @@ writes next to itself.
     cd <repo> && env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python crates/ogs-core/tests/data/m2/gen_vectors.py [section ...]
 
 Sections: `ndtri` (`ndtri.json`: Φ⁻¹ and φ), `marginals` (`marginals.json`: the truncated marginals, `ppf`, the moments, the
-standard normal windows and the triangular moments). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
+standard normal windows and the triangular moments), `cholesky` (`cholesky.json`: Cholesky of 3 matrices and the products by
+rows) and `mc` (`draws_mc.json`: Monte Carlo with a Gaussian copula). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
 uses scipy for a cross-check when it is installed (it does not change the vectors).
 
 Encoding. Every `f64` is stored as its 64 bits in hexadecimal (16 characters, big endian), never as a decimal: `serde_json`
@@ -229,7 +230,125 @@ def section_marginals() -> None:
     )
 
 
-SECTIONS = {"ndtri": section_ndtri, "marginals": section_marginals}
+# ---------------------------------------------------------------------------------------------------------------------
+# Cholesky and the triangular products by rows
+# ---------------------------------------------------------------------------------------------------------------------
+def mat_hex(m) -> str:
+    return hxs(np.asarray(m, dtype=np.float64))
+
+
+def section_cholesky() -> None:
+    mats = {
+        "r3": [[1.0, -0.5, 0.2], [-0.5, 1.0, 0.3], [0.2, 0.3, 1.0]],
+        "r4": [[1.0, -0.7, 0.4, 0.0], [-0.7, 1.0, 0.1, 0.25], [0.4, 0.1, 1.0, -0.35], [0.0, 0.25, -0.35, 1.0]],
+        "r5": [
+            [1.0, 0.6, -0.3, 0.0, 0.15],
+            [0.6, 1.0, 0.2, -0.1, 0.0],
+            [-0.3, 0.2, 1.0, 0.45, -0.25],
+            [0.0, -0.1, 0.45, 1.0, 0.5],
+            [0.15, 0.0, -0.25, 0.5, 1.0],
+        ],
+    }
+    out = []
+    for name, r in mats.items():
+        R = np.array(r)
+        L = rp.cholesky(R)
+        assert L is not None
+        n = len(r)
+        # 20 rows of normal scores from the counter generator (seed 3): the input of both products
+        S = np.array([[rp.ndtri_s(rp.u_of(3, k, j)) for j in range(n)] for k in range(20)])
+        out.append(
+            {
+                "name": name,
+                "n": n,
+                "r": mat_hex(R),
+                "l": mat_hex(L),
+                "s": mat_hex(S),
+                "solve": mat_hex(rp._lower_solve_rows(L, S)),
+                "mul": mat_hex(rp._lower_mul_rows(L, S)),
+            }
+        )
+    not_pd = [[1.0, 0.9, -0.9], [0.9, 1.0, 0.9], [-0.9, 0.9, 1.0]]
+    assert rp.cholesky(np.array(not_pd)) is None
+    write(
+        "cholesky.json",
+        {
+            "doc": "Cholesky of three matrices and the products by rows `_lower_solve_rows`, `_lower_mul_rows`: bit by bit",
+            "exact": ["l", "solve", "mul"],
+            "ulp": 0,
+            "matrices": out,
+            "not_positive_definite": mat_hex(not_pd),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# draws: Monte Carlo and LHS
+# ---------------------------------------------------------------------------------------------------------------------
+# (name, parameter, distribution, value, sd, min, max): normal truncated by `min` and lognormal truncated by the domain and
+# a triangular (three variables); and a set of four that has the four distributions.
+SET3 = [
+    ("c_normal_min", "cohesion", "normal", 10.0, 3.0, 1.0, None),
+    ("phi_lognormal", "friction_angle", "lognormal", 30.0, 6.0, None, None),
+    ("kh_triangular", "kh", "triangular", 0.1, None, 0.0, 0.3),
+]
+SET4 = [
+    ("c_normal_cut", "cohesion", "normal", 12.0, 4.0, 2.0, 22.0),
+    ("phi_lognormal", "friction_angle", "lognormal", 28.0, 5.0, None, None),
+    ("gamma_uniform", "unit_weight", "uniform", 19.0, None, 17.0, 21.0),
+    ("shift_triangular", "piezometric_shift", "triangular", 0.0, None, -1.0, 2.5),
+]
+# correlation pairs by position: none, full (every variable is in a pair) and partial (one variable is not)
+CORR3 = {
+    "none": [],
+    "full": [(0, 1, -0.5), (1, 2, 0.3), (0, 2, 0.2)],
+    "partial": [(0, 1, -0.7)],
+}
+CORR4 = {"two_pairs": [(0, 1, -0.5), (2, 3, 0.3)]}
+
+
+def descriptor(i: int, row) -> dict:
+    name, param, dist, value, sd, lo, hi = row
+    return {"name": name, "param": param, "dist": dist, "value": hx(value), "sd": opt(sd), "min": opt(lo), "max": opt(hi)}
+
+
+def draw_case(method: str, rows, corr_name: str, pairs, n: int, seed: int, full: bool) -> dict:
+    vars_ = [make_variable(i, r[1], r[2], r[3], r[4], r[5], r[6]) for i, r in enumerate(rows)]
+    R = rp.correlation_matrix(vars_, [{"a": f"v{i}", "b": f"v{j}", "rho": rho} for i, j, rho in pairs])
+    d = rp.draw_mc(vars_, R, n, seed) if method == "mc" else rp.draw_lhs(vars_, R, n, seed)
+    assert np.all(np.isfinite(d.Z)) and np.all(np.isfinite(d.X))
+    return {
+        "name": f"{method}_{len(rows)}vars_{corr_name}_n{n}_seed{seed}",
+        "method": method,
+        "n": n,
+        "seed": seed,
+        "vars": [descriptor(i, r) for i, r in enumerate(rows)],
+        "pairs": [[i, j, hx(rho)] for i, j, rho in pairs],
+        "z": hxs(d.Z),
+        "u": hxs(d.U) if full else None,  # u only where the file stays small: N = 50
+        "x": hxs(d.X),
+    }
+
+
+def section_mc() -> None:
+    cases = []
+    for corr_name, pairs in CORR3.items():
+        cases.append(draw_case("mc", SET3, corr_name, pairs, 50, 0, True))
+    for corr_name in ("none", "full"):
+        cases.append(draw_case("mc", SET3, corr_name, CORR3[corr_name], 1000, 7, False))
+    cases.append(draw_case("mc", SET4, "two_pairs", CORR4["two_pairs"], 50, 11, True))
+    write(
+        "draws_mc.json",
+        {
+            "doc": "draw_mc of ref_prob.py: z = L·eps, u = Phi(z), x by the truncated inverse CDF; rows [k][j]; f64 as hexadecimal bits",
+            "ulp": 4,
+            "exact": [],
+            "cases": cases,
+        },
+    )
+
+
+SECTIONS = {"ndtri": section_ndtri, "marginals": section_marginals, "cholesky": section_cholesky, "mc": section_mc}
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(SECTIONS)
