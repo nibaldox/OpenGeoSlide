@@ -1,0 +1,236 @@
+{
+ "id": "V022a-beta-mc-02",
+ "title": "Embankment on soft clay, probabilistic (tangent to the interface) (beta-mc) · Bishop, superficie c37.369_42.429_27.429, fuente s2+pD",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+   "id": "V022a-beta-mc",
+   "title": "Embankment on soft clay, probabilistic (tangent to the interface) (beta-mc)",
+   "notes": "Fila de aceptación de confiabilidad M2-C2, convertida de la entrada 2 de reliability-cases.ts (cSlope 0f07e7a). La media de cada variable es el valor del material (F9.2); sin min/max: manda el dominio de F9.2.1."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "layer_1",
+    "name": "Layer 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 20,
+    "cohesion": 10,
+    "friction_angle": 12,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "layer_2",
+    "name": "Layer 2",
+    "model": "undrained",
+    "unit_weight": 18,
+    "undrained_strength": 40,
+    "unit_weight_sat": null
+   },
+   {
+    "id": "hard_layer",
+    "name": "Hard layer",
+    "model": "undrained",
+    "unit_weight": 20,
+    "undrained_strength": 1000,
+    "unit_weight_sat": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "layer_1",
+    "polygon": [
+     [
+      80.0,
+      15.0
+     ],
+     [
+      60.0,
+      25.0
+     ],
+     [
+      55.0,
+      25.0
+     ],
+     [
+      30.0,
+      15.0
+     ]
+    ]
+   },
+   {
+    "material": "layer_2",
+    "polygon": [
+     [
+      90.0,
+      5.0
+     ],
+     [
+      90.0,
+      15.0
+     ],
+     [
+      80.0,
+      15.0
+     ],
+     [
+      30.0,
+      15.0
+     ],
+     [
+      0.0,
+      15.0
+     ],
+     [
+      0.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "material": "hard_layer",
+    "polygon": [
+     [
+      90.0,
+      0.0
+     ],
+     [
+      90.0,
+      5.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 60,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 37.369,
+    "yc": 42.429,
+    "r": 27.429
+   },
+   "probabilistic": {
+    "variables": [
+     {
+      "id": "layer_1_cohesion",
+      "target": {
+       "material": "layer_1",
+       "param": "cohesion"
+      },
+      "dist": "normal",
+      "sd": 2,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_1_friction_angle",
+      "target": {
+       "material": "layer_1",
+       "param": "friction_angle"
+      },
+      "dist": "normal",
+      "sd": 3,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     },
+     {
+      "id": "layer_2_undrained_strength",
+      "target": {
+       "material": "layer_2",
+       "param": "undrained_strength"
+      },
+      "dist": "normal",
+      "sd": 8,
+      "source": "cSlope 0f07e7a reliability-cases.ts V022a: Chowdhury & Xu (1995), Reliability Engineering & System Safety 47."
+     }
+    ],
+    "reliability": {
+     "method": "monte_carlo",
+     "mode": "fixed_surface",
+     "samples": 10000,
+     "seed": 0,
+     "store_samples": false
+    }
+   }
+  }
+ },
+ "checks": [
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "identity",
+   "binding": true,
+   "reference": "docs/m2/contrato/ref/V022a__beta-mc__bishop__c37.369_42.429_27.429__s2+pD.json",
+   "published_by": "ref_prob.py (docs/m2/contrato/c1), F con el CLI v0.7.0",
+   "tolerance": 1e-12,
+   "rule": "mismos conteos (válidas, fallidas, F < 1) y μ, σ, β, Φ(−β) a 1e-12 relativo (E19a.7)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "oracle_mc",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "ref": 0.7986787924889469,
+   "tol_caso": 0.04,
+   "se_ref": 0.0133452836096047,
+   "seeds": 20,
+   "published_by": "oráculo cSlope 0f07e7a, media de 20 semillas",
+   "tolerance": 0.04,
+   "rule": "|ours − ref| ≤ max(tol_caso, 3·SE_dif), SE_dif = √(SE_ours² + SE_ref²/20)"
+  },
+  {
+   "method": "bishop",
+   "kind": "fixed",
+   "criterion": "programs",
+   "quantity": "beta_lognormal",
+   "binding": true,
+   "min": 0.799,
+   "max": 0.8,
+   "tol_caso": 0.04,
+   "published": 0.8,
+   "published_by": "Slide2 v7.0 (manual 2022), β lognormal 0.799; Program D (no identificado) 0.8",
+   "tolerance": 0.04,
+   "oracle_seeds_passing": 20,
+   "rule": "distancia al rango programs ≤ max(tol_caso, 3·SE_ours)"
+  }
+ ],
+ "source": {
+  "reference": "Embankment on soft clay, probabilistic (tangent to the interface) (beta-mc)",
+  "derived_from": "fila docs/m2/contrato/c2/filas/V022a__beta-mc__bishop__c37.369_42.429_27.429__s2+pD.json; entrada de reliability de cSlope (MIT License, Copyright (c) 2026 Zilan Ciftci), https://github.com/ZilanCiftci/cslope",
+  "row": "docs/m2/contrato/c2/filas/V022a__beta-mc__bishop__c37.369_42.429_27.429__s2+pD.json",
+  "oracle": {
+   "semilla": 1,
+   "muestras": 10000,
+   "valor": 0.8121755112404363,
+   "valor_ref": 0.7986787924889469,
+   "sd_entre_semillas_0_19": 0.017496639095803564,
+   "fos_media": 1.15869862332821,
+   "se_ref": 0.0133452836096047
+  },
+  "programs": {
+   "min": 0.799,
+   "max": 0.8
+  },
+  "notes": [
+   "Oráculo: WASM de cSlope 0f07e7a (docs/m2/contrato/c2/oraculo/README.md).",
+   "La referencia de identidad es la salida de ref_prob.probabilistic con la misma semilla y N (gen_refs.py)."
+  ]
+ }
+}
