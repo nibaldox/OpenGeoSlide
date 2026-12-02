@@ -1951,4 +1951,79 @@ mod tests {
         let ids: Vec<&str> = v.iter().map(|s| s.variable.as_str()).collect();
         assert_eq!(ids, ["b", "e", "a", "c", "d", "n1", "n2"]);
     }
+
+    // ------------------------------------------------------------------------------------------ search_per_sample
+
+    /// X48 §2.2: the search repeated in each sample finds a surface that is at least as critical as the fixed circle, so its
+    /// FS is never above the one of the fixed surface on the same rows (and the first row, at the mean, is the critical
+    /// circle itself: the same FS).
+    #[test]
+    fn search_per_sample_is_never_above_the_fixed_surface_on_the_same_rows() {
+        let scenarios = run_vectors();
+        let sc = scenarios
+            .iter()
+            .find(|s| s["name"] == "v101_busqueda_por_muestra")
+            .expect("scenario");
+        let (model, prepared, vars, x, _, fixed) = scenario(sc);
+        let (method, surface) = &fixed[0];
+        let (searched, causes) = run_samples(&model, &prepared, &vars, &x, *method, None);
+        let (on_circle, _) = run_samples(&model, &prepared, &vars, &x, *method, Some(surface));
+        assert!(causes.iter().all(Option::is_none));
+        let mut lower = 0;
+        for (k, (s, c)) in searched.iter().zip(&on_circle).enumerate() {
+            let (s, c) = (s.expect("valid"), c.expect("valid"));
+            assert!(
+                s <= c + 1e-9,
+                "fila {k}: búsqueda {s} sobre {c} del círculo fijo"
+            );
+            lower += usize::from(s < c - 1e-9);
+        }
+        // At the mean the search is the deterministic one (the circle of the report): the same factor.
+        assert_eq!(searched[0], on_circle[0]);
+        // The rows far from the mean find a more critical surface than the circle of the mean.
+        assert!(lower >= 1, "{lower}");
+    }
+
+    #[test]
+    fn search_per_sample_counts_the_sample_without_an_admissible_surface_and_the_one_that_cannot_be_applied()
+     {
+        // A `min_width` that no candidate reaches: every search comes back empty, `invalid: no_valid_surface`.
+        let mut model = v101();
+        model.analysis.search.as_mut().unwrap().min_width = Some(1.0e9);
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let mean: Vec<f64> = vars.iter().map(|v| v.value).collect();
+        let (f, causes) = run_samples(
+            &model,
+            &prepared,
+            &vars,
+            &[mean.clone(), mean],
+            MethodKind::Bishop,
+            None,
+        );
+        assert_eq!(f, [None, None]);
+        let cause = (SolveStatus::Invalid, "no_valid_surface".to_string());
+        assert_eq!(causes, [Some(cause.clone()), Some(cause)]);
+        // A sample that cannot be applied (γsat ≤ 0, E19a.3) fails before the search, in any mode.
+        let model = with_block(slope(hoek()), json!([var("g", "m", "unit_weight", 2.0)]));
+        let prepared = prepare(&model).expect("prepare");
+        let vars = prob::validate(&model).expect("validate");
+        let fixed_surface = Surface::from_spec(model.analysis.surface.as_ref().unwrap());
+        for surface in [None, Some(&fixed_surface)] {
+            let (f, causes) = run_samples(
+                &model,
+                &prepared,
+                &vars,
+                &[vec![2.0], vec![18.0]],
+                MethodKind::Bishop,
+                surface,
+            );
+            assert_eq!(f[0], None);
+            assert_eq!(
+                causes[0],
+                Some((SolveStatus::Invalid, INVALID_UNIT_WEIGHT_SAT.to_string()))
+            );
+            assert!(f[1].is_some() && causes[1].is_none(), "{f:?}");
+        }
+    }
 }
