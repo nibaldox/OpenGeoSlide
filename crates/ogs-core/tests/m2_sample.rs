@@ -16,9 +16,9 @@
 use ogs_core::model::{ProbCorrelation, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::sample::{
-    Draw, STREAM_JITTER, STREAM_NORMAL, Variable, cholesky, correlation_matrix, draw_lhs, draw_mc,
-    fisher_yates, lower_mul_rows, lower_solve_rows, ndtr, ndtri, phi, tri_cdf, tri_moment,
-    trunc_std_normal, u_of,
+    Draw, STREAM_JITTER, STREAM_NORMAL, U_MAX, U_MIN, Variable, cholesky, correlation_matrix,
+    draw_lhs, draw_mc, fisher_yates, lower_mul_rows, lower_solve_rows, ndtr, ndtri, phi, tri_cdf,
+    tri_moment, trunc_std_normal, u_of,
 };
 use serde_json::Value;
 
@@ -139,10 +139,7 @@ fn ndtri_limits_symmetry_and_the_range_of_the_generator() {
     assert_eq!(ndtri(1.5), f64::INFINITY);
     assert!(ndtri(f64::NAN).is_nan());
     // The range that `to_unit` can give: `u` from 2⁻⁵³ to 1 − 2⁻⁵³, that is |z| ≤ 8.2095 (PROPUESTA §2.2).
-    let (lo, hi) = (
-        ndtri(ogs_core::prob::sample::U_MIN),
-        ndtri(ogs_core::prob::sample::U_MAX),
-    );
+    let (lo, hi) = (ndtri(U_MIN), ndtri(U_MAX));
     assert!((lo + 8.209536151601387).abs() < 1e-12, "{lo}");
     assert_eq!(lo, -hi, "Φ⁻¹(1 − p) = −Φ⁻¹(p) with a dyadic p");
     // Φ⁻¹(1 − p) = −Φ⁻¹(p) exactly when `1 − p` is representable (p dyadic).
@@ -864,12 +861,7 @@ fn ppf_of_the_extreme_uniforms_stays_finite_and_inside_the_limits() {
     let root = parse(MARGINALS);
     for (i, case) in cases(&root).iter().enumerate() {
         let v = variable_of(i, case);
-        for u in [
-            0.0,
-            1.0,
-            ogs_core::prob::sample::U_MIN,
-            ogs_core::prob::sample::U_MAX,
-        ] {
+        for u in [0.0, 1.0, U_MIN, U_MAX] {
             let x = v.ppf(u);
             assert!(
                 x.is_finite() && x >= v.a && x <= v.b,
@@ -877,6 +869,10 @@ fn ppf_of_the_extreme_uniforms_stays_finite_and_inside_the_limits() {
                 v.id
             );
         }
+        // `u` is clipped to the image of `to_unit` first (the reference does it): 0 and 1 behave as the nearest values of
+        // the generator. Without the clip a normal with an infinite end maps `u = 0` to `Φ⁻¹(5e-324) = −38.4`, not −8.2.
+        assert_eq!(v.ppf(0.0).to_bits(), v.ppf(U_MIN).to_bits(), "{}", v.id);
+        assert_eq!(v.ppf(1.0).to_bits(), v.ppf(U_MAX).to_bits(), "{}", v.id);
     }
 }
 
@@ -958,8 +954,7 @@ fn strata(draw: &Draw, seed: u64) -> Vec<Vec<usize>> {
                     let v = u_of(seed, k as u64, j as u64, STREAM_JITTER);
                     let u = draw.u[k][j];
                     let pi = (u * n as f64 - v).round() as usize;
-                    let again = ((pi as f64 + v) / n as f64)
-                        .clamp(ogs_core::prob::sample::U_MIN, ogs_core::prob::sample::U_MAX);
+                    let again = ((pi as f64 + v) / n as f64).clamp(U_MIN, U_MAX);
                     assert_eq!(again.to_bits(), u.to_bits(), "u[{k}][{j}] is not (π + v)/N");
                     pi
                 })
