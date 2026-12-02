@@ -10,8 +10,17 @@
 //     título «Estabilidad global de «…»», «Calcular» da el FS de Bishop, Spencer y Morgenstern-Price dentro de ±1 % de las
 //     pruebas con el WASM (`bridge/globalStability.engine.test.ts`) y el bloque «Revisión del muro» dice que la crítica pasa
 //     bajo el pie, sin «Bloquea»;
-//   - con una búsqueda que obliga a cruzar el muro, el bloque dice «Bloquea» en rojo con el texto del contrato; si se cambian
-//     las regiones, dice «El talud cambió…»; al deshacer, vuelve a bloquear;
+//   - con una búsqueda que obliga a cruzar el muro, el bloque dice «Bloquea» en rojo con el texto del contrato (MB-E31.2): el chip
+//     dice «Bloqueado: la superficie cruza el muro» sin FS, el HUD «FS no válido para la estabilidad global», el anuncio vivo nombra
+//     el bloqueo, y la vista Informe y el PDF llevan la sección «Revisión del muro» con «FS no válido» junto a cada método; si se
+//     cambian las regiones, el bloque dice «El talud cambió…» y al deshacer NO revive (MB-E31.3);
+//   - el bloque trae el FS exigible, la nota de la búsqueda circular y la línea de validación honesta (MB-E31.5, .6, .11); con FHWA,
+//     la línea con el FS del motor frente a 2,5; el botón «Buscar también superficies no circulares» activa la búsqueda no circular,
+//     recalcula e informa el mínimo de las dos (con la cifra medida de GEO5 cap. 8: no validado);
+//   - en dos de los seis recorridos (flujos de estado): con una edición sin calcular el bloque dice «Resultados desactualizados» y
+//     no muestra la distancia; con el material rígido editado, «El talud cambió» (también tras recalcular); el borrador recuperado
+//     trae el origen (y un origen descartado sigue descartado); abrir otro documento descarta el origen; con el muro no factible el
+//     ítem del menú se deshabilita;
 //   - con cambios sin guardar, «Crear el talud» pide confirmar (MB-E20): «Seguir editando» conserva el muro y el diálogo y
 //     «Descartar cambios» abre el talud;
 //   - la Ayuda trae el párrafo del puente, con k y v en subíndice real;
@@ -27,6 +36,7 @@
 // capturas). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,6 +54,9 @@ const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 mkdirSync(OUT, { recursive: true });
 
 const TEMAS = ['dark', 'light'];
+/** Combinaciones (tema-ancho) donde se baja el PDF del talud bloqueado y se corren los flujos de estado (cada una tarda lo suyo). */
+const PDF_EN = new Set(['dark-1440', 'light-390']);
+const FLUJOS_EN = new Set(['dark-1440', 'light-390']);
 const ANCHOS = [
   { w: 1440, h: 900 },
   { w: 1024, h: 768 },
@@ -58,7 +71,21 @@ const EMPUJE = 'El empuje sísmico no define un muro: no hay estabilidad global 
 const BLOQUEA = 'La superficie crítica cruza el muro: este FS no es el de estabilidad global.';
 const CAMBIO = 'El talud cambió: la revisión del muro ya no aplica.';
 const NO_ES_DISENO = 'Esta revisión no reemplaza el diseño estructural del muro ni la capacidad de soporte.';
-const VALIDACION = 'Representación validada contra GEO5 (talud con muro de gravedad, ±2 %). Sin validar contra FHWA-IF-99-015, ej. 1: la fuente no da método ni superficie.';
+const VALIDACION =
+  'El motor de taludes está verificado en los casos de verificación de taludes. La representación del muro como región rígida no tiene un caso publicado que la valide para este tipo de muro. GEO5, cap. 8 (muro de gravedad) reproduce el FS publicado a ±2 % sobre su superficie, que no cruza el muro.';
+const FS_EXIGIBLE =
+  'El FS mínimo exigible lo fija la norma o el criterio del proyecto; esta revisión no lo compara. No revisa la capacidad de soporte, las etapas constructivas ni la condición no drenada.';
+const NOTA_CIRCULAR = 'La búsqueda es circular. Con superficies no circulares el FS puede ser menor (GEO5, manual de ingeniería, cap. 8: 1,58 poligonal frente a 1,82 circular).';
+const BOTON_NO_CIRCULAR = 'Buscar también superficies no circulares';
+const CHIP_BLOQUEADO = 'Bloqueado: la superficie cruza el muro';
+const HUD_BLOQUEADO = 'FS no válido para la estabilidad global';
+const DESACTUALIZADO = 'Resultados desactualizados: pulse «Calcular»';
+const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su estabilidad global';
+/** Lo que el motor da sobre el modelo de GEO5 cap. 8 con la búsqueda no circular (`bridge/globalStability.engine.test.ts`): −7,8 % frente a 1,58, no validado. */
+/** Estados del bloque sin bloqueo: la crítica pasa bajo el pie, o (berlinés con pilas bajo el fondo, MB-E31.7) corta el tramo empotrado de las pilas. */
+const SIN_BLOQUEO = ['under', 'embedded'];
+const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador\. El empotramiento lo revisa el diseño del muro\./;
+const GEO5_NO_CIRCULAR = 'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.';
 
 /** FS de las pruebas con el WASM (`bridge/globalStability.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const CASOS = {
@@ -236,6 +263,119 @@ async function verResultados(page) {
   await page.waitForTimeout(350);
 }
 
+/** Escribe un valor en un campo del editor por su `data-path` y lo confirma con Tab. */
+async function poner(page, ruta, valor) {
+  const campo = page.locator(`[data-path="${ruta}"]`);
+  await campo.fill(valor);
+  await campo.press('Tab');
+}
+
+/** Búsqueda que obliga a la crítica a cruzar el muro (entrada de −8 a −2, salida de 0,1 a 3, factor de radio 1,5). */
+async function cruzarElMuro(page) {
+  await page.locator('#mode-edit').click();
+  await page.locator('#ea-tab-search').click();
+  await poner(page, '/analysis/search/entry/lo', '-8');
+  await poner(page, '/analysis/search/entry/hi', '-2');
+  await poner(page, '/analysis/search/exit/lo', '0,1');
+  await poner(page, '/analysis/search/exit/hi', '3');
+  await poner(page, '/analysis/search/max_radius_factor', '1,5');
+}
+
+/** El chip de la cabecera: texto, tono y `title`. */
+const chipDeCabecera = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector('[data-testid="run-status"]');
+    return { texto: c?.textContent.trim() ?? null, tono: c?.getAttribute('data-tone') ?? null, title: c?.getAttribute('title') ?? null };
+  });
+
+/** El HUD del Lienzo: la bandera de bloqueo, la cifra mínima y el FS de cada método (el nodo existe aunque la vista esté oculta). */
+const hudDelLienzo = (page) =>
+  page.evaluate(() => {
+    const h = document.querySelector('[data-testid="result-summary"]');
+    if (!h) return null;
+    const metodos = [...h.querySelectorAll('[data-testid^="fs-"]')].filter((e) => !['fs-min', 'fs-min-method'].includes(e.getAttribute('data-testid')));
+    return {
+      bloqueado: h.getAttribute('data-wall-blocked'),
+      estado: h.getAttribute('data-state'),
+      fsMin: h.querySelector('[data-testid="fs-min"]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
+      metodos: metodos.map((e) => e.textContent.replace(/\s+/g, ' ').trim()),
+      texto: h.textContent.replace(/\s+/g, ' ').trim(),
+    };
+  });
+
+/** La región viva del anuncio de cálculo. */
+const anuncioVivo = async (page) => {
+  await page.waitForTimeout(450); // el anuncio se escribe 150 ms después del cálculo (useAnnouncer)
+  return page.evaluate(() => (document.querySelector('[data-testid="live-polite"]')?.textContent ?? '').replace(/\s+/g, ' ').trim());
+};
+
+/** La sección «Revisión del muro» de la vista Informe. */
+async function seccionDelInforme(page) {
+  await page.locator('#view-report').click();
+  await page.waitForTimeout(300);
+  return page.evaluate(() => {
+    const s = document.querySelector('[data-testid="report-wall-review"]');
+    if (!s) return null;
+    return {
+      bloquea: s.getAttribute('data-blocked'),
+      estado: s.querySelector('[data-testid="report-wall-review-state"]')?.textContent.trim() ?? null,
+      metodos: [...s.querySelectorAll('[data-testid="report-wall-review-methods"] li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+      texto: s.textContent.replace(/\s+/g, ' ').trim(),
+      contenido: [...document.querySelectorAll('.ua-report-list li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+    };
+  });
+}
+
+/** Descarga el PDF desde la vista Informe y devuelve su texto (pdftotext). */
+async function textoDelPdf(page, nombre) {
+  await page.locator('#view-report').click();
+  await page.waitForTimeout(300);
+  const [descarga] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('#view-report-panel').getByRole('button', { name: /Generar PDF/ }).click()]);
+  const archivoPdf = path.join(OUT, `${nombre}.pdf`);
+  await descarga.saveAs(archivoPdf);
+  return execFileSync('pdftotext', ['-enc', 'UTF-8', archivoPdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+}
+
+/** Muro → «Revisar la estabilidad global…» → «Crear el talud», con el muro ya calculado. Devuelve el estado del cálculo del muro. */
+async function taludDesdeMuro(page, file) {
+  await abrirMuro(page);
+  await elegirEjemplo(page, file);
+  const estado = await calcular(page);
+  await abrirPuente(page);
+  await crear(page).click();
+  await page.waitForSelector('[data-testid="editor-app"]', { timeout: 30000 });
+  await page.waitForTimeout(400);
+  return estado;
+}
+
+/** Cambia c′ del material «Muro (región rígida)» en el paso Materiales del talud. Devuelve la ruta del campo, o `null` si no lo encontró. */
+async function editarMaterialRigido(page, cohesion) {
+  await page.locator('#mode-edit').click();
+  await page.locator('#ea-tab-materials').click();
+  await page.waitForTimeout(250);
+  const ruta = await page.evaluate(() => {
+    const nombre = [...document.querySelectorAll('[data-path^="/materials/"][data-path$="/name"]')].find((c) => /Muro \(región rígida\)/.test(c.value));
+    return nombre ? nombre.getAttribute('data-path').replace(/name$/, 'cohesion') : null;
+  });
+  if (ruta === null) return null;
+  await poner(page, ruta, cohesion);
+  return ruta;
+}
+
+/** Recarga la página y recupera el borrador del editor (con el diálogo de descarte, si lo pide). */
+async function recuperarBorrador(page) {
+  await page.waitForTimeout(2500); // el autoguardado escribe 1 s después de la última edición
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+  const recuperar = page.getByRole('button', { name: 'Recuperar', exact: true });
+  await recuperar.waitFor({ state: 'visible', timeout: 10000 });
+  await recuperar.click();
+  await page.waitForTimeout(500);
+  const descartar = page.getByRole('button', { name: 'Descartar cambios', exact: true });
+  if (await descartar.count()) await descartar.first().click();
+  await page.waitForTimeout(500);
+}
+
 async function recorrido(browser, tema, vp) {
   const tag = `${tema === 'dark' ? 'oscuro' : 'claro'} ${vp.w}`;
   const { ctx, page, requests } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
@@ -341,9 +481,37 @@ async function recorrido(browser, tema, vp) {
       );
       const texto = await textoDelBloque(page);
       const d = /pasa bajo el pie del muro \(a (\d+,\d{2}) m\)\./.exec(texto);
-      check(`${tag}: ${nombre}: el bloque «Revisión del muro» dice a qué distancia pasa bajo el pie y no bloquea`, (await estadoDelBloque(page)) === 'under' && !!d && !/Bloquea/.test(texto), { texto: texto.slice(0, 120) });
+      const emp = EMPOTRADO.exec(texto.replace(/^Revisión del muro/, ''));
+      const estadoB = await estadoDelBloque(page);
+      // El berlinés con pilas bajo el fondo (P3-R2) trae el pie en la punta de la pila: la crítica puede cortar el tramo empotrado en lugar de pasar bajo el pie.
+      check(
+        `${tag}: ${nombre}: el bloque «Revisión del muro» dice a qué distancia pasa bajo el pie (o dónde corta el tramo empotrado) y no bloquea`,
+        SIN_BLOQUEO.includes(estadoB) && (estadoB === 'under' ? !!d : !!emp && !d && Number(emp[1].replace(',', '.')) < Number(emp[2].replace(',', '.'))) && !/Bloquea/.test(texto),
+        { estado: estadoB, texto: texto.slice(0, 160) },
+      );
       if (file === 'craig_ejemplo_6_4') check(`${tag}: ${nombre}: la crítica pasa bajo la losa (más de 0,5 m)`, !!d && Number(d[1].replace(',', '.')) > 0.5, { distancia: d?.[1] });
-      check(`${tag}: ${nombre}: el bloque trae el texto de «no reemplaza el diseño» y la línea de validación`, texto.includes(NO_ES_DISENO) && texto.includes(VALIDACION), {});
+      check(`${tag}: ${nombre}: el bloque trae el texto de «no reemplaza el diseño», el FS exigible, la nota de la búsqueda circular y la línea de validación honesta`, texto.includes(NO_ES_DISENO) && texto.includes(FS_EXIGIBLE) && texto.includes(NOTA_CIRCULAR) && texto.includes(VALIDACION), {});
+      check(`${tag}: ${nombre}: la línea de validación ya no dice «validada»`, !/Representación validada/.test(texto), {});
+      check(`${tag}: ${nombre}: el bloque ofrece «${BOTON_NO_CIRCULAR}»`, (await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).count()) === 1, {});
+      const lineaFhwa = /FHWA-IF-99-015, ej\. 1: el motor da (\d,\d{3}) frente a 2,5 publicado \((−\d+,\d) %\), sin validar: la fuente no da método ni superficie\./.exec(texto);
+      if (file === 'fhwa_ejemplo_1') {
+        const x = lineaFhwa ? Number(lineaFhwa[1].replace(',', '.')) : NaN;
+        const y = lineaFhwa ? Number(lineaFhwa[2].replace('−', '-').replace(',', '.')) : NaN;
+        check(
+          `${tag}: ${nombre}: la línea de FHWA trae el FS del motor y su diferencia con 2,5, calculados (${caso.fs[0]} y ${(((caso.fs[0] - 2.5) / 2.5) * 100).toFixed(1)} %)`,
+          Math.abs(x - caso.fs[0]) / caso.fs[0] <= 0.01 && Math.abs(y - ((x - 2.5) / 2.5) * 100) <= 0.06,
+          { x, y, linea: lineaFhwa?.[0] ?? null },
+        );
+        const chipU = await chipDeCabecera(page);
+        const fsChip = /^Calculado · FS mín\. (\d,\d{3})/.exec(chipU.texto ?? '');
+        check(
+          `${tag}: ${nombre}: sin bloqueo el chip da el FS mínimo (${Math.min(...caso.fs)} ±1 %), no «Bloqueado»`,
+          !!fsChip && Math.abs(Number(fsChip[1].replace(',', '.')) - Math.min(...caso.fs)) / Math.min(...caso.fs) <= 0.01 && chipU.texto !== CHIP_BLOQUEADO,
+          chipU,
+        );
+      } else {
+        check(`${tag}: ${nombre}: sin la línea de FHWA (no es ese ejemplo)`, lineaFhwa === null && !texto.includes('2,5 publicado'), {});
+      }
       check(`${tag}: ${nombre}: sin anclajes que no intervengan`, !texto.includes('Los anclajes no intervienen'), {});
       const v2 = await axeSerious(page);
       check(`${tag}: ${nombre}: axe sin violaciones serias ni críticas en Resultados`, v2.length === 0, { violaciones: v2 });
@@ -355,19 +523,37 @@ async function recorrido(browser, tema, vp) {
 
       // 3. Con FHWA: bloqueo, «El talud cambió» y deshacer.
       if (file === 'fhwa_ejemplo_1') {
-        await page.locator('#mode-edit').click();
-        await page.locator('#ea-tab-search').click();
-        const poner = async (p, v) => {
-          const campo = page.locator(`[data-path="${p}"]`);
-          await campo.fill(v);
-          await campo.press('Tab');
-        };
-        await poner('/analysis/search/entry/lo', '-8');
-        await poner('/analysis/search/entry/hi', '-2');
-        await poner('/analysis/search/exit/lo', '0,1');
-        await poner('/analysis/search/exit/hi', '3');
-        await poner('/analysis/search/max_radius_factor', '1,5');
+        await cruzarElMuro(page);
         check(`${tag}: ${nombre}: con una búsqueda que obliga a cruzar el muro, calcula`, (await calcular(page)) === 'current', {});
+        // MB-E31.2: el chip, el HUD y el anuncio vivo dicen el bloqueo, sin el FS inflado (se leen antes de cambiar de vista).
+        const chipB = await chipDeCabecera(page);
+        check(`${tag}: ${nombre}: el chip dice «${CHIP_BLOQUEADO}», en rojo y sin cifra de FS`, chipB.texto === CHIP_BLOQUEADO && chipB.tono === 'nok' && !/\d,\d{3}/.test(chipB.texto), chipB);
+        const hudB = await hudDelLienzo(page);
+        check(
+          `${tag}: ${nombre}: el HUD dice «${HUD_BLOQUEADO}» en lugar de la cifra y cada método «FS no válido»`,
+          hudB?.bloqueado === 'true' && hudB.fsMin === HUD_BLOQUEADO && hudB.metodos.length === 3 && hudB.metodos.every((t) => t === 'FS no válido') && !/\d,\d{3}/.test(hudB.texto),
+          hudB ?? {},
+        );
+        const anuncio = await anuncioVivo(page);
+        check(`${tag}: ${nombre}: el anuncio vivo (aria-live) nombra el bloqueo y no da los FS`, anuncio.startsWith('Cálculo completado: Bloqueado: la superficie cruza el muro.') && anuncio.includes(HUD_BLOQUEADO) && !/\d,\d{3}/.test(anuncio), { anuncio });
+        const informeB = await seccionDelInforme(page);
+        check(
+          `${tag}: ${nombre}: la vista Informe lleva la sección «Revisión del muro» con «Bloquea», el texto del bloque y «FS no válido» junto a cada método`,
+          informeB !== null && informeB.bloquea === 'true' && informeB.estado === 'Bloquea' && informeB.texto.includes(BLOQUEA) && informeB.metodos.length === 3 && informeB.metodos.every((t) => /: FS no válido$/.test(t)) && informeB.contenido[1] === 'Revisión del muro',
+          informeB ?? {},
+        );
+        check(`${tag}: ${nombre}: ningún «_» visible en la vista Informe`, (await guionesBajos(page)).length === 0, { hits: await guionesBajos(page) });
+        if (PDF_EN.has(`${tema}-${vp.w}`)) {
+          const pdf = await textoDelPdf(page, `bloquea-${tema}-${vp.w}`);
+          const posRev = pdf.indexOf('Revisión del muro');
+          const posDatos = pdf.indexOf('Datos del modelo');
+          const posRes = pdf.indexOf('Factor de seguridad por método');
+          check(
+            `${tag}: ${nombre}: el PDF lleva «Revisión del muro» con «Bloquea», el texto del bloque y «FS no válido» por método, antes de los datos y de los resultados`,
+            posRev >= 0 && posRev < posDatos && posDatos < posRes && pdf.includes(BLOQUEA) && (pdf.match(/FS no válido/g) ?? []).length >= 4 && /Estado Bloquea/.test(pdf),
+            { posRev, posDatos, posRes, noValidos: (pdf.match(/FS no válido/g) ?? []).length },
+          );
+        }
         await verResultados(page);
         const bloqueado = await textoDelBloque(page);
         check(`${tag}: ${nombre}: el bloque se marca como bloqueado`, (await estadoDelBloque(page)) === 'blocked', { estado: await estadoDelBloque(page) });
@@ -399,7 +585,7 @@ async function recorrido(browser, tema, vp) {
         await deshacer(page);
         await page.waitForTimeout(250);
         const deshecho = await textoDelBloque(page);
-        check(`${tag}: ${nombre}: al deshacer, el bloque vuelve a bloquear`, deshecho.includes(BLOQUEA), { texto: deshecho.slice(0, 120) });
+        check(`${tag}: ${nombre}: al deshacer, el bloque NO revive: sigue diciendo «${CAMBIO}» (MB-E31.3)`, deshecho.includes(CAMBIO) && !deshecho.includes('Bloquea') && (await estadoDelBloque(page)) === 'changed', { texto: deshecho.slice(0, 120) });
       }
     }
 
@@ -484,9 +670,200 @@ async function recorrido(browser, tema, vp) {
   }
 }
 
+/**
+ * Flujos de estado (MB-E31.2, .3, .5 y .8): vigencia, descarte del origen, borrador, otro documento, el botón no circular y el muro no
+ * factible. Un contexto limpio por flujo; corren en dos de los seis recorridos (`FLUJOS_EN`).
+ */
+async function flujosDeEstado(browser, tema, vp) {
+  const nombreTema = tema === 'dark' ? 'oscuro' : 'claro';
+  const tag = `${nombreTema} ${vp.w} (estado)`;
+  const clave = `${nombreTema}-${vp.w}`;
+
+  // A. FHWA: vigencia, el botón no circular y el material rígido editado.
+  {
+    const caso = CASOS.fhwa_ejemplo_1;
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      check(`${tag}: FHWA: el muro calcula y «Crear el talud» abre el editor`, (await taludDesdeMuro(page, 'fhwa_ejemplo_1')) === 'current', {});
+      check(`${tag}: FHWA: el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      check(`${tag}: FHWA: el bloque dice dónde pasa la superficie`, SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
+
+      // Vigencia: una edición que no descarta (el número de dovelas) deja el resultado desactualizado.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      await poner(page, '/analysis/slices', '40');
+      await verResultados(page);
+      const viejo = await textoDelBloque(page);
+      check(
+        `${tag}: FHWA: con una edición sin calcular el bloque dice «${DESACTUALIZADO}» y no muestra la distancia ni la validación`,
+        (await estadoDelBloque(page)) === 'stale' && viejo === `Revisión del muro${DESACTUALIZADO}` && !viejo.includes('pasa bajo el pie') && !viejo.includes('verificado'),
+        { estado: await estadoDelBloque(page), texto: viejo.slice(0, 140) },
+      );
+      const chipV = await chipDeCabecera(page);
+      check(`${tag}: FHWA: el chip también dice «Resultados desactualizados»`, chipV.texto === 'Resultados desactualizados', chipV);
+      await shot('vigencia');
+      check(`${tag}: FHWA: al recalcular el bloque vuelve a medir`, (await calcular(page)) === 'current' && SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
+
+      // El botón no circular.
+      await verResultados(page);
+      await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).click();
+      check(`${tag}: FHWA: «${BOTON_NO_CIRCULAR}» recalcula`, (await esperar(page)) === 'current', {});
+      await verResultados(page);
+      const nc = await textoDelBloque(page);
+      const minimo = /FS mínimo de las dos búsquedas: (\d,\d{3}) \(Spencer, superficie no circular\)\./.exec(nc);
+      const fsNc = minimo ? Number(minimo[1].replace(',', '.')) : NaN;
+      const circ = /Circular (\d,\d{3}) \(Spencer\)/.exec(nc);
+      const fsCirc = circ ? Number(circ[1].replace(',', '.')) : NaN;
+      check(
+        `${tag}: FHWA: el bloque informa el mínimo de las dos búsquedas con el método y el tipo de superficie: el no circular de Spencer, menor que el circular (${caso.fs[1]} ±2 %)`,
+        fsNc < fsCirc && Math.abs(fsCirc - caso.fs[1]) / caso.fs[1] <= 0.02,
+        { minimo: minimo?.[0] ?? null, circular: circ?.[0] ?? null },
+      );
+      check(`${tag}: FHWA: con la no circular activa ya no dice que la búsqueda es circular, trae la cifra medida de GEO5 («no validado») y no repite el botón`, !nc.includes(NOTA_CIRCULAR) && nc.includes(GEO5_NO_CIRCULAR) && (await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).count()) === 0, {});
+      const fhwaNc = /el motor da (\d,\d{3}) frente a 2,5 publicado \((−\d+,\d) %\)/.exec(nc);
+      check(
+        `${tag}: FHWA: la línea de FHWA usa el FS mínimo de las dos búsquedas, con su diferencia con 2,5 calculada`,
+        !!fhwaNc && fhwaNc[1] === minimo?.[1] && Math.abs(Number(fhwaNc[2].replace('−', '-').replace(',', '.')) - ((fsNc - 2.5) / 2.5) * 100) <= 0.06,
+        { texto: nc.slice(-260) },
+      );
+      const metodos = (await fsDeResultados(page)).length;
+      check(`${tag}: FHWA: la tabla da Spencer y Morgenstern-Price (Bishop no se admite con superficies no circulares)`, metodos === 2, { metodos });
+      check(`${tag}: FHWA: la superficie no circular no cruza el muro (el bloque sigue sin bloquear)`, SIN_BLOQUEO.includes(await estadoDelBloque(page)), { estado: await estadoDelBloque(page) });
+      await shot('no-circular');
+
+      // Material rígido editado: «El talud cambió», sin recalcular y recalculando.
+      const ruta = await editarMaterialRigido(page, '0');
+      check(`${tag}: FHWA: el material «Muro (región rígida)» está en el paso Materiales`, ruta !== null, { ruta });
+      await verResultados(page);
+      const sinCalcular = await textoDelBloque(page);
+      check(`${tag}: FHWA: con c′ del material rígido en 0 y sin recalcular, el bloque dice «${CAMBIO}», sin distancia ni validación`, (await estadoDelBloque(page)) === 'changed' && sinCalcular === `Revisión del muro${CAMBIO}`, { texto: sinCalcular.slice(0, 120) });
+      check(`${tag}: FHWA: al recalcular sigue diciendo «${CAMBIO}» (no supone un FS inflado) y no bloquea`, (await calcular(page)) === 'current' && (await estadoDelBloque(page)) === 'changed' && !(await textoDelBloque(page)).includes('Bloquea'), {});
+      const chipR = await chipDeCabecera(page);
+      check(`${tag}: FHWA: con el origen descartado el chip y el HUD son los de cualquier talud (no «Bloqueado»)`, chipR.texto !== CHIP_BLOQUEADO && (await hudDelLienzo(page))?.bloqueado === null, chipR);
+      await shot('rigido-editado');
+    } catch (e) {
+      check(`${tag}: el flujo A termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-a').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // B. Borrador: el origen vuelve con «Recuperar el borrador»; un origen descartado sigue descartado.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await taludDesdeMuro(page, 'fhwa_ejemplo_1');
+      await cruzarElMuro(page);
+      check(`${tag}: borrador: con la búsqueda que cruza el muro, calcula y bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, {});
+      await recuperarBorrador(page);
+      check(`${tag}: borrador: tras recargar y «Recuperar», el rótulo sigue siendo el del talud del muro`, /^Estabilidad global de «/.test(((await page.locator('[data-testid="doc-label"]').first().textContent()) ?? '').trim()), {});
+      check(`${tag}: borrador: el talud recuperado calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      check(`${tag}: borrador: el origen volvió con el borrador: el bloque existe y bloquea, y el chip lo dice`, (await estadoDelBloque(page)) === 'blocked' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, { estado: await estadoDelBloque(page) });
+      await shot('borrador-recuperado');
+
+      // Un origen descartado (se elimina una región y se deshace) sigue descartado al recuperarlo.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-geometry').click();
+      await page.getByRole('button', { name: 'Eliminar región' }).last().click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar región', exact: true }).click();
+      await page.waitForTimeout(250);
+      await verResultados(page);
+      check(`${tag}: borrador: al eliminar una región el bloque dice «${CAMBIO}»`, (await estadoDelBloque(page)) === 'changed', {});
+      await deshacer(page);
+      await page.waitForTimeout(250);
+      await recuperarBorrador(page);
+      check(`${tag}: borrador: el talud recuperado calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const descartado = await textoDelBloque(page);
+      check(`${tag}: borrador: el origen descartado sigue descartado al recuperar el borrador («${CAMBIO}»)`, (await estadoDelBloque(page)) === 'changed' && descartado.includes(CAMBIO), { texto: descartado.slice(0, 120) });
+    } catch (e) {
+      check(`${tag}: el flujo B termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-b').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // C. Otro documento: abrir un caso publicado en la misma sesión descarta el origen.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await taludDesdeMuro(page, 'craig_ejemplo_6_4');
+      check(`${tag}: otro documento: el talud del muro calcula y trae el bloque`, (await calcular(page)) === 'current' && (await page.locator('[data-testid="wall-review"]').count()) === 1, {});
+      await archivo(page).click();
+      const valor = await page.evaluate(() => [...document.querySelectorAll('select[aria-label="Abrir un caso publicado como modelo"] option')].find((o) => /\/V010\.json$/.test(o.value))?.value ?? null);
+      check(`${tag}: otro documento: el caso V010 está en el selector de casos`, valor !== null, { valor });
+      await page.selectOption('select[aria-label="Abrir un caso publicado como modelo"]', valor);
+      const confirmar = page.getByRole('alertdialog');
+      await confirmar.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+      if ((await confirmar.count()) > 0) await confirmar.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      check(`${tag}: otro documento: V010 calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const hay = await page.locator('[data-testid="wall-review"]').count();
+      check(`${tag}: otro documento: Resultados de V010 no lleva el bloque «Revisión del muro» (ni «El talud cambió»)`, hay === 0 && !(await page.locator('main').innerText()).includes(CAMBIO), { bloques: hay });
+      const informe = await seccionDelInforme(page);
+      check(`${tag}: otro documento: la vista Informe de V010 no lleva la sección «Revisión del muro»`, informe === null, {});
+      await shot('otro-documento');
+    } catch (e) {
+      check(`${tag}: el flujo C termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-c').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // D. Muro no factible: el ítem del menú se deshabilita (MB-E31.8).
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await abrirMuro(page);
+      await elegirEjemplo(page, 'fhwa_ejemplo_1');
+      await page.locator('#wa-tab-muro').click();
+      await page.waitForTimeout(150);
+      const altura = page.locator('#wf-wall-height');
+      await altura.fill('13');
+      await altura.press('Tab');
+      await page.waitForTimeout(200);
+      check(`${tag}: no factible: con H = 13 m el muro calcula`, (await calcular(page)) === 'current', {});
+      const chipN = await chipDeCabecera(page);
+      check(`${tag}: no factible: el chip dice «Calculado · no factible»`, chipN.texto === 'Calculado · no factible', chipN);
+      const sinPuente = await estadoDelItem(page);
+      check(`${tag}: no factible: «${ITEM}» está deshabilitado, con el title «${NO_FACTIBLE}»`, sinPuente.deshabilitado && sinPuente.title === NO_FACTIBLE, sinPuente);
+      await archivo(page).click(); // la captura con el menú abierto: el ítem se ve deshabilitado
+      await page.waitForTimeout(150);
+      await shot('no-factible');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      await altura.fill('10');
+      await altura.press('Tab');
+      await page.waitForTimeout(200);
+      check(`${tag}: no factible: con H = 10 m (el ejemplo) vuelve a calcular y el ítem se habilita`, (await calcular(page)) === 'current' && !(await estadoDelItem(page)).deshabilitado, {});
+    } catch (e) {
+      check(`${tag}: el flujo D termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-d').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 try {
-  for (const tema of TEMAS) for (const vp of ANCHOS) await recorrido(browser, tema, vp);
+  for (const tema of TEMAS) {
+    for (const vp of ANCHOS) {
+      await recorrido(browser, tema, vp);
+      if (FLUJOS_EN.has(`${tema}-${vp.w}`)) await flujosDeEstado(browser, tema, vp);
+    }
+  }
 } finally {
   await browser.close();
 }
