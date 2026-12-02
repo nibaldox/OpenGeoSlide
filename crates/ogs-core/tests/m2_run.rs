@@ -634,3 +634,562 @@ fn a_failed_sample_is_not_below_one() {
     assert_eq!(out.method, MethodKind::Spencer);
     assert_eq!(out.surface, surface());
 }
+
+// ======================================================================================================================
+// The analysis of a document (`analyze`): it needs the sampling of M2-E1 (`draw_mc`, `draw_lhs` and the effective moments
+// that the report echoes for each variable), so these tests are `#[ignore = "requiere M2-E1"]` until the integration; the
+// coordinator turns them on. Each one says which identity of F9.9 or which figure of the proposal it checks.
+// ======================================================================================================================
+
+use ogs_core::analyze;
+use ogs_core::model::Model;
+use serde_json::json;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read_json(rel: &str) -> Value {
+    let path = root().join(rel);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The model of the row V101 of the proposal: a fixed circle, Bishop, c, γ, φ and ru normal (E19a.8).
+fn v101_row() -> Value {
+    read_json("docs/m2/contrato/c2/filas/V101__beta-taylor__bishop__arco41__hw.json")["model"]
+        .clone()
+}
+
+/// The model of the probe `s07` (V101 with a circular search; c, φ, γ lognormal, ρ(c, φ) = −0.5).
+fn s07() -> Value {
+    read_json("docs/m2/contrato/c1/sondas/s07_v101.model.ogs.json")
+}
+
+/// The rajo of the probe `s11`: Hoek-Brown, a piezometric line over the ground of the toe, `kh`, Bishop and Spencer.
+fn s11() -> Value {
+    let mut doc = read_json("crates/ogs-core/tests/data/m2_run/run_vectors.json")
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "s11_rajo_hoek_brown_napa_kh")
+        .expect("scenario s11")["model"]
+        .clone();
+    // As the probe `s11` runs it: Monte Carlo with 300 samples, and the sensitivity at 5 points and ±1.5 sd.
+    doc["analysis"]["probabilistic"]["reliability"] =
+        json!({"method": "monte_carlo", "samples": 300, "seed": 0});
+    doc["analysis"]["probabilistic"]["sensitivity"] = json!({"points": 5, "span_sd": 1.5});
+    doc
+}
+
+fn reliability(mut doc: Value, spec: Value) -> Value {
+    doc["analysis"]["probabilistic"]["reliability"] = spec;
+    doc
+}
+
+/// `analyze` and the probabilistic block of the report as JSON, with the deterministic report.
+fn run(doc: &Value) -> (ogs_core::report::AnalysisReport, Value) {
+    let model: Model = serde_json::from_value(doc.clone()).expect("model");
+    let report = analyze(&model).unwrap_or_else(|e| panic!("{e}"));
+    let probabilistic =
+        serde_json::to_value(report.probabilistic.as_ref().expect("probabilistic")).unwrap();
+    (report, probabilistic)
+}
+
+fn result(p: &Value) -> &Value {
+    &p["reliability"]["results"][0]
+}
+
+fn f64_of(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("no es un número: {v}"))
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn taylor_of_v101_is_the_reference_through_analyze() {
+    // PROPUESTA §8 (s07): F(μ) 1.333916; σF 0.128404; β_N 2.6005; β_LN 2.9520; Φ(−β_LN) 0.001579; ΔF/2 = +0.142347,
+    // +0.075367, −0.035679; 7 evaluations, and no PoF by count (Taylor has no sample).
+    let doc = reliability(s07(), json!({"method": "taylor"}));
+    let (report, p) = run(&doc);
+    let r = result(&p);
+    assert_eq!(r["status"], "converged");
+    assert_eq!(
+        (r["n_valid"].as_u64(), r["n_failed"].as_u64()),
+        (Some(7), Some(0))
+    );
+    assert!(r.get("pof").is_none() && r.get("histogram").is_none() && r.get("samples").is_none());
+    let close =
+        |a: &Value, b: f64, tol: f64| assert!((f64_of(a) - b).abs() <= tol, "{a} contra {b}");
+    close(&r["fos"]["mean"], 1.333916, 5e-7);
+    close(&r["fos"]["sd"], 0.128404, 5e-7);
+    close(&r["beta"]["normal"], 2.6005, 5e-5);
+    close(&r["beta"]["lognormal"], 2.9520, 5e-5);
+    close(&r["beta"]["pof_lognormal"], 0.001579, 5e-7);
+    let terms = r["taylor"]["terms"].as_array().unwrap();
+    close(&terms[0]["half_delta"], 0.142347, 5e-7);
+    close(&terms[1]["half_delta"], 0.075367, 5e-7);
+    close(&terms[2]["half_delta"], -0.035679, 5e-7);
+    // F(μ) is the deterministic FS, and Taylor has no mode, samples or seed in the output.
+    assert_eq!(f64_of(&r["fos"]["mean"]), report.results[0].fos.unwrap());
+    let rel = &p["reliability"];
+    assert!(rel.get("mode").is_none() && rel.get("samples").is_none() && rel.get("seed").is_none());
+    assert_eq!(rel["method"], "taylor");
+    // The sensitivity of the same block: the tornado of the proposal, c > φ > γ.
+    let sens = &p["sensitivity"]["results"][0]["variables"];
+    let order: Vec<&str> = sens
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["variable"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["c", "phi", "gamma"]);
+    close(&sens[0]["swing"], 0.56935, 5e-6);
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn monte_carlo_of_v101_is_the_reference_of_the_probe_s07() {
+    // PROPUESTA §8 (s07, ref_prob.py): MC N = 2000, seed 0: F μ 1.337090 σ 0.131204, PoF 5/2000 = 0.0025 (Wilson [0.0011,
+    // 0.0058]), β_N 2.5692, β_LN 2.9186, one warning `pof_few_failures`; LHS: μ 1.338541 σ 0.131583, PoF 1/2000.
+    for (method, mu, sd, count, bn, bl) in [
+        ("monte_carlo", 1.337090, 0.131204, 5, 2.5692, 2.9186),
+        ("latin_hypercube", 1.338541, 0.131583, 1, 2.5728, 2.9242),
+    ] {
+        let doc = reliability(s07(), json!({"method": method, "samples": 2000, "seed": 0}));
+        let (_, p) = run(&doc);
+        let r = result(&p);
+        assert_eq!(
+            (r["n_valid"].as_u64(), r["n_failed"].as_u64()),
+            (Some(2000), Some(0)),
+            "{method}"
+        );
+        assert!(
+            (f64_of(&r["fos"]["mean"]) - mu).abs() < 5e-7,
+            "{method}: {}",
+            r["fos"]["mean"]
+        );
+        assert!(
+            (f64_of(&r["fos"]["sd"]) - sd).abs() < 5e-7,
+            "{method}: {}",
+            r["fos"]["sd"]
+        );
+        assert_eq!(r["pof"]["count"], count, "{method}");
+        assert!((f64_of(&r["beta"]["normal"]) - bn).abs() < 5e-5, "{method}");
+        assert!(
+            (f64_of(&r["beta"]["lognormal"]) - bl).abs() < 5e-5,
+            "{method}"
+        );
+        assert_eq!(r["warnings"], json!(["pof_few_failures"]), "{method}");
+        assert_eq!(p["reliability"]["samples"], 2000);
+        assert_eq!(p["reliability"]["seed"], 0);
+        assert_eq!(p["reliability"]["mode"], "fixed_surface");
+        let counts: u64 = r["histogram"]["counts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_u64().unwrap())
+            .sum();
+        assert_eq!(counts, 2000);
+    }
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn degenerate_distributions_give_the_deterministic_fos_to_1e_9() {
+    // F9.9, «Degenerada»: every sd → 1e-12 (and `uniform` with min = max ± 1e-9): μ_F is the FS of the model to 1e-9.
+    let mut normal = v101_row();
+    for v in normal["analysis"]["probabilistic"]["variables"]
+        .as_array_mut()
+        .unwrap()
+    {
+        v["sd"] = json!(1e-12);
+    }
+    let mut uniform = normal.clone();
+    {
+        let vars = uniform["analysis"]["probabilistic"]["variables"]
+            .as_array_mut()
+            .unwrap();
+        let value = 18.0;
+        vars[0] = json!({"id": "c", "target": {"material": "soil", "param": "cohesion"}, "dist": "uniform",
+                         "min": value - 1e-9, "max": value + 1e-9, "source": "degenerada"});
+    }
+    for (what, doc) in [("normal", &normal), ("uniform", &uniform)] {
+        for rel in [
+            json!({"method": "monte_carlo", "samples": 200, "seed": 4}),
+            json!({"method": "latin_hypercube", "samples": 200, "seed": 4}),
+            json!({"method": "taylor"}),
+        ] {
+            let method = rel["method"].as_str().unwrap().to_string();
+            let (report, p) = run(&reliability(doc.clone(), rel));
+            let r = result(&p);
+            let fos = report.results[0].fos.unwrap();
+            let mu = f64_of(&r["fos"]["mean"]);
+            assert!(
+                (mu - fos).abs() <= 1e-9,
+                "{what}/{method}: μ_F = {mu} contra {fos}"
+            );
+            assert!(
+                f64_of(&r["fos"]["sd"]) <= 1e-9,
+                "{what}/{method}: σ = {}",
+                r["fos"]["sd"]
+            );
+            assert_eq!(r["n_failed"], 0, "{what}/{method}");
+        }
+    }
+}
+
+/// A slope of one material with a piezometric line, `kh` and a fixed circle (Bishop and Spencer), and the variables of
+/// the rajo: c, φ, γ, the shift of the water and `kh`. `mirror` reflects the model in x.
+fn slope_with_water(mirror: bool) -> Value {
+    let flip = |x: f64| if mirror { -x } else { x };
+    let poly: Vec<Value> = [
+        [0.0, 0.0],
+        [0.0, 5.0],
+        [5.0, 5.0],
+        [15.0, 15.0],
+        [20.0, 15.0],
+        [20.0, 0.0],
+    ]
+    .iter()
+    .map(|p| json!([flip(p[0]), p[1]]))
+    .collect();
+    let mut line = vec![json!([flip(0.0), 1.0]), json!([flip(20.0), 13.0])];
+    if mirror {
+        line.reverse();
+    }
+    json!({
+        "format": "opengeoslide", "version": "0.9", "units": "SI",
+        "materials": [{"id": "s", "name": "Suelo", "model": "mohr_coulomb", "unit_weight": 18.0, "cohesion": 12.0,
+                       "friction_angle": 28.0}],
+        "regions": [{"material": "s", "polygon": poly}],
+        "water": {"piezometric_line": line},
+        "slope": {"direction": "auto"},
+        "analysis": {
+            "methods": ["bishop", "spencer"], "slices": 40, "seismic": {"kh": 0.05, "kv": 0.0},
+            "surface": {"type": "circle", "xc": flip(4.0531), "yc": 19.4212, "r": 14.4523},
+            "probabilistic": {
+                "variables": [
+                    {"id": "c", "target": {"material": "s", "param": "cohesion"}, "dist": "normal", "sd": 2.0, "source": "espejo"},
+                    {"id": "phi", "target": {"material": "s", "param": "friction_angle"}, "dist": "lognormal", "sd": 2.5, "source": "espejo"},
+                    {"id": "gamma", "target": {"material": "s", "param": "unit_weight"}, "dist": "normal", "sd": 0.9, "source": "espejo"},
+                    {"id": "napa", "target": {"water": "piezometric_shift"}, "dist": "uniform", "min": -2.0, "max": 1.0},
+                    {"id": "kh", "target": {"seismic": "kh"}, "dist": "triangular", "min": 0.0, "max": 0.15}
+                ],
+                "correlations": [{"a": "c", "b": "phi", "rho": -0.5}],
+                "reliability": {"method": "monte_carlo", "samples": 300, "seed": 3, "store_samples": true},
+                "sensitivity": {"points": 5, "span_sd": 1.5}
+            }
+        }
+    })
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn the_mirror_in_x_gives_the_same_probabilistic_output() {
+    // F9.9, «Espejo»: the variables do not depend on the direction of the sliding. PROPUESTA §8 (s08): |F − F_mirror| ≤ 1.8e-15
+    // and the same μ, σ and counts.
+    let (_, original) = run(&slope_with_water(false));
+    let (_, mirrored) = run(&slope_with_water(true));
+    for (i, (a, b)) in original["reliability"]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(mirrored["reliability"]["results"].as_array().unwrap())
+        .enumerate()
+    {
+        for key in ["n_valid", "n_failed"] {
+            assert_eq!(a[key], b[key], "método {i}: {key}");
+        }
+        assert_eq!(a["pof"]["count"], b["pof"]["count"], "método {i}");
+        for (fa, fb) in a["samples"]["fos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(b["samples"]["fos"].as_array().unwrap())
+        {
+            match (fa.as_f64(), fb.as_f64()) {
+                (Some(x), Some(y)) => assert!(
+                    (x - y).abs() <= 1e-12 * x.abs(),
+                    "método {i}: {x} contra {y}"
+                ),
+                (None, None) => {}
+                other => panic!("método {i}: {other:?}"),
+            }
+        }
+        for path in ["mean", "sd"] {
+            let (x, y) = (f64_of(&a["fos"][path]), f64_of(&b["fos"][path]));
+            assert!((x - y).abs() <= 1e-12 * x.abs(), "método {i}: fos.{path}");
+        }
+    }
+    // The sensitivity too (the deterministic sweep), variable by variable.
+    let sens = |p: &Value, m: usize| p["sensitivity"]["results"][m]["variables"].clone();
+    for m in 0..2 {
+        let (a, b) = (sens(&original, m), sens(&mirrored, m));
+        assert_eq!(a.as_array().unwrap().len(), b.as_array().unwrap().len());
+        for (va, vb) in a.as_array().unwrap().iter().zip(b.as_array().unwrap()) {
+            assert_eq!(va["variable"], vb["variable"]);
+            for (x, y) in va["fos"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(vb["fos"].as_array().unwrap())
+            {
+                match (x.as_f64(), y.as_f64()) {
+                    (Some(x), Some(y)) => assert!((x - y).abs() <= 1e-12 * x.abs()),
+                    (None, None) => {}
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// FNV-1a of the JSON text.
+fn digest(text: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for b in text.bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn the_output_is_deterministic_and_its_digest_is_printed_for_the_gate_with_and_without_parallel() {
+    // F9.3: the same output in every run and with any number of threads. The values come from the system `libm`, so the
+    // bits are not asserted against a constant: each configuration is run twice in this binary (equal text) and its digest
+    // is printed; the gate runs the suite with and without `--features parallel` and diffs the lines `m2_run digest`.
+    let search = reliability(
+        s07(),
+        json!({"method": "monte_carlo", "samples": 12, "seed": 5, "mode": "search_per_sample", "store_samples": true}),
+    );
+    let configs = [
+        ("monte_carlo+sensibilidad", slope_with_water(false)),
+        (
+            "latin_hypercube",
+            reliability(
+                slope_with_water(false),
+                json!({"method": "latin_hypercube", "samples": 300, "seed": 9}),
+            ),
+        ),
+        (
+            "taylor",
+            reliability(slope_with_water(false), json!({"method": "taylor"})),
+        ),
+        ("search_per_sample", search),
+        ("s11", s11()),
+    ];
+    for (name, doc) in configs {
+        let (_, first) = run(&doc);
+        let (_, second) = run(&doc);
+        let (a, b) = (first.to_string(), second.to_string());
+        assert_eq!(a, b, "{name}: dos corridas");
+        eprintln!("m2_run digest {name}: {:016x}", digest(&a));
+        #[cfg(feature = "parallel")]
+        for threads in [1, 3] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .expect("pool");
+            let (_, again) = pool.install(|| run(&doc));
+            assert_eq!(a, again.to_string(), "{name}: {threads} hilos");
+        }
+    }
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn failed_samples_are_counted_by_cause_in_the_rajo_with_the_water_over_the_ground() {
+    // PROPUESTA §8.1 (s11): with the piezometric line over the ground Spencer does not converge in most samples of the fixed
+    // surface (208 of 300 with seed 0) and the report counts them: n_failed, the cause, the warning and the statistics over
+    // the 92 valid ones. Bishop converges in all of them. (The reference said `water_above_ground`, a note; the engine
+    // reads `MethodResult.message`.)
+    let (_, p) = run(&s11());
+    let results = p["reliability"]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    let (bishop, spencer) = (&results[0], &results[1]);
+    assert_eq!(
+        (bishop["method"].as_str(), spencer["method"].as_str()),
+        (Some("bishop"), Some("spencer"))
+    );
+    assert_eq!(
+        (bishop["n_valid"].as_u64(), bishop["n_failed"].as_u64()),
+        (Some(300), Some(0))
+    );
+    assert_eq!(
+        (spencer["n_valid"].as_u64(), spencer["n_failed"].as_u64()),
+        (Some(92), Some(208))
+    );
+    let failures = spencer["failures"].as_array().unwrap();
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert_eq!(failures[0]["status"], "not_converged");
+    assert!(!failures[0]["reason"].as_str().unwrap().is_empty());
+    assert_eq!(failures[0]["count"], 208);
+    assert_eq!(spencer["status"], "converged");
+    let warnings = spencer["warnings"].as_array().unwrap();
+    assert!(
+        warnings.contains(&json!("probabilistic_failed_samples")),
+        "{warnings:?}"
+    );
+    assert!(warnings.contains(&json!("pof_zero_count")), "{warnings:?}");
+    // The bishop surface and the spencer one are not the same (each method has its own).
+    assert_ne!(bishop["surface"], spencer["surface"]);
+    // The samples keep the failed rows with their cause.
+    let mut doc = s11();
+    doc["analysis"]["probabilistic"]["reliability"]["store_samples"] = json!(true);
+    let (_, p) = run(&doc);
+    let samples = &p["reliability"]["results"][1]["samples"];
+    let failed = samples["failure"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| !f.is_null())
+        .count();
+    assert_eq!(failed, 208);
+    assert_eq!(
+        samples["fos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f.is_null())
+            .count(),
+        208
+    );
+    assert!(
+        samples["failure"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| !f.is_null())
+            .all(|f| f.as_str().unwrap().starts_with("not_converged: "))
+    );
+    // Taylor on the same rajo: a method with an evaluation that does not converge is `prob_no_valid_samples` (decision 13).
+    let (_, t) = run(&reliability(s11(), json!({"method": "taylor"})));
+    let spencer = &t["reliability"]["results"][1];
+    assert_eq!(spencer["status"], "not_converged");
+    assert_eq!(spencer["message"], "prob_no_valid_samples");
+    assert_eq!(
+        (spencer["n_valid"].as_u64(), spencer["n_failed"].as_u64()),
+        (Some(11), Some(4))
+    );
+    assert!(
+        spencer.get("fos").is_none()
+            && spencer.get("beta").is_none()
+            && spencer.get("taylor").is_none()
+    );
+    assert_eq!(t["reliability"]["results"][0]["status"], "converged");
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn the_codes_of_the_report_come_out_of_the_analysis() {
+    // pof_zero_count: variables with a small sd leave every sample above 1.
+    let mut calm = v101_row();
+    for v in calm["analysis"]["probabilistic"]["variables"]
+        .as_array_mut()
+        .unwrap()
+    {
+        v["sd"] = json!(f64_of(&v["sd"]) / 10.0);
+    }
+    let (_, p) = run(&reliability(
+        calm.clone(),
+        json!({"method": "monte_carlo", "samples": 300, "seed": 1}),
+    ));
+    let r = result(&p);
+    assert_eq!(r["pof"]["count"], 0);
+    assert_eq!(r["pof"]["value"], 0.0);
+    assert_eq!(r["pof"]["ci_low"], 0.0);
+    assert_eq!(f64_of(&r["pof"]["upper_bound"]), 3.0 / 300.0);
+    assert_eq!(r["warnings"], json!(["pof_zero_count"]));
+    // variables_without_source: a material variable without `source` (and the code is global, not per method).
+    assert_eq!(
+        p["warnings"],
+        json!([]),
+        "all the variables of the row have a source"
+    );
+    let mut anonymous = calm.clone();
+    anonymous["analysis"]["probabilistic"]["variables"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("source");
+    let (_, p) = run(&reliability(anonymous, json!({"method": "taylor"})));
+    assert_eq!(p["warnings"], json!(["variables_without_source"]));
+    // prob_truncated_variables: a normal cut at μ − σ loses 16 % of the mass.
+    let mut cut = calm.clone();
+    cut["analysis"]["probabilistic"]["variables"][0]["min"] = json!(18.0 - 0.36);
+    let (_, p) = run(&reliability(cut, json!({"method": "taylor"})));
+    assert!(
+        p["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("prob_truncated_variables"))
+    );
+    assert_eq!(p["variables"][0]["truncated"], true);
+    assert_eq!(p["variables"][1]["truncated"], false);
+    // prob_constant_fos: the only variable is the cohesion of a material under the surface: F is the same in every sample.
+    let mut inert = v101_row();
+    inert["materials"] = json!([
+        inert["materials"][0].clone(),
+        {"id": "deep", "name": "Base", "model": "mohr_coulomb", "unit_weight": 22.0, "cohesion": 50.0, "friction_angle": 35.0}
+    ]);
+    inert["regions"] = json!([
+        {"material": "soil", "polygon": [[0.0, 0.0], [0.0, 5.0], [5.0, 5.0], [15.0, 15.0], [20.0, 15.0], [20.0, 0.0]]}
+    ]);
+    // A region of the second material away from the model, so that it is valid and never touched by the circle.
+    inert["regions"].as_array_mut().unwrap().push(json!({"material": "deep", "polygon": [[0.0, -9.0], [0.0, -8.0], [20.0, -8.0], [20.0, -9.0]]}));
+    inert["analysis"]["probabilistic"]["variables"] = json!([
+        {"id": "c_deep", "target": {"material": "deep", "param": "cohesion"}, "dist": "normal", "sd": 5.0, "source": "inerte"}
+    ]);
+    let (_, p) = run(&reliability(
+        inert,
+        json!({"method": "monte_carlo", "samples": 50, "seed": 0}),
+    ));
+    let r = result(&p);
+    assert!(
+        r["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("prob_constant_fos")),
+        "{r}"
+    );
+    assert_eq!(r["fos"]["sd"], 0.0);
+    assert!(r["beta"]["normal"].is_null() && r["beta"]["lognormal"].is_null());
+}
+
+#[test]
+#[ignore = "requiere M2-E1"]
+fn search_per_sample_repeats_the_search_and_reports_the_critical_surface_of_the_mean() {
+    // F9.4: in `search_per_sample` each sample searches again; the surface of the report is the deterministic critical one.
+    let doc = reliability(
+        s07(),
+        json!({"method": "monte_carlo", "samples": 12, "seed": 5, "mode": "search_per_sample", "store_samples": true}),
+    );
+    let (report, p) = run(&doc);
+    let r = result(&p);
+    assert_eq!(p["reliability"]["mode"], "search_per_sample");
+    assert_eq!(
+        serde_json::to_value(&report.results[0].surface).unwrap(),
+        r["surface"]
+    );
+    assert_eq!(
+        (r["n_valid"].as_u64(), r["n_failed"].as_u64()),
+        (Some(12), Some(0))
+    );
+    // The same rows on the fixed circle: the search finds at least as critical a surface in every one.
+    let fixed = reliability(
+        s07(),
+        json!({"method": "monte_carlo", "samples": 12, "seed": 5, "store_samples": true}),
+    );
+    let (_, q) = run(&fixed);
+    let (a, b) = (&r["samples"]["fos"], &result(&q)["samples"]["fos"]);
+    for (k, (s, f)) in a
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(b.as_array().unwrap())
+        .enumerate()
+    {
+        assert!(f64_of(s) <= f64_of(f) + 1e-9, "muestra {k}: {s} contra {f}");
+    }
+}

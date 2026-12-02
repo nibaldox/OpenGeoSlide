@@ -2026,4 +2026,142 @@ mod tests {
             assert!(f[1].is_some() && causes[1].is_none(), "{f:?}");
         }
     }
+
+    // ------------------------------------------------------------------------------------------ cost (F9.5)
+
+    /// The cost per sample against one evaluation of the fixed surface of the same method (F9.5: at most 1.5×; X49 §3.2
+    /// measured 46 to 738 µs per fixed evaluation). It is a bench, not a gate: `cargo test -p ogs-core --release --lib
+    /// f9_5 -- --ignored --nocapture` prints the table. Run it without the feature `parallel` (a sample per thread would
+    /// not be a cost per sample).
+    ///
+    /// For each model of `verification/cases` the variables are the strength of every material (and `ru`, the Hoek-Brown
+    /// constants) with sd = 10 % of the value, the rows are fixed and inside the domain, the method is the first one of
+    /// the case and the surface is its fixed circle or polyline.
+    #[test]
+    #[ignore = "banco F9.5: cargo test --release --lib f9_5 -- --ignored --nocapture"]
+    fn f9_5_cost_per_sample_against_a_fixed_surface_evaluation() {
+        use std::time::Instant;
+
+        /// Best of `rounds` of the mean time of `n` calls, in microseconds.
+        fn best_us(rounds: usize, n: usize, mut call: impl FnMut(usize)) -> f64 {
+            let mut best = f64::INFINITY;
+            for _ in 0..rounds {
+                let t = Instant::now();
+                for k in 0..n {
+                    call(k);
+                }
+                best = best.min(t.elapsed().as_secs_f64() * 1e6 / n as f64);
+            }
+            best
+        }
+
+        println!(
+            "\n{:<8} {:<17} {:>4} {:>5} {:>7} {:>12} {:>12} {:>10} {:>12} {:>8}",
+            "caso",
+            "método",
+            "vars",
+            "regs",
+            "vértices",
+            "F fija (µs)",
+            "muestra (µs)",
+            "apply (µs)",
+            "run_samples",
+            "razón"
+        );
+        let mut worst = 0.0_f64;
+        for id in ["V044", "V062a", "HAM1", "V050a"] {
+            let case: Value = serde_json::from_str(&read(&format!("verification/cases/{id}.json")))
+                .expect("case");
+            let mut doc = case["model"].clone();
+            doc["version"] = json!("0.9");
+            let mut variables = Vec::new();
+            for m in doc["materials"].as_array().unwrap() {
+                let mid = m["id"].as_str().unwrap();
+                let params: &[&str] = match m["model"].as_str().unwrap() {
+                    "mohr_coulomb" => &["cohesion", "friction_angle", "unit_weight", "ru"],
+                    "undrained" => &["undrained_strength", "unit_weight"],
+                    "hoek_brown" => &["ucs", "gsi", "mi", "disturbance", "unit_weight"],
+                    _ => &["unit_weight"],
+                };
+                for &p in params {
+                    let value = if p == "ru" {
+                        m["ru"].as_f64().unwrap_or(0.0)
+                    } else {
+                        m[p].as_f64().unwrap_or(0.0)
+                    };
+                    // `ru` and `disturbance` at the edge of their domain, a friction angle at 0 or a null cohesion: no variable.
+                    if (p == "ru" && value == 0.0) || (p == "disturbance" && value == 0.0) {
+                        continue;
+                    }
+                    variables.push(json!({
+                        "id": format!("{mid}.{p}"), "target": {"material": mid, "param": p},
+                        "dist": "normal", "sd": if value == 0.0 { 1.0 } else { 0.1 * value.abs() }, "source": "banco"
+                    }));
+                }
+            }
+            doc["analysis"]["probabilistic"] =
+                json!({"variables": variables, "reliability": {"method": "taylor"}});
+            let model = model_of(doc);
+            let prepared = prepare(&model).expect("prepare");
+            let vars = prob::validate(&model).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let report = run_prepared(&model, &prepared).expect("deterministic");
+            let fixed = fixed_surfaces(&model, &report);
+            let (method, surface) = &fixed[0];
+            // Rows: the mean plus ±1 sd of each variable in turn, cycled (all inside the domain).
+            let rows: Vec<Vec<f64>> = (0..200)
+                .map(|k| {
+                    let mut row: Vec<f64> = vars.iter().map(|v| v.value).collect();
+                    let j = k % vars.len();
+                    let sign = if (k / vars.len()) % 2 == 0 { 1.0 } else { -1.0 };
+                    row[j] = (vars[j].value + sign * 0.5 * vars[j].sd).clamp(vars[j].a, vars[j].b);
+                    row
+                })
+                .collect();
+            // 1. One evaluation of the fixed surface (no clone, no patch): the same function that a sample ends in.
+            let eval = best_us(5, 200, |_| {
+                std::hint::black_box(
+                    evaluate_sample(&model, &prepared, *method, surface).expect("fos"),
+                );
+            });
+            // 2. The apply alone (clone + re-resolution).
+            let apply = best_us(5, 200, |k| {
+                std::hint::black_box(
+                    apply_sample(&model, &prepared, &vars, &rows[k]).expect("sample"),
+                );
+            });
+            // 3. One sample, in order: apply + evaluate.
+            let sample = best_us(5, 200, |k| {
+                let p = apply_sample(&model, &prepared, &vars, &rows[k]).expect("sample");
+                std::hint::black_box(evaluate_sample(&model, &p, *method, surface).ok());
+            });
+            // 4. `run_samples` (in parallel with the feature: then it is not a per-sample figure).
+            let t = Instant::now();
+            let (f, _) = run_samples(&model, &prepared, &vars, &rows, *method, Some(surface));
+            let by_run = t.elapsed().as_secs_f64() * 1e6 / rows.len() as f64;
+            assert!(
+                f.iter().all(Option::is_some),
+                "{id}: a row of the bench failed"
+            );
+            let ratio = sample / eval;
+            worst = worst.max(ratio);
+            println!(
+                "{:<8} {:<17} {:>4} {:>5} {:>7} {:>12.1} {:>12.1} {:>10.1} {:>12.1} {:>7.2}×",
+                id,
+                crate::method_name(*method),
+                vars.len(),
+                model.regions.len(),
+                model.regions.iter().map(|r| r.polygon.len()).sum::<usize>(),
+                eval,
+                sample,
+                apply,
+                by_run,
+                ratio
+            );
+        }
+        println!("peor razón: {worst:.2}× (meta de F9.5: ≤ 1.5×)");
+        assert!(
+            worst <= 1.5,
+            "el costo por muestra supera 1.5× la evaluación de superficie fija: {worst:.2}×"
+        );
+    }
 }
