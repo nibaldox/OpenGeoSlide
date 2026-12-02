@@ -10,7 +10,13 @@
 // - GEO5, cap. 8, con la búsqueda poligonal (Spencer, 1,58): el motor da 1,457 con la búsqueda no circular que activa el botón (−7,8 %, fuera
 //   de ±5 %): NO VALIDADO. No se ajustó la representación para forzarlo.
 // - FHWA-IF-99-015, ap. A, ej. 1, por el puente: NO VALIDADO. La fuente publica FS = 2,5 y 2,6 («el mínimo tras cada anclaje») sin método,
-//   programa ni superficie; el motor da 2,027 / 2,047 / 2,054 (−18,9 % / −18,1 % / −17,8 % frente a 2,5). Se fija como regresión (±0,5 %).
+//   programa ni superficie. Representación vigente (MB-E31.7): la franja rígida del berlinés llega solo hasta el fondo y las pilas bajo él
+//   no se cuentan (el catálogo de perfiles no da el área del alma): el motor da 1,5633 / 1,5752 / 1,5834 (Bishop, Spencer, Morgenstern-Price;
+//   −37,5 % / −37,0 % / −36,7 % frente a 2,5). Se fija como regresión (±0,5 %). Historia: con la franja continua bajo el fondo daba 2,027 /
+//   2,047 / 2,054 (−18,9 %), que no era el lado seguro. Con la búsqueda no circular del botón (3 semillas): Spencer 1,1096 y
+//   Morgenstern-Price 1,0970 (el mínimo), −56 % frente a 2,5; el de Spencer trae avisos del motor y el de Morgenstern-Price solo notas.
+// - GEO5, cap. 8, con la búsqueda no circular del botón: Spencer 1,457 y Morgenstern-Price 1,342, ambos solo con la nota
+//   `non_circular_large_change`: la frase de «el motor marcó este resultado con avisos» no aplica (MB-E31.5).
 // - Craig, ejemplo 6.4, por el puente: sin FS publicado; regresión (±0,5 %).
 
 import { readFileSync } from 'node:fs';
@@ -22,7 +28,7 @@ import type { Circle, Model } from '../engine/types';
 import { WALL_EXAMPLES } from '../wall/examples';
 import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
 import { analyzeWithWasm, slopeWasmBuilt } from './slopeWasm.testutil';
-import { GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS, isRigidMaterial, reviewText, reviewWall, searchMinima } from './wallReview';
+import { ENGINE_FLAGGED_TEXT, GEO5_NON_CIRCULAR_MEASURED, fhwaLine, GEO5_POLYGONAL_FS, isRigidMaterial, reviewText, reviewWall, searchMinima } from './wallReview';
 import { RIGID_COHESION, RIGID_FRICTION, wallToSlope } from './wallToSlope';
 
 type Report = Awaited<ReturnType<typeof analyzeWithWasm>>;
@@ -122,6 +128,9 @@ describe.skipIf(!slopeWasmBuilt)('GEO5, manual de ingeniería, cap. 8: talud con
     const minima = searchMinima(r);
     expect(minima.best).toMatchObject({ method: 'morgenstern_price', surface: 'non_circular' });
     within(minima.circular!.fos, 1.751, 0.005);
+    // Medido: solo la nota `non_circular_large_change` en los dos métodos; ninguno con «aviso»: el bloque no agrega la frase de los avisos del motor.
+    expect(r.results.flatMap((m) => m.warnings)).toEqual(['non_circular_large_change', 'non_circular_large_change']);
+    expect(reviewText(reviewOf(origin, restringida.materials, r), origin, r, '').search).not.toContain(ENGINE_FLAGGED_TEXT);
   }, SLOW);
 });
 
@@ -144,13 +153,14 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
   it('FHWA, ej. 1 (no validado): regresión del FS dentro de ±0,5 %, los anclajes intervienen y la crítica no cruza el muro', async () => {
     const { seed, report, review } = await once('fhwa_ejemplo_1');
     // FS publicado: 2,5 y 2,6, el mínimo tras el anclaje superior y el inferior; FHWA-IF-99-015, ap. A, p. A-9 (PDF p. 215), sin método, programa
-    // ni superficie. El motor da −18,9 % (Bishop), −18,1 % (Spencer) y −17,8 % (Morgenstern-Price) contra 2,5: NO VALIDADO. X7a midió −11 a −14 %
-    // con una representación distinta (sin sobrecarga, con la arena densa desde 1 m sobre el fondo, franja de 0,3 m): sin la sobrecarga de
-    // 11 kPa este modelo da 2,107, a 1,5 % de su 2,139. Estas cifras son del motor, no de la fuente.
-    within(fos(report, 'bishop'), 2.0272, 0.005);
-    within(fos(report, 'spencer'), 2.0467, 0.005);
-    within(fos(report, 'morgenstern_price'), 2.0542, 0.005);
-    expect(review.status).toBe('under');
+    // ni superficie. Representación vigente (MB-E31.7): franja rígida solo hasta el fondo, pilas bajo él sin contar. El motor da −37,5 % (Bishop),
+    // −37,0 % (Spencer) y −36,7 % (Morgenstern-Price) contra 2,5: NO VALIDADO. Historia: con la franja continua bajo el fondo daba 2,027 / 2,047 /
+    // 2,054, y X7a midió −11 a −14 % con otra representación (sin sobrecarga, con la arena densa desde 1 m sobre el fondo, franja de 0,3 m).
+    // Estas cifras son del motor, no de la fuente.
+    within(fos(report, 'bishop'), 1.5633, 0.005);
+    within(fos(report, 'spencer'), 1.5752, 0.005);
+    within(fos(report, 'morgenstern_price'), 1.5834, 0.005);
+    expect(['under', 'embedded']).toContain(review.status);
     expect(review.crossing).toEqual([]);
     expect(review.depth!).toBeGreaterThan(0);
     const forces = report.results[0]!.reinforcement_forces ?? [];
@@ -159,23 +169,47 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     // Cada rasgo entró en el cálculo: las dovelas pasan por los dos suelos y nunca por la región rígida.
     const names = new Set(report.results[0]!.slices.map((s) => s.material));
     expect([...names].sort()).toEqual([0, 1]);
-    // La línea de FHWA del bloque trae el FS del motor y su diferencia con 2,5, calculados.
+    // La línea de FHWA del bloque trae el FS del motor y su diferencia con 2,5, calculados por `fhwaLine` con la cifra mínima (Bishop).
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 2,027 frente a 2,5 publicado (−18,9 %), sin validar: la fuente no da método ni superficie.');
+    const minimum = fos(report, 'bishop');
+    expect(text.validation[1]).toBe(fhwaLine(seed.model.meta.title ?? '', minimum));
+    expect(text.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
   }, SLOW);
 
-  it('FHWA con la búsqueda no circular del botón: Spencer −20 % (1,628), sin cruzar el muro, y el bloque informa el mínimo de las dos (A-03, C-06)', async () => {
+  it('FHWA con la búsqueda no circular del botón: Spencer 1,1096 y Morgenstern-Price 1,0970 (el mínimo), sin cruzar el muro; el mínimo trae solo notas y no lleva la frase de los avisos (MB-E31.5)', async () => {
     const { seed } = await once('fhwa_ejemplo_1');
     const report = await analyzeWithWasm(withNonCircular(seed.model));
-    // Medido por la revisión RMA con la CLI: Spencer 1,6285 y M-P 1,698, frente a 2,0467 y 2,0542 con círculos.
-    within(fos(report, 'spencer'), 1.6285, 0.005);
+    // Medido con el WASM sobre el talud que genera el puente (3 semillas): los círculos semilla son 1,5752 y 1,5834.
+    within(fos(report, 'spencer'), 1.1096, 0.005);
+    within(fos(report, 'morgenstern_price'), 1.097, 0.005);
     const review = reviewOf(seed.origin, seed.model.materials, report);
-    expect(review.status).toBe('under');
+    expect(review.status).toBe('embedded'); // la crítica corta el tramo empotrado: no cruza el muro, pasa bajo la franja
+    expect(review.crossing).toEqual([]);
     const minima = searchMinima(report);
-    expect(minima.best).toMatchObject({ method: 'spencer', surface: 'non_circular' });
-    within(minima.circular!.fos, 2.0467, 0.005);
+    expect(minima.best).toMatchObject({ method: 'morgenstern_price', surface: 'non_circular' });
+    within(minima.circular!.fos, 1.5752, 0.005);
     const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
-    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,628 (Spencer, superficie no circular)');
+    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,097 (Morgenstern-Price, superficie no circular)');
+    // Spencer trae avisos de severidad «aviso» (λ negativo con normal efectiva negativa: la rama de tracción) y Morgenstern-Price, que da el mínimo, solo notas:
+    // la frase se decide por el método del mínimo.
+    const warningsOf = (method: string) => report.results.find((r) => r.method === method)!.warnings;
+    expect(warningsOf('spencer')).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
+    expect(warningsOf('morgenstern_price')).not.toContain('negative_effective_normal_major');
+    expect(text.search).not.toContain(ENGINE_FLAGGED_TEXT);
+  }, SLOW);
+
+  it('FHWA con la búsqueda no circular solo con Spencer: el mínimo es Spencer, con avisos del motor, y el bloque agrega la frase (MB-E31.5)', async () => {
+    const { seed } = await once('fhwa_ejemplo_1');
+    const model = { ...seed.model, analysis: { ...seed.model.analysis, methods: ['spencer'] } } as unknown as Model;
+    const report = await analyzeWithWasm(withNonCircular(model));
+    within(fos(report, 'spencer'), 1.1096, 0.005);
+    // Los avisos que Diagnósticos clasifica «aviso»: negative_lambda (elevado por la rama de tracción) y negative_effective_normal_major.
+    expect(report.results[0]!.warnings).toEqual(expect.arrayContaining(['negative_lambda', 'negative_effective_normal_major']));
+    const review = reviewOf(seed.origin, seed.model.materials, report);
+    expect(review.status).toBe('embedded');
+    const text = reviewText(review, seed.origin, report, seed.model.meta.title ?? '');
+    expect(text.search).toContain('FS mínimo de las dos búsquedas: 1,110 (Spencer, superficie no circular)');
+    expect(text.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
   }, SLOW);
 
   it('Craig, ejemplo 6.4: regresión del FS dentro de ±0,5 % y la crítica pasa bajo la losa', async () => {

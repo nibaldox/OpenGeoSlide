@@ -6,6 +6,7 @@ import {
   CHANGED_TEXT,
   CIRCULAR_NOTE,
   embeddedText,
+  ENGINE_FLAGGED_TEXT,
   FS_REQUIRED_TEXT,
   footMeasure,
   GEO5_NON_CIRCULAR_MEASURED,
@@ -498,5 +499,39 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
     expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT]);
     expect(t.validation[1]).toContain('el motor da 1,629 frente a 2,5 publicado (−34,9 %)');
     expect(t.validation[2]).toBe(`Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da ${GEO5_NON_CIRCULAR_MEASURED.toFixed(3).replace('.', ',')} sobre su modelo (−7,8 %): no validado.`);
+  });
+
+  describe('el mínimo no circular con avisos del motor (MB-E31.5, aclaración del coordinador)', () => {
+    const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
+    const nc = (method: MethodKind, poly: number, warnings: string[]): MethodReport =>
+      polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: poly } } });
+    // `negative_lambda` con `negative_effective_normal_major`: la clasificación de Diagnósticos lo eleva a «aviso» (rama de tracción).
+    const TRACTION = ['negative_lambda', 'negative_effective_normal_major'];
+    const NOTES_ONLY = ['negative_lambda', 'multiple_admissible_roots', 'non_circular_large_change'];
+
+    it('el método del mínimo trae un aviso (no una nota): la línea de la búsqueda agrega la frase', () => {
+      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.2, [])));
+      expect(ENGINE_FLAGGED_TEXT).toBe('El motor marcó este resultado con avisos (ver Diagnósticos): tómelo como indicio de un mecanismo a revisar, no como el FS de diseño.');
+      expect(t.search).toMatch(/^FS mínimo de las dos búsquedas: 1,110 \(Spencer, superficie no circular\)\. .*\. El motor marcó este resultado con avisos/);
+      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+    });
+
+    it('solo notas en el método del mínimo: sin la frase', () => {
+      expect(text(report(nc('spencer', 1.11, NOTES_ONLY))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('el aviso es de otro método, que no da el mínimo: sin la frase', () => {
+      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.05, NOTES_ONLY)));
+      expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
+      expect(t.search).not.toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('un aviso de severidad «aviso» por sí solo (no combinado) también la agrega', () => {
+      expect(text(report(nc('spencer', 1.11, ['negative_effective_normal_major']))).search).toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('sin búsqueda no circular no hay línea de búsqueda ni frase', () => {
+      expect(text(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2, warnings: ['negative_effective_normal_major'] }))).search).toBeNull();
+    });
   });
 });
