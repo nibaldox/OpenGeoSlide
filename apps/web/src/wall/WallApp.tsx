@@ -843,7 +843,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
             text={run.text}
             report={run.report}
             onCancel={() => setGlobalOpen(false)}
-            onCreate={(seed) => switchToSlope({ fromWall: seed })}
+            onCreate={(seed) => switchToSlope({ fromWall: seed, wallText: run.text })}
             onGoToField={(path) => {
               setGlobalOpen(false);
               goToField(path);

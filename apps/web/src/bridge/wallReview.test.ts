@@ -10,11 +10,15 @@ import {
   embeddedText,
   ENGINE_FLAGGED_TEXT,
   FS_REQUIRED_TEXT,
+  fhwaLine,
   footMeasure,
   GEO5_NON_CIRCULAR_MEASURED,
+  GEO5_NON_CIRCULAR_MP_MEASURED,
+  type IdentifiedOrigin,
   INVALID_FS_TEXT,
   isRigidMaterial,
   lowestRigid,
+  MODIFIED_MODEL_TEXT,
   NO_ORIGIN_TEXT,
   NON_CIRCULAR_FIXED_TEXT,
   NON_CIRCULAR_FLAG_CODES,
@@ -23,6 +27,8 @@ import {
   parseWallState,
   percentText,
   plainSymbols,
+  PUBLISHED_EXAMPLES,
+  publishedExampleOf,
   reviewSection,
   reviewText,
   reviewWall,
@@ -35,9 +41,11 @@ import {
   unionBottomAt,
   VALIDATION_TEXT,
   wallChanged,
+  wallInputsKey,
   type ReviewContext,
   type SignedDoc,
 } from './wallReview';
+import { WALL_EXAMPLES } from '../wall/examples';
 import { RIGID_IDS } from './rows';
 import { RIGID_NAME, type WallOrigin } from './wallToSlope';
 
@@ -258,7 +266,7 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
     expect(r.crossing).toEqual([]);
     expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
     expect(r.embedded!.tip).toBeCloseTo(2, 12);
-    const t = reviewText(r, PILES, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
+    const t = reviewText(r, { ...PILES, example: 'fhwa_ejemplo_1' }, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
     expect(t.blocked).toBe(false);
     expect(t.status).toBe(
       'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.',
@@ -625,6 +633,55 @@ describe('searchMinima: circular y no circular (MB-E31.5)', () => {
   });
 });
 
+describe('la identidad del muro de origen se mide campo a campo en sus entradas (MB-E32.4)', () => {
+  const fhwa = WALL_EXAMPLES.find((e) => e.file === 'fhwa_ejemplo_1')!;
+  const edited = (change: (d: Record<string, any>) => void): string => {
+    const d = JSON.parse(fhwa.text);
+    change(d);
+    return JSON.stringify(d);
+  };
+
+  it('el ejemplo canónico del catálogo: la clave de PUBLISHED_EXAMPLES es la de sus entradas (si el ejemplo cambia, esta prueba falla y se actualiza la clave)', () => {
+    for (const [file, published] of Object.entries(PUBLISHED_EXAMPLES)) {
+      const example = WALL_EXAMPLES.find((e) => e.file === file)!;
+      expect(example, file).toBeDefined();
+      expect(wallInputsKey(example.text), file).toBe(published.key);
+      expect(publishedExampleOf(example.text), file).toBe(file);
+    }
+  });
+
+  it('el título, el identificador, el orden de las claves, el formato de los números y los nulos no son entradas', () => {
+    expect(publishedExampleOf(edited((d) => { d.meta.title = 'Otro título'; d.meta.id = 'otro'; }))).toBe('fhwa_ejemplo_1');
+    const reordered = Object.fromEntries(Object.entries(JSON.parse(fhwa.text) as Record<string, unknown>).sort(([a], [b]) => (a < b ? 1 : -1))); // claves de primer nivel al revés
+    expect(publishedExampleOf(JSON.stringify(reordered))).toBe('fhwa_ejemplo_1');
+    expect(publishedExampleOf(fhwa.text.replace('"height": 10.0', '"height": 10'))).toBe('fhwa_ejemplo_1');
+    expect(publishedExampleOf(edited((d) => { d.ground.water_note = null; }))).toBe('fhwa_ejemplo_1');
+  });
+
+  it('cualquier entrada distinta es otro muro: la altura (H = 9,8 m y H = 6 m), los anclajes, el suelo, la sobrecarga', () => {
+    expect(publishedExampleOf(edited((d) => { d.wall.height = 9.8; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.wall.height = 6; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.anchors.rows = [{ depth: 1.5 }, { depth: 3.8 }]; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.ground.retained.friction_angle = 34; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.ground.surcharge = 12; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.pile.steel_yield = 250; }))).toBeNull();
+  });
+
+  it('sin texto, o con un texto que no es JSON, no hay identidad', () => {
+    expect(publishedExampleOf(undefined)).toBeNull();
+    expect(publishedExampleOf('no es json')).toBeNull();
+    expect(wallInputsKey('{')).toBeNull();
+  });
+
+  it('el origen guardado en el borrador conserva la identidad; una identidad mal formada lo invalida', () => {
+    const doc = (): SignedDoc => ({ regions: [], materials: [] });
+    const s0 = startWallState({ ...BERLIN, example: 'fhwa_ejemplo_1' }, doc());
+    expect(parseWallState(JSON.parse(JSON.stringify(s0)))).toEqual(s0);
+    expect(parseWallState(JSON.parse(JSON.stringify(startWallState({ ...BERLIN, example: null }, doc()))))).not.toBeNull();
+    expect(parseWallState({ ...JSON.parse(JSON.stringify(s0)), origin: { ...BERLIN, example: 3 } })).toBeNull();
+  });
+});
+
 describe('searchMinima con el resultado circular vigente conservado (MB-E32.2, R-1-03, R-2-02, R-3-09)', () => {
   const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
   const withNc = (method: MethodKind, seed: number, poly: number | undefined): MethodReport =>
@@ -676,7 +733,7 @@ describe('searchMinima con el resultado circular vigente conservado (MB-E32.2, R
 
 describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
   const under = report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2.0272 }));
-  const text = (r: AnalysisReport, o: WallOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
+  const text = (r: AnalysisReport, o: IdentifiedOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
 
   it('con un resultado desactualizado, solo «Resultados desactualizados: pulse «Calcular»»', () => {
     const t = text(under, BERLIN, 'x', { current: false });
@@ -731,10 +788,35 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
     expect(VALIDATION_TEXT).not.toMatch(/validada contra GEO5/);
   });
 
-  it('FHWA: agrega el FS del motor frente a 2,5 y la diferencia, calculados', () => {
-    const t = text(under, BERLIN, 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»');
+  it('FHWA: agrega el FS del motor frente a 2,5 y la diferencia, calculados, solo si el muro de origen es el ejemplo canónico (MB-E32.4)', () => {
+    const FHWA: IdentifiedOrigin = { ...BERLIN, example: 'fhwa_ejemplo_1' };
+    const t = text(under, FHWA, 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»');
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 2,027 frente a 2,5 publicado (−18,9 %), sin validar: la fuente no da método ni superficie.');
     expect(percentText(2.6, 2.5)).toBe('+4,0 %');
+  });
+
+  it('MB-E32.4 (R-1-04, R-2-03, R-3-10): con el título de FHWA pero otro muro (H = 9,8 m o H = 6 m), o un origen sin identidad, la línea dice «Modelo modificado»', () => {
+    const title = 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»';
+    expect(MODIFIED_MODEL_TEXT).toBe('Modelo modificado: no se compara con el ejemplo publicado.');
+    for (const origin of [{ ...BERLIN, example: null }, { ...BERLIN, example: 'sintetico_s1' }, BERLIN] as IdentifiedOrigin[]) {
+      const t = text(under, origin, title);
+      expect(t.validation[1], JSON.stringify(origin)).toBe(MODIFIED_MODEL_TEXT);
+      expect(t.validation.join(' ')).not.toContain('2,5 publicado');
+    }
+    // Un muro que no es el de FHWA (ni lo nombra) no lleva ninguna de las dos líneas.
+    expect(text(under, { ...BERLIN, example: null }, 'Estabilidad global de «Craig»').validation).toEqual([VALIDATION_TEXT]);
+  });
+
+  it('la identidad manda sobre el título: el ejemplo canónico compara aunque el título se haya cambiado', () => {
+    const t = text(under, { ...BERLIN, example: 'fhwa_ejemplo_1' }, 'Estabilidad global de «mi muro»');
+    expect(t.validation[1]).toContain('el motor da 2,027 frente a 2,5 publicado');
+  });
+
+  it('fhwaLine: por identidad, no por el título', () => {
+    expect(fhwaLine('fhwa_ejemplo_1', 'x', 1.563)).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+    expect(fhwaLine(null, 'FHWA-IF-99-015, ap. A', 1.563)).toBe(MODIFIED_MODEL_TEXT);
+    expect(fhwaLine(undefined, 'FHWA-IF-99-015, ap. A', 1.563)).toBe(MODIFIED_MODEL_TEXT);
+    expect(fhwaLine(null, 'Craig', 1.5)).toBeNull();
   });
 
   it('con la búsqueda no circular activa: el mínimo de las dos con método y tipo de superficie, la cifra medida de GEO5 y sin la nota de búsqueda circular', () => {
@@ -742,11 +824,14 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
       fos: 1.6285,
       search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2.0467, polyline_fos: 1.6285 } },
     });
-    const t = text(report(nc), BERLIN, 'Estabilidad global de «FHWA-IF-99-015»');
+    const t = text(report(nc), { ...BERLIN, example: 'fhwa_ejemplo_1' }, 'Estabilidad global de «FHWA-IF-99-015»');
     expect(t.search).toBe('FS mínimo de las dos búsquedas: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer); no circular 1,629 (Spencer).');
     expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT]);
     expect(t.validation[1]).toContain('el motor da 1,629 frente a 2,5 publicado (−34,9 %)');
-    expect(t.validation[2]).toBe(`Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da ${GEO5_NON_CIRCULAR_MEASURED.toFixed(3).replace('.', ',')} sobre su modelo (−7,8 %): no validado.`);
+    // MB-E32.4: cita los dos métodos, Spencer 1,457 y M-P 1,342, frente a 1,58.
+    expect(GEO5_NON_CIRCULAR_MEASURED).toBe(1.457);
+    expect(GEO5_NON_CIRCULAR_MP_MEASURED).toBe(1.342);
+    expect(t.validation[2]).toBe('Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 con Spencer (−7,8 %) y 1,342 con Morgenstern-Price (−15,1 %) sobre su modelo: no validado.');
   });
 
   describe('la frase de los avisos del motor se clasifica por la búsqueda ejecutada (MB-E32.3, R-1-02, R-2-07, R-3-04; manda sobre MB-E31.5)', () => {

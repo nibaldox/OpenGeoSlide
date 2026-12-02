@@ -69,13 +69,27 @@ export const REVIEW_TITLE = 'Revisión del muro';
 export const GEO5_POLYGONAL_FS = 1.58;
 /**
  * Lo que el motor da sobre el modelo de GEO5, cap. 8 (`bridge/fixtures/geo5_cap8_restringida.ogs.json`), con la búsqueda no circular que
- * activa el botón (3 semillas, 33 vértices; Spencer): 1,457, a −7,8 % de 1,58, fuera de ±5 %. No se ajustó la representación para forzarlo:
- * `globalStability.engine.test.ts` lo mide con el WASM y falla si cambia.
+ * activa el botón (3 semillas, 33 vértices): Spencer 1,457, a −7,8 % de 1,58, y Morgenstern-Price 1,342 (MB-E32.4), a −15,1 %: los dos
+ * fuera de ±5 %. No se ajustó la representación para forzarlo: `globalStability.engine.test.ts` lo mide con el WASM y falla si cambia.
  */
 export const GEO5_NON_CIRCULAR_MEASURED = 1.457;
+export const GEO5_NON_CIRCULAR_MP_MEASURED = 1.342;
 /** FHWA-IF-99-015, ap. A, ej. 1: FS publicado (el mínimo tras el anclaje superior). */
 export const FHWA_PUBLISHED_FS = 2.5;
 export const FHWA_TITLE_MARK = 'FHWA-IF-99-015';
+/** MB-E32.4: la línea de un ejemplo publicado cuando el muro de origen no es el del catálogo. */
+export const MODIFIED_MODEL_TEXT = 'Modelo modificado: no se compara con el ejemplo publicado.';
+
+/**
+ * MB-E32.4: los ejemplos publicados del catálogo (`wall/examples`) con los que se compara, por el `file` del ejemplo. `key` es la clave de sus
+ * entradas (`wallInputsKey`: el documento sin `meta`, con las claves ordenadas): se copia aquí para que el editor no cargue el catálogo (la ruta
+ * de muros mide su JS) y una prueba (`wallReview.test.ts`) falla si el ejemplo del catálogo deja de coincidir con ella.
+ */
+export const PUBLISHED_EXAMPLES: Readonly<Record<string, { key: string }>> = {
+  fhwa_ejemplo_1: {
+    key: '{"anchors":{"bond":{"factor_of_safety":2,"length_step":0.5,"max_length":12,"min_length":4.5,"ultimate_transfer":100},"inclination":15,"min_cover":4.5,"rows":[{"depth":2.5},{"depth":6.25}],"spacing":2.5,"tendon":{"strand_smts":260.7,"type":"strand"},"unbonded":{"margin":"auto","min_length":4.5}},"format":"opengeoslide-wall","ground":{"below_subgrade":{"cohesion":0,"friction_angle":39,"unit_weight":18},"retained":{"cohesion":0,"friction_angle":33,"unit_weight":18},"surcharge":11,"water":"none"},"optimization":{"inclination":{"from":10,"step":5,"to":30},"objective":{"count":"ceil","embedment":"minimum"},"spacing":{"from":2,"step":0.2,"to":3.6}},"pile":{"allowable_ratio":0.55,"catalog":"builtin_w_shapes","embedment":{"active_pressure":true,"factor_of_safety":1.5,"length_step":0.5,"method":"broms"},"radial_clearance":0.05,"steel_yield":345},"units":"SI","version":"0.1","wall":{"height":10,"length":100,"shaft_diameter":0.6,"type":"soldier_pile_lagging"}}',
+  },
+};
 
 const MINUS = '\u2212';
 const comma = (n: number, digits: number): string => n.toFixed(digits).replace('.', ',').replace('-', MINUS);
@@ -105,6 +119,30 @@ export function plainSymbols(text: string): string {
     .split(/(«[^»]*»)/)
     .map((part, i) => (i % 2 === 1 ? part : part.replace(/_([\p{L}\p{N}]+)/gu, '$1')))
     .join('');
+}
+
+/**
+ * El origen con la identidad del muro de que viene (MB-E32.4): `example` es el `file` del ejemplo del catálogo con cuyas entradas el muro es
+ * igual, o `null` si no es igual a ninguno. Sin el campo (un borrador anterior, un origen que no lo trae), la identidad se desconoce.
+ */
+export type IdentifiedOrigin = WallOrigin & { example?: string | null };
+
+/** Las entradas de un documento de muro: todo menos `meta` (título e identificador), con las claves ordenadas y sin nulos. `null` si no es JSON. */
+export function wallInputsKey(text: string): string | null {
+  try {
+    const doc: unknown = JSON.parse(text);
+    if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return null;
+    const { meta: _meta, ...inputs } = doc as Record<string, unknown>;
+    return stable(inputs);
+  } catch {
+    return null;
+  }
+}
+
+/** El ejemplo publicado del catálogo al que el muro es igual campo a campo en sus entradas, o `null` (muro modificado, sin texto o sin ejemplo igual). */
+export function publishedExampleOf(text: string | undefined): string | null {
+  const key = text === undefined ? null : wallInputsKey(text);
+  return key === null ? null : (Object.entries(PUBLISHED_EXAMPLES).find(([, p]) => p.key === key)?.[0] ?? null);
 }
 
 // ───────── Material rígido ─────────
@@ -385,15 +423,22 @@ function seismicLine(origin: WallOrigin): string | null {
   return `Sismo pseudoestático: k_h = ${comma(s.kh, 3)} y k_v = ${comma(s.kv, 3)} (k_v positivo hacia abajo, como en el talud).`;
 }
 
-/** FHWA-IF-99-015, ej. 1: «el motor da X frente a 2,5 publicado (Y %)», solo si el título del talud lo nombra. */
-export function fhwaLine(title: string, fos: number): string | null {
-  if (!title.includes(FHWA_TITLE_MARK)) return null;
-  return `FHWA-IF-99-015, ej. 1: el motor da ${formatFs(fos)} frente a ${comma(FHWA_PUBLISHED_FS, 1)} publicado (${percentText(fos, FHWA_PUBLISHED_FS)}), sin validar: la fuente no da método ni superficie.`;
+/**
+ * FHWA-IF-99-015, ej. 1: «el motor da X frente a 2,5 publicado (Y %)», solo si el muro de origen es el ejemplo canónico del catálogo, por su
+ * identidad (`example`, MB-E32.4) y no por el título. Con el título de FHWA pero otro muro, o sin identidad, «Modelo modificado…»; sin el título,
+ * nada.
+ */
+export function fhwaLine(example: string | null | undefined, title: string, fos: number): string | null {
+  if (example === 'fhwa_ejemplo_1') {
+    return `FHWA-IF-99-015, ej. 1: el motor da ${formatFs(fos)} frente a ${comma(FHWA_PUBLISHED_FS, 1)} publicado (${percentText(fos, FHWA_PUBLISHED_FS)}), sin validar: la fuente no da método ni superficie.`;
+  }
+  return title.includes(FHWA_TITLE_MARK) ? MODIFIED_MODEL_TEXT : null;
 }
 
 function geo5NonCircularLine(): string {
-  const measured = formatFs(GEO5_NON_CIRCULAR_MEASURED);
-  return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${measured} sobre su modelo (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)}): no validado.`;
+  const spencer = `${formatFs(GEO5_NON_CIRCULAR_MEASURED)} con Spencer (${percentText(GEO5_NON_CIRCULAR_MEASURED, GEO5_POLYGONAL_FS)})`;
+  const mp = `${formatFs(GEO5_NON_CIRCULAR_MP_MEASURED)} con Morgenstern-Price (${percentText(GEO5_NON_CIRCULAR_MP_MEASURED, GEO5_POLYGONAL_FS)})`;
+  return `Superficies no circulares: GEO5, cap. 8 publica ${comma(GEO5_POLYGONAL_FS, 2)} (poligonal, Spencer); el motor da ${spencer} y ${mp} sobre su modelo: no validado.`;
 }
 
 /**
@@ -405,7 +450,7 @@ function nonCircularFlagged(report: AnalysisReport): boolean {
 }
 
 /** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
-export function reviewText(review: WallReviewResult, origin: WallOrigin | null, report: AnalysisReport | null, title: string, circularReport: AnalysisReport | null = null): ReviewText {
+export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | null, report: AnalysisReport | null, title: string, circularReport: AnalysisReport | null = null): ReviewText {
   const empty: ReviewText = { status: '', blocked: false, details: [], search: null, searchNote: null, notes: [], validation: [] };
   if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
   if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
@@ -436,7 +481,7 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin | null, 
   if (!minima?.nonCircularActive) notes.push(CIRCULAR_NOTE);
   const validation = [VALIDATION_TEXT];
   // La cifra de FHWA es la del motor sobre este talud: con la superficie cruzando el muro no es de nadie.
-  const fhwa = !blocked && minima?.best ? fhwaLine(title, minima.best.fos) : null;
+  const fhwa = !blocked && minima?.best ? fhwaLine(origin?.example, title, minima.best.fos) : null;
   if (fhwa) validation.push(fhwa);
   if (minima?.nonCircularActive) validation.push(geo5NonCircularLine());
   const status = blocked
@@ -533,12 +578,12 @@ export function originSignature(doc: SignedDoc): string {
 
 /** El origen con la firma del talud que lo creó y si ya se descartó (no revive al deshacer). */
 export interface WallState {
-  origin: WallOrigin;
+  origin: IdentifiedOrigin;
   signature: string;
   changed: boolean;
 }
 
-export function startWallState(origin: WallOrigin, doc: SignedDoc): WallState {
+export function startWallState(origin: IdentifiedOrigin, doc: SignedDoc): WallState {
   return { origin, signature: originSignature(doc), changed: false };
 }
 
@@ -561,5 +606,6 @@ export function parseWallState(raw: unknown): WallState | null {
   const seismic = o.seismic;
   if (seismic !== undefined && seismic !== null && !(typeof seismic === 'object' && isNum((seismic as { kh?: unknown }).kh) && isNum((seismic as { kv?: unknown }).kv))) return null;
   if (o.representation !== undefined && typeof o.representation !== 'string') return null;
-  return { origin: o as unknown as WallOrigin, signature: s.signature, changed: s.changed };
+  if (o.example !== undefined && o.example !== null && typeof o.example !== 'string') return null;
+  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, changed: s.changed };
 }

@@ -4,7 +4,7 @@
 // memoria (los polígonos rígidos, el pie y los anclajes) y su aviso; sin nada que llegue, el modelo inicial del editor.
 
 import type { SlopeOpen } from '../../appKind';
-import type { WallOrigin } from '../../bridge/wallToSlope';
+import { publishedExampleOf, type IdentifiedOrigin } from '../../bridge/wallReview';
 import type { ModelDoc } from '../types';
 
 /** Aviso del talud creado desde un muro (MB-E27.3). */
@@ -16,11 +16,15 @@ export type SlopeStart =
   | { from: 'initial' }
   | { from: 'file'; text: string; fileName: string }
   | { from: 'empty'; simpleDialog: boolean }
-  | { from: 'wall'; model: ModelDoc; origin: WallOrigin; notice: string };
+  | { from: 'wall'; model: ModelDoc; origin: IdentifiedOrigin; notice: string };
 
 export function slopeStart(open: SlopeOpen | undefined): SlopeStart {
   if (open === undefined) return { from: 'initial' };
   if ('newSlope' in open) return { from: 'empty', simpleDialog: open.newSlope === 'simple' };
-  if ('fromWall' in open) return { from: 'wall', model: open.fromWall.model, origin: open.fromWall.origin, notice: wallSlopeNotice(open.fromWall.wallTitle) };
+  if ('fromWall' in open) {
+    // MB-E32.4: con el texto del muro, el origen dice si es el ejemplo canónico del catálogo (la línea de FHWA compara solo con él).
+    const origin: IdentifiedOrigin = open.wallText === undefined ? open.fromWall.origin : { ...open.fromWall.origin, example: publishedExampleOf(open.wallText) };
+    return { from: 'wall', model: open.fromWall.model, origin, notice: wallSlopeNotice(open.fromWall.wallTitle) };
+  }
   return { from: 'file', text: open.text, fileName: open.fileName };
 }

@@ -33,9 +33,10 @@ export type SlopeNew = 'empty' | 'simple';
 /**
  * Lo que el muro pasa al talud (MB-E22.2): un `.ogs.json` abierto, o un modelo nuevo («Talud vacío», con el modelo vacío;
  * «Talud simple…», con el modelo vacío y el diálogo de talud simple abierto), o el talud que revisa la estabilidad global del
- * muro (MB-E27: `fromWall`, el modelo y su origen; solo datos, `import type`). Nunca `null`: cada cambio dice qué abre.
+ * muro (MB-E27: `fromWall`, el modelo y su origen; solo datos, `import type`; MB-E32.4: con `wallText`, el texto del muro, para saber si es el
+ * ejemplo canónico del catálogo). Nunca `null`: cada cambio dice qué abre.
  */
-export type SlopeOpen = { text: string; fileName: string } | { newSlope: SlopeNew } | { fromWall: WallToSlopeSeed };
+export type SlopeOpen = { text: string; fileName: string } | { newSlope: SlopeNew } | { fromWall: WallToSlopeSeed; wallText?: string };
 
 /** El tipo que pide la URL: `?herramienta=muros` abre un muro; sin el parámetro, un talud (los enlaces viejos siguen valiendo). */
 export function kindFromSearch(search: string): AppKind {

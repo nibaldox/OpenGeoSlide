@@ -86,7 +86,8 @@ const NO_FACTIBLE = 'El muro no es factible: corríjalo antes de revisar su esta
 const SIN_BLOQUEO = ['under', 'embedded'];
 const EMPOTRADO = /^La superficie crítica corta el tramo empotrado de las pilas \(a (\d+,\d{2}) m bajo el fondo; la punta está a (\d+,\d{2}) m\)\. Las pilas bajo el fondo no se modelan \(no se cuenta su resistencia\): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo\./;
 const AVISOS_DEL_MOTOR = 'El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.';
-const GEO5_NO_CIRCULAR = 'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 sobre su modelo (−7,8 %): no validado.';
+const GEO5_NO_CIRCULAR =
+  'Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 con Spencer (−7,8 %) y 1,342 con Morgenstern-Price (−15,1 %) sobre su modelo: no validado.';
 
 /** FS de las pruebas con el WASM (`bridge/globalStability.engine.test.ts`), que el e2e repite por la interfaz (±1 %). */
 const CASOS = {
