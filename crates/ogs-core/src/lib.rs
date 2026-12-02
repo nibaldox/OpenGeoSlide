@@ -38,6 +38,7 @@ pub mod methods;
 pub mod model;
 pub mod noncircular;
 pub mod nonlinear;
+pub mod prob;
 pub mod reinforcement;
 pub mod report;
 pub mod search;
@@ -115,6 +116,10 @@ pub fn analyze(model: &Model) -> Result<AnalysisReport, OgsError> {
     let load_case = LoadCase::from_model(model);
     if let Some(spec) = &analysis.search {
         validate_search_ranges(spec, &pm)?;
+    }
+    // F9.1: `analysis.probabilistic` (E-02 to E-22), before any search.
+    if analysis.probabilistic.is_some() {
+        prob::validate(model)?;
     }
     let opts = SolveOptions {
         tolerance: analysis.tolerance,

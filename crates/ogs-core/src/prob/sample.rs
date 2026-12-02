@@ -1,0 +1,566 @@
+//! Sampling: the counter generator, `Φ`, `Φ⁻¹`, the truncated marginals, the Gaussian copula and Latin hypercube with
+//! Iman-Conover (F9.2 to F9.4, `PROPUESTA.md` §2 and §3, `ref_prob.py` sections 1 to 4).
+//!
+//! **Owner in wave 1: M2-E1.** Wave 0 (M2-0E) implements what the validation needs and what E1 and E2 share:
+//! - the generator: [`next_from`], [`stream_state`], [`counter_u64`], [`to_unit`], [`below`], [`u_of`] (test vector of
+//!   `PROPUESTA.md` §2.1 in `tests/m2_generator.rs`);
+//! - [`erfc`] and [`ndtr`] (fdlibm, §2.3), [`std_mass`], [`tri_cdf`] and [`Variable::prepare`], which E-14 needs to know
+//!   the mass that a truncation leaves, and [`correlation_matrix`] and [`cholesky`], which E-16 needs. E1 verifies them
+//!   against the reference (they are not stubs, but nothing in them is final until E1's tests say so);
+//! - everything else has the body `todo!("M2-E1")`: [`ndtri`], [`fisher_yates`], [`Variable::ppf`],
+//!   [`Variable::effective_moments`], [`draw_mc`], [`draw_lhs`] and their helpers.
+//!
+//! The generator uses no random crate and keeps no state: `u(seed, k, j, stream)` is a pure function, so no sample
+//! depends on `N`, on the order of evaluation or on the number of threads (F9.3).
+
+use crate::OgsError;
+use crate::model::{ProbCorrelation, ProbDist, ProbTarget};
+use crate::prob::ProbParam;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 1. Counter generator (F9.3, PROPUESTA §2.1)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// `γ`, `μ₁` and `μ₂` of `SplitMix64` (`global.rs`, `ref_prob.GAMMA`, `MUL1`, `MUL2`).
+const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
+const MUL1: u64 = 0xbf58_476d_1ce4_e5b9;
+const MUL2: u64 = 0x94d0_49bb_1331_11eb;
+
+/// Stream of the `ε` of Monte Carlo.
+pub const STREAM_NORMAL: u8 = 0;
+/// Stream of the position inside the stratum (LHS).
+pub const STREAM_JITTER: u8 = 1;
+/// Stream of the Fisher-Yates shuffle (LHS).
+pub const STREAM_SHUFFLE: u8 = 2;
+/// `j < 2⁵⁶`: the variable index shares a word with the stream number.
+pub const MAX_J: u64 = (1 << 56) - 1;
+
+/// `SplitMix64(state).next()` of `global.rs:14-19`: `state + γ`, then the finalizer.
+pub fn next_from(state: u64) -> u64 {
+    let mut z = state.wrapping_add(GAMMA);
+    z = (z ^ (z >> 30)).wrapping_mul(MUL1);
+    z = (z ^ (z >> 27)).wrapping_mul(MUL2);
+    z ^ (z >> 31)
+}
+
+/// Initial state of the generator of `(seed, j, stream)`: two steps of `SplitMix64` that spread `(seed, stream, j)` over
+/// 64 bits. `j` is the index of the variable (`j ≤ 2⁵⁶ − 1`).
+pub fn stream_state(seed: u64, j: u64, stream: u8) -> u64 {
+    debug_assert!(j <= MAX_J, "j fuera de rango");
+    let key = next_from(seed); // separates neighbouring seeds
+    next_from(key ^ (u64::from(stream) << 56 | j))
+}
+
+/// The `k`-th output (`k = 0, 1, …`) of `SplitMix64(s0)`, with direct access: the state of `SplitMix64` is a Weyl
+/// sequence `s0 + k·γ`, so output `k` does not need the previous ones. `s0` is [`stream_state`].
+pub fn counter_u64(s0: u64, k: u64) -> u64 {
+    next_from(s0.wrapping_add(k.wrapping_mul(GAMMA)))
+}
+
+/// `u64 → (0, 1)`: the numerator `(x >> 11) | 1` is odd and `< 2⁵³`, so it is exact in `f64`; the result is never 0 or 1
+/// and `u ↔ 1 − u` is symmetric. (`((x >> 11) as f64 + 0.5) / 2⁵³` would give 1.0 for `x = 2⁶⁴ − 1`.)
+pub fn to_unit(x: u64) -> f64 {
+    ((x >> 11) | 1) as f64 / 9_007_199_254_740_992.0
+}
+
+/// An integer in `[0, n)` with no modulo bias: the high half of the 128-bit product (Lemire 2019, *ACM TOMS* 29(1)).
+pub fn below(x: u64, n: u64) -> u64 {
+    ((u128::from(x) * u128::from(n)) >> 64) as u64
+}
+
+/// `u(seed, k, j, stream) = to_unit(counter_u64(stream_state(seed, j, stream), k))` (`ref_prob.u_of`).
+pub fn u_of(seed: u64, k: u64, j: u64, stream: u8) -> f64 {
+    to_unit(counter_u64(stream_state(seed, j, stream), k))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 2. Φ⁻¹ (AS241) and Φ (erfc of fdlibm)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// `Φ⁻¹(p)` for `p ∈ (0, 1)` (AS 241 `PPND16`, Wichura 1988, *Applied Statistics* 37(3), 477-484; `PROPUESTA.md` §2.2);
+/// `p = 0` and `p = 1` give `−∞` and `+∞`. **M2-E1.**
+pub fn ndtri(_p: f64) -> f64 {
+    todo!("M2-E1")
+}
+
+// `erfc` of FreeBSD `msun/s_erf.c` (fdlibm): Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed
+// at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely
+// granted, provided that this notice is preserved. (`NOTICE` repeats it.) Source: https://www.netlib.org/fdlibm/s_erf.c
+// and its port to Rust in the `libm` crate (`src/math/erf.rs`). The coefficients are the 64 bits of the publication,
+// with the decimal value in a comment (`ref_prob.py` has both and `s02_ndtri.py` checks that they agree).
+const ERX: f64 = f64::from_bits(0x3FEB0AC160000000); // 8.45062911510467529297e-01
+const PP0: f64 = f64::from_bits(0x3FC06EBA8214DB68); // 1.28379167095512558561e-01
+const PP1: f64 = f64::from_bits(0xBFD4CD7D691CB913); // -3.25042107247001499370e-01
+const PP2: f64 = f64::from_bits(0xBF9D2A51DBD7194F); // -2.84817495755985104766e-02
+const PP3: f64 = f64::from_bits(0xBF77A291236668E4); // -5.77027029648944159157e-03
+const PP4: f64 = f64::from_bits(0xBEF8EAD6120016AC); // -2.37630166566501626084e-05
+const QQ1: f64 = f64::from_bits(0x3FD97779CDDADC09); // 3.97917223959155352819e-01
+const QQ2: f64 = f64::from_bits(0x3FB0A54C5536CEBA); // 6.50222499887672944485e-02
+const QQ3: f64 = f64::from_bits(0x3F74D022C4D36B0F); // 5.08130628187576562776e-03
+const QQ4: f64 = f64::from_bits(0x3F215DC9221C1A10); // 1.32494738004321644526e-04
+const QQ5: f64 = f64::from_bits(0xBED09C4342A26120); // -3.96022827877536812320e-06
+const PA0: f64 = f64::from_bits(0xBF6359B8BEF77538); // -2.36211856075265944077e-03
+const PA1: f64 = f64::from_bits(0x3FDA8D00AD92B34D); // 4.14856118683748331666e-01
+const PA2: f64 = f64::from_bits(0xBFD7D240FBB8C3F1); // -3.72207876035701323847e-01
+const PA3: f64 = f64::from_bits(0x3FD45FCA805120E4); // 3.18346619901161753674e-01
+const PA4: f64 = f64::from_bits(0xBFBC63983D3E28EC); // -1.10894694282396677476e-01
+const PA5: f64 = f64::from_bits(0x3FA22A36599795EB); // 3.54783043256182359371e-02
+const PA6: f64 = f64::from_bits(0xBF61BF380A96073F); // -2.16637559486879084300e-03
+const QA1: f64 = f64::from_bits(0x3FBB3E6618EEE323); // 1.06420880400844228286e-01
+const QA2: f64 = f64::from_bits(0x3FE14AF092EB6F33); // 5.40397917702171048937e-01
+const QA3: f64 = f64::from_bits(0x3FB2635CD99FE9A7); // 7.18286544141962662868e-02
+const QA4: f64 = f64::from_bits(0x3FC02660E763351F); // 1.26171219808761642112e-01
+const QA5: f64 = f64::from_bits(0x3F8BEDC26B51DD1C); // 1.36370839120290507362e-02
+const QA6: f64 = f64::from_bits(0x3F888B545735151D); // 1.19844998467991074170e-02
+const RA0: f64 = f64::from_bits(0xBF843412600D6435); // -9.86494403484714822705e-03
+const RA1: f64 = f64::from_bits(0xBFE63416E4BA7360); // -6.93858572707181764372e-01
+const RA2: f64 = f64::from_bits(0xC0251E0441B0E726); // -1.05586262253232909814e+01
+const RA3: f64 = f64::from_bits(0xC04F300AE4CBA38D); // -6.23753324503260060396e+01
+const RA4: f64 = f64::from_bits(0xC0644CB184282266); // -1.62396669462573470355e+02
+const RA5: f64 = f64::from_bits(0xC067135CEBCCABB2); // -1.84605092906711035994e+02
+const RA6: f64 = f64::from_bits(0xC054526557E4D2F2); // -8.12874355063065934246e+01
+const RA7: f64 = f64::from_bits(0xC023A0EFC69AC25C); // -9.81432934416914548592e+00
+const SA1: f64 = f64::from_bits(0x4033A6B9BD707687); // 1.96512716674392571292e+01
+const SA2: f64 = f64::from_bits(0x4061350C526AE721); // 1.37657754143519042600e+02
+const SA3: f64 = f64::from_bits(0x407B290DD58A1A71); // 4.34565877475229228821e+02
+const SA4: f64 = f64::from_bits(0x40842B1921EC2868); // 6.45387271733267880336e+02
+const SA5: f64 = f64::from_bits(0x407AD02157700314); // 4.29008140027567833386e+02
+const SA6: f64 = f64::from_bits(0x405B28A3EE48AE2C); // 1.08635005541779435134e+02
+const SA7: f64 = f64::from_bits(0x401A47EF8E484A93); // 6.57024977031928170135e+00
+const SA8: f64 = f64::from_bits(0xBFAEEFF2EE749A62); // -6.04244152148580987438e-02
+const RB0: f64 = f64::from_bits(0xBF84341239E86F4A); // -9.86494292470009928597e-03
+const RB1: f64 = f64::from_bits(0xBFE993BA70C285DE); // -7.99283237680523006574e-01
+const RB2: f64 = f64::from_bits(0xC031C209555F995A); // -1.77579549177547519889e+01
+const RB3: f64 = f64::from_bits(0xC064145D43C5ED98); // -1.60636384855821916062e+02
+const RB4: f64 = f64::from_bits(0xC083EC881375F228); // -6.37566443368389627722e+02
+const RB5: f64 = f64::from_bits(0xC09004616A2E5992); // -1.02509513161107724954e+03
+const RB6: f64 = f64::from_bits(0xC07E384E9BDC383F); // -4.83519191608651397019e+02
+const SB1: f64 = f64::from_bits(0x403E568B261D5190); // 3.03380607434824582924e+01
+const SB2: f64 = f64::from_bits(0x40745CAE221B9F0A); // 3.25792512996573918826e+02
+const SB3: f64 = f64::from_bits(0x409802EB189D5118); // 1.53672958608443695994e+03
+const SB4: f64 = f64::from_bits(0x40A8FFB7688C246A); // 3.19985821950859553908e+03
+const SB5: f64 = f64::from_bits(0x40A3F219CEDF3BE6); // 2.55305040643316442583e+03
+const SB6: f64 = f64::from_bits(0x407DA874E79FE763); // 4.74528541206955367215e+02
+const SB7: f64 = f64::from_bits(0xC03670E242712D62); // -2.24409524465858183362e+01
+
+/// High 32 bits of the representation of `x`.
+fn hi_word(x: f64) -> u32 {
+    (x.to_bits() >> 32) as u32
+}
+
+/// `erfc(x)` for `|x|` in `[0.84375, 1.25)`.
+fn erfc1(x: f64) -> f64 {
+    let s = x.abs() - 1.0;
+    let p = PA0 + s * (PA1 + s * (PA2 + s * (PA3 + s * (PA4 + s * (PA5 + s * PA6)))));
+    let q = 1.0 + s * (QA1 + s * (QA2 + s * (QA3 + s * (QA4 + s * (QA5 + s * QA6)))));
+    1.0 - ERX - p / q
+}
+
+/// `erfc(|x|)` (the part that has no sign) for `|x|` in `[0.84375, 28)`; `ix` is the high word of `x` without the sign.
+fn erfc2(ix: u32, x: f64) -> f64 {
+    if ix < 0x3FF4_0000 {
+        // |x| < 1.25
+        return erfc1(x);
+    }
+    let x = x.abs();
+    let s = 1.0 / (x * x);
+    let (r, big_s) = if ix < 0x4006_DB6D {
+        // |x| < 1/0.35
+        (
+            RA0 + s * (RA1 + s * (RA2 + s * (RA3 + s * (RA4 + s * (RA5 + s * (RA6 + s * RA7)))))),
+            1.0 + s
+                * (SA1
+                    + s * (SA2
+                        + s * (SA3 + s * (SA4 + s * (SA5 + s * (SA6 + s * (SA7 + s * SA8))))))),
+        )
+    } else {
+        (
+            RB0 + s * (RB1 + s * (RB2 + s * (RB3 + s * (RB4 + s * (RB5 + s * RB6))))),
+            1.0 + s * (SB1 + s * (SB2 + s * (SB3 + s * (SB4 + s * (SB5 + s * (SB6 + s * SB7)))))),
+        )
+    };
+    // `x` with the low word cleared
+    let z = f64::from_bits(x.to_bits() & 0xFFFF_FFFF_0000_0000);
+    (-z * z - 0.5625).exp() * ((z - x) * (z + x) + r / big_s).exp() / x
+}
+
+/// `erfc(x)` of fdlibm (error below 1 ulp; `PROPUESTA.md` §2.3 measures 2 ulp against the system `libm`). Rust `std` has
+/// no `erfc`. `ref_prob.erfc_msun`.
+pub fn erfc(x: f64) -> f64 {
+    if x.is_nan() {
+        return x;
+    }
+    let hx = hi_word(x);
+    let sign = hx >> 31;
+    let ix = hx & 0x7FFF_FFFF;
+    if ix >= 0x7FF0_0000 {
+        // ±∞
+        return 2.0 * f64::from(sign) + 1.0 / x;
+    }
+    if ix < 0x3FEB_0000 {
+        // |x| < 0.84375
+        if ix < 0x3C70_0000 {
+            // |x| < 2^-56
+            return 1.0 - x;
+        }
+        let z = x * x;
+        let r = PP0 + z * (PP1 + z * (PP2 + z * (PP3 + z * PP4)));
+        let s = 1.0 + z * (QQ1 + z * (QQ2 + z * (QQ3 + z * (QQ4 + z * QQ5))));
+        let y = r / s;
+        if sign != 0 || ix < 0x3FD0_0000 {
+            // x < 1/4
+            return 1.0 - (x + x * y);
+        }
+        return 0.5 - (x - 0.5 + x * y);
+    }
+    if ix < 0x403C_0000 {
+        // |x| < 28
+        return if sign != 0 {
+            2.0 - erfc2(ix, x)
+        } else {
+            erfc2(ix, x)
+        };
+    }
+    let tiny = f64::MIN_POSITIVE;
+    if sign != 0 { 2.0 - tiny } else { tiny * tiny }
+}
+
+/// `Φ(x) = ½·erfc(−x/√2)`, with `Φ(±∞) = 1, 0` (`ref_prob.ndtr_s`).
+pub fn ndtr(x: f64) -> f64 {
+    if x == f64::INFINITY {
+        1.0
+    } else if x == f64::NEG_INFINITY {
+        0.0
+    } else {
+        0.5 * erfc(-x / std::f64::consts::SQRT_2)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. Variables and truncated marginals (F9.2)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Smallest `u` and largest `u` of [`to_unit`]: `2⁻⁵³` and `1 − 2⁻⁵³`.
+pub const U_MIN: f64 = 1.0 / 9_007_199_254_740_992.0;
+pub const U_MAX: f64 = 9_007_199_254_740_991.0 / 9_007_199_254_740_992.0;
+/// F9.2: when `F(b) − F(a)` is below this, the truncation leaves a null probability (E-14).
+pub const MASS_MIN: f64 = 1e-12;
+/// F9.7: `truncated` is `true` when the mass that the limits cut off is at least this.
+pub const TRUNCATED_MASS: f64 = 1e-6;
+
+/// The next float after `x` toward `+∞` (`f64::from_bits(1)` for 0): the closed end of an open domain `(0, …)`. It does
+/// not depend on `f64::next_up` (PROPUESTA §2.3).
+fn next_up(x: f64) -> f64 {
+    if x == 0.0 {
+        f64::from_bits(1)
+    } else if x > 0.0 {
+        f64::from_bits(x.to_bits() + 1)
+    } else {
+        f64::from_bits(x.to_bits() - 1)
+    }
+}
+
+/// The next float after `x` toward `−∞` (`1 − 2⁻⁵³` for 1): the closed end of an open domain `(…, 1)`.
+fn next_down(x: f64) -> f64 {
+    -next_up(-x)
+}
+
+/// `(Φ(zb) − Φ(za), 1 − that)`, computed in the tail that keeps the precision (by symmetry when `za ≥ 0`): the mass
+/// that a window `[za, zb]` leaves and the mass it cuts off (`ref_prob._std_mass`).
+pub fn std_mass(za: f64, zb: f64) -> (f64, f64) {
+    if za >= 0.0 {
+        let mass = ndtr(-za) - ndtr(-zb);
+        return (mass, 1.0 - mass);
+    }
+    let mass = ndtr(zb) - ndtr(za);
+    let lost = if zb > 0.0 {
+        ndtr(za) + ndtr(-zb)
+    } else {
+        1.0 - mass
+    };
+    (mass, lost)
+}
+
+/// CDF of the triangular distribution `(lo, mo, hi)` (`ref_prob._tri_cdf`).
+pub fn tri_cdf(x: f64, lo: f64, mo: f64, hi: f64) -> f64 {
+    if x <= lo {
+        0.0
+    } else if x >= hi {
+        1.0
+    } else if x <= mo {
+        (x - lo) * (x - lo) / ((hi - lo) * (mo - lo))
+    } else {
+        1.0 - (hi - x) * (hi - x) / ((hi - lo) * (hi - mo))
+    }
+}
+
+/// A validated random variable: the distribution with the value of the model and the effective limits `[a, b]`
+/// (`ref_prob.Variable`). `prob::validate` builds it and calls [`Variable::prepare`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variable {
+    pub id: String,
+    /// Position in `analysis.probabilistic.variables`.
+    pub index: usize,
+    pub target: ProbTarget,
+    pub param: ProbParam,
+    pub dist: ProbDist,
+    /// The value of the model: the mean of `normal` and `lognormal`, the mode of `triangular` (F9.2).
+    pub value: f64,
+    pub sd_in: Option<f64>,
+    pub min_in: Option<f64>,
+    pub max_in: Option<f64>,
+    pub source: Option<String>,
+    /// Effective limits: `[min, max]` intersected with the domain of the parameter (F9.2.1). An open end of the domain
+    /// is the next float inside it.
+    pub a: f64,
+    pub b: f64,
+    /// `normal` and `lognormal`: `sd_in`. `uniform` and `triangular`: the standard deviation of the untruncated
+    /// distribution.
+    pub sd: f64,
+    /// `lognormal`: mean and standard deviation of the logarithm.
+    pub mu_ln: f64,
+    pub sig_ln: f64,
+    /// `normal` and `lognormal`: the limits in the standard normal space.
+    pub za: f64,
+    pub zb: f64,
+    /// `F(b) − F(a)` and `1 − mass`: the probability that the limits leave and the one they cut off.
+    pub mass: f64,
+    pub lost: f64,
+}
+
+impl Variable {
+    /// A variable that is not prepared yet: the limits are the whole line and the mass is 1.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        id: String,
+        index: usize,
+        target: ProbTarget,
+        param: ProbParam,
+        dist: ProbDist,
+        value: f64,
+        (sd_in, min_in, max_in): (Option<f64>, Option<f64>, Option<f64>),
+        source: Option<String>,
+    ) -> Self {
+        Variable {
+            id,
+            index,
+            target,
+            param,
+            dist,
+            value,
+            sd_in,
+            min_in,
+            max_in,
+            source,
+            a: f64::NEG_INFINITY,
+            b: f64::INFINITY,
+            sd: 0.0,
+            mu_ln: 0.0,
+            sig_ln: 0.0,
+            za: f64::NEG_INFINITY,
+            zb: f64::INFINITY,
+            mass: 1.0,
+            lost: 0.0,
+        }
+    }
+
+    /// Computes the effective limits, the derived constants and the mass of the truncation (`ref_prob.Variable.prepare`).
+    /// The caller has checked the fields of the distribution (E-11 to E-13), so the `unwrap_or` are never used.
+    pub fn prepare(&mut self) {
+        let d = self.param.domain();
+        let dom_a = if d.lo_open && d.lo > f64::NEG_INFINITY {
+            next_up(d.lo)
+        } else {
+            d.lo
+        };
+        let dom_b = if d.hi_open && d.hi < f64::INFINITY {
+            next_down(d.hi)
+        } else {
+            d.hi
+        };
+        let a = self.min_in.map_or(dom_a, |m| m.max(dom_a));
+        let b = self.max_in.map_or(dom_b, |m| m.min(dom_b));
+        self.a = a;
+        self.b = b;
+        let m = self.value;
+        match self.dist {
+            ProbDist::Normal => {
+                let sd = self.sd_in.unwrap_or(0.0);
+                self.sd = sd;
+                self.za = if a > f64::NEG_INFINITY {
+                    (a - m) / sd
+                } else {
+                    f64::NEG_INFINITY
+                };
+                self.zb = if b < f64::INFINITY {
+                    (b - m) / sd
+                } else {
+                    f64::INFINITY
+                };
+                (self.mass, self.lost) = std_mass(self.za, self.zb);
+            }
+            ProbDist::Lognormal => {
+                let sd = self.sd_in.unwrap_or(0.0);
+                self.sd = sd;
+                let q = sd / m;
+                let s2 = (q * q).ln_1p();
+                self.sig_ln = s2.sqrt();
+                self.mu_ln = m.ln() - 0.5 * s2;
+                self.za = if a > 0.0 {
+                    (a.ln() - self.mu_ln) / self.sig_ln
+                } else {
+                    f64::NEG_INFINITY
+                };
+                self.zb = if b < f64::INFINITY {
+                    (b.ln() - self.mu_ln) / self.sig_ln
+                } else {
+                    f64::INFINITY
+                };
+                (self.mass, self.lost) = std_mass(self.za, self.zb);
+            }
+            ProbDist::Uniform => {
+                let (lo, hi) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0));
+                self.sd = (hi - lo) / 12.0_f64.sqrt();
+                self.mass = (b.min(hi) - a.max(lo)) / (hi - lo);
+                self.lost = 1.0 - self.mass;
+            }
+            ProbDist::Triangular => {
+                let (lo, hi, mo) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0), m);
+                self.sd =
+                    ((lo * lo + hi * hi + mo * mo - lo * hi - lo * mo - hi * mo) / 18.0).sqrt();
+                self.mass = tri_cdf(b, lo, mo, hi) - tri_cdf(a, lo, mo, hi);
+                self.lost = 1.0 - self.mass;
+            }
+        }
+    }
+
+    /// `x = F⁻¹(F(a) + u·(F(b) − F(a)))` for `u ∈ (0, 1)`: the exact truncation by the CDF, with no rejection and no
+    /// point mass at the limits (F9.2, `ref_prob.Variable.ppf`). **M2-E1.**
+    pub fn ppf(&self, _u: f64) -> f64 {
+        todo!("M2-E1")
+    }
+
+    /// Mean and standard deviation of the truncated distribution (F9.7, `ref_prob.Variable.effective_moments`): the
+    /// nominal ones when the limits cut a mass below 1e-12. **M2-E1.**
+    pub fn effective_moments(&self) -> (f64, f64) {
+        todo!("M2-E1")
+    }
+}
+
+/// Standard normal density, 0 at `±∞` (`ref_prob._phi`). **M2-E1.**
+pub fn phi(_z: f64) -> f64 {
+    todo!("M2-E1")
+}
+
+/// `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))`, reflected when `za ≥ 0` (`ref_prob._trunc_std_normal`). **M2-E1.**
+pub fn trunc_std_normal(_u: f64, _za: f64, _zb: f64) -> f64 {
+    todo!("M2-E1")
+}
+
+/// Inverse CDF of the triangular distribution (`ref_prob._tri_ppf`). **M2-E1.**
+pub fn tri_ppf(_p: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
+    todo!("M2-E1")
+}
+
+/// `∫ xᵖ f(x) dx` over `[a, b]` of the triangular `(lo, mo, hi)`, not divided by the mass (`ref_prob._tri_moment`).
+/// **M2-E1.**
+pub fn tri_moment(_p: i32, _a: f64, _b: f64, _lo: f64, _mo: f64, _hi: f64) -> f64 {
+    todo!("M2-E1")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 4. Gaussian copula, Monte Carlo, LHS and Iman-Conover (F9.4)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The correlation matrix of the normal scores: unit diagonal and the given pairs (`rho` at `[i][j]` and `[j][i]`).
+/// `pairs` has been validated: both ids exist, in `vars` (`ref_prob.correlation_matrix`).
+pub fn correlation_matrix(vars: &[Variable], pairs: &[ProbCorrelation]) -> Vec<Vec<f64>> {
+    let n = vars.len();
+    let mut r: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+    for p in pairs {
+        let find = |id: &str| vars.iter().position(|v| v.id == id);
+        if let (Some(i), Some(j)) = (find(&p.a), find(&p.b)) {
+            r[i][j] = p.rho;
+            r[j][i] = p.rho;
+        }
+    }
+    r
+}
+
+/// Cholesky-Banachiewicz with sequential sums, in the order of `ref_prob.cholesky`. `None` when the matrix is not
+/// positive definite.
+#[allow(clippy::needless_range_loop)] // line by line as the reference: the order of the sums is part of the contract
+pub fn cholesky(r: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+    let n = r.len();
+    let mut l = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        for j in 0..=i {
+            let mut s = 0.0;
+            for k in 0..j {
+                s += l[i][k] * l[j][k];
+            }
+            if i == j {
+                let d = r[i][i] - s;
+                if d.is_nan() || d <= 0.0 {
+                    return None;
+                }
+                l[i][i] = d.sqrt();
+            } else {
+                l[i][j] = (r[i][j] - s) / l[j][j];
+            }
+        }
+    }
+    Some(l)
+}
+
+/// For each row `s` of `s_rows` solves `L·w = s` by forward substitution, with sequential sums
+/// (`ref_prob._lower_solve_rows`). **M2-E1.**
+pub fn lower_solve_rows(_l: &[Vec<f64>], _s_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    todo!("M2-E1")
+}
+
+/// For each row `w` of `w_rows` computes `L·w`, summing in increasing `j` (`ref_prob._lower_mul_rows`). **M2-E1.**
+pub fn lower_mul_rows(_l: &[Vec<f64>], _w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    todo!("M2-E1")
+}
+
+/// A permutation of `0..n` for variable `j` (stream [`STREAM_SHUFFLE`]): Durstenfeld (1964, *CACM* 7(7), 420) from
+/// `i = n − 1` to 1, with `r = below(counter(seed, i, j, shuffle), i + 1)` (`ref_prob.fisher_yates`). **M2-E1.**
+pub fn fisher_yates(_n: usize, _seed: u64, _j: u64) -> Vec<usize> {
+    todo!("M2-E1")
+}
+
+/// One sample of `N` rows: normal scores `z`, uniforms `u` of each marginal and values `x` (`ref_prob.Draw`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Draw {
+    pub z: Vec<Vec<f64>>,
+    pub u: Vec<Vec<f64>>,
+    pub x: Vec<Vec<f64>>,
+}
+
+/// Monte Carlo with a Gaussian copula (F9.4): `z = L·ε`, `ε_kj = Φ⁻¹(u(seed, k, j, NORMAL))`, `u = Φ(z)`, `x` by the
+/// truncated inverse CDF. Rows `k0..k0 + n_samples`: each row depends only on `(seed, k, j)`, not on `N`.
+/// `r` is the matrix of [`correlation_matrix`] (positive definite, E-16). **M2-E1.**
+pub fn draw_mc(
+    _vars: &[Variable],
+    _r: &[Vec<f64>],
+    _n_samples: usize,
+    _seed: u64,
+    _k0: usize,
+) -> Result<Draw, OgsError> {
+    todo!("M2-E1")
+}
+
+/// Latin hypercube with jitter inside the stratum and Iman-Conover (1982) on the van der Waerden scores when there are
+/// correlations (F9.4, `ref_prob.draw_lhs`): `u_kj = (σ_j(k) + v_kj)/N`. E-22 when `C_S` is not positive definite or
+/// `N ≤ (correlated variables) + 1`. **M2-E1.**
+pub fn draw_lhs(
+    _vars: &[Variable],
+    _r: &[Vec<f64>],
+    _n_samples: usize,
+    _seed: u64,
+) -> Result<Draw, OgsError> {
+    todo!("M2-E1")
+}
