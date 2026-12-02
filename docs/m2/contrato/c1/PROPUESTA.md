@@ -18,7 +18,7 @@
 | 6 | Textos de error `InvalidModel` y códigos | listo; 38 casos probados (`sondas/s10`) |
 | 7 | Enganche `prepare`/`run_prepared` y re-resolución de un material | listo |
 | 8 | Cifras medidas | listo |
-| 9 | Decisiones pedidas al coordinador | 20 |
+| 9 | Decisiones pedidas al coordinador | 22 |
 | 10 | Líneas propuestas para el CHANGELOG | listo |
 
 Archivos de esta carpeta: `ref_prob.py` (referencia), `sondas/` (s01 a s11 con su `.out.txt`, `V101` en `s07_v101.model.ogs.json` y `s07_v101.out.json`),
@@ -44,7 +44,7 @@ acepta**: si no, una muestra caería en un valor que `validate_document` habría
 | `mi` | (0, ∞) | `strength.rs:643` (`is_finite() && > 0.0`) | igual |
 | `disturbance` | [0, 1] | `strength.rs:650` (`(0.0..=1.0).contains`) | igual |
 | `kh` | [0, 1) | `loads.rs:859` (`(0.0..1.0).contains`) | igual |
-| `piezometric_shift` | sin dominio | `geometry.rs:73-95` (`resolve_water`): finita y x creciente; el desplazamiento solo mueve y | igual (sin dominio) |
+| `piezometric_shift` | sin dominio | `geometry.rs:69-92` (`resolve_water`): finita y x creciente; el desplazamiento solo mueve y | igual (sin dominio) |
 
 Notas:
 
@@ -74,13 +74,14 @@ Notas:
 | `model` | Variables admitidas en v0.9 |
 |---|---|
 | `mohr_coulomb` | `unit_weight`, `cohesion`, `friction_angle`, `ru` |
-| `undrained` | `unit_weight`, `undrained_strength`, `ru` * |
-| `hoek_brown` | `unit_weight`, `ucs`, `gsi`, `mi`, `disturbance`, `ru` * |
-| `shansep`, `barton_bandis`, `shear_normal` | solo `unit_weight` ** |
+| `undrained` | `unit_weight`, `undrained_strength` |
+| `hoek_brown` | `unit_weight`, `ucs`, `gsi`, `mi`, `disturbance` |
+| `shansep`, `barton_bandis`, `shear_normal` | solo `unit_weight` \*\* |
 
-\* F9.0 dice «`ru` de `mohr_coulomb`». El motor admite `ru` en cualquier modelo (`validate_model_fields` no lo prohíbe en
-ninguno, `strength.rs:536-740`). **[propuesta]** admitir `ru` solo en `mohr_coulomb` (literal de F9.0).
-\*\* F9.0 dice «`unit_weight` de cualquier material» y, a la vez, deja fuera «variables sobre `shansep`, `barton_bandis`,
+\* (`ru`) F9.0 dice «`ru` de `mohr_coulomb`». El motor admite `ru` en cualquier modelo (`validate_model_fields`, `strength.rs:536-740`, no lo
+prohíbe en `undrained`, `hoek_brown` ni `shansep`, y el rango de `strength.rs:777-784` vale para todos). **[propuesta]** admitir `ru` solo en
+`mohr_coulomb` (literal de F9.0); la referencia lo rechaza en los demás con E-08.
+\*\* (`unit_weight`) F9.0 dice «`unit_weight` de cualquier material» y, a la vez, deja fuera «variables sobre `shansep`, `barton_bandis`,
 `shear_normal`». **[propuesta]** leerlo como «el parámetro `unit_weight` sí, cualquier otro de esos modelos no». **[pedido]**.
 
 El resto de los campos (`strength_datum`, `strength_gradient`, `strength_limit`, `shansep.*`, `phi_r`, `jrc`, `jcs`,
@@ -209,7 +210,7 @@ Implementación de referencia: `ref_prob.py` §3 y §4; sondas `s03`, `s04`, `s0
 2. **Marginal truncada** (F9.2): normal y lognormal se llevan al espacio normal estándar con extremos `za, zb` (lognormal: `μ_ln = ln m −
    s²/2`, `s² = ln_1p(sd²/m²)`, `za = (ln a − μ_ln)/s`), donde `z = Φ⁻¹(Φ(za) + u·(Φ(zb) − Φ(za)))`; si `za ≥ 0` se refleja
    (`z = −Φ⁻¹(Φ(−zb) + (1 − u)(Φ(−za) − Φ(−zb)))`) para no perder la masa pequeña contra 1. Como el valor del modelo debe estar dentro de
-   `[min, max]` (E-13) la ventana siempre contiene la media y la rama reflejada solo ocurre con `min = μ`. `x` se recorta a `[a, b]`.
+   `[min, max]` (E-13) la ventana siempre contiene la media y la rama reflejada solo ocurre cuando `min` está en la mitad superior de la distribución sin truncar (normal: `min = μ`; lognormal: `min` ≥ mediana). `x` se recorta a `[a, b]`.
    `uniform`: `a + u(b − a)`; `triangular`: `F⁻¹` por tramos sobre `F(a) + u(F(b) − F(a))`. Medido (`s05`): sin una muestra fuera
    de `[a, b]`, sin masa puntual (0 muestras exactamente en el borde 0 con 2·10⁵), media empírica a ≤ 2,01 SE de la teórica en las 8
    variantes (normal, lognormal, uniforme y triangular recortadas por min/max y por dominio; `ru` con extremo abierto) y sd empírica a 4
@@ -697,393 +698,16 @@ ejemplos; y **rechaza** 25 documentos inválidos (compuerta, campo desconocido, 
 ```json
 {
  "version_enum_add": "0.9",
- "analysis_property": {
-  "description": "Probabilidad y sensibilidad (solo version 0.9, F9.1). Un null cuenta como ausente.",
-  "anyOf": [
-   {
-    "$ref": "#/$defs/probabilistic"
-   },
-   {
-    "type": "null"
-   }
-  ]
- },
+ "analysis_property": {"description": "Probabilidad y sensibilidad (solo version 0.9, F9.1). Un null cuenta como ausente.", "anyOf": [{"$ref": "#/$defs/probabilistic"}, {"type": "null"}]},
  "defs": {
-  "probabilistic": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "variables"
-   ],
-   "anyOf": [
-    {
-     "required": [
-      "reliability"
-     ],
-     "properties": {
-      "reliability": {
-       "type": "object"
-      }
-     }
-    },
-    {
-     "required": [
-      "sensitivity"
-     ],
-     "properties": {
-      "sensitivity": {
-       "type": "object"
-      }
-     }
-    }
-   ],
-   "properties": {
-    "variables": {
-     "type": "array",
-     "minItems": 1,
-     "items": {
-      "$ref": "#/$defs/prob_variable"
-     }
-    },
-    "correlations": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/prob_correlation"
-     }
-    },
-    "reliability": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/prob_reliability"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "sensitivity": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/prob_sensitivity"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    }
-   }
-  },
-  "prob_variable": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "target",
-    "dist"
-   ],
-   "properties": {
-    "id": {
-     "type": "string",
-     "minLength": 1
-    },
-    "target": {
-     "$ref": "#/$defs/prob_target"
-    },
-    "dist": {
-     "enum": [
-      "normal",
-      "lognormal",
-      "uniform",
-      "triangular"
-     ]
-    },
-    "sd": {
-     "type": [
-      "number",
-      "null"
-     ],
-     "exclusiveMinimum": 0
-    },
-    "min": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "max": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "source": {
-     "type": [
-      "string",
-      "null"
-     ]
-    }
-   },
-   "allOf": [
-    {
-     "if": {
-      "properties": {
-       "dist": {
-        "enum": [
-         "normal",
-         "lognormal"
-        ]
-       }
-      }
-     },
-     "then": {
-      "required": [
-       "sd"
-      ],
-      "properties": {
-       "sd": {
-        "type": "number"
-       }
-      }
-     }
-    },
-    {
-     "if": {
-      "properties": {
-       "dist": {
-        "enum": [
-         "uniform",
-         "triangular"
-        ]
-       }
-      }
-     },
-     "then": {
-      "required": [
-       "min",
-       "max"
-      ],
-      "properties": {
-       "sd": {
-        "type": "null"
-       },
-       "min": {
-        "type": "number"
-       },
-       "max": {
-        "type": "number"
-       }
-      }
-     }
-    }
-   ]
-  },
-  "prob_target": {
-   "oneOf": [
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "material",
-      "param"
-     ],
-     "properties": {
-      "material": {
-       "type": "string",
-       "minLength": 1
-      },
-      "param": {
-       "enum": [
-        "unit_weight",
-        "cohesion",
-        "friction_angle",
-        "ru",
-        "undrained_strength",
-        "ucs",
-        "gsi",
-        "mi",
-        "disturbance"
-       ]
-      }
-     }
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "water"
-     ],
-     "properties": {
-      "water": {
-       "const": "piezometric_shift"
-      }
-     }
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "seismic"
-     ],
-     "properties": {
-      "seismic": {
-       "const": "kh"
-      }
-     }
-    }
-   ]
-  },
-  "prob_correlation": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "a",
-    "b",
-    "rho"
-   ],
-   "properties": {
-    "a": {
-     "type": "string"
-    },
-    "b": {
-     "type": "string"
-    },
-    "rho": {
-     "type": "number",
-     "exclusiveMinimum": -1,
-     "exclusiveMaximum": 1
-    }
-   }
-  },
-  "prob_reliability": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "method"
-   ],
-   "properties": {
-    "method": {
-     "enum": [
-      "monte_carlo",
-      "latin_hypercube",
-      "taylor"
-     ]
-    },
-    "samples": {
-     "type": [
-      "integer",
-      "null"
-     ],
-     "minimum": 10,
-     "maximum": 100000,
-     "default": 1000
-    },
-    "seed": {
-     "type": [
-      "integer",
-      "null"
-     ],
-     "minimum": 0,
-     "maximum": 9007199254740991,
-     "default": 0
-    },
-    "mode": {
-     "enum": [
-      "fixed_surface",
-      "search_per_sample",
-      null
-     ],
-     "default": "fixed_surface"
-    },
-    "store_samples": {
-     "type": [
-      "boolean",
-      "null"
-     ],
-     "default": false
-    }
-   },
-   "if": {
-    "properties": {
-     "method": {
-      "const": "taylor"
-     }
-    }
-   },
-   "then": {
-    "properties": {
-     "samples": {
-      "type": "null"
-     },
-     "seed": {
-      "type": "null"
-     },
-     "mode": {
-      "enum": [
-       "fixed_surface",
-       null
-      ]
-     },
-     "store_samples": {
-      "type": "null"
-     }
-    }
-   }
-  },
-  "prob_sensitivity": {
-   "type": "object",
-   "additionalProperties": false,
-   "properties": {
-    "points": {
-     "type": [
-      "integer",
-      "null"
-     ],
-     "minimum": 3,
-     "maximum": 101,
-     "default": 11
-    },
-    "span_sd": {
-     "type": [
-      "number",
-      "null"
-     ],
-     "exclusiveMinimum": 0,
-     "maximum": 5,
-     "default": 2.0
-    }
-   }
-  }
+  "probabilistic": {"type": "object", "additionalProperties": false, "required": ["variables"], "anyOf": [{"required": ["reliability"], "properties": {"reliability": {"type": "object"}}}, {"required": ["sensitivity"], "properties": {"sensitivity": {"type": "object"}}}], "properties": {"variables": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/prob_variable"}}, "correlations": {"type": "array", "items": {"$ref": "#/$defs/prob_correlation"}}, "reliability": {"anyOf": [{"$ref": "#/$defs/prob_reliability"}, {"type": "null"}]}, "sensitivity": {"anyOf": [{"$ref": "#/$defs/prob_sensitivity"}, {"type": "null"}]}}},
+  "prob_variable": {"type": "object", "additionalProperties": false, "required": ["id", "target", "dist"], "properties": {"id": {"type": "string", "minLength": 1}, "target": {"$ref": "#/$defs/prob_target"}, "dist": {"enum": ["normal", "lognormal", "uniform", "triangular"]}, "sd": {"type": ["number", "null"], "exclusiveMinimum": 0}, "min": {"type": ["number", "null"]}, "max": {"type": ["number", "null"]}, "source": {"type": ["string", "null"]}}, "allOf": [{"if": {"properties": {"dist": {"enum": ["normal", "lognormal"]}}}, "then": {"required": ["sd"], "properties": {"sd": {"type": "number"}}}}, {"if": {"properties": {"dist": {"enum": ["uniform", "triangular"]}}}, "then": {"required": ["min", "max"], "properties": {"sd": {"type": "null"}, "min": {"type": "number"}, "max": {"type": "number"}}}}]},
+  "prob_target": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["material", "param"], "properties": {"material": {"type": "string", "minLength": 1}, "param": {"enum": ["unit_weight", "cohesion", "friction_angle", "ru", "undrained_strength", "ucs", "gsi", "mi", "disturbance"]}}}, {"type": "object", "additionalProperties": false, "required": ["water"], "properties": {"water": {"const": "piezometric_shift"}}}, {"type": "object", "additionalProperties": false, "required": ["seismic"], "properties": {"seismic": {"const": "kh"}}}]},
+  "prob_correlation": {"type": "object", "additionalProperties": false, "required": ["a", "b", "rho"], "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "rho": {"type": "number", "exclusiveMinimum": -1, "exclusiveMaximum": 1}}},
+  "prob_reliability": {"type": "object", "additionalProperties": false, "required": ["method"], "properties": {"method": {"enum": ["monte_carlo", "latin_hypercube", "taylor"]}, "samples": {"type": ["integer", "null"], "minimum": 10, "maximum": 100000, "default": 1000}, "seed": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991, "default": 0}, "mode": {"enum": ["fixed_surface", "search_per_sample", null], "default": "fixed_surface"}, "store_samples": {"type": ["boolean", "null"], "default": false}}, "if": {"properties": {"method": {"const": "taylor"}}}, "then": {"properties": {"samples": {"type": "null"}, "seed": {"type": "null"}, "mode": {"enum": ["fixed_surface", null]}, "store_samples": {"type": "null"}}}},
+  "prob_sensitivity": {"type": "object", "additionalProperties": false, "properties": {"points": {"type": ["integer", "null"], "minimum": 3, "maximum": 101, "default": 11}, "span_sd": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 5, "default": 2.0}}}
  },
- "root_allof_gate": {
-  "description": "Versiones 0.1 a 0.8: ningún campo de M2 (F9.1; un null cuenta como ausente).",
-  "if": {
-   "properties": {
-    "version": {
-     "enum": [
-      "0.1",
-      "0.2",
-      "0.3",
-      "0.4",
-      "0.5",
-      "0.6",
-      "0.7",
-      "0.8"
-     ]
-    }
-   }
-  },
-  "then": {
-   "properties": {
-    "analysis": {
-     "properties": {
-      "probabilistic": {
-       "type": "null"
-      }
-     }
-    }
-   }
-  }
- }
+ "root_allof_gate": {"description": "Versiones 0.1 a 0.8: ningún campo de M2 (F9.1; un null cuenta como ausente).", "if": {"properties": {"version": {"enum": ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"]}}}, "then": {"properties": {"analysis": {"properties": {"probabilistic": {"type": "null"}}}}}}
 }
 ```
 
@@ -1101,8 +725,8 @@ Patrón de los existentes (`lib.rs:176-252`, `strength.rs:515-742`, `geometry.rs
 comillas dobles para valores de enumeración, «debe estar en [a, b], no x», «requiere el campo 'x'», «no admite el campo
 'x'». La compuerta: `analysis.probabilistic requiere version "0.9"` (`docs/formato-ogs-json.md:496`, «Compuerta de
 versión»; el **primer** campo que la exige es el propio bloque, porque `deny_unknown_fields` deja todo lo demás dentro).
-`ref_prob.py` (`validate_probabilistic`) implementa **exactamente** estos textos y `sondas/s11_errores.py` los dispara uno
-a uno (salida en `sondas/s11_errores.out.txt`).
+`ref_prob.py` (`validate_probabilistic`) implementa **exactamente** estos textos y `sondas/s10_errores.py` los dispara uno
+a uno, 38 casos con el texto exacto (salida en `sondas/s10_errores.out.txt`).
 
 | Id | Condición | Texto (`InvalidModel: …`) |
 |---|---|---|
@@ -1249,9 +873,13 @@ Lista de funciones y tipos a exponer como `pub(crate)` (todos hoy privados o de 
   superficie fija de Spencer): `n_failed` grande, `probabilistic_failed_samples` y estadísticos sobre 92 válidas. Es el caso que F9.4 prevé.
 - **Cada método tiene su superficie**: `bishop` y `spencer` de `s11` usan círculos distintos (`xc` −430 y −280). `fixed_surface` toma la de cada método
   del informe determinista.
-- V101 (X47 #19): la fila publicada usa `cohesion ±3.6; unitWeight ±0.9; frictionAngle ±2.481; ru ±0.02`, que **sí cabe** en la forma de F9.1 (cuatro
+- **V101 (X47 #19)**: la fila publicada usa `cohesion ±3.6; unitWeight ±0.9; frictionAngle ±2.481; ru ±0.02`, que **sí cabe** en la forma de F9.1 (cuatro
   variables sobre el mismo material, `ru` incluida); la desviación de 2,481° es la conversión de primer orden de COV(tan φ) = 10 % (σφ = 0,1·sin φ·cos φ rad).
-  No hay una variable «sobre tan φ»: se escribe sobre `friction_angle`. Es una nota para M2-C2, no un cambio de forma.
+  No hay una variable «sobre tan φ»: se escribe sobre `friction_angle`. **Pero su superficie es una polilínea de 41 puntos analizada con Bishop**, y el motor
+  rechaza Bishop sobre una polilínea fija (`lib.rs:236-243`, E13f): la fila debe correrse con un círculo (el crítico de Bishop: 4,0531; 19,4212; 14,4523) o con
+  Spencer sobre la polilínea, y su criterio de F9.9 se compara con el oráculo en esa misma superficie, no con 2,336.
+- **V023 (X47 #6, Duncan 2000)**: una de sus variables es `suRateOfChange ±0.1885` (la tasa de cambio de Su con la profundidad), que en nuestro formato es
+  `strength_gradient`. **F9.0 no lo admite como variable** (solo `undrained_strength`); la forma de F9.1 no alcanza para esa fila. Decisión 21.
 
 ---
 
@@ -1279,6 +907,8 @@ Lista de funciones y tipos a exponer como `pub(crate)` (todos hoy privados o de 
 | 18 | LHS con correlación y N ≤ variables correlacionadas + 1 | `InvalidModel` E-22 | §3.4 |
 | 19 | `sd` en `uniform` y `triangular` | no se admite (E-11); la sd de la distribución sale en la salida | §5 |
 | 20 | Causa de fallida | `status` + razón de `MethodResult.message`; el JSON actual no la trae | §8.1 |
+| 21 | Fila V023 (`suRateOfChange`) | añadir `strength_gradient` (undrained) como parámetro de variable (dominio sin restricción de signo, `normal`), o retener la fila con su causa | §8.1 |
+| 22 | Fila V101 con polilínea y Bishop | correrla sobre el círculo crítico de Bishop (o con Spencer): el motor no admite Bishop sobre polilínea fija | §8.1 |
 
 ---
 
