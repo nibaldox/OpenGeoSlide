@@ -61,9 +61,11 @@
   white-space: normal;
 }
 
-.pp-cov th[scope='row'] {
+.ep-panel .ep-table.pp-cov th[scope='row'] {
+  width: auto;
   color: var(--ui-ink);
   font-weight: 500;
+  text-align: left;
 }
 
 .pp-var,

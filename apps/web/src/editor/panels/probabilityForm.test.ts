@@ -342,14 +342,14 @@ describe('confiabilidad y sensibilidad', () => {
 });
 
 describe('ayuda y etiquetas', () => {
-  it('cada campo del panel tiene su ayuda, no vacía y de una frase o dos', () => {
+  it('cada campo del panel tiene su ayuda corta (una línea o dos), no vacía', () => {
     const keys = Object.keys(PROB_HELP);
     for (const k of ['include', 'id', 'target', 'material', 'param', 'mean', 'dist', 'sd', 'rangeRequired', 'truncMin', 'truncMax', 'source', 'correlation', 'method', 'samples', 'seed', 'mode', 'storeSamples', 'sensitivity', 'points', 'span']) {
       expect(keys, k).toContain(k);
     }
     for (const [k, text] of Object.entries(PROB_HELP)) {
       expect(text.length, k).toBeGreaterThan(20);
-      expect(text.length, k).toBeLessThan(260);
+      expect(text.length, k).toBeLessThan(180);
     }
   });
 
@@ -357,7 +357,7 @@ describe('ayuda y etiquetas', () => {
     expect(PROB_HELP.samples).toContain('10 a 100000');
     expect(PROB_HELP.seed).toContain('9007199254740991');
     expect(PROB_HELP.points).toContain('3 a 101');
-    expect(PROB_HELP.span).toContain('hasta 5');
+    expect(PROB_HELP.span).toContain('Hasta 5');
   });
 
   it('probParamLabel y probParamUnit: cada parámetro tiene rótulo y la unidad de su magnitud', () => {

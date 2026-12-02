@@ -150,6 +150,14 @@ function ProbabilityHelp() {
           <strong>Taylor (FOSM)</strong> evalúa 2n + 1 veces y da β (normal y lognormal), sin PoF por conteo.
         </li>
         <li>
+          El <strong>truncamiento</strong> corta la distribución por su función acumulada, sin rechazo ni masa en los bordes. Además, cada parámetro tiene su dominio
+          físico: φ en [0, 89]°, ru y kh en [0, 1), GSI en [0, 100], D en [0, 1], y γ, σci y mi mayores que 0.
+        </li>
+        <li>
+          <strong>Superficie fija</strong> evalúa la superficie crítica del análisis determinista (o la superficie fija del documento); <strong>búsqueda en cada
+          muestra</strong> repite la búsqueda completa y es mucho más lenta.
+        </li>
+        <li>
           La <strong>sensibilidad</strong> mueve una variable a la vez con las demás en la media. Su orden depende de los rangos elegidos.
         </li>
         <li>Una variable de material sin fuente se marca con una nota: cite de dónde sale la dispersión.</li>
