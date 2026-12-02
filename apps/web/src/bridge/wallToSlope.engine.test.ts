@@ -57,7 +57,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('voladizo con sismo (S2): el 
 describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('tablestaca con agua (Das): la hipótesis del muro (MB-E31.8)', () => {
   it('con el mismo nivel a ambos lados Bishop da 3,186 (la línea que bajaba hasta el fondo daba 2,162)', async () => {
     const { fos, result } = await run('das_tablestaca');
-    expect(result.seed!.model.water!.piezometric_line.map((p) => p[1])).toEqual([3, 3]);
+    expect(result.seed!.model.water!.piezometric_line!.map((p) => p[1])).toEqual([3, 3]);
     within(fos('bishop'), 3.1858, 0.005);
   }, SLOW);
 });

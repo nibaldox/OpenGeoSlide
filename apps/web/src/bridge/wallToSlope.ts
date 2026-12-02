@@ -11,10 +11,10 @@
 import type { ModelDoc } from '../editor/types';
 import type { Load, Material, Point, Reinforcement, Region } from '../engine/types';
 import type { WallKind } from '../wall/types';
-import { clean, count, es, type BridgeRow } from './rows';
+import { clean, count, es, RIGID_NAME, type BridgeRow } from './rows';
 
-/** Material de la región rígida del muro (MB-E27.2). */
-export const RIGID_NAME = 'Muro (región rígida)';
+export { RIGID_NAME };
+
 export const RIGID_COHESION = 5000;
 export const RIGID_FRICTION = 45;
 /** γ del hormigón si el documento no lo trae, kN/m³. */

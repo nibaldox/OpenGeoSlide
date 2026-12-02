@@ -126,5 +126,10 @@ describe('wallStart desde un talud (MB-E24.4)', () => {
     const base = { slopeTitle: 'X', kvConverted: false };
     expect(bridgeNoticeText({ ...base, copied: 1 }, 1)).toBe('Muro creado desde el talud «X»: se copió 1 dato. Complete el dato que falta.');
     expect(bridgeNoticeText({ ...base, copied: 7, kvConverted: true }, 0)).toBe('Muro creado desde el talud «X»: se copiaron 7 datos y se invirtió el signo de k_v (en el muro, positivo hacia arriba). No falta ningún dato.');
+    // MB-E31.9: lo que el muro no recibió va en el aviso.
+    expect(bridgeNoticeText({ ...base, copied: 6, notCarried: ['sismo', 'carga parcial'] }, 0)).toBe('Muro creado desde el talud «X»: se copiaron 6 datos. No se trasladaron: sismo y carga parcial. No falta ningún dato.');
+    expect(bridgeNoticeText({ ...base, copied: 6, notCarried: ['sismo'] }, 2)).toBe('Muro creado desde el talud «X»: se copiaron 6 datos. No se trasladó: sismo. Complete los 2 datos que faltan.');
+    expect(bridgeNoticeText({ ...base, copied: 6, kvConverted: true, notCarried: ['a', 'b', 'c'] }, 1)).toContain('(en el muro, positivo hacia arriba). No se trasladaron: a, b y c. Complete el dato que falta.');
+    expect(bridgeNoticeText({ ...base, copied: 6, notCarried: [] }, 0)).not.toContain('No se trasladó');
   });
 });
