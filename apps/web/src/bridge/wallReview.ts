@@ -311,8 +311,12 @@ export interface SearchMinima {
  * El mínimo de la búsqueda circular y el de la no circular de los métodos que convergieron (MB-E31.5). Con `search.non_circular`, el FS
  * circular es el del mejor círculo antes de refinar (`seed_fos`) y el no circular el de la mejor polilínea (`polyline_fos`); sin él, la
  * forma de la superficie dice de cuál se trata.
+ *
+ * MB-E32.2: `circularReport` es el resultado circular vigente antes de pulsar «Buscar también superficies no circulares» (todos sus métodos,
+ * Bishop incluido): la búsqueda no circular no admite Bishop, y sin él el «circular» saldría de las semillas de Spencer y M-P, más alto que el
+ * que ya se había calculado. Su mínimo (con el método que lo dio) se compara con el del nuevo informe.
  */
-export function searchMinima(report: AnalysisReport): SearchMinima {
+export function searchMinima(report: AnalysisReport, circularReport: AnalysisReport | null = null): SearchMinima {
   let circular: SearchMinimum | null = null;
   let nonCircular: SearchMinimum | null = null;
   let active = false;
@@ -328,6 +332,12 @@ export function searchMinima(report: AnalysisReport): SearchMinima {
       active = true;
       nonCircular = lower(nonCircular, { fos: r.fos, method: r.method, surface: 'non_circular' });
     } else {
+      circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
+    }
+  }
+  if (active && circularReport !== null) {
+    for (const r of circularReport.results) {
+      if (r.status !== 'converged' || r.fos === null || !Number.isFinite(r.fos) || 'points' in r.surface || r.search?.non_circular) continue;
       circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
     }
   }
@@ -377,7 +387,7 @@ function hasEngineWarning(r: MethodReport): boolean {
 }
 
 /** Texto de cada estado. `title` es el del talud (para la línea de FHWA); `null` si no hay nada que decir (sin resultado). */
-export function reviewText(review: WallReviewResult, origin: WallOrigin | null, report: AnalysisReport | null, title: string): ReviewText {
+export function reviewText(review: WallReviewResult, origin: WallOrigin | null, report: AnalysisReport | null, title: string, circularReport: AnalysisReport | null = null): ReviewText {
   const empty: ReviewText = { status: '', blocked: false, details: [], search: null, notes: [], validation: [] };
   if (review.status === 'changed') return { ...empty, status: CHANGED_TEXT };
   if (review.status === 'stale') return { ...empty, status: STALE_TEXT };
@@ -393,7 +403,7 @@ export function reviewText(review: WallReviewResult, origin: WallOrigin | null, 
   if (blocked && review.originState === 'changed') details.push(CHANGED_TEXT);
   if (blocked && review.originState === 'none') details.push(NO_ORIGIN_TEXT);
   if (review.outsideMass) details.push(OUTSIDE_MASS_TEXT);
-  const minima = report ? searchMinima(report) : null;
+  const minima = report ? searchMinima(report, circularReport) : null;
   let search: string | null = null;
   if (minima?.nonCircularActive && minima.best && !blocked) {
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
@@ -448,12 +458,13 @@ export function buildWallReview(
   doc: SignedDoc & { meta?: { title?: string | null } },
   run: ReviewedRun | null,
   current: boolean,
+  circularReport: AnalysisReport | null = null,
 ): { review: WallReviewResult; text: ReviewText } | null {
   const report = run?.report ?? null;
   const changed = state !== null && wallChanged(state, doc);
   const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
   if (review === null) return null;
-  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '') };
+  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────

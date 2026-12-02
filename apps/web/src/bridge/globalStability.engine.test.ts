@@ -226,6 +226,26 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     expect([...names].sort()).toEqual([0, 1]);
   }, SLOW);
 
+  it('MB-E32.2 (R-1-03, R-2-02, R-3-09): al buscar también superficies no circulares se conserva el Bishop circular: Craig 1,526 y FHWA 1,563', async () => {
+    for (const [file, bishop, seed] of [['craig_ejemplo_6_4', 1.5259, 1.5278], ['fhwa_ejemplo_1', 1.5633, 1.5752]] as const) {
+      const { seed: wall, report } = await once(file);
+      const nc = await analyzeWithWasm(withNonCircular(wall.model));
+      expect(nc.results.map((m) => m.method), file).toEqual(['spencer', 'morgenstern_price']); // sin Bishop
+      // Sin el resultado previo (MB-E31.5) el «circular» era el de las semillas de Spencer y M-P: más alto que el Bishop que ya se había calculado.
+      const lost = searchMinima(nc).circular!;
+      expect(lost.method, file).toBe('spencer');
+      within(lost.fos, seed, 0.005);
+      // Con él, el mínimo circular es el de Bishop, con su método.
+      const kept = searchMinima(nc, report);
+      expect(kept.circular!.method, file).toBe('bishop');
+      within(kept.circular!.fos, bishop, 0.005);
+      expect(kept.circular!.fos, file).toBeLessThan(lost.fos);
+      expect(kept.best!.fos, file).toBeLessThanOrEqual(kept.circular!.fos);
+      const review = reviewOf(wall.origin, wall.model.materials, nc);
+      expect(reviewText(review, wall.origin, nc, wall.model.meta.title ?? '', report).search, file).toContain(`Circular ${bishop.toFixed(3).replace('.', ',')} (Bishop simplificado)`);
+    }
+  }, SLOW);
+
   it('el voladizo con llave y sismo (S2) y la tablestaca con agua (Das) convergen con los tres métodos y ninguna crítica los cruza', async () => {
     for (const file of ['sintetico_s2_muro', 'das_tablestaca']) {
       const { report, review } = await once(file);

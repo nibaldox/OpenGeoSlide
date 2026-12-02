@@ -100,7 +100,7 @@ import {
 import { DocEpochContext } from './panels/useStoreSelector';
 import { exampleLabelFor, isStartDocument, startRestoration } from './app/startDocument';
 import { slopeStart } from './app/slopeStart';
-import { canSearchNonCircular, nonCircularCommands } from './app/nonCircular';
+import { canSearchNonCircular, circularBaselineOf, circularReportFor, nonCircularCommands, type CircularBaseline } from './app/nonCircular';
 import { createEditorStore, useEditorStore, useLocalIssues, type EditorStoreWithSave } from './state';
 import type { EditorStore, ModelDoc } from './types';
 
@@ -221,6 +221,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   // lo creó. No se guarda en el archivo, porque el formato no cambia. Se descarta (y no revive al deshacer) cuando cambia algo de lo que la
   // revisión valida, y al abrir, crear o recuperar otro documento.
   const [wallState, setWallState] = useState<WallState | null>(() => (arrival.from === 'wall' ? startWallState(arrival.origin, arrival.model) : null));
+  // «Buscar también superficies no circulares» conserva el resultado circular vigente (todos sus métodos, Bishop incluido) para compararlo con el
+  // nuevo (MB-E32.2); vale solo para el cálculo que le sigue (por su hash) y se descarta al cargar otro documento.
+  const [circularBaseline, setCircularBaseline] = useState<CircularBaseline | null>(null);
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -397,6 +400,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     (next: ModelDoc, name: string | null, opts: { saved: boolean; example: boolean }) => {
       store.dispatch({ type: 'doc/load', doc: next, fileName: name });
       setWallState(null); // otro documento: la revisión del muro de este talud no le corresponde (MB-E31.3)
+      setCircularBaseline(null);
       if (opts.saved) store.markSaved(name);
       store.dispatch({ type: 'ui/viewport', viewport: null });
       resetEngine();
@@ -567,6 +571,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       // deja de ser un «ejemplo» en el rótulo.
       resetEngine();
       setWallState(null);
+      setCircularBaseline(null);
       setShownMethod(null);
       methodChosen.current = false;
       setIsExample(false);
@@ -596,8 +601,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   }, [wallState, wallIsChanged]);
   wallStateRef.current = wallState !== null && wallIsChanged && !wallState.changed ? { ...wallState, changed: true } : wallState;
   const wallReviewView = useMemo(
-    () => buildWallReview(wallIsChanged && wallState !== null && !wallState.changed ? { ...wallState, changed: true } : wallState, doc, engine.run, resultCurrent),
-    [wallState, wallIsChanged, engine.run, resultCurrent, doc],
+    () => buildWallReview(wallIsChanged && wallState !== null && !wallState.changed ? { ...wallState, changed: true } : wallState, doc, engine.run, resultCurrent, circularReportFor(circularBaseline, engine.run)),
+    [wallState, wallIsChanged, engine.run, resultCurrent, doc, circularBaseline],
   );
   const wallBlocked = wallReviewView?.review.status === 'blocked';
   const rawExport = exportAvailability(engine.run, engine.current);
@@ -660,12 +665,16 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const onCheck = useCallback(async () => {
     if (hasDrafts) {
       notify('aviso', pendingDraftsNotice(pendingDrafts));
-      return;
+      return null;
     }
-    if (engineStatus !== 'ready') return; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
+    if (engineStatus !== 'ready') return null; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
     const run = await engine.check();
     if (run) setShownMethod((m) => pickShownMethod(run.report, methodChosen.current ? m : null));
+    return run ?? null;
   }, [engine, engineStatus, hasDrafts, pendingDrafts, notify]);
+  // El último render del motor: «Buscar también superficies no circulares» necesita el resultado vigente de antes del botón.
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
 
   // ───────── Anuncios (regiones vivas persistentes) ─────────
 
@@ -799,10 +808,12 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const onSearchNonCircular = useCallback((): void => {
     const commands = nonCircularCommands(store.getState().doc);
     if (commands.length === 0) return;
+    // MB-E32.2: el resultado circular vigente (con Bishop) es el de este momento; el botón quita Bishop del modelo y, después, se compara con él.
+    const before = engineRef.current.current ? engineRef.current.run : null;
     store.beginGesture('Búsqueda no circular');
     for (const command of commands) store.dispatch(command);
     store.endGesture();
-    void onCheckRef.current();
+    void onCheckRef.current().then((run) => setCircularBaseline(circularBaselineOf(before, run)));
   }, [store]);
   const actions = useRef<Record<ShortcutAction, () => void>>({} as Record<ShortcutAction, () => void>);
   actions.current = {

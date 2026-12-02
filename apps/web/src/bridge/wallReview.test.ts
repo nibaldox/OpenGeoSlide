@@ -623,6 +623,55 @@ describe('searchMinima: circular y no circular (MB-E31.5)', () => {
   });
 });
 
+describe('searchMinima con el resultado circular vigente conservado (MB-E32.2, R-1-03, R-2-02, R-3-09)', () => {
+  const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
+  const withNc = (method: MethodKind, seed: number, poly: number | undefined): MethodReport =>
+    polyResult(method, POLY, {
+      fos: poly ?? seed,
+      search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 10, seed_fos: seed, ...(poly === undefined ? {} : { polyline_fos: poly }) } },
+    });
+  // El círculo vigente antes del botón: los tres métodos, Bishop el menor (como en FHWA, 1,563, y en Craig, 1,526).
+  const baseline = report(
+    circleResult('bishop', arcThroughBack(-2.2), { fos: 1.563 }),
+    circleResult('spencer', arcThroughBack(-2.2), { fos: 1.575 }),
+    circleResult('morgenstern_price', arcThroughBack(-2.2), { fos: 1.583 }),
+  );
+  // Tras el botón: solo Spencer y M-P (Bishop no se admite con superficies no circulares); sus círculos semilla son 1,575 y 1,583.
+  const after = report(withNc('spencer', 1.575, 1.12), withNc('morgenstern_price', 1.583, 1.2));
+
+  it('sin el resultado previo, el circular es el de las semillas de Spencer y M-P (se pierde Bishop): lo que corrige MB-E32.2', () => {
+    const m = searchMinima(after);
+    expect(m.circular).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' });
+  });
+
+  it('con el resultado circular vigente, el mínimo circular incluye Bishop y nombra su método', () => {
+    const m = searchMinima(after, baseline);
+    expect(m.nonCircularActive).toBe(true);
+    expect(m.circular).toEqual({ fos: 1.563, method: 'bishop', surface: 'circular' });
+    expect(m.nonCircular).toEqual({ fos: 1.12, method: 'spencer', surface: 'non_circular' });
+    expect(m.best).toEqual({ fos: 1.12, method: 'spencer', surface: 'non_circular' });
+  });
+
+  it('si el refinamiento no mejora a Bishop, el mínimo de las dos búsquedas es el circular de Bishop, no el de Spencer', () => {
+    const noGain = report(withNc('spencer', 1.575, 1.6), withNc('morgenstern_price', 1.583, 1.7));
+    expect(searchMinima(noGain).best).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' }); // sin el previo: sobrestima
+    expect(searchMinima(noGain, baseline).best).toEqual({ fos: 1.563, method: 'bishop', surface: 'circular' });
+  });
+
+  it('solo cuentan los métodos que convergieron del resultado previo', () => {
+    const partial = report(circleResult('bishop', arcThroughBack(-2.2), { fos: null, status: 'not_converged' }), circleResult('spencer', arcThroughBack(-2.2), { fos: 1.58 }));
+    expect(searchMinima(after, partial).circular).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' });
+  });
+
+  it('el texto del bloque nombra el método de cada mínimo y conserva a Bishop', () => {
+    const o: WallOrigin = BERLIN;
+    const review = reviewWall(o, after, ctx())!;
+    const t = reviewText(review, o, after, 'x', baseline);
+    expect(t.search).toContain('FS mínimo de las dos búsquedas: 1,120 (Spencer, superficie no circular). Circular 1,563 (Bishop simplificado); no circular 1,120 (Spencer).');
+    expect(reviewText(review, o, after, 'x').search).toContain('Circular 1,575 (Spencer); no circular 1,120 (Spencer).');
+  });
+});
+
 describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
   const under = report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2.0272 }));
   const text = (r: AnalysisReport, o: WallOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
