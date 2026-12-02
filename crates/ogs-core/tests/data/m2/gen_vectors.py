@@ -6,7 +6,8 @@ writes next to itself.
 
 Sections: `ndtri` (`ndtri.json`: Φ⁻¹ and φ), `marginals` (`marginals.json`: the truncated marginals, `ppf`, the moments, the
 standard normal windows and the triangular moments), `cholesky` (`cholesky.json`: Cholesky of 3 matrices and the products by
-rows) and `mc` (`draws_mc.json`: Monte Carlo with a Gaussian copula). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
+rows), `mc` (`draws_mc.json`: Monte Carlo with a Gaussian copula), `fisher_yates` (`fisher_yates.json`: permutations) and `lhs`
+(`draws_lhs.json`: Latin hypercube with Iman-Conover). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
 uses scipy for a cross-check when it is installed (it does not change the vectors).
 
 Encoding. Every `f64` is stored as its 64 bits in hexadecimal (16 characters, big endian), never as a decimal: `serde_json`
@@ -348,7 +349,113 @@ def section_mc() -> None:
     )
 
 
-SECTIONS = {"ndtri": section_ndtri, "marginals": section_marginals, "cholesky": section_cholesky, "mc": section_mc}
+def section_fisher_yates() -> None:
+    cases = []
+    # n = 1, 2, 10 and 1000, with several (seed, j): integers, so bit by bit
+    for n in (1, 2, 10, 1000):
+        for seed, j in ((0, 0), (0, 1), (12345, 7), (9007199254740991, 3)):
+            p = rp.fisher_yates(n, seed, j)
+            assert sorted(p.tolist()) == list(range(n))
+            cases.append({"n": n, "seed": seed, "j": j, "perm": [int(v) for v in p]})
+    write(
+        "fisher_yates.json",
+        {
+            "doc": "fisher_yates of ref_prob.py (Durstenfeld with Lemire's `below`): integers, bit by bit",
+            "exact": ["perm"],
+            "cases": cases,
+        },
+    )
+
+
+def strata_of(U: np.ndarray, n: int, seed: int) -> np.ndarray:
+    """The permutations [k][j] that `draw_lhs` used, recovered from its `u` and checked: `u = (perm + v)/N` bit by bit."""
+    N, nv = U.shape
+    perm = np.empty((N, nv), dtype=np.int64)
+    ks = np.arange(N, dtype=np.uint64)
+    for j in range(nv):
+        v = rp.u_np(seed, ks, j, rp.STREAM_JITTER)
+        perm[:, j] = np.rint(U[:, j] * N - v).astype(np.int64)
+        again = np.clip((perm[:, j] + v) / N, rp.U_MIN, rp.U_MAX)
+        assert np.array_equal(again, U[:, j]), "u is not (perm + v)/N"
+        assert sorted(perm[:, j].tolist()) == list(range(N)), "not a permutation"
+    return perm
+
+
+def lhs_case(rows, corr_name: str, pairs, n: int, seed: int, full: bool) -> dict:
+    vars_ = [make_variable(i, r[1], r[2], r[3], r[4], r[5], r[6]) for i, r in enumerate(rows)]
+    R = rp.correlation_matrix(vars_, [{"a": f"v{i}", "b": f"v{j}", "rho": rho} for i, j, rho in pairs])
+    d = rp.draw_lhs(vars_, R, n, seed)
+    assert np.all(np.isfinite(d.Z)) and np.all(np.isfinite(d.X))
+    perm = strata_of(d.U, n, seed)
+    # Iman-Conover must be robust to the last bits of `corrcoef`: the smallest relative gap between neighbours of `T`
+    # is the margin by which the permutation survives a different order of summation (reported, not stored)
+    return {
+        "name": f"lhs_{len(rows)}vars_{corr_name}_n{n}_seed{seed}",
+        "method": "lhs",
+        "n": n,
+        "seed": seed,
+        "vars": [descriptor(i, r) for i, r in enumerate(rows)],
+        "pairs": [[i, j, hx(rho)] for i, j, rho in pairs],
+        "perm": [[int(v) for v in perm[:, j]] for j in range(len(rows))],
+        "z": hxs(d.Z),
+        "u": hxs(d.U) if full else None,
+        "x": hxs(d.X),
+    }
+
+
+def iman_conover_margin(rows, pairs, n: int, seed: int) -> float:
+    """Smallest gap between consecutive sorted values of each column of `T`, relative to the scale of `T`: how far the
+    ranks are from a tie, to be compared with the 1e-15 that an order of summation can move `T` by."""
+    vars_ = [make_variable(i, r[1], r[2], r[3], r[4], r[5], r[6]) for i, r in enumerate(rows)]
+    R = rp.correlation_matrix(vars_, [{"a": f"v{i}", "b": f"v{j}", "rho": rho} for i, j, rho in pairs])
+    nv = len(rows)
+    perm = np.empty((n, nv), dtype=np.int64)
+    for j in range(nv):
+        perm[:, j] = rp.fisher_yates(n, seed, j)
+    sub = [j for j in range(nv) if any(R[j, i] != 0.0 for i in range(nv) if i != j)]
+    if not sub:
+        return math.inf
+    S = rp.ndtri((perm[:, sub].astype(np.float64) + 1.0) / (n + 1.0))
+    Cs = np.corrcoef(S, rowvar=False).reshape(len(sub), len(sub))
+    T = rp._lower_mul_rows(rp.cholesky(R[np.ix_(sub, sub)]), rp._lower_solve_rows(rp.cholesky(Cs), S))
+    gaps = [np.diff(np.sort(T[:, c])).min() / max(np.abs(T[:, c]).max(), 1.0) for c in range(len(sub))]
+    return float(min(gaps))
+
+
+def section_lhs() -> None:
+    cases = []
+    margin = math.inf
+    for corr_name, pairs in CORR3.items():
+        cases.append(lhs_case(SET3, corr_name, pairs, 50, 0, True))
+        margin = min(margin, iman_conover_margin(SET3, pairs, 50, 0))
+    for corr_name in ("none", "full"):
+        cases.append(lhs_case(SET3, corr_name, CORR3[corr_name], 1000, 7, False))
+        margin = min(margin, iman_conover_margin(SET3, CORR3[corr_name], 1000, 7))
+    cases.append(lhs_case(SET4, "two_pairs", CORR4["two_pairs"], 50, 11, True))
+    margin = min(margin, iman_conover_margin(SET4, CORR4["two_pairs"], 50, 11))
+    print(f"lhs: smallest relative gap between neighbouring values of T: {margin:.3e} (a summation order moves T by ~1e-15)")
+    assert margin > 1e-10
+    write(
+        "draws_lhs.json",
+        {
+            "doc": "draw_lhs of ref_prob.py (Fisher-Yates strata, jitter, Iman-Conover on van der Waerden scores): the "
+            "permutations `perm[j][k]` bit by bit, `u = (perm + v)/N` bit by bit, `z` and `x` to 4 ulp; f64 as hexadecimal bits",
+            "ulp": 4,
+            "exact": ["perm", "u"],
+            "cases": cases,
+        },
+    )
+
+
+SECTIONS = {
+    "ndtri": section_ndtri,
+    "marginals": section_marginals,
+    "cholesky": section_cholesky,
+    "mc": section_mc,
+    "fisher_yates": section_fisher_yates,
+    "lhs": section_lhs,
+}
+
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(SECTIONS)

@@ -775,9 +775,19 @@ pub fn lower_mul_rows(l: &[Vec<f64>], w_rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
 }
 
 /// A permutation of `0..n` for variable `j` (stream [`STREAM_SHUFFLE`]): Durstenfeld (1964, *CACM* 7(7), 420) from
-/// `i = n − 1` to 1, with `r = below(counter(seed, i, j, shuffle), i + 1)` (`ref_prob.fisher_yates`). **M2-E1.**
-pub fn fisher_yates(_n: usize, _seed: u64, _j: u64) -> Vec<usize> {
-    todo!("M2-E1")
+/// `i = n − 1` to 1, with `r = below(counter(seed, i, j, shuffle), i + 1)` and the swap of `a[i]` and `a[r]`
+/// (`ref_prob.fisher_yates`). The draw of step `i` is the output `k = i` of the stream, so no step depends on the order of
+/// the others. `n = 0` and `n = 1` give the trivial permutation.
+pub fn fisher_yates(n: usize, seed: u64, j: u64) -> Vec<usize> {
+    let mut a: Vec<usize> = (0..n).collect();
+    if n > 1 {
+        let s0 = stream_state(seed, j, STREAM_SHUFFLE);
+        for i in (1..n).rev() {
+            let r = below(counter_u64(s0, i as u64), i as u64 + 1) as usize;
+            a.swap(i, r);
+        }
+    }
+    a
 }
 
 /// One sample of `N` rows: normal scores `z`, uniforms `u` of each marginal and values `x` (`ref_prob.Draw`).
@@ -828,14 +838,134 @@ pub fn draw_mc(
     Ok(Draw { z, u, x })
 }
 
+/// The text of E-22 (`PROPUESTA.md` §6): the reference gives it both when `N` is too small and when the matrix of the
+/// scores of the strata or the one that is asked for is not positive definite.
+fn lhs_needs_more_samples(correlated: usize, n_samples: usize) -> OgsError {
+    OgsError::InvalidModel(format!(
+        "latin_hypercube con correlaciones necesita más muestras que variables correlacionadas \
+         ({correlated} variables, samples = {n_samples})"
+    ))
+}
+
+/// Correlation matrix of the columns of `rows` as `numpy.corrcoef(rows, rowvar=False)` does it, with sequential sums:
+/// the mean of each column, the sum of the products of the deviations times `1/(m − 1)`, divided by each standard
+/// deviation and clipped to `[−1, 1]`. numpy sums with BLAS, whose order is not reproducible: the matrix can differ from
+/// the reference in the last bits, which cannot change the ranks of [`draw_lhs`] unless two values of `T` are a few ulp
+/// apart (the tests of `m2_sample.rs` check that the permutations coincide).
+#[allow(clippy::needless_range_loop)] // the order of the sums is the specification
+fn correlation_of_columns(rows: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let m = rows.len();
+    let p = rows.first().map_or(0, Vec::len);
+    let mut mean = vec![0.0; p];
+    for row in rows {
+        for c in 0..p {
+            mean[c] += row[c];
+        }
+    }
+    for v in &mut mean {
+        *v /= m as f64;
+    }
+    let fact = 1.0 / (m as f64 - 1.0);
+    let mut cov = vec![vec![0.0; p]; p];
+    for a in 0..p {
+        for b in 0..=a {
+            let mut sum = 0.0;
+            for row in rows {
+                sum += (row[a] - mean[a]) * (row[b] - mean[b]);
+            }
+            let v = sum * fact;
+            cov[a][b] = v;
+            cov[b][a] = v;
+        }
+    }
+    let sd: Vec<f64> = (0..p).map(|a| cov[a][a].sqrt()).collect();
+    for a in 0..p {
+        for b in 0..p {
+            cov[a][b] = (cov[a][b] / sd[a] / sd[b]).clamp(-1.0, 1.0);
+        }
+    }
+    cov
+}
+
 /// Latin hypercube with jitter inside the stratum and Iman-Conover (1982) on the van der Waerden scores when there are
-/// correlations (F9.4, `ref_prob.draw_lhs`): `u_kj = (σ_j(k) + v_kj)/N`. E-22 when `C_S` is not positive definite or
-/// `N ≤ (correlated variables) + 1`. **M2-E1.**
+/// correlations (F9.4, `ref_prob.draw_lhs`): `u_kj = (σ_j(k) + v_kj)/N` with `v_kj = u(seed, k, j, JITTER)`, so the jitter
+/// goes with the sample `k` and not with the stratum, and `σ_j = π_j` (Fisher-Yates) or, for the variables that are in a
+/// pair, the rank of column `j` of `T = S·Q⁻ᵀ·Pᵀ` (`S` the scores `Φ⁻¹((π_j(k) + 1)/(N + 1))` of the strata, `Q Qᵀ` their
+/// sample correlation and `P Pᵀ = R` the one that is asked for). The ranks come from a stable sort. Without correlation it
+/// does not reorder. E-22 when `C_S` is not positive definite or `N ≤ (correlated variables) + 1`. Every output is `[k][j]`.
 pub fn draw_lhs(
-    _vars: &[Variable],
-    _r: &[Vec<f64>],
-    _n_samples: usize,
-    _seed: u64,
+    vars: &[Variable],
+    r: &[Vec<f64>],
+    n_samples: usize,
+    seed: u64,
 ) -> Result<Draw, OgsError> {
-    todo!("M2-E1")
+    let n = vars.len();
+    if r.len() != n || r.iter().any(|row| row.len() != n) {
+        return Err(OgsError::InvalidModel(format!(
+            "la matriz de correlación debe ser de {n} x {n}, una por variable"
+        )));
+    }
+    let big_n = n_samples;
+    // perm[j][k] = π_j(k): the stratum of sample k in variable j
+    let mut perm: Vec<Vec<usize>> = (0..n)
+        .map(|j| fisher_yates(big_n, seed, j as u64))
+        .collect();
+    // The variables that are in some pair keep the order that Iman-Conover gives; the rest keep their permutation.
+    let sub: Vec<usize> = (0..n)
+        .filter(|&j| (0..n).any(|i| i != j && r[j][i] != 0.0))
+        .collect();
+    if !sub.is_empty() {
+        if big_n <= sub.len() + 1 {
+            return Err(lhs_needs_more_samples(sub.len(), big_n));
+        }
+        let scores: Vec<Vec<f64>> = (0..big_n)
+            .map(|k| {
+                sub.iter()
+                    .map(|&j| ndtri((perm[j][k] as f64 + 1.0) / (big_n as f64 + 1.0)))
+                    .collect()
+            })
+            .collect();
+        let cs = correlation_of_columns(&scores);
+        let r_sub: Vec<Vec<f64>> = sub
+            .iter()
+            .map(|&a| sub.iter().map(|&b| r[a][b]).collect())
+            .collect();
+        let (Some(q), Some(p)) = (cholesky(&cs), cholesky(&r_sub)) else {
+            return Err(lhs_needs_more_samples(sub.len(), big_n));
+        };
+        let t = lower_mul_rows(&p, &lower_solve_rows(&q, &scores));
+        for (c, &j) in sub.iter().enumerate() {
+            // argsort (stable) and then the rank of each sample: ranks[order[position]] = position
+            let mut order: Vec<usize> = (0..big_n).collect();
+            order.sort_by(|&a, &b| {
+                t[a][c]
+                    .partial_cmp(&t[b][c])
+                    .unwrap_or_else(|| t[a][c].is_nan().cmp(&t[b][c].is_nan()))
+            });
+            let mut ranks = vec![0; big_n];
+            for (position, &sample) in order.iter().enumerate() {
+                ranks[sample] = position;
+            }
+            perm[j] = ranks;
+        }
+    }
+    let u: Vec<Vec<f64>> = (0..big_n)
+        .map(|k| {
+            (0..n)
+                .map(|j| {
+                    let v = u_of(seed, k as u64, j as u64, STREAM_JITTER);
+                    ((perm[j][k] as f64 + v) / big_n as f64).clamp(U_MIN, U_MAX)
+                })
+                .collect()
+        })
+        .collect();
+    let z: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| row.iter().map(|&q| ndtri(q)).collect())
+        .collect();
+    let x: Vec<Vec<f64>> = u
+        .iter()
+        .map(|row| vars.iter().zip(row).map(|(var, &q)| var.ppf(q)).collect())
+        .collect();
+    Ok(Draw { z, u, x })
 }

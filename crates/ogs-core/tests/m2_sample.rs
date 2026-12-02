@@ -16,8 +16,9 @@
 use ogs_core::model::{ProbCorrelation, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::sample::{
-    Draw, STREAM_NORMAL, Variable, cholesky, correlation_matrix, draw_mc, lower_mul_rows,
-    lower_solve_rows, ndtr, ndtri, phi, tri_cdf, tri_moment, trunc_std_normal, u_of,
+    Draw, STREAM_JITTER, STREAM_NORMAL, Variable, cholesky, correlation_matrix, draw_lhs, draw_mc,
+    fisher_yates, lower_mul_rows, lower_solve_rows, ndtr, ndtri, phi, tri_cdf, tri_moment,
+    trunc_std_normal, u_of,
 };
 use serde_json::Value;
 
@@ -877,4 +878,303 @@ fn ppf_of_the_extreme_uniforms_stays_finite_and_inside_the_limits() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------- Fisher-Yates
+
+const FISHER_YATES: &str = include_str!("data/m2/fisher_yates.json");
+
+fn ints(v: &Value) -> Vec<usize> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_u64().unwrap() as usize)
+        .collect()
+}
+
+#[test]
+fn fisher_yates_is_bit_by_bit_the_permutation_of_the_reference() {
+    let root = parse(FISHER_YATES);
+    let cases = get(&root, "cases").as_array().unwrap();
+    assert_eq!(cases.len(), 16);
+    for c in cases {
+        let (n, seed, j) = (
+            get(c, "n").as_u64().unwrap() as usize,
+            get(c, "seed").as_u64().unwrap(),
+            get(c, "j").as_u64().unwrap(),
+        );
+        assert_eq!(
+            fisher_yates(n, seed, j),
+            ints(get(c, "perm")),
+            "n {n} seed {seed} j {j}"
+        );
+    }
+}
+
+#[test]
+fn fisher_yates_gives_permutations_and_each_position_is_uniform() {
+    assert!(fisher_yates(0, 0, 0).is_empty());
+    assert_eq!(fisher_yates(1, 7, 3), [0]);
+    for n in [2_usize, 3, 10, 257, 1000] {
+        let mut p = fisher_yates(n, 3, 1);
+        p.sort_unstable();
+        assert_eq!(p, (0..n).collect::<Vec<_>>());
+    }
+    // The position of each element over 30 000 seeds (PROPUESTA §3.3: p = 0.40 there): for n = 6, the chi-square of the 6
+    // positions of an element has 5 degrees of freedom, and its 0.1 % critical value is 20.5.
+    let seeds = 30_000_u64;
+    let mut count = [[0_u32; 6]; 6];
+    for seed in 0..seeds {
+        for (pos, &e) in fisher_yates(6, seed, 0).iter().enumerate() {
+            count[e][pos] += 1;
+        }
+    }
+    let expected = seeds as f64 / 6.0;
+    for (e, row) in count.iter().enumerate() {
+        let chi2: f64 = row
+            .iter()
+            .map(|&c| (f64::from(c) - expected).powi(2) / expected)
+            .sum();
+        assert!(chi2 < 20.5, "element {e}: chi-square {chi2}, {row:?}");
+    }
+    // The variables and the seeds do not share a permutation.
+    assert_ne!(fisher_yates(50, 0, 0), fisher_yates(50, 0, 1));
+    assert_ne!(fisher_yates(50, 0, 0), fisher_yates(50, 1, 0));
+}
+
+// -------------------------------------------------------------------------------------------------- LHS
+
+const DRAWS_LHS: &str = include_str!("data/m2/draws_lhs.json");
+
+/// The stratum `π_j(k)` of each sample, recovered from `u = (π + v)/N` (`v` is the jitter of the generator); `[j][k]`.
+/// Checks that `u` is that expression bit by bit: it is exact arithmetic, whatever the platform.
+fn strata(draw: &Draw, seed: u64) -> Vec<Vec<usize>> {
+    let n = draw.u.len();
+    let nvars = draw.u.first().map_or(0, Vec::len);
+    (0..nvars)
+        .map(|j| {
+            (0..n)
+                .map(|k| {
+                    let v = u_of(seed, k as u64, j as u64, STREAM_JITTER);
+                    let u = draw.u[k][j];
+                    let pi = (u * n as f64 - v).round() as usize;
+                    let again = ((pi as f64 + v) / n as f64)
+                        .clamp(ogs_core::prob::sample::U_MIN, ogs_core::prob::sample::U_MAX);
+                    assert_eq!(again.to_bits(), u.to_bits(), "u[{k}][{j}] is not (π + v)/N");
+                    pi
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn is_permutation(p: &[usize]) -> bool {
+    let mut seen = vec![false; p.len()];
+    p.iter()
+        .all(|&i| i < seen.len() && !std::mem::replace(&mut seen[i], true))
+}
+
+#[test]
+fn draw_lhs_agrees_with_the_reference_in_every_case() {
+    let root = parse(DRAWS_LHS);
+    let limit = get(&root, "ulp").as_u64().unwrap() as u128;
+    let cases = get(&root, "cases").as_array().unwrap();
+    assert!(cases.len() >= 6);
+    for case in cases {
+        let name = get(case, "name").as_str().unwrap();
+        let (vars, r) = setup(case);
+        let (n, seed) = (
+            get(case, "n").as_u64().unwrap() as usize,
+            get(case, "seed").as_u64().unwrap(),
+        );
+        let draw = draw_lhs(&vars, &r, n, seed).expect("positive definite");
+        // The permutations, bit by bit: the integers that Iman-Conover chooses by sorting `T`.
+        let want: Vec<Vec<usize>> = get(case, "perm")
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(ints)
+            .collect();
+        let got = strata(&draw, seed);
+        for (j, (g, w)) in got.iter().zip(&want).enumerate() {
+            assert!(
+                is_permutation(g),
+                "{name}: variable {j} is not a permutation"
+            );
+            assert_eq!(g, w, "{name}: permutation of variable {j}");
+        }
+        let worst = assert_draw_agrees(case, &draw, limit);
+        println!("{name}: permutations identical, worst {worst} ulp");
+    }
+}
+
+#[test]
+fn draw_lhs_has_one_point_per_stratum_and_variable() {
+    // F9.4: `u_kj = (π_j(k) + v_kj)/N`: exactly one value in each interval `[i/N, (i + 1)/N)`, with and without
+    // correlation, from N = 10 to N = 10 000.
+    let (vars, r, _) = full_case();
+    let id: Vec<Vec<f64>> = (0..3)
+        .map(|i| (0..3).map(|j| f64::from(u8::from(i == j))).collect())
+        .collect();
+    for n in [10_usize, 50, 1000, 10_000] {
+        for (label, matrix) in [("identity", &id), ("correlated", &r)] {
+            let d = draw_lhs(&vars, matrix, n, 4).unwrap();
+            for j in 0..3 {
+                let mut hit = vec![0_u32; n];
+                for row in &d.u {
+                    assert!(row[j] > 0.0 && row[j] < 1.0);
+                    hit[((row[j] * n as f64) as usize).min(n - 1)] += 1;
+                }
+                assert!(hit.iter().all(|&c| c == 1), "{label} N {n} variable {j}");
+            }
+        }
+    }
+}
+
+#[test]
+fn without_correlation_lhs_does_not_reorder_and_a_free_variable_keeps_its_permutation() {
+    let (vars, _r, _) = full_case();
+    let seed = 13;
+    let id: Vec<Vec<f64>> = (0..3)
+        .map(|i| (0..3).map(|j| f64::from(u8::from(i == j))).collect())
+        .collect();
+    let n = 200;
+    let plain = strata(&draw_lhs(&vars, &id, n, seed).unwrap(), seed);
+    for (j, p) in plain.iter().enumerate() {
+        assert_eq!(*p, fisher_yates(n, seed, j as u64), "variable {j}");
+    }
+    // Only (0, 1) correlated: the variable 2 is not in any pair, so it keeps its permutation of Fisher-Yates.
+    let mut partial = id.clone();
+    partial[0][1] = -0.7;
+    partial[1][0] = -0.7;
+    let st = strata(&draw_lhs(&vars, &partial, n, seed).unwrap(), seed);
+    assert_eq!(st[2], fisher_yates(n, seed, 2));
+    // Iman-Conover with the Cholesky factors: the first correlated variable keeps its order (`T₀ = S₀·p₀₀/q₀₀`, whose rank
+    // is the one of `S₀`) and the following ones are reordered around it.
+    assert_eq!(st[0], fisher_yates(n, seed, 0));
+    assert_ne!(st[1], fisher_yates(n, seed, 1));
+    assert!(st.iter().all(|p| is_permutation(p)));
+}
+
+#[test]
+fn the_achieved_correlation_of_lhs_with_iman_conover_is_within_0_02() {
+    // E19a.5: `|ρ̂ − ρ| ≤ 0.02` with N ≥ 1000 for LHS (PROPUESTA §3.5 measured 0.0042 at worst with N = 1000). Pearson of
+    // the normal scores of `u`, in 20 seeds and three pairs. And the trap that Iman-Conover avoids (X48 §6.3c): the plain
+    // Latin hypercube, with independent permutations, gives about 0 when −0.5 is asked.
+    let (vars, r, pairs) = full_case();
+    let n = 1000;
+    let mut worst = 0.0_f64;
+    let mut plain_worst = 0.0_f64;
+    for seed in 0..20_u64 {
+        let d = draw_lhs(&vars, &r, n, seed).unwrap();
+        for (i, j, rho) in pairs {
+            let got = pearson(&column(&d.z, i), &column(&d.z, j));
+            worst = worst.max((got - rho).abs());
+            assert!(
+                (got - rho).abs() <= 0.02,
+                "seed {seed} pair ({i}, {j}): {got} against {rho}"
+            );
+        }
+        // Without Iman-Conover: the scores of the strata of the Fisher-Yates permutations.
+        let score = |j: u64| -> Vec<f64> {
+            fisher_yates(n, seed, j)
+                .iter()
+                .map(|&p| ndtri((p as f64 + 1.0) / (n as f64 + 1.0)))
+                .collect()
+        };
+        plain_worst = plain_worst.max((pearson(&score(0), &score(1)) + 0.5).abs());
+    }
+    println!(
+        "LHS N = 1000, 20 seeds x 3 pairs: worst deviation {worst:.4}; without Iman-Conover {plain_worst:.3} away from -0.5"
+    );
+    assert!(worst < 0.006, "{worst}");
+    assert!(
+        plain_worst > 0.4,
+        "the plain LHS would not need Iman-Conover: {plain_worst}"
+    );
+}
+
+#[test]
+fn iman_conover_with_five_correlated_variables() {
+    // A 5 x 5 matrix (the one of `cholesky.json`): every pair within 0.02 at N = 1000 and 0.005 at N = 10 000.
+    let chol = parse(CHOLESKY);
+    let m = &get(&chol, "matrices").as_array().unwrap()[2];
+    assert_eq!(get(m, "n").as_u64().unwrap(), 5);
+    let r = rows_of(&vec_f64(m, "r"), 5);
+    let marg = parse(MARGINALS);
+    let vars: Vec<Variable> = cases(&marg)[..5]
+        .iter()
+        .enumerate()
+        .map(|(i, c)| variable_of(i, c))
+        .collect();
+    for (n, tol) in [(1000_usize, 0.02), (10_000, 0.005)] {
+        let d = draw_lhs(&vars, &r, n, 2).unwrap();
+        for (i, row) in r.iter().enumerate() {
+            for (j, &rho) in row.iter().enumerate().take(i) {
+                let got = pearson(&column(&d.z, i), &column(&d.z, j));
+                assert!(
+                    (got - rho).abs() <= tol,
+                    "N {n} pair ({i}, {j}): {got} against {rho}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn lhs_keeps_every_marginal_exact_and_is_deterministic() {
+    let (vars, r, _) = full_case();
+    let n = 10_000;
+    let d = draw_lhs(&vars, &r, n, 0).unwrap();
+    for (j, v) in vars.iter().enumerate() {
+        let xs = column(&d.x, j);
+        assert!(xs.iter().all(|&x| x >= v.a && x <= v.b), "{}", v.id);
+        let (em, es) = v.effective_moments();
+        let mean = xs.iter().sum::<f64>() / n as f64;
+        // 3 SE of an independent sample: the stratification only lowers the error of the mean
+        assert!(
+            (mean - em).abs() <= 3.0 * es / (n as f64).sqrt(),
+            "{}: {mean} against {em}",
+            v.id
+        );
+    }
+    assert_eq!(d, draw_lhs(&vars, &r, n, 0).unwrap());
+    assert_ne!(d.x, draw_lhs(&vars, &r, n, 1).unwrap().x);
+    // E19a.6: unlike Monte Carlo, the rows of LHS do depend on `N` (the strata are `[π/N, (π + 1)/N)`).
+    let (a, b) = (
+        draw_lhs(&vars, &r, 100, 0).unwrap(),
+        draw_lhs(&vars, &r, 1000, 0).unwrap(),
+    );
+    assert_ne!(a.u[0], b.u[0]);
+}
+
+#[test]
+fn lhs_with_correlations_needs_more_samples_than_correlated_variables() {
+    // E-22 (`PROPUESTA.md` §6): `N ≤ (correlated variables) + 1`, with the text of the reference; and the same one when a
+    // matrix is not positive definite.
+    let (vars, r, _) = full_case();
+    for n in [0_usize, 1, 3, 4] {
+        let err = draw_lhs(&vars, &r, n, 0).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "InvalidModel: latin_hypercube con correlaciones necesita más muestras que variables correlacionadas (3 variables, samples = {n})"
+            ),
+            "N {n}"
+        );
+    }
+    assert!(draw_lhs(&vars, &r, 5, 0).is_ok());
+    let bad = vec![
+        vec![1.0, 0.9, -0.9],
+        vec![0.9, 1.0, 0.9],
+        vec![-0.9, 0.9, 1.0],
+    ];
+    assert!(draw_lhs(&vars, &bad, 500, 0).is_err());
+    // Without correlation any N is valid, down to N = 1 and N = 0.
+    let id: Vec<Vec<f64>> = (0..3)
+        .map(|i| (0..3).map(|j| f64::from(u8::from(i == j))).collect())
+        .collect();
+    assert_eq!(draw_lhs(&vars, &id, 1, 0).unwrap().x.len(), 1);
+    assert!(draw_lhs(&vars, &id, 0, 0).unwrap().x.is_empty());
+    assert!(draw_lhs(&vars, &[vec![1.0]], 10, 0).is_err());
 }
