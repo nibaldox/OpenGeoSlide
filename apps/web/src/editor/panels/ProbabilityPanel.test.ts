@@ -219,6 +219,39 @@ describe('ProbabilityPanel: variables', () => {
     expect(errorsText(m)).toContain("la variable 'c_m1' es lognormal: el valor del modelo (0) debe ser > 0");
   });
 
+  it('E19d.9 (R-U-08): un error del selector de material, de parámetro o de distribución se muestra una sola vez en la tarjeta', () => {
+    const once = (text: string, needle: string): number => text.split(needle).length - 1;
+    const d = docWith([SU], (x) => {
+      x.version = '0.9';
+      x.analysis.probabilistic = {
+        variables: [
+          { id: 'a', target: { material: 'zz', param: 'cohesion' }, dist: 'normal', sd: 1 }, // E-06: el material no existe
+          { id: 'b', target: { material: 'arc', param: 'cohesion' }, dist: 'normal', sd: 1 }, // E-08: undrained no admite cohesion
+          { id: 'c', target: { material: 'm1', param: 'ru' }, dist: 'lognormal', sd: 0.1 }, // E-12: ru = 0 con lognormal
+        ],
+        reliability: { method: 'taylor' },
+      };
+      x.materials[0]!.ru = 0;
+    });
+    const m = mountPanel(createEditorStore(d));
+    const errors = errorsText(m);
+    expect(once(errors, "usa el material 'zz', que no existe")).toBe(1);
+    expect(once(errors, "con model \"undrained\" no admite el parámetro 'cohesion'")).toBe(1);
+    expect(once(errors, 'es lognormal: el valor del modelo (0) debe ser > 0')).toBe(1);
+  });
+
+  it('E19d.9 (R-U-12): E-03 (sin confiabilidad ni sensibilidad) va junto a esas secciones, no dentro de la caja de variables', () => {
+    const d = docWith([], (x) => {
+      x.version = '0.9';
+      x.analysis.probabilistic = { variables: [{ id: 'c', target: { material: 'm1', param: 'cohesion' }, dist: 'normal', sd: 1, source: 'ensayos' }] };
+    });
+    const m = mountPanel(createEditorStore(d));
+    const e03 = 'analysis.probabilistic requiere reliability, sensitivity o ambos';
+    expect(errorsText(m)).toContain(e03);
+    const box = m.find((n) => n.props['data-testid'] === 'prob-variables')!;
+    expect(textOf(box)).not.toContain(e03);
+  });
+
   it('la fuente se guarda recortada y una variable de material sin fuente lleva la nota', () => {
     const { store, m } = activated();
     expect(m.find((n) => n.props['data-testid'] === 'prob-no-source')).toBeDefined();

@@ -79,6 +79,10 @@ export interface SearchGuardDeps {
   confirm: (options: { title: string; message: string; confirmLabel: string }) => Promise<boolean>;
   /** Aviso en pantalla (`notify('aviso', …)`). */
   warn: (text: string) => void;
+  /** El documento tiene errores de la validación local (E19d.9, R-U-06): el cálculo normal los informa; no se mide ni se pregunta el costo de una búsqueda que no va a correr. */
+  localErrors?: boolean;
+  /** Se llama con `true` cuando empieza la medición determinista y con `false` cuando termina (por éxito, error o cancelación), para deshabilitar «Calcular» y ofrecer «Cancelar cálculo». */
+  onMeasuring?: (measuring: boolean) => void;
 }
 
 /**
@@ -87,16 +91,21 @@ export interface SearchGuardDeps {
  * informa el error con su camino de siempre (o, tras una cancelación, queda sin hacer nada porque el cliente ya rechazó lo pendiente).
  */
 export async function guardSearchPerSample(d: SearchGuardDeps): Promise<'go' | 'stop'> {
+  // Un modelo inválido se rechaza con su error local: preguntar el costo de una búsqueda que no va a correr confunde (R-U-06).
+  if (d.localErrors) return 'go';
   const blocked = capMessage(d.samples);
   if (blocked) {
     d.warn(blocked);
     return 'stop';
   }
   let ms: number;
+  d.onMeasuring?.(true);
   try {
     ms = (await d.analyze(deterministicJson(d.json))).elapsed_ms;
   } catch (error) {
     return error instanceof Error && error.name === 'EngineCancelledError' ? 'stop' : 'go';
+  } finally {
+    d.onMeasuring?.(false);
   }
   const notice = costNotice(ms, d.samples);
   return (await d.confirm({ ...notice, confirmLabel: 'Calcular' })) ? 'go' : 'stop';

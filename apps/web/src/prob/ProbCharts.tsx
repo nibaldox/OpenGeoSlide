@@ -133,6 +133,8 @@ function OneLine({ sx, label = 'FS = 1', side }: { sx: (v: number) => number; la
 }
 
 export function HistogramFigure({ method, label }: { method: ReliabilityMethodOut; label: string }) {
+  // E19d.9 (R-U-10): cada histograma trae su propia trama; con varios métodos un `id` fijo se repetiría en el documento.
+  const hatchId = `${useId().replace(/:/g, '')}-hatch`;
   const h = method.histogram;
   if (!h) return null;
   const model = histogramModel(h);
@@ -158,7 +160,7 @@ export function HistogramFigure({ method, label }: { method: ReliabilityMethodOu
       }}
     >
       <defs>
-        <pattern id="pr-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <pattern id={hatchId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="6" className="pr-hatch-line" />
         </pattern>
       </defs>
@@ -170,7 +172,7 @@ export function HistogramFigure({ method, label }: { method: ReliabilityMethodOu
         return (
           <g key={b.index} data-count={b.count} data-below={b.below ? 'true' : 'false'}>
             <rect className={b.below ? 'pr-bar pr-bar-below' : 'pr-bar'} x={x} y={y} width={w} height={Math.max(0, M.top + PLOT_H - y)} />
-            {b.below ? <rect className="pr-bar-hatch" x={x} y={y} width={w} height={Math.max(0, M.top + PLOT_H - y)} fill="url(#pr-hatch)" /> : null}
+            {b.below ? <rect className="pr-bar-hatch" x={x} y={y} width={w} height={Math.max(0, M.top + PLOT_H - y)} fill={`url(#${hatchId})`} /> : null}
           </g>
         );
       })}

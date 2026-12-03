@@ -90,6 +90,14 @@ describe.skipIf(!probEngineBuilt)('E19d.5: presentación de E19c con el motor re
     expect(/data-testid="ca-pearson-0-1"[^>]*data-value="([^"]*)"/.exec(block)![1]).toBe(String(ca.pearson[0]![1]));
   });
 
+  it('E19c.7: con LHS la tarjeta dice que el intervalo de Wilson es una aproximación (supone ensayos independientes); con Monte Carlo no', async () => {
+    const lhs = await analyzeFixture('v101_lhs_store');
+    const t = text(html(lhs));
+    expect(t).toContain('Con LHS el intervalo de Wilson es una aproximación: supone ensayos independientes y LHS reduce la varianza, así que en la práctica es conservador.');
+    expect(html(lhs)).toContain('data-testid="pof-wilson-lhs"');
+    expect(html(mc)).not.toContain('pof-wilson-lhs');
+  });
+
   it('sin correlaciones declaradas no hay detalle de correlación lograda', () => {
     expect(html(truncada)).not.toContain('prob-correlation-achieved');
     expect(html(taylor)).toContain('data-testid="prob-correlations"'); // Taylor declara ρ pero no muestrea: sin correlation_achieved

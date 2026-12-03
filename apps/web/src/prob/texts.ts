@@ -79,6 +79,9 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
  * La frase de E19c.4 junto a la correlación lograda: ρ es la de los puntajes normales de la cópula, no el Pearson de los valores físicos.
  * La comparten la tarjeta y el PDF.
  */
+/** E19c.7: el intervalo de Wilson supone ensayos independientes; con LHS es una aproximación (en la práctica conservadora). */
+export const WILSON_LHS_NOTE = 'Con LHS el intervalo de Wilson es una aproximación: supone ensayos independientes y LHS reduce la varianza, así que en la práctica es conservador.';
+
 export const CORRELATION_ACHIEVED_NOTE =
   'ρ es la correlación de los puntajes normales de la cópula gaussiana, no el Pearson de los valores físicos: con truncamiento o distribuciones asimétricas los valores logrados difieren ' +
   '(ρ = −0,9 con c y φ truncadas da Pearson −0,84). Pearson y Spearman se calculan con todas las muestras, válidas o no.';

@@ -102,7 +102,7 @@ export interface UnitsDialog {
 }
 
 /** Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. */
-export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind): UnitsDialog {
+export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, hasProbabilistic = false): UnitsDialog {
   const name = to === 'imperial' ? 'imperial' : 'SI';
   const t = unitLabels(to);
   const f = unitLabels(from.kind === 'imperial' ? 'imperial' : 'SI');
@@ -128,7 +128,9 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind): UnitsDialo
     label: 'Convertir los valores',
     description:
       `Reescribe los números de ${f.length}, ${f.unitWeight}, ${f.stress} a ${t.length}, ${t.unitWeight}, ${t.stress}: coordenadas, radios y parámetros de longitud de la búsqueda, ` +
-      'γ, γsat y γw, c y q, y la carga lineal p. No cambian φ, ru, kh, kv ni los ángulos. El factor de seguridad no cambia.' +
+      'γ, γsat y γw, c y q, y la carga lineal p' +
+      `${hasProbabilistic ? ', y de las variables probabilísticas la desviación, el mínimo y el máximo de cada una (la media sale del dato convertido)' : ''}. ` +
+      'No cambian φ, ru, kh, kv ni los ángulos. El factor de seguridad no cambia.' +
       `${gammaW} Se deshace con un solo Ctrl+Z.`,
     recommended: true,
   };

@@ -13,6 +13,7 @@ import { boundsText, count, fixed, limitsText, pofCountText, percent, raw, trimm
 import {
   CORRELATION_ACHIEVED_NOTE,
   DIST_LABEL,
+  WILSON_LHS_NOTE,
   MODE_LABEL,
   RELIABILITY_LABEL,
   describeProbWarnings,
@@ -192,9 +193,11 @@ interface CardProps {
   length: 'm' | 'ft';
   taylorOnly: boolean;
   unitOf: (id: string) => string;
+  /** El método de confiabilidad es el hipercubo latino (E19c.7: Wilson es ahí una aproximación). */
+  latin: boolean;
 }
 
-function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf }: CardProps) {
+function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf, latin }: CardProps) {
   const label = METHOD_LABELS[m.method as MethodKind] ?? m.method;
   const noStats = m.status !== 'converged' || !m.fos;
   return (
@@ -222,6 +225,11 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf }:
                 <span className="small muted pr-ci" data-testid="pof-ci" data-low={raw(m.pof.ci_low)} data-high={raw(m.pof.ci_high)}>
                   {wilsonText(m.pof)}
                 </span>
+                {latin ? (
+                  <span className="small muted pr-ci" data-testid="pof-wilson-lhs">
+                    {WILSON_LHS_NOTE}
+                  </span>
+                ) : null}
                 {m.pof.bounds ? (
                   <span className="small pr-ci" data-testid="pof-bounds" data-low={raw(m.pof.bounds.low)} data-high={raw(m.pof.bounds.high)}>
                     Cotas con las {count(m.n_failed)} fallidas (como seguras / como fallas): {boundsText(m.pof.bounds)}
@@ -432,7 +440,7 @@ export function ProbResults({
       {rel?.correlation_achieved ? <CorrelationAchievedDetails prob={prob} achieved={rel.correlation_achieved} /> : null}
       {rel?.results.map((m) => {
         const det = report.results.find((r) => r.method === m.method);
-        return <MethodCard key={m.method} method={m} fosDeterministic={convergedFos(det)} length={length} taylorOnly={taylorOnly} unitOf={unitOf} />;
+        return <MethodCard key={m.method} method={m} fosDeterministic={convergedFos(det)} length={length} taylorOnly={taylorOnly} unitOf={unitOf} latin={rel?.method === 'latin_hypercube'} />;
       })}
       {prob.sensitivity?.results.map((s) => (
         <SensitivitySection key={s.method} s={s} report={report} unitOf={unitOf} length={length} />

@@ -225,6 +225,18 @@ describe.skipIf(!probEngineBuilt)('tarjeta probabilística con el motor real', (
     expect(Number(/data-testid="pof-bounds"[^>]*data-high="([^"]*)"/.exec(h)![1])).toBeCloseTo(208 / 300, 12);
   });
 
+  it('E19d.9 (R-U-10): cada histograma trae su propia trama (ids únicos) y la barra bajo FS = 1 apunta a la suya', () => {
+    const h = html(rajo); // Bishop y Spencer: dos histogramas
+    const ids = [...h.matchAll(/<pattern id="([^"]+)"/g)].map((m) => m[1]!);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(h).not.toContain('id="pr-hatch"');
+    // Las clases bajo FS = 1 (hay en Spencer; en Bishop ninguna) apuntan a la trama de su propia figura.
+    const used = [...h.matchAll(/fill="url\(#([^)]+)\)"/g)].map((m) => m[1]!);
+    expect(used.length).toBeGreaterThan(0);
+    for (const id of used) expect(ids).toContain(id);
+  });
+
   it('E19b: sin fallidas no hay cotas ni líneas de «fallidas vistas por otros métodos»', () => {
     const h = html(mc);
     expect(h).not.toContain('data-testid="pof-bounds"');

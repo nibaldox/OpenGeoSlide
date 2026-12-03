@@ -533,8 +533,8 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`);
-abre las ocho versiones.
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic`;
+abre las nueve versiones (v0.1 a v0.9).
 
 **La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
 cada uno, mira primero `model` y después los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y
@@ -4130,7 +4130,7 @@ arreglo en lugar de un objeto se rechaza con `InvalidModel: el documento no coin
 
 | campo | obligatorio | significado |
 |---|---|---|
-| `id` | sí | texto no vacío y único (E-04, E-04b) |
+| `id` | sí | texto no vacío, sin espacios al inicio ni al final (los de `char::is_whitespace` de Rust: espacio, tabulación, saltos de línea, U+00A0, U+0085, U+3000…) y único (E-04, E-04b). Dentro del id se admiten espacios |
 | `target` | sí | exactamente uno de `{"material", "param"}`, `{"water": "piezometric_shift"}` o `{"seismic": "kh"}` (E-05) |
 | `dist` | sí | `normal`, `lognormal`, `uniform` o `triangular` |
 | `sd` | en `normal` y `lognormal` | desviación de la variable, no de su logaritmo; finita y > 0 (E-11, E-11b) |
@@ -4220,7 +4220,7 @@ cópula si las variables se truncan: compárelo con `correlation_achieved`.
 - `search_per_sample` exige `analysis.search` (E-17) y no se admite con `taylor` (E-17).
 - Con `taylor`, `samples`, `seed` y `store_samples` no se admiten (E-18).
 - `fixed_surface` evalúa **una** superficie en todas las muestras: la de `analysis.surface` o, con `analysis.search`, la
-  superficie crítica de cada método con el modelo en la media, calculada una vez. `search_per_sample` repite la búsqueda
+  superficie crítica de cada método con el modelo en los valores del modelo, calculada una vez. `search_per_sample` repite la búsqueda
   completa en cada muestra; el motor no pone tope (la web sí, en 200; ver los límites).
 - Una muestra es **válida** si converge y su FS es finito y > 0. Las demás son fallidas y no entran en el denominador.
 
@@ -4242,7 +4242,7 @@ y `failed_evaluations`.
 | `span_sd` | finito en (0, 5] (E-20) | 2.0 |
 
 Para cada variable, un barrido de `points` valores equiespaciados entre `max(a, μ − span_sd·σ)` y `min(b, μ + span_sd·σ)` (para
-`uniform` y `triangular`, entre `min` y `max`), con las demás en la media y sobre la superficie fija. `sensitivity: {}` es válido.
+`uniform` y `triangular`, entre `min` y `max`), con las demás en su valor del modelo y sobre la superficie fija. `sensitivity: {}` es válido.
 
 ### La salida: `probabilistic`
 

@@ -212,7 +212,8 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
 
   const vb = `${BASE}/variables/${index}`;
   const mine = issues.filter((i) => i.path.startsWith(`${vb}/`) || i.path === vb);
-  const fieldPaths = new Set([`${vb}/id`, `${vb}/sd`, `${vb}/min`, `${vb}/max`]);
+  // Los campos que ya muestran su propio error (E19d.9, R-U-08): ni el selector de distribución ni los de material y parámetro lo repiten en la lista de la tarjeta.
+  const fieldPaths = new Set([`${vb}/id`, `${vb}/dist`, `${vb}/target/material`, `${vb}/target/param`, `${vb}/sd`, `${vb}/min`, `${vb}/max`]);
   const cardErrors = Object.fromEntries(mine.filter((i) => !fieldPaths.has(i.path)).map((i) => [i.path, i.text]));
   const commitWith = (next: VariableForm): void => {
     const r = variableFromForm(next);
@@ -722,7 +723,6 @@ export function ProbabilityPanel({ store }: { store: EditorStore }) {
               />
             ))}
             {sectionIssues(`${BASE}/variables`)}
-            {sectionIssues(BASE)}
             <div className="ep-actions">
               <button
                 ref={addRef}
@@ -741,6 +741,8 @@ export function ProbabilityPanel({ store }: { store: EditorStore }) {
             </div>
           </fieldset>
           {spec.variables.length >= 2 || (spec.correlations?.length ?? 0) > 0 ? <CorrelationsSection store={store} spec={spec} issues={issues} /> : null}
+          {/* E19d.9 (R-U-12): E-01 y E-03 son del bloque, no de las variables: van junto a Confiabilidad y Sensibilidad, donde se corrigen. */}
+          {sectionIssues(BASE)}
           <ReliabilitySection store={store} doc={doc} spec={spec} issues={issues} />
           <SensitivitySection store={store} spec={spec} issues={issues} />
         </>
