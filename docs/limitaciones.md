@@ -1514,11 +1514,14 @@ sus propios límites y devolvía un FS que tranquilizaba sobre un diseño que no
   resistencia de las pilas. El texto del puente, en la fila del diálogo, en el bloque «Revisión del muro» y en el PDF, es el mismo: «Las
   pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los
   mecanismos bajo el fondo.» **No se afirma que el FS sea conservador ni que esté del lado seguro**: la superficie puede pasar entre
-  pilas que en el muro trabajan juntas, y no hay un caso publicado que diga cuánto aportan. Un refuerzo `pile` necesita el tope
-  `capacity.shear` del perfil (0,6·f_y·A_w) y el catálogo de perfiles no da A_w, así que no se suma. La primera versión llevaba la franja
+  pilas que en el muro trabajan juntas, y no hay un caso publicado que diga cuánto aportan. La primera versión llevaba la franja
   rígida continua hasta el pie y bajo el fondo daba FHWA 2,027 frente a 1,563 sin ella (un 30 % más). El pie para la revisión es la punta
-  de la pila, (0; −D), por debajo de la franja. La representación física de las pilas bajo el fondo queda pendiente de una decisión del
-  usuario (MB-E34).
+  de la pila, (0; −D), por debajo de la franja. **Medición (MB-E34, X-34):** en cuatro muros, contar las pilas bajo el fondo como
+  pilotes pasivos con la presión de Ito y Matsui (eje vertical del fondo a la punta, tope de corte 0,6·F_y·d·t_w y de momento F_y·S_x)
+  subió el FS en todos: un 0,1 % con el eje en la cara y de un 3 a un 6 % con el eje en el centro de la franja. Ese FS varía de un 2 a
+  un 4 % según la malla de búsqueda, y los topes del perfil nunca gobernaron. El aumento depende de tomar como sobrecarga el suelo
+  retenido sobre el fondo, y ningún caso publicado lo respalda. Por eso las pilas no se modelan: el texto del diálogo nombra esa
+  medición y no dice que el FS sin pilas sea conservador.
 - **Sobrecarga.** Una carga uniforme desde el extremo izquierdo hasta la cara trasera del muro (el talón en el voladizo: el
   muro no cuenta la sobrecarga sobre el talón como peso).
 - **Agua** (solo la tablestaca, MB-E31.8): horizontal a la profundidad del documento, al mismo nivel a ambos lados del muro, como la

@@ -1998,6 +1998,20 @@ modelan («no valida el FS»), y no modelarlas no siempre es conservador (una su
    su causa. La batería de dominios del berlinés (MB-E33.8) con resolución comparable.
 
 
+5. **Resolución (3-dic, tras X-34): no se modelan.** X-34 (`docs/reviews/X34_PILAS.md`) midió cuatro muros. Contar las
+   pilas como pilotes pasivos con la presión de Ito y Matsui sube el FS en todos ellos: +0,1 % con el eje en la cara y +3 a
+   +6 % con el eje en el centro de la franja (con mallas finas; +9,8 % con la malla de 30³ del puente). El FS con pilas
+   varía ±2 a 4 % según la malla, y V_n y M_y nunca gobiernan. El aumento depende de una hipótesis sin caso publicado
+   que la respalde (la presión del suelo retenido sobre el fondo). La premisa de MB-E34 («no modelarlas no es
+   conservador») no se confirmó, así que los puntos 1 a 4 quedan sin efecto. El coordinador lo decide de forma
+   provisional porque es lo conservador y reversible. La pregunta al usuario quedó sin respuesta. Los cambios son estos:
+   - `PILES_NOTE` reemplaza la frase del catálogo (A_w) por lo medido: «En los muros medidos, contar las pilas como
+     pilotes pasivos (presión de Ito y Matsui) subió el FS entre un 0,1 % y un 6 %, según dónde se ubique su eje, y no hay
+     un caso publicado que lo valide.».
+   - `limitaciones.md` hace el mismo cambio en su fila y nombra la resolución.
+   - El texto común de la fila, del bloque y del PDF (MB-E32.12) no cambia. Ningún texto dice «conservador» ni «lado
+     seguro»: cuatro muros no lo prueban.
+
 ### MB-E36 · El barrido de λ de Morgenstern-Price sobre el bloque de suelo
 
 Evidencia: X-34 (§7) y X-36 (`docs/reviews/X36_MP.md`). En el modelo del puente del berlinés FHWA, con búsqueda circular
