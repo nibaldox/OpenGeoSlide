@@ -4,6 +4,8 @@
 // del modelo» y el aviso `taylor_not_at_mean`, `correlation_achieved`, el panel con la media y el CV de la distribución (uniforme y triangular asimétricas), las
 // tablas desplegadas sin desborde, `search_per_sample` con un modelo inválido (sin aviso de costo) y durante la medición (Calcular deshabilitado y Cancelar),
 // los ids con espacios de borde rechazados, las notas del PDF, claro y oscuro a 1440 y a 390 con axe (sin violaciones serias ni críticas) y sin errores de consola.
+// M2-E5 · E19e (RM2-F): la triangular angosta (σ nominal no nula), la lognormal angosta (σ y límites visibles en tarjeta, aviso y PDF) y la lognormal de CV 0,5
+// con Taylor (aviso `taylor_distribution_sensitive` en la tarjeta y el PDF).
 //
 // Uso (desde la raíz del repo, con `vite preview` de apps/web/dist en el puerto 5273):
 //   TMPDIR=<scratch> OGS_REPO=$PWD OGS_URL=http://127.0.0.1:5273/ OGS_BIN=<ogs de este árbol> OGS_Q=<e2e-support> node docs/m2/e2e/m2_wc.mjs
@@ -390,6 +392,87 @@ if (process.env.M2_WC_SIN_MATRIZ !== '1') {
       }
       await browser.close();
     }
+  }
+}
+
+// ═════════ 10. E19e (RM2-F): σ nominal estable, σ y límites visibles, aviso `taylor_distribution_sensitive` ═════════
+{
+  const { browser, page } = await launchTap({ theme: 'light', viewport: { width: 1440, height: 900 } });
+  await start(page);
+  const SENSITIVE = (pn, pl) => `Las PoF con β normal (${pn}) y con β lognormal (${pl}) difieren en más de 10 %: la forma supuesta de la distribución del FS domina el resultado. Taylor no la determina; use Monte Carlo o LHS.`;
+  const rowOf = async () => norm(await page.locator('[data-testid="prob-variables"] tr[data-variable="su"]').innerText());
+
+  // 10.1 triangular angosta [49,9999999; 50,0000001]: la σ nominal ya no se cancela (antes 0 y `prob_constant_fos`)
+  {
+    const name = 'm2we5_triangular_angosta';
+    const cliR = cli(name).probabilistic.reliability.results[0];
+    const rep = await calc(page, name);
+    const t0 = rep.probabilistic.reliability.results[0];
+    step('[triangular angosta] el motor da σ del FS > 0 (7,85e-10), β y sin `prob_constant_fos` (antes σ 0 y β nulos)', t0.fos.sd > 7.8e-10 && t0.fos.sd < 7.9e-10 && near(t0.fos.sd, cliR.fos.sd, 1e-15) && typeof t0.beta.normal === 'number' && !t0.warnings.includes('prob_constant_fos'), { sd: t0.fos.sd, beta: t0.beta, warnings: t0.warnings });
+    step('[triangular angosta] σ nominal de la variable = 4,0824830e-8 (a 1e-9 relativo)', near(rep.probabilistic.variables[0].sd / 4.082482952346923e-8, 1, 1e-9), { sd: rep.probabilistic.variables[0].sd });
+    const row = await rowOf();
+    const txt = norm(await card(page, 'bishop').innerText());
+    step('[triangular angosta] tarjeta: la tabla de variables muestra σ 4,08e-8 kPa (no «0,0000») y los dos límites distintos', row.includes('4,08e-8 kPa') && !/ 0,0000 kPa/.test(row) && row.includes('[49,9999999; 50,0000001]') && !row.includes('[50; 50]'), { row });
+    step('[triangular angosta] tarjeta: σ del FS 7,85e-10 (no 0,0000), β normal presente y sin la nota de FS constante', txt.includes('7,85e-10') && !/σ = 0/.test(txt) && (await dv(page, 'bishop', 'beta-normal')) !== null, { txt: txt.slice(0, 300) });
+    const pdf = await pdfOf(page, 'm2we5_triangular_pdf');
+    step('[triangular angosta] PDF: σ 4,0825e-8 kPa y los límites [49,9999999; 50,0000001], nunca [50; 50]', pdf.flow.includes('4,0825e-8 kPa') && pdf.flow.includes('[49,9999999; 50,0000001]') && !pdf.flow.includes('[50; 50]'), { f: pdf.flow.match(/Triangular.{0,160}/)?.[0] });
+    await showView(page, 'Resultados');
+    await page.screenshot({ path: path.join(OUT, 'e19e_triangular_angosta_claro_1440.png') });
+  }
+
+  // 10.2 lognormal angosta truncada [49,99999; 50,00001]: σ efectiva 5,77e-6 y límites distintos en tarjeta, aviso y PDF
+  {
+    const name = 'm2we5_lognormal_angosta';
+    const rep = await calc(page, name);
+    const t0 = rep.probabilistic.reliability.results[0];
+    const ev = rep.probabilistic.variables[0];
+    step('[lognormal angosta] el motor: σ efectiva 5,7735e-6, límites 49,99999 y 50,00001 y el aviso `taylor_not_at_mean`', near(ev.effective_sd / 5.773502693728714e-6, 1, 1e-9) && ev.lower === 49.99999 && ev.upper === 50.00001 && t0.warnings.includes('taylor_not_at_mean'), { ev, w: t0.warnings });
+    const row = await rowOf();
+    step('[lognormal angosta] tarjeta: σ efectiva 5,77e-6 kPa (antes «0,0000») y límites [49,99999; 50,00001] trunca (antes [50; 50])', row.includes('5,77e-6 kPa') && !/ 0,0000 kPa/.test(row) && row.includes('[49,99999; 50,00001] trunca') && !row.includes('[50; 50]'), { row });
+    const li = norm(await page.locator('[data-testid="prob-not-at-mean"] li').first().innerText());
+    step('[lognormal angosta] el detalle del aviso dice «σ 5,774e-6 kPa» (antes «σ 0 kPa») y conserva los atributos sin redondeo', li.includes('σ 5,774e-6 kPa') && !/σ 0 kPa/.test(li) && near(Number(await page.locator('[data-testid="prob-not-at-mean"] li').first().getAttribute('data-effective-sd')), ev.effective_sd, 1e-20), { li });
+    const pdf = await pdfOf(page, 'm2we5_lognormal_angosta_pdf');
+    step('[lognormal angosta] PDF: σ de la distribución 5,7735e-6 kPa, los límites distintos y el aviso con su lista', pdf.flow.includes('5,7735e-6 kPa') && pdf.flow.includes('[49,99999;') && pdf.flow.includes('50,00001]') && !pdf.flow.includes('[50; 50]') && pdf.flow.includes('Variables de Taylor con otra media o desviación') && pdf.flow.includes('Taylor evalúa en los valores del modelo con las desviaciones nominales (Duncan 2000). En su,'), { f: pdf.flow.match(/Lognormal.{0,160}/)?.[0] });
+    await showView(page, 'Resultados');
+    await page.screenshot({ path: path.join(OUT, 'e19e_lognormal_angosta_claro_1440.png') });
+  }
+
+  // 10.3 lognormal CV 0,5 con Taylor: el aviso de hipótesis de distribución en la tarjeta y el PDF
+  {
+    const name = 'm2we5_lognormal_cv05';
+    const rep = await calc(page, name);
+    const t0 = rep.probabilistic.reliability.results[0];
+    const cliR = cli(name).probabilistic.reliability.results[0];
+    const text = SENSITIVE('53,1 %', '62,5 %');
+    step('[CV 0,5] el motor avisa `taylor_distribution_sensitive` (Φ(−β_N) 0,5315 frente a 0,6248) y no `taylor_not_at_mean`', t0.warnings.includes('taylor_distribution_sensitive') && !t0.warnings.includes('taylor_not_at_mean') && JSON.stringify(t0.warnings) === JSON.stringify(cliR.warnings) && near(t0.beta.pof_normal, 0.5314916505824709, 1e-9) && near(t0.beta.pof_lognormal, 0.624841160280952, 1e-9), { w: t0.warnings, b: t0.beta });
+    const txt = norm(await card(page, 'bishop').innerText());
+    step('[CV 0,5] la tarjeta dice el texto del contrato con las dos PoF (53,1 % y 62,5 %) y no muestra el código', txt.includes(text) && !txt.includes('taylor_distribution_sensitive'), { txt: txt.slice(0, 500) });
+    step('[CV 0,5] es un aviso (no una nota) en la tarjeta', /<strong>Aviso:<\/strong> Las PoF con β normal/.test(await card(page, 'bishop').innerHTML()));
+    const pdf = await pdfOf(page, 'm2we5_cv05_pdf');
+    step('[CV 0,5] el PDF trae el mismo aviso con las dos PoF', pdf.flow.includes(text), { f: pdf.flow.match(/Las PoF con.{0,220}/)?.[0] });
+    await showView(page, 'Resultados');
+    await page.screenshot({ path: path.join(OUT, 'e19e_cv05_claro_1440.png') });
+    // V101 (lognormal c, φ, γ con Taylor) lo dispara también: el aviso no cambia ninguna cifra
+    const repV = await calc(page, 'v101_taylor');
+    const tv = repV.probabilistic.reliability.results[0];
+    step('[V101 Taylor] dispara `taylor_distribution_sensitive` (PoF 0,465 % con β normal y 0,158 % con β lognormal) y conserva β (2,6005 y 2,9520)', tv.warnings.includes('taylor_distribution_sensitive') && near(tv.beta.lognormal, 2.9519966, 1e-6) && near(tv.beta.normal, 2.6005086, 1e-6), { w: tv.warnings, b: tv.beta });
+    step('[V101 Taylor] la tarjeta dice «Las PoF con β normal (0,465 %) y con β lognormal (0,158 %)»', norm(await card(page, 'bishop').innerText()).includes('Las PoF con β normal (0,465 %) y con β lognormal (0,158 %) difieren en más de 10 %'));
+  }
+  await axeRun(page, 'E19e claro 1440');
+  await noOverflow(page, 'E19e 1440');
+  await browser.close();
+  // oscuro y 390 (tabla de variables con la lognormal angosta)
+  for (const [theme, width] of [['dark', 1440], ['light', 390], ['dark', 390]]) {
+    const { browser: b2, page: p2 } = await launchTap({ theme, viewport: { width, height: width === 390 ? 844 : 900 } });
+    await start(p2);
+    await calc(p2, 'm2we5_lognormal_angosta');
+    await p2.evaluate(() => document.querySelectorAll('[data-testid="prob-results"] details').forEach((d) => (d.open = true)));
+    const row = norm(await p2.locator('[data-testid="prob-variables"] tr[data-variable="su"]').innerText());
+    step(`[E19e ${theme} ${width}] la tabla de variables conserva σ 5,77e-6 y los límites distintos`, row.includes('5,77e-6 kPa') && row.includes('[49,99999; 50,00001] trunca'), { row });
+    await noOverflow(p2, `E19e ${theme} ${width}`);
+    await axeRun(p2, `E19e ${theme} ${width}`);
+    await p2.screenshot({ path: path.join(OUT, `e19e_${theme}_${width}.png`) });
+    await b2.close();
   }
 }
 
