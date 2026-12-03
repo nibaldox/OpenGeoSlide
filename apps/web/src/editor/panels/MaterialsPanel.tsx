@@ -306,7 +306,7 @@ function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
         {RIGID_PROTECTED_TEXT}
       </p>
       <div className="ep-grid">
-        <LabeledField label="Modelo" scope={scope} mode="text" value={modelLabel} readOnly noteId={noteId} onChange={() => undefined} onFocus={select} />
+        <LabeledField label="Modelo" scope={scope} mode="text" value={modelLabel} path={`/materials/${index}/model`} readOnly noteId={noteId} onChange={() => undefined} onFocus={select} />
         {[...fields.before, ...fields.variable, ...fields.after].map(({ key, label, unit, mode }) => (
           <LabeledField
             key={key}
