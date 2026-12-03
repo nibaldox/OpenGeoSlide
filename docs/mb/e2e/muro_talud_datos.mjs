@@ -18,6 +18,8 @@
 //     invertido), dominio con empotramiento (m8_sheet_d1_5 y das_std ya no bloquean por dominio corto: Bishop 4,424 y 4,383 bajo la
 //     punta), tabla 6 de FHWA (m8_table6 crea el talud), muros no factibles (el ítem sigue deshabilitado) y HUD del voladizo con el
 //     mismo mínimo que el chip (chip_A y chip_C: el deslizamiento sin pasivo);
+//   - MB-E33 (P3-T1), puente talud → muro: la resistencia residual del talud (strength_state «residual»: el muro recibe φ′ = 10° y la fila
+//     y el aviso dicen cuál era la de pico), la anisotropía y las juntas (filas «No se traslada» y aviso sin «No falta ningún dato»);
 //   - sin desborde horizontal a 390 y a 1440, axe sin violaciones serias ni críticas con el diálogo abierto, ningún «_» visible
 //     y sin errores de consola ni de página.
 //
@@ -25,7 +27,7 @@
 // Uso: OGS_URL=http://127.0.0.1:5236/ OGS_Q=<carpeta con playwright-core y axe-core> node docs/mb/e2e/muro_talud_datos.mjs
 // Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_CHROME (Chrome; por
 // omisión /usr/bin/google-chrome-stable), OUT (por omisión $TMPDIR/muro_talud_datos; escribe `muro_talud_datos.json` y las
-// capturas). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
+// capturas), OGS_SOLO=e33 (solo los recorridos de MB-E33). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -190,6 +192,11 @@ async function recorrido(browser, tema, vp) {
   const shot = (page, n) => page.screenshot({ path: path.join(OUT, `${n}-${tema === 'dark' ? 'oscuro' : 'claro'}-${vp.w}.png`) });
   const completo = vp.w >= 1000; // los cálculos con el motor, solo a 1440: a 390 se mide el diálogo
   try {
+    // OGS_SOLO=e33 corre solo los recorridos de MB-E33 (P3-T1); la puerta final es el guion completo.
+    if (process.env.OGS_SOLO === 'e33') {
+      await mbE33(browser, tema, vp, tag, completo, shot);
+      return;
+    }
     // 1. S2: el selector de k_h.
     let { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
     await preparar(page, 'sintetico_s2_muro');
@@ -243,8 +250,9 @@ async function recorrido(browser, tema, vp) {
     const body = f.find((x) => x.id === 'body');
     const piles = f.find((x) => x.id === 'piles');
     check(`${tag}: FHWA: la franja rígida va de y = 0,00 (el fondo) a la coronación`, !!body && /de y = 0,00 a y = 10,00 m/.test(body.texto), { fila: body?.texto });
-    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan (…): es el lado seguro», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan \(el catálogo de perfiles no da el área del alma para su capacidad al corte\): es el lado seguro/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
-    check(`${tag}: FHWA: la fila de las pilas dice «las pilas bajo el fondo no se cuentan: conservador» y «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan: conservador/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
+    // MB-E33.6 (P3-T2) reescribe estos textos sin «conservador» ni «lado seguro»: aquí se pide lo que valía antes y vale después.
+    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
+    check(`${tag}: FHWA: la fila de las pilas dice que las pilas bajo el fondo no se cuentan y es «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
     const parrafo = ((await dialogo(page).locator('p').first().textContent()) ?? '').replace(/\s+/g, ' ');
     check(`${tag}: el diálogo dice la dirección del talud: «En el talud, el terreno retenido queda a la izquierda (x < 0).» (MB-E31.10)`, parrafo.includes('En el talud, el terreno retenido queda a la izquierda (x < 0).'), { parrafo: parrafo.slice(-160) });
     check(`${tag}: FHWA: sin cortes ni desborde con las filas nuevas`, await sinDesborde(page), {});
@@ -307,6 +315,9 @@ async function recorrido(browser, tema, vp) {
 
     // 5. MB-E32 (P3-S2): sismo solo vertical, dominio con empotramiento, tabla 6, muros no factibles y HUD del voladizo.
     await mbE32(browser, tema, vp, tag, completo, shot);
+
+    // 6. MB-E33 (P3-T1): el puente talud → muro (resistencia residual, anisotropía y juntas).
+    await mbE33(browser, tema, vp, tag, completo, shot);
   } catch (error) {
     check(`${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 400) });
   }
@@ -427,6 +438,147 @@ async function mbE32(browser, tema, vp, tag, completo, shot) {
     await shot(page, `hud-${clave}`);
     await ctx.close();
   }
+}
+
+// ── MB-E33 (P3-T1): el puente talud → muro ────────────────────────────────────────────────────────────────
+
+const ITEM_TALUD_MURO = 'Diseñar un muro desde este talud…';
+/** Corte de 7 m en arena (la lente W: `residual.ogs.json`), con la búsqueda circular que el editor admite para calcular. */
+function taludE33(titulo, material, analysis = {}) {
+  return {
+    format: 'opengeoslide',
+    version: '0.8',
+    meta: { id: 'w-estrato', title: titulo },
+    units: 'SI',
+    materials: [{ id: 'arena', name: 'Arena', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 35, ...material }],
+    regions: [
+      { material: 'arena', polygon: [[0, -0.83], [0, 7], [22, 7], [22, 0], [44, 0], [44, -0.83]] },
+      { material: 'arena', polygon: [[0, -11], [0, -0.83], [44, -0.83], [44, -11]] },
+    ],
+    analysis: { methods: ['bishop'], slices: 40, search: { type: 'circular_entry_exit', entry: [7, 14], exit: [23, 35], n_entry: 8, n_exit: 8, n_radius: 8, max_radius_factor: 3 }, ...analysis },
+  };
+}
+const JUNTA_DEBIL = { dip: 30, dip_direction: 'right', a: 20, b: 30, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 10 } };
+
+async function abrirTalud(browser, { theme, w, h }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+  await ctx.addInitScript((t) => {
+    try {
+      localStorage.setItem('ogs.onboarding.v1', 'seen');
+      localStorage.setItem('ogs.theme.v1', t);
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, theme);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(20000);
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+  });
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+  return { ctx, page };
+}
+async function abrirDocumentoTalud(page, nombre, documento) {
+  await page.setInputFiles('[data-testid="file-open"]', { name: `${nombre}.ogs.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(documento)) });
+  await page.waitForTimeout(500);
+}
+async function abrirPuenteTalud(page) {
+  await archivo(page).click();
+  await page.getByRole('button', { name: ITEM_TALUD_MURO, exact: true }).click();
+  await dialogo(page).waitFor({ state: 'visible', timeout: 15000 });
+  await page.waitForTimeout(250);
+}
+const crearMuro = (page) => dialogo(page).getByRole('button', { name: 'Crear el muro', exact: true });
+async function tipoDeMuro(page, nombre) {
+  await dialogo(page).getByRole('radio', { name: nombre, exact: true }).check();
+  await page.waitForTimeout(80);
+  return filas(page);
+}
+/** Crea el muro y devuelve el aviso de arranque y el φ′ del paso «Suelo» (su resumen: «γ 18 kN/m³ · φ′ 10°»), o `null` sin resumen. */
+async function crearMuroYLeer(page, conPhi = true) {
+  await crearMuro(page).click();
+  await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+  await page.waitForTimeout(300);
+  const aviso = await page.evaluate(() => [...document.querySelectorAll('.banner[role="status"]')].map((e) => e.textContent.trim()).find((x) => /^Muro creado desde el talud/.test(x)) ?? null);
+  const resumen = conPhi ? await page.evaluate(() => document.querySelector('#wa-tab-suelo')?.closest('.ua-step-row')?.querySelector('.ua-step-sub')?.textContent.trim() ?? null) : null;
+  const phi = /φ′ ([\d,]+)°/.exec(resumen ?? '')?.[1] ?? null;
+  return { aviso, phi: phi === null ? null : numeroDe(phi), resumen };
+}
+
+/** MB-E33.2 (R-W-02): resistencia residual, anisotropía y juntas del talud en el puente talud → muro. */
+async function mbE33(browser, tema, vp, tag, completo, shot) {
+  const SENTENCIA = 'se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = 35,0°, c′ = 0,0 kPa: elija en el muro cuál corresponde al diseño';
+  const TABLESTACA = 'Tablestaca en voladizo';
+  const casos = {
+    residual: taludE33('Suelo residual propio', { residual: { cohesion: 0, friction_angle: 10 } }, { strength_state: 'residual' }),
+    pico: taludE33('Suelo con residual sin usar', { residual: { cohesion: 0, friction_angle: 10 } }),
+    anisotropia: taludE33('Suelo anisótropo', { anisotropy: [[-90, 0.5], [90, 0.5]] }),
+    juntas: taludE33('Suelo con junta débil', { joints: [JUNTA_DEBIL] }),
+    control: taludE33('Suelo sin leyes', {}),
+  };
+  for (const [nombre, d] of Object.entries(casos)) writeFileSync(path.join(OUT, `e33-${nombre}.ogs.json`), JSON.stringify(d, null, 2));
+
+  // Residual: el muro recibe 10°, la fila y el aviso dicen cuál era la de pico.
+  let { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+  await abrirDocumentoTalud(page, 'residual', casos.residual);
+  await abrirPuenteTalud(page);
+  for (const tipo of ['Muro en voladizo', 'Muro berlinés anclado', TABLESTACA]) {
+    const f = await tipoDeMuro(page, tipo);
+    const phi = f.find((x) => x.id === 'retained-phi');
+    check(`${tag}: residual (${tipo}): la fila de φ′ es «Se convierte», copia 10,0° y dice «${SENTENCIA}»`, !!phi && phi.estado === 'convert' && /10,0°/.test(phi.texto) && phi.texto.includes(SENTENCIA), { fila: phi?.texto });
+  }
+  const g = await tipoDeMuro(page, TABLESTACA);
+  check(`${tag}: residual: ninguna fila bloquea y «Crear el muro» queda habilitado`, g.every((x) => x.estado !== 'block') && (await crearMuro(page).isEnabled()), { estados: g.map((x) => x.estado) });
+  check(`${tag}: residual: sin desborde ni «_» visibles con el diálogo abierto`, (await sinDesborde(page)) && (await guionesBajos(page)).length === 0, { hits: await guionesBajos(page) });
+  const violaciones = await axeSerious(page);
+  check(`${tag}: residual: axe sin violaciones serias ni críticas con el diálogo abierto`, violaciones.length === 0, { violaciones });
+  await shot(page, 'e33-residual');
+  const creado = await crearMuroYLeer(page);
+  check(`${tag}: residual: la tablestaca creada trae φ′ = 10° y no 35° (resumen del paso «Suelo»)`, creado.phi === 10, { resumen: creado.resumen });
+  check(
+    `${tag}: residual: el aviso nombra «la resistencia de pico (se copió la residual)» y no dice «No falta ningún dato»`,
+    !!creado.aviso && creado.aviso.includes('No se trasladó: la resistencia de pico (se copió la residual).') && !/No falta ningún dato/.test(creado.aviso),
+    { aviso: creado.aviso },
+  );
+  await shot(page, 'e33-residual-muro');
+  await ctx.close();
+
+  // Residual definida y no usada (estado de pico): se copia el pico y la fila nombra la residual.
+  ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+  await abrirDocumentoTalud(page, 'pico', casos.pico);
+  await abrirPuenteTalud(page);
+  const fp = await tipoDeMuro(page, TABLESTACA);
+  const sin = fp.find((x) => x.id === 'retained-residual-unused');
+  check(`${tag}: pico con residual definida: la fila nombra la residual como «No se traslada» y φ′ se copia con 35,0°`, !!sin && sin.estado === 'skip' && /φ′ = 10,0°, c′ = 0,0 kPa/.test(sin.texto) && fp.find((x) => x.id === 'retained-phi')?.estado === 'copy', { fila: sin?.texto });
+  await ctx.close();
+
+  // Anisotropía y juntas: filas «No se traslada» y aviso sin «No falta ningún dato».
+  for (const [clave, etiqueta, fila, nombrado] of [['anisotropia', 'anisotropía', 'retained-anisotropy', 'anisotropía'], ['juntas', 'junta débil', 'retained-joints', 'juntas']]) {
+    ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+    await abrirDocumentoTalud(page, clave, casos[clave]);
+    await abrirPuenteTalud(page);
+    for (const tipo of ['Muro en voladizo', 'Muro berlinés anclado', TABLESTACA]) {
+      const f = await tipoDeMuro(page, tipo);
+      const r = f.find((x) => x.id === fila);
+      check(`${tag}: ${etiqueta} (${tipo}): la fila dice «No se traslada» y no hay bloqueo`, !!r && r.estado === 'skip' && /No se traslada/.test(r.texto) && f.every((x) => x.estado !== 'block'), { fila: r?.texto });
+    }
+    await tipoDeMuro(page, TABLESTACA);
+    const { aviso, phi, resumen } = await crearMuroYLeer(page);
+    check(`${tag}: ${etiqueta}: el aviso dice «No se trasladó: ${nombrado}.» y no «No falta ningún dato»; copia φ′ = 35°`, !!aviso && aviso.includes(`No se trasladó: ${nombrado}.`) && !/No falta ningún dato/.test(aviso) && phi === 35, { aviso, resumen });
+    if (clave === 'juntas') await shot(page, 'e33-juntas-muro');
+    await ctx.close();
+  }
+
+  // Control: sin leyes, «No falta ningún dato» sigue diciéndose.
+  ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+  await abrirDocumentoTalud(page, 'control', casos.control);
+  await abrirPuenteTalud(page);
+  const fc = await tipoDeMuro(page, TABLESTACA);
+  const { aviso } = await crearMuroYLeer(page, false);
+  check(`${tag}: control sin leyes: ninguna fila nueva y el aviso conserva «No falta ningún dato»`, fc.every((x) => x.estado === 'copy' || x.id === 'search') && !fc.some((x) => /anisotropy|joints|residual|other/.test(x.id)) && !!aviso && /No falta ningún dato\./.test(aviso) && !/No se trasladó/.test(aviso), { aviso, estados: fc.map((x) => x.estado) });
+  await ctx.close();
 }
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
