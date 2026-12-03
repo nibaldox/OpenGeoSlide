@@ -17,3 +17,15 @@ export function applyCommands(store: EditorStore, label: string, commands: reado
     store.endGesture();
   }
 }
+
+/**
+ * Despacha un comando y dice si el reductor lo rechazó por una regla que el usuario debe conocer (la protección del material del muro, MB-E33.9 y
+ * MB-E33.10): el texto del aviso, o `null` si entró o si no pasó por otra causa. Los formularios lo usan para no cerrarse ni dar por aplicado un valor
+ * que el modelo no tiene.
+ */
+export function applyPanelCommand(store: EditorStore, command: EditorCommand): string | null {
+  const before = store.getState().refusal?.n ?? 0;
+  store.dispatch(command);
+  const refusal = store.getState().refusal;
+  return refusal !== undefined && refusal.n > before ? refusal.text : null;
+}

@@ -1,8 +1,9 @@
-import { useContext, useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
 import { hoekBrownParameters } from '../state/hoekBrown';
 import type { Material, MaterialModel } from '../../engine/types';
 import type { EditorStore, ModelDoc } from '../types';
+import { applyPanelCommand } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
 import { MaterialV08Blocks, bartonBandisHints } from './MaterialV08';
 import { DocEpochContext, useDraft, useStoreSelector } from './useStoreSelector';
@@ -356,7 +357,8 @@ function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
 
   const commitWith = (next: MaterialForm): void => {
     const { commit: value } = evaluateMaterialCard(next, material, { otherIds, editing: material });
-    if (value) store.dispatch(materialUpsertCommand(value));
+    // MB-E33.10.d: si el reductor rechaza el valor (c′ = 5000 kPa con φ′ = 45° está reservado al muro), la tarjeta vuelve a lo que tiene el modelo.
+    if (value && applyPanelCommand(store, materialUpsertCommand(value)) !== null) reset();
   };
   const commit = (): void => commitWith(form);
   const select = (): void => store.dispatch({ type: 'ui/select', selection: { kind: 'material', materialId: material.id } });
@@ -463,7 +465,13 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
     return { form: initial, baseline: initial === null ? null : JSON.stringify(initial) };
   }, []);
   const form = draft.form;
-  const setForm = (next: MaterialForm | null): void => setDraft({ form: next, baseline: draft.baseline });
+  // MB-E33.10.d: el reductor rechazó el material (c′ = 5000 kPa con φ′ = 45° está reservado al muro): el formulario sigue abierto con el motivo.
+  const [rejected, setRejected] = useState<string | null>(null);
+  const rejectedId = useId();
+  const setForm = (next: MaterialForm | null): void => {
+    setRejected(null);
+    setDraft({ form: next, baseline: draft.baseline });
+  };
   const u = unitLabels(units);
   const open = form !== null;
   // R16c: el formulario abierto con cambios sin agregar es un borrador pendiente (el material nuevo solo entra al modelo con «Agregar material»).
@@ -551,13 +559,23 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
         <MaterialExtras form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
         <MaterialV08Blocks form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
       </div>
+      {rejected === null ? null : (
+        <p id={rejectedId} className="ep-error" data-testid="material-reserved">
+          {rejected}
+        </p>
+      )}
       <div className="ep-actions">
         <button
           type="button"
           disabled={!outcome.ok}
+          aria-describedby={rejected === null ? undefined : rejectedId}
           onClick={() => {
             if (!outcome.ok) return;
-            store.dispatch(materialUpsertCommand(outcome.value));
+            const refusal = applyPanelCommand(store, materialUpsertCommand(outcome.value));
+            if (refusal !== null) {
+              setRejected(refusal);
+              return;
+            }
             setForm(null);
           }}
         >

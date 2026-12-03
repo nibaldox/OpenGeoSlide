@@ -111,14 +111,14 @@ describe('MB-E33.9 · lo que sigue permitido', () => {
     expect(next.refusal).toBeUndefined();
   });
 
-  it('agregar un material nuevo (también uno con las propiedades del muro: queda protegido desde entonces)', () => {
+  it('agregar un material nuevo; uno con las propiedades del muro ya no (MB-E33.10.d: solo el puente crea el muro)', () => {
     const s = fresh();
     const next = reduce(s, { type: 'material/upsert', material: mat('m3') });
     expect(next.doc.materials.map((m) => m.id)).toEqual(['m1', RIGID_MATERIAL_ID, 'm3']);
     const rigidCopy = mat('m4', { cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION });
-    const next2 = reduce(next, { type: 'material/upsert', material: rigidCopy });
-    expect(next2.doc.materials).toHaveLength(4);
-    refused(next2, { ...rigidCopy, friction_angle: 30 });
+    const refusedCopy = reduce(next, { type: 'material/upsert', material: rigidCopy });
+    expect(refusedCopy.doc).toBe(next.doc);
+    expect(refusedCopy.refusal?.text).toContain('está reservado al muro que crea el puente');
   });
 
   it('un suelo propio con el id reservado que no cumple el criterio sigue editable', () => {

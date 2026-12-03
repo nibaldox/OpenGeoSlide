@@ -17,7 +17,7 @@ import type {
   Selection,
   UiAction,
 } from '../types';
-import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT } from '../../bridge/rigidMaterial';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
@@ -351,7 +351,8 @@ function evaluateCommand(doc: ModelDoc, cmd: EditorCommand): { next: ModelDoc | 
 /** El texto del rechazo si `next` rompería la protección del muro, o `null`. */
 function protectionRefusal(doc: ModelDoc, cmd: EditorCommand, next: ModelDoc): string | null {
   if (cmd.type === 'doc/load') return null;
-  return protectionBreach(doc, next) === null ? null : RIGID_PROTECTED_TEXT;
+  const breach = protectionBreach(doc, next);
+  return breach === null ? null : breach === 'created' ? RIGID_RESERVED_TEXT : RIGID_PROTECTED_TEXT;
 }
 
 function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {

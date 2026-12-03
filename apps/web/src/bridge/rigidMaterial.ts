@@ -69,6 +69,12 @@ export function usesReservedId(m: RigidCandidate, units: RigidUnits): boolean {
 export const RIGID_PROTECTED_TEXT =
   'Este material representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
 
+/**
+ * El texto del rechazo al crear el criterio a mano o volver protegido un material (MB-E33.10.d): solo el puente crea el muro. Un archivo abierto con un
+ * material natural que cumple el criterio sigue tratándose como muro (límite documentado en `docs/limitaciones.md`).
+ */
+export const RIGID_RESERVED_TEXT = `c′ = ${RIGID_COHESION} kPa con φ′ = ${RIGID_FRICTION}° (o el id «${RIGID_MATERIAL_ID}» con el nombre «${RIGID_NAME}») está reservado al muro que crea el puente; use otro valor.`;
+
 /** El texto del diagnóstico (MB-E33.1). */
 export function reservedIdText(name: string): string {
   return `El material «${name}» usa el identificador reservado «${RIGID_MATERIAL_ID}» pero no tiene las propiedades de la región rígida del puente; no se trata como muro.`;

@@ -68,3 +68,27 @@ describe('protectionBreach · lo permitido', () => {
     expect(protectionBreach(doc([own]), doc([{ ...own, friction_angle: 33 }]))).toBeNull();
   });
 });
+
+describe('protectionBreach · created (un material pasa a ser protegido, MB-E33.10.d)', () => {
+  it('un material nuevo con las propiedades del muro (o con su id y nombre) en un modelo sin muro', () => {
+    expect(protectionBreach(doc([base()]), doc([base(), wallA({ id: 'm3', name: 'M3' })]))).toBe('created');
+    expect(protectionBreach(doc([base()]), doc([base(), wallB({ cohesion: 80, friction_angle: 35 })]))).toBe('created');
+  });
+  it('un suelo existente que pasa a cumplir el criterio (editado a 5000 kPa y 45°, o con el nombre del muro y el id reservado)', () => {
+    expect(protectionBreach(doc([base()]), doc([base({ cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION })]))).toBe('created');
+    const own = base({ id: RIGID_MATERIAL_ID, name: 'Arena natural' });
+    expect(protectionBreach(doc([own]), doc([{ ...own, name: RIGID_NAME }]))).toBe('created');
+  });
+  it('una roca imperial (5000 psf) que al cambiar solo la etiqueta a SI cumpliría el criterio', () => {
+    const rock = base({ id: 'roca', name: 'Roca', cohesion: 5000, friction_angle: 45 });
+    expect(protectionBreach(doc([rock], 'imperial'), doc([rock], 'SI'))).toBe('created');
+  });
+  it('un material que ya era protegido y lo sigue siendo no es nuevo', () => {
+    expect(protectionBreach(doc([wallB()]), doc([wallB({ unit_weight: 25 })]))).toBeNull();
+  });
+  it('una roca imperial (5000 psf) convertida a SI (239 kPa) no cumple el criterio', () => {
+    const rock = base({ id: 'roca', name: 'Roca', cohesion: 5000, friction_angle: 45 });
+    expect(protectionBreach(doc([rock], 'imperial'), doc([{ ...rock, cohesion: 5000 / UNIT_FACTORS.stress }], 'SI'))).toBeNull();
+  });
+});
+
