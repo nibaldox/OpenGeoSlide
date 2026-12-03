@@ -187,7 +187,7 @@ export interface SensitivityPanel {
   values: number[];
   /** `null` donde el método no convergió. */
   fos: (number | null)[];
-  /** FS del punto central (la media): la referencia del barrido. */
+  /** FS del punto central (el valor del modelo): la referencia del barrido. */
   base: number | null;
   swing: number | null;
 }
@@ -204,7 +204,7 @@ function centerFos(v: SensitivityVar): number | null {
   return typeof mid === 'number' ? mid : null;
 }
 
-/** Un panel por variable (FS contra su valor, las demás en la media) con un dominio de FS común, para comparar las pendientes. */
+/** Un panel por variable (FS contra su valor, las demás en su valor del modelo) con un dominio de FS común, para comparar las pendientes. */
 export function sensitivityModel(variables: readonly SensitivityVar[]): SensitivityModel {
   const finite = variables.flatMap((v) => v.fos).filter((f): f is number => typeof f === 'number' && Number.isFinite(f));
   const [lo, hi] = fsDomain(finite.length ? Math.min(...finite) : 1, finite.length ? Math.max(...finite) : 1);
@@ -223,7 +223,7 @@ export interface TornadoRow {
 
 export interface TornadoModel {
   rows: TornadoRow[];
-  /** FS en la media (referencia): el FS del punto central del barrido, o el del método. */
+  /** FS en los valores del modelo (referencia): el FS del punto central del barrido, o el del método. */
   base: number;
   domain: [number, number];
   /** Variables cuyo barrido no convergió en algún extremo: no tienen barra. */

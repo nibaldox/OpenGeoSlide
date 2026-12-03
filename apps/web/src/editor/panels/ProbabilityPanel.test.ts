@@ -312,7 +312,7 @@ describe('ProbabilityPanel: confiabilidad', () => {
     expect(spec(store)!.reliability).toEqual({ method: 'taylor' });
     expect(hasPath(m, `${BASE}/reliability/samples`)).toBe(false);
     expect(hasPath(m, `${BASE}/reliability/store_samples`)).toBe(false);
-    expect(clean(textOf(m.find((n) => n.props['data-testid'] === 'prob-cost')!))).toBe('Taylor: 3 evaluaciones de la superficie por método (2 por variable y una en la media), con 1 método.');
+    expect(clean(textOf(m.find((n) => n.props['data-testid'] === 'prob-cost')!))).toBe('Taylor: 3 evaluaciones de la superficie por método (2 por variable y una en los valores del modelo), con 1 método.');
     choose(m, `${BASE}/reliability/method`, 'latin_hypercube');
     expect(spec(store)!.reliability).toEqual({ method: 'latin_hypercube', samples: 1000, seed: 0 });
   });

@@ -1,4 +1,4 @@
-// Validación local de `analysis.probabilistic` (v0.9, M2-WA): los textos E-01 a E-22 son los del motor. La prueba corre los 38 casos de la sonda `s10`
+// Validación local de `analysis.probabilistic` (v0.9, M2-WA): los textos E-01 a E-22 son los del motor. La prueba corre los 39 casos de la sonda `s10`
 // de C1 (el oráculo de los textos, que `validate.rs` reproduce), compara cada texto con el `.out.txt` versionado de la sonda y comprueba lo que la
 // sonda no cubre: E-22 con N pequeño, E19a.2 (`strength_gradient`, `gsi` en [0, 100], el par residual), el orden, la lista completa de errores y la
 // matemática de la masa de truncación (erfc de fdlibm, Φ, Cholesky).
@@ -10,6 +10,7 @@ import {
   PROB_DOMAINS,
   PROB_MATERIAL_PARAMS,
   PROB_PARAMS_BY_MODEL,
+  lognormalParams,
   probModelValue,
   probParamOf,
   probQuantityOf,
@@ -41,9 +42,9 @@ function oracleTexts(): Map<string, string> {
   return out;
 }
 
-describe('validateProbabilistic: los 38 casos de la sonda s10 (los textos del motor)', () => {
-  it('los casos son los 38 de la sonda, con 3 que la referencia acepta', () => {
-    expect(CASES).toHaveLength(38);
+describe('validateProbabilistic: los 39 casos de la sonda s10 (los textos del motor)', () => {
+  it('los casos son los 39 de la sonda (con E-12b de E19c.6), con 3 que la referencia acepta', () => {
+    expect(CASES).toHaveLength(39);
     expect(CASES.filter((c) => c.expected === null).map((c) => c.id)).toEqual(['E-13c', 'E-22', 'R-1']);
   });
 
@@ -57,7 +58,7 @@ describe('validateProbabilistic: los 38 casos de la sonda s10 (los textos del mo
 
   it('cada texto coincide con el `.out.txt` versionado de la sonda (la lista del motor)', () => {
     const oracle = oracleTexts();
-    expect(oracle.size).toBe(35);
+    expect(oracle.size).toBe(36);
     for (const c of CASES) {
       if (c.expected === null) continue;
       expect(oracle.get(c.id), c.id).toBe(c.expected);
@@ -69,7 +70,7 @@ describe('validateProbabilistic: los 38 casos de la sonda s10 (los textos del mo
     const IDS: Record<string, string> = {
       'E-01': 'E-01', 'E-02': 'E-02', 'E-03': 'E-03', 'E-04': 'E-04', 'E-04b': 'E-04b', 'E-05': 'E-05', 'E-05b': 'E-05', 'E-06': 'E-06', 'E-07': 'E-07',
       'E-08': 'E-08', 'E-09': 'E-09', 'E-09s': 'E-09', 'E-09b': 'E-09b', 'E-10': 'E-10', 'E-11': 'E-11', 'E-11u': 'E-11', 'E-11s': 'E-11', 'E-11b': 'E-11b',
-      'E-11c': 'E-11c', 'E-12': 'E-12', 'E-13': 'E-13', 'E-13b': 'E-13', 'E-14': 'E-14', 'E-15': 'E-15', 'E-15b': 'E-15', 'E-15c': 'E-15', 'E-15d': 'E-15',
+      'E-11c': 'E-11c', 'E-12': 'E-12', 'E-12b': 'E-12b', 'E-13': 'E-13', 'E-13b': 'E-13', 'E-14': 'E-14', 'E-15': 'E-15', 'E-15b': 'E-15', 'E-15c': 'E-15', 'E-15d': 'E-15',
       'E-16': 'E-16', 'E-17': 'E-17', 'E-17b': 'E-17', 'E-18': 'E-18', 'E-18b': 'E-18b', 'E-19': 'E-19', 'E-20': 'E-20', 'E-20b': 'E-20',
     };
     for (const c of CASES) {
@@ -116,6 +117,20 @@ describe('validateProbabilistic: lo que la sonda no cubre', () => {
     expect(validateProbabilistic(d)).toEqual([]);
     d.analysis.probabilistic.reliability = { method: 'latin_hypercube' };
     expect(validateProbabilistic(d)).toEqual([]);
+  });
+
+  it('E-12b y E19c.6: la lognormal con CV extremo se acepta hasta q = 1e160 y se rechaza cuando q desborda', () => {
+    const d = base();
+    d.analysis.probabilistic = { variables: [{ id: 'c', target: { material: 'm', param: 'cohesion' }, dist: 'lognormal', sd: 20 * 1e160 }], reliability: { method: 'taylor' } };
+    expect(validateProbabilistic(d)).toEqual([]);
+    expect(lognormalParams(20, 20 * 1e160)!.s).toBeCloseTo(Math.sqrt(2 * Math.log(1e160)), 6);
+    expect(lognormalParams(20, 20 * 1e-8)!.s).toBeCloseTo(1e-8, 15);
+    // ru = 0,1 con sd = 1e308: q = 1e309 desborda.
+    d.analysis.probabilistic.variables = [{ id: 'x', target: { material: 'm', param: 'ru' }, dist: 'lognormal', sd: 1e308 }];
+    const [e] = validateProbabilistic(d);
+    expect(e?.id).toBe('E-12b');
+    expect(e?.text).toBe(`la variable 'x' es lognormal: la desviación (1${'0'.repeat(308)}) es demasiado grande para la media (0.1)`);
+    expect(e?.path).toBe('/analysis/probabilistic/variables/0/sd');
   });
 
   it('E-07 lista los diez parámetros, con strength_gradient (E19a.2), en el orden del motor', () => {

@@ -329,7 +329,7 @@ describe('confiabilidad y sensibilidad', () => {
     expect(evaluationCount({ variables: v, reliability: { method: 'monte_carlo', samples: 2500 } })).toBe(2500);
     expect(evaluationCount({ variables: v, reliability: { method: 'taylor' } })).toBe(5);
     expect(costText({ variables: v }, 1)).toBeNull();
-    expect(costText({ variables: v, reliability: { method: 'taylor' } }, 2)).toBe('Taylor: 5 evaluaciones de la superficie por método (2 por variable y una en la media), con 2 métodos.');
+    expect(costText({ variables: v, reliability: { method: 'taylor' } }, 2)).toBe('Taylor: 5 evaluaciones de la superficie por método (2 por variable y una en los valores del modelo), con 2 métodos.');
     expect(costText({ variables: v, reliability: { method: 'monte_carlo', samples: 200, mode: 'search_per_sample' } }, 1)).toBe('200 búsquedas completas por método, con 1 método: es mucho más lento que con la superficie fija.');
   });
 

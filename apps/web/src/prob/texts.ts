@@ -3,7 +3,7 @@
 // entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
 
 import { describeWarning } from '../engine/warnings';
-import type { FailureCount, FailureSeenBy, PofBounds, TaylorFailure, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import type { FailureCount, FailureSeenBy, PofBounds, TaylorFailure, TaylorNotAtMean, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
 import { fixed, percent } from './format';
 
 export type ProbSeverity = 'nota' | 'aviso';
@@ -17,6 +17,8 @@ export interface ProbWarning {
 /** Lo que algunos textos citan del método que emitió el código (E19b.3: las cotas de la PoF). */
 export interface ProbWarningContext {
   bounds?: PofBounds;
+  /** E19c.2: las variables de Taylor cuya distribución tiene otra media o desviación (`taylor.not_at_mean`). */
+  notAtMean?: readonly TaylorNotAtMean[];
 }
 
 interface Entry {
@@ -60,11 +62,26 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
     severity: 'aviso',
     text: 'Alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido: sin todas las diferencias no hay σ del FS ni índices de confiabilidad. Vea cuál falló y su causa; use Monte Carlo o LHS, que descartan las muestras fallidas.',
   },
+  // E19c.2: el texto del contrato, con la lista de variables; la media y σ efectivas de cada una van en la lista que acompaña al aviso.
+  taylor_not_at_mean: {
+    severity: 'aviso',
+    text: ({ notAtMean }) =>
+      `Taylor evalúa en los valores del modelo con las desviaciones nominales (Duncan 2000). En ${notAtMean && notAtMean.length > 0 ? notAtMean.map((n) => n.variable).join(', ') : 'alguna variable'}, ` +
+      'la distribución que se muestrea tiene otra media o desviación (truncamiento o distribución asimétrica): su β y su Φ(−β) pueden diferir mucho de los de Monte Carlo o LHS. Use Monte Carlo o LHS.',
+  },
   prob_no_valid_samples: {
     severity: 'aviso',
     text: 'Quedaron menos de 2 muestras válidas: no hay estadísticos ni índices de confiabilidad para este método.',
   },
 };
+
+/**
+ * La frase de E19c.4 junto a la correlación lograda: ρ es la de los puntajes normales de la cópula, no el Pearson de los valores físicos.
+ * La comparten la tarjeta y el PDF.
+ */
+export const CORRELATION_ACHIEVED_NOTE =
+  'ρ es la correlación de los puntajes normales de la cópula gaussiana, no el Pearson de los valores físicos: con truncamiento o distribuciones asimétricas los valores logrados difieren ' +
+  '(ρ = −0,9 con c y φ truncadas da Pearson −0,84). Pearson y Spearman se calculan con todas las muestras, válidas o no.';
 
 /** Texto de un código de M2; uno desconocido se muestra tal cual y como aviso (nunca se oculta, como en `engine/warnings.ts`). */
 export function describeProbWarning(code: string, ctx: ProbWarningContext = {}): ProbWarning {

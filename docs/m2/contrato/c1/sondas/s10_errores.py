@@ -62,6 +62,8 @@ CASES = [
     ("E-11c", doc(variables=[V(min=30.0, max=10.0)]), "InvalidModel: la variable 'x': min debe ser menor que max (30 y 10)"),
     ("E-12", doc(variables=[V(dist="lognormal", target={"material": "m", "param": "ru"})], mutate=lambda m: m["materials"][0].update(ru=0.0)),
      "InvalidModel: la variable 'x' es lognormal: el valor del modelo (0) debe ser > 0"),
+    ("E-12b", doc(variables=[V(dist="lognormal", target={"material": "m", "param": "ru"}, sd=1e300)], mutate=lambda m: m["materials"][0].update(ru=1e-10)),
+     "InvalidModel: la variable 'x' es lognormal: la desviación (1" + "0" * 300 + ") es demasiado grande para la media (0.0000000001)"),
     ("E-13", doc(variables=[V(target={"material": "m", "param": "friction_angle"}, dist="normal", sd=1.0)],
                  mutate=lambda m: m["materials"][0].update(friction_angle=89.5)),
      "InvalidModel: la variable 'x': el valor del modelo (89.5) está fuera del dominio de friction_angle: [0, 89]"),

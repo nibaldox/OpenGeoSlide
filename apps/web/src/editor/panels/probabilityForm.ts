@@ -535,7 +535,7 @@ export function costText(spec: ProbabilisticSpec, methodCount: number): string |
   if (n === null) return null;
   const r = spec.reliability!;
   const methods = `${methodCount} ${methodCount === 1 ? 'método' : 'métodos'}`;
-  if (r.method === 'taylor') return `Taylor: ${n} evaluaciones de la superficie por método (2 por variable y una en la media), con ${methods}.`;
+  if (r.method === 'taylor') return `Taylor: ${n} evaluaciones de la superficie por método (2 por variable y una en los valores del modelo), con ${methods}.`;
   if (r.mode === 'search_per_sample') return `${n} búsquedas completas por método, con ${methods}: es mucho más lento que con la superficie fija.`;
   return `${n} evaluaciones de la superficie por método, con ${methods}.`;
 }

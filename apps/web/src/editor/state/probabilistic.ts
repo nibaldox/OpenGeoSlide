@@ -160,6 +160,23 @@ export function probModelValue(doc: ModelDoc, target: unknown): number | null {
 // Variable preparada: límites efectivos y masa de la truncación (E-14)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** De este `q = sd/media` en adelante, `ln(1 + q²)` se calcula como `2·ln q + ln1p(1/q²)` (E19c.6). */
+const LOGNORMAL_Q_BIG = 1e8;
+
+/**
+ * `(μ, s)` del logaritmo de una lognormal de media y desviación dadas, sin desbordar con un CV extremo (E19c.6, R-N-05): `s² = ln(1 + q²)` con
+ * `q = sd/media` y `μ = ln(media) − s²/2`. `null` si algún parámetro no es finito (solo puede ser `q` desbordado): la validación lo convierte en E-12b.
+ * Es `ref_prob._lognormal_params` y `sample::lognormal_params` del motor.
+ */
+export function lognormalParams(mean: number, sd: number): { mu: number; s: number } | null {
+  const q = sd / mean;
+  if (!Number.isFinite(q)) return null;
+  const s2 = q > LOGNORMAL_Q_BIG ? 2 * Math.log(q) + Math.log1p(1 / (q * q)) : Math.log1p(q * q);
+  const s = Math.sqrt(s2);
+  const mu = Math.log(mean) - 0.5 * s2;
+  return Number.isFinite(s2) && Number.isFinite(s) && Number.isFinite(mu) ? { mu, s } : null;
+}
+
 /** Límites efectivos `[a, b]` (la intersección de `[min, max]` con el dominio, con un extremo abierto en el siguiente flotante) y la masa que queda. */
 export function truncationMass(dist: ProbDist, param: ProbParam, value: number, sd: number | null, min: number | null, max: number | null): { a: number; b: number; mass: number } {
   const d = PROB_DOMAINS[param];
@@ -174,9 +191,8 @@ export function truncationMass(dist: ProbDist, param: ProbParam, value: number, 
     const zb = b < INF ? (b - value) / s : INF;
     mass = stdMass(za, zb)[0];
   } else if (dist === 'lognormal') {
-    const s2 = Math.log1p(((sd as number) / value) ** 2);
-    const sigLn = Math.sqrt(s2);
-    const muLn = Math.log(value) - 0.5 * s2;
+    // E-12b rechaza antes el par que no tiene parámetros finitos: este respaldo no se usa en una variable validada.
+    const { mu: muLn, s: sigLn } = lognormalParams(value, sd as number) ?? { mu: NaN, s: NaN };
     const za = a > 0 ? (Math.log(a) - muLn) / sigLn : -INF;
     const zb = b < INF ? (Math.log(b) - muLn) / sigLn : INF;
     mass = stdMass(za, zb)[0];
@@ -333,6 +349,9 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
     if (value === null) return fail('E-13n', `la variable '${id}': el campo apuntado no tiene valor en el modelo`, `${vb}/target`);
     if (dist === 'lognormal' && !(value > 0)) {
       return fail('E-12', `la variable '${id}' es lognormal: el valor del modelo (${rustNumber(value)}) debe ser > 0`, `${vb}/dist`);
+    }
+    if (dist === 'lognormal' && lognormalParams(value, sd as number) === null) {
+      return fail('E-12b', `la variable '${id}' es lognormal: la desviación (${rustNumber(sd as number)}) es demasiado grande para la media (${rustNumber(value)})`, `${vb}/sd`);
     }
     const d = PROB_DOMAINS[param];
     if (value < d.lo || (d.loOpen && value === d.lo) || value > d.hi || (d.hiOpen && value === d.hi)) {

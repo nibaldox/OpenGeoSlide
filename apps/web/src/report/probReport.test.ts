@@ -68,12 +68,12 @@ describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor r
     expect(buildReportContent(buildReportInput(none.run, NOW)).sections.map((s) => s.id)).not.toContain('probabilistic');
   });
 
-  it('configuración: variables con distribución, media, desviación nominal y efectiva, límites y fuente; correlación; método, N y semilla', () => {
+  it('configuración: variables con distribución, valor del modelo, desviación nominal, media y desviación de la distribución, límites y fuente; correlación; método, N y semilla', () => {
     const section = buildReportContent(buildReportInput(rajo.run, NOW)).sections.find((s) => s.id === 'probabilistic')!;
     const kv = section.blocks.find((b) => b.kind === 'kv') as Extract<ReportBlock, { kind: 'kv' }>;
     expect(kv.rows).toEqual(expect.arrayContaining([['Método de confiabilidad', 'Monte Carlo'], ['Muestras (N)', '300'], ['Semilla', '0']]));
     const vars = tables(rajo).find((t) => t.title === 'Variables aleatorias')!;
-    expect(vars.header).toEqual(['Variable', 'Campo', 'Distribución', 'Media', 'Desv. nominal', 'Media efectiva', 'Desv. efectiva', 'Límites', 'Fuente']);
+    expect(vars.header).toEqual(['Variable', 'Campo', 'Distribución', 'Valor del modelo', 'Desv. nominal', 'Media de la distribución', 'Desv. de la distribución', 'Límites', 'Fuente']);
     const kh = vars.rows.find((r) => r[0] === 'kh')!;
     expect(kh[2]).toBe('Triangular');
     expect(kh[7]).toBe('[0; 0,03]');

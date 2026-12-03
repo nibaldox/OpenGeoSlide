@@ -20,6 +20,13 @@ export function fixed(value: number | null | undefined, digits = 3): string {
   return /^-0(,0+)?$/.test(text) ? text.slice(1) : text;
 }
 
+/** `value` con hasta `digits` decimales y sin ceros finales: 19,7317 · 18 · 3,6 (valores con su unidad en las listas). «—» si no es finito. */
+export function trimmed(value: number | null | undefined, digits = 4): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const text = new Intl.NumberFormat('es', { minimumFractionDigits: 0, maximumFractionDigits: digits, useGrouping: false }).format(value);
+  return /^-0$/.test(text) ? '0' : text;
+}
+
 /** Entero sin separador de miles (muestras): 2000 → «2000», 100000 → «100000». Node y Chrome no coinciden en el agrupado de `es`, así que no se agrupa. */
 export function count(value: number): string {
   return integer.format(value);
