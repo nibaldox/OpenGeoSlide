@@ -36,6 +36,8 @@ export const RIGID_COHESION_TOLERANCE = 1e-9;
 export interface RigidCandidate {
   id: string;
   name?: string | null;
+  /** La ley de resistencia: el criterio (a) solo vale para Mohr-Coulomb (ausente o `mohr_coulomb`; MB-E33.11.e.5). */
+  model?: string | null;
   cohesion?: number | null;
   friction_angle?: number | null;
 }
@@ -48,8 +50,9 @@ function cohesionInKPa(cohesion: number, units: RigidUnits): number {
   return isImperialUnits(units) ? cohesion / UNIT_FACTORS.stress : cohesion;
 }
 
-/** (a) Las propiedades del puente, en SI: c′ en kPa con tolerancia relativa y φ′ exacto. */
+/** (a) Las propiedades del puente, en SI: c′ en kPa con tolerancia relativa y φ′ exacto, y solo en Mohr-Coulomb (R-R-05: otra ley con c′ y φ′ sobrantes no es el muro). */
 function hasRigidProperties(m: RigidCandidate, units: RigidUnits): boolean {
+  if (m.model !== undefined && m.model !== null && m.model !== 'mohr_coulomb') return false;
   const c = m.cohesion;
   if (typeof c !== 'number' || !Number.isFinite(c) || m.friction_angle !== RIGID_FRICTION) return false;
   return Math.abs(cohesionInKPa(c, units) - RIGID_COHESION) <= RIGID_COHESION_TOLERANCE * RIGID_COHESION;

@@ -23,6 +23,19 @@ describe('rigidMaterial · constantes', () => {
   });
 });
 
+describe('rigidMaterial · el criterio por propiedades es solo de Mohr-Coulomb (MB-E33.11.e.5, R-R-05)', () => {
+  it('(a) exige `model` ausente o mohr_coulomb: otra ley con c′ y φ′ sobrantes no es el muro', () => {
+    expect(isRigidMaterial({ ...wall, id: 'x', model: 'mohr_coulomb' }, 'SI')).toBe(true);
+    expect(isRigidMaterial({ ...wall, id: 'x', model: undefined }, 'SI')).toBe(true);
+    expect(isRigidMaterial({ ...wall, id: 'x', model: null }, 'SI')).toBe(true);
+    for (const model of ['hoek_brown', 'undrained', 'shansep', 'power_law']) expect(isRigidMaterial({ ...wall, id: 'x', model }, 'SI')).toBe(false);
+  });
+
+  it('(b) no cambia: el id y el nombre reservados siguen siendo el muro con cualquier ley', () => {
+    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME, model: 'hoek_brown', cohesion: 5000, friction_angle: 45 }, 'SI')).toBe(true);
+  });
+});
+
 describe('rigidMaterial · isRigidMaterial', () => {
   it('el material del puente, tal cual, es el muro', () => {
     expect(isRigidMaterial(wall, 'SI')).toBe(true);
