@@ -13,7 +13,8 @@
 //      - axe sin violaciones serias ni críticas en el panel y ningún texto visible con «_».
 //   B. un talud recién creado desde FHWA (origen vivo): el panel no deja cambiar nombre ni φ′, el origen sigue vivo (el bloque no dice «El
 //      talud cambió»), el bloqueo con una búsqueda que cruza el muro sigue en chip, HUD, tabla, Informe, PDF y CSV; reasignar la región a un suelo
-//      quita el muro (sin bloqueo), deshacer lo devuelve y guardar/reabrir lo conservan.
+//      quita el muro (sin bloqueo), deshacer lo devuelve y guardar/reabrir lo conservan. Desde MB-E35 el talud del puente trae `role: "rigid_wall"`: su tarjeta dice que es el muro
+//      rígido y que lo crea el diseño de muros (`PROTEGIDO_ROL`), y el mismo guardado sin el rol (versión 0.3 o 0.4) es el fixture heredado: bloquea y su tarjeta es la de MB-E33.9.
 //
 //   P. la protección no se pierde por ninguna acción del editor (MB-E33.10, P3-V; hallazgos R-P-01 a R-P-07 de la revisión RMF, lente P). Con las rutas
 //      del revisor, en cada una el bloqueo sigue en chip, HUD, tabla, Informe y, en dos recorridos, PDF y CSV, y coincide con el motor (`ogs analyze`
@@ -69,6 +70,10 @@ const SOLO = process.env.OGS_SOLO ? new Set(process.env.OGS_SOLO.split(',')) : n
 
 const PROTEGIDO =
   'Este material representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
+// MB-E35.3: el talud que crea el puente trae el rol `rigid_wall` en el muro y su tarjeta dice que es el muro rígido y que lo crea el diseño de muros; la de arriba es la del criterio heredado
+// (un archivo sin rol: el modelo del revisor, P1 a P6 y el guardado del puente sin su rol).
+const PROTEGIDO_ROL =
+  'Este material es el muro rígido: lo crea el diseño de muros y no se edita aquí. Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
 const NOMBRE_MURO = 'Muro (región rígida)';
 const CHIP_BLOQUEADO = 'Bloqueado: la superficie cruza el muro';
 const HUD_BLOQUEADO = 'FS no válido para la estabilidad global';
@@ -112,7 +117,9 @@ const REASIGNADA = (nombre) => `La región del muro quedó con «${nombre}»: el
 /** 5000 kPa en psf, con el factor de `state/units.ts` (las dos definiciones exactas del pie y de la libra-fuerza). */
 const FACTOR_PSF = 1000 / 4.4482216152605 / (1 / 0.3048) ** 2;
 /** El criterio del muro rígido (`bridge/rigidMaterial.ts`) sobre un material de un archivo guardado. */
-const esMuro = (m, units) => {
+const esMuro = (m, units, materiales = [m]) => {
+  // MB-E35.3: con rol en algún material, el muro es solo el material con `role: "rigid_wall"`; sin rol, el criterio heredado (propiedades, o id con nombre).
+  if (materiales.some((x) => x.role !== undefined && x.role !== null)) return m.role === 'rigid_wall';
   const c = /^\s*imp/i.test(units ?? '') ? m.cohesion / FACTOR_PSF : m.cohesion;
   return (typeof m.cohesion === 'number' && Math.abs(c - 5000) <= 5000e-9 && m.friction_angle === 45) || (m.id === 'muro-rigido' && m.name === NOMBRE_MURO);
 };
@@ -385,7 +392,7 @@ async function textoDelCsv(page, nombre) {
 }
 
 /** El panel Materiales: la tarjeta protegida (`fieldset[data-protected]`) con sus campos, el texto y el orden de tabulación. */
-async function tarjetaProtegida(page) {
+async function tarjetaProtegida(page, textoEsperado = PROTEGIDO) {
   return page.evaluate((texto) => {
     const card = document.querySelector('fieldset[data-protected="true"]');
     if (!card) return null;
@@ -400,7 +407,7 @@ async function tarjetaProtegida(page) {
       textoVisible: visible && note.textContent.trim() === texto,
       pendiente: card.querySelector('[data-testid="material-pending"]') !== null,
     };
-  }, PROTEGIDO);
+  }, textoEsperado);
 }
 const campoDe = (card, key) => card?.campos.find((c) => c.path?.endsWith(`/${key}`));
 /** Rutas de los campos en el orden de tabulación de la tarjeta: se enfoca el primero y se avanza con Tab. */
@@ -416,9 +423,9 @@ async function ordenDeTabulacion(page, n) {
 }
 
 /** El panel Materiales con el muro: solo lectura, texto enlazado, sin cambios al intentar escribir, axe, sin «_» (y captura). */
-async function comprobarPanel(page, tag, captura) {
+async function comprobarPanel(page, tag, captura, textoEsperado = PROTEGIDO) {
   await verMateriales(page);
-  const card = await tarjetaProtegida(page);
+  const card = await tarjetaProtegida(page, textoEsperado);
   check(`${tag}: panel: la tarjeta del muro existe y su leyenda es «Material muro-rigido»`, card !== null && card.legend === 'Material muro-rigido', { legend: card?.legend });
   const nombre = campoDe(card, 'name');
   const phi = campoDe(card, 'friction_angle');
@@ -442,7 +449,7 @@ async function comprobarPanel(page, tag, captura) {
     await page.keyboard.press('Tab');
   }
   await page.waitForTimeout(300);
-  const despues = await tarjetaProtegida(page);
+  const despues = await tarjetaProtegida(page, textoEsperado);
   check(`${tag}: panel: escribir otro nombre y φ′ = 42° en los campos no cambia los valores`, campoDe(despues, 'name')?.valor === NOMBRE_MURO && campoDe(despues, 'friction_angle')?.valor === '45', { nombre: campoDe(despues, 'name')?.valor, phi: campoDe(despues, 'friction_angle')?.valor });
   const violaciones = await axeSerious(page);
   check(`${tag}: panel: axe sin violaciones serias ni críticas`, violaciones.length === 0, { violaciones });
@@ -548,6 +555,7 @@ async function recorridoA(browser, tema, vp) {
     await verMateriales(page);
     const reabierta = await tarjetaProtegida(page);
     check(`${tag}: reabierto, la tarjeta del muro sigue de solo lectura con el texto`, reabierta !== null && reabierta.textoVisible && reabierta.campos.every((c) => c.readOnly), {});
+    await verMateriales(page);
 
     // Lo que sigue permitido: asignar la región a otro material quita el muro del modelo; deshacer lo devuelve; rehacer lo quita.
     const destino = await reasignarRegionDelMuro(page);
@@ -605,7 +613,7 @@ async function recorridoB(browser, tema, vp) {
     check(`${tag}: el talud nuevo calcula con el bloque «Revisión del muro» (origen vivo)`, (await calcular(page)) === 'current', {});
     await verResultados(page);
     check(`${tag}: el bloque no dice «El talud cambió» antes de tocar nada`, !(await textoDelBloque(page)).includes(CAMBIO) && (await estadoDelBloque(page)) !== 'changed', { estado: await estadoDelBloque(page) });
-    await comprobarPanel(page, tag, `b-panel-${clave}`);
+    await comprobarPanel(page, tag, `b-panel-${clave}`, PROTEGIDO_ROL); // MB-E35.4: el talud del puente trae el rol: su tarjeta es la del rol
     await verResultados(page);
     check(`${tag}: tras intentar cambiar nombre y φ′ el origen sigue vivo (el bloque no dice «El talud cambió»)`, (await estadoDelBloque(page)) !== 'changed' && !(await textoDelBloque(page)).includes(CAMBIO), { estado: await estadoDelBloque(page) });
     await cruzarElMuro(page);
@@ -618,8 +626,21 @@ async function recorridoB(browser, tema, vp) {
     await abrirArchivo(page, guardado);
     check(`${tag}: reabierto, calcula y bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
     await verMateriales(page);
-    const reabierta = await tarjetaProtegida(page);
+    const reabierta = await tarjetaProtegida(page, PROTEGIDO_ROL);
     check(`${tag}: reabierto, la tarjeta del muro sigue de solo lectura con el texto`, reabierta !== null && reabierta.textoVisible && reabierta.campos.every((c) => c.readOnly), {});
+    // MB-E35: lo que dependía del criterio heredado en el documento del puente pasa a su fixture heredado (T2): el mismo guardado sin el rol sigue bloqueando y su tarjeta es la de
+    // MB-E33.9; con el rol (arriba) la tarjeta es la del rol.
+    const heredadoDoc = JSON.parse(readFileSync(guardado, 'utf8'));
+    for (const m of heredadoDoc.materials) delete m.role;
+    heredadoDoc.version = heredadoDoc.reinforcements?.length ? '0.4' : '0.3';
+    const heredado = path.join(OUT, `b-heredado-${clave}.ogs.json`);
+    writeFileSync(heredado, `${JSON.stringify(heredadoDoc, null, 2)}\n`);
+    await abrirArchivo(page, heredado);
+    check(`${tag}: el guardado sin rol (heredado) calcula y bloquea por el criterio heredado`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
+    await comprobarPanel(page, `${tag} sin rol`, `b-panel-heredado-${clave}`);
+    await abrirArchivo(page, guardado); // vuelve al guardado con rol para la reasignación de abajo
+    check(`${tag}: el guardado con rol vuelve a calcular y a bloquear`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
+    await verMateriales(page);
 
     // Reasignar la región a un suelo quita el muro del modelo; deshacer lo devuelve.
     const destino = await reasignarRegionDelMuro(page);
@@ -796,7 +817,7 @@ async function coherenteConElMotor(page, tag, rotulo, nombre) {
   }
   const doc = JSON.parse(readFileSync(ruta, 'utf8'));
   const motor = JSON.parse(execFileSync(OGS_BIN, ['analyze', ruta], { encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 }));
-  const rigidos = new Set(doc.materials.flatMap((m, i) => (esMuro(m, doc.units) ? [i] : [])));
+  const rigidos = new Set(doc.materials.flatMap((m, i) => (esMuro(m, doc.units, doc.materials) ? [i] : [])));
   const bases = motor.results.map((r) => (r.slices ?? []).filter((x) => rigidos.has(x.material)).length);
   const enMuro = bases.some((n) => n > 0);
   const bloquea = chip.texto === CHIP_BLOQUEADO;
