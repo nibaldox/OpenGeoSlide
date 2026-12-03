@@ -31,8 +31,14 @@ export const ENTRY_MARGIN = 0.5;
 export const EXIT_MARGIN = 0.1;
 /** MB-E31.10: cómo se orienta el talud creado frente a la figura del muro (la del PDF del berlinés lo dibuja al revés). */
 export const DIRECTION_TEXT = 'En el talud, el terreno retenido queda a la izquierda (x < 0).';
-export const PILES_NOTE =
-  'las pilas bajo el fondo no se cuentan: conservador. La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. El catálogo de perfiles no da el área del alma (A_w) con la que se sumaría su resistencia al corte (0,6·f_y·A_w) como refuerzo «pile»; la franja continua que se usaba antes daba un FS mayor y no era conservadora';
+/**
+ * MB-E32.12: lo que el modelo no hace con las pilas bajo el fondo y lo que eso no es (sin «conservador» ni «lado seguro», MB-E33.6). Es el mismo
+ * texto de `PILES_TEXT` de `wallReview.ts`, copiado aquí para que este módulo (que se carga con `import()` desde el muro) no traiga la revisión;
+ * una prueba (`wallToSlope.textos.test.ts`) falla si dejan de ser iguales.
+ */
+const PILES_UNMODELED =
+  'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
+export const PILES_NOTE = `${PILES_UNMODELED} La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. El catálogo de perfiles no da el área del alma (A_w) con la que se sumaría su resistencia al corte (0,6·f_y·A_w) como refuerzo «pile».`;
 export const EARTH_THRUST_BLOCKED = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
 
 type Rec = Record<string, unknown>;
@@ -421,7 +427,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       pileText = `Pilas de acero Ø ${es(w)} m cada ${es(num(report, 'design.spacing') ?? 0)} m · empotramiento D = ${es(D)} m`;
       representation = sheetPile
         ? `Representación: la tablestaca es una franja rígida continua de ${es(w)} m desde la coronación hasta el pie.`
-        : `Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas.`;
+        : `Representación: franja rígida solo desde la coronación hasta el fondo; la superficie puede pasar entre las pilas. ${PILES_UNMODELED}`;
       heightRow = {
         id: 'height',
         datum: sheetPile ? 'Altura retenida H' : 'Altura de la excavación H',
@@ -436,7 +442,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
         wall: sheetPile ? `Empotramiento adoptado D = ${es(D)} m` : `Ø ${es(w)} m · empotramiento adoptado D = ${es(D)} m`,
         slope: `Franja rígida «${RIGID_NAME}» de ${es(w)} m, de y = ${es(sheetPile ? -D : 0)} a y = ${es(crest)} m`,
         status: 'convert',
-        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : '; llega solo hasta el fondo; bajo él las pilas no se cuentan (el catálogo de perfiles no da el área del alma para su capacidad al corte): es el lado seguro'}`,
+        note: `región rígida de c′ = ${RIGID_COHESION} kPa y φ′ = ${RIGID_FRICTION}° con el γ del suelo retenido${sheetPile ? '; el ancho de 0,3 m es el de la franja que representa la tablestaca, continua hasta el pie' : `; llega solo hasta el fondo. ${PILES_UNMODELED}`}`,
       };
     }
   }
@@ -581,7 +587,8 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
   // MB-E32.7: el dominio incluye el empotramiento D = |y_punta − y_fondo|: la crítica de una tablestaca profunda pasa bajo la punta (R-3-02).
   // Solo la tablestaca: el contrato lo extiende al berlinés, pero con D el FHWA ej. 1 pasa de 1,563 a 1,5975 (Bishop) y las cifras de S1 (que conservan
   // 1,563) dejan de calzar; la revisión solo mostró el defecto en tablestacas. Decisión del coordinador: agregar `'soldier_pile_lagging'` aquí.
-  const depth = EMBEDMENT_DOMAIN_KINDS.includes(kind) ? Math.abs(foot[1]) : 0;
+  const embeds = EMBEDMENT_DOMAIN_KINDS.includes(kind);
+  const depth = embeds ? Math.abs(foot[1]) : 0;
   const xL = clean(-Math.max(3 * (crest + depth), reach + 5, back + 3 * crest));
   const xR = clean(Math.max(2 * (crest + depth), 10, front + 2));
   const yB = clean(foot[1] - Math.max(crest, 5));
@@ -764,7 +771,8 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       wall: '',
       slope: `x de ${es(xL)} a ${es(xR)} m · y de ${es(yB)} a ${es(crest)} m`,
       status: 'convert',
-      note: 'del lado retenido, hasta el mayor de 3 (H + D), el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de 2 (H + D) y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m; D es el empotramiento bajo el fondo',
+      // MB-E33.6: la fórmula con D solo donde el dominio la usa (la tablestaca); en el berlinés y el voladizo el dominio es 3H y 2H.
+      note: `del lado retenido, hasta el mayor de ${embeds ? '3(H + D)' : '3H'}, el alcance del anclaje más largo + 5 m y el talón + 3 H; del lado de la excavación, hasta el mayor de ${embeds ? '2(H + D)' : '2H'} y 10 m; hacia abajo, hasta el pie − el mayor de H y 5 m${embeds ? '; D es el empotramiento bajo el fondo' : ''}`,
     });
     add({
       id: 'search',

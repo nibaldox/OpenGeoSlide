@@ -26,6 +26,7 @@ import {
   originSignature,
   parseWallState,
   percentText,
+  PILES_TEXT,
   plainSymbols,
   PUBLISHED_EXAMPLES,
   publishedExampleOf,
@@ -233,7 +234,7 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
   // El origen que P3-R2 da al berlinés de FHWA: la franja rígida va de la coronación (y = 10) al fondo (y = 0) y el pie es la punta de la
   // pila, (0; −2), por debajo de ella. Con la representación que escribe el puente.
   const REPRESENTATION =
-    'Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas. En el talud, el terreno retenido queda a la izquierda (x < 0).';
+    'Representación: franja rígida solo desde la coronación hasta el fondo; la superficie puede pasar entre las pilas. Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo. En el talud, el terreno retenido queda a la izquierda (x < 0).';
   const PILES: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [], representation: REPRESENTATION };
   // La superficie crítica de FHWA ej. 1 con esa representación (Bishop 1,5633, Spencer 1,5752, M-P 1,5834, medida con el WASM): un círculo
   // que a x = 0 pasa por y = −0,2385.
@@ -273,8 +274,9 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
     );
     expect(t.status).not.toContain('pasa bajo el pie');
     expect(t.status).not.toMatch(/conservador/);
-    // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
-    expect(t.details).toContain(REPRESENTATION);
+    // La representación del origen se muestra sin repetir el texto de las pilas, que ya está en el estado (MB-E33.6), y la línea de FHWA sigue calculada.
+    expect(t.details).toContain(REPRESENTATION.replace(` ${PILES_TEXT}`, ''));
+    expect(t.details.join(' ')).not.toContain('no se modelan');
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
   });
 

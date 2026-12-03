@@ -62,7 +62,7 @@ export default function WallToSlopeDialog({ text, report, onCancel, onCreate, on
               onChange={(e) => setKh(e.target.value === 'vertical' ? 'vertical' : Number(e.target.value))}
             >
               <option value="0">Estático (kh = 0)</option>
-              {choice.vertical ? <option value="vertical">Solo vertical (kh = 0, kv = {es(choice.verticalKv, 3)})</option> : null}
+              {choice.vertical ? <option value="vertical">Solo vertical (kh = 0, kv = {es(choice.verticalKv, 3)}, en el talud)</option> : null}
               {choice.options.map((v) => (
                 <option key={v} value={String(v)}>
                   kh = {es(v, 3)}

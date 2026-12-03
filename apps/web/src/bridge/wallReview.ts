@@ -467,7 +467,8 @@ export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | 
   const valid = origin !== null && review.originState === 'current';
   const seismic = valid ? seismicLine(origin) : null;
   if (seismic) details.push(seismic);
-  if (valid && origin.representation) details.push(origin.representation);
+  // MB-E33.6: con la crítica en el tramo empotrado, la línea de estado ya trae el texto de las pilas (MB-E32.12): no se repite en la representación.
+  if (valid && origin.representation) details.push(review.status === 'embedded' ? origin.representation.replace(` ${PILES_TEXT}`, '') : origin.representation);
   if (blocked && review.crossing.length > 0) details.push(`Cruzan el muro: ${review.crossing.map((m) => METHOD_LABELS[m]).join(', ')}.`);
   // MB-E32.1: la vigencia se agrega al bloqueo, no lo reemplaza.
   if (blocked && review.originState === 'changed') details.push(CHANGED_TEXT);
