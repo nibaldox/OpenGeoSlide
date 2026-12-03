@@ -273,7 +273,9 @@ export type WallReviewStatus = 'changed' | 'stale' | 'blocked' | 'under' | 'embe
 
 export interface ReviewContext {
   /** Los materiales del modelo que se calculó: `slices[].material` es el índice en esta lista. */
-  materials: readonly { id: string; name?: string | null }[];
+  materials: readonly { id: string; name?: string | null; cohesion?: number | null; friction_angle?: number | null }[];
+  /** Las unidades del modelo que se calculó (`doc.units`): la cohesión del muro se compara en kPa (MB-E33.10.a). */
+  units?: string | null;
   /** El resultado es el del modelo que se ve (sin ediciones ni borradores sin aplicar desde el cálculo). */
   current: boolean;
   /** El origen se descartó: cambió algo de lo que la revisión valida (`WallState.changed`). */
@@ -319,7 +321,7 @@ export function reviewWall(origin: WallOrigin | null, report: AnalysisReport | n
   const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods, originState };
   if (originState === 'changed' && !ctx.current) return { ...base, status: 'changed' };
   if (!ctx.current) return originState === 'none' ? null : { ...base, status: 'stale' };
-  const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m) ? [i] : [])));
+  const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m, ctx.units) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
     const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
     if (origin === null || originState !== 'current') return { r, depth: null, embedded: null, crosses: inRigid };
@@ -518,7 +520,7 @@ export function reviewSection(review: WallReviewResult, text: ReviewText): WallR
 /** Lo que el editor necesita de un cálculo para revisar el muro: el informe y el modelo que se calculó. */
 export interface ReviewedRun {
   report: AnalysisReport;
-  doc: { materials: ReviewContext['materials']; meta?: { title?: string | null } };
+  doc: { materials: ReviewContext['materials']; units?: string | null; meta?: { title?: string | null } };
 }
 
 /**
@@ -534,7 +536,7 @@ export function buildWallReview(
 ): { review: WallReviewResult; text: ReviewText } | null {
   const report = run?.report ?? null;
   const changed = state !== null && wallChanged(state, doc);
-  const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
+  const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, units: run ? run.doc.units : doc.units, current, changed });
   if (review === null) return null;
   // MB-E33.4: la comparación publicada solo vale si el talud que se calculó es el que creó el puente; si no, el origen pierde su identidad.
   const shown = run?.doc ?? doc;
@@ -560,6 +562,8 @@ export interface SignedDoc {
   }[];
   reinforcements?: readonly unknown[];
   analysis?: { seismic?: { kh?: number; kv?: number } | null };
+  /** El sistema de unidades (MB-E33.10.e): cambiarlo, aunque sea solo la etiqueta, descarta el origen (R-P-07). */
+  units?: string | null;
 }
 
 /** JSON con las claves ordenadas y sin `undefined` ni `null`: igual para un documento y para su copia canónica del borrador. */
@@ -582,7 +586,8 @@ function stable(value: unknown): string {
 export function originSignature(doc: SignedDoc): string {
   return stable({
     regions: doc.regions.map((r) => [r.material, r.polygon]),
-    rigid: doc.materials.filter(isRigidMaterial).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
+    units: doc.units ?? 'SI',
+    rigid: doc.materials.filter((m) => isRigidMaterial(m, doc.units)).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
     reinforcements: doc.reinforcements ?? [],
     seismic: [doc.analysis?.seismic?.kh ?? 0, doc.analysis?.seismic?.kv ?? 0],
   });

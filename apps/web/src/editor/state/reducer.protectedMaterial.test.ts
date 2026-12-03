@@ -111,14 +111,14 @@ describe('MB-E33.9 · lo que sigue permitido', () => {
     expect(next.refusal).toBeUndefined();
   });
 
-  it('agregar un material nuevo (también uno con las propiedades del muro: queda protegido desde entonces)', () => {
+  it('agregar un material nuevo; uno con las propiedades del muro ya no (MB-E33.10.d: solo el puente crea el muro)', () => {
     const s = fresh();
     const next = reduce(s, { type: 'material/upsert', material: mat('m3') });
     expect(next.doc.materials.map((m) => m.id)).toEqual(['m1', RIGID_MATERIAL_ID, 'm3']);
     const rigidCopy = mat('m4', { cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION });
-    const next2 = reduce(next, { type: 'material/upsert', material: rigidCopy });
-    expect(next2.doc.materials).toHaveLength(4);
-    refused(next2, { ...rigidCopy, friction_angle: 30 });
+    const refusedCopy = reduce(next, { type: 'material/upsert', material: rigidCopy });
+    expect(refusedCopy.doc).toBe(next.doc);
+    expect(refusedCopy.refusal?.text).toContain('está reservado al muro que crea el puente');
   });
 
   it('un suelo propio con el id reservado que no cumple el criterio sigue editable', () => {
@@ -146,10 +146,12 @@ describe('MB-E33.9 · lo que sigue permitido', () => {
     expect(s2.doc.materials.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('abrir otro documento (doc/load) y reemplazarlo (doc/replace) no pasan por la protección', () => {
+  it('abrir otro documento (doc/load) no pasa por la protección; reemplazar el documento en curso (doc/replace, la importación) sí pasa por la invariante (MB-E33.10.c)', () => {
     const s = fresh();
     const edited = withWall({ name: 'Bloque concreto', friction_angle: 42 });
     expect(reduce(s, { type: 'doc/load', doc: edited, fileName: 'a.ogs.json' }).doc.materials[1]).toMatchObject({ name: 'Bloque concreto' });
-    expect(reduce(s, { type: 'doc/replace', doc: edited, fileName: 'a.ogs.json' }).doc.materials[1]).toMatchObject({ friction_angle: 42 });
+    const replaced = reduce(s, { type: 'doc/replace', doc: edited, fileName: 'a.ogs.json' });
+    expect(replaced.doc).toBe(s.doc);
+    expect(replaced.refusal?.text).toBe(TEXT);
   });
 });

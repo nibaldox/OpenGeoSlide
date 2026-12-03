@@ -2,6 +2,7 @@
 // diagnóstico lo dice como nota, con «Ir al campo» al nombre del material.
 import { describe, expect, it } from 'vitest';
 import { RIGID_NAME } from '../../bridge/rows';
+import { UNIT_FACTORS } from './units';
 import type { Material, Point } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { validateLocal } from './validateLocal';
@@ -44,3 +45,17 @@ describe('validateLocal · id reservado del muro rígido (MB-E33.1)', () => {
     expect(reserved(doc(mat({})))).toEqual([]);
   });
 });
+
+describe('validateLocal · id reservado con unidades (MB-E33.10.a)', () => {
+  const imperial = (...materials: Material[]): ModelDoc => ({ ...doc(...materials), units: 'imperial' }) as ModelDoc;
+  const WALL_PSF = 5000 * UNIT_FACTORS.stress;
+
+  it('en imperial, c′ = 5000 psf con φ′ = 45° no es el muro: el suelo con el id reservado da la nota', () => {
+    expect(reserved(imperial(mat({ id: 'muro-rigido', name: 'Arena natural', cohesion: 5000, friction_angle: 45 })))).toHaveLength(1);
+  });
+
+  it('en imperial, el muro convertido con su id y otro nombre sí es el muro: sin nota', () => {
+    expect(reserved(imperial(mat({ id: 'muro-rigido', name: 'Pantalla', cohesion: WALL_PSF, friction_angle: 45 })))).toEqual([]);
+  });
+});
+

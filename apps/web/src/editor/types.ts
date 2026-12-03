@@ -95,6 +95,11 @@ export interface EditorState {
    * cambia; `n` sube con cada rechazo para que un mismo texto se anuncie otra vez. No se persiste.
    */
   refusal?: { n: number; text: string };
+  /**
+   * Lo que el reductor aplicó y el usuario debe oír aunque no lo vea (hoy: la región del muro quedó con otro material, MB-E33.10.g). El documento sí
+   * cambia; `n` sube con cada anuncio. Deshacer y rehacer no lo escriben de nuevo. No se persiste.
+   */
+  announcement?: { n: number; text: string };
 }
 
 export type EditorCommand =

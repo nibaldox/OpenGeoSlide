@@ -1827,3 +1827,32 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
    criterio no se protege (sigue con la nota del punto 1). Garantía corregida (manda sobre el punto 1 y `limitaciones.md`):
    en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo; solo la edición a mano
    del archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y la aplicación no puede saber que era el muro.
+10. **La protección no se pierde por ninguna acción del editor** (revisión de confirmación RMF, lente P: R-P-01 a R-P-07;
+    manda sobre los puntos 1 y 9 donde los toque).
+    a. **Criterio (a) con unidades.** Las propiedades exactas se comparan en SI: c′ convertida a kPa desde las unidades del
+       documento (el mismo factor que `state/units.ts`) igual a 5000 con tolerancia relativa 1e-9, y φ′ = 45 exacto. En
+       imperial, el muro convertido (104 427,17 psf) se reconoce y un material con c′ = 5000 psf no (R-P-02, R-P-04).
+       `isRigidMaterial` recibe las unidades del documento en todos sus usos (bloqueo, panel, reductor, validación local,
+       puente talud → muro).
+    b. **«Dividir región» sobre el muro** (R-P-01, R-P-03, R-P-06). Si el material de la región es protegido, las dos
+       mitades conservan ese material (no se crea una copia con otro id o nombre) y el anuncio lo dice («Las dos partes
+       conservan el material del muro.»). Si el usuario eligió otro material en el panel para la parte nueva, esa parte
+       usa el elegido (es reasignar, como en el punto 9).
+    c. **Invariante en el reductor.** Ninguna acción deja con el mismo id un material que era protegido y ya no lo es, ni
+       agrega un material que sea copia de uno protegido (mismos campos salvo id y nombre) sin serlo: la acción se rechaza
+       con el anuncio del punto 9. Cubre `units/convert` (redondeos de ida y vuelta) y cualquier acción futura.
+    d. **Crear el criterio a mano.** `material/upsert` rechaza crear un material protegido o volver protegido uno que no
+       lo era (c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados juntos), con el texto «c′ = 5000 kPa con
+       φ′ = 45° (o el id «muro-rigido» con el nombre «Muro (región rígida)») está reservado al muro que crea el puente;
+       use otro valor.» Solo el puente crea el muro. Un archivo abierto con un material natural que cumple el criterio
+       sigue tratándose como muro (límite documentado en `limitaciones.md`).
+    e. **«Solo cambiar la etiqueta» de unidades** con un material protegido en el modelo se rechaza con «El modelo tiene
+       el muro del puente: para cambiar el sistema de unidades use «Convertir los valores».» (`units/set` cambiaría la
+       resistencia del muro sin convertirla). `originSignature` incluye las unidades (R-P-07).
+    f. **Tarjeta protegida completa** (R-P-05): muestra, de solo lectura, todo lo que el motor usa del material (leyes con
+       tablas, Hoek-Brown, SHANSEP, curva τ–σ′n, residual, anisotropía, juntas).
+    g. **Reasignar la región del muro** sigue permitido; el anuncio dice «La región del muro quedó con «{nombre}»: el muro
+       ya no está en el modelo y el FS es el de ese material.»
+    h. **Garantía** (manda sobre el punto 9): en la aplicación, ninguna acción quita la protección de un material del muro
+       ni crea una copia sin protección; el muro solo sale del modelo al reasignar su región a otro material, y entonces el
+       FS es el de ese material. Fuera de la aplicación, editar a mano el archivo puede quitar la protección.

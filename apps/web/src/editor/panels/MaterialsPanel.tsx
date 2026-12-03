@@ -1,10 +1,12 @@
-import { useContext, useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
 import { hoekBrownParameters } from '../state/hoekBrown';
 import type { Material, MaterialModel } from '../../engine/types';
 import type { EditorStore, ModelDoc } from '../types';
+import { applyPanelCommand } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
 import { MaterialV08Blocks, bartonBandisHints } from './MaterialV08';
+import { PairTable } from './PairTable';
 import { DocEpochContext, useDraft, useStoreSelector } from './useStoreSelector';
 import {
   MATERIAL_MODEL_OPTIONS,
@@ -138,7 +140,14 @@ export function nextOcrRowY(rows: readonly { y: string }[]): string | null {
   return Number.isFinite(n) ? formatNumber(n + 1) : null;
 }
 
-function MaterialExtras({ form, setForm, scope, units, errors, commit, index, onReset }: {
+/** La fuente de OCR de SHANSEP, tal como la dice el selector. */
+const OCR_SOURCE_LABELS = { ocr: 'OCR constante', pop: 'POP', table: 'Tabla por cota' } as const;
+
+/**
+ * Lo que el formulario de un material agrega a los campos sueltos de su modelo: los parámetros derivados de Hoek-Brown y la fuente de OCR de SHANSEP (con
+ * su valor o su tabla). Con `readOnly` (la tarjeta del material protegido, MB-E33.10.f) es la misma presentación con campos `readOnly` descritos por `noteId`.
+ */
+function MaterialExtras({ form, setForm, scope, units, errors, commit, index, onReset, readOnly = false, noteId }: {
   form: MaterialForm;
   setForm: (f: MaterialForm) => void;
   scope: string;
@@ -147,6 +156,8 @@ function MaterialExtras({ form, setForm, scope, units, errors, commit, index, on
   commit?: (f: MaterialForm) => void;
   index?: number;
   onReset?: () => void;
+  readOnly?: boolean;
+  noteId?: string;
 }) {
   const sourceId = useId();
   const pendingNoteId = useId();
@@ -165,6 +176,36 @@ function MaterialExtras({ form, setForm, scope, units, errors, commit, index, on
   if (form.model !== 'shansep') return null;
   const rows = form.ocrRows ?? [{ y: '0', ocr: '1' }, { y: '1', ocr: '1' }];
   const ocrKey = form.ocrSource === 'pop' ? 'pop' : 'ocr';
+  if (readOnly) {
+    const source = form.ocrSource ?? 'ocr';
+    return <fieldset className="field" style={{ gridColumn: '1 / -1' }}><legend>Fuente de OCR</legend>
+      <LabeledField label="Fuente de OCR" scope={scope} mode="text" readOnly noteId={noteId} path={basePath ? `${basePath}/shansep` : undefined} value={OCR_SOURCE_LABELS[source]} onChange={() => undefined} />
+      {source !== 'table' ? <LabeledField
+        scope={scope}
+        label={source === 'pop' ? 'POP' : 'OCR constante'}
+        unit={source === 'pop' ? units.stress : undefined}
+        readOnly
+        noteId={noteId}
+        path={basePath ? `${basePath}/${ocrKey}` : undefined}
+        value={source === 'pop' ? form.pop ?? '' : form.ocr ?? ''}
+        onChange={() => undefined}
+      /> : <PairTable
+        scope={scope}
+        caption="OCR por cota"
+        columns={[{ header: `Cota (${units.length})`, name: 'Cota' }, { header: 'OCR', name: 'OCR' }]}
+        rows={rows.map((r) => ({ x: r.y, y: r.ocr }))}
+        errors={{}}
+        prefix="ocr"
+        basePath={basePath ? `${basePath}/shansep/ocr_by_elevation` : undefined}
+        max={rows.length}
+        onRows={() => undefined}
+        onStructure={() => undefined}
+        onCommit={() => undefined}
+        readOnly
+        noteId={noteId}
+      />}
+    </fieldset>;
+  }
   // W1-1c: con una fila con borrador pendiente (cota u OCR inválidos, o tabla no aplicable) «Agregar fila» y «Quitar» reemplazarían
   // las filas y perderían el borrador: quedan deshabilitados, con el motivo y la nota enlazada.
   const rowsPending = shansepRowsPending(errors);
@@ -280,6 +321,9 @@ function VariableCheckbox({ scope, checked, onChange }: { scope: string; checked
  * `disabled`: siguen en el orden de tabulación del lector de pantalla) y el texto del contrato los describe a todos. «Quitar» sigue disponible si
  * ninguna región lo usa: quitar el muro del modelo no lo cambia. La región se reasigna a otro material en «Material por región».
  */
+const NO_ERRORS: Readonly<Record<string, string>> = {};
+const noEdit = (): void => undefined;
+
 function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
   store: EditorStore;
   material: Material;
@@ -322,6 +366,9 @@ function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
             onFocus={select}
           />
         ))}
+        {/* MB-E33.10.f (R-P-05): todo lo que el motor usa del material, con los mismos componentes que la tarjeta editable, en solo lectura. */}
+        <MaterialExtras form={form} setForm={noEdit} scope={scope} units={units} errors={NO_ERRORS} index={index} readOnly noteId={noteId} />
+        <MaterialV08Blocks form={form} setForm={noEdit} scope={scope} units={units} errors={NO_ERRORS} index={index} readOnly noteId={noteId} />
       </div>
       <div className="ep-actions">
         <button
@@ -356,7 +403,8 @@ function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
 
   const commitWith = (next: MaterialForm): void => {
     const { commit: value } = evaluateMaterialCard(next, material, { otherIds, editing: material });
-    if (value) store.dispatch(materialUpsertCommand(value));
+    // MB-E33.10.d: si el reductor rechaza el valor (c′ = 5000 kPa con φ′ = 45° está reservado al muro), la tarjeta vuelve a lo que tiene el modelo.
+    if (value && applyPanelCommand(store, materialUpsertCommand(value)) !== null) reset();
   };
   const commit = (): void => commitWith(form);
   const select = (): void => store.dispatch({ type: 'ui/select', selection: { kind: 'material', materialId: material.id } });
@@ -463,7 +511,13 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
     return { form: initial, baseline: initial === null ? null : JSON.stringify(initial) };
   }, []);
   const form = draft.form;
-  const setForm = (next: MaterialForm | null): void => setDraft({ form: next, baseline: draft.baseline });
+  // MB-E33.10.d: el reductor rechazó el material (c′ = 5000 kPa con φ′ = 45° está reservado al muro): el formulario sigue abierto con el motivo.
+  const [rejected, setRejected] = useState<string | null>(null);
+  const rejectedId = useId();
+  const setForm = (next: MaterialForm | null): void => {
+    setRejected(null);
+    setDraft({ form: next, baseline: draft.baseline });
+  };
   const u = unitLabels(units);
   const open = form !== null;
   // R16c: el formulario abierto con cambios sin agregar es un borrador pendiente (el material nuevo solo entra al modelo con «Agregar material»).
@@ -551,13 +605,23 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
         <MaterialExtras form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
         <MaterialV08Blocks form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
       </div>
+      {rejected === null ? null : (
+        <p id={rejectedId} className="ep-error" data-testid="material-reserved">
+          {rejected}
+        </p>
+      )}
       <div className="ep-actions">
         <button
           type="button"
           disabled={!outcome.ok}
+          aria-describedby={rejected === null ? undefined : rejectedId}
           onClick={() => {
             if (!outcome.ok) return;
-            store.dispatch(materialUpsertCommand(outcome.value));
+            const refusal = applyPanelCommand(store, materialUpsertCommand(outcome.value));
+            if (refusal !== null) {
+              setRejected(refusal);
+              return;
+            }
             setForm(null);
           }}
         >
@@ -584,7 +648,7 @@ export function MaterialsPanel({ store }: { store: EditorStore }) {
     <PanelSection title="Materiales">
       <div className="ep-cards">
         {materials.map((m, i) =>
-          isRigidMaterial(m) ? (
+          isRigidMaterial(m, units) ? (
             <ProtectedMaterialCard key={m.id} store={store} material={m} index={i} units={u} usedBy={materialUsage({ regions }, m.id)} />
           ) : (
             <MaterialCard
