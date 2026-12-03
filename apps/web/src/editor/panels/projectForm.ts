@@ -104,12 +104,19 @@ export interface UnitsDialog {
   defaultOption: UnitsChoice;
 }
 
+/** Lo que cambia las opciones del diálogo (un objeto, no argumentos posicionales: otras ramas agregan sus propios campos). */
+export interface UnitsDialogFlags {
+  /** El texto de `unitsLabelRefusal` si «Solo cambiar la etiqueta» se rechaza (MB-E33.11.b); `null` o sin valor, se ofrece. */
+  labelRefusal?: string | null;
+}
+
 /**
- * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `labelRefusal` (el texto de
+ * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `flags.labelRefusal` (el texto de
  * `unitsLabelRefusal`: el invariante de la protección del muro quitaría la protección con ese cambio, MB-E33.11.b) «Solo cambiar la etiqueta» queda
  * deshabilitada y su descripción dice qué hacer; lo demás no cambia.
  */
-export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, labelRefusal: string | null = null): UnitsDialog {
+export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, flags: UnitsDialogFlags = {}): UnitsDialog {
+  const labelRefusal = flags.labelRefusal ?? null;
   const name = to === 'imperial' ? 'imperial' : 'SI';
   const t = unitLabels(to);
   const f = unitLabels(from.kind === 'imperial' ? 'imperial' : 'SI');
@@ -141,7 +148,7 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, labelRefusa
 
 /** El diálogo de cambiar a `to` el modelo `doc`: «Solo cambiar la etiqueta» la decide el invariante de la protección del muro (MB-E33.11.b). */
 export function unitsDialogFor(doc: Pick<ModelDoc, 'materials' | 'units' | 'regions'>, to: UnitsKind): UnitsDialog {
-  return unitsChangeDialog(currentUnits(doc), to, unitsLabelRefusal(doc, to));
+  return unitsChangeDialog(currentUnits(doc), to, { labelRefusal: unitsLabelRefusal(doc, to) });
 }
 
 /** `units/convert` (valores reescritos, FS invariante), o `null` si ya está en `to` o el sistema actual no tiene convención conocida. */

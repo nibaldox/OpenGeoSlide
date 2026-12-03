@@ -39,7 +39,7 @@ export function UnitsDialog({
   labelRefusal?: string | null;
   onChoose: (choice: UnitsChoice) => void;
 }) {
-  const dialog = unitsChangeDialog(from, to, labelRefusal);
+  const dialog = unitsChangeDialog(from, to, { labelRefusal });
   const defaultRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
   return (

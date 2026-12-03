@@ -83,7 +83,7 @@ describe('unitsDialogFor · los tres casos de MB-E33.11.b', () => {
 
 describe('unitsChangeDialog con un sistema sin convención y «Solo cambiar la etiqueta» deshabilitada', () => {
   it('solo queda cancelar y el foco va a «Cancelar»', () => {
-    const d = unitsChangeDialog(currentUnits({ units: 'metrico' }), 'imperial', T_SI_FIRST);
+    const d = unitsChangeDialog(currentUnits({ units: 'metrico' }), 'imperial', { labelRefusal: T_SI_FIRST });
     expect(d.options.map((o) => o.id)).toEqual(['label', 'cancel']);
     expect(d.options[0]!.disabled).toBe(true);
     expect(d.defaultOption).toBe('cancel');
