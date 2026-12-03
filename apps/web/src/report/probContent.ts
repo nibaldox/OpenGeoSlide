@@ -53,7 +53,7 @@ function boundsCell(m: ReliabilityMethodOut): string {
   return m.pof?.bounds ? boundsText(m.pof.bounds) : '—';
 }
 
-function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[], taylor: boolean, length: 'm' | 'ft'): ReportBlock[] {
+function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[], taylor: boolean, unitOf: (id: string) => string): ReportBlock[] {
   const rel = prob.reliability;
   if (!rel) return [];
   const ok = rel.results.filter((m) => m.status === 'converged' && m.fos);
@@ -100,10 +100,6 @@ function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[
   const seen = rel.results.flatMap((m) => (m.failures_seen_by ?? []).map((v) => [label(m.method), seenByText(m.n_failed, v, label(v.method))]));
   if (seen.length > 0) blocks.push({ kind: 'table', title: 'Las muestras fallidas vistas con los otros métodos', header: ['Método con fallidas', 'Lectura'], rows: seen, keepWholeChars: 18 });
   // E19c.2: las variables con otra media o desviación que las que usa Taylor, con la media y σ de la distribución que se muestrea.
-  const unitOf = (id: string): string => {
-    const v = prob.variables.find((x) => x.id === id);
-    return v ? targetUnit(v.target, length) : '';
-  };
   const notAtMean = taylor
     ? rel.results.flatMap((m) =>
         (m.taylor?.not_at_mean ?? []).map((n) => {
@@ -128,8 +124,28 @@ function notesBlock(prob: ProbabilisticReport): ReportBlock | null {
   return items.length > 0 ? { kind: 'list', items } : null;
 }
 
-function tornadoRows(variables: readonly SensitivityVar[]): string[][] {
-  return variables.map((v) => [v.variable, fixed(v.fos_at_low, 3), fixed(v.fos_at_high, 3), fixed(v.swing, 3)]);
+/** El tornado con el rango evaluado de cada variable (E19d.7): su valor bajo y alto con la unidad del campo, para que el PDF se lea sin el JSON ni el CSV. */
+function tornadoRows(variables: readonly SensitivityVar[], unitOf: (id: string) => string): string[][] {
+  return variables.map((v) => {
+    const unit = unitOf(v.variable);
+    const lo = v.values[0];
+    const hi = v.values[v.values.length - 1];
+    const range = lo === undefined || hi === undefined ? '—' : `${sig(lo, 5)} a ${sig(hi, 5)}${unit ? ` ${unit}` : ''}`;
+    return [v.variable, range, fixed(v.fos_at_low, 3), fixed(v.fos_at_high, 3), fixed(v.swing, 3)];
+  });
+}
+
+/**
+ * Nota de método al final de la sección (E19d.7): sobre qué superficie se calcula, el riesgo de la superficie fija y el alcance de Φ(−β). Sin
+ * confiabilidad (solo sensibilidad) no hay PoF ni Φ(−β): la nota dice solo de qué superficie es el barrido.
+ */
+export function methodNote(rel: ProbabilisticReport['reliability']): string {
+  if (!rel) return 'El barrido de sensibilidad se evalúa sobre la superficie fija del análisis determinista.';
+  const surface = rel.mode === 'search_per_sample' ? 'buscada en cada muestra' : 'fija';
+  return (
+    `La PoF se calcula sobre la superficie ${surface}. Con superficie fija, si el mecanismo crítico cambia con las variables la PoF puede estar subestimada (véase limitaciones.md). ` +
+    'Φ(−β) supone FS normal o lognormal y puede diferir de la PoF por conteo.'
+  );
 }
 
 function chartsCaption(m: ReliabilityMethodOut, cdf: CdfModel | null): string {
@@ -143,6 +159,10 @@ function chartsCaption(m: ReliabilityMethodOut, cdf: CdfModel | null): string {
 /** La sección del informe, o `null` si el informe del motor no trae `probabilistic`. */
 export function probabilisticSection(prob: ProbabilisticReport, model: ModelDoc, results: readonly MethodReport[]): ReportSection {
   const length = isImperialUnits(model.units) ? 'ft' : 'm';
+  const unitOf = (id: string): string => {
+    const v = prob.variables.find((x) => x.id === id);
+    return v ? targetUnit(v.target, length) : '';
+  };
   const names = new Map(model.materials.map((m) => [m.id, m.name]));
   const sources = new Map((model.analysis.probabilistic?.variables ?? []).map((v) => [v.id, v.source?.trim() ?? '']));
   const rel = prob.reliability;
@@ -190,7 +210,7 @@ export function probabilisticSection(prob: ProbabilisticReport, model: ModelDoc,
     blocks.push({ kind: 'paragraph', text: CORRELATION_ACHIEVED_NOTE });
   }
 
-  blocks.push(...resultTables(prob, results, taylor, length));
+  blocks.push(...resultTables(prob, results, taylor, unitOf));
   const notes = notesBlock(prob);
   if (notes) blocks.push(notes);
 
@@ -205,10 +225,11 @@ export function probabilisticSection(prob: ProbabilisticReport, model: ModelDoc,
     blocks.push({
       kind: 'table',
       title: `Sensibilidad (tornado): ${label(s.method)}, ${surfaceText(s.surface, length)}`,
-      header: ['Variable', 'FS en el extremo bajo', 'FS en el extremo alto', 'Oscilación'],
-      rows: tornadoRows(s.variables),
+      header: ['Variable', 'Rango evaluado', 'FS en el extremo bajo', 'FS en el extremo alto', 'Oscilación'],
+      rows: tornadoRows(s.variables, unitOf),
       keepWholeChars: 18,
     });
   }
+  blocks.push({ kind: 'paragraph', text: methodNote(rel) });
   return { id: 'probabilistic', title: 'Análisis probabilístico', blocks };
 }

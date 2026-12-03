@@ -48,9 +48,10 @@ describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor r
   let lhs: Analyzed;
   let rajo: Analyzed;
   let none: Analyzed;
+  let search: Analyzed;
   // El WASM calcula en un solo hilo: ~15 s los seis modelos en una máquina libre; 180 s es holgura para la carga de otros escritores.
   beforeAll(async () => {
-    [mc, zero, taylor, lhs, rajo, none] = await Promise.all(['v101_mc', 'v101_pof0', 'v101_taylor', 'v101_lhs_store', 'rajo_hb', 'v101_sin_bloque'].map(analyzeFixture));
+    [mc, zero, taylor, lhs, rajo, none, search] = await Promise.all(['v101_mc', 'v101_pof0', 'v101_taylor', 'v101_lhs_store', 'rajo_hb', 'v101_sin_bloque', 'v101_search30'].map(analyzeFixture));
   }, 180_000);
 
   const tables = (a: Analyzed): Extract<ReportBlock, { kind: 'table' }>[] =>
@@ -104,6 +105,30 @@ describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor r
     expect(seen.rows).toEqual([['Spencer', 'De las 208 fallidas, 208 convergen con Bishop simplificado y 126 dan FS < 1']]);
     expect(tables(mc).find((x) => x.title === 'Confiabilidad por método')!.header).not.toContain('Cotas de la PoF con las fallidas');
     expect(tables(mc).find((x) => x.title === 'Las muestras fallidas vistas con los otros métodos')).toBeUndefined();
+  });
+
+  it('E19d.7: el tornado del PDF trae el rango evaluado de cada variable, con su unidad', () => {
+    const t = tables(mc).find((x) => x.title?.startsWith('Sensibilidad (tornado)'))!;
+    expect(t.header).toEqual(['Variable', 'Rango evaluado', 'FS en el extremo bajo', 'FS en el extremo alto', 'Oscilación']);
+    const c = t.rows.find((r) => r[0] === 'c')!;
+    expect(c[1]).toBe('10,8 a 25,2 kPa');
+    expect(t.rows.find((r) => r[0] === 'phi')![1]).toMatch(/ a .* °$/);
+    expect(t.rows.find((r) => r[0] === 'gamma')![1]).toMatch(/ kN\/m³$/);
+  });
+
+  it('E19d.7: la sección termina con la nota de método (superficie fija o buscada; Φ(−β) frente a la PoF por conteo)', () => {
+    const last = (a: Analyzed): ReportBlock => {
+      const blocks = buildReportContent(buildReportInput(a.run, NOW)).sections.find((s) => s.id === 'probabilistic')!.blocks;
+      return blocks[blocks.length - 1]!;
+    };
+    const fixed = last(mc) as Extract<ReportBlock, { kind: 'paragraph' }>;
+    expect(fixed.kind).toBe('paragraph');
+    expect(fixed.text).toBe(
+      'La PoF se calcula sobre la superficie fija. Con superficie fija, si el mecanismo crítico cambia con las variables la PoF puede estar subestimada (véase limitaciones.md). ' +
+        'Φ(−β) supone FS normal o lognormal y puede diferir de la PoF por conteo.',
+    );
+    expect((last(taylor) as Extract<ReportBlock, { kind: 'paragraph' }>).text).toMatch(/^La PoF se calcula sobre la superficie fija\./);
+    expect((last(search) as Extract<ReportBlock, { kind: 'paragraph' }>).text).toMatch(/^La PoF se calcula sobre la superficie buscada en cada muestra\. Con superficie fija,/);
   });
 
   it('Taylor: sin PoF por conteo, con los términos y β', () => {
