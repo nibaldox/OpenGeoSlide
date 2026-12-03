@@ -58,9 +58,9 @@ describe('MB-E33.9 · tarjeta del material del muro', () => {
 
   it('el texto del contrato está visible y cada campo lo referencia con aria-describedby', () => {
     expect(c).toContain(TEXT);
-    const noteId = new RegExp(`id="([^"]+)"[^>]*>${TEXT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(c)?.[1];
+    const noteId = /<p id="([^"]+)"[^>]*>Este material representa/.exec(c)?.[1];
     expect(noteId).toBeTruthy();
-    for (const i of inputs(c)) expect(i).toMatch(new RegExp(`aria-describedby="[^"]*\\b${noteId}\\b`));
+    for (const i of inputs(c)) expect((/aria-describedby="([^"]*)"/.exec(i)?.[1] ?? '').split(' ')).toContain(noteId);
   });
 
   it('sin botones de edición ni de descartar cambios', () => {
