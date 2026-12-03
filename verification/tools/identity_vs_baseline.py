@@ -248,9 +248,13 @@ def has_v08_fields(model: dict) -> bool:
 
 
 def has_v09_fields(model: dict) -> bool:
-    """`True` when the model needs version 0.9 (F9.1): it declares it with the block, or carries `analysis.probabilistic`.
-    A model that only declares `"version": "0.9"` with no block is a plain one (the variants `@0.9` are for them)."""
-    return (model.get("analysis") or {}).get("probabilistic") is not None
+    """`True` when the model needs version 0.9 (F9.1, MB-E35): it carries `analysis.probabilistic` or a
+    `materials[i].role` (a `null` counts as absent). A model that only declares `"version": "0.9"` with none of them is a
+    plain one (the variants `@0.9` are for them)."""
+    materials = model.get("materials")
+    return (model.get("analysis") or {}).get("probabilistic") is not None or (
+        isinstance(materials, list) and any(isinstance(m, dict) and m.get("role") is not None for m in materials)
+    )
 
 
 def split_v09(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:

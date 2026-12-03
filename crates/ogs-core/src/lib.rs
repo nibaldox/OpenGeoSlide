@@ -41,6 +41,7 @@ pub mod nonlinear;
 pub mod prob;
 pub mod reinforcement;
 pub mod report;
+pub mod rigid_wall;
 pub mod search;
 pub mod shansep;
 pub mod slicer;
@@ -806,6 +807,10 @@ pub(crate) fn analyze_method(
     }
     // E14: the notes of the reinforcements (informative).
     warnings.extend(reinforcement_notes.iter().map(|code| code.to_string()));
+    // MB-E35: a soil base in a material with `role: "rigid_wall"` (informative; the physics does not change).
+    if rigid_wall::crossing(model, &slices).is_some() {
+        warnings.push(rigid_wall::RIGID_WALL_CROSSED.to_string());
+    }
     // E11d′: on a searched surface, the effective soil ends are checked against `min_width` and the ranges (advisory).
     let effective: Vec<String> = match &analysis.search {
         Some(spec) => effective_block_warnings(pm, spec, &slices)

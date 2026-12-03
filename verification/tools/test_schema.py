@@ -1,4 +1,4 @@
-"""Tests of schema/ogs-0.8.schema.json (contracts F8.1 a F8.7 and E18b), of schema/ogs-0.7.schema.json (F7.1), of
+"""Tests of schema/ogs-0.9.schema.json for the field `materials[i].role` (MB-E35), of schema/ogs-0.8.schema.json (contracts F8.1 a F8.7 and E18b), of schema/ogs-0.7.schema.json (F7.1), of
 schema/ogs-0.6.schema.json (contracts F6.1 a F6.4 and E16n), of schema/ogs-0.5.schema.json (contract F5.2), of schema/ogs-0.4.schema.json (contract F4.2), of schema/ogs-0.3.schema.json (contracts F1.1 and F3.1) and of
 the 0.2 and 0.1 schemas, which are kept. Run
 from the worktree root:
@@ -29,6 +29,10 @@ from the worktree root:
   `todo!("M1-E2")` stub counts as accepted), the rules that only the engine enforces (a list strictly increasing, a ≤ b,
   the residual against its peak, and crack `auto` or Ito-Matsui with the new materials), and the table «campo → versión»
   of F8.1 in the order of `first_v08_field` (E18b);
+- version "0.9" (`materials[i].role`, MB-E35): the only value is `"rigid_wall"`, a `null` counts as absent, the schema and
+  the engine agree on the table of values and versions, the engine names the field with an older version
+  (`materials[i].role requiere version "0.9"`) and the table «campo → versión» of 0.9 follows the order of
+  `first_v09_field` (the role of the materials first, then `analysis.probabilistic`);
 - the same documents are accepted or rejected by the ogs binary (it must exist: the tests fail otherwise), including a
   table of boundary values of every bound in briefs/00_CONTRATOS.md §4.5 (E12h, R5-07).
 """
@@ -48,6 +52,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+SCHEMA_09 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.9.schema.json"), encoding="utf-8"))
 SCHEMA_08 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.8.schema.json"), encoding="utf-8"))
 SCHEMA_07 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.7.schema.json"), encoding="utf-8"))
 SCHEMA_06 = json.load(open(os.path.join(ROOT, "schema", "ogs-0.6.schema.json"), encoding="utf-8"))
@@ -1900,3 +1905,128 @@ def test_the_engine_gate_follows_the_order_of_the_field_table(tmp_path):
     model = _prepare_v08(_both(_version("0.7"), _mc_with(residual=_RESIDUAL)))
     model["materials"].append({"id": "rock", "name": "Rock", "model": "barton_bandis", "unit_weight": 26.0, **_BB})
     assert _gate_error(model, tmp_path).endswith('materials[0].residual requiere version "0.8"')
+
+
+# ---------------------------------------------------------------------------------------- v0.9: materials[i].role (MB-E35)
+
+_ROLE = "rigid_wall"
+_OLD_VERSIONS = ("0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8")
+
+
+def _role_value(value):
+    """Sets `materials[0].role` (`_DEL` leaves it out); the version is the one of the base."""
+    def mutate(m: dict) -> None:
+        if value is not _DEL:
+            m["materials"][0]["role"] = value
+    return mutate
+
+
+def _role(value, version: str = "0.9"):
+    """The base model with `materials[0].role = value` under `version`."""
+    return _both(_version(version), _role_value(value))
+
+
+def _prob_block(m: dict) -> None:
+    m["analysis"]["probabilistic"] = {
+        "variables": [{"id": "c", "target": {"material": m["materials"][0]["id"], "param": "cohesion"},
+                       "dist": "normal", "sd": 1.0, "source": "ensayos"}],
+        "reliability": {"method": "taylor"}}
+
+
+def _prepare_v09(mutate) -> dict:
+    model = _base_v08()
+    model["version"] = "0.9"
+    mutate(model)
+    return model
+
+
+# (name, mutation, accepted): the verdict of the engine, and the schema must give the same.
+V09_ROLE_TABLE = [
+    ("role rigid_wall in 0.9", _role(_ROLE), True),
+    ("no role in 0.9", _role(_DEL), True),
+    ("role null in 0.9", _role(None), True),
+    *[(f"role null in {v}", _role(None, v), True) for v in _OLD_VERSIONS],
+    *[(f"role rigid_wall in {v}", _role(_ROLE, v), False) for v in _OLD_VERSIONS],
+    ("role wall", _role("wall"), False),
+    ("role Rigid_Wall", _role("Rigid_Wall"), False),
+    ("role RIGID_WALL", _role("RIGID_WALL"), False),
+    ("role with a trailing space", _role("rigid_wall "), False),
+    ("role empty", _role(""), False),
+    ("role soil", _role("soil"), False),
+    ("role a number", _role(5), False),
+    ("role true", _role(True), False),
+    ("role a list", _role([_ROLE]), False),
+    ("role an object", _role({"role": _ROLE}), False),
+    ("role on the second material", _both(_role(_DEL), lambda m: m["materials"].append(
+        {"id": "w", "name": "Wall", "model": "mohr_coulomb", "unit_weight": 24.0, "cohesion": 5000.0,
+         "friction_angle": 45.0, "role": _ROLE})), True),
+    ("role on a region", _both(_role(_DEL), lambda m: m["regions"][0].update({"role": _ROLE})), False),
+]
+
+
+def test_the_0_9_schema_is_valid_and_knows_the_role():
+    jsonschema.Draft202012Validator.check_schema(SCHEMA_09)
+    assert SCHEMA_09["$id"] == "ogs-0.9.schema.json"
+    assert SCHEMA_09["properties"]["version"]["enum"][-1] == "0.9"
+    assert SCHEMA_09["$defs"]["material"]["properties"]["role"]["enum"] == [_ROLE, None]
+    # the 0.8 schema stays as it was: it does not know the field
+    assert "role" not in SCHEMA_08["$defs"]["material"]["properties"]
+    assert _errors(_prepare_v09(_role(_ROLE)), SCHEMA_08)
+
+
+@pytest.mark.parametrize("name,mutate,accepted", V09_ROLE_TABLE, ids=[row[0] for row in V09_ROLE_TABLE])
+def test_schema_and_engine_agree_on_the_role_table(name, mutate, accepted, tmp_path):
+    model = _prepare_v09(mutate)
+    schema_ok = _errors(model, SCHEMA_09) == []
+    engine_ok, err = _engine_accepts(model, tmp_path)
+    assert engine_ok == accepted, f"motor: esperado {'aceptar' if accepted else 'rechazar'}, dio {err or 'OK'}"
+    assert schema_ok == accepted, f"esquema: esperado {'aceptar' if accepted else 'rechazar'}: {_errors(model, SCHEMA_09)[:2]}"
+
+
+def test_the_engine_names_the_role_with_an_older_version(tmp_path):
+    """MB-E35.1: with a version below 0.9 the error is `materials[i].role requiere version "0.9"`."""
+    for old in _OLD_VERSIONS:
+        model = _prepare_v09(_role(_ROLE, old))
+        assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[0].role requiere version "0.9"'), old
+    # the gate comes before the value
+    model = _prepare_v09(_role("wall", "0.8"))
+    assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[0].role requiere version "0.9"')
+
+
+def test_the_engine_rejects_another_value_with_the_text_of_the_contract(tmp_path):
+    """MB-E35.1: any other value (of any type) is `materials[i].role debe ser "rigid_wall"`."""
+    for value in ("wall", "", "Rigid_Wall", 5, True, [], {}):
+        model = _prepare_v09(_role(value))
+        assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[0].role debe ser "rigid_wall"'), value
+    model = _prepare_v09(_role(_DEL))
+    model["materials"].append({"id": "w", "name": "Wall", "model": "mohr_coulomb", "unit_weight": 24.0,
+                               "cohesion": 5000.0, "friction_angle": 45.0, "role": "otro"})
+    assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[1].role debe ser "rigid_wall"')
+
+
+# The table «campo → versión» of 0.9, in the order of `first_v09_field`: the role of the materials, in the order of the
+# list, and `analysis.probabilistic` at the end. Every row needs "0.9"; the name is the one of the engine message.
+V09_FIELD_TABLE = [
+    ("materials[0].role", _role_value(_ROLE)),
+    ("analysis.probabilistic", _prob_block),
+]
+
+
+@pytest.mark.parametrize("field,mutate", V09_FIELD_TABLE, ids=[row[0] for row in V09_FIELD_TABLE])
+def test_the_engine_gate_names_each_v0_9_field_and_the_schema_rejects_the_same_documents(field, mutate, tmp_path):
+    for old in _OLD_VERSIONS:
+        model = _prepare_v09(_both(_version(old), mutate))
+        assert _errors(model, SCHEMA_09), (field, old)
+        assert _gate_error(model, tmp_path).endswith(f'InvalidModel: {field} requiere version "0.9"'), (field, old)
+    assert _errors(_prepare_v09(mutate), SCHEMA_09) == []
+
+
+def test_the_v0_9_gate_follows_the_order_of_the_field_table(tmp_path):
+    """With the role and the block under an older version, the engine names the role (the materials come first), and with
+    the role on the second material and none on the first, the second."""
+    model = _prepare_v09(_both(_version("0.8"), *(mutate for _, mutate in V09_FIELD_TABLE)))
+    assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[0].role requiere version "0.9"')
+    model = _prepare_v09(_both(_version("0.8"), _prob_block, lambda m: m["materials"].append(
+        {"id": "w", "name": "Wall", "model": "mohr_coulomb", "unit_weight": 24.0, "cohesion": 5000.0,
+         "friction_angle": 45.0, "role": _ROLE})))
+    assert _gate_error(model, tmp_path).endswith('InvalidModel: materials[1].role requiere version "0.9"')

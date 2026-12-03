@@ -515,7 +515,8 @@ Con `"0.1"` o `"0.2"`, cada uso de un campo o variante de la 0.3 da
 ([Versión mínima 0.6](#versión-mínima-06)). `analysis.search.non_circular.global` exige `"0.7"`: con una versión menor, el error
 es `InvalidModel: analysis.search.non_circular.global requiere version "0.7"`
 ([Versión mínima 0.7](#versión-mínima-07)). `analysis.probabilistic` exige `"0.9"`: con una versión menor, el error es
-`InvalidModel: analysis.probabilistic requiere version "0.9"` ([Versión mínima 0.9](#versión-mínima-09)). El agua embalsada **no** tiene compuerta: se aplica en todas las
+`InvalidModel: analysis.probabilistic requiere version "0.9"` ([Versión mínima 0.9](#versión-mínima-09)). `materials[i].role` exige `"0.9"` también: con una versión menor, el error es
+`InvalidModel: materials[i].role requiere version "0.9"` ([Rol explícito del muro](#rol-explícito-del-muro-materialsirole-v09)). El agua embalsada **no** tiene compuerta: se aplica en todas las
 versiones.
 
 Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arriba:
@@ -533,7 +534,7 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic`;
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic` o algún `materials[i].role`;
 abre las nueve versiones (v0.1 a v0.9).
 
 **La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
@@ -4059,9 +4060,11 @@ dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bish
 
 ## Material reservado del muro rígido (`muro-rigido`)
 
-El formato no tiene un campo que diga «este material es un muro». El puente muro → talud de la aplicación («Revisar la
-estabilidad global…») crea un talud donde el muro es una región rígida, y la aplicación reconoce ese material por una
-convención, no por el esquema (que lo acepta como cualquier otro material de Mohr-Coulomb):
+Los archivos anteriores al campo [`role`](#rol-explícito-del-muro-materialsirole-v09) (v0.9) no tienen un campo que diga «este material es un
+muro». El puente muro → talud de la aplicación («Revisar la estabilidad global…») crea un talud donde el muro es una región
+rígida, y en esos archivos la aplicación reconoce ese material por una convención, no por el esquema (que lo acepta como
+cualquier otro material de Mohr-Coulomb). Si algún material del documento tiene `role`, el muro es solo el material con
+`role: "rigid_wall"` y esta convención no se aplica (MB-E35.3):
 
 | | Valor |
 |---|---|
@@ -4092,8 +4095,8 @@ propiedades de la región rígida del puente; no se trata como muro»). Evite es
 **Límite de un archivo con un material natural que cumple el criterio.** El formato no distingue un muro de un suelo con esas cifras:
 un archivo con una roca o un suelo de `cohesion = 5000` kPa y `friction_angle = 45` (en `SI`; en `imperial`, `cohesion ≈ 104427,17`), o con
 el `id` y el `name` reservados, se trata como muro. La aplicación lo protege y marca el FS como no válido si una base cae en él. Para
-usarlo como suelo, escriba otro valor (por ejemplo, `5100`). Un rol estructural explícito requeriría una versión nueva del formato; no existe
-hoy.
+usarlo como suelo, escriba otro valor (por ejemplo, `5100`). El campo `role` de la v0.9 existe justamente para eso: un material con `role: "rigid_wall"` es el muro sin depender de sus
+cifras, y un archivo que tiene el rol en algún material no aplica la convención.
 
 **Garantía en la aplicación (MB-E33.9 y MB-E33.10).** En el editor de taludes el material que cumple el criterio está protegido: el panel
 Materiales lo muestra solo para leer (con sus leyes y tablas: residual, anisotropía, juntas, curva τ–σ′n, Hoek-Brown y SHANSEP) y el
@@ -4110,6 +4113,105 @@ material, eliminar la región, reemplazar las regiones al importar), y entonces 
 seguir en la lista sin región y sigue protegido. Abrir un archivo (`doc/load`) no pasa por la invariante: **editar a mano el archivo** (cambiar a
 la vez el `name` y las propiedades) puede quitar la protección, y entonces la aplicación no puede saber que era el muro.
 
+## Rol explícito del muro (`materials[i].role`, v0.9)
+
+La versión `"0.9"` agrega el campo opcional `role` a cada material. Su **único valor** es `"rigid_wall"`: el material es un
+muro rígido (el hormigón o el acero que crea el diseño de muros, no un suelo). Un `null` cuenta como ausente, como en los demás
+campos opcionales. Al guardar, la clave `role` va **después** de `name`. El formato 0.9 no está publicado (`ogs --version` da
+`0.7.0`): el rol entra en 0.9 sin una versión nueva.
+
+```json
+{ "id": "muro", "name": "Muro", "model": "mohr_coulomb", "unit_weight": 24.0, "cohesion": 5000.0, "friction_angle": 45.0, "role": "rigid_wall" }
+```
+
+### Qué cambia y qué no
+
+**El rol no cambia la física.** Con `role`, el FS, las rebanadas, la búsqueda y sus contadores son idénticos, bit a bit, a los
+del mismo modelo sin `role`; el rol no cambia la resistencia del material ni dónde pasa la superficie crítica. Solo agrega una
+nota informativa al resultado de cada método:
+
+| Código | Severidad y estado | Cuándo |
+|---|---|---|
+| `rigid_wall_crossed` | nota (informativa); el estado del método no cambia | el resultado del método tiene al menos una base de rebanada **de suelo** (no de aire) en un material con `role: "rigid_wall"` |
+
+- Vale para una superficie fija y para el resultado de una búsqueda (la búsqueda no cambia qué superficie gana). El bloque
+  `analysis.probabilistic` no la agrega por muestra.
+- `path`: `materials[i]`, con `i` del **primer material de la lista** con rol que la superficie cruza (no el primero en el espacio).
+- Texto: «La superficie pasa por el muro rígido «{name}» ({n} de {m} bases): el FS de este método no vale para la estabilidad
+  global; revise el modelo en el diseño de muros.», con `{name}` el `name` de ese material, `{n}` las bases de suelo en
+  materiales **con rol** (todos, no solo el nombrado) y `{m}` las bases de suelo del método.
+- El informe de `ogs analyze` lleva solo el **código**, como todo aviso del motor (`results[k].warnings`; el texto es de cada
+  interfaz, contrato E6). Quien lea el JSON cuenta `{n}` y `{m}` en `results[k].slices`: una base es de suelo si su `weight` es
+  mayor que cero (o tiene resistencia), y es del muro si su `material` es el índice de un material con `role`. La biblioteca
+  `ogs-core` lo expone como `ogs_core::rigid_wall::crossing`, con el `path` y el texto.
+- La nota va en el informe en el orden de siempre (después de las notas de refuerzos y antes de las del corte de la masa); no
+  desplaza la razón de estado de un método que no converge.
+
+### Rechazos
+
+El error del motor es `InvalidModel`, con el mismo patrón y el mismo nombre del campo que los demás campos de versión de un
+material. La puerta de versión va primero (nombra el primer material con rol, en el orden de la lista, y va antes de
+`analysis.probabilistic`); el valor se valida después.
+
+| Caso | Mensaje del motor | ¿Lo rechaza el esquema? |
+|---|---|---|
+| `role` con una versión menor que `"0.9"` | `materials[1].role requiere version "0.9"` | sí |
+| `role` con otro valor (otro texto, un número, un arreglo…) | `materials[1].role debe ser "rigid_wall"` | sí |
+| `role: null` (en cualquier versión) | sin error: cuenta como ausente | no lo rechaza |
+
+La tabla campo → versión de la 0.9, en el orden de la compuerta, es: `materials[i].role` (material por material, en el orden de
+la lista) y `analysis.probabilistic`. Un campo de 0.9 con una versión menor da `<campo> requiere version "0.9"`, con el primero
+de esa lista.
+
+### Ejemplo: el círculo de ACADS 1(a) a través de un muro
+
+El mismo modelo de ACADS 1(a) sobre su círculo crítico, con un muro rígido a la izquierda de `x = 45` y el suelo a la derecha: la
+base del círculo va de `x ≈ 30` a `x ≈ 51,3` y 36 de sus 52 bases de suelo caen en el muro. El FS (186) es el de un círculo que
+corta un material de 5000 kPa: no vale para la estabilidad global, y por eso el motor lo dice. Sin el `role` del muro, el mismo
+modelo da exactamente los mismos números y ninguna nota.
+
+<!-- ogs-ejemplo nombre=muro-con-rol estado=converged fos=bishop:185.9581,spencer:186.0411 avisos=rigid_wall_crossed -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": { "id": "ejemplo-muro-con-rol", "title": "Talud con un muro rígido (role rigid_wall)" },
+  "units": "SI",
+  "materials": [
+    { "id": "suelo", "name": "Suelo", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 3.0, "friction_angle": 19.6 },
+    { "id": "muro", "name": "Muro", "role": "rigid_wall", "model": "mohr_coulomb", "unit_weight": 24.0, "cohesion": 5000.0, "friction_angle": 45.0 }
+  ],
+  "regions": [
+    { "material": "muro", "polygon": [[20, 20], [20, 25], [30, 25], [45, 32.5], [45, 20]] },
+    { "material": "suelo", "polygon": [[45, 20], [45, 32.5], [50, 35], [70, 35], [70, 20]] }
+  ],
+  "slope": { "direction": "right_to_left" },
+  "analysis": {
+    "methods": ["bishop", "spencer"],
+    "slices": 50,
+    "surface": { "type": "circle", "xc": 29.54334963719809, "yc": 53.63784815923435, "r": 28.641487934160704 }
+  }
+}
+```
+
+Los fragmentos siguientes parten de este ejemplo (`materials[1]` es el muro). El primero baja la versión; el segundo cambia el
+valor; el tercero quita el rol con un `null`, y el motor lo lee como un material sin rol (ninguna nota, mismo FS).
+
+<!-- ogs-fragmento base=muro-con-rol ruta=version esperado=error:materials[1].role~requiere~version~"0.9" esquema=rechaza -->
+```json
+"0.8"
+```
+
+<!-- ogs-fragmento base=muro-con-rol ruta=materials.1.role esperado=error:materials[1].role~debe~ser~"rigid_wall" esquema=rechaza -->
+```json
+"wall"
+```
+
+<!-- ogs-fragmento base=muro-con-rol ruta=materials.1.role esperado=ok esquema=acepta estado=converged fos=bishop:185.9581,spencer:186.0411 -->
+```json
+null
+```
+
 ## v0.9: análisis probabilístico y sensibilidad
 
 La versión `"0.9"` agrega `analysis.probabilistic`: variables aleatorias sobre parámetros del modelo, la confiabilidad
@@ -4124,7 +4226,7 @@ y [Verificación](verificacion.md#análisis-probabilístico-formato-v09).
 
 ### Versión mínima 0.9
 
-`analysis.probabilistic` exige `"0.9"`. Con una versión menor, el error es el de la compuerta (E-01):
+`analysis.probabilistic` exige `"0.9"`, y también `materials[i].role` ([Rol explícito del muro](#rol-explícito-del-muro-materialsirole-v09)). Con una versión menor, el error es el de la compuerta (E-01):
 
 ```
 InvalidModel: analysis.probabilistic requiere version "0.9"
@@ -4553,6 +4655,10 @@ expresar y que valida solo el motor:
   valida los rangos y reglas que relacionan campos: `points` impar en [3, 101] (E-20), `seed` en [0, 2⁵³ − 1] (E-19), ids
   únicos, `min < max`, el valor del modelo dentro de `[min, max]` y del dominio, la correlación definida positiva y el
   truncamiento con masa nula (E-01 a E-22, en `docs/m2/contrato/c1/PROPUESTA.md` §6).
+
+- **Rol del material (v0.9):** el esquema y el motor validan lo mismo: el único valor `"rigid_wall"` (con `null` como ausente) y la
+  puerta de versión. No hay regla que valide solo el motor. Los fragmentos de [Rol explícito del muro](#rol-explícito-del-muro-materialsirole-v09)
+  lo comprueban.
 
 - **Materiales, moduladora, juntas y residual (v0.8):** el esquema valida los rangos de `phi_r`, `jrc`, `jcs`,
   `strength_curve`, `anisotropy`, `joints` y `residual`, los campos requeridos y prohibidos de cada `model` y la puerta de
