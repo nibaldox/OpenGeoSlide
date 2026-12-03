@@ -189,7 +189,10 @@ export function distributionSd(dist: ProbDist, mean: number, sd: number | null, 
   if (dist === 'normal' || dist === 'lognormal') return sd;
   if (min === null || max === null) return null;
   if (dist === 'uniform') return (max - min) / Math.sqrt(12);
-  return Math.sqrt((min * min + max * max + mean * mean - min * max - min * mean - max * mean) / 18);
+  // E19e.1: centrada en la moda; restar cuadrados de los valores pierde todas las cifras en una ventana angosta (R-F-01)
+  const a = min - mean;
+  const b = max - mean;
+  return Math.sqrt((a * a + b * b - a * b) / 18);
 }
 
 /** Lectura de una variable (E19d.6): el valor del modelo y la media, la desviación y el CV de la distribución que se muestrea. */

@@ -109,6 +109,28 @@ describe('estadísticos de lectura (E19d.6: valor del modelo y distribución que
     expect(t.sd).toBeCloseTo(Math.sqrt((16 + 256 + 100 - 64 - 40 - 160) / 18), 12);
     expect(distributionSd('uniform', 10, null, null, 5)).toBeNull();
   });
+  it('E19e.1/E19e.3: en ventanas de ancho relativo 1e-5 a 1e-9 la σ no es 0 ni se muestra como 0 (R-F-01, R-F-03)', () => {
+    const d = doc();
+    for (const k of [5, 6, 7, 8, 9]) {
+      const w = 10 ** -k;
+      const [min, max] = [10 * (1 - w), 10 * (1 + w)];
+      const exact = (max - min) / Math.sqrt(12);
+      // σ nominal de la triangular con la moda en 10: a = min − 10 y b = max − 10 son exactos (Sterbenz), σ² = (a² + b² − a·b)/18
+      const [a, b] = [min - 10, max - 10];
+      const nominal = distributionSd('triangular', 10, null, min, max)!;
+      expect(Math.abs(nominal / Math.sqrt((a * a + b * b - a * b) / 18) - 1), `triangular nominal 1e-${k}`).toBeLessThan(1e-9);
+      expect(nominal, `triangular nominal 1e-${k}`).toBeGreaterThan(0);
+      for (const dist of ['uniform', 'triangular'] as const) {
+        const st = variableStats(d, { id: 'x', target: { material: 'm1', param: 'cohesion' }, dist, min, max });
+        expect(st.sd, `${dist} 1e-${k}`).toBeGreaterThan(0.5 * exact * 0.6);
+        const t = variableStatsText(st, dist, 'kPa');
+        expect(t, t).not.toMatch(/desviación 0 kPa/);
+      }
+      const n = variableStats(d, { id: 'n', target: { material: 'm1', param: 'cohesion' }, dist: 'normal', sd: 2, min, max });
+      expect(n.sd! / exact - 1, `normal 1e-${k}`).toBeLessThan(1e-3);
+      expect(variableStatsText(n, 'normal', 'kPa'), `normal 1e-${k}`).not.toMatch(/desviación 0 kPa/);
+    }
+  });
   it('uniforme asimétrica: el valor del modelo no es la media; el CV usa la media de la distribución (R-U-07)', () => {
     // El desplazamiento de la piezométrica vale 0 y el rango es [−1,5; 1]: la media es −0,25 (el CV se calcula con ella y no se divide por 0).
     const w = doc((x) => (x.water = { piezometric_line: [[0, 1], [10, 1]] } as ModelDoc['water']));

@@ -1,0 +1,909 @@
+{
+ "doc": "Independent reference of the nominal sd of the triangular (E19e.1): exact rationals, f64 as hexadecimal bits.",
+ "rel": 1e-09,
+ "cases": [
+  {
+   "name": "moda=50 w=1e-2 sym",
+   "min": "4048c00000000000",
+   "moda": "4049000000000000",
+   "max": "4049400000000000",
+   "sd": "3fca20bd700c2c3e"
+  },
+  {
+   "name": "moda=50 w=1e-2 left",
+   "min": "4048c00000000000",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3fbe2b7dddfefa66"
+  },
+  {
+   "name": "moda=50 w=1e-2 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "4049400000000000",
+   "sd": "3fbe2b7dddfefa66"
+  },
+  {
+   "name": "moda=50 w=1e-2 skew",
+   "min": "4048c66666666666",
+   "moda": "4049000000000000",
+   "max": "40490ccccccccccd",
+   "sd": "3fbe9e7ce9f4db02"
+  },
+  {
+   "name": "moda=50 w=1e-3 sym",
+   "min": "4048f9999999999a",
+   "moda": "4049000000000000",
+   "max": "4049066666666666",
+   "sd": "3f94e6fdf33ceee3"
+  },
+  {
+   "name": "moda=50 w=1e-3 left",
+   "min": "4048f9999999999a",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3f8822cb17ff2d36"
+  },
+  {
+   "name": "moda=50 w=1e-3 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "4049066666666666",
+   "sd": "3f8822cb17ff2d36"
+  },
+  {
+   "name": "moda=50 w=1e-3 skew",
+   "min": "4048fa3d70a3d70a",
+   "moda": "4049000000000000",
+   "max": "40490147ae147ae1",
+   "sd": "3f887eca54c3e26d"
+  },
+  {
+   "name": "moda=50 w=1e-4 sym",
+   "min": "4048ff5c28f5c28f",
+   "moda": "4049000000000000",
+   "max": "404900a3d70a3d71",
+   "sd": "3f60b8cb28fd965c"
+  },
+  {
+   "name": "moda=50 w=1e-4 left",
+   "min": "4048ff5c28f5c28f",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3f534f08dfff6370"
+  },
+  {
+   "name": "moda=50 w=1e-4 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "404900a3d70a3d71",
+   "sd": "3f534f08dfff6370"
+  },
+  {
+   "name": "moda=50 w=1e-4 skew",
+   "min": "4048ff6c8b439581",
+   "moda": "4049000000000000",
+   "max": "40490020c49ba5e3",
+   "sd": "3f5398a1dd697c25"
+  },
+  {
+   "name": "moda=50 w=1e-5 sym",
+   "min": "4048ffef9db22d0e",
+   "moda": "4049000000000000",
+   "max": "40490010624dd2f2",
+   "sd": "3f2ac1450e630797"
+  },
+  {
+   "name": "moda=50 w=1e-5 left",
+   "min": "4048ffef9db22d0e",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3f1ee4daffff9650"
+  },
+  {
+   "name": "moda=50 w=1e-5 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "40490010624dd2f2",
+   "sd": "3f1ee4daffff9650"
+  },
+  {
+   "name": "moda=50 w=1e-5 skew",
+   "min": "4048fff141205bc0",
+   "moda": "4049000000000000",
+   "max": "4049000346dc5d64",
+   "sd": "3f1f5a9c95765d94"
+  },
+  {
+   "name": "moda=50 w=1e-6 sym",
+   "min": "4048fffe5c91d14e",
+   "moda": "4049000000000000",
+   "max": "40490001a36e2eb2",
+   "sd": "3ef5676a71eb6fbf"
+  },
+  {
+   "name": "moda=50 w=1e-6 left",
+   "min": "4048fffe5c91d14e",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3ee8b715999c4966"
+  },
+  {
+   "name": "moda=50 w=1e-6 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "40490001a36e2eb2",
+   "sd": "3ee8b715999c4966"
+  },
+  {
+   "name": "moda=50 w=1e-6 skew",
+   "min": "4048fffe86833c60",
+   "moda": "4049000000000000",
+   "max": "4049000053e2d624",
+   "sd": "3ee9154a112f5b62"
+  },
+  {
+   "name": "moda=50 w=1e-7 sym",
+   "min": "4048ffffd60e94ee",
+   "moda": "4049000000000000",
+   "max": "4049000029f16b12",
+   "sd": "3ec11f885b37a6ca"
+  },
+  {
+   "name": "moda=50 w=1e-7 left",
+   "min": "4048ffffd60e94ee",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3eb3c5aae161f71d"
+  },
+  {
+   "name": "moda=50 w=1e-7 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "4049000029f16b12",
+   "sd": "3eb3c5aae161f71d"
+  },
+  {
+   "name": "moda=50 w=1e-7 skew",
+   "min": "4048ffffda4052d6",
+   "moda": "4049000000000000",
+   "max": "4049000008637bd0",
+   "sd": "3eb411080dd02203"
+  },
+  {
+   "name": "moda=50 w=1e-8 sym",
+   "min": "4048fffffbce4218",
+   "moda": "4049000000000000",
+   "max": "404900000431bde8",
+   "sd": "3e8b65a6f70a9afe"
+  },
+  {
+   "name": "moda=50 w=1e-8 left",
+   "min": "4048fffffbce4218",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3e7fa2ab00b42b7d"
+  },
+  {
+   "name": "moda=50 w=1e-8 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "404900000431bde8",
+   "sd": "3e7fa2ab00b42b7d"
+  },
+  {
+   "name": "moda=50 w=1e-8 skew",
+   "min": "4048fffffc39a1e2",
+   "moda": "4049000000000000",
+   "max": "4049000000d6bf95",
+   "sd": "3e800da00c46d389"
+  },
+  {
+   "name": "moda=50 w=1e-9 sym",
+   "min": "4048ffffff94a036",
+   "moda": "4049000000000000",
+   "max": "40490000006b5fca",
+   "sd": "3e55eaebe3ee4ad8"
+  },
+  {
+   "name": "moda=50 w=1e-9 left",
+   "min": "4048ffffff94a036",
+   "moda": "4049000000000000",
+   "max": "4049000000000000",
+   "sd": "3e494eef1ba08ae6"
+  },
+  {
+   "name": "moda=50 w=1e-9 right",
+   "min": "4049000000000000",
+   "moda": "4049000000000000",
+   "max": "40490000006b5fca",
+   "sd": "3e494eef1ba08ae6"
+  },
+  {
+   "name": "moda=50 w=1e-9 skew",
+   "min": "4048ffffff9f5cfd",
+   "moda": "4049000000000000",
+   "max": "404900000015798f",
+   "sd": "3e49af667de83eee"
+  },
+  {
+   "name": "moda=1e+06 w=1e-2 sym",
+   "min": "412e366000000000",
+   "moda": "412e848000000000",
+   "max": "412ed2a000000000",
+   "sd": "40afe4f73f46dc02"
+  },
+  {
+   "name": "moda=1e+06 w=1e-2 left",
+   "min": "412e366000000000",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "40a26a0b92bee055"
+  },
+  {
+   "name": "moda=1e+06 w=1e-2 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412ed2a000000000",
+   "sd": "40a26a0b92bee055"
+  },
+  {
+   "name": "moda=1e+06 w=1e-2 skew",
+   "min": "412e3e3000000000",
+   "moda": "412e848000000000",
+   "max": "412e942000000000",
+   "sd": "40a2b03bbdcbb286"
+  },
+  {
+   "name": "moda=1e+06 w=1e-3 sym",
+   "min": "412e7cb000000000",
+   "moda": "412e848000000000",
+   "max": "412e8c5000000000",
+   "sd": "407983f8ff6be335"
+  },
+  {
+   "name": "moda=1e+06 w=1e-3 left",
+   "min": "412e7cb000000000",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "406d7678eacb0088"
+  },
+  {
+   "name": "moda=1e+06 w=1e-3 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e8c5000000000",
+   "sd": "406d7678eacb0088"
+  },
+  {
+   "name": "moda=1e+06 w=1e-3 skew",
+   "min": "412e7d7800000000",
+   "moda": "412e848000000000",
+   "max": "412e861000000000",
+   "sd": "406de6c5fc791da3"
+  },
+  {
+   "name": "moda=1e+06 w=1e-4 sym",
+   "min": "412e83b800000000",
+   "moda": "412e848000000000",
+   "max": "412e854800000000",
+   "sd": "40446993ff898290"
+  },
+  {
+   "name": "moda=1e+06 w=1e-4 left",
+   "min": "412e83b800000000",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "403791fa556f33a0"
+  },
+  {
+   "name": "moda=1e+06 w=1e-4 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e854800000000",
+   "sd": "403791fa556f33a0"
+  },
+  {
+   "name": "moda=1e+06 w=1e-4 skew",
+   "min": "412e83cc00000000",
+   "moda": "412e848000000000",
+   "max": "412e84a800000000",
+   "sd": "4037ebd196c74ae9"
+  },
+  {
+   "name": "moda=1e+06 w=1e-5 sym",
+   "min": "412e846c00000000",
+   "moda": "412e848000000000",
+   "max": "412e849400000000",
+   "sd": "4010547666079ba7"
+  },
+  {
+   "name": "moda=1e+06 w=1e-5 left",
+   "min": "412e846c00000000",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "4002db2eaabf5c80"
+  },
+  {
+   "name": "moda=1e+06 w=1e-5 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e849400000000",
+   "sd": "4002db2eaabf5c80"
+  },
+  {
+   "name": "moda=1e+06 w=1e-5 skew",
+   "min": "412e846e00000000",
+   "moda": "412e848000000000",
+   "max": "412e848400000000",
+   "sd": "4003230e123908ba"
+  },
+  {
+   "name": "moda=1e+06 w=1e-6 sym",
+   "min": "412e847e00000000",
+   "moda": "412e848000000000",
+   "max": "412e848200000000",
+   "sd": "3fda20bd700c2c3e"
+  },
+  {
+   "name": "moda=1e+06 w=1e-6 left",
+   "min": "412e847e00000000",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "3fce2b7dddfefa66"
+  },
+  {
+   "name": "moda=1e+06 w=1e-6 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e848200000000",
+   "sd": "3fce2b7dddfefa66"
+  },
+  {
+   "name": "moda=1e+06 w=1e-6 skew",
+   "min": "412e847e33333333",
+   "moda": "412e848000000000",
+   "max": "412e848066666666",
+   "sd": "3fce9e7ce9f3f675"
+  },
+  {
+   "name": "moda=1e+06 w=1e-7 sym",
+   "min": "412e847fcccccccd",
+   "moda": "412e848000000000",
+   "max": "412e848033333333",
+   "sd": "3fa4e6fdf3280934"
+  },
+  {
+   "name": "moda=1e+06 w=1e-7 left",
+   "min": "412e847fcccccccd",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "3f9822cb17e70bed"
+  },
+  {
+   "name": "moda=1e+06 w=1e-7 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e848033333333",
+   "sd": "3f9822cb17e70bed"
+  },
+  {
+   "name": "moda=1e+06 w=1e-7 skew",
+   "min": "412e847fd1eb851f",
+   "moda": "412e848000000000",
+   "max": "412e84800a3d70a4",
+   "sd": "3f987eca54aef4a4"
+  },
+  {
+   "name": "moda=1e+06 w=1e-8 sym",
+   "min": "412e847ffae147ae",
+   "moda": "412e848000000000",
+   "max": "412e8480051eb852",
+   "sd": "3f70b8cb29407021"
+  },
+  {
+   "name": "moda=1e+06 w=1e-8 left",
+   "min": "412e847ffae147ae",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "3f634f08e04c94b7"
+  },
+  {
+   "name": "moda=1e+06 w=1e-8 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e8480051eb852",
+   "sd": "3f634f08e04c94b7"
+  },
+  {
+   "name": "moda=1e+06 w=1e-8 skew",
+   "min": "412e847ffb645a1d",
+   "moda": "412e848000000000",
+   "max": "412e8480010624dd",
+   "sd": "3f6398a1dbbfb79a"
+  },
+  {
+   "name": "moda=1e+06 w=1e-9 sym",
+   "min": "412e847fff7ced91",
+   "moda": "412e848000000000",
+   "max": "412e84800083126f",
+   "sd": "3f3ac14523b47e28"
+  },
+  {
+   "name": "moda=1e+06 w=1e-9 left",
+   "min": "412e847fff7ced91",
+   "moda": "412e848000000000",
+   "max": "412e848000000000",
+   "sd": "3f2ee4db189d52a3"
+  },
+  {
+   "name": "moda=1e+06 w=1e-9 right",
+   "min": "412e848000000000",
+   "moda": "412e848000000000",
+   "max": "412e84800083126f",
+   "sd": "3f2ee4db189d52a3"
+  },
+  {
+   "name": "moda=1e+06 w=1e-9 skew",
+   "min": "412e847fff8a0903",
+   "moda": "412e848000000000",
+   "max": "412e8480001a36e3",
+   "sd": "3f2f5a9c90b7a27f"
+  },
+  {
+   "name": "moda=0.3 w=1e-2 sym",
+   "min": "3fd3020c49ba5e35",
+   "moda": "3fd3333333333333",
+   "max": "3fd3645a1cac0831",
+   "sd": "3f5410f3cac9dc5e"
+  },
+  {
+   "name": "moda=0.3 w=1e-2 left",
+   "min": "3fd3020c49ba5e35",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3f472ba43fff371d"
+  },
+  {
+   "name": "moda=0.3 w=1e-2 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd3645a1cac0831",
+   "sd": "3f472ba43fff371d"
+  },
+  {
+   "name": "moda=0.3 w=1e-2 skew",
+   "min": "3fd306f694467382",
+   "moda": "3fd3333333333333",
+   "max": "3fd33d07c84b5dcc",
+   "sd": "3f4783f570183519"
+  },
+  {
+   "name": "moda=0.3 w=1e-3 sym",
+   "min": "3fd32e48e8a71de6",
+   "moda": "3fd3333333333333",
+   "max": "3fd3381d7dbf4880",
+   "sd": "3f200d8fd56e4b33"
+  },
+  {
+   "name": "moda=0.3 w=1e-3 left",
+   "min": "3fd32e48e8a71de6",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3f12895033329400"
+  },
+  {
+   "name": "moda=0.3 w=1e-3 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd3381d7dbf4880",
+   "sd": "3f12895033329400"
+  },
+  {
+   "name": "moda=0.3 w=1e-3 skew",
+   "min": "3fd32ec6bce8533b",
+   "moda": "3fd3333333333333",
+   "max": "3fd3342edbb59ddc",
+   "sd": "3f12cff78ce02a59"
+  },
+  {
+   "name": "moda=0.3 w=1e-4 sym",
+   "min": "3fd332b55ef1fddf",
+   "moda": "3fd3333333333333",
+   "max": "3fd333b107746887",
+   "sd": "3ee9af4c88b05e31"
+  },
+  {
+   "name": "moda=0.3 w=1e-4 left",
+   "min": "3fd332b55ef1fddf",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3edda88051ea683a"
+  },
+  {
+   "name": "moda=0.3 w=1e-4 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd333b107746887",
+   "sd": "3edda88051ea683a"
+  },
+  {
+   "name": "moda=0.3 w=1e-4 skew",
+   "min": "3fd332c1f42bb667",
+   "moda": "3fd3333333333333",
+   "max": "3fd3334c5da6a444",
+   "sd": "3ede198c1499e139"
+  },
+  {
+   "name": "moda=0.3 w=1e-5 sym",
+   "min": "3fd333269df97aab",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333fc86cebbb",
+   "sd": "3eb48c3d3a260a89"
+  },
+  {
+   "name": "moda=0.3 w=1e-5 left",
+   "min": "3fd333269df97aab",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3ea7ba004187924c"
+  },
+  {
+   "name": "moda=0.3 w=1e-5 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333fc86cebbb",
+   "sd": "3ea7ba004187924c"
+  },
+  {
+   "name": "moda=0.3 w=1e-5 skew",
+   "min": "3fd33327e018d9eb",
+   "moda": "3fd3333333333333",
+   "max": "3fd33335b771f1b5",
+   "sd": "3ea81470107c3595"
+  },
+  {
+   "name": "moda=0.3 w=1e-6 sym",
+   "min": "3fd33331f113d3f2",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333475529274",
+   "sd": "3e807030fb543ee7"
+  },
+  {
+   "name": "moda=0.3 w=1e-6 left",
+   "min": "3fd33331f113d3f2",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3e72fb3367a2ac96"
+  },
+  {
+   "name": "moda=0.3 w=1e-6 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333475529274",
+   "sd": "3e72fb3367a2ac96"
+  },
+  {
+   "name": "moda=0.3 w=1e-6 skew",
+   "min": "3fd33332114a2a45",
+   "moda": "3fd3333333333333",
+   "max": "3fd33333739fdfda",
+   "sd": "3e73438cda06c707"
+  },
+  {
+   "name": "moda=0.3 w=1e-7 sym",
+   "min": "3fd3333312fcdce0",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333353698986",
+   "sd": "3e4a4d1b2b7b4944"
+  },
+  {
+   "name": "moda=0.3 w=1e-7 left",
+   "min": "3fd3333312fcdce0",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3e3e5eb8a588abc2"
+  },
+  {
+   "name": "moda=0.3 w=1e-7 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333353698986",
+   "sd": "3e3e5eb8a588abc2"
+  },
+  {
+   "name": "moda=0.3 w=1e-7 skew",
+   "min": "3fd3333316357f1b",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333339a477aa",
+   "sd": "3e3ed27af6915970"
+  },
+  {
+   "name": "moda=0.3 w=1e-8 sym",
+   "min": "3fd333332ffa90f7",
+   "moda": "3fd3333333333333",
+   "max": "3fd33333366bd56f",
+   "sd": "3e150a7c260d1f18"
+  },
+  {
+   "name": "moda=0.3 w=1e-8 left",
+   "min": "3fd333332ffa90f7",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3e084bc6ee992c57"
+  },
+  {
+   "name": "moda=0.3 w=1e-8 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd33333366bd56f",
+   "sd": "3e084bc6ee992c57"
+  },
+  {
+   "name": "moda=0.3 w=1e-8 skew",
+   "min": "3fd33333304d0797",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333d82072",
+   "sd": "3e08a8625e5f0398"
+  },
+  {
+   "name": "moda=0.3 w=1e-9 sym",
+   "min": "3fd3333332e0bc93",
+   "moda": "3fd3333333333333",
+   "max": "3fd333333385a9d3",
+   "sd": "3de0d5303357e3a0"
+  },
+  {
+   "name": "moda=0.3 w=1e-9 left",
+   "min": "3fd3333332e0bc93",
+   "moda": "3fd3333333333333",
+   "max": "3fd3333333333333",
+   "sd": "3dd36fd2709d54f7"
+  },
+  {
+   "name": "moda=0.3 w=1e-9 right",
+   "min": "3fd3333333333333",
+   "moda": "3fd3333333333333",
+   "max": "3fd333333385a9d3",
+   "sd": "3dd36fd2709d54f7"
+  },
+  {
+   "name": "moda=0.3 w=1e-9 skew",
+   "min": "3fd3333332e8fba3",
+   "moda": "3fd3333333333333",
+   "max": "3fd333333343b153",
+   "sd": "3dd3b9e86724ae51"
+  },
+  {
+   "name": "moda=0.001 w=1e-2 sym",
+   "min": "3f50385c67dfe32a",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f508c3f3e0370ce",
+   "sd": "3ed11f885b204eda"
+  },
+  {
+   "name": "moda=0.001 w=1e-2 left",
+   "min": "3f50385c67dfe32a",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3ec3c5aae14702b2"
+  },
+  {
+   "name": "moda=0.001 w=1e-2 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f508c3f3e0370ce",
+   "sd": "3ec3c5aae14702b2"
+  },
+  {
+   "name": "moda=0.001 w=1e-2 skew",
+   "min": "3f503c8e25c810a6",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f506ab14ec204f3",
+   "sd": "3ec411080dbbe913"
+  },
+  {
+   "name": "moda=0.001 w=1e-3 sym",
+   "min": "3f505e1c15097c81",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50667f90d9d777",
+   "sd": "3e9b65a6f833aec0"
+  },
+  {
+   "name": "moda=0.001 w=1e-3 left",
+   "min": "3f505e1c15097c81",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3e8fa2ab020b347e"
+  },
+  {
+   "name": "moda=0.001 w=1e-3 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50667f90d9d777",
+   "sd": "3e8fa2ab020b347e"
+  },
+  {
+   "name": "moda=0.001 w=1e-3 skew",
+   "min": "3f505e8774d3e773",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50632492867fe1",
+   "sd": "3e900da00afcbabd"
+  },
+  {
+   "name": "moda=0.001 w=1e-4 sym",
+   "min": "3f5061e273273f09",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f5062b932bc14ef",
+   "sd": "3e65eaebf9c301e0"
+  },
+  {
+   "name": "moda=0.001 w=1e-4 left",
+   "min": "3f5061e273273f09",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3e594eef34d5d5b2"
+  },
+  {
+   "name": "moda=0.001 w=1e-4 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f5062b932bc14ef",
+   "sd": "3e594eef34d5d5b2"
+  },
+  {
+   "name": "moda=0.001 w=1e-4 skew",
+   "min": "3f5061ed2feeb022",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f5062634c808c2d",
+   "sd": "3e59af6677fab9fa"
+  },
+  {
+   "name": "moda=0.001 w=1e-5 sym",
+   "min": "3f506243162a38e4",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f5062588fb91b14",
+   "sd": "3e3188bcc7ceb749"
+  },
+  {
+   "name": "moda=0.001 w=1e-5 left",
+   "min": "3f506243162a38e4",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3e243f25c3ddb3be"
+  },
+  {
+   "name": "moda=0.001 w=1e-5 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f5062588fb91b14",
+   "sd": "3e243f25c3ddb3be"
+  },
+  {
+   "name": "moda=0.001 w=1e-5 skew",
+   "min": "3f506244290af766",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624ff8b32701",
+   "sd": "3e248c51f995dfa0"
+  },
+  {
+   "name": "moda=0.001 w=1e-6 sym",
+   "min": "3f50624cc010eb7a",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624ee5d2687e",
+   "sd": "3dfc0dfad9404b5d"
+  },
+  {
+   "name": "moda=0.001 w=1e-6 left",
+   "min": "3f50624cc010eb7a",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3df032849cab53e5"
+  },
+  {
+   "name": "moda=0.001 w=1e-6 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624ee5d2687e",
+   "sd": "3df032849cab53e5"
+  },
+  {
+   "name": "moda=0.001 w=1e-6 skew",
+   "min": "3f50624cdb8dcb53",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624e09eb69b0",
+   "sd": "3df070419480be21"
+  },
+  {
+   "name": "moda=0.001 w=1e-7 sym",
+   "min": "3f50624db774ca22",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dee6e89d6",
+   "sd": "3dc671957ac3a3e0"
+  },
+  {
+   "name": "moda=0.001 w=1e-7 left",
+   "min": "3f50624db774ca22",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3db9ea6dc7a8cbd2"
+  },
+  {
+   "name": "moda=0.001 w=1e-7 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dee6e89d6",
+   "sd": "3db9ea6dc7a8cbd2"
+  },
+  {
+   "name": "moda=0.001 w=1e-7 skew",
+   "min": "3f50624dba347a1e",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd87109f4",
+   "sd": "3dba4d35ba7119de"
+  },
+  {
+   "name": "moda=0.001 w=1e-8 sym",
+   "min": "3f50624dd031fa00",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd5b159f8",
+   "sd": "3d91f477941ae007"
+  },
+  {
+   "name": "moda=0.001 w=1e-8 left",
+   "min": "3f50624dd031fa00",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3d84bb8b049e765d"
+  },
+  {
+   "name": "moda=0.001 w=1e-8 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd5b159f8",
+   "sd": "3d84bb8b049e765d"
+  },
+  {
+   "name": "moda=0.001 w=1e-8 skew",
+   "min": "3f50624dd0785866",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd37e66c8",
+   "sd": "3d850a916077925b"
+  },
+  {
+   "name": "moda=0.001 w=1e-9 sym",
+   "min": "3f50624dd2ab4b96",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd3380862",
+   "sd": "3d5cba58ecf7ccd8"
+  },
+  {
+   "name": "moda=0.001 w=1e-9 left",
+   "min": "3f50624dd2ab4b96",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2f1a9fc",
+   "sd": "3d509608d07ec517"
+  },
+  {
+   "name": "moda=0.001 w=1e-9 right",
+   "min": "3f50624dd2f1a9fc",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd3380862",
+   "sd": "3d509608d07ec517"
+  },
+  {
+   "name": "moda=0.001 w=1e-9 skew",
+   "min": "3f50624dd2b25507",
+   "moda": "3f50624dd2f1a9fc",
+   "max": "3f50624dd2ffbcdd",
+   "sd": "3d50d540fa7676c6"
+  },
+  {
+   "name": "lens 49.9999999..50.0000001",
+   "min": "4048ffffff29406b",
+   "moda": "4049000000000000",
+   "max": "4049000000d6bf95",
+   "sd": "3e65eaebfe0f0848"
+  }
+ ]
+}

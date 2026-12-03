@@ -368,3 +368,59 @@ fn a_ratio_that_overflows_has_no_parameters() {
         "{mu} {s}"
     );
 }
+
+// ------------------------------------------------------------------- E19e.1: the nominal sd of the triangular
+
+const TRI_SD: &str = include_str!("data/m2/tri_sd_hp.json");
+
+/// R-F-01: the nominal sd of a triangular, from `a = min − moda`, `b = max − moda` (`σ² = (a² + b² − a·b)/18`), against
+/// exact rationals in windows of relative width 1e-2 to 1e-9. The old formula subtracted squares of the order of the
+/// value and gave 0 on `[49.9999999, 50.0000001]` (and 0.93 % off at 1e-7).
+#[test]
+fn the_nominal_sd_of_the_triangular_is_stable_in_narrow_windows() {
+    let root: Value = serde_json::from_str(TRI_SD).expect("tri_sd_hp.json");
+    let rel = root["rel"].as_f64().unwrap();
+    let mut worst = 0.0_f64;
+    let mut bad = Vec::new();
+    for case in root["cases"].as_array().unwrap() {
+        let (lo, mo, hi) = (
+            f64_of(case["min"].as_str().unwrap()),
+            f64_of(case["moda"].as_str().unwrap()),
+            f64_of(case["max"].as_str().unwrap()),
+        );
+        let want = f64_of(case["sd"].as_str().unwrap());
+        let target = ProbTarget {
+            material: Some("soil".into()),
+            param: Some("undrained_strength".into()),
+            water: None,
+            seismic: None,
+        };
+        let mut v = Variable::new(
+            "su".into(),
+            0,
+            target,
+            ProbParam::UndrainedStrength,
+            ProbDist::Triangular,
+            mo,
+            (None, Some(lo), Some(hi)),
+            None,
+        );
+        v.prepare();
+        let err = (v.sd / want - 1.0).abs();
+        worst = worst.max(err);
+        if !(err <= rel) {
+            bad.push(format!(
+                "{}: nominal sd {:e} against {want:e}",
+                case["name"].as_str().unwrap(),
+                v.sd
+            ));
+        }
+    }
+    println!("worst relative error of the nominal sd: {worst:.2e}");
+    assert!(
+        bad.is_empty(),
+        "{} windows outside 1e-9, the first ones:\n{}",
+        bad.len(),
+        bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+    );
+}

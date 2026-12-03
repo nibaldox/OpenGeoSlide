@@ -459,7 +459,8 @@ class Variable:
             self.lost = 1.0 - self.mass
         else:  # triangular: min, moda = value, max
             lo_, hi_, mo = self.min_in, self.max_in, self.value
-            self.sd = math.sqrt((lo_ * lo_ + hi_ * hi_ + mo * mo - lo_ * hi_ - lo_ * mo - hi_ * mo) / 18.0)
+            ca, cb = lo_ - mo, hi_ - mo  # E19e.1: centrada en la moda (sin restar cuadrados grandes)
+            self.sd = math.sqrt((ca * ca + cb * cb - ca * cb) / 18.0)
             self.mass = _tri_cdf(b, lo_, mo, hi_) - _tri_cdf(a, lo_, mo, hi_)
             self.lost = 1.0 - self.mass
 
