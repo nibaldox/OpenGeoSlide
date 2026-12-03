@@ -84,7 +84,7 @@ export function planSplit(doc: ModelDoc, selection: Selection, points: readonly 
   // MB-E33.10.b (R-P-01, R-P-03): una copia del material protegido con otro id o nombre dejaría el muro en el modelo sin protección ni bloqueo, así que
   // la región del muro se divide en dos partes con el mismo material; solo la elección explícita de otro material cambia el de la parte nueva.
   const wanted = selection.kind === 'material' && selection.materialId !== region.material ? doc.materials.find((m) => m.id === selection.materialId) : undefined;
-  const keepsWall = wanted === undefined && source !== undefined && isRigidMaterial(source, doc.units);
+  const keepsWall = wanted === undefined && source !== undefined && isRigidMaterial(source, doc.units, doc.materials);
   const upsert: CanvasAction[] = [];
   let materialId: string;
   let materialName: string;

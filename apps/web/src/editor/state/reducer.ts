@@ -93,7 +93,7 @@ function syncVersion(doc: ModelDoc): ModelDoc {
  */
 export function isProtectedMaterialChange(doc: ModelDoc, material: Material): boolean {
   const current = doc.materials.find((m) => m.id === material.id);
-  return current !== undefined && isRigidMaterial(current, doc.units) && !deepEqual(current, material);
+  return current !== undefined && isRigidMaterial(current, doc.units, doc.materials) && !deepEqual(current, material);
 }
 
 export function materialInUse(doc: ModelDoc, materialId: string): boolean {
@@ -706,10 +706,10 @@ function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number
   if (was === undefined || now === undefined || was === now) return null;
   const wall = before.materials.find((m) => m.id === was);
   const target = after.materials.find((m) => m.id === now);
-  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units) || isRigidMaterial(target, after.units)) return null;
+  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units, before.materials) || isRigidMaterial(target, after.units, after.materials)) return null;
   const rest = after.regions.flatMap((r, i) => {
     const m = after.materials.find((x) => x.id === r.material);
-    return i !== regionIndex && m !== undefined && isRigidMaterial(m, after.units) ? [`${i + 1} («${m.name}»)`] : [];
+    return i !== regionIndex && m !== undefined && isRigidMaterial(m, after.units, after.materials) ? [`${i + 1} («${m.name}»)`] : [];
   });
   if (rest.length === 0) return `La región del muro quedó con «${target.name}»: el muro ya no está en el modelo y el FS es el de ese material.`;
   return `La región ${regionIndex + 1} quedó con «${target.name}»: el muro sigue en el modelo en ${rest.length === 1 ? 'la región' : 'las regiones'} ${rest.join(', ')}.`;

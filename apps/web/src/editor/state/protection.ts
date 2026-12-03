@@ -21,7 +21,8 @@ export type ProtectionDoc = Pick<ModelDoc, 'materials' | 'units'>;
 
 /** ¿El modelo tiene algún material protegido (el muro del puente)? */
 export function hasProtectedMaterial(doc: ProtectionDoc): boolean {
-  return (doc.materials ?? []).some((m) => isRigidMaterial(m, doc.units));
+  const list = doc.materials ?? [];
+  return list.some((m) => isRigidMaterial(m, doc.units, list));
 }
 
 /** Mismos campos salvo el id y el nombre. */
@@ -34,15 +35,15 @@ export function protectionBreach(before: ProtectionDoc, after: ProtectionDoc): P
   const was = before.materials ?? [];
   const now = after.materials ?? [];
   const wasById = new Map(was.map((m) => [m.id, m]));
-  const protectedBefore = was.filter((m) => isRigidMaterial(m, before.units));
+  const protectedBefore = was.filter((m) => isRigidMaterial(m, before.units, was));
   for (const p of protectedBefore) {
     const same = now.find((m) => m.id === p.id);
-    if (same !== undefined && !isRigidMaterial(same, after.units)) return 'lost';
+    if (same !== undefined && !isRigidMaterial(same, after.units, now)) return 'lost';
   }
   for (const m of now) {
     const old = wasById.get(m.id);
-    if (isRigidMaterial(m, after.units)) {
-      if (old === undefined || !isRigidMaterial(old, before.units)) return 'created';
+    if (isRigidMaterial(m, after.units, now)) {
+      if (old === undefined || !isRigidMaterial(old, before.units, was)) return 'created';
     } else if (old === undefined && protectedBefore.some((p) => sameFields(p, m))) {
       return 'copy';
     }
@@ -84,12 +85,12 @@ export function unitsLabelRefusal(doc: Pick<ModelDoc, 'materials' | 'units' | 'r
   const breach = protectionBreach(doc, { materials: doc.materials, units: to });
   const was = doc.materials ?? [];
   if (breach === 'created') {
-    const m = was.find((x) => !isRigidMaterial(x, doc.units) && isRigidMaterial(x, to));
+    const m = was.find((x) => !isRigidMaterial(x, doc.units, was) && isRigidMaterial(x, to, was));
     return unitsCreatesText(m?.name ?? '', noConvention);
   }
   // Los materiales del muro que el cambio desprotege o cuya resistencia en kPa cambiaría (la etiqueta imperial lee los mismos números como psf).
   const alters = isImperialUnits(doc.units) !== isImperialUnits(to);
-  const lost = was.filter((m) => isRigidMaterial(m, doc.units) && (alters || !isRigidMaterial(m, to)));
+  const lost = was.filter((m) => isRigidMaterial(m, doc.units, was) && (alters || !isRigidMaterial(m, to, was)));
   if (lost.length === 0) return null;
   if (noConvention) return UNITS_SI_FIRST_TEXT; // sin convención conocida
   const used = new Set((doc.regions ?? []).map((r) => r.material));

@@ -68,7 +68,7 @@ describe.skipIf(!slopeWasmBuilt)('GEO5, manual de ingeniería, cap. 8: talud con
   it('la región rígida del fixture es el material del puente: mismo nombre, c′ y φ′', () => {
     for (const model of [fija, restringida]) {
       const rigid = model.materials.find((m) => m.id === 'muro-rigido')!;
-      expect(isRigidMaterial(rigid, 'SI')).toBe(true);
+      expect(isRigidMaterial(rigid, 'SI', model.materials)).toBe(true);
       expect(rigid.cohesion).toBe(RIGID_COHESION);
       expect(rigid.friction_angle).toBe(RIGID_FRICTION);
       expect(rigid.unit_weight).toBe(23); // el γ del muro de gravedad publicado (p. 71)
@@ -107,7 +107,7 @@ describe.skipIf(!slopeWasmBuilt)('GEO5, manual de ingeniería, cap. 8: talud con
       expect(review.status).toBe('under');
       expect(review.crossing).toEqual([]);
       expect(review.depth!).toBeCloseTo(foot, 2);
-      const rigidIndex = model.materials.findIndex((m) => isRigidMaterial(m, 'SI'));
+      const rigidIndex = model.materials.findIndex((m) => isRigidMaterial(m, 'SI', model.materials));
       expect(r.results.flatMap((m) => m.slices).some((s) => s.material === rigidIndex)).toBe(false);
     }
   }, SLOW);
@@ -340,7 +340,7 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('el puente muro → talud con
     const shifted = await analyzeWithWasm(model);
     const inflated = fos(shifted, 'bishop');
     const review = reviewOf(seed.origin, seed.model.materials, shifted);
-    const rigidIndex = seed.model.materials.findIndex((m) => isRigidMaterial(m, 'SI'));
+    const rigidIndex = seed.model.materials.findIndex((m) => isRigidMaterial(m, 'SI', seed.model.materials));
     expect(shifted.results[0]!.slices.some((s) => s.material === rigidIndex)).toBe(true);
     // Con el dominio de MB-E32.7 el FS base es 2,995 (antes 2,162) y 9,9 mm dentro de la tablestaca dan 3,813: +27 %.
     expect(inflated / base, `${inflated} frente a ${base}`).toBeGreaterThan(1.2);

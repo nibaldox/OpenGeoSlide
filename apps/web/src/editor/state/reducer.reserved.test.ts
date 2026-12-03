@@ -93,7 +93,7 @@ describe('MB-E33.10.d · el puente sigue creando el muro', () => {
   it('el documento del talud que arma el puente (doc/load) trae el muro protegido y entra sin rechazo', () => {
     const seed = wallToSlope(wallDoc, report).seed!;
     const model = seed.model as unknown as ModelDoc;
-    expect(model.materials.some((m) => m.id === RIGID_MATERIAL_ID && isRigidMaterial(m, model.units))).toBe(true);
+    expect(model.materials.some((m) => m.id === RIGID_MATERIAL_ID && isRigidMaterial(m, model.units, model.materials))).toBe(true);
     const next = reduce(fresh(), { type: 'doc/load', doc: model, fileName: null });
     expect(next.refusal).toBeUndefined();
     expect(next.doc).toBe(model);

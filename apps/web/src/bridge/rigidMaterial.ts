@@ -11,16 +11,21 @@
 // y `usesReservedId` reciben las unidades del documento en todos sus usos.
 // Un material con `id = "muro-rigido"` que no cumple (a) ni (b) NO es muro: no bloquea, y el diagnóstico lo dice (`reservedIdText`).
 //
+// Dos modos (MB-E35.3): el criterio de arriba es el **heredado**, para los archivos anteriores al rol. Si **algún** material del documento tiene `role` (formato 0.9), el muro es SOLO el
+// material con `role: "rigid_wall"`: un suelo con c′ = 5000 kPa y φ′ = 45° o con el id reservado no es muro, no se protege, no bloquea y no recibe la nota de MB-E33.1. `isRigidMaterial`
+// es el predicado único de la aplicación y recibe la lista de materiales del documento para decidir el modo; `isLegacyRigidMaterial` es el criterio heredado, sin modo.
+//
 // Protección (MB-E33.9, R-E-01): en el editor un material que cumple el criterio no se cambia (`material/upsert` lo rechaza y el panel
 // Materiales lo muestra solo para leer). Sin esa protección, renombrar el muro y después cambiar φ′ desde el panel lo dejaba sin identificar.
 //
-// Garantía declarada (`docs/limitaciones.md`): en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo
-// (asignar su región a otro material); solo la edición a mano del archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y la
-// aplicación no puede saber que era el muro.
+// Garantía declarada (`docs/limitaciones.md`, MB-E35.5): el muro es el material con `role: "rigid_wall"`, que solo crea el diseño de muros; en la aplicación no hay forma de quitarlo ni de
+// crear otro. Un archivo editado a mano que quita el rol de todos los materiales vuelve al criterio heredado (propiedades, o id con nombre); solo quien quita el rol y además cambia las
+// propiedades y la identidad modela otro material.
 //
 // Solo importa de `editor/state/units.ts` el factor y la detección de la etiqueta imperial (ese módulo solo importa tipos): una sola fuente de las
 // unidades, sin repetir el factor aquí.
 import { isImperialUnits, UNIT_FACTORS } from '../editor/state/units';
+import { hasRoleMode, isRigidWallRole } from '../engine/rigidWall';
 
 /** El `id` del material de la región rígida que crea el puente muro → talud (reservado). */
 export const RIGID_MATERIAL_ID = 'muro-rigido';
@@ -40,6 +45,8 @@ export interface RigidCandidate {
   model?: string | null;
   cohesion?: number | null;
   friction_angle?: number | null;
+  /** El rol del material (v0.9): `"rigid_wall"` es el muro (MB-E35). Ausente o `null` no es rol. */
+  role?: unknown;
 }
 
 /** Las unidades del documento (`doc.units`): una etiqueta imperial (`imperial`, `Imperial`, `imp…`) o cualquier otra, que cuenta como SI. */
@@ -58,14 +65,22 @@ function hasRigidProperties(m: RigidCandidate, units: RigidUnits): boolean {
   return Math.abs(cohesionInKPa(c, units) - RIGID_COHESION) <= RIGID_COHESION_TOLERANCE * RIGID_COHESION;
 }
 
-/** El material del muro rígido: (a) por sus propiedades (con las unidades del documento) o (b) por su id y su nombre. */
-export function isRigidMaterial(m: RigidCandidate, units: RigidUnits): boolean {
+/** El criterio heredado (MB-E33.1), sin modo: (a) por sus propiedades (con las unidades del documento) o (b) por su id y su nombre. Es el de los archivos anteriores al rol. */
+export function isLegacyRigidMaterial(m: RigidCandidate, units: RigidUnits): boolean {
   return hasRigidProperties(m, units) || (m.id === RIGID_MATERIAL_ID && m.name === RIGID_NAME);
 }
 
-/** El material usa el id reservado sin ser el muro (R-W-06): un suelo que se llamó `muro-rigido`, o el muro con la identidad y las propiedades editadas. */
-export function usesReservedId(m: RigidCandidate, units: RigidUnits): boolean {
-  return m.id === RIGID_MATERIAL_ID && !isRigidMaterial(m, units);
+/**
+ * El predicado único del muro rígido, en dos modos (MB-E35.3). `materials` es la lista de materiales del documento al que pertenece `m`: si algún material tiene `role`, el muro es solo el
+ * que tiene `role: "rigid_wall"`; si ninguno lo tiene, el criterio heredado (`isLegacyRigidMaterial`) con las unidades del documento. Todos los llamadores usan este predicado.
+ */
+export function isRigidMaterial(m: RigidCandidate, units: RigidUnits, materials: readonly RigidCandidate[]): boolean {
+  return hasRoleMode(materials) ? isRigidWallRole(m) : isLegacyRigidMaterial(m, units);
+}
+
+/** El material usa el id reservado sin ser el muro (R-W-06): un suelo que se llamó `muro-rigido`, o el muro con la identidad y las propiedades editadas. Solo en el modo heredado: con rol, un suelo es un suelo. */
+export function usesReservedId(m: RigidCandidate, units: RigidUnits, materials: readonly RigidCandidate[]): boolean {
+  return !hasRoleMode(materials) && m.id === RIGID_MATERIAL_ID && !isLegacyRigidMaterial(m, units);
 }
 
 /** El texto que acompaña al material protegido en el panel y en el aviso de un cambio rechazado (MB-E33.9). */
@@ -85,5 +100,5 @@ export function reservedIdText(name: string): string {
 
 /** Una nota por cada material de la lista que usa el id reservado sin ser el muro: su índice (para «Ir al campo») y el texto. */
 export function reservedIdNotes(materials: readonly RigidCandidate[], units: RigidUnits): { index: number; text: string }[] {
-  return materials.flatMap((m, index) => (usesReservedId(m, units) ? [{ index, text: reservedIdText(m.name ?? m.id) }] : []));
+  return materials.flatMap((m, index) => (usesReservedId(m, units, materials) ? [{ index, text: reservedIdText(m.name ?? m.id) }] : []));
 }

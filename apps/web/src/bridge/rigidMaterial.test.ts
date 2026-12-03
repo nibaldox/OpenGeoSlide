@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { isRigidMaterial as viaReview } from './wallReview';
 import { RIGID_IDS, RIGID_NAME as ROWS_NAME } from './rows';
 import { RIGID_COHESION as MAP_COHESION, RIGID_FRICTION as MAP_FRICTION } from './wallToSlope';
-import { isRigidMaterial, RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME, reservedIdNotes, reservedIdText, usesReservedId } from './rigidMaterial';
+import { isLegacyRigidMaterial as isRigidMaterial, isRigidMaterial as predicate, RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME, reservedIdNotes, reservedIdText, usesReservedId as usesReservedIdIn, type RigidCandidate, type RigidUnits } from './rigidMaterial';
+
+// Estas pruebas son del criterio heredado (MB-E33.1, un documento sin `role`); el predicado en dos modos se prueba en `rigidMaterial.roles.test.ts` (MB-E35.3).
+const usesReservedId = (m: RigidCandidate, units: RigidUnits): boolean => usesReservedIdIn(m, units, [m]);
 
 const wall = { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45 };
 
@@ -19,7 +22,7 @@ describe('rigidMaterial · constantes', () => {
   });
 
   it('`wallReview.ts` usa este criterio y no otro (R-C-06)', () => {
-    expect(viaReview).toBe(isRigidMaterial);
+    expect(viaReview).toBe(predicate); // el predicado en dos modos de MB-E35.3, no el criterio heredado suelto
   });
 });
 

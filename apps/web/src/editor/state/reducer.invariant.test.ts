@@ -62,7 +62,7 @@ describe.each([
       const next = reduce(state, { type: 'units/convert', units: to });
       expect(next.refusal, `paso ${i + 1}`).toBeUndefined();
       expect(next.doc.units).toBe(to);
-      expect(next.doc.materials.some((m) => isRigidMaterial(m, next.doc.units)), `paso ${i + 1}`).toBe(true);
+      expect(next.doc.materials.some((m) => isRigidMaterial(m, next.doc.units, next.doc.materials)), `paso ${i + 1}`).toBe(true);
       state = next;
     }
     expect(state.history.past).toHaveLength(6);
@@ -128,7 +128,7 @@ describe('MB-E33.10.c · importación de regiones (`applyImport.ts`)', () => {
     expect(doc.materials.map((m) => m.id)).toEqual(['m1', RIGID_MATERIAL_ID, 'muro_region_rigida']);
     expect(doc.materials[1]).toEqual(wallB());
     expect(store.getState().refusal).toBeUndefined();
-    expect(isRigidMaterial(doc.materials[2]!, doc.units)).toBe(false);
+    expect(isRigidMaterial(doc.materials[2]!, doc.units, doc.materials)).toBe(false);
   });
 
   it('agregar con una copia del muro entre los materiales nuevos se rechaza entera: ni el material ni su región entran', () => {
@@ -146,7 +146,7 @@ describe('MB-E33.10.c · importación de regiones (`applyImport.ts`)', () => {
     applyRegionImport(store, plan([], [{ material: 'm1', polygon: square(0, 0, 50, 10) }]), 'replace');
     const doc = store.getState().doc;
     expect(doc.regions.map((r) => r.material)).toEqual(['m1']);
-    expect(doc.materials.some((m) => isRigidMaterial(m, doc.units))).toBe(true);
+    expect(doc.materials.some((m) => isRigidMaterial(m, doc.units, doc.materials))).toBe(true);
     expect(store.getState().refusal).toBeUndefined();
   });
 
