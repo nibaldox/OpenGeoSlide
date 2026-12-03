@@ -91,12 +91,14 @@ function arcThroughBack(yBack: number): Circle {
   return { xc, yc, r: Math.hypot(-0.6 - xc, yBack - yc) };
 }
 
-describe('el material del muro se reconoce por su id exacto (MB-E32.1, R-3-13b)', () => {
-  it('RIGID_MATERIAL_ID es el id que crea el puente, y solo ese id es el muro', () => {
+describe('el material del muro se reconoce con el criterio único de rigidMaterial.ts (MB-E33.1, que cambia MB-E32.1)', () => {
+  // El criterio completo (propiedades del puente, o id y nombre) se prueba en rigidMaterial.test.ts y con el motor en rigidMaterial.engine.test.ts.
+  it('RIGID_MATERIAL_ID es el id que crea el puente; el material del puente es el muro, y solo el id reservado, sin su nombre ni sus propiedades, no', () => {
     expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
     expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
-    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(true);
-    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' })).toBe(false);
   });
 
   it('un id que solo empieza igual, o el nombre del muro con otro id, no es el material del muro', () => {

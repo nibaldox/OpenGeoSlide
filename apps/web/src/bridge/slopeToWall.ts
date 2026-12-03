@@ -9,7 +9,8 @@ import { isImperialUnits } from '../editor/state/units';
 import type { Material, Point, Region } from '../engine/types';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
-import { clean, count, es, RIGID_IDS, RIGID_NAME, type BridgeRow } from './rows';
+import { clean, count, es, type BridgeRow } from './rows';
+import { isRigidMaterial, RIGID_NAME } from './rigidMaterial';
 
 export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 
@@ -17,6 +18,12 @@ export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 export const TERRAIN_TOLERANCE = 0.01;
 /** Un estrato cuenta en una zona si su área de intersección con ella pasa de esta fracción de H² (MB-E32.6). */
 const AREA_FRACTION = 1e-6;
+
+/** MB-E33.2: lo que el aviso del muro creado nombra cuando se copió la resistencia residual o se dejó la residual sin usar. */
+export const PEAK_NAMED = 'la resistencia de pico (se copió la residual)';
+export const RESIDUAL_UNUSED_NAMED = 'la resistencia residual (el análisis usa la de pico)';
+/** Campos de `materials[]` que el mapeo trata uno por uno; cualquier otro con valor se nombra (MB-E33.2). */
+const HANDLED_MATERIAL_FIELDS: ReadonlySet<string> = new Set(['id', 'name', 'model', 'unit_weight', 'unit_weight_sat', 'cohesion', 'friction_angle', 'ru', 'anisotropy', 'joints', 'residual']);
 
 /** Un dato que va al documento de muro: ruta con puntos (`ground.soil.unit_weight`) y valor. */
 export interface BridgePatch {
@@ -219,9 +226,18 @@ export function analyzeTerrain(regions: readonly Region[]): Terrain {
 /** Un rectángulo `[x0, y0, x1, y1]`. */
 export type Box = readonly [number, number, number, number];
 
-/** Área del polígono `polygon` dentro del rectángulo `box`, exacta (recorte de Sutherland–Hodgman contra los cuatro lados; vale para polígonos cóncavos). */
+/**
+ * Área del polígono `polygon` dentro del rectángulo `box`, exacta (recorte de Sutherland–Hodgman contra los cuatro lados; vale para polígonos
+ * cóncavos). MB-E33.3 (R-W-07): se calcula en coordenadas locales, restando la esquina del rectángulo a cada punto: la fórmula del área con
+ * coordenadas absolutas (UTM, o 1e9) pierde por cancelación una capa delgada y la deja bajo el umbral, de modo que la clasificación de las zonas
+ * no depende de dónde esté el modelo.
+ */
 export function clipArea(polygon: readonly Point[], box: Box): number {
-  const [x0, y0, x1, y1] = box;
+  const [bx0, by0, bx1, by1] = box;
+  const x0 = 0;
+  const y0 = 0;
+  const x1 = bx1 - bx0;
+  const y1 = by1 - by0;
   // Cada lado: ¿está dentro? y el cruce del segmento con el lado.
   const sides: { inside: (p: Point) => boolean; cut: (a: Point, b: Point) => Point }[] = [
     { inside: (p) => p[0] >= x0, cut: (a, b) => [x0, a[1] + ((x0 - a[0]) * (b[1] - a[1])) / (b[0] - a[0])] },
@@ -229,7 +245,7 @@ export function clipArea(polygon: readonly Point[], box: Box): number {
     { inside: (p) => p[1] >= y0, cut: (a, b) => [a[0] + ((y0 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y0] },
     { inside: (p) => p[1] <= y1, cut: (a, b) => [a[0] + ((y1 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y1] },
   ];
-  let poly: Point[] = polygon.map((p) => [p[0], p[1]] as Point);
+  let poly: Point[] = polygon.map((p) => [p[0] - bx0, p[1] - by0] as Point);
   for (const side of sides) {
     const next: Point[] = [];
     for (let i = 0; i < poly.length; i += 1) {
@@ -250,6 +266,11 @@ export function clipArea(polygon: readonly Point[], box: Box): number {
     area += a[0] * b[1] - b[0] * a[1];
   }
   return Math.abs(area) / 2;
+}
+
+/** Los nombres en una frase: «A»; «A» y «B»; «A», «B» y «C». */
+function listText(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
 }
 
 /** Un material presente en una zona: su área de intersección total y la primera región que lo trae en ella. */
@@ -313,7 +334,8 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   const firstRegion = regions.length > 0 ? '/regions/0/polygon/0' : '/regions';
 
   // MB-E31.9: un talud creado desde un muro (material rígido o su origen) no es un terreno: se abre el muro original.
-  if (options.fromWall || regions.some((r) => RIGID_IDS.includes(r.material) || materials.find((m) => m.id === r.material)?.name === RIGID_NAME)) {
+  // MB-E33.1: el criterio es el de la revisión (`rigidMaterial.ts`): las propiedades del puente, o su id con su nombre. Un suelo que solo usa el id reservado no es un muro.
+  if (options.fromWall || regions.some((r) => materials.some((m) => m.id === r.material && isRigidMaterial(m)))) {
     block('from-wall', 'Región del muro', `material «${RIGID_NAME}»`, FROM_WALL_TEXT, firstRegion);
     return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
   }
@@ -356,6 +378,8 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   // Suelo ────────────────────────────────────────────────────────────────────────────────────────────────
   let retainedMaterial: Material | null = null;
   const usedMaterialIds = new Set<string>();
+  // MB-E33.2: el par de resistencia que copia el puente es el que USA el análisis del talud (con `strength_state: "residual"`, el residual).
+  const residualState = doc.analysis?.strength_state === 'residual';
   const soilRows = (target: SoilTarget, material: Material, index: number, which: 'retained' | 'below'): void => {
     const who = which === 'retained' ? 'retenido' : 'bajo el fondo';
     const name = `«${material.name}»`;
@@ -367,19 +391,43 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
     }
     add({ id: `${which}-gamma`, datum: `γ del suelo ${who} ${name}`, slope: `${es(material.unit_weight, 1)} kN/m³`, wall: `${tag}γ = ${es(material.unit_weight, 1)} kN/m³`, status: 'copy' });
     put(`${target.path}.unit_weight`, material.unit_weight);
-    const phi = material.friction_angle ?? 0;
-    add({ id: `${which}-phi`, datum: `φ′ del suelo ${who}`, slope: `${es(phi, 1)}°`, wall: `${tag}φ′ = ${es(phi, 1)}°`, status: 'copy' });
+    const peakPhi = material.friction_angle ?? 0;
+    const peakC = material.cohesion ?? 0;
+    let phi = peakPhi;
+    let c = peakC;
+    // MB-E33.2: con el estado residual el material tiene que traer la residual (el motor lo exige); si difiere del pico, hay una elección que el muro no hace por el ingeniero.
+    let usesResidual = false;
+    if (residualState) {
+      const res = material.residual;
+      if (res == null) {
+        block(`${which}-residual`, `Resistencia residual del suelo ${who} ${name}`, 'sin dato', 'el análisis del talud usa la resistencia residual y este material no la define', pointer('residual'));
+        return;
+      }
+      phi = res.friction_angle;
+      c = res.cohesion;
+      usesResidual = phi !== peakPhi || c !== peakC;
+    }
+    const resTag = usesResidual ? ' residual' : '';
+    add({
+      id: `${which}-phi`,
+      datum: `φ′${resTag} del suelo ${who}`,
+      slope: `${es(phi, 1)}°`,
+      wall: `${tag}φ′ = ${es(phi, 1)}°`,
+      status: usesResidual ? 'convert' : 'copy',
+      ...(usesResidual ? { note: `se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = ${es(peakPhi, 1)}°, c′ = ${es(peakC, 1)} kPa: elija en el muro cuál corresponde al diseño` } : {}),
+    });
     put(`${target.path}.friction_angle`, phi);
-    const c = material.cohesion ?? 0;
+    if (usesResidual) lost.push(PEAK_NAMED);
     if (target.cohesionZero && c > 1e-9) {
-      block(`${which}-c`, `c′ del suelo ${who} ${name}`, `${es(c, 1)} kPa`, `el muro exige c′ = 0 (arena sin cohesión) y el suelo ${who} tiene c′ = ${es(c, 1)} kPa`, pointer('cohesion'));
+      block(`${which}-c`, `c′${resTag} del suelo ${who} ${name}`, `${es(c, 1)} kPa`, `el muro exige c′ = 0 (arena sin cohesión) y el suelo ${who} tiene c′${resTag} = ${es(c, 1)} kPa`, pointer(usesResidual ? 'residual' : 'cohesion'));
     } else {
       add({
         id: `${which}-c`,
-        datum: `c′ del suelo ${who}`,
+        datum: `c′${resTag} del suelo ${who}`,
         slope: `${es(c, 1)} kPa`,
         wall: `${tag}c′ = ${es(target.cohesionZero ? 0 : c, 1)} kPa${target.cohesionZero ? ' (exigido)' : ''}`,
-        status: 'copy',
+        status: usesResidual ? 'convert' : 'copy',
+        ...(usesResidual ? { note: 'residual, como φ′' } : {}),
       });
       put(`${target.path}.cohesion`, target.cohesionZero ? 0 : c);
     }
@@ -391,6 +439,56 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
       add({ id: `${which}-ru`, datum: `r_u del suelo ${who}`, slope: es(material.ru, 2), wall: '', status: 'skip', note: 'el muro no usa la relación de presión de poros' });
       lost.push('r_u');
     }
+    // MB-E33.2: lo que el material trae y el muro no representa se nombra: ni la anisotropía, ni las juntas, ni la residual no usada, ni los campos de otros modelos se pierden en silencio.
+    const aniso = material.anisotropy;
+    if (aniso != null && aniso.length > 0) {
+      add({
+        id: `${which}-anisotropy`,
+        datum: `Anisotropía de la resistencia del suelo ${who} ${name}`,
+        slope: `${count(aniso.length, 'par', 'pares')} α–f`,
+        wall: '',
+        status: 'skip',
+        note: 'el muro usa un solo par c′, φ′, igual en todas las direcciones: la modulación de la resistencia por la inclinación de la base no se copia',
+      });
+      lost.push('anisotropía');
+    }
+    const joints = material.joints;
+    if (joints != null && joints.length > 0) {
+      add({
+        id: `${which}-joints`,
+        datum: `Juntas del suelo ${who} ${name}`,
+        slope: count(joints.length, 'familia de juntas', 'familias de juntas'),
+        wall: '',
+        status: 'skip',
+        note: 'el muro no representa juntas: usa la resistencia del material sin el plano débil',
+      });
+      lost.push('juntas');
+    }
+    if (!residualState && material.residual != null) {
+      add({
+        id: `${which}-residual-unused`,
+        datum: `Resistencia residual del suelo ${who} ${name}`,
+        slope: `φ′ = ${es(material.residual.friction_angle, 1)}°, c′ = ${es(material.residual.cohesion, 1)} kPa`,
+        wall: '',
+        status: 'skip',
+        note: 'el análisis del talud usa la resistencia de pico, que es la que se copió; la residual no se copia: si el diseño la exige, escríbala en el muro',
+      });
+      lost.push(RESIDUAL_UNUSED_NAMED);
+    }
+    const others = Object.entries(material)
+      .filter(([key, value]) => !HANDLED_MATERIAL_FIELDS.has(key) && value != null)
+      .map(([key]) => key);
+    if (others.length > 0) {
+      add({
+        id: `${which}-other`,
+        datum: `Otros datos del suelo ${who} ${name}`,
+        slope: others.join(', '),
+        wall: '',
+        status: 'skip',
+        note: 'el muro solo representa Mohr-Coulomb: estos campos son de otros modelos y no se copian',
+      });
+      lost.push('otros datos del material');
+    }
   };
 
   if (terrain.ok) {
@@ -401,8 +499,12 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
     const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
     const [rx0, rx1] = span(terrain.xToe, terrain.xCrest + dir * 2 * H);
     const retainedBox: Box = [rx0, terrain.yLow, rx1, terrain.yHigh];
-    const [bx0, bx1] = span(terrain.xToe - dir * H, terrain.xToe + dir * 2 * H);
-    const belowBox: Box = [bx0, terrain.yLow - H, bx1, terrain.yLow];
+    // MB-E33.3 (R-C-01): la zona bajo el fondo va de H delante del pie hasta el mismo extremo retenido que la zona retenida (2H detrás de la coronación);
+    // con la cara vertical coincide con MB-E32.6, y con una cara inclinada ya no deja fuera un estrato bajo la coronación.
+    const [bx0, bx1] = span(terrain.xToe - dir * H, terrain.xCrest + dir * 2 * H);
+    // La tablestaca tiene un solo suelo a los dos lados y su ficha suele estar entre 1,2 H y 2 H: revisa 2H bajo el fondo; los demás tipos, H.
+    const belowDepth = kind === 'cantilever_sheet_pile' ? 2 * H : H;
+    const belowBox: Box = [bx0, terrain.yLow - belowDepth, bx1, terrain.yLow];
     const nameOf = (id: string): string => `«${materials.find((x) => x.id === id)?.name ?? id}»`;
     const namesOf = (zone: readonly ZoneMaterial[]): string => zone.map((z) => nameOf(z.id)).join(', ');
     const retainedZone = zoneMaterials(regions, retainedBox, H);
@@ -440,31 +542,41 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
         usedMaterialIds.add(m.id);
         soilRows(spec.below, m, materials.indexOf(m), 'below');
       }
-    } else if (kind === 'cantilever_sheet_pile' && retainedZone.length <= 1) {
-      // MB-E32.6 (R-3-03): la tablestaca tiene un solo suelo para los dos lados, así que también se revisa la zona bajo el fondo.
+    } else if (kind === 'cantilever_sheet_pile') {
+      // MB-E32.6 (R-3-03) y MB-E33.3 (R-C-04): la tablestaca tiene un solo suelo para los dos lados, así que también se revisa la zona bajo el fondo (2H),
+      // y sin suelo bajo el fondo bloquea como los otros tipos, aunque el suelo retenido también bloquee.
+      if (belowZone.length === 0) {
+        block('below-none', 'Suelo bajo el fondo', 'sin región', 'no hay suelo bajo el fondo de la excavación', '/regions');
+      }
       const all = new Map<string, ZoneMaterial>();
       for (const z of [...retainedZone, ...belowZone]) if (!all.has(z.id)) all.set(z.id, z);
-      if (all.size > 1) {
+      if (all.size > 1 && (retainedZone.length <= 1 || belowZone.length > 1)) {
         const zones = [...all.values()];
         block(
           'below-strata',
           'Suelo bajo el fondo',
-          `${zones.length} materiales entre el retenido y hasta ${es(H)} m bajo el fondo: ${namesOf(zones)}`,
+          `${zones.length} materiales entre el retenido y hasta ${es(belowDepth)} m bajo el fondo: ${namesOf(zones)}`,
           'la tablestaca admite un solo suelo, el mismo a los dos lados',
           `/regions/${(belowZone.find((z) => z.id !== retainedZone[0]?.id) ?? zones[1]!).region}/material`,
         );
       }
     }
     const used = new Set(regions.map((r) => r.material));
-    const extra = [...used].filter((id) => !usedMaterialIds.has(id)).length;
-    if (extra > 0) {
+    const extraIds = [...used].filter((id) => !usedMaterialIds.has(id));
+    if (extraIds.length > 0) {
+      // MB-E33.3 (R-C-07): la fila nombra los materiales, no solo los cuenta; la tablestaca dice qué suelo usa y hasta dónde se revisa.
       add({
         id: 'strata',
         datum: 'Otros materiales del talud',
-        slope: count(extra, 'material', 'materiales'),
+        slope: `${count(extraIds.length, 'material', 'materiales')}: ${listText(extraIds.map(nameOf))}`,
         wall: '',
         status: 'skip',
-        note: spec.below ? 'el muro tiene un estrato retenido y uno bajo el fondo' : 'el muro tiene un solo estrato retenido',
+        note:
+          kind === 'cantilever_sheet_pile'
+            ? 'la tablestaca usa un solo suelo a ambos lados; los estratos bajo el fondo más allá de 2H no se revisan'
+            : spec.below
+              ? 'el muro tiene un estrato retenido y uno bajo el fondo'
+              : 'el muro tiene un solo estrato retenido',
       });
       lost.push('otros materiales');
     }

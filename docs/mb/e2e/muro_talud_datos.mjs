@@ -18,6 +18,12 @@
 //     invertido), dominio con empotramiento (m8_sheet_d1_5 y das_std ya no bloquean por dominio corto: Bishop 4,424 y 4,383 bajo la
 //     punta), tabla 6 de FHWA (m8_table6 crea el talud), muros no factibles (el ítem sigue deshabilitado) y HUD del voladizo con el
 //     mismo mínimo que el chip (chip_A y chip_C: el deslizamiento sin pasivo);
+//   - MB-E33 (P3-T1), puente talud → muro: la resistencia residual del talud (strength_state «residual»: el muro recibe φ′ = 10° y la fila
+//     y el aviso dicen cuál era la de pico), la anisotropía y las juntas (filas «No se traslada» y aviso sin «No falta ningún dato»);
+//     MB-E33.1: el muro rígido sin origen con la identidad alterada (otro id, otro nombre, propiedades editadas) bloquea en chip, HUD,
+//     tabla, bloque, Informe y PDF, y un suelo con el id reservado no bloquea y el diagnóstico lo dice; MB-E33.3: zonas del puente
+//     (arcilla bajo la coronación con la cara inclinada, tablestaca a 2H y sin suelo bajo el fondo, la fila de los otros materiales con sus
+//     nombres e invariancia por traslación hasta 1e9);
 //   - sin desborde horizontal a 390 y a 1440, axe sin violaciones serias ni críticas con el diálogo abierto, ningún «_» visible
 //     y sin errores de consola ni de página.
 //
@@ -25,9 +31,10 @@
 // Uso: OGS_URL=http://127.0.0.1:5236/ OGS_Q=<carpeta con playwright-core y axe-core> node docs/mb/e2e/muro_talud_datos.mjs
 // Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_CHROME (Chrome; por
 // omisión /usr/bin/google-chrome-stable), OUT (por omisión $TMPDIR/muro_talud_datos; escribe `muro_talud_datos.json` y las
-// capturas). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
+// capturas), OGS_SOLO=e33 (solo los recorridos de MB-E33). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -190,6 +197,13 @@ async function recorrido(browser, tema, vp) {
   const shot = (page, n) => page.screenshot({ path: path.join(OUT, `${n}-${tema === 'dark' ? 'oscuro' : 'claro'}-${vp.w}.png`) });
   const completo = vp.w >= 1000; // los cálculos con el motor, solo a 1440: a 390 se mide el diálogo
   try {
+    // OGS_SOLO=e33 corre solo los recorridos de MB-E33 (P3-T1); la puerta final es el guion completo.
+    if (process.env.OGS_SOLO === 'e33') {
+      await mbE33(browser, tema, vp, tag, completo, shot);
+      await mbE33Id(browser, tema, vp, tag, completo, shot);
+      await mbE33Zonas(browser, tema, vp, tag, shot);
+      return;
+    }
     // 1. S2: el selector de k_h.
     let { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
     await preparar(page, 'sintetico_s2_muro');
@@ -243,8 +257,9 @@ async function recorrido(browser, tema, vp) {
     const body = f.find((x) => x.id === 'body');
     const piles = f.find((x) => x.id === 'piles');
     check(`${tag}: FHWA: la franja rígida va de y = 0,00 (el fondo) a la coronación`, !!body && /de y = 0,00 a y = 10,00 m/.test(body.texto), { fila: body?.texto });
-    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan (…): es el lado seguro», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan \(el catálogo de perfiles no da el área del alma para su capacidad al corte\): es el lado seguro/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
-    check(`${tag}: FHWA: la fila de las pilas dice «las pilas bajo el fondo no se cuentan: conservador» y «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan: conservador/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
+    // MB-E33.6 (P3-T2) reescribe estos textos sin «conservador» ni «lado seguro»: aquí se pide lo que valía antes y vale después.
+    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
+    check(`${tag}: FHWA: la fila de las pilas dice que las pilas bajo el fondo no se cuentan y es «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
     const parrafo = ((await dialogo(page).locator('p').first().textContent()) ?? '').replace(/\s+/g, ' ');
     check(`${tag}: el diálogo dice la dirección del talud: «En el talud, el terreno retenido queda a la izquierda (x < 0).» (MB-E31.10)`, parrafo.includes('En el talud, el terreno retenido queda a la izquierda (x < 0).'), { parrafo: parrafo.slice(-160) });
     check(`${tag}: FHWA: sin cortes ni desborde con las filas nuevas`, await sinDesborde(page), {});
@@ -307,6 +322,11 @@ async function recorrido(browser, tema, vp) {
 
     // 5. MB-E32 (P3-S2): sismo solo vertical, dominio con empotramiento, tabla 6, muros no factibles y HUD del voladizo.
     await mbE32(browser, tema, vp, tag, completo, shot);
+
+    // 6. MB-E33 (P3-T1): el puente talud → muro (resistencia residual, anisotropía y juntas), el muro rígido sin origen y las zonas.
+    await mbE33(browser, tema, vp, tag, completo, shot);
+    await mbE33Id(browser, tema, vp, tag, completo, shot);
+    await mbE33Zonas(browser, tema, vp, tag, shot);
   } catch (error) {
     check(`${tag}: el recorrido termina sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 400) });
   }
@@ -425,6 +445,404 @@ async function mbE32(browser, tema, vp, tag, completo, shot) {
     const hud = ((await page.locator('[data-testid="result-summary"]').first().textContent()) ?? '').replace(/\s+/g, ' ').trim();
     check(`${tag}: ${clave}: el chip dice «FS mín. ${valor} · deslizamiento sin pasivo» y el HUD lleva la misma cifra con su modo`, chip === `Calculado · FS mín. ${valor} · deslizamiento sin pasivo` && (vp.w >= 1200 ? hud.includes(`FS al deslizamiento sin pasivo (mínimo)${valor}Caso: Rankine`) : hud.includes(`FS mín. ${valor} sin pasivo`)) && /FS al deslizamiento \(mínimo\)|FS desliz\./.test(hud), { chip, hud: hud.slice(0, 200) });
     await shot(page, `hud-${clave}`);
+    await ctx.close();
+  }
+}
+
+// ── MB-E33 (P3-T1): el puente talud → muro ────────────────────────────────────────────────────────────────
+
+/** Corte de 7 m en arena (la lente W: `residual.ogs.json`), con la búsqueda circular que el editor admite para calcular. */
+function taludE33(titulo, material, analysis = {}) {
+  return {
+    format: 'opengeoslide',
+    version: '0.8',
+    meta: { id: 'w-estrato', title: titulo },
+    units: 'SI',
+    materials: [{ id: 'arena', name: 'Arena', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 35, ...material }],
+    regions: [
+      { material: 'arena', polygon: [[0, -0.83], [0, 7], [22, 7], [22, 0], [44, 0], [44, -0.83]] },
+      { material: 'arena', polygon: [[0, -11], [0, -0.83], [44, -0.83], [44, -11]] },
+    ],
+    analysis: { methods: ['bishop'], slices: 40, search: { type: 'circular_entry_exit', entry: [7, 14], exit: [23, 35], n_entry: 8, n_exit: 8, n_radius: 8, max_radius_factor: 3 }, ...analysis },
+  };
+}
+const JUNTA_DEBIL = { dip: 30, dip_direction: 'right', a: 20, b: 30, strength: { model: 'mohr_coulomb', cohesion: 0, friction_angle: 10 } };
+
+async function abrirTalud(browser, { theme, w, h }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+  await ctx.addInitScript((t) => {
+    try {
+      localStorage.setItem('ogs.onboarding.v1', 'seen');
+      localStorage.setItem('ogs.theme.v1', t);
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, theme);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(20000);
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+  });
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+  return { ctx, page };
+}
+async function abrirDocumentoTalud(page, nombre, documento) {
+  await page.setInputFiles('[data-testid="file-open"]', { name: `${nombre}.ogs.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(documento)) });
+  await page.waitForTimeout(500);
+}
+async function abrirPuenteTalud(page) {
+  await archivo(page).click();
+  await page.getByRole('button', { name: ITEM_TALUD, exact: true }).click();
+  await dialogo(page).waitFor({ state: 'visible', timeout: 15000 });
+  await page.waitForTimeout(250);
+}
+const crearMuro = (page) => dialogo(page).getByRole('button', { name: 'Crear el muro', exact: true });
+async function tipoDeMuro(page, nombre) {
+  await dialogo(page).getByRole('radio', { name: nombre, exact: true }).check();
+  await page.waitForTimeout(80);
+  return filas(page);
+}
+/** Crea el muro y devuelve el aviso de arranque y el φ′ del paso «Suelo» (su resumen: «γ 18 kN/m³ · φ′ 10°»), o `null` sin resumen. */
+async function crearMuroYLeer(page, conPhi = true) {
+  await crearMuro(page).click();
+  await page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+  await page.waitForTimeout(300);
+  const aviso = await page.evaluate(() => [...document.querySelectorAll('.banner[role="status"]')].map((e) => e.textContent.trim()).find((x) => /^Muro creado desde el talud/.test(x)) ?? null);
+  const resumen = conPhi ? await page.evaluate(() => document.querySelector('#wa-tab-suelo')?.closest('.ua-step-row')?.querySelector('.ua-step-sub')?.textContent.trim() ?? null) : null;
+  const phi = /φ′ ([\d,]+)°/.exec(resumen ?? '')?.[1] ?? null;
+  return { aviso, phi: phi === null ? null : numeroDe(phi), resumen };
+}
+
+/** MB-E33.2 (R-W-02): resistencia residual, anisotropía y juntas del talud en el puente talud → muro. */
+async function mbE33(browser, tema, vp, tag, completo, shot) {
+  const SENTENCIA = 'se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = 35,0°, c′ = 0,0 kPa: elija en el muro cuál corresponde al diseño';
+  const TABLESTACA = 'Tablestaca en voladizo';
+  const casos = {
+    residual: taludE33('Suelo residual propio', { residual: { cohesion: 0, friction_angle: 10 } }, { strength_state: 'residual' }),
+    pico: taludE33('Suelo con residual sin usar', { residual: { cohesion: 0, friction_angle: 10 } }),
+    anisotropia: taludE33('Suelo anisótropo', { anisotropy: [[-90, 0.5], [90, 0.5]] }),
+    juntas: taludE33('Suelo con junta débil', { joints: [JUNTA_DEBIL] }),
+    control: taludE33('Suelo sin leyes', {}),
+  };
+  for (const [nombre, d] of Object.entries(casos)) writeFileSync(path.join(OUT, `e33-${nombre}.ogs.json`), JSON.stringify(d, null, 2));
+
+  // Residual: el muro recibe 10°, la fila y el aviso dicen cuál era la de pico.
+  let { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+  await abrirDocumentoTalud(page, 'residual', casos.residual);
+  await abrirPuenteTalud(page);
+  for (const tipo of ['Muro en voladizo', 'Muro berlinés anclado', TABLESTACA]) {
+    const f = await tipoDeMuro(page, tipo);
+    const phi = f.find((x) => x.id === 'retained-phi');
+    check(`${tag}: residual (${tipo}): la fila de φ′ es «Se convierte», copia 10,0° y dice «${SENTENCIA}»`, !!phi && phi.estado === 'convert' && /10,0°/.test(phi.texto) && phi.texto.includes(SENTENCIA), { fila: phi?.texto });
+  }
+  const g = await tipoDeMuro(page, TABLESTACA);
+  check(`${tag}: residual: ninguna fila bloquea y «Crear el muro» queda habilitado`, g.every((x) => x.estado !== 'block') && (await crearMuro(page).isEnabled()), { estados: g.map((x) => x.estado) });
+  check(`${tag}: residual: sin desborde ni «_» visibles con el diálogo abierto`, (await sinDesborde(page)) && (await guionesBajos(page)).length === 0, { hits: await guionesBajos(page) });
+  const violaciones = await axeSerious(page);
+  check(`${tag}: residual: axe sin violaciones serias ni críticas con el diálogo abierto`, violaciones.length === 0, { violaciones });
+  await shot(page, 'e33-residual');
+  const creado = await crearMuroYLeer(page);
+  check(`${tag}: residual: la tablestaca creada trae φ′ = 10° y no 35° (resumen del paso «Suelo»)`, creado.phi === 10, { resumen: creado.resumen });
+  check(
+    `${tag}: residual: el aviso nombra «la resistencia de pico (se copió la residual)» y no dice «No falta ningún dato»`,
+    !!creado.aviso && creado.aviso.includes('No se trasladó: la resistencia de pico (se copió la residual).') && !/No falta ningún dato/.test(creado.aviso),
+    { aviso: creado.aviso },
+  );
+  await shot(page, 'e33-residual-muro');
+  await ctx.close();
+
+  // Residual definida y no usada (estado de pico): se copia el pico y la fila nombra la residual.
+  ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+  await abrirDocumentoTalud(page, 'pico', casos.pico);
+  await abrirPuenteTalud(page);
+  const fp = await tipoDeMuro(page, TABLESTACA);
+  const sin = fp.find((x) => x.id === 'retained-residual-unused');
+  check(`${tag}: pico con residual definida: la fila nombra la residual como «No se traslada» y φ′ se copia con 35,0°`, !!sin && sin.estado === 'skip' && /φ′ = 10,0°, c′ = 0,0 kPa/.test(sin.texto) && fp.find((x) => x.id === 'retained-phi')?.estado === 'copy', { fila: sin?.texto });
+  await ctx.close();
+
+  // Anisotropía y juntas: filas «No se traslada» y aviso sin «No falta ningún dato».
+  for (const [clave, etiqueta, fila, nombrado] of [['anisotropia', 'anisotropía', 'retained-anisotropy', 'anisotropía'], ['juntas', 'junta débil', 'retained-joints', 'juntas']]) {
+    ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+    await abrirDocumentoTalud(page, clave, casos[clave]);
+    await abrirPuenteTalud(page);
+    for (const tipo of ['Muro en voladizo', 'Muro berlinés anclado', TABLESTACA]) {
+      const f = await tipoDeMuro(page, tipo);
+      const r = f.find((x) => x.id === fila);
+      check(`${tag}: ${etiqueta} (${tipo}): la fila dice «No se traslada» y no hay bloqueo`, !!r && r.estado === 'skip' && /No se traslada/.test(r.texto) && f.every((x) => x.estado !== 'block'), { fila: r?.texto });
+    }
+    await tipoDeMuro(page, TABLESTACA);
+    const { aviso, phi, resumen } = await crearMuroYLeer(page);
+    check(`${tag}: ${etiqueta}: el aviso dice «No se trasladó: ${nombrado}.» y no «No falta ningún dato»; copia φ′ = 35°`, !!aviso && aviso.includes(`No se trasladó: ${nombrado}.`) && !/No falta ningún dato/.test(aviso) && phi === 35, { aviso, resumen });
+    if (clave === 'juntas') await shot(page, 'e33-juntas-muro');
+    await ctx.close();
+  }
+
+  // Control: sin leyes, «No falta ningún dato» sigue diciéndose.
+  ({ ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h }));
+  await abrirDocumentoTalud(page, 'control', casos.control);
+  await abrirPuenteTalud(page);
+  const fc = await tipoDeMuro(page, TABLESTACA);
+  const { aviso } = await crearMuroYLeer(page, false);
+  check(`${tag}: control sin leyes: ninguna fila nueva y el aviso conserva «No falta ningún dato»`, fc.every((x) => x.estado === 'copy' || x.id === 'search') && !fc.some((x) => /anisotropy|joints|residual|other/.test(x.id)) && !!aviso && /No falta ningún dato\./.test(aviso) && !/No se trasladó/.test(aviso), { aviso, estados: fc.map((x) => x.estado) });
+  await ctx.close();
+}
+
+// ── MB-E33.1: el muro rígido sin origen y el id reservado ─────────────────────────────────────────────────
+
+const TALUDES = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/examples');
+const BLOQUEA_SIN_ORIGEN = 'La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.';
+const CHIP_BLOQUEADO = 'Bloqueado: la superficie cruza el muro';
+const NOTA_RESERVADA = (nombre) => `El material «${nombre}» usa el identificador reservado «muro-rigido» pero no tiene las propiedades de la región rígida del puente; no se trata como muro.`;
+
+/** El talud del berlinés de FHWA con H = 9,8 m y k_h = 0,01 (R-2-01): 4 de 49 bases en el material del muro; con el material rígido editado por `edit`. */
+function taludConMuro(titulo, edit) {
+  const doc = JSON.parse(readFileSync(path.join(FIXTURES, 'fhwa_h98_kh_cambiado.ogs.json'), 'utf8'));
+  const rigido = doc.materials.find((m) => m.id === 'muro-rigido');
+  const antes = rigido.id;
+  Object.assign(rigido, edit);
+  for (const r of doc.regions) if (r.material === antes) r.material = rigido.id;
+  doc.meta = { id: 'muro-editado', title: titulo };
+  return doc;
+}
+
+const chipDelTalud = (page) => page.evaluate(() => ({ texto: document.querySelector('[data-testid="run-status"]')?.textContent.trim() ?? null, tono: document.querySelector('[data-testid="run-status"]')?.getAttribute('data-tone') ?? null }));
+const hudDelTalud = (page) =>
+  page.evaluate(() => {
+    const h = document.querySelector('[data-testid="result-summary"]');
+    return h ? { bloqueado: h.getAttribute('data-wall-blocked'), texto: h.textContent.replace(/\s+/g, ' ').trim() } : null;
+  });
+async function textoDelPdfDelTalud(page, nombre) {
+  await page.locator('#view-report').click();
+  await page.waitForTimeout(300);
+  const [descarga] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('#view-report-panel').getByRole('button', { name: /Generar PDF/ }).click()]);
+  const archivo = path.join(OUT, `${nombre}.pdf`);
+  await descarga.saveAs(archivo);
+  return execFileSync('pdftotext', ['-enc', 'UTF-8', archivo, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+}
+
+/** El resultado del talud bloquea en el chip, el HUD, la tabla, el bloque «Revisión del muro», el Informe y (con `pdf`) el PDF. */
+async function comprobarBloqueoDelTalud(page, tag, rotulo, { pdf = null, captura = null }) {
+  const chip = await chipDelTalud(page);
+  check(`${tag}: ${rotulo}: el chip dice «${CHIP_BLOQUEADO}», en rojo y sin cifra de FS`, chip.texto === CHIP_BLOQUEADO && chip.tono === 'nok' && !/\d,\d{3}/.test(chip.texto), chip);
+  const hud = await hudDelTalud(page);
+  check(`${tag}: ${rotulo}: el HUD marca el bloqueo, dice «FS no válido» y no da la cifra`, hud?.bloqueado === 'true' && /FS no válido/.test(hud.texto) && !/\d,\d{3}/.test(hud.texto), hud ?? {});
+  await page.locator('#view-results').click();
+  await page.waitForTimeout(350);
+  const filasTabla = await page.evaluate(() => [...document.querySelectorAll('[data-testid="results-panel"] table[data-results-table] tbody tr')].map((tr) => ({ invalido: tr.querySelector('td[data-fs-invalid]') !== null, fs: tr.children[1]?.innerText.replace(/\s+/g, ' ').trim() ?? '' })));
+  check(`${tag}: ${rotulo}: la tabla marca «FS no válido (cruza el muro)» en cada método y el valor crudo solo como diagnóstico`, filasTabla.length === 3 && filasTabla.every((f) => f.invalido && f.fs.includes('FS no válido (cruza el muro)') && /Valor crudo \(solo diagnóstico\)/.test(f.fs)), { filasTabla });
+  if (captura !== null) await page.screenshot({ path: path.join(OUT, `${captura}-resultados.png`) });
+  const bloque = await page.evaluate(() => ({ estado: document.querySelector('[data-testid="wall-review"]')?.getAttribute('data-status') ?? null, texto: (document.querySelector('[data-testid="wall-review"]')?.textContent ?? '').replace(/\s+/g, ' ').trim() }));
+  check(`${tag}: ${rotulo}: el bloque «Revisión del muro» bloquea con «${BLOQUEA_SIN_ORIGEN}»`, bloque.estado === 'blocked' && bloque.texto.includes('Bloquea') && bloque.texto.includes(BLOQUEA_SIN_ORIGEN), { texto: bloque.texto.slice(0, 200) });
+  await page.locator('#view-report').click();
+  await page.waitForTimeout(300);
+  const informe = await page.evaluate(() => {
+    const s = document.querySelector('[data-testid="report-wall-review"]');
+    return s ? { bloquea: s.getAttribute('data-blocked'), texto: s.textContent.replace(/\s+/g, ' ').trim(), metodos: [...s.querySelectorAll('[data-testid="report-wall-review-methods"] li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()) } : null;
+  });
+  check(`${tag}: ${rotulo}: la vista Informe lleva «Revisión del muro» con el bloqueo y «FS no válido» junto a cada método`, informe?.bloquea === 'true' && informe.texto.includes(BLOQUEA_SIN_ORIGEN) && informe.metodos.length === 3 && informe.metodos.every((t) => /: FS no válido$/.test(t)), informe ?? {});
+  if (pdf !== null) {
+    const texto = await textoDelPdfDelTalud(page, pdf);
+    check(`${tag}: ${rotulo}: el PDF lleva «Revisión del muro», el bloqueo y «FS no válido» por método`, texto.includes('Revisión del muro') && texto.includes(BLOQUEA_SIN_ORIGEN) && (texto.match(/FS no válido/g) ?? []).length >= 4, { noValidos: (texto.match(/FS no válido/g) ?? []).length });
+  }
+}
+
+/** MB-E33.1 (R-W-01, R-W-06): sin origen, el muro con la identidad alterada bloquea; un suelo con el id reservado, no. */
+async function mbE33Id(browser, tema, vp, tag, completo, shot) {
+  const variantes = [
+    { clave: 'id-alterado', rotulo: 'id alterado (por las propiedades)', doc: taludConMuro('Muro con otro id', { id: 'estructura' }) },
+    { clave: 'nombre-alterado', rotulo: 'nombre alterado', doc: taludConMuro('Muro con otro nombre', { name: 'Hormigón armado' }) },
+    { clave: 'propiedades-editadas', rotulo: 'propiedades editadas, con el id y el nombre (por el id y el nombre)', doc: taludConMuro('Muro con c′ = 0', { cohesion: 0 }) },
+  ];
+  for (const v of variantes) {
+    const { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+    try {
+      writeFileSync(path.join(OUT, `e33-${v.clave}.ogs.json`), JSON.stringify(v.doc, null, 2));
+      await abrirDocumentoTalud(page, v.clave, v.doc);
+      const estado = await calcular(page);
+      check(`${tag}: ${v.rotulo}: el talud calcula`, estado === 'current', { estado });
+      await comprobarBloqueoDelTalud(page, tag, v.rotulo, { pdf: completo ? `e33-${v.clave}` : null, captura: `e33-${v.clave}-${tema === 'dark' ? 'oscuro' : 'claro'}-${vp.w}` });
+      await shot(page, `e33-${v.clave}-informe`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // Otro id y las propiedades editadas a la vez: modela otro material (la garantía declarada): no bloquea.
+  if (completo) {
+    const { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirDocumentoTalud(page, 'otro-material', taludConMuro('Otro material', { id: 'estructura', cohesion: 0 }));
+    await calcular(page);
+    const chip = await chipDelTalud(page);
+    check(`${tag}: otro id y otras propiedades a la vez es modelar otro material: no bloquea (la garantía declarada de MB-E33.1)`, chip.texto !== CHIP_BLOQUEADO && /^Calculado/.test(chip.texto ?? ''), chip);
+    await ctx.close();
+  }
+
+  // Un suelo propio con el id reservado (la lente W, suelo.py): ni bloqueo ni muro inexistente; el diagnóstico lo dice.
+  {
+    const suelo = JSON.parse(readFileSync(path.join(TALUDES, 'acads1a.json'), 'utf8')).model;
+    suelo.meta = { id: 'suelo-id-reservado', title: 'Talud propio sin muro: id reservado' };
+    suelo.materials[0].id = 'muro-rigido';
+    suelo.materials[0].name = 'Arena natural';
+    suelo.regions.forEach((r) => (r.material = 'muro-rigido'));
+    const { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+    await abrirDocumentoTalud(page, 'suelo-id', suelo);
+    const estado = await calcular(page);
+    const chip = await chipDelTalud(page);
+    const hud = await hudDelTalud(page);
+    check(`${tag}: suelo con el id reservado: calcula y el chip da el FS sin «Bloqueado»`, estado === 'current' && /^Calculado · FS/.test(chip.texto ?? '') && chip.texto !== CHIP_BLOQUEADO, chip);
+    check(`${tag}: suelo con el id reservado: el HUD no marca bloqueo`, hud?.bloqueado !== 'true' && !/FS no válido/.test(hud?.texto ?? ''), hud ?? {});
+    await page.locator('#view-results').click();
+    await page.waitForTimeout(400);
+    const tabla = await page.evaluate(() => ({ invalidos: document.querySelectorAll('[data-testid="results-panel"] td[data-fs-invalid]').length, bloque: document.querySelectorAll('[data-testid="wall-review"]').length }));
+    check(`${tag}: suelo con el id reservado: la tabla no marca «FS no válido» y no aparece «Revisión del muro»`, tabla.invalidos === 0 && tabla.bloque === 0, tabla);
+    const notas = await page.evaluate(() => [...document.querySelectorAll('.ep-issue-item')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    check(`${tag}: suelo con el id reservado: Diagnósticos lo dice como nota: «${NOTA_RESERVADA('Arena natural')}»`, notas.some((t) => t.includes('Nota') && t.includes(NOTA_RESERVADA('Arena natural'))), { notas: notas.map((t) => t.slice(0, 140)) });
+    // El «Detalle técnico» de cada incidencia (código y puntero con «_») va colapsado en un `<details>`: no es texto visible.
+    const visibles = await page.evaluate(() => {
+      const hits = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.nodeValue.includes('_')) continue;
+        const el = n.parentElement;
+        if (!el || el.closest('code, pre, textarea, script, style') || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
+        if (getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0) continue;
+        hits.push(n.nodeValue.trim().slice(0, 100));
+      }
+      return hits;
+    });
+    check(`${tag}: suelo con el id reservado: sin «_» visibles ni desborde en Resultados`, visibles.length === 0 && (await sinDesborde(page)), { hits: visibles });
+    const informe = await page.evaluate(() => document.querySelectorAll('[data-testid="report-wall-review"]').length);
+    await page.locator('#view-report').click();
+    await page.waitForTimeout(300);
+    check(`${tag}: suelo con el id reservado: la vista Informe no lleva «Revisión del muro»`, informe === 0 && (await page.locator('[data-testid="report-wall-review"]').count()) === 0, {});
+    await shot(page, 'e33-suelo-id');
+    if (completo) {
+      const texto = await textoDelPdfDelTalud(page, 'e33-suelo-id');
+      check(`${tag}: suelo con el id reservado: el PDF no dice que cruce un muro`, !/cruza el muro|cruza la región rígida|FS no válido/.test(texto), { cruza: /cruza/.test(texto) });
+    }
+    await ctx.close();
+  }
+}
+
+// ── MB-E33.3: las zonas del puente talud → muro ───────────────────────────────────────────────────────────
+
+/** Un talud de dos mesetas con la búsqueda circular del editor entre las mesetas, trasladado por (dx, dy). */
+function taludDeZonas(titulo, materiales, regiones, { dx = 0, dy = 0 } = {}) {
+  const xs = regiones.flatMap((r) => r.polygon.map((p) => p[0]));
+  const x0 = Math.min(...xs);
+  const w = Math.max(...xs) - x0;
+  return {
+    format: 'opengeoslide',
+    version: '0.3',
+    meta: { id: 'zonas', title: titulo },
+    units: 'SI',
+    materials: materiales,
+    regions: regiones.map((r) => ({ material: r.material, polygon: r.polygon.map(([x, y]) => [x + dx, y + dy]) })),
+    analysis: { methods: ['bishop'], slices: 40, search: { type: 'circular_entry_exit', entry: [x0 + 0.1 * w + dx, x0 + 0.4 * w + dx], exit: [x0 + 0.6 * w + dx, x0 + 0.9 * w + dx], n_entry: 8, n_exit: 8, n_radius: 8, max_radius_factor: 3 } },
+  };
+}
+const ARENA = { id: 'sand', name: 'Arena densa', model: 'mohr_coulomb', unit_weight: 19, unit_weight_sat: 21, cohesion: 0, friction_angle: 35 };
+const ARCILLA = { id: 'clay', name: 'Arcilla blanda', model: 'mohr_coulomb', unit_weight: 17, unit_weight_sat: 18.5, cohesion: 12, friction_angle: 16 };
+const DEBIL = { id: 'debil', name: 'Suelo débil', model: 'mohr_coulomb', unit_weight: 19, cohesion: 0, friction_angle: 11 };
+const TIPOS_E33 = ['Muro en voladizo', 'Muro berlinés anclado', 'Tablestaca en voladizo'];
+
+async function mbE33Zonas(browser, tema, vp, tag, shot) {
+  // C · inclined_clay_under_crest: cara 2,5H:1V (H = 6) con arcilla blanda bajo la coronación.
+  const inclinado = taludDeZonas('Arcilla bajo la coronación', [ARENA, ARCILLA], [
+    { material: 'sand', polygon: [[0, 0], [35, 0], [20, 6], [0, 6]] },
+    { material: 'clay', polygon: [[0, -10], [22, -10], [22, 0], [0, 0]] },
+    { material: 'sand', polygon: [[22, -10], [55, -10], [55, 0], [22, 0]] },
+  ]);
+  // C · no_below_region: el único suelo bajo el fondo es una lámina de 1e-7 m (bajo el umbral 1e-6·H²).
+  const sinSuelo = taludDeZonas('Sin suelo bajo el fondo', [ARENA], [
+    { material: 'sand', polygon: [[0, 0], [20, 0], [20, 6], [0, 6]] },
+    { material: 'sand', polygon: [[20, -1e-7], [35, -1e-7], [35, 0], [20, 0]] },
+  ]);
+  // C · sheet_clay_at_102H (H = 5): la arcilla blanda bajo la arena a −1,02 H, a −1,8 H y a −2,1 H.
+  const tablestaca = (fondoArena) =>
+    taludDeZonas(`Arcilla a ${fondoArena} m`, [ARENA, ARCILLA], [
+      { material: 'sand', polygon: [[-20, 0], [0, 0], [0, 5], [-20, 5]] },
+      { material: 'sand', polygon: [[-20, fondoArena], [20, fondoArena], [20, 0], [-20, 0]] },
+      { material: 'clay', polygon: [[-20, fondoArena - 8], [20, fondoArena - 8], [20, fondoArena], [-20, fondoArena]] },
+    ]);
+  // W · capa-0.05: corte de 7 m con una capa débil justo bajo el fondo; trasladada a coordenadas de proyecto y a 1e9.
+  const capa = (espesor, dx, dy) =>
+    taludDeZonas(`Capa de ${espesor} m en ${dx}`, [ARENA, DEBIL], [
+      { material: 'sand', polygon: [[0, -0.83], [0, 7], [22, 7], [22, 0], [44, 0], [44, -0.83]] },
+      { material: 'debil', polygon: [[0, -0.83 - espesor], [0, -0.83], [44, -0.83], [44, -0.83 - espesor]] },
+      { material: 'sand', polygon: [[0, -11], [0, -0.83 - espesor], [44, -0.83 - espesor], [44, -11]] },
+    ], { dx, dy });
+
+  const { ctx, page } = await abrirTalud(browser, { theme: tema, w: vp.w, h: vp.h });
+  try {
+    const bloquea = async (nombre, doc) => {
+      await abrirDocumentoTalud(page, nombre, doc);
+      await abrirPuenteTalud(page);
+      const porTipo = {};
+      for (const tipo of TIPOS_E33) porTipo[tipo] = await tipoDeMuro(page, tipo);
+      return porTipo;
+    };
+    const cerrar = async () => {
+      await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await page.waitForTimeout(150);
+    };
+
+    // Cara inclinada: la arcilla bajo la coronación bloquea en los tres tipos, con los nombres.
+    let f = await bloquea('inclinado', inclinado);
+    for (const tipo of TIPOS_E33) {
+      const e = f[tipo].find((x) => x.id === 'below-strata');
+      check(`${tag}: cara inclinada con arcilla bajo la coronación (${tipo}): bloquea y nombra «Arena densa» y «Arcilla blanda»`, !!e && e.estado === 'block' && /«Arena densa»/.test(e.texto) && /«Arcilla blanda»/.test(e.texto) && /Ir al campo/.test(e.texto), { fila: e?.texto });
+    }
+    check(`${tag}: cara inclinada: «Crear el muro» queda deshabilitado`, await crearMuro(page).isDisabled(), {});
+    await tipoDeMuro(page, 'Muro berlinés anclado');
+    await dialogo(page).locator('[data-row="below-strata"]').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    check(`${tag}: cara inclinada: la fila que bloquea se parte sin desbordar la página`, (await sinDesborde(page)) && (await dialogo(page).evaluate((d) => d.scrollWidth <= d.clientWidth + 1)), {});
+    await shot(page, 'e33-cara-inclinada');
+    await cerrar();
+
+    // Sin suelo bajo el fondo: bloquea con «no hay suelo bajo el fondo de la excavación» en los tres tipos (la tablestaca también).
+    f = await bloquea('sin-suelo', sinSuelo);
+    for (const tipo of TIPOS_E33) {
+      const e = f[tipo].find((x) => x.id === 'below-none');
+      check(`${tag}: sin suelo bajo el fondo (${tipo}): bloquea con «no hay suelo bajo el fondo de la excavación»`, !!e && e.estado === 'block' && /no hay suelo bajo el fondo de la excavación/.test(e.texto), { fila: e?.texto });
+    }
+    await cerrar();
+
+    // Tablestaca: la arcilla a −1,02 H y a −1,8 H bloquea por la zona de 2H; a −2,1 H no, y la fila nombra el material con la nota.
+    for (const [fondo, etiqueta] of [[-5.1, '−1,02 H'], [-9, '−1,8 H']]) {
+      f = await bloquea(`tablestaca-${-fondo}`, tablestaca(fondo));
+      const e = f['Tablestaca en voladizo'].find((x) => x.id === 'below-strata');
+      check(`${tag}: tablestaca con la arcilla a ${etiqueta}: bloquea por la zona de 2H («hasta 10,00 m bajo el fondo») con los nombres`, !!e && e.estado === 'block' && /hasta 10,00 m bajo el fondo/.test(e.texto) && /«Arcilla blanda»/.test(e.texto) && /la tablestaca admite un solo suelo/.test(e.texto), { fila: e?.texto });
+      const berlines = f['Muro berlinés anclado'].find((x) => x.id === 'below-strata');
+      if (fondo === -5.1) check(`${tag}: la misma arcilla a −1,02 H no bloquea al berlinés (la zona del berlinés sigue en H)`, !berlines, { fila: berlines?.texto });
+      await cerrar();
+    }
+    f = await bloquea('tablestaca-10-5', tablestaca(-10.5));
+    const otros = f['Tablestaca en voladizo'].find((x) => x.id === 'strata');
+    check(`${tag}: tablestaca con la arcilla a −2,1 H: no bloquea y «Otros materiales del talud» la nombra con «la tablestaca usa un solo suelo a ambos lados; los estratos bajo el fondo más allá de 2H no se revisan»`, !!otros && otros.estado === 'skip' && /1 material: «Arcilla blanda»/.test(otros.texto) && /la tablestaca usa un solo suelo a ambos lados; los estratos bajo el fondo más allá de 2H no se revisan/.test(otros.texto) && f['Tablestaca en voladizo'].every((x) => x.estado !== 'block'), { fila: otros?.texto });
+    await shot(page, 'e33-tablestaca-2h');
+    await cerrar();
+
+    // Invariancia por traslación: la capa de 0,05 m bloquea igual en el origen, en coordenadas de proyecto y a 1e9.
+    for (const [dx, dy, etiqueta] of [[0, 0, 'en el origen'], [500000, 7000000, 'a (500000; 7000000)'], [1e9, 1e9 + 1, 'a (1e9; 1e9 + 1)']]) {
+      f = await bloquea(`capa-${dx}`, capa(0.05, dx, dy));
+      for (const tipo of TIPOS_E33) {
+        const e = f[tipo].find((x) => x.id === 'below-strata');
+        check(`${tag}: capa de 0,05 m bajo el fondo ${etiqueta} (${tipo}): bloquea`, !!e && e.estado === 'block' && /«Suelo débil»/.test(e.texto), { fila: e?.texto });
+      }
+      if (dx === 1e9) await shot(page, 'e33-capa-1e9');
+      await cerrar();
+    }
+    f = await bloquea('capa-utm-fina', capa(0.00001, 500000, 7000000));
+    for (const tipo of TIPOS_E33) {
+      const e = f[tipo].find((x) => x.id === 'below-strata');
+      check(`${tag}: capa de 1e-5 m a (500000; 7000000) (${tipo}): bloquea (área 2,1e-4 m² sobre el umbral)`, !!e && e.estado === 'block', { fila: e?.texto });
+    }
+    await cerrar();
+  } finally {
     await ctx.close();
   }
 }

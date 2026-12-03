@@ -29,3 +29,25 @@ describe('SlopeToWallDialog: la prop fromWall llega al mapeo (MB-E31.9)', () => 
     expect(html).not.toContain('data-testid="bridge-blocked"');
   });
 });
+
+describe('SlopeToWallDialog: resistencia residual y modificadores (MB-E33.2)', () => {
+  const residualDoc = {
+    ...doc,
+    version: '0.8',
+    materials: [{ ...sand, residual: { cohesion: 0, friction_angle: 12 }, anisotropy: [[-90, 0.5], [90, 0.5]] }],
+    analysis: { methods: ['bishop'], strength_state: 'residual' },
+  } as unknown as ModelDoc;
+  const html = renderToStaticMarkup(createElement(SlopeToWallDialog, { doc: residualDoc, fromWall: false, onCancel: () => {}, onCreate: () => true, onGoToField: () => {} }));
+
+  it('la tabla dice que se copió la residual, cuál era la de pico y qué modificador no se traslada', () => {
+    const text = decoded(html);
+    expect(text).toContain('se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = 32,0°, c′ = 0,0 kPa: elija en el muro cuál corresponde al diseño');
+    expect(text).toContain('Se convierte');
+    expect(text).toContain('Anisotropía de la resistencia del suelo retenido «Arena»');
+    expect(text).toContain('No se traslada');
+  });
+
+  it('con solo residual y anisotropía no hay bloqueo: «Crear el muro» queda habilitado', () => {
+    expect(html).not.toContain('data-testid="bridge-blocked"');
+  });
+});

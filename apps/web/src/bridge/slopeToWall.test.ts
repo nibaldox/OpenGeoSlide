@@ -211,7 +211,8 @@ describe('slopeToWall · corte de 6 m en arena', () => {
       ],
     });
     const r = slopeToWall(three, 'earth_thrust');
-    expect(row(r, 'strata')).toMatchObject({ status: 'skip', slope: '2 materiales' });
+    // MB-E33.3: la fila nombra los materiales.
+    expect(row(r, 'strata')).toMatchObject({ status: 'skip', slope: '2 materiales: «Limo» y «Roca»' });
   });
 });
 
@@ -409,9 +410,12 @@ describe('slopeToWall · talud creado desde un muro (MB-E31.9)', () => {
     }
   });
 
-  it('se reconoce por el nombre aunque el id sea otro, y con c′ = 0 también (el caso de la ida y vuelta)', () => {
-    const renamed = model({ ...fromWall, materials: [sand, { ...rigid, id: 'otro', cohesion: 0, friction_angle: 45 }], regions: fromWall.regions.map((x) => ({ ...x, material: x.material === 'muro-rigido' ? 'otro' : x.material })) });
-    expect(slopeToWall(renamed, 'soldier_pile_lagging').blockers).toBe(1);
+  it('se reconoce por las propiedades aunque el id y el nombre sean otros, y por el id y el nombre aunque las propiedades se hayan editado (MB-E33.1, el caso de la ida y vuelta)', () => {
+    const withMaterial = (m: Material) => model({ ...fromWall, materials: [sand, m], regions: fromWall.regions.map((x) => ({ ...x, material: x.material === 'muro-rigido' ? m.id : x.material })) });
+    expect(slopeToWall(withMaterial({ ...rigid, id: 'otro', name: 'Otro nombre' }), 'soldier_pile_lagging').blockers).toBe(1);
+    expect(slopeToWall(withMaterial({ ...rigid, cohesion: 0, friction_angle: 45 }), 'soldier_pile_lagging').blockers).toBe(1);
+    // Cambiar a la vez las propiedades y la identidad es modelar otro material: la garantía declarada (MB-E33.1).
+    expect(row(slopeToWall(withMaterial({ ...rigid, id: 'otro', cohesion: 0, friction_angle: 45 }), 'soldier_pile_lagging'), 'from-wall')).toBeUndefined();
   });
 
   it('el origen de muro bloquea igual aunque el material se haya renombrado', () => {

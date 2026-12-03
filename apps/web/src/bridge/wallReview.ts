@@ -18,6 +18,7 @@ import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/
 import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import { formatFs } from '../ui/formatFs';
+import { isRigidMaterial } from './rigidMaterial';
 import type { WallOrigin } from './wallToSlope';
 
 // ───────── Textos fijos ─────────
@@ -147,13 +148,8 @@ export function publishedExampleOf(text: string | undefined): string | null {
 
 // ───────── Material rígido ─────────
 
-/** El `id` del material de la región rígida que crea el puente (`RIGID_IDS` de `rows.ts`; una prueba lo comprueba): aquí no se importa para que el editor no cargue el mapeo. */
-export const RIGID_MATERIAL_ID = 'muro-rigido';
-
-/** El material de la región rígida del puente (MB-E32.1): por su `id` exacto, no por el nombre ni por un prefijo (R-3-13b). */
-export function isRigidMaterial(m: { id: string; name?: string | null }): boolean {
-  return m.id === RIGID_MATERIAL_ID;
-}
+// MB-E33.1: el criterio del material rígido es único y vive en `rigidMaterial.ts` (lo comparte `slopeToWall.ts`); aquí solo se llama.
+export { isRigidMaterial, RIGID_MATERIAL_ID } from './rigidMaterial';
 
 // ───────── Geometría ─────────
 
