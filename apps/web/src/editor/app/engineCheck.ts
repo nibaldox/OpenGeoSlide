@@ -94,7 +94,7 @@ export function createEngineCheck(store: EditorStore, client: Pick<EngineClient,
       const { report, elapsed_ms } = await client.analyze(json);
       if (!guard.isCurrent(id)) return null;
       const result: EngineRun = { revision, doc, json, sha256, report, elapsedMs: elapsed_ms, checkedAt: new Date().toISOString() };
-      set({ busy: false, run: result, engine: { status: 'ok', issues: issuesFromReport(report), revision } });
+      set({ busy: false, run: result, engine: { status: 'ok', issues: issuesFromReport(report, doc.materials), revision } });
       return result;
     } catch (error) {
       if (!guard.isCurrent(id)) return null;

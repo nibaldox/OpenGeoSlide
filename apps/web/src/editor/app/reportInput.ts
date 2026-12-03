@@ -29,7 +29,7 @@ export function isRunCurrent(run: EngineRun | null, revision: number): run is En
 /** `wallReview`: la sección «Revisión del muro» de un talud creado desde un muro (MB-E31.2); sin ella, la entrada es la de siempre. */
 export function buildReportInput(run: EngineRun, now: Date = new Date(), wallReview?: WallReviewSection | null): ReportInput {
   const warnings = run.report.results.flatMap((r) =>
-    describeResultWarnings(r).map((w) => ({ method: r.method, severity: w.severity, code: w.code, text: w.text })),
+    describeResultWarnings(r, run.doc.materials).map((w) => ({ method: r.method, severity: w.severity, code: w.code, text: w.text })),
   );
   return {
     generatedAt: now.toISOString(),

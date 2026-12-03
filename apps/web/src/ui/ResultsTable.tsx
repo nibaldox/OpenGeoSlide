@@ -2,6 +2,7 @@ import { reportCircle } from '../engine/surface';
 import { globalAlgorithmLabel, globalWinnerLabel } from '../engine/globalSearch';
 import type { AnalysisReport, MethodKind, Reinforcement, SliceStrength, SolveStatus, TensionCrack } from '../engine/types';
 import { describeResultWarnings } from '../engine/warnings';
+import type { RoleMaterial } from '../engine/rigidWall';
 import { isNewLoopLaw } from '../render/joints';
 import { convergedFos } from '../analysis/runner';
 import { correctionFactorText, methodDetails, refinementWinnerText, resultSurfaceSummary } from '../report/methodInfo';
@@ -54,6 +55,8 @@ interface Props {
   reinforcements?: readonly Reinforcement[];
   /** `analysis.tension_crack` del modelo calculado (F5.2): con ella la tabla de la grieta dice la fracción de agua. */
   tensionCrack?: TensionCrack | null;
+  /** Materiales del modelo calculado: con ellos el aviso `rigid_wall_crossed` nombra el muro y cuenta sus bases (MB-E35.2). */
+  materials?: readonly RoleMaterial[];
   /**
    * Métodos cuya superficie cruza el muro del que viene el talud (MB-E32.1: `WallReviewResult.crossing`): su FS no es el de la estabilidad global,
    * así que la celda dice «FS no válido (cruza el muro)» y deja el valor del motor solo como diagnóstico rotulado.
@@ -68,17 +71,17 @@ interface MethodWarning {
   text: string;
 }
 
-function methodWarnings(report: AnalysisReport, severity: 'nota' | 'aviso'): MethodWarning[] {
+function methodWarnings(report: AnalysisReport, severity: 'nota' | 'aviso', materials?: readonly RoleMaterial[]): MethodWarning[] {
   return report.results.flatMap((r) =>
-    describeResultWarnings(r)
+    describeResultWarnings(r, materials)
       .filter((w) => w.severity === severity)
       .map((w) => ({ key: `${r.method}:${w.code}`, method: r.method, text: w.text })),
   );
 }
 
-export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, lengthUnit, reinforcements, tensionCrack, invalidMethods }: Props) {
-  const notes = methodWarnings(report, 'nota');
-  const avisos = methodWarnings(report, 'aviso');
+export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, lengthUnit, reinforcements, tensionCrack, invalidMethods, materials }: Props) {
+  const notes = methodWarnings(report, 'nota', materials);
+  const avisos = methodWarnings(report, 'aviso', materials);
   // Con polilínea no hay centro ni radio: si todos los métodos la usan, una sola columna; en un informe mixto, el resumen va en la celda del centro.
   const polylines = report.results.map((r) => resultSurfaceSummary(r));
   const allPolyline = report.results.length > 0 && polylines.every((p) => p !== null);

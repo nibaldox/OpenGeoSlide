@@ -3,6 +3,7 @@
 
 import { engineErrorCode, userMessage } from '../../engine/errors';
 import { describeWarning, warningContext, warningPath } from '../../engine/warnings';
+import type { RoleMaterial } from '../../engine/rigidWall';
 import type { AnalysisReport, MethodKind, SolveStatus } from '../../engine/types';
 import type { Diagnostics, Issue } from '../types';
 
@@ -32,7 +33,7 @@ export function issueFromEngineError(error: unknown): Issue {
 }
 
 /** Avisos, notas y estados no convergidos de un reporte → incidencias de origen `engine`. */
-export function issuesFromReport(report: AnalysisReport): Issue[] {
+export function issuesFromReport(report: AnalysisReport, materials?: readonly RoleMaterial[]): Issue[] {
   const issues: Issue[] = [];
   for (const r of report.results) {
     if (r.status !== 'converged') {
@@ -44,7 +45,7 @@ export function issuesFromReport(report: AnalysisReport): Issue[] {
         path: null,
       });
     }
-    const ctx = warningContext(r);
+    const ctx = warningContext(r, materials);
     for (const code of r.warnings) {
       const info = describeWarning(code, ctx);
       issues.push({

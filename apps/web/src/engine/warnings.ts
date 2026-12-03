@@ -8,6 +8,7 @@
 
 import type { MethodKind, MethodReport } from './types';
 import { isPolylineReport } from './surface';
+import { RIGID_WALL_CROSSED, RIGID_WALL_CROSSED_GENERIC_TEXT, rigidWallCrossedText, rigidWallCrossing, type CrossingSlice, type RigidWallCrossing, type RoleMaterial } from './rigidWall';
 
 export type WarningSeverity = 'nota' | 'aviso';
 
@@ -36,6 +37,11 @@ export interface WarningContext {
    * hacia la presión de poros alta o la tracción, y no solo hacia los rangos de búsqueda (R15B-04).
    */
   hoekBrown?: boolean;
+  /**
+   * El cruce del muro rígido de este resultado (MB-E35.2 y .7.a): nombre, {n} y {m} calculados desde `slices[]` y los materiales con rol del modelo calculado. Solo si el
+   * resultado trae `rigid_wall_crossed` y se pasaron los materiales; sin él, el texto del aviso no puede nombrar el muro.
+   */
+  rigidWall?: RigidWallCrossing;
 }
 
 type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
@@ -43,10 +49,14 @@ type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
   warnings?: readonly string[];
   search?: Pick<NonNullable<MethodReport['search']>, 'non_circular'> | null;
   strength?: Pick<NonNullable<MethodReport['strength']>, 'passes' | 'slices'> | null;
+  slices?: readonly CrossingSlice[];
 };
 
-/** Contexto de los avisos de un resultado: su método, el tipo de superficie que informó y si el análisis tiene grieta de tracción. */
-export function warningContext(r: WarningResultLike): WarningContext {
+/**
+ * Contexto de los avisos de un resultado: su método, el tipo de superficie que informó y si el análisis tiene grieta de tracción. `materials` son los del modelo que se
+ * calculó (`run.doc.materials`): con ellos el aviso `rigid_wall_crossed` nombra el muro y cuenta sus bases (MB-E35.7.a).
+ */
+export function warningContext(r: WarningResultLike, materials?: readonly RoleMaterial[]): WarningContext {
   const ctx: WarningContext = { method: r.method, surface: isPolylineReport(r.surface) ? 'polyline' : 'circle' };
   if (r.tension_crack && r.tension_crack.depth > 0) ctx.tensionCrack = true; // depth 0 = «sin grieta» (E15l-15)
   const codes = r.warnings ?? [];
@@ -58,6 +68,10 @@ export function warningContext(r: WarningResultLike): WarningContext {
     codes.some((c) => c.startsWith('hoek_brown_'))
   ) {
     ctx.hoekBrown = true;
+  }
+  if (codes.includes(RIGID_WALL_CROSSED) && materials !== undefined) {
+    const crossing = rigidWallCrossing(materials, r.slices ?? []);
+    if (crossing !== null) ctx.rigidWall = crossing;
   }
   return ctx;
 }
@@ -170,6 +184,7 @@ export const ENGINE_WARNING_CODES = [
   'shear_normal_extrapolated', // F8.10: σ′n mayor que el último punto de la curva τ–σ′n (nota)
   'joint_step', // E18l §2 (F8.10): una familia con A = B gobierna parte de la base (aviso informativo)
   'joint_tie', // E18l §2 (F8.10): dos familias del mismo material empatan en δ en parte de la base (aviso informativo)
+  'rigid_wall_crossed', // MB-E35.2: la superficie pasa por un material con `role: "rigid_wall"` (nota informativa; el texto lo arma la web desde `slices[]`)
 ] as const;
 
 /**
@@ -378,6 +393,11 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'aviso',
     text: 'En parte de la base, dos familias de juntas forman el mismo ángulo con la base, y gobierna la primera de la lista aunque la otra tenga otra resistencia. El FS depende del orden de las familias: si una es más débil, revise cuál corresponde y compare el resultado con las familias en el otro orden.',
   },
+  // MB-E35.2 y .7.a: el motor solo trae el código; el nombre, {n} y {m} salen de `slices[]` y de los materiales (`warningContext`).
+  rigid_wall_crossed: {
+    severity: 'nota',
+    text: (ctx) => (ctx.rigidWall ? rigidWallCrossedText(ctx.rigidWall) : RIGID_WALL_CROSSED_GENERIC_TEXT),
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -426,6 +446,7 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   shear_normal_extrapolated: '/materials',
   joint_step: '/materials', // E18l §2: el panel de materiales (la familia con A = B está en «Juntas»)
   joint_tie: '/materials',
+  rigid_wall_crossed: '/materials',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',
@@ -456,6 +477,9 @@ export function describeWarnings(codes: readonly string[], ctx: WarningContext =
 }
 
 /** Avisos de un resultado, con el contexto de su método y su superficie. */
-export function describeResultWarnings(r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength'>>): WarningInfo[] {
-  return describeWarnings(r.warnings, warningContext(r));
+export function describeResultWarnings(
+  r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength'>> & { slices?: readonly CrossingSlice[] },
+  materials?: readonly RoleMaterial[],
+): WarningInfo[] {
+  return describeWarnings(r.warnings, warningContext(r, materials));
 }

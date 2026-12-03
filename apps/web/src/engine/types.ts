@@ -138,6 +138,11 @@ export interface Material {
   joints?: JointSpec[] | null;
   /** Resistencia residual de un material `mohr_coulomb` (v0.8, F8.6). Exige version "0.8". */
   residual?: ResidualSpec | null;
+  /**
+   * Rol estructural del material (v0.9, MB-E35.1): el único valor es `"rigid_wall"`, el muro rígido que crea el diseño de muros. No cambia la física: solo
+   * el aviso `rigid_wall_crossed`, el bloqueo del FS y la protección del editor. `null` cuenta como ausente. Exige version "0.9".
+   */
+  role?: 'rigid_wall' | null;
 }
 
 export interface Region {

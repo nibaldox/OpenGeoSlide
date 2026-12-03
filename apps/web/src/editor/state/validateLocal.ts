@@ -9,7 +9,7 @@
 import type { AnalysisSettings, GlobalSpec, JointSpec, Material, MaterialModel, Model, Point, Reinforcement, ResidualSpec } from '../../engine/types';
 import { GLOBAL_GENERATED_MAX, GLOBAL_GENERATED_MIN, GLOBAL_SEED_MAX, GLOBAL_SEED_MIN, isGlobalAlgorithm } from '../../engine/globalSearch';
 import type { Issue, ModelDoc } from '../types';
-import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
+import { VERSION_FIELD_TABLE, roleValueErrors } from '../../io/ogsJson';
 import { ENGINE_GATE_FROM, OGS_V08, OGS_V09, hasNonLinearStrength, isJointModel, isKnownOgsVersion, modelsIntroducedIn, unknownVersionMessage, versionAtLeast, versionGateMessage } from '../../engine/materialModels';
 import { isFiniteNumber } from './docUtils';
 import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
@@ -1529,6 +1529,10 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     if (doc.reinforcements?.some(r => r.type === 'pile' && r.lateral_pressure != null)) issues.push(error('editor.out_of_range', 'lateral_pressure (Ito-Matsui) no se admite con materiales hoek_brown, shansep, barton_bandis o shear_normal', '/reinforcements'));
   }
   validateV08(doc, issues);
+  // MB-E35.1: el valor de `materials[i].role` va después de las reglas de la 0.8 (`validate_roles` de `loads.rs`); con una versión anterior ya habló la puerta.
+  if (isKnownOgsVersion(doc.version) && versionAtLeast(doc.version, OGS_V09)) {
+    for (const e of roleValueErrors(doc)) issues.push(error('editor.out_of_range', e.text, e.path));
+  }
   validateMaterials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);

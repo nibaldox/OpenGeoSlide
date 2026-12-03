@@ -197,7 +197,7 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
     try {
       const { report } = await client.analyze(JSON.stringify(engineModel(checkModel(model, check))));
       if (signal.aborted) return null;
-      return checkRowFromResult(check, report.results[0]);
+      return checkRowFromResult(check, report.results[0], model.materials);
     } catch (err) {
       if (signal.aborted || err instanceof EngineCancelledError) return null;
       return { check, fos: null, errorRel: null, ok: false, message: userMessage(err) };
@@ -457,6 +457,7 @@ export function CasesView({ client, info }: { client: EngineClient; info: Engine
                 lengthUnit={lengthUnitOf(current?.caseData.model.units)}
                 reinforcements={current?.caseData.model.reinforcements}
                 tensionCrack={current?.caseData.model.analysis.tension_crack}
+                materials={current?.caseData.model.materials}
               />
             </section>
           )}
