@@ -186,3 +186,10 @@ de esquema traducido.
 | Mínimo circular tras editar (MB-E33.5) | `estabilidad_global.mjs` flujos J y A (20 a 80 dovelas), `globalStability.engine.test.ts` | FHWA H = 9,7 m, botón y 20 dovelas: «de esta corrida» con el método y «Bishop no se calculó»; con las dovelas de origen se conserva Bishop. |
 | Textos del puente (MB-E33.6) | `estabilidad_global.mjs` flujo I, `puente.mjs`, `wallToSlope.textos.test.ts` | Sin «conservador» ni «lado seguro» en el diálogo, el bloque y el PDF; «Extensión del modelo» con 3H/2H (FHWA, `bp_deep2`, S2) y 3(H + D)/2(H + D) en la tablestaca (`m8_sheet_d1_5`); «Solo vertical …, en el talud». La zona de la tablestaca dice «hasta 2H bajo el fondo». |
 | HUD compacto del voladizo (MB-E33.7) | `estabilidad_global.mjs` flujo K, `runModel.test.ts` | `rmd_nopass_rankine_vs_slide_coulomb` (chip 1,361 Rankine sin pasivo) y `rmd_overt_rankine_vs_slide_coulomb` (chip 0,947 volcamiento): rótulo y figura en Rankine. |
+
+## Revisión de confirmación RME (MB-E33.9, P3-U)
+
+| Comprobación nueva | Dónde | Qué mide |
+|---|---|---|
+| Material del muro protegido en el editor (MB-E33.9, R-E-01) | `muro_protegido.mjs` (269 comprobaciones), `reducer.protectedMaterial.test.ts`, `MaterialsPanel.protected.test.ts` | Panel Materiales de solo lectura (`readOnly`, `aria-readonly`, texto enlazado); la secuencia del revisor (nombre «Bloque concreto» y φ′ 45° → 42°) ya no cambia el material y el bloqueo sigue en chip, HUD, tabla, Informe, PDF y CSV, en el modelo propio del revisor y en un talud recién creado desde FHWA con origen vivo; reasignar la región a un suelo quita el muro (FS 0,873 sin bloqueo); deshacer/rehacer y guardar/reabrir; un suelo con el id reservado sigue editable. Claro y oscuro, 1440 y 390, axe. |
+| Flujo A sin editar el muro | `estabilidad_global.mjs` flujo A | c′ del muro es de solo lectura y escribir no cambia el origen; el origen se descarta con kh y el bloqueo sigue con la crítica cruzando el muro. |
