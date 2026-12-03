@@ -1978,10 +1978,22 @@ fn taylor_warns_when_the_pof_depends_on_the_assumed_distribution_of_the_fos() {
     // (φ = 8.5 ± 8.5 cut at 0, 1.85 % against 0.04 %) trigger it; V022a, V022b and V023 do not.
     for (stem, warns) in [
         ("V101__beta-taylor__bishop__arco41__hw", true),
-        ("V022a__beta-taylor__bishop__c37.369_42.429_27.429__pD", false),
-        ("V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD", false),
-        ("V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun", false),
-        ("V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD", true),
+        (
+            "V022a__beta-taylor__bishop__c37.369_42.429_27.429__pD",
+            false,
+        ),
+        (
+            "V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD",
+            false,
+        ),
+        (
+            "V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun",
+            false,
+        ),
+        (
+            "V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD",
+            true,
+        ),
     ] {
         let row = read_json(&format!("docs/m2/contrato/c2/filas/{stem}.json"));
         let (_, p) = run(&row["model"]);
