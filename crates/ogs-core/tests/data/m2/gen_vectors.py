@@ -4,7 +4,7 @@ writes next to itself.
 
     cd <repo> && env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python crates/ogs-core/tests/data/m2/gen_vectors.py [section ...]
 
-Sections: `ndtri` (`ndtri.json`: Φ⁻¹ and φ), `marginals` (`marginals.json`: the truncated marginals, `ppf`, the moments, the
+Sections: `achieved` (`achieved.json`: the Pearson and Spearman correlation of the physical samples, E19c.4), `ndtri` (`ndtri.json`: Φ⁻¹ and φ), `marginals` (`marginals.json`: the truncated marginals, `ppf`, the moments, the
 standard normal windows and the triangular moments), `cholesky` (`cholesky.json`: Cholesky of 3 matrices and the products by
 rows), `mc` (`draws_mc.json`: Monte Carlo with a Gaussian copula), `fisher_yates` (`fisher_yates.json`: permutations) and `lhs`
 (`draws_lhs.json`: Latin hypercube with Iman-Conover). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
@@ -452,6 +452,69 @@ def section_lhs() -> None:
     )
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# achieved correlation (E19c.4)
+# ---------------------------------------------------------------------------------------------------------------------
+SET_LENS = [
+    ("c_normal_cut", "cohesion", "normal", 40.0, 10.0, 35.0, 60.0),
+    ("phi_normal_cut", "friction_angle", "normal", 20.0, 5.0, 18.0, 35.0),
+]
+
+
+def achieved_case(name: str, X: np.ndarray) -> dict:
+    """The matrices of `ref_prob.pearson_matrix` and `spearman_matrix` for the physical samples `X` (N x n): only `+ - * / sqrt` in
+    sample order, so the engine must give the same 64 bits."""
+    assert np.all(np.isfinite(X))
+    return {
+        "name": name,
+        "n_rows": int(X.shape[0]),
+        "n_cols": int(X.shape[1]),
+        "x": hxs(X),
+        "pearson": hxs(rp.pearson_matrix(X)),
+        "spearman": hxs(rp.spearman_matrix(X)),
+    }
+
+
+def section_achieved() -> None:
+    cases = []
+
+    def draws(method, rows, pairs, n, seed):
+        vars_ = [make_variable(i, r[1], r[2], r[3], r[4], r[5], r[6]) for i, r in enumerate(rows)]
+        R = rp.correlation_matrix(vars_, [{"a": f"v{i}", "b": f"v{j}", "rho": rho} for i, j, rho in pairs])
+        return (rp.draw_mc if method == "mc" else rp.draw_lhs)(vars_, R, n, seed).X
+
+    cases.append(achieved_case("mc_3vars_full_n1000_seed7", draws("mc", SET3, CORR3["full"], 1000, 7)))
+    cases.append(achieved_case("lhs_3vars_full_n1000_seed7", draws("lhs", SET3, CORR3["full"], 1000, 7)))
+    cases.append(achieved_case("mc_4vars_two_pairs_n500_seed11", draws("mc", SET4, CORR4["two_pairs"], 500, 11)))
+    cases.append(achieved_case("lhs_4vars_two_pairs_n500_seed11", draws("lhs", SET4, CORR4["two_pairs"], 500, 11)))
+    # the case of the review: rho = -0.9 on c and phi truncated: the values have Pearson of about -0.84, not -0.9
+    cases.append(achieved_case("lhs_lens_rho-0.9_truncated_n1000_seed11", draws("lhs", SET_LENS, [(0, 1, -0.9)], 1000, 11)))
+    # ties: a discrete column, a column of two values and a continuous one
+    rng = np.random.default_rng(3)
+    ties = np.column_stack([rng.integers(0, 5, 200).astype(float), rng.integers(0, 2, 200).astype(float), rng.random(200)])
+    cases.append(achieved_case("ties_discrete_n200", ties))
+    # a constant column: its correlation with the others is 0 (not NaN)
+    const = np.column_stack([rng.random(50), np.full(50, 2.5), rng.random(50)])
+    cases.append(achieved_case("constant_column_n50", const))
+    lens = next(c for c in cases if c["name"].startswith("lhs_lens"))
+    p = np.array([f64_from_hex(lens["pearson"][16 * i:16 * i + 16]) for i in range(4)]).reshape(2, 2)
+    print(f"achieved: LHS rho = -0.9 truncated: Pearson {p[0, 1]:.5f} (the review measured -0.84056 with N = 4000)")
+    write(
+        "achieved.json",
+        {
+            "doc": "pearson_matrix and spearman_matrix of ref_prob.py (E19c.4) of the physical samples `x` (n_rows x n_cols, row major): "
+            "sequential sums and only + - * / sqrt, so the engine gives the same bits; the ties take the average rank; f64 as hexadecimal bits",
+            "ulp": 0,
+            "exact": ["pearson", "spearman"],
+            "cases": cases,
+        },
+    )
+
+
+def f64_from_hex(h: str) -> float:
+    return struct.unpack(">d", bytes.fromhex(h))[0]
+
+
 SECTIONS = {
     "ndtri": section_ndtri,
     "marginals": section_marginals,
@@ -459,6 +522,7 @@ SECTIONS = {
     "mc": section_mc,
     "fisher_yates": section_fisher_yates,
     "lhs": section_lhs,
+    "achieved": section_achieved,
 }
 
 

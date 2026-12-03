@@ -261,8 +261,22 @@ pub struct ReliabilityOut {
     pub samples: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<u64>,
+    /// Monte Carlo and LHS with declared correlations (E19c.4): the Pearson and Spearman correlations that the physical samples
+    /// really have, over every sample (valid or not: it is a property of the input). The `rho` of the input is the correlation of
+    /// the normal scores of the copula, not of the values, and with truncation or a skewed marginal the two differ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub correlation_achieved: Option<CorrelationAchieved>,
     /// One per method of `analysis.methods`, in that order.
     pub results: Vec<ReliabilityMethodOut>,
+}
+
+/// The correlation matrices of the physical samples (E19c.4), `n × n` in the order of `variables`, unit diagonal: Pearson of the
+/// values and Spearman (Pearson of the ranks, with the average rank in a tie). A variable that is constant in the sample has 0
+/// with the others (the correlation is not defined; the number stays finite).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CorrelationAchieved {
+    pub pearson: Vec<Vec<f64>>,
+    pub spearman: Vec<Vec<f64>>,
 }
 
 /// The reliability of one method (F9.4, F9.7).

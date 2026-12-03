@@ -909,11 +909,24 @@ export interface ReliabilityMethodOut {
   warnings: string[];
 }
 
+/**
+ * Las correlaciones que tienen las muestras físicas (E19c.4), matrices n × n en el orden de `variables`, diagonal 1: Pearson de los
+ * valores y Spearman (Pearson de los rangos, con el rango promedio en un empate). Una variable constante en la muestra vale 0 con las
+ * demás. El `rho` de la entrada es la correlación de los puntajes normales de la cópula, no la de los valores: con truncamiento o una
+ * marginal asimétrica difieren (ρ = −0,9 con c y φ truncadas da Pearson −0,84).
+ */
+export interface CorrelationAchieved {
+  pearson: number[][];
+  spearman: number[][];
+}
+
 export interface ReliabilityOut {
   method: ReliabilityMethod;
   mode?: ProbMode;
   samples?: number;
   seed?: number;
+  /** E19c.4: solo Monte Carlo y LHS con `correlations` declaradas; sobre todas las muestras (válidas o no). */
+  correlation_achieved?: CorrelationAchieved;
   results: ReliabilityMethodOut[];
 }
 

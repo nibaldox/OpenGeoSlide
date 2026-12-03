@@ -875,6 +875,59 @@ def pearson(x: np.ndarray, y: np.ndarray) -> float:
     return float((xm * ym).sum() / math.sqrt((xm * xm).sum() * (ym * ym).sum()))
 
 
+def _seq(x: np.ndarray) -> float:
+    """Suma secuencial en orden de índice (`np.cumsum` acumula uno a uno; `np.sum` es por pares y no lo es)."""
+    return float(np.cumsum(x)[-1]) if len(x) else 0.0
+
+
+def pearson_matrix(X: np.ndarray) -> np.ndarray:
+    """Matriz de correlación de Pearson de las columnas de X (N × n) con sumas secuenciales en orden de muestra y solo `+ − × ÷ √`
+    (E19c.4): el motor da los mismos bits. Diagonal 1; si una columna es constante (varianza 0, la correlación no está definida) el
+    par vale 0, para que todo número del informe sea finito."""
+    m, n = X.shape
+    mean = np.array([_seq(X[:, j]) / m for j in range(n)])
+    D = X - mean
+    cov = np.zeros((n, n))
+    for a in range(n):
+        for b in range(a, n):
+            cov[a, b] = cov[b, a] = _seq(D[:, a] * D[:, b])
+    R = np.eye(n)
+    for a in range(n):
+        for b in range(a + 1, n):
+            va, vb = cov[a, a], cov[b, b]
+            v = min(1.0, max(-1.0, cov[a, b] / (math.sqrt(va) * math.sqrt(vb)))) if (va > 0.0 and vb > 0.0) else 0.0
+            R[a, b] = R[b, a] = v
+    return R
+
+
+def average_ranks(x: np.ndarray) -> np.ndarray:
+    """Rangos (1 a N) de x con el rango promedio en un empate (E19c.4): orden por valor y, entre iguales, por posición (estable); un
+    grupo de iguales en las posiciones ordenadas i..j toma (i + j)/2 + 1."""
+    order = np.argsort(x, kind="stable")
+    xs = x[order]
+    ranks = np.empty(len(x))
+    i = 0
+    while i < len(x):
+        j = i
+        while j + 1 < len(x) and xs[j + 1] == xs[i]:
+            j += 1
+        ranks[order[i:j + 1]] = (i + j) / 2.0 + 1.0
+        i = j + 1
+    return ranks
+
+
+def spearman_matrix(X: np.ndarray) -> np.ndarray:
+    """Correlación de Spearman: Pearson de los rangos de cada columna, con rangos promedio en los empates."""
+    return pearson_matrix(np.column_stack([average_ranks(X[:, j]) for j in range(X.shape[1])]))
+
+
+def achieved_correlation(X: np.ndarray) -> dict:
+    """`correlation_achieved` (E19c.4): las correlaciones de Pearson y de Spearman que tienen las muestras físicas X (N × n, válidas o
+    no). El `rho` pedido es el de los puntajes normales de la cópula; con truncamiento o una marginal asimétrica los valores
+    tienen otro (ρ = −0,9 con c y φ truncadas da Pearson −0,84)."""
+    return {"pearson": pearson_matrix(X).tolist(), "spearman": spearman_matrix(X).tolist()}
+
+
 # ======================================================================================================================
 # 5. Estadísticos, PoF, β (F9.4)
 # ======================================================================================================================
@@ -1548,6 +1601,8 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
             if meth != "taylor":
                 ro.update({"mode": mode, "samples": N, "seed": seed})
                 draw = (draw_mc if meth == "monte_carlo" else draw_lhs)(vars_, R, N, seed)
+            if meth != "taylor" and pairs:
+                ro["correlation_achieved"] = achieved_correlation(draw.X)  # E19c.4: sobre todas las muestras físicas
             ro["results"] = []
             Fs: list[np.ndarray] = []
             for name, surf, _ in surfaces:

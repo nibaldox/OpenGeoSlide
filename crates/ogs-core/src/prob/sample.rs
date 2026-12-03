@@ -1245,3 +1245,99 @@ pub fn draw_lhs(
         .collect();
     Ok(Draw { z, u, x })
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 5. The correlation that the samples really have (E19c.4)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Pearson correlation matrix of the columns of `x` (`N × n`), with sequential sums in sample order (the same order whether the
+/// evaluation was parallel or not, F9.3) and nothing but `+ − × ÷ √`, so the result is the reference's bit by bit
+/// (`ref_prob.pearson_matrix`). The diagonal is 1; a pair in which a column is constant (its variance is 0, the correlation is not
+/// defined) is 0, which keeps every number of the report finite.
+#[allow(clippy::needless_range_loop)] // the order of the sums is the specification
+pub fn pearson_matrix(x: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let (m, n) = (x.len(), x.first().map_or(0, Vec::len));
+    let mut mean = vec![0.0; n];
+    for row in x {
+        for j in 0..n {
+            mean[j] += row[j];
+        }
+    }
+    for v in &mut mean {
+        *v /= m as f64;
+    }
+    let dev: Vec<Vec<f64>> = x
+        .iter()
+        .map(|row| row.iter().zip(&mean).map(|(v, mu)| v - mu).collect())
+        .collect();
+    let mut cov = vec![vec![0.0; n]; n];
+    for a in 0..n {
+        for b in a..n {
+            let mut sum = 0.0;
+            for row in &dev {
+                sum += row[a] * row[b];
+            }
+            cov[a][b] = sum;
+            cov[b][a] = sum;
+        }
+    }
+    let mut r = vec![vec![0.0; n]; n];
+    for a in 0..n {
+        r[a][a] = 1.0;
+        for b in (a + 1)..n {
+            let (va, vb) = (cov[a][a], cov[b][b]);
+            let v = if va > 0.0 && vb > 0.0 {
+                (cov[a][b] / (va.sqrt() * vb.sqrt())).clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            r[a][b] = v;
+            r[b][a] = v;
+        }
+    }
+    r
+}
+
+/// The ranks (1 to `N`) of `col`, with the average rank in a tie (`ref_prob.average_ranks`): the order is by value and, among
+/// equal values, by position (a stable sort); a group of equal values at the sorted positions `i..=j` takes `(i + j)/2 + 1`.
+pub fn average_ranks(col: &[f64]) -> Vec<f64> {
+    let n = col.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| {
+        col[a]
+            .partial_cmp(&col[b])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut ranks = vec![0.0; n];
+    let mut i = 0;
+    while i < n {
+        let mut j = i;
+        while j + 1 < n && col[order[j + 1]] == col[order[i]] {
+            j += 1;
+        }
+        let rank = (i + j) as f64 / 2.0 + 1.0;
+        for &k in &order[i..=j] {
+            ranks[k] = rank;
+        }
+        i = j + 1;
+    }
+    ranks
+}
+
+/// Spearman correlation matrix: Pearson of the ranks of each column, average ranks in a tie (`ref_prob.spearman_matrix`).
+pub fn spearman_matrix(x: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let (m, n) = (x.len(), x.first().map_or(0, Vec::len));
+    let columns: Vec<Vec<f64>> = (0..n)
+        .map(|j| average_ranks(&x.iter().map(|row| row[j]).collect::<Vec<f64>>()))
+        .collect();
+    let rows: Vec<Vec<f64>> = (0..m)
+        .map(|k| columns.iter().map(|c| c[k]).collect())
+        .collect();
+    pearson_matrix(&rows)
+}
+
+/// `(Pearson, Spearman)` of the physical samples `x` (`N × n`, valid or not): what the report calls `correlation_achieved`
+/// (E19c.4). The `rho` that the engine asks for is the one of the normal scores of the copula; this is the one of the values.
+pub fn achieved_correlation(x: &[Vec<f64>]) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
+    (pearson_matrix(x), spearman_matrix(x))
+}

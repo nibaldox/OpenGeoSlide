@@ -1761,3 +1761,156 @@ fn taylor_with_a_failed_evaluation_says_which_one_and_does_not_report_samples() 
         assert!(r.get(absent).is_none(), "{absent}: {r}");
     }
 }
+
+// ======================================================================================================================
+// E19c.4 (R-N-03): `correlation_achieved { pearson, spearman }` in Monte Carlo and LHS with declared correlations.
+// ======================================================================================================================
+
+/// The case of the review: c and φ of a Mohr-Coulomb soil truncated to [35, 60] and [18, 35], ρ = −0.9, LHS with 4000 samples.
+fn lens_correlated(method: &str, rho: f64, truncated: bool) -> Value {
+    let mut doc = lens();
+    doc["materials"] = json!([{"id": "soil", "name": "soil", "model": "mohr_coulomb", "unit_weight": 18.82, "cohesion": 40, "friction_angle": 20}]);
+    let mut c = json!({"id": "c", "target": {"material": "soil", "param": "cohesion"}, "dist": "normal", "sd": 10});
+    let mut phi = json!({"id": "phi", "target": {"material": "soil", "param": "friction_angle"}, "dist": "normal", "sd": 5});
+    if truncated {
+        c["min"] = json!(35);
+        c["max"] = json!(60);
+        phi["min"] = json!(18);
+        phi["max"] = json!(35);
+    }
+    doc["analysis"]["probabilistic"] = json!({
+        "variables": [c, phi],
+        "correlations": [{"a": "c", "b": "phi", "rho": rho}],
+        "reliability": {"method": method, "samples": 4000, "seed": 11, "store_samples": true}
+    });
+    doc
+}
+
+#[test]
+fn the_lens_case_gives_a_pearson_of_minus_0_84_for_a_rho_of_minus_0_9_with_truncation() {
+    // The measure of the review (`cor_True_-0.9_latin_hypercube`): Pearson −0.84056 (and +0.89115 for +0.9). It is the correlation of
+    // the values; `rho` is the one of the normal scores, which a truncation changes.
+    let (_, p) = run(&lens_correlated("latin_hypercube", -0.9, true));
+    let c = &p["reliability"]["correlation_achieved"];
+    let pearson = f64_of(&c["pearson"][0][1]);
+    assert!((pearson + 0.840_56).abs() < 5e-4, "pearson {pearson}");
+    assert_eq!(c["pearson"][0][0], 1.0);
+    assert_eq!(c["pearson"][0][1], c["pearson"][1][0]);
+    assert!(f64_of(&c["spearman"][0][1]) < -0.8 && f64_of(&c["spearman"][0][1]) > -0.9);
+    let (_, p) = run(&lens_correlated("latin_hypercube", 0.9, true));
+    assert!(
+        (f64_of(&p["reliability"]["correlation_achieved"]["pearson"][0][1]) - 0.891_15).abs()
+            < 5e-4
+    );
+    // Without truncation the values keep the 0.9 (the review: −0.89997 and +0.90002): the two coefficients are the one asked for.
+    let (_, p) = run(&lens_correlated("latin_hypercube", -0.9, false));
+    let c = &p["reliability"]["correlation_achieved"];
+    assert!(
+        (f64_of(&c["pearson"][0][1]) + 0.9).abs() < 2e-3,
+        "{}",
+        c["pearson"][0][1]
+    );
+    assert!(
+        (f64_of(&c["spearman"][0][1]) + 0.9).abs() < 0.02,
+        "{}",
+        c["spearman"][0][1]
+    );
+    // The rho of the input is not touched: the matrix of the copula is the one asked for.
+    assert_eq!(p["correlation"][0][1], json!(-0.9));
+}
+
+#[test]
+fn correlation_achieved_is_for_monte_carlo_and_lhs_with_declared_correlations_only() {
+    for method in ["monte_carlo", "latin_hypercube"] {
+        let (_, p) = run(&lens_correlated(method, -0.5, true));
+        let c = &p["reliability"]["correlation_achieved"];
+        assert_eq!(c["pearson"].as_array().unwrap().len(), 2, "{method}");
+        assert_eq!(c["spearman"].as_array().unwrap().len(), 2, "{method}");
+        // without correlations the field is not serialized
+        let mut doc = lens_correlated(method, -0.5, true);
+        doc["analysis"]["probabilistic"]
+            .as_object_mut()
+            .unwrap()
+            .remove("correlations");
+        let (_, p) = run(&doc);
+        assert!(
+            p["reliability"].get("correlation_achieved").is_none(),
+            "{method}"
+        );
+    }
+    // Taylor has no sample: no field either, even with a correlation.
+    let mut doc = lens_correlated("taylor", -0.5, true);
+    doc["analysis"]["probabilistic"]["reliability"] = json!({"method": "taylor"});
+    let (_, p) = run(&doc);
+    assert!(p["reliability"].get("correlation_achieved").is_none());
+}
+
+/// It is a property of the input: the matrices are over every physical sample, the failed ones included. The rajo has failed samples in
+/// Spencer; the matrix is the one of all the `N` rows of `samples.values`, which the test computes by another route (ranks by counting).
+#[test]
+fn correlation_achieved_is_over_every_sample_the_failed_ones_included() {
+    let mut doc = rajo_lhs();
+    doc["analysis"]["probabilistic"]["reliability"]["store_samples"] = json!(true);
+    let (_, p) = run(&doc);
+    let spencer = &p["reliability"]["results"][1];
+    assert!(
+        count_of(&spencer["n_failed"]) > 0,
+        "the rajo needs failed samples"
+    );
+    let values: Vec<Vec<f64>> = spencer["samples"]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row.as_array().unwrap().iter().map(f64_of).collect())
+        .collect();
+    assert_eq!(values.len(), count_of(&p["reliability"]["samples"]));
+    let n = values[0].len();
+    let col = |j: usize| -> Vec<f64> { values.iter().map(|r| r[j]).collect() };
+    let pearson = |a: &[f64], b: &[f64]| -> f64 {
+        let m = a.len() as f64;
+        let (ma, mb) = (a.iter().sum::<f64>() / m, b.iter().sum::<f64>() / m);
+        let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+        for (x, y) in a.iter().zip(b) {
+            sab += (x - ma) * (y - mb);
+            saa += (x - ma) * (x - ma);
+            sbb += (y - mb) * (y - mb);
+        }
+        sab / (saa * sbb).sqrt()
+    };
+    // rank of each value by counting: 1 + #(smaller) + (#(equal) − 1)/2
+    let rank = |a: &[f64]| -> Vec<f64> {
+        a.iter()
+            .map(|x| {
+                let smaller = a.iter().filter(|y| *y < x).count() as f64;
+                let equal = a.iter().filter(|y| *y == x).count() as f64;
+                1.0 + smaller + (equal - 1.0) / 2.0
+            })
+            .collect()
+    };
+    let c = &p["reliability"]["correlation_achieved"];
+    for a in 0..n {
+        for b in (a + 1)..n {
+            let (ca, cb) = (col(a), col(b));
+            let want_p = pearson(&ca, &cb);
+            let want_s = pearson(&rank(&ca), &rank(&cb));
+            let (got_p, got_s) = (f64_of(&c["pearson"][a][b]), f64_of(&c["spearman"][a][b]));
+            assert!(
+                (got_p - want_p).abs() < 1e-12,
+                "pearson [{a}][{b}]: {got_p} against {want_p}"
+            );
+            assert!(
+                (got_s - want_s).abs() < 1e-12,
+                "spearman [{a}][{b}]: {got_s} against {want_s}"
+            );
+        }
+    }
+    // the declared pair (GSI, mi: ρ 0.4) is there and is positive
+    assert!(
+        c["pearson"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|row| row.as_array().unwrap())
+            .any(|v| f64_of(v) > 0.2 && f64_of(v) < 1.0)
+    );
+}

@@ -16,9 +16,10 @@
 use ogs_core::model::{ProbCorrelation, ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
 use ogs_core::prob::sample::{
-    Draw, STREAM_JITTER, STREAM_NORMAL, U_MAX, U_MIN, Variable, cholesky, correlation_matrix,
-    draw_lhs, draw_mc, fisher_yates, lower_mul_rows, lower_solve_rows, ndtr, ndtri, phi, tri_cdf,
-    tri_moment, trunc_std_normal, u_of,
+    Draw, STREAM_JITTER, STREAM_NORMAL, U_MAX, U_MIN, Variable, achieved_correlation,
+    average_ranks, cholesky, correlation_matrix, draw_lhs, draw_mc, fisher_yates, lower_mul_rows,
+    lower_solve_rows, ndtr, ndtri, pearson_matrix, phi, spearman_matrix, tri_cdf, tri_moment,
+    trunc_std_normal, u_of,
 };
 use serde_json::Value;
 
@@ -1320,5 +1321,108 @@ fn a_normal_truncated_at_one_sd_gives_no_sample_outside_and_the_theoretical_mean
             (mean - em).abs() / se
         );
         assert!((mean - em).abs() <= 3.0 * se, "{method}");
+    }
+}
+
+// ------------------------------------------------------------------ E19c.4: the correlation that the samples have
+
+fn rows(columns: &[&[f64]]) -> Vec<Vec<f64>> {
+    (0..columns[0].len())
+        .map(|k| columns.iter().map(|c| c[k]).collect())
+        .collect()
+}
+
+#[test]
+fn average_ranks_give_the_mean_of_the_positions_in_a_tie() {
+    assert_eq!(
+        average_ranks(&[10.0, 20.0, 20.0, 5.0, 20.0]),
+        [2.0, 4.0, 4.0, 1.0, 4.0]
+    );
+    assert_eq!(average_ranks(&[3.0, 1.0, 2.0]), [3.0, 1.0, 2.0]);
+    assert_eq!(average_ranks(&[7.0, 7.0, 7.0, 7.0]), [2.5, 2.5, 2.5, 2.5]);
+    assert_eq!(
+        average_ranks(&[0.0, -0.0, 1.0]),
+        [1.5, 1.5, 3.0],
+        "0.0 and -0.0 are equal"
+    );
+    assert_eq!(average_ranks(&[]), Vec::<f64>::new());
+}
+
+#[test]
+fn pearson_and_spearman_of_known_columns() {
+    let x = [1.0, 2.0, 3.0, 4.0, 5.0];
+    let linear: Vec<f64> = x.iter().map(|v| 3.0 * v + 1.0).collect();
+    let cubic: Vec<f64> = x.iter().map(|v| v.powi(3)).collect();
+    let anti: Vec<f64> = x.iter().map(|v| -v).collect();
+    let (p, s) = achieved_correlation(&rows(&[&x, &linear, &cubic, &anti]));
+    for m in [&p, &s] {
+        for (i, row) in m.iter().enumerate() {
+            assert_eq!(row[i], 1.0);
+            for (j, &v) in row.iter().enumerate() {
+                assert_eq!(v, m[j][i], "symmetric");
+                assert!((-1.0..=1.0).contains(&v));
+            }
+        }
+    }
+    // linear: both are 1 (to the last bit); a monotone cubic: Spearman 1, Pearson below 1
+    assert!((p[0][1] - 1.0).abs() < 1e-15 && (s[0][1] - 1.0).abs() < 1e-15);
+    assert!(p[0][2] > 0.94 && p[0][2] < 1.0 - 1e-6, "{}", p[0][2]);
+    assert!((s[0][2] - 1.0).abs() < 1e-15);
+    assert!((p[0][3] + 1.0).abs() < 1e-15 && (s[0][3] + 1.0).abs() < 1e-15);
+    // a hand-computed Pearson: x = (1, 2, 3), y = (1, 3, 2): cov = 1/2·(…) → r = 1/2
+    let r = pearson_matrix(&rows(&[&[1.0, 2.0, 3.0], &[1.0, 3.0, 2.0]]));
+    assert!((r[0][1] - 0.5).abs() < 1e-15, "{}", r[0][1]);
+}
+
+#[test]
+fn spearman_with_ties_uses_the_average_rank_and_a_monotone_map_does_not_change_it() {
+    // ties: x has repeated values; ranks (1.5, 1.5, 3, 4.5, 4.5) against y = (1, 2, 3, 4, 5): r = 0.9486832980505138 (= √0.9)
+    let x = [1.0, 1.0, 2.0, 3.0, 3.0];
+    let y = [1.0, 2.0, 3.0, 4.0, 5.0];
+    let s = spearman_matrix(&rows(&[&x, &y]));
+    assert!((s[0][1] - 0.9_f64.sqrt()).abs() < 1e-15, "{}", s[0][1]);
+    let monotone: Vec<f64> = y.iter().map(|v| v.exp()).collect();
+    let s2 = spearman_matrix(&rows(&[&x, &monotone]));
+    assert_eq!(s[0][1], s2[0][1]);
+}
+
+#[test]
+fn a_constant_column_has_zero_correlation_with_the_others_and_the_numbers_stay_finite() {
+    let c = [2.0; 6];
+    let v = [1.0, 5.0, 2.0, 8.0, 3.0, 4.0];
+    let (p, s) = achieved_correlation(&rows(&[&c, &v]));
+    for m in [&p, &s] {
+        assert_eq!((m[0][0], m[1][1], m[0][1], m[1][0]), (1.0, 1.0, 0.0, 0.0));
+    }
+}
+
+/// The matrices come from the sums in sample order and from `+ − × ÷ √`: the reference gives them bit by bit.
+#[test]
+fn the_achieved_correlation_is_bit_by_bit_the_one_of_the_reference() {
+    let root = parse(include_str!("data/m2/achieved.json"));
+    let cases = get(&root, "cases").as_array().unwrap();
+    assert!(cases.len() >= 5, "no cases, no success");
+    for case in cases {
+        let name = get(case, "name").as_str().unwrap();
+        let n_cols = get(case, "n_cols").as_u64().unwrap() as usize;
+        let flat = vec_f64(case, "x");
+        assert_eq!(
+            flat.len(),
+            get(case, "n_rows").as_u64().unwrap() as usize * n_cols
+        );
+        let x: Vec<Vec<f64>> = flat.chunks(n_cols).map(<[f64]>::to_vec).collect();
+        let (p, s) = achieved_correlation(&x);
+        for (label, got, key) in [("pearson", &p, "pearson"), ("spearman", &s, "spearman")] {
+            let want = vec_f64(case, key);
+            let got: Vec<f64> = got.iter().flatten().copied().collect();
+            assert_eq!(got.len(), want.len());
+            for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+                assert_eq!(
+                    g.to_bits(),
+                    w.to_bits(),
+                    "{name}: {label}[{i}] {g} against {w}"
+                );
+            }
+        }
     }
 }

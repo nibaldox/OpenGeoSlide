@@ -36,10 +36,10 @@ use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
 use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
-    AnalysisReport, BetaOut, FailureCount, FailureSeenBy, FosStats, HistogramOut, PofBounds,
-    PofOut, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut,
-    SensitivityMethodOut, SensitivityOut, SensitivityVar, SurfaceOut, TaylorDirection,
-    TaylorFailure, TaylorNotAtMean, TaylorOut, TaylorTerm,
+    AnalysisReport, BetaOut, CorrelationAchieved, FailureCount, FailureSeenBy, FosStats,
+    HistogramOut, PofBounds, PofOut, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut,
+    ReliabilityOut, SamplesOut, SensitivityMethodOut, SensitivityOut, SensitivityVar, SurfaceOut,
+    TaylorDirection, TaylorFailure, TaylorNotAtMean, TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
@@ -152,6 +152,15 @@ pub fn run(
         }
         _ => None,
     };
+    // E19c.4: with declared correlations, what the physical samples really have (every sample, valid or not: it is a property
+    // of the input). `rho` is the correlation of the normal scores, not of the values.
+    let correlation_achieved = draw
+        .as_ref()
+        .filter(|_| !spec.correlations.is_empty())
+        .map(|d| {
+            let (pearson, spearman) = sample::achieved_correlation(&d.x);
+            CorrelationAchieved { pearson, spearman }
+        });
     // Global notes (F9.7): a variable of a material with no `source`, and a truncation that cuts a mass of 1e-6 or more.
     let mut warnings = Vec::new();
     if variables
@@ -220,6 +229,7 @@ pub fn run(
             mode: sampled.then(|| rel.mode()),
             samples: sampled.then(|| rel.samples()),
             seed: sampled.then(|| rel.seed()),
+            correlation_achieved,
             results,
         });
     }
@@ -279,6 +289,15 @@ fn check_finite(out: &ProbabilisticReport) -> Result<(), OgsError> {
         }
     }
     if let Some(rel) = &out.reliability {
+        if let Some(c) = &rel.correlation_achieved {
+            for (name, matrix) in [("pearson", &c.pearson), ("spearman", &c.spearman)] {
+                for (i, row) in matrix.iter().enumerate() {
+                    for &x in row {
+                        finite(x, || format!("correlation_achieved.{name}, fila {i}"))?;
+                    }
+                }
+            }
+        }
         for m in &rel.results {
             let method = crate::method_name(m.method);
             let at = |what: &str| format!("{method}: {what}");
@@ -1848,6 +1867,7 @@ mod tests {
                     mode: None,
                     samples: None,
                     seed: None,
+                    correlation_achieved: None,
                     results: vec![m],
                 }),
                 sensitivity: None,
