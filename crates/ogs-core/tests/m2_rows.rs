@@ -12,7 +12,8 @@
 //!    near 0). The figures are in `docs/m2/contrato/ref/<row>.json`, one per row, which V1 generates with
 //!    `ref_prob.probabilistic(model)` and versions next to the rows; **its format is that function's output**, the shape
 //!    of `PROPUESTA.md` §5.2: `reliability.results[0]` has `n_valid`, `n_failed`, `fos.{mean,sd}`, `pof.count` and
-//!    `beta.{normal,lognormal,pof_normal,pof_lognormal}` (the others are not compared). When the file is missing the test
+//!    `beta.{normal,lognormal,pof_normal,pof_lognormal}` (the others are not compared; in Taylor the center is
+//!    `fos.at_model_values`, E19c.2). When the file is missing the test
 //!    fails with «falta la referencia de la fila <clave> (la genera V1)».
 //! 3. **Taylor (binding):** `β` lognormal (and `Φ(−β)` when the row is a `pf`) to `criterio.tol_rel` (0.5 %) of the oracle
 //!    (`taylor_ogs.oraculo`, the value of `criterio.ref`); and, in the rows that have `programs`, the distance of the
@@ -136,13 +137,16 @@ fn check_identity(ours: &Value, reference: &Value, stem: &str) {
     // E19b: the cause of the failed samples, the bounds of the PoF and `failures_seen_by` are compared too; the lists
     // (`failures`, `failures_seen_by`, `warnings`) exactly.
     const EXACT_JSON: [&str; 3] = ["failures", "failures_seen_by", "warnings"];
-    const FIELDS: [(&str, bool); 11] = [
+    // E19c.2: Taylor has `fos.at_model_values` and no `fos.mean`; Monte Carlo and LHS the other way round (a `null` on both sides
+    // is the field that the method does not have).
+    const FIELDS: [(&str, bool); 12] = [
         ("n_valid", true),
         ("n_failed", true),
         ("pof.count", true),
         ("pof.bounds.low", false),
         ("pof.bounds.high", false),
         ("fos.mean", false),
+        ("fos.at_model_values", false),
         ("fos.sd", false),
         ("beta.normal", false),
         ("beta.lognormal", false),

@@ -44,7 +44,9 @@ def test_v101_taylor_matches_the_reference_row():
     assert ours['status'] == 'converged'
     assert ours['n_valid'] == expected['n_valid'] == 9
     assert ours['n_failed'] == expected['n_failed'] == 0
-    assert ours['fos']['mean'] == pytest.approx(expected['fos']['mean'], rel=REL)
+    # E19c.2: el centro de Taylor es F en los valores del modelo, no una media
+    assert 'mean' not in ours['fos'] and 'mean' not in expected['fos']
+    assert ours['fos']['at_model_values'] == pytest.approx(expected['fos']['at_model_values'], rel=REL)
     assert ours['fos']['sd'] == pytest.approx(expected['fos']['sd'], rel=REL)
     for key in ('normal', 'lognormal', 'pof_normal', 'pof_lognormal'):
         assert ours['beta'][key] == pytest.approx(expected['beta'][key], rel=REL), key
@@ -55,7 +57,8 @@ def test_v101_taylor_terms_match_the_reference_row():
     """Los términos de Taylor (ΔF/2 por variable) coinciden con la referencia a 1e-12 relativo."""
     ours = opengeoslide.analyze(v101_model())['probabilistic']['reliability']['results'][0]['taylor']
     expected = reference_result()['taylor']
-    assert ours['fos_mean'] == pytest.approx(expected['fos_mean'], rel=REL)
+    assert 'fos_mean' not in ours
+    assert ours['fos_at_model_values'] == pytest.approx(expected['fos_at_model_values'], rel=REL)
     assert ours['sd'] == pytest.approx(expected['sd'], rel=REL)
     ours_terms = {term['variable']: term for term in ours['terms']}
     expected_terms = {term['variable']: term for term in expected['terms']}

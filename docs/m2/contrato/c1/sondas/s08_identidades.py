@@ -8,7 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from common import rp, v101_model, v101_prob
+from common import center, rp, v101_model, v101_prob
 
 ev = rp.CliEvaluator()
 base = v101_prob({"method": "monte_carlo", "samples": 200, "seed": 0})
@@ -51,8 +51,8 @@ for method in ("monte_carlo", "latin_hypercube", "taylor"):
     m["analysis"]["probabilistic"]["correlations"] = [{"a": "c", "b": "phi", "rho": -0.5}]
     r = rp.probabilistic(m, ev)["reliability"]["results"][0]
     f = r["fos"]
-    print(f"   {method:<16} μ_F = {f['mean']!r}  |μ_F − FS_det| = {abs(f['mean'] - F_DET):.2e}  σ_F = {f['sd']:.3e}  PoF = {r.get('pof', {}).get('value', '(no informa)')}  "
-          f"β_N = {r['beta']['normal']:.3e}  ≤ 1e-9: {abs(f['mean'] - F_DET) <= 1e-9}")
+    print(f"   {method:<16} {'μ_F' if 'mean' in f else 'F(valores del modelo)'} = {center(f)!r}  |centro − FS_det| = {abs(center(f) - F_DET):.2e}  σ_F = {f['sd']:.3e}  PoF = {r.get('pof', {}).get('value', '(no informa)')}  "
+          f"β_N = {r['beta']['normal']:.3e}  ≤ 1e-9: {abs(center(f) - F_DET) <= 1e-9}")
 
 print()
 print("== 2. Determinismo ==")
@@ -109,7 +109,7 @@ print(f"   100000 muestras en {time.perf_counter() - t:.0f} s; válidas {int(okF
 bn_mc, bl_mc = rp.beta_normal(mu, sd), rp.beta_lognormal(mu, sd)
 bn_t, bl_t = rt["beta"]["normal"], rt["beta"]["lognormal"]
 print(f"   MC:     μ_F {mu:.6f}  σ_F {sd:.6f}  β_N {bn_mc:.4f}  β_LN {bl_mc:.4f}  SE(β_N) {rp.se_beta_normal(Fl[okF]):.4f}")
-print(f"   Taylor: μ_F {rt['fos']['mean']:.6f}  σ_F {rt['fos']['sd']:.6f}  β_N {bn_t:.4f}  β_LN {bl_t:.4f}")
+print(f"   Taylor: F(valores del modelo) {rt['fos']['at_model_values']:.6f}  σ_F {rt['fos']['sd']:.6f}  β_N {bn_t:.4f}  β_LN {bl_t:.4f}")
 print(f"   diferencia relativa β_N {abs(bn_t - bn_mc) / bn_mc:.3%}  β_LN {abs(bl_t - bl_mc) / bl_mc:.3%}  (criterio 2 %)")
 
 print()

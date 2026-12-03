@@ -21,6 +21,6 @@ F con gradiente -0.4: (None, 'not_converged: no_lambda_root')
 fracción negativa 0.09940 contra 0.09977 (3 SE = 0.00201); media 1.5399 sd 1.1999
 
 == Taylor con el CLI frente a la fila ==
-μ_F 1.137640 (fila 1.137640)  σ_F 0.154104 (fila 0.154104)  β_LN 0.888910 (fila 0.888910)  Φ(−β_LN) 0.187026 (fila 0.187026)
+F(valores del modelo) 1.137640 (fila 1.137640)  σ_F 0.154104 (fila 0.154104)  β_LN 0.888910 (fila 0.888910)  Φ(−β_LN) 0.187026 (fila 0.187026)
    san_francisco_bay_mud_unit_weight          F− 1.247205  F+ 1.045770  ΔF/2 -0.100718
    san_francisco_bay_mud_strength_gradient    F− 1.021177  F+ 1.254450  ΔF/2 +0.116636

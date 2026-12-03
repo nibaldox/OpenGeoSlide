@@ -272,7 +272,8 @@ pub struct ReliabilityMethodOut {
     /// The surface that was used: the one of the deterministic report with `fixed_surface`; the deterministic critical
     /// one with `search_per_sample`, which also searches again in every sample.
     pub surface: SurfaceOut,
-    /// `Converged`, or `NotConverged` with `message = "prob_no_valid_samples"` (F9.4: fewer than 2 valid samples).
+    /// `Converged`, or `NotConverged` with `message = "prob_no_valid_samples"` (F9.4: fewer than 2 valid samples) or, in Taylor,
+    /// `message = "taylor_evaluation_failed"` (E19c.5: some of the `2n + 1` evaluations did not give a valid FS).
     pub status: SolveStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -283,6 +284,10 @@ pub struct ReliabilityMethodOut {
     /// Only with failed samples and more than one method (E19b.2): what each other method gives in them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failures_seen_by: Vec<FailureSeenBy>,
+    /// Only Taylor with a failed evaluation (E19c.5): which of the `2n + 1` evaluations failed, with its cause. `failures` has the
+    /// same causes counted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub failed_evaluations: Vec<TaylorFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fos: Option<FosStats>,
     /// Only Monte Carlo and LHS. `taylor` has no PoF by count.
@@ -310,10 +315,16 @@ pub struct FailureCount {
 }
 
 /// Mean, standard deviation (n − 1), minimum, maximum and percentiles 5, 50 and 95 (type 7) of the valid samples. With
-/// `taylor`: only `mean = F(μ)` and `sd`.
+/// `taylor`: only `at_model_values = F(values of the model)` and `sd` (E19c.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FosStats {
-    pub mean: f64,
+    /// Monte Carlo and LHS: the mean of the valid samples. Taylor has no mean: it gives `at_model_values`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mean: Option<f64>,
+    /// Taylor only (E19c.2): the FS at the values of the model, the center of the method of Duncan (2000). It is the mean of the
+    /// distributions only where they are symmetric and untruncated (`taylor_not_at_mean` says when they are not).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_model_values: Option<f64>,
     pub sd: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
@@ -383,13 +394,52 @@ pub struct HistogramOut {
     pub counts: Vec<usize>,
 }
 
-/// The first-order second-moment result (F9.4).
+/// The first-order second-moment result: the method of Duncan (2000), evaluated at the values of the model (F9.4, E19c.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TaylorOut {
-    /// `F(μ)`.
-    pub fos_mean: f64,
+    /// `F(values of the model)`: the same number as `fos.at_model_values`.
+    pub fos_at_model_values: f64,
     pub sd: f64,
     pub terms: Vec<TaylorTerm>,
+    /// Only with the warning `taylor_not_at_mean` (E19c.2): the variables whose distribution has another mean or another
+    /// deviation than the ones Taylor uses, with both.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_at_mean: Vec<TaylorNotAtMean>,
+}
+
+/// A variable of `taylor_not_at_mean` (E19c.2): `|effective_mean − value| > 0.05·effective_sd` or `effective_sd < 0.9·sd`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TaylorNotAtMean {
+    pub variable: String,
+    /// The value of the model, where Taylor evaluates, and the nominal deviation it uses.
+    pub value: f64,
+    pub sd: f64,
+    /// The mean and the deviation of the distribution that is sampled (truncated or asymmetric).
+    pub effective_mean: f64,
+    pub effective_sd: f64,
+}
+
+/// Which of the `2n + 1` evaluations of Taylor a failure belongs to (E19c.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaylorDirection {
+    /// The evaluation at the values of the model: it has no variable.
+    ModelValues,
+    /// `value + step`.
+    Plus,
+    /// `value − step`.
+    Minus,
+}
+
+/// An evaluation of Taylor that did not give a valid FS (E19c.5).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TaylorFailure {
+    /// The variable that was moved; absent in the evaluation at the values of the model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variable: Option<String>,
+    pub direction: TaylorDirection,
+    /// `"<status>: <reason>"` of the engine, as in `samples.failure`.
+    pub cause: String,
 }
 
 /// One variable of the Taylor series.

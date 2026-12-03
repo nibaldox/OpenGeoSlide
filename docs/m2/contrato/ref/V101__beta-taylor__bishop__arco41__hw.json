@@ -3,7 +3,7 @@
   "fila": "V101__beta-taylor__bishop__arco41__hw",
   "id": "V101-beta-taylor-18",
   "generador": "docs/m2/contrato/ref/gen_refs.py",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "ce96ab82a01e9da01463e6a6b5e85b97e4ed0f165158ad60527434e553de7b06",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
   "metodo": "taylor",
   "samples": null,
@@ -113,7 +113,7 @@
     "warnings": [],
     "status": "converged",
     "fos": {
-     "mean": 1.3339159041527966,
+     "at_model_values": 1.3339159041527966,
      "sd": 0.1615888874411359
     },
     "beta": {
@@ -123,7 +123,7 @@
      "pof_lognormal": 0.009989006793722435
     },
     "taylor": {
-     "fos_mean": 1.3339159041527966,
+     "fos_at_model_values": 1.3339159041527966,
      "sd": 0.1615888874411359,
      "terms": [
       {

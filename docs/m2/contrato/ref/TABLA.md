@@ -3,7 +3,7 @@
 Cifras de `ref_prob.probabilistic` (F con el CLI v0.7.0). `m2_rows.rs` exige que el motor las reproduzca: conteos idénticos y
 μ, σ, β y Φ(−β) a 1e-12 relativo. «Oráculo» es la cifra de la fila (`cifra_oraculo.valor_ref` en MC, `criterio.ref` en Taylor).
 
-| fila | método | n válidas / falladas | F < 1 | μ_F | σ_F | β_N | β_LN | Φ(−β_LN) | PoF por conteo | cantidad | ref | oráculo |
+| fila | método | n válidas / falladas | F < 1 | μ_F (Taylor: F en los valores del modelo) | σ_F | β_N | β_LN | Φ(−β_LN) | PoF por conteo | cantidad | ref | oráculo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `V021a__beta-mc__bishop__c-22.151_20.872_30.012__s2` | monte_carlo | 10000 / 0 | 2400 | 1.134004 | 0.192345 | 0.69669 | 0.66249 | 0.25383 | 0.24 | beta-mc | 0.66249 | 0.66438 |
 | `V021a__pf-mc__bishop__c-22.151_20.872_30.012__s2` | monte_carlo | 10000 / 0 | 2400 | 1.134004 | 0.192345 | 0.69669 | 0.66249 | 0.25383 | 0.24 | pf-mc | 0.24000 | 0.24308 |

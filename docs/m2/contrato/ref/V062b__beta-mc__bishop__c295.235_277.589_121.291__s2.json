@@ -3,7 +3,7 @@
   "fila": "V062b__beta-mc__bishop__c295.235_277.589_121.291__s2",
   "id": "V062b-beta-mc-07",
   "generador": "docs/m2/contrato/ref/gen_refs.py",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "ce96ab82a01e9da01463e6a6b5e85b97e4ed0f165158ad60527434e553de7b06",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
   "metodo": "monte_carlo",
   "samples": 10000,

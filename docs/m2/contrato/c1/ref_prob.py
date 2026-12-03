@@ -1406,32 +1406,53 @@ def failures_seen_by(this: int, names: list[str], Fs: list[np.ndarray]) -> list[
     return out
 
 
+TAYLOR_MEAN_SHIFT = 0.05  # taylor_not_at_mean: la media efectiva se aparta del valor del modelo más de esta fracción de σ efectiva…
+TAYLOR_SD_RATIO = 0.9  # …o σ efectiva es menor que esta fracción de la nominal
+
+
+def taylor_not_at_mean(vars_: list[Variable]) -> list[dict]:
+    """E19c.2: las variables cuya distribución muestreada tiene otra media o desviación que las que usa Taylor (truncamiento o
+    marginal asimétrica): `|media_ef − valor| > 0,05·σ_ef` o `σ_ef < 0,9·σ_nominal`, con la media y σ efectivas."""
+    out = []
+    for v in vars_:
+        em, es = v.effective_moments()
+        if abs(em - v.value) > TAYLOR_MEAN_SHIFT * es or es < TAYLOR_SD_RATIO * v.sd:
+            out.append({"variable": v.id, "value": v.value, "sd": v.sd, "effective_mean": em, "effective_sd": es})
+    return out
+
+
 def taylor(model, vars_, R, method, surface, ev) -> dict:
-    """FOSM de Duncan (2000): 2n + 1 evaluaciones sobre la superficie fija. ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h
-    recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2); σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); μ_F = F(μ)."""
+    """FOSM de Duncan (2000), evaluado en los valores del modelo (E19c.2): 2n + 1 evaluaciones sobre la superficie fija.
+    ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2);
+    σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); el centro es F(valores del modelo), `fos.at_model_values` (no es una media: solo lo es donde las
+    distribuciones son simétricas y sin truncar). Con alguna evaluación fallida: `taylor_evaluation_failed` (E19c.5), con la causa,
+    el recuento y cuál evaluación falló."""
     n = len(vars_)
     mean = np.array([v.value for v in vars_])
     evals = 1
     f0, c0 = ev.fos_sample(model, vars_, mean, method, surface)
     terms = []
     failed: dict[str, int] = {}
+    failed_evals: list[dict] = []
     if f0 is None:
         failed[c0] = failed.get(c0, 0) + 1
+        failed_evals.append({"direction": "model_values", "cause": c0})
     half = np.zeros(n)
     for i, v in enumerate(vars_):
         hp = min(v.sd, v.b - v.value)
         hm = min(v.sd, v.value - v.a)
         res = []
-        for sgn, h in ((+1, hp), (-1, hm)):
+        for direction, sgn, h in (("plus", +1, hp), ("minus", -1, hm)):
             x = mean.copy()
             x[i] = v.value + sgn * h
             if h == 0.0:
-                f, c = f0, c0
+                f, c = f0, c0  # el valor del modelo en el borde del dominio: ese lado es F(valores), no una evaluación propia
             else:
                 evals += 1
                 f, c = ev.fos_sample(model, vars_, x, method, surface)
-            if f is None:
-                failed[c] = failed.get(c, 0) + 1
+                if f is None:
+                    failed[c] = failed.get(c, 0) + 1
+                    failed_evals.append({"variable": v.id, "direction": direction, "cause": c})
             res.append(f)
         fp, fm = res
         if fp is not None and fm is not None and hp + hm > 0.0:
@@ -1441,19 +1462,24 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
     out = {"n_valid": evals - sum(failed.values()), "n_failed": sum(failed.values()),
            "failures": _failures(failed), "warnings": []}
     if failed:
-        out["status"], out["message"] = "not_converged", "prob_no_valid_samples"
+        out["status"], out["message"] = "not_converged", "taylor_evaluation_failed"
+        out["failed_evaluations"] = failed_evals
         return out
     var_f = 0.0
     for i in range(n):
         for j in range(n):
             var_f += R[i, j] * half[i] * half[j]
     sd_f = math.sqrt(max(var_f, 0.0))
+    not_at_mean = taylor_not_at_mean(vars_)
+    if not_at_mean:
+        out["warnings"].append("taylor_not_at_mean")
     if sd_f == 0.0:
         out["warnings"].append("prob_constant_fos")
     bn, bl = beta_normal(f0, sd_f), beta_lognormal(f0, sd_f)
-    out.update({"status": "converged", "fos": {"mean": f0, "sd": sd_f},
+    out.update({"status": "converged", "fos": {"at_model_values": f0, "sd": sd_f},
                 "beta": {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)},
-                "taylor": {"fos_mean": f0, "sd": sd_f, "terms": terms}})
+                "taylor": {"fos_at_model_values": f0, "sd": sd_f, "terms": terms,
+                           **({"not_at_mean": not_at_mean} if not_at_mean else {})}})
     return out
 
 

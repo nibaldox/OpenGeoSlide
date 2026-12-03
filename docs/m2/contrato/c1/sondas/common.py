@@ -61,3 +61,13 @@ def prob_of(model, **spec):
     m = copy.deepcopy(model)
     m["analysis"]["probabilistic"] = spec
     return m
+
+
+def center(fos):
+    """El centro del FS de un método: la media en Monte Carlo y LHS (`fos.mean`); en Taylor (E19c.2) no es una media sino F en los
+    valores del modelo (`fos.at_model_values`)."""
+    return fos["mean"] if "mean" in fos else fos["at_model_values"]
+
+
+def center_name(fos):
+    return "media" if "mean" in fos else "F(valores del modelo)"
