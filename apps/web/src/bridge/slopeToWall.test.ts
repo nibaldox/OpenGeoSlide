@@ -211,7 +211,8 @@ describe('slopeToWall · corte de 6 m en arena', () => {
       ],
     });
     const r = slopeToWall(three, 'earth_thrust');
-    expect(row(r, 'strata')).toMatchObject({ status: 'skip', slope: '2 materiales' });
+    // MB-E33.3: la fila nombra los materiales.
+    expect(row(r, 'strata')).toMatchObject({ status: 'skip', slope: '2 materiales: «Limo» y «Roca»' });
   });
 });
 

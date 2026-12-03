@@ -82,11 +82,14 @@ describe('slopeToWall · suelo bajo el fondo por intersección exacta (MB-E32.6)
     for (const kind of KINDS) expect(blockIds(slopeToWall(layered(5.4, [[-5.1, -12, 'c']]), kind)), kind).toContain('below-strata');
   });
 
-  it('una capa más allá de H bajo el fondo, o apenas bajo ella, no bloquea', () => {
-    for (const kind of KINDS) {
+  it('una capa más allá de H bajo el fondo, o apenas bajo ella, no bloquea al berlinés ni al voladizo; la tablestaca revisa 2H (MB-E33.3)', () => {
+    for (const kind of ['soldier_pile_lagging', 'cantilever_retaining'] as const) {
       expect(blockIds(slopeToWall(layered(6, [[-6.5, -8, 'c']]), kind)), `${kind} a 6,5`).not.toContain('below-strata');
       expect(blockIds(slopeToWall(layered(6, [[-6.0001, -8, 'c']]), kind)), `${kind} a 6,0001`).not.toContain('below-strata');
     }
+    // La tablestaca (H = 6, 2H = 12): la capa a 6,5 m ya cae en su zona; una a más de 12 m no.
+    expect(blockIds(slopeToWall(layered(6, [[-6.5, -8, 'c']]), 'cantilever_sheet_pile'))).toContain('below-strata');
+    expect(blockIds(slopeToWall(layered(6, [[-12.5, -14, 'c']]), 'cantilever_sheet_pile'))).not.toContain('below-strata');
   });
 
   it('R-3-03: la arcilla bajo el fondo de una tablestaca en arena bloquea; el berlinés y el voladizo ya la veían', () => {

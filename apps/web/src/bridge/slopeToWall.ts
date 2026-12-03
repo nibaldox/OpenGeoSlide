@@ -226,9 +226,18 @@ export function analyzeTerrain(regions: readonly Region[]): Terrain {
 /** Un rectángulo `[x0, y0, x1, y1]`. */
 export type Box = readonly [number, number, number, number];
 
-/** Área del polígono `polygon` dentro del rectángulo `box`, exacta (recorte de Sutherland–Hodgman contra los cuatro lados; vale para polígonos cóncavos). */
+/**
+ * Área del polígono `polygon` dentro del rectángulo `box`, exacta (recorte de Sutherland–Hodgman contra los cuatro lados; vale para polígonos
+ * cóncavos). MB-E33.3 (R-W-07): se calcula en coordenadas locales, restando la esquina del rectángulo a cada punto: la fórmula del área con
+ * coordenadas absolutas (UTM, o 1e9) pierde por cancelación una capa delgada y la deja bajo el umbral, de modo que la clasificación de las zonas
+ * no depende de dónde esté el modelo.
+ */
 export function clipArea(polygon: readonly Point[], box: Box): number {
-  const [x0, y0, x1, y1] = box;
+  const [bx0, by0, bx1, by1] = box;
+  const x0 = 0;
+  const y0 = 0;
+  const x1 = bx1 - bx0;
+  const y1 = by1 - by0;
   // Cada lado: ¿está dentro? y el cruce del segmento con el lado.
   const sides: { inside: (p: Point) => boolean; cut: (a: Point, b: Point) => Point }[] = [
     { inside: (p) => p[0] >= x0, cut: (a, b) => [x0, a[1] + ((x0 - a[0]) * (b[1] - a[1])) / (b[0] - a[0])] },
@@ -236,7 +245,7 @@ export function clipArea(polygon: readonly Point[], box: Box): number {
     { inside: (p) => p[1] >= y0, cut: (a, b) => [a[0] + ((y0 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y0] },
     { inside: (p) => p[1] <= y1, cut: (a, b) => [a[0] + ((y1 - a[1]) * (b[0] - a[0])) / (b[1] - a[1]), y1] },
   ];
-  let poly: Point[] = polygon.map((p) => [p[0], p[1]] as Point);
+  let poly: Point[] = polygon.map((p) => [p[0] - bx0, p[1] - by0] as Point);
   for (const side of sides) {
     const next: Point[] = [];
     for (let i = 0; i < poly.length; i += 1) {
@@ -257,6 +266,11 @@ export function clipArea(polygon: readonly Point[], box: Box): number {
     area += a[0] * b[1] - b[0] * a[1];
   }
   return Math.abs(area) / 2;
+}
+
+/** ««A»», ««A» y «B»», ««A», «B» y «C»». */
+function listText(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
 }
 
 /** Un material presente en una zona: su área de intersección total y la primera región que lo trae en ella. */
@@ -485,8 +499,12 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
     const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
     const [rx0, rx1] = span(terrain.xToe, terrain.xCrest + dir * 2 * H);
     const retainedBox: Box = [rx0, terrain.yLow, rx1, terrain.yHigh];
-    const [bx0, bx1] = span(terrain.xToe - dir * H, terrain.xToe + dir * 2 * H);
-    const belowBox: Box = [bx0, terrain.yLow - H, bx1, terrain.yLow];
+    // MB-E33.3 (R-C-01): la zona bajo el fondo va de H delante del pie hasta el mismo extremo retenido que la zona retenida (2H detrás de la coronación);
+    // con la cara vertical coincide con MB-E32.6, y con una cara inclinada ya no deja fuera un estrato bajo la coronación.
+    const [bx0, bx1] = span(terrain.xToe - dir * H, terrain.xCrest + dir * 2 * H);
+    // La tablestaca tiene un solo suelo a los dos lados y su ficha suele estar entre 1,2 H y 2 H: revisa 2H bajo el fondo; los demás tipos, H.
+    const belowDepth = kind === 'cantilever_sheet_pile' ? 2 * H : H;
+    const belowBox: Box = [bx0, terrain.yLow - belowDepth, bx1, terrain.yLow];
     const nameOf = (id: string): string => `«${materials.find((x) => x.id === id)?.name ?? id}»`;
     const namesOf = (zone: readonly ZoneMaterial[]): string => zone.map((z) => nameOf(z.id)).join(', ');
     const retainedZone = zoneMaterials(regions, retainedBox, H);
@@ -524,31 +542,41 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
         usedMaterialIds.add(m.id);
         soilRows(spec.below, m, materials.indexOf(m), 'below');
       }
-    } else if (kind === 'cantilever_sheet_pile' && retainedZone.length <= 1) {
-      // MB-E32.6 (R-3-03): la tablestaca tiene un solo suelo para los dos lados, así que también se revisa la zona bajo el fondo.
+    } else if (kind === 'cantilever_sheet_pile') {
+      // MB-E32.6 (R-3-03) y MB-E33.3 (R-C-04): la tablestaca tiene un solo suelo para los dos lados, así que también se revisa la zona bajo el fondo (2H),
+      // y sin suelo bajo el fondo bloquea como los otros tipos, aunque el suelo retenido también bloquee.
+      if (belowZone.length === 0) {
+        block('below-none', 'Suelo bajo el fondo', 'sin región', 'no hay suelo bajo el fondo de la excavación', '/regions');
+      }
       const all = new Map<string, ZoneMaterial>();
       for (const z of [...retainedZone, ...belowZone]) if (!all.has(z.id)) all.set(z.id, z);
-      if (all.size > 1) {
+      if (all.size > 1 && (retainedZone.length <= 1 || belowZone.length > 1)) {
         const zones = [...all.values()];
         block(
           'below-strata',
           'Suelo bajo el fondo',
-          `${zones.length} materiales entre el retenido y hasta ${es(H)} m bajo el fondo: ${namesOf(zones)}`,
+          `${zones.length} materiales entre el retenido y hasta ${es(belowDepth)} m bajo el fondo: ${namesOf(zones)}`,
           'la tablestaca admite un solo suelo, el mismo a los dos lados',
           `/regions/${(belowZone.find((z) => z.id !== retainedZone[0]?.id) ?? zones[1]!).region}/material`,
         );
       }
     }
     const used = new Set(regions.map((r) => r.material));
-    const extra = [...used].filter((id) => !usedMaterialIds.has(id)).length;
-    if (extra > 0) {
+    const extraIds = [...used].filter((id) => !usedMaterialIds.has(id));
+    if (extraIds.length > 0) {
+      // MB-E33.3 (R-C-07): la fila nombra los materiales, no solo los cuenta; la tablestaca dice qué suelo usa y hasta dónde se revisa.
       add({
         id: 'strata',
         datum: 'Otros materiales del talud',
-        slope: count(extra, 'material', 'materiales'),
+        slope: `${count(extraIds.length, 'material', 'materiales')}: ${listText(extraIds.map(nameOf))}`,
         wall: '',
         status: 'skip',
-        note: spec.below ? 'el muro tiene un estrato retenido y uno bajo el fondo' : 'el muro tiene un solo estrato retenido',
+        note:
+          kind === 'cantilever_sheet_pile'
+            ? 'la tablestaca usa un solo suelo a ambos lados; los estratos bajo el fondo más allá de 2H no se revisan'
+            : spec.below
+              ? 'el muro tiene un estrato retenido y uno bajo el fondo'
+              : 'el muro tiene un solo estrato retenido',
       });
       lost.push('otros materiales');
     }
