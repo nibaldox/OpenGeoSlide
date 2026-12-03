@@ -2,7 +2,7 @@
 // así que varias peticiones pueden estar en vuelo a la vez.
 
 import { EngineError, EngineFatalError } from './engine';
-import { isAnalysisReport } from './validate';
+import { isAnalysisReport, normalizeAnalysisReport } from './validate';
 import type { AnalysisReport } from './types';
 import type { EngineInfo, Request, RequestType, Response } from './protocol';
 
@@ -136,7 +136,7 @@ export class EngineClient {
     if (!response.ok) throw failure(response);
     const text = response.result;
     if (typeof text !== 'string') throw new EngineError('Respuesta del motor no válida');
-    const report: unknown = JSON.parse(text);
+    const report: unknown = normalizeAnalysisReport(JSON.parse(text));
     if (!isAnalysisReport(report)) {
       throw new EngineError('El motor devolvió un resultado que no cumple AnalysisReport');
     }
