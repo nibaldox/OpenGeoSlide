@@ -1914,3 +1914,82 @@ fn correlation_achieved_is_over_every_sample_the_failed_ones_included() {
             .any(|v| f64_of(v) > 0.2 && f64_of(v) < 1.0)
     );
 }
+
+// ======================================================================================================================
+// E19e (R-F-01, R-F-02): the nominal σ of the triangular is stable, and Taylor warns when the PoF with β normal and with
+// β lognormal differ in more than 10 %.
+// ======================================================================================================================
+
+/// R-F-01: Su triangular on [49.9999999, 50.0000001] with the mode at 50. The nominal σ cancelled to 0: Taylor gave
+/// `fos.sd = 0`, `prob_constant_fos` and no β for a variable that is not constant. Its σ is 4.0824829e-8, the FS is linear in
+/// Su (`FS = 0.01923983396333851·Su`) and so σ_F = 0.01923983396333851·σ.
+#[test]
+fn taylor_of_a_triangular_in_a_narrow_window_has_the_standard_deviation_of_the_distribution() {
+    let (_, p) = run(&lens_taylor(
+        json!({"dist": "triangular", "min": 49.9999999, "max": 50.0000001}),
+    ));
+    let r = result(&p);
+    assert_eq!(r["status"], "converged");
+    assert!(!has_warning(r, "prob_constant_fos"), "{}", r["warnings"]);
+    let sd = f64_of(&r["fos"]["sd"]);
+    let want = 0.019_239_833_963_338_51 * 4.082_482_952_346_923e-8;
+    assert!(
+        (sd / want - 1.0).abs() < 1e-3,
+        "fos.sd {sd:e} against {want:e}"
+    );
+    assert!(r["beta"]["normal"].is_number(), "{}", r["beta"]);
+}
+
+/// R-F-02: lognormal Su with CV 0.5 and 0.99 (the lens): Φ(−β_N) and Φ(−β_LN) differ by 15 % and 24 %, and Taylor says so.
+/// The normal and V022a/b and V023 do not trigger it.
+#[test]
+fn taylor_warns_when_the_pof_depends_on_the_assumed_distribution_of_the_fos() {
+    for (sd, pn, pl) in [
+        (25.0, 0.531_491_650_582_470_9, 0.624_841_160_280_952),
+        (49.5, 0.515_917_202_427_339_4, 0.677_294_246_674_693_1),
+    ] {
+        let (_, p) = run(&lens_taylor(json!({"dist": "lognormal", "sd": sd})));
+        let r = result(&p);
+        assert!(
+            has_warning(r, "taylor_distribution_sensitive"),
+            "sd {sd}: {} {}",
+            r["warnings"],
+            r["beta"]
+        );
+        let b = &r["beta"];
+        assert!((f64_of(&b["pof_normal"]) - pn).abs() < 2e-4, "{b}");
+        assert!((f64_of(&b["pof_lognormal"]) - pl).abs() < 2e-4, "{b}");
+        assert!(
+            !has_warning(r, "taylor_not_at_mean"),
+            "an untruncated lognormal is at its mean"
+        );
+    }
+    // Normal with a CV of 0.2: both PoF are 0.4 (the same). No warning.
+    let (_, p) = run(&lens_taylor(json!({"dist": "normal", "sd": 10})));
+    assert!(!has_warning(result(&p), "taylor_distribution_sensitive"));
+    // Monte Carlo and LHS: the PoF by count is the main one, the warning does not apply.
+    for method in ["monte_carlo", "latin_hypercube"] {
+        let mut doc = lens_taylor(json!({"dist": "lognormal", "sd": 25}));
+        doc["analysis"]["probabilistic"]["reliability"] = json!({"method": method, "samples": 200});
+        let (_, p) = run(&doc);
+        assert!(!has_warning(result(&p), "taylor_distribution_sensitive"));
+    }
+    // The rows of Taylor of E19a: the warning changes no figure. V101 (Su lognormal, PoF 1.9 % against 1.0 %) and V060b
+    // (φ = 8.5 ± 8.5 cut at 0, 1.85 % against 0.04 %) trigger it; V022a, V022b and V023 do not.
+    for (stem, warns) in [
+        ("V101__beta-taylor__bishop__arco41__hw", true),
+        ("V022a__beta-taylor__bishop__c37.369_42.429_27.429__pD", false),
+        ("V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD", false),
+        ("V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun", false),
+        ("V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD", true),
+    ] {
+        let row = read_json(&format!("docs/m2/contrato/c2/filas/{stem}.json"));
+        let (_, p) = run(&row["model"]);
+        assert_eq!(
+            has_warning(result(&p), "taylor_distribution_sensitive"),
+            warns,
+            "{stem}: {}",
+            result(&p)["beta"]
+        );
+    }
+}

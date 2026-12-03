@@ -1390,8 +1390,16 @@ Taylor no cambió: sus números son los mismos que antes (V101, V022a/b, V023 y 
 cSlope y con lo publicado). Cambió lo que se dice. El centro se llama `fos.at_model_values` (no `fos.mean`) y el aviso
 `taylor_not_at_mean`, con la lista `taylor.not_at_mean` (variable, valor del modelo, σ nominal, media y σ efectivas), sale cuando
 alguna variable tiene media efectiva a más de 0,05·σ efectiva del valor del modelo o σ efectiva menor que 0,9·σ nominal. V101, V022a,
-V022b y V023 salen sin aviso; V060b sale con aviso (sus cuatro variables truncadas en 0; φ = 8,5 ± 8,5 pierde 15,9 % de la masa).
+V022b y V023 salen sin ese aviso; V060b sale con aviso (sus cuatro variables truncadas en 0; φ = 8,5 ± 8,5 pierde 15,9 % de la masa).
 Cuando el aviso sale, use Monte Carlo o LHS. Φ(−β) de Taylor es una aproximación secundaria, no una PoF por conteo.
+
+**La forma supuesta del FS (E19e.2).** Los umbrales de `taylor_not_at_mean` miran la media y la σ de las variables, no la forma de
+la distribución del FS: una lognormal sin truncar con CV 0,5 pasa ambos umbrales y, aun con FS lineal, Φ(−β_N) = 0,531 frente a
+0,625 de la PoF exacta (con CV 0,99, 0,516 frente a 0,677). Por eso Taylor agrega el aviso `taylor_distribution_sensitive` cuando
+`max(Φ(−β_N), Φ(−β_LN)) ≥ 1e-3` y las dos PoF difieren en más de 10 % de la mayor: «la forma supuesta de la distribución del FS
+domina el resultado; Taylor no la determina». El criterio usa solo cifras del propio método y no cambia ninguna. Entre las filas de
+la verificación lo dispara V101 (PoF 1,9 % con β normal y 1,0 % con β lognormal) y V060b (1,85 % y 0,04 %); V022a, V022b y V023 no.
+No aplica a Monte Carlo ni LHS, cuya PoF principal es el conteo.
 
 Si alguna de las 2n + 1 evaluaciones de Taylor no da un FS válido, el método queda en `NotConverged("taylor_evaluation_failed")`
 (antes decía `prob_no_valid_samples`, que habla de muestras), con la causa y el recuento en `failures` y cuál variable y en qué sentido

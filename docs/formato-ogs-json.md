@@ -4182,7 +4182,10 @@ Distribuciones:
   desborde (E-12b, E19c.6: `la variable '{id}' es lognormal: la desviación ({sd}) es demasiado grande para la media ({v})`). Los
   parámetros del logaritmo se calculan sin desbordar (`ln(1 + q²)` como `2·ln q + ln1p(1/q²)` para `q` grande): un CV de 1e-8 a 1e160
   tiene parámetros finitos y muestras positivas.
-- `uniform {min, max}` y `triangular {min, max}`: el valor del modelo debe estar dentro de `[min, max]`.
+- `uniform {min, max}` y `triangular {min, max}`: el valor del modelo debe estar dentro de `[min, max]`. La `sd` nominal que usa
+  Taylor es la de la propia distribución, calculada en coordenadas centradas (E19e.1): `(max − min)/√12` en `uniform` y
+  `√((a² + b² − a·b)/18)` con `a = min − moda`, `b = max − moda` en `triangular`, sin restar cuadrados de los valores (que daba 0 en
+  `[49,9999999; 50,0000001]`).
 
 **Truncamiento exacto por la CDF.** La muestra se obtiene con `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, con `[a, b]` la intersección
 de `[min, max]` con el dominio. No hay rechazo ni recorte. Si `F(b) − F(a) < 1e-12`, el error es E-14. El informe marca
@@ -4299,6 +4302,7 @@ ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
 | `pof_few_failures` | aviso | 0 < conteo < 10 |
 | `pof_failed_sensitive` | aviso | hay fallidas y `pof.bounds.high ≥ 2·pof` (o `pof = 0`) (E19b.3) |
 | `taylor_not_at_mean` | aviso | Taylor y alguna variable con media efectiva a más de 0,05·σ efectiva del valor del modelo, o σ efectiva < 0,9·σ nominal (E19c.2) |
+| `taylor_distribution_sensitive` | aviso | Taylor y `max(Φ(−β_N), Φ(−β_LN)) ≥ 1e-3` con `|Φ(−β_N) − Φ(−β_LN)| / max(…) > 0,10`: la forma supuesta de la distribución del FS domina el resultado (E19e.2). No aplica a Monte Carlo ni LHS |
 | `prob_no_valid_samples` | estado | menos de 2 válidas (`NotConverged`) |
 | `taylor_evaluation_failed` | estado | alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido (`NotConverged`, E19c.5) |
 | `invalid_unit_weight_sat` | causa de muestra fallida | `unit_weight_sat` desplazado queda ≤ 0 (E19a.3) |

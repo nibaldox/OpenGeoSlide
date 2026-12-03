@@ -1472,6 +1472,8 @@ def failures_seen_by(this: int, names: list[str], Fs: list[np.ndarray]) -> list[
 
 TAYLOR_MEAN_SHIFT = 0.05  # taylor_not_at_mean: la media efectiva se aparta del valor del modelo más de esta fracción de σ efectiva…
 TAYLOR_SD_RATIO = 0.9  # …o σ efectiva es menor que esta fracción de la nominal
+TAYLOR_SENSITIVE_MIN_POF = 1e-3  # taylor_distribution_sensitive (E19e.2): la mayor de Φ(−β_N), Φ(−β_LN) es al menos esto…
+TAYLOR_SENSITIVE_REL_DIFF = 0.10  # …y difieren en más de esta fracción de la mayor
 
 
 def taylor_not_at_mean(vars_: list[Variable]) -> list[dict]:
@@ -1540,6 +1542,11 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
     if sd_f == 0.0:
         out["warnings"].append("prob_constant_fos")
     bn, bl = beta_normal(f0, sd_f), beta_lognormal(f0, sd_f)
+    pn, pl = pof_from_beta(bn), pof_from_beta(bl)
+    if pn is not None and pl is not None:  # E19e.2: la forma supuesta de la distribución del FS domina el resultado
+        big = max(pn, pl)
+        if big >= TAYLOR_SENSITIVE_MIN_POF and abs(pn - pl) / big > TAYLOR_SENSITIVE_REL_DIFF:
+            out["warnings"].append("taylor_distribution_sensitive")
     out.update({"status": "converged", "fos": {"at_model_values": f0, "sd": sd_f},
                 "beta": {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)},
                 "taylor": {"fos_at_model_values": f0, "sd": sd_f, "terms": terms,

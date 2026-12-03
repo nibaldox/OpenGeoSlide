@@ -1002,6 +1002,13 @@ pub const POF_FAILED_SENSITIVE: &str = "pof_failed_sensitive";
 /// distribution that is sampled has another mean or another deviation (a truncation, an asymmetric marginal), `β` and `Φ(−β)`
 /// can differ a lot from the ones of Monte Carlo and LHS (warning, E19c.2).
 pub const TAYLOR_NOT_AT_MEAN: &str = "taylor_not_at_mean";
+/// Taylor: `max(Φ(−β_N), Φ(−β_LN)) ≥ 1e-3` and the two PoF differ by more than 10 % of the larger: the assumed shape of the
+/// distribution of the FS dominates the result and Taylor does not determine it (warning, E19e.2).
+pub const TAYLOR_DISTRIBUTION_SENSITIVE: &str = "taylor_distribution_sensitive";
+/// `taylor_distribution_sensitive`: the larger of the two PoF must be at least this…
+pub const TAYLOR_SENSITIVE_MIN_POF: f64 = 1e-3;
+/// … and the relative difference (to the larger) above this.
+pub const TAYLOR_SENSITIVE_REL_DIFF: f64 = 0.10;
 /// Some of the `2n + 1` evaluations of Taylor did not give a valid FS (status `NotConverged`, E19c.5).
 pub const TAYLOR_EVALUATION_FAILED: &str = "taylor_evaluation_failed";
 /// `taylor_not_at_mean`: the effective mean is farther from the value of the model than this fraction of the effective deviation…
@@ -1154,6 +1161,13 @@ pub(crate) fn taylor(
         warnings.push(PROB_CONSTANT_FOS.to_string());
     }
     let (bn, bl) = (beta_normal(f0, sd_f), beta_lognormal(f0, sd_f));
+    // E19e.2: the PoF with β normal and with β lognormal (only the figures of the method itself).
+    if let (Some(pn), Some(pl)) = (pof_from_beta(bn), pof_from_beta(bl)) {
+        let big = pn.max(pl);
+        if big >= TAYLOR_SENSITIVE_MIN_POF && (pn - pl).abs() / big > TAYLOR_SENSITIVE_REL_DIFF {
+            warnings.push(TAYLOR_DISTRIBUTION_SENSITIVE.to_string());
+        }
+    }
     Ok(ReliabilityMethodOut {
         method,
         surface: surface_out.clone(),

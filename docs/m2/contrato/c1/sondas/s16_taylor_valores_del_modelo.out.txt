@@ -6,7 +6,7 @@ FS = k·Su con k = 0.019239833963 (círculo fijo de V001; Su = 50 da FS = 0.9619
    uniforme [0, 55]                       0.961992  0.30547  -0.1244   0.5495       0.9450       0.529095   taylor_not_at_mean su (μ 27.5, σ 15.88)
    triangular [0, 55], moda 50            0.961992  0.23889  -0.1591   0.5632       0.9667       0.673394   taylor_not_at_mean su (μ 35, σ 12.42)
    normal sd 10, sin truncar              0.961992  0.19240  -0.1976   0.5783            —              —    
-   lognormal sd 20                        0.961992  0.38480  -0.0988   0.5393            —              —    
+   lognormal sd 20                        0.961992  0.38480  -0.0988   0.5393            —              —   taylor_distribution_sensitive 
 
 == Las filas publicadas de Taylor: aviso, y β lognormal que no cambia con E19c ==
    V101   F(valores) 1.333916  β_LN 2.32676  sin aviso
