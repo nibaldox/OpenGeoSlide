@@ -52,6 +52,14 @@ export function isImperialUnits(units: string | null | undefined): boolean {
   return typeof units === 'string' && /^\s*imp/i.test(units);
 }
 
+/**
+ * ¿La etiqueta `units` no tiene una convención conocida? Ausente, vacía o solo espacios cuentan como `SI` (MB-E33.11.e.6); `SI` e imperial (`imp…`) son
+ * conocidas; cualquier otro texto («kPa», «cgs», «si», «psf») no lo es y cuenta como SI para el cálculo.
+ */
+export function isUnknownUnitsLabel(units: string | null | undefined): boolean {
+  return typeof units === 'string' && units.trim() !== '' && units !== 'SI' && !isImperialUnits(units);
+}
+
 /** Sistema en el que están expresados los valores del documento: todo lo que no sea imperial cuenta como SI. */
 export function unitSystemOf(doc: Pick<ModelDoc, 'units'>): UnitSystem {
   return isImperialUnits(doc.units) ? 'imperial' : 'SI';
