@@ -205,6 +205,14 @@ clases y ``samples``, ``seed`` y ``mode``; con Taylor, ``taylor`` con los térmi
 con sus Φ(−β)) y ``sensitivity`` (barrido y tornado, ordenado por ``swing``). Sin el bloque, la salida es la de la v0.7.0.
 Límites: ``docs/limitaciones.md``; verificación: ``docs/verificacion.md``.
 
+Rol de un material (formato 0.9, MB-E35): ``materials[i].role`` es opcional y su único valor es ``\"rigid_wall\"`` (``null`` cuenta
+como ausente). Con una versión menor es ``InvalidModel`` (``materials[i].role requiere version \"0.9\"``) y con otro valor también
+(``materials[i].role debe ser \"rigid_wall\"``). No cambia la física: el informe es idéntico bit a bit al del mismo modelo sin
+``role``, salvo que ``results[k][\"warnings\"]`` trae el código ``rigid_wall_crossed`` en cada método cuyo resultado tiene al menos
+una base de suelo en un material con el rol (también en el resultado de una búsqueda). El texto lo arma la interfaz con ``{n}``
+(bases de suelo en materiales con rol) y ``{m}`` (bases de suelo del método), que se cuentan en ``results[k][\"slices\"]`` por el
+índice ``material`` y el peso (cero en una base de aire).
+
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
 Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos
