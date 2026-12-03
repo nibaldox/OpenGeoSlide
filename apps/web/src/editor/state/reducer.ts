@@ -687,7 +687,26 @@ function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
     });
     return { ...replaced, docEpoch: state.docEpoch + 1, ui: { ...replaced.ui, tracePoints: 0 } };
   }
-  return withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd) });
+  const applied = withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd) });
+  const text = cmd.type === 'region/setMaterial' ? wallReassignText(state.doc, next, cmd.regionIndex) : null;
+  return text === null ? applied : { ...applied, announcement: { n: (state.announcement?.n ?? 0) + 1, text } };
+}
+
+/**
+ * MB-E33.10.g: el anuncio de reasignar la región del muro a otro material (sigue permitido): el muro sale del modelo y el FS es el del otro material.
+ * Si el muro sigue en otra región (por ejemplo, tras «Dividir región»), el anuncio dice dónde y no afirma que ya no está. `null` si la región no era
+ * el muro o el material nuevo también es protegido.
+ */
+function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number): string | null {
+  const was = before.regions[regionIndex]?.material;
+  const now = after.regions[regionIndex]?.material;
+  if (was === undefined || now === undefined || was === now) return null;
+  const wall = before.materials.find((m) => m.id === was);
+  const target = after.materials.find((m) => m.id === now);
+  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units) || isRigidMaterial(target, after.units)) return null;
+  const rest = after.regions.flatMap((r, i) => (r.material === was ? [i + 1] : []));
+  if (rest.length === 0) return `La región del muro quedó con «${target.name}»: el muro ya no está en el modelo y el FS es el de ese material.`;
+  return `La región ${regionIndex + 1} quedó con «${target.name}»: el muro sigue en el modelo en ${rest.length === 1 ? 'la región' : 'las regiones'} ${rest.join(', ')}.`;
 }
 
 function snapPatchValid(patch: Partial<EditorUi['snap']>): boolean {

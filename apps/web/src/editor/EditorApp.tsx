@@ -347,6 +347,11 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (refusal) notify('aviso', refusal.text);
   }, [refusal, notify]);
+  // MB-E33.10.g: el reductor aplicó un cambio que el usuario debe oír (la región del muro quedó con otro material).
+  const announcement = useEditorStore(store, (s) => s.announcement);
+  useEffect(() => {
+    if (announcement) notify('info', announcement.text);
+  }, [announcement, notify]);
   const dismiss = useCallback((id: number): void => setNotices((prev) => prev.filter((n) => n.id !== id)), []);
 
   // Los informativos se cierran solos a los 6 s (UX-10); el puntero o el foco sobre la lista los mantienen.
