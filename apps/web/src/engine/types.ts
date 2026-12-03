@@ -857,6 +857,12 @@ export interface TaylorOut {
   not_at_mean?: TaylorNotAtMean[];
 }
 
+/**
+ * Avisos de Taylor que no traen datos propios además de `beta` (E19e.2): `taylor_distribution_sensitive` sale cuando `max(pof_normal,
+ * pof_lognormal) ≥ 1e-3` y las dos difieren en más de 10 % de la mayor; su texto cita las dos PoF de `beta`.
+ */
+export type TaylorWarningCode = 'taylor_not_at_mean' | 'taylor_distribution_sensitive';
+
 /** Una variable de `taylor_not_at_mean`: `|effective_mean − value| > 0,05·effective_sd` o `effective_sd < 0,9·sd` (E19c.2). */
 export interface TaylorNotAtMean {
   variable: string;

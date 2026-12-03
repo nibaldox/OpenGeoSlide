@@ -1,0 +1,85 @@
+{
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+    "id": "m2we5_lognormal_cv05",
+    "title": "Taylor con Su lognormal de CV 0,5 sin truncar",
+    "notes": "Pendiente homogénea 1,5H:1V de 20 m, Su = 50 kPa, círculo fijo y Bishop; modelo de la lente RM2-F para E19e."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "soil",
+      "name": "soil",
+      "model": "undrained",
+      "unit_weight": 18.82,
+      "undrained_strength": 50
+    }
+  ],
+  "regions": [
+    {
+      "material": "soil",
+      "polygon": [
+        [
+          -30.0,
+          0.0
+        ],
+        [
+          -30.0,
+          15.0
+        ],
+        [
+          18.0,
+          15.0
+        ],
+        [
+          48.0,
+          35.0
+        ],
+        [
+          100.0,
+          35.0
+        ],
+        [
+          100.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "auto"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 50,
+    "tolerance": 1e-09,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+      "type": "circle",
+      "xc": 24.499,
+      "yc": 50.278,
+      "r": 35.906
+    },
+    "probabilistic": {
+      "variables": [
+        {
+          "id": "su",
+          "target": {
+            "material": "soil",
+            "param": "undrained_strength"
+          },
+          "dist": "lognormal",
+          "sd": 25,
+          "source": "prueba sintética (RM2-F)"
+        }
+      ],
+      "reliability": {
+        "method": "taylor"
+      }
+    }
+  }
+}

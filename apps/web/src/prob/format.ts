@@ -90,17 +90,49 @@ export function raw(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? '' : String(value);
 }
 
-/** Un límite del dominio de una variable: los extremos abiertos del motor son el siguiente flotante (5e-324 para «> 0», 1 − ε para «< 1»), que se leen como 0 y 1. */
-function boundText(v: number | undefined, infinite: string): string {
-  if (v === undefined) return infinite;
-  if (Math.abs(v) < 1e-300) return '0';
-  return sig(v, 4);
+/**
+ * `fixed`, salvo que una cifra distinta de cero que se redondearía a 0 (σ de una ventana angosta: 5,8e-6 con 4 decimales sería «0,0000») sale
+ * con 3 cifras significativas y exponente: una σ positiva nunca se muestra como 0 (E19e.3, R-F-03).
+ */
+export function fixedNonZero(value: number | null | undefined, digits = 4): string {
+  if (value !== null && value !== undefined && Number.isFinite(value) && value !== 0 && Math.abs(value) < 10 ** (1 - digits)) return sig(value, 3);
+  return fixed(value, digits);
 }
 
-/** «[0; +∞]», «[0; 89]» o «[−15; 15] trunca»; «—» si la variable no tiene límites efectivos. */
+/** `trimmed`, con la misma regla que `fixedNonZero`: lo positivo que daría 0 sale con 4 cifras significativas y exponente (E19e.3). */
+export function trimmedNonZero(value: number | null | undefined, digits = 4): string {
+  if (value !== null && value !== undefined && Number.isFinite(value) && value !== 0 && Math.abs(value) < 10 ** (1 - digits)) return sig(value, 4);
+  return trimmed(value, digits);
+}
+
+/** Un límite del dominio de una variable con `digits` cifras: los extremos abiertos del motor son el siguiente flotante (5e-324 para «> 0», 1 − ε para «< 1»), que se leen como 0 y 1. */
+function boundText(v: number | undefined, infinite: string, digits: number): string {
+  if (v === undefined) return infinite;
+  if (Math.abs(v) < 1e-300) return '0';
+  return sig(v, digits);
+}
+
+/**
+ * «[0; +∞]», «[0; 89]» o «[−15; 15] trunca»; «—» si la variable no tiene límites efectivos. Con 4 cifras significativas, salvo que los dos
+ * extremos sean distintos y se lean iguales (ventana angosta: «[50; 50]»): entonces se agregan cifras hasta distinguirlos (E19e.3).
+ */
 export function limitsText(lower: number | undefined, upper: number | undefined, truncated: boolean): string {
   if (lower === undefined && upper === undefined) return '—';
-  return `[${boundText(lower, '−∞')}; ${boundText(upper, '+∞')}]${truncated ? ' trunca' : ''}`;
+  let digits = 4;
+  let lo = boundText(lower, '−∞', digits);
+  let hi = boundText(upper, '+∞', digits);
+  if (lower !== undefined && upper !== undefined && lower < upper) {
+    // Distintos y cada uno leído con un error menor que la décima parte de la distancia que los separa.
+    const read = (t: string): number => Number(t.replace(',', '.'));
+    const gap = upper - lower;
+    const blurred = (): boolean => lo === hi || Math.abs(read(lo) - lower) > gap / 10 || Math.abs(read(hi) - upper) > gap / 10;
+    while (blurred() && digits < 17) {
+      digits += 1;
+      lo = boundText(lower, '−∞', digits);
+      hi = boundText(upper, '+∞', digits);
+    }
+  }
+  return `[${lo}; ${hi}]${truncated ? ' trunca' : ''}`;
 }
 
 /** Cotas de la PoF con muestras fallidas (E19b.1): «entre 0,79 % y 1,5 %». */

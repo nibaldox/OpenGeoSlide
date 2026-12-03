@@ -3,7 +3,7 @@
 // entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
 
 import { describeWarning } from '../engine/warnings';
-import type { FailureCount, FailureSeenBy, PofBounds, TaylorFailure, TaylorNotAtMean, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import type { BetaOut, FailureCount, FailureSeenBy, PofBounds, TaylorFailure, TaylorNotAtMean, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
 import { fixed, percent } from './format';
 
 export type ProbSeverity = 'nota' | 'aviso';
@@ -19,6 +19,8 @@ export interface ProbWarningContext {
   bounds?: PofBounds;
   /** E19c.2: las variables de Taylor cuya distribución tiene otra media o desviación (`taylor.not_at_mean`). */
   notAtMean?: readonly TaylorNotAtMean[];
+  /** E19e.2: las PoF por β normal y lognormal del método (`beta`), que cita `taylor_distribution_sensitive`. */
+  beta?: Pick<BetaOut, 'pof_normal' | 'pof_lognormal'> | null;
 }
 
 interface Entry {
@@ -68,6 +70,13 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
     text: ({ notAtMean }) =>
       `Taylor evalúa en los valores del modelo con las desviaciones nominales (Duncan 2000). En ${notAtMean && notAtMean.length > 0 ? notAtMean.map((n) => n.variable).join(', ') : 'alguna variable'}, ` +
       'la distribución que se muestrea tiene otra media o desviación (truncamiento o distribución asimétrica): su β y su Φ(−β) pueden diferir mucho de los de Monte Carlo o LHS. Use Monte Carlo o LHS.',
+  },
+  // E19e.2: el texto del contrato, con las dos PoF del propio método (sin ellas, sin cifras inventadas).
+  taylor_distribution_sensitive: {
+    severity: 'aviso',
+    text: ({ beta }) =>
+      `Las PoF con β normal (${beta?.pof_normal == null ? '—' : percent(beta.pof_normal)}) y con β lognormal (${beta?.pof_lognormal == null ? '—' : percent(beta.pof_lognormal)}) difieren en más de 10 %: ` +
+      'la forma supuesta de la distribución del FS domina el resultado. Taylor no la determina; use Monte Carlo o LHS.',
   },
   prob_no_valid_samples: {
     severity: 'aviso',

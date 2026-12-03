@@ -553,8 +553,9 @@ impl Variable {
             }
             ProbDist::Triangular => {
                 let (lo, hi, mo) = (self.min_in.unwrap_or(0.0), self.max_in.unwrap_or(0.0), m);
-                self.sd =
-                    ((lo * lo + hi * hi + mo * mo - lo * hi - lo * mo - hi * mo) / 18.0).sqrt();
+                // E19e.1: centred on the mode (`a² + b² − a·b ≥ (a² + b²)/2`, no cancellation), not the squares of the values
+                let (ca, cb) = (lo - mo, hi - mo);
+                self.sd = ((ca * ca + cb * cb - ca * cb) / 18.0).sqrt();
                 self.mass = tri_cdf(b, lo, mo, hi) - tri_cdf(a, lo, mo, hi);
                 self.lost = 1.0 - self.mass;
             }
