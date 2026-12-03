@@ -343,3 +343,48 @@ sobre F9.2, F9.4, F9.7, E19a y E19b donde los toque.
 8. **Superficie fija frente a la crítica probabilística.** `limitaciones.md` dice con una frase, citando la ayuda de
    Slide2 (análisis «global minimum» frente a «overall slope»), que `fixed_surface` evalúa la superficie crítica
    determinista y no busca la de mayor probabilidad de falla.
+
+### E19d · Correcciones de la revisión RM2, lente U (web, informe y uso) y presentación de E19c
+
+Evidencia: `docs/reviews/RM2_U.md` (Antigravity, APTO CON CORRECCIONES: 1 CRÍTICA, 3 ALTA, 5 MEDIA, 3 BAJA; sondas en la
+carpeta de la lente). Manda sobre F9.4, F9.7 y F9.8 donde los toque. Arbitraje: se aceptan los 12 hallazgos.
+
+1. **Informe con `strength` sin `slices`** (R-U-01, crítica). No es de M2: existe desde la v0.6 y está en la v0.7.0
+   publicada, también sin bloque probabilístico (rajo Hoek-Brown con Spencer `no_lambda_root`: la web rechazaba el informe
+   entero). Lo corrige el coordinador en `mb-integracion` (`normalizeAnalysisReport` repone `slices: []` antes de
+   validar) y entra a M2 por la unión de ramas. CHANGELOG: corrección de la v0.7.0.
+2. **Conteo 0 en la CDF** (R-U-02). Con `pof.count = 0` ni el gráfico, ni su pie, ni su tabla equivalente, ni el PDF
+   dicen «0 %»: el rótulo en FS = 1 es «P(FS < 1) < 3/N = X %» y el pie «En las N muestras ninguna tuvo FS < 1 (cota
+   3/N = X %)». Prueba: búsqueda de «= 0 %» y «vale 0 %» en el DOM y en el texto del PDF del caso A del revisor.
+3. **Rótulos de FS = 1 dentro del área** (R-U-03). Si el rótulo no cabe a la derecha de la recta, va a la izquierda
+   (`text-anchor: end` en SVG, `align: 'right'` en jsPDF); nunca sale del `viewBox` ni de la caja del gráfico en el PDF.
+   Prueba geométrica (`getBBox` y `pdftotext -bbox`) con PoF 0 %, 50 %, 99,3 % y 100 % (casos B y B2 del revisor).
+4. **Tarjeta sin estadísticos** (R-U-04). Con `prob_no_valid_samples` o `taylor_evaluation_failed`, la tarjeta muestra
+   igual muestras válidas y fallidas, las causas (`failures`), `failures_seen_by` y, en Taylor, `failed_evaluations`
+   (variable, sentido, causa).
+5. **Presentación de E19c** (del motor de M2-E4):
+   - Taylor: el centro se rotula «FS en los valores del modelo» (`fos.at_model_values`, `taylor.fos_at_model_values`) en
+     la tarjeta, la tabla de Taylor, el PDF y el CSV; nunca «media».
+   - Aviso `taylor_not_at_mean`: el texto de E19c.2 con la lista de variables y su media y σ efectivas, en la tarjeta y
+     el PDF.
+   - `correlation_achieved`: en la tarjeta (detalle plegable) y el PDF, una tabla por par declarado con ρ declarado
+     (latente), Pearson y Spearman logrados, y la frase de E19c.4.
+   - E-12b en la validación local, con el texto del motor (paridad E-01..E-22 y E-12b; fijación `prob_errors_s10.json`).
+6. **Panel: valor del modelo, media y CV** (R-U-07). El panel muestra «Valor del modelo» (y «(moda)» en triangular) y,
+   aparte, la media y la σ de la distribución que se muestrea (con truncamiento, las efectivas de F9.7, que la web
+   calcula con la misma fórmula que el motor o pide al motor); el CV usa esa media. En el PDF la columna «Media» de la
+   tabla de variables pasa a «Valor del modelo» y se agrega «Media de la distribución» (R-U-11 a).
+7. **Nota de método en el PDF** (R-U-11 c y observación 1 de la lente). La sección probabilística del PDF termina con:
+   «La PoF se calcula sobre la superficie {fija | buscada en cada muestra}. Con superficie fija, si el mecanismo
+   crítico cambia con las variables la PoF puede estar subestimada (véase limitaciones.md). Φ(−β) supone FS normal o
+   lognormal y puede diferir de la PoF por conteo.» Tornado del PDF con la columna «Rango evaluado» (valor bajo y alto
+   con unidad) (R-U-11 b).
+8. **Ids de variable** (observación 2 de la lente). E-04 se amplía: el id no puede estar vacío **ni tener espacios al
+   inicio o al final** (texto: «el id de la variable {i} está vacío o tiene espacios al inicio o al final»). Motor
+   (`validate.rs`), referencia (`ref_prob.py`), web local y sonda `s10`. Cambia la aceptación de documentos que hoy
+   pasan con ids como «   »; no hay versión publicada con M2, así que no rompe archivos de usuarios.
+9. **Lo demás, como lo propone la lente:** R-U-05 (`minmax(0, 1fr)` y `min-width: 0`), R-U-06 (validación local antes
+   del aviso de costo; «Calcular» deshabilitado y «Cancelar» durante la medición determinista), R-U-08 (sin errores
+   duplicados), R-U-09 (textos obsoletos de `limitaciones.md` y `formato-ogs-json.md`; lo que E19c ya corrigió no se
+   repite), R-U-10 (`useId` en el patrón), R-U-12 (E-03 fuera de la caja de variables; el diálogo de unidades menciona las
+   variables probabilísticas cuando las hay).
