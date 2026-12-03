@@ -50,7 +50,8 @@ for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/
   [ "$n" = muros ] && extra=(OGS_MUROS_SIN_CONEXION=0 OUT="$logs/muros.out")
   case "$n" in m1_*) extra=(OGS_V08_ENGINE=1);; esac
   # muros.mjs ya rozaba los 600 s (588 s en MB-P2Y) y el grupo P del informe PDF lo pasa: 1200 s solo para él.
-  to=600; [ "$n" = muros ] && to=1200
+  # estabilidad_global.mjs pasó los 600 s con los flujos de MB-E33 (679 s en P3-U): el tope lo cortaba en «claro 390».
+  to=600; case "$n" in muros|estabilidad_global) to=1200;; esac
   env ${extra[@]+"${extra[@]}"} OGS_URL="$url" timeout "$to" node "$f" > "$logs/$n.log" 2>&1; rc=$?
   ok=$(grep -c "^OK" "$logs/$n.log"); fail=$(grep -c "^FAIL" "$logs/$n.log")
   echo "$n exit=$rc OK=$ok FAIL=$fail"
