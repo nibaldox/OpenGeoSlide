@@ -347,6 +347,11 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     },
     [announce, announceError],
   );
+  // MB-E33.9: el reductor rechazó un cambio al material del muro; el usuario lo ve (aviso) y el lector de pantalla lo oye (región viva).
+  const refusal = useEditorStore(store, (s) => s.refusal);
+  useEffect(() => {
+    if (refusal) notify('aviso', refusal.text);
+  }, [refusal, notify]);
   const dismiss = useCallback((id: number): void => setNotices((prev) => prev.filter((n) => n.id !== id)), []);
 
   // Los informativos se cierran solos a los 6 s (UX-10); el puntero o el foco sobre la lista los mantienen.

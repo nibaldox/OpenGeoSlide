@@ -17,6 +17,7 @@ import type {
   Selection,
   UiAction,
 } from '../types';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
@@ -83,6 +84,15 @@ function syncVersion(doc: ModelDoc): ModelDoc {
     }
   }
   return doc;
+}
+
+/**
+ * MB-E33.9 (R-E-01): `material` cambiaría un material del documento que es el muro rígido (criterio de `bridge/rigidMaterial.ts`, que no carga el
+ * mapeo de ningún puente). Un upsert idéntico no cambia nada y no cuenta; un material nuevo (id que no está en el documento) tampoco.
+ */
+export function isProtectedMaterialChange(doc: ModelDoc, material: Material): boolean {
+  const current = doc.materials.find((m) => m.id === material.id);
+  return current !== undefined && isRigidMaterial(current) && !deepEqual(current, material);
 }
 
 export function materialInUse(doc: ModelDoc, materialId: string): boolean {
@@ -376,6 +386,7 @@ function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
     }
     case 'material/upsert': {
       if (!isMaterial(cmd.material)) return null;
+      if (isProtectedMaterialChange(doc, cmd.material)) return null;
       const material: Material = { ...cmd.material };
       const index = doc.materials.findIndex((m) => m.id === material.id);
       const materials =
@@ -624,7 +635,13 @@ export function withDoc(
 
 function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
   const next = applyCommand(state.doc, cmd);
-  if (next === null) return state;
+  if (next === null) {
+    // MB-E33.9: el cambio al material del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
+    if (cmd.type === 'material/upsert' && isMaterial(cmd.material) && isProtectedMaterialChange(state.doc, cmd.material)) {
+      return { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: RIGID_PROTECTED_TEXT } };
+    }
+    return state;
+  }
   if (cmd.type === 'doc/load') {
     // Otro documento: el historial y el gesto del anterior no le pertenecen (Ctrl+Z no debe mezclar modelos, R7-08).
     // No se marca como guardado: quien carga lo decide (`markSaved`; un borrador recuperado sigue sin guardar).

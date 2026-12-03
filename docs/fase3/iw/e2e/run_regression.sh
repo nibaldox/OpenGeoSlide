@@ -28,6 +28,7 @@
 # y, desde M2-WC, las correcciones de la revisión RM2 lente U (docs/m2/e2e/m2_wc.mjs: la CDF con conteo 0, los rótulos de FS = 1 con PoF 0, ~50, 99,3 y 100 %, Hoek-Brown con Spencer sin converger,
 # la tarjeta sin estadísticos, Taylor en los valores del modelo con taylor_not_at_mean, correlation_achieved, el panel con la media y el CV de la distribución, las tablas desplegadas,
 # search_per_sample inválido y durante la medición, ids con espacios; claro y oscuro, a 1440 y 390, con axe). Tope de 600 s como los demás.
+# y, desde MB-E33.9 (fase 3, P3-U), el material del muro protegido en el editor de taludes: el panel Materiales de solo lectura y la secuencia de R-E-01 con el modelo del revisor y con un talud desde FHWA (docs/mb/e2e/muro_protegido.mjs)
 # Los puertos son 5186 y 5187 salvo que se fijen OGS_PORT_PREVIEW y OGS_PORT_HOOK (para correrla en otro lado sin pisar la regresión del coordinador).
 # Los guiones salen con código 0 aunque fallen: se cuentan las líneas ^FAIL de cada registro y se marcan los que no tienen ^OK.
 # Uso: TMPDIR=<scratch> OGS_REPO=<repo> bash docs/fase3/iw/e2e/run_regression.sh <carpeta de registros>
@@ -46,7 +47,7 @@ for port in "$port_preview" "$port_hook"; do
 done
 env -u PYTHONPATH -u PYTHONHOME python3 docs/fase2/ux/u6g-e2e/make_fixtures.py "$OGS_FX" > /dev/null
 {
-for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/m2/e2e/m2_prob.mjs docs/m2/e2e/m2_wc.mjs; do
+for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/m2/e2e/m2_prob.mjs docs/m2/e2e/m2_wc.mjs docs/mb/e2e/muro_protegido.mjs; do
   case "$f" in */lib.mjs|*/m1_lib.mjs|*/m1_panel_lib.mjs|*explore*|*dbg*) continue;; esac
   n=$(basename "$f" .mjs)
   url=$OGS_URL; [ "$n" = w1f_canvas ] && url="http://127.0.0.1:$port_hook/"
@@ -54,7 +55,8 @@ for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/
   [ "$n" = muros ] && extra=(OGS_MUROS_SIN_CONEXION=0 OUT="$logs/muros.out")
   case "$n" in m1_*) extra=(OGS_V08_ENGINE=1);; esac
   # muros.mjs ya rozaba los 600 s (588 s en MB-P2Y) y el grupo P del informe PDF lo pasa: 1200 s solo para él.
-  to=600; [ "$n" = muros ] && to=1200
+  # estabilidad_global.mjs pasó los 600 s con los flujos de MB-E33 (679 s en P3-U): el tope lo cortaba en «claro 390».
+  to=600; case "$n" in muros|estabilidad_global) to=1200;; esac
   env ${extra[@]+"${extra[@]}"} OGS_URL="$url" timeout "$to" node "$f" > "$logs/$n.log" 2>&1; rc=$?
   ok=$(grep -c "^OK" "$logs/$n.log"); fail=$(grep -c "^FAIL" "$logs/$n.log")
   echo "$n exit=$rc OK=$ok FAIL=$fail"

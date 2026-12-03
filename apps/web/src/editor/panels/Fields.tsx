@@ -70,6 +70,7 @@ export function TextInput(props: TextInputProps) {
       aria-invalid={props.invalid ? true : undefined}
       aria-describedby={props.describedBy}
       readOnly={props.readOnly}
+      aria-readonly={props.readOnly ? true : undefined}
       disabled={props.disabled}
       placeholder={props.placeholder}
       onChange={(e) => props.onChange(e.target.value)}
@@ -94,13 +95,15 @@ export function LabeledField(props: Omit<TextInputProps, 'ariaLabel' | 'invalid'
    * mismo campo («Nuevo material: Nombre», «Carga 2: Inicio x1»). El texto visible no cambia.
    */
   scope?: string;
+  /** Id de un texto que también describe el campo (p. ej. por qué es de solo lectura); se suma a la ayuda y al error. */
+  noteId?: string;
 }) {
   const base = useId();
   const inputId = `${base}-in`;
   const hintId = `${base}-hint`;
   const errorId = `${base}-err`;
   const [announce, setAnnounce] = useState<FieldAnnounce>('quiet');
-  const { label, unit, error, hint, scope, onChange, onCommit, onReset, ...input } = props;
+  const { label, unit, error, hint, scope, noteId, onChange, onCommit, onReset, ...input } = props;
   return (
     <div className="field ep-field">
       <label htmlFor={inputId}>
@@ -117,7 +120,7 @@ export function LabeledField(props: Omit<TextInputProps, 'ariaLabel' | 'invalid'
         {...input}
         id={inputId}
         invalid={Boolean(error)}
-        describedBy={describedByIds({ hintId, errorId }, { hint: Boolean(hint), error: Boolean(error) })}
+        describedBy={[describedByIds({ hintId, errorId }, { hint: Boolean(hint), error: Boolean(error) }), noteId].filter(Boolean).join(' ') || undefined}
         onChange={(v) => {
           setAnnounce(nextFieldAnnounce('edit'));
           onChange(v);
