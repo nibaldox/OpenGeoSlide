@@ -18,14 +18,14 @@
 //     la línea con el FS del motor frente a 2,5; el botón «Buscar también superficies no circulares» activa la búsqueda no circular,
 //     recalcula e informa el mínimo de las dos (con la cifra medida de GEO5 cap. 8: no validado);
 //   - en dos de los seis recorridos (flujos de estado): con una edición sin calcular el bloque dice «Resultados desactualizados» y
-//     no muestra la distancia; con el material rígido editado, «El talud cambió» (también tras recalcular); el borrador recuperado
+//     no muestra la distancia; con el material rígido protegido (MB-E33.9: de solo lectura, escribir c′ no lo cambia ni descarta el origen) y con k_h editado, «El talud cambió» (también tras recalcular); el borrador recuperado
 //     trae el origen (y un origen descartado sigue descartado); abrir otro documento descarta el origen; con el muro no factible el
 //     ítem del menú se deshabilita;
 //   - MB-E32 (revisión de confirmación RMC), en los flujos de estado:
 //       · el cruce sin origen (E): tras cambiar solo k_h, tras guardar y reabrir el `.ogs.json` y con un borrador recuperado sin origen, el
 //         chip, el HUD, el anuncio vivo, la tabla de Resultados («FS no válido (cruza el muro)» con el valor crudo rotulado), el bloque, la
 //         vista Informe y el PDF bloquean, con la vigencia («El talud cambió…» o la ausencia del origen) agregada; sin cruce no hay bloque;
-//       · el material rígido editado (A): con c′ = 0 la crítica cruza el muro y, con el origen descartado, el bloqueo sigue;
+//       · el origen descartado por k_h (A): con la búsqueda que cruza el muro la crítica cruza y, con el origen descartado, el bloqueo sigue (el material rígido ya no se edita: lo cubre `muro_protegido.mjs`);
 //       · la frase de los avisos del motor y la línea fija sobre la discretización con FHWA y 20, 30, 40, 50, 60 y 80 dovelas (A);
 //       · el mínimo circular conserva a Bishop al buscar también no circulares: FHWA 1,563 (A) y Craig 1,526 (G);
 //       · FHWA con H = 9,8 m y con H = 6 m dice «Modelo modificado…» y no compara con 2,5 (F); el canónico compara (recorrido);
@@ -464,7 +464,10 @@ async function taludDesdeMuro(page, file) {
   return estado;
 }
 
-/** Cambia c′ del material «Muro (región rígida)» en el paso Materiales del talud. Devuelve la ruta del campo, o `null` si no lo encontró. */
+/**
+ * Intenta cambiar c′ del material «Muro (región rígida)» en el paso Materiales del talud (MB-E33.9: el material está protegido, el campo es de
+ * solo lectura y el valor no cambia). Devuelve la ruta del campo, si es de solo lectura y el valor que queda, o `null` si no encontró el material.
+ */
 async function editarMaterialRigido(page, cohesion) {
   await page.locator('#mode-edit').click();
   await page.locator('#ea-tab-materials').click();
@@ -474,8 +477,14 @@ async function editarMaterialRigido(page, cohesion) {
     return nombre ? nombre.getAttribute('data-path').replace(/name$/, 'cohesion') : null;
   });
   if (ruta === null) return null;
-  await poner(page, ruta, cohesion);
-  return ruta;
+  const campo = page.locator(`[data-path="${ruta}"]`);
+  const soloLectura = await campo.evaluate((e) => e.readOnly && e.getAttribute('aria-readonly') === 'true' && !e.disabled);
+  await campo.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(cohesion);
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(250);
+  return { ruta, soloLectura, valor: await campo.inputValue() };
 }
 
 /** Recarga la página y recupera el borrador del editor (con el diálogo de descarte, si lo pide). */
@@ -810,7 +819,7 @@ async function flujosDeEstado(browser, tema, vp) {
   const tag = `${nombreTema} ${vp.w} (estado)`;
   const clave = `${nombreTema}-${vp.w}`;
 
-  // A. FHWA: vigencia, el botón no circular y el material rígido editado.
+  // A. FHWA: vigencia, el botón no circular y el material rígido protegido.
   {
     const caso = CASOS.fhwa_ejemplo_1;
     const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
@@ -905,21 +914,24 @@ async function flujosDeEstado(browser, tema, vp) {
       await poner(page, '/analysis/slices', dovelas === '' ? '50' : dovelas);
       await calcular(page);
 
-      // Material rígido editado: «El talud cambió», sin recalcular y recalculando.
-      const ruta = await editarMaterialRigido(page, '0');
-      check(`${tag}: FHWA: el material «Muro (región rígida)» está en el paso Materiales`, ruta !== null, { ruta });
+      // MB-E33.9: el material rígido no se edita en el editor de taludes (c′ de solo lectura: escribir en el campo no cambia el modelo ni el origen).
+      const intento = await editarMaterialRigido(page, '0');
+      check(`${tag}: FHWA: el material «Muro (región rígida)» está en el paso Materiales, de solo lectura, y escribir c′ = 0 no cambia el valor`, intento !== null && intento.soloLectura && intento.valor === '5000', { intento });
       await verResultados(page);
-      const sinCalcular = await textoDelBloque(page);
-      check(`${tag}: FHWA: con c′ del material rígido en 0 y sin recalcular, el bloque dice «${CAMBIO}», sin distancia ni validación`, (await estadoDelBloque(page)) === 'changed' && sinCalcular === `Revisión del muro${CAMBIO}`, { texto: sinCalcular.slice(0, 120) });
-      // MB-E32.1: con c′ = 0 la región rígida es un suelo más y la crítica la cruza: con el origen descartado el bloqueo sigue (no se supone un FS válido)
-      // y «El talud cambió…» se agrega. Si no cruzara, el bloque diría solo «El talud cambió…».
-      check(`${tag}: FHWA: al recalcular con c′ del material rígido en 0 calcula`, (await calcular(page)) === 'current', {});
+      const sinCambio = await textoDelBloque(page);
+      check(`${tag}: FHWA: tras intentar cambiar c′ del material rígido el resultado sigue vigente y el origen vivo (el bloque no dice «${CAMBIO}»)`, SIN_BLOQUEO.includes(await estadoDelBloque(page)) && !sinCambio.includes(CAMBIO), { estado: await estadoDelBloque(page), texto: sinCambio.slice(0, 120) });
+      // El origen se descarta con una edición que sí es posible (k_h), y entonces «El talud cambió» se agrega al bloqueo si la crítica cruza el muro.
+      await cruzarElMuro(page);
+      await page.locator('#ea-tab-seismic').click();
+      await poner(page, '/analysis/seismic/kh', '0,01');
+      await verResultados(page);
+      check(`${tag}: FHWA: con una edición sin recalcular el bloque dice «${CAMBIO}», sin distancia ni validación`, (await estadoDelBloque(page)) === 'changed' && (await textoDelBloque(page)) === `Revisión del muro${CAMBIO}`, { texto: (await textoDelBloque(page)).slice(0, 120) });
+      check(`${tag}: FHWA: al recalcular con la búsqueda que cruza el muro calcula`, (await calcular(page)) === 'current', {});
       const tras = await textoDelBloque(page);
       const cruza = (await estadoDelBloque(page)) === 'blocked';
-      check(`${tag}: FHWA: con el origen descartado el bloque sigue «${CAMBIO}» y, si la crítica cruza el muro, además bloquea (no supone un FS inflado)`, tras.includes(CAMBIO) && (cruza ? tras.includes(BLOQUEA_SIN_ORIGEN) : (await estadoDelBloque(page)) === 'changed'), { cruza, texto: tras.slice(0, 200) });
-      if (cruza) await comprobarBloqueo(page, tag, 'material rígido editado', { vigencia: CAMBIO, metodos: 2, captura: `rigido-editado-${clave}` }); // con la búsqueda no circular activa, Spencer y M-P
-      else check(`${tag}: FHWA: con c′ = 0 la crítica cruza el muro (se esperaba el bloqueo con el origen descartado)`, false, { texto: tras.slice(0, 200) });
-      await shot('rigido-editado');
+      check(`${tag}: FHWA: con el origen descartado el bloque sigue «${CAMBIO}» y, como la crítica cruza el muro, además bloquea (no supone un FS inflado)`, cruza && tras.includes(CAMBIO) && tras.includes(BLOQUEA_SIN_ORIGEN), { cruza, texto: tras.slice(0, 200) });
+      if (cruza) await comprobarBloqueo(page, tag, 'k_h cambiado con la búsqueda que cruza el muro', { vigencia: CAMBIO, metodos: 2, captura: `rigido-editado-${clave}` }); // con la búsqueda no circular activa, Spencer y M-P
+      await shot('rigido-protegido');
     } catch (e) {
       check(`${tag}: el flujo A termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
       await shot('excepcion-a').catch(() => {});

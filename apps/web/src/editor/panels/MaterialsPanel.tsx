@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef } from 'react';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
 import { hoekBrownParameters } from '../state/hoekBrown';
 import type { Material, MaterialModel } from '../../engine/types';
 import type { EditorStore, ModelDoc } from '../types';
@@ -274,6 +275,72 @@ function VariableCheckbox({ scope, checked, onChange }: { scope: string; checked
   );
 }
 
+/**
+ * MB-E33.9 (R-E-01): el material del muro rígido (criterio de `bridge/rigidMaterial.ts`) se muestra solo para leer. Los campos son `readOnly` (no
+ * `disabled`: siguen en el orden de tabulación del lector de pantalla) y el texto del contrato los describe a todos. «Quitar» sigue disponible si
+ * ninguna región lo usa: quitar el muro del modelo no lo cambia. La región se reasigna a otro material en «Material por región».
+ */
+function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
+  store: EditorStore;
+  material: Material;
+  index: number;
+  usedBy: readonly number[];
+  units: UnitLabels;
+}) {
+  const noteId = useId();
+  const selected = useStoreSelector(store, (s) => s.ui.selection.kind === 'material' && s.ui.selection.materialId === material.id);
+  const form = materialToForm(material);
+  const model: MaterialModel = form.model ?? 'mohr_coulomb';
+  const scope = `Material ${material.id}`;
+  const select = (): void => store.dispatch({ type: 'ui/select', selection: { kind: 'material', materialId: material.id } });
+  const remove = materialRemoveCommand(store.getState().doc, material.id);
+  const fields = materialFields(units, model, form.variable === true);
+  const modelLabel = MATERIAL_MODEL_OPTIONS.find((o) => o.value === model)?.label ?? model;
+  return (
+    <fieldset className={selected ? 'ep-card ep-row-selected' : 'ep-card'} data-protected="true">
+      <legend>Material {material.id}</legend>
+      <p className="muted small ep-card-id">
+        Identificador: <code>{material.id}</code> (no se puede cambiar)
+      </p>
+      <p id={noteId} className="ep-note small" data-testid="material-protected">
+        {RIGID_PROTECTED_TEXT}
+      </p>
+      <div className="ep-grid">
+        <LabeledField label="Modelo" scope={scope} mode="text" value={modelLabel} path={`/materials/${index}/model`} readOnly noteId={noteId} onChange={() => undefined} onFocus={select} />
+        {[...fields.before, ...fields.variable, ...fields.after].map(({ key, label, unit, mode }) => (
+          <LabeledField
+            key={key}
+            label={label}
+            scope={scope}
+            unit={unit}
+            value={form[key] ?? ''}
+            mode={mode}
+            path={`/materials/${index}/${key}`}
+            readOnly
+            noteId={noteId}
+            onChange={() => undefined}
+            onFocus={select}
+          />
+        ))}
+      </div>
+      <div className="ep-actions">
+        <button
+          type="button"
+          disabled={remove === null || usedBy.length > 0}
+          title={usedBy.length > 0 ? `En uso por ${usedBy.map((i) => `la región ${i + 1}`).join(', ')}` : 'Quitar material'}
+          aria-label={`Quitar el material ${material.id}`}
+          onClick={() => {
+            if (remove) store.dispatch(remove);
+          }}
+        >
+          Quitar
+        </button>
+        {usedBy.length > 0 ? <span className="muted small">En uso por {usedBy.map((i) => `la región ${i + 1}`).join(', ')}. Para quitar el muro del modelo, asigne su región a otro material.</span> : null}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Un material como tarjeta apilada: etiquetas visibles, sin tabla ancha (R7-13). El id es de solo lectura y se ve como texto. */
 function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
   store: EditorStore;
@@ -516,17 +583,21 @@ export function MaterialsPanel({ store }: { store: EditorStore }) {
   return (
     <PanelSection title="Materiales">
       <div className="ep-cards">
-        {materials.map((m, i) => (
-          <MaterialCard
-            key={m.id}
-            store={store}
-            material={m}
-            index={i}
-            units={u}
-            otherIds={ids.filter((id) => id !== m.id)}
-            usedBy={materialUsage({ regions }, m.id)}
-          />
-        ))}
+        {materials.map((m, i) =>
+          isRigidMaterial(m) ? (
+            <ProtectedMaterialCard key={m.id} store={store} material={m} index={i} units={u} usedBy={materialUsage({ regions }, m.id)} />
+          ) : (
+            <MaterialCard
+              key={m.id}
+              store={store}
+              material={m}
+              index={i}
+              units={u}
+              otherIds={ids.filter((id) => id !== m.id)}
+              usedBy={materialUsage({ regions }, m.id)}
+            />
+          ),
+        )}
       </div>
       <p className="muted small">{MATERIAL_RANGES_NOTE}</p>
       <NewMaterial store={store} ids={ids} units={units} />

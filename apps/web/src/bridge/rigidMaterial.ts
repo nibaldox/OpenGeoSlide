@@ -8,9 +8,12 @@
 //   (b) tiene `id = "muro-rigido"` y `name = RIGID_NAME`.
 // Un material con `id = "muro-rigido"` que no cumple (a) ni (b) NO es muro: no bloquea, y el diagnóstico lo dice (`reservedIdText`).
 //
-// Garantía declarada (MB-E33.1, `docs/limitaciones.md`): la protección cubre los documentos del puente editados en la aplicación y los
-// archivos editados a mano que conservan el id con el nombre, o las propiedades; quien cambia a la vez las propiedades y la identidad del
-// material modela otro material, y la aplicación no puede saber que era el muro.
+// Protección (MB-E33.9, R-E-01): en el editor un material que cumple el criterio no se cambia (`material/upsert` lo rechaza y el panel
+// Materiales lo muestra solo para leer). Sin esa protección, renombrar el muro y después cambiar φ′ desde el panel lo dejaba sin identificar.
+//
+// Garantía declarada (`docs/limitaciones.md`): en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo
+// (asignar su región a otro material); solo la edición a mano del archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y la
+// aplicación no puede saber que era el muro.
 
 /** El `id` del material de la región rígida que crea el puente muro → talud (reservado). */
 export const RIGID_MATERIAL_ID = 'muro-rigido';
@@ -42,6 +45,10 @@ export function isRigidMaterial(m: RigidCandidate): boolean {
 export function usesReservedId(m: RigidCandidate): boolean {
   return m.id === RIGID_MATERIAL_ID && !isRigidMaterial(m);
 }
+
+/** El texto que acompaña al material protegido en el panel y en el aviso de un cambio rechazado (MB-E33.9). */
+export const RIGID_PROTECTED_TEXT =
+  'Este material representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
 
 /** El texto del diagnóstico (MB-E33.1). */
 export function reservedIdText(name: string): string {

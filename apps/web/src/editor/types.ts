@@ -87,6 +87,11 @@ export interface EditorState {
   file: { name: string | null; savedRevision: number };
   diagnostics: Diagnostics;
   gesture: { label: string; before: ModelDoc } | null;
+  /**
+   * El último comando que el reductor rechazó por una regla que el usuario debe conocer (hoy: cambiar el material del muro, MB-E33.9). El documento no
+   * cambia; `n` sube con cada rechazo para que un mismo texto se anuncie otra vez. No se persiste.
+   */
+  refusal?: { n: number; text: string };
 }
 
 export type EditorCommand =
