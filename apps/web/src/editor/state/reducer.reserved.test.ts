@@ -2,7 +2,7 @@
 // material protegido o volver protegido uno que no lo era (c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados juntos), y el puente, que arma
 // el documento entero (`doc/load`), sigue creándolo.
 import { describe, expect, it } from 'vitest';
-import { RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME, RIGID_RESERVED_TEXT, RIGID_UNITS_LABEL_TEXT, isRigidMaterial } from '../../bridge/rigidMaterial';
+import { RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME, RIGID_RESERVED_TEXT, isRigidMaterial } from '../../bridge/rigidMaterial';
 import { wallToSlope } from '../../bridge/wallToSlope';
 import type { Material } from '../../engine/types';
 import { WALL_EXAMPLES } from '../../wall/examples';
@@ -81,7 +81,8 @@ describe('MB-E33.10.d · material/upsert no crea el muro', () => {
     const rock: ModelDoc = { ...baseDoc(), units: 'imperial', materials: [mat('roca', { cohesion: 5000, friction_angle: 45, unit_weight: 135 })], regions: [{ material: 'roca', polygon: square(0, 0, 10, 10) }] };
     const next = reduce(fresh(rock), { type: 'units/set', units: 'SI' });
     expect(next.doc.units).toBe('imperial');
-    expect(next.refusal?.text).toBe(TEXT);
+    // MB-E33.11.b: el mismo texto que el diálogo (que deja la opción deshabilitada), con lo que hay que hacer.
+    expect(next.refusal?.text).toBe('Cambiar solo la etiqueta haría que «roca» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente: use «Convertir los valores».');
   });
 });
 
@@ -121,18 +122,14 @@ describe('MB-E33.10.d · los formularios saben si el reductor rechazó', () => {
   });
 });
 
-describe('MB-E33.10.e · «Solo cambiar la etiqueta» (units/set) con el muro en el modelo', () => {
-  const UNITS_TEXT = 'El modelo tiene el muro del puente: para cambiar el sistema de unidades use «Convertir los valores».';
+describe('MB-E33.10.e y MB-E33.11.b · «Solo cambiar la etiqueta» (units/set) con el muro en el modelo', () => {
+  const T_CONVERT = 'Cambiaría la resistencia del muro del puente sin convertirla: use «Convertir los valores».';
+  const T_SI_FIRST = 'Cambie primero la etiqueta a «SI» (el muro ya cuenta en SI) y después use «Convertir los valores».';
   const wall = (over: Partial<Material> = {}): Material => ({ id: RIGID_MATERIAL_ID, name: RIGID_NAME, model: 'mohr_coulomb', unit_weight: 24, cohesion: 3500, friction_angle: 40, ...over });
   const withWall = (m: Material): ModelDoc => ({ ...baseDoc(), materials: [mat('m1'), m], regions: [{ material: 'm1', polygon: square(0, 0, 10, 10) }, { material: m.id, polygon: square(10, 0, 20, 10) }] });
 
-  it('RIGID_UNITS_LABEL_TEXT es el del contrato', () => {
-    expect(RIGID_UNITS_LABEL_TEXT).toBe(UNITS_TEXT);
-  });
-
-  it('se rechaza con el muro por (b), por (a) y en imperial, sin tocar el documento, el historial ni la revisión', () => {
+  it('se rechaza lo que quitaría la protección (por propiedades, y en imperial), sin tocar el documento, el historial ni la revisión', () => {
     for (const [doc, to] of [
-      [withWall(wall()), 'imperial'],
       [withWall(wall({ id: 'pantalla', name: 'Pantalla', cohesion: 5000, friction_angle: 45 })), 'imperial'],
       [{ ...withWall(wall({ id: 'pantalla', name: 'Pantalla', cohesion: 5000 * UNIT_FACTORS.stress, friction_angle: 45 })), units: 'imperial' }, 'SI'],
     ] as [ModelDoc, string][]) {
@@ -142,8 +139,22 @@ describe('MB-E33.10.e · «Solo cambiar la etiqueta» (units/set) con el muro en
       expect(next.doc).toBe(s.doc);
       expect(next.history).toBe(s.history);
       expect(next.revision).toBe(s.revision);
-      expect(next.refusal).toEqual({ n: 1, text: UNITS_TEXT });
+      expect(next.refusal).toEqual({ n: 1, text: T_CONVERT });
     }
+  });
+
+  it('con el muro por id y nombre la etiqueta no lo desprotege: el invariante la acepta (la regla de 10.e ya no es aparte)', () => {
+    const next = reduce(fresh(withWall(wall())), { type: 'units/set', units: 'imperial' });
+    expect(next.refusal).toBeUndefined();
+    expect(next.doc.units).toBe('imperial');
+  });
+
+  it('un sistema sin convención: «SI» entra sin tocar el muro; la imperial se rechaza con el texto de qué hacer primero', () => {
+    const doc = { ...withWall(wall({ id: 'pantalla', name: 'Pantalla', cohesion: 5000, friction_angle: 45 })), units: 'kPa' };
+    const si = reduce(fresh(doc), { type: 'units/set', units: 'SI' });
+    expect(si.refusal).toBeUndefined();
+    expect(si.doc.materials).toEqual(doc.materials);
+    expect(reduce(fresh(doc), { type: 'units/set', units: 'imperial' }).refusal?.text).toBe(T_SI_FIRST);
   });
 
   it('«Convertir los valores» (units/convert) sí se acepta y el muro sigue protegido', () => {
@@ -152,11 +163,13 @@ describe('MB-E33.10.e · «Solo cambiar la etiqueta» (units/set) con el muro en
     expect(next.doc.units).toBe('imperial');
   });
 
-  it('sin el muro (o con el muro ya reasignado y quitado), la etiqueta se cambia como siempre', () => {
+  it('sin el muro la etiqueta se cambia como siempre; con el material del muro sin región, el texto lo nombra; quitado el material, entra', () => {
     expect(reduce(fresh(), { type: 'units/set', units: 'imperial' }).doc.units).toBe('imperial');
-    const reassigned = reduce(fresh(withWall(wall())), { type: 'region/setMaterial', regionIndex: 1, materialId: 'm1' });
-    expect(reduce(reassigned, { type: 'units/set', units: 'imperial' }).refusal?.text).toBe(UNITS_TEXT); // el material sigue en el modelo, aunque sin uso
-    const removed = reduce(reassigned, { type: 'material/remove', materialId: RIGID_MATERIAL_ID });
+    const reassigned = reduce(fresh(withWall(wall({ id: 'pantalla', name: 'Pantalla', cohesion: 5000, friction_angle: 45 }))), { type: 'region/setMaterial', regionIndex: 1, materialId: 'm1' });
+    const refused = reduce(reassigned, { type: 'units/set', units: 'imperial' });
+    expect(refused.refusal?.text).toBe('El material «Pantalla» del muro sigue en la lista aunque ninguna región lo usa: quítelo en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».');
+    expect(refused.refusal?.text).not.toContain('El modelo tiene el muro del puente');
+    const removed = reduce(reassigned, { type: 'material/remove', materialId: 'pantalla' });
     const set = reduce(removed, { type: 'units/set', units: 'imperial' });
     expect(set.refusal).toBeUndefined();
     expect(set.doc.units).toBe('imperial');
@@ -168,4 +181,3 @@ describe('MB-E33.10.e · «Solo cambiar la etiqueta» (units/set) con el muro en
     expect(next.refusal).toBeUndefined();
   });
 });
-

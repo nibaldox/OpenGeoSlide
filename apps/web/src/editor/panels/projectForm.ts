@@ -2,9 +2,9 @@
 // Campos reales: `Meta` de `engine/types.ts` y `$defs/meta` del esquema `schema/ogs-0.2.schema.json` tienen solo `id`,
 // `title` y `notes` (`additionalProperties: false`). La «descripción» del panel es `notes`; el esquema no tiene «autor».
 
-import { RIGID_UNITS_LABEL_TEXT } from '../../bridge/rigidMaterial';
 import type { ConfirmOptions } from '../../ui/confirmQueue';
 import type { EditorCommand, ModelDoc } from '../types';
+import { unitsLabelRefusal } from '../state/protection';
 import { isImperialUnits } from '../state/units';
 import { unitLabels } from './forms';
 
@@ -105,16 +105,17 @@ export interface UnitsDialog {
 }
 
 /**
- * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `wall` (el modelo tiene el
- * muro del puente, MB-E33.10.e) «Solo cambiar la etiqueta» queda deshabilitada y su descripción dice por qué; lo demás no cambia.
+ * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `labelRefusal` (el texto de
+ * `unitsLabelRefusal`: el invariante de la protección del muro quitaría la protección con ese cambio, MB-E33.11.b) «Solo cambiar la etiqueta» queda
+ * deshabilitada y su descripción dice qué hacer; lo demás no cambia.
  */
-export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, wall = false): UnitsDialog {
+export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, labelRefusal: string | null = null): UnitsDialog {
   const name = to === 'imperial' ? 'imperial' : 'SI';
   const t = unitLabels(to);
   const f = unitLabels(from.kind === 'imperial' ? 'imperial' : 'SI');
   const cancel: UnitsDialogOption = { id: 'cancel', label: 'Cancelar', description: 'Mantiene las unidades y los valores actuales.', recommended: false };
-  const labelOnly: UnitsDialogOption = wall
-    ? { id: 'label', label: 'Solo cambiar la etiqueta', description: RIGID_UNITS_LABEL_TEXT, recommended: false, disabled: true }
+  const labelOnly: UnitsDialogOption = labelRefusal !== null
+    ? { id: 'label', label: 'Solo cambiar la etiqueta', description: labelRefusal, recommended: false, disabled: true }
     : { id: 'label', label: 'Solo cambiar la etiqueta', description: unitsChangeConfirm(from, to).message, recommended: false };
   const intro = `El modelo pasa a unidades ${name} (${t.length}, ${t.unitWeight}, ${t.stress}).`;
   if (from.kind === 'other') {
@@ -122,7 +123,7 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, wall = fals
       title: 'Cambiar el sistema de unidades',
       intro: `${intro} El sistema actual («${from.raw}») no tiene una convención conocida, así que no se pueden convertir los valores.`,
       options: [labelOnly, cancel],
-      defaultOption: wall ? 'cancel' : 'label',
+      defaultOption: labelRefusal !== null ? 'cancel' : 'label',
     };
   }
   const gammaW = to === 'imperial' ? ' El peso del agua pasa de 9,81 kN/m³ a 62,45 pcf (y se escribe explícito).' : ' El peso del agua vuelve a su equivalente en kN/m³.';
@@ -136,6 +137,11 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, wall = fals
     recommended: true,
   };
   return { title: 'Cambiar el sistema de unidades', intro, options: [convert, labelOnly, cancel], defaultOption: 'convert' };
+}
+
+/** El diálogo de cambiar a `to` el modelo `doc`: «Solo cambiar la etiqueta» la decide el invariante de la protección del muro (MB-E33.11.b). */
+export function unitsDialogFor(doc: Pick<ModelDoc, 'materials' | 'units' | 'regions'>, to: UnitsKind): UnitsDialog {
+  return unitsChangeDialog(currentUnits(doc), to, unitsLabelRefusal(doc, to));
 }
 
 /** `units/convert` (valores reescritos, FS invariante), o `null` si ya está en `to` o el sistema actual no tiene convención conocida. */

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME } from '../../bridge/rigidMaterial';
 import type { Material } from '../../engine/types';
-import { protectionBreach } from './protection';
+import { protectionBreach, unitsLabelRefusal } from './protection';
 import { UNIT_FACTORS } from './units';
 
 const base = (over: Partial<Material> = {}): Material => ({ id: 'arena', name: 'Arena', model: 'mohr_coulomb', unit_weight: 18, cohesion: 5, friction_angle: 30, ...over });
@@ -92,3 +92,64 @@ describe('protectionBreach · created (un material pasa a ser protegido, MB-E33.
   });
 });
 
+
+// MB-E33.11.b (R-Q-02 y R-Q-03): «Solo cambiar la etiqueta» la decide el invariante (`protectionBreach`) con el documento tal como quedaría; la
+// respuesta es el texto que dice qué hacer, o `null` si se ofrece.
+describe('unitsLabelRefusal', () => {
+  const T_CONVERT = 'Cambiaría la resistencia del muro del puente sin convertirla: use «Convertir los valores».';
+  const T_SI_FIRST = 'Cambie primero la etiqueta a «SI» (el muro ya cuenta en SI) y después use «Convertir los valores».';
+  const T_UNUSED = (name: string): string =>
+    `El material «${name}» del muro sigue en la lista aunque ninguna región lo usa: quítelo en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».`;
+  const poly = [[0, 0], [1, 0], [1, 1], [0, 1]] as [number, number][];
+  const model = (materials: Material[], used: string[], units = 'SI') => ({ materials, units, regions: used.map((material) => ({ material, polygon: poly })) });
+
+  it('sistema conocido, muro por propiedades en una región: se deshabilita con «Convertir los valores»', () => {
+    expect(unitsLabelRefusal(model([base(), wallA()], ['arena', 'pantalla']), 'imperial')).toBe(T_CONVERT);
+  });
+
+  it('imperial con el muro convertido: volver a SI solo con la etiqueta también se deshabilita', () => {
+    const wall = wallA({ cohesion: RIGID_COHESION * UNIT_FACTORS.stress });
+    expect(unitsLabelRefusal(model([base(), wall], ['pantalla'], 'imperial'), 'SI')).toBe(T_CONVERT);
+  });
+
+  it('sin muro, o con un suelo natural de 5000 psf en imperial (no es el muro), se ofrece', () => {
+    expect(unitsLabelRefusal(model([base()], ['arena']), 'imperial')).toBeNull();
+    expect(unitsLabelRefusal(model([base({ cohesion: 5000, friction_angle: 30 })], ['arena'], 'imperial'), 'SI')).toBeNull();
+  });
+
+  it('el muro por id y nombre no pierde la protección con la etiqueta: lo decide el invariante, no una regla aparte', () => {
+    expect(unitsLabelRefusal(model([base(), wallB()], ['arena', RIGID_MATERIAL_ID]), 'imperial')).toBeNull();
+  });
+
+  it('sistema sin convención conocida: «SI» se ofrece (el muro ya cuenta en SI) y la imperial dice qué hacer primero', () => {
+    const doc = model([base(), wallA()], ['arena', 'pantalla'], 'kPa');
+    expect(unitsLabelRefusal(doc, 'SI')).toBeNull();
+    expect(unitsLabelRefusal(doc, 'imperial')).toBe(T_SI_FIRST);
+  });
+
+  it('el material del muro sin región: el texto nombra el material y no dice «El modelo tiene el muro del puente»', () => {
+    const text = unitsLabelRefusal(model([base(), wallA()], ['arena']), 'imperial');
+    expect(text).toBe(T_UNUSED('Pantalla'));
+    expect(text).not.toContain('El modelo tiene el muro del puente');
+  });
+
+  it('el muro sin región con el sistema desconocido sigue mandando primero a «SI» (desde ahí se puede convertir)', () => {
+    expect(unitsLabelRefusal(model([base(), wallA()], ['arena'], 'kPa'), 'imperial')).toBe(T_SI_FIRST);
+  });
+
+  it('con un muro en una región y otro sin región manda convertir (convertir resuelve los dos)', () => {
+    const otro = wallA({ id: 'otro', name: 'Otro' });
+    expect(unitsLabelRefusal(model([base(), wallA(), otro], ['arena', 'pantalla']), 'imperial')).toBe(T_CONVERT);
+  });
+
+  it('la misma etiqueta no es un cambio', () => {
+    expect(unitsLabelRefusal(model([base(), wallA()], ['pantalla']), 'SI')).toBeNull();
+  });
+
+  it('un suelo que pasaría a valer 5000 kPa con 45° al cambiar la etiqueta se rechaza (`created`) y el texto dice que se convierta', () => {
+    const suelo = base({ cohesion: RIGID_COHESION * UNIT_FACTORS.stress, friction_angle: 45 });
+    const text = unitsLabelRefusal(model([suelo], ['arena']), 'imperial');
+    expect(text).toContain('«Arena»');
+    expect(text).toContain('Convertir los valores');
+  });
+});
