@@ -408,7 +408,7 @@ fn the_nominal_sd_of_the_triangular_is_stable_in_narrow_windows() {
         v.prepare();
         let err = (v.sd / want - 1.0).abs();
         worst = worst.max(err);
-        if !(err <= rel) {
+        if err.is_nan() || err > rel {
             bad.push(format!(
                 "{}: nominal sd {:e} against {want:e}",
                 case["name"].as_str().unwrap(),

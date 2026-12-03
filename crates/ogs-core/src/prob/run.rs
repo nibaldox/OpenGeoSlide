@@ -1591,7 +1591,10 @@ mod tests {
             (fos.mean, fos.at_model_values),
             (None, Some(t.fos_at_model_values))
         );
-        assert!(out.warnings.is_empty() && t.not_at_mean.is_empty());
+        // No `taylor_not_at_mean` (untruncated lognormals); since E19e.2 it does say that the PoF with β normal (0.465 %) and with β
+        // lognormal (0.158 %) differ by more than 10 %.
+        assert_eq!(out.warnings, ["taylor_distribution_sensitive"]);
+        assert!(t.not_at_mean.is_empty());
         // F(values of the model) of Taylor is the deterministic FS, bit by bit.
         assert_eq!(Some(t.fos_at_model_values), report.results[0].fos);
     }
