@@ -52,4 +52,4 @@ Las dos dieron **APTO CON CORRECCIONES**. El arbitraje es el contrato MB-E37 (`b
 
 - La batería de búsqueda fina con n de 60 a 120 en todos los muros y las cargas.
 - Accesibilidad automatizada y anchos móviles.
-- Las 51 diferencias de identidad del corpus: las volvió a medir el coordinador (MB-E37, nota de identidad).
+- Las 51 diferencias de identidad del corpus las volvió a medir el coordinador: todas en M-P y sin cambio de superficie crítica (MB-E37.10).

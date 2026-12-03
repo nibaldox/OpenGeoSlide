@@ -2102,3 +2102,30 @@ MB-E33.10.c, MB-E34.5 y MB-E35.5 donde los toca.
      - el caso de 1, con un modelo propio con el círculo por el aire sobre el muro, comprobando las seis salidas;
      - el recorrido de 2: crear un suelo 5000/45, reasignar la región del muro, «Quitar» y el texto;
      - «Ir al campo» de 3.
+
+10. **Nota de identidad (coordinador, después del arbitraje).** Se volvió a medir la identidad del corpus de
+    `mbf-e36` contra el motor de `a2bc7a9b`: 232 modelos, con `--include-v08` y `--jobs 8`. Hay **51 diferencias en
+    10 modelos**. Corresponden a 11 pares modelo-variante: 9 de ellos con sus 5 variantes y 2 con 3.
+    - Para cada par se corrieron los dos motores sobre los mismos documentos de entrada y se compararon los informes
+      campo por campo.
+    - **Todas están en Morgenstern-Price y ninguna cambia la superficie crítica.**
+    - En siete búsquedas solo cambia el conteo `search.valid`:
+      - V001: 5666 → 5667, en `own` y `search`;
+      - V002: 7263 → 7262;
+      - V023: 2605 → 2606;
+      - D04: 8975 → 8974;
+      - D11: 7169 → 7147;
+      - D30: 6293 → 6288;
+      - `rajo_estratificado`: 5463 → 5461.
+    - En dos superficies fijas cambian el FS y λ:
+      - D09: FS 0,42541212923 → 0,42541213277, relativo 1,8e-8;
+      - D13: relativo 2,8e-9.
+    - En V014 cambia solo λ, relativo 2,7e-12.
+
+    La causa es la esperada de MB-E36: el barrido de λ con otro f̄ deja otros intervalos de Brent y cambia cuáles
+    círculos marginales convergen. Se acepta.
+11. **Entrega E37-W** (`c3b7051f`…`6f8ad01c`), aceptada.
+    - El rojo: 30 pruebas unitarias y 19 comprobaciones de Chrome fallaban antes del cambio.
+    - `lastRoleCause` (`protection.ts`) detecta el caso de 2 y `lastRoleText` (`rigidMaterial.ts`) arma el texto.
+    - El texto de «Solo cambiar la etiqueta» no cambia: el rechazo ya explica qué hacer.
+    - La garantía vigente es la del punto 4. El punto 5 de MB-E35 queda reemplazado.
