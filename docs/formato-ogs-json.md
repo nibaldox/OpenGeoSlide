@@ -4071,14 +4071,16 @@ convención, no por el esquema (que lo acepta como cualquier otro material de Mo
 
 Un material de un talud es **muro rígido** si cumple una de estas dos condiciones:
 
-1. tiene exactamente las propiedades del puente: `cohesion = 5000` y `friction_angle = 45` (comparación exacta, sin
-   tolerancia), con cualquier `id` y `name`; o
-2. tiene `id = "muro-rigido"` y `name = "Muro (región rígida)"`, con cualquier propiedad.
+1. tiene las propiedades del puente, **en SI**: `cohesion` convertida a kPa con las unidades del documento (el factor de «Convertir los
+   valores»: en un documento `imperial`, psf ÷ 20,885434…) igual a `5000` con tolerancia relativa de 1e-9, y `friction_angle = 45`
+   exacto, con cualquier `id` y `name`. En un documento `imperial` el muro convertido es `cohesion ≈ 104427,17` (psf); `cohesion = 5000`
+   en un documento `imperial` (≈ 239 kPa, por ejemplo una roca meteorizada) **no** cumple la condición; o
+2. tiene `id = "muro-rigido"` y `name = "Muro (región rígida)"`, con cualquier propiedad y en cualquier sistema de unidades.
 
 Qué cambia cuando un material es el muro rígido:
 
 - si la base de alguna dovela de cualquier método queda en él, el FS **no es válido para la estabilidad global** y la
-  aplicación lo marca así (chip, resumen, tabla, Informe y PDF), con o sin el origen del muro;
+  aplicación lo marca así (chip, resumen, tabla, Informe, PDF y CSV), con o sin el origen del muro;
 - el puente talud → muro no trata ese talud como un terreno: remite al muro original.
 
 Un material con `id = "muro-rigido"` que no cumple ninguna de las dos condiciones (por ejemplo, un suelo natural que se
@@ -4086,13 +4088,21 @@ llamó así, o el muro con el nombre y las propiedades editados) **no se trata c
 de diagnósticos lo dice con una nota («El material «…» usa el identificador reservado «muro-rigido» pero no tiene las
 propiedades de la región rígida del puente; no se trata como muro»). Evite ese `id` en un suelo propio.
 
-En la aplicación, el material del muro no se edita en el editor de taludes (MB-E33.9).
+**Límite de un archivo con un material natural que cumple el criterio.** El formato no distingue un muro de un suelo con esas cifras:
+un archivo con una roca o un suelo de `cohesion = 5000` kPa y `friction_angle = 45` (en `SI`; en `imperial`, `cohesion ≈ 104427,17`), o con
+el `id` y el `name` reservados, se trata como muro. La aplicación lo protege y marca el FS como no válido si una base cae en él. Para
+usarlo como suelo, escriba otro valor (por ejemplo, `5100`). Un rol estructural explícito requeriría una versión nueva del formato; no existe
+hoy.
 
-En el editor de taludes, el material que cumple el criterio está protegido: el panel Materiales lo muestra solo para leer y la
-acción `material/upsert` rechaza cualquier cambio. En la aplicación no hay forma de quitar la protección de un muro sin quitar el muro
-del modelo (asignar su región a otro material). Solo la edición a mano del archivo que cambia a la vez el `name` y las propiedades puede
-hacerlo, y entonces la aplicación no puede saber que era el muro (un rol estructural explícito en el formato requeriría una versión
-nueva; no existe hoy).
+**Garantía en la aplicación (MB-E33.9 y MB-E33.10).** En el editor de taludes el material que cumple el criterio está protegido: el panel
+Materiales lo muestra solo para leer (con sus leyes y tablas: residual, anisotropía, juntas, curva τ–σ′n, Hoek-Brown y SHANSEP) y el
+reductor rechaza cualquier acción que lo cambie, que deje de serlo con el mismo `id`, que agregue una copia suya sin protección (como
+«Dividir región», que conserva el material en las dos partes, o la conversión de unidades), que cree el criterio a mano (`material/upsert`
+de un material con `cohesion = 5000` y `friction_angle = 45`, o con el `id` y el `name` reservados) o que cambie solo la etiqueta de
+`units` mientras el muro está en el modelo («Convertir los valores» sí). En la aplicación, ninguna acción quita la protección de un material
+del muro ni crea una copia sin protección; el muro solo sale del modelo al asignar su región a otro material, y entonces el FS es el de ese
+material. Fuera de la aplicación, editar a mano el archivo puede quitar la protección (cambiar a la vez el `name` y las propiedades), y
+entonces la aplicación no puede saber que era el muro.
 
 ## Qué valida el esquema y qué solo el motor
 
