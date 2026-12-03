@@ -620,6 +620,8 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
       ...(withSat && gammaSat !== null ? { unit_weight_sat: gammaSat } : {}),
       cohesion: RIGID_COHESION,
       friction_angle: RIGID_FRICTION,
+      // MB-E35.4: el rol explícito del muro (formato 0.9). La revisión, el editor y la protección lo reconocen por él, no por las cifras ni por el id.
+      role: 'rigid_wall',
     });
     materials.push(soilMaterial('suelo-retenido', 'Suelo retenido', retained), soilMaterial('suelo-bajo-fondo', 'Suelo bajo el fondo', below));
     materials.push(rigidMaterial('muro-rigido', RIGID_NAME, rigidGamma, retained.gammaSat));
@@ -634,7 +636,7 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     const gw = isRec(water) && typeof water.unit_weight === 'number' ? water.unit_weight : 9.81;
     const model: ModelDoc = {
       format: 'opengeoslide',
-      version: reinforcements.length > 0 ? '0.4' : '0.3',
+      version: '0.9', // MB-E35.4: la mínima que exige el rol del material rígido (con o sin anclajes)
       meta: {
         id: 'estabilidad-global',
         title: `Estabilidad global de «${title}»`,
