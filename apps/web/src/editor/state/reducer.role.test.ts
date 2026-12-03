@@ -164,7 +164,10 @@ describe('MB-E35.3 · el material con rol es de solo lectura; lo demás se edita
   it('quitar el material con rol cuando hay un suelo de 5000/45 se rechaza: el suelo pasaría a ser el muro por el criterio heredado', () => {
     const doc: ModelDoc = { ...roleDoc(), regions: roleDoc().regions.filter((r) => r.material !== 'concreto') };
     const next = reduce(fresh(doc), { type: 'material/remove', materialId: 'concreto' });
-    expect(next.refusal?.text).toContain('está reservado al muro que crea el puente');
+    // MB-E37.2: el texto nombra la causa (el suelo que se leería como el muro), no el genérico de «reservado».
+    expect(next.refusal?.text).toBe(
+      'Sin «Concreto» el modelo ya no tendría un material con rol, y «Roca» (c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados) se leería como el muro: cambie antes ese material.',
+    );
     expect(next.doc).toBe(fresh(doc).doc);
   });
 });

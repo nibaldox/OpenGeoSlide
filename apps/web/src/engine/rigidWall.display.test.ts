@@ -49,11 +49,11 @@ describe.skipIf(!slopeWasmBuilt)('MB-E35.2: el aviso del muro en cada lugar dond
     expect(html(undefined)).not.toContain('36 de 52');
   });
 
-  it('Diagnósticos: una incidencia del motor por método, con la ruta a los materiales y el nombre del método', async () => {
+  it('Diagnósticos: una incidencia del motor por método, con la ruta a la tarjeta del muro y el nombre del método', async () => {
     const r = await run();
     const issues = issuesFromReport(r.report, r.doc.materials).filter((i) => i.code === RIGID_WALL_CROSSED);
     expect(issues).toHaveLength(2);
-    expect(issues.every((i) => i.severity === 'nota' && i.path === '/materials' && i.text.endsWith(TEXT))).toBe(true);
+    expect(issues.every((i) => i.severity === 'nota' && i.path === '/materials/1/role' && i.text.endsWith(TEXT))).toBe(true);
   });
 
   it('el informe (PDF) lista el aviso en «Avisos y notas» con el texto completo', async () => {
