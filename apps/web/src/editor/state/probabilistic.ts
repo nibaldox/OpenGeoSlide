@@ -244,6 +244,18 @@ export interface ProbIssue {
 }
 
 const BASE = '/analysis/probabilistic';
+
+/**
+ * Los espacios de `char::is_whitespace` de Rust (la propiedad Unicode White_Space): U+0009 a U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 a U+200A,
+ * U+2028, U+2029, U+202F, U+205F y U+3000. No es `String.prototype.trim` (quita U+FEFF y no U+0085): el motor, la referencia y la web usan esta lista (E19d.8).
+ */
+const RUST_SPACE = '\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const EDGE_SPACE = new RegExp(`^[${RUST_SPACE}]|[${RUST_SPACE}]$`);
+
+/** ¿`id` empieza o termina con un espacio? (E-04, E19d.8). */
+export function hasEdgeSpace(id: string): boolean {
+  return EDGE_SPACE.test(id);
+}
 const MIN_SAMPLES = 10;
 const MAX_SAMPLES = 100_000;
 const MAX_SEED = 9_007_199_254_740_991;
@@ -303,8 +315,8 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
       failed.add(i);
       push(eid, text, path, id);
     };
-    if (id === '') {
-      fail('E-04', `el id de la variable ${i} está vacío: debe tener al menos un carácter`, `${vb}/id`);
+    if (id === '' || hasEdgeSpace(id)) {
+      fail('E-04', `el id de la variable ${i} está vacío o tiene espacios al inicio o al final`, `${vb}/id`);
       ids.push(id);
       return;
     }

@@ -1,7 +1,11 @@
 ok  E-01   InvalidModel: analysis.probabilistic requiere version "0.9"
 ok  E-02   InvalidModel: analysis.probabilistic.variables está vacío
 ok  E-03   InvalidModel: analysis.probabilistic requiere reliability, sensitivity o ambos
-ok  E-04   InvalidModel: el id de la variable 0 está vacío: debe tener al menos un carácter
+ok  E-04   InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04c  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04d  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04e  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04f  OK (espacios dentro del id y U+FEFF al final: no son espacios de borde)
 ok  E-04b  InvalidModel: id de variable duplicado: 'x'
 ok  E-05   InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
 ok  E-05b  InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
@@ -38,4 +42,4 @@ ok  E-20b  InvalidModel: analysis.probabilistic.sensitivity.span_sd debe ser fin
 ok  E-22   OK en la validación (10 > 2 + 1); el motor falla en la muestra si C_S no es definida positiva (ver E-22 en PROPUESTA §6)
 ok  R-1    OK: bajo strength_state = residual, `cohesion` apunta a residual.cohesion (2): el valor del modelo es 2 y está en [1, 30]
 
-casos: 39 fallos: 0
+casos: 43 fallos: 0

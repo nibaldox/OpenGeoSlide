@@ -1064,6 +1064,16 @@ def target_key(t: dict) -> tuple:
     return ("water", t["water"]) if "water" in t else ("seismic", t.get("seismic"))
 
 
+# Los espacios de `char::is_whitespace` de Rust (la propiedad Unicode White_Space): `str.strip()` de Python quita además U+001C a U+001F, y
+# `trim()` de JavaScript quita U+FEFF y no U+0085, así que el motor, la referencia y la web comparten esta lista (E19d.8).
+_RUST_WHITESPACE = "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+
+def _rust_trim(text: str) -> str:
+    """`str::trim()` de Rust: sin los espacios Unicode (White_Space) del inicio y del final."""
+    return text.strip(_RUST_WHITESPACE)
+
+
 def validate_probabilistic(model: dict) -> list[Variable]:
     """Valida `analysis.probabilistic` en el orden de PROPUESTA §6 y devuelve las variables listas (con `prepare()` hecho).
     Lanza `InvalidModel` con el primer error."""
@@ -1082,8 +1092,8 @@ def validate_probabilistic(model: dict) -> list[Variable]:
     seen: dict[tuple, str] = {}
     for i, v in enumerate(vs):
         vid = v.get("id", "")
-        if vid == "":
-            raise InvalidModel(f"el id de la variable {i} está vacío: debe tener al menos un carácter")  # E-04
+        if vid == "" or _rust_trim(vid) != vid:  # E-04 (E19d.8): vacío o con espacios al inicio o al final
+            raise InvalidModel(f"el id de la variable {i} está vacío o tiene espacios al inicio o al final")
         if any(o.id == vid for o in out):
             raise InvalidModel(f"id de variable duplicado: '{vid}'")  # E-04b
         t = v.get("target") or {}
