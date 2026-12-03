@@ -2041,3 +2041,91 @@ vez de 0,665, y el barrido llega a λ = −5,8. Corrección de causa; manda sobr
      y una superficie con muy poca masa y fuerzas de anclaje o de franja que dominan puede quedar sin raíz.
    - CHANGELOG, en «Corregido», con el antes y el después del FHWA con n = 90.
    - La tabla «a resolución comparable» de MB-E33.8 no usa los M-P de motores anteriores con n ≥ 90.
+
+### MB-E37 · Arbitraje de la revisión RMI (lentes S y T) sobre `4ba8db71`
+
+Evidencia: `docs/reviews/RMI.md` (resumen del arbitraje) y los informes de las lentes, S (Antigravity, web y formato) y
+T (Terra, cálculo). Las dos dieron «APTO CON CORRECCIONES». La lente T confirmó MB-E36 con modelos propios y cSlope: no
+encontró raíces perdidas ni otras raíces espurias, y el rol no cambia la física. Manda sobre MB-E31.4, MB-E32.1,
+MB-E33.10.c, MB-E34.5 y MB-E35.5 donde los toca.
+
+1. **El cruce del muro se cuenta solo con bases de suelo (R-S-01, adoptado como MEDIA).** «Una base en el material del
+   muro» (MB-E31.4, MB-E32.1) es una base **no inerte**, con la misma regla de MB-E35.7.a, en los dos modos (con rol y
+   heredado). Una dovela aérea toma el `material` de la región que tiene debajo (`slicer.rs`), así que una superficie que
+   pasa por el aire sobre el muro hoy bloquea el FS en las seis salidas aunque el motor no avise `rigid_wall_crossed`.
+   `bridge/wallReview.ts` usa el predicado de inerte que exporta `engine/rigidWall.ts`; no hay una segunda copia. La
+   medida al pie (`depth < 0`) no cambia. Es el lado conservador, pero contradice el aviso del motor.
+2. **Quitar el último material con rol (R-S-02, adoptado como MEDIA).** Si quitar un material con rol (sin uso) deja el
+   documento sin ningún rol y otro material pasa entonces a cumplir el criterio heredado (5000/45 en SI, o el id y el
+   nombre reservados), el reductor lo sigue rechazando, porque ese suelo quedaría atrapado como muro (MB-E33.10.d). El
+   texto deja de ser `RIGID_RESERVED_TEXT` y nombra la causa: «Sin «{muro}» el modelo ya no tendría un material con
+   rol, y «{suelo}» (c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados) se leería como el muro: cambie antes
+   ese material.» Con varios suelos, «{a}» y «{b}» … se leerían. El resto de la invariante no cambia.
+3. **«Ir al campo» del aviso `rigid_wall_crossed` (R-S-03, adoptado).** En Diagnósticos, la incidencia lleva el `path`
+   del material con rol que nombra el aviso (`/materials/{i}/role`, que `issueNav` ya resuelve a la tarjeta), como pide
+   MB-E35.2, en lugar de `/materials`.
+4. **La garantía (R-S-04, adoptado como BAJA: el comportamiento es el contrato y solo el texto era impreciso).** El
+   punto 5 de MB-E35 y `limitaciones.md` dicen: «Un archivo editado a mano decide el modo: si quita el rol de todos los
+   materiales, vuelve al criterio heredado; si agrega el rol a otro material, solo los materiales con rol son el muro y
+   los demás se calculan como suelo, aunque tengan las propiedades o el id y el nombre del muro heredado.»
+5. **El nombre del muro al pasar de talud a muro (R-S-06, adoptado).** La fila de bloqueo de `slopeToWall` nombra el
+   material del muro que usa la región (el primero de la lista que cumple el predicado y tiene región), y no la
+   constante `RIGID_NAME`. Solo con `fromWall` y sin una región así usa la constante.
+6. **El comentario de `protection.ts` (R-S-07, adoptado).** Dice que, en el modo con rol, `copy` no se alcanza desde la
+   interfaz: ninguna acción clona el material con rol (`keepsWall` de «Dividir región»), y un suelo nuevo de 5000/45 es
+   válido (MB-E35.3).
+7. **Sin cambio:**
+   - **R-S-08.** El Informe y el PDF marcan «FS no válido» en cada método cuando el bloque bloquea (MB-E31.2), y la
+     tabla y el CSV lo marcan por método (MB-E32.1). Las dos cosas son el contrato: el bloqueo es de la estabilidad
+     global.
+   - **R-S-09.** `role` fuera de un material es un campo desconocido como cualquier otro.
+8. **Las cifras de las pilas (R-S-05, R-T-01 y R-T-02, adoptados).** Manda sobre la frase de MB-E34.5. Con las tablas de
+   X-34 (§ convergencia con la resolución), el eje en la cara subió el FS menos de un 0,3 % en los cuatro muros y con
+   todas las mallas. El eje en el centro lo subió de un 3 a un 6,5 % con mallas finas (n ≥ 45), y con la malla de 30³ del
+   puente llegó a 9,8 % en FHWA. Esa malla sobrestimó el FS con la pila al centro de un 2 a un 4,5 % en FHWA y d4, y
+   menos de un 1,5 % en m8 y S1.
+   - `PILES_NOTE`: «En cuatro muros en arena, contar las pilas como pilotes pasivos (presión de Ito y Matsui) subió el
+     FS menos de un 0,3 % con su eje en la cara de la franja y de un 3 a un 6,5 % con el eje en el centro (hasta un
+     9,8 % con la malla de búsqueda que crea el puente), y no hay un caso publicado que lo valide.»
+   - `limitaciones.md` dice lo mismo, con el detalle de la malla en los dos muros donde la diferencia fue mayor.
+     Ningún texto dice «conservador» ni «lado seguro».
+9. **Pruebas mínimas**, en rojo antes del cambio:
+   - Unitarias:
+     - una superficie con dovelas aéreas sobre el muro y sin base de suelo en él no bloquea, en los dos modos;
+     - una con una base de suelo en el muro sí bloquea;
+     - el rechazo de 2 con su texto, en singular y en plural, y quitar el muro cuando no hay ese suelo sigue
+       funcionando;
+     - el `path` de 3 con dos materiales con rol;
+     - el nombre de 5;
+     - los textos de 8.
+   - En Chrome, `docs/mb/e2e/muro_rol.mjs` agrega:
+     - el caso de 1, con un modelo propio con el círculo por el aire sobre el muro, comprobando las seis salidas;
+     - el recorrido de 2: crear un suelo 5000/45, reasignar la región del muro, «Quitar» y el texto;
+     - «Ir al campo» de 3.
+
+10. **Nota de identidad (coordinador, después del arbitraje).** Se volvió a medir la identidad del corpus de
+    `mbf-e36` contra el motor de `a2bc7a9b`: 232 modelos, con `--include-v08` y `--jobs 8`. Hay **51 diferencias en
+    10 modelos**. Corresponden a 11 pares modelo-variante: 9 de ellos con sus 5 variantes y 2 con 3.
+    - Para cada par se corrieron los dos motores sobre los mismos documentos de entrada y se compararon los informes
+      campo por campo.
+    - **Todas están en Morgenstern-Price y ninguna cambia la superficie crítica.**
+    - En siete búsquedas solo cambia el conteo `search.valid`:
+      - V001: 5666 → 5667, en `own` y `search`;
+      - V002: 7263 → 7262;
+      - V023: 2605 → 2606;
+      - D04: 8975 → 8974;
+      - D11: 7169 → 7147;
+      - D30: 6293 → 6288;
+      - `rajo_estratificado`: 5463 → 5461.
+    - En dos superficies fijas cambian el FS y λ:
+      - D09: FS 0,42541212923 → 0,42541213277, relativo 1,8e-8;
+      - D13: relativo 2,8e-9.
+    - En V014 cambia solo λ, relativo 2,7e-12.
+
+    La causa es la esperada de MB-E36: el barrido de λ con otro f̄ deja otros intervalos de Brent y cambia cuáles
+    círculos marginales convergen. Se acepta.
+11. **Entrega E37-W** (`c3b7051f`…`6f8ad01c`), aceptada.
+    - El rojo: 30 pruebas unitarias y 19 comprobaciones de Chrome fallaban antes del cambio.
+    - `lastRoleCause` (`protection.ts`) detecta el caso de 2 y `lastRoleText` (`rigidMaterial.ts`) arma el texto.
+    - El texto de «Solo cambiar la etiqueta» no cambia: el rechazo ya explica qué hacer.
+    - La garantía vigente es la del punto 4. El punto 5 de MB-E35 queda reemplazado.

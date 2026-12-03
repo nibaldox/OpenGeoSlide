@@ -3,7 +3,7 @@
 
 import { engineErrorCode, userMessage } from '../../engine/errors';
 import { describeWarning, warningContext, warningPath } from '../../engine/warnings';
-import type { RoleMaterial } from '../../engine/rigidWall';
+import { RIGID_WALL_CROSSED, type RoleMaterial } from '../../engine/rigidWall';
 import type { AnalysisReport, MethodKind, SolveStatus } from '../../engine/types';
 import type { Diagnostics, Issue } from '../types';
 
@@ -53,7 +53,8 @@ export function issuesFromReport(report: AnalysisReport, materials?: readonly Ro
         severity: info.severity,
         code: info.code,
         text: `${METHOD_NAME[r.method]}: ${info.text}`,
-        path: warningPath(code),
+        // MB-E37.3: el aviso del muro lleva el path del material con rol que nombra (`/materials/{i}/role`), no `/materials`.
+        path: code === RIGID_WALL_CROSSED && ctx.rigidWall !== undefined ? `/materials/${ctx.rigidWall.material}/role` : warningPath(code),
       });
     }
   }

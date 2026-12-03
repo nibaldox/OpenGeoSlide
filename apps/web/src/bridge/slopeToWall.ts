@@ -335,8 +335,10 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
 
   // MB-E31.9: un talud creado desde un muro (material rígido o su origen) no es un terreno: se abre el muro original.
   // MB-E33.1: el criterio es el de la revisión (`rigidMaterial.ts`): las propiedades del puente, o su id con su nombre. Un suelo que solo usa el id reservado no es un muro.
-  if (options.fromWall || regions.some((r) => materials.some((m) => m.id === r.material && isRigidMaterial(m, doc.units, materials)))) {
-    block('from-wall', 'Región del muro', `material «${RIGID_NAME}»`, FROM_WALL_TEXT, firstRegion);
+  // MB-E37.5: la fila nombra el material del muro que usa la región (el primero de la lista que cumple el predicado y tiene región); solo con `fromWall` y sin una región así, la constante.
+  const usedWall = materials.find((m) => isRigidMaterial(m, doc.units, materials) && regions.some((r) => r.material === m.id));
+  if (options.fromWall || usedWall !== undefined) {
+    block('from-wall', 'Región del muro', `material «${usedWall === undefined ? RIGID_NAME : usedWall.name || usedWall.id}»`, FROM_WALL_TEXT, firstRegion);
     return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
   }
 

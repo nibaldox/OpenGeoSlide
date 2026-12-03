@@ -12,13 +12,19 @@
 //   E. el editor (con el gancho `window.__ogsStore`, ver OGS_URL_HOOK): el reductor rechaza, con «El rol de muro rígido solo lo crea el diseño de muros.», quitar el rol, crear un
 //      material con rol (panel, paleta o pegado), agregárselo a otro material, duplicar el material con rol y reemplazar el documento sin el rol (importación «Reemplazar»); el rechazo
 //      no toca el documento ni el historial y se ve como mensaje; cambiar las cifras del muro se rechaza con el texto de su tarjeta; «Nuevo material» con 5000/45 entra.
+//   I. MB-E37.1: un círculo que pasa por el aire sobre el muro (sin una base de suelo en él) no bloquea el FS en ninguna de las seis salidas (chip, HUD, tabla, Informe, PDF y CSV), con rol y sin él
+//      (criterio heredado), y su FS es el del motor; el mismo documento con el círculo que corta el muro sí bloquea en las seis.
+//   Q. MB-E37.2: crear uno o dos suelos de 5000/45 en un documento del puente, reasignar la región del muro y pulsar «Quitar» sobre el muro sin uso: el rechazo nombra el muro y el suelo
+//      (singular y plural, sin «_»); el diálogo de unidades sigue mandando a quitarlo; cambiado el suelo, el muro se quita.
+//   C. MB-E37.3: «Ir al campo» de la nota `rigid_wall_crossed` en Diagnósticos enfoca el nombre del material con rol que la nota nombra (el del puente, y con dos materiales con rol el primero que
+//      la superficie cruza), no el primer material de la lista.
 //   X. axe a 390 en oscuro y a 1440 en claro, sin violaciones serias ni críticas, en el panel Materiales, los resultados y el informe, y ni errores de página ni de consola.
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core); el PDF se lee con `pdftotext`.
 // Uso: OGS_URL=http://127.0.0.1:5290/ OGS_URL_HOOK=http://127.0.0.1:5291/ OGS_Q=<carpeta con playwright-core y axe-core> OGS_BIN=<ogs> node docs/mb/e2e/muro_rol.mjs
 // Variables: OGS_URL (por omisión http://127.0.0.1:5195/), OGS_URL_HOOK (el servidor de una copia con el gancho `window.__ogsStore`, el de `docs/fase3/w1f/e2e/build_hook.sh`;
 // sin él el grupo E falla, no se omite), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_BIN (la CLI `ogs`, por omisión target/release/ogs del repositorio; sin ella el guion falla en vez de
-// saltarse el contraste con el motor), OGS_SOLO (recorridos tema-ancho, p. ej. `dark-390`), OGS_GRUPOS (los grupos que se corren: `p,a,s,r,e`; por omisión todos), OGS_CHROME, OUT (por omisión
+// saltarse el contraste con el motor), OGS_SOLO (recorridos tema-ancho, p. ej. `dark-390`), OGS_GRUPOS (los grupos que se corren: `p,a,s,r,e,i,q,c`; por omisión todos), OGS_CHROME, OUT (por omisión
 // $TMPDIR/muro_rol). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
 import { createRequire } from 'node:module';
@@ -37,8 +43,9 @@ const BASE = process.env.OGS_URL ?? 'http://127.0.0.1:5195/';
 const HOOK = process.env.OGS_URL_HOOK ?? null;
 const OUT = process.env.OUT ?? path.join(TMP, 'muro_rol');
 const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
+const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const OGS_BIN = process.env.OGS_BIN ?? fileURLToPath(new URL('../../../target/release/ogs', import.meta.url));
-const GRUPOS = new Set((process.env.OGS_GRUPOS ?? 'p,a,s,r,e').split(','));
+const GRUPOS = new Set((process.env.OGS_GRUPOS ?? 'p,a,s,r,e,i,q,c').split(','));
 const SOLO = process.env.OGS_SOLO ? new Set(process.env.OGS_SOLO.split(',')) : null;
 mkdirSync(OUT, { recursive: true });
 
@@ -53,6 +60,10 @@ const RECHAZO_ROL = 'El rol de muro rígido solo lo crea el diseño de muros.';
 const TARJETA_HEREDADA = 'Este material representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
 const RESERVADO =
   'c′ = 5000 kPa con φ′ = 45° (o el id «muro-rigido» con el nombre «Muro (región rígida)») está reservado al muro que crea el puente; use otro valor.';
+// MB-E37.2: el rechazo de quitar el último material con rol cuando un suelo pasaría a leerse como el muro.
+const COLA_QUITAR = '(c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados)';
+const QUITAR_UNO = (muro, suelo) => `Sin «${muro}» el modelo ya no tendría un material con rol, y «${suelo}» ${COLA_QUITAR} se leería como el muro: cambie antes ese material.`;
+const QUITAR_VARIOS = (muro, a, b) => `Sin «${muro}» el modelo ya no tendría un material con rol, y «${a}» y «${b}» ${COLA_QUITAR} se leerían como el muro: cambie antes esos materiales.`;
 const AVISO = (nombre, n, m) =>
   `La superficie pasa por el muro rígido «${nombre}» (${n} de ${m} bases): el FS de este método no vale para la estabilidad global; revise el modelo en el diseño de muros.`;
 const CHIP_BLOQUEADO = 'Bloqueado: la superficie cruza el muro';
@@ -291,6 +302,19 @@ const tarjetasDeMateriales = (page) =>
   page.evaluate(() => [...document.querySelectorAll('fieldset.ep-card')].map((c) => ({ id: c.querySelector('legend')?.textContent.replace(/^Material /, '').trim(), protegida: c.getAttribute('data-protected') === 'true' })));
 const captura = (page, nombre) => page.screenshot({ path: path.join(OUT, `${nombre}.png`) });
 
+/** En Resultados, pulsa «Ir al campo» de la primera nota del muro rígido de Diagnósticos y devuelve el campo enfocado (`data-path`) y la leyenda de su tarjeta. */
+async function irAlCampoDelAviso(page) {
+  await verResultados(page);
+  const nota = page.locator('.ep-issue-item button.ep-issue', { hasText: 'pasa por el muro rígido' }).first();
+  await nota.waitFor({ state: 'visible', timeout: 15000 });
+  await nota.click();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    return { ruta: el?.getAttribute('data-path') ?? null, leyenda: el?.closest('fieldset')?.querySelector('legend')?.textContent.trim() ?? null };
+  });
+}
+
 // ───────────────────────── P. el documento del puente ─────────────────────────
 
 /** Deja `puente.ogs.json` (el guardado del talud desde FHWA) y devuelve el documento leído. */
@@ -368,15 +392,19 @@ async function grupoAviso(page, tag, clave) {
   await page.locator('#view-report').click();
   await page.waitForTimeout(300);
   check(`${tag}: informe: axe sin violaciones serias ni críticas (X)`, (await axeSerious(page)).length === 0, { violaciones: await axeSerious(page) });
+  // MB-E37.3: «Ir al campo» de la nota del muro lleva al nombre del material con rol del puente (no al primer material de la lista).
+  const iMuro = doc.materials.findIndex((x) => x.role === 'rigid_wall');
+  const destino = await irAlCampoDelAviso(page);
+  check(`${tag}: «Ir al campo» de la nota del muro enfoca el nombre del material con rol (/materials/${iMuro}/name), no el primer material`, iMuro > 0 && destino.ruta === `/materials/${iMuro}/name` && destino.leyenda === 'Material muro-rigido', { destino, iMuro });
 }
 
 // ───────────────────────── S. un suelo propio de 5000/45 en un documento del puente ─────────────────────────
 
 /** Agrega «Roca propia» con c′ = 5000 y φ′ = 45 con «Nuevo material…» y devuelve el texto del rechazo (o `null` si entró). */
-async function nuevoMaterial5000(page) {
+async function nuevoMaterial5000(page, nombre = 'Roca propia') {
   await verMateriales(page);
   await page.getByRole('button', { name: 'Nuevo material…', exact: true }).click();
-  await page.getByLabel(/^Nuevo material: Nombre/).fill('Roca propia');
+  await page.getByLabel(/^Nuevo material: Nombre/).fill(nombre);
   await page.getByLabel(/^Nuevo material: Cohesión c/).fill('5000');
   await page.getByLabel(/^Nuevo material: Ángulo de fricción φ/).fill('45');
   await page.getByRole('button', { name: 'Agregar material', exact: true }).click();
@@ -545,6 +573,174 @@ async function grupoEditor(browser, rec, clave, tag, puente) {
   }
 }
 
+// ───────────────────────── I. dovelas aéreas sobre el muro (MB-E37.1) ─────────────────────────
+
+/** Las seis salidas de un cálculo ya hecho: cada una dice si marca el bloqueo del FS. Deja la vista en Informe. */
+async function seisSalidas(page, nombre) {
+  const chip = await chipDeCabecera(page);
+  const hud = await hudDelLienzo(page);
+  await verResultados(page);
+  const filas = await tablaDeResultados(page);
+  await page.locator('#view-report').click();
+  await page.waitForTimeout(300);
+  const informe = await page.evaluate(() => document.querySelector('[data-testid="report-wall-review"]')?.getAttribute('data-blocked') === 'true');
+  const pdf = await textoDelPdf(page, nombre);
+  const csv = await textoDelCsv(page, nombre);
+  return {
+    chip: (chip.texto ?? '').includes('Bloqueado'),
+    hud: hud?.bloqueado === 'true' || hud?.fsMin === HUD_BLOQUEADO,
+    tabla: filas.some((f) => f.invalido),
+    informe,
+    pdf: pdf.includes('cruza la región rígida') || pdf.includes('FS no válido'),
+    csv: csv.includes('no: cruza el muro') || csv.split(/\r?\n/)[0].includes('fs_valido_global'),
+    filas,
+    fsMin: hud?.fsMin ?? null,
+  };
+}
+const SALIDAS = ['chip', 'hud', 'tabla', 'informe', 'pdf', 'csv'];
+
+async function grupoAire(page, tag, clave) {
+  const base = leer(path.join(FIXTURES, 'rol-aire-sobre-muro.ogs.json'));
+  const heredado = JSON.parse(JSON.stringify(base));
+  for (const m of heredado.materials) delete m.role;
+  heredado.version = '0.8';
+  // El mismo modelo con el círculo que corta el muro (bases de suelo en él): c′ = 5000, γ = 24, y = −3 a 0 en x = 2 a 6.
+  const corta = (doc) => ({ ...doc, analysis: { ...doc.analysis, surface: { type: 'circle', xc: 4, yc: 8, r: 11 } } });
+  const casos = [
+    ['con rol', base, 'rol'],
+    ['sin rol (criterio heredado)', heredado, 'heredado'],
+  ];
+  for (const [modo, doc, id] of casos) {
+    for (const [forma, modelo, bloquea] of [
+      ['círculo por el aire sobre el muro', doc, false],
+      ['círculo que corta el muro', corta(doc), true],
+    ]) {
+      const etiqueta = `${tag}: ${modo}, ${forma}`;
+      const ruta = path.join(OUT, `aire-${clave}-${id}-${bloquea ? 'corta' : 'aire'}.ogs.json`);
+      writeFileSync(ruta, `${JSON.stringify(modelo, null, 2)}\n`);
+      const m = motor(ruta);
+      check(`${etiqueta}: el motor calcula el archivo`, m.ok === true, { error: m.error });
+      if (!m.ok) continue;
+      // El motor mide lo que el modelo hace: sin base de suelo en el muro, o con ella (los inertes toman el material de la región de abajo).
+      const cruces = m.informe.results.map((r) => cruceDelMotor(modelo.materials, r));
+      const inertasEnMuro = m.informe.results.every((r) => r.slices.some((s) => s.weight === 0 && s.cohesion === 0 && s.tan_phi === 0 && s.material === 2));
+      check(
+        `${etiqueta}: la medida del motor: ${bloquea ? 'hay bases de suelo en el muro' : 'ninguna base de suelo en el muro, pero sí dovelas aéreas con su material'}`,
+        bloquea ? m.informe.results.every((r) => r.slices.some((s) => s.material === 2 && s.weight > 0)) : cruces.every((c) => c === null) && inertasEnMuro,
+        { cruces },
+      );
+      await abrirEditor(page);
+      await abrirArchivo(page, ruta);
+      check(`${etiqueta}: calcula`, (await calcular(page)) === 'current', {});
+      const sal = await seisSalidas(page, `aire-${clave}-${id}-${bloquea ? 'corta' : 'aire'}`);
+      for (const salida of SALIDAS) check(`${etiqueta}: ${salida === 'hud' ? 'HUD' : salida === 'pdf' ? 'PDF' : salida === 'csv' ? 'CSV' : salida[0].toUpperCase() + salida.slice(1)} ${bloquea ? 'marca el bloqueo' : 'no marca el bloqueo'}`, sal[salida] === bloquea, { [salida]: sal[salida] });
+      if (!bloquea) {
+        check(
+          `${etiqueta}: el FS de la tabla es el del motor (${m.informe.results.map((r) => `${r.method} ${fsEsperado(r.fos)}`).join(', ')}) y el HUD da un FS`,
+          sal.filas.length === m.informe.results.length && m.informe.results.every((r, i) => sal.filas[i].fs.startsWith(fsEsperado(r.fos))) && /^\d+,\d{3}$/.test(sal.fsMin ?? ''),
+          { filas: sal.filas.map((f) => f.fs.slice(0, 12)), hud: sal.fsMin },
+        );
+        check(`${etiqueta}: el motor no avisa del muro (rigid_wall_crossed): la web y el motor coinciden`, m.informe.results.every((r) => !r.warnings.includes('rigid_wall_crossed')), {});
+      } else if (id === 'rol') {
+        check(`${etiqueta}: el motor sí avisa del muro (rigid_wall_crossed) en cada método`, m.informe.results.every((r) => r.warnings.includes('rigid_wall_crossed')), {});
+      }
+    }
+  }
+}
+
+// ───────────────────────── Q. quitar el último material con rol (MB-E37.2) ─────────────────────────
+
+/** Lo que dicen los avisos de la aplicación (`[data-testid="notices"]`), sin espacios repetidos. */
+const avisosVisibles = (page) => page.locator('[data-testid="notices"]').innerText().then(colapsar).catch(() => '');
+const descartarAvisos = (page) => page.evaluate(() => document.querySelectorAll('.ua-notices button').forEach((b) => b.click()));
+
+async function grupoQuitarRol(page, tag, clave) {
+  check(`${tag}: el talud desde FHWA calcula`, (await taludDesdeMuro(page, 'fhwa_ejemplo_1')) === 'current', {});
+  check(`${tag}: «Nuevo material» con 5000/45 («Roca propia») se acepta`, (await nuevoMaterial5000(page, 'Roca propia')) === null, {});
+  const idDe = async (nombre) => page.evaluate((n) => [...document.querySelectorAll('fieldset.ep-card')].map((c) => ({ id: c.querySelector('legend')?.textContent.replace(/^Material /, '').trim(), nombre: c.querySelector('[data-path$="/name"]')?.value ?? '' })).find((t) => t.nombre === n)?.id ?? null, nombre);
+  const idRoca = await idDe('Roca propia');
+  // El muro sin uso: su región pasa al suelo retenido.
+  await verMateriales(page);
+  const rutas = await page.evaluate(() => [...document.querySelectorAll('select[data-path^="/regions/"][data-path$="/material"]')].filter((s) => s.value === 'muro-rigido').map((s) => s.getAttribute('data-path')));
+  for (const ruta of rutas) {
+    await page.selectOption(`select[data-path="${ruta}"]`, 'suelo-retenido');
+    await page.waitForTimeout(200);
+  }
+  check(`${tag}: la región del muro pasa al suelo retenido (${rutas.length} región${rutas.length === 1 ? '' : 'es'})`, rutas.length >= 1, { rutas });
+  const quitar = (id) => page.getByRole('button', { name: `Quitar el material ${id}`, exact: true });
+  const tarjetas = () => tarjetasDeMateriales(page);
+
+  // El diálogo de unidades sigue mandando a quitar el muro sin uso: el rechazo de quitarlo explica qué hacer, así que el texto puede quedarse.
+  await page.locator('#ea-tab-project').click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-path="/units"]').selectOption('imperial');
+  await page.locator('[data-testid="units-dialog"]').waitFor({ state: 'visible', timeout: 10000 });
+  const dlg = colapsar(await page.locator('[data-testid="units-dialog"]').innerText());
+  check(`${tag}: el diálogo de unidades manda a quitar el muro sin uso para cambiar solo la etiqueta (la opción está deshabilitada)`, dlg.includes('quítelo en Materiales para cambiar solo la etiqueta') && (await page.locator('[data-units-choice="label"]').isDisabled()), { dlg: dlg.slice(0, 200) });
+  await page.locator('[data-testid="units-dialog"]').getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.waitForTimeout(200);
+
+  // Un solo suelo de 5000/45: el texto en singular.
+  await verMateriales(page);
+  await descartarAvisos(page);
+  check(`${tag}: «Quitar» sobre el muro sin uso está habilitado`, !(await quitar('muro-rigido').isDisabled()), {});
+  await quitar('muro-rigido').click();
+  await page.waitForTimeout(400);
+  let avisos = await avisosVisibles(page);
+  check(`${tag}: con un suelo de 5000/45 el rechazo nombra el muro y el suelo: «${QUITAR_UNO(RIGID_NOMBRE, 'Roca propia')}»`, avisos.includes(QUITAR_UNO(RIGID_NOMBRE, 'Roca propia')), { avisos: avisos.slice(0, 260) });
+  check(`${tag}: ya no es el texto genérico de «reservado al muro que crea el puente», ni lleva «_»`, !avisos.includes('está reservado al muro') && !avisos.includes('_'), {});
+  check(`${tag}: el muro sigue en la lista (el rechazo no toca el documento)`, (await tarjetas()).some((t) => t.id === 'muro-rigido' && t.protegida), {});
+  check(`${tag}: el aviso: axe sin violaciones serias ni críticas (X)`, (await axeSerious(page)).length === 0, { violaciones: await axeSerious(page) });
+  check(`${tag}: el aviso: ningún texto visible con «_» fuera de code, pre y textarea`, (await guionesBajos(page)).length === 0, { hits: (await guionesBajos(page)).slice(0, 3) });
+  await captura(page, `q-rechazo-${clave}`);
+
+  // Dos suelos: el plural.
+  await descartarAvisos(page);
+  check(`${tag}: «Nuevo material» con 5000/45 («Basalto propio») se acepta`, (await nuevoMaterial5000(page, 'Basalto propio')) === null, {});
+  const idBasalto = await idDe('Basalto propio');
+  await descartarAvisos(page);
+  await quitar('muro-rigido').click();
+  await page.waitForTimeout(400);
+  avisos = await avisosVisibles(page);
+  check(`${tag}: con dos suelos de 5000/45 el rechazo va en plural: «${QUITAR_VARIOS(RIGID_NOMBRE, 'Roca propia', 'Basalto propio')}»`, avisos.includes(QUITAR_VARIOS(RIGID_NOMBRE, 'Roca propia', 'Basalto propio')) && !avisos.includes('_'), { avisos: avisos.slice(0, 300) });
+  check(`${tag}: el muro sigue en la lista`, (await tarjetas()).some((t) => t.id === 'muro-rigido' && t.protegida), {});
+
+  // «Cambie antes ese material»: quitar los suelos (sin uso) y después el muro funciona.
+  await descartarAvisos(page);
+  await quitar(idBasalto ?? '').click();
+  await page.waitForTimeout(250);
+  await quitar(idRoca ?? '').click();
+  await page.waitForTimeout(250);
+  check(`${tag}: quitados los dos suelos de 5000/45 (sin uso) se aceptan`, !(await tarjetas()).some((t) => t.id === idRoca || t.id === idBasalto), { idRoca, idBasalto });
+  await quitar('muro-rigido').click();
+  await page.waitForTimeout(400);
+  const final = await tarjetas();
+  check(`${tag}: sin ese suelo, quitar el muro sin uso funciona (el muro sale del modelo)`, !final.some((t) => t.id === 'muro-rigido') && (await avisosVisibles(page)).includes('Sin «') === false, { final: final.map((t) => t.id) });
+  const ruta = await guardar(page, `quitar-rol-${clave}.ogs.json`);
+  const doc = leer(ruta);
+  check(`${tag}: el documento guardado ya no tiene ningún material con rol y el motor lo acepta`, doc.materials.every((x) => x.role === undefined) && motor(ruta).ok === true, { ids: doc.materials.map((x) => x.id) });
+}
+const RIGID_NOMBRE = 'Muro (región rígida)';
+
+// ───────────────────────── C. «Ir al campo» del aviso del muro (MB-E37.3) ─────────────────────────
+
+async function grupoIrAlCampo(page, tag, clave) {
+  const casos = [
+    ['dos materiales con rol, la superficie cruza solo el segundo', 'rol-dos-muros-segundo.ogs.json', 2, 'Muro Beta'],
+    ['dos materiales con rol, la superficie cruza los dos: el primero de la lista', 'rol-dos-muros-ambos.ogs.json', 1, 'Muro Alfa'],
+  ];
+  for (const [rotulo, archivoFixture, indice, nombre] of casos) {
+    await abrirEditor(page);
+    await abrirArchivo(page, path.join(FIXTURES, archivoFixture));
+    check(`${tag}: ${rotulo}: calcula`, (await calcular(page)) === 'current', {});
+    await verResultados(page);
+    const texto = await textoDeDiagnosticos(page);
+    check(`${tag}: ${rotulo}: la nota nombra «${nombre}»`, texto.includes(`pasa por el muro rígido «${nombre}»`), { texto: texto.slice(0, 200) });
+    const destino = await irAlCampoDelAviso(page);
+    check(`${tag}: ${rotulo}: «Ir al campo» enfoca el nombre del material ${indice} («${nombre}», /materials/${indice}/name), no el primero de la lista`, destino.ruta === `/materials/${indice}/name` && destino.leyenda !== null && destino.leyenda !== 'Material suelo', { destino });
+  }
+}
+
 // ───────────────────────── Recorridos ─────────────────────────
 
 async function recorrido(browser, rec) {
@@ -576,6 +772,19 @@ async function recorrido(browser, rec) {
     }
   }
   if (GRUPOS.has('e') && puente) await grupoEditor(browser, rec, clave, `${tag}: editor`, puente);
+  for (const [grupo, etiqueta, funcion] of [
+    ['i', 'aire sobre el muro', grupoAire],
+    ['q', 'quitar el último rol', grupoQuitarRol],
+    ['c', 'ir al campo', grupoIrAlCampo],
+  ]) {
+    if (!GRUPOS.has(grupo)) continue;
+    const c = await open(browser, rec);
+    try {
+      await funcion(c.page, `${tag}: ${etiqueta}`, clave);
+    } finally {
+      await c.ctx.close();
+    }
+  }
 }
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });

@@ -2,18 +2,20 @@
 // el origen que el editor conserva (los polígonos rígidos, el pie y los anclajes) y el informe del motor dice si el resultado se bloquea
 // o a qué distancia pasa la superficie bajo el pie.
 //
-// - **Bloqueo (MB-E31.4).** Sin tolerancia geométrica: bloquea si alguna dovela de cualquier método que convergió tiene la base en el
-//   material «Muro (región rígida)» (`slices[].material`, índice en los materiales del modelo calculado), o si la distancia con signo
-//   bajo el pie es negativa (la superficie pasa dentro del muro). Con una región de c′ = 5000 kPa, 8 mm dentro de la tablestaca duplican
+// - **Bloqueo (MB-E31.4, MB-E37.1).** Sin tolerancia geométrica: bloquea si alguna base **de suelo** de cualquier método que convergió está
+//   en el material del muro (`slices[].material`, índice en los materiales del modelo calculado; una base inerte, de aire, no cuenta: la
+//   dovela aérea toma el material de la región que tiene debajo), o si la distancia con signo bajo el pie es negativa (la superficie pasa
+//   dentro del muro). Con una región de c′ = 5000 kPa, 8 mm dentro de la tablestaca duplican
 //   el FS (4,123 frente a 2,162): una medida geométrica con margen deja pasar justo lo que la revisión debe atajar.
 // - **Distancia bajo el pie.** Se mide contra la unión de los polígonos rígidos (no rectángulo por rectángulo: las juntas internas no son
 //   borde) en la vertical del pie, y se informa con su signo: positiva si la superficie pasa bajo el fondo del muro, negativa si lo cruza.
 // - **Vigencia y descarte (MB-E31.3).** Con el resultado desactualizado el bloque no dice nada del muro; si el talud cambió (regiones,
 //   material rígido, anclajes, k_h o k_v) el origen se descarta y no revive al deshacer.
-// - **Sin origen (MB-E32.1).** La detección de bases en el material del muro (`id` exacto `muro-rigido`) no depende del origen: con el origen
+// - **Sin origen (MB-E32.1).** La detección de bases de suelo en el material del muro (el predicado de `rigidMaterial.ts`) no depende del origen: con el origen
 //   descartado, o sin origen (un archivo reabierto, un borrador sin origen), una base en él bloquea igual. La vigencia se agrega al bloqueo,
 //   no lo reemplaza.
 
+import { isInertSlice } from '../engine/rigidWall';
 import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/types';
 import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
@@ -323,7 +325,8 @@ export function reviewWall(origin: WallOrigin | null, report: AnalysisReport | n
   if (!ctx.current) return originState === 'none' ? null : { ...base, status: 'stale' };
   const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m, ctx.units, ctx.materials) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
-    const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
+    // MB-E37.1: una base en el material del muro es una base de suelo (no inerte): una dovela aérea toma el `material` de la región que tiene debajo y no cruza nada.
+    const inRigid = r.slices.some((s) => rigidIndex.has(s.material) && !isInertSlice(s));
     if (origin === null || originState !== 'current') return { r, depth: null, embedded: null, crosses: inRigid };
     const { depth, embedded } = footMeasure(curve, origin.rigid, origin.foot);
     return { r, depth, embedded, crosses: inRigid || (depth !== null && depth < 0) };
