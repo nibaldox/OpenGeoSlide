@@ -888,11 +888,18 @@ export interface SamplesOut {
   failure: (string | null)[];
 }
 
+/**
+ * Las razones con que un método de confiabilidad queda en `NotConverged`: `prob_no_valid_samples` (menos de 2 muestras válidas, MC y LHS,
+ * F9.4) y `taylor_evaluation_failed` (alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido, E19c.5).
+ */
+export type ReliabilityStatusMessage = 'prob_no_valid_samples' | 'taylor_evaluation_failed';
+
 export interface ReliabilityMethodOut {
   method: MethodKind;
   surface: ReportSurface;
   status: SolveStatus;
-  message?: string;
+  /** Solo con `status` `not_converged`: ver {@link ReliabilityStatusMessage}. */
+  message?: ReliabilityStatusMessage | string;
   n_valid: number;
   n_failed: number;
   failures: FailureCount[];
