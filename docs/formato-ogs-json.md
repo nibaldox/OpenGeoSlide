@@ -4099,8 +4099,11 @@ Materiales lo muestra solo para leer (con sus leyes y tablas: residual, anisotro
 reductor rechaza cualquier acción que lo cambie, que deje de serlo con el mismo `id`, que agregue una copia suya sin protección (como
 «Dividir región», que conserva el material en las dos partes, o la conversión de unidades), que cree el criterio a mano (`material/upsert`
 de un material con `cohesion = 5000` y `friction_angle = 45`, o con el `id` y el `name` reservados) o que cambie solo la etiqueta de
-`units` si eso le quitaría la protección a un material del muro («Convertir los valores» sí; con el `id` y el `name` reservados la etiqueta
-sola no quita la protección y se acepta; MB-E33.11.b). **En la aplicación, ninguna acción quita la protección de un material del muro ni crea una
+`units` («Solo cambiar la etiqueta») si eso le quitaría la protección a un material del muro, si cambiaría su cohesión en kPa (pasar entre SI,
+o un sistema sin convención, e imperial) aunque siga protegido por su `id` y su `name` reservados —el muro del puente incluido—, o si volvería
+protegido un material que no lo era (MB-E33.11.b y 11.d; «Convertir los valores» sí se acepta). El criterio (a) por propiedades vale solo para
+`model` ausente o `mohr_coulomb` (MB-E33.11.e.5), y un `units` vacío o de solo espacios se trata como ausente, es decir, SI (MB-E33.11.e.6).
+**En la aplicación, ninguna acción quita la protección de un material del muro ni crea una
 copia sin protección (MB-E33.11.c).** El muro solo sale del modelo por una acción que quita o reasigna su región (asignar la región a otro
 material, eliminar la región, reemplazar las regiones al importar), y entonces el FS es el del modelo resultante; el material del muro puede
 seguir en la lista sin región y sigue protegido. Abrir un archivo (`doc/load`) no pasa por la invariante: **editar a mano el archivo** (cambiar a

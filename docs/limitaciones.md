@@ -1413,14 +1413,25 @@ y cualquier acción futura. Además:
   con φ′ = 45°, o el id «muro-rigido» con el nombre «Muro (región rígida)»), con «c′ = 5000 kPa con φ′ = 45° (o el id «muro-rigido» con el
   nombre «Muro (región rígida)») está reservado al muro que crea el puente; use otro valor.» El formulario «Nuevo material» queda abierto con
   ese texto, y una tarjeta editada a esos valores vuelve a lo que tiene el modelo. El puente, que arma el documento entero, sí crea el muro.
-- **«Solo cambiar la etiqueta» de unidades** (MB-E33.11.b, R-Q-02 y R-Q-03; precisa MB-E33.10.e) la decide la misma invariante, no una regla
-  aparte: se ofrece si el cambio no quita la protección de ningún material del muro y se deshabilita si la quitaría (5000 kPa pasaría a leerse
-  como 5000 psf sin convertirse). La opción deshabilitada dice qué hacer: con un sistema conocido, «Cambiaría la resistencia del muro del puente
-  sin convertirla: use «Convertir los valores».»; con un sistema sin convención conocida (que el criterio cuenta como SI), «SI» se ofrece (no
-  cambia el muro) y la imperial dice «Cambie primero la etiqueta a «SI» (el muro ya cuenta en SI) y después use «Convertir los valores».»; y si el
-  material del muro no está en ninguna región, «El material «…» del muro sigue en la lista aunque ninguna región lo usa: quítelo en Materiales
-  para cambiar solo la etiqueta, o use «Convertir los valores».» «Convertir los valores» queda como siempre. La firma del origen del talud
-  incluye las unidades (R-P-07).
+- **«Solo cambiar la etiqueta» de unidades** (MB-E33.11.b, d y e; R-Q-02, R-Q-03 y R-R-01 a R-R-06) la decide la misma invariante, no una regla
+  aparte, y además no cambia la resistencia del muro: se deshabilita si quitaría la protección de un material del muro, si cambiaría su cohesión
+  en kPa (pasar entre SI, o un sistema sin convención, e imperial: 5000 kPa pasaría a leerse como 5000 psf) **aunque siga protegido por su id y
+  su nombre, el muro del puente incluido**, o si volvería protegido un material que no lo era (`created`). La opción deshabilitada dice qué
+  hacer: con un sistema conocido, «Cambiaría la resistencia del muro del puente sin convertirla: use «Convertir los valores».»; con un sistema
+  sin convención conocida (que el criterio cuenta como SI), «SI» se ofrece (no cambia el muro) y la imperial dice «Cambie primero la etiqueta a
+  «SI» (el muro ya cuenta en SI) y después use «Convertir los valores».»; si el material del muro no está en ninguna región, «El material «…» del
+  muro sigue en la lista aunque ninguna región lo usa: quítelo en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».» (con
+  varios: «Los materiales «A» y «B» del muro siguen en la lista…»); y en `created`, «Cambiar solo la etiqueta haría que «…» valga c′ = 5000 kPa
+  con φ′ = 45°, que está reservado al muro del puente: use «Convertir los valores».», o, con un sistema sin convención (donde no hay conversión),
+  «…; con un sistema sin convención no se pueden convertir los valores: cambie ese material en Materiales.» «Convertir los valores» queda como
+  siempre. La firma del origen del talud incluye las unidades (R-P-07). Un `units` vacío o de solo espacios cuenta como SI.
+- **Etiquetas de unidades sin convención («psf», «US», «cgs», «si»)** (MB-E33.11.e.3, R-R-03): la aplicación y el motor solo leen como imperial
+  una etiqueta que empieza por «imp» (sin distinguir mayúsculas); cualquier otra cuenta como SI. Un archivo con valores imperiales rotulado
+  «psf» o «US» ya se calcula como SI (también el peso del agua por defecto), y una roca con c′ = 5000 y φ′ = 45° en él se reconoce como muro y
+  queda protegida. **Use «imperial» en el archivo.** La salida dentro de la aplicación es reasignar la región a otro material (o quitar el
+  material cuando ninguna región lo usa). El rol estructural explícito en el formato (MB-E33.8) eliminaría esta heurística.
+- **El criterio por propiedades es solo de Mohr-Coulomb** (MB-E33.11.e.5, R-R-05): un material con `model` distinto de `mohr_coulomb` que
+  arrastra `cohesion = 5000` y `friction_angle = 45` no es el muro, y se puede editar. El criterio (b), por id y nombre, no cambia.
 - **Sigue permitido** asignar la región del muro a otro material (el muro deja de estar en el modelo y el FS es el de ese material; el
   anuncio dice «La región del muro quedó con «…»: el muro ya no está en el modelo y el FS es el de ese material», o, si alguna región
   conserva **cualquier** material protegido (no solo el mismo id), dónde sigue el muro y con qué material: «…el muro sigue en el modelo en la
