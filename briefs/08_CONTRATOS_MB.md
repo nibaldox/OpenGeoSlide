@@ -1816,3 +1816,14 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
 8. **Fuera de esta ola, con su causa:** la batería de dominios del berlinés con resolución comparable (pendiente de
    MB-E34); un caso propio donde Bishop circular gobierne el mínimo total (pendiente de prueba, no hallazgo); un rol
    estructural explícito en el formato (requiere una versión nueva del formato; el punto 1 cubre el caso práctico).
+
+9. **El material del muro no se edita en el editor de taludes** (R-E-01, revisión de confirmación RME; precisa el punto 1).
+   Un material que cumple el criterio del punto 1 queda **protegido** en la aplicación: en el panel Materiales su nombre,
+   id, modelo y parámetros (incluido γ) se muestran solo para leer, con el texto «Este material representa el muro (región
+   rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.», y la acción del
+   estado (`material/upsert`) rechaza cualquier cambio a un material protegido, venga de donde venga (panel, paleta de
+   comandos, pegado). Lo demás no cambia: se puede asignar la región a otro material (el muro deja de estar en el modelo y
+   el FS es el de ese modelo), deshacer y rehacer, guardar y abrir. Un suelo propio con el id reservado que no cumple el
+   criterio no se protege (sigue con la nota del punto 1). Garantía corregida (manda sobre el punto 1 y `limitaciones.md`):
+   en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo; solo la edición a mano
+   del archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y la aplicación no puede saber que era el muro.
