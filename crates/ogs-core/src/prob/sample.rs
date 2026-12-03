@@ -399,6 +399,30 @@ pub fn tri_cdf(x: f64, lo: f64, mo: f64, hi: f64) -> f64 {
     }
 }
 
+/// `q = sd/mean` from which `ln(1 + q²)` is computed as `2·ln q + ln1p(1/q²)`: the two agree to the last bit long before
+/// `q²` overflows, so this keeps every result for `q ≤ 1e8` byte by byte what it was (E19c.6).
+const LOGNORMAL_Q_BIG: f64 = 1e8;
+
+/// `(μ, s)` of the logarithm of a lognormal with the given mean and standard deviation (F9.2): `s² = ln(1 + q²)` with
+/// `q = sd/mean`, `μ = ln(mean) − s²/2`. The square of `q` overflows from `q = 1.3e154` and used to give `s = ∞` and samples of 0
+/// for a positive distribution (R-N-05): for a large `q`, `ln(1 + q²)` is `2·ln q + ln1p(1/q²)`. `None` when a parameter is
+/// not finite (only `q = sd/mean` overflowing: the distribution cannot be represented), which `validate` turns into E-12b
+/// (`ref_prob._lognormal_params`).
+pub fn lognormal_params(mean: f64, sd: f64) -> Option<(f64, f64)> {
+    let q = sd / mean;
+    if !q.is_finite() {
+        return None;
+    }
+    let s2 = if q > LOGNORMAL_Q_BIG {
+        2.0 * q.ln() + (1.0 / (q * q)).ln_1p()
+    } else {
+        (q * q).ln_1p()
+    };
+    let s = s2.sqrt();
+    let mu = mean.ln() - 0.5 * s2;
+    (s2.is_finite() && s.is_finite() && mu.is_finite()).then_some((mu, s))
+}
+
 /// A validated random variable: the distribution with the value of the model and the effective limits `[a, b]`
 /// (`ref_prob.Variable`). `prob::validate` builds it and calls [`Variable::prepare`].
 #[derive(Debug, Clone, PartialEq)]
@@ -507,10 +531,8 @@ impl Variable {
             ProbDist::Lognormal => {
                 let sd = self.sd_in.unwrap_or(0.0);
                 self.sd = sd;
-                let q = sd / m;
-                let s2 = (q * q).ln_1p();
-                self.sig_ln = s2.sqrt();
-                self.mu_ln = m.ln() - 0.5 * s2;
+                // E-12b rejects the pair when it is not finite, so the fallback is never used in a validated variable.
+                (self.mu_ln, self.sig_ln) = lognormal_params(m, sd).unwrap_or((f64::NAN, f64::NAN));
                 self.za = if a > 0.0 {
                     (a.ln() - self.mu_ln) / self.sig_ln
                 } else {

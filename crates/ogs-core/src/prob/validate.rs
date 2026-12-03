@@ -5,7 +5,7 @@
 //! first error that it finds, as the rest of the engine does, and the variables ready to sample.
 //!
 //! Order (E19a.1: the reference rules): E-01, E-02, E-03; per variable, in order, E-04, E-04b, E-05, E-06, E-07,
-//! E-08 or E-09, E-10, E-11, E-11b, E-11c, E-12, E-13; then E-14 for each variable, E-15, E-16; then the reliability
+//! E-08 or E-09, E-10, E-11, E-11b, E-11c, E-12, E-12b (E19c.6), E-13; then E-14 for each variable, E-15, E-16; then the reliability
 //! (E-18, E-18b, E-19, E-17), the sensitivity (E-20) and E-22.
 //!
 //! What serde already refuses (an unknown field, a `dist` or a `method` outside the list, a wrong type, an array where
@@ -18,7 +18,7 @@ use crate::model::{
     ReliabilityMethod, ReliabilitySpec, StrengthState,
 };
 use crate::prob::ProbParam;
-use crate::prob::sample::{MASS_MIN, Variable, cholesky, correlation_matrix};
+use crate::prob::sample::{MASS_MIN, Variable, cholesky, correlation_matrix, lognormal_params};
 
 /// Largest `seed` that JavaScript reads exactly: `2⁵³ − 1` (E-19).
 const MAX_SEED: u64 = 9_007_199_254_740_991;
@@ -344,6 +344,17 @@ fn validate_distribution(
     if v.dist == ProbDist::Lognormal && (value.is_nan() || value <= 0.0) {
         return Err(invalid(format!(
             "la variable '{id}' es lognormal: el valor del modelo ({}) debe ser > 0",
+            fmt(value)
+        )));
+    }
+    // E-12b (E19c.6): `sd/mean` that overflows leaves no parameter of the logarithm that is a number.
+    if v.dist == ProbDist::Lognormal
+        && let Some(sd) = v.sd
+        && lognormal_params(value, sd).is_none()
+    {
+        return Err(invalid(format!(
+            "la variable '{id}' es lognormal: la desviación ({}) es demasiado grande para la media ({})",
+            fmt(sd),
             fmt(value)
         )));
     }

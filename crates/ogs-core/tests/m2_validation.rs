@@ -260,6 +260,49 @@ rejects!(
     ),
     "la variable 'x' es lognormal: el valor del modelo (0) debe ser > 0",
 );
+
+// E-12b (E19c.6, R-N-05): a lognormal whose `sd/mean` overflows has no logarithm of finite parameters.
+rejects!(
+    e12b_lognormal_with_a_deviation_too_large_for_the_mean,
+    edit(
+        doc(vec![var(json!({
+            "dist": "lognormal", "sd": 1e308, "target": {"material": "m", "param": "cohesion"}
+        }))]),
+        |d| d["materials"][0]["cohesion"] = json!(1e-10),
+    ),
+    &format!(
+        "la variable 'x' es lognormal: la desviación (1{}) es demasiado grande para la media (0.0000000001)",
+        "0".repeat(308)
+    ),
+);
+
+/// The ratio is what counts, not the size of `sd`: `sd = 1e308` on a mean of 20 is a CV of 5e306, which has parameters (the
+/// old code overflowed at 1.3e154 and sampled zeros); the pair of E-12b is the one that overflows `sd/mean`.
+#[test]
+fn e12b_accepts_a_cv_up_to_the_overflow_of_the_ratio() {
+    for sd in [1e-8, 20.0, 1e12, 1e100, 1e155, 1e160, 1e300, 1e308] {
+        let d = doc(vec![var(json!({"dist": "lognormal", "sd": sd}))]);
+        let v = accepted(&d);
+        assert!(
+            v[0].mu_ln.is_finite() && v[0].sig_ln.is_finite() && v[0].sig_ln > 0.0,
+            "sd {sd:e}"
+        );
+    }
+    // the same CV but a mean that makes the ratio overflow is refused, and the message names the deviation and the mean
+    let d = edit(
+        doc(vec![var(json!({"dist": "lognormal", "sd": 1e300}))]),
+        |d| d["materials"][0]["cohesion"] = json!(1e-20),
+    );
+    let msg = refused(&d);
+    let msg = msg
+        .strip_prefix("InvalidModel: ")
+        .expect("the prefix of the engine");
+    assert!(
+        msg.starts_with("la variable 'x' es lognormal: la desviación (1")
+            && msg.ends_with("es demasiado grande para la media (0.00000000000000000001)"),
+        "{msg}"
+    );
+}
 rejects!(
     e13_the_value_is_out_of_the_domain,
     edit(

@@ -13,7 +13,7 @@
 
 use ogs_core::model::{ProbDist, ProbTarget};
 use ogs_core::prob::ProbParam;
-use ogs_core::prob::sample::{GL_W, GL_X, Variable};
+use ogs_core::prob::sample::{GL_W, GL_X, Variable, lognormal_params};
 use serde_json::Value;
 
 const MOMENTS: &str = include_str!("data/m2/moments_hp.json");
@@ -257,4 +257,114 @@ fn the_gauss_legendre_rule_integrates_every_monomial_up_to_degree_47_exactly() {
         assert_eq!(GL_X[i], -GL_X[23 - i]);
         assert_eq!(GL_W[i], GL_W[23 - i]);
     }
+}
+
+// ------------------------------------------------------------------------ E19c.6: the lognormal with an extreme CV
+
+fn lognormal(value: f64, sd: f64) -> Variable {
+    let target = ProbTarget {
+        material: Some("m".into()),
+        param: Some("cohesion".into()),
+        water: None,
+        seismic: None,
+    };
+    let mut v = Variable::new(
+        "v".into(),
+        0,
+        target,
+        ProbParam::Cohesion,
+        ProbDist::Lognormal,
+        value,
+        (Some(sd), None, None),
+        None,
+    );
+    v.prepare();
+    v
+}
+
+/// R-N-05: `q² = (sd/mean)²` overflows from `q = 1.3e154` and the logarithm had `s = ∞`, `μ = −∞` and samples of 0 for a positive
+/// distribution. The parameters are those of `decimal` at 80 digits for CV from 1e-8 to 1e160 and three means.
+#[test]
+fn the_parameters_of_the_logarithm_do_not_overflow_for_a_cv_from_1e_8_to_1e160() {
+    let root: Value = serde_json::from_str(MOMENTS).unwrap();
+    let pairs = root["lognormal_params"].as_array().unwrap();
+    assert!(pairs.len() >= 50, "{} pairs", pairs.len());
+    let (mut worst_mu, mut worst_s) = (0.0_f64, 0.0_f64);
+    for p in pairs {
+        let (value, sd) = (
+            f64_of(p["value"].as_str().unwrap()),
+            f64_of(p["sd"].as_str().unwrap()),
+        );
+        let (want_mu, want_s) = (
+            f64_of(p["mu"].as_str().unwrap()),
+            f64_of(p["s"].as_str().unwrap()),
+        );
+        let (mu, s) = lognormal_params(value, sd)
+            .unwrap_or_else(|| panic!("mean {value}, sd {sd:e}: no parameters"));
+        // μ = ln(mean) − s²/2 is a difference: the error is relative to the larger term
+        let em = (mu - want_mu).abs()
+            / want_mu
+                .abs()
+                .max(value.ln().abs())
+                .max(want_s * want_s / 2.0);
+        let es = (s - want_s).abs() / want_s;
+        worst_mu = worst_mu.max(em);
+        worst_s = worst_s.max(es);
+        assert!(
+            em < 1e-14 && es < 1e-14,
+            "mean {value}, sd {sd:e}: μ {mu} against {want_mu}, s {s} against {want_s}"
+        );
+        // the prepared variable has the same pair and a finite, positive median
+        let v = lognormal(value, sd);
+        assert_eq!((v.mu_ln, v.sig_ln), (mu, s));
+        let median = v.ppf(0.5);
+        assert!(
+            median.is_finite() && median > 0.0,
+            "mean {value}, sd {sd:e}: median {median}"
+        );
+        // no sample of the central 99.99 % of the distribution is 0 or infinite (the old code had all of them in 0)
+        for u in [1e-4, 0.01, 0.5, 0.99, 0.9999] {
+            let x = v.ppf(u);
+            assert!(
+                x.is_finite() && x > 0.0,
+                "mean {value}, sd {sd:e}, u {u}: {x:e}"
+            );
+        }
+    }
+    println!(
+        "{} pairs: worst error of μ {worst_mu:.2e}, of s {worst_s:.2e}",
+        pairs.len()
+    );
+}
+
+/// Below `q = 1e8` the pair is computed as before, bit by bit (`ln1p(q²)`): E19c.6 changes only what overflowed.
+#[test]
+fn below_q_1e8_the_parameters_are_the_old_ones_bit_by_bit() {
+    for (value, sd) in [
+        (50.0_f64, 20.0_f64),
+        (20.0, 2.0),
+        (10.0, 15.0),
+        (0.3, 0.3),
+        (50.0, 1e-8),
+        (1e-3, 9e4),
+    ] {
+        let q = sd / value;
+        let s2 = (q * q).ln_1p();
+        let want = (value.ln() - 0.5 * s2, s2.sqrt());
+        assert_eq!(lognormal_params(value, sd), Some(want), "{value} {sd}");
+    }
+}
+
+/// `sd/mean` that overflows is the only way to have no parameter: the pair is refused (`validate` says E-12b).
+#[test]
+fn a_ratio_that_overflows_has_no_parameters() {
+    assert_eq!(lognormal_params(1e-10, 1e308), None);
+    assert_eq!(lognormal_params(1e-300, 1e10), None);
+    assert!(lognormal_params(50.0, 1e308).is_some());
+    assert!(lognormal_params(1e-300, 1e-300).is_some());
+    let (mu, s) = lognormal_params(50.0, 1e308).unwrap();
+    assert!(
+        mu.is_finite() && s.is_finite() && s > 37.0 && s < 38.0,
+        "{mu} {s}"
+    );
 }

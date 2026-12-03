@@ -16,6 +16,7 @@ Uso rápido (con `env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python
 from __future__ import annotations
 
 import copy
+import decimal
 import json
 import math
 import os
@@ -377,10 +378,32 @@ class InvalidModel(Exception):
 
 
 def _fmt(x: float) -> str:
-    """Número como lo escribe `format!("{x}")` de Rust para los enteros y los decimales cortos (Python repr coincide)."""
-    if isinstance(x, float) and x == int(x) and abs(x) < 1e16:
-        return f"{x:.0f}" if abs(x) >= 1 or x == 0 else repr(x)
+    """Número como lo escribe `format!("{x}")` de Rust: los dígitos más cortos que lo recuperan, sin exponente (`1e-7` →
+    `0.0000001`, `1e308` → un 1 con 308 ceros) y sin `.0` en los enteros (`30.0` → `30`)."""
+    if isinstance(x, float) and math.isfinite(x):
+        text = format(decimal.Decimal(repr(x)), "f")
+        return text.rstrip("0").rstrip(".") if "." in text else text
     return repr(x)
+
+
+LOGNORMAL_Q_BIG = 1e8  # de este q = sd/media en adelante, ln(1 + q²) se calcula como 2·ln q + ln1p(1/q²) (E19c.6)
+
+
+def _lognormal_params(mean: float, sd: float) -> tuple[float, float] | None:
+    """`(μ, s)` del logaritmo de una lognormal de media y desviación dadas: `s² = ln(1 + q²)` con `q = sd/media` y
+    `μ = ln(media) − s²/2`. `q²` desborda desde `q = 1,3e154` y daba `s = ∞` y muestras de 0 para una distribución positiva
+    (R-N-05, E19c.6): con `q` grande, `ln(1 + q²)` es `2·ln q + ln1p(1/q²)`. `None` si algún parámetro no es finito (solo
+    puede ser `q = sd/media` desbordado: la distribución no se puede representar), que la validación convierte en E-12b."""
+    q = sd / mean
+    if not math.isfinite(q):
+        return None
+    if q > LOGNORMAL_Q_BIG:
+        s2 = 2.0 * math.log(q) + math.log1p(1.0 / (q * q))  # q·q = ∞ da 1/∞ = 0
+    else:
+        s2 = math.log1p(q * q)
+    s = math.sqrt(s2)
+    mu = math.log(mean) - 0.5 * s2
+    return (mu, s) if all(map(math.isfinite, (s2, s, mu))) else None
 
 
 @dataclass
@@ -424,9 +447,8 @@ class Variable:
             self.mass, self.lost = _std_mass(self.za, self.zb)
         elif self.dist == "lognormal":
             self.sd = self.sd_in
-            s2 = math.log1p((self.sd / m) ** 2)
-            self.sig_ln = math.sqrt(s2)
-            self.mu_ln = math.log(m) - 0.5 * s2
+            # E-12b rechaza el par si no es finito, así que el respaldo no se usa en una variable validada
+            self.mu_ln, self.sig_ln = _lognormal_params(m, self.sd) or (math.nan, math.nan)
             self.za = (math.log(a) - self.mu_ln) / self.sig_ln if a > 0.0 else -INF
             self.zb = (math.log(b) - self.mu_ln) / self.sig_ln if b < INF else INF
             self.mass, self.lost = _std_mass(self.za, self.zb)
@@ -1070,6 +1092,9 @@ def validate_probabilistic(model: dict) -> list[Variable]:
             raise InvalidModel(f"la variable '{vid}': el campo apuntado no tiene valor en el modelo")
         if d == "lognormal" and not val > 0.0:
             raise InvalidModel(f"la variable '{vid}' es lognormal: el valor del modelo ({_fmt(val)}) debe ser > 0")  # E-12
+        if d == "lognormal" and _lognormal_params(val, sd) is None:  # E-12b (E19c.6)
+            raise InvalidModel(f"la variable '{vid}' es lognormal: la desviación ({_fmt(sd)}) es demasiado grande para la media "
+                               f"({_fmt(val)})")
         lo, hi, lo_open, hi_open, text = DOMAINS[param]
         if (val < lo or (lo_open and val == lo)) or (val > hi or (hi_open and val == hi)):
             raise InvalidModel(
