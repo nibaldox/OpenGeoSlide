@@ -1877,3 +1877,13 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
        (reasignar la región a otro material, eliminar la región, reemplazar las regiones al importar), y entonces el FS
        es el del modelo resultante. Abrir un archivo (`doc/load`) no pasa por el invariante: un archivo editado fuera de
        la aplicación puede no tener la protección.
+    d. **«Solo cambiar la etiqueta» tampoco cambia la resistencia del muro** (arbitraje de P3-W; precisa 11.b). Además
+       de lo que decide el invariante, la opción se deshabilita si el cambio de etiqueta altera la cohesión en kPa de
+       **algún** material del muro (por propiedades o por id y nombre: el muro del puente incluido), es decir, si cambia
+       de SI (o un sistema sin convención, que cuenta como SI) a imperial o al revés con un material del muro en la lista.
+       Los textos son los de 11.b con su misma prioridad (sistema sin convención → «Cambie primero la etiqueta a «SI»…»;
+       material del muro sin región → «El material «{nombre}» del muro sigue en la lista…»; si no, «Cambiaría la
+       resistencia del muro del puente sin convertirla…»). Motivo: la protección bloquea igual toda superficie que cruza
+       el muro, pero el modelo, la tabla de materiales y el PDF no deben quedar con un muro distinto del que creó el
+       puente. Si el cambio volvería protegido un material (`created`), el texto es «Cambiar solo la etiqueta haría que
+       «{nombre}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente: use «Convertir los valores».»
