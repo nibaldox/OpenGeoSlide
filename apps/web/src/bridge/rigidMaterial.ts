@@ -87,6 +87,13 @@ export function usesReservedId(m: RigidCandidate, units: RigidUnits, materials: 
 export const RIGID_PROTECTED_TEXT =
   'Este material representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
 
+/** MB-E35.3: la tarjeta del material con rol y el rechazo de cambiar sus cifras: es el muro rígido, lo crea el diseño de muros y no se edita aquí. */
+export const RIGID_ROLE_PROTECTED_TEXT =
+  'Este material es el muro rígido (rol «rigid_wall»): lo crea el diseño de muros y no se edita aquí. Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.';
+
+/** MB-E35.3: el rechazo de toda acción que quite el rol, cree un material con rol, se lo agregue a otro material o duplique el material con rol. */
+export const RIGID_ROLE_REFUSAL_TEXT = 'El rol de muro rígido solo lo crea el diseño de muros.';
+
 /**
  * El texto del rechazo al crear el criterio a mano o volver protegido un material (MB-E33.10.d): solo el puente crea el muro. Un archivo abierto con un
  * material natural que cumple el criterio sigue tratándose como muro (límite documentado en `docs/limitaciones.md`).

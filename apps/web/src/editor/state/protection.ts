@@ -4,6 +4,8 @@
 //   `lost`    un material que era protegido (criterio de `bridge/rigidMaterial.ts`, con las unidades de su documento) sigue con el mismo id y ya no lo es;
 //   `copy`    se agregó un material que es copia de uno protegido (mismos campos salvo el id y el nombre) sin serlo: el muro seguiría en el modelo sin
 //             protección ni bloqueo, que es lo que hacían «Dividir región» y la conversión a imperial (RMF, lente P);
+//   `role`    MB-E35.3: el rol `rigid_wall` no se quita, no se cambia, no se crea y no se agrega a otro material (panel, paleta, pegado, importación que agrega, copia del material con rol).
+//             Se mira antes que las demás: con el rol, la protección ya no depende de las cifras ni del id.
 //   `created` MB-E33.10.d: un material es protegido ahora y no lo era (no existía, o existía como suelo): solo el puente crea el muro, y un suelo
 //             tecleado con c′ = 5000 kPa y φ′ = 45° (o con el id y el nombre reservados) quedaría atrapado en solo lectura.
 // Quitar el material protegido (sin uso) o reasignar su región no rompe la invariante: el muro sale del modelo y el FS es el del otro material.
@@ -14,7 +16,7 @@ import type { ModelDoc } from '../types';
 import { deepEqual } from './docUtils';
 import { isImperialUnits, isUnknownUnitsLabel } from './units';
 
-export type ProtectionBreach = 'lost' | 'copy' | 'created';
+export type ProtectionBreach = 'lost' | 'copy' | 'created' | 'role';
 
 /** Lo que la invariante mira de un documento. */
 export type ProtectionDoc = Pick<ModelDoc, 'materials' | 'units'>;
@@ -35,6 +37,10 @@ export function protectionBreach(before: ProtectionDoc, after: ProtectionDoc): P
   const was = before.materials ?? [];
   const now = after.materials ?? [];
   const wasById = new Map(was.map((m) => [m.id, m]));
+  // MB-E35.3: el rol de cada material es el mismo antes y después (un `null` o la ausencia son lo mismo): nadie lo quita, lo cambia, lo crea en un material nuevo ni se lo agrega a otro.
+  for (const m of now) {
+    if ((wasById.get(m.id)?.role ?? null) !== (m.role ?? null)) return 'role';
+  }
   const protectedBefore = was.filter((m) => isRigidMaterial(m, before.units, was));
   for (const p of protectedBefore) {
     const same = now.find((m) => m.id === p.id);
