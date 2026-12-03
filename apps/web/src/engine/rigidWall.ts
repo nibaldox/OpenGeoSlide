@@ -58,8 +58,11 @@ export interface RigidWallCrossing {
   total: number;
 }
 
-/** Base inerte (aire): `weight == 0 && cohesion == 0 && tan_phi == 0` (`is_inert` de `ogs-core`). */
-function isInert(s: CrossingSlice): boolean {
+/**
+ * Base inerte (aire): `weight == 0 && cohesion == 0 && tan_phi == 0` (`is_inert` de `ogs-core`). Es el único predicado de la web: lo usan el aviso `rigid_wall_crossed` (aquí) y el bloqueo
+ * del FS (`bridge/wallReview.ts`, MB-E37.1). Una dovela aérea toma el `material` de la región que tiene debajo (`slicer.rs`), así que su índice no dice que la superficie cruce ese material.
+ */
+export function isInertSlice(s: Pick<CrossingSlice, 'weight' | 'cohesion' | 'tan_phi'>): boolean {
   return s.weight === 0 && s.cohesion === 0 && s.tan_phi === 0;
 }
 
@@ -74,7 +77,7 @@ export function rigidWallCrossing(materials: readonly RoleMaterial[], slices: re
   let crossed = 0;
   let first: number | null = null;
   for (const slice of slices) {
-    if (isInert(slice)) continue;
+    if (isInertSlice(slice)) continue;
     total += 1;
     const material = materials[slice.material];
     if (material !== undefined && isRigidWallRole(material)) {
