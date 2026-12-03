@@ -104,6 +104,9 @@ describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor r
     const z = await pdfText(zero, 'v101_pof0');
     expect(z.text).toContain('0 de 1000: < 0,3 %');
     expect(z.text).not.toMatch(/PoF = 0 %/);
+    expect(z.text).toContain('En las 1000 muestras ninguna tuvo FS < 1 (cota 3/1000 = 0,3 %)');
+    expect(z.text).toContain('P(FS < 1) < 3/1000 = 0,3 %');
+    expect(z.text).not.toMatch(/= 0 %|vale 0 %/);
     const t = await pdfText(taylor, 'v101_taylor');
     expect(t.text).toContain('No aplica (Taylor)');
     expect(t.text).not.toContain('histograma y distribución acumulada');

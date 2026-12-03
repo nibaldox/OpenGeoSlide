@@ -118,6 +118,16 @@ describe.skipIf(!probEngineBuilt)('tarjeta probabilística con el motor real', (
     expect(value(h, 'beta-normal')).toBeCloseTo(10.297273120746649, 6);
   });
 
+  it('E19d.2: con conteo 0 la CDF (rótulo, pie y tabla equivalente) no dice «0 %»: dice la cota 3/N', () => {
+    const h = html(zero);
+    const t = text(h);
+    expect(t).toContain('P(FS < 1) < 3/1000 = 0,3 %');
+    expect(t).toContain('En las 1000 muestras ninguna tuvo FS < 1 (cota 3/1000 = 0,3 %)');
+    expect(t).not.toMatch(/= 0 %|vale 0 %/);
+    const cdfTable = /data-testid="prob-cdf-table"[\s\S]*?<\/table>/.exec(h)![0];
+    expect(text(cdfTable)).not.toMatch(/(^|\s)0 %/);
+  });
+
   it('Taylor: solo β y Φ(−β), sin PoF por conteo, y la tabla de términos', () => {
     const h = html(taylor);
     const t = text(h);

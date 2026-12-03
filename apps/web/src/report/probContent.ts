@@ -7,7 +7,7 @@ import type { MethodKind, ProbabilisticReport, ReliabilityMethodOut, Sensitivity
 import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { cdfModel, histogramModel, type CdfModel, type HistogramModel } from '../prob/charts';
-import { boundsText, count, fixed, limitsText, percent, pofCountText, sig } from '../prob/format';
+import { boundsText, cdfOneReading, count, fixed, limitsText, percent, pofCountText, sig } from '../prob/format';
 import {
   DIST_LABEL,
   MODE_LABEL,
@@ -114,8 +114,10 @@ function tornadoRows(variables: readonly SensitivityVar[]): string[][] {
 }
 
 function chartsCaption(m: ReliabilityMethodOut, cdf: CdfModel | null): string {
+  // E19d.2: con conteo 0 el pie no dice «0 %»: dice que ninguna muestra tuvo FS < 1 y la cota 3/N.
+  if (cdf?.zero) return `${cdfOneReading(cdf.atOne, cdf.zero)}.`;
   const pof = m.pof ? pofCountText(m.pof, m.n_valid) : '';
-  const atOne = cdf ? ` En FS = 1 la CDF vale ${percent(cdf.atOne)}${cdf.source === 'histogram' ? ' (acumulada en los bordes de las 30 clases)' : ''}.` : '';
+  const atOne = cdf ? ` ${cdfOneReading(cdf.atOne, null)}${cdf.source === 'histogram' ? ' (acumulada en los bordes de las 30 clases)' : ''}.` : '';
   return `${pof}${pof ? '.' : ''}${atOne}`.trim();
 }
 

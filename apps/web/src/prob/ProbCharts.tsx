@@ -3,8 +3,8 @@
 // bajo 1 una trama) y trae debajo la tabla de sus valores, plegada. Colores: solo `var(--…)` (`prob.css`); sin dependencias nuevas.
 
 import { useId, type ReactNode } from 'react';
-import { cdfModel, histogramModel, niceTicks, scale, sensitivityModel, tornadoModel } from './charts';
-import { count, fixed, percent, sig } from './format';
+import { cdfModel, histogramModel, niceTicks, placeLabel, scale, sensitivityModel, textWidthEstimate, tornadoModel } from './charts';
+import { cdfOneLabel, cdfOneReading, count, fixed, percent, sig } from './format';
 import type { ReliabilityMethodOut, SensitivityVar } from '../engine/types';
 import './prob.css';
 
@@ -111,13 +111,21 @@ function YAxis({ ticks, sy, label, format = (v: number) => sig(v, 3), x = M.left
   );
 }
 
-/** Línea vertical FS = 1 con su rótulo (arriba del área de trazado). */
-function OneLine({ sx, label = 'FS = 1' }: { sx: (v: number) => number; label?: string }) {
+const PLOT_LEFT = M.left;
+const PLOT_RIGHT = M.left + PLOT_W;
+
+/**
+ * Línea vertical FS = 1 con su rótulo (arriba del área de trazado). El rótulo va a la derecha de la recta si cabe y, si no (PoF alta: la
+ * recta queda en el extremo derecho), a la izquierda con `text-anchor: end` (E19d.3). `side` lo fija quien dibuja otros rótulos junto a la
+ * recta, para que todos queden del mismo lado.
+ */
+function OneLine({ sx, label = 'FS = 1', side }: { sx: (v: number) => number; label?: string; side?: 'start' | 'end' }) {
   const x = sx(1);
+  const place = side ? { x: side === 'start' ? x + 4 : x - 4, anchor: side } : placeLabel(x, textWidthEstimate(label, 11.5), PLOT_LEFT, PLOT_RIGHT, 4);
   return (
     <g data-testid="pr-fs-one">
       <line className="pr-one" x1={x} x2={x} y1={M.top} y2={M.top + PLOT_H} />
-      <text className="pr-text pr-halo pr-one-label" x={x + 4} y={M.top + 11}>
+      <text className="pr-text pr-halo pr-one-label" x={place.x} y={M.top + 11} textAnchor={place.anchor} data-anchor={place.anchor}>
         {label}
       </text>
     </g>
@@ -184,12 +192,18 @@ export function CdfFigure({ method, label }: { method: ReliabilityMethodOut; lab
   const pts = model.points;
   const path = pts.map(([x, p], i) => `${i === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${sy(p).toFixed(1)}`).join(' ');
   const stride = Math.max(1, Math.ceil(pts.length / 31));
-  const tableRows = pts.filter((_, i) => i % stride === 0 || i === pts.length - 1).map(([x, p]) => [fixed(x, 4), percent(p, 3)]);
+  // El primer punto de la CDF de las clases (el mínimo, con probabilidad 0) es el origen de la curva, no una lectura: no se tabula como «0 %».
+  const tableRows = pts.filter((p, i) => p[1] > 0 && (i % stride === 0 || i === pts.length - 1)).map(([x, p]) => [fixed(x, 4), percent(p, 3)]);
+  const reading = cdfOneReading(model.atOne, model.zero);
   const summary =
     `Función de distribución acumulada del FS de ${label}: la probabilidad de FS menor o igual que cada valor` +
-    `${model.source === 'samples' ? ' (empírica con todas las muestras válidas)' : ' (empírica en los bordes de las 30 clases del histograma)'}; ` +
-    `en FS = 1 vale ${percent(model.atOne)}.`;
+    `${model.source === 'samples' ? ' (empírica con todas las muestras válidas)' : ' (empírica en los bordes de las 30 clases del histograma)'}. ` +
+    `${reading}.`;
   const markY = sy(model.atOne);
+  // E19d.3: el rótulo de P(FS < 1) y el de FS = 1 van del mismo lado de la recta, el que deja espacio.
+  const pLabel = cdfOneLabel(model.atOne, model.zero);
+  const side = placeLabel(sx(1), Math.max(textWidthEstimate(pLabel, 11), textWidthEstimate('FS = 1', 11.5)), PLOT_LEFT, PLOT_RIGHT, 6).anchor;
+  const pPlace = { x: side === 'start' ? sx(1) + 6 : sx(1) - 6, anchor: side };
   return (
     <Figure
       testId="prob-cdf"
@@ -200,12 +214,12 @@ export function CdfFigure({ method, label }: { method: ReliabilityMethodOut; lab
       <YAxis ticks={yTicks} sy={sy} label="Probabilidad acumulada" format={(v) => `${sig(v * 100, 3)} %`} />
       <path className="pr-axis" d={`M${M.left},${M.top} V${M.top + PLOT_H} H${W - M.right}`} fill="none" />
       <path className="pr-cdf" d={path} fill="none" />
-      <OneLine sx={sx} />
+      <OneLine sx={sx} side={side} />
       <line className="pr-guide" x1={M.left} x2={sx(1)} y1={markY} y2={markY} />
       <circle className="pr-mark" cx={sx(1)} cy={markY} r={4} data-testid="prob-cdf-at-one" data-p={String(model.atOne)} />
       {/* El rótulo va arriba, bajo «FS = 1», donde la curva no llega cuando la PoF es chica; con halo si la cruza. */}
-      <text className="pr-text pr-halo" x={sx(1) + 6} y={M.top + 26} data-testid="prob-cdf-label">
-        {`P(FS < 1) = ${percent(model.atOne)}`}
+      <text className="pr-text pr-halo" x={pPlace.x} y={M.top + 26} textAnchor={pPlace.anchor} data-anchor={pPlace.anchor} data-testid="prob-cdf-label">
+        {pLabel}
       </text>
       <XAxis ticks={xTicks} sx={sx} y={M.top + PLOT_H} label="Factor de seguridad (FS)" />
     </Figure>
@@ -226,7 +240,7 @@ export function SensitivityFigure({ variables, label, unitOf }: { variables: rea
   const [y0, y1] = model.yDomain;
   const yTicks = niceTicks(y0, y1, 3).filter((t) => t >= y0 - 1e-9 && t <= y1 + 1e-9);
   const summary =
-    `Sensibilidad de ${label}: el FS contra el valor de cada variable aleatoria, con las demás en su media, en ${model.panels.length} ` +
+    `Sensibilidad de ${label}: el FS contra el valor de cada variable aleatoria, con las demás en su valor del modelo, en ${model.panels.length} ` +
     `${model.panels.length === 1 ? 'panel' : 'paneles'} con la misma escala vertical; la línea punteada marca FS = 1.`;
   const tableRows = model.panels.flatMap((p) => p.values.map((v, i) => [p.variable, sig(v, 5), fixed(p.fos[i] ?? null, 4)]));
   return (
@@ -298,8 +312,9 @@ export function SensitivityFigure({ variables, label, unitOf }: { variables: rea
   );
 }
 
-const T_M = { left: 96, right: 28, top: 22, bottom: 40 };
+const T_M = { left: 96, right: 28, top: 36, bottom: 40 };
 const ROW_H = 26;
+const BASE_LABEL = 'valor del modelo';
 
 export function TornadoFigure({ variables, label, baseFos }: { variables: readonly SensitivityVar[]; label: string; baseFos: number }) {
   const model = tornadoModel(variables, baseFos);
@@ -311,9 +326,12 @@ export function TornadoFigure({ variables, label, baseFos }: { variables: readon
   const sx = scale(d0, d1, T_M.left, T_M.left + plotW);
   const xTicks = niceTicks(d0, d1, 5).filter((t) => t >= d0 - 1e-9 && t <= d1 + 1e-9);
   const ordered = model.rows.filter((r) => r.swing !== null).map((r) => r.variable);
+  const oneLabel = placeLabel(sx(1), textWidthEstimate('FS = 1', 11.5), T_M.left, W - 4, 4);
+  const baseHalf = textWidthEstimate(BASE_LABEL, 11) / 2;
+  const baseLabelX = Math.min(W - 4 - baseHalf, Math.max(T_M.left + baseHalf, sx(model.base)));
   const summary =
     `Tornado de ${label}: variables ordenadas por oscilación del FS (|FS en el extremo alto − FS en el extremo bajo|)` +
-    `${ordered.length ? `; la mayor es ${ordered[0]}` : ''}. La línea continua es el FS en la media (${fixed(model.base)}) y la punteada FS = 1.`;
+    `${ordered.length ? `; la mayor es ${ordered[0]}` : ''}. La línea continua es el FS en los valores del modelo (${fixed(model.base)}) y la punteada FS = 1.`;
   return (
     <Figure
       testId="prob-tornado"
@@ -369,12 +387,13 @@ export function TornadoFigure({ variables, label, baseFos }: { variables: readon
       <line className="pr-base" x1={sx(model.base)} x2={sx(model.base)} y1={T_M.top - 4} y2={T_M.top + plotH} />
       {d0 < 1 && d1 > 1 ? <line className="pr-one" x1={sx(1)} x2={sx(1)} y1={T_M.top - 4} y2={T_M.top + plotH} /> : null}
       {d0 < 1 && d1 > 1 ? (
-        <text className="pr-text pr-halo pr-one-label" x={sx(1) + 4} y={T_M.top - 8}>
+        <text className="pr-text pr-halo pr-one-label" x={oneLabel.x} y={T_M.top - 8} textAnchor={oneLabel.anchor} data-anchor={oneLabel.anchor}>
           FS = 1
         </text>
       ) : null}
-      <text className="pr-text pr-muted" x={sx(model.base)} y={T_M.top - 8} textAnchor="middle" dx={d0 < 1 && d1 > 1 && Math.abs(sx(1) - sx(model.base)) < 50 ? 40 : 0}>
-        media
+      {/* El centro del barrido es el valor del modelo de cada variable (no la media de la distribución); su rótulo va una fila más arriba. */}
+      <text className="pr-text pr-muted" x={baseLabelX} y={T_M.top - 22} textAnchor="middle">
+        {BASE_LABEL}
       </text>
     </Figure>
   );

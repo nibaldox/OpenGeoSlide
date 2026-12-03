@@ -3,6 +3,7 @@
 // los mismos modelos, así que lo que se ve en pantalla y en el papel sale de las mismas cifras.
 
 import type { HistogramOut, ReliabilityMethodOut, SamplesOut, SensitivityVar } from '../engine/types';
+import type { ZeroCountBound } from './format';
 
 /** Marcas «redondas» de un eje entre `min` y `max` (alrededor de `count`). */
 export function niceTicks(min: number, max: number, count = 5): number[] {
@@ -83,6 +84,22 @@ export function histogramModel(h: HistogramOut): HistogramModel {
   };
 }
 
+/**
+ * Dónde va un rótulo junto a una recta vertical en `x` (E19d.3): a la derecha si cabe entre `x` y `maxX`; si no, a la izquierda con el
+ * anclaje al final; si no cabe a ningún lado, a la derecha pegado al borde. `width` es el ancho (estimado o medido) del texto, y el
+ * resultado nunca lo saca de [`minX`, `maxX`] cuando `width` ≤ `maxX − minX`.
+ */
+export function placeLabel(x: number, width: number, minX: number, maxX: number, gap = 4): { x: number; anchor: 'start' | 'end' } {
+  if (x + gap + width <= maxX) return { x: x + gap, anchor: 'start' };
+  if (x - gap - width >= minX) return { x: x - gap, anchor: 'end' };
+  return { x: Math.max(minX, maxX - width), anchor: 'start' };
+}
+
+/** Ancho aproximado de un texto de `fontPx` píxeles (sans, cifras y símbolos): sobreestima un poco, para que el rótulo no se corte. */
+export function textWidthEstimate(text: string, fontPx: number): number {
+  return text.length * fontPx * 0.56;
+}
+
 export interface CdfModel {
   /** Puntos (FS, P(FS ≤ x)) en orden creciente de FS. */
   points: [number, number][];
@@ -92,6 +109,8 @@ export interface CdfModel {
   /** P(FS < 1) leída de la curva (la fracción de muestras válidas con FS < 1). */
   atOne: number;
   n: number;
+  /** E19d.2: ninguna muestra válida tuvo FS < 1; la CDF no dice «0 %» sino la cota 3/N. `null` con al menos una. */
+  zero: ZeroCountBound | null;
 }
 
 const MAX_CDF_POINTS = 400;
@@ -114,6 +133,12 @@ export function validFos(samples: SamplesOut | undefined): number[] {
   return samples.fos.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
 }
 
+/** La cota de la regla de tres si la CDF no tiene muestras bajo FS = 1 (E19d.2): la `upper_bound` del motor o 3/N. */
+function zeroBound(atOne: number, n: number, pof: ReliabilityMethodOut['pof'] | undefined): ZeroCountBound | null {
+  if (atOne !== 0 || n <= 0) return null;
+  return { n, bound: pof?.upper_bound ?? 3 / n };
+}
+
 /**
  * CDF empírica del FS. Con las muestras guardadas es la exacta (escalera de las muestras ordenadas, adelgazada a 400 puntos como
  * máximo); sin ellas, la acumulada de las 30 clases en sus bordes. Sin histograma ni muestras no hay curva (Taylor).
@@ -126,7 +151,8 @@ export function cdfModel(method: Pick<ReliabilityMethodOut, 'histogram' | 'sampl
     const points: [number, number][] = [];
     for (let i = 0; i < n; i += stride) points.push([sorted[i] as number, (i + 1) / n]);
     if (points[points.length - 1]?.[0] !== sorted[n - 1]) points.push([sorted[n - 1] as number, 1]);
-    return { points, source: 'samples', domain: fsDomain(sorted[0] as number, sorted[n - 1] as number), atOne: fractionBelow(sorted, 1), n };
+    const atOne = fractionBelow(sorted, 1);
+    return { points, source: 'samples', domain: fsDomain(sorted[0] as number, sorted[n - 1] as number), atOne, n, zero: zeroBound(atOne, n, method.pof) };
   }
   const h = method.histogram;
   if (!h) return null;
@@ -153,7 +179,7 @@ export function cdfModel(method: Pick<ReliabilityMethodOut, 'histogram' | 'sampl
       atOne = p[1];
     }
   }
-  return { points, source: 'histogram', domain: fsDomain(h.min, h.max), atOne, n: method.n_valid };
+  return { points, source: 'histogram', domain: fsDomain(h.min, h.max), atOne, n: method.n_valid, zero: zeroBound(atOne, method.n_valid, method.pof) };
 }
 
 export interface SensitivityPanel {

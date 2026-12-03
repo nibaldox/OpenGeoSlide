@@ -55,6 +55,24 @@ export function pofCountText(pof: PofOut, nValid: number): string {
   return `${count(pof.count)} de ${count(nValid)} muestras con FS < 1: PoF = ${percent(pof.value)}`;
 }
 
+/** Cota de la regla de tres de una CDF sin muestras con FS < 1 (E19d.2): `n` muestras válidas y `bound` = 3/n (o la `upper_bound` del motor). */
+export interface ZeroCountBound {
+  n: number;
+  bound: number;
+}
+
+/**
+ * Rótulo de la CDF en FS = 1 (E19d.2). Con conteo 0 no es «0 %»: «P(FS < 1) < 3/500 = 0,6 %»; con conteo > 0, «P(FS < 1) = 99,3 %».
+ */
+export function cdfOneLabel(atOne: number, zero: ZeroCountBound | null): string {
+  return zero ? `P(FS < 1) < 3/${count(zero.n)} = ${percent(zero.bound)}` : `P(FS < 1) = ${percent(atOne)}`;
+}
+
+/** Lectura de la CDF en FS = 1 para el pie de la figura (E19d.2): «En FS = 1 la CDF vale 50 %» o «En las 500 muestras ninguna tuvo FS < 1 (cota 3/500 = 0,6 %)». */
+export function cdfOneReading(atOne: number, zero: ZeroCountBound | null): string {
+  return zero ? `En las ${count(zero.n)} muestras ninguna tuvo FS < 1 (cota 3/${count(zero.n)} = ${percent(zero.bound)})` : `En FS = 1 la CDF vale ${percent(atOne)}`;
+}
+
 /** Intervalo de Wilson al 95 % de la PoF por conteo. */
 export function wilsonText(pof: PofOut): string {
   return `IC 95 % de Wilson: ${percent(pof.ci_low)} a ${percent(pof.ci_high)}`;
