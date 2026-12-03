@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Modal } from '../app/ImportDialogs';
 import type { EditorStore } from '../types';
+import { hasProtectedMaterial } from '../state/protection';
 import { LabeledField, PanelSection } from './Fields';
 import {
   currentUnits,
@@ -23,9 +24,12 @@ import {
 import { useDraft, useStoreSelector } from './useStoreSelector';
 import './project.css';
 
-/** Diálogo del cambio de unidades. El foco inicial va a la opción por defecto («Convertir los valores»). */
-function UnitsDialog({ from, to, onChoose }: { from: ReturnType<typeof currentUnits>; to: UnitsKind; onChoose: (choice: UnitsChoice) => void }) {
-  const dialog = unitsChangeDialog(from, to);
+/**
+ * Diálogo del cambio de unidades. El foco inicial va a la opción por defecto («Convertir los valores»). Con el muro del puente en el modelo
+ * (`wall`, MB-E33.10.e) «Solo cambiar la etiqueta» se ve deshabilitada, con el motivo.
+ */
+export function UnitsDialog({ from, to, wall = false, onChoose }: { from: ReturnType<typeof currentUnits>; to: UnitsKind; wall?: boolean; onChoose: (choice: UnitsChoice) => void }) {
+  const dialog = unitsChangeDialog(from, to, wall);
   const defaultRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
   return (
@@ -41,6 +45,7 @@ function UnitsDialog({ from, to, onChoose }: { from: ReturnType<typeof currentUn
                 className={o.recommended ? 'primary' : o.id === 'cancel' ? undefined : 'pj-units-secondary'}
                 aria-describedby={`${descId}-${o.id}`}
                 data-units-choice={o.id}
+                disabled={o.disabled}
                 onClick={() => onChoose(o.id)}
               >
                 {o.label}
@@ -60,6 +65,7 @@ function UnitsDialog({ from, to, onChoose }: { from: ReturnType<typeof currentUn
 export function ProjectPanel({ store }: { store: EditorStore }) {
   const meta = useStoreSelector(store, (s) => s.doc.meta);
   const units = useStoreSelector(store, (s) => s.doc.units);
+  const wall = useStoreSelector(store, (s) => hasProtectedMaterial(s.doc));
   const [pendingUnits, setPendingUnits] = useState<UnitsKind | null>(null);
   const [unitsNotice, setUnitsNotice] = useState<UnitsNotice | null>(null);
   const notesId = useId();
@@ -97,8 +103,10 @@ export function ProjectPanel({ store }: { store: EditorStore }) {
     // El estado pudo cambiar mientras el diálogo estaba abierto: el comando se recalcula sobre el documento actual.
     const cmd = unitsChoiceCommand(store.getState().doc, to, choice);
     if (!cmd) return;
+    const before = store.getState().doc.units ?? 'SI';
     store.dispatch(cmd);
     const after = store.getState().doc.units ?? 'SI';
+    if (after === before && choice === 'label') return; // el reductor rechazó el cambio de etiqueta (MB-E33.10.e): el aviso ya lo dice
     if (choice === 'convert') {
       store.dispatch({ type: 'ui/viewport', viewport: null }); // las coordenadas cambiaron de escala: el lienzo vuelve a encuadrar
       setUnitsNotice({
@@ -174,7 +182,7 @@ export function ProjectPanel({ store }: { store: EditorStore }) {
           ) : null}
         </div>
       </div>
-      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} onChoose={onUnitsChoice} /> : null}
+      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} wall={wall} onChoose={onUnitsChoice} /> : null}
     </PanelSection>
   );
 }

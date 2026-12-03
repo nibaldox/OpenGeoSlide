@@ -1388,20 +1388,47 @@ reemplaza el diseño estructural del muro ni la capacidad de soporte.
 ### Qué material es el muro (MB-E32.1 y MB-E33.1)
 
 Un solo criterio, en un solo módulo compartido por la revisión del talud creado desde un muro y por el puente talud → muro: un material
-es **muro rígido** si (a) tiene exactamente las propiedades que escribe el puente (c′ = 5000 kPa y φ′ = 45°, comparación exacta), o (b) tiene
-`id = "muro-rigido"` y el nombre «Muro (región rígida)». Un material con `id = "muro-rigido"` que no cumple ni (a) ni (b) no es muro: no
-bloquea, y el bloque de diagnóstico dice «El material «{nombre}» usa el identificador reservado `muro-rigido` pero no tiene las
-propiedades de la región rígida del puente; no se trata como muro». `docs/formato-ogs-json.md` documenta el id y las propiedades reservadas.
+es **muro rígido** si (a) tiene las propiedades que escribe el puente (c′ = 5000 kPa y φ′ = 45°), o (b) tiene `id = "muro-rigido"` y el
+nombre «Muro (región rígida)». **El criterio (a) mira las unidades del documento** (MB-E33.10.a): la cohesión se lleva a kPa con el mismo
+factor que «Convertir los valores» y debe valer 5000 con tolerancia relativa de 1e-9 (φ′ exacto). En un modelo imperial el muro convertido
+(104 427,17 psf) se reconoce, y un material con c′ = 5000 psf y φ′ = 45° (una roca meteorizada, ≈ 239 kPa) **no** es el muro: es un suelo
+editable que no bloquea. Un material con `id = "muro-rigido"` que no cumple ni (a) ni (b) no es muro: no bloquea, y el bloque de
+diagnóstico dice «El material «{nombre}» usa el identificador reservado `muro-rigido` pero no tiene las propiedades de la región rígida del
+puente; no se trata como muro». `docs/formato-ogs-json.md` documenta el id y las propiedades reservadas.
 
-**Garantía y límite (MB-E33.9, R-E-01).** En el editor de taludes el material que cumple el criterio queda **protegido**: el panel
-Materiales muestra su nombre, id, modelo y parámetros (incluido γ) solo para leer, con el texto «Este material representa el muro (región
-rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.», y la acción `material/upsert` rechaza
-cualquier cambio a un material protegido, venga del panel, de la paleta o del pegado (el documento no cambia y queda un aviso con ese
-texto). Sigue permitido asignar la región a otro material (el muro deja de estar en el modelo y el FS es el de ese modelo), deshacer,
-rehacer, guardar y abrir. Un suelo propio con el id reservado que no cumple el criterio no se protege y sigue editable (con su nota). Por
-eso, **en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo**; solo la edición a mano del
-archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y entonces la aplicación no puede saber que era el muro. Un rol
-estructural explícito en el formato requeriría una versión nueva del formato y queda fuera de esta ola.
+**Garantía y límite (MB-E33.9 y MB-E33.10, R-E-01 y R-P-01 a R-P-07).** En el editor de taludes el material que cumple el criterio queda
+**protegido**: el panel Materiales muestra su nombre, id, modelo y parámetros (incluido γ) solo para leer, con el texto «Este material
+representa el muro (región rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.», y la tarjeta
+muestra, también de solo lectura, todo lo que el motor usa del material (leyes con sus tablas, Hoek-Brown, SHANSEP, curva τ–σ′n,
+resistencia residual, anisotropía y juntas; R-P-05). El reductor del editor comprueba una **invariante** con el documento de antes y el de
+después de cada acción: ninguna acción deja con el mismo id un material que era protegido y ya no lo es, ni agrega una copia de él
+(mismos campos salvo id y nombre) sin protección; la acción se rechaza, el documento no cambia y queda un aviso con el texto de arriba.
+Eso cubre `material/upsert` (panel, paleta o pegado), la conversión de unidades (los redondeos de ida y vuelta), la importación de regiones
+y cualquier acción futura. Además:
+
+- **«Dividir región» sobre el muro** no crea una copia del material: las dos partes conservan el material del muro y el anuncio lo dice
+  («Las dos partes conservan el material del muro.»); si el usuario eligió otro material en el panel para la parte nueva, esa parte lo usa
+  (es reasignar).
+- **Solo el puente crea el muro**: `material/upsert` rechaza crear un material protegido o volver protegido uno que no lo era (c′ = 5000 kPa
+  con φ′ = 45°, o el id «muro-rigido» con el nombre «Muro (región rígida)»), con «c′ = 5000 kPa con φ′ = 45° (o el id «muro-rigido» con el
+  nombre «Muro (región rígida)») está reservado al muro que crea el puente; use otro valor.» El formulario «Nuevo material» queda abierto con
+  ese texto, y una tarjeta editada a esos valores vuelve a lo que tiene el modelo. El puente, que arma el documento entero, sí crea el muro.
+- **«Solo cambiar la etiqueta» de unidades** se rechaza con el muro en el modelo («El modelo tiene el muro del puente: para cambiar el
+  sistema de unidades use «Convertir los valores».»), porque 5000 kPa pasaría a leerse como 5000 psf sin convertirse; el diálogo de unidades
+  muestra esa opción deshabilitada con la explicación y deja «Convertir los valores» como siempre. La firma del origen del talud incluye las
+  unidades (R-P-07).
+- **Sigue permitido** asignar la región del muro a otro material (el muro deja de estar en el modelo y el FS es el de ese material; el
+  anuncio dice «La región del muro quedó con «…»: el muro ya no está en el modelo y el FS es el de ese material», o dónde sigue el muro si
+  otra región lo conserva), deshacer, rehacer, guardar y abrir. Un suelo propio con el id reservado que no cumple el criterio no se protege
+  y sigue editable (con su nota).
+
+Por eso, **en la aplicación ninguna acción quita la protección de un muro ni crea una copia sin protección; el muro solo sale del modelo al
+reasignar su región a otro material, y entonces el FS es el de ese material.** Fuera de la aplicación, la edición a mano del archivo puede
+quitar la protección (cambiar a la vez el nombre y las propiedades), y entonces la aplicación no puede saber que era el muro. **El límite
+inverso:** un archivo abierto con un material *natural* que cumple el criterio (por ejemplo, una roca de c′ = 5000 kPa y φ′ = 45° en SI, o con
+el id y el nombre reservados) se trata como muro: queda protegido y bloquea el FS si una base cae en él; la aplicación no puede distinguirlo de
+un muro sin un campo explícito, y el único modo de usarlo es otro valor (por ejemplo, 5100 kPa). Un rol estructural explícito en el formato
+requeriría una versión nueva del formato y queda fuera de esta ola.
 
 ### Vigencia y descarte de la revisión
 

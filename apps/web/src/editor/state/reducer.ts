@@ -17,10 +17,11 @@ import type {
   Selection,
   UiAction,
 } from '../types';
-import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT, RIGID_UNITS_LABEL_TEXT } from '../../bridge/rigidMaterial';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
+import { hasProtectedMaterial, protectionBreach } from './protection';
 import { convertDocUnits, isUnitSystem } from './units';
 
 export const HISTORY_LIMIT = 200;
@@ -92,7 +93,7 @@ function syncVersion(doc: ModelDoc): ModelDoc {
  */
 export function isProtectedMaterialChange(doc: ModelDoc, material: Material): boolean {
   const current = doc.materials.find((m) => m.id === material.id);
-  return current !== undefined && isRigidMaterial(current) && !deepEqual(current, material);
+  return current !== undefined && isRigidMaterial(current, doc.units) && !deepEqual(current, material);
 }
 
 export function materialInUse(doc: ModelDoc, materialId: string): boolean {
@@ -333,8 +334,27 @@ function withAnalysis(doc: ModelDoc, patch: object): ModelDoc {
  * Puede devolver el mismo documento (misma referencia) o uno igual si el comando no cambia nada.
  */
 export function applyCommand(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
-  const next = applyCommandRaw(doc, cmd);
-  return next === null || next === doc ? next : syncVersion(next);
+  return evaluateCommand(doc, cmd).next;
+}
+
+/**
+ * Aplica el comando y, si el resultado rompería la protección del material del muro, lo rechaza con el aviso que el usuario debe conocer
+ * (MB-E33.9 y MB-E33.10). `doc/load` es otro documento y no se compara con el anterior.
+ */
+function evaluateCommand(doc: ModelDoc, cmd: EditorCommand): { next: ModelDoc | null; refusal?: string } {
+  const raw = applyCommandRaw(doc, cmd);
+  if (raw === null || raw === doc) return { next: raw };
+  const refusal = protectionRefusal(doc, cmd, raw);
+  return refusal === null ? { next: syncVersion(raw) } : { next: null, refusal };
+}
+
+/** El texto del rechazo si `next` rompería la protección del muro, o `null`. */
+function protectionRefusal(doc: ModelDoc, cmd: EditorCommand, next: ModelDoc): string | null {
+  if (cmd.type === 'doc/load') return null;
+  // MB-E33.10.e: «Solo cambiar la etiqueta» con el muro en el modelo cambiaría su resistencia sin convertirla (R-P-07).
+  if (cmd.type === 'units/set' && next.units !== doc.units && hasProtectedMaterial(doc)) return RIGID_UNITS_LABEL_TEXT;
+  const breach = protectionBreach(doc, next);
+  return breach === null ? null : breach === 'created' ? RIGID_RESERVED_TEXT : RIGID_PROTECTED_TEXT;
 }
 
 function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
@@ -634,13 +654,13 @@ export function withDoc(
 }
 
 function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
-  const next = applyCommand(state.doc, cmd);
+  const { next, refusal } = evaluateCommand(state.doc, cmd);
   if (next === null) {
-    // MB-E33.9: el cambio al material del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
+    // MB-E33.9 y MB-E33.10: un cambio que rompe la protección del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
     if (cmd.type === 'material/upsert' && isMaterial(cmd.material) && isProtectedMaterialChange(state.doc, cmd.material)) {
       return { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: RIGID_PROTECTED_TEXT } };
     }
-    return state;
+    return refusal === undefined ? state : { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: refusal } };
   }
   if (cmd.type === 'doc/load') {
     // Otro documento: el historial y el gesto del anterior no le pertenecen (Ctrl+Z no debe mezclar modelos, R7-08).
@@ -667,7 +687,26 @@ function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
     });
     return { ...replaced, docEpoch: state.docEpoch + 1, ui: { ...replaced.ui, tracePoints: 0 } };
   }
-  return withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd) });
+  const applied = withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd) });
+  const text = cmd.type === 'region/setMaterial' ? wallReassignText(state.doc, next, cmd.regionIndex) : null;
+  return text === null ? applied : { ...applied, announcement: { n: (state.announcement?.n ?? 0) + 1, text } };
+}
+
+/**
+ * MB-E33.10.g: el anuncio de reasignar la región del muro a otro material (sigue permitido): el muro sale del modelo y el FS es el del otro material.
+ * Si el muro sigue en otra región (por ejemplo, tras «Dividir región»), el anuncio dice dónde y no afirma que ya no está. `null` si la región no era
+ * el muro o el material nuevo también es protegido.
+ */
+function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number): string | null {
+  const was = before.regions[regionIndex]?.material;
+  const now = after.regions[regionIndex]?.material;
+  if (was === undefined || now === undefined || was === now) return null;
+  const wall = before.materials.find((m) => m.id === was);
+  const target = after.materials.find((m) => m.id === now);
+  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units) || isRigidMaterial(target, after.units)) return null;
+  const rest = after.regions.flatMap((r, i) => (r.material === was ? [i + 1] : []));
+  if (rest.length === 0) return `La región del muro quedó con «${target.name}»: el muro ya no está en el modelo y el FS es el de ese material.`;
+  return `La región ${regionIndex + 1} quedó con «${target.name}»: el muro sigue en el modelo en ${rest.length === 1 ? 'la región' : 'las regiones'} ${rest.join(', ')}.`;
 }
 
 function snapPatchValid(patch: Partial<EditorUi['snap']>): boolean {
