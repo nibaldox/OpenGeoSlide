@@ -1,6 +1,6 @@
 // M2-WB: formato de las cifras probabilísticas (coma decimal, cifras significativas, PoF con conteo 0).
 import { describe, expect, it } from 'vitest';
-import { cdfOneLabel, cdfOneReading, count, fixed, percent, pofCountText, raw, sig, wilsonText } from './format';
+import { cdfOneLabel, cdfOneReading, count, fixed, fixedNonZero, limitsText, percent, pofCountText, raw, sig, trimmedNonZero, wilsonText } from './format';
 
 describe('formato probabilístico', () => {
   it('fixed: coma decimal, sin signo en un cero redondeado y «—» sin valor', () => {
@@ -57,5 +57,51 @@ describe('formato probabilístico', () => {
     expect(cdfOneLabel(0.993, null)).toBe('P(FS < 1) = 99,3 %');
     expect(cdfOneLabel(1, null)).toBe('P(FS < 1) = 100 %');
     expect(cdfOneReading(0.5, null)).toBe('En FS = 1 la CDF vale 50 %');
+  });
+});
+
+// E19e.3 (R-F-03): una σ positiva nunca se muestra como 0 y dos límites distintos nunca se muestran iguales.
+describe('E19e.3: σ y límites visibles', () => {
+  // Las ventanas angostas de la lente: [50(1 − w); 50(1 + w)] con w de 1e-5 a 1e-9; σ de una uniforme = ancho/√12.
+  const windows = [1e-5, 1e-6, 1e-7, 1e-8, 1e-9];
+
+  it('fixedNonZero: igual que fixed salvo que una cifra positiva que se redondearía a 0 sale con cifras significativas', () => {
+    expect(fixedNonZero(2.5491, 4)).toBe(fixed(2.5491, 4));
+    expect(fixedNonZero(0.0123, 4)).toBe('0,0123');
+    expect(fixed(5.773502693728714e-6, 4)).toBe('0,0000'); // el defecto que se corrige
+    expect(fixedNonZero(5.773502693728714e-6, 4)).toBe('5,77e-6');
+    expect(fixedNonZero(0, 4)).toBe('0,0000'); // un cero verdadero sigue siendo cero
+    expect(fixedNonZero(-4e-8, 4)).toBe('-4,00e-8');
+    expect(fixedNonZero(null, 4)).toBe('—');
+  });
+
+  it('trimmedNonZero: sin ceros finales para lo ordinario y notación científica para lo que daría 0', () => {
+    expect(trimmedNonZero(19.7317)).toBe('19,7317');
+    expect(trimmedNonZero(18)).toBe('18');
+    expect(trimmedNonZero(0)).toBe('0');
+    expect(trimmedNonZero(1.4433756729e-6)).toBe('1,443e-6');
+    for (const w of windows) expect(trimmedNonZero((100 * w) / Math.sqrt(12))).not.toMatch(/^0([,.]0*)?$/);
+  });
+
+  it('limitsText: las ventanas de ancho relativo 1e-5 a 1e-9 dan dos extremos distintos', () => {
+    for (const w of windows) {
+      const lo = 50 * (1 - w);
+      const hi = 50 * (1 + w);
+      const t = limitsText(lo, hi, true);
+      const m = /^\[([^;]+); ([^\]]+)\] trunca$/.exec(t);
+      expect(m, t).not.toBeNull();
+      expect(m![1], t).not.toBe(m![2]);
+      // y cada extremo se lee como el número que es (hasta la cifra que lo distingue)
+      expect(Math.abs(Number(m![1]!.replace(',', '.')) - lo) / 50, t).toBeLessThan(w);
+      expect(Math.abs(Number(m![2]!.replace(',', '.')) - hi) / 50, t).toBeLessThan(w);
+    }
+  });
+
+  it('limitsText: sin ventana angosta no cambia (4 cifras)', () => {
+    expect(limitsText(0, 89, false)).toBe('[0; 89]');
+    expect(limitsText(undefined, undefined, false)).toBe('—');
+    expect(limitsText(5e-324, undefined, false)).toBe('[0; +∞]');
+    expect(limitsText(-15, 15, true)).toBe('[-15; 15] trunca');
+    expect(limitsText(49, 51, true)).toBe('[49; 51] trunca');
   });
 });

@@ -7,7 +7,7 @@ import type { MethodKind, ProbabilisticReport, ReliabilityMethodOut, Sensitivity
 import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { cdfModel, histogramModel, type CdfModel, type HistogramModel } from '../prob/charts';
-import { boundsText, cdfOneReading, count, fixed, limitsText, percent, pofCountText, sig } from '../prob/format';
+import { boundsText, cdfOneReading, count, fixed, fixedNonZero, limitsText, percent, pofCountText, sig } from '../prob/format';
 import {
   CORRELATION_ACHIEVED_NOTE,
   DIST_LABEL,
@@ -86,8 +86,8 @@ function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[
         const det = convergedFos(results.find((r) => r.method === m.method));
         const f = m.fos!;
         return taylor
-          ? [label(m.method), fixed(det, 3), fixed(f.at_model_values ?? m.taylor?.fos_at_model_values, 3), fixed(f.sd, 4)]
-          : [label(m.method), fixed(det, 3), fixed(f.mean, 3), fixed(f.sd, 4), fixed(f.min, 3), fixed(f.p5, 3), fixed(f.p50, 3), fixed(f.p95, 3), fixed(f.max, 3)];
+          ? [label(m.method), fixed(det, 3), fixed(f.at_model_values ?? m.taylor?.fos_at_model_values, 3), fixedNonZero(f.sd, 4)]
+          : [label(m.method), fixed(det, 3), fixed(f.mean, 3), fixedNonZero(f.sd, 4), fixed(f.min, 3), fixed(f.p5, 3), fixed(f.p50, 3), fixed(f.p95, 3), fixed(f.max, 3)];
       }),
       keepWholeChars: 18,
     });
@@ -109,7 +109,7 @@ function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[
       )
     : [];
   if (notAtMean.length > 0) blocks.push({ kind: 'table', title: 'Variables de Taylor con otra media o desviación', header: ['Variable', 'Valor del modelo', 'σ nominal', 'Media de la distribución', 'σ de la distribución'], rows: notAtMean, keepWholeChars: 18 });
-  const taylorRows = taylor ? rel.results.flatMap((m) => (m.taylor?.terms ?? []).map((t) => [label(m.method), t.variable, fixed(t.fos_plus, 4), fixed(t.fos_minus, 4), fixed(t.half_delta, 4)])) : [];
+  const taylorRows = taylor ? rel.results.flatMap((m) => (m.taylor?.terms ?? []).map((t) => [label(m.method), t.variable, fixed(t.fos_plus, 4), fixed(t.fos_minus, 4), fixedNonZero(t.half_delta, 4)])) : [];
   if (taylorRows.length > 0) blocks.push({ kind: 'table', title: 'Términos de Taylor (FOSM)', header: ['Método', 'Variable', 'FS (valor + σ)', 'FS (valor − σ)', 'ΔF/2'], rows: taylorRows, keepWholeChars: 18 });
   return blocks;
 }
@@ -118,7 +118,7 @@ function notesBlock(prob: ProbabilisticReport): ReportBlock | null {
   const items = [
     ...describeProbWarnings(prob.warnings).map((w) => ({ severity: w.severity, label: 'General', text: w.text })),
     ...(prob.reliability?.results ?? []).flatMap((m) =>
-      describeProbWarnings(m.message ? [m.message, ...m.warnings] : m.warnings, { bounds: m.pof?.bounds, notAtMean: m.taylor?.not_at_mean }).map((w) => ({ severity: w.severity, label: label(m.method), text: w.text })),
+      describeProbWarnings(m.message ? [m.message, ...m.warnings] : m.warnings, { bounds: m.pof?.bounds, notAtMean: m.taylor?.not_at_mean, beta: m.beta }).map((w) => ({ severity: w.severity, label: label(m.method), text: w.text })),
     ),
   ];
   return items.length > 0 ? { kind: 'list', items } : null;

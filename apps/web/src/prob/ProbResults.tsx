@@ -9,7 +9,7 @@ import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { convergedFos } from '../analysis/runner';
 import { CdfFigure, HistogramFigure, SensitivityFigure, TornadoFigure } from './ProbCharts';
-import { boundsText, count, fixed, limitsText, pofCountText, percent, raw, trimmed, wilsonText } from './format';
+import { boundsText, count, fixed, fixedNonZero, limitsText, pofCountText, percent, raw, trimmedNonZero, wilsonText } from './format';
 import {
   CORRELATION_ACHIEVED_NOTE,
   DIST_LABEL,
@@ -111,9 +111,9 @@ function VariablesTable({
                 <td>{targetLabel(v.target, materialName)}</td>
                 <td>{DIST_LABEL[v.dist]}</td>
                 <td className="num">{`${fixed(v.value, 4)}${u}`}</td>
-                <td className="num">{`${fixed(v.sd, 4)}${u}`}</td>
+                <td className="num">{`${fixedNonZero(v.sd, 4)}${u}`}</td>
                 <td className="num">{`${fixed(v.effective_mean, 4)}${u}`}</td>
-                <td className="num">{`${fixed(v.effective_sd, 4)}${u}`}</td>
+                <td className="num">{`${fixedNonZero(v.effective_sd, 4)}${u}`}</td>
                 <td className="num">{limits}</td>
                 <td>{sources.get(v.id) ?? 'sin fuente'}</td>
               </tr>
@@ -176,7 +176,7 @@ function NotAtMeanList({ items, unitOf, label }: { items: readonly TaylorNotAtMe
     <ul className="pr-failures pr-not-at-mean" aria-label={`Variables con otra media o desviación que las de Taylor: ${label}`} data-testid="prob-not-at-mean">
       {items.map((n) => {
         const u = unitOf(n.variable);
-        const x = (v: number): string => `${trimmed(v)}${u ? ` ${u}` : ''}`;
+        const x = (v: number): string => `${trimmedNonZero(v)}${u ? ` ${u}` : ''}`;
         return (
           <li key={n.variable} data-variable={n.variable} data-effective-mean={raw(n.effective_mean)} data-effective-sd={raw(n.effective_sd)}>
             {`${n.variable}: valor del modelo ${x(n.value)}, σ nominal ${x(n.sd)}; distribución con media ${x(n.effective_mean)} y σ ${x(n.effective_sd)}`}
@@ -269,7 +269,7 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf, l
               </Row>
             )}
             <Row label="σ del FS" testId="fos-sd" value={m.fos?.sd}>
-              {fixed(m.fos?.sd, 4)}
+              {fixedNonZero(m.fos?.sd, 4)}
             </Row>
             {!taylorOnly && (
               <>
@@ -286,7 +286,7 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf, l
             )}
             <CountRows method={m} label={label} taylorOnly={taylorOnly} />
           </dl>
-          <Notes codes={m.warnings} label={label} ctx={{ bounds: m.pof?.bounds, notAtMean: m.taylor?.not_at_mean }} />
+          <Notes codes={m.warnings} label={label} ctx={{ bounds: m.pof?.bounds, notAtMean: m.taylor?.not_at_mean, beta: m.beta }} />
           {m.taylor?.not_at_mean && m.taylor.not_at_mean.length > 0 ? <NotAtMeanList items={m.taylor.not_at_mean} unitOf={unitOf} label={label} /> : null}
           {m.taylor ? (
             <div className="results pr-table-wrap" tabIndex={0} role="region" aria-label={`Términos de Taylor: ${label}`}>
@@ -306,7 +306,7 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf, l
                       <th scope="row">{t.variable}</th>
                       <td className="num">{fixed(t.fos_plus, 4)}</td>
                       <td className="num">{fixed(t.fos_minus, 4)}</td>
-                      <td className="num">{fixed(t.half_delta, 4)}</td>
+                      <td className="num">{fixedNonZero(t.half_delta, 4)}</td>
                     </tr>
                   ))}
                 </tbody>
