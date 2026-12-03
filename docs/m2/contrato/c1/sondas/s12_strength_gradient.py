@@ -87,7 +87,7 @@ print("== Taylor con el CLI frente a la fila ==")
 rep = rp.probabilistic(m, ev)
 r = rep["reliability"]["results"][0]
 t = row["taylor_ogs"]
-print(f"μ_F {r['fos']['mean']:.6f} (fila {t['fos_media']:.6f})  σ_F {r['fos']['sd']:.6f} (fila {t['sd_fos']:.6f})  β_LN {r['beta']['lognormal']:.6f} (fila {t['beta_lognormal']:.6f})  Φ(−β_LN) {r['beta']['pof_lognormal']:.6f} (fila {t['pof_lognormal']:.6f})")
+print(f"F(valores del modelo) {r['fos']['at_model_values']:.6f} (fila {t['fos_media']:.6f})  σ_F {r['fos']['sd']:.6f} (fila {t['sd_fos']:.6f})  β_LN {r['beta']['lognormal']:.6f} (fila {t['beta_lognormal']:.6f})  Φ(−β_LN) {r['beta']['pof_lognormal']:.6f} (fila {t['pof_lognormal']:.6f})")
 for tt in r["taylor"]["terms"]:
     print(f"   {tt['variable']:<42} F− {tt['fos_minus']:.6f}  F+ {tt['fos_plus']:.6f}  ΔF/2 {tt['half_delta']:+.6f}")
 assert abs(r["beta"]["lognormal"] - t["beta_lognormal"]) < 1e-9

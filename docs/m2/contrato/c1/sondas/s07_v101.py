@@ -8,7 +8,7 @@ import os
 import time
 
 import numpy as np
-from common import HERE, rp, v101_prob
+from common import HERE, center, center_name, rp, v101_prob
 
 N, SEED = 2000, 0
 ev = rp.CliEvaluator()
@@ -32,7 +32,7 @@ for name, rel in (("monte_carlo", {"method": "monte_carlo", "samples": N, "seed"
     print("   superficie:", r["surface"])
     print(f"   n_valid {r['n_valid']}  n_failed {r['n_failed']}  failures {r['failures']}  status {r['status']}")
     f = r["fos"]
-    print(f"   FS: media {f['mean']:.6f}  sd {f['sd']:.6f}" + (f"  min {f['min']:.4f}  p5 {f['p5']:.4f}  p50 {f['p50']:.4f}  p95 {f['p95']:.4f}  max {f['max']:.4f}" if "min" in f else ""))
+    print(f"   FS: {center_name(f)} {center(f):.6f}  sd {f['sd']:.6f}" + (f"  min {f['min']:.4f}  p5 {f['p5']:.4f}  p50 {f['p50']:.4f}  p95 {f['p95']:.4f}  max {f['max']:.4f}" if "min" in f else ""))
     if "pof" in r:
         p = r["pof"]
         print(f"   PoF por conteo: {p['count']} de {r['n_valid']} = {p['value']:.5f}; Wilson 95 % [{p['ci_low']:.5f}, {p['ci_high']:.5f}]"
@@ -65,7 +65,7 @@ print("   (con LHS el SE delta es conservador: asume muestras independientes; X4
 print()
 print("== Contraste con X48 (§4.1, §6.3), ogs v0.7.0, mismas COV y ρ ==")
 print("   Taylor X48: F(μ) 1,333916  σF 0,128404  β_LN 2,9520  Pf_LN 0,001579   | aquí:",
-      f"F(μ) {out['taylor']['reliability']['results'][0]['fos']['mean']:.6f}  σF {out['taylor']['reliability']['results'][0]['fos']['sd']:.6f}  "
+      f"F(μ) {out['taylor']['reliability']['results'][0]['fos']['at_model_values']:.6f}  σF {out['taylor']['reliability']['results'][0]['fos']['sd']:.6f}  "
       f"β_LN {out['taylor']['reliability']['results'][0]['beta']['lognormal']:.4f}  Pf_LN {out['taylor']['reliability']['results'][0]['beta']['pof_lognormal']:.6f}")
 print("   MC X48 (N=500, 30 semillas): β_LN 2,976 ± 0,096; LHS+IC: 2,956 ± 0,019 | aquí N = 2000 semilla 0 (arriba).")
 print(f"   tiempo total {time.perf_counter() - t_all:.1f} s; llamadas al CLI {ev.calls}")

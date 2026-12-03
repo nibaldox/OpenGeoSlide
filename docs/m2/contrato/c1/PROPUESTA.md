@@ -56,8 +56,8 @@ Notas:
    `nextafter(1, −∞) = 1 − 2⁻⁵³` para `ru` y `kh`. `ref_prob.py` lo implementa con `math.nextafter` y la sonda
    `sondas/s05_truncamiento.py` lo ejercita. En Rust: `f64::from_bits(1)` y `f64::from_bits(1.0_f64.to_bits() - 1)`.
 3. **`friction_angle` bajo `analysis.strength_state = "residual"`.** `resolve_materials` usa el par residual
-   (`strength.rs:789-795`) en lugar del de pico. Para que «el análisis determinista es el análisis en la media» siga
-   siendo cierto, `cohesion` y `friction_angle` de un material `mohr_coulomb` con `residual` apuntan al **par que el
+   (`strength.rs:789-795`) en lugar del de pico. Para que el análisis determinista siga siendo el de los valores del modelo (E19c.1: la media solo en `normal` y `lognormal`
+   sin truncar), `cohesion` y `friction_angle` de un material `mohr_coulomb` con `residual` apuntan al **par que el
    análisis usa**: bajo `residual`, `residual.cohesion` y `residual.friction_angle`. El dominio no cambia. La regla
    «residual ≤ pico» (`loads.rs:455-460`) es del documento, no de la muestra: una muestra no la revalida
    (ver §7). **[propuesta]** + **[pedido]** (el contrato no lo dice).
@@ -511,7 +511,10 @@ pub struct FailureCount { pub status: SolveStatus, pub reason: String, pub count
 /// μ, σ (n − 1), mínimo, máximo y percentiles 5, 50, 95 (tipo 7) de las válidas. Con `taylor`: solo `mean` = F(μ) y `sd`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FosStats {
-    pub mean: f64, pub sd: f64,
+    /// Solo MC y LHS; Taylor no tiene media: trae `at_model_values` (E19c.2).
+    #[serde(skip_serializing_if = "Option::is_none")] pub mean: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub at_model_values: Option<f64>,
+    pub sd: f64,
     #[serde(skip_serializing_if = "Option::is_none")] pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")] pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")] pub p5: Option<f64>,
@@ -548,8 +551,8 @@ pub struct HistogramOut { pub min: f64, pub max: f64, pub counts: Vec<usize> }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TaylorOut {
-    /// F(μ).
-    pub fos_mean: f64,
+    /// F(valores del modelo), no una media (E19c.2; antes `fos_mean`). Con el aviso `taylor_not_at_mean`: `not_at_mean`.
+    pub fos_at_model_values: f64,
     pub sd: f64,
     pub terms: Vec<TaylorTerm>,
 }
@@ -654,14 +657,14 @@ export interface ProbVariableOut {
   effective_mean: number; effective_sd: number; truncated: boolean;
 }
 export interface FailureCount { status: SolveStatus; reason: string; count: number }
-export interface FosStats { mean: number; sd: number; min?: number; max?: number; p5?: number; p50?: number; p95?: number }
+export interface FosStats { mean?: number /* MC y LHS */; at_model_values?: number /* Taylor (E19c.2) */; sd: number; min?: number; max?: number; p5?: number; p50?: number; p95?: number }
 export interface PofOut { count: number; value: number; ci_low: number; ci_high: number; upper_bound?: number }
 export interface BetaOut { normal: number | null; lognormal: number | null; pof_normal: number | null; pof_lognormal: number | null }
 export interface HistogramOut { min: number; max: number; counts: number[] }
 export interface TaylorTerm {
   variable: string; fos_plus: number; fos_minus: number; step_plus: number; step_minus: number; half_delta: number;
 }
-export interface TaylorOut { fos_mean: number; sd: number; terms: TaylorTerm[] }
+export interface TaylorOut { fos_at_model_values: number /* (E19c.2; antes fos_mean) */; sd: number; terms: TaylorTerm[]; not_at_mean?: unknown[] }
 export interface SamplesOut { variables: string[]; values: number[][]; fos: (number | null)[]; failure: (string | null)[] }
 export interface ReliabilityMethodOut {
   method: MethodKind; surface: ReportSurface; status: SolveStatus; message?: string;
@@ -746,6 +749,7 @@ a uno, 38 casos con el texto exacto (salida en `sondas/s10_errores.out.txt`).
 | E-11b | `sd` inválida | `la variable '{id}': sd debe ser finita y > 0, no {sd}` |
 | E-11c | `min`/`max` | `la variable '{id}': min y max deben ser finitos` · `…min debe ser menor que max ({min} y {max})` |
 | E-12 | lognormal con media ≤ 0 | `la variable '{id}' es lognormal: el valor del modelo ({v}) debe ser > 0` |
+| E-12b | lognormal con `sd/media` que desborda (E19c.6) | `la variable '{id}' es lognormal: la desviación ({sd}) es demasiado grande para la media ({v})` |
 | E-13 | media fuera del dominio o de [min, max] | `la variable '{id}': el valor del modelo ({v}) está fuera del dominio de {p}: {dominio}` · `…fuera de [min, max] = [{a}, {b}]` |
 | E-14 | masa de la truncación | `la truncación de la variable '{id}' deja una probabilidad nula (F(max) − F(min) < 1e-12)` |
 | E-15 | correlación | `la correlación {i} nombra la variable '{id}', que no existe` · `la correlación {i} une la variable '{id}' consigo misma` · `la correlación {i} debe tener rho finito en (-1, 1), no {rho}` · `el par ('{a}', '{b}') está repetido en analysis.probabilistic.correlations` |

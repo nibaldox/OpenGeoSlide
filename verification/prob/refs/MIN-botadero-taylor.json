@@ -3,7 +3,7 @@
   "fila": "MIN-botadero-taylor",
   "generador": "verification/prob/mining/build_mining.py",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "c7620e578ed7541f5a1e85446dcbc20c5f8cdba931da4cf55163cf08022ef8c2",
   "metodo": "taylor",
   "samples": null,
   "seed": null,
@@ -88,7 +88,7 @@
     "warnings": [],
     "status": "converged",
     "fos": {
-     "mean": 1.1731106968784923,
+     "at_model_values": 1.1731106968784923,
      "sd": 0.08263997554225558
     },
     "beta": {
@@ -98,7 +98,7 @@
      "pof_lognormal": 0.012739649609262008
     },
     "taylor": {
-     "fos_mean": 1.1731106968784923,
+     "fos_at_model_values": 1.1731106968784923,
      "sd": 0.08263997554225558,
      "terms": [
       {
@@ -141,7 +141,7 @@
     "warnings": [],
     "status": "converged",
     "fos": {
-     "mean": 1.1715955220633418,
+     "at_model_values": 1.1715955220633418,
      "sd": 0.0826165111792797
     },
     "beta": {
@@ -151,7 +151,7 @@
      "pof_lognormal": 0.013435398552504717
     },
     "taylor": {
-     "fos_mean": 1.1715955220633418,
+     "fos_at_model_values": 1.1715955220633418,
      "sd": 0.0826165111792797,
      "terms": [
       {

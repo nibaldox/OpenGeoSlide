@@ -16,6 +16,7 @@ Uso rápido (con `env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python
 from __future__ import annotations
 
 import copy
+import decimal
 import json
 import math
 import os
@@ -377,10 +378,32 @@ class InvalidModel(Exception):
 
 
 def _fmt(x: float) -> str:
-    """Número como lo escribe `format!("{x}")` de Rust para los enteros y los decimales cortos (Python repr coincide)."""
-    if isinstance(x, float) and x == int(x) and abs(x) < 1e16:
-        return f"{x:.0f}" if abs(x) >= 1 or x == 0 else repr(x)
+    """Número como lo escribe `format!("{x}")` de Rust: los dígitos más cortos que lo recuperan, sin exponente (`1e-7` →
+    `0.0000001`, `1e308` → un 1 con 308 ceros) y sin `.0` en los enteros (`30.0` → `30`)."""
+    if isinstance(x, float) and math.isfinite(x):
+        text = format(decimal.Decimal(repr(x)), "f")
+        return text.rstrip("0").rstrip(".") if "." in text else text
     return repr(x)
+
+
+LOGNORMAL_Q_BIG = 1e8  # de este q = sd/media en adelante, ln(1 + q²) se calcula como 2·ln q + ln1p(1/q²) (E19c.6)
+
+
+def _lognormal_params(mean: float, sd: float) -> tuple[float, float] | None:
+    """`(μ, s)` del logaritmo de una lognormal de media y desviación dadas: `s² = ln(1 + q²)` con `q = sd/media` y
+    `μ = ln(media) − s²/2`. `q²` desborda desde `q = 1,3e154` y daba `s = ∞` y muestras de 0 para una distribución positiva
+    (R-N-05, E19c.6): con `q` grande, `ln(1 + q²)` es `2·ln q + ln1p(1/q²)`. `None` si algún parámetro no es finito (solo
+    puede ser `q = sd/media` desbordado: la distribución no se puede representar), que la validación convierte en E-12b."""
+    q = sd / mean
+    if not math.isfinite(q):
+        return None
+    if q > LOGNORMAL_Q_BIG:
+        s2 = 2.0 * math.log(q) + math.log1p(1.0 / (q * q))  # q·q = ∞ da 1/∞ = 0
+    else:
+        s2 = math.log1p(q * q)
+    s = math.sqrt(s2)
+    mu = math.log(mean) - 0.5 * s2
+    return (mu, s) if all(map(math.isfinite, (s2, s, mu))) else None
 
 
 @dataclass
@@ -424,9 +447,8 @@ class Variable:
             self.mass, self.lost = _std_mass(self.za, self.zb)
         elif self.dist == "lognormal":
             self.sd = self.sd_in
-            s2 = math.log1p((self.sd / m) ** 2)
-            self.sig_ln = math.sqrt(s2)
-            self.mu_ln = math.log(m) - 0.5 * s2
+            # E-12b rechaza el par si no es finito, así que el respaldo no se usa en una variable validada
+            self.mu_ln, self.sig_ln = _lognormal_params(m, self.sd) or (math.nan, math.nan)
             self.za = (math.log(a) - self.mu_ln) / self.sig_ln if a > 0.0 else -INF
             self.zb = (math.log(b) - self.mu_ln) / self.sig_ln if b < INF else INF
             self.mass, self.lost = _std_mass(self.za, self.zb)
@@ -460,23 +482,60 @@ class Variable:
             x = _tri_ppf(p, lo_, mo, hi_)
         return np.minimum(np.maximum(x, a), b)
 
-    # ---- media y desviación de la distribución truncada (F9.7) --------------------------------------------------
+    # ---- media y desviación de la distribución truncada (F9.7, E19c.3) ------------------------------------------
     def effective_moments(self) -> tuple[float, float]:
-        if self.dist in ("normal", "lognormal") and self.lost < 1e-12:
-            return self.value, self.sd  # sin masa recortada: los nominales (evita el ruido de 1e-14 de la fórmula cerrada)
+        """Media y desviación de la marginal truncada, con fórmulas estables (E19c.3, R-N-02). Una ventana angosta no se puede
+        calcular como `E[x²] − E[x]²`: cada marginal usa coordenadas centradas en la ventana.
+
+        - normal y lognormal sin masa recortada (< 1e-12): los nominales (evita el ruido de 1e-14 de la fórmula cerrada);
+        - ventana finita y angosta (`h ≤ 2` y `(|c| + 2s)·h ≤ 20`, con `c` y `h` el centro y el semiancho en el espacio normal
+          estándar y `s = 0` para la normal): Gauss-Legendre de 24 puntos de la densidad centrada `exp(−c·t − t²/2)` en
+          `[−h, h]`, la media como `(a + b)/2 + σ·E[t]` y la varianza como suma de cuadrados de desviaciones (la lognormal, con
+          `expm1(s·t)` en vez de `e^{s·t}`: `X = √(ab)·e^{s·t}`);
+        - normal ancha: la fórmula cerrada `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`, que ahí no cancela;
+        - lognormal ancha con `s < 0,03`: la serie de la varianza de `e^{sZ̃}` hasta el orden 6 con los momentos centrales de la
+          normal truncada (la cerrada cancela como `1/s²`); con `s ≥ 0,03`, la cerrada `E[Xᵏ] = e^{kμ + k²s²/2}·ΔΦ(·−ks)/Z`;
+        - uniforme: `(a + b)/2` y `(b − a)/√12`; triangular: integrales polinómicas en coordenadas centradas en la ventana.
+        """
+        if self.dist in ("normal", "lognormal") and self.lost < MASS_MIN:
+            return self.value, self.sd  # sin masa recortada: los nominales
         if self.dist == "normal":
-            al, be, z = self.za, self.zb, self.mass
-            pa, pb = _phi(al), _phi(be)
-            m1 = (pa - pb) / z
-            apa = al * pa if math.isfinite(al) else 0.0
-            bpb = be * pb if math.isfinite(be) else 0.0
-            var = 1.0 + (apa - bpb) / z - m1 * m1
-            return self.value + self.sd * m1, self.sd * math.sqrt(max(var, 0.0))
+            a, b, sd = self.a, self.b, self.sd
+            za, zb = self.za, self.zb
+            if math.isfinite(za) and math.isfinite(zb):
+                h = (b - a) / (2.0 * sd)
+                c = 0.5 * (za + zb)
+                if h <= GL_H_NARROW and abs(c) * h <= GL_L_NARROW:
+                    et, vt, _, _ = _gl_tilted(c, h, 0.0)
+                    return 0.5 * (a + b) + sd * et, sd * math.sqrt(vt)
+            m1, var = _normal_std_moments(za, zb)
+            return self.value + sd * m1, sd * math.sqrt(max(var, 0.0))
         if self.dist == "lognormal":
-            s, mu = self.sig_ln, self.mu_ln
+            a, b, s, mu = self.a, self.b, self.sig_ln, self.mu_ln
+            za, zb = self.za, self.zb
+            if math.isfinite(za) and math.isfinite(zb) and s > 0.0:
+                h = math.log1p((b - a) / a) / (2.0 * s)
+                c = 0.5 * (za + zb)
+                if h <= GL_H_NARROW and (abs(c) + 2.0 * s) * h <= GL_L_NARROW:
+                    _, _, e1, vv = _gl_tilted(c, h, s)
+                    xc = math.sqrt(a) * math.sqrt(b)  # e^{μ + s·c}: el centro geométrico de la ventana
+                    return xc * (1.0 + e1), xc * math.sqrt(vv)
+            if s < LOGNORMAL_SERIES_S:
+                m1, mom = _normal_central_moments(za, zb)
+                s2, s3 = s * s, s * s * s
+                s4, s5, s6 = s3 * s, s3 * s * s, s3 * s3
+                g = 1.0 + s2 * mom[2] / 2.0 + s3 * mom[3] / 6.0 + s4 * mom[4] / 24.0 + s5 * mom[5] / 120.0 + s6 * mom[6] / 720.0
+                c2 = mom[2]
+                c3 = mom[3]
+                c4 = 7.0 * mom[4] / 12.0 - mom[2] * mom[2] / 4.0
+                c5 = mom[5] / 4.0 - mom[2] * mom[3] / 6.0
+                c6 = 31.0 * mom[6] / 360.0 - mom[2] * mom[4] / 24.0 - mom[3] * mom[3] / 36.0
+                var_y = s2 * (c2 + s * (c3 + s * (c4 + s * (c5 + s * c6))))
+                scale = math.exp(mu + s * m1)  # e^{μ + s·m₁}
+                return scale * g, scale * math.sqrt(max(var_y, 0.0))
             z = self.mass
             def mk(k):
-                num = _std_mass(self.za - k * s, self.zb - k * s)[0]
+                num = _std_mass(za - k * s, zb - k * s)[0]
                 return math.exp(k * mu + 0.5 * k * k * s * s) * num / z
             m1, m2 = mk(1), mk(2)
             return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
@@ -484,11 +543,140 @@ class Variable:
             a0, b0 = max(self.a, self.min_in), min(self.b, self.max_in)
             return 0.5 * (a0 + b0), (b0 - a0) / math.sqrt(12.0)
         lo_, hi_, mo = self.min_in, self.max_in, self.value
-        a0, b0 = max(self.a, lo_), min(self.b, hi_)
-        m0 = _tri_moment(0, a0, b0, lo_, mo, hi_)
-        m1 = _tri_moment(1, a0, b0, lo_, mo, hi_) / m0
-        m2 = _tri_moment(2, a0, b0, lo_, mo, hi_) / m0
-        return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
+        return _tri_central(max(self.a, lo_), min(self.b, hi_), lo_, mo, hi_)
+
+
+# Gauss-Legendre de 24 puntos (nodos de la raíz de P₂₄ y pesos 2/((1−x²)P₂₄′(x)²), con mpmath a 50 dígitos), de −1 a 1 en orden
+# creciente. Los mismos 48 valores están en `sample.rs` (`GL_X`, `GL_W`); `m2_sample.rs` compara la suma de los pesos y las
+# identidades exactas de cada polinomio hasta el grado 47.
+_GL_X = (
+    -0.9951872199970213, -0.9747285559713095, -0.9382745520027328, -0.8864155270044011, -0.820001985973903,
+    -0.7401241915785544, -0.6480936519369755, -0.5454214713888396, -0.4337935076260451, -0.3150426796961634,
+    -0.1911188674736163, -0.06405689286260563, 0.06405689286260563, 0.1911188674736163, 0.3150426796961634,
+    0.4337935076260451, 0.5454214713888396, 0.6480936519369755, 0.7401241915785544, 0.820001985973903,
+    0.8864155270044011, 0.9382745520027328, 0.9747285559713095, 0.9951872199970213,
+)
+_GL_W = (
+    0.0123412297999872, 0.028531388628933663, 0.04427743881741981, 0.05929858491543678, 0.0733464814110803,
+    0.08619016153195327, 0.09761865210411388, 0.10744427011596563, 0.1155056680537256, 0.12167047292780339,
+    0.1258374563468283, 0.12793819534675216, 0.12793819534675216, 0.1258374563468283, 0.12167047292780339,
+    0.1155056680537256, 0.10744427011596563, 0.09761865210411388, 0.08619016153195327, 0.0733464814110803,
+    0.05929858491543678, 0.04427743881741981, 0.028531388628933663, 0.0123412297999872,
+)
+GL_H_NARROW = 2.0  # semiancho máximo (en σ) de la ventana que se integra con Gauss-Legendre
+GL_L_NARROW = 20.0  # tope de (|c| + 2s)·h: con 24 puntos el error medido es < 1e-15 hasta 20 y 1e-12 en 30
+LOGNORMAL_SERIES_S = 0.03  # σ del logaritmo bajo el cual la lognormal ancha usa la serie (la cerrada cancela como 1/s²)
+
+
+def _gl_tilted(c: float, h: float, s: float) -> tuple[float, float, float, float]:
+    """Densidad `w(t) ∝ exp(−c·t − t²/2)` en `[−h, h]` con Gauss-Legendre de 24 puntos. Devuelve `(E[t], Var[t], E1, V)` con
+    `E1 = E[expm1(s·t)]` y `V = Var[expm1(s·t)]` (ceros con `s = 0`). Sumas secuenciales; las varianzas son sumas de cuadrados de
+    desviaciones de la media, no `E[x²] − E[x]²`, y `expm1` evita perder `s·t` contra 1."""
+    ts = [h * x for x in _GL_X]
+    fs = [w * math.exp(-c * t - 0.5 * t * t) for w, t in zip(_GL_W, ts)]
+    m0 = 0.0
+    m1 = 0.0
+    for f, t in zip(fs, ts):
+        m0 += f
+        m1 += f * t
+    et = m1 / m0
+    acc = 0.0
+    for f, t in zip(fs, ts):
+        d = t - et
+        acc += f * d * d
+    vt = acc / m0
+    e1 = 0.0
+    vv = 0.0
+    if s > 0.0:
+        gs = [math.expm1(s * t) for t in ts]
+        acc = 0.0
+        for f, g in zip(fs, gs):
+            acc += f * g
+        e1 = acc / m0
+        acc = 0.0
+        for f, g in zip(fs, gs):
+            d = g - e1
+            acc += f * d * d
+        vv = acc / m0
+    return et, vt, e1, vv
+
+
+def _ipow(x: float, k: int) -> float:
+    """`x**k` por multiplicaciones sucesivas (no por `pow` de la biblioteca: las dos implementaciones dan los mismos bits)."""
+    r = 1.0
+    for _ in range(k):
+        r *= x
+    return r
+
+
+def _normal_std_moments(za: float, zb: float) -> tuple[float, float]:
+    """Media y varianza de la normal estándar truncada a `[za, zb]` por la fórmula cerrada (ventana ancha)."""
+    mass = _std_mass(za, zb)[0]
+    pa, pb = _phi(za), _phi(zb)
+    m1 = (pa - pb) / mass
+    apa = za * pa if math.isfinite(za) else 0.0
+    bpb = zb * pb if math.isfinite(zb) else 0.0
+    return m1, 1.0 + (apa - bpb) / mass - m1 * m1
+
+
+def _normal_central_moments(za: float, zb: float) -> tuple[float, list[float]]:
+    """`m₁` y los momentos centrales `M₂…M₆` de la normal estándar truncada a `[za, zb]` (ventana ancha), de los momentos crudos
+    por la recurrencia `μₙ = (n − 1)·μₙ₋₂ + (α^{n−1}φ(α) − β^{n−1}φ(β))/Z` y la expansión binomial `Mₙ = Σ C(n,k)(−m₁)ᵏ μₙ₋ₖ`.
+    La cancelación crece como `α^{2n}·ε`, pero el término `n` pesa `sⁿ` en la serie de la lognormal."""
+    mass = _std_mass(za, zb)[0]
+    pa, pb = _phi(za), _phi(zb)
+
+    def bnd(n: int) -> float:
+        ta = _ipow(za, n - 1) * pa if math.isfinite(za) else 0.0
+        tb = _ipow(zb, n - 1) * pb if math.isfinite(zb) else 0.0
+        return ta - tb
+
+    mu = [1.0, bnd(1) / mass]
+    for n in range(2, 7):
+        mu.append((n - 1) * mu[n - 2] + bnd(n) / mass)
+    m1 = mu[1]
+    mom = [1.0, 0.0]
+    for n in range(2, 7):
+        acc = 0.0
+        for k in range(n + 1):
+            acc += math.comb(n, k) * _ipow(-m1, k) * mu[n - k]
+        mom.append(acc)
+    return m1, mom
+
+
+def _tri_central(a0: float, b0: float, lo: float, mo: float, hi: float) -> tuple[float, float]:
+    """Media y desviación de la triangular `(lo, mo, hi)` truncada a `[a0, b0]`, en coordenadas centradas en la ventana
+    (`ξ = x − (a0 + b0)/2`): en cada lado de la moda la densidad es `A + B·ξ` y los momentos de orden 0 a 2 salen de integrales
+    de potencias de `ξ` sobre `[p, q]` escritas con el punto medio y el ancho (`w·mid`, `w·(mid² + w²/12)`, …), sin restar números
+    del orden de `x` entre sí."""
+    xr = 0.5 * (a0 + b0)
+    pieces = []
+    if mo > lo:  # tramo creciente: f = 2(x − lo)/((hi − lo)(mo − lo))
+        p, q = max(a0, lo), min(b0, mo)
+        if q > p:
+            k = 2.0 / ((hi - lo) * (mo - lo))
+            pieces.append((p - xr, q - xr, k * (xr - lo), k))
+    if hi > mo:  # tramo decreciente: f = 2(hi − x)/((hi − lo)(hi − mo))
+        p, q = max(a0, mo), min(b0, hi)
+        if q > p:
+            k = 2.0 / ((hi - lo) * (hi - mo))
+            pieces.append((p - xr, q - xr, k * (hi - xr), -k))
+    m0 = 0.0
+    m1 = 0.0
+    m2 = 0.0
+    for p, q, a_, b_ in pieces:
+        w = q - p
+        mid = 0.5 * (p + q)
+        i0 = w
+        i1 = w * mid
+        i2 = w * (mid * mid + w * w / 12.0)
+        i3 = w * mid * (mid * mid + 0.25 * w * w)
+        m0 += a_ * i0 + b_ * i1
+        m1 += a_ * i1 + b_ * i2
+        m2 += a_ * i2 + b_ * i3
+    mean_c = m1 / m0
+    var = m2 / m0 - mean_c * mean_c
+    return xr + mean_c, math.sqrt(max(var, 0.0))
 
 
 def _phi(z: float) -> float:
@@ -685,6 +873,59 @@ def draw_lhs(vars_: list[Variable], R: np.ndarray, N: int, seed: int) -> Draw:
 def pearson(x: np.ndarray, y: np.ndarray) -> float:
     xm, ym = x - x.mean(), y - y.mean()
     return float((xm * ym).sum() / math.sqrt((xm * xm).sum() * (ym * ym).sum()))
+
+
+def _seq(x: np.ndarray) -> float:
+    """Suma secuencial en orden de índice (`np.cumsum` acumula uno a uno; `np.sum` es por pares y no lo es)."""
+    return float(np.cumsum(x)[-1]) if len(x) else 0.0
+
+
+def pearson_matrix(X: np.ndarray) -> np.ndarray:
+    """Matriz de correlación de Pearson de las columnas de X (N × n) con sumas secuenciales en orden de muestra y solo `+ − × ÷ √`
+    (E19c.4): el motor da los mismos bits. Diagonal 1; si una columna es constante (varianza 0, la correlación no está definida) el
+    par vale 0, para que todo número del informe sea finito."""
+    m, n = X.shape
+    mean = np.array([_seq(X[:, j]) / m for j in range(n)])
+    D = X - mean
+    cov = np.zeros((n, n))
+    for a in range(n):
+        for b in range(a, n):
+            cov[a, b] = cov[b, a] = _seq(D[:, a] * D[:, b])
+    R = np.eye(n)
+    for a in range(n):
+        for b in range(a + 1, n):
+            va, vb = cov[a, a], cov[b, b]
+            v = min(1.0, max(-1.0, cov[a, b] / (math.sqrt(va) * math.sqrt(vb)))) if (va > 0.0 and vb > 0.0) else 0.0
+            R[a, b] = R[b, a] = v
+    return R
+
+
+def average_ranks(x: np.ndarray) -> np.ndarray:
+    """Rangos (1 a N) de x con el rango promedio en un empate (E19c.4): orden por valor y, entre iguales, por posición (estable); un
+    grupo de iguales en las posiciones ordenadas i..j toma (i + j)/2 + 1."""
+    order = np.argsort(x, kind="stable")
+    xs = x[order]
+    ranks = np.empty(len(x))
+    i = 0
+    while i < len(x):
+        j = i
+        while j + 1 < len(x) and xs[j + 1] == xs[i]:
+            j += 1
+        ranks[order[i:j + 1]] = (i + j) / 2.0 + 1.0
+        i = j + 1
+    return ranks
+
+
+def spearman_matrix(X: np.ndarray) -> np.ndarray:
+    """Correlación de Spearman: Pearson de los rangos de cada columna, con rangos promedio en los empates."""
+    return pearson_matrix(np.column_stack([average_ranks(X[:, j]) for j in range(X.shape[1])]))
+
+
+def achieved_correlation(X: np.ndarray) -> dict:
+    """`correlation_achieved` (E19c.4): las correlaciones de Pearson y de Spearman que tienen las muestras físicas X (N × n, válidas o
+    no). El `rho` pedido es el de los puntajes normales de la cópula; con truncamiento o una marginal asimétrica los valores
+    tienen otro (ρ = −0,9 con c y φ truncadas da Pearson −0,84)."""
+    return {"pearson": pearson_matrix(X).tolist(), "spearman": spearman_matrix(X).tolist()}
 
 
 # ======================================================================================================================
@@ -904,6 +1145,9 @@ def validate_probabilistic(model: dict) -> list[Variable]:
             raise InvalidModel(f"la variable '{vid}': el campo apuntado no tiene valor en el modelo")
         if d == "lognormal" and not val > 0.0:
             raise InvalidModel(f"la variable '{vid}' es lognormal: el valor del modelo ({_fmt(val)}) debe ser > 0")  # E-12
+        if d == "lognormal" and _lognormal_params(val, sd) is None:  # E-12b (E19c.6)
+            raise InvalidModel(f"la variable '{vid}' es lognormal: la desviación ({_fmt(sd)}) es demasiado grande para la media "
+                               f"({_fmt(val)})")
         lo, hi, lo_open, hi_open, text = DOMAINS[param]
         if (val < lo or (lo_open and val == lo)) or (val > hi or (hi_open and val == hi)):
             raise InvalidModel(
@@ -1215,32 +1459,53 @@ def failures_seen_by(this: int, names: list[str], Fs: list[np.ndarray]) -> list[
     return out
 
 
+TAYLOR_MEAN_SHIFT = 0.05  # taylor_not_at_mean: la media efectiva se aparta del valor del modelo más de esta fracción de σ efectiva…
+TAYLOR_SD_RATIO = 0.9  # …o σ efectiva es menor que esta fracción de la nominal
+
+
+def taylor_not_at_mean(vars_: list[Variable]) -> list[dict]:
+    """E19c.2: las variables cuya distribución muestreada tiene otra media o desviación que las que usa Taylor (truncamiento o
+    marginal asimétrica): `|media_ef − valor| > 0,05·σ_ef` o `σ_ef < 0,9·σ_nominal`, con la media y σ efectivas."""
+    out = []
+    for v in vars_:
+        em, es = v.effective_moments()
+        if abs(em - v.value) > TAYLOR_MEAN_SHIFT * es or es < TAYLOR_SD_RATIO * v.sd:
+            out.append({"variable": v.id, "value": v.value, "sd": v.sd, "effective_mean": em, "effective_sd": es})
+    return out
+
+
 def taylor(model, vars_, R, method, surface, ev) -> dict:
-    """FOSM de Duncan (2000): 2n + 1 evaluaciones sobre la superficie fija. ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h
-    recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2); σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); μ_F = F(μ)."""
+    """FOSM de Duncan (2000), evaluado en los valores del modelo (E19c.2): 2n + 1 evaluaciones sobre la superficie fija.
+    ΔFᵢ/2 = σᵢ·(F⁺ − F⁻)/(h⁺ + h⁻) con los pasos h recortados al dominio (con h = σ es (F(μ+σ) − F(μ−σ))/2);
+    σ_F² = Σᵢⱼ ρᵢⱼ·(ΔFᵢ/2)(ΔFⱼ/2); el centro es F(valores del modelo), `fos.at_model_values` (no es una media: solo lo es donde las
+    distribuciones son simétricas y sin truncar). Con alguna evaluación fallida: `taylor_evaluation_failed` (E19c.5), con la causa,
+    el recuento y cuál evaluación falló."""
     n = len(vars_)
     mean = np.array([v.value for v in vars_])
     evals = 1
     f0, c0 = ev.fos_sample(model, vars_, mean, method, surface)
     terms = []
     failed: dict[str, int] = {}
+    failed_evals: list[dict] = []
     if f0 is None:
         failed[c0] = failed.get(c0, 0) + 1
+        failed_evals.append({"direction": "model_values", "cause": c0})
     half = np.zeros(n)
     for i, v in enumerate(vars_):
         hp = min(v.sd, v.b - v.value)
         hm = min(v.sd, v.value - v.a)
         res = []
-        for sgn, h in ((+1, hp), (-1, hm)):
+        for direction, sgn, h in (("plus", +1, hp), ("minus", -1, hm)):
             x = mean.copy()
             x[i] = v.value + sgn * h
             if h == 0.0:
-                f, c = f0, c0
+                f, c = f0, c0  # el valor del modelo en el borde del dominio: ese lado es F(valores), no una evaluación propia
             else:
                 evals += 1
                 f, c = ev.fos_sample(model, vars_, x, method, surface)
-            if f is None:
-                failed[c] = failed.get(c, 0) + 1
+                if f is None:
+                    failed[c] = failed.get(c, 0) + 1
+                    failed_evals.append({"variable": v.id, "direction": direction, "cause": c})
             res.append(f)
         fp, fm = res
         if fp is not None and fm is not None and hp + hm > 0.0:
@@ -1250,19 +1515,24 @@ def taylor(model, vars_, R, method, surface, ev) -> dict:
     out = {"n_valid": evals - sum(failed.values()), "n_failed": sum(failed.values()),
            "failures": _failures(failed), "warnings": []}
     if failed:
-        out["status"], out["message"] = "not_converged", "prob_no_valid_samples"
+        out["status"], out["message"] = "not_converged", "taylor_evaluation_failed"
+        out["failed_evaluations"] = failed_evals
         return out
     var_f = 0.0
     for i in range(n):
         for j in range(n):
             var_f += R[i, j] * half[i] * half[j]
     sd_f = math.sqrt(max(var_f, 0.0))
+    not_at_mean = taylor_not_at_mean(vars_)
+    if not_at_mean:
+        out["warnings"].append("taylor_not_at_mean")
     if sd_f == 0.0:
         out["warnings"].append("prob_constant_fos")
     bn, bl = beta_normal(f0, sd_f), beta_lognormal(f0, sd_f)
-    out.update({"status": "converged", "fos": {"mean": f0, "sd": sd_f},
+    out.update({"status": "converged", "fos": {"at_model_values": f0, "sd": sd_f},
                 "beta": {"normal": bn, "lognormal": bl, "pof_normal": pof_from_beta(bn), "pof_lognormal": pof_from_beta(bl)},
-                "taylor": {"fos_mean": f0, "sd": sd_f, "terms": terms}})
+                "taylor": {"fos_at_model_values": f0, "sd": sd_f, "terms": terms,
+                           **({"not_at_mean": not_at_mean} if not_at_mean else {})}})
     return out
 
 
@@ -1331,6 +1601,8 @@ def probabilistic(model: dict, ev: CliEvaluator | None = None, vars_: list[Varia
             if meth != "taylor":
                 ro.update({"mode": mode, "samples": N, "seed": seed})
                 draw = (draw_mc if meth == "monte_carlo" else draw_lhs)(vars_, R, N, seed)
+            if meth != "taylor" and pairs:
+                ro["correlation_achieved"] = achieved_correlation(draw.X)  # E19c.4: sobre todas las muestras físicas
             ro["results"] = []
             Fs: list[np.ndarray] = []
             for name, surf, _ in surfaces:

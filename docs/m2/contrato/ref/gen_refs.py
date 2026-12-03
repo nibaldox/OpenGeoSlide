@@ -3,7 +3,7 @@
 Para cada fila de `../c2/filas/` (según `INDEX.json`) corre `ref_prob.probabilistic(model)` con la misma semilla y el mismo N
 de la fila, evaluando F con el CLI v0.7.0 (`ref_prob.CliEvaluator`; el modelo de cada muestra baja a la versión 0.8, que ese
 CLI sí lee), y escribe `<clave>.json` en esta carpeta. El archivo es la salida de `ref_prob.probabilistic` (forma de
-`PROPUESTA.md` §5.2: `reliability.results[0]` con `n_valid`, `n_failed`, `fos.{mean,sd}`, `pof.count` y
+`PROPUESTA.md` §5.2: `reliability.results[0]` con `n_valid`, `n_failed`, `fos.{mean,sd}` (Taylor: `fos.{at_model_values,sd}`, E19c.2), `pof.count` y
 `beta.{normal,lognormal,pof_normal,pof_lognormal}`, más percentiles, histograma e intervalo de Wilson), sin `samples`, y un
 bloque `_meta` de procedencia que `m2_rows.rs` no lee.
 
@@ -87,7 +87,7 @@ def table(texts: dict[str, str]) -> str:
         "Cifras de `ref_prob.probabilistic` (F con el CLI v0.7.0). `m2_rows.rs` exige que el motor las reproduzca: conteos idénticos y",
         "μ, σ, β y Φ(−β) a 1e-12 relativo. «Oráculo» es la cifra de la fila (`cifra_oraculo.valor_ref` en MC, `criterio.ref` en Taylor).",
         "",
-        "| fila | método | n válidas / falladas | F < 1 | μ_F | σ_F | β_N | β_LN | Φ(−β_LN) | PoF por conteo | cantidad | ref | oráculo |",
+        "| fila | método | n válidas / falladas | F < 1 | μ_F (Taylor: F en los valores del modelo) | σ_F | β_N | β_LN | Φ(−β_LN) | PoF por conteo | cantidad | ref | oráculo |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for stem in sorted(texts):
@@ -105,7 +105,7 @@ def table(texts: dict[str, str]) -> str:
         oracle = row["criterio"]["ref"]
         out.append(
             f"| `{stem}` | {ref['_meta']['metodo']} | {r['n_valid']} / {r['n_failed']} | {pof['count'] if pof else '—'} | "
-            f"{fo['mean']:.6f} | {fo['sd']:.6f} | {b['normal']:.5f} | {b['lognormal']:.5f} | {b['pof_lognormal']:.5f} | "
+            f"{fo['mean'] if 'mean' in fo else fo['at_model_values']:.6f} | {fo['sd']:.6f} | {b['normal']:.5f} | {b['lognormal']:.5f} | {b['pof_lognormal']:.5f} | "
             f"{pof['value'] if pof else '—'} | {q} | {mine:.5f} | {oracle:.5f} |"
         )
     out.append("")

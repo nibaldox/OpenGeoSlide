@@ -1,0 +1,41 @@
+== Parámetros del logaritmo (media 50): E19a → E19c, y el valor exacto (decimal, 80 dígitos) ==
+         CV      s E19a      s E19c    s exacta        μ E19a      μ E19c    μ exacta    mediana de las muestras
+      1e-08       1e-08       1e-08       1e-08         3.912       3.912       3.912               5.000000e+01
+      1e-06       1e-06       1e-06       1e-06         3.912       3.912       3.912               5.000000e+01
+      1e-03       0.001       0.001       0.001         3.912       3.912       3.912               4.999998e+01
+      1e-01    0.099751    0.099751    0.099751         3.907       3.907       3.907               4.975186e+01
+      1e+00     0.83255     0.83255     0.83255        3.5654      3.5654      3.5654               3.535534e+01
+      1e+01      2.1483      2.1483      2.1483        1.6045      1.6045      1.6045               4.975186e+00
+      1e+04      4.2919      4.2919      4.2919       -5.2983     -5.2983     -5.2983               5.000000e-03
+      1e+08      6.0697      6.0697      6.0697       -14.509     -14.509     -14.509               5.000000e-07
+      1e+12      7.4338      7.4338      7.4338       -23.719     -23.719     -23.719               5.000000e-11
+      1e+50      15.174      15.174      15.174       -111.22     -111.22     -111.22               5.000000e-49
+     1e+100       21.46       21.46       21.46       -226.35     -226.35     -226.35               5.000000e-99
+     1e+150      26.283      26.283      26.283       -341.48     -341.48     -341.48              5.000000e-149
+     1e+154      26.631      26.631      26.631       -350.69     -350.69     -350.69              5.000000e-153
+     1e+155         inf      26.717      26.717          -inf     -352.99     -352.99              5.000000e-154
+     1e+156         inf      26.803      26.803          -inf     -355.29     -355.29              5.000000e-155
+     1e+160         inf      27.145      27.145          -inf      -364.5      -364.5              5.000000e-159
+   peor error relativo de E19c contra el exacto: 2.1e-16
+
+== Las muestras de la lente (Su = 50, sd = 1e160, lognormal): cuantiles de F⁻¹(u) ==
+   u:             0.0001        0.01         0.5        0.99      0.9999
+   E19c x:    6.149e-201  1.316e-184  2.500e-157  4.749e-130  1.016e-113
+   (con la fórmula de E19a: s = ∞, μ = −∞ y todas las muestras valían 0)
+
+== E-12b: solo desborda el cociente sd/media ==
+   media 20, sd 1e+308: q = 5e+306, acepta; s = 37.5819, μ = -703.205
+   media 1e-10, sd 1e+308: q = inf, rechaza: InvalidModel: la variable 'c' es lognormal: la desviación (100000000000000000000000000000000000000000000000000…000000000000) es demasiado grande para la media (0.0000000001)
+   media 1e-20, sd 1e+300: q = inf, rechaza: InvalidModel: la variable 'c' es lognormal: la desviación (100000000000000000000000000000000000000000000000000…00) es demasiado grande para la media (0.00000000000000000001)
+   media 1e-300, sd 1e+10: q = inf, rechaza: InvalidModel: la variable 'c' es lognormal: la desviación (10000000000) es demasiado grande para la media (0.0…0000000000000000000000000000000000000000000000000000000000001)
+
+== _fmt escribe los números como el `{}` de Rust (para que el texto de E-12b sea el mismo) ==
+         30.0 → 30
+          0.1 → 0.1
+        1e-07 → 0.0000001
+        1e-10 → 0.0000000001
+        1e+16 → 10000000000000000
+        1e+22 → 10000000000000000000000
+     1.5e+300 → 1500000000000000000000000000000000000000…(301 caracteres)
+         -0.0 → -0
+   123456.789 → 123456.789

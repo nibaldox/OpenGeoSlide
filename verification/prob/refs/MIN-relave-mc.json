@@ -3,7 +3,7 @@
   "fila": "MIN-relave-mc",
   "generador": "verification/prob/mining/build_mining.py",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "c7620e578ed7541f5a1e85446dcbc20c5f8cdba931da4cf55163cf08022ef8c2",
   "metodo": "monte_carlo",
   "samples": 10000,
   "seed": 0,
@@ -75,6 +75,42 @@
   "mode": "fixed_surface",
   "samples": 10000,
   "seed": 0,
+  "correlation_achieved": {
+   "pearson": [
+    [
+     1.0,
+     0.5020243579293762,
+     0.004905216209388277
+    ],
+    [
+     0.5020243579293762,
+     1.0,
+     -0.007880462593720845
+    ],
+    [
+     0.004905216209388277,
+     -0.007880462593720845,
+     1.0
+    ]
+   ],
+   "spearman": [
+    [
+     1.0,
+     0.4853992489619925,
+     0.0012905682729056828
+    ],
+    [
+     0.4853992489619925,
+     1.0,
+     -0.008043448568434485
+    ],
+    [
+     0.0012905682729056828,
+     -0.008043448568434485,
+     1.0
+    ]
+   ]
+  },
   "results": [
    {
     "method": "bishop",

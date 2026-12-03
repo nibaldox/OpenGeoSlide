@@ -33,7 +33,7 @@ python3 verification/prob/run.py --ogs <binario ogs> [--only V022a,MIN-rajo] [--
 
 | criterio | regla | vinculante |
 |---|---|---|
-| `identity` | el motor reproduce `ref_prob.py` con la misma semilla y N: conteos idénticos, la misma causa de las fallidas, las mismas cotas de la PoF (`pof.bounds`), `failures_seen_by` y avisos; μ, σ, β y Φ(−β) a 1e-12 relativo | todos los casos |
+| `identity` | el motor reproduce `ref_prob.py` con la misma semilla y N: conteos idénticos, la misma causa de las fallidas, las mismas cotas de la PoF (`pof.bounds`), `failures_seen_by` y avisos; en Taylor, `fos.at_model_values` (E19c.2), la lista de `taylor_not_at_mean` con sus momentos efectivos y `failed_evaluations` (E19c.5); la `correlation_achieved` de Pearson y Spearman (E19c.4); μ, σ, β y Φ(−β) a 1e-12 relativo | todos los casos |
 | `oracle_taylor` | `\|ours − ref\| ≤ 0,5 % · ref` contra el oráculo (β_LN, y Φ(−β_LN) si el oráculo da ≥ 1e-3) | sí |
 | `oracle_mc` | contra la media de 20 semillas del oráculo, `\|ours − ref\| ≤ max(tol_caso, 3·SE_dif)`, `SE_dif = √(SE_ours² + SE_ref²/20)` | sí; informativo en V062 |
 | `programs` | distancia al rango de los programas comerciales ≤ `max(tol_caso, 3·SE)` (MC) o `tol_caso` (Taylor) | las 10 filas MC de `FILAS.md` y las 3 filas Taylor con rango (V022a, V022b, V060b, como exige `m2_rows.rs`); informativo en las demás |

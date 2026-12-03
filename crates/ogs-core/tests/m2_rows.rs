@@ -12,7 +12,8 @@
 //!    near 0). The figures are in `docs/m2/contrato/ref/<row>.json`, one per row, which V1 generates with
 //!    `ref_prob.probabilistic(model)` and versions next to the rows; **its format is that function's output**, the shape
 //!    of `PROPUESTA.md` §5.2: `reliability.results[0]` has `n_valid`, `n_failed`, `fos.{mean,sd}`, `pof.count` and
-//!    `beta.{normal,lognormal,pof_normal,pof_lognormal}` (the others are not compared). When the file is missing the test
+//!    `beta.{normal,lognormal,pof_normal,pof_lognormal}` (the others are not compared; in Taylor the center is
+//!    `fos.at_model_values`, E19c.2). When the file is missing the test
 //!    fails with «falta la referencia de la fila <clave> (la genera V1)».
 //! 3. **Taylor (binding):** `β` lognormal (and `Φ(−β)` when the row is a `pf`) to `criterio.tol_rel` (0.5 %) of the oracle
 //!    (`taylor_ogs.oraculo`, the value of `criterio.ref`); and, in the rows that have `programs`, the distance of the
@@ -135,14 +136,22 @@ fn close(a: f64, b: f64) -> bool {
 fn check_identity(ours: &Value, reference: &Value, stem: &str) {
     // E19b: the cause of the failed samples, the bounds of the PoF and `failures_seen_by` are compared too; the lists
     // (`failures`, `failures_seen_by`, `warnings`) exactly.
-    const EXACT_JSON: [&str; 3] = ["failures", "failures_seen_by", "warnings"];
-    const FIELDS: [(&str, bool); 11] = [
+    const EXACT_JSON: [&str; 4] = [
+        "failures",
+        "failures_seen_by",
+        "warnings",
+        "failed_evaluations",
+    ];
+    // E19c.2: Taylor has `fos.at_model_values` and no `fos.mean`; Monte Carlo and LHS the other way round (a `null` on both sides
+    // is the field that the method does not have).
+    const FIELDS: [(&str, bool); 12] = [
         ("n_valid", true),
         ("n_failed", true),
         ("pof.count", true),
         ("pof.bounds.low", false),
         ("pof.bounds.high", false),
         ("fos.mean", false),
+        ("fos.at_model_values", false),
         ("fos.sd", false),
         ("beta.normal", false),
         ("beta.lognormal", false),
@@ -154,10 +163,68 @@ fn check_identity(ours: &Value, reference: &Value, stem: &str) {
             acc.get(key).cloned().unwrap_or(Value::Null)
         })
     };
+    // E19c.4: `correlation_achieved` (Pearson and Spearman of the physical samples) is in the reference of every row with declared
+    // correlations and in none of the others; the matrices agree to 1e-12 (the reference gives the same bits).
+    let (achieved_ours, achieved_ref) = (
+        &ours["reliability"]["correlation_achieved"],
+        &reference["reliability"]["correlation_achieved"],
+    );
+    assert_eq!(
+        achieved_ours.is_null(),
+        achieved_ref.is_null(),
+        "{stem}: correlation_achieved"
+    );
+    for kind in ["pearson", "spearman"] {
+        let (a, b) = (&achieved_ours[kind], &achieved_ref[kind]);
+        assert_eq!(
+            a.as_array().map(Vec::len),
+            b.as_array().map(Vec::len),
+            "{stem}: correlation_achieved.{kind}"
+        );
+        for (ra, rb) in a
+            .as_array()
+            .into_iter()
+            .flatten()
+            .zip(b.as_array().into_iter().flatten())
+        {
+            for (x, y) in ra.as_array().unwrap().iter().zip(rb.as_array().unwrap()) {
+                let (x, y) = (f(x, kind), f(y, kind));
+                assert!(
+                    close(x, y),
+                    "{stem}: correlation_achieved.{kind} = {x:e} contra {y:e}"
+                );
+            }
+        }
+    }
     let (ours, reference) = (
         &ours["reliability"]["results"][0],
         &reference["reliability"]["results"][0],
     );
+    // E19c.2: the variables that `taylor_not_at_mean` names, with their effective moments.
+    let (list_ours, list_ref) = (
+        &ours["taylor"]["not_at_mean"],
+        &reference["taylor"]["not_at_mean"],
+    );
+    assert_eq!(
+        list_ours.is_null(),
+        list_ref.is_null(),
+        "{stem}: taylor.not_at_mean"
+    );
+    for (a, b) in list_ours
+        .as_array()
+        .into_iter()
+        .flatten()
+        .zip(list_ref.as_array().into_iter().flatten())
+    {
+        assert_eq!(a["variable"], b["variable"], "{stem}: taylor.not_at_mean");
+        for key in ["value", "sd", "effective_mean", "effective_sd"] {
+            let (x, y) = (f(&a[key], key), f(&b[key], key));
+            assert!(
+                close(x, y),
+                "{stem}: taylor.not_at_mean.{key} = {x:e} contra {y:e}"
+            );
+        }
+    }
     assert!(
         !reference.is_null(),
         "{stem}: la referencia no trae reliability.results[0]"

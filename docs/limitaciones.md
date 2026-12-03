@@ -54,7 +54,7 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   [más abajo](#grieta-de-tracción-y-agua-embalsada-formato-v05-qué-hace-y-qué-no).
 - **Sismo solo pseudoestático** (`kh` y `kv`, aplicados al peso del suelo, nunca a las cargas) y **cargas solo `udl` y
   `line`**. No hay análisis dinámico ni de desplazamientos.
-- **Análisis probabilístico, con límites** (formato v0.9, sin publicar): variables aleatorias sobre parámetros de los materiales, la napa y `kh`; confiabilidad por Monte Carlo, LHS o Taylor, y sensibilidad determinista. La PoF primaria es por conteo sobre una superficie fija, no se busca la superficie de cada muestra, y el truncamiento con correlación difiere de cSlope. Los detalles están [más abajo](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no).
+- **Análisis probabilístico, con límites** (formato v0.9, sin publicar): variables aleatorias sobre parámetros de los materiales, la napa y `kh`; confiabilidad por Monte Carlo, LHS o Taylor, y sensibilidad determinista. La PoF primaria es por conteo sobre una superficie fija, no se busca la superficie de cada muestra, y el truncamiento con correlación difiere de cSlope. Taylor es el método de Duncan evaluado en los valores del modelo (avisa cuando la distribución muestreada tiene otra media o desviación), y el `rho` declarado es el de los puntajes normales, no el de los valores físicos. Los detalles están [más abajo](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no).
 - **No está en PyPI ni en crates.io**: se instala desde la web, desde el código fuente o desde los assets del
   [GitHub Release](https://github.com/nibaldox/OpenGeoSlide/releases).
 
@@ -1269,14 +1269,18 @@ delgada que la lognormal: con N = 10⁵, el cuantil 0,001 de F vale 1,020 y Φ(�
 (X48 §3.1).
 
 Consecuencias: con conteo 0, la PoF es 0 con límite superior `3/n_válidas` (regla de tres); con 0 < conteo < 10, el motor
-avisa `pof_few_failures`. Taylor asume lognormal y solo da Φ(−β_LN) (X48 §4.3), y no informa PoF por conteo (F9.4). Para
-comparar con Taylor hay que comparar β, no la PoF por conteo.
+avisa `pof_few_failures`. Taylor da β y Φ(−β) normal y lognormal (X48 §4.3), y no informa PoF por conteo (F9.4). Para
+comparar con Taylor hay que comparar β, no la PoF por conteo, y solo donde no avisa `taylor_not_at_mean` (sección 10).
 
 ### 4. `fixed_surface` no busca la superficie de cada muestra
 
 El modo por omisión (F9.4) evalúa **una** superficie en todas las muestras: la de `analysis.surface`, o la de la búsqueda
-determinista de cada método con el modelo en la media, calculada una vez. La PoF es, por tanto, la probabilidad de que
-F < 1 sobre esa superficie. Si la superficie crítica cambia con las variables, la PoF no la captura. El modo
+determinista de cada método con el modelo en los valores del modelo, calculada una vez. La PoF es, por tanto, la probabilidad de que
+F < 1 sobre esa superficie. Si la superficie crítica cambia con las variables, la PoF no la captura: `fixed_surface` evalúa la
+superficie crítica **determinista** y no busca la de mayor probabilidad de falla. Es la diferencia que la ayuda de Slide2 hace entre
+el análisis «global minimum» (la superficie de menor FS determinista) y el de la superficie de mayor probabilidad de falla
+([Rocscience, método de análisis probabilístico](https://www.rocscience.com/help/slide2/documentation/slide-model/project-settings/statistics/probabilistic-analysis)); el
+modo `search_per_sample` repite la búsqueda en cada muestra, pero tampoco es esa superficie crítica probabilística (E19c.8). El modo
 `search_per_sample` repite la búsqueda completa en cada muestra. X49 §4 estima ese costo en 3 477 a 13 255 veces el de
 una superficie fija (cifras de `circular/fija` con el CLI v0.7.0; es una extrapolación, `[inferido]`). El motor no pone
 tope. La web sí lo pondrá en 200 muestras (F9.8), pero esta rama todavía no lo aplica: la tarjeta de resultados, el tope y
@@ -1310,7 +1314,7 @@ v0.7.0). El módulo probabilístico usa fdlibm para `erfc` (`crates/ogs-core/src
   ([sección 8](#8-muestras-fallidas-la-cola-débil-y-las-cotas-de-la-pof-e19b)).
 - **Taylor es lineal.** Su β vale mientras F sea casi lineal en las variables. X48 §0 compara en dos casos: Taylor da β 2,95
   frente a 2,98 ± 0,10 de Monte Carlo (caso A), y 1,41 frente a 1,43 ± 0,05 (caso B). Esos son valores del prototipo, no del motor.
-- **Sensibilidad (F9.6).** Varía una variable a la vez, con las demás en la media. No ve interacciones entre variables.
+- **Sensibilidad (F9.6).** Varía una variable a la vez, con las demás en sus valores del modelo. No ve interacciones entre variables.
 
 ### 8. Muestras fallidas: la cola débil y las cotas de la PoF (E19b)
 
@@ -1346,7 +1350,7 @@ de la mitad de la de Bishop (0,0205) sobre las mismas muestras y el mismo círcu
 denominador da una PoF menor y un β mayor que los de las muestras que sí se evaluaron: del lado inseguro. En ese caso, compare
 con Bishop, que converge en las 2000, y lea la PoF de Spencer con sus cotas. La tasa de fallo depende de la superficie: con las
 10 000 muestras de Monte Carlo de `MIN-rajo-mc` (semilla 0) evaluadas con Spencer, Spencer no converge en 143 (1,4 %) sobre el
-círculo de Bishop y en 408 (4,1 %) sobre el que Spencer encuentra con el modelo en la media (X51 §1; con el círculo de Bishop,
+círculo de Bishop y en 408 (4,1 %) sobre el que Spencer encuentra con el modelo en los valores del modelo (X51 §1; con el círculo de Bishop,
 el CLI del bloque y el v0.7.0 en modo determinista dan los mismos estados muestra a muestra).
 
 **Spencer con raíz de λ fuera de la admisibilidad (bajo confinamiento Hoek-Brown).** La razón de estado es `no_lambda_root`, no
@@ -1367,6 +1371,49 @@ se hace solo con Bishop; la variante con Spencer solo se compara con `ref_prob.p
 - No hay medición de la identidad nativo/WASM (sección 6).
 - La verificación cubre 26 filas de cSlope y 7 casos de minería contra el oráculo. Lo que no cubre está en
   [verificacion.md](verificacion.md#análisis-probabilístico-formato-v09).
+
+### 10. Taylor es el método de Duncan, evaluado en los valores del modelo (E19c.2)
+
+Taylor (FOSM) evalúa `F` en los **valores del modelo** con las desviaciones nominales (Duncan 2000, ec. 2a-2b), no en la media de la
+distribución que se muestrea. Coinciden donde las marginales son normales o lognormales sin truncar; con truncamiento fuerte o una
+`uniform` o `triangular` asimétricas, no, y entonces `β` y `Φ(−β)` de Taylor pueden estar muy lejos de lo que dan MC y LHS. Medido
+con la revisión RM2 (lente N) sobre un talud homogéneo no drenado con círculo fijo, donde `FS = 0,0192398·Su` es lineal y la PoF y la
+media exactas salen de la distribución (Su = 50 en todos los casos):
+
+| distribución de Su | `FS` en los valores del modelo | `Φ(−β_N)` de Taylor | PoF exacta | media exacta de `FS` |
+|---|---|---|---|---|
+| normal 50 ± 10 truncada a [49, 51] | 0,9620 | 0,578 | 1 (todo `FS ≤ 0,981`) | 0,9620 (σ efectiva 0,577) |
+| uniforme [0, 55], valor 50 | 0,9620 | 0,550 | 0,945 | 0,529 |
+| triangular [0, 55], moda 50 | 0,9620 | 0,563 | 0,967 | 0,673 |
+
+Taylor no cambió: sus números son los mismos que antes (V101, V022a/b, V023 y V060b dan el mismo β, y siguen comparándose con
+cSlope y con lo publicado). Cambió lo que se dice. El centro se llama `fos.at_model_values` (no `fos.mean`) y el aviso
+`taylor_not_at_mean`, con la lista `taylor.not_at_mean` (variable, valor del modelo, σ nominal, media y σ efectivas), sale cuando
+alguna variable tiene media efectiva a más de 0,05·σ efectiva del valor del modelo o σ efectiva menor que 0,9·σ nominal. V101, V022a,
+V022b y V023 salen sin aviso; V060b sale con aviso (sus cuatro variables truncadas en 0; φ = 8,5 ± 8,5 pierde 15,9 % de la masa).
+Cuando el aviso sale, use Monte Carlo o LHS. Φ(−β) de Taylor es una aproximación secundaria, no una PoF por conteo.
+
+Si alguna de las 2n + 1 evaluaciones de Taylor no da un FS válido, el método queda en `NotConverged("taylor_evaluation_failed")`
+(antes decía `prob_no_valid_samples`, que habla de muestras), con la causa y el recuento en `failures` y cuál variable y en qué sentido
+falló en `failed_evaluations`. No informa β: sin una de las diferencias, la varianza no existe.
+
+### 11. `rho` es la correlación de los puntajes normales (E19c.4)
+
+La correlación declarada es la de los **puntajes normales** de la cópula gaussiana, no la de los valores físicos. Con marginales
+normales sin truncar el coeficiente se conserva; con truncamiento, o con marginales asimétricas, no. Medido con LHS de 4000 muestras y
+semilla 11: c y φ normales truncadas ([35, 60] y [18, 35]) con ρ = −0,9 dan Pearson −0,84056 (+0,9 da +0,89115); con lognormales de
+CV 0,63 y 0,4, el mismo −0,9 da −0,725. Spearman, que no depende de las marginales, queda en −0,893. Un coeficiente estimado de
+ensayos de c y φ puede no ser el `rho` que corresponde si las variables se truncan, y la PoF puede cambiar con eso. El informe trae
+`reliability.correlation_achieved { pearson, spearman }` de las muestras físicas (todas, válidas o no), para que lo compare con lo que
+pretendía. El motor no calibra la cópula para lograr un Pearson físico dado.
+
+### 12. El intervalo de Wilson con LHS es una aproximación (E19c.7)
+
+El intervalo de Wilson al 95 % de la PoF supone ensayos binomiales independientes. Con LHS las muestras son dependientes (hay un
+punto por estrato): el intervalo es una aproximación, en la práctica conservadora porque LHS reduce la varianza. En una prueba de 100
+semillas de un caso lineal (N = 200), los intervalos cubrieron la PoF exacta 95 de 100 veces con MC y 100 de 100 con LHS; eso no es
+evidencia de infracobertura, pero tampoco prueba una cobertura nominal general de LHS. Para un intervalo de LHS defendible, use
+réplicas independientes con semillas distintas.
 
 ## Diseño de muros (`.ogw.json` v0.1 y v0.2): qué hace y qué no
 

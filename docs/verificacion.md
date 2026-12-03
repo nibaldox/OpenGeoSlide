@@ -903,6 +903,17 @@ Las tolerancias de la batería (`tol_caso` de la PoF a 0,10 relativo a la refere
 Taylor) se fijaron antes de ver los resultados, según `verification/prob/README.md`. Con `max(tol_caso, 3·SE_dif)`, la banda de
 la PoF la fija `tol_caso` solo en `MIN-relave-mc`; en los demás casos manda 3·SE_dif.
 
+**Revisión RM2 y enmienda E19c (números del motor).** Los momentos efectivos que el informe da por variable se verifican contra
+una referencia independiente de `ref_prob.py`: `crates/ogs-core/tests/data/m2/gen_moments_hp.py` (cuadratura de scipy centrada en la
+ventana y racionales exactos; contrastada con las fórmulas cerradas a 400 dígitos con mpmath) y `moments_hp.json`, 1446 ventanas de las
+cuatro marginales (ancho relativo 1e-2 a 1e-7, colas hasta |z| = 30, soportes que recorta el dominio). `tests/m2_moments.rs` exige
+error ≤ 1e-9 en la media y ≤ 1e-6 en σ; el peor medido es 1,8e-11 y 4,8e-8 (la fórmula de E19a tenía 659 de las 1446 ventanas fuera, con σ
+hasta 1e5 veces la real). En el mismo archivo, 57 pares (μ, s) del logaritmo de una lognormal con CV de 1e-8 a 1e160 contra `decimal`
+a 80 dígitos (error 2e-16). La referencia ejecutable (`ref_prob.py`) y el motor dan los mismos bits en `effective_moments` (0 ulp) y en
+`correlation_achieved` (Pearson y Spearman, `achieved.json`). Las sondas `s14` a `s17` de `docs/m2/contrato/c1/sondas/` guardan las cifras
+antes y después (momentos, lognormal extrema, Taylor en los valores del modelo y correlación lograda). Las referencias de las 26 filas
+y de la minería se regeneraron con la referencia de E19c; `verification/prob/run.py` da 98 de 98 checks vinculantes, los mismos de antes.
+
 ### Lo que no cubre
 
 - **Slide2 #28-#36 y GeoStudio §2.22-2.23** no se convirtieron (`docs/m2/contrato/c2/FILAS.md` §8).

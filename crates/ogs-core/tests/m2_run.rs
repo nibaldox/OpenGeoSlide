@@ -388,7 +388,7 @@ fn exact_fields_of_reliability_stats_are_bit_by_bit() {
             .as_ref()
             .unwrap_or_else(|| panic!("{name}: sin fos"));
         for (got, key) in [
-            (Some(fos.mean), "mean"),
+            (fos.mean, "mean"),
             (Some(fos.sd), "sd"),
             (fos.min, "min"),
             (fos.max, "max"),
@@ -720,7 +720,9 @@ fn taylor_of_the_lognormal_prototype_s07_is_the_reference_through_analyze() {
     assert!(r.get("pof").is_none() && r.get("histogram").is_none() && r.get("samples").is_none());
     let close =
         |a: &Value, b: f64, tol: f64| assert!((f64_of(a) - b).abs() <= tol, "{a} contra {b}");
-    close(&r["fos"]["mean"], 1.333916, 5e-7);
+    // E19c.2: the center of Taylor is the FS at the values of the model, not a mean (`fos.mean` is Monte Carlo's and LHS's).
+    assert!(r["fos"].get("mean").is_none());
+    close(&r["fos"]["at_model_values"], 1.333916, 5e-7);
     close(&r["fos"]["sd"], 0.128404, 5e-7);
     close(&r["beta"]["normal"], 2.6005, 5e-5);
     close(&r["beta"]["lognormal"], 2.9520, 5e-5);
@@ -730,7 +732,10 @@ fn taylor_of_the_lognormal_prototype_s07_is_the_reference_through_analyze() {
     close(&terms[1]["half_delta"], 0.075367, 5e-7);
     close(&terms[2]["half_delta"], -0.035679, 5e-7);
     // F(μ) is the deterministic FS, and Taylor has no mode, samples or seed in the output.
-    assert_eq!(f64_of(&r["fos"]["mean"]), report.results[0].fos.unwrap());
+    assert_eq!(
+        f64_of(&r["fos"]["at_model_values"]),
+        report.results[0].fos.unwrap()
+    );
     let rel = &p["reliability"];
     assert!(rel.get("mode").is_none() && rel.get("samples").is_none() && rel.get("seed").is_none());
     assert_eq!(rel["method"], "taylor");
@@ -821,7 +826,13 @@ fn degenerate_distributions_give_the_deterministic_fos_to_1e_9() {
             let (report, p) = run(&reliability(doc.clone(), rel));
             let r = result(&p);
             let fos = report.results[0].fos.unwrap();
-            let mu = f64_of(&r["fos"]["mean"]);
+            // Taylor has no mean: its center is the FS at the values of the model (E19c.2).
+            let center = if method == "taylor" {
+                "at_model_values"
+            } else {
+                "mean"
+            };
+            let mu = f64_of(&r["fos"][center]);
             assert!(
                 (mu - fos).abs() <= 1e-9,
                 "{what}/{method}: μ_F = {mu} contra {fos}"
@@ -1060,11 +1071,12 @@ fn failed_samples_are_counted_by_cause_in_the_rajo_with_the_water_over_the_groun
             .filter(|f| !f.is_null())
             .all(|f| f.as_str().unwrap().starts_with("not_converged: "))
     );
-    // Taylor on the same rajo: a method with an evaluation that does not converge is `prob_no_valid_samples` (decision 13).
+    // Taylor on the same rajo: a method with an evaluation that does not converge is `taylor_evaluation_failed` (E19c.5; it was
+    // `prob_no_valid_samples`, which says samples where there are 2n + 1 evaluations).
     let (_, t) = run(&reliability(s11(), json!({"method": "taylor"})));
     let spencer = &t["reliability"]["results"][1];
     assert_eq!(spencer["status"], "not_converged");
-    assert_eq!(spencer["message"], "prob_no_valid_samples");
+    assert_eq!(spencer["message"], "taylor_evaluation_failed");
     assert_eq!(
         (spencer["n_valid"].as_u64(), spencer["n_failed"].as_u64()),
         (Some(11), Some(4))
@@ -1073,6 +1085,40 @@ fn failed_samples_are_counted_by_cause_in_the_rajo_with_the_water_over_the_groun
         spencer.get("fos").is_none()
             && spencer.get("beta").is_none()
             && spencer.get("taylor").is_none()
+    );
+    // E19c.5: which evaluations failed, as many as `n_failed` and with the causes of `failures`; the variable is named unless the
+    // evaluation was the one at the values of the model.
+    let failed = spencer["failed_evaluations"]
+        .as_array()
+        .expect("failed_evaluations");
+    assert_eq!(failed.len(), 4);
+    let in_failures: usize = spencer["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| count_of(&f["count"]))
+        .sum();
+    assert_eq!(in_failures, 4);
+    for e in failed {
+        let direction = e["direction"].as_str().unwrap();
+        assert!(
+            ["model_values", "plus", "minus"].contains(&direction),
+            "{e}"
+        );
+        assert_eq!(
+            e.get("variable").is_some(),
+            direction != "model_values",
+            "{e}"
+        );
+        assert!(
+            e["cause"].as_str().unwrap().starts_with("not_converged: "),
+            "{e}"
+        );
+    }
+    assert!(
+        t["reliability"]["results"][0]
+            .get("failed_evaluations")
+            .is_none()
     );
     assert_eq!(t["reliability"]["results"][0]["status"], "converged");
 }
@@ -1505,4 +1551,366 @@ fn the_reason_of_a_state_is_the_first_warning_that_is_not_a_note_before_it() {
             "{warnings:?}"
         );
     }
+}
+
+// ======================================================================================================================
+// E19c.2 and E19c.5 (R-N-01, R-N-04, R-N-06): Taylor is the method of Duncan (2000), evaluated at the values of the model,
+// and says so; the warning `taylor_not_at_mean`; and the state of a Taylor with a failed evaluation.
+// ======================================================================================================================
+
+/// The homogeneous undrained slope of the review (lens N): V001's geometry, `Su = 50`, a fixed circle and Bishop.
+fn lens() -> Value {
+    let mut doc = read_json("verification/cases/V001.json")["model"].clone();
+    doc["version"] = json!("0.9");
+    doc["materials"] = json!([{"id": "soil", "name": "soil", "model": "undrained", "unit_weight": 18.82, "undrained_strength": 50}]);
+    let a = doc["analysis"].as_object_mut().unwrap();
+    a.remove("search");
+    a.insert(
+        "surface".into(),
+        json!({"type": "circle", "xc": 24.499, "yc": 50.278, "r": 35.906}),
+    );
+    a.insert("methods".into(), json!(["bishop"]));
+    a.insert("tolerance".into(), json!(1e-9));
+    doc
+}
+
+/// `lens()` with one variable on `Su` and Taylor.
+fn lens_taylor(variable: Value) -> Value {
+    let mut doc = lens();
+    let mut v = json!({"id": "su", "target": {"material": "soil", "param": "undrained_strength"}, "source": "prueba sintetica"});
+    for (k, val) in variable.as_object().unwrap() {
+        v[k] = val.clone();
+    }
+    doc["analysis"]["probabilistic"] =
+        json!({"variables": [v], "reliability": {"method": "taylor"}});
+    doc
+}
+
+#[test]
+fn taylor_labels_its_center_as_the_fos_at_the_model_values_and_monte_carlo_keeps_the_mean() {
+    let (_, p) = run(&reliability(s07(), json!({"method": "taylor"})));
+    let r = result(&p);
+    let center = f64_of(&r["fos"]["at_model_values"]);
+    assert!(r["fos"].get("mean").is_none(), "{}", r["fos"]);
+    assert_eq!(f64_of(&r["taylor"]["fos_at_model_values"]), center);
+    assert!(r["taylor"].get("fos_mean").is_none(), "{}", r["taylor"]);
+    // Monte Carlo and LHS: `fos.mean`, no `at_model_values`.
+    for method in ["monte_carlo", "latin_hypercube"] {
+        let (_, p) = run(&reliability(
+            s07(),
+            json!({"method": method, "samples": 100}),
+        ));
+        let fos = &result(&p)["fos"];
+        assert!(
+            fos["mean"].is_number() && fos.get("at_model_values").is_none(),
+            "{method}: {fos}"
+        );
+    }
+}
+
+/// R-N-01: Su = 50 ± 10 truncated to [49, 51]. The samples all fail (F ≤ 0.98) but Taylor keeps its nominal σ: the warning says so
+/// and names the variable with its effective mean and σ, and the indices are the ones of Duncan (unchanged).
+#[test]
+fn taylor_warns_when_the_distribution_is_truncated_and_keeps_the_numbers_of_duncan() {
+    let (_, p) = run(&lens_taylor(
+        json!({"dist": "normal", "sd": 10, "min": 49, "max": 51}),
+    ));
+    let r = result(&p);
+    assert_eq!(r["status"], "converged");
+    assert!(has_warning(r, "taylor_not_at_mean"), "{}", r["warnings"]);
+    let list = r["taylor"]["not_at_mean"]
+        .as_array()
+        .expect("the list of the variables");
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["variable"], "su");
+    assert_eq!(f64_of(&list[0]["value"]), 50.0);
+    assert_eq!(f64_of(&list[0]["sd"]), 10.0);
+    assert!((f64_of(&list[0]["effective_mean"]) - 50.0).abs() < 1e-12);
+    assert!((f64_of(&list[0]["effective_sd"]) / 0.576_965_424_154_671_7 - 1.0).abs() < 1e-9);
+    // The numbers of Duncan (2000) with the nominal σ, as before: the review measured Φ(−β_N) = 0.5783014410 and Φ(−β_LN) = 0.6158822541.
+    let b = &r["beta"];
+    assert!(
+        (f64_of(&b["pof_normal"]) - 0.578_301_441_042_084_3).abs() < 1e-9,
+        "{b}"
+    );
+    assert!(
+        (f64_of(&b["pof_lognormal"]) - 0.615_882_254_149_439_9).abs() < 1e-9,
+        "{b}"
+    );
+}
+
+/// R-N-06: a uniform and a triangular with the value of the model at 50 on [0, 55]: the mean of the distribution is 27.5 and 35.
+#[test]
+fn taylor_warns_for_an_asymmetric_distribution_and_names_it() {
+    for (dist, mean) in [("uniform", 27.5), ("triangular", 35.0)] {
+        let (_, p) = run(&lens_taylor(json!({"dist": dist, "min": 0, "max": 55})));
+        let r = result(&p);
+        assert!(
+            has_warning(r, "taylor_not_at_mean"),
+            "{dist}: {}",
+            r["warnings"]
+        );
+        let list = r["taylor"]["not_at_mean"].as_array().unwrap();
+        assert_eq!(list[0]["variable"], "su", "{dist}");
+        assert!(
+            (f64_of(&list[0]["effective_mean"]) - mean).abs() < 1e-9,
+            "{dist}: {}",
+            list[0]
+        );
+        // Duncan's center is F at the value of the model (50), which is not the mean of F (the review: 0.529 and 0.673).
+        assert!(
+            (f64_of(&r["fos"]["at_model_values"]) - 0.961_991_698_166_925_5).abs() < 1e-9,
+            "{dist}"
+        );
+    }
+}
+
+/// No warning where Taylor is the method of the published rows: normal and lognormal without truncation, or with the cut that the
+/// domain of the parameter makes at 5σ or farther.
+#[test]
+fn taylor_does_not_warn_for_the_symmetric_untruncated_distributions_and_the_published_rows() {
+    for variable in [
+        json!({"dist": "normal", "sd": 10}),
+        json!({"dist": "lognormal", "sd": 20}),
+        json!({"dist": "normal", "sd": 10, "min": 0}),
+        json!({"dist": "uniform", "min": 40, "max": 60}),
+        json!({"dist": "triangular", "min": 40, "max": 50}),
+    ] {
+        let dist = variable["dist"].as_str().unwrap().to_string();
+        let expected = dist == "triangular"; // a triangular with the mode on a limit has the mean at a third of the range
+        let (_, p) = run(&lens_taylor(variable));
+        let r = result(&p);
+        assert_eq!(
+            has_warning(r, "taylor_not_at_mean"),
+            expected,
+            "{dist}: {}",
+            r["warnings"]
+        );
+        assert_eq!(r["taylor"].get("not_at_mean").is_some(), expected, "{dist}");
+    }
+    // The rows of Taylor of E19a: V101, V022a, V022b and V023 have no warning; V060b has it (φ = 8.5 ± 8.5 cut at 0 loses 15.9 % of the
+    // mass) with the β of before (the file of the reference was generated by E19a and its β does not change).
+    let rows = [
+        ("V101__beta-taylor__bishop__arco41__hw", false),
+        (
+            "V022a__beta-taylor__bishop__c37.369_42.429_27.429__pD",
+            false,
+        ),
+        (
+            "V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD",
+            false,
+        ),
+        (
+            "V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun",
+            false,
+        ),
+        (
+            "V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD",
+            true,
+        ),
+    ];
+    for (stem, warns) in rows {
+        let row = read_json(&format!("docs/m2/contrato/c2/filas/{stem}.json"));
+        let (_, p) = run(&row["model"]);
+        let r = result(&p);
+        assert_eq!(
+            has_warning(r, "taylor_not_at_mean"),
+            warns,
+            "{stem}: {}",
+            r["warnings"]
+        );
+        let reference = read_json(&format!("docs/m2/contrato/ref/{stem}.json"));
+        let b = &reference["reliability"]["results"][0]["beta"];
+        for key in ["normal", "lognormal"] {
+            let (got, want) = (f64_of(&r["beta"][key]), f64_of(&b[key]));
+            assert!(
+                (got - want).abs() <= 1e-12 * want.abs(),
+                "{stem}: beta.{key} = {got} against {want}: it does not change with E19c"
+            );
+        }
+    }
+}
+
+/// R-N-04: Taylor with a failed evaluation (the minus side of γ takes γsat of 10 below 0 with sd = 15): the state says it was an
+/// evaluation of Taylor, keeps the cause and the count, and names the variable and the side. 2 of the 3 evaluations are valid.
+#[test]
+fn taylor_with_a_failed_evaluation_says_which_one_and_does_not_report_samples() {
+    let mut doc = lens();
+    doc["materials"][0]["unit_weight_sat"] = json!(10.0);
+    doc["analysis"]["probabilistic"] = json!({
+        "variables": [{"id": "gamma", "target": {"material": "soil", "param": "unit_weight"}, "dist": "normal", "sd": 15}],
+        "reliability": {"method": "taylor"}
+    });
+    let (_, p) = run(&doc);
+    let r = result(&p);
+    assert_eq!(r["status"], "not_converged");
+    assert_eq!(r["message"], "taylor_evaluation_failed");
+    assert_eq!(
+        (r["n_valid"].as_u64(), r["n_failed"].as_u64()),
+        (Some(2), Some(1))
+    );
+    assert_eq!(
+        r["failures"],
+        json!([{"status": "invalid", "reason": "invalid_unit_weight_sat", "count": 1}])
+    );
+    assert_eq!(
+        r["failed_evaluations"],
+        json!([{"variable": "gamma", "direction": "minus", "cause": "invalid: invalid_unit_weight_sat"}])
+    );
+    for absent in ["fos", "beta", "taylor", "pof", "histogram"] {
+        assert!(r.get(absent).is_none(), "{absent}: {r}");
+    }
+}
+
+// ======================================================================================================================
+// E19c.4 (R-N-03): `correlation_achieved { pearson, spearman }` in Monte Carlo and LHS with declared correlations.
+// ======================================================================================================================
+
+/// The case of the review: c and φ of a Mohr-Coulomb soil truncated to [35, 60] and [18, 35], ρ = −0.9, LHS with 4000 samples.
+fn lens_correlated(method: &str, rho: f64, truncated: bool) -> Value {
+    let mut doc = lens();
+    doc["materials"] = json!([{"id": "soil", "name": "soil", "model": "mohr_coulomb", "unit_weight": 18.82, "cohesion": 40, "friction_angle": 20}]);
+    let mut c = json!({"id": "c", "target": {"material": "soil", "param": "cohesion"}, "dist": "normal", "sd": 10});
+    let mut phi = json!({"id": "phi", "target": {"material": "soil", "param": "friction_angle"}, "dist": "normal", "sd": 5});
+    if truncated {
+        c["min"] = json!(35);
+        c["max"] = json!(60);
+        phi["min"] = json!(18);
+        phi["max"] = json!(35);
+    }
+    doc["analysis"]["probabilistic"] = json!({
+        "variables": [c, phi],
+        "correlations": [{"a": "c", "b": "phi", "rho": rho}],
+        "reliability": {"method": method, "samples": 4000, "seed": 11, "store_samples": true}
+    });
+    doc
+}
+
+#[test]
+fn the_lens_case_gives_a_pearson_of_minus_0_84_for_a_rho_of_minus_0_9_with_truncation() {
+    // The measure of the review (`cor_True_-0.9_latin_hypercube`): Pearson −0.84056 (and +0.89115 for +0.9). It is the correlation of
+    // the values; `rho` is the one of the normal scores, which a truncation changes.
+    let (_, p) = run(&lens_correlated("latin_hypercube", -0.9, true));
+    let c = &p["reliability"]["correlation_achieved"];
+    let pearson = f64_of(&c["pearson"][0][1]);
+    assert!((pearson + 0.840_56).abs() < 5e-4, "pearson {pearson}");
+    assert_eq!(c["pearson"][0][0], 1.0);
+    assert_eq!(c["pearson"][0][1], c["pearson"][1][0]);
+    assert!(f64_of(&c["spearman"][0][1]) < -0.8 && f64_of(&c["spearman"][0][1]) > -0.9);
+    let (_, p) = run(&lens_correlated("latin_hypercube", 0.9, true));
+    assert!(
+        (f64_of(&p["reliability"]["correlation_achieved"]["pearson"][0][1]) - 0.891_15).abs()
+            < 5e-4
+    );
+    // Without truncation the values keep the 0.9 (the review: −0.89997 and +0.90002): the two coefficients are the one asked for.
+    let (_, p) = run(&lens_correlated("latin_hypercube", -0.9, false));
+    let c = &p["reliability"]["correlation_achieved"];
+    assert!(
+        (f64_of(&c["pearson"][0][1]) + 0.9).abs() < 2e-3,
+        "{}",
+        c["pearson"][0][1]
+    );
+    assert!(
+        (f64_of(&c["spearman"][0][1]) + 0.9).abs() < 0.02,
+        "{}",
+        c["spearman"][0][1]
+    );
+    // The rho of the input is not touched: the matrix of the copula is the one asked for.
+    assert_eq!(p["correlation"][0][1], json!(-0.9));
+}
+
+#[test]
+fn correlation_achieved_is_for_monte_carlo_and_lhs_with_declared_correlations_only() {
+    for method in ["monte_carlo", "latin_hypercube"] {
+        let (_, p) = run(&lens_correlated(method, -0.5, true));
+        let c = &p["reliability"]["correlation_achieved"];
+        assert_eq!(c["pearson"].as_array().unwrap().len(), 2, "{method}");
+        assert_eq!(c["spearman"].as_array().unwrap().len(), 2, "{method}");
+        // without correlations the field is not serialized
+        let mut doc = lens_correlated(method, -0.5, true);
+        doc["analysis"]["probabilistic"]
+            .as_object_mut()
+            .unwrap()
+            .remove("correlations");
+        let (_, p) = run(&doc);
+        assert!(
+            p["reliability"].get("correlation_achieved").is_none(),
+            "{method}"
+        );
+    }
+    // Taylor has no sample: no field either, even with a correlation.
+    let mut doc = lens_correlated("taylor", -0.5, true);
+    doc["analysis"]["probabilistic"]["reliability"] = json!({"method": "taylor"});
+    let (_, p) = run(&doc);
+    assert!(p["reliability"].get("correlation_achieved").is_none());
+}
+
+/// It is a property of the input: the matrices are over every physical sample, the failed ones included. The rajo has failed samples in
+/// Spencer; the matrix is the one of all the `N` rows of `samples.values`, which the test computes by another route (ranks by counting).
+#[test]
+fn correlation_achieved_is_over_every_sample_the_failed_ones_included() {
+    let mut doc = rajo_lhs();
+    doc["analysis"]["probabilistic"]["reliability"]["store_samples"] = json!(true);
+    let (_, p) = run(&doc);
+    let spencer = &p["reliability"]["results"][1];
+    assert!(
+        count_of(&spencer["n_failed"]) > 0,
+        "the rajo needs failed samples"
+    );
+    let values: Vec<Vec<f64>> = spencer["samples"]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row.as_array().unwrap().iter().map(f64_of).collect())
+        .collect();
+    assert_eq!(values.len(), count_of(&p["reliability"]["samples"]));
+    let n = values[0].len();
+    let col = |j: usize| -> Vec<f64> { values.iter().map(|r| r[j]).collect() };
+    let pearson = |a: &[f64], b: &[f64]| -> f64 {
+        let m = a.len() as f64;
+        let (ma, mb) = (a.iter().sum::<f64>() / m, b.iter().sum::<f64>() / m);
+        let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+        for (x, y) in a.iter().zip(b) {
+            sab += (x - ma) * (y - mb);
+            saa += (x - ma) * (x - ma);
+            sbb += (y - mb) * (y - mb);
+        }
+        sab / (saa * sbb).sqrt()
+    };
+    // rank of each value by counting: 1 + #(smaller) + (#(equal) − 1)/2
+    let rank = |a: &[f64]| -> Vec<f64> {
+        a.iter()
+            .map(|x| {
+                let smaller = a.iter().filter(|y| *y < x).count() as f64;
+                let equal = a.iter().filter(|y| *y == x).count() as f64;
+                1.0 + smaller + (equal - 1.0) / 2.0
+            })
+            .collect()
+    };
+    let c = &p["reliability"]["correlation_achieved"];
+    for a in 0..n {
+        for b in (a + 1)..n {
+            let (ca, cb) = (col(a), col(b));
+            let want_p = pearson(&ca, &cb);
+            let want_s = pearson(&rank(&ca), &rank(&cb));
+            let (got_p, got_s) = (f64_of(&c["pearson"][a][b]), f64_of(&c["spearman"][a][b]));
+            assert!(
+                (got_p - want_p).abs() < 1e-12,
+                "pearson [{a}][{b}]: {got_p} against {want_p}"
+            );
+            assert!(
+                (got_s - want_s).abs() < 1e-12,
+                "spearman [{a}][{b}]: {got_s} against {want_s}"
+            );
+        }
+    }
+    // the declared pair (GSI, mi: ρ 0.4) is there and is positive
+    assert!(
+        c["pearson"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|row| row.as_array().unwrap())
+            .any(|v| f64_of(v) > 0.2 && f64_of(v) < 1.0)
+    );
 }

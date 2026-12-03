@@ -1,0 +1,42 @@
+FS = k·Su con k = 0.019239833963 (círculo fijo de V001; Su = 50 da FS = 0.9619916982)
+
+== Casos de la lente (Su = 50): lo que informa Taylor y la distribución exacta ==
+   caso                                 F(valores)      σ_F      β_N  Φ(−β_N)   PoF exacta media exacta F   aviso (variables)
+   normal sd 10, truncada [49, 51]        0.961992  0.19240  -0.1976   0.5783       1.0000              —   taylor_not_at_mean su (μ 50, σ 0.577)
+   uniforme [0, 55]                       0.961992  0.30547  -0.1244   0.5495       0.9450       0.529095   taylor_not_at_mean su (μ 27.5, σ 15.88)
+   triangular [0, 55], moda 50            0.961992  0.23889  -0.1591   0.5632       0.9667       0.673394   taylor_not_at_mean su (μ 35, σ 12.42)
+   normal sd 10, sin truncar              0.961992  0.19240  -0.1976   0.5783            —              —    
+   lognormal sd 20                        0.961992  0.38480  -0.0988   0.5393            —              —    
+
+== Las filas publicadas de Taylor: aviso, y β lognormal que no cambia con E19c ==
+   V101   F(valores) 1.333916  β_LN 2.32676  sin aviso
+   V022a  F(valores) 1.158692  β_LN 0.78879  sin aviso
+   V022b  F(valores) 1.178774  β_LN 0.80482  sin aviso
+   V023   F(valores) 1.137640  β_LN 0.88891  sin aviso
+   V060b  F(valores) 2.974374  β_LN 3.35375  taylor_not_at_mean
+          phase_ii_clay_fill_cohesion: media 149.89 (valor del modelo 143.64), σ 72.829 (nominal 79)
+          phase_ii_clay_fill_friction_angle: media 15.94 (valor del modelo 15), σ 8.1248 (nominal 9)
+          phase_i_clay_fill_cohesion: media 121.04 (valor del modelo 117.79), σ 55.447 (nominal 58.89)
+          phase_i_clay_fill_friction_angle: media 10.945 (valor del modelo 8.5), σ 6.745 (nominal 8.5)
+
+== Taylor con una evaluación fallida (γ normal con sd 15 y γsat = 10: el lado − da γsat < 0) ==
+{
+ "status": "not_converged",
+ "message": "taylor_evaluation_failed",
+ "n_valid": 2,
+ "n_failed": 1,
+ "failures": [
+  {
+   "status": "invalid",
+   "reason": "invalid_unit_weight_sat",
+   "count": 1
+  }
+ ],
+ "failed_evaluations": [
+  {
+   "variable": "gamma",
+   "direction": "minus",
+   "cause": "invalid: invalid_unit_weight_sat"
+  }
+ ]
+}

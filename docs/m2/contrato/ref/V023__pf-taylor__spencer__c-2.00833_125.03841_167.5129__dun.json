@@ -3,7 +3,7 @@
   "fila": "V023__pf-taylor__spencer__c-2.00833_125.03841_167.5129__dun",
   "id": "V023-pf-taylor-05",
   "generador": "docs/m2/contrato/ref/gen_refs.py",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "c7620e578ed7541f5a1e85446dcbc20c5f8cdba931da4cf55163cf08022ef8c2",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
   "metodo": "taylor",
   "samples": null,
@@ -66,7 +66,7 @@
     "warnings": [],
     "status": "converged",
     "fos": {
-     "mean": 1.1376398860585037,
+     "at_model_values": 1.1376398860585037,
      "sd": 0.15410409591356652
     },
     "beta": {
@@ -76,7 +76,7 @@
      "pof_lognormal": 0.1870256668131548
     },
     "taylor": {
-     "fos_mean": 1.1376398860585037,
+     "fos_at_model_values": 1.1376398860585037,
      "sd": 0.15410409591356652,
      "terms": [
       {

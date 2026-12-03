@@ -3,7 +3,7 @@
   "fila": "V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD",
   "id": "V060b-beta-taylor-04",
   "generador": "docs/m2/contrato/ref/gen_refs.py",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "c7620e578ed7541f5a1e85446dcbc20c5f8cdba931da4cf55163cf08022ef8c2",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
   "metodo": "taylor",
   "samples": null,
@@ -112,10 +112,12 @@
     "n_valid": 9,
     "n_failed": 0,
     "failures": [],
-    "warnings": [],
+    "warnings": [
+     "taylor_not_at_mean"
+    ],
     "status": "converged",
     "fos": {
-     "mean": 2.9743744070702745,
+     "at_model_values": 2.9743744070702745,
      "sd": 0.9466830127988337
     },
     "beta": {
@@ -125,7 +127,7 @@
      "pof_lognormal": 0.0003986193555354475
     },
     "taylor": {
-     "fos_mean": 2.9743744070702745,
+     "fos_at_model_values": 2.9743744070702745,
      "sd": 0.9466830127988337,
      "terms": [
       {
@@ -159,6 +161,36 @@
        "step_plus": 8.5,
        "step_minus": 8.5,
        "half_delta": 0.5915561197347596
+      }
+     ],
+     "not_at_mean": [
+      {
+       "variable": "phase_ii_clay_fill_cohesion",
+       "value": 143.64,
+       "sd": 79,
+       "effective_mean": 149.89047477028626,
+       "effective_sd": 72.82934414878451
+      },
+      {
+       "variable": "phase_ii_clay_fill_friction_angle",
+       "value": 15.0,
+       "sd": 9,
+       "effective_mean": 15.940228080309515,
+       "effective_sd": 8.124810764095006
+      },
+      {
+       "variable": "phase_i_clay_fill_cohesion",
+       "value": 117.79,
+       "sd": 58.89,
+       "effective_mean": 121.04241130919849,
+       "effective_sd": 55.44684294498027
+      },
+      {
+       "variable": "phase_i_clay_fill_friction_angle",
+       "value": 8.5,
+       "sd": 8.5,
+       "effective_mean": 10.944599752983017,
+       "effective_sd": 6.744985852272764
       }
      ]
     }

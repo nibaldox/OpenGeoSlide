@@ -3,7 +3,7 @@
   "fila": "V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD",
   "id": "V022b-beta-taylor-03",
   "generador": "docs/m2/contrato/ref/gen_refs.py",
-  "ref_prob_sha256": "782fd0b0ea28815c484e3f9f9eb27c6defb77fb29339be1bcf2544f697829abd",
+  "ref_prob_sha256": "c7620e578ed7541f5a1e85446dcbc20c5f8cdba931da4cf55163cf08022ef8c2",
   "motor_de_F": "ogs v0.7.0 (CLI, superficie fija; versión 0.8 del documento por muestra)",
   "metodo": "taylor",
   "samples": null,
@@ -91,7 +91,7 @@
     "warnings": [],
     "status": "converged",
     "fos": {
-     "mean": 1.1787735641033268,
+     "at_model_values": 1.1787735641033268,
      "sd": 0.21808175695149665
     },
     "beta": {
@@ -101,7 +101,7 @@
      "pof_lognormal": 0.21046104488291006
     },
     "taylor": {
-     "fos_mean": 1.1787735641033268,
+     "fos_at_model_values": 1.1787735641033268,
      "sd": 0.21808175695149665,
      "terms": [
       {

@@ -4061,10 +4061,11 @@ dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bish
 
 La versión `"0.9"` agrega `analysis.probabilistic`: variables aleatorias sobre parámetros del modelo, la confiabilidad
 (Monte Carlo, hipercubo latino o Taylor) y la sensibilidad determinista de una variable a la vez. La salida nueva es el
-objeto `probabilistic` del informe. El análisis en la media es el determinista del mismo documento.
+objeto `probabilistic` del informe. El análisis determinista del mismo documento se hace en los **valores del modelo** (E19c.1):
+son la media solo en `normal` y `lognormal` sin truncar.
 
 El formato **no está publicado**: `ogs --version` da `0.7.0`. La especificación es `briefs/09_CONTRATOS_M2.md` (F9.1 a F9.8)
-con la enmienda E19a. Los textos de los errores E-01 a E-22 y su orden están en `docs/m2/contrato/c1/PROPUESTA.md` §6. Lo que
+con las enmiendas E19a, E19b y E19c. Los textos de los errores E-01 a E-22 (y E-12b) y su orden están en `docs/m2/contrato/c1/PROPUESTA.md` §6. Lo que
 queda fuera y las cifras de la verificación están en [Límites](limitaciones.md#análisis-probabilístico-formato-v09-qué-hace-y-qué-no)
 y [Verificación](verificacion.md#análisis-probabilístico-formato-v09).
 
@@ -4131,27 +4132,45 @@ Dominios (F9.2.1, con E19a.2). Un extremo abierto se trunca en el flotante sigui
 | `kh` | [0, 1) |
 | `strength_gradient`, `piezometric_shift` | sin restricción de signo ni dominio propio |
 
-**La media es el valor del modelo.** Una variable no trae su propia media. El valor del campo apuntado (la `cohesion` del
-material, el `kh` del análisis, 0 para `piezometric_shift`) es la media de `normal` y `lognormal`, la moda de `triangular`,
-y debe quedar dentro de `[min, max]` en `uniform` y `triangular` (E-13). Así, el análisis determinista del mismo documento es
-el análisis en la media. Si el campo apuntado no existe, su valor es el por omisión del formato (0); si el formato no tiene
-uno, `InvalidModel`.
+**El valor del modelo no siempre es la media.** Una variable no trae su propio valor central. El valor del campo apuntado (la
+`cohesion` del material, el `kh` del análisis, 0 para `piezometric_shift`) es la media de `normal` y `lognormal` sin truncar,
+la **moda** de `triangular` y un punto cualquiera del rango en `uniform` (debe quedar dentro de `[min, max]`, E-13). El
+análisis determinista del mismo documento se hace en esos valores (E19c.1). Con truncamiento, o en una `triangular` o una
+`uniform` asimétricas, la media de la distribución que se muestrea es otra: el informe la da en `effective_mean` (y
+`effective_sd`), y Taylor lo avisa con `taylor_not_at_mean`. Si el campo apuntado no existe, su valor es el por omisión del
+formato (0); si el formato no tiene uno, `InvalidModel`.
 
 Distribuciones:
 
 - `normal {sd}`: media = valor del modelo.
-- `lognormal {sd}`: media y desviación de la variable (no de su logaritmo). Exige valor del modelo > 0 (E-12).
+- `lognormal {sd}`: media y desviación de la variable (no de su logaritmo). Exige valor del modelo > 0 (E-12) y que `sd/media` no
+  desborde (E-12b, E19c.6: `la variable '{id}' es lognormal: la desviación ({sd}) es demasiado grande para la media ({v})`). Los
+  parámetros del logaritmo se calculan sin desbordar (`ln(1 + q²)` como `2·ln q + ln1p(1/q²)` para `q` grande): un CV de 1e-8 a 1e160
+  tiene parámetros finitos y muestras positivas.
 - `uniform {min, max}` y `triangular {min, max}`: el valor del modelo debe estar dentro de `[min, max]`.
 
 **Truncamiento exacto por la CDF.** La muestra se obtiene con `x = F⁻¹(F(a) + u·(F(b) − F(a)))`, con `[a, b]` la intersección
 de `[min, max]` con el dominio. No hay rechazo ni recorte. Si `F(b) − F(a) < 1e-12`, el error es E-14. El informe marca
-`truncated` y da la media y la desviación efectivas (`effective_mean`, `effective_sd`).
+`truncated` y da la media y la desviación efectivas (`effective_mean`, `effective_sd`), calculadas con fórmulas estables
+(E19c.3): Gauss-Legendre centrado en la ventana, serie en el logaritmo de la lognormal e integrales centradas en la triangular, de
+modo que una ventana de ancho relativo 1e-7 o una cola a 30σ conservan sus cifras (error ≤ 1e-9 en la media y ≤ 1e-6 en σ contra
+cuadratura independiente).
 
 ### Correlaciones
 
 `correlations` es una lista de `{"a", "b", "rho"}`: ids existentes, sin repetir el par, con `rho` finito en (−1, 1) (E-15). La
 matriz de los pares (diagonal 1) debe ser definida positiva; si no, E-16 nombra los pares. Se usa una cópula gaussiana sobre los
 puntajes normales. Sin `correlations`, las variables son independientes.
+
+**`rho` es la correlación de los puntajes normales, no la de los valores físicos (E19c.4).** Sin truncar, una marginal normal
+conserva el coeficiente; con truncamiento o una marginal asimétrica, no. Ejemplo medido (LHS de 4000, semilla 11, c normal
+40 ± 10 truncada a [35, 60] y φ normal 20 ± 5 truncada a [18, 35], ρ = −0,9): Pearson de los valores −0,84056 y Spearman −0,89283
+(sin truncar, −0,89997). Con c y φ lognormales de CV 0,63 y 0,4, el mismo ρ da Pearson −0,72. Por eso, con MC o LHS y
+`correlations` declaradas, el informe trae `reliability.correlation_achieved`: las matrices `pearson` y `spearman` (n × n, en el orden
+de `variables`, diagonal 1) de las muestras físicas, **todas, válidas o no** (es una propiedad de la entrada). Spearman usa el rango
+promedio en los empates; una variable constante en la muestra vale 0 con las demás (la correlación no está definida). Sin
+correlaciones declaradas, y con Taylor, el campo no se serializa. Un coeficiente estimado de ensayos de c y φ **no** es el `rho` de la
+cópula si las variables se truncan: compárelo con `correlation_achieved`.
 
 ### Confiabilidad (`reliability`)
 
@@ -4170,9 +4189,15 @@ puntajes normales. Sin `correlations`, las variables son independientes.
   completa en cada muestra; el motor no pone tope (la web sí, en 200; ver los límites).
 - Una muestra es **válida** si converge y su FS es finito y > 0. Las demás son fallidas y no entran en el denominador.
 
-`taylor` no tiene muestras: evalúa la superficie fija 2n + 1 veces (una vez en la media y dos por variable) y da la media
-`F(μ)`, la desviación `σ_F` y `beta`. Los pasos se recortan al dominio y la diferencia es centrada con el paso real. Su
-informe no trae `pof` por conteo.
+`taylor` no tiene muestras: es el método de Duncan (2000, ec. 2a-2b) evaluado en los **valores del modelo**. Evalúa la superficie
+fija 2n + 1 veces (una vez en los valores del modelo y dos por variable) y da `F(valores del modelo)` (`fos.at_model_values`, no
+una media), la desviación `σ_F` y `beta`. Los pasos son la desviación nominal (la de la distribución en `uniform` y `triangular`),
+recortados al dominio, con la diferencia centrada con el paso real. Su informe no trae `pof` por conteo. Con alguna variable
+truncada o asimétrica, el aviso `taylor_not_at_mean` dice que la distribución que se muestrea tiene otra media o desviación que las
+que Taylor usa y que `β` y `Φ(−β)` pueden diferir mucho de los de MC y LHS (Su 50 ± 10 truncada a [49, 51]: `Φ(−β_N)` 0,578 con PoF
+exacta 1; [límites](limitaciones.md#10-taylor-es-el-método-de-duncan-evaluado-en-los-valores-del-modelo-e19c2)). Si alguna de las
+2n + 1 evaluaciones no da un FS válido, el estado es `NotConverged("taylor_evaluation_failed")`, con `failures` (causa y recuento)
+y `failed_evaluations`.
 
 ### Sensibilidad (`sensitivity`)
 
@@ -4193,19 +4218,24 @@ Solo aparece con el bloque. Todo número es finito; un resultado no finito es `I
 - `correlation`: la matriz usada, en el orden de `variables`.
 - `warnings`: los avisos globales (`variables_without_source`, `prob_truncated_variables`).
 - `reliability.results[]`, uno por método: `method`, `surface`, `status`, `n_valid`, `n_failed`, `failures` (`{status, reason,
-  count}`: las fallidas por causa), `fos` (`mean`, `sd` y, con MC y LHS, `min`, `max`, `p5`, `p50`, `p95`), `pof`
-  (`count`, `value`, `ci_low`, `ci_high`; el intervalo es de Wilson al 95 %; `upper_bound` con conteo 0; `bounds` con fallidas;
+  count}`: las fallidas por causa), `fos` (con MC y LHS `mean`, `sd`, `min`, `max`, `p5`, `p50`, `p95`; con Taylor `at_model_values` y `sd`, sin `mean`: E19c.2), `pof`
+  (`count`, `value`, `ci_low`, `ci_high`; el intervalo es de Wilson al 95 %, que supone ensayos independientes: con LHS es una
+  aproximación, en la práctica conservadora porque LHS reduce la varianza, E19c.7; `upper_bound` con conteo 0; `bounds` con fallidas;
   solo MC y LHS), `failures_seen_by` (con fallidas y más de un método), `beta` (`normal`, `lognormal`,
-  `pof_normal`, `pof_lognormal`), `histogram` (`min`, `max` y 30 `counts`; solo MC y LHS), `taylor` (solo con Taylor: `fos_mean`,
-  `sd` y `terms[]` con `fos_plus`, `fos_minus`, `step_plus`, `step_minus` y `half_delta`), y `warnings`.
-- `reliability.samples`, `seed` y `mode` aparecen con MC y LHS; con `taylor` no.
+  `pof_normal`, `pof_lognormal`), `histogram` (`min`, `max` y 30 `counts`; solo MC y LHS), `taylor` (solo con Taylor: `fos_at_model_values`,
+  `sd`, `terms[]` con `fos_plus`, `fos_minus`, `step_plus`, `step_minus` y `half_delta`, y `not_at_mean[]` con `variable`, `value`, `sd`,
+  `effective_mean` y `effective_sd` solo con el aviso `taylor_not_at_mean`), `failed_evaluations[]` (solo Taylor fallido: `variable`
+  si no es la evaluación en los valores del modelo, `direction` = `model_values`, `plus` o `minus`, y `cause`) y `warnings`.
+- `reliability.samples`, `seed` y `mode` aparecen con MC y LHS; con `taylor` no. `reliability.correlation_achieved` solo con MC o LHS y
+  `correlations` declaradas (E19c.4).
 - Con `store_samples: true`, cada método trae `samples`: `variables`, `values` (N × n, en orden de índice), `fos` (nulo en las
   fallidas) y `failure` (la causa de cada fallida, nula en las válidas).
 - `sensitivity.results[].variables[]`, ordenadas por `swing`: `values`, `fos` (nulo con su causa en `failure` si no
   converge), `fos_at_low`, `fos_at_high` y `swing = |alto − bajo|`.
 
 Si la PoF por conteo es 0, `value` es 0 y `pof_zero_count` avisa del límite `3/n_válidas`. Con menos de 2 válidas, el método
-queda en `NotConverged("prob_no_valid_samples")` y no informa estadísticos.
+queda en `NotConverged("prob_no_valid_samples")` y no informa estadísticos (en Taylor, con una evaluación fallida, es
+`NotConverged("taylor_evaluation_failed")`).
 
 **Fallidas: `pof.bounds` y `failures_seen_by` (E19b).** La PoF primaria no cuenta las fallidas (no entran en el denominador).
 Con `n_failed > 0`, Monte Carlo y LHS informan además:
@@ -4233,7 +4263,9 @@ ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
 | `probabilistic_failed_samples` | aviso | fallidas por encima del 1 % de N |
 | `pof_few_failures` | aviso | 0 < conteo < 10 |
 | `pof_failed_sensitive` | aviso | hay fallidas y `pof.bounds.high ≥ 2·pof` (o `pof = 0`) (E19b.3) |
+| `taylor_not_at_mean` | aviso | Taylor y alguna variable con media efectiva a más de 0,05·σ efectiva del valor del modelo, o σ efectiva < 0,9·σ nominal (E19c.2) |
 | `prob_no_valid_samples` | estado | menos de 2 válidas (`NotConverged`) |
+| `taylor_evaluation_failed` | estado | alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido (`NotConverged`, E19c.5) |
 | `invalid_unit_weight_sat` | causa de muestra fallida | `unit_weight_sat` desplazado queda ≤ 0 (E19a.3) |
 
 ### Ejemplo
@@ -4373,7 +4405,7 @@ correlación c–φ de −0,5, Monte Carlo de 2000 muestras con semilla 0 y sens
 Salida resumida (`ogs analyze`, motor del bloque M2 con el CLI en la versión `ogs-core 0.7.0`):
 
 ```text
-results[0]  bishop  converged  fos 1.333916   (análisis determinista, en la media)
+results[0]  bishop  converged  fos 1.333916   (análisis determinista, en los valores del modelo)
 probabilistic.reliability  monte_carlo  fixed_surface  N 2000  seed 0
   n_valid 2000   n_failed 0
   fos   mean 1.335861  sd 0.130912  p5 1.126676  p50 1.332912  p95 1.562043

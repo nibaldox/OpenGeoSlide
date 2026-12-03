@@ -780,9 +780,15 @@ export interface FailureCount {
   count: number;
 }
 
-/** Estadísticos del FS sobre las muestras válidas, en orden de índice (percentiles tipo 7). */
+/**
+ * Estadísticos del FS sobre las muestras válidas, en orden de índice (percentiles tipo 7). Monte Carlo y LHS traen `mean`; Taylor no
+ * tiene media: trae `at_model_values`, el FS en los valores del modelo (el centro del método de Duncan 2000, E19c.2). Nunca los dos.
+ */
 export interface FosStats {
-  mean: number;
+  /** Solo Monte Carlo y LHS. */
+  mean?: number;
+  /** Solo Taylor (E19c.2): F(valores del modelo). Es la media de la distribución solo donde esta es simétrica y sin truncar. */
+  at_model_values?: number;
   sd: number;
   min?: number;
   max?: number;
@@ -843,9 +849,35 @@ export interface TaylorTerm {
 }
 
 export interface TaylorOut {
-  fos_mean: number;
+  /** F(valores del modelo): el mismo número que `fos.at_model_values` (E19c.2; antes `fos_mean`). */
+  fos_at_model_values: number;
   sd: number;
   terms: TaylorTerm[];
+  /** Solo con el aviso `taylor_not_at_mean` (E19c.2): las variables cuya distribución muestreada tiene otra media o desviación que las que usa Taylor. */
+  not_at_mean?: TaylorNotAtMean[];
+}
+
+/** Una variable de `taylor_not_at_mean`: `|effective_mean − value| > 0,05·effective_sd` o `effective_sd < 0,9·sd` (E19c.2). */
+export interface TaylorNotAtMean {
+  variable: string;
+  /** El valor del modelo, donde Taylor evalúa, y la desviación nominal que usa. */
+  value: number;
+  sd: number;
+  /** La media y la desviación de la distribución que se muestrea (truncada o asimétrica). */
+  effective_mean: number;
+  effective_sd: number;
+}
+
+/** Cuál de las 2n + 1 evaluaciones de Taylor falló (E19c.5): la de los valores del modelo, o la de una variable movida hacia arriba o hacia abajo. */
+export type TaylorDirection = 'model_values' | 'plus' | 'minus';
+
+/** Una evaluación de Taylor que no dio un FS válido (E19c.5). */
+export interface TaylorFailure {
+  /** La variable que se movió; ausente en la evaluación en los valores del modelo. */
+  variable?: string;
+  direction: TaylorDirection;
+  /** «<estado>: <razón>» del motor, como en `samples.failure`. */
+  cause: string;
 }
 
 /** Muestras (solo con `store_samples`): los valores de cada variable y el FS de cada muestra; las fallidas llevan su causa. */
@@ -856,16 +888,25 @@ export interface SamplesOut {
   failure: (string | null)[];
 }
 
+/**
+ * Las razones con que un método de confiabilidad queda en `NotConverged`: `prob_no_valid_samples` (menos de 2 muestras válidas, MC y LHS,
+ * F9.4) y `taylor_evaluation_failed` (alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido, E19c.5).
+ */
+export type ReliabilityStatusMessage = 'prob_no_valid_samples' | 'taylor_evaluation_failed';
+
 export interface ReliabilityMethodOut {
   method: MethodKind;
   surface: ReportSurface;
   status: SolveStatus;
-  message?: string;
+  /** Solo con `status` `not_converged`: ver {@link ReliabilityStatusMessage}. */
+  message?: ReliabilityStatusMessage | string;
   n_valid: number;
   n_failed: number;
   failures: FailureCount[];
   /** E19b.2: solo con fallidas y más de un método: qué dan los otros métodos en las muestras que fallaron en este. */
   failures_seen_by?: FailureSeenBy[];
+  /** E19c.5: solo Taylor con una evaluación fallida (`message` = `taylor_evaluation_failed`): cuáles de las 2n + 1 fallaron, con su causa. */
+  failed_evaluations?: TaylorFailure[];
   fos?: FosStats;
   pof?: PofOut;
   beta?: BetaOut;
@@ -875,11 +916,24 @@ export interface ReliabilityMethodOut {
   warnings: string[];
 }
 
+/**
+ * Las correlaciones que tienen las muestras físicas (E19c.4), matrices n × n en el orden de `variables`, diagonal 1: Pearson de los
+ * valores y Spearman (Pearson de los rangos, con el rango promedio en un empate). Una variable constante en la muestra vale 0 con las
+ * demás. El `rho` de la entrada es la correlación de los puntajes normales de la cópula, no la de los valores: con truncamiento o una
+ * marginal asimétrica difieren (ρ = −0,9 con c y φ truncadas da Pearson −0,84).
+ */
+export interface CorrelationAchieved {
+  pearson: number[][];
+  spearman: number[][];
+}
+
 export interface ReliabilityOut {
   method: ReliabilityMethod;
   mode?: ProbMode;
   samples?: number;
   seed?: number;
+  /** E19c.4: solo Monte Carlo y LHS con `correlations` declaradas; sobre todas las muestras (válidas o no). */
+  correlation_achieved?: CorrelationAchieved;
   results: ReliabilityMethodOut[];
 }
 

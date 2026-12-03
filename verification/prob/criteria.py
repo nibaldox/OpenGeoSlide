@@ -4,8 +4,9 @@ Un caso de `verification/prob/cases/*.json` trae una lista `checks`; cada check 
 
 - `identity`: el motor reproduce `ref_prob.py` con la misma semilla y N (E19a.7, vinculante en toda fila): conteos idénticos
   (válidas, fallidas, F < 1) y μ, σ, β y Φ(−β) a 1e-12 relativo (1e-15 absoluto cerca de 0); también la causa de las fallidas
-  (`failures`), las cotas de la PoF (`pof.bounds`), `failures_seen_by` y los avisos (E19b.4). Misma lógica que `check_identity`
-  de `crates/ogs-core/tests/m2_rows.rs`.
+  (`failures`), las cotas de la PoF (`pof.bounds`), `failures_seen_by` y los avisos (E19b.4); el centro de Taylor
+  (`fos.at_model_values`, E19c.2), las variables de `taylor_not_at_mean` con sus momentos efectivos y la `correlation_achieved`
+  de Pearson y Spearman (E19c.4). Misma lógica que `check_identity` de `crates/ogs-core/tests/m2_rows.rs`.
 - `oracle_taylor`: Taylor contra el oráculo cSlope, `|ours − ref| ≤ tol_rel·|ref|`.
 - `oracle_mc`: Monte Carlo y LHS contra la media de 20 semillas del oráculo, `|ours − ref| ≤ max(tol_caso, 3·SE_dif)` con
   `SE_dif = √(SE_ours² + SE_ref²/20)`; `SE(pof)` binomial y `SE(β_LN)` por el método delta (`PROPUESTA.md` §4) sobre las
@@ -31,6 +32,7 @@ IDENTITY_FIELDS = (
     ("pof.bounds.low", False),
     ("pof.bounds.high", False),
     ("fos.mean", False),
+    ("fos.at_model_values", False),  # Taylor (E19c.2): no tiene `fos.mean`; MC y LHS, al revés
     ("fos.sd", False),
     ("beta.normal", False),
     ("beta.lognormal", False),
@@ -40,7 +42,7 @@ IDENTITY_FIELDS = (
 
 
 # E19b.4: las listas que se comparan exactas (una lista vacía y un campo ausente son lo mismo).
-IDENTITY_LISTS = ("failures", "failures_seen_by", "warnings")
+IDENTITY_LISTS = ("failures", "failures_seen_by", "warnings", "failed_evaluations")  # failed_evaluations: Taylor con fallas (E19c.5)
 
 
 def _pick(obj: Any, path: str) -> Any:
@@ -143,13 +145,39 @@ def _res(check: dict, status: str, value=None, expected=None, detail: str = "") 
     }
 
 
-def check_identity(check: dict, result: dict, ref: dict | None) -> dict:
+def _matrix_bad(path: str, a: Any, b: Any) -> list[str]:
+    """Las diferencias entre dos matrices (listas de listas) de la misma forma, a 1e-12 relativo."""
+    if a is None and b is None:
+        return []
+    if a is None or b is None:
+        return [f"{path}: {'ausente' if a is None else 'presente'} en el motor y {'ausente' if b is None else 'presente'} en la referencia"]
+    if len(a) != len(b) or any(len(x) != len(y) for x, y in zip(a, b)):
+        return [f"{path}: de otra forma"]
+    return [f"{path}[{i}][{j}]: {x:.17g} contra {y:.17g}" for i, (ra, rb) in enumerate(zip(a, b))
+            for j, (x, y) in enumerate(zip(ra, rb)) if not close(float(x), float(y))]
+
+
+def check_identity(check: dict, result: dict, ref: dict | None, report: dict | None = None) -> dict:
     if ref is None:
         return _res(check, "fail", detail="falta la referencia de identidad")
     r = result_of(ref, check["method"])
     if r is None:
         return _res(check, "fail", detail=f"la referencia no trae el método {check['method']}")
     bad = []
+    # E19c.4: la correlación lograda (Pearson y Spearman de las muestras físicas) está donde hay correlaciones declaradas, y es la misma
+    achieved_ours = _pick(report or {}, "reliability.correlation_achieved")
+    achieved_ref = _pick(ref, "reliability.correlation_achieved")
+    for kind in ("pearson", "spearman"):
+        bad += _matrix_bad(f"correlation_achieved.{kind}", (achieved_ours or {}).get(kind), (achieved_ref or {}).get(kind))
+    # E19c.2: las variables de `taylor_not_at_mean`, con sus momentos efectivos
+    ours_list, ref_list = _pick(result, "taylor.not_at_mean") or [], _pick(r, "taylor.not_at_mean") or []
+    if [v["variable"] for v in ours_list] != [v["variable"] for v in ref_list]:
+        bad.append(f"taylor.not_at_mean: {[v['variable'] for v in ours_list]} contra {[v['variable'] for v in ref_list]}")
+    else:
+        for a, b in zip(ours_list, ref_list):
+            for key in ("value", "sd", "effective_mean", "effective_sd"):
+                if not close(float(a[key]), float(b[key])):
+                    bad.append(f"taylor.not_at_mean.{a['variable']}.{key}: {a[key]:.17g} contra {b[key]:.17g}")
     for path, exact in IDENTITY_FIELDS:
         a, b = _pick(result, path), _pick(r, path)
         if a is None and b is None:
@@ -167,7 +195,8 @@ def check_identity(check: dict, result: dict, ref: dict | None) -> dict:
             bad.append(f"{path}: {a} contra {b}")
     if bad:
         return _res(check, "fail", detail="; ".join(bad))
-    return _res(check, "pass", value=_pick(result, "fos.mean"), expected=_pick(r, "fos.mean"),
+    center = "fos.mean" if _pick(result, "fos.mean") is not None else "fos.at_model_values"
+    return _res(check, "pass", value=_pick(result, center), expected=_pick(r, center),
                 detail=f"{len(IDENTITY_FIELDS)} cifras y {len(IDENTITY_LISTS)} listas idénticas a la referencia")
 
 
@@ -236,7 +265,7 @@ def evaluate_check(check: dict, report: dict, refs: dict[str, dict], sampled: bo
         return _res(check, "fail", detail=f"estado {result.get('status')}: {result.get('message')}")
     kind = check["criterion"]
     if kind == "identity":
-        return check_identity(check, result, refs.get(check["reference"]))
+        return check_identity(check, result, refs.get(check["reference"]), report)
     if kind == "oracle_taylor":
         return check_oracle_taylor(check, result)
     if kind == "oracle_mc":

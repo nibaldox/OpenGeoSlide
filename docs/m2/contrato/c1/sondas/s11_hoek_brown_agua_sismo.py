@@ -7,7 +7,7 @@ import os
 import time
 
 import numpy as np
-from common import REPO, rp, v101_prob
+from common import REPO, center, rp, v101_prob
 
 ev = rp.CliEvaluator()
 m = json.load(open(os.path.join(REPO, "examples", "rajo_estratificado.ogs.json")))
@@ -66,7 +66,7 @@ for method in ("monte_carlo", "latin_hypercube", "taylor"):
         f = r["fos"]
         b = r["beta"]
         print(f"   {r['method']:<8} superficie {{xc {r['surface']['xc']:.2f}, yc {r['surface']['yc']:.2f}, r {r['surface']['r']:.2f}}}  n_valid {r['n_valid']} n_failed {r['n_failed']}  "
-              f"FS μ {f['mean']:.4f} σ {f['sd']:.4f}  β_N {b['normal']:.3f}  β_LN {b['lognormal']:.3f}" + (f"  PoF {r['pof']['count']}/{r['n_valid']}" if "pof" in r else "") + f"  {r['warnings']}")
+              f"FS {'μ' if 'mean' in f else 'F(valores)'} {center(f):.4f} σ {f['sd']:.4f}  β_N {b['normal']:.3f}  β_LN {b['lognormal']:.3f}" + (f"  PoF {r['pof']['count']}/{r['n_valid']}" if "pof" in r else "") + f"  {r['warnings']}")
     if method == "monte_carlo":
         for res in rep["sensitivity"]["results"]:
             print(f"   tornado {res['method']} (5 puntos, ±1,5 sd):")

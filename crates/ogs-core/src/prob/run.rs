@@ -36,9 +36,10 @@ use crate::prob::ProbParam;
 use crate::prob::sample::{self, Variable};
 use crate::reinforcement::{PileProfiles, pressure_step};
 use crate::report::{
-    AnalysisReport, BetaOut, FailureCount, FailureSeenBy, FosStats, HistogramOut, PofBounds,
-    PofOut, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, ReliabilityOut, SamplesOut,
-    SensitivityMethodOut, SensitivityOut, SensitivityVar, SurfaceOut, TaylorOut, TaylorTerm,
+    AnalysisReport, BetaOut, CorrelationAchieved, FailureCount, FailureSeenBy, FosStats,
+    HistogramOut, PofBounds, PofOut, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut,
+    ReliabilityOut, SamplesOut, SensitivityMethodOut, SensitivityOut, SensitivityVar, SurfaceOut,
+    TaylorDirection, TaylorFailure, TaylorNotAtMean, TaylorOut, TaylorTerm,
 };
 use crate::strength::resolve_one;
 use crate::surface::{Polyline, Surface};
@@ -151,6 +152,15 @@ pub fn run(
         }
         _ => None,
     };
+    // E19c.4: with declared correlations, what the physical samples really have (every sample, valid or not: it is a property
+    // of the input). `rho` is the correlation of the normal scores, not of the values.
+    let correlation_achieved = draw
+        .as_ref()
+        .filter(|_| !spec.correlations.is_empty())
+        .map(|d| {
+            let (pearson, spearman) = sample::achieved_correlation(&d.x);
+            CorrelationAchieved { pearson, spearman }
+        });
     // Global notes (F9.7): a variable of a material with no `source`, and a truncation that cuts a mass of 1e-6 or more.
     let mut warnings = Vec::new();
     if variables
@@ -219,6 +229,7 @@ pub fn run(
             mode: sampled.then(|| rel.mode()),
             samples: sampled.then(|| rel.samples()),
             seed: sampled.then(|| rel.seed()),
+            correlation_achieved,
             results,
         });
     }
@@ -278,11 +289,21 @@ fn check_finite(out: &ProbabilisticReport) -> Result<(), OgsError> {
         }
     }
     if let Some(rel) = &out.reliability {
+        if let Some(c) = &rel.correlation_achieved {
+            for (name, matrix) in [("pearson", &c.pearson), ("spearman", &c.spearman)] {
+                for (i, row) in matrix.iter().enumerate() {
+                    for &x in row {
+                        finite(x, || format!("correlation_achieved.{name}, fila {i}"))?;
+                    }
+                }
+            }
+        }
         for m in &rel.results {
             let method = crate::method_name(m.method);
             let at = |what: &str| format!("{method}: {what}");
             if let Some(f) = &m.fos {
-                finite(f.mean, || at("fos.mean"))?;
+                finite_opt(f.mean, || at("fos.mean"))?;
+                finite_opt(f.at_model_values, || at("fos.at_model_values"))?;
                 finite(f.sd, || at("fos.sd"))?;
                 for (name, x) in [
                     ("fos.min", f.min),
@@ -319,8 +340,20 @@ fn check_finite(out: &ProbabilisticReport) -> Result<(), OgsError> {
                 finite(h.max, || at("histogram.max"))?;
             }
             if let Some(t) = &m.taylor {
-                finite(t.fos_mean, || at("taylor.fos_mean"))?;
+                finite(t.fos_at_model_values, || at("taylor.fos_at_model_values"))?;
                 finite(t.sd, || at("taylor.sd"))?;
+                for v in &t.not_at_mean {
+                    for (name, x) in [
+                        ("value", v.value),
+                        ("sd", v.sd),
+                        ("effective_mean", v.effective_mean),
+                        ("effective_sd", v.effective_sd),
+                    ] {
+                        finite(x, || {
+                            at(&format!("taylor.not_at_mean.{}.{name}", v.variable))
+                        })?;
+                    }
+                }
                 for term in &t.terms {
                     for (name, x) in [
                         ("fos_plus", term.fos_plus),
@@ -835,6 +868,7 @@ pub fn reliability_stats(
         n_failed,
         failures: by_cause.into_counts(),
         failures_seen_by: Vec::new(),
+        failed_evaluations: Vec::new(),
         fos: None,
         pof: None,
         beta: None,
@@ -860,7 +894,8 @@ pub fn reliability_stats(
             out.warnings.push(PROB_CONSTANT_FOS.to_string());
         }
         out.fos = Some(FosStats {
-            mean: mu,
+            mean: Some(mu),
+            at_model_values: None,
             sd,
             min: Some(lowest),
             max: Some(highest),
@@ -963,8 +998,39 @@ pub const POF_FEW_FAILURES: &str = "pof_few_failures";
 /// (warning, E19b.3).
 pub const POF_FAILED_SENSITIVE: &str = "pof_failed_sensitive";
 
-/// First-order second-moment of Duncan (2000): `2n + 1` evaluations on the fixed surface, with the steps cut to the
-/// domain (`ref_prob.taylor`). **M2-E2.**
+/// Taylor is the method of Duncan (2000), evaluated at the values of the model and with the nominal deviations: when the
+/// distribution that is sampled has another mean or another deviation (a truncation, an asymmetric marginal), `β` and `Φ(−β)`
+/// can differ a lot from the ones of Monte Carlo and LHS (warning, E19c.2).
+pub const TAYLOR_NOT_AT_MEAN: &str = "taylor_not_at_mean";
+/// Some of the `2n + 1` evaluations of Taylor did not give a valid FS (status `NotConverged`, E19c.5).
+pub const TAYLOR_EVALUATION_FAILED: &str = "taylor_evaluation_failed";
+/// `taylor_not_at_mean`: the effective mean is farther from the value of the model than this fraction of the effective deviation…
+pub const TAYLOR_MEAN_SHIFT: f64 = 0.05;
+/// … or the effective deviation is below this fraction of the nominal one.
+pub const TAYLOR_SD_RATIO: f64 = 0.9;
+
+/// The variables whose distribution has another mean or another deviation than the ones Taylor uses (E19c.2): the effective
+/// mean differs from the value of the model by more than `0.05·σ_eff`, or `σ_eff < 0.9·σ_nominal` (`ref_prob.taylor`).
+fn taylor_not_at_mean(variables: &[Variable]) -> Vec<TaylorNotAtMean> {
+    variables
+        .iter()
+        .filter_map(|v| {
+            let (effective_mean, effective_sd) = v.effective_moments();
+            let off = (effective_mean - v.value).abs() > TAYLOR_MEAN_SHIFT * effective_sd
+                || effective_sd < TAYLOR_SD_RATIO * v.sd;
+            off.then(|| TaylorNotAtMean {
+                variable: v.id.clone(),
+                value: v.value,
+                sd: v.sd,
+                effective_mean,
+                effective_sd,
+            })
+        })
+        .collect()
+}
+
+/// First-order second-moment of Duncan (2000): `2n + 1` evaluations on the fixed surface, at the values of the model, with the
+/// steps cut to the domain (`ref_prob.taylor`). **M2-E2**; E19c.2 and E19c.5 changed what it reports.
 pub(crate) fn taylor(
     model: &Model,
     prepared: &Prepared,
@@ -983,8 +1049,14 @@ pub(crate) fn taylor(
     let mut evals = 1_usize;
     let f0 = eval(&mean);
     let mut failed = Causes::default();
+    let mut failed_evaluations: Vec<TaylorFailure> = Vec::new();
     if let Err(cause) = &f0 {
         failed.add(cause);
+        failed_evaluations.push(TaylorFailure {
+            variable: None,
+            direction: TaylorDirection::ModelValues,
+            cause: cause_text(cause),
+        });
     }
     let mut half = vec![0.0_f64; n];
     let mut steps = Vec::with_capacity(n);
@@ -993,19 +1065,29 @@ pub(crate) fn taylor(
         let hp = v.sd.min(v.b - v.value);
         let hm = v.sd.min(v.value - v.a);
         let mut sides: Vec<Result<f64, FailureCause>> = Vec::with_capacity(2);
-        for (sign, h) in [(1.0, hp), (-1.0, hm)] {
+        for (direction, sign, h) in [
+            (TaylorDirection::Plus, 1.0, hp),
+            (TaylorDirection::Minus, -1.0, hm),
+        ] {
             let mut x = mean.clone();
             x[i] = v.value + sign * h;
-            // A step of 0 (the mean on the edge of the domain): that side is F(μ).
+            // A step of 0 (the value of the model on the edge of the domain): that side is F(values), not an evaluation of its
+            // own, so a failure of it was counted with the one at the values of the model.
             let side = if h == 0.0 {
                 f0.clone()
             } else {
                 evals += 1;
-                eval(&x)
+                let side = eval(&x);
+                if let Err(cause) = &side {
+                    failed.add(cause);
+                    failed_evaluations.push(TaylorFailure {
+                        variable: Some(v.id.clone()),
+                        direction,
+                        cause: cause_text(cause),
+                    });
+                }
+                side
             };
-            if let Err(cause) = &side {
-                failed.add(cause);
-            }
             sides.push(side);
         }
         if let (Ok(fp), Ok(fm)) = (&sides[0], &sides[1])
@@ -1016,17 +1098,19 @@ pub(crate) fn taylor(
         steps.push((hp, hm, sides));
     }
     let n_failed = failed.total();
-    let n_valid = evals.saturating_sub(n_failed);
+    let n_valid = evals - n_failed;
     if n_failed > 0 {
+        // E19c.5: it is an evaluation of Taylor that failed (there are no samples), the report says which and keeps the cause.
         return Ok(ReliabilityMethodOut {
             method,
             surface: surface_out.clone(),
             status: SolveStatus::NotConverged,
-            message: Some(PROB_NO_VALID_SAMPLES.to_string()),
+            message: Some(TAYLOR_EVALUATION_FAILED.to_string()),
             n_valid,
             n_failed,
             failures: failed.into_counts(),
             failures_seen_by: Vec::new(),
+            failed_evaluations,
             fos: None,
             pof: None,
             beta: None,
@@ -1061,6 +1145,11 @@ pub(crate) fn taylor(
     }
     let sd_f = var_f.max(0.0).sqrt();
     let mut warnings = Vec::new();
+    // E19c.2: the distribution that is sampled is not the one Taylor evaluates at.
+    let not_at_mean = taylor_not_at_mean(variables);
+    if !not_at_mean.is_empty() {
+        warnings.push(TAYLOR_NOT_AT_MEAN.to_string());
+    }
     if sd_f == 0.0 {
         warnings.push(PROB_CONSTANT_FOS.to_string());
     }
@@ -1074,8 +1163,10 @@ pub(crate) fn taylor(
         n_failed: 0,
         failures: Vec::new(),
         failures_seen_by: Vec::new(),
+        failed_evaluations: Vec::new(),
         fos: Some(FosStats {
-            mean: f0,
+            mean: None,
+            at_model_values: Some(f0),
             sd: sd_f,
             min: None,
             max: None,
@@ -1092,9 +1183,10 @@ pub(crate) fn taylor(
         }),
         histogram: None,
         taylor: Some(TaylorOut {
-            fos_mean: f0,
+            fos_at_model_values: f0,
             sd: sd_f,
             terms,
+            not_at_mean,
         }),
         samples: None,
         warnings,
@@ -1463,7 +1555,7 @@ mod tests {
         assert!(out.pof.is_none() && out.histogram.is_none() && out.samples.is_none());
         let t = out.taylor.as_ref().expect("taylor block");
         let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() <= tol, "{a} contra {b}");
-        close(t.fos_mean, 1.333916, 5e-7);
+        close(t.fos_at_model_values, 1.333916, 5e-7);
         close(t.terms[0].half_delta, 0.142347, 5e-7);
         close(t.terms[1].half_delta, 0.075367, 5e-7);
         close(t.terms[2].half_delta, -0.035679, 5e-7);
@@ -1479,10 +1571,15 @@ mod tests {
         close(beta.normal.unwrap(), 2.6005, 5e-5);
         close(beta.lognormal.unwrap(), 2.9520, 5e-5);
         close(beta.pof_lognormal.unwrap(), 0.001579, 5e-7);
-        assert_eq!(out.fos.as_ref().unwrap().mean, t.fos_mean);
-        assert!(out.warnings.is_empty());
-        // F(μ) of Taylor is the deterministic FS, bit by bit.
-        assert_eq!(Some(t.fos_mean), report.results[0].fos);
+        // E19c.2: the center is the FS at the values of the model, not a mean, and Taylor has no `fos.mean`.
+        let fos = out.fos.as_ref().unwrap();
+        assert_eq!(
+            (fos.mean, fos.at_model_values),
+            (None, Some(t.fos_at_model_values))
+        );
+        assert!(out.warnings.is_empty() && t.not_at_mean.is_empty());
+        // F(values of the model) of Taylor is the deterministic FS, bit by bit.
+        assert_eq!(Some(t.fos_at_model_values), report.results[0].fos);
     }
 
     // ------------------------------------------------------------------- the cross-check with the CLI of the v0.7.0
@@ -1770,6 +1867,7 @@ mod tests {
                     mode: None,
                     samples: None,
                     seed: None,
+                    correlation_achieved: None,
                     results: vec![m],
                 }),
                 sensitivity: None,
