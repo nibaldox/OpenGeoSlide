@@ -213,7 +213,7 @@ async function recorrido(browser, tema, vp) {
     const opciones = await sel.locator('option').allTextContents();
     const valores = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value));
     // MB-E32.5: el barrido de S2 trae el caso kh = 0 con kv = 0,05: se ofrece también «Solo vertical» (kv ya con el signo del talud).
-    const esperadas = ['Estático (kh = 0)', 'Solo vertical (kh = 0, kv = −0,050)', ...Array.from({ length: 12 }, (_, i) => `kh = ${(0.05 * (i + 1)).toFixed(3).replace('.', ',')}`)];
+    const esperadas = ['Estático (kh = 0)', 'Solo vertical (kh = 0, kv = −0,050, en el talud)', ...Array.from({ length: 12 }, (_, i) => `kh = ${(0.05 * (i + 1)).toFixed(3).replace('.', ',')}`)];
     check(`${tag}: S2: ofrece el estático, «Solo vertical» y de 0,050 a 0,600 (con solución); no ofrece 0,650 ni 0,700 (sin solución, k_h,lím = 0,641)`, JSON.stringify(opciones) === JSON.stringify(esperadas) && !opciones.some((o) => /0,650|0,700/.test(o)), { opciones });
     check(`${tag}: S2: por omisión elige el mayor con solución (0,60)`, (await sel.inputValue()) === '0.6', { valor: await sel.inputValue(), valores: valores.slice(-2) });
     let f = await filas(page);
@@ -258,8 +258,8 @@ async function recorrido(browser, tema, vp) {
     const piles = f.find((x) => x.id === 'piles');
     check(`${tag}: FHWA: la franja rígida va de y = 0,00 (el fondo) a la coronación`, !!body && /de y = 0,00 a y = 10,00 m/.test(body.texto), { fila: body?.texto });
     // MB-E33.6 (P3-T2) reescribe estos textos sin «conservador» ni «lado seguro»: aquí se pide lo que valía antes y vale después.
-    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo; bajo él las pilas no se cuentan», no «se representan aparte»`, !!body && /llega solo hasta el fondo; bajo él las pilas no se cuentan/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
-    check(`${tag}: FHWA: la fila de las pilas dice que las pilas bajo el fondo no se cuentan y es «No se traslada»`, !!piles && piles.estado === 'skip' && /las pilas bajo el fondo no se cuentan/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
+    check(`${tag}: FHWA: la fila «Pilas y entablado» dice «llega solo hasta el fondo» y el texto de MB-E32.12 («no se modelan … esto no valida el FS»), no «se representan aparte» ni «conservador» (MB-E33.6)`, !!body && /llega solo hasta el fondo\. Las pilas bajo el fondo no se modelan \(no se cuenta su resistencia\): esto no valida el FS/.test(body.texto) && !/conservador|lado seguro/.test(body.texto) && !/se representan aparte/.test(body.texto), { fila: body?.texto });
+    check(`${tag}: FHWA: la fila de las pilas dice que las pilas bajo el fondo no se modelan (MB-E32.12) y es «No se traslada»`, !!piles && piles.estado === 'skip' && /Las pilas bajo el fondo no se modelan \(no se cuenta su resistencia\): esto no valida el FS/.test(piles.texto) && !/conservador|lado seguro/.test(piles.texto) && /No se traslada/.test(piles.texto), { fila: piles?.texto });
     const parrafo = ((await dialogo(page).locator('p').first().textContent()) ?? '').replace(/\s+/g, ' ');
     check(`${tag}: el diálogo dice la dirección del talud: «En el talud, el terreno retenido queda a la izquierda (x < 0).» (MB-E31.10)`, parrafo.includes('En el talud, el terreno retenido queda a la izquierda (x < 0).'), { parrafo: parrafo.slice(-160) });
     check(`${tag}: FHWA: sin cortes ni desborde con las filas nuevas`, await sinDesborde(page), {});
@@ -359,8 +359,8 @@ async function mbE32(browser, tema, vp, tag, completo, shot) {
     await abrirPuente(page);
     const sel = page.locator('[data-testid="bridge-kh"]');
     const opciones = await sel.locator('option').allTextContents();
-    const esperadas = ['Estático (kh = 0)', `Solo vertical (kh = 0, kv = ${talud < 0 ? '\u2212' : ''}0,080)`];
-    check(`${tag}: solo vertical (kv ${kv}): el selector ofrece «Estático» y «Solo vertical (kh = 0, kv = ${talud < 0 ? '−' : ''}0,080)», con ese por omisión`, JSON.stringify(opciones) === JSON.stringify(esperadas) && (await sel.inputValue()) === 'vertical', { opciones, valor: await sel.inputValue() });
+    const esperadas = ['Estático (kh = 0)', `Solo vertical (kh = 0, kv = ${talud < 0 ? '\u2212' : ''}0,080, en el talud)`];
+    check(`${tag}: solo vertical (kv ${kv}): el selector ofrece «Estático» y «Solo vertical (kh = 0, kv = ${talud < 0 ? '−' : ''}0,080, en el talud)», con ese por omisión`, JSON.stringify(opciones) === JSON.stringify(esperadas) && (await sel.inputValue()) === 'vertical', { opciones, valor: await sel.inputValue() });
     let f = await filas(page);
     const fkh = f.find((x) => x.id === 'kh');
     const textoDialogo = (await dialogo(page).innerText()).replace(/\s+/g, ' ');
