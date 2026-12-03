@@ -4086,6 +4086,8 @@ llamó así, o el muro con el nombre y las propiedades editados) **no se trata c
 de diagnósticos lo dice con una nota («El material «…» usa el identificador reservado «muro-rigido» pero no tiene las
 propiedades de la región rígida del puente; no se trata como muro»). Evite ese `id` en un suelo propio.
 
+En la aplicación, el material del muro no se edita en el editor de taludes (MB-E33.9).
+
 En el editor de taludes, el material que cumple el criterio está protegido: el panel Materiales lo muestra solo para leer y la
 acción `material/upsert` rechaza cualquier cambio. En la aplicación no hay forma de quitar la protección de un muro sin quitar el muro
 del modelo (asignar su región a otro material). Solo la edición a mano del archivo que cambia a la vez el `name` y las propiedades puede
