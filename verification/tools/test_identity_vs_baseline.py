@@ -350,6 +350,13 @@ def test_has_v09_fields_only_when_the_block_is_present():
     assert not ivb.has_v09_fields({})
 
 
+def test_has_v09_fields_with_a_material_role():
+    """MB-E35: `materials[i].role` needs version 0.9 and the v0.7.0 baseline cannot read it; a null is absent."""
+    assert ivb.has_v09_fields({"materials": [{"id": "a"}, {"id": "w", "role": "rigid_wall"}]})
+    assert not ivb.has_v09_fields({"materials": [{"id": "a", "role": None}]})
+    assert not ivb.has_v09_fields({"materials": [{"id": "a"}]})
+
+
 def test_split_v09_always_separates_the_models_with_the_block(tmp_path):
     paths = {"prob.json": _write(tmp_path, "prob.json", analysis={"probabilistic": {"variables": []}}),
              "plain.json": _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})}
