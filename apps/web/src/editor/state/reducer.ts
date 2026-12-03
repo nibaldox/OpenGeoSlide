@@ -693,9 +693,9 @@ function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
 }
 
 /**
- * MB-E33.10.g: el anuncio de reasignar la región del muro a otro material (sigue permitido): el muro sale del modelo y el FS es el del otro material.
- * Si el muro sigue en otra región (por ejemplo, tras «Dividir región»), el anuncio dice dónde y no afirma que ya no está. `null` si la región no era
- * el muro o el material nuevo también es protegido.
+ * MB-E33.10.g y MB-E33.11.a: el anuncio de reasignar la región del muro a otro material (sigue permitido): el muro sale del modelo y el FS es el del otro
+ * material. Si el muro sigue en otras regiones, las que quedan con **cualquier** material protegido (no solo el mismo id: R-Q-01), el anuncio las nombra con su
+ * material y no afirma que ya no está. `null` si la región no era el muro o el material nuevo también es protegido.
  */
 function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number): string | null {
   const was = before.regions[regionIndex]?.material;
@@ -704,7 +704,10 @@ function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number
   const wall = before.materials.find((m) => m.id === was);
   const target = after.materials.find((m) => m.id === now);
   if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units) || isRigidMaterial(target, after.units)) return null;
-  const rest = after.regions.flatMap((r, i) => (r.material === was ? [i + 1] : []));
+  const rest = after.regions.flatMap((r, i) => {
+    const m = after.materials.find((x) => x.id === r.material);
+    return i !== regionIndex && m !== undefined && isRigidMaterial(m, after.units) ? [`${i + 1} («${m.name}»)`] : [];
+  });
   if (rest.length === 0) return `La región del muro quedó con «${target.name}»: el muro ya no está en el modelo y el FS es el de ese material.`;
   return `La región ${regionIndex + 1} quedó con «${target.name}»: el muro sigue en el modelo en ${rest.length === 1 ? 'la región' : 'las regiones'} ${rest.join(', ')}.`;
 }
