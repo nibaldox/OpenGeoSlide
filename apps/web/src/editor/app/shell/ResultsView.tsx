@@ -45,6 +45,7 @@ export function ResultsView({
             lengthUnit={lengthUnitOf(run.doc.units)}
             reinforcements={run.doc.reinforcements}
             tensionCrack={run.doc.analysis.tension_crack}
+            materials={run.doc.materials}
             invalidMethods={invalidMethods}
           />
           <p className="small muted ua-engine-line">

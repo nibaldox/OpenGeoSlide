@@ -4,14 +4,15 @@
 // HUD, la tabla, el Informe y, en dos recorridos, el PDF y el CSV, contrastado con `ogs analyze` sobre el archivo guardado (hay bases en el material del
 // muro si y solo si el chip bloquea; las cifras crudas del motor van en la línea de cada comprobación y no son un FS válido de estabilidad global):
 //   T. un talud recién creado (origen vivo) desde un muro en voladizo (Craig), un berlinés (FHWA) y una tablestaca (Das), cada uno con una búsqueda que
-//      cruza el muro, «Convertir los valores» a imperial, «Dividir región» sobre el muro y la vuelta a SI;
+//      cruza el muro, «Convertir los valores» a imperial, «Dividir región» sobre el muro y la vuelta a SI (desde MB-E35 el talud del puente trae el rol del muro);
+//      T2. lo mismo con el guardado del mismo talud sin el rol (el fixture heredado: un archivo anterior a MB-E35, criterio por propiedades o identidad);
 //   D. DXF: «Agregar» una capa de suelo a un modelo con muro (bloquea) y «Reemplazar» las regiones (el muro sale del modelo, su material sigue en la lista,
 //      protegido), y deshacer devuelve el muro; D2: «Reemplazar» con una superficie que sigue calculando (FS válido en las seis salidas, sin bloqueo),
 //      deshacer y rehacer;
 //   V. mover un vértice de la región del muro;
 //   E. eliminar la región del muro y deshacer y rehacer (con el diálogo de unidades sobre el material sin región: MB-E33.11.b);
 //   N. el rechazo de «Nuevo material» con c′ = 5000 y φ′ = 45° seguido de deshacer y rehacer (el rechazado no entra y la edición anterior sí se deshace);
-//   B. recuperar un borrador con el muro (recarga de la página) desde un talud con origen vivo;
+//   B. recuperar un borrador con el muro (recarga de la página) desde un talud con origen vivo; B2. lo mismo con un modelo sin rol (heredado);
 //   A. el anuncio al reasignar con dos materiales protegidos (MB-E33.11.a, R-Q-01: nombra la región que conserva «Bloque protegido 2»);
 //   (MB-E33.11.e.7, R-R-07: cada brecha que nombró la revisión RMH tiene una comprobación que falla ante la regresión; ver `esperado` en
 //   `coherenteConElMotor` y `comprobarSinBloqueo`; sin `OGS_BIN` el guion falla.)
@@ -83,7 +84,9 @@ const REASIGNADA = (nombre) => `La región del muro quedó con «${nombre}»: el
 /** 5000 kPa en psf, con el factor de `state/units.ts` (las dos definiciones exactas del pie y de la libra-fuerza). */
 const FACTOR_PSF = 1000 / 4.4482216152605 / (1 / 0.3048) ** 2;
 /** El criterio del muro rígido (`bridge/rigidMaterial.ts`) sobre un material de un archivo guardado. */
-const esMuro = (m, units) => {
+const esMuro = (m, units, materiales = [m]) => {
+  // MB-E35.3: con rol en algún material, el muro es solo el material con `role: "rigid_wall"`; sin rol, el criterio heredado (propiedades, o id con nombre).
+  if (materiales.some((x) => x.role !== undefined && x.role !== null)) return m.role === 'rigid_wall';
   const c = /^\s*imp/i.test(units ?? '') ? m.cohesion / FACTOR_PSF : m.cohesion;
   return (typeof m.cohesion === 'number' && Math.abs(c - 5000) <= 5000e-9 && m.friction_angle === 45) || (m.id === 'muro-rigido' && m.name === NOMBRE_MURO);
 };
@@ -562,7 +565,7 @@ async function coherenteConElMotor(page, tag, rotulo, nombre, esperado = undefin
   }
   const doc = JSON.parse(readFileSync(ruta, 'utf8'));
   const motor = JSON.parse(execFileSync(OGS_BIN, ['analyze', ruta], { encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 }));
-  const rigidos = new Set(doc.materials.flatMap((m, i) => (esMuro(m, doc.units) ? [i] : [])));
+  const rigidos = new Set(doc.materials.flatMap((m, i) => (esMuro(m, doc.units, doc.materials) ? [i] : [])));
   const bases = motor.results.map((r) => (r.slices ?? []).filter((x) => rigidos.has(x.material)).length);
   const enMuro = bases.some((n) => n > 0);
   const bloquea = chip.texto === CHIP_BLOQUEADO;
@@ -730,13 +733,31 @@ const conSalidas = (conPdf, nombre) => (conPdf ? { pdf: nombre, csv: nombre } : 
 
 // ───────────────────────── T. los tres tipos de muro con origen vivo ─────────────────────────
 
-/** Un talud recién creado desde el muro: búsqueda que cruza → imperial → dividir región del muro → vuelta a SI. */
-async function rutaTalud(page, tag, t, clave, conPdf) {
+/**
+ * Un talud recién creado desde el muro: búsqueda que cruza → imperial → dividir región del muro → vuelta a SI. El talud del puente trae el rol (MB-E35.4): el muro es el material con
+ * `role: "rigid_wall"`. Con `heredado` es el mismo talud guardado SIN el rol (el fixture heredado: un archivo anterior a MB-E35, que reconoce el muro por sus propiedades o su identidad):
+ * se reabre sin origen y sigue la misma ruta, con los textos del bloqueo sin origen.
+ */
+async function rutaTalud(page, tag, t, clave, conPdf, heredado = false) {
+  const sufijo = heredado ? '-heredado' : '';
   check(`${tag}: el muro ${t.nombre} calcula`, (await taludDesdeMuro(page, t.file)) === 'current', {});
   await cruzar(page, t.cruce);
   check(`${tag}: con la búsqueda que cruza el muro calcula`, (await calcular(page)) === 'current', {});
-  await comprobarBloqueo(page, tag, 'origen vivo, la búsqueda cruza el muro', { bloquea: BLOQUEA_CON_ORIGEN, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-origen-${clave}`) });
-  await coherenteConElMotor(page, tag, 'origen vivo', `t-${t.clave}-origen-${clave}`);
+  await comprobarBloqueo(page, tag, 'origen vivo, la búsqueda cruza el muro', { bloquea: BLOQUEA_CON_ORIGEN, metodos: 3, ...conSalidas(conPdf && !heredado, `t-${t.clave}-origen-${clave}`) });
+  await coherenteConElMotor(page, tag, 'origen vivo', `t-${t.clave}-origen-${clave}${sufijo}`);
+  if (heredado) {
+    const guardado = await guardarModelo(page, `t-${t.clave}-guardado-${clave}.ogs.json`);
+    const doc = JSON.parse(readFileSync(guardado, 'utf8'));
+    check(`${tag}: el guardado del puente trae el rol en un solo material (el rígido) y la versión 0.9`, doc.version === '0.9' && doc.materials.filter((m) => m.role === 'rigid_wall').length === 1, { version: doc.version });
+    for (const m of doc.materials) delete m.role;
+    doc.version = doc.reinforcements?.length ? '0.4' : '0.3';
+    const rutaHeredada = path.join(OUT, `t-${t.clave}-sin-rol-${clave}.ogs.json`);
+    writeFileSync(rutaHeredada, `${JSON.stringify(doc, null, 2)}\n`);
+    await abrirArchivo(page, rutaHeredada);
+    check(`${tag}: el guardado sin rol calcula`, (await calcular(page)) === 'current', {});
+    await comprobarBloqueo(page, tag, 'sin rol (heredado), reabierto', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-heredado-${clave}`) });
+    await coherenteConElMotor(page, tag, 'sin rol (heredado), reabierto', `t-${t.clave}-heredado-${clave}`);
+  }
   const antes = (await materialesDeRegiones(page)).length;
   await convertirUnidades(page, 'imperial');
   await exigirTarjetaProtegida(page, tag, 'tras convertir a imperial', 'Material muro-rigido');
@@ -747,16 +768,16 @@ async function rutaTalud(page, tag, t, clave, conPdf) {
   const tarjetas = await exigirTarjetaProtegida(page, tag, 'tras dividir', 'Material muro-rigido');
   check(`${tag}: sin material «estrato-N» ni copias (${tarjetas.length} materiales)`, !tarjetas.some((x) => /estrato-/.test(x.legend)) && tarjetas.length === 3, { tarjetas });
   check(`${tag}: calcula en imperial con el muro dividido`, (await calcular(page)) === 'current', {});
-  await comprobarBloqueo(page, tag, 'imperial y dividido', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-dividido-${clave}`) });
-  await coherenteConElMotor(page, tag, 'imperial y dividido', `t-${t.clave}-dividido-${clave}`);
+  await comprobarBloqueo(page, tag, 'imperial y dividido', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-dividido-${clave}${sufijo}`) });
+  await coherenteConElMotor(page, tag, 'imperial y dividido', `t-${t.clave}-dividido-${clave}${sufijo}`);
   await convertirUnidades(page, 'SI');
   await exigirTarjetaProtegida(page, tag, 'de vuelta en SI', 'Material muro-rigido');
   check(`${tag}: de vuelta en SI calcula`, (await calcular(page)) === 'current', {});
-  await comprobarBloqueo(page, tag, 'de vuelta en SI', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-vuelta-${clave}`) });
-  await coherenteConElMotor(page, tag, 'de vuelta en SI', `t-${t.clave}-vuelta-${clave}`, true);
+  await comprobarBloqueo(page, tag, 'de vuelta en SI', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-vuelta-${clave}${sufijo}`) });
+  await coherenteConElMotor(page, tag, 'de vuelta en SI', `t-${t.clave}-vuelta-${clave}${sufijo}`, true);
   await page.locator('#mode-edit').click();
   await page.waitForTimeout(250);
-  await captura(page, `t-${t.clave}-${clave}`);
+  await captura(page, `t-${t.clave}-${clave}${sufijo}`);
 }
 
 // ───────────────────────── D. DXF ─────────────────────────
@@ -936,7 +957,7 @@ async function rutaNuevoMaterialDeshacer(page, tag, clave, conPdf) {
   await comprobarBloqueo(page, tag, 'tras el rechazo, deshacer y rehacer', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2, ...conSalidas(conPdf, `n-rehecho-${clave}`) });
   await coherenteConElMotor(page, tag, 'tras el rechazo, deshacer y rehacer', `n-rehecho-${clave}`);
   const doc = JSON.parse(readFileSync(path.join(OUT, `n-rehecho-${clave}.ogs.json`), 'utf8'));
-  check(`${tag}: el archivo guardado tiene un solo material con el criterio del muro (${doc.materials.filter((m) => esMuro(m, doc.units)).length}) y ${doc.materials.length} en total`, doc.materials.filter((m) => esMuro(m, doc.units)).length === 1 && doc.materials.length === 3, { materiales: doc.materials.map((m) => m.id) });
+  check(`${tag}: el archivo guardado tiene un solo material con el criterio del muro (${doc.materials.filter((m) => esMuro(m, doc.units, doc.materials)).length}) y ${doc.materials.length} en total`, doc.materials.filter((m) => esMuro(m, doc.units, doc.materials)).length === 1 && doc.materials.length === 3, { materiales: doc.materials.map((m) => m.id) });
 }
 
 // ───────────────────────── B. recuperar un borrador ─────────────────────────
@@ -960,6 +981,28 @@ async function rutaBorrador(page, tag, clave, conPdf) {
   check(`${tag}: recuperado, calcula`, (await calcular(page)) === 'current', {});
   await comprobarBloqueo(page, tag, 'borrador recuperado', { bloquea: BLOQUEA_CON_ORIGEN, metodos: 3, ...conSalidas(conPdf, `b-recuperado-${clave}`) });
   await coherenteConElMotor(page, tag, 'borrador recuperado', `b-recuperado-${clave}`, true);
+}
+
+/** El borrador de un modelo SIN rol con el muro (un archivo anterior a MB-E35, criterio heredado): se edita, se recarga la página y se recupera; el muro sigue protegido y bloqueando. */
+async function rutaBorradorHeredado(page, tag, clave, conPdf) {
+  await abrirModelo(page, 'muro-propio-p1.ogs.json', MODELO_P1);
+  check(`${tag}: el modelo con muro calcula`, (await calcular(page)) === 'current', {});
+  await verMateriales(page);
+  await poner(page, '/materials/0/unit_weight', '19');
+  await page.waitForTimeout(2500); // el autoguardado escribe 1 s después de la última edición
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="editor-app"]', { timeout: 60000 });
+  const recuperar = page.getByRole('button', { name: 'Recuperar', exact: true });
+  await recuperar.waitFor({ state: 'visible', timeout: 10000 });
+  await recuperar.click();
+  await page.waitForTimeout(600);
+  const descartar = page.getByRole('button', { name: 'Descartar cambios', exact: true });
+  if (await descartar.count()) await descartar.first().click();
+  await page.waitForTimeout(500);
+  await exigirTarjetaProtegida(page, tag, 'borrador recuperado (sin rol)', 'Material muro-rigido');
+  check(`${tag}: recuperado, calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'borrador recuperado (sin rol)', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2, ...conSalidas(conPdf, `bh-recuperado-${clave}`) });
+  await coherenteConElMotor(page, tag, 'borrador recuperado (sin rol)', `bh-recuperado-${clave}`, true);
 }
 
 // ───────────────────────── A. el anuncio con dos materiales protegidos (MB-E33.11.a) ─────────────────────────
@@ -1071,12 +1114,15 @@ try {
       const conPdf = PDF_EN.has(clave);
       if (conPdf) {
         for (const t of TIPOS) await rutaP(browser, tema, vp, `T · talud con origen vivo desde un muro ${t.nombre}`, (page, tag) => rutaTalud(page, tag, t, clave, conPdf));
+        // MB-E35: la contraparte heredada de cada talud del puente: el mismo guardado sin el rol (un archivo anterior al rol).
+        for (const t of TIPOS) await rutaP(browser, tema, vp, `T2 · el mismo talud del muro ${t.nombre} guardado sin rol (heredado)`, (page, tag) => rutaTalud(page, tag, t, clave, conPdf, true));
         await rutaP(browser, tema, vp, 'D · DXF «Agregar» y «Reemplazar»', (page, tag) => rutaDxf(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'D2 · DXF «Reemplazar» con FS válido', (page, tag) => rutaDxfReemplazo(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'V · mover un vértice de la región del muro', (page, tag) => rutaVertice(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'E · eliminar la región del muro y deshacer', (page, tag) => rutaEliminar(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'N · «Nuevo material» 5000/45, deshacer y rehacer', (page, tag) => rutaNuevoMaterialDeshacer(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'B · recuperar un borrador con el muro', (page, tag) => rutaBorrador(page, tag, clave, conPdf));
+        await rutaP(browser, tema, vp, 'B2 · recuperar un borrador con el muro, sin rol (heredado)', (page, tag) => rutaBorradorHeredado(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'A · anuncio con dos materiales protegidos', (page, tag) => rutaAnuncio(page, tag));
       }
       await rutaP(browser, tema, vp, 'U1 · unidades: sistema conocido', (page, tag) => rutaUnidadesConocido(page, tag, clave));

@@ -963,7 +963,7 @@ function warningsSection(input: ReportInput): ReportSection {
     items.push({ severity: 'aviso', label: 'Modelo', text: a.text, key });
   }
   for (const r of input.results) {
-    const ctx = warningContext(r);
+    const ctx = warningContext(r, input.model.materials);
     for (const code of r.warnings) {
       const info = describeWarning(code, ctx);
       push(r.method, info.severity, info.code, info.text);

@@ -17,7 +17,8 @@ import type {
   Selection,
   UiAction,
 } from '../types';
-import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT, RIGID_ROLE_PROTECTED_TEXT, RIGID_ROLE_REFUSAL_TEXT } from '../../bridge/rigidMaterial';
+import { hasRoleMode } from '../../engine/rigidWall';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
@@ -93,7 +94,7 @@ function syncVersion(doc: ModelDoc): ModelDoc {
  */
 export function isProtectedMaterialChange(doc: ModelDoc, material: Material): boolean {
   const current = doc.materials.find((m) => m.id === material.id);
-  return current !== undefined && isRigidMaterial(current, doc.units) && !deepEqual(current, material);
+  return current !== undefined && isRigidMaterial(current, doc.units, doc.materials) && !deepEqual(current, material);
 }
 
 export function materialInUse(doc: ModelDoc, materialId: string): boolean {
@@ -357,7 +358,17 @@ function protectionRefusal(doc: ModelDoc, cmd: EditorCommand, next: ModelDoc): s
     if (text !== null) return text;
   }
   const breach = protectionBreach(doc, next);
-  return breach === null ? null : breach === 'created' ? RIGID_RESERVED_TEXT : RIGID_PROTECTED_TEXT;
+  return breach === null ? null : breach === 'created' ? RIGID_RESERVED_TEXT : breach === 'role' ? RIGID_ROLE_REFUSAL_TEXT : RIGID_PROTECTED_TEXT;
+}
+
+/**
+ * El texto de rechazar un `material/upsert` sobre el material protegido (MB-E33.9): si el cambio le quita, le cambia o le agrega el rol, el rechazo es el del rol, que solo crea el diseño de
+ * muros (MB-E35.3); si no, con rol el material es el muro rígido y no se edita aquí, y sin rol es el texto de MB-E33.9.
+ */
+function protectedChangeText(doc: ModelDoc, material: Material): string {
+  const current = doc.materials.find((m) => m.id === material.id);
+  if ((current?.role ?? null) !== (material.role ?? null)) return RIGID_ROLE_REFUSAL_TEXT; // quita, cambia o agrega el rol (también al material de 5000/45 de un archivo sin rol)
+  return hasRoleMode(doc.materials) ? RIGID_ROLE_PROTECTED_TEXT : RIGID_PROTECTED_TEXT;
 }
 
 function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
@@ -661,7 +672,7 @@ function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
   if (next === null) {
     // MB-E33.9 y MB-E33.10: un cambio que rompe la protección del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
     if (cmd.type === 'material/upsert' && isMaterial(cmd.material) && isProtectedMaterialChange(state.doc, cmd.material)) {
-      return { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: RIGID_PROTECTED_TEXT } };
+      return { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: protectedChangeText(state.doc, cmd.material) } };
     }
     return refusal === undefined ? state : { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: refusal } };
   }
@@ -706,10 +717,10 @@ function wallReassignText(before: ModelDoc, after: ModelDoc, regionIndex: number
   if (was === undefined || now === undefined || was === now) return null;
   const wall = before.materials.find((m) => m.id === was);
   const target = after.materials.find((m) => m.id === now);
-  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units) || isRigidMaterial(target, after.units)) return null;
+  if (wall === undefined || target === undefined || !isRigidMaterial(wall, before.units, before.materials) || isRigidMaterial(target, after.units, after.materials)) return null;
   const rest = after.regions.flatMap((r, i) => {
     const m = after.materials.find((x) => x.id === r.material);
-    return i !== regionIndex && m !== undefined && isRigidMaterial(m, after.units) ? [`${i + 1} («${m.name}»)`] : [];
+    return i !== regionIndex && m !== undefined && isRigidMaterial(m, after.units, after.materials) ? [`${i + 1} («${m.name}»)`] : [];
   });
   if (rest.length === 0) return `La región del muro quedó con «${target.name}»: el muro ya no está en el modelo y el FS es el de ese material.`;
   return `La región ${regionIndex + 1} quedó con «${target.name}»: el muro sigue en el modelo en ${rest.length === 1 ? 'la región' : 'las regiones'} ${rest.join(', ')}.`;

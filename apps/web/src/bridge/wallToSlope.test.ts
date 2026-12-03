@@ -131,7 +131,7 @@ describe('berlinés anclado (FHWA, ejemplo 1)', () => {
     expect(a1!.pullout).toEqual({ model: 'bond', strength: 50, bonded_length: 9 });
     expect(seed.origin.anchors.map((a) => a.id)).toEqual(['A1', 'A2']);
     expect(seed.origin.anchors[0]!.head).toEqual([0, 7.5]);
-    expect(model.version).toBe('0.4');
+    expect(model.version).toBe('0.9'); // MB-E35.4: el rol del material rígido exige la 0.9 (antes, la 0.4 de los refuerzos)
   });
 
   it('sobrecarga: una udl desde el extremo izquierdo hasta la cara trasera de la franja', () => {
@@ -216,7 +216,7 @@ describe('muro en voladizo (Craig, ejemplo 6.4)', () => {
     expect(model.analysis.seismic == null).toBe(true);
     expect(model.water).toBeNull();
     expect(model.reinforcements).toBeUndefined();
-    expect(model.version).toBe('0.3');
+    expect(model.version).toBe('0.9'); // MB-E35.4: el rol del material rígido exige la 0.9 (antes, la 0.3)
     expect(model.analysis.search).toMatchObject({ entry: [-18.25, -2.05], exit: [1.05, 10.8] });
     expect(row(r, 'seismic')).toMatchObject({ wall: 'Sin sismo en el muro', slope: 'Talud estático' });
   });

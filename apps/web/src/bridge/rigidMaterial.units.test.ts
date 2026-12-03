@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { convertDocUnits, UNIT_FACTORS } from '../editor/state/units';
 import type { ModelDoc } from '../editor/types';
 import type { Material } from '../engine/types';
-import { isRigidMaterial, RIGID_COHESION, RIGID_COHESION_TOLERANCE, RIGID_FRICTION, RIGID_NAME, usesReservedId, reservedIdNotes } from './rigidMaterial';
+import { isLegacyRigidMaterial as isRigidMaterial, RIGID_COHESION, RIGID_COHESION_TOLERANCE, RIGID_FRICTION, RIGID_NAME, usesReservedId as usesReservedIdIn, reservedIdNotes, type RigidCandidate, type RigidUnits } from './rigidMaterial';
+
+// Estas pruebas son del criterio heredado con unidades (MB-E33.10.a, un documento sin `role`); el predicado en dos modos se prueba en `rigidMaterial.roles.test.ts` (MB-E35.3).
+const usesReservedId = (m: RigidCandidate, units: RigidUnits): boolean => usesReservedIdIn(m, units, [m]);
 
 /** La cohesión del muro, 5000 kPa, en psf con el factor de `state/units.ts`. */
 const WALL_PSF = RIGID_COHESION * UNIT_FACTORS.stress;

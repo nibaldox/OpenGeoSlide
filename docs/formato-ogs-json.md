@@ -4163,6 +4163,32 @@ La tabla campo → versión de la 0.9, en el orden de la compuerta, es: `materia
 la lista) y `analysis.probabilistic`. Un campo de 0.9 con una versión menor da `<campo> requiere version "0.9"`, con el primero
 de esa lista.
 
+### Cómo lo lee la aplicación web (MB-E35)
+
+La aplicación abre y guarda el rol con los textos del motor de la tabla anterior, con la puerta de versión primero y `role: null` como ausente;
+al guardar, `role` va después de `name` y el documento toma la versión mínima, la `"0.9"`. El puente muro → talud escribe `role: "rigid_wall"` en el
+material rígido que crea.
+
+**Cómo reconoce el muro, en dos modos.** Un solo criterio, con dos modos según el documento:
+
+- Si **algún** material tiene `role`, el muro es solo el material con `role: "rigid_wall"`. Un suelo con `cohesion = 5000` kPa y
+  `friction_angle = 45`, o con el `id` y el `name` reservados, **no** es muro: no bloquea el FS, no se protege en el editor y no recibe la
+  nota del id reservado.
+- Si ningún material tiene `role` (un archivo anterior al rol), rige la convención de la sección «Material reservado del muro rígido», sin
+  cambios.
+
+Ese criterio lo usan la revisión del muro (el FS «no válido» si una base de suelo cae en el muro: chip, resumen, tabla, Informe, PDF y CSV), el
+puente talud → muro, la protección del editor y «Dividir región». Con rol, el material del muro es de solo lectura en el panel Materiales, y la
+aplicación rechaza toda acción que lo quite, cree otro material con rol o se lo agregue a otro material: «El rol de muro rígido solo lo crea el
+diseño de muros.» Un archivo editado a mano que quita el rol de todos los materiales vuelve a la convención.
+
+**El aviso.** El informe del motor lleva solo el código `rigid_wall_crossed` (en `results[k].warnings`). La aplicación calcula el nombre, `{n}` y
+`{m}` desde `results[k].slices` con la regla de la lista anterior (una base es de suelo si no es de aire: `weight`, `cohesion` y `tan_phi` no son
+todos cero; es del muro si su `material` es el índice de un material con rol; `{n}` cuenta las bases de suelo en todos los materiales con rol y
+`{m}` las de suelo del método; el nombre es el del primer material de la lista con rol que la superficie cruza) y muestra el texto de MB-E35.2
+como **nota** del método: en la tabla de resultados, en Diagnósticos y en «Avisos y notas» del informe PDF; el CSV de resultados lleva el código en
+la columna `avisos`. Las pruebas de la aplicación contrastan esos conteos con el motor real (el ejemplo de abajo da 36 de 52 bases).
+
 ### Ejemplo: el círculo de ACADS 1(a) a través de un muro
 
 El mismo modelo de ACADS 1(a) sobre su círculo crítico, con un muro rígido a la izquierda de `x = 45` y el suelo a la derecha: la

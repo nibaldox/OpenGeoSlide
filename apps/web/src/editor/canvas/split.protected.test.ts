@@ -87,7 +87,7 @@ describe('MB-E33.10.b · dividir la región del muro en imperial (criterio a con
 
   it('la región nueva usa el mismo material, sin copia (el material sigue siendo el muro)', () => {
     const store = createEditorStore(imperial());
-    expect(isRigidMaterial(store.getState().doc.materials[1]!, 'imperial')).toBe(true);
+    expect(isRigidMaterial(store.getState().doc.materials[1]!, 'imperial', store.getState().doc.materials)).toBe(true);
     runActions(store, split(store.getState().doc).actions);
     const doc = store.getState().doc;
     expect(doc.materials).toHaveLength(2);

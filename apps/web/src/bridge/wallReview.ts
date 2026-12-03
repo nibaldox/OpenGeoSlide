@@ -18,7 +18,7 @@ import type { AnalysisReport, MethodKind, MethodReport, Point } from '../engine/
 import type { WallReviewSection } from '../report/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import { formatFs } from '../ui/formatFs';
-import { isRigidMaterial } from './rigidMaterial';
+import { isRigidMaterial, type RigidCandidate } from './rigidMaterial';
 import type { WallOrigin } from './wallToSlope';
 
 // ───────── Textos fijos ─────────
@@ -273,7 +273,7 @@ export type WallReviewStatus = 'changed' | 'stale' | 'blocked' | 'under' | 'embe
 
 export interface ReviewContext {
   /** Los materiales del modelo que se calculó: `slices[].material` es el índice en esta lista. */
-  materials: readonly { id: string; name?: string | null; cohesion?: number | null; friction_angle?: number | null }[];
+  materials: readonly RigidCandidate[];
   /** Las unidades del modelo que se calculó (`doc.units`): la cohesión del muro se compara en kPa (MB-E33.10.a). */
   units?: string | null;
   /** El resultado es el del modelo que se ve (sin ediciones ni borradores sin aplicar desde el cálculo). */
@@ -321,7 +321,7 @@ export function reviewWall(origin: WallOrigin | null, report: AnalysisReport | n
   const base = { crossing: [] as MethodKind[], depth: null, embedded: null, outsideMass, methods, originState };
   if (originState === 'changed' && !ctx.current) return { ...base, status: 'changed' };
   if (!ctx.current) return originState === 'none' ? null : { ...base, status: 'stale' };
-  const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m, ctx.units) ? [i] : [])));
+  const rigidIndex = new Set(ctx.materials.flatMap((m, i) => (isRigidMaterial(m, ctx.units, ctx.materials) ? [i] : [])));
   const measured = curves.map(({ r, curve }) => {
     const inRigid = r.slices.some((s) => rigidIndex.has(s.material));
     if (origin === null || originState !== 'current') return { r, depth: null, embedded: null, crosses: inRigid };
@@ -559,6 +559,8 @@ export interface SignedDoc {
     unit_weight?: number | null;
     unit_weight_sat?: number | null;
     ru?: number | null;
+    /** MB-E35.3: con rol en algún material, el muro de la firma es solo el material con `role`. */
+    role?: unknown;
   }[];
   reinforcements?: readonly unknown[];
   analysis?: { seismic?: { kh?: number; kv?: number } | null };
@@ -587,7 +589,7 @@ export function originSignature(doc: SignedDoc): string {
   return stable({
     regions: doc.regions.map((r) => [r.material, r.polygon]),
     units: doc.units ?? 'SI',
-    rigid: doc.materials.filter((m) => isRigidMaterial(m, doc.units)).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
+    rigid: doc.materials.filter((m) => isRigidMaterial(m, doc.units, doc.materials)).map((m) => [m.id, m.model, m.cohesion, m.friction_angle, m.unit_weight, m.unit_weight_sat, m.ru ?? 0]),
     reinforcements: doc.reinforcements ?? [],
     seismic: [doc.analysis?.seismic?.kh ?? 0, doc.analysis?.seismic?.kv ?? 0],
   });

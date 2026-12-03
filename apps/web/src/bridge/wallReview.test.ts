@@ -92,20 +92,23 @@ function arcThroughBack(yBack: number): Circle {
   return { xc, yc, r: Math.hypot(-0.6 - xc, yBack - yc) };
 }
 
+// Un documento sin `role`: el criterio heredado (el predicado en dos modos se prueba en `rigidMaterial.roles.test.ts`, MB-E35.3).
+const isRigid = (m: { id: string; name?: string }): boolean => isRigidMaterial(m, 'SI', [m]);
+
 describe('el material del muro se reconoce con el criterio único de rigidMaterial.ts (MB-E33.1, que cambia MB-E32.1)', () => {
   // El criterio completo (propiedades del puente, o id y nombre) se prueba en rigidMaterial.test.ts y con el motor en rigidMaterial.engine.test.ts.
   it('RIGID_MATERIAL_ID es el id que crea el puente; el material del puente es el muro, y solo el id reservado, sin su nombre ni sus propiedades, no', () => {
     expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
     expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
-    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME }, 'SI')).toBe(true);
-    expect(isRigidMaterial({ id: 'muro-rigido' }, 'SI')).toBe(false);
-    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' }, 'SI')).toBe(false);
+    expect(isRigid({ id: 'muro-rigido', name: RIGID_NAME })).toBe(true);
+    expect(isRigid({ id: 'muro-rigido' })).toBe(false);
+    expect(isRigid({ id: 'muro-rigido', name: 'otro nombre' })).toBe(false);
   });
 
   it('un id que solo empieza igual, o el nombre del muro con otro id, no es el material del muro', () => {
-    expect(isRigidMaterial({ id: 'muro-rigido-2' }, 'SI')).toBe(false);
-    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }, 'SI')).toBe(false);
-    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME }, 'SI')).toBe(false);
+    expect(isRigid({ id: 'muro-rigido-2' })).toBe(false);
+    expect(isRigid({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` })).toBe(false);
+    expect(isRigid({ id: 'otro', name: RIGID_NAME })).toBe(false);
   });
 });
 

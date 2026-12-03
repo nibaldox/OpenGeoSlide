@@ -30,6 +30,7 @@
 # search_per_sample inválido y durante la medición, ids con espacios; claro y oscuro, a 1440 y 390, con axe). Tope de 600 s como los demás.
 # y, desde MB-E33.9 (fase 3, P3-U), el material del muro protegido en el editor de taludes: el panel Materiales de solo lectura y la secuencia de R-E-01 con el modelo del revisor y con un talud desde FHWA (docs/mb/e2e/muro_protegido.mjs)
 # y, desde MB-E33.11 (fase 3, P3-W), las rutas de la protección del muro que la revisión RMG (lente Q) dejó sin ejecutar: los tres tipos de muro con origen vivo, DXF, vértices, eliminar, «Nuevo material» con deshacer y rehacer, borrador y los tres casos del diálogo de unidades (docs/mb/e2e/muro_protegido_rutas.mjs)
+# y, desde MB-E35 (fase 3, P3-X), el rol explícito del muro (`materials[i].role`, 0.9): el documento del puente lo guarda, el aviso `rigid_wall_crossed` con el n de m del motor en la tabla, Diagnósticos, el PDF y el CSV, el suelo propio de 5000/45 sin bloqueo, el archivo sin rol que lo conserva, los rechazos al abrir y el reductor que no deja quitar ni crear el rol (docs/mb/e2e/muro_rol.mjs; su grupo E usa el servidor del gancho, el de 5187: OGS_URL_HOOK)
 # Los puertos son 5186 y 5187 salvo que se fijen OGS_PORT_PREVIEW y OGS_PORT_HOOK (para correrla en otro lado sin pisar la regresión del coordinador).
 # Los guiones salen con código 0 aunque fallen: se cuentan las líneas ^FAIL de cada registro y se marcan los que no tienen ^OK.
 # Uso: TMPDIR=<scratch> OGS_REPO=<repo> bash docs/fase3/iw/e2e/run_regression.sh <carpeta de registros>
@@ -40,7 +41,7 @@ mkdir -p "$logs"
 cd "$repo"
 port_preview="${OGS_PORT_PREVIEW:-5186}"
 port_hook="${OGS_PORT_HOOK:-5187}"
-export OGS_URL="http://127.0.0.1:$port_preview/" OGS_REPO="$repo" OGS_BIN="$repo/target/release/ogs" OGS_FX="$TMPDIR/u6g-fx" OGS_Q="${OGS_Q:-$TMPDIR/ua1/Q}"
+export OGS_URL="http://127.0.0.1:$port_preview/" OGS_URL_HOOK="http://127.0.0.1:$port_hook/" OGS_REPO="$repo" OGS_BIN="$repo/target/release/ogs" OGS_FX="$TMPDIR/u6g-fx" OGS_Q="${OGS_Q:-$TMPDIR/ua1/Q}"
 # Los dos servidores los lanza quien corre esto (no hay que usar `pnpm exec` en los dos: chocan). 5186: `vite preview` de apps/web/dist;
 # 5187: `bash docs/fase3/w1f/e2e/build_hook.sh` y luego `vite preview --outDir $TMPDIR/f3iw-hook-dist --port 5187` (ambos con node_modules/.bin/vite).
 for port in "$port_preview" "$port_hook"; do
@@ -48,7 +49,7 @@ for port in "$port_preview" "$port_hook"; do
 done
 env -u PYTHONPATH -u PYTHONHOME python3 docs/fase2/ux/u6g-e2e/make_fixtures.py "$OGS_FX" > /dev/null
 {
-for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/m2/e2e/m2_prob.mjs docs/m2/e2e/m2_wc.mjs docs/mb/e2e/muro_protegido.mjs docs/mb/e2e/muro_protegido_rutas.mjs; do
+for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/m2/e2e/m2_prob.mjs docs/m2/e2e/m2_wc.mjs docs/mb/e2e/muro_protegido.mjs docs/mb/e2e/muro_protegido_rutas.mjs docs/mb/e2e/muro_rol.mjs; do
   case "$f" in */lib.mjs|*/m1_lib.mjs|*/m1_panel_lib.mjs|*explore*|*dbg*) continue;; esac
   n=$(basename "$f" .mjs)
   url=$OGS_URL; [ "$n" = w1f_canvas ] && url="http://127.0.0.1:$port_hook/"

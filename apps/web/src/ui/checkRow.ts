@@ -3,6 +3,7 @@
 
 import type { MethodReport, VerificationCheck } from '../engine/types';
 import { describeResultWarnings, type WarningInfo } from '../engine/warnings';
+import type { RoleMaterial } from '../engine/rigidWall';
 import { convergedFos, evaluateCheck } from '../analysis/runner';
 
 export interface CheckRow {
@@ -25,9 +26,9 @@ export function hasBlockingWarning(row: Pick<CheckRow, 'warnings'>): boolean {
  * Fila de una comprobación a partir del resultado del motor. Conserva el estado real: `invalid` (la superficie no es
  * admisible) no se disfraza de «no convergió», y los avisos del motor se propagan en lugar de descartarse.
  */
-export function checkRowFromResult(check: VerificationCheck, result: MethodReport | undefined): CheckRow {
+export function checkRowFromResult(check: VerificationCheck, result: MethodReport | undefined, materials?: readonly RoleMaterial[]): CheckRow {
   const outcome = evaluateCheck(check, convergedFos(result));
-  const warnings = result ? describeResultWarnings(result) : [];
+  const warnings = result ? describeResultWarnings(result, materials) : [];
   let message: string | undefined;
   if (!result) message = 'El motor no devolvió ningún resultado para esta comprobación.';
   else if (outcome.fos === null) {

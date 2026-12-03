@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_ROLE_PROTECTED_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidWallRole } from '../../engine/rigidWall';
 import { hoekBrownParameters } from '../state/hoekBrown';
 import type { Material, MaterialModel } from '../../engine/types';
 import type { EditorStore, ModelDoc } from '../types';
@@ -347,7 +348,7 @@ function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
         Identificador: <code>{material.id}</code> (no se puede cambiar)
       </p>
       <p id={noteId} className="ep-note small" data-testid="material-protected">
-        {RIGID_PROTECTED_TEXT}
+        {isRigidWallRole(material) ? RIGID_ROLE_PROTECTED_TEXT : RIGID_PROTECTED_TEXT}
       </p>
       <div className="ep-grid">
         <LabeledField label="Modelo" scope={scope} mode="text" value={modelLabel} path={`/materials/${index}/model`} readOnly noteId={noteId} onChange={() => undefined} onFocus={select} />
@@ -648,7 +649,7 @@ export function MaterialsPanel({ store }: { store: EditorStore }) {
     <PanelSection title="Materiales">
       <div className="ep-cards">
         {materials.map((m, i) =>
-          isRigidMaterial(m, units) ? (
+          isRigidMaterial(m, units, materials) ? (
             <ProtectedMaterialCard key={m.id} store={store} material={m} index={i} units={u} usedBy={materialUsage({ regions }, m.id)} />
           ) : (
             <MaterialCard

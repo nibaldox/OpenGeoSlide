@@ -4,7 +4,7 @@
 //   mínima que lo describe (F3.9, F4.1, F5.1, F6.1, F8.1): `"0.2"` sin campos posteriores, `"0.3"` con alguno de v0.3, `"0.4"` si hay
 //   refuerzos, `"0.5"` con grieta de tracción o pilote con presión del suelo `"0.6"` si usa Hoek-Brown, SHANSEP o búsqueda no circular,
 //   `"0.7"` con la búsqueda global (`non_circular.global`) y `"0.8"` con Barton-Bandis, la curva τ–σ′n, la moduladora, las juntas, la residual
-//   o `analysis.strength_state`, y `"0.9"` con `analysis.probabilistic` (variables aleatorias, confiabilidad y sensibilidad; F9.1). La tabla única es
+//   o `analysis.strength_state`, y `"0.9"` con `materials[i].role` (el muro rígido, MB-E35) o `analysis.probabilistic` (variables aleatorias, confiabilidad y sensibilidad; F9.1). La tabla única es
 //   `VERSION_FIELD_TABLE`.
 // - `saveOgsJson` escribe esa versión mínima, con el orden de claves canónico de 00_CONTRATOS.md §1
 //   (`loads` después de `water`, `reinforcements` después de `loads`, `analysis.seismic`, `interslice` y `tension_crack` al
@@ -42,6 +42,7 @@ import {
   versionGateMessage,
 } from '../engine/materialModels.ts';
 import type { KnownOgsVersion } from '../engine/materialModels.ts';
+import { RIGID_WALL_ROLE } from '../engine/rigidWall.ts';
 
 export const OGS_FORMAT = 'opengeoslide';
 
@@ -100,6 +101,7 @@ const MATERIAL_V08_KEYS = ['phi_r', 'jrc', 'jcs', 'strength_curve', 'anisotropy'
 const MATERIAL_KEYS = [
   'id',
   'name',
+  'role',
   'model',
   'unit_weight',
   'unit_weight_sat',
@@ -708,7 +710,7 @@ const jointStrengthSub: Sub = dropNull(orderedWith(JOINT_STRENGTH_KEYS, { residu
 const jointSub: Sub = orderedWith(JOINT_KEYS, { strength: jointStrengthSub });
 const materialSub: Sub = dropNull(
   orderedWith(MATERIAL_KEYS, { shansep: shansepSub, joints: listOf(jointSub), residual: residualSub }),
-  [...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS, ...MATERIAL_V08_KEYS],
+  ['role', ...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS, ...MATERIAL_V08_KEYS],
 );
 
 const INTERSLICE_FUNCTIONS: readonly string[] = ['constant', 'half_sine', 'clipped_sine', 'trapezoidal', 'data_points'];
@@ -927,15 +929,35 @@ export function v08Fields(model: unknown): VersionField[] {
 }
 
 /**
- * Campos de la v0.9 que usa un modelo (F9.1, `first_v09_field` del motor): `analysis.probabilistic`. Un `null` cuenta como ausente. El bloque es el primero de
- * sus campos que exige la 0.9, porque el motor (`deny_unknown_fields`) deja todo lo demás dentro de él.
+ * Campos de la v0.9 que usa un modelo (F9.1, MB-E35.1; `first_v09_field` del motor), en su orden:
+ * 1. material por material, en el orden de la lista: `materials[i].role`;
+ * 2. `analysis.probabilistic`, el primero de los suyos que exige la 0.9, porque el motor (`deny_unknown_fields`) deja todo lo demás dentro de él.
+ * Un `null` cuenta como ausente. Con `role` y `analysis.probabilistic` en una versión anterior, el primer error nombra el rol (MB-E35.7.b).
  */
 export function v09Fields(model: unknown): VersionField[] {
   const out: VersionField[] = [];
   if (!isRecord(model)) return out;
+  if (Array.isArray(model.materials)) {
+    model.materials.forEach((m, i) => {
+      if (isRecord(m) && present(m.role)) out.push({ path: `/materials/${i}/role`, field: `materials[${i}].role`, what: `el rol del material ${i + 1}` });
+    });
+  }
   if (isRecord(model.analysis) && present(model.analysis.probabilistic)) {
     out.push({ path: '/analysis/probabilistic', field: 'analysis.probabilistic', what: 'el análisis probabilístico (variables aleatorias, confiabilidad y sensibilidad)' });
   }
+  return out;
+}
+
+/**
+ * Los valores de `materials[i].role` que no son «rigid_wall» (MB-E35.1, `validate_roles` del motor): el texto exacto del motor y la ruta del campo, en el orden de la lista.
+ * Un `null` o la ausencia no se rechazan. La puerta de versión va primero (con una versión anterior el motor da «requiere version»): quien llama solo pregunta con la 0.9.
+ */
+export function roleValueErrors(model: unknown): { path: string; text: string }[] {
+  const out: { path: string; text: string }[] = [];
+  if (!isRecord(model) || !Array.isArray(model.materials)) return out;
+  model.materials.forEach((m, i) => {
+    if (isRecord(m) && present(m.role) && m.role !== RIGID_WALL_ROLE) out.push({ path: `/materials/${i}/role`, text: `materials[${i}].role debe ser \"${RIGID_WALL_ROLE}\"` });
+  });
   return out;
 }
 
@@ -1649,6 +1671,10 @@ export function openOgsJson(text: string): OpenOgsResult {
             : `El archivo declara el formato ${model.version}, que no admite ${what}. Cambie la versión del archivo a "${gate.version}" o quite ese dato.`;
       issues.push(issue('error', 'io.version_fields', msg, path));
     }
+  }
+  // MB-E35.1: el valor del rol se valida después de la puerta de versión, como el motor: con una versión anterior ya habló la puerta.
+  if (versionAtLeast(model.version, OGS_V09)) {
+    for (const { path, text } of roleValueErrors(model)) issues.push(issue('error', 'io.role_value', text, path));
   }
 
   const version = minimalVersion(model);

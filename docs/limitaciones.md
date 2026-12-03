@@ -1603,9 +1603,34 @@ reemplaza el diseño estructural del muro ni la capacidad de soporte.
 - **Los anclajes pueden no intervenir.** Con refuerzos de fuerza dada, la búsqueda puede esquivarlos y el FS mínimo es el de una
   superficie que no los cruza (aviso `reinforcement_outside_mass`, que el bloque repite). En FHWA ej. 1, la crítica cruza los dos anclajes.
 
-### Qué material es el muro (MB-E32.1 y MB-E33.1)
+### Qué material es el muro (MB-E32.1, MB-E33.1 y MB-E35)
 
-Un solo criterio, en un solo módulo compartido por la revisión del talud creado desde un muro y por el puente talud → muro: un material
+**Desde MB-E35 el muro tiene un rol explícito en el formato (`materials[i].role: "rigid_wall"`, formato 0.9) y el criterio tiene dos
+modos.** Si **algún** material del documento tiene `role`, el muro es **solo** el material con `role: "rigid_wall"`: un suelo con c′ = 5000 kPa
+y φ′ = 45°, o con el id «muro-rigido», no es muro, no se protege, no bloquea el FS y no recibe la nota del id reservado. Si ningún material
+tiene `role` (los archivos anteriores al rol), rige el criterio heredado que sigue, sin cambios. El puente muro → talud escribe el rol en el
+material rígido que crea, y el documento queda en la versión 0.9. Un solo predicado (`bridge/rigidMaterial.ts`) sirve a la revisión del muro
+(el bloqueo del FS en el HUD, la tabla, el bloque «Revisión del muro», el Informe, el PDF y el CSV), al puente de entrada, a la protección del
+editor y a «Dividir región».
+
+**Garantía (MB-E35.5; manda sobre la de MB-E33.1 y MB-E33.9, que siguen como se describe abajo para los archivos sin rol).** El muro es el
+material con `role: "rigid_wall"`, que solo crea el diseño de muros: **en la aplicación no hay forma de quitarlo ni de crear otro.** El material con
+rol es de solo lectura (su tarjeta dice que es el muro rígido y que lo crea el diseño de muros) y el reductor rechaza, con «El rol de muro rígido
+solo lo crea el diseño de muros.», toda acción que quite el rol, cree un material con rol (panel, paleta, pegado o importación que agrega), se
+lo agregue a otro material o duplique el material con rol. «Nuevo material» con c′ = 5000 kPa y φ′ = 45° se acepta en un documento con rol: es un
+suelo. «Solo cambiar la etiqueta» de unidades se decide solo por el material con rol (MB-E33.11.d sigue valiendo para él: pasar entre SI e
+imperial cambiaría su c′ en kPa); el caso `created` no se aplica a un material sin rol. Quitar el material con rol cuando ninguna región lo usa
+sigue permitido (el muro sale del modelo); se rechaza si en el documento hay un suelo con las cifras o la identidad del criterio heredado, porque
+sin el rol ese suelo pasaría a ser el muro. **Un archivo editado a mano que quita el rol de todos los materiales vuelve al criterio heredado
+(propiedades, o id con nombre)**; solo quien quita el rol y además cambia las propiedades y la identidad modela otro material, y la aplicación no
+puede saber que era el muro. Abrir un archivo (`doc/load`) no pasa por la invariante.
+
+**El aviso `rigid_wall_crossed`.** El motor lleva solo el código en `warnings` de cada método cuya superficie tiene al menos una base de suelo en un
+material con rol; la aplicación calcula el nombre y las cifras desde `slices[]` y lo muestra como nota del método (tabla de resultados,
+Diagnósticos y «Avisos y notas» del informe PDF; el CSV lista el código): «La superficie pasa por el muro rígido «{nombre}» ({n} de {m} bases): el
+FS de este método no vale para la estabilidad global; revise el modelo en el diseño de muros.» No cambia el FS ni el estado del método.
+
+El criterio heredado, para los archivos sin `role`: un material
 es **muro rígido** si (a) tiene las propiedades que escribe el puente (c′ = 5000 kPa y φ′ = 45°), o (b) tiene `id = "muro-rigido"` y el
 nombre «Muro (región rígida)». **El criterio (a) mira las unidades del documento** (MB-E33.10.a): la cohesión se lleva a kPa con el mismo
 factor que «Convertir los valores» y debe valer 5000 con tolerancia relativa de 1e-9 (φ′ exacto). En un modelo imperial el muro convertido
@@ -1647,7 +1672,7 @@ y cualquier acción futura. Además:
   una etiqueta que empieza por «imp» (sin distinguir mayúsculas); cualquier otra cuenta como SI. Un archivo con valores imperiales rotulado
   «psf» o «US» ya se calcula como SI (también el peso del agua por defecto), y una roca con c′ = 5000 y φ′ = 45° en él se reconoce como muro y
   queda protegida. **Use «imperial» en el archivo.** La salida dentro de la aplicación es reasignar la región a otro material (o quitar el
-  material cuando ninguna región lo usa). El rol estructural explícito en el formato (MB-E33.8) eliminaría esta heurística.
+  material cuando ninguna región lo usa). El rol explícito del formato (MB-E35) elimina esta heurística en los documentos que lo tienen.
 - **El criterio por propiedades es solo de Mohr-Coulomb** (MB-E33.11.e.5, R-R-05): un material con `model` distinto de `mohr_coulomb` que
   arrastra `cohesion = 5000` y `friction_angle = 45` no es el muro, y se puede editar. El criterio (b), por id y nombre, no cambia.
 - **Sigue permitido** asignar la región del muro a otro material (el muro deja de estar en el modelo y el FS es el de ese material; el
@@ -1663,12 +1688,12 @@ protegido. **Abrir un archivo (`doc/load`) no pasa por la invariante:** un archi
 y las propiedades) puede no tener la protección, y entonces la aplicación no puede saber que era el muro. **El límite
 inverso:** un archivo abierto con un material *natural* que cumple el criterio (por ejemplo, una roca de c′ = 5000 kPa y φ′ = 45° en SI, o con
 el id y el nombre reservados) se trata como muro: queda protegido y bloquea el FS si una base cae en él; la aplicación no puede distinguirlo de
-un muro sin un campo explícito, y el único modo de usarlo es otro valor (por ejemplo, 5100 kPa). Un rol estructural explícito en el formato
-requeriría una versión nueva del formato y queda fuera de esta ola.
+un muro sin un campo explícito, y el único modo de usarlo es otro valor (por ejemplo, 5100 kPa). Ese campo existe desde MB-E35 (`role`, 0.9): un
+archivo que lo tiene en algún material no aplica esta convención, y el suelo de 5000/45 es solo un suelo.
 
 ### Vigencia y descarte de la revisión
 
-- **El origen del talud** (polígonos rígidos, pie y anclajes) no va en el archivo, porque el formato `.ogs.json` no cambia. Se guarda en el
+- **El origen del talud** (polígonos rígidos, pie y anclajes) no va en el archivo (el formato guarda el rol del muro, no su origen). Se guarda en el
   borrador del editor, con la misma clave, y vuelve con «Recuperar el borrador»; si se guarda un archivo y se vuelve a abrir, el talud
   ya no trae origen: la distancia al pie y la representación no se pueden revisar, pero si la superficie cruza la región rígida el
   resultado se bloquea igual (MB-E32.1); sin cruce no hay bloque.
