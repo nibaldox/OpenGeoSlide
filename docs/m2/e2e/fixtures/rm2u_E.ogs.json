@@ -1,0 +1,117 @@
+{
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+    "id": "u-case-e-const",
+    "title": "Caso E: FS constante (sigma = 0)"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "top",
+      "name": "Superior",
+      "model": "mohr_coulomb",
+      "unit_weight": 19,
+      "cohesion": 14,
+      "friction_angle": 28
+    },
+    {
+      "id": "deep",
+      "name": "Profundo",
+      "model": "mohr_coulomb",
+      "unit_weight": 22,
+      "cohesion": 50,
+      "friction_angle": 35
+    }
+  ],
+  "regions": [
+    {
+      "material": "top",
+      "polygon": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          22,
+          4
+        ],
+        [
+          35,
+          4
+        ],
+        [
+          35,
+          2
+        ]
+      ]
+    },
+    {
+      "material": "deep",
+      "polygon": [
+        [
+          0,
+          -10
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          35,
+          2
+        ],
+        [
+          35,
+          -10
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 40,
+    "surface": {
+      "type": "circle",
+      "xc": 17,
+      "yc": 17.5,
+      "r": 14
+    },
+    "probabilistic": {
+      "variables": [
+        {
+          "id": "c_deep",
+          "target": {
+            "material": "deep",
+            "param": "cohesion"
+          },
+          "dist": "normal",
+          "sd": 10,
+          "source": "solo estrato profundo"
+        }
+      ],
+      "reliability": {
+        "method": "monte_carlo",
+        "samples": 50,
+        "seed": 0
+      },
+      "sensitivity": {
+        "points": 5,
+        "span_sd": 2
+      }
+    }
+  }
+}

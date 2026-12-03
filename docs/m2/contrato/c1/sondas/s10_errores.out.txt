@@ -1,7 +1,11 @@
 ok  E-01   InvalidModel: analysis.probabilistic requiere version "0.9"
 ok  E-02   InvalidModel: analysis.probabilistic.variables está vacío
 ok  E-03   InvalidModel: analysis.probabilistic requiere reliability, sensitivity o ambos
-ok  E-04   InvalidModel: el id de la variable 0 está vacío: debe tener al menos un carácter
+ok  E-04   InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04c  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04d  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04e  InvalidModel: el id de la variable 0 está vacío o tiene espacios al inicio o al final
+ok  E-04f  OK (espacios dentro del id y U+FEFF al final: no son espacios de borde)
 ok  E-04b  InvalidModel: id de variable duplicado: 'x'
 ok  E-05   InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
 ok  E-05b  InvalidModel: la variable 'x' debe tener exactamente un target: {material, param}, {water} o {seismic}
@@ -18,6 +22,7 @@ ok  E-11s  InvalidModel: la variable 'x' con dist "triangular" no admite el camp
 ok  E-11b  InvalidModel: la variable 'x': sd debe ser finita y > 0, no 0
 ok  E-11c  InvalidModel: la variable 'x': min debe ser menor que max (30 y 10)
 ok  E-12   InvalidModel: la variable 'x' es lognormal: el valor del modelo (0) debe ser > 0
+ok  E-12b  InvalidModel: la variable 'x' es lognormal: la desviación (1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000) es demasiado grande para la media (0.0000000001)
 ok  E-13   InvalidModel: la variable 'x': el valor del modelo (89.5) está fuera del dominio de friction_angle: [0, 89]
 ok  E-13b  InvalidModel: la variable 'x': el valor del modelo (20) está fuera de [min, max] = [25, 40]
 ok  E-13c  OK (con el dominio [0, 100] propuesto; con [5, 100] del contrato daría E-13: GSI = 3 fuera del dominio)
@@ -37,4 +42,4 @@ ok  E-20b  InvalidModel: analysis.probabilistic.sensitivity.span_sd debe ser fin
 ok  E-22   OK en la validación (10 > 2 + 1); el motor falla en la muestra si C_S no es definida positiva (ver E-22 en PROPUESTA §6)
 ok  R-1    OK: bajo strength_state = residual, `cohesion` apunta a residual.cohesion (2): el valor del modelo es 2 y está en [1, 30]
 
-casos: 38 fallos: 0
+casos: 43 fallos: 0

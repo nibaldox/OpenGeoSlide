@@ -74,6 +74,9 @@
   font-size: 0.82rem;
   color: var(--ui-warn-ink);
 }
+.pr-details {
+  min-width: 0;
+}
 .pr-details > summary {
   cursor: pointer;
   font-weight: 600;
@@ -99,6 +102,8 @@
   margin: 0;
   min-width: 0;
   display: grid;
+  /* `minmax(0, 1fr)`: sin ello la tabla desplegada (min-width 720 px) ensancha la pista y empuja el SVG fuera de la pantalla (R-U-05). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .pr-svg {

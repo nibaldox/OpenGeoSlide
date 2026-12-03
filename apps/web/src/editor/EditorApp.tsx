@@ -47,7 +47,9 @@ import { addNotice, noticeLifetimeMs, type Notice } from './app/notices';
 import { ResultSummary } from './app/ResultSummary';
 import { calcAnnouncement, focusResultsTable } from './app/resultSummary';
 import { useAnnouncer } from './app/useAnnouncer';
-import { checkButtonState } from './app/engineCheck';
+import { CANCELLED_TEXT, checkButtonState } from './app/engineCheck';
+import { hasErrors } from './app/diagnostics';
+import { validateLocal } from './state/validateLocal';
 import { reportContents, runStatus, stepStates, STEP_ORDER } from './app/shellModel';
 import { hasSamples, hasSensitivity, samplesCsv, sensitivityCsv } from '../prob/csv';
 import { engineJson, guardSearchPerSample, searchPerSampleSamples } from '../prob/searchCost';
@@ -679,9 +681,22 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     }
   };
 
-  const checkState = checkButtonState({ busy: engine.busy, engineStatus });
+  // E19d.9 (R-U-06): mientras se mide el costo de `search_per_sample` (una búsqueda determinista) el cálculo está en curso para el usuario: «Calcular» se
+  // deshabilita y «Cancelar cálculo» detiene la medición.
+  const [measuring, setMeasuring] = useState(false);
+  const calcBusy = engine.busy || measuring;
+  const checkState = checkButtonState({ busy: calcBusy, engineStatus });
   const checkDisabled = checkState.disabled || hasDrafts;
   const costGuard = useRef(false);
+  const cancelCalc = useCallback((): void => {
+    if (measuring) {
+      client.cancel();
+      setMeasuring(false);
+      notify('info', CANCELLED_TEXT);
+      return;
+    }
+    engine.cancel();
+  }, [measuring, client, notify, engine]);
   const onCheck = useCallback(async () => {
     if (hasDrafts) {
       notify('aviso', pendingDraftsNotice(pendingDrafts));
@@ -700,6 +715,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
           analyze: (json) => client.analyze(json),
           confirm: (o) => confirm(o),
           warn: (text) => notify('aviso', text),
+          localErrors: hasErrors(validateLocal(store.getState().doc)),
+          onMeasuring: setMeasuring,
         });
         if (verdict === 'stop') return null;
       } finally {
@@ -937,7 +954,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const status = runStatus(
     buildRunStatusInput({
       engineStatus,
-      busy: engine.busy,
+      busy: calcBusy,
       run: engine.run,
       current: engine.current,
       pendingDrafts: pendingDrafts.length,
@@ -984,7 +1001,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     describedBy: hasDrafts ? 'ea-pending-drafts' : undefined,
     onCheck: () => void onCheck(),
   };
-  const reportDisabled = reportBusy || engine.busy || !canExport;
+  const reportDisabled = reportBusy || calcBusy || !canExport;
 
   const undoRedoMenu = (
     <>
@@ -1098,8 +1115,8 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       <ActionFoot
         check={{ ...checkProps, variant: 'foot' }}
         stale={engine.run !== null && !resultCurrent}
-        busy={engine.busy}
-        onCancel={engine.cancel}
+        busy={calcBusy}
+        onCancel={cancelCalc}
         engineFailed={engineStatus === 'failed'}
         onRestartEngine={() => client.cancel()}
         reportBusy={reportBusy}
@@ -1163,7 +1180,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
                 {docLabel}
               </span>
             )}
-            {side.collapsed ? <CollapsedActions check={checkProps} busy={engine.busy} onCancel={engine.cancel} engineFailed={engineStatus === 'failed'} onRestartEngine={() => client.cancel()} /> : null}
+            {side.collapsed ? <CollapsedActions check={checkProps} busy={calcBusy} onCancel={cancelCalc} engineFailed={engineStatus === 'failed'} onRestartEngine={() => client.cancel()} /> : null}
             {view === 'cases' ? null : narrow ? (
               // Con 480 px o menos, Deshacer y Rehacer se pliegan en un menú «Editar» (B-09). Las herramientas viven en la paleta.
               <div className="ua-edit" role="group" aria-label="Edición">

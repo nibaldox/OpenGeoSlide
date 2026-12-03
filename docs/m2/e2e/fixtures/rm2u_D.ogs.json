@@ -1,0 +1,157 @@
+{
+  "format": "opengeoslide",
+  "version": "0.9",
+  "meta": {
+    "id": "u-case-d-failed",
+    "title": "Caso D: Fallidas y cotas E19b"
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "rock",
+      "name": "Macizo Fracturado",
+      "model": "hoek_brown",
+      "unit_weight": 26,
+      "ucs": 35000,
+      "gsi": 32,
+      "mi": 10,
+      "disturbance": 0.7
+    }
+  ],
+  "regions": [
+    {
+      "material": "rock",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          40
+        ],
+        [
+          20,
+          40
+        ],
+        [
+          50,
+          10
+        ],
+        [
+          80,
+          10
+        ],
+        [
+          80,
+          0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer",
+      "morgenstern_price"
+    ],
+    "slices": 50,
+    "surface": {
+      "type": "circle",
+      "xc": 48,
+      "yc": 46,
+      "r": 39
+    },
+    "seismic": {
+      "kh": 0.05,
+      "kv": 0
+    },
+    "probabilistic": {
+      "variables": [
+        {
+          "id": "gsi",
+          "target": {
+            "material": "rock",
+            "param": "gsi"
+          },
+          "dist": "normal",
+          "sd": 6,
+          "min": 10,
+          "max": 60,
+          "source": "mapeo geomecánico"
+        },
+        {
+          "id": "ucs",
+          "target": {
+            "material": "rock",
+            "param": "ucs"
+          },
+          "dist": "lognormal",
+          "sd": 12000,
+          "source": "ensayos UCS"
+        },
+        {
+          "id": "D",
+          "target": {
+            "material": "rock",
+            "param": "disturbance"
+          },
+          "dist": "uniform",
+          "min": 0.5,
+          "max": 0.95,
+          "source": "tronadura"
+        },
+        {
+          "id": "kh",
+          "target": {
+            "seismic": "kh"
+          },
+          "dist": "triangular",
+          "min": 0,
+          "max": 0.15
+        }
+      ],
+      "correlations": [
+        {
+          "a": "gsi",
+          "b": "ucs",
+          "rho": 0.4
+        }
+      ],
+      "reliability": {
+        "method": "latin_hypercube",
+        "samples": 200,
+        "seed": 5,
+        "store_samples": true
+      },
+      "sensitivity": {
+        "points": 5,
+        "span_sd": 2
+      }
+    }
+  },
+  "water": {
+    "unit_weight": 9.81,
+    "piezometric_line": [
+      [
+        0,
+        32
+      ],
+      [
+        25,
+        24
+      ],
+      [
+        50,
+        10
+      ],
+      [
+        80,
+        10
+      ]
+    ]
+  }
+}

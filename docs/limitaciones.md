@@ -54,7 +54,7 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   [más abajo](#grieta-de-tracción-y-agua-embalsada-formato-v05-qué-hace-y-qué-no).
 - **Sismo solo pseudoestático** (`kh` y `kv`, aplicados al peso del suelo, nunca a las cargas) y **cargas solo `udl` y
   `line`**. No hay análisis dinámico ni de desplazamientos.
-- **Análisis probabilístico, con límites** (formato v0.9, sin publicar): variables aleatorias sobre parámetros de los materiales, la napa y `kh`; confiabilidad por Monte Carlo, LHS o Taylor, y sensibilidad determinista. La PoF primaria es por conteo sobre una superficie fija, no se busca la superficie de cada muestra, y el truncamiento con correlación difiere de cSlope. Taylor es el método de Duncan evaluado en los valores del modelo (avisa cuando la distribución muestreada tiene otra media o desviación), y el `rho` declarado es el de los puntajes normales, no el de los valores físicos. Los detalles están [más abajo](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no).
+- **Análisis probabilístico, con límites** (formato v0.9, sin publicar): variables aleatorias sobre parámetros de los materiales, la napa y `kh`; confiabilidad por Monte Carlo, LHS o Taylor, y sensibilidad determinista. La PoF primaria es por conteo sobre una superficie fija (la crítica del análisis determinista; el modo `search_per_sample` repite la búsqueda en cada muestra, con tope de 200 en la web), y el truncamiento con correlación difiere de cSlope. Taylor es el método de Duncan evaluado en los valores del modelo (avisa cuando la distribución muestreada tiene otra media o desviación), y el `rho` declarado es el de los puntajes normales, no el de los valores físicos. Los detalles están [más abajo](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no).
 - **No está en PyPI ni en crates.io**: se instala desde la web, desde el código fuente o desde los assets del
   [GitHub Release](https://github.com/nibaldox/OpenGeoSlide/releases).
 
@@ -1283,8 +1283,8 @@ el análisis «global minimum» (la superficie de menor FS determinista) y el de
 modo `search_per_sample` repite la búsqueda en cada muestra, pero tampoco es esa superficie crítica probabilística (E19c.8). El modo
 `search_per_sample` repite la búsqueda completa en cada muestra. X49 §4 estima ese costo en 3 477 a 13 255 veces el de
 una superficie fija (cifras de `circular/fija` con el CLI v0.7.0; es una extrapolación, `[inferido]`). El motor no pone
-tope. La web sí lo pondrá en 200 muestras (F9.8), pero esta rama todavía no lo aplica: la tarjeta de resultados, el tope y
-el aviso de costo de la web son del bloque M2-WB, que no está integrado aquí.
+tope. La web sí lo pone, en 200 muestras (F9.8), y antes de calcular avisa el costo con una estimación medida en el equipo (el tiempo
+de una búsqueda determinista por N); «Cancelar cálculo» lo detiene y conserva el resultado anterior.
 
 ### 5. Costo de `fixed_surface` (F9.5)
 
@@ -1367,7 +1367,7 @@ se hace solo con Bishop; la variante con Spencer solo se compara con `ref_prob.p
 
 ### 9. Lo que el bloque no mide todavía
 
-- La web de esta rama no tiene la tarjeta de resultados, el histograma, la CDF ni el tornado del análisis probabilístico: son del bloque M2-WB.
+- La web muestra la tarjeta de resultados, el histograma, la CDF, la sensibilidad y el tornado del análisis probabilístico (M2-WB), pero no mide sola cuánto sesga la superficie fija: eso lo dice la nota de método del PDF y la sección 4.
 - No hay medición de la identidad nativo/WASM (sección 6).
 - La verificación cubre 26 filas de cSlope y 7 casos de minería contra el oráculo. Lo que no cubre está en
   [verificacion.md](verificacion.md#análisis-probabilístico-formato-v09).

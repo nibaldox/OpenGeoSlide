@@ -1,6 +1,6 @@
 // M2-WB: formato de las cifras probabilísticas (coma decimal, cifras significativas, PoF con conteo 0).
 import { describe, expect, it } from 'vitest';
-import { count, fixed, percent, pofCountText, raw, sig, wilsonText } from './format';
+import { cdfOneLabel, cdfOneReading, count, fixed, percent, pofCountText, raw, sig, wilsonText } from './format';
 
 describe('formato probabilístico', () => {
   it('fixed: coma decimal, sin signo en un cero redondeado y «—» sin valor', () => {
@@ -44,5 +44,18 @@ describe('formato probabilístico', () => {
     expect(raw(2.569194281369461)).toBe('2.569194281369461');
     expect(raw(null)).toBe('');
     expect(raw(Number.POSITIVE_INFINITY)).toBe('');
+  });
+
+  it('E19d.2: la CDF con conteo 0 rotula la cota 3/N, nunca «= 0 %» ni «vale 0 %»', () => {
+    const zero = { n: 500, bound: 0.006 };
+    expect(cdfOneLabel(0, zero)).toBe('P(FS < 1) < 3/500 = 0,6 %');
+    expect(cdfOneReading(0, zero)).toBe('En las 500 muestras ninguna tuvo FS < 1 (cota 3/500 = 0,6 %)');
+    for (const t of [cdfOneLabel(0, zero), cdfOneReading(0, zero)]) expect(t).not.toMatch(/= 0 %|vale 0 %/);
+  });
+
+  it('E19d.2: con conteo > 0 el rótulo y la lectura son los de siempre', () => {
+    expect(cdfOneLabel(0.993, null)).toBe('P(FS < 1) = 99,3 %');
+    expect(cdfOneLabel(1, null)).toBe('P(FS < 1) = 100 %');
+    expect(cdfOneReading(0.5, null)).toBe('En FS = 1 la CDF vale 50 %');
   });
 });

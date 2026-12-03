@@ -39,6 +39,7 @@ import {
   usedTargets,
   variableFromForm,
   variableStats,
+  variableStatsText,
   variableToForm,
 } from './probabilityForm';
 
@@ -91,21 +92,67 @@ describe('variables: formulario ⇄ documento', () => {
   });
 });
 
-describe('estadísticos de lectura', () => {
+describe('estadísticos de lectura (E19d.6: valor del modelo y distribución que se muestrea)', () => {
   const d = doc();
-  it('normal: la media es el valor del modelo y el CV es sd / media', () => {
-    expect(variableStats(d, C)).toEqual({ mean: 10, sd: 2, cv: 0.2 });
+  it('normal: la media de la distribución es el valor del modelo y el CV es sd / media (el dominio c ≥ 0 recorta 3e-7 con CV 20 %)', () => {
+    const s = variableStats(d, C);
+    expect(s.value).toBe(10);
+    expect(s.mean).toBeCloseTo(10, 4);
+    expect(s.sd).toBeCloseTo(2, 4);
+    expect(s.cv).toBeCloseTo(0.2, 4);
+    expect(variableStats(d, { ...C, sd: 1, min: undefined })).toEqual({ value: 10, mean: 10, sd: 1, cv: 0.1 });
   });
-  it('uniforme y triangular: la desviación es la de la distribución', () => {
+  it('uniforme y triangular simétricas: la desviación es la de la distribución', () => {
     const u = variableStats(d, { id: 'u', target: { material: 'm1', param: 'cohesion' }, dist: 'uniform', min: 4, max: 16 });
     expect(u.sd).toBeCloseTo(12 / Math.sqrt(12), 12);
     const t = variableStats(d, { id: 't', target: { material: 'm1', param: 'cohesion' }, dist: 'triangular', min: 4, max: 16 });
     expect(t.sd).toBeCloseTo(Math.sqrt((16 + 256 + 100 - 64 - 40 - 160) / 18), 12);
     expect(distributionSd('uniform', 10, null, null, 5)).toBeNull();
   });
-  it('un campo sin valor o de media 0 no da CV', () => {
-    expect(variableStats(d, { id: 'x', target: { material: 'zz', param: 'cohesion' }, dist: 'normal', sd: 1 })).toEqual({ mean: null, sd: null, cv: null });
-    expect(variableStats(d, { id: 'k', target: { seismic: 'kh' }, dist: 'normal', sd: 0.02 })).toEqual({ mean: 0, sd: 0.02, cv: null });
+  it('uniforme asimétrica: el valor del modelo no es la media; el CV usa la media de la distribución (R-U-07)', () => {
+    // El desplazamiento de la piezométrica vale 0 y el rango es [−1,5; 1]: la media es −0,25 (el CV se calcula con ella y no se divide por 0).
+    const w = doc((x) => (x.water = { piezometric_line: [[0, 1], [10, 1]] } as ModelDoc['water']));
+    const s = variableStats(w, { id: 'n', target: { water: 'piezometric_shift' }, dist: 'uniform', min: -1.5, max: 1 });
+    expect(s.value).toBe(0);
+    expect(s.mean).toBeCloseTo(-0.25, 14);
+    expect(s.sd).toBeCloseTo(2.5 / Math.sqrt(12), 14);
+    expect(s.cv).toBeCloseTo(2.5 / Math.sqrt(12) / 0.25, 12);
+  });
+  it('triangular asimétrica: el valor del modelo es la moda; la media es (min + moda + máx)/3 y el CV usa esa media (R-U-07)', () => {
+    const k = doc((x) => (x.analysis.seismic = { kh: 0.05, kv: 0 } as ModelDoc['analysis']['seismic']));
+    const s = variableStats(k, { id: 'kh', target: { seismic: 'kh' }, dist: 'triangular', min: 0, max: 0.15 });
+    expect(s.value).toBe(0.05);
+    expect(s.mean).toBeCloseTo(0.2 / 3, 14);
+    expect(s.sd).toBeCloseTo(0.031180478223116176, 12);
+    expect(s.cv).toBeCloseTo(0.46770717334674265, 12);
+    expect(displayNumber(s.cv! * 100)).toBe('46,77');
+  });
+  it('con truncamiento la media y la σ son las efectivas (las del motor), y el CV usa esa media', () => {
+    const s = variableStats(d, { id: 'c', target: { material: 'm1', param: 'cohesion' }, dist: 'normal', sd: 4, min: 8, max: 14 });
+    // normal(10, 4) truncada a [8, 14]: media 10,5937…, σ 1,7367…
+    expect(s.value).toBe(10);
+    expect(s.mean).toBeGreaterThan(10.4);
+    expect(s.sd).toBeLessThan(2);
+    expect(s.cv).toBeCloseTo(s.sd! / s.mean!, 14);
+  });
+  it('un campo sin valor o de valor 0 no da CV; un formulario incompleto no da media ni desviación', () => {
+    expect(variableStats(d, { id: 'x', target: { material: 'zz', param: 'cohesion' }, dist: 'normal', sd: 1 })).toEqual({ value: null, mean: null, sd: null, cv: null });
+    // kh = 0 con sd = 0,02: el dominio kh ≥ 0 corta la mitad de la normal; la media efectiva es 0,02·√(2/π) y la σ, 0,02·√(1 − 2/π) (media seminormal).
+    const k = variableStats(d, { id: 'k', target: { seismic: 'kh' }, dist: 'normal', sd: 0.02 });
+    expect(k.value).toBe(0);
+    expect(k.mean).toBeCloseTo(0.02 * Math.sqrt(2 / Math.PI), 12);
+    expect(k.sd).toBeCloseTo(0.02 * Math.sqrt(1 - 2 / Math.PI), 12);
+    expect(k.cv).toBeCloseTo(Math.sqrt(1 - 2 / Math.PI) / Math.sqrt(2 / Math.PI), 12);
+    expect(variableStats(d, { id: 'x', target: { material: 'm1', param: 'cohesion' }, dist: 'normal' })).toEqual({ value: 10, mean: null, sd: null, cv: null });
+  });
+  it('variableStatsText: «Valor del modelo» (y «(moda)» en la triangular) y, aparte, la distribución que se muestrea', () => {
+    expect(variableStatsText({ value: 0.05, mean: 0.2 / 3, sd: 0.031180478223116176, cv: 0.4677 }, 'triangular', '')).toBe(
+      'Valor del modelo (moda): 0,05 · Distribución que se muestrea: media 0,06667, desviación 0,03118, CV 46,77 %',
+    );
+    expect(variableStatsText({ value: 10, mean: 10, sd: 1, cv: 0.1 }, 'normal', 'kPa')).toBe('Valor del modelo: 10 kPa · Distribución que se muestrea: media 10 kPa, desviación 1 kPa, CV 10 %');
+    expect(variableStatsText({ value: 0, mean: 0, sd: 0.02, cv: null }, 'normal', '')).toBe('Valor del modelo: 0 · Distribución que se muestrea: media 0, desviación 0,02');
+    expect(variableStatsText({ value: null, mean: null, sd: null, cv: null }, 'normal', '')).toBe('No se puede leer el valor del modelo de este campo.');
+    expect(variableStatsText({ value: 10, mean: null, sd: null, cv: null }, 'normal', 'kPa')).toBe('Valor del modelo: 10 kPa');
   });
   it('displayNumber: cuatro cifras significativas con coma, o raya si no hay número', () => {
     expect(displayNumber(1.15470053838)).toBe('1,155');
@@ -329,7 +376,7 @@ describe('confiabilidad y sensibilidad', () => {
     expect(evaluationCount({ variables: v, reliability: { method: 'monte_carlo', samples: 2500 } })).toBe(2500);
     expect(evaluationCount({ variables: v, reliability: { method: 'taylor' } })).toBe(5);
     expect(costText({ variables: v }, 1)).toBeNull();
-    expect(costText({ variables: v, reliability: { method: 'taylor' } }, 2)).toBe('Taylor: 5 evaluaciones de la superficie por método (2 por variable y una en la media), con 2 métodos.');
+    expect(costText({ variables: v, reliability: { method: 'taylor' } }, 2)).toBe('Taylor: 5 evaluaciones de la superficie por método (2 por variable y una en los valores del modelo), con 2 métodos.');
     expect(costText({ variables: v, reliability: { method: 'monte_carlo', samples: 200, mode: 'search_per_sample' } }, 1)).toBe('200 búsquedas completas por método, con 1 método: es mucho más lento que con la superficie fija.');
   });
 

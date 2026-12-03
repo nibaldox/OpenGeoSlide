@@ -83,6 +83,25 @@ describe('guardia antes de calcular', () => {
     expect(await guardSearchPerSample(base({ confirm: async () => false }).deps)).toBe('stop');
   });
 
+  it('E19d.9 (R-U-06): un modelo con errores locales va directo al cálculo normal: ni tope, ni medición, ni aviso de costo', async () => {
+    const { deps, log } = base({ localErrors: true, samples: 250 });
+    expect(await guardSearchPerSample(deps)).toBe('go');
+    expect(log).toEqual([]);
+  });
+
+  it('E19d.9 (R-U-06): avisa cuándo empieza y cuándo termina la medición (el botón «Calcular» se deshabilita y aparece «Cancelar cálculo» entre medio)', async () => {
+    const { deps, log } = base({ onMeasuring: (on) => log.push(`midiendo:${on}`) });
+    expect(await guardSearchPerSample(deps)).toBe('go');
+    expect(log[0]).toBe('midiendo:true');
+    expect(log[1]).toBe('analyze:sin bloque');
+    expect(log[2]).toBe('midiendo:false'); // antes del diálogo: el diálogo es modal y la medición ya terminó
+    expect(log[3]).toMatch(/^confirm:/);
+    // También si la medición falla o se cancela.
+    const { deps: d2, log: l2 } = base({ onMeasuring: (on) => l2.push(`midiendo:${on}`), analyze: async () => { throw Object.assign(new Error('x'), { name: 'EngineCancelledError' }); } });
+    expect(await guardSearchPerSample(d2)).toBe('stop');
+    expect(l2).toEqual(['midiendo:true', 'midiendo:false']);
+  });
+
   it('si la medición falla sigue (el cálculo normal informa el error); si se canceló, se detiene', async () => {
     expect(await guardSearchPerSample(base({ analyze: async () => { throw new Error('modelo inválido'); } }).deps)).toBe('go');
     const cancelled = Object.assign(new Error('Cálculo cancelado.'), { name: 'EngineCancelledError' });

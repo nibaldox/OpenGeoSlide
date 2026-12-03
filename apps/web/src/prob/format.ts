@@ -20,6 +20,13 @@ export function fixed(value: number | null | undefined, digits = 3): string {
   return /^-0(,0+)?$/.test(text) ? text.slice(1) : text;
 }
 
+/** `value` con hasta `digits` decimales y sin ceros finales: 19,7317 · 18 · 3,6 (valores con su unidad en las listas). «—» si no es finito. */
+export function trimmed(value: number | null | undefined, digits = 4): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const text = new Intl.NumberFormat('es', { minimumFractionDigits: 0, maximumFractionDigits: digits, useGrouping: false }).format(value);
+  return /^-0$/.test(text) ? '0' : text;
+}
+
 /** Entero sin separador de miles (muestras): 2000 → «2000», 100000 → «100000». Node y Chrome no coinciden en el agrupado de `es`, así que no se agrupa. */
 export function count(value: number): string {
   return integer.format(value);
@@ -53,6 +60,24 @@ export function pofCountText(pof: PofOut, nValid: number): string {
     return `0 de ${count(nValid)} muestras con FS < 1: PoF < 3/${count(nValid)} = ${percent(bound)}`;
   }
   return `${count(pof.count)} de ${count(nValid)} muestras con FS < 1: PoF = ${percent(pof.value)}`;
+}
+
+/** Cota de la regla de tres de una CDF sin muestras con FS < 1 (E19d.2): `n` muestras válidas y `bound` = 3/n (o la `upper_bound` del motor). */
+export interface ZeroCountBound {
+  n: number;
+  bound: number;
+}
+
+/**
+ * Rótulo de la CDF en FS = 1 (E19d.2). Con conteo 0 no es «0 %»: «P(FS < 1) < 3/500 = 0,6 %»; con conteo > 0, «P(FS < 1) = 99,3 %».
+ */
+export function cdfOneLabel(atOne: number, zero: ZeroCountBound | null): string {
+  return zero ? `P(FS < 1) < 3/${count(zero.n)} = ${percent(zero.bound)}` : `P(FS < 1) = ${percent(atOne)}`;
+}
+
+/** Lectura de la CDF en FS = 1 para el pie de la figura (E19d.2): «En FS = 1 la CDF vale 50 %» o «En las 500 muestras ninguna tuvo FS < 1 (cota 3/500 = 0,6 %)». */
+export function cdfOneReading(atOne: number, zero: ZeroCountBound | null): string {
+  return zero ? `En las ${count(zero.n)} muestras ninguna tuvo FS < 1 (cota 3/${count(zero.n)} = ${percent(zero.bound)})` : `En FS = 1 la CDF vale ${percent(atOne)}`;
 }
 
 /** Intervalo de Wilson al 95 % de la PoF por conteo. */

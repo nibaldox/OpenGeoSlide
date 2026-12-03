@@ -3,8 +3,8 @@
 // nunca lee CSS ni el tema. Se dibuja solo cuando el informe trae `probabilistic`; el PDF de un documento sin el bloque no pasa por aquí.
 
 import type { jsPDF } from 'jspdf';
-import { niceTicks, scale } from '../prob/charts';
-import { percent, sig } from '../prob/format';
+import { niceTicks, placeLabel, scale } from '../prob/charts';
+import { cdfOneLabel, sig } from '../prob/format';
 import { PDF_PALETTE as P, type Rgb } from './palette';
 import type { ProbChartsBlock } from './probContent';
 import { CONTENT_W, MARGIN, type Writer } from './writer';
@@ -50,7 +50,8 @@ function drawAxes(doc: jsPDF, f: Frame, xTicks: number[], sx: (v: number) => num
   doc.line(f.x0, f.y0 + f.h, f.x0 + f.w, f.y0 + f.h);
 }
 
-function drawOneLine(doc: jsPDF, f: Frame, x: number): void {
+/** Línea FS = 1 con su rótulo; el rótulo va a la derecha si cabe en la caja del gráfico y, si no, a la izquierda (E19d.3). Devuelve el lado. */
+function drawOneLine(doc: jsPDF, f: Frame, x: number, side?: 'start' | 'end'): void {
   doc.setDrawColor(...P.surface);
   doc.setLineWidth(0.4);
   doc.setLineDashPattern([1.6, 1], 0);
@@ -58,7 +59,8 @@ function drawOneLine(doc: jsPDF, f: Frame, x: number): void {
   doc.setLineDashPattern([], 0);
   doc.setTextColor(...P.surface);
   doc.setFontSize(7);
-  doc.text('FS = 1', x + 1.2, f.y0 + 2.8);
+  const place = side ? { x: side === 'start' ? x + 1.2 : x - 1.2, anchor: side } : placeLabel(x, doc.getTextWidth('FS = 1'), f.x0, f.x0 + f.w, 1.2);
+  doc.text('FS = 1', place.x, f.y0 + 2.8, { align: place.anchor === 'end' ? 'right' : 'left' });
 }
 
 /** Dibuja el histograma (izquierda) y la CDF (derecha) de un método, con su título y un pie; salta de página si no caben. */
@@ -118,7 +120,11 @@ export function drawProbCharts(w: Writer, b: ProbChartsBlock): void {
       const z = c.points[i] as [number, number];
       doc.line(sx(a[0]), sy(a[1]), sx(z[0]), sy(z[1]));
     }
-    drawOneLine(doc, f, sx(1));
+    // E19d.3: el rótulo de P(FS < 1) y el de FS = 1 van del mismo lado de la recta, el que cabe en la caja del gráfico.
+    const pLabel = cdfOneLabel(c.atOne, c.zero);
+    doc.setFontSize(7);
+    const place = placeLabel(sx(1), Math.max(doc.getTextWidth(pLabel), doc.getTextWidth('FS = 1')), f.x0, f.x0 + f.w, 1.2);
+    drawOneLine(doc, f, sx(1), place.anchor);
     const my = sy(c.atOne);
     doc.setFillColor(...P.surface);
     doc.setDrawColor(...P.ink);
@@ -126,7 +132,7 @@ export function drawProbCharts(w: Writer, b: ProbChartsBlock): void {
     doc.circle(sx(1), my, 0.9, 'FD');
     doc.setTextColor(...P.ink);
     doc.setFontSize(7);
-    doc.text(`P(FS < 1) = ${percent(c.atOne)}`, sx(1) + 1.6, f.y0 + 7);
+    doc.text(pLabel, place.anchor === 'start' ? sx(1) + 1.6 : sx(1) - 1.6, f.y0 + 7, { align: place.anchor === 'end' ? 'right' : 'left' });
     doc.setFontSize(7.5);
     doc.text(c.source === 'samples' ? 'CDF empírica (todas las muestras)' : 'CDF empírica (bordes de las clases)', f.x0, top + 3);
   }

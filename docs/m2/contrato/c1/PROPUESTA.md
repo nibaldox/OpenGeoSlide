@@ -729,14 +729,14 @@ comillas dobles para valores de enumeración, «debe estar en [a, b], no x», «
 'x'». La compuerta: `analysis.probabilistic requiere version "0.9"` (`docs/formato-ogs-json.md:496`, «Compuerta de
 versión»; el **primer** campo que la exige es el propio bloque, porque `deny_unknown_fields` deja todo lo demás dentro).
 `ref_prob.py` (`validate_probabilistic`) implementa **exactamente** estos textos y `sondas/s10_errores.py` los dispara uno
-a uno, 38 casos con el texto exacto (salida en `sondas/s10_errores.out.txt`).
+a uno, 43 casos con el texto exacto (salida en `sondas/s10_errores.out.txt`; E-12b y E-04c a E-04f son de E19c y E19d).
 
 | Id | Condición | Texto (`InvalidModel: …`) |
 |---|---|---|
 | E-01 | versión < 0.9 con el bloque | `analysis.probabilistic requiere version "0.9"` |
 | E-02 | `variables` vacío | `analysis.probabilistic.variables está vacío` |
 | E-03 | sin `reliability` ni `sensitivity` | `analysis.probabilistic requiere reliability, sensitivity o ambos` |
-| E-04 | id vacío | `el id de la variable {i} está vacío: debe tener al menos un carácter` |
+| E-04 | id vacío o con espacios al inicio o al final (E19d.8; los de `char::is_whitespace` de Rust, la propiedad Unicode White_Space) | `el id de la variable {i} está vacío o tiene espacios al inicio o al final` |
 | E-04b | id repetido | `id de variable duplicado: '{id}'` |
 | E-05 | `target` sin forma única | `la variable '{id}' debe tener exactamente un target: {material, param}, {water} o {seismic}` |
 | E-06 | material inexistente | `la variable '{id}' usa el material '{m}', que no existe` |

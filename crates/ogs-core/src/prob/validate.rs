@@ -194,9 +194,11 @@ fn validate_variable<'a>(
     seen: &mut Vec<(TargetKey, &'a str)>,
 ) -> Result<Variable, OgsError> {
     let id = v.id.as_str();
-    if id.is_empty() {
+    // E-04 (E19d.8): empty, or with spaces at the start or at the end (`trim` is the Unicode `White_Space` set that the
+    // reference and the web copy). An id of spaces gave blank CSV headers and table rows.
+    if id.is_empty() || id.trim() != id {
         return Err(invalid(format!(
-            "el id de la variable {i} está vacío: debe tener al menos un carácter"
+            "el id de la variable {i} está vacío o tiene espacios al inicio o al final"
         )));
     }
     if done.iter().any(|o| o.id == id) {

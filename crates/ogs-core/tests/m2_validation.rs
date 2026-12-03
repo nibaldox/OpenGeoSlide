@@ -1,6 +1,6 @@
 //! M2-0 (`briefs/09_CONTRATOS_M2.md`, E19a): the validation E-01 to E-22 of `analysis.probabilistic`, one test per text.
 //!
-//! The 38 cases of `docs/m2/contrato/c1/sondas/s10_errores.py` (and their `.out.txt`) are the oracle of the texts: each
+//! The 43 cases of `docs/m2/contrato/c1/sondas/s10_errores.py` (and their `.out.txt`) are the oracle of the texts: each
 //! one is a test here, with the same document and the same message. Then the additions of E19a (`strength_gradient`,
 //! `ru` only in `mohr_coulomb`), the order of the checks and the values that `validate` returns.
 //!
@@ -128,11 +128,42 @@ rejects!(
     set(doc(vec![var(json!({}))]), "reliability", Value::Null),
     "analysis.probabilistic requiere reliability, sensitivity o ambos",
 );
+/// E-04 (E19d.8): the id is neither empty nor has spaces at the start or at the end.
+const E04: &str = "el id de la variable 0 está vacío o tiene espacios al inicio o al final";
+rejects!(e04_empty_id, doc(vec![var(json!({"id": ""}))]), E04);
+rejects!(e04c_blank_id, doc(vec![var(json!({"id": "   "}))]), E04);
+rejects!(e04c_leading_space, doc(vec![var(json!({"id": " x"}))]), E04);
 rejects!(
-    e04_empty_id,
-    doc(vec![var(json!({"id": ""}))]),
-    "el id de la variable 0 está vacío: debe tener al menos un carácter",
+    e04c_trailing_space,
+    doc(vec![var(json!({"id": "x "}))]),
+    E04
 );
+rejects!(e04c_trailing_tab, doc(vec![var(json!({"id": "x\t"}))]), E04);
+// The set of spaces is the one of `char::is_whitespace` (the Unicode `White_Space` property): U+0085 and U+00A0 are spaces,
+// the byte-order mark U+FEFF is not.
+rejects!(
+    e04c_next_line,
+    doc(vec![var(json!({"id": "\u{0085}x"}))]),
+    E04
+);
+rejects!(
+    e04c_no_break_space,
+    doc(vec![var(json!({"id": "x\u{00A0}"}))]),
+    E04
+);
+rejects!(
+    e04c_the_id_in_the_second_variable_is_the_index_1,
+    doc(vec![var(json!({})), on(" y", "friction_angle")]),
+    "el id de la variable 1 está vacío o tiene espacios al inicio o al final"
+);
+
+#[test]
+fn e04c_spaces_inside_the_id_and_other_characters_are_accepted() {
+    for id in ["a b", "c'", "x\u{FEFF}", "\u{FEFF}x", "cohesión 1"] {
+        let vars = accepted(&doc(vec![var(json!({ "id": id }))]));
+        assert_eq!(vars[0].id, id);
+    }
+}
 rejects!(
     e04b_repeated_id,
     doc(vec![var(json!({})), on("x", "friction_angle")]),

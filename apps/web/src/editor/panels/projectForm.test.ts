@@ -148,6 +148,14 @@ describe('R8 A-02: cambio de unidades con opción de convertir', () => {
     expect(text).toMatch(/γ.*c.*q/s);
     expect(text).toContain('Ctrl+Z');
   });
+  it('E19d.9 (R-U-12): con variables probabilísticas, el diálogo dice que también convierte su desviación, mínimo y máximo; sin ellas no lo menciona', () => {
+    const con = unitsChangeDialog({ kind: 'SI' }, 'imperial', true).options[0]!.description;
+    expect(con).toContain('las variables probabilísticas');
+    expect(con).toContain('desviación, el mínimo y el máximo');
+    expect(con).toContain('No cambian φ, ru, kh, kv ni los ángulos');
+    expect(unitsChangeDialog({ kind: 'SI' }, 'imperial').options[0]!.description).not.toContain('probabilísticas');
+    expect(unitsChangeDialog({ kind: 'SI' }, 'imperial', false).options[0]!.description).not.toContain('probabilísticas');
+  });
   it('«Solo cambiar la etiqueta» conserva la advertencia actual (los números no cambian)', () => {
     const d = unitsChangeDialog({ kind: 'SI' }, 'imperial');
     const label = d.options[1]!;

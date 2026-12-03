@@ -24,8 +24,8 @@ import { useDraft, useStoreSelector } from './useStoreSelector';
 import './project.css';
 
 /** Diálogo del cambio de unidades. El foco inicial va a la opción por defecto («Convertir los valores»). */
-function UnitsDialog({ from, to, onChoose }: { from: ReturnType<typeof currentUnits>; to: UnitsKind; onChoose: (choice: UnitsChoice) => void }) {
-  const dialog = unitsChangeDialog(from, to);
+function UnitsDialog({ from, to, hasProbabilistic, onChoose }: { from: ReturnType<typeof currentUnits>; to: UnitsKind; hasProbabilistic: boolean; onChoose: (choice: UnitsChoice) => void }) {
+  const dialog = unitsChangeDialog(from, to, hasProbabilistic);
   const defaultRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
   return (
@@ -60,6 +60,8 @@ function UnitsDialog({ from, to, onChoose }: { from: ReturnType<typeof currentUn
 export function ProjectPanel({ store }: { store: EditorStore }) {
   const meta = useStoreSelector(store, (s) => s.doc.meta);
   const units = useStoreSelector(store, (s) => s.doc.units);
+  // E19d.9 (R-U-12): el diálogo de unidades nombra las variables probabilísticas cuando las hay (su sd, min y max también se convierten).
+  const hasProbabilistic = useStoreSelector(store, (s) => (s.doc.analysis.probabilistic?.variables.length ?? 0) > 0);
   const [pendingUnits, setPendingUnits] = useState<UnitsKind | null>(null);
   const [unitsNotice, setUnitsNotice] = useState<UnitsNotice | null>(null);
   const notesId = useId();
@@ -174,7 +176,7 @@ export function ProjectPanel({ store }: { store: EditorStore }) {
           ) : null}
         </div>
       </div>
-      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} onChoose={onUnitsChoice} /> : null}
+      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} hasProbabilistic={hasProbabilistic} onChoose={onUnitsChoice} /> : null}
     </PanelSection>
   );
 }

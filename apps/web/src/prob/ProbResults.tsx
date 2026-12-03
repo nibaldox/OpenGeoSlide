@@ -3,23 +3,27 @@
 // Vive en la vista «Resultados» (`ResultsView`) bajo la tabla de métodos. Solo se monta si el informe trae `probabilistic`.
 
 import type { ReactNode } from 'react';
-import type { AnalysisReport, MethodKind, PofBounds, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, SensitivityMethodOut } from '../engine/types';
+import type { AnalysisReport, CorrelationAchieved, MethodKind, ProbVariableOut, ProbabilisticReport, ReliabilityMethodOut, SensitivityMethodOut, TaylorNotAtMean } from '../engine/types';
 import { METHOD_LABELS } from '../ui/methodLabels';
 import type { ModelDoc } from '../editor/types';
 import { isImperialUnits } from '../editor/state/units';
 import { convergedFos } from '../analysis/runner';
 import { CdfFigure, HistogramFigure, SensitivityFigure, TornadoFigure } from './ProbCharts';
-import { boundsText, count, fixed, limitsText, pofCountText, percent, raw, wilsonText } from './format';
+import { boundsText, count, fixed, limitsText, pofCountText, percent, raw, trimmed, wilsonText } from './format';
 import {
+  CORRELATION_ACHIEVED_NOTE,
   DIST_LABEL,
+  WILSON_LHS_NOTE,
   MODE_LABEL,
   RELIABILITY_LABEL,
   describeProbWarnings,
   failureText,
   seenByText,
   surfaceText,
+  taylorFailureText,
   targetLabel,
   targetUnit,
+  type ProbWarningContext,
 } from './texts';
 import './prob.css';
 
@@ -27,8 +31,8 @@ function lengthOf(units: string | undefined | null): 'm' | 'ft' {
   return isImperialUnits(units) ? 'ft' : 'm';
 }
 
-function Notes({ codes, label, bounds }: { codes: readonly string[]; label: string; bounds?: PofBounds }) {
-  const items = describeProbWarnings(codes, { bounds });
+function Notes({ codes, label, ctx }: { codes: readonly string[]; label: string; ctx?: ProbWarningContext }) {
+  const items = describeProbWarnings(codes, ctx);
   const notes = items.filter((w) => w.severity === 'nota');
   const avisos = items.filter((w) => w.severity === 'aviso');
   return (
@@ -82,16 +86,16 @@ function VariablesTable({
   return (
     <div className="results pr-table-wrap" tabIndex={0} role="region" aria-label="Variables aleatorias del análisis">
       <table data-testid="prob-variables">
-        <caption className="visually-hidden">Variables aleatorias: distribución, media y desviación nominales y efectivas, truncamiento y fuente</caption>
+        <caption className="visually-hidden">Variables aleatorias: distribución, valor del modelo y desviación nominal, media y desviación de la distribución que se muestrea, truncamiento y fuente</caption>
         <thead>
           <tr>
             <th scope="col">Variable</th>
             <th scope="col">Campo</th>
             <th scope="col">Distribución</th>
-            <th scope="col">Media (valor del modelo)</th>
+            <th scope="col">Valor del modelo</th>
             <th scope="col">Desviación nominal</th>
-            <th scope="col">Media efectiva</th>
-            <th scope="col">Desviación efectiva</th>
+            <th scope="col">Media de la distribución</th>
+            <th scope="col">Desviación de la distribución</th>
             <th scope="col">Límites</th>
             <th scope="col">Fuente</th>
           </tr>
@@ -121,14 +125,79 @@ function VariablesTable({
   );
 }
 
+/**
+ * Las muestras (o evaluaciones de Taylor) válidas y fallidas, con las causas, lo que dan los otros métodos en las fallidas y, en Taylor,
+ * cuál de las 2n + 1 evaluaciones falló. Se muestran también sin estadísticos (E19d.4): con `prob_no_valid_samples` o
+ * `taylor_evaluation_failed` son justo lo que el ingeniero necesita para diagnosticar.
+ */
+function CountRows({ method: m, label, taylorOnly }: { method: ReliabilityMethodOut; label: string; taylorOnly: boolean }) {
+  return (
+    <>
+      <Row label={taylorOnly ? 'Evaluaciones válidas (2n + 1)' : 'Muestras válidas'} testId="n-valid" value={m.n_valid}>
+        {count(m.n_valid)}
+      </Row>
+      <Row label={taylorOnly ? 'Evaluaciones fallidas' : 'Muestras fallidas'} testId="n-failed" value={m.n_failed}>
+        {count(m.n_failed)}
+        {m.failures_seen_by && m.failures_seen_by.length > 0 && (
+          <ul className="pr-failures pr-seen" aria-label={`Qué dan los otros métodos en las muestras fallidas de ${label}`} data-testid="prob-seen-by">
+            {m.failures_seen_by.map((s) => (
+              <li key={s.method} data-method={s.method} data-converged={s.n_converged} data-below-one={s.n_below_one}>
+                {seenByText(m.n_failed, s, METHOD_LABELS[s.method] ?? s.method)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {m.failures.length > 0 && (
+          <ul className="pr-failures" aria-label={`Causas de las muestras fallidas: ${label}`} data-testid="prob-failures">
+            {m.failures.map((f) => (
+              <li key={`${f.status}:${f.reason}`} data-count={f.count}>
+                {count(f.count)} · {failureText(f)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {m.failed_evaluations && m.failed_evaluations.length > 0 && (
+          <ul className="pr-failures" aria-label={`Evaluaciones de Taylor que fallaron: ${label}`} data-testid="prob-failed-evaluations">
+            {m.failed_evaluations.map((f, i) => (
+              <li key={i} data-variable={f.variable ?? ''} data-direction={f.direction}>
+                {taylorFailureText(f)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Row>
+    </>
+  );
+}
+
+/** Las variables de Taylor cuya distribución muestreada tiene otra media o desviación (E19c.2): lo que acompaña al aviso `taylor_not_at_mean`. */
+function NotAtMeanList({ items, unitOf, label }: { items: readonly TaylorNotAtMean[]; unitOf: (id: string) => string; label: string }) {
+  return (
+    <ul className="pr-failures pr-not-at-mean" aria-label={`Variables con otra media o desviación que las de Taylor: ${label}`} data-testid="prob-not-at-mean">
+      {items.map((n) => {
+        const u = unitOf(n.variable);
+        const x = (v: number): string => `${trimmed(v)}${u ? ` ${u}` : ''}`;
+        return (
+          <li key={n.variable} data-variable={n.variable} data-effective-mean={raw(n.effective_mean)} data-effective-sd={raw(n.effective_sd)}>
+            {`${n.variable}: valor del modelo ${x(n.value)}, σ nominal ${x(n.sd)}; distribución con media ${x(n.effective_mean)} y σ ${x(n.effective_sd)}`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 interface CardProps {
   method: ReliabilityMethodOut;
   fosDeterministic: number | null;
   length: 'm' | 'ft';
   taylorOnly: boolean;
+  unitOf: (id: string) => string;
+  /** El método de confiabilidad es el hipercubo latino (E19c.7: Wilson es ahí una aproximación). */
+  latin: boolean;
 }
 
-function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardProps) {
+function MethodCard({ method: m, fosDeterministic, length, taylorOnly, unitOf, latin }: CardProps) {
   const label = METHOD_LABELS[m.method as MethodKind] ?? m.method;
   const noStats = m.status !== 'converged' || !m.fos;
   return (
@@ -138,7 +207,13 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
         {surfaceText(m.surface, length)}
       </p>
       {noStats ? (
-        <Notes codes={m.message ? [m.message, ...m.warnings] : m.warnings} label={label} />
+        <>
+          {/* E19d.4: sin estadísticos igual van las válidas, las fallidas y sus causas: son lo que explica el estado. */}
+          <dl className="pr-kv">
+            <CountRows method={m} label={label} taylorOnly={taylorOnly} />
+          </dl>
+          <Notes codes={m.message ? [m.message, ...m.warnings] : m.warnings} label={label} />
+        </>
       ) : (
         <>
           <dl className="pr-kv">
@@ -150,6 +225,11 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
                 <span className="small muted pr-ci" data-testid="pof-ci" data-low={raw(m.pof.ci_low)} data-high={raw(m.pof.ci_high)}>
                   {wilsonText(m.pof)}
                 </span>
+                {latin ? (
+                  <span className="small muted pr-ci" data-testid="pof-wilson-lhs">
+                    {WILSON_LHS_NOTE}
+                  </span>
+                ) : null}
                 {m.pof.bounds ? (
                   <span className="small pr-ci" data-testid="pof-bounds" data-low={raw(m.pof.bounds.low)} data-high={raw(m.pof.bounds.high)}>
                     Cotas con las {count(m.n_failed)} fallidas (como seguras / como fallas): {boundsText(m.pof.bounds)}
@@ -174,13 +254,20 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
               {percent(m.beta?.pof_normal)}
             </Row>
             {fosDeterministic !== null && (
-              <Row label="FS determinista (en la media)" testId="fos-det" value={fosDeterministic}>
+              <Row label="FS determinista (en los valores del modelo)" testId="fos-det" value={fosDeterministic}>
                 {fixed(fosDeterministic, 3)}
               </Row>
             )}
-            <Row label={taylorOnly ? 'μ del FS = F(μ)' : 'μ del FS'} testId="fos-mean" value={m.fos?.mean}>
-              {fixed(m.fos?.mean, 3)}
-            </Row>
+            {taylorOnly ? (
+              // E19c.2: Taylor no tiene media; el centro del método de Duncan (2000) es el FS en los valores del modelo.
+              <Row label="FS en los valores del modelo" testId="fos-at-model" value={m.fos?.at_model_values ?? m.taylor?.fos_at_model_values}>
+                {fixed(m.fos?.at_model_values ?? m.taylor?.fos_at_model_values, 3)}
+              </Row>
+            ) : (
+              <Row label="μ del FS" testId="fos-mean" value={m.fos?.mean}>
+                {fixed(m.fos?.mean, 3)}
+              </Row>
+            )}
             <Row label="σ del FS" testId="fos-sd" value={m.fos?.sd}>
               {fixed(m.fos?.sd, 4)}
             </Row>
@@ -197,41 +284,19 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
                 </Row>
               </>
             )}
-            <Row label={taylorOnly ? 'Evaluaciones válidas (2n + 1)' : 'Muestras válidas'} testId="n-valid" value={m.n_valid}>
-              {count(m.n_valid)}
-            </Row>
-            <Row label={taylorOnly ? 'Evaluaciones fallidas' : 'Muestras fallidas'} testId="n-failed" value={m.n_failed}>
-              {count(m.n_failed)}
-              {m.failures_seen_by && m.failures_seen_by.length > 0 && (
-                <ul className="pr-failures pr-seen" aria-label={`Qué dan los otros métodos en las muestras fallidas de ${label}`} data-testid="prob-seen-by">
-                  {m.failures_seen_by.map((s) => (
-                    <li key={s.method} data-method={s.method} data-converged={s.n_converged} data-below-one={s.n_below_one}>
-                      {seenByText(m.n_failed, s, METHOD_LABELS[s.method] ?? s.method)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {m.failures.length > 0 && (
-                <ul className="pr-failures" aria-label={`Causas de las muestras fallidas: ${label}`} data-testid="prob-failures">
-                  {m.failures.map((f) => (
-                    <li key={`${f.status}:${f.reason}`} data-count={f.count}>
-                      {count(f.count)} · {failureText(f)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Row>
+            <CountRows method={m} label={label} taylorOnly={taylorOnly} />
           </dl>
-          <Notes codes={m.warnings} label={label} bounds={m.pof?.bounds} />
+          <Notes codes={m.warnings} label={label} ctx={{ bounds: m.pof?.bounds, notAtMean: m.taylor?.not_at_mean }} />
+          {m.taylor?.not_at_mean && m.taylor.not_at_mean.length > 0 ? <NotAtMeanList items={m.taylor.not_at_mean} unitOf={unitOf} label={label} /> : null}
           {m.taylor ? (
             <div className="results pr-table-wrap" tabIndex={0} role="region" aria-label={`Términos de Taylor: ${label}`}>
               <table data-testid="prob-taylor">
-                <caption className="visually-hidden">{label}: términos de Taylor (FOSM), FS con cada variable un paso arriba y un paso abajo</caption>
+                <caption className="visually-hidden">{label}: términos de Taylor (FOSM, método de Duncan 2000), FS con cada variable un paso arriba y un paso abajo desde su valor del modelo</caption>
                 <thead>
                   <tr>
                     <th scope="col">Variable</th>
-                    <th scope="col">FS (μ + σ)</th>
-                    <th scope="col">FS (μ − σ)</th>
+                    <th scope="col">FS (valor + σ)</th>
+                    <th scope="col">FS (valor − σ)</th>
                     <th scope="col">ΔF/2</th>
                   </tr>
                 </thead>
@@ -257,6 +322,52 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
         </>
       )}
     </article>
+  );
+}
+
+/**
+ * E19c.4: las correlaciones que tienen las muestras físicas (Pearson y Spearman) junto a la ρ declarada, que es la de los puntajes normales de la
+ * cópula. Plegada: es un detalle para quien compara la entrada con lo logrado.
+ */
+function CorrelationAchievedDetails({ prob, achieved }: { prob: ProbabilisticReport; achieved: CorrelationAchieved }) {
+  const pairs = prob.correlation.flatMap((row, i) => row.map((rho, j) => ({ i, j, rho }))).filter((c) => c.i < c.j && c.rho !== 0);
+  if (pairs.length === 0) return null;
+  return (
+    <details className="pr-details" data-testid="prob-correlation-achieved">
+      <summary>Correlación lograda por las muestras ({pairs.length} {pairs.length === 1 ? 'par' : 'pares'})</summary>
+      <div className="results pr-table-wrap" tabIndex={0} role="region" aria-label="Correlación declarada y lograda por las muestras">
+        <table data-testid="prob-correlation-achieved-table">
+          <caption className="visually-hidden">Correlación lograda por las muestras: ρ declarado (puntajes normales), Pearson y Spearman de los valores</caption>
+          <thead>
+            <tr>
+              <th scope="col">Par</th>
+              <th scope="col">ρ declarado (puntajes normales)</th>
+              <th scope="col">Pearson logrado</th>
+              <th scope="col">Spearman logrado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pairs.map((c) => {
+              const pearson = achieved.pearson[c.i]?.[c.j];
+              const spearman = achieved.spearman[c.i]?.[c.j];
+              return (
+                <tr key={`${c.i}-${c.j}`}>
+                  <th scope="row">{`${prob.variables[c.i]?.id} ~ ${prob.variables[c.j]?.id}`}</th>
+                  <td className="num">{fixed(c.rho, 3)}</td>
+                  <td className="num" data-testid={`ca-pearson-${c.i}-${c.j}`} data-value={raw(pearson)}>
+                    {fixed(pearson, 3)}
+                  </td>
+                  <td className="num" data-testid={`ca-spearman-${c.i}-${c.j}`} data-value={raw(spearman)}>
+                    {fixed(spearman, 3)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">{CORRELATION_ACHIEVED_NOTE}</p>
+    </details>
   );
 }
 
@@ -326,9 +437,10 @@ export function ProbResults({
           </p>
         )}
       </details>
+      {rel?.correlation_achieved ? <CorrelationAchievedDetails prob={prob} achieved={rel.correlation_achieved} /> : null}
       {rel?.results.map((m) => {
         const det = report.results.find((r) => r.method === m.method);
-        return <MethodCard key={m.method} method={m} fosDeterministic={convergedFos(det)} length={length} taylorOnly={taylorOnly} />;
+        return <MethodCard key={m.method} method={m} fosDeterministic={convergedFos(det)} length={length} taylorOnly={taylorOnly} unitOf={unitOf} latin={rel?.method === 'latin_hypercube'} />;
       })}
       {prob.sensitivity?.results.map((s) => (
         <SensitivitySection key={s.method} s={s} report={report} unitOf={unitOf} length={length} />

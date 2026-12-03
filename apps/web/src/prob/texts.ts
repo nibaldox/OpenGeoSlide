@@ -3,7 +3,7 @@
 // entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
 
 import { describeWarning } from '../engine/warnings';
-import type { FailureCount, FailureSeenBy, PofBounds, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import type { FailureCount, FailureSeenBy, PofBounds, TaylorFailure, TaylorNotAtMean, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
 import { fixed, percent } from './format';
 
 export type ProbSeverity = 'nota' | 'aviso';
@@ -17,6 +17,8 @@ export interface ProbWarning {
 /** Lo que algunos textos citan del método que emitió el código (E19b.3: las cotas de la PoF). */
 export interface ProbWarningContext {
   bounds?: PofBounds;
+  /** E19c.2: las variables de Taylor cuya distribución tiene otra media o desviación (`taylor.not_at_mean`). */
+  notAtMean?: readonly TaylorNotAtMean[];
 }
 
 interface Entry {
@@ -56,11 +58,33 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
     text: ({ bounds }) =>
       `Las muestras que no convergieron podrían cambiar la PoF: ${bounds ? `entre ${percent(bounds.low)} y ${percent(bounds.high)}` : 'ver las cotas de la tarjeta'}. Revise las fallidas o use otro método.`,
   },
+  taylor_evaluation_failed: {
+    severity: 'aviso',
+    text: 'Alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido: sin todas las diferencias no hay σ del FS ni índices de confiabilidad. Vea cuál falló y su causa; use Monte Carlo o LHS, que descartan las muestras fallidas.',
+  },
+  // E19c.2: el texto del contrato, con la lista de variables; la media y σ efectivas de cada una van en la lista que acompaña al aviso.
+  taylor_not_at_mean: {
+    severity: 'aviso',
+    text: ({ notAtMean }) =>
+      `Taylor evalúa en los valores del modelo con las desviaciones nominales (Duncan 2000). En ${notAtMean && notAtMean.length > 0 ? notAtMean.map((n) => n.variable).join(', ') : 'alguna variable'}, ` +
+      'la distribución que se muestrea tiene otra media o desviación (truncamiento o distribución asimétrica): su β y su Φ(−β) pueden diferir mucho de los de Monte Carlo o LHS. Use Monte Carlo o LHS.',
+  },
   prob_no_valid_samples: {
     severity: 'aviso',
     text: 'Quedaron menos de 2 muestras válidas: no hay estadísticos ni índices de confiabilidad para este método.',
   },
 };
+
+/**
+ * La frase de E19c.4 junto a la correlación lograda: ρ es la de los puntajes normales de la cópula, no el Pearson de los valores físicos.
+ * La comparten la tarjeta y el PDF.
+ */
+/** E19c.7: el intervalo de Wilson supone ensayos independientes; con LHS es una aproximación (en la práctica conservadora). */
+export const WILSON_LHS_NOTE = 'Con LHS el intervalo de Wilson es una aproximación: supone ensayos independientes y LHS reduce la varianza, así que en la práctica es conservador.';
+
+export const CORRELATION_ACHIEVED_NOTE =
+  'ρ es la correlación de los puntajes normales de la cópula gaussiana, no el Pearson de los valores físicos: con truncamiento o distribuciones asimétricas los valores logrados difieren ' +
+  '(ρ = −0,9 con c y φ truncadas da Pearson −0,84). Pearson y Spearman se calculan con todas las muestras, válidas o no.';
 
 /** Texto de un código de M2; uno desconocido se muestra tal cual y como aviso (nunca se oculta, como en `engine/warnings.ts`). */
 export function describeProbWarning(code: string, ctx: ProbWarningContext = {}): ProbWarning {
@@ -100,6 +124,14 @@ function firstSentence(text: string): string {
   const cut = text.search(/[.;]\s/);
   const head = cut > 0 ? text.slice(0, cut) : text.replace(/[.]$/, '');
   return head.length > 140 ? `${head.slice(0, 137)}…` : head;
+}
+
+/** Una evaluación de Taylor que falló (E19c.5): «phi, un paso arriba: No convergió: …» o «En los valores del modelo: …». La causa del motor es «<estado>: <razón>». */
+export function taylorFailureText(f: TaylorFailure): string {
+  const m = /^(\w+): (.*)$/.exec(f.cause);
+  const cause = m && m[1] && m[1] in STATUS_LABEL ? failureText({ status: m[1] as SolveStatus, reason: m[2] ?? '' }) : f.cause;
+  const where = f.direction === 'model_values' ? 'En los valores del modelo' : `${f.variable ?? '—'}, un paso ${f.direction === 'plus' ? 'arriba' : 'abajo'}`;
+  return `${where}: ${cause}`;
 }
 
 /** Causa guardada en `samples.failure` («<estado>: <razón>», texto del motor). */

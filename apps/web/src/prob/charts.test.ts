@@ -1,7 +1,7 @@
 // M2-WB: modelos de datos de los gráficos probabilísticos (histograma, CDF, sensibilidad y tornado), sin DOM.
 import { describe, expect, it } from 'vitest';
 import type { SensitivityVar } from '../engine/types';
-import { cdfModel, fsDomain, histogramModel, niceTicks, scale, sensitivityModel, tornadoModel, validFos } from './charts';
+import { cdfModel, fsDomain, histogramModel, niceTicks, placeLabel, scale, sensitivityModel, tornadoModel, validFos } from './charts';
 
 describe('histograma', () => {
   const counts = Array.from({ length: 30 }, (_, i) => (i === 0 ? 1 : i + 1));
@@ -105,5 +105,35 @@ describe('escalas', () => {
     const [a, b] = fsDomain(1.4, 1.6);
     expect(a).toBeLessThan(1);
     expect(b).toBeGreaterThan(1.6);
+  });
+});
+
+describe('E19d.2 y E19d.3: CDF con conteo 0 y rótulos dentro del área', () => {
+  it('con conteo 0 el modelo trae la cota de la regla de tres (la del motor o 3/N)', () => {
+    const h = { min: 1.2, max: 2, counts: Array(30).fill(10) };
+    const a = cdfModel({ histogram: h, samples: undefined, pof: { count: 0, value: 0, ci_low: 0, ci_high: 0.01, upper_bound: 0.0099 }, n_valid: 300 })!;
+    expect(a.zero).toEqual({ n: 300, bound: 0.0099 });
+    const b = cdfModel({ histogram: h, samples: undefined, pof: undefined, n_valid: 300 })!;
+    expect(b.zero).toEqual({ n: 300, bound: 3 / 300 });
+    const fos = Array.from({ length: 500 }, (_, i) => 2 + i / 500);
+    const c = cdfModel({ samples: { variables: [], values: [], fos, failure: [] }, n_valid: 500, histogram: undefined, pof: undefined })!;
+    expect(c.zero).toEqual({ n: 500, bound: 3 / 500 });
+  });
+
+  it('con conteo > 0 no hay cota', () => {
+    const fos = [0.8, 1.2, 1.3, 1.4];
+    expect(cdfModel({ samples: { variables: [], values: [], fos, failure: [] }, n_valid: 4, histogram: undefined, pof: undefined })!.zero).toBeNull();
+  });
+
+  it('placeLabel: a la derecha de la recta si cabe; si no, a la izquierda con anclaje al final; nunca fuera de [min, max]', () => {
+    expect(placeLabel(100, 80, 52, 506, 4)).toEqual({ x: 104, anchor: 'start' });
+    expect(placeLabel(480, 80, 52, 506, 4)).toEqual({ x: 476, anchor: 'end' });
+    expect(placeLabel(495, 78, 52, 506, 4)).toEqual({ x: 491, anchor: 'end' });
+    for (const x of [52, 100, 250, 400, 450, 480, 506]) {
+      const p = placeLabel(x, 120, 52, 506, 4);
+      const left = p.anchor === 'start' ? p.x : p.x - 120;
+      expect(left).toBeGreaterThanOrEqual(52);
+      expect(left + 120).toBeLessThanOrEqual(506);
+    }
   });
 });

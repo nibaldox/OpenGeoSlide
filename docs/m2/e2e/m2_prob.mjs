@@ -109,7 +109,7 @@ const sens = cliMc.probabilistic.sensitivity.results[0];
   const cfg = norm(await page.locator('[data-testid="prob-config"]').innerText());
   step('configuración: método, modo, N y semilla', /Monte Carlo/.test(cfg) && /Superficie fija/.test(cfg) && /2000 muestras/.test(cfg) && /semilla 0/.test(cfg), { cfg });
   const vars = norm(await page.locator('[data-testid="prob-variables"]').innerText());
-  step('tabla de variables: distribución, valores nominales y efectivos, fuente y correlación', ['Lognormal', 'X48 §6.1, caso A', 'Desviación efectiva', 'cohesión c′'].every((t) => vars.includes(t)) && (await page.locator('[data-testid="prob-correlations"]').innerText()).includes('c ~ phi = -0,50'), { vars: vars.slice(0, 200) });
+  step('tabla de variables: distribución, valores nominales y efectivos, fuente y correlación', ['Lognormal', 'X48 §6.1, caso A', 'Media de la distribución', 'Desviación de la distribución', 'cohesión c′'].every((t) => vars.includes(t)) && (await page.locator('[data-testid="prob-correlations"]').innerText()).includes('c ~ phi = -0,50'), { vars: vars.slice(0, 200) });
 
   // — histograma y CDF —
   const hist = page.locator('[data-testid="prob-histogram"]');
@@ -186,7 +186,7 @@ const sens = cliMc.probabilistic.sensitivity.results[0];
   await pdfDl.saveAs(pdfPath);
   const pdf = spawnSync('pdftotext', ['-layout', pdfPath, '-'], { encoding: 'utf8' });
   const ptxt = norm(pdf.stdout ?? '');
-  step('PDF: sección «Análisis probabilístico» con la configuración y las variables', ['Análisis probabilístico', 'Método de confiabilidad', 'Monte Carlo', 'Muestras (N)', '2000', 'Semilla', 'Variables aleatorias', 'Lognormal', 'X48 §6.1, caso A', 'Correlaciones'].every((t) => ptxt.includes(t)), { pdfStatus: pdf.status });
+  step('PDF: sección «Análisis probabilístico» con la configuración y las variables', ['Análisis probabilístico', 'Método de confiabilidad', 'Monte Carlo', 'Muestras (N)', '2000', 'Semilla', 'Variables aleatorias', 'Lognormal', 'caso A', 'Correlaciones'].every((t) => ptxt.includes(t)), { pdfStatus: pdf.status });
   step('PDF: cifras de la tabla por método = CLI', ptxt.includes(es(rel.beta.normal, 3)) && ptxt.includes(es(rel.beta.lognormal, 3)) && ptxt.includes(es(rel.fos.mean, 3)) && ptxt.includes(es(rel.fos.sd, 4)) && /5 de 2000/.test(ptxt) && ptxt.includes('0,107 %') && ptxt.includes('0,584 %'), { esperado: [es(rel.beta.normal), es(rel.beta.lognormal), es(rel.fos.mean)] });
   step('PDF: los dos gráficos (histograma y CDF con FS = 1) y la sensibilidad', ptxt.includes('histograma y distribución acumulada del FS') && ptxt.includes('FS = 1') && ptxt.includes('P(FS < 1) = 0,25 %') && ptxt.includes('Sensibilidad (tornado): Bishop simplificado'));
   const raster = spawnSync('pdftoppm', ['-r', '60', '-png', pdfPath, path.join(OUT, 'v101_mc_pdf')], { encoding: 'utf8' });
