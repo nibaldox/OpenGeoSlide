@@ -6,12 +6,15 @@
 //   T. un talud recién creado (origen vivo) desde un muro en voladizo (Craig), un berlinés (FHWA) y una tablestaca (Das), cada uno con una búsqueda que
 //      cruza el muro, «Convertir los valores» a imperial, «Dividir región» sobre el muro y la vuelta a SI;
 //   D. DXF: «Agregar» una capa de suelo a un modelo con muro (bloquea) y «Reemplazar» las regiones (el muro sale del modelo, su material sigue en la lista,
-//      protegido), y deshacer devuelve el muro;
+//      protegido), y deshacer devuelve el muro; D2: «Reemplazar» con una superficie que sigue calculando (FS válido en las seis salidas, sin bloqueo),
+//      deshacer y rehacer;
 //   V. mover un vértice de la región del muro;
 //   E. eliminar la región del muro y deshacer y rehacer (con el diálogo de unidades sobre el material sin región: MB-E33.11.b);
 //   N. el rechazo de «Nuevo material» con c′ = 5000 y φ′ = 45° seguido de deshacer y rehacer (el rechazado no entra y la edición anterior sí se deshace);
 //   B. recuperar un borrador con el muro (recarga de la página) desde un talud con origen vivo;
 //   A. el anuncio al reasignar con dos materiales protegidos (MB-E33.11.a, R-Q-01: nombra la región que conserva «Bloque protegido 2»);
+//   (MB-E33.11.e.7, R-R-07: cada brecha que nombró la revisión RMH tiene una comprobación que falla ante la regresión; ver `esperado` en
+//   `coherenteConElMotor` y `comprobarSinBloqueo`; sin `OGS_BIN` el guion falla.)
 //   U. los tres casos del diálogo de unidades de MB-E33.11.b y d (R-Q-02 y R-Q-03; el muro del puente también), con axe en el diálogo, en los cuatro recorridos (claro y oscuro, 1440 y 390):
 //      sistema conocido, sistema sin convención («kPa») y material del muro sin región; y que lo que dice el texto funciona.
 //
@@ -43,6 +46,7 @@ const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 const OGS_BIN = process.env.OGS_BIN ?? fileURLToPath(new URL('../../../target/release/ogs', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const DXF = fileURLToPath(new URL('../../../apps/web/src/io/dxf/fixtures/terraplen.dxf', import.meta.url));
+const DXF_CORTE = path.join(FIXTURES, 'corte-dxf.dxf');
 mkdirSync(OUT, { recursive: true });
 
 const TEMAS = ['dark', 'light'];
@@ -543,11 +547,17 @@ async function asignarRegion(page, i, id) {
  * bloquea si y solo si alguna dovela del resultado del motor tiene su base en un material que cumple el criterio del muro (en el archivo guardado).
  * Es la invariante del contrato: ningún FS con una base en el material del muro se muestra como válido, con o sin origen.
  */
-async function coherenteConElMotor(page, tag, rotulo, nombre) {
+/**
+ * Contrasta lo que muestra la aplicación con `ogs analyze` sobre el archivo guardado. Sin la CLI el guion FALLA (MB-E33.11.e.7: no se salta el contraste).
+ * `esperado` (`true`: el motor tiene bases en el material del muro y el chip bloquea; `false`: ninguna base y no bloquea) evita que una regresión que
+ * mueva a la vez el chip y el modelo pase inadvertida; con bloqueo, el valor crudo de cada método de la tabla es el del motor, y sin bloqueo el FS
+ * mínimo del HUD es el menor FS del motor.
+ */
+async function coherenteConElMotor(page, tag, rotulo, nombre, esperado = undefined) {
   const chip = await chipDeCabecera(page);
   const ruta = await guardarModelo(page, `${nombre}.ogs.json`);
   if (!existsSync(OGS_BIN)) {
-    console.log(`INFO ${tag}: ${rotulo}: sin la CLI (${OGS_BIN}) no se compara con el motor`);
+    check(`${tag}: ${rotulo}: la CLI del motor existe para el contraste (${OGS_BIN}; fije OGS_BIN)`, false, {});
     return null;
   }
   const doc = JSON.parse(readFileSync(ruta, 'utf8'));
@@ -556,7 +566,18 @@ async function coherenteConElMotor(page, tag, rotulo, nombre) {
   const bases = motor.results.map((r) => (r.slices ?? []).filter((x) => rigidos.has(x.material)).length);
   const enMuro = bases.some((n) => n > 0);
   const bloquea = chip.texto === CHIP_BLOQUEADO;
-  check(`${tag}: ${rotulo}: el motor da ${enMuro ? 'bases en el material del muro y el chip bloquea' : 'ninguna base en el material del muro y el chip no bloquea'}`, bloquea === enMuro, { chip: chip.texto, basesPorMetodo: bases, fs: motor.results.map((r) => r.fos) });
+  const fs = motor.results.map((r) => r.fos);
+  check(`${tag}: ${rotulo}: el motor da ${enMuro ? 'bases en el material del muro y el chip bloquea' : 'ninguna base en el material del muro y el chip no bloquea'}`, bloquea === enMuro && (esperado === undefined || enMuro === esperado), { chip: chip.texto, basesPorMetodo: bases, fs, esperado: esperado ?? null });
+  const coma3 = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', ',') : null);
+  if (bloquea) {
+    const filas = await tablaDeResultados(page);
+    const crudos = filas.map((f) => /Valor crudo \(solo diagnóstico\): (\d+,\d{3})/.exec(f.fs)?.[1] ?? null);
+    check(`${tag}: ${rotulo}: el valor crudo de cada método es el del motor (${crudos.join(' / ')})`, crudos.length === fs.length && crudos.every((c, i) => c !== null && Math.abs(Number(c.replace(',', '.')) - fs[i]) <= 0.0015), { crudos, fs });
+  } else if (!enMuro) {
+    const hud = await hudDelLienzo(page);
+    const menor = Math.min(...fs.filter((v) => typeof v === 'number'));
+    check(`${tag}: ${rotulo}: el FS mínimo del HUD (${hud?.fsMin}) es el menor del motor (${coma3(menor)})`, hud?.fsMin === coma3(menor), { hud: hud?.fsMin, fs });
+  }
   return { enMuro, bases };
 }
 
@@ -625,6 +646,7 @@ const MODELO_DXF = {
   analysis: { methods: ['spencer'], slices: 40, surface: { type: 'polyline', points: [[60, 35.125], [65, 30], [70.4, 22], [70.8, 21]] } },
 };
 const DOS_MUROS = JSON.parse(readFileSync(path.join(FIXTURES, 'dos-muros.ogs.json'), 'utf8'));
+const DXF_MURO = JSON.parse(readFileSync(path.join(FIXTURES, 'dxf-muro.ogs.json'), 'utf8'));
 const UNIDADES_OTRAS = JSON.parse(readFileSync(path.join(FIXTURES, 'unidades-otras.ogs.json'), 'utf8'));
 
 // ───────────────────────── Ayudas propias ─────────────────────────
@@ -676,9 +698,9 @@ async function quitarMaterial(page, id) {
   await page.waitForTimeout(400);
 }
 /** Importa `terraplen.dxf` con el destino dado («agregar» o «reemplazar»), ignorando las capas indicadas. */
-async function importarDxf(page, { destino, ignorar = [] }) {
+async function importarDxf(page, { destino, ignorar = [], dxf = DXF }) {
   await archivo(page).click();
-  await page.setInputFiles('[data-testid="file-dxf"]', DXF);
+  await page.setInputFiles('[data-testid="file-dxf"]', dxf);
   await page.locator('dialog[open]').waitFor({ timeout: 15000 });
   for (const capa of ignorar) await page.selectOption(`dialog[open] select[aria-label="Material de la capa ${capa}"]`, '');
   await page.locator('dialog[open] label', { hasText: destino === 'agregar' ? /Agregar a las/ : /Reemplazar las regiones/ }).click();
@@ -730,8 +752,8 @@ async function rutaTalud(page, tag, t, clave, conPdf) {
   await convertirUnidades(page, 'SI');
   await exigirTarjetaProtegida(page, tag, 'de vuelta en SI', 'Material muro-rigido');
   check(`${tag}: de vuelta en SI calcula`, (await calcular(page)) === 'current', {});
-  await comprobarBloqueo(page, tag, 'de vuelta en SI', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3 });
-  await coherenteConElMotor(page, tag, 'de vuelta en SI', `t-${t.clave}-vuelta-${clave}`);
+  await comprobarBloqueo(page, tag, 'de vuelta en SI', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3, ...conSalidas(conPdf, `t-${t.clave}-vuelta-${clave}`) });
+  await coherenteConElMotor(page, tag, 'de vuelta en SI', `t-${t.clave}-vuelta-${clave}`, true);
   await page.locator('#mode-edit').click();
   await page.waitForTimeout(250);
   await captura(page, `t-${t.clave}-${clave}`);
@@ -752,15 +774,12 @@ async function rutaDxf(page, tag, clave, conPdf) {
   await comprobarBloqueo(page, tag, 'DXF «Agregar»', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 1, ...conSalidas(conPdf, `d-agregar-${clave}`) });
   await coherenteConElMotor(page, tag, 'DXF «Agregar»', `d-agregar-${clave}`);
   await captura(page, `d-agregar-${clave}`);
-  // «Reemplazar»: las regiones son las del archivo y el muro sale del modelo; su material sigue en la lista y protegido, y la etiqueta de unidades lo dice.
+  // «Reemplazar» con el mismo DXF: el muro sale del modelo, su material sigue en la lista y protegido, y la etiqueta de unidades lo dice.
   await importarDxf(page, { destino: 'reemplazar' });
   const despues = await materialesDeRegiones(page);
   check(`${tag}: DXF «Reemplazar»: las regiones son las del archivo y ninguna usa el muro (${despues.length})`, despues.length === 3 && !despues.includes('pantalla-hormigon'), { despues });
   const t2 = await exigirTarjetaProtegida(page, tag, 'tras «Reemplazar» (sin región)', 'Material pantalla-hormigon');
   check(`${tag}: DXF «Reemplazar»: el material del muro sigue en la lista, una sola vez`, t2.filter((x) => x.legend === 'Material pantalla-hormigon').length === 1, { t2 });
-  // Con las regiones del archivo la polilínea fija del modelo ya no cae bajo el terreno: el modelo no se puede calcular, y el chip no puede decir que bloquea.
-  await page.waitForTimeout(300);
-  check(`${tag}: DXF «Reemplazar»: sin el muro en el modelo el chip no bloquea (${(await chipDeCabecera(page)).texto})`, (await chipDeCabecera(page)).texto !== CHIP_BLOQUEADO, await chipDeCabecera(page));
   await abrirDialogoDeUnidades(page, 'imperial');
   const d = await leerDialogoDeUnidades(page);
   check(`${tag}: DXF «Reemplazar»: la etiqueta de unidades dice que el material del muro sigue en la lista (y nunca «El modelo tiene el muro del puente»)`, d.label?.deshabilitada === true && d.label.descripcion === T_SIN_REGION('Pantalla de hormigón') && !d.texto.includes(T_ANTERIOR), d);
@@ -768,8 +787,44 @@ async function rutaDxf(page, tag, clave, conPdf) {
   await historial(page, 'Deshacer');
   await page.waitForTimeout(400);
   check(`${tag}: deshacer el «Reemplazar» devuelve la región del muro`, (await materialesDeRegiones(page)).includes('pantalla-hormigon'), {});
-  check(`${tag}: con el muro devuelto calcula y bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
-  await coherenteConElMotor(page, tag, 'DXF tras deshacer el «Reemplazar»', `d-deshacer-${clave}`);
+  check(`${tag}: con el muro devuelto calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'DXF tras deshacer el «Reemplazar»', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 1, ...conSalidas(conPdf, `d-deshacer-${clave}`) });
+  await coherenteConElMotor(page, tag, 'DXF tras deshacer el «Reemplazar»', `d-deshacer-${clave}`, true);
+}
+
+/** DXF «Reemplazar» con una superficie que sigue calculando: el muro sale del modelo y el FS es válido en las seis salidas; deshacer lo devuelve y bloquea. */
+async function rutaDxfReemplazo(page, tag, clave, conPdf) {
+  await abrirModelo(page, 'dxf-muro.ogs.json', DXF_MURO);
+  check(`${tag}: el modelo con muro calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'antes de reemplazar', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2, ...conSalidas(conPdf, `dr-antes-${clave}`) });
+  await coherenteConElMotor(page, tag, 'antes de reemplazar', `dr-antes-${clave}`, true);
+  await importarDxf(page, { destino: 'reemplazar', dxf: DXF_CORTE });
+  const regiones = await materialesDeRegiones(page);
+  check(`${tag}: «Reemplazar»: las regiones son las del DXF y ninguna usa el muro (${regiones.length})`, regiones.length === 2 && !regiones.includes('pantalla-dxf-r'), { regiones });
+  await exigirTarjetaProtegida(page, tag, 'tras «Reemplazar»', 'Material pantalla-dxf-r');
+  check(`${tag}: «Reemplazar»: con la superficie del modelo calcula`, (await calcular(page)) === 'current', {});
+  await comprobarSinBloqueo(page, tag, 'DXF «Reemplazar»');
+  await coherenteConElMotor(page, tag, 'DXF «Reemplazar»', `dr-reemplazo-${clave}`, false);
+  if (conPdf) {
+    const t = await textoDelPdf(page, `dr-reemplazo-${clave}`);
+    check(`${tag}: DXF «Reemplazar»: el PDF no dice «Bloquea» ni «FS no válido»`, !/Estado Bloquea/.test(t) && !/FS no válido/.test(t), {});
+    const c = await textoDelCsv(page, `dr-reemplazo-${clave}`);
+    const filas = c.trim().split(/\r?\n/);
+    const col = filas[0].split(',').indexOf('fs_valido_global');
+    check(`${tag}: DXF «Reemplazar»: el CSV no marca ningún FS como no válido por el muro`, filas.slice(1).every((f) => col < 0 || !/cruza el muro/.test(f.split(',')[col] ?? '')), { columna: col });
+  }
+  await historial(page, 'Deshacer');
+  await page.waitForTimeout(450);
+  check(`${tag}: deshacer devuelve la región del muro`, (await materialesDeRegiones(page)).includes('pantalla-dxf-r'), {});
+  check(`${tag}: con el muro devuelto calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'tras deshacer el «Reemplazar»', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2, ...conSalidas(conPdf, `dr-deshacer-${clave}`) });
+  await coherenteConElMotor(page, tag, 'tras deshacer el «Reemplazar»', `dr-deshacer-${clave}`, true);
+  await historial(page, 'Rehacer');
+  await page.waitForTimeout(450);
+  check(`${tag}: rehacer quita otra vez la región del muro`, !(await materialesDeRegiones(page)).includes('pantalla-dxf-r'), {});
+  check(`${tag}: rehecho, calcula`, (await calcular(page)) === 'current', {});
+  await comprobarSinBloqueo(page, tag, 'DXF tras rehacer el «Reemplazar»');
+  await coherenteConElMotor(page, tag, 'DXF tras rehacer el «Reemplazar»', `dr-rehecho-${clave}`, false);
 }
 
 // ───────────────────────── V. mover un vértice ─────────────────────────
@@ -792,11 +847,16 @@ async function rutaVertice(page, tag, clave, conPdf) {
   await page.waitForTimeout(300);
   await irALaRegionDelMuro(page);
   check(`${tag}: deshacer devuelve el vértice a y = ${antes}`, (await page.locator(campo).inputValue()) === antes, { ahora: await page.locator(campo).inputValue() });
+  check(`${tag}: tras deshacer calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'vértice deshecho', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2 });
+  await coherenteConElMotor(page, tag, 'vértice deshecho', `v-deshecho-${clave}`, true);
   await historial(page, 'Rehacer');
   await page.waitForTimeout(300);
   await irALaRegionDelMuro(page);
   check(`${tag}: rehacer lo mueve otra vez a y = 7`, (await page.locator(campo).inputValue()) === '7', {});
-  check(`${tag}: rehecho, calcula y bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
+  check(`${tag}: rehecho, calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'vértice rehecho', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2 });
+  await coherenteConElMotor(page, tag, 'vértice rehecho', `v-rehecho-${clave}`, true);
 }
 
 // ───────────────────────── E. eliminar la región del muro ─────────────────────────
@@ -811,9 +871,9 @@ async function rutaEliminar(page, tag, clave, conPdf) {
   const regiones = await materialesDeRegiones(page);
   check(`${tag}: la región del muro se eliminó (${regiones.join(', ')})`, regiones.length === 2 && !regiones.includes('pantalla-hormigon'), { regiones });
   await exigirTarjetaProtegida(page, tag, 'sin región', 'Material pantalla-hormigon');
-  await calcular(page);
-  check(`${tag}: sin la región el chip no bloquea`, (await chipDeCabecera(page)).texto !== CHIP_BLOQUEADO, await chipDeCabecera(page));
-  await coherenteConElMotor(page, tag, 'región eliminada', `e-eliminada-${clave}`);
+  check(`${tag}: sin la región calcula`, (await calcular(page)) === 'current', {});
+  await comprobarSinBloqueo(page, tag, 'región eliminada');
+  await coherenteConElMotor(page, tag, 'región eliminada', `e-eliminada-${clave}`, false);
   await abrirDialogoDeUnidades(page, 'imperial');
   const d = await leerDialogoDeUnidades(page);
   check(`${tag}: el diálogo de unidades dice que el material sigue en la lista y no el texto anterior`, d.label?.deshabilitada === true && d.label.descripcion === T_SIN_REGION('Pantalla de hormigón') && !d.texto.includes(T_ANTERIOR), d);
@@ -829,12 +889,16 @@ async function rutaEliminar(page, tag, clave, conPdf) {
   await page.waitForTimeout(400);
   check(`${tag}: deshacer dos veces devuelve el material y la región del muro`, (await materialesDeRegiones(page)).includes('pantalla-hormigon'), { regiones: await materialesDeRegiones(page) });
   await exigirTarjetaProtegida(page, tag, 'tras deshacer', 'Material pantalla-hormigon');
-  check(`${tag}: con el muro devuelto calcula y bloquea`, (await calcular(page)) === 'current' && (await chipDeCabecera(page)).texto === CHIP_BLOQUEADO, await chipDeCabecera(page));
-  await coherenteConElMotor(page, tag, 'tras deshacer', `e-deshecha-${clave}`);
+  check(`${tag}: con el muro devuelto calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'tras deshacer la eliminación', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2, ...conSalidas(conPdf, `e-deshecha-${clave}`) });
+  await coherenteConElMotor(page, tag, 'tras deshacer', `e-deshecha-${clave}`, true);
   await historial(page, 'Rehacer');
   await historial(page, 'Rehacer');
   await page.waitForTimeout(400);
   check(`${tag}: rehacer dos veces quita otra vez la región y el material (${(await materialesDeRegiones(page)).join(', ')})`, !(await materialesDeRegiones(page)).includes('pantalla-hormigon'), {});
+  check(`${tag}: rehecho, calcula`, (await calcular(page)) === 'current', {});
+  await comprobarSinBloqueo(page, tag, 'eliminación rehecha');
+  await coherenteConElMotor(page, tag, 'eliminación rehecha', `e-rehecha-${clave}`, false);
 }
 
 // ───────────────────────── N. «Nuevo material» con 5000/45, deshacer y rehacer ─────────────────────────
@@ -857,6 +921,9 @@ async function rutaNuevoMaterialDeshacer(page, tag, clave, conPdf) {
   check(`${tag}: el rechazado no entró (${tras.length} materiales) y el muro sigue protegido`, tras.length === 3 && tras.filter((x) => x.protegida).length === 1, { tras });
   await historial(page, 'Deshacer');
   await page.waitForTimeout(300);
+  await verMateriales(page);
+  check(`${tag}: tras deshacer calcula`, (await calcular(page)) === 'current', {});
+  await comprobarBloqueo(page, tag, 'tras deshacer (rechazo de «Nuevo material»)', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: SIN_ORIGEN, metodos: 2 });
   await verMateriales(page);
   check(`${tag}: deshacer deshace la edición anterior (γ = 18,5) y no el rechazo`, (await page.locator('input[data-path="/materials/0/unit_weight"]').inputValue()) === '18,5', { gamma: await page.locator('input[data-path="/materials/0/unit_weight"]').inputValue() });
   await historial(page, 'Rehacer');
@@ -891,8 +958,8 @@ async function rutaBorrador(page, tag, clave, conPdf) {
   await page.waitForTimeout(500);
   await exigirTarjetaProtegida(page, tag, 'borrador recuperado', 'Material muro-rigido');
   check(`${tag}: recuperado, calcula`, (await calcular(page)) === 'current', {});
-  await comprobarBloqueo(page, tag, 'borrador recuperado', { bloquea: CRUZA, vigencia: false, metodos: 3, ...conSalidas(conPdf, `b-recuperado-${clave}`) });
-  await coherenteConElMotor(page, tag, 'borrador recuperado', `b-recuperado-${clave}`);
+  await comprobarBloqueo(page, tag, 'borrador recuperado', { bloquea: BLOQUEA_CON_ORIGEN, metodos: 3, ...conSalidas(conPdf, `b-recuperado-${clave}`) });
+  await coherenteConElMotor(page, tag, 'borrador recuperado', `b-recuperado-${clave}`, true);
 }
 
 // ───────────────────────── A. el anuncio con dos materiales protegidos (MB-E33.11.a) ─────────────────────────
@@ -1005,6 +1072,7 @@ try {
       if (conPdf) {
         for (const t of TIPOS) await rutaP(browser, tema, vp, `T · talud con origen vivo desde un muro ${t.nombre}`, (page, tag) => rutaTalud(page, tag, t, clave, conPdf));
         await rutaP(browser, tema, vp, 'D · DXF «Agregar» y «Reemplazar»', (page, tag) => rutaDxf(page, tag, clave, conPdf));
+        await rutaP(browser, tema, vp, 'D2 · DXF «Reemplazar» con FS válido', (page, tag) => rutaDxfReemplazo(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'V · mover un vértice de la región del muro', (page, tag) => rutaVertice(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'E · eliminar la región del muro y deshacer', (page, tag) => rutaEliminar(page, tag, clave, conPdf));
         await rutaP(browser, tema, vp, 'N · «Nuevo material» 5000/45, deshacer y rehacer', (page, tag) => rutaNuevoMaterialDeshacer(page, tag, clave, conPdf));

@@ -188,3 +188,18 @@ describe('R9-06: el aviso de unidades solo vale mientras las unidades sean las d
     expect(unitsNoticeStillValid(null, 'SI')).toBe(false);
   });
 });
+
+describe('MB-E33.11.e.6 · units vacío o solo espacios (R-R-06)', () => {
+  it('cuenta como SI: ni «sin convención» ni una opción en blanco', () => {
+    for (const u of ['', '  ']) {
+      expect(currentUnits({ units: u })).toEqual({ kind: 'SI' });
+      expect(unitsOptions(currentUnits({ units: u })).map((o) => o.value)).toEqual(['SI', 'imperial']);
+    }
+  });
+
+  it('el diálogo de unidades desde un units vacío ofrece convertir y no muestra «()»', () => {
+    const d = unitsChangeDialog(currentUnits({ units: '' }), 'imperial');
+    expect(d.options.map((o) => o.id)).toEqual(['convert', 'label', 'cancel']);
+    expect(d.intro).not.toContain('«»');
+  });
+});

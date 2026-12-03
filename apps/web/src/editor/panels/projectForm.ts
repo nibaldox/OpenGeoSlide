@@ -5,7 +5,7 @@
 import type { ConfirmOptions } from '../../ui/confirmQueue';
 import type { EditorCommand, ModelDoc } from '../types';
 import { unitsLabelRefusal } from '../state/protection';
-import { isImperialUnits } from '../state/units';
+import { isImperialUnits, isUnknownUnitsLabel } from '../state/units';
 import { unitLabels } from './forms';
 
 export type MetaField = 'id' | 'title' | 'notes';
@@ -42,9 +42,8 @@ export type CurrentUnits = { kind: UnitsKind } | { kind: 'other'; raw: string };
 /** Sistema de unidades del documento: sin valor cuenta como SI; otro texto se conserva y se avisa. */
 export function currentUnits(doc: Pick<ModelDoc, 'units'>): CurrentUnits {
   const u = doc.units;
-  if (u === undefined || u === null || u === 'SI') return { kind: 'SI' };
-  if (isImperialUnits(u)) return { kind: 'imperial' }; // R9-03b: también `Imperial`
-  return { kind: 'other', raw: u };
+  if (!isUnknownUnitsLabel(u)) return isImperialUnits(u) ? { kind: 'imperial' } : { kind: 'SI' }; // R9-03b: también `Imperial`; vacío o solo espacios, como ausente (R-R-06)
+  return { kind: 'other', raw: u as string };
 }
 
 export const UNITS_LABELS: Record<UnitsKind, string> = { SI: 'SI (m, kN/m³, kPa)', imperial: 'Imperial (ft, pcf, psf)' };

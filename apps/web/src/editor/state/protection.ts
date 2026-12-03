@@ -12,7 +12,7 @@ import { isRigidMaterial } from '../../bridge/rigidMaterial';
 import type { Material } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { deepEqual } from './docUtils';
-import { isImperialUnits } from './units';
+import { isImperialUnits, isUnknownUnitsLabel } from './units';
 
 export type ProtectionBreach = 'lost' | 'copy' | 'created';
 
@@ -57,14 +57,18 @@ const UNITS_CONVERT_TEXT = 'Cambiaría la resistencia del muro del puente sin co
 /** Con un sistema sin convención conocida (que el criterio cuenta como SI) no hay conversión: se fija «SI» primero, y desde ahí se convierte. */
 const UNITS_SI_FIRST_TEXT = 'Cambie primero la etiqueta a «SI» (el muro ya cuenta en SI) y después use «Convertir los valores».';
 
-/** El material del muro que ninguna región usa: no hay región que convertir, sino un material que quitar. */
-function unitsUnusedText(name: string): string {
-  return `El material «${name}» del muro sigue en la lista aunque ninguna región lo usa: quítelo en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».`;
+/** Los materiales del muro que ninguna región usa: no hay región que convertir, sino materiales que quitar (singular o plural, MB-E33.11.e.4). */
+function unitsUnusedText(names: readonly string[]): string {
+  const quoted = names.map((n) => `«${n}»`);
+  const list = quoted.length === 1 ? quoted[0]! : `${quoted.slice(0, -1).join(', ')} y ${quoted[quoted.length - 1]!}`;
+  const [subject, verb, quit] = names.length === 1 ? ['El material', 'sigue', 'ninguna región lo usa: quítelo'] : ['Los materiales', 'siguen', 'ninguna región los usa: quítelos'];
+  return `${subject} ${list} del muro ${verb} en la lista aunque ${quit} en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».`;
 }
 
-/** Un material que pasaría a valer como el muro por el solo cambio de etiqueta (`created`). */
-function unitsCreatesText(name: string): string {
-  return `Cambiar solo la etiqueta haría que «${name}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente: use «Convertir los valores».`;
+/** Un material que pasaría a valer como el muro por el solo cambio de etiqueta (`created`); con un sistema sin convención no hay conversión (MB-E33.11.e.1). */
+function unitsCreatesText(name: string, noConvention: boolean): string {
+  const base = `Cambiar solo la etiqueta haría que «${name}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente`;
+  return noConvention ? `${base}; con un sistema sin convención no se pueden convertir los valores: cambie ese material en Materiales.` : `${base}: use «Convertir los valores».`;
 }
 
 /**
@@ -75,20 +79,19 @@ function unitsCreatesText(name: string): string {
  * muro que ninguna región usa.
  */
 export function unitsLabelRefusal(doc: Pick<ModelDoc, 'materials' | 'units' | 'regions'>, to: string): string | null {
-  if ((doc.units ?? 'SI') === to) return null;
+  const noConvention = isUnknownUnitsLabel(doc.units);
+  if ((isUnknownUnitsLabel(doc.units) || isImperialUnits(doc.units) ? doc.units : 'SI') === to) return null; // la misma etiqueta no es un cambio (vacío cuenta como SI)
   const breach = protectionBreach(doc, { materials: doc.materials, units: to });
   const was = doc.materials ?? [];
   if (breach === 'created') {
     const m = was.find((x) => !isRigidMaterial(x, doc.units) && isRigidMaterial(x, to));
-    return unitsCreatesText(m?.name ?? '');
+    return unitsCreatesText(m?.name ?? '', noConvention);
   }
   // Los materiales del muro que el cambio desprotege o cuya resistencia en kPa cambiaría (la etiqueta imperial lee los mismos números como psf).
   const alters = isImperialUnits(doc.units) !== isImperialUnits(to);
   const lost = was.filter((m) => isRigidMaterial(m, doc.units) && (alters || !isRigidMaterial(m, to)));
   if (lost.length === 0) return null;
-  const u = doc.units;
-  if (u !== undefined && u !== null && u !== 'SI' && !isImperialUnits(u)) return UNITS_SI_FIRST_TEXT; // sin convención conocida
+  if (noConvention) return UNITS_SI_FIRST_TEXT; // sin convención conocida
   const used = new Set((doc.regions ?? []).map((r) => r.material));
-  const unused = lost.find((m) => !used.has(m.id));
-  return unused !== undefined && !lost.some((m) => used.has(m.id)) ? unitsUnusedText(unused.name) : UNITS_CONVERT_TEXT;
+  return lost.every((m) => !used.has(m.id)) ? unitsUnusedText(lost.map((m) => m.name)) : UNITS_CONVERT_TEXT;
 }
