@@ -388,3 +388,25 @@ carpeta de la lente). Manda sobre F9.4, F9.7 y F9.8 donde los toque. Arbitraje: 
    duplicados), R-U-09 (textos obsoletos de `limitaciones.md` y `formato-ogs-json.md`; lo que E19c ya corrigió no se
    repite), R-U-10 (`useId` en el patrón), R-U-12 (E-03 fuera de la caja de variables; el diálogo de unidades menciona las
    variables probabilísticas cuando las hay).
+
+### E19e · Correcciones de la revisión de confirmación RM2-F
+
+Evidencia: `docs/reviews/RM2_F.md` (Terra, APTO CON CORRECCIONES: 3 MEDIA; los 18 hallazgos de RM2 cerrados o
+confirmados por el coordinador con las sondas de los revisores). Scripts en `$TMPDIR/rm2-F/`. Se aceptan los tres.
+
+1. **σ nominal de la triangular estable** (R-F-01). La σ de la distribución (la que usa Taylor y el aviso de E19c.2) se
+   calcula en coordenadas centradas, sin restar cuadrados grandes: con `a = min − moda`, `b = max − moda`,
+   `σ² = (a² + b² − a·b) / 18`. Lo mismo para la uniforme (`(max − min)/√12`) y cualquier otra σ nominal que hoy reste
+   cuadrados. Prueba: soporte [49,9999999; 50,0000001] con moda 50 da σ 4,0824829e-8 (hoy 0 y `prob_constant_fos`), y
+   ventanas de ancho relativo 1e-2 a 1e-9 contra la fórmula en alta precisión (error relativo ≤ 1e-9).
+2. **Aviso de hipótesis de distribución en Taylor** (R-F-02). En Taylor, si `max(Φ(−β_N), Φ(−β_LN)) ≥ 1e-3` y
+   `|Φ(−β_N) − Φ(−β_LN)| / max(Φ(−β_N), Φ(−β_LN)) > 0,10`, el método trae el aviso **`taylor_distribution_sensitive`**:
+   «Las PoF con β normal ({pn}) y con β lognormal ({pl}) difieren en más de 10 %: la forma supuesta de la distribución
+   del FS domina el resultado. Taylor no la determina; use Monte Carlo o LHS.» El criterio usa solo cifras del propio
+   método (no hay que calibrar nada aparte); los casos de la lente (lognormal CV 0,5 y 0,99: 0,531 frente a 0,625 y
+   0,516 frente a 0,677) lo disparan; V101, V022a/b y V023 no deben dispararlo (si alguno lo dispara, se informa y se
+   conserva: el aviso no cambia ninguna cifra). En MC y LHS no aplica: la PoF por conteo es la principal.
+3. **Presentación de momentos y límites** (R-F-03). En la tarjeta, la tabla de variables, el detalle de
+   `taylor_not_at_mean`, el panel y el PDF, una σ positiva nunca se muestra como 0 (cifras significativas o notación
+   científica, como el PDF) y dos límites distintos nunca se muestran iguales (se agregan cifras hasta distinguirlos).
+   Prueba con las ventanas de ancho relativo 1e-5 a 1e-9 de la lente.
