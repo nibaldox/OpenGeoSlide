@@ -38,7 +38,7 @@ export const DIRECTION_TEXT = 'En el talud, el terreno retenido queda a la izqui
  */
 const PILES_UNMODELED =
   'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
-export const PILES_NOTE = `${PILES_UNMODELED} La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. En los muros medidos, contar las pilas como pilotes pasivos (presión de Ito y Matsui) subió el FS entre un 0,1 % y un 6 %, según dónde se ubique su eje, y no hay un caso publicado que lo valide.`;
+export const PILES_NOTE = `${PILES_UNMODELED} La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. En cuatro muros en arena, contar las pilas como pilotes pasivos (presión de Ito y Matsui) subió el FS menos de un 0,3 % con su eje en la cara de la franja y de un 3 a un 6,5 % con el eje en el centro (hasta un 9,8 % con la malla de búsqueda que crea el puente), y no hay un caso publicado que lo valide.`;
 export const EARTH_THRUST_BLOCKED = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
 
 type Rec = Record<string, unknown>;

@@ -1543,12 +1543,12 @@ sus propios límites y devolvía un FS que tranquilizaba sobre un diseño que no
   mecanismos bajo el fondo.» **No se afirma que el FS sea conservador ni que esté del lado seguro**: la superficie puede pasar entre
   pilas que en el muro trabajan juntas, y no hay un caso publicado que diga cuánto aportan. La primera versión llevaba la franja
   rígida continua hasta el pie y bajo el fondo daba FHWA 2,027 frente a 1,563 sin ella (un 30 % más). El pie para la revisión es la punta
-  de la pila, (0; −D), por debajo de la franja. **Medición (MB-E34, X-34):** en cuatro muros, contar las pilas bajo el fondo como
-  pilotes pasivos con la presión de Ito y Matsui (eje vertical del fondo a la punta, tope de corte 0,6·F_y·d·t_w y de momento F_y·S_x)
-  subió el FS en todos: un 0,1 % con el eje en la cara y de un 3 a un 6 % con el eje en el centro de la franja. Ese FS varía de un 2 a
-  un 4 % según la malla de búsqueda, y los topes del perfil nunca gobernaron. El aumento depende de tomar como sobrecarga el suelo
-  retenido sobre el fondo, y ningún caso publicado lo respalda. Por eso las pilas no se modelan: el texto del diálogo nombra esa
-  medición y no dice que el FS sin pilas sea conservador.
+  de la pila, (0; −D), por debajo de la franja. **Medición (MB-E34, X-34; cifras de MB-E37.8):** En cuatro muros en arena, contar las pilas como pilotes pasivos (presión de Ito y Matsui) subió el
+  FS menos de un 0,3 % con su eje en la cara de la franja y de un 3 a un 6,5 % con el eje en el centro (hasta un 9,8 % con la malla de búsqueda que
+  crea el puente), y no hay un caso publicado que lo valide. Esa malla sobrestimó el FS con la pila al centro de un 2 a un 4,5 % en FHWA y d4, y menos
+  de un 1,5 % en m8 y S1. Las pilas se contaron con el eje vertical del fondo a la punta, con tope de corte 0,6·F_y·d·t_w y de momento F_y·S_x, y los
+  topes del perfil nunca gobernaron. El aumento depende de tomar como sobrecarga el suelo retenido sobre el fondo, y ningún caso publicado lo
+  respalda. Por eso las pilas no se modelan: el texto del diálogo nombra esa medición y no dice que el FS sin pilas sea conservador.
 - **Sobrecarga.** Una carga uniforme desde el extremo izquierdo hasta la cara trasera del muro (el talón en el voladizo: el
   muro no cuenta la sobrecarga sobre el talón como peso).
 - **Agua** (solo la tablestaca, MB-E31.8): horizontal a la profundidad del documento, al mismo nivel a ambos lados del muro, como la
@@ -1641,9 +1641,10 @@ y φ′ = 45°, o con el id «muro-rigido», no es muro, no se protege, no bloqu
 tiene `role` (los archivos anteriores al rol), rige el criterio heredado que sigue, sin cambios. El puente muro → talud escribe el rol en el
 material rígido que crea, y el documento queda en la versión 0.9. Un solo predicado (`bridge/rigidMaterial.ts`) sirve a la revisión del muro
 (el bloqueo del FS en el HUD, la tabla, el bloque «Revisión del muro», el Informe, el PDF y el CSV), al puente de entrada, a la protección del
-editor y a «Dividir región».
+editor y a «Dividir región». **El bloqueo cuenta solo bases de suelo (MB-E37.1):** una dovela aérea toma el material de la región que tiene debajo, así que una
+superficie que pasa por el aire sobre el muro no cruza el muro y no bloquea el FS, igual que en el aviso del motor; la medida bajo el pie del muro no cambia.
 
-**Garantía (MB-E35.5; manda sobre la de MB-E33.1 y MB-E33.9, que siguen como se describe abajo para los archivos sin rol).** El muro es el
+**Garantía (MB-E35.5 y MB-E37.4; manda sobre la de MB-E33.1 y MB-E33.9, que siguen como se describe abajo para los archivos sin rol).** El muro es el
 material con `role: "rigid_wall"`, que solo crea el diseño de muros: **en la aplicación no hay forma de quitarlo ni de crear otro.** El material con
 rol es de solo lectura (su tarjeta dice que es el muro rígido y que lo crea el diseño de muros) y el reductor rechaza, con «El rol de muro rígido
 solo lo crea el diseño de muros.», toda acción que quite el rol, cree un material con rol (panel, paleta, pegado o importación que agrega), se
@@ -1651,8 +1652,11 @@ lo agregue a otro material o duplique el material con rol. «Nuevo material» co
 suelo. «Solo cambiar la etiqueta» de unidades se decide solo por el material con rol (MB-E33.11.d sigue valiendo para él: pasar entre SI e
 imperial cambiaría su c′ en kPa); el caso `created` no se aplica a un material sin rol. Quitar el material con rol cuando ninguna región lo usa
 sigue permitido (el muro sale del modelo); se rechaza si en el documento hay un suelo con las cifras o la identidad del criterio heredado, porque
-sin el rol ese suelo pasaría a ser el muro. **Un archivo editado a mano que quita el rol de todos los materiales vuelve al criterio heredado
-(propiedades, o id con nombre)**; solo quien quita el rol y además cambia las propiedades y la identidad modela otro material, y la aplicación no
+sin el rol ese suelo pasaría a ser el muro. El rechazo nombra la causa: «Sin «{muro}» el modelo ya no tendría un
+material con rol, y «{suelo}» (c′ = 5000 kPa con φ′ = 45°, o el id y el nombre reservados) se leería como el muro: cambie antes ese material.» (en plural,
+«{a}» y «{b}» … se leerían; MB-E37.2). **Un archivo editado a mano decide el modo: si quita el rol de todos los materiales, vuelve al criterio
+heredado; si agrega el rol a otro material, solo los materiales con rol son el muro y los demás se calculan como suelo, aunque tengan las propiedades
+o el id y el nombre del muro heredado.** Solo quien quita el rol y además cambia las propiedades y la identidad modela otro material, y la aplicación no
 puede saber que era el muro. Abrir un archivo (`doc/load`) no pasa por la invariante.
 
 **El aviso `rigid_wall_crossed`.** El motor lleva solo el código en `warnings` de cada método cuya superficie tiene al menos una base de suelo en un
