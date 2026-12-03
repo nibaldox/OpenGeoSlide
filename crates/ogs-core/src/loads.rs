@@ -352,15 +352,40 @@ fn first_v08_field(model: &Model) -> Option<String> {
         .then(|| "analysis.strength_state".to_string())
 }
 
-/// The first field of the document that needs version `"0.9"` (F9.1), named as in the JSON, or `None`. The block
-/// `analysis.probabilistic` is the first one, because `deny_unknown_fields` keeps every other v0.9 field inside it. A
-/// `null` counts as absent (serde `Option`).
-fn first_v09_field(model: &Model) -> Option<&'static str> {
+/// The first field of the document that needs version `"0.9"` (F9.1, MB-E35), named as in the JSON, or `None`, in the
+/// order of `first_v08_field`:
+/// 1. material by material, in the order of the list: `materials[i].role` (MB-E35);
+/// 2. `analysis.probabilistic`, the first one of `analysis` because `deny_unknown_fields` keeps every other v0.9 field
+///    of that block inside it.
+///
+/// A `null` counts as absent (serde `Option`).
+fn first_v09_field(model: &Model) -> Option<String> {
+    for (i, m) in model.materials.iter().enumerate() {
+        if m.role.is_some() {
+            return Some(format!("materials[{i}].role"));
+        }
+    }
     model
         .analysis
         .probabilistic
         .is_some()
-        .then_some("analysis.probabilistic")
+        .then(|| "analysis.probabilistic".to_string())
+}
+
+/// MB-E35: the only value of `materials[i].role` is `"rigid_wall"`. The check of the value comes after the gate of
+/// version, so that a document of an older version is told about the version first.
+fn validate_roles(model: &Model) -> Result<(), OgsError> {
+    for (i, m) in model.materials.iter().enumerate() {
+        if let Some(role) = &m.role
+            && !role.is_rigid_wall()
+        {
+            return Err(invalid(format!(
+                "materials[{i}].role debe ser \"{}\"",
+                crate::model::MaterialRole::RIGID_WALL
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Where a strength rule applies, in the messages (F8.7): `del material 'roca'`, or `de la junta 1 del material 'roca'`
@@ -884,6 +909,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
     validate_v06(model)?;
     validate_v07(model)?;
     validate_v08(model)?;
+    validate_roles(model)?;
     if let Some(s) = &model.analysis.seismic {
         if !(s.kh.is_finite() && (0.0..1.0).contains(&s.kh)) {
             return Err(invalid("analysis.seismic.kh debe estar en [0, 1)"));

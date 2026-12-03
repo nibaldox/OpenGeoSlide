@@ -1143,6 +1143,7 @@ mod tests {
             anisotropy: None,
             joints: None,
             residual: None,
+            role: None,
         };
         let a = resolve_one(&mc, StrengthState::Peak);
         assert_eq!((a.cohesion, a.tan_phi), (5.0, 30.0_f64.to_radians().tan()));

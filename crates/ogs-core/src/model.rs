@@ -512,6 +512,50 @@ pub struct Material {
     /// The residual strength (F8.6, `mohr_coulomb` only, v0.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub residual: Option<ResidualSpec>,
+    /// The structural role of the material (MB-E35, v0.9 only): the only value is `"rigid_wall"`. It does not change
+    /// the physics, only a note in the result (`rigid_wall_crossed`). `null` counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<MaterialRole>,
+}
+
+/// `materials[i].role` (MB-E35). The text of the document is read as it is: a value that is not `"rigid_wall"` is kept
+/// in `Other`, so that the validation of the document gives it the error of the field
+/// (`materials[i].role debe ser "rigid_wall"`) and not a message of the reader of JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MaterialRole {
+    /// `"rigid_wall"`: a rigid structural element that the design of walls puts in the slope.
+    RigidWall,
+    /// Any other JSON value (rejected by `validate_document`).
+    Other(serde_json::Value),
+}
+
+impl MaterialRole {
+    /// The only value of the format.
+    pub const RIGID_WALL: &'static str = "rigid_wall";
+
+    /// True for the role `"rigid_wall"`.
+    pub fn is_rigid_wall(&self) -> bool {
+        matches!(self, MaterialRole::RigidWall)
+    }
+}
+
+impl Serialize for MaterialRole {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            MaterialRole::RigidWall => serializer.serialize_str(Self::RIGID_WALL),
+            MaterialRole::Other(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for MaterialRole {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            Some(Self::RIGID_WALL) => MaterialRole::RigidWall,
+            _ => MaterialRole::Other(value),
+        })
+    }
 }
 
 /// Simple polygon assigned to a material. Closed implicitly; the first vertex is not repeated.
