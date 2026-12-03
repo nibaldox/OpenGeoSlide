@@ -1887,3 +1887,24 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
        el muro, pero el modelo, la tabla de materiales y el PDF no deben quedar con un muro distinto del que creó el
        puente. Si el cambio volvería protegido un material (`created`), el texto es «Cambiar solo la etiqueta haría que
        «{nombre}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente: use «Convertir los valores».»
+    e. **Ajustes de la revisión final RMH** (lente R: R-R-01 a R-R-07; precisa 11.b y 11.d).
+       1. **`created` con un sistema sin convención** (R-R-01): no se ofrece un botón que no existe. El texto es «Cambiar
+          solo la etiqueta haría que «{nombre}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente; con
+          un sistema sin convención no se pueden convertir los valores: cambie ese material en Materiales.»
+       2. **Documentación** (R-R-02): `formato-ogs-json.md` y `limitaciones.md` dicen lo que hace 11.d (la etiqueta sola se
+          rechaza también para el muro del puente, y el caso `created` con sus dos textos).
+       3. **Etiquetas sin convención** (R-R-03, rebajado a BAJA: el motor también lee como SI cualquier etiqueta que no empiece
+          por «imp», y con ella el peso del agua por defecto, así que un archivo con valores imperiales rotulado «psf» o
+          «US» ya se calcula mal): solo se documenta en `limitaciones.md` («use «imperial» en el archivo»); la salida en la
+          aplicación es reasignar la región a otro material.
+       4. **Varios materiales del muro sin región** (R-R-04): el texto los nombra todos («Los materiales «A» y «B» del muro
+          siguen en la lista aunque ninguna región los usa: quítelos en Materiales…»).
+       5. **El criterio por propiedades es solo de Mohr-Coulomb** (R-R-05): (a) exige `model` ausente o `mohr_coulomb` (el
+          puente crea el muro con `mohr_coulomb`); un material de otra ley con `cohesion` y `friction_angle` sobrantes no es
+          el muro. (b) no cambia.
+       6. **`units` vacío o solo espacios** (R-R-06) se trata como ausente (SI) en la web, sin ««»» en el diálogo ni una
+          opción en blanco.
+       7. **El guion `muro_protegido_rutas.mjs`** (R-R-07) debe fallar ante una regresión: el borrador exige el bloqueo con
+          origen; DXF «Reemplazar» usa una superficie que calcula y comprueba el FS sin bloqueo; tras cada deshacer y rehacer,
+          la comprobación completa del bloqueo (no solo el chip); la vuelta a SI de los taludes revisa también PDF y CSV; sin
+          `OGS_BIN` el guion falla en vez de saltarse el contraste con el motor.
