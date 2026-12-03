@@ -33,9 +33,15 @@ export interface PairTableProps {
   onStructure: (rows: PairRow[]) => void;
   onCommit: () => void;
   onReset?: () => void;
+  /**
+   * Solo lectura (MB-E33.10.f, tarjeta del material protegido): las celdas son campos `readOnly` y no hay «Agregar» ni «Quitar». `noteId` es el texto
+   * que explica por qué (se suma a la descripción de cada celda).
+   */
+  readOnly?: boolean;
+  noteId?: string;
 }
 
-export function PairTable({ scope, caption, columns, rows, errors, prefix, basePath, min = 2, max, maxX, onRows, onStructure, onCommit, onReset }: PairTableProps) {
+export function PairTable({ scope, caption, columns, rows, errors, prefix, basePath, min = 2, max, maxX, onRows, onStructure, onCommit, onReset, readOnly = false, noteId }: PairTableProps) {
   const pendingNoteId = useId();
   const errorsId = useId();
   const tableErrors = pairTableErrors(errors, prefix);
@@ -74,9 +80,11 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
               <th scope="col">#</th>
               <th scope="col">{columns[0].header}</th>
               <th scope="col">{columns[1].header}</th>
-              <th scope="col">
-                <span className="visually-hidden">Acciones</span>
-              </th>
+              {readOnly ? null : (
+                <th scope="col">
+                  <span className="visually-hidden">Acciones</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody ref={bodyRef}>
@@ -95,7 +103,8 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
                           ariaLabel={`${scope}: ${caption}, fila ${i + 1}, ${columns[c]!.name}`}
                           path={basePath ? `${basePath}/${i}/${c}` : undefined}
                           invalid={invalid}
-                          describedBy={invalid ? errorsId : undefined}
+                          readOnly={readOnly}
+                          describedBy={readOnly ? noteId : invalid ? errorsId : undefined}
                           onChange={(v) => onRows(rows.map((r, j) => (j === i ? { ...r, [col]: v } : r)))}
                           onCommit={onCommit}
                           onReset={onReset}
@@ -103,6 +112,7 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
                       </td>
                     );
                   })}
+                  {readOnly ? null : (
                   <td>
                     <button
                       type="button"
@@ -138,6 +148,7 @@ export function PairTable({ scope, caption, columns, rows, errors, prefix, baseP
                       Quitar
                     </button>
                   </td>
+                  )}
                 </tr>
               );
             })}

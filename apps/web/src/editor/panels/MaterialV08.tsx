@@ -48,6 +48,12 @@ export interface V08BlocksProps {
   index?: number;
   onReset?: () => void;
   onFocus?: () => void;
+  /**
+   * Solo lectura (MB-E33.10.f, tarjeta del material protegido del muro): los mismos bloques con sus valores, sin casillas, listas ni botones de agregar o
+   * quitar; los campos son `readOnly` y `noteId` (el texto que explica por qué) los describe. Un bloque que el material no tiene no se muestra.
+   */
+  readOnly?: boolean;
+  noteId?: string;
 }
 
 /** Ayudas cortas de los campos de Barton-Bandis (F8.2), con la unidad de esfuerzo del modelo. */
@@ -124,7 +130,7 @@ function CheckField({ label, scope, checked, onChange, path, describedBy, disabl
 }
 
 /** Lista desplegable con etiqueta, ayuda y error enlazados, como `LabeledField`. */
-function SelectField<V extends string>({ label, scope, value, options, onChange, hint, error, path, placeholder, onReset, onFocus }: {
+function SelectField<V extends string>({ label, scope, value, options, onChange, hint, error, path, placeholder, onReset, onFocus, readOnly, noteId }: {
   label: string;
   scope: string;
   value: V | '';
@@ -137,10 +143,16 @@ function SelectField<V extends string>({ label, scope, value, options, onChange,
   placeholder?: string;
   onReset?: () => void;
   onFocus?: () => void;
+  /** Solo lectura: se muestra como campo de texto con la opción elegida (una lista no puede ser `readOnly`). */
+  readOnly?: boolean;
+  noteId?: string;
 }) {
   const base = useId();
   const hintId = `${base}-hint`;
   const errorId = `${base}-err`;
+  if (readOnly) {
+    return <LabeledField label={label} scope={scope} hint={hint} mode="text" readOnly noteId={noteId} path={path} value={options.find((o) => o.value === value)?.label ?? value} onChange={() => undefined} onFocus={onFocus} />;
+  }
   return (
     <div className="field ep-field">
       <label htmlFor={base}>
@@ -209,7 +221,7 @@ const ANISOTROPY_COLUMNS = [
 ] as const;
 
 /** Una familia de juntas: resumen en una frase, geometría (buzamiento, sentido y ventana) y la ley con sus campos (F8.5). */
-function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, onStructure, onRemove, removeRef, onCommit, onReset, onFocus }: {
+function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, onStructure, onRemove, removeRef, onCommit, onReset, onFocus, readOnly = false, noteId }: {
   joint: JointForm;
   k: number;
   count: number;
@@ -227,6 +239,8 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
   onCommit: () => void;
   onReset?: () => void;
   onFocus?: () => void;
+  readOnly?: boolean;
+  noteId?: string;
 }) {
   const titleId = useId();
   const summaryId = useId();
@@ -246,6 +260,8 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
       value={joint[name] as string}
       path={path(suffix)}
       error={err(name)}
+      readOnly={readOnly}
+      noteId={noteId}
       onChange={(v) => onChange({ ...joint, [name]: v })}
       onCommit={onCommit}
       onReset={onReset}
@@ -274,6 +290,8 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
           hint="Hacia dónde baja la junta en la sección. Es obligatorio, también con 0° o 90°"
           error={err('dip_direction')}
           path={path('dip_direction')}
+          readOnly={readOnly}
+          noteId={noteId}
           onChange={(v) => onStructure({ ...joint, dip_direction: v })}
           onReset={onReset}
           onFocus={onFocus}
@@ -286,6 +304,8 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
           value={joint.model}
           options={JOINT_MODEL_OPTIONS}
           path={path('strength/model')}
+          readOnly={readOnly}
+          noteId={noteId}
           onChange={(v) => onStructure({ ...joint, model: v })}
           onReset={onReset}
           onFocus={onFocus}
@@ -294,20 +314,24 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
           <>
             {text('cohesion', fieldLabel('cohesion'), 'strength/cohesion', units.stress)}
             {text('friction_angle', fieldLabel('friction_angle'), 'strength/friction_angle', '°')}
-            <div className="ep-block">
-              <CheckField
-                label="Definir la resistencia residual de la junta"
-                scope={jscope}
-                checked={joint.residualOn}
-                path={path('strength/residual')}
-                describedBy={residualNoteId}
-                onChange={(on) => onStructure(setJointResidualOn(joint, on))}
-                onReset={onReset}
-              />
-              <p id={residualNoteId} className="muted small ep-block-note">
-                {RESIDUAL_HELP}
-              </p>
-            </div>
+            {readOnly && !joint.residualOn ? null : (
+              <div className="ep-block">
+                {readOnly ? null : (
+                  <CheckField
+                    label="Definir la resistencia residual de la junta"
+                    scope={jscope}
+                    checked={joint.residualOn}
+                    path={path('strength/residual')}
+                    describedBy={residualNoteId}
+                    onChange={(on) => onStructure(setJointResidualOn(joint, on))}
+                    onReset={onReset}
+                  />
+                )}
+                <p id={residualNoteId} className="muted small ep-block-note">
+                  {RESIDUAL_HELP}
+                </p>
+              </div>
+            )}
             {joint.residualOn ? (
               <>
                 {text('residual_cohesion', fieldLabel('residual_cohesion'), 'strength/residual/cohesion', units.stress)}
@@ -342,17 +366,21 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
               onStructure={(curveRows: PairRow[]) => onStructure({ ...joint, curveRows })}
               onCommit={onCommit}
               onReset={onReset}
+              readOnly={readOnly}
+              noteId={noteId}
             />
             <CurveChart rows={joint.curveRows} units={units} scope={jscope} />
           </div>
         ) : null}
       </div>
-      <div className="ep-actions">
-        {/* El nombre accesible contiene el texto visible (WCAG 2.5.3): quien dicta «Quitar la familia 2» activa este botón. */}
-        <button type="button" ref={removeRef} aria-label={`${scope}: quitar la familia ${k + 1} de juntas`} onClick={onRemove}>
-          Quitar la familia {k + 1}
-        </button>
-      </div>
+      {readOnly ? null : (
+        <div className="ep-actions">
+          {/* El nombre accesible contiene el texto visible (WCAG 2.5.3): quien dicta «Quitar la familia 2» activa este botón. */}
+          <button type="button" ref={removeRef} aria-label={`${scope}: quitar la familia ${k + 1} de juntas`} onClick={onRemove}>
+            Quitar la familia {k + 1}
+          </button>
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -362,7 +390,7 @@ function JointCard({ joint, k, count, scope, units, errors, basePath, onChange, 
  * (Mohr-Coulomb); la moduladora (Mohr-Coulomb, no drenado y SHANSEP) y las juntas (Mohr-Coulomb y Hoek-Brown). Un modelo que no admite un
  * bloque no lo muestra (F8.7); juntas y moduladora se excluyen entre sí y el control del otro bloque lo dice.
  */
-export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit, index, onReset, onFocus }: V08BlocksProps) {
+export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit, index, onReset, onFocus, readOnly = false, noteId }: V08BlocksProps) {
   const base = useId();
   const residualNoteId = `${base}-res`;
   const anisoNoteId = `${base}-ani`;
@@ -420,23 +448,27 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
             onStructure={(curveRows) => update({ ...form, curveRows })}
             onCommit={commitNow}
             onReset={onReset}
+            readOnly={readOnly}
+            noteId={noteId}
           />
           <CurveChart rows={form.curveRows ?? []} units={units} scope={scope} />
         </Block>
       ) : null}
 
-      {modelAdmitsResidual(model) ? (
+      {modelAdmitsResidual(model) && (!readOnly || residualOn) ? (
         // W-B: glosario «residual-strength» (qué cambia con el estado «Residual» y qué materiales conservan su resistencia).
         <Block legend="Resistencia residual" testId="residual-block">
-          <CheckField
-            label="Definir la resistencia residual"
-            scope={scope}
-            checked={residualOn}
-            path={basePath ? `${basePath}/residual` : undefined}
-            describedBy={residualNoteId}
-            onChange={(on) => update(setResidualOn(form, on))}
-            onReset={onReset}
-          />
+          {readOnly ? null : (
+            <CheckField
+              label="Definir la resistencia residual"
+              scope={scope}
+              checked={residualOn}
+              path={basePath ? `${basePath}/residual` : undefined}
+              describedBy={residualNoteId}
+              onChange={(on) => update(setResidualOn(form, on))}
+              onReset={onReset}
+            />
+          )}
           <p id={residualNoteId} className="muted small ep-block-note">
             {RESIDUAL_HELP}
           </p>
@@ -449,6 +481,8 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
                 value={form.residual_cohesion ?? ''}
                 path={basePath ? `${basePath}/residual/cohesion` : undefined}
                 error={errors.residual_cohesion}
+                readOnly={readOnly}
+                noteId={noteId}
                 onChange={(v) => setForm({ ...form, residual_cohesion: v })}
                 onCommit={commitNow}
                 onReset={onReset}
@@ -461,6 +495,8 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
                 value={form.residual_friction_angle ?? ''}
                 path={basePath ? `${basePath}/residual/friction_angle` : undefined}
                 error={errors.residual_friction_angle}
+                readOnly={readOnly}
+                noteId={noteId}
                 onChange={(v) => setForm({ ...form, residual_friction_angle: v })}
                 onCommit={commitNow}
                 onReset={onReset}
@@ -471,23 +507,25 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
         </Block>
       ) : null}
 
-      {modelAdmitsAnisotropy(model) ? (
+      {modelAdmitsAnisotropy(model) && (!readOnly || anisoOn) ? (
         // W-B: glosario «anisotropy-modulator» (el signo de α, el efecto en cada modelo y la advertencia de SLOPE/W).
         <Block legend="Anisotropía por inclinación de la base" testId="anisotropy-block">
-          <CheckField
-            label="Modular la resistencia según la inclinación de la base"
-            scope={scope}
-            checked={anisoOn}
-            disabled={anisoBlocked !== null && !anisoOn}
-            path={basePath ? `${basePath}/anisotropy` : undefined}
-            describedBy={anisoBlocked !== null && !anisoOn ? `${anisoNoteId} ${anisoBlockedId}` : anisoNoteId}
-            onChange={(on) => update(setAnisotropyOn(form, on))}
-            onReset={onReset}
-          />
+          {readOnly ? null : (
+            <CheckField
+              label="Modular la resistencia según la inclinación de la base"
+              scope={scope}
+              checked={anisoOn}
+              disabled={anisoBlocked !== null && !anisoOn}
+              path={basePath ? `${basePath}/anisotropy` : undefined}
+              describedBy={anisoBlocked !== null && !anisoOn ? `${anisoNoteId} ${anisoBlockedId}` : anisoNoteId}
+              onChange={(on) => update(setAnisotropyOn(form, on))}
+              onReset={onReset}
+            />
+          )}
           <p id={anisoNoteId} className="muted small ep-block-note">
             {ANISOTROPY_HELP} {anisotropyEffectText(model)}
           </p>
-          {anisoBlocked !== null && !anisoOn ? (
+          {anisoBlocked !== null && !anisoOn && !readOnly ? (
             <p id={anisoBlockedId} className="ep-note small" data-testid="anisotropy-blocked">
               {anisoBlocked}.
             </p>
@@ -508,6 +546,8 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
                 onStructure={(anisotropyRows) => update({ ...form, anisotropyRows })}
                 onCommit={commitNow}
                 onReset={onReset}
+                readOnly={readOnly}
+                noteId={noteId}
               />
               <p className="muted small ep-block-note">
                 De 2 a {ANISOTROPY_MAX_POINTS} filas, con α entre −90° y 90° estrictamente creciente y f igual o mayor que 0. Con f = 1 la resistencia no cambia.
@@ -521,7 +561,7 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
         </Block>
       ) : null}
 
-      {modelAdmitsJoints(model) ? (
+      {modelAdmitsJoints(model) && (!readOnly || joints.length > 0) ? (
         // W-B: glosario «joints» (las dos convenciones de ángulo, cómo gobierna una familia y los límites).
         <Block legend="Juntas" testId="joints-block">
           <p className="muted small ep-block-note">{JOINTS_HELP}</p>
@@ -547,8 +587,11 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
               onCommit={commitNow}
               onReset={onReset}
               onFocus={onFocus}
+              readOnly={readOnly}
+              noteId={noteId}
             />
           ))}
+          {readOnly ? null : (
           <div className="ep-actions">
             {/* `data-path` de la lista: Diagnósticos trae aquí el foco cuando el material no tiene familias (E18h §2). */}
             <button
@@ -564,7 +607,8 @@ export function MaterialV08Blocks({ form, setForm, scope, units, errors, commit,
               Agregar una familia de juntas
             </button>
           </div>
-          {jointsBlocked !== null ? (
+          )}
+          {jointsBlocked !== null && !readOnly ? (
             <p id={jointsBlockedId} className="ep-note small" data-testid="joints-blocked">
               {jointsBlocked}.
             </p>
