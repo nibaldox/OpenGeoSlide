@@ -34,7 +34,7 @@
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
 // Uso: OGS_URL=http://127.0.0.1:5271/ OGS_Q=<carpeta con playwright-core y axe-core> node docs/mb/e2e/muro_protegido.mjs
 // Variables: OGS_SOLO (recorridos tema-ancho que se corren, p. ej. `dark-1440,light-390`; por omisión los cuatro), OGS_GRUPOS (los grupos que se
-// corren: `a,suelo,b,p`; por omisión todos), OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_BIN (la CLI
+// corren: `a,suelo,b,p`; por omisión todos), OGS_RUTAS (una expresión regular sobre el rótulo de las rutas del grupo p que se corren), OGS_URL (por omisión http://127.0.0.1:5195/), OGS_Q (por omisión $TMPDIR/mb-e2e/Q), OGS_BIN (la CLI
 // `ogs`, por omisión target/release/ogs del repositorio; sin ella se omite la comprobación contra el motor), OGS_CHROME, OUT (por omisión
 // $TMPDIR/muro_protegido; escribe `muro_protegido.json` y las capturas). Salida: una línea OK/FAIL por comprobación y un RESUMEN. Código 0 si no hay FAIL.
 
@@ -672,13 +672,22 @@ async function materialesDeRegiones(page) {
   return page.evaluate(() => [...document.querySelectorAll('select[data-path^="/regions/"][data-path$="/material"]')].map((sel) => sel.value));
 }
 
-/** El lector del cursor del teclado: «Cursor: x 15,4 m, y 3,2 m.» en la región viva. */
+/** El lector del cursor del teclado: «Cursor: x 15,4 m, y 3,2 m.» en la región viva; se da por leído cuando dos lecturas seguidas coinciden. */
 async function lectorDelCursor(page) {
-  for (let i = 0; i < 40; i += 1) {
+  const leer = async () => {
     const t = ((await page.textContent('[data-testid="live-polite"]')) ?? '').replace('−', '-');
     const m = /Cursor: x (-?[\d.,]+) \S+, y (-?[\d.,]+)/.exec(t);
-    if (m) return [num(m[1]), num(m[2])];
-    await page.waitForTimeout(50);
+    return m ? [num(m[1]), num(m[2])] : null;
+  };
+  for (let i = 0; i < 60; i += 1) {
+    const a = await leer();
+    if (a !== null) {
+      await page.waitForTimeout(90);
+      const b = await leer();
+      if (b !== null && a[0] === b[0] && a[1] === b[1]) return a;
+    } else {
+      await page.waitForTimeout(50);
+    }
   }
   return null;
 }
@@ -724,17 +733,27 @@ async function dividirRegionDelMuro(page) {
   const xs = celdas.filter(([r]) => r.endsWith('/x')).map(([, v]) => num(v));
   const ys = celdas.filter(([r]) => r.endsWith('/y')).map(([, v]) => num(v));
   const [x0, x1, y] = [redondeo1(Math.min(...xs)), redondeo1(Math.max(...xs)), redondeo1((Math.min(...ys) + Math.max(...ys)) / 2)];
-  await page.getByRole('button', { name: /Dividir región…/ }).click();
-  await page.waitForSelector('[data-testid="split-hint"]');
-  await moverCursor(page, x0, y);
-  await page.keyboard.press(' ');
-  await page.waitForTimeout(200);
-  await moverCursor(page, x1, y);
-  await page.keyboard.press(' ');
+  const FINAL = /dividida en dos|No se puede|no atraviesa|necesita/;
   let anuncio = '';
-  for (let i = 0; i < 30 && !/dividida en dos|No se puede|no atraviesa|necesita/.test(anuncio); i += 1) {
-    await page.waitForTimeout(150);
-    anuncio = ((await page.textContent('[data-testid="live-polite"]')) ?? '').replace(/\s+/g, ' ').trim();
+  for (let intento = 0; intento < 3 && !/dividida en dos/.test(anuncio); intento += 1) {
+    // Un intento: «Dividir región…», el primer punto en la arista izquierda y el segundo en la derecha. Si el anuncio no cierra la división, se cancela y se repite.
+    await page.getByRole('button', { name: /Dividir región…/ }).click();
+    await page.waitForSelector('[data-testid="split-hint"]');
+    await moverCursor(page, x0, y);
+    await page.keyboard.press(' ');
+    await page.waitForFunction(() => /Punto 1 colocado/.test(document.querySelector('[data-testid="live-polite"]')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {});
+    await moverCursor(page, x1, y);
+    await page.keyboard.press(' ');
+    anuncio = '';
+    for (let i = 0; i < 30 && !FINAL.test(anuncio); i += 1) {
+      await page.waitForTimeout(150);
+      anuncio = ((await page.textContent('[data-testid="live-polite"]')) ?? '').replace(/\s+/g, ' ').trim();
+    }
+    if (!/dividida en dos/.test(anuncio)) {
+      console.log(`INFO dividir región: intento ${intento + 1} sin división (${anuncio.slice(0, 110)}); se cancela y se repite`);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+    }
   }
   return { anuncio, indice, x0, x1, y };
 }
@@ -785,6 +804,7 @@ async function coherenteConElMotor(page, tag, rotulo, nombre) {
 
 /** Una ruta del grupo P en su propio contexto: una excepción es un FAIL de esa ruta y no corta las demás. */
 async function rutaP(browser, tema, vp, rotulo, fn) {
+  if (process.env.OGS_RUTAS && !new RegExp(process.env.OGS_RUTAS).test(rotulo)) return;
   const tag = `${tema === 'dark' ? 'oscuro' : 'claro'} ${vp.w}: ${rotulo}`;
   const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
   try {
@@ -1015,6 +1035,10 @@ async function rutaNuevoMaterial(page, tag, clave) {
   check(`${tag}: «Nuevo material» con c′ = 5000 y φ′ = 45° se rechaza con el texto del contrato (enlazado al botón), y el formulario sigue abierto`, rechazo.mensaje === RESERVADO && rechazo.formularioAbierto && rechazo.enlazado, rechazo);
   const anuncio = await anuncioVivo(page);
   check(`${tag}: el rechazo se anuncia en la región viva`, anuncio.includes(RESERVADO), { anuncio: anuncio.slice(0, 160) });
+  await page.locator('[data-testid="material-reserved"]').scrollIntoViewIfNeeded();
+  check(`${tag}: axe sin violaciones serias ni críticas con el rechazo a la vista`, (await axeSerious(page)).length === 0, { violaciones: await axeSerious(page) });
+  check(`${tag}: ningún texto visible con «_» con el rechazo a la vista`, (await guionesBajos(page)).length === 0, { hits: (await guionesBajos(page)).slice(0, 4) });
+  await captura(page, `nuevo-material-rechazo-${clave}`);
   const aviso = await page.evaluate((t) => [...document.querySelectorAll('[data-testid="notice-list"] *, .ua-notices *, [role="region"] *')].some((e) => e.children.length === 0 && e.textContent.includes(t)), RESERVADO);
   check(`${tag}: el rechazo también se ve como aviso`, aviso || (await page.getByText(RESERVADO).count()) >= 2, {});
   await page.getByLabel(/^Nuevo material: Cohesión c/).fill('4000');
@@ -1030,7 +1054,7 @@ async function rutaNuevoMaterial(page, tag, clave) {
   const phi = await page.locator('input[data-path="/materials/0/friction_angle"]').inputValue();
   check(`${tag}: editar un suelo a c′ = 5000 y φ′ = 45° se rechaza y la tarjeta vuelve a φ′ = ${phi} (no a 45)`, phi !== '45' && /^\d+(,\d+)?$/.test(phi), { phi });
   check(`${tag}: ese rechazo también se anuncia`, (await anuncioVivo(page)).includes(RESERVADO), {});
-  await captura(page, `nuevo-material-${clave}`);
+  await captura(page, `nuevo-material-edicion-${clave}`);
 }
 
 /** Lo que sigue permitido: reasignar la región del muro con su anuncio, deshacer y rehacer. */
@@ -1078,6 +1102,8 @@ async function rutaFhwa(browser, tema, vp, clave, conPdf) {
     await exigirTarjetaProtegida(page, tag, 'de vuelta en SI', 'Material muro-rigido');
     check(`${tag}: de vuelta en SI calcula`, (await calcular(page)) === 'current', {});
     await comprobarBloqueo(page, tag, 'de vuelta en SI', { bloquea: BLOQUEA_SIN_ORIGEN, vigencia: false, metodos: 3 });
+    await page.locator('#mode-edit').click();
+    await page.waitForTimeout(250);
     await captura(page, `fhwa-vuelta-si-${clave}`);
   });
 }
