@@ -146,10 +146,12 @@ describe('MB-E33.9 · lo que sigue permitido', () => {
     expect(s2.doc.materials.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('abrir otro documento (doc/load) y reemplazarlo (doc/replace) no pasan por la protección', () => {
+  it('abrir otro documento (doc/load) no pasa por la protección; reemplazar el documento en curso (doc/replace, la importación) sí pasa por la invariante (MB-E33.10.c)', () => {
     const s = fresh();
     const edited = withWall({ name: 'Bloque concreto', friction_angle: 42 });
     expect(reduce(s, { type: 'doc/load', doc: edited, fileName: 'a.ogs.json' }).doc.materials[1]).toMatchObject({ name: 'Bloque concreto' });
-    expect(reduce(s, { type: 'doc/replace', doc: edited, fileName: 'a.ogs.json' }).doc.materials[1]).toMatchObject({ friction_angle: 42 });
+    const replaced = reduce(s, { type: 'doc/replace', doc: edited, fileName: 'a.ogs.json' });
+    expect(replaced.doc).toBe(s.doc);
+    expect(replaced.refusal?.text).toBe(TEXT);
   });
 });

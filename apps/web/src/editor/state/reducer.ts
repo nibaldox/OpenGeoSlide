@@ -21,6 +21,7 @@ import { isRigidMaterial, RIGID_PROTECTED_TEXT } from '../../bridge/rigidMateria
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
+import { protectionBreach } from './protection';
 import { convertDocUnits, isUnitSystem } from './units';
 
 export const HISTORY_LIMIT = 200;
@@ -333,8 +334,24 @@ function withAnalysis(doc: ModelDoc, patch: object): ModelDoc {
  * Puede devolver el mismo documento (misma referencia) o uno igual si el comando no cambia nada.
  */
 export function applyCommand(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
-  const next = applyCommandRaw(doc, cmd);
-  return next === null || next === doc ? next : syncVersion(next);
+  return evaluateCommand(doc, cmd).next;
+}
+
+/**
+ * Aplica el comando y, si el resultado rompería la protección del material del muro, lo rechaza con el aviso que el usuario debe conocer
+ * (MB-E33.9 y MB-E33.10). `doc/load` es otro documento y no se compara con el anterior.
+ */
+function evaluateCommand(doc: ModelDoc, cmd: EditorCommand): { next: ModelDoc | null; refusal?: string } {
+  const raw = applyCommandRaw(doc, cmd);
+  if (raw === null || raw === doc) return { next: raw };
+  const refusal = protectionRefusal(doc, cmd, raw);
+  return refusal === null ? { next: syncVersion(raw) } : { next: null, refusal };
+}
+
+/** El texto del rechazo si `next` rompería la protección del muro, o `null`. */
+function protectionRefusal(doc: ModelDoc, cmd: EditorCommand, next: ModelDoc): string | null {
+  if (cmd.type === 'doc/load') return null;
+  return protectionBreach(doc, next) === null ? null : RIGID_PROTECTED_TEXT;
 }
 
 function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
@@ -634,13 +651,13 @@ export function withDoc(
 }
 
 function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
-  const next = applyCommand(state.doc, cmd);
+  const { next, refusal } = evaluateCommand(state.doc, cmd);
   if (next === null) {
-    // MB-E33.9: el cambio al material del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
+    // MB-E33.9 y MB-E33.10: un cambio que rompe la protección del muro no es un comando inválido cualquiera: el usuario debe saber por qué no pasó.
     if (cmd.type === 'material/upsert' && isMaterial(cmd.material) && isProtectedMaterialChange(state.doc, cmd.material)) {
       return { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: RIGID_PROTECTED_TEXT } };
     }
-    return state;
+    return refusal === undefined ? state : { ...state, refusal: { n: (state.refusal?.n ?? 0) + 1, text: refusal } };
   }
   if (cmd.type === 'doc/load') {
     // Otro documento: el historial y el gesto del anterior no le pertenecen (Ctrl+Z no debe mezclar modelos, R7-08).
