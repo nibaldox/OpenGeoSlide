@@ -6,6 +6,7 @@
 //     intenta dividir. Si la línea todavía no atraviesa la región (por ejemplo, empezó fuera), el punto se agrega y se sigue.
 //   teclado: flechas, Espacio e Intro como en «Dibujar región»; Intro sin cursor pendiente divide con los puntos colocados.
 
+import { isRigidMaterial } from '../../bridge/rigidMaterial';
 import type { Material, Point } from '../../engine/types';
 import { validateLocal } from '../state/validateLocal';
 import type { ModelDoc, Selection } from '../types';
@@ -32,7 +33,7 @@ import type { SnapKind } from './snap';
 export const SPLIT_INSTRUCTIONS =
   'Dividir región: trace una línea que entre y salga del borde de una región. Cada clic, toque o Espacio agrega un punto; ' +
   'un clic en el borde, o Intro, divide la región en dos (un solo paso deshacible). ' +
-  'La región nueva recibe el material seleccionado, o un material nuevo. Retroceso quita el último punto y Esc cancela.';
+  'La región nueva recibe el material seleccionado, o un material nuevo (si la región es el muro, las dos partes conservan el material del muro). Retroceso quita el último punto y Esc cancela.';
 
 export type SplitPlan =
   | { ok: true; actions: CanvasAction[]; announce: string; regionIndex: number; newIndex: number }
@@ -79,14 +80,20 @@ export function planSplit(doc: ModelDoc, selection: Selection, points: readonly 
   const region = doc.regions[index]!;
   const source: Material | undefined = doc.materials.find((m) => m.id === region.material);
 
-  // Material de la región nueva: el seleccionado en el panel (si no es el de la región) o uno nuevo con los mismos parámetros.
+  // Material de la región nueva: el seleccionado en el panel (si no es el de la región), el mismo material si es el del muro, o uno nuevo con los mismos parámetros.
+  // MB-E33.10.b (R-P-01, R-P-03): una copia del material protegido con otro id o nombre dejaría el muro en el modelo sin protección ni bloqueo, así que
+  // la región del muro se divide en dos partes con el mismo material; solo la elección explícita de otro material cambia el de la parte nueva.
   const wanted = selection.kind === 'material' && selection.materialId !== region.material ? doc.materials.find((m) => m.id === selection.materialId) : undefined;
+  const keepsWall = wanted === undefined && source !== undefined && isRigidMaterial(source, doc.units);
   const upsert: CanvasAction[] = [];
   let materialId: string;
   let materialName: string;
   if (wanted) {
     materialId = wanted.id;
     materialName = wanted.name;
+  } else if (keepsWall) {
+    materialId = source.id;
+    materialName = source.name;
   } else {
     const ident = newMaterialIdentity(doc);
     materialId = ident.id;
@@ -100,7 +107,7 @@ export function planSplit(doc: ModelDoc, selection: Selection, points: readonly 
   // Comprobación final con las mismas reglas del editor (polígonos simples, sin solape): solo cuentan las dos regiones resultantes.
   const trial: ModelDoc = {
     ...doc,
-    materials: wanted ? doc.materials : [...doc.materials, { ...(source ?? ({} as Material)), id: materialId, name: materialName } as Material],
+    materials: wanted || keepsWall ? doc.materials : [...doc.materials, { ...(source ?? ({} as Material)), id: materialId, name: materialName } as Material],
     regions: [...doc.regions.map((x, i) => (i === index ? { ...x, polygon: r.kept } : x)), { material: materialId, polygon: r.added }],
   };
   const own = (path: string | null): boolean => path !== null && [index, newIndex].some((i) => path === `/regions/${i}` || path.startsWith(`/regions/${i}/`));
@@ -118,7 +125,7 @@ export function planSplit(doc: ModelDoc, selection: Selection, points: readonly 
     { type: 'ui/select', selection: { kind: 'region', regionIndex: newIndex } },
     { type: 'ui/tool', tool: 'select' },
   ];
-  const note = wanted ? '' : ` Material nuevo «${materialName}» con los parámetros de «${regionName}»: edítelos en Materiales.`;
+  const note = wanted ? '' : keepsWall ? ' Las dos partes conservan el material del muro.' : ` Material nuevo «${materialName}» con los parámetros de «${regionName}»: edítelos en Materiales.`;
   const sharedNote = shared.length > 0 ? ` El corte se comparte con ${shared.length === 1 ? 'una arista vecina' : `${shared.length} aristas vecinas`}.` : '';
   return {
     ok: true,
