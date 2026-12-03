@@ -24,6 +24,7 @@
 # y, desde MB-E27 (fase 3, P3-G), el puente muro → talud: «Revisar la estabilidad global…» con su diálogo, el talud creado, el bloque «Revisión del muro» y la Ayuda (docs/mb/e2e/estabilidad_global.mjs)
 # y, desde MB-E31 (fase 3, P3-R2), los datos del puente muro → talud: el selector de k_h, las pilas del berlinés, el agua de la tablestaca y las filas que exceden límites (docs/mb/e2e/muro_talud_datos.mjs)
 # y, desde MB-E33.9 (fase 3, P3-U), el material del muro protegido en el editor de taludes: el panel Materiales de solo lectura y la secuencia de R-E-01 con el modelo del revisor y con un talud desde FHWA (docs/mb/e2e/muro_protegido.mjs)
+# y, desde MB-E33.11 (fase 3, P3-W), las rutas de la protección del muro que la revisión RMG (lente Q) dejó sin ejecutar: los tres tipos de muro con origen vivo, DXF, vértices, eliminar, «Nuevo material» con deshacer y rehacer, borrador y los tres casos del diálogo de unidades (docs/mb/e2e/muro_protegido_rutas.mjs)
 # Los puertos son 5186 y 5187 salvo que se fijen OGS_PORT_PREVIEW y OGS_PORT_HOOK (para correrla en otro lado sin pisar la regresión del coordinador).
 # Los guiones salen con código 0 aunque fallen: se cuentan las líneas ^FAIL de cada registro y se marcan los que no tienen ^OK.
 # Uso: TMPDIR=<scratch> OGS_REPO=<repo> bash docs/fase3/iw/e2e/run_regression.sh <carpeta de registros>
@@ -42,7 +43,7 @@ for port in "$port_preview" "$port_hook"; do
 done
 env -u PYTHONPATH -u PYTHONHOME python3 docs/fase2/ux/u6g-e2e/make_fixtures.py "$OGS_FX" > /dev/null
 {
-for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/mb/e2e/muro_protegido.mjs; do
+for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/fase3/w1e/e2e/w1e_*.mjs docs/fase3/w1f/e2e/w1f_canvas.mjs docs/fase3/iw/e2e/iw_*.mjs docs/fase3/r2i2/e2e/r2i2_*.mjs docs/fase3/g1w1/e2e/g1w1_*.mjs docs/fase3/g1w2/e2e/g1w2_*.mjs docs/fase3/g3w/e2e/g3w_*.mjs docs/fase3/r12/e2e/r12_*.mjs docs/fase3/r13/e2e/r13_*.mjs docs/suite-a/e2e/aceptacion_ua.mjs docs/cm/e2e/cm_*.mjs docs/cm/c1w-e2e/cm_*.mjs docs/m1/e2e/m1_*.mjs docs/mb/e2e/muros.mjs docs/mb/e2e/carga_diferida.mjs docs/mb/e2e/documento_unico.mjs docs/mb/e2e/verbo.mjs docs/mb/e2e/puente.mjs docs/mb/e2e/casos_muro.mjs docs/mb/e2e/estabilidad_global.mjs docs/mb/e2e/muro_talud_datos.mjs docs/mb/e2e/muro_protegido.mjs docs/mb/e2e/muro_protegido_rutas.mjs; do
   case "$f" in */lib.mjs|*/m1_lib.mjs|*/m1_panel_lib.mjs|*explore*|*dbg*) continue;; esac
   n=$(basename "$f" .mjs)
   url=$OGS_URL; [ "$n" = w1f_canvas ] && url="http://127.0.0.1:$port_hook/"
@@ -51,7 +52,7 @@ for f in docs/fase2/ux/{u3i,u3m,u3o,u4m,u4p,u5e,u5s,u6d,u6g,u6k}-e2e/*.mjs docs/
   case "$n" in m1_*) extra=(OGS_V08_ENGINE=1);; esac
   # muros.mjs ya rozaba los 600 s (588 s en MB-P2Y) y el grupo P del informe PDF lo pasa: 1200 s solo para él.
   # estabilidad_global.mjs pasó los 600 s con los flujos de MB-E33 (679 s en P3-U): el tope lo cortaba en «claro 390».
-  to=600; case "$n" in muros|estabilidad_global) to=1200;; esac
+  to=600; case "$n" in muros|estabilidad_global|muro_protegido_rutas) to=1200;; esac
   env ${extra[@]+"${extra[@]}"} OGS_URL="$url" timeout "$to" node "$f" > "$logs/$n.log" 2>&1; rc=$?
   ok=$(grep -c "^OK" "$logs/$n.log"); fail=$(grep -c "^FAIL" "$logs/$n.log")
   echo "$n exit=$rc OK=$ok FAIL=$fail"

@@ -25,8 +25,9 @@
 //      - R-P-03 con P3 (muro por id y nombre) en SI puro: dividir la región no crea un material sin protección;
 //      - R-P-04 con P4 (roca imperial con c′ = 5000 psf y φ′ = 45°, sin muro): editable, sin bloqueo y con su FS;
 //      - R-P-05 con P6 (residual y anisotropía): la tarjeta protegida los muestra, de solo lectura, y pasa axe;
-//      - R-P-07: «Solo cambiar la etiqueta» queda deshabilitada con el muro en el modelo (con su explicación, axe en el diálogo, y el resto del diálogo
-//        sigue: «Convertir los valores» recomendada y con el foco); con un suelo propio con el id reservado sigue habilitada;
+//      - R-P-07 y MB-E33.11.b/d: «Solo cambiar la etiqueta» queda deshabilitada con el muro en el modelo, sea por propiedades (P1 y P2) o por id y nombre
+//        (P1 y P3, el del puente): cambiaría su resistencia sin convertirla (con su explicación, axe en el diálogo, y el resto del diálogo sigue:
+//        «Convertir los valores» recomendada y con el foco); con un suelo propio con el id reservado sigue habilitada;
 //      - «Nuevo material» con c′ = 5000 y φ′ = 45° se rechaza con el texto del contrato (el formulario sigue abierto) y editar un suelo a 5000/45 vuelve
 //        la tarjeta a su valor; con otros valores el material entra;
 //      - lo que sigue permitido: reasignar la región del muro con su anuncio, deshacer y rehacer.
@@ -104,7 +105,8 @@ const MODELO_SUELO_RESERVADO = {
 
 const RESERVADO =
   'c′ = 5000 kPa con φ′ = 45° (o el id «muro-rigido» con el nombre «Muro (región rígida)») está reservado al muro que crea el puente; use otro valor.';
-const ETIQUETA_CON_MURO = 'El modelo tiene el muro del puente: para cambiar el sistema de unidades use «Convertir los valores».';
+// MB-E33.11.b: «Solo cambiar la etiqueta» la decide el invariante (`unitsLabelRefusal`) y su texto dice qué hacer (con un sistema conocido, este).
+const ETIQUETA_CON_MURO = 'Cambiaría la resistencia del muro del puente sin convertirla: use «Convertir los valores».';
 const DOS_PARTES = 'Las dos partes conservan el material del muro.';
 const REASIGNADA = (nombre) => `La región del muro quedó con «${nombre}»: el muro ya no está en el modelo y el FS es el de ese material.`;
 /** 5000 kPa en psf, con el factor de `state/units.ts` (las dos definiciones exactas del pie y de la libra-fuerza). */
@@ -1006,6 +1008,14 @@ async function rutaUnidades(page, tag, clave) {
   await page.locator('[data-units-choice="cancel"]').click();
   await page.waitForTimeout(300);
   check(`${tag}: «Cancelar» deja las unidades en SI`, (await page.locator('[data-path="/units"]').inputValue()) === 'SI', {});
+  // El muro por propiedades (P2) y el que solo conserva el id y el nombre (P3) también la tienen deshabilitada (MB-E33.11.d: la etiqueta cambiaría su resistencia).
+  for (const [nombre, modelo] of [['p2', MODELO_P2], ['p3', MODELO_P3]]) {
+    await abrirModelo(page, `muro-propio-${nombre}.ogs.json`, modelo);
+    await abrirDialogoDeUnidades(page, 'imperial');
+    const deshabilitada = await page.evaluate(() => document.querySelector('[data-testid="units-dialog"] [data-units-choice="label"]')?.disabled === true);
+    check(`${tag}: ${nombre.toUpperCase()}: «Solo cambiar la etiqueta» también queda deshabilitada (el muro cambiaría de resistencia)`, deshabilitada, {});
+    await page.locator('[data-units-choice="cancel"]').click();
+  }
   // Sin el muro, la etiqueta sigue pudiéndose cambiar: un suelo propio con el id reservado no es un muro.
   await abrirModelo(page, 'suelo-reservado-p5.ogs.json', MODELO_P5);
   await abrirDialogoDeUnidades(page, 'imperial');

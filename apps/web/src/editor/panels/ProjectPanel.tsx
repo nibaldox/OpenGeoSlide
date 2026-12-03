@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Modal } from '../app/ImportDialogs';
 import type { EditorStore } from '../types';
-import { hasProtectedMaterial } from '../state/protection';
+import { unitsLabelRefusal } from '../state/protection';
 import { LabeledField, PanelSection } from './Fields';
 import {
   currentUnits,
@@ -25,11 +25,21 @@ import { useDraft, useStoreSelector } from './useStoreSelector';
 import './project.css';
 
 /**
- * Diálogo del cambio de unidades. El foco inicial va a la opción por defecto («Convertir los valores»). Con el muro del puente en el modelo
- * (`wall`, MB-E33.10.e) «Solo cambiar la etiqueta» se ve deshabilitada, con el motivo.
+ * Diálogo del cambio de unidades. El foco inicial va a la opción por defecto («Convertir los valores»). Si el invariante de la protección del muro
+ * rechaza el cambio de etiqueta (`labelRefusal`, MB-E33.11.b) «Solo cambiar la etiqueta» se ve deshabilitada, con lo que hay que hacer.
  */
-export function UnitsDialog({ from, to, wall = false, onChoose }: { from: ReturnType<typeof currentUnits>; to: UnitsKind; wall?: boolean; onChoose: (choice: UnitsChoice) => void }) {
-  const dialog = unitsChangeDialog(from, to, wall);
+export function UnitsDialog({
+  from,
+  to,
+  labelRefusal = null,
+  onChoose,
+}: {
+  from: ReturnType<typeof currentUnits>;
+  to: UnitsKind;
+  labelRefusal?: string | null;
+  onChoose: (choice: UnitsChoice) => void;
+}) {
+  const dialog = unitsChangeDialog(from, to, { labelRefusal });
   const defaultRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
   return (
@@ -65,8 +75,8 @@ export function UnitsDialog({ from, to, wall = false, onChoose }: { from: Return
 export function ProjectPanel({ store }: { store: EditorStore }) {
   const meta = useStoreSelector(store, (s) => s.doc.meta);
   const units = useStoreSelector(store, (s) => s.doc.units);
-  const wall = useStoreSelector(store, (s) => hasProtectedMaterial(s.doc));
   const [pendingUnits, setPendingUnits] = useState<UnitsKind | null>(null);
+  const labelRefusal = useStoreSelector(store, (s) => (pendingUnits === null ? null : unitsLabelRefusal(s.doc, pendingUnits)));
   const [unitsNotice, setUnitsNotice] = useState<UnitsNotice | null>(null);
   const notesId = useId();
   const notesHintId = useId();
@@ -182,7 +192,7 @@ export function ProjectPanel({ store }: { store: EditorStore }) {
           ) : null}
         </div>
       </div>
-      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} wall={wall} onChoose={onUnitsChoice} /> : null}
+      {pendingUnits ? <UnitsDialog from={unitsNow} to={pendingUnits} labelRefusal={labelRefusal} onChoose={onUnitsChoice} /> : null}
     </PanelSection>
   );
 }
