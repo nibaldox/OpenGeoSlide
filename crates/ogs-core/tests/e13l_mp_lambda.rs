@@ -143,7 +143,7 @@ fn e13l4_a_function_with_maximum_one_is_not_rescaled() {
 
 /// Pass 1 is the old scheme: a `data_points` that converged before gives the same result bit for bit. D09 (fixed surface)
 /// with the ramp `[[0, 0.2], [1, 1]]` has aerial faces (`f = 0`) at the toe, so `f̄ < f_max/2` and the fine grid, added to
-/// the old one, had moved the 13th digit of λ: with `694f13a` it was λ = 1.0148290331364727, FS = 0.4139749819860002.
+/// the old one, had moved the 13th digit of λ: with `694f13a` it was λ = 1.0148290331364727, FS = 0.4139749819860002 (MB-E36 moved them by 1e-11, see below).
 #[test]
 fn e13l4_a_data_points_that_converged_is_identical_to_the_old_scheme() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -157,8 +157,13 @@ fn e13l4_a_data_points_that_converged_is_identical_to_the_old_scheme() {
     doc["analysis"].as_object_mut().unwrap().remove("search");
     let r = result(&doc);
     assert_eq!(r.status, SolveStatus::Converged, "{r:?}");
-    assert_eq!(r.fos, Some(0.4139749819860002));
-    assert_eq!(r.lambda, Some(1.0148290331364727));
+    // MB-E36: `f̄` is the mean over the soil block, without the aerial faces, so the scan has other points and Brent stops
+    // at the same root from another bracket: before it was FS = 0.4139749819860002, λ = 1.0148290331364727 (1.1e-11 and
+    // 3.4e-11 away, far below the 1e-6 of the contract). Pass 1 is still the old scheme, bit for bit, from the new pin.
+    assert!((r.fos.unwrap() - 0.4139749819860002).abs() <= 1e-9 * 0.4139749819860002);
+    assert!((r.lambda.unwrap() - 1.0148290331364727).abs() <= 1e-9);
+    assert_eq!(r.fos, Some(0.41397498198135235));
+    assert_eq!(r.lambda, Some(1.0148290331015388));
 }
 
 /// A peak that falls between two faces has `f̄ = 0`: there is nothing to solve with, and it is `invalid (no_lambda_root)`.

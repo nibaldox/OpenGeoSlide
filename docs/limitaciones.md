@@ -961,6 +961,33 @@ salida, byte a byte, que la 0.4.0** (con la versión del motor normalizada): est
   mismo `samples`, la salida es la misma, con o sin `parallel` ([sección del análisis probabilístico](#análisis-probabilístico-formato-v09-qué-hace-y-qué-no)). La búsqueda circular de cSlope, en cambio, es estocástica (V085 ×4, [Verificación](verificacion.md)).
 - **Retenidos de F3B** (`verification/pending/F3B/HOLD.json`): V105a (SHANSEP, arriba), V002 (búsqueda no circular, E16u, arriba) y V009c (aviso `interslice_shear_exceeds_strength`, E13k).
 
+### Barrido de λ de Morgenstern-Price sobre el bloque de suelo (MB-E36)
+
+- **Qué se promedia.** El barrido de λ de Spencer y de Morgenstern-Price es sobre `λ·f̄ ∈ [−0,5; 1,5]`, con paso `0,05/f̄`
+  (E13d), y `f̄` es el promedio de `f` **sobre las fronteras interiores del bloque de suelo**: las mismas que definen ξ
+  (E13j-1), sin las caras de las dovelas aéreas de los extremos del arco (E7a), donde `f ≈ 0`. Hasta la v0.7.0 el promedio
+  incluía esas caras y `f̄` quedaba diluido; el rango de λ se ensanchaba en la misma proporción. Con Spencer (`f ≡ 1`) no
+  hay cambio, bit a bit; en las superficies sin dovelas aéreas, tampoco.
+- **Qué causaba.** En la búsqueda circular fina (`n ≥ 90`) del berlinés FHWA (franja rígida de c′ = 5000 kPa y un anclaje que
+  cruza una masa de 1,1 m), `f̄` bajaba de 0,665 a 0,086 y el barrido llegaba a λ = −5,8: Morgenstern-Price devolvía
+  **FS = 0,5657 `converged`** frente a 1,5626 de Bishop. Era una raíz sin masa física (λ = −3,2, 8 de 55 dovelas con
+  suelo, |E| hasta 181·ΣW, N′ < 0 en 7 de 8). Con `n = 90` ahora da **1,5826** (Bishop 1,5626, +1,3 %), y la superficie
+  de aquella raíz queda `not_converged` con `no_lambda_root`, que la búsqueda descarta con su filtro de siempre (`converged`
+  y FS > 0). Detalle y alcance: [`docs/reviews/X36_MP.md`](reviews/X36_MP.md). Los resultados de Morgenstern-Price de
+  motores anteriores con `n ≥ 90` en un modelo con franja rígida y anclajes no deben usarse en una comparación «a
+  resolución comparable» (MB-E33.8).
+- **Qué sigue pasando.** Una superficie con **muy poca masa** y fuerzas de anclaje o de franja que dominan el equilibrio
+  puede quedar **sin raíz** de λ (`no_lambda_root`, `not_converged`, sin FS): es lo esperado, no un defecto, y en una
+  búsqueda la superficie se descarta. Con una superficie fija, compare con Bishop o con Spencer y revise la masa y la
+  posición del anclaje.
+- **Lo que no cambia.** No hay regla ni código nuevos. No se agrega la guarda de tracción (`negative_lambda` y
+  `negative_effective_normal_major`) a la búsqueda circular: sigue vigente la decisión R5-05 (E12e) y su limitación
+  ([más abajo](#limitaciones-numéricas-conocidas-del-motor)). `f_máx` (E13l-4, solo la segunda pasada de `data_points`)
+  tampoco cambia: el contrato lo define como la normalización de la función del usuario, no como un promedio de la masa.
+- **Efecto sobre las cifras publicadas.** Una superficie con dovelas aéreas en los extremos, cuya raíz está dentro del
+  rango nuevo, da la misma raíz con otro punto de partida de Brent: la diferencia es del orden del paro de Brent (D09 con
+  media seno, 8e-9 en términos relativos), muy por debajo de la tolerancia de los casos de verificación.
+
 ### Contacto entre materiales con Hoek-Brown o SHANSEP (E16v)
 
 Cuando el punto medio de la base de una dovela cae sobre un contacto entre dos materiales, el motor toma el **más débil**
@@ -1909,7 +1936,8 @@ F3B, con 41 OK, 1 explicado y 0 fallas, en
 - **R4-02, paso fijo de 0,05 en el barrido de λ:** dos raíces admisibles dentro del mismo paso no se detectan y el
   resultado es `no_lambda_root`, aunque cSlope converge (p. ej., c_top = 74,05: cSlope 1,914138 y ogs sin FS).
   Aviso: `no_lambda_root`, con estado `not_converged` y sin FS. En Morgenstern-Price el barrido es sobre `λ·f̄`, con paso
-  `0,05 / máx(f̄, f_máx/2)` (E13l-4); si `f̄ ≤ 0`, el estado es `no_lambda_root`. Un pico de `f` más angosto que una
+  `0,05 / máx(f̄, f_máx/2)` (E13l-4), con `f̄` sobre las fronteras interiores del bloque de suelo
+  ([MB-E36](#barrido-de-λ-de-morgenstern-price-sobre-el-bloque-de-suelo-mb-e36)); si `f̄ ≤ 0`, el estado es `no_lambda_root`. Un pico de `f` más angosto que una
   dovela, que cae entre dos fronteras, puede dar `f̄ = 0` y el estado `invalid` con `no_lambda_root`: use una función más
   ancha o más dovelas.
 - **R4-03a, avisos de búsqueda:** `truncated_driving_mass` solo se evalúa en la superficie final. Si el círculo crítico

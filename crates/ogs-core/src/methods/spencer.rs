@@ -74,6 +74,7 @@
 //! Budget: each evaluation of ρ(λ) (one closure root) and each Brent step counts once toward `max_iterations`.
 //! Exhausting it gives `NotConverged("max_iterations")`.
 
+use super::morgenstern_price::soil_block;
 use super::{
     MethodResult, SolveOptions, SolveStatus, air_gap_thrust, any_passive, at_fos, bishop,
     converged_notes, has_passive, is_inert, janbu, lacks_driving_on, lift_bound, m_alpha,
@@ -1111,15 +1112,31 @@ pub fn spencer_gle_curves(slices: &[Slice], lambdas: &[f64]) -> Vec<(f64, f64, f
         .collect()
 }
 
-/// Mean of the interslice function over the interior faces of the block (E13d). A block of one slice has none, and the
-/// mean is then over its two faces.
+/// Mean of the interslice function over the interior faces of the **soil block** (E13d, MB-E36): the same faces that
+/// define ξ in `interslice_faces`. The aerial slices at the ends of the arc (E7a) are no part of the block, and their
+/// faces (f ≈ 0 for the named functions) must not dilute `f̄`: with them in the mean the λ scan `λ·f̄ ∈ [−0.5; 1.5]`
+/// grew by the inverse of the dilution and reached roots of no physical mass (FHWA, `docs/reviews/X36_MP.md`). Without
+/// aerial ends this is [`mean_interior`] of all the faces, bit for bit.
+fn mean_soil_block(slices: &[Slice], faces: &[f64]) -> f64 {
+    let (first, end) = soil_block(slices);
+    // `faces[first]` and `faces[end]` are the two end faces of the block; a list with no soil keeps every face.
+    match faces.get(first..=end) {
+        Some(block) if first < end => mean_interior(block),
+        _ => mean_interior(faces),
+    }
+}
+
+/// Mean of the interslice function over the interior faces of a list of faces (E13d): all but the first and the last. A
+/// list of one slice (two faces) has none, and the mean is then over its two faces.
 fn mean_interior(faces: &[f64]) -> f64 {
     let n = faces.len().saturating_sub(1);
     let interior = if n >= 2 { &faces[1..n] } else { faces };
     interior.iter().sum::<f64>() / interior.len() as f64
 }
 
-/// Largest value of the interslice function over the interior faces of the block (E13l-4), like [`mean_interior`].
+/// Largest value of the interslice function over the interior faces of the list (E13l-4). Unlike `f̄` it stays over every
+/// interior face, aerial ones included (MB-E36): the contract defines `f_max` as the normalisation of `data_points` (its
+/// largest value), not as a statistic of the mass, and it only enters the second pass of M-P with `data_points`.
 fn max_interior(faces: &[f64]) -> f64 {
     let n = faces.len().saturating_sub(1);
     let interior = if n >= 2 { &faces[1..n] } else { faces };
@@ -1160,7 +1177,7 @@ fn setup(
     let Some(m_bound) = bishop::lower_bound(slices, opts.min_m_alpha) else {
         return Err(early("m_alpha"));
     };
-    let fbar = faces.map_or(1.0, mean_interior);
+    let fbar = faces.map_or(1.0, |f| mean_soil_block(slices, f));
     if !(fbar.is_finite() && fbar > 0.0) {
         return Err(early("no_lambda_root"));
     }
@@ -1638,6 +1655,67 @@ mod tests {
         let slope = closure_slope::<true, true>(&preps, lambda, fos).unwrap();
         assert!((slope.0 - at(fos)).abs() <= 1e-9 * (1.0 + slope.0.abs()));
         check(slope, at(fos + step), at(fos - step));
+    }
+
+    /// MB-E36: `f̄`, which scales the λ scan (`λ·f̄ ∈ [−0.5; 1.5]`), is the mean over the interior faces of the **soil
+    /// block**, the same faces that define ξ in `interslice_faces`; the aerial slices at the ends (E7a) are no part of it.
+    /// With them in the mean, `f̄` collapsed and the scan reached λ = −5.8 (the FHWA root of FS 0.566). Without aerial
+    /// ends it is the mean of all the interior faces, as before, and Spencer (`f ≡ 1`) keeps `f̄ = 1` bit for bit.
+    #[test]
+    fn mb_e36_fbar_is_over_the_soil_block() {
+        use crate::methods::morgenstern_price::interslice_faces;
+        use crate::model::IntersliceFunction as F;
+        let aerial = |k: usize| Slice {
+            x_left: k as f64,
+            x_right: k as f64 + 1.0,
+            width: 1.0,
+            ..crate::slicer::ZERO_SLICE
+        };
+        let soil = |k: usize| Slice {
+            alpha: 0.3,
+            base_length: 1.0 / 0.3_f64.cos(),
+            weight: 100.0,
+            cohesion: 4.0,
+            tan_phi: 0.5,
+            ..aerial(k)
+        };
+        let opts = SolveOptions {
+            tolerance: 1e-5,
+            max_iterations: 500,
+            min_m_alpha: 0.2,
+            circular: true,
+        };
+        let fbar = |slices: &[Slice], faces: Option<&[f64]>| {
+            let Ok((scheme, _)) = setup(MethodKind::MorgensternPrice, slices, &opts, faces, false)
+            else {
+                panic!("setup failed");
+            };
+            scheme.fbar
+        };
+        // 3 aerial slices, 10 of soil, 4 aerial: ξ = k/10 on the 9 interior faces of the block (k = 1…9).
+        let slices: Vec<Slice> = (0..17)
+            .map(|k| {
+                if (3..13).contains(&k) {
+                    soil(k)
+                } else {
+                    aerial(k)
+                }
+            })
+            .collect();
+        let faces = interslice_faces(&slices, F::HalfSine, None);
+        let soil_faces: Vec<f64> = (1..=9)
+            .map(|k| (std::f64::consts::PI * k as f64 / 10.0).sin())
+            .collect();
+        let expected = soil_faces.iter().sum::<f64>() / 9.0;
+        assert!((fbar(&slices, Some(&faces)) - expected).abs() <= 1e-12);
+        // The mean over every interior face (the old one) is far below: the aerial faces are ~0.
+        assert!(mean_interior(&faces) < 0.6 * expected);
+        // Without aerial ends: the former mean, bit for bit.
+        let block: Vec<Slice> = (0..10).map(soil).collect();
+        let faces = interslice_faces(&block, F::HalfSine, None);
+        assert_eq!(fbar(&block, Some(&faces)), mean_interior(&faces));
+        // Spencer: f ≡ 1.
+        assert_eq!(fbar(&slices, None), 1.0);
     }
 
     /// R5-11: `newton_near` applies the guards of `(0, FOS_MAX]` and of the `ROOT_STEP0` neighbourhood to the guess too.
