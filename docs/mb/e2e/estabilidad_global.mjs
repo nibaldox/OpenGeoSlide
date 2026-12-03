@@ -30,6 +30,17 @@
 //       · el mínimo circular conserva a Bishop al buscar también no circulares: FHWA 1,563 (A) y Craig 1,526 (G);
 //       · FHWA con H = 9,8 m y con H = 6 m dice «Modelo modificado…» y no compara con 2,5 (F); el canónico compara (recorrido);
 //       · GEO5 cap. 8 no circular cita Spencer 1,457 y Morgenstern-Price 1,342; el texto de las pilas no dice «el FS es conservador».
+//   - MB-E33 (revisión de confirmación RMD, P3-T2), en los flujos de estado:
+//       · vigencia de la comparación publicada (H, MB-E33.4): el FHWA canónico compara con 2,5; cambiar solo el título sigue comparando; φ′ del
+//         suelo retenido de 33° a 25° dice «Modelo modificado…» en el bloque, el Informe y el PDF, y al volver a 33° la comparación vuelve;
+//       · mínimo circular tras editar (J, MB-E33.5): FHWA con H = 9,7 m, la búsqueda adicional y luego 20 dovelas: el texto dice «FS mínimo de
+//         esta corrida», nombra el método del circular y que Bishop no se calculó (bloque, Informe y PDF); con las dovelas de origen, que son el
+//         mismo modelo que el del botón, el circular conserva a Bishop;
+//       · textos del puente (I, MB-E33.6): sin «conservador» ni «lado seguro» en el diálogo, el bloque y el PDF (pdftotext) del berlinés; la fila
+//         «Extensión del modelo» con 3H y 2H (FHWA, bp_deep2, S2, Craig) o 3(H + D) y 2(H + D) (tablestaca m8_sheet_d1_5); «en el talud» en la opción
+//         «Solo vertical» del selector de k_h;
+//       · HUD compacto del voladizo (K, MB-E33.7): con el mínimo del chip en otro caso que el deslizamiento con pasivo (Rankine sin pasivo; volcamiento
+//         de Rankine frente a Coulomb con pasivo), el rótulo del HUD compacto y la figura por omisión son los de Rankine.
 //   - con cambios sin guardar, «Crear el talud» pide confirmar (MB-E20): «Seguir editando» conserva el muro y el diálogo y
 //     «Descartar cambios» abre el talud;
 //   - la Ayuda trae el párrafo del puente, con k y v en subíndice real;
@@ -60,6 +71,14 @@ const OUT = process.env.OUT ?? path.join(TMP, 'estabilidad_global');
 /** Un `.ogw.json` del repositorio, para «Abrir» (el aviso del archivo abierto lleva el nombre que se le da, no este). */
 const EJEMPLO_ABIERTO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/wall/examples/craig_ejemplo_6_4.ogw.json');
 const EJEMPLO_FHWA = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/wall/examples/fhwa_ejemplo_1.ogw.json');
+/** MB-E33: muros de la revisión RMD (lente C) y el berlinés profundo de la lente C: archivos del repositorio, para «Abrir». */
+const AQUI = path.dirname(new URL(import.meta.url).pathname);
+const BP_DEEP2 = path.join(AQUI, 'bp_deep2.ogw.json');
+const M8_SHEET = path.resolve(AQUI, '../../../apps/web/src/bridge/fixtures/rmc_m8_sheet_d1_5.ogw.json');
+const NOPASS = path.resolve(AQUI, '../../../apps/web/src/wall/views/fixtures/rmd_nopass_rankine_vs_slide_coulomb.ogw.json');
+const OVERT = path.resolve(AQUI, '../../../apps/web/src/wall/views/fixtures/rmd_overt_rankine_vs_slide_coulomb.ogw.json');
+/** MB-E33.6: ningún texto del puente dice «conservador» ni «lado seguro» de las pilas del berlinés. */
+const PROHIBIDO = /conservador|lado seguro/i;
 const CHROME = process.env.OGS_CHROME ?? '/usr/bin/google-chrome-stable';
 mkdirSync(OUT, { recursive: true });
 
@@ -524,6 +543,10 @@ async function recorrido(browser, tema, vp) {
         filas: f.length,
       });
       check(`${tag}: ${nombre}: la búsqueda y la extensión del modelo se convierten`, f.some((x) => x.id === 'search' && x.estado === 'convert') && f.some((x) => x.id === 'extent' && x.estado === 'convert'), {});
+      // MB-E33.6: la fila «Extensión del modelo» dice 3H y 2H (ni el berlinés ni el voladizo amplían el dominio con D) y el diálogo no dice «conservador» ni «lado seguro».
+      const extension = f.find((x) => x.id === 'extent');
+      check(`${tag}: ${nombre}: la fila «Extensión del modelo» dice 3H y 2H, sin (H + D) (MB-E33.6)`, /hasta el mayor de 3H,/.test(extension?.texto ?? '') && /hasta el mayor de 2H y 10 m/.test(extension?.texto ?? '') && !/\(H \+ D\)/.test(extension?.texto ?? ''), { fila: extension?.texto.slice(0, 260) ?? null });
+      check(`${tag}: ${nombre}: el diálogo no dice «conservador» ni «lado seguro» (MB-E33.6)`, !PROHIBIDO.test(((await dialogo(page).innerText()) ?? '').replace(/\s+/g, ' ')), {});
       if (file === 'fhwa_ejemplo_1') {
         const anclajes = f.filter((x) => /^Anclaje A\d/.test(x.texto));
         check(`${tag}: ${nombre}: una fila por anclaje con la carga de diseño y el arrancamiento del bulbo`, anclajes.length === caso.anclajes && anclajes.every((x) => x.estado === 'convert' && /Carga de diseño/.test(x.texto) && /bulbo resiste/.test(x.texto)), {
@@ -617,6 +640,17 @@ async function recorrido(browser, tema, vp) {
       const g = await geometriaDelBloque(page);
       check(`${tag}: ${nombre}: el bloque «Revisión del muro» cabe en el viewport y parte sus líneas, sin texto cortado (MB-E30.1)`, bloqueCabe(g), g ?? {});
       await shot(`resultados-${file}`);
+      // MB-E33.6: el bloque (y, en dos recorridos, el PDF) trae el texto de las pilas de MB-E32.12 una vez y no dice «conservador» ni «lado seguro».
+      if (file === 'fhwa_ejemplo_1') {
+        const PILAS_CIERRE = 'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
+        check(`${tag}: ${nombre}: el bloque trae el texto de las pilas una sola vez y sin «conservador» ni «lado seguro» (MB-E33.6)`, texto.split(PILAS_CIERRE).length === 2 && !PROHIBIDO.test(texto), { veces: texto.split(PILAS_CIERRE).length - 1 });
+        if (PDF_EN.has(`${tema}-${vp.w}`)) {
+          const pdf = await textoDelPdf(page, `sin-bloqueo-${tema}-${vp.w}`);
+          const revision = pdf.slice(pdf.indexOf('Revisión del muro'), pdf.indexOf('Datos del modelo'));
+          check(`${tag}: ${nombre}: el PDF trae el texto de las pilas una sola vez y sin «conservador» ni «lado seguro» (pdftotext, MB-E33.6)`, revision.length > 100 && revision.split(PILAS_CIERRE).length === 2 && !PROHIBIDO.test(revision), { veces: revision.split(PILAS_CIERRE).length - 1, largo: revision.length });
+          await verResultados(page);
+        }
+      }
 
       // 3. Con FHWA: bloqueo, «El talud cambió» y deshacer.
       if (file === 'fhwa_ejemplo_1') {
@@ -855,11 +889,15 @@ async function flujosDeEstado(browser, tema, vp) {
         const estadoN = await calcular(page);
         await verResultados(page);
         const textoN = await textoDelBloque(page);
-        const minN = /FS mínimo de las dos búsquedas: (\d,\d{3}) \((Spencer|Morgenstern-Price), superficie (no circular|circular)\)/.exec(textoN);
+        // MB-E33.5: con las dovelas de origen el modelo es el mismo que el del botón y el resultado circular de antes vale (Bishop, «de las dos búsquedas»);\n        // con otras dovelas el modelo cambió: el texto nombra los métodos de la corrida y dice que Bishop no se calculó.
+        const deOrigen = String(n) === (dovelas === '' ? '50' : dovelas);
+        const cabecera = deOrigen ? 'de las dos búsquedas' : 'de esta corrida';
+        const minN = new RegExp(`FS mínimo ${cabecera}: (\\d,\\d{3}) \\((Spencer|Morgenstern-Price), superficie (no circular|circular)\\)`).exec(textoN);
+        const circularN = deOrigen ? /Circular \d,\d{3} \(Bishop simplificado\)/.test(textoN) : /Circular \d,\d{3} \((Spencer|Morgenstern-Price); Bishop no se calculó en esta corrida\)/.test(textoN) && !textoN.includes('de las dos búsquedas');
         check(
-          `${tag}: FHWA con ${n} dovelas: calcula, el mínimo es no circular, y el bloque trae la frase de los avisos del motor y la línea fija`,
-          estadoN === 'current' && minN?.[3] === 'no circular' && textoN.includes(AVISOS_DEL_MOTOR) && textoN.includes(LINEA_FIJA) && SIN_BLOQUEO.includes(await estadoDelBloque(page)),
-          { minimo: minN?.[0] ?? null, frase: textoN.includes(AVISOS_DEL_MOTOR), linea: textoN.includes(LINEA_FIJA) },
+          `${tag}: FHWA con ${n} dovelas: calcula, el mínimo es no circular, el bloque trae la frase de los avisos del motor y la línea fija, y el circular ${deOrigen ? 'conserva a Bishop (modelo igual al del botón)' : 'nombra su método y dice que Bishop no se calculó (MB-E33.5)'}`,
+          estadoN === 'current' && minN?.[3] === 'no circular' && circularN && textoN.includes(AVISOS_DEL_MOTOR) && textoN.includes(LINEA_FIJA) && SIN_BLOQUEO.includes(await estadoDelBloque(page)),
+          { minimo: minN?.[0] ?? null, circular: circularN, frase: textoN.includes(AVISOS_DEL_MOTOR), linea: textoN.includes(LINEA_FIJA) },
         );
       }
       await page.locator('#mode-edit').click();
@@ -1094,6 +1132,218 @@ async function flujosDeEstado(browser, tema, vp) {
     } catch (e) {
       check(`${tag}: el flujo G termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
       await shot('excepcion-g').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // H. Vigencia de la comparación publicada (MB-E33.4, R-W-03): el canónico compara; cambiar solo el título sigue comparando; φ′ del suelo retenido de
+  // 33° a 25° (el origen sigue vigente) dice «Modelo modificado…» en el bloque, el Informe y el PDF; al volver a 33° compara otra vez.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    const compara = (t) => /FHWA-IF-99-015, ej\. 1: el motor da \d,\d{3} frente a 2,5 publicado/.test(t) && !t.includes(MODIFICADO);
+    try {
+      await taludDesdeMuro(page, 'fhwa_ejemplo_1');
+      check(`${tag}: vigencia: el talud del FHWA canónico calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const t0 = await textoDelBloque(page);
+      check(`${tag}: vigencia: el canónico compara con 2,5 publicado`, compara(t0), { texto: t0.slice(-260) });
+
+      // Solo el título (con la marca de FHWA): sigue comparando.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-project').click();
+      await poner(page, '/meta/title', 'Estabilidad global de «FHWA-IF-99-015, copia de trabajo»');
+      check(`${tag}: vigencia: con otro título el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const t1 = await textoDelBloque(page);
+      check(`${tag}: vigencia: cambiar solo el título sigue comparando con 2,5 publicado`, compara(t1) && (await estadoDelBloque(page)) !== 'changed', { estado: await estadoDelBloque(page), texto: t1.slice(-200) });
+
+      // φ′ del suelo retenido: 33° → 25°.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-materials').click();
+      const phi = await page.locator('[data-path="/materials/0/friction_angle"]').inputValue();
+      await poner(page, '/materials/0/friction_angle', '25');
+      check(`${tag}: vigencia: con φ′ del suelo retenido en 25° (era ${phi}) el talud calcula`, (await calcular(page)) === 'current', { phi });
+      await verResultados(page);
+      const t2 = await textoDelBloque(page);
+      check(
+        `${tag}: vigencia: con φ′ del retenido en 25° el bloque dice «${MODIFICADO}», sin la cifra publicada ni el porcentaje, y la revisión del muro sigue vigente`,
+        t2.includes(MODIFICADO) && !t2.includes('2,5 publicado') && !/ej\. 1: el motor da/.test(t2) && (await estadoDelBloque(page)) !== 'changed' && !t2.includes(CAMBIO),
+        { estado: await estadoDelBloque(page), texto: t2.slice(-240) },
+      );
+      const informe = await seccionDelInforme(page);
+      check(`${tag}: vigencia: la vista Informe dice «${MODIFICADO}» y no compara con 2,5`, informe !== null && informe.texto.includes(MODIFICADO) && !informe.texto.includes('2,5 publicado'), { texto: informe?.texto.slice(-200) ?? null });
+      if (PDF_EN.has(`${tema}-${vp.w}`)) {
+        const pdf = await textoDelPdf(page, `vigencia-modificado-${clave}`);
+        check(`${tag}: vigencia: el PDF dice «${MODIFICADO}» y no compara con 2,5 publicado`, pdf.includes(MODIFICADO) && !pdf.includes('2,5 publicado'), { modificado: pdf.includes(MODIFICADO) });
+      }
+      await verResultados(page);
+      await shot('vigencia-modificado');
+
+      // Vuelve a 33°: las entradas son otra vez las del puente y la comparación vuelve.
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-materials').click();
+      await poner(page, '/materials/0/friction_angle', phi);
+      check(`${tag}: vigencia: con φ′ otra vez en ${phi}° el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const t3 = await textoDelBloque(page);
+      check(`${tag}: vigencia: con las entradas del puente otra vez, la comparación vuelve`, compara(t3), { texto: t3.slice(-200) });
+    } catch (e) {
+      check(`${tag}: el flujo H termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-h').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // J. Mínimo circular tras editar (MB-E33.5, R-W-05): FHWA con H = 9,7 m, la búsqueda adicional y luego 20 dovelas: sin el resultado circular de antes,
+  // el texto nombra los métodos de la corrida vigente y no dice «el mínimo de las dos búsquedas».
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    try {
+      await abrirMuro(page);
+      await elegirEjemplo(page, 'fhwa_ejemplo_1');
+      await page.locator('#wa-tab-muro').click();
+      await page.waitForTimeout(150);
+      await page.locator('#wf-wall-height').fill('9,7');
+      await page.locator('#wf-wall-height').press('Tab');
+      await page.waitForTimeout(200);
+      check(`${tag}: mínimo circular: FHWA con H = 9,7 m: el muro calcula`, (await calcular(page)) === 'current', {});
+      await abrirPuente(page);
+      await crear(page).click();
+      const confirmar = page.getByRole('alertdialog');
+      await confirmar.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+      if ((await confirmar.count()) > 0) await confirmar.getByRole('button', { name: 'Descartar cambios', exact: true }).click();
+      await page.waitForSelector('[data-testid="editor-app"]', { timeout: 30000 });
+      await page.waitForTimeout(400);
+      check(`${tag}: mínimo circular: el talud calcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      await page.getByRole('button', { name: BOTON_NO_CIRCULAR, exact: true }).click();
+      check(`${tag}: mínimo circular: «${BOTON_NO_CIRCULAR}» recalcula`, (await esperar(page)) === 'current', {});
+      await verResultados(page);
+      const nc = await textoDelBloque(page);
+      const circ = /Circular (\d,\d{3}) \(Bishop simplificado\)/.exec(nc);
+      check(`${tag}: mínimo circular: justo después del botón el texto conserva a Bishop y dice «de las dos búsquedas»`, !!circ && nc.includes('FS mínimo de las dos búsquedas') && !nc.includes('Bishop no se calculó'), { circular: circ?.[0] ?? null });
+      const fsBishop = circ ? Number(circ[1].replace(',', '.')) : NaN;
+
+      await page.locator('#mode-edit').click();
+      await page.locator('#ea-tab-analysis').click();
+      await poner(page, '/analysis/slices', '20');
+      check(`${tag}: mínimo circular: con 20 dovelas recalcula`, (await calcular(page)) === 'current', {});
+      await verResultados(page);
+      const t20 = await textoDelBloque(page);
+      const sem = /Circular (\d,\d{3}) \((Spencer|Morgenstern-Price); Bishop no se calculó en esta corrida\)/.exec(t20);
+      check(
+        `${tag}: mínimo circular: con 20 dovelas el texto dice «FS mínimo de esta corrida», nombra el método del circular y que Bishop no se calculó, y no dice «de las dos búsquedas»`,
+        t20.includes('FS mínimo de esta corrida') && !!sem && !t20.includes('de las dos búsquedas') && !t20.includes('Bishop simplificado'),
+        { texto: t20.slice(-420) },
+      );
+      const informe = await seccionDelInforme(page);
+      check(`${tag}: mínimo circular: la vista Informe dice lo mismo (el método y «Bishop no se calculó en esta corrida»)`, informe !== null && informe.texto.includes('Bishop no se calculó en esta corrida') && !informe.texto.includes('de las dos búsquedas'), { texto: informe?.texto.slice(-300) ?? null });
+      if (PDF_EN.has(`${tema}-${vp.w}`)) {
+        const pdf = await textoDelPdf(page, `minimo-circular-${clave}`);
+        check(`${tag}: mínimo circular: el PDF dice «Bishop no se calculó en esta corrida» y no «de las dos búsquedas»`, pdf.includes('Bishop no se calculó en esta corrida') && !pdf.includes('de las dos búsquedas'), {});
+      }
+      await verResultados(page);
+      await shot('minimo-circular-20');
+      check(`${tag}: mínimo circular: el circular de Bishop de antes (${fsBishop}) no se atribuye a esta corrida`, Number.isFinite(fsBishop) && !t20.includes(`Circular ${circ?.[1]} (`), { bishop: fsBishop });
+    } catch (e) {
+      check(`${tag}: el flujo J termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-j').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // I. Textos del puente muro → talud (MB-E33.6): sin «conservador» ni «lado seguro» en las pilas del berlinés (diálogo), la fila «Extensión del modelo» con
+  // 3H/2H (FHWA, bp_deep2, S2) o 3(H + D)/2(H + D) (tablestaca m8_sheet_d1_5), y «Solo vertical» con «en el talud» en el selector de k_h (S2).
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    const PILAS = 'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
+    const casos = [
+      { nombre: 'FHWA', ejemplo: 'fhwa_ejemplo_1', pilas: true, ext: 'H' },
+      { nombre: 'bp_deep2', archivo: BP_DEEP2, pilas: true, ext: 'H' },
+      { nombre: 'S2', ejemplo: 'sintetico_s2_muro', pilas: false, ext: 'H' },
+      { nombre: 'm8_sheet_d1_5', archivo: M8_SHEET, pilas: false, ext: 'HD' },
+    ];
+    try {
+      for (const c of casos) {
+        await abrirMuro(page);
+        if (c.ejemplo) await elegirEjemplo(page, c.ejemplo);
+        else {
+          await page.setInputFiles('[data-testid="file-open"]', c.archivo);
+          await page.waitForFunction(() => /Documento abierto/.test(document.querySelector('.ua-notices')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+        }
+        check(`${tag}: textos: ${c.nombre}: el muro calcula`, (await calcular(page)) === 'current', {});
+        await abrirPuente(page);
+        const f = await filas(page);
+        const todo = ((await dialogo(page).innerText()) ?? '').replace(/\s+/g, ' ');
+        const ext = f.find((x) => x.id === 'extent');
+        const extOk = c.ext === 'H' ? /hasta el mayor de 3H,/.test(ext?.texto ?? '') && /hasta el mayor de 2H y 10 m/.test(ext?.texto ?? '') && !/\(H \+ D\)/.test(ext?.texto ?? '') : /hasta el mayor de 3\(H \+ D\),/.test(ext?.texto ?? '') && /hasta el mayor de 2\(H \+ D\) y 10 m/.test(ext?.texto ?? '') && /D es el empotramiento bajo el fondo/.test(ext?.texto ?? '');
+        check(`${tag}: textos: ${c.nombre}: la fila «Extensión del modelo» dice ${c.ext === 'H' ? '3H y 2H' : '3(H + D) y 2(H + D)'}`, extOk, { fila: ext?.texto.slice(0, 280) ?? null });
+        if (c.pilas) {
+          const piles = f.find((x) => x.id === 'piles');
+          const body = f.find((x) => x.id === 'body');
+          check(`${tag}: textos: ${c.nombre}: el diálogo no dice «conservador» ni «lado seguro» y las filas de las pilas traen el texto de MB-E32.12`, !PROHIBIDO.test(todo) && !!piles && !!body && piles.texto.includes(PILAS) && body.texto.includes(PILAS), { piles: piles?.texto.slice(0, 160) ?? null });
+        }
+        if (c.nombre === 'S2') {
+          const opciones = await dialogo(page).locator('[data-testid="bridge-kh"] option').allTextContents();
+          const vertical = opciones.find((o) => o.startsWith('Solo vertical'));
+          check(`${tag}: textos: S2: el selector de k_h dice «Solo vertical (kh = 0, kv = −0,050, en el talud)»`, vertical === 'Solo vertical (kh = 0, kv = −0,050, en el talud)', { opciones: opciones.slice(0, 3) });
+        }
+        if (c.nombre === 'bp_deep2') await shot('textos-bp-deep2');
+        await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+        await page.waitForTimeout(150);
+      }
+    } catch (e) {
+      check(`${tag}: el flujo I termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-i').catch(() => {});
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // K. HUD compacto del voladizo con el caso del mínimo (MB-E33.7, R-C-05): el chip es el mínimo de otro caso que el deslizamiento con pasivo (Rankine sin
+  // pasivo o volcamiento de Rankine frente a Coulomb con pasivo): el rótulo del HUD compacto y la figura por omisión son los de Rankine.
+  {
+    const { ctx, page } = await open(browser, { theme: tema, w: vp.w, h: vp.h });
+    const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}-${clave}.png`) });
+    const casos = [
+      { nombre: 'nopass_rankine_vs_slide_coulomb', archivo: NOPASS, chip: /^Calculado · FS mín\. 1,361 · deslizamiento sin pasivo$/, compacto: 'FS mín. 1,361 sin pasivo · FS desliz. 1,395 · volc. 3,362 · Rankine', linea: 'Caso: Rankine · es el FS mínimo del muro, el del chip' },
+      { nombre: 'overt_rankine_vs_slide_coulomb', archivo: OVERT, chip: /^Calculado · FS mín\. 0,947 · volcamiento$/, compacto: 'FS desliz. 1,044 · volc. 0,947 · Rankine', linea: 'Caso: Rankine' },
+    ];
+    try {
+      for (const c of casos) {
+        await abrirMuro(page);
+        // El nombre del archivo abierto se ve en pantalla: con guiones, no «_» (el barrido de «_» visibles lo cuenta).
+        await page.setInputFiles('[data-testid="file-open"]', { name: `${c.nombre.replace(/_/g, '-')}.ogw.json`, mimeType: 'application/json', buffer: readFileSync(c.archivo) });
+        await page.waitForFunction(() => /Documento abierto/.test(document.querySelector('.ua-notices')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+        check(`${tag}: HUD: ${c.nombre}: el muro calcula`, (await calcular(page)) === 'current', {});
+        await page.waitForTimeout(400);
+        const chip = await chipDeCabecera(page);
+        check(`${tag}: HUD: ${c.nombre}: el chip dice el mínimo global (${c.compacto.split(' · ')[0]})`, c.chip.test(chip.texto ?? ''), chip);
+        const hud = await page.evaluate(() => {
+          const h = document.querySelector('[data-testid="result-summary"]');
+          return { compacto: h?.getAttribute('data-compact') === 'true', texto: (h?.textContent ?? '').replace(/\s+/g, ' ').trim() };
+        });
+        if (hud.compacto) {
+          check(`${tag}: HUD: ${c.nombre}: la línea compacta rotula el caso del mínimo (Rankine), no el del deslizamiento con pasivo (Coulomb)`, hud.texto.startsWith(c.compacto) && !hud.texto.split('Resultado ·')[0].includes('Coulomb'), { texto: hud.texto.slice(0, 120) });
+        } else {
+          check(`${tag}: HUD: ${c.nombre}: las líneas del HUD dicen el caso del mínimo («${c.linea}») y el del deslizamiento con pasivo (Coulomb) en su línea`, hud.texto.includes(c.linea) && hud.texto.includes('Caso: Coulomb, estados correspondientes'), { texto: hud.texto.slice(0, 240) });
+        }
+        const figura = await page.evaluate(() => [...document.querySelectorAll('svg[aria-label^="Muro en voladizo"]')].map((s) => /Caso ([^.]+)\./.exec(s.getAttribute('aria-label'))?.[1] ?? null));
+        check(`${tag}: HUD: ${c.nombre}: la figura por omisión dibuja el caso Rankine, no Coulomb`, figura.length >= 1 && figura.every((x) => x === 'Rankine'), { figura });
+        await shot(`hud-${c.nombre}`);
+        const v = await axeSerious(page);
+        check(`${tag}: HUD: ${c.nombre}: axe sin violaciones serias ni críticas`, v.length === 0, { violaciones: v });
+        check(`${tag}: HUD: ${c.nombre}: ningún «_» visible`, (await guionesBajos(page)).length === 0, { hits: await guionesBajos(page) });
+      }
+    } catch (e) {
+      check(`${tag}: el flujo K termina sin excepción`, false, { error: String(e?.message ?? e).split('\n')[0] });
+      await shot('excepcion-k').catch(() => {});
     } finally {
       await ctx.close();
     }
