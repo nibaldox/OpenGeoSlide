@@ -12,7 +12,7 @@
 //   N. el rechazo de «Nuevo material» con c′ = 5000 y φ′ = 45° seguido de deshacer y rehacer (el rechazado no entra y la edición anterior sí se deshace);
 //   B. recuperar un borrador con el muro (recarga de la página) desde un talud con origen vivo;
 //   A. el anuncio al reasignar con dos materiales protegidos (MB-E33.11.a, R-Q-01: nombra la región que conserva «Bloque protegido 2»);
-//   U. los tres casos del diálogo de unidades de MB-E33.11.b (R-Q-02 y R-Q-03), con axe en el diálogo, en los cuatro recorridos (claro y oscuro, 1440 y 390):
+//   U. los tres casos del diálogo de unidades de MB-E33.11.b y d (R-Q-02 y R-Q-03; el muro del puente también), con axe en el diálogo, en los cuatro recorridos (claro y oscuro, 1440 y 390):
 //      sistema conocido, sistema sin convención («kPa») y material del muro sin región; y que lo que dice el texto funciona.
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
@@ -925,7 +925,15 @@ async function rutaUnidadesConocido(page, tag, clave) {
   await page.locator('[data-units-choice="cancel"]').click();
   await page.waitForTimeout(250);
   check(`${tag}: «Cancelar» deja las unidades en SI`, (await page.locator('[data-path="/units"]').inputValue()) === 'SI', {});
+  // MB-E33.11.d: el muro del puente (id y nombre) tampoco admite la etiqueta sola: cambiaría su resistencia.
+  await abrirModelo(page, 'muro-propio-p1.ogs.json', MODELO_P1);
+  await abrirDialogoDeUnidades(page, 'imperial');
+  const puente = await leerDialogoDeUnidades(page);
+  check(`${tag}: el muro del puente (id y nombre reservados) también deshabilita la etiqueta con «${T_CONVERTIR}»`, puente.label?.deshabilitada === true && puente.label.descripcion === T_CONVERTIR, puente);
+  await captura(page, `u-puente-${clave}`);
+  await page.locator('[data-units-choice="cancel"]').click();
   // Lo que dice el texto: «Convertir los valores» sí lo hace, y el muro sigue protegido.
+  await abrirModelo(page, 'dos-muros.ogs.json', DOS_MUROS);
   await convertirUnidades(page, 'imperial');
   const tarjetas = await tarjetasDeMateriales(page);
   check(`${tag}: «Convertir los valores» a imperial deja a los dos muros protegidos`, tarjetas.filter((x) => x.protegida).length === 2, { tarjetas });
