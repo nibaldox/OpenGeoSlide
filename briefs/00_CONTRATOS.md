@@ -573,7 +573,7 @@ Eᵢ Φᵢ = Ψᵢ₋₁ Eᵢ₋₁ Φᵢ₋₁ + F Tᵢ − Rᵢ
   `structural_checks_not_covered`, `ito_matsui_spacing_range`, `water_unit_weight_default`,
   `hoek_brown_not_converged`, `hoek_brown_low_confinement`, `shansep_nonpositive_stress`, `non_circular_large_change`,
   `non_circular_not_refined`, `nonlinear_not_converged`, `nonlinear_tension`, `shear_normal_extrapolated`,
-  `joint_step`, `joint_tie`) son
+  `joint_step`, `joint_tie`, `rigid_wall_crossed`) son
   identificadores estables en inglés (E11g: `m_alpha_pole`, `lambda_undefined` y `fos_nonpositive` quedan retirados
   porque ya no se emiten); agregar uno nuevo exige
   actualizar esta lista y `apps/web/src/engine/warnings.ts`. Los textos al usuario los traduce

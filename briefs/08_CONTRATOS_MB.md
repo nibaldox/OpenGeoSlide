@@ -1959,6 +1959,21 @@ sin una versión nueva. Manda sobre MB-E33.1 y su garantía, y sobre MB-E33.8 (�
    versión 0.9, y en Chrome: un documento del puente con un suelo propio de 5000/45 calcula sin bloqueo, y un archivo
    heredado sin rol conserva el comportamiento actual.
 
+7. **Ajustes del motor (E35-M, `ce131119`…`337c634f`), aceptados.**
+   a. En el informe el aviso es solo el código `rigid_wall_crossed` en `warnings` del método (los avisos de `ogs-core` son
+      códigos; el `{code, path, message}` es del motor de muros). El nombre, {n} y {m} los calcula cada interfaz desde
+      `results[k].slices[]` con la misma regla que `ogs_core::rigid_wall::crossing` (API de Rust): una base es de suelo
+      si no es inerte (inerte: `weight == 0 && cohesion == 0 && tan_phi == 0`); es del muro si su `material` es el índice
+      de un material con `role`; {n} cuenta las bases de suelo en todos los materiales con rol, {m} las bases de suelo del
+      método, y el nombre es el del primer material de la lista con rol que la superficie cruza. No hay campos nuevos en
+      el informe (identidad bit a bit). El texto al usuario es el del punto 2.
+   b. Un valor de `role` que no es texto se rechaza con el mismo «debe ser»; con versión anterior manda la puerta de
+      versión, y con `role` y `analysis.probabilistic` en una versión anterior el error nombra primero `materials[i].role`.
+   c. La razón de estado de una muestra probabilística fallida ignora `rigid_wall_crossed`, como las demás notas
+      informativas.
+   d. La identidad del corpus contra un motor anterior salta los modelos con `role` (el motor anterior no lo conoce).
+   e. El código entra en la lista de `00_CONTRATOS.md` con esta unión; en `warnings.ts` lo agrega E35-W.
+
 ### MB-E34 · Pilas del berlinés bajo el fondo como pilotes `[condicional X-34]`
 
 Evidencia: MB-E31.7, MB-E32.12, MB-E33 (pendiente), RMD; decisión del usuario (3-dic). Hoy las pilas bajo el fondo no se
