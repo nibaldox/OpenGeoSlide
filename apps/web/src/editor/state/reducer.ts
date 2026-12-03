@@ -17,12 +17,12 @@ import type {
   Selection,
   UiAction,
 } from '../types';
-import { isRigidMaterial, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT, RIGID_ROLE_PROTECTED_TEXT, RIGID_ROLE_REFUSAL_TEXT } from '../../bridge/rigidMaterial';
+import { isRigidMaterial, lastRoleText, RIGID_PROTECTED_TEXT, RIGID_RESERVED_TEXT, RIGID_ROLE_PROTECTED_TEXT, RIGID_ROLE_REFUSAL_TEXT } from '../../bridge/rigidMaterial';
 import { hasRoleMode } from '../../engine/rigidWall';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
-import { protectionBreach, unitsLabelRefusal } from './protection';
+import { lastRoleCause, protectionBreach, unitsLabelRefusal } from './protection';
 import { convertDocUnits, isUnitSystem } from './units';
 
 export const HISTORY_LIMIT = 200;
@@ -358,7 +358,12 @@ function protectionRefusal(doc: ModelDoc, cmd: EditorCommand, next: ModelDoc): s
     if (text !== null) return text;
   }
   const breach = protectionBreach(doc, next);
-  return breach === null ? null : breach === 'created' ? RIGID_RESERVED_TEXT : breach === 'role' ? RIGID_ROLE_REFUSAL_TEXT : RIGID_PROTECTED_TEXT;
+  if (breach === 'created') {
+    // MB-E37.2: quitar el último material con rol deja a un suelo de 5000/45 (o con el id reservado) leyéndose como el muro: el texto nombra esa causa, no el genérico.
+    const cause = lastRoleCause(doc, next);
+    return cause === null ? RIGID_RESERVED_TEXT : lastRoleText(cause.walls, cause.soils);
+  }
+  return breach === null ? null : breach === 'role' ? RIGID_ROLE_REFUSAL_TEXT : RIGID_PROTECTED_TEXT;
 }
 
 /**

@@ -8,9 +8,12 @@
 //             Se mira antes que las demás: con el rol, la protección ya no depende de las cifras ni del id.
 //   `created` MB-E33.10.d: un material es protegido ahora y no lo era (no existía, o existía como suelo): solo el puente crea el muro, y un suelo
 //             tecleado con c′ = 5000 kPa y φ′ = 45° (o con el id y el nombre reservados) quedaría atrapado en solo lectura.
+//             Con rol, un suelo de 5000/45 es válido (MB-E35.3); si se quita el último material con rol, ese suelo pasa a cumplir el criterio heredado y la invariante lo
+//             sigue rechazando (`lastRoleCause`, MB-E37.2: el reductor nombra la causa).
 // Quitar el material protegido (sin uso) o reasignar su región no rompe la invariante: el muro sale del modelo y el FS es el del otro material.
 
 import { isRigidMaterial } from '../../bridge/rigidMaterial';
+import { hasRole, hasRoleMode } from '../../engine/rigidWall';
 import type { Material } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { deepEqual } from './docUtils';
@@ -55,6 +58,31 @@ export function protectionBreach(before: ProtectionDoc, after: ProtectionDoc): P
     }
   }
   return null;
+}
+
+/** MB-E37.2: lo que quitar el último material con rol dejaría atrapado: los muros que salen y los suelos que, sin rol, se leerían como el muro. */
+export interface LastRoleCause {
+  walls: string[];
+  soils: string[];
+}
+
+/**
+ * MB-E37.2 (R-S-02): ¿el cambio de `before` a `after` quita el último material con rol y otro material, que ya estaba en el documento, pasa entonces a cumplir el criterio heredado
+ * (5000/45 en SI, o el id y el nombre reservados)? Es la causa del caso `created` que el reductor rechaza con un texto propio en lugar del genérico. `null` en cualquier otro caso
+ * (un material nuevo con 5000/45, un archivo sin rol, un documento que conserva otro material con rol).
+ */
+export function lastRoleCause(before: ProtectionDoc, after: ProtectionDoc): LastRoleCause | null {
+  const was = before.materials ?? [];
+  const now = after.materials ?? [];
+  if (!hasRoleMode(was) || hasRoleMode(now)) return null;
+  const wasById = new Map(was.map((m) => [m.id, m]));
+  const walls = was.filter((m) => hasRole(m) && !now.some((x) => x.id === m.id)).map((m) => m.name || m.id);
+  const trapped = now.filter((m) => {
+    const old = wasById.get(m.id);
+    return isRigidMaterial(m, after.units, now) && !(old !== undefined && isRigidMaterial(old, before.units, was));
+  });
+  if (walls.length === 0 || trapped.length === 0 || trapped.some((m) => !wasById.has(m.id))) return null;
+  return { walls, soils: trapped.map((m) => m.name || m.id) };
 }
 
 // ───────── «Solo cambiar la etiqueta» de unidades (MB-E33.11.b; R-Q-02 y R-Q-03, manda sobre 10.e) ─────────

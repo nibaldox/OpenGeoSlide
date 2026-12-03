@@ -19,8 +19,9 @@
 // Materiales lo muestra solo para leer). Sin esa protección, renombrar el muro y después cambiar φ′ desde el panel lo dejaba sin identificar.
 //
 // Garantía declarada (`docs/limitaciones.md`, MB-E35.5): el muro es el material con `role: "rigid_wall"`, que solo crea el diseño de muros; en la aplicación no hay forma de quitarlo ni de
-// crear otro. Un archivo editado a mano que quita el rol de todos los materiales vuelve al criterio heredado (propiedades, o id con nombre); solo quien quita el rol y además cambia las
-// propiedades y la identidad modela otro material.
+// crear otro. Un archivo editado a mano decide el modo (MB-E37.4): si quita el rol de todos los materiales, vuelve al criterio heredado (propiedades, o id con nombre); si agrega el rol a otro
+// material, solo los materiales con rol son el muro y los demás se calculan como suelo, aunque tengan las propiedades o el id y el nombre del muro heredado. Solo quien quita el rol y además
+// cambia las propiedades y la identidad modela otro material.
 //
 // Solo importa de `editor/state/units.ts` el factor y la detección de la etiqueta imperial (ese módulo solo importa tipos): una sola fuente de las
 // unidades, sin repetir el factor aquí.
@@ -99,6 +100,22 @@ export const RIGID_ROLE_REFUSAL_TEXT = 'El rol de muro rígido solo lo crea el d
  * material natural que cumple el criterio sigue tratándose como muro (límite documentado en `docs/limitaciones.md`).
  */
 export const RIGID_RESERVED_TEXT = `c′ = ${RIGID_COHESION} kPa con φ′ = ${RIGID_FRICTION}° (o el id «${RIGID_MATERIAL_ID}» con el nombre «${RIGID_NAME}») está reservado al muro que crea el puente; use otro valor.`;
+
+/** «A», «B» y «C»: los nombres entre comillas angulares, con «y» antes del último. */
+function quotedList(names: readonly string[]): string {
+  const quoted = names.map((n) => `«${n}»`);
+  return quoted.length <= 1 ? (quoted[0] ?? '') : `${quoted.slice(0, -1).join(', ')} y ${quoted[quoted.length - 1]!}`;
+}
+
+/**
+ * MB-E37.2: el rechazo de quitar el último material con rol (sin uso) cuando otro material pasaría entonces a cumplir el criterio heredado (c′ = 5000 kPa con φ′ = 45°, o el id y el
+ * nombre reservados) y se leería como el muro (MB-E33.10.d). Nombra la causa: el muro que se quita y el suelo (o los suelos) que quedarían atrapados, singular y plural.
+ */
+export function lastRoleText(wall: string | readonly string[], soils: readonly string[]): string {
+  const walls = typeof wall === 'string' ? [wall] : wall;
+  const [verb, quit] = soils.length === 1 ? ['se leería', 'ese material'] : ['se leerían', 'esos materiales'];
+  return `Sin ${quotedList(walls)} el modelo ya no tendría un material con rol, y ${quotedList(soils)} (c′ = ${RIGID_COHESION} kPa con φ′ = ${RIGID_FRICTION}°, o el id y el nombre reservados) ${verb} como el muro: cambie antes ${quit}.`;
+}
 
 /** El texto del diagnóstico (MB-E33.1). */
 export function reservedIdText(name: string): string {

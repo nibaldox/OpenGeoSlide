@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { lastRoleText, RIGID_MATERIAL_ID, RIGID_NAME, RIGID_RESERVED_TEXT } from '../../bridge/rigidMaterial';
 import type { Material } from '../../engine/types';
 import type { EditorState, ModelDoc } from '../types';
+import { unitsLabelRefusal } from './protection';
 import { createInitialState, reduce } from './reducer';
 import { baseDoc, mat, square } from './testFixtures';
 
@@ -93,5 +94,19 @@ describe('MB-E37.2 · el rechazo del reductor', () => {
     const doc = docWith(rock('roca', 'Roca'));
     const next = reduce(fresh(doc), { type: 'material/upsert', material: concrete({ role: null }) });
     expect(next.refusal?.text).toBe('El rol de muro rígido solo lo crea el diseño de muros.');
+  });
+});
+
+describe('MB-E37.2 · el diálogo de unidades no promete algo que el reductor rechace sin explicarlo', () => {
+  it('con el muro sin uso y un suelo de 5000/45, «Solo cambiar la etiqueta» manda a quitar el muro, y quitarlo se rechaza con la causa y la salida (cambiar ese material)', () => {
+    const doc = docWith(rock('roca', 'Roca'));
+    expect(unitsLabelRefusal(doc, 'imperial')).toContain('quítelo en Materiales para cambiar solo la etiqueta');
+    expect(remove(doc).refusal?.text).toContain('cambie antes ese material');
+    // Cambiado el suelo, el muro se quita y la etiqueta se puede cambiar.
+    const changed = reduce(fresh(doc), { type: 'material/upsert', material: mat('roca', { name: 'Roca', cohesion: 5100, friction_angle: 45 }) });
+    expect(changed.refusal).toBeUndefined();
+    const removed = reduce(changed, { type: 'material/remove', materialId: 'concreto' });
+    expect(removed.refusal).toBeUndefined();
+    expect(unitsLabelRefusal(removed.doc, 'imperial')).toBeNull();
   });
 });
