@@ -10,7 +10,7 @@
 //!   filter (`converged` and FS > 0): no new rule and no new code;
 //! - (b) the fine search of the FHWA gives M-P in `[1.55; 1.60]`, within 3 % of Bishop;
 //! - (c) a surface with aerial faces at the ends whose published root is inside the new range does not change (D09: the
-//!   FS and λ that the engine gave before the correction), and Spencer (`f ≡ 1`) is the same bit for bit;
+//!   FS and λ that the engine gave before the correction, to 1e-7), and Spencer (`f ≡ 1`) is the same bit for bit;
 //! - (f) the same file runs with `--features parallel` and pins the same numbers.
 
 use ogs_core::analyze_json;
@@ -158,12 +158,14 @@ fn c_a_surface_with_aerial_ends_and_its_root_inside_the_range_does_not_change() 
         let r = d09("morgenstern_price", function);
         assert_eq!(r["status"], "converged", "{function:?}");
         let (f, l) = (r["fos"].as_f64().unwrap(), r["lambda"].as_f64().unwrap());
+        // Not bit for bit: `f̄` changes with the aerial slices out of the mean, so the scan has other points and Brent
+        // refines the same root from another bracket, to its stop `tol_r` (~1e-8 here), far below the 1e-6 of the contract.
         assert!(
-            (f - fos).abs() <= 1e-12,
+            (f - fos).abs() <= 1e-7 * fos,
             "{function:?}: FS {f} against {fos}"
         );
         assert!(
-            (l - lambda).abs() <= 1e-9,
+            (l - lambda).abs() <= 1e-6,
             "{function:?}: λ {l} against {lambda}"
         );
     }

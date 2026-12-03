@@ -82,6 +82,19 @@ fn piecewise_linear(points: &[Point], xi: f64) -> f64 {
     a[1] + (b[1] - a[1]) * (xi - a[0]) / (b[0] - a[0])
 }
 
+/// The soil block of the slices (toe first): `first..end` are the slices between the runs of inert (aerial) ones at the
+/// two ends (E7a). With no soil slice at all the block is empty at the end of the list (`first = end = n`).
+pub(crate) fn soil_block(slices: &[Slice]) -> (usize, usize) {
+    let n = slices.len();
+    let lead = slices.iter().take_while(|s| is_inert(s)).count();
+    let trail = if lead == n {
+        0
+    } else {
+        slices.iter().rev().take_while(|s| is_inert(s)).count()
+    };
+    (lead, n - trail)
+}
+
 /// Values of `f` on the `n + 1` faces of the block (`faces[k]` is the face below slice `k` in the toe → crest order of
 /// the slices, `faces[n]` the crest face) (E13d). `ξ` is the position of the face over the block in the x of the model
 /// (cumulative width over the total width from the left end), so it grows toward the crest when the slide goes toward
@@ -99,13 +112,7 @@ pub fn interslice_faces(
     // `x₁` on the soil (D09 half sine ran +3.39 % over it with the aerial slices in the domain). Runs of inert slices at
     // the two ends hold `ξ = 0` (toe side) and `ξ = 1` (crest side); inside the block the cumulative width starts at
     // the first soil slice. Without aerial ends this is exactly the former computation.
-    let lead = slices.iter().take_while(|s| is_inert(s)).count();
-    let trail = if lead == n {
-        0
-    } else {
-        slices.iter().rev().take_while(|s| is_inert(s)).count()
-    };
-    let (first, end) = (lead, n - trail);
+    let (first, end) = soil_block(slices);
     let total: f64 = slices[first..end].iter().map(|s| s.width).sum();
     // The slices come toe first: a slide toward +x lists them from the right.
     let descending = n > 1 && slices[0].x_left > slices[n - 1].x_left;

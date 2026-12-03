@@ -74,6 +74,7 @@
 //! Budget: each evaluation of ρ(λ) (one closure root) and each Brent step counts once toward `max_iterations`.
 //! Exhausting it gives `NotConverged("max_iterations")`.
 
+use super::morgenstern_price::soil_block;
 use super::{
     MethodResult, SolveOptions, SolveStatus, air_gap_thrust, any_passive, at_fos, bishop,
     converged_notes, has_passive, is_inert, janbu, lacks_driving_on, lift_bound, m_alpha,
@@ -1111,15 +1112,31 @@ pub fn spencer_gle_curves(slices: &[Slice], lambdas: &[f64]) -> Vec<(f64, f64, f
         .collect()
 }
 
-/// Mean of the interslice function over the interior faces of the block (E13d). A block of one slice has none, and the
-/// mean is then over its two faces.
+/// Mean of the interslice function over the interior faces of the **soil block** (E13d, MB-E36): the same faces that
+/// define ξ in `interslice_faces`. The aerial slices at the ends of the arc (E7a) are no part of the block, and their
+/// faces (f ≈ 0 for the named functions) must not dilute `f̄`: with them in the mean the λ scan `λ·f̄ ∈ [−0.5; 1.5]`
+/// grew by the inverse of the dilution and reached roots of no physical mass (FHWA, `docs/reviews/X36_MP.md`). Without
+/// aerial ends this is [`mean_interior`] of all the faces, bit for bit.
+fn mean_soil_block(slices: &[Slice], faces: &[f64]) -> f64 {
+    let (first, end) = soil_block(slices);
+    // `faces[first]` and `faces[end]` are the two end faces of the block; a list with no soil keeps every face.
+    match faces.get(first..=end) {
+        Some(block) if first < end => mean_interior(block),
+        _ => mean_interior(faces),
+    }
+}
+
+/// Mean of the interslice function over the interior faces of a list of faces (E13d): all but the first and the last. A
+/// list of one slice (two faces) has none, and the mean is then over its two faces.
 fn mean_interior(faces: &[f64]) -> f64 {
     let n = faces.len().saturating_sub(1);
     let interior = if n >= 2 { &faces[1..n] } else { faces };
     interior.iter().sum::<f64>() / interior.len() as f64
 }
 
-/// Largest value of the interslice function over the interior faces of the block (E13l-4), like [`mean_interior`].
+/// Largest value of the interslice function over the interior faces of the list (E13l-4). Unlike `f̄` it stays over every
+/// interior face, aerial ones included (MB-E36): the contract defines `f_max` as the normalisation of `data_points` (its
+/// largest value), not as a statistic of the mass, and it only enters the second pass of M-P with `data_points`.
 fn max_interior(faces: &[f64]) -> f64 {
     let n = faces.len().saturating_sub(1);
     let interior = if n >= 2 { &faces[1..n] } else { faces };
@@ -1160,7 +1177,7 @@ fn setup(
     let Some(m_bound) = bishop::lower_bound(slices, opts.min_m_alpha) else {
         return Err(early("m_alpha"));
     };
-    let fbar = faces.map_or(1.0, mean_interior);
+    let fbar = faces.map_or(1.0, |f| mean_soil_block(slices, f));
     if !(fbar.is_finite() && fbar > 0.0) {
         return Err(early("no_lambda_root"));
     }
