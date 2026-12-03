@@ -4086,10 +4086,11 @@ llamó así, o el muro con el nombre y las propiedades editados) **no se trata c
 de diagnósticos lo dice con una nota («El material «…» usa el identificador reservado «muro-rigido» pero no tiene las
 propiedades de la región rígida del puente; no se trata como muro»). Evite ese `id` en un suelo propio.
 
-La protección cubre los documentos del puente editados en la aplicación y los archivos editados a mano que conservan el
-`id` con el `name`, o las propiedades. Quien cambia a la vez las propiedades y la identidad del material modela otro
-material, y la aplicación no puede saber que era el muro (un rol estructural explícito en el formato requeriría una
-versión nueva; no existe hoy).
+En el editor de taludes, el material que cumple el criterio está protegido: el panel Materiales lo muestra solo para leer y la
+acción `material/upsert` rechaza cualquier cambio. En la aplicación no hay forma de quitar la protección de un muro sin quitar el muro
+del modelo (asignar su región a otro material). Solo la edición a mano del archivo que cambia a la vez el `name` y las propiedades puede
+hacerlo, y entonces la aplicación no puede saber que era el muro (un rol estructural explícito en el formato requeriría una versión
+nueva; no existe hoy).
 
 ## Qué valida el esquema y qué solo el motor
 

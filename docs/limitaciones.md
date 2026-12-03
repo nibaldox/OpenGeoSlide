@@ -1393,10 +1393,15 @@ es **muro rígido** si (a) tiene exactamente las propiedades que escribe el puen
 bloquea, y el bloque de diagnóstico dice «El material «{nombre}» usa el identificador reservado `muro-rigido` pero no tiene las
 propiedades de la región rígida del puente; no se trata como muro». `docs/formato-ogs-json.md` documenta el id y las propiedades reservadas.
 
-**Garantía y límite.** La protección cubre los documentos del puente editados en la aplicación y los archivos editados a mano que
-conservan el id con el nombre, o las propiedades. Quien cambia a la vez las propiedades y la identidad del material modela otro material,
-y la aplicación no puede saber que era el muro (R-W-01). Un rol estructural explícito en el formato requeriría una versión nueva del
-formato y queda fuera de esta ola.
+**Garantía y límite (MB-E33.9, R-E-01).** En el editor de taludes el material que cumple el criterio queda **protegido**: el panel
+Materiales muestra su nombre, id, modelo y parámetros (incluido γ) solo para leer, con el texto «Este material representa el muro (región
+rígida del puente). Para cambiar el muro, edítelo en el diseño de muros y vuelva a crear el talud.», y la acción `material/upsert` rechaza
+cualquier cambio a un material protegido, venga del panel, de la paleta o del pegado (el documento no cambia y queda un aviso con ese
+texto). Sigue permitido asignar la región a otro material (el muro deja de estar en el modelo y el FS es el de ese modelo), deshacer,
+rehacer, guardar y abrir. Un suelo propio con el id reservado que no cumple el criterio no se protege y sigue editable (con su nota). Por
+eso, **en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo**; solo la edición a mano del
+archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y entonces la aplicación no puede saber que era el muro. Un rol
+estructural explícito en el formato requeriría una versión nueva del formato y queda fuera de esta ola.
 
 ### Vigencia y descarte de la revisión
 
