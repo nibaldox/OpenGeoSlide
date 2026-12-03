@@ -301,3 +301,45 @@ dio raíces espurias, M1-BB-02); cambia lo que se informa.
 7. **Spencer en el rajo.** `limitaciones.md` documenta el caso con el texto de X51 §5, más el efecto en la PoF del punto 1
    con las cifras de esta enmienda. La comparación del rajo con cSlope sigue solo con Bishop; la variante
    `MIN-rajo-napa-kh-lhs` conserva Spencer y sus fallidas, que ahora se comparan también por causa.
+
+### E19c · Correcciones de la revisión RM2, lente N (números del motor)
+
+Evidencia: `docs/reviews/RM2_N.md` (Terra, NO APTO: 2 ALTA, 2 MEDIA, 2 BAJA; scripts en la carpeta de la lente). Manda
+sobre F9.2, F9.4, F9.7, E19a y E19b donde los toque.
+
+1. **Lo que es el análisis determinista (corrige F9.2).** El documento se analiza en los **valores del modelo**. Son la
+   media solo en `normal` y `lognormal` sin truncamiento; en `triangular` son la moda, en `uniform` un punto del rango, y
+   con truncamiento la media efectiva es otra (F9.7 la informa). La frase «el análisis determinista es el análisis en la
+   media» se reemplaza por esta en el contrato, `formato-ogs-json.md`, `limitaciones.md`, la ayuda de la web y el PDF.
+2. **Taylor es el método de Duncan (2000), y lo dice** (R-N-01, R-N-06). Se mantiene: evaluación en los valores del
+   modelo (valores más probables, Duncan ec. 2a-2b) con la σ nominal (o la de la distribución en `uniform` y
+   `triangular`), paso recortado al dominio. Así se conserva la comparación con cSlope y con lo publicado (V022a/b, V060b,
+   V023, V101). Cambia lo que se informa:
+   - el centro de Taylor se rotula «FS en los valores del modelo» (en el JSON, `fos.mean` de Taylor pasa a
+     `fos.at_model_values`; MC y LHS conservan `fos.mean`);
+   - aviso nuevo **`taylor_not_at_mean`** cuando alguna variable tiene media efectiva distinta del valor del modelo en más
+     de 0,05·σ efectiva, o σ efectiva menor que 0,9·σ nominal (truncamiento o marginal asimétrica). Texto: «Taylor evalúa
+     en los valores del modelo con las desviaciones nominales (Duncan 2000). En {variables}, la distribución que se
+     muestrea tiene otra media o desviación (truncamiento o distribución asimétrica): su β y su Φ(−β) pueden diferir
+     mucho de los de Monte Carlo o LHS. Use Monte Carlo o LHS.» Lleva la lista de variables con su media y σ efectivas.
+3. **Momentos efectivos estables** (R-N-02, manda sobre F9.7). `effective_mean` y `effective_sd` de cada marginal
+   truncada se calculan con fórmulas estables (normal: en coordenadas estandarizadas con razones de Mills/`erfcx`;
+   lognormal: en el espacio del logaritmo; triangular y uniforme: en coordenadas centradas). Prueba contra scipy o
+   cuadratura de alta precisión en ventanas de ancho relativo 1e-2 a 1e-7 y en colas lejanas (|z| hasta 30): error
+   relativo ≤ 1e-9 en la media y ≤ 1e-6 en la σ.
+4. **Correlación: semántica y lo logrado** (R-N-03). ρ es la correlación entre los **puntajes normales** de la cópula
+   gaussiana (como en E19a), no Pearson de los valores físicos. Para Monte Carlo y LHS la salida agrega
+   `correlation_achieved: { pearson, spearman }` (matrices sobre todas las muestras físicas, válidas o no: es una
+   propiedad de la entrada), y la documentación y la web lo explican con el ejemplo de la lente
+   (ρ = −0,9 con truncamiento da Pearson −0,84). Sin correlaciones declaradas, el campo no se serializa.
+5. **Taylor con evaluaciones fallidas** (R-N-04). Si alguna de las 2n + 1 evaluaciones falla, el estado es
+   `NotConverged("taylor_evaluation_failed")` (no `prob_no_valid_samples`), con `failures` (causa y recuento) y cuál
+   variable y sentido falló.
+6. **Lognormal con CV extremo** (R-N-05). Los parámetros del logaritmo se calculan sin desbordar
+   (`ln(1 + q²)` como `2·ln q + ln1p(1/q²)` para q grande); si un parámetro intermedio no es finito, `InvalidModel` con el
+   texto de E-12 ampliado («… la desviación es demasiado grande para la media»). Prueba con CV de 1e-8 a 1e160.
+7. **Wilson con LHS.** El intervalo de Wilson supone ensayos independientes; con LHS es una aproximación (en la práctica
+   conservadora, porque LHS reduce la varianza). La documentación y la ayuda de la tarjeta lo dicen; el cálculo no cambia.
+8. **Superficie fija frente a la crítica probabilística.** `limitaciones.md` dice con una frase, citando la ayuda de
+   Slide2 (análisis «global minimum» frente a «overall slope»), que `fixed_surface` evalúa la superficie crítica
+   determinista y no busca la de mayor probabilidad de falla.
