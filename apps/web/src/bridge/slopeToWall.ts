@@ -268,7 +268,7 @@ export function clipArea(polygon: readonly Point[], box: Box): number {
   return Math.abs(area) / 2;
 }
 
-/** ««A»», ««A» y «B»», ««A», «B» y «C»». */
+/** Los nombres en una frase: «A»; «A» y «B»; «A», «B» y «C». */
 function listText(items: readonly string[]): string {
   return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
 }
