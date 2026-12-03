@@ -1996,3 +1996,34 @@ modelan («no valida el FS»), y no modelarlas no siempre es conservador (una su
    fijo, ≤ 0,1 %. Neutralidad: sin t_w, idéntico al actual. Monotonía: F_y o t_w mayores no bajan el FS. Espejo. La
    comparación publicada de FHWA (1,563 / 1,575 / 1,583 sin pilas) pasa a nombrar el valor con pilas y el sin pilas, con
    su causa. La batería de dominios del berlinés (MB-E33.8) con resolución comparable.
+
+
+### MB-E36 · El barrido de λ de Morgenstern-Price sobre el bloque de suelo
+
+Evidencia: X-34 (§7) y X-36 (`docs/reviews/X36_MP.md`). En el modelo del puente del berlinés FHWA, con búsqueda circular
+fina (n ≥ 90), Morgenstern-Price devuelve FS = 0,5657 `converged` (Bishop 1,5626, Spencer ~1,57). Lo mismo pasa en
+v0.7.0. Es una raíz espuria: masa en 8 de 55 dovelas, λ = −3,206, |E| hasta 181·ΣW, N′ < 0 en 7 de 8 dovelas. Causa:
+el contrato del barrido (`02_CONTRATOS_FASE3.md`: «λ·f̄ ∈ [−0,5; 1,5] con paso 0,05/f̄») toma f̄ sobre la masa, pero
+`mean_interior` (`spencer.rs`) promedia todas las caras interiores, también las aéreas (f ≈ 0). Así queda f̄ = 0,086 en
+vez de 0,665, y el barrido llega a λ = −5,8. Corrección de causa; manda sobre la implementación, no sobre el contrato.
+
+1. **f̄ se calcula sobre las caras interiores del bloque de suelo** (las mismas que definen ξ en `interslice_faces`),
+   no sobre todas las caras. Spencer (f = 1) queda idéntico bit a bit. Si otra estadística de f escala el barrido
+   (`max_interior`), se aplica la misma regla solo si el contrato la define sobre la masa y no cambia ningún caso de
+   verificación; si no, queda como está y se explica.
+2. **Sin reglas ni códigos nuevos.** La superficie fija de X-36 pasa a `not_converged` con `no_lambda_root`, y la
+   búsqueda la descarta con el filtro de siempre (`converged` y FS > 0). No se agrega la guarda de tracción en la
+   circular (la alternativa A de X-36): la decisión R5-05 sigue vigente.
+3. **Pruebas:**
+   - (a) La superficie fija de X-36 da `no_lambda_root`.
+   - (b) La búsqueda FHWA con n = 90 da M-P entre 1,55 y 1,60, con |M-P/Bishop − 1| < 3 %.
+   - (c) Una superficie con caras aéreas en los extremos cuya raíz publicada está dentro del rango nuevo no cambia.
+   - (d) La identidad del corpus contra el motor anterior da 0 diferencias, salvo las que se expliquen una por una.
+   - (e) El arnés de verificación, el diferencial y la aceptación quedan sin cambio; los 132 casos con Spencer o M-P
+     cambian menos de 1e-6.
+   - (f) Con `parallel` da lo mismo.
+4. **Documentación:**
+   - `limitaciones.md`, junto a «Búsqueda no circular» y al texto del barrido: el promedio es sobre el bloque de suelo,
+     y una superficie con muy poca masa y fuerzas de anclaje o de franja que dominan puede quedar sin raíz.
+   - CHANGELOG, en «Corregido», con el antes y el después del FHWA con n = 90.
+   - La tabla «a resolución comparable» de MB-E33.8 no usa los M-P de motores anteriores con n ≥ 90.
