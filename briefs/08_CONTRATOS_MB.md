@@ -1908,3 +1908,76 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
           origen; DXF «Reemplazar» usa una superficie que calcula y comprueba el FS sin bloqueo; tras cada deshacer y rehacer,
           la comprobación completa del bloqueo (no solo el chip); la vuelta a SI de los taludes revisa también PDF y CSV; sin
           `OGS_BIN` el guion falla en vez de saltarse el contraste con el motor.
+
+
+### MB-E35 · Rol explícito del muro en el formato (`role: "rigid_wall"`, v0.9)
+
+Evidencia: las revisiones RMF (lente P), RMG (lente Q) y RMH (lente R) recomiendan un rol explícito, porque reconocer el muro
+por propiedades editables (MB-E33.1, .10.a) deja falsos positivos (R-R-03) y caminos por las unidades (MB-E33.11.d).
+Decisión del usuario (3-dic). Ni el puente ni el formato 0.9 están publicados (v0.7.0 no los tiene): el rol entra en 0.9
+sin una versión nueva. Manda sobre MB-E33.1 y su garantía, y sobre MB-E33.8 («rol estructural explícito»).
+
+1. **Formato.** `materials[i].role`, opcional, solo con `version: "0.9"`; el único valor es `"rigid_wall"`; `null` cuenta
+   como ausente (como los demás `Option`). Rechazos, con el mismo patrón y la misma forma de nombrar el campo que los demás
+   campos de versión del material:
+   - con una versión anterior: `materials[i].role requiere version "0.9"`;
+   - otro valor: `materials[i].role debe ser "rigid_wall"`.
+   Lo llevan el esquema `ogs-0.9.schema.json`, la tabla campo → versión (Rust, `verification/tools`, `VERSION_FIELD_TABLE`
+   de la web), `formato-ogs-json.md` (campo, tabla de rechazos y un fragmento verificado por cada rechazo) y el orden de
+   claves al guardar (después de `name`).
+2. **Motor: el rol no cambia la física.** Con `role` el FS, las rebanadas, la búsqueda y los contadores son idénticos bit a
+   bit a los del mismo modelo sin `role`; solo se agrega una advertencia. Cada método cuyo resultado tiene al menos una base
+   de rebanada de suelo en un material con `role: "rigid_wall"` lleva la advertencia informativa **`rigid_wall_crossed`**,
+   con `path` `materials[i]` del primer material con rol que cruza y el texto «La superficie pasa por el muro rígido
+   «{name}» ({n} de {m} bases): el FS de este método no vale para la estabilidad global; revise el modelo en el diseño de
+   muros.» ({n}: bases de suelo en materiales con rol; {m}: bases de suelo del método). Vale para superficies fijas y para el
+   resultado de la búsqueda (no cambia qué superficie gana); el bloque probabilístico no la agrega por muestra (la web ya
+   bloquea el resultado entero). El código entra en la lista de códigos de `00_CONTRATOS.md`/`warnings.ts` en la misma
+   unión que lo trae a la web (regla de la lista de códigos).
+3. **Web: un solo criterio, en dos modos** (`bridge/rigidMaterial.ts`, el predicado que ya comparten la revisión, el puente
+   de entrada y la protección):
+   - si **algún** material del documento tiene `role`, el muro es **solo** el material con `role: "rigid_wall"`: un suelo
+     con c′ = 5000 kPa y φ′ = 45° o con el id reservado no es muro, no se protege, no bloquea y no recibe la nota de
+     MB-E33.1;
+   - si ningún material tiene `role` (archivos anteriores al rol), el criterio heredado (MB-E33.1, .10.a, .11.e.5) sin
+     cambios.
+   Consecuencias que se prueban: la protección de MB-E33.9 a .11 usa ese predicado (en un documento con rol, «Nuevo
+   material» con 5000/45 se acepta, y «Solo cambiar la etiqueta» se decide solo por el material con rol, que 11.d sigue
+   cubriendo); el rol no se puede quitar ni crear en el editor: el material con rol es de solo lectura y el reductor rechaza
+   cualquier acción que lo quite, que cree un material con rol o que lo agregue a otro (panel, paleta, pegado), con el texto
+   «El rol de muro rígido solo lo crea el diseño de muros.»; «Dividir región» conserva el material con rol en las dos partes.
+4. **Puente.** `wallToSlope` escribe `role: "rigid_wall"` en cada material rígido que crea (el hormigón del voladizo y del
+   muro de gravedad, la franja del berlinés y la de la tablestaca: todo material que hoy cumple (a) por construcción), y el
+   documento toma la versión mínima (0.9). `slopeToWall` y la revisión reconocen el muro con el mismo predicado.
+5. **Garantía** (manda sobre la de MB-E33.1 y .9 en `limitaciones.md`): el muro es el material con `role: "rigid_wall"`, que
+   solo crea el diseño de muros; en la aplicación no hay forma de quitarlo ni de crear otro. Un archivo editado a mano que
+   quita el rol de todos los materiales vuelve al criterio heredado (propiedades, o id con nombre); solo quien quita el rol
+   y además cambia las propiedades y la identidad modela otro material.
+6. **Pruebas mínimas.** Motor: versión, valor, `null`, identidad bit a bit sin la advertencia, la advertencia con {n} y {m}
+   exactos en Bishop, Spencer y M-P, espejo, `parallel`. Web: abrir y guardar con rol (orden de claves y versión), mismos
+   textos de rechazo que el motor, el predicado en sus dos modos, los casos de protección del punto 3, el puente con rol y
+   versión 0.9, y en Chrome: un documento del puente con un suelo propio de 5000/45 calcula sin bloqueo, y un archivo
+   heredado sin rol conserva el comportamiento actual.
+
+### MB-E34 · Pilas del berlinés bajo el fondo como pilotes `[condicional X-34]`
+
+Evidencia: MB-E31.7, MB-E32.12, MB-E33 (pendiente), RMD; decisión del usuario (3-dic). Hoy las pilas bajo el fondo no se
+modelan («no valida el FS»), y no modelarlas no siempre es conservador (una superficie que pasa entre pilas). Manda sobre
+`PILES_NOTE` y la fila de `limitaciones.md`.
+
+1. **Representación** `[condicional X-34: ley de la fuerza, posición del eje, punto de aplicación]`. Bajo el fondo, una
+   `pile` por fila de pilas: eje vertical en la x del eje de las pilas, de la cota del fondo a la punta (−D), `spacing` = el
+   espaciamiento de las pilas, `application: "passive"`, presión lateral de Ito y Matsui (1975) con `diameter` =
+   `shaft_diameter`, y `capacity.shear` = V_n = 0,6·F_y·A_w con A_w = d·t_w (AISC 360-16 §G2.1, C_v1 = 1 solo si
+   h/t_w ≤ 2,24·√(E/F_y); si no, la fórmula de C_v1 de §G2.1(b)) y `capacity.moment` = F_y·S_x (momento elástico).
+   Fuera de 2 ≤ S/D ≤ 8 el motor ya advierte; el puente nombra la advertencia en la fila.
+2. **Catálogo.** El espesor del alma t_w de cada perfil del catálogo, de AISC Shapes Database v16.0 `[condicional X-34:
+   valores verificados en la fuente]`. Un perfil sin t_w (si el formato del muro admite perfiles propios sin él) conserva
+   el texto actual y no agrega pilas.
+3. **Textos.** La fila, el bloque «Revisión del muro» y el PDF dicen qué se modela («Pilas bajo el fondo: pilote pasivo por
+   fila, presión de Ito y Matsui, corte V_n = … kN y momento F_y·S_x = … kN·m por pila, cada … m») y qué no (la interacción
+   suelo-pila no lineal, el empotramiento, que revisa el diseño del muro). Ningún texto dice «conservador» ni «lado seguro».
+4. **Verificación.** Oráculo: el modelo del puente con las pilas en cSlope (`Pile`, Ito y Matsui) sobre el círculo crítico
+   fijo, ≤ 0,1 %. Neutralidad: sin t_w, idéntico al actual. Monotonía: F_y o t_w mayores no bajan el FS. Espejo. La
+   comparación publicada de FHWA (1,563 / 1,575 / 1,583 sin pilas) pasa a nombrar el valor con pilas y el sin pilas, con
+   su causa. La batería de dominios del berlinés (MB-E33.8) con resolución comparable.
