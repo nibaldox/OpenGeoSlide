@@ -18,6 +18,7 @@ import {
   failureText,
   seenByText,
   surfaceText,
+  taylorFailureText,
   targetLabel,
   targetUnit,
 } from './texts';
@@ -121,6 +122,51 @@ function VariablesTable({
   );
 }
 
+/**
+ * Las muestras (o evaluaciones de Taylor) válidas y fallidas, con las causas, lo que dan los otros métodos en las fallidas y, en Taylor,
+ * cuál de las 2n + 1 evaluaciones falló. Se muestran también sin estadísticos (E19d.4): con `prob_no_valid_samples` o
+ * `taylor_evaluation_failed` son justo lo que el ingeniero necesita para diagnosticar.
+ */
+function CountRows({ method: m, label, taylorOnly }: { method: ReliabilityMethodOut; label: string; taylorOnly: boolean }) {
+  return (
+    <>
+      <Row label={taylorOnly ? 'Evaluaciones válidas (2n + 1)' : 'Muestras válidas'} testId="n-valid" value={m.n_valid}>
+        {count(m.n_valid)}
+      </Row>
+      <Row label={taylorOnly ? 'Evaluaciones fallidas' : 'Muestras fallidas'} testId="n-failed" value={m.n_failed}>
+        {count(m.n_failed)}
+        {m.failures_seen_by && m.failures_seen_by.length > 0 && (
+          <ul className="pr-failures pr-seen" aria-label={`Qué dan los otros métodos en las muestras fallidas de ${label}`} data-testid="prob-seen-by">
+            {m.failures_seen_by.map((s) => (
+              <li key={s.method} data-method={s.method} data-converged={s.n_converged} data-below-one={s.n_below_one}>
+                {seenByText(m.n_failed, s, METHOD_LABELS[s.method] ?? s.method)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {m.failures.length > 0 && (
+          <ul className="pr-failures" aria-label={`Causas de las muestras fallidas: ${label}`} data-testid="prob-failures">
+            {m.failures.map((f) => (
+              <li key={`${f.status}:${f.reason}`} data-count={f.count}>
+                {count(f.count)} · {failureText(f)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {m.failed_evaluations && m.failed_evaluations.length > 0 && (
+          <ul className="pr-failures" aria-label={`Evaluaciones de Taylor que fallaron: ${label}`} data-testid="prob-failed-evaluations">
+            {m.failed_evaluations.map((f, i) => (
+              <li key={i} data-variable={f.variable ?? ''} data-direction={f.direction}>
+                {taylorFailureText(f)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Row>
+    </>
+  );
+}
+
 interface CardProps {
   method: ReliabilityMethodOut;
   fosDeterministic: number | null;
@@ -138,7 +184,13 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
         {surfaceText(m.surface, length)}
       </p>
       {noStats ? (
-        <Notes codes={m.message ? [m.message, ...m.warnings] : m.warnings} label={label} />
+        <>
+          {/* E19d.4: sin estadísticos igual van las válidas, las fallidas y sus causas: son lo que explica el estado. */}
+          <dl className="pr-kv">
+            <CountRows method={m} label={label} taylorOnly={taylorOnly} />
+          </dl>
+          <Notes codes={m.message ? [m.message, ...m.warnings] : m.warnings} label={label} />
+        </>
       ) : (
         <>
           <dl className="pr-kv">
@@ -197,30 +249,7 @@ function MethodCard({ method: m, fosDeterministic, length, taylorOnly }: CardPro
                 </Row>
               </>
             )}
-            <Row label={taylorOnly ? 'Evaluaciones válidas (2n + 1)' : 'Muestras válidas'} testId="n-valid" value={m.n_valid}>
-              {count(m.n_valid)}
-            </Row>
-            <Row label={taylorOnly ? 'Evaluaciones fallidas' : 'Muestras fallidas'} testId="n-failed" value={m.n_failed}>
-              {count(m.n_failed)}
-              {m.failures_seen_by && m.failures_seen_by.length > 0 && (
-                <ul className="pr-failures pr-seen" aria-label={`Qué dan los otros métodos en las muestras fallidas de ${label}`} data-testid="prob-seen-by">
-                  {m.failures_seen_by.map((s) => (
-                    <li key={s.method} data-method={s.method} data-converged={s.n_converged} data-below-one={s.n_below_one}>
-                      {seenByText(m.n_failed, s, METHOD_LABELS[s.method] ?? s.method)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {m.failures.length > 0 && (
-                <ul className="pr-failures" aria-label={`Causas de las muestras fallidas: ${label}`} data-testid="prob-failures">
-                  {m.failures.map((f) => (
-                    <li key={`${f.status}:${f.reason}`} data-count={f.count}>
-                      {count(f.count)} · {failureText(f)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Row>
+            <CountRows method={m} label={label} taylorOnly={taylorOnly} />
           </dl>
           <Notes codes={m.warnings} label={label} bounds={m.pof?.bounds} />
           {m.taylor ? (

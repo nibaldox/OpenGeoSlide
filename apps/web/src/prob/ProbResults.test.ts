@@ -76,6 +76,66 @@ describe('E19b con un informe de ejemplo (sin motor)', () => {
   });
 });
 
+// E19d.4 (R-U-04): un método sin estadísticos (menos de 2 válidas, o una evaluación de Taylor fallida) igual muestra sus conteos y sus causas.
+describe('E19d.4: la tarjeta de un método sin estadísticos muestra válidas, fallidas y causas (informe a mano)', () => {
+  const build = (method: object, rel: object = {}): Analyzed => {
+    const doc = { units: 'SI', materials: [{ id: 'a', name: 'Arcilla' }], analysis: { probabilistic: { variables: [] } } } as unknown as Analyzed['doc'];
+    const report = {
+      engine: 'ogs-core test',
+      results: [],
+      probabilistic: { variables: [], correlation: [], warnings: [], reliability: { method: 'monte_carlo', mode: 'fixed_surface', samples: 20, seed: 0, ...rel, results: [method] } },
+    } as unknown as AnalysisReport;
+    return { doc, report, run: {} as Analyzed['run'] };
+  };
+  const base = { method: 'bishop', surface: { xc: 0, yc: 10, r: 12 }, status: 'not_converged', message: 'prob_no_valid_samples', warnings: [] };
+
+  it('prob_no_valid_samples: válidas, fallidas, causas y lo que ven los otros métodos', () => {
+    const a = build({
+      ...base, n_valid: 0, n_failed: 20,
+      failures: [{ status: 'invalid', reason: 'invalid_unit_weight_sat', count: 20 }],
+      failures_seen_by: [{ method: 'spencer', n_converged: 18, n_below_one: 3 }],
+      warnings: ['probabilistic_failed_samples'],
+    });
+    const h = html(a);
+    const t = text(h);
+    expect(value(h, 'n-valid')).toBe(0);
+    expect(value(h, 'n-failed')).toBe(20);
+    expect(t).toContain('20 · No válida: peso unitario saturado no positivo tras desplazarlo con γ (invalid_unit_weight_sat)');
+    expect(t).toContain('De las 20 fallidas, 18 convergen con Spencer y 3 dan FS < 1');
+    expect(t).toContain('Quedaron menos de 2 muestras válidas');
+    expect(t).toContain('Muestras válidas');
+    expect(t).not.toContain('β lognormal'); // sin estadísticos no hay índices
+  });
+
+  it('taylor_evaluation_failed: evaluaciones válidas y fallidas, cuál falló (variable y sentido) y su causa', () => {
+    const a = build({
+      ...base, message: 'taylor_evaluation_failed', n_valid: 5, n_failed: 2,
+      failures: [{ status: 'not_converged', reason: 'no_lambda_root', count: 2 }],
+      failed_evaluations: [
+        { variable: 'phi', direction: 'plus', cause: 'not_converged: no_lambda_root' },
+        { variable: 'gamma', direction: 'minus', cause: 'not_converged: no_lambda_root' },
+      ],
+    }, { method: 'taylor', samples: undefined, seed: undefined, mode: undefined });
+    const h = html(a);
+    const t = text(h);
+    expect(value(h, 'n-valid')).toBe(5);
+    expect(value(h, 'n-failed')).toBe(2);
+    expect(t).toContain('Evaluaciones válidas (2n + 1)');
+    expect(t).toContain('Evaluaciones fallidas');
+    expect(h).toContain('data-testid="prob-failed-evaluations"');
+    expect(t).toContain('phi, un paso arriba: No convergió');
+    expect(t).toContain('gamma, un paso abajo: No convergió');
+    expect(t).toContain('no_lambda_root');
+    expect(t).toContain('Alguna de las 2n + 1 evaluaciones de Taylor');
+    expect(t).not.toContain('taylor_evaluation_failed'); // el código se traduce
+  });
+
+  it('la evaluación en los valores del modelo se nombra como tal', () => {
+    const a = build({ ...base, message: 'taylor_evaluation_failed', n_valid: 6, n_failed: 1, failures: [{ status: 'invalid', reason: 'no_valid_surface', count: 1 }], failed_evaluations: [{ direction: 'model_values', cause: 'invalid: no_valid_surface' }] }, { method: 'taylor' });
+    expect(text(html(a))).toContain('En los valores del modelo: No válida');
+  });
+});
+
 describe.skipIf(!probEngineBuilt)('tarjeta probabilística con el motor real', () => {
   let mc: Analyzed;
   let zero: Analyzed;

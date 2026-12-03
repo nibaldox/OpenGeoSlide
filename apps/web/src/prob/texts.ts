@@ -3,7 +3,7 @@
 // entran en la lista E6 del contrato base (la web los incorpora aquí, con el mismo patrón nota/aviso).
 
 import { describeWarning } from '../engine/warnings';
-import type { FailureCount, FailureSeenBy, PofBounds, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
+import type { FailureCount, FailureSeenBy, PofBounds, TaylorFailure, ProbDist, ProbMaterialParam, ProbMode, ProbTarget, ReliabilityMethod, ReportSurface, SolveStatus } from '../engine/types';
 import { fixed, percent } from './format';
 
 export type ProbSeverity = 'nota' | 'aviso';
@@ -56,6 +56,10 @@ export const PROB_WARNING_CATALOG: Record<string, Entry> = {
     text: ({ bounds }) =>
       `Las muestras que no convergieron podrían cambiar la PoF: ${bounds ? `entre ${percent(bounds.low)} y ${percent(bounds.high)}` : 'ver las cotas de la tarjeta'}. Revise las fallidas o use otro método.`,
   },
+  taylor_evaluation_failed: {
+    severity: 'aviso',
+    text: 'Alguna de las 2n + 1 evaluaciones de Taylor no dio un FS válido: sin todas las diferencias no hay σ del FS ni índices de confiabilidad. Vea cuál falló y su causa; use Monte Carlo o LHS, que descartan las muestras fallidas.',
+  },
   prob_no_valid_samples: {
     severity: 'aviso',
     text: 'Quedaron menos de 2 muestras válidas: no hay estadísticos ni índices de confiabilidad para este método.',
@@ -100,6 +104,14 @@ function firstSentence(text: string): string {
   const cut = text.search(/[.;]\s/);
   const head = cut > 0 ? text.slice(0, cut) : text.replace(/[.]$/, '');
   return head.length > 140 ? `${head.slice(0, 137)}…` : head;
+}
+
+/** Una evaluación de Taylor que falló (E19c.5): «phi, un paso arriba: No convergió: …» o «En los valores del modelo: …». La causa del motor es «<estado>: <razón>». */
+export function taylorFailureText(f: TaylorFailure): string {
+  const m = /^(\w+): (.*)$/.exec(f.cause);
+  const cause = m && m[1] && m[1] in STATUS_LABEL ? failureText({ status: m[1] as SolveStatus, reason: m[2] ?? '' }) : f.cause;
+  const where = f.direction === 'model_values' ? 'En los valores del modelo' : `${f.variable ?? '—'}, un paso ${f.direction === 'plus' ? 'arriba' : 'abajo'}`;
+  return `${where}: ${cause}`;
 }
 
 /** Causa guardada en `samples.failure` («<estado>: <razón>», texto del motor). */

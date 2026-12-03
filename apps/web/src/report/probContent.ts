@@ -16,6 +16,7 @@ import {
   failureText,
   seenByText,
   surfaceText,
+  taylorFailureText,
   targetLabel,
   targetUnit,
 } from '../prob/texts';
@@ -92,6 +93,9 @@ function resultTables(prob: ProbabilisticReport, results: readonly MethodReport[
   }
   const failures = rel.results.flatMap((m) => m.failures.map((f) => [label(m.method), failureText(f), count(f.count)]));
   if (failures.length > 0) blocks.push({ kind: 'table', title: 'Muestras fallidas por causa', header: ['Método', 'Causa', 'Cantidad'], rows: failures, keepWholeChars: 18 });
+  // E19d.4 / E19c.5: cuál de las 2n + 1 evaluaciones de Taylor falló y por qué.
+  const failedEvals = rel.results.flatMap((m) => (m.failed_evaluations ?? []).map((f) => [label(m.method), taylorFailureText(f)]));
+  if (failedEvals.length > 0) blocks.push({ kind: 'table', title: 'Evaluaciones de Taylor que fallaron', header: ['Método', 'Evaluación y causa'], rows: failedEvals, keepWholeChars: 18 });
   const seen = rel.results.flatMap((m) => (m.failures_seen_by ?? []).map((v) => [label(m.method), seenByText(m.n_failed, v, label(v.method))]));
   if (seen.length > 0) blocks.push({ kind: 'table', title: 'Las muestras fallidas vistas con los otros métodos', header: ['Método con fallidas', 'Lectura'], rows: seen, keepWholeChars: 18 });
   const taylorRows = taylor ? rel.results.flatMap((m) => (m.taylor?.terms ?? []).map((t) => [label(m.method), t.variable, fixed(t.fos_plus, 4), fixed(t.fos_minus, 4), fixed(t.half_delta, 4)])) : [];

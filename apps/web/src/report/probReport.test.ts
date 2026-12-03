@@ -9,11 +9,37 @@ import { hasSamples, hasSensitivity, samplesCsv, sensitivityCsv } from '../prob/
 import { analyzeFixture, probEngineBuilt, type Analyzed } from '../prob/fixtures.testutil';
 import { withProbSection } from '../prob/reportContents';
 import { buildReportContent, type ReportBlock } from './content';
+import { probabilisticSection } from './probContent';
 import { buildReportPdfWith, type FontLoader } from './pdf';
 import { decodeText } from './pdfText.testutil';
 
 const loadFont: FontLoader = async (file) => new Uint8Array(readFileSync(new URL(`../../public/fonts/${file}`, import.meta.url)));
 const NOW = new Date('2026-12-02T12:00:00.000Z');
+
+// E19d.4: el PDF de un método sin estadísticos también dice sus fallidas y, en Taylor, cuál evaluación falló (informe a mano, sin motor).
+describe('E19d.4: sección del PDF con un Taylor fallido', () => {
+  it('la tabla de causas y la de evaluaciones fallidas, con el sentido y la variable', () => {
+    const doc = { units: 'SI', materials: [], analysis: { probabilistic: { variables: [] } } } as unknown as import('../editor/types').ModelDoc;
+    const prob = {
+      variables: [], correlation: [], warnings: [],
+      reliability: {
+        method: 'taylor',
+        results: [{
+          method: 'bishop', surface: { xc: 0, yc: 10, r: 12 }, status: 'not_converged', message: 'taylor_evaluation_failed', n_valid: 5, n_failed: 2,
+          failures: [{ status: 'not_converged', reason: 'no_lambda_root', count: 2 }],
+          failed_evaluations: [{ variable: 'phi', direction: 'plus', cause: 'not_converged: no_lambda_root' }, { direction: 'model_values', cause: 'invalid: no_valid_surface' }],
+          warnings: [],
+        }],
+      },
+    } as unknown as import('../engine/types').ProbabilisticReport;
+    const blocks = probabilisticSection(prob, doc, []).blocks.filter((b): b is Extract<ReportBlock, { kind: 'table' }> => b.kind === 'table');
+    expect(blocks.find((b) => b.title === 'Muestras fallidas por causa')!.rows[0]![2]).toBe('2');
+    const evals = blocks.find((b) => b.title === 'Evaluaciones de Taylor que fallaron')!.rows;
+    expect(evals).toHaveLength(2);
+    expect(evals[0]![1]).toMatch(/^phi, un paso arriba: No convergió: .*no_lambda_root/);
+    expect(evals[1]![1]).toMatch(/^En los valores del modelo: No válida: .*no_valid_surface/);
+  });
+});
 
 describe.skipIf(!probEngineBuilt)('informe y CSV probabilísticos con el motor real', () => {
   let mc: Analyzed;
