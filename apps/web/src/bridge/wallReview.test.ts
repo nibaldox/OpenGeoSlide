@@ -2,23 +2,38 @@ import { describe, expect, it } from 'vitest';
 import type { AnalysisReport, Circle, MethodKind, MethodReport, Point } from '../engine/types';
 import {
   APART_TEXT,
+  BLOCKED_NO_ORIGIN_TEXT,
   BLOCKED_TEXT,
+  buildWallReview,
   CHANGED_TEXT,
   CIRCULAR_NOTE,
   embeddedText,
   ENGINE_FLAGGED_TEXT,
   FS_REQUIRED_TEXT,
+  fhwaLine,
   footMeasure,
   GEO5_NON_CIRCULAR_MEASURED,
+  GEO5_NON_CIRCULAR_MP_MEASURED,
+  type IdentifiedOrigin,
+  INVALID_FS_TEXT,
+  isRigidMaterial,
   lowestRigid,
+  MODIFIED_MODEL_TEXT,
+  NO_ORIGIN_TEXT,
+  NON_CIRCULAR_FIXED_TEXT,
+  NON_CIRCULAR_FLAG_CODES,
   NOT_A_DESIGN_TEXT,
   originSignature,
   parseWallState,
   percentText,
+  PILES_TEXT,
   plainSymbols,
+  PUBLISHED_EXAMPLES,
+  publishedExampleOf,
+  reviewSection,
   reviewText,
   reviewWall,
-  RIGID_NAME_PREFIX,
+  RIGID_MATERIAL_ID,
   searchMinima,
   signedDepth,
   STALE_TEXT,
@@ -27,9 +42,12 @@ import {
   unionBottomAt,
   VALIDATION_TEXT,
   wallChanged,
+  wallInputsKey,
   type ReviewContext,
   type SignedDoc,
 } from './wallReview';
+import { WALL_EXAMPLES } from '../wall/examples';
+import { RIGID_IDS } from './rows';
 import { RIGID_NAME, type WallOrigin } from './wallToSlope';
 
 const strip = (x0: number, y0: number, x1: number, y1: number): Point[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -40,6 +58,7 @@ const MATERIALS = [
   { id: 'muro-rigido', name: RIGID_NAME },
 ];
 const RIGID = 1;
+const comma2 = (n: number): string => n.toFixed(2).replace('.', ',');
 const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({ materials: MATERIALS, current: true, changed: false, ...over });
 
 /** Una franja rígida de 0,6 m con el pie en (0; −2), como el berlinés de FHWA (X7a: el pie es la esquina delantera). */
@@ -73,9 +92,20 @@ function arcThroughBack(yBack: number): Circle {
   return { xc, yc, r: Math.hypot(-0.6 - xc, yBack - yc) };
 }
 
-describe('el prefijo del material rígido es el del puente', () => {
-  it('RIGID_NAME_PREFIX = RIGID_NAME', () => {
-    expect(RIGID_NAME_PREFIX).toBe(RIGID_NAME);
+describe('el material del muro se reconoce con el criterio único de rigidMaterial.ts (MB-E33.1, que cambia MB-E32.1)', () => {
+  // El criterio completo (propiedades del puente, o id y nombre) se prueba en rigidMaterial.test.ts y con el motor en rigidMaterial.engine.test.ts.
+  it('RIGID_MATERIAL_ID es el id que crea el puente; el material del puente es el muro, y solo el id reservado, sin su nombre ni sus propiedades, no', () => {
+    expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
+    expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' })).toBe(false);
+  });
+
+  it('un id que solo empieza igual, o el nombre del muro con otro id, no es el material del muro', () => {
+    expect(isRigidMaterial({ id: 'muro-rigido-2' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` })).toBe(false);
+    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME })).toBe(false);
   });
 });
 
@@ -195,10 +225,10 @@ describe('reviewWall: cruzar y pasar bajo el pie (MB-E31.4)', () => {
     expect(cross.status).toBe('blocked');
   });
 
-  it('un material rígido del tramo bajo el fondo también bloquea', () => {
-    const materials = [...MATERIALS, { id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }];
+  it('un material que no es el del muro (otro id, aunque se parezca) no bloquea', () => {
+    const materials = [...MATERIALS, { id: 'muro-rigido-2', name: `${RIGID_NAME} 2` }];
     const r = reviewWall(BERLIN, report(circleResult('bishop', arcThroughBack(-2.2), {}, [-10, 10], 2)), ctx({ materials }))!;
-    expect(r.status).toBe('blocked');
+    expect(r.status).toBe('under');
   });
 });
 
@@ -206,7 +236,7 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
   // El origen que P3-R2 da al berlinés de FHWA: la franja rígida va de la coronación (y = 10) al fondo (y = 0) y el pie es la punta de la
   // pila, (0; −2), por debajo de ella. Con la representación que escribe el puente.
   const REPRESENTATION =
-    'Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas. En el talud, el terreno retenido queda a la izquierda (x < 0).';
+    'Representación: franja rígida solo desde la coronación hasta el fondo; la superficie puede pasar entre las pilas. Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo. En el talud, el terreno retenido queda a la izquierda (x < 0).';
   const PILES: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [], representation: REPRESENTATION };
   // La superficie crítica de FHWA ej. 1 con esa representación (Bishop 1,5633, Spencer 1,5752, M-P 1,5834, medida con el WASM): un círculo
   // que a x = 0 pasa por y = −0,2385.
@@ -239,15 +269,33 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
     expect(r.crossing).toEqual([]);
     expect(r.embedded!.depth).toBeCloseTo(0.2385, 3);
     expect(r.embedded!.tip).toBeCloseTo(2, 12);
-    const t = reviewText(r, PILES, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
+    const t = reviewText(r, { ...PILES, example: 'fhwa_ejemplo_1' }, fhwa(), 'Estabilidad global de «x», FHWA-IF-99-015');
     expect(t.blocked).toBe(false);
     expect(t.status).toBe(
-      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.',
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.',
     );
     expect(t.status).not.toContain('pasa bajo el pie');
-    // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
-    expect(t.details).toContain(REPRESENTATION);
+    expect(t.status).not.toMatch(/conservador/);
+    // La representación del origen se muestra sin repetir el texto de las pilas, que ya está en el estado (MB-E33.6), y la línea de FHWA sigue calculada.
+    expect(t.details).toContain(REPRESENTATION.replace(` ${PILES_TEXT}`, ''));
+    expect(t.details.join(' ')).not.toContain('no se modelan');
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+  });
+
+  it('MB-E32.12 (R-3-06): el texto de las pilas no dice que el FS es conservador ni que el empotramiento lo revisa el diseño; dice que no valida el FS', () => {
+    const text = embeddedText({ depth: 0.2385, tip: 2 });
+    expect(text).toBe(
+      'La superficie crítica corta el tramo empotrado de las pilas (a 0,24 m bajo el fondo; la punta está a 2,00 m). Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.',
+    );
+    expect(text).not.toMatch(/conservador/i);
+    expect(text).not.toContain('el FS es conservador');
+    expect(text).not.toContain('El empotramiento lo revisa el diseño del muro');
+    // El estado «embedded» sale igual en el Informe y el PDF, con el mismo texto.
+    const origin: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [] };
+    const rep = report(circleResult('bishop', { xc: 0, yc: 49.75, r: 50 }, {}, [-10, 10]));
+    const review = reviewWall(origin, rep, ctx())!;
+    expect(review.status).toBe('embedded');
+    expect(reviewSection(review, reviewText(review, origin, rep, '')).paragraphs[0]).toBe(plainSymbols(text.replace('0,24', comma2(review.embedded!.depth)).replace('2,00', comma2(review.embedded!.tip))));
   });
 
   it('el texto sale de la geometría del origen: d y D se calculan, no se escriben', () => {
@@ -320,6 +368,150 @@ describe('reviewWall: vigencia y descarte (MB-E31.3)', () => {
   });
 });
 
+describe('el muro rígido bloquea con o sin origen (MB-E32.1, R-2-01, R-2-05, R-2-06)', () => {
+  const methods = (material: number): MethodReport[] => [
+    circleResult('bishop', arcThroughBack(-1.99), { fos: 7.876 }, [-10, 10], material),
+    circleResult('spencer', arcThroughBack(-1.99), { fos: 7.938 }, [-10, 10], material),
+    circleResult('morgenstern_price', arcThroughBack(-1.99), { fos: 7.831 }, [-10, 10], material),
+  ];
+  const crossing = report(...methods(RIGID));
+  const clean = report(...methods(0));
+
+  it('sin origen (archivo reabierto, borrador sin origen): una base en el material del muro bloquea los tres métodos', () => {
+    const r = reviewWall(null, crossing, ctx())!;
+    expect(r.status).toBe('blocked');
+    expect(r.originState).toBe('none');
+    expect(r.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+    expect(r.methods).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+    expect(r.depth).toBeNull();
+    expect(r.embedded).toBeNull();
+  });
+
+  it('con el origen descartado (k_h cambió) el cruce sigue bloqueando, y la vigencia se agrega', () => {
+    const r = reviewWall(BERLIN, crossing, ctx({ changed: true }))!;
+    expect(r.status).toBe('blocked');
+    expect(r.originState).toBe('changed');
+    expect(r.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+  });
+
+  it('sin cruce: sin origen no hay revisión (es un talud como cualquiera); con el origen descartado sigue «El talud cambió»', () => {
+    expect(reviewWall(null, clean, ctx())).toBeNull();
+    expect(reviewWall(BERLIN, clean, ctx({ changed: true }))!.status).toBe('changed');
+    expect(reviewWall(BERLIN, clean, ctx({ changed: true }))!.originState).toBe('changed');
+  });
+
+  it('con el resultado desactualizado no se afirma nada del modelo que se ve: sin origen no hay bloque; con el origen descartado, «El talud cambió»', () => {
+    expect(reviewWall(null, crossing, ctx({ current: false }))).toBeNull();
+    expect(reviewWall(BERLIN, crossing, ctx({ changed: true, current: false }))!.status).toBe('changed');
+  });
+
+  it('un talud sin material del muro nunca bloquea sin origen', () => {
+    expect(reviewWall(null, crossing, ctx({ materials: [MATERIALS[0]!, { id: 'otro', name: RIGID_NAME }] }))).toBeNull();
+  });
+
+  it('el origen vigente sigue como en MB-E31.2: BLOCKED_TEXT y la distancia con signo', () => {
+    const r = reviewWall(BERLIN, crossing, ctx())!;
+    expect(r.originState).toBe('current');
+    expect(reviewText(r, BERLIN, crossing, 'x').status).toBe(BLOCKED_TEXT);
+  });
+
+  describe('los textos', () => {
+    const text = (origin: WallOrigin | null, changed = false) => reviewText(reviewWall(origin, crossing, ctx({ changed }))!, origin, crossing, 'Estabilidad global de «FHWA-IF-99-015»');
+    const SEISMIC_ORIGIN: WallOrigin = { ...BERLIN, seismic: { kh: 0.15, kv: -0.05 }, representation: 'La franja rígida llega hasta el fondo.' };
+
+    it('sin origen: «La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.», los métodos que cruzan y la ausencia del origen', () => {
+      const t = text(null);
+      expect(BLOCKED_NO_ORIGIN_TEXT).toBe('La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad global.');
+      expect(t.blocked).toBe(true);
+      expect(t.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+      expect(t.details).toEqual(['Cruzan el muro: Bishop simplificado, Spencer, Morgenstern-Price.', NO_ORIGIN_TEXT]);
+      expect(t.validation.join(' ')).not.toContain('2,5 publicado');
+    });
+
+    it('con el origen descartado: el bloqueo y, agregado, «El talud cambió…»; ni el k_h ni la representación del origen viejo', () => {
+      const t = text(SEISMIC_ORIGIN, true);
+      expect(t.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+      expect(t.details).toEqual(['Cruzan el muro: Bishop simplificado, Spencer, Morgenstern-Price.', CHANGED_TEXT]);
+      expect(t.details.join(' ')).not.toContain('k_h');
+      expect(t.details.join(' ')).not.toContain('La franja rígida llega hasta el fondo.');
+    });
+
+    it('con el origen vigente el texto es el de siempre (k_h, representación, BLOCKED_TEXT)', () => {
+      const t = text(SEISMIC_ORIGIN);
+      expect(t.status).toBe(BLOCKED_TEXT);
+      expect(t.details[0]).toContain('Sismo pseudoestático');
+      expect(t.details).not.toContain(CHANGED_TEXT);
+      expect(t.details).not.toContain(NO_ORIGIN_TEXT);
+    });
+
+    it('la sección del Informe y del PDF dice «Bloquea» y «FS no válido» junto a cada método, también sin origen o con el origen descartado', () => {
+      for (const [origin, changed] of [[null, false], [BERLIN, true]] as const) {
+        const review = reviewWall(origin, crossing, ctx({ changed }))!;
+        const section = reviewSection(review, reviewText(review, origin, crossing, 'x'));
+        expect(section.state).toBe('Bloquea');
+        expect(section.blocked).toBe(true);
+        expect(section.paragraphs[0]).toBe(BLOCKED_NO_ORIGIN_TEXT);
+        expect(section.methods).toEqual([
+          { name: 'Bishop simplificado', fs: INVALID_FS_TEXT },
+          { name: 'Spencer', fs: INVALID_FS_TEXT },
+          { name: 'Morgenstern-Price', fs: INVALID_FS_TEXT },
+        ]);
+      }
+    });
+  });
+
+  describe('buildWallReview: lo que el editor muestra en los tres caminos', () => {
+    const kh = (value: number): SignedDoc & { meta: { title: string } } => ({
+      regions: [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 10) }, { material: 'muro-rigido', polygon: strip(-0.6, -2, 0, 10) }],
+      materials: [
+        { id: 'suelo-retenido', name: 'Suelo retenido', cohesion: 0, friction_angle: 33, unit_weight: 18 },
+        { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45, unit_weight: 24 },
+      ],
+      analysis: { seismic: { kh: value, kv: 0 } },
+      meta: { title: 'Estabilidad global de «FHWA-IF-99-015»' },
+    });
+    const run = (doc: ReturnType<typeof kh>, r: AnalysisReport) => ({ report: r, doc });
+
+    it('cambiar k_h después del cruce (R-2-01): el bloque sigue bloqueando y chip, HUD, anuncio, tabla, Informe y PDF reciben «bloqueado»', () => {
+      const state = startWallState(BERLIN, kh(0));
+      const changedDoc = kh(0.01);
+      const view = buildWallReview(state, changedDoc, run(changedDoc, crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('changed');
+      expect(view.review.crossing).toEqual(['bishop', 'spencer', 'morgenstern_price']); // la tabla de Resultados marca cada uno
+      expect(view.text.blocked).toBe(true);
+      expect(view.text.details).toContain(CHANGED_TEXT);
+      // Mientras no se recalcula, el resultado no es del modelo que se ve: no afirma nada.
+      expect(buildWallReview(state, changedDoc, run(kh(0), crossing), false)!.review.status).toBe('changed');
+    });
+
+    it('guardar y reabrir el `.ogs.json` (R-2-05): sin origen, el mismo cruce bloquea', () => {
+      const view = buildWallReview(null, kh(0.01), run(kh(0.01), crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('none');
+      expect(view.text.status).toBe(BLOCKED_NO_ORIGIN_TEXT);
+    });
+
+    it('un borrador recuperado sin origen (o con uno mal formado) bloquea igual; con el origen que guardó, también', () => {
+      for (const raw of [undefined, null, { origin: { regions: '[]' }, signature: 'x', changed: false }]) {
+        const view = buildWallReview(parseWallState(raw), kh(0.01), run(kh(0.01), crossing), true)!;
+        expect(view.review.status).toBe('blocked');
+        expect(view.review.originState).toBe('none');
+      }
+      const saved = parseWallState(JSON.parse(JSON.stringify({ ...startWallState(BERLIN, kh(0)), changed: true })))!;
+      const view = buildWallReview(saved, kh(0), run(kh(0), crossing), true)!;
+      expect(view.review.status).toBe('blocked');
+      expect(view.review.originState).toBe('changed');
+    });
+
+    it('sin cruce, un talud sin origen no lleva bloque; el de un origen vigente, el de siempre', () => {
+      expect(buildWallReview(null, kh(0), run(kh(0), clean), true)).toBeNull();
+      expect(buildWallReview(startWallState(BERLIN, kh(0)), kh(0), run(kh(0), clean), true)!.review.status).not.toBe('blocked');
+      expect(buildWallReview(null, kh(0), null, true)).toBeNull();
+    });
+  });
+});
+
 describe('firma del origen: qué lo descarta (MB-E31.3)', () => {
   const doc = (): SignedDoc => ({
     regions: [{ material: 'suelo-retenido', polygon: strip(-30, 0, -0.6, 10) }, { material: 'muro-rigido', polygon: strip(-0.6, -2, 0, 10) }],
@@ -354,6 +546,25 @@ describe('firma del origen: qué lo descarta (MB-E31.3)', () => {
       d.materials = [d.materials[0]!, { ...d.materials[1]!, ...patch }];
       expect(wallChanged(state(), d), JSON.stringify(patch)).toBe(true);
     }
+  });
+
+  it('MB-E32.10 (R-3-13a): γ_sat y r_u del material «Muro (región rígida)» también descartan; r_u ausente es lo mismo que 0', () => {
+    const withSat = (): SignedDoc => {
+      const d = doc();
+      d.materials = [d.materials[0]!, { ...d.materials[1]!, unit_weight_sat: 25, ru: 0 }];
+      return d;
+    };
+    const base = startWallState(BERLIN, withSat());
+    expect(wallChanged(base, withSat())).toBe(false);
+    for (const patch of [{ unit_weight_sat: 22 }, { ru: 0.3 }, { model: 'undrained' }]) {
+      const d = withSat();
+      d.materials = [d.materials[0]!, { ...d.materials[1]!, ...patch }];
+      expect(wallChanged(base, d), JSON.stringify(patch)).toBe(true);
+    }
+    // El mismo talud sin `ru` (la copia canónica del borrador lo puede omitir) no cambia.
+    const noRu = withSat();
+    noRu.materials = [noRu.materials[0]!, { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45, unit_weight: 24, unit_weight_sat: 25 }];
+    expect(wallChanged(base, noRu)).toBe(false);
   });
 
   it('los anclajes: quitarlos, o cambiar su punta, su cabeza o su capacidad, descartan', () => {
@@ -426,9 +637,131 @@ describe('searchMinima: circular y no circular (MB-E31.5)', () => {
   });
 });
 
+describe('la identidad del muro de origen se mide campo a campo en sus entradas (MB-E32.4)', () => {
+  const fhwa = WALL_EXAMPLES.find((e) => e.file === 'fhwa_ejemplo_1')!;
+  const edited = (change: (d: Record<string, any>) => void): string => {
+    const d = JSON.parse(fhwa.text);
+    change(d);
+    return JSON.stringify(d);
+  };
+
+  it('el ejemplo canónico del catálogo: la clave de PUBLISHED_EXAMPLES es la de sus entradas (si el ejemplo cambia, esta prueba falla y se actualiza la clave)', () => {
+    for (const [file, published] of Object.entries(PUBLISHED_EXAMPLES)) {
+      const example = WALL_EXAMPLES.find((e) => e.file === file)!;
+      expect(example, file).toBeDefined();
+      expect(wallInputsKey(example.text), file).toBe(published.key);
+      expect(publishedExampleOf(example.text), file).toBe(file);
+    }
+  });
+
+  it('el título, el identificador, el orden de las claves, el formato de los números y los nulos no son entradas', () => {
+    expect(publishedExampleOf(edited((d) => { d.meta.title = 'Otro título'; d.meta.id = 'otro'; }))).toBe('fhwa_ejemplo_1');
+    const reordered = Object.fromEntries(Object.entries(JSON.parse(fhwa.text) as Record<string, unknown>).sort(([a], [b]) => (a < b ? 1 : -1))); // claves de primer nivel al revés
+    expect(publishedExampleOf(JSON.stringify(reordered))).toBe('fhwa_ejemplo_1');
+    expect(publishedExampleOf(fhwa.text.replace('"height": 10.0', '"height": 10'))).toBe('fhwa_ejemplo_1');
+    expect(publishedExampleOf(edited((d) => { d.ground.water_note = null; }))).toBe('fhwa_ejemplo_1');
+  });
+
+  it('cualquier entrada distinta es otro muro: la altura (H = 9,8 m y H = 6 m), los anclajes, el suelo, la sobrecarga', () => {
+    expect(publishedExampleOf(edited((d) => { d.wall.height = 9.8; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.wall.height = 6; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.anchors.rows = [{ depth: 1.5 }, { depth: 3.8 }]; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.ground.retained.friction_angle = 34; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.ground.surcharge = 12; }))).toBeNull();
+    expect(publishedExampleOf(edited((d) => { d.pile.steel_yield = 250; }))).toBeNull();
+  });
+
+  it('sin texto, o con un texto que no es JSON, no hay identidad', () => {
+    expect(publishedExampleOf(undefined)).toBeNull();
+    expect(publishedExampleOf('no es json')).toBeNull();
+    expect(wallInputsKey('{')).toBeNull();
+  });
+
+  it('el origen guardado en el borrador conserva la identidad; una identidad mal formada lo invalida', () => {
+    const doc = (): SignedDoc => ({ regions: [], materials: [] });
+    const s0 = startWallState({ ...BERLIN, example: 'fhwa_ejemplo_1' }, doc());
+    expect(parseWallState(JSON.parse(JSON.stringify(s0)))).toEqual(s0);
+    expect(parseWallState(JSON.parse(JSON.stringify(startWallState({ ...BERLIN, example: null }, doc()))))).not.toBeNull();
+    expect(parseWallState({ ...JSON.parse(JSON.stringify(s0)), origin: { ...BERLIN, example: 3 } })).toBeNull();
+  });
+});
+
+describe('searchMinima con el resultado circular vigente conservado (MB-E32.2, R-1-03, R-2-02, R-3-09)', () => {
+  const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
+  const withNc = (method: MethodKind, seed: number, poly: number | undefined): MethodReport =>
+    polyResult(method, POLY, {
+      fos: poly ?? seed,
+      search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 10, seed_fos: seed, ...(poly === undefined ? {} : { polyline_fos: poly }) } },
+    });
+  // El círculo vigente antes del botón: los tres métodos, Bishop el menor (como en FHWA, 1,563, y en Craig, 1,526).
+  const baseline = report(
+    circleResult('bishop', arcThroughBack(-2.2), { fos: 1.563 }),
+    circleResult('spencer', arcThroughBack(-2.2), { fos: 1.575 }),
+    circleResult('morgenstern_price', arcThroughBack(-2.2), { fos: 1.583 }),
+  );
+  // Tras el botón: solo Spencer y M-P (Bishop no se admite con superficies no circulares); sus círculos semilla son 1,575 y 1,583.
+  const after = report(withNc('spencer', 1.575, 1.12), withNc('morgenstern_price', 1.583, 1.2));
+
+  it('sin el resultado previo, el circular es el de las semillas de Spencer y M-P (se pierde Bishop): lo que corrige MB-E32.2', () => {
+    const m = searchMinima(after);
+    expect(m.circular).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' });
+  });
+
+  it('con el resultado circular vigente, el mínimo circular incluye Bishop y nombra su método', () => {
+    const m = searchMinima(after, baseline);
+    expect(m.nonCircularActive).toBe(true);
+    expect(m.circular).toEqual({ fos: 1.563, method: 'bishop', surface: 'circular' });
+    expect(m.nonCircular).toEqual({ fos: 1.12, method: 'spencer', surface: 'non_circular' });
+    expect(m.best).toEqual({ fos: 1.12, method: 'spencer', surface: 'non_circular' });
+  });
+
+  it('si el refinamiento no mejora a Bishop, el mínimo de las dos búsquedas es el circular de Bishop, no el de Spencer', () => {
+    const noGain = report(withNc('spencer', 1.575, 1.6), withNc('morgenstern_price', 1.583, 1.7));
+    expect(searchMinima(noGain).best).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' }); // sin el previo: sobrestima
+    expect(searchMinima(noGain, baseline).best).toEqual({ fos: 1.563, method: 'bishop', surface: 'circular' });
+  });
+
+  it('solo cuentan los métodos que convergieron del resultado previo', () => {
+    const partial = report(circleResult('bishop', arcThroughBack(-2.2), { fos: null, status: 'not_converged' }), circleResult('spencer', arcThroughBack(-2.2), { fos: 1.58 }));
+    expect(searchMinima(after, partial).circular).toEqual({ fos: 1.575, method: 'spencer', surface: 'circular' });
+  });
+
+  it('el texto del bloque nombra el método de cada mínimo y conserva a Bishop', () => {
+    const o: WallOrigin = BERLIN;
+    const review = reviewWall(o, after, ctx())!;
+    const t = reviewText(review, o, after, 'x', baseline);
+    expect(t.search).toContain('FS mínimo de las dos búsquedas: 1,120 (Spencer, superficie no circular). Circular 1,563 (Bishop simplificado); no circular 1,120 (Spencer).');
+  });
+
+  it('MB-E33.5 (R-W-05): sin el resultado circular de antes (tras editar y recalcular), el texto nombra lo que se comparó y no dice «el mínimo de las dos búsquedas»', () => {
+    const o: WallOrigin = BERLIN;
+    const review = reviewWall(o, after, ctx())!;
+    const t = reviewText(review, o, after, 'x'); // sin el previo: Bishop no se calculó en esta corrida
+    expect(t.search).toBe('FS mínimo de esta corrida: 1,120 (Spencer, superficie no circular). Circular 1,575 (Spencer; Bishop no se calculó en esta corrida); no circular 1,120 (Spencer).');
+    expect(t.search).not.toContain('de las dos búsquedas');
+    // Con el previo conservado, el circular es el completo (Bishop incluido) y el texto lo dice como siempre.
+    expect(reviewText(review, o, after, 'x', baseline).search).toContain('FS mínimo de las dos búsquedas: 1,120');
+    expect(reviewText(review, o, after, 'x', baseline).search).not.toContain('no se calculó');
+    expect(searchMinima(after).circularFrom).toBe('seeds');
+    expect(searchMinima(after, baseline).circularFrom).toBe('previous');
+    expect(searchMinima(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 1.5 }))).circularFrom).toBeNull(); // sin búsqueda no circular el circular es el de la corrida: no hay nada que rotular
+  });
+
+  it('MB-E33.5: el PDF y el Informe dicen lo mismo; con el mínimo en el circular, el rótulo también nombra el método y avisa de Bishop', () => {
+    const o: WallOrigin = BERLIN;
+    const noGain = report(withNc('spencer', 1.575, 1.6), withNc('morgenstern_price', 1.583, 1.7));
+    const review = reviewWall(o, noGain, ctx())!;
+    const text = reviewText(review, o, noGain, 'x');
+    expect(text.search).toBe('FS mínimo de esta corrida: 1,575 (Spencer, superficie circular). Circular 1,575 (Spencer; Bishop no se calculó en esta corrida); no circular 1,600 (Spencer).');
+    const paragraphs = reviewSection(review, text).paragraphs;
+    expect(paragraphs.some((p) => p.includes('Bishop no se calculó en esta corrida'))).toBe(true);
+    expect(paragraphs.join(' ')).not.toContain('de las dos búsquedas');
+  });
+});
+
 describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
   const under = report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2.0272 }));
-  const text = (r: AnalysisReport, o: WallOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
+  const text = (r: AnalysisReport, o: IdentifiedOrigin = BERLIN, title = 'Estabilidad global de «Craig»', c: Partial<ReviewContext> = {}) => reviewText(reviewWall(o, r, ctx(c))!, o, r, title);
 
   it('con un resultado desactualizado, solo «Resultados desactualizados: pulse «Calcular»»', () => {
     const t = text(under, BERLIN, 'x', { current: false });
@@ -483,10 +816,35 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
     expect(VALIDATION_TEXT).not.toMatch(/validada contra GEO5/);
   });
 
-  it('FHWA: agrega el FS del motor frente a 2,5 y la diferencia, calculados', () => {
-    const t = text(under, BERLIN, 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»');
+  it('FHWA: agrega el FS del motor frente a 2,5 y la diferencia, calculados, solo si el muro de origen es el ejemplo canónico (MB-E32.4)', () => {
+    const FHWA: IdentifiedOrigin = { ...BERLIN, example: 'fhwa_ejemplo_1' };
+    const t = text(under, FHWA, 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»');
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 2,027 frente a 2,5 publicado (−18,9 %), sin validar: la fuente no da método ni superficie.');
     expect(percentText(2.6, 2.5)).toBe('+4,0 %');
+  });
+
+  it('MB-E32.4 (R-1-04, R-2-03, R-3-10): con el título de FHWA pero otro muro (H = 9,8 m o H = 6 m), o un origen sin identidad, la línea dice «Modelo modificado»', () => {
+    const title = 'Estabilidad global de «FHWA-IF-99-015, apéndice A, ejemplo de diseño 1»';
+    expect(MODIFIED_MODEL_TEXT).toBe('Modelo modificado: no se compara con el ejemplo publicado.');
+    for (const origin of [{ ...BERLIN, example: null }, { ...BERLIN, example: 'sintetico_s1' }, BERLIN] as IdentifiedOrigin[]) {
+      const t = text(under, origin, title);
+      expect(t.validation[1], JSON.stringify(origin)).toBe(MODIFIED_MODEL_TEXT);
+      expect(t.validation.join(' ')).not.toContain('2,5 publicado');
+    }
+    // Un muro que no es el de FHWA (ni lo nombra) no lleva ninguna de las dos líneas.
+    expect(text(under, { ...BERLIN, example: null }, 'Estabilidad global de «Craig»').validation).toEqual([VALIDATION_TEXT]);
+  });
+
+  it('la identidad manda sobre el título: el ejemplo canónico compara aunque el título se haya cambiado', () => {
+    const t = text(under, { ...BERLIN, example: 'fhwa_ejemplo_1' }, 'Estabilidad global de «mi muro»');
+    expect(t.validation[1]).toContain('el motor da 2,027 frente a 2,5 publicado');
+  });
+
+  it('fhwaLine: por identidad, no por el título', () => {
+    expect(fhwaLine('fhwa_ejemplo_1', 'x', 1.563)).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
+    expect(fhwaLine(null, 'FHWA-IF-99-015, ap. A', 1.563)).toBe(MODIFIED_MODEL_TEXT);
+    expect(fhwaLine(undefined, 'FHWA-IF-99-015, ap. A', 1.563)).toBe(MODIFIED_MODEL_TEXT);
+    expect(fhwaLine(null, 'Craig', 1.5)).toBeNull();
   });
 
   it('con la búsqueda no circular activa: el mínimo de las dos con método y tipo de superficie, la cifra medida de GEO5 y sin la nota de búsqueda circular', () => {
@@ -494,53 +852,95 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
       fos: 1.6285,
       search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2.0467, polyline_fos: 1.6285 } },
     });
-    const t = text(report(nc), BERLIN, 'Estabilidad global de «FHWA-IF-99-015»');
-    expect(t.search).toBe('FS mínimo de las dos búsquedas: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer); no circular 1,629 (Spencer).');
+    const t = text(report(nc), { ...BERLIN, example: 'fhwa_ejemplo_1' }, 'Estabilidad global de «FHWA-IF-99-015»');
+    expect(t.search).toBe('FS mínimo de esta corrida: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer; Bishop no se calculó en esta corrida); no circular 1,629 (Spencer).');
     expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT]);
     expect(t.validation[1]).toContain('el motor da 1,629 frente a 2,5 publicado (−34,9 %)');
-    expect(t.validation[2]).toBe(`Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da ${GEO5_NON_CIRCULAR_MEASURED.toFixed(3).replace('.', ',')} sobre su modelo (−7,8 %): no validado.`);
+    // MB-E32.4: cita los dos métodos, Spencer 1,457 y M-P 1,342, frente a 1,58.
+    expect(GEO5_NON_CIRCULAR_MEASURED).toBe(1.457);
+    expect(GEO5_NON_CIRCULAR_MP_MEASURED).toBe(1.342);
+    expect(t.validation[2]).toBe('Superficies no circulares: GEO5, cap. 8 publica 1,58 (poligonal, Spencer); el motor da 1,457 con Spencer (−7,8 %) y 1,342 con Morgenstern-Price (−15,1 %) sobre su modelo: no validado.');
   });
 
-  describe('el mínimo no circular con avisos del motor (MB-E31.5, aclaración del coordinador)', () => {
+  describe('la frase de los avisos del motor se clasifica por la búsqueda ejecutada (MB-E32.3, R-1-02, R-2-07, R-3-04; manda sobre MB-E31.5)', () => {
     const POLY: Point[] = [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]];
-    const nc = (method: MethodKind, poly: number, warnings: string[]): MethodReport =>
-      polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: poly } } });
-    // `negative_lambda` con `negative_effective_normal_major`: la clasificación de Diagnósticos lo eleva a «aviso» (rama de tracción).
-    const TRACTION = ['negative_lambda', 'negative_effective_normal_major'];
-    const NOTES_ONLY = ['negative_lambda', 'multiple_admissible_roots', 'non_circular_large_change'];
+    const nc = (method: MethodKind, poly: number | undefined, warnings: string[], seed = 2): MethodReport =>
+      polyResult(method, POLY, { fos: poly ?? seed, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed, ...(poly === undefined ? {} : { polyline_fos: poly }) } } });
+    /** El resultado de un método de la búsqueda cuya superficie final es un círculo (la polilínea no mejoró al semilla). */
+    const circleOfNc = (method: MethodKind, seed: number, warnings: string[]): MethodReport =>
+      circleResult(method, arcThroughBack(-2.2), { fos: seed, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed } } });
+    const CODES = ['negative_lambda', 'multiple_admissible_roots', 'negative_effective_normal', 'negative_effective_normal_major', 'interslice_shear_exceeds_strength', 'non_circular_global_tension_rejected'];
 
-    it('el mínimo y un método de su búsqueda con un aviso (no una nota): la línea de la búsqueda agrega la frase', () => {
-      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.2, [])));
+    it('los textos: la frase de siempre y la línea fija', () => {
       expect(ENGINE_FLAGGED_TEXT).toBe('El motor marcó esta búsqueda con avisos (ver Diagnósticos): tome el FS como indicio de un mecanismo a revisar, no como el FS de diseño.');
-      expect(t.search).toMatch(/^FS mínimo de las dos búsquedas: 1,110 \(Spencer, superficie no circular\)\. .*\. El motor marcó esta búsqueda con avisos/);
-      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(NON_CIRCULAR_FIXED_TEXT).toBe('Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.');
+      expect(NON_CIRCULAR_FLAG_CODES).toEqual(CODES);
     });
 
-    it('solo notas en los métodos de la búsqueda del mínimo: sin la frase', () => {
-      expect(text(report(nc('spencer', 1.11, NOTES_ONLY))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+    it('cada uno de los seis códigos, sea nota o aviso, agrega la frase (con el motor, solo `negative_effective_normal_major` y la combinación λ negativo con él eran «aviso»)', () => {
+      for (const code of CODES) {
+        const t = text(report(nc('spencer', 1.11, [code])));
+        expect(t.search, code).toContain(ENGINE_FLAGGED_TEXT);
+      }
     });
 
-    it('el aviso es de otro método de la misma búsqueda que da el mínimo (Spencer con aviso, Morgenstern-Price con el mínimo y solo notas): la frase va', () => {
-      const t = text(report(nc('spencer', 1.11, TRACTION), nc('morgenstern_price', 1.05, NOTES_ONLY)));
+    it('`non_circular_large_change` por sí solo no es uno de los códigos: sin frase', () => {
+      expect(text(report(nc('spencer', 1.11, ['non_circular_large_change']))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+      expect(text(report(nc('spencer', 1.11, []))).search).not.toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('un método con el código y el mínimo de otro método de la misma búsqueda: la frase va', () => {
+      const t = text(report(nc('spencer', 1.11, ['negative_lambda']), nc('morgenstern_price', 1.05, ['non_circular_large_change'])));
       expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
-      expect(t.search!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
     });
 
-    it('el mínimo es el círculo semilla: la frase solo mira los resultados circulares, no los avisos de las polilíneas', () => {
+    it('R-2-07: se clasifica por la búsqueda, no por la forma final: un método cuyo resultado es un círculo pero trae el código de la búsqueda no circular también cuenta', () => {
+      // Spencer terminó en un círculo (sin polilínea admisible) con `negative_lambda`; M-P dio la polilínea mínima sin códigos.
+      const r = report(circleOfNc('spencer', 1.5, ['negative_lambda']), nc('morgenstern_price', 1.05, []));
+      const t = text(r);
+      expect(t.search).toContain('(Morgenstern-Price, superficie no circular)');
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
+    });
+
+    it('el mínimo es el círculo semilla: la frase mira los métodos de la búsqueda no circular, aunque la polilínea no ganara', () => {
       const withSeed = (method: MethodKind, seed: number, poly: number, warnings: string[]): MethodReport =>
         polyResult(method, POLY, { fos: poly, warnings, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: seed, polyline_fos: poly } } });
-      // Con la polilínea por encima del círculo semilla el mínimo es circular; los avisos de las polilíneas no son los de esa superficie.
-      const t = text(report(withSeed('spencer', 1.5, 1.6, TRACTION), withSeed('morgenstern_price', 1.55, 1.7, NOTES_ONLY)));
+      const t = text(report(withSeed('spencer', 1.5, 1.6, ['negative_lambda']), withSeed('morgenstern_price', 1.55, 1.7, [])));
       expect(t.search).toContain('(Spencer, superficie circular)');
-      expect(t.search).not.toContain(ENGINE_FLAGGED_TEXT);
+      expect(t.search).toContain(ENGINE_FLAGGED_TEXT);
+      expect(t.searchNote).toBeNull(); // el mínimo no es no circular: no lleva la línea fija
     });
 
-    it('un aviso de severidad «aviso» por sí solo (no combinado) también la agrega', () => {
-      expect(text(report(nc('spencer', 1.11, ['negative_effective_normal_major']))).search).toContain(ENGINE_FLAGGED_TEXT);
+    it('todo mínimo no circular lleva siempre la línea fija, con o sin avisos', () => {
+      for (const warnings of [[], ['non_circular_large_change'], ['negative_lambda']]) {
+        const t = text(report(nc('spencer', 1.11, warnings)));
+        expect(t.searchNote, warnings.join()).toBe(NON_CIRCULAR_FIXED_TEXT);
+      }
     });
 
-    it('sin búsqueda no circular no hay línea de búsqueda ni frase', () => {
-      expect(text(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2, warnings: ['negative_effective_normal_major'] }))).search).toBeNull();
+    it('sin búsqueda no circular no hay línea de búsqueda, frase ni línea fija', () => {
+      const t = text(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 2, warnings: ['negative_effective_normal_major'] })));
+      expect(t.search).toBeNull();
+      expect(t.searchNote).toBeNull();
+    });
+
+    it('con el resultado bloqueado no se da el mínimo: ni frase ni línea fija', () => {
+      const blocked = polyResult('spencer', POLY, { fos: 1.1, warnings: ['negative_lambda'], search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: 1.1 } } }, RIGID);
+      const t = text(report(blocked));
+      expect(t.blocked).toBe(true);
+      expect(t.search).toBeNull();
+      expect(t.searchNote).toBeNull();
+    });
+
+    it('el Informe y el PDF llevan los dos: la línea del mínimo con la frase, y la línea fija', () => {
+      const r = report(nc('spencer', 1.11, ['negative_lambda']));
+      const review = reviewWall(BERLIN, r, ctx())!;
+      const paragraphs = reviewSection(review, reviewText(review, BERLIN, r, 'x')).paragraphs;
+      const i = paragraphs.findIndex((p) => p.startsWith('FS mínimo de esta corrida'));
+      expect(paragraphs[i]!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
+      expect(paragraphs[i + 1]).toBe(NON_CIRCULAR_FIXED_TEXT);
     });
   });
+
 });

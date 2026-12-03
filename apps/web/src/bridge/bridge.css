@@ -127,6 +127,19 @@ dialog.ea-dialog:has(.br-body) {
   border-color: var(--ui-err-ink);
 }
 
+/* MB-E32.1: la celda del FS de un método que cruza el muro, en la tabla de Resultados: el rótulo parte líneas (no ensancha la tabla) y el valor
+   crudo va debajo, como diagnóstico. */
+.results td[data-fs-invalid] {
+  min-width: 9rem;
+  max-width: 14rem;
+  text-align: right;
+  white-space: normal;
+}
+
+.results td[data-fs-invalid] .fs-invalid {
+  color: var(--ui-err-ink);
+}
+
 /* En pantallas estrechas cada fila es una tarjeta: el estado y «Ir al campo» quedan a la vista sin desplazar la tabla. */
 @media (max-width: 640px) {
   .br-table,

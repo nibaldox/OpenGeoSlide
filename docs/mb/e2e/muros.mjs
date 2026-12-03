@@ -1834,9 +1834,14 @@ async function w04w05(browser, theme) {
       hud: f.hud,
     });
 
-    const btn = await page.locator('.ua-check').evaluate((b) => {
+    // El color se lee en reposo: sin el puntero encima (el hover oscurece el fondo) y con sus transiciones terminadas
+    // (la lectura a mitad de la transición dio rgb(43, 117, 192) frente a rgb(44, 119, 195), MB-E32.19).
+    await page.mouse.move(0, 0);
+    const btn = await page.locator('.ua-check').evaluate(async (b) => {
+      await Promise.all(b.getAnimations().map((a) => a.finished.catch(() => undefined)));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const cs = getComputedStyle(b);
-      return { bg: cs.backgroundColor, color: cs.color, disabled: b.disabled };
+      return { bg: cs.backgroundColor, color: cs.color, disabled: b.disabled, hover: b.matches(':hover') };
     });
     const wantBg = theme === 'dark' ? 'rgb(44, 119, 195)' : 'rgb(47, 109, 168)';
     check(`W05 ${tag}: primario como A05 (fondo de «Calcular» ${wantBg}, texto blanco)`, btn.bg === wantBg && btn.color === 'rgb(255, 255, 255)', btn);

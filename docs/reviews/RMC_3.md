@@ -1,0 +1,167 @@
+<!-- RMC lente 3 · Antigravity 1.5.22 gemini-4-neon-high (accept-edits, plan aprobado) · commit 5787fdf9 · 2-dic-2026 -->
+VEREDICTO: APTO CON CORRECCIONES
+
+# RMC · Revisión técnica independiente de confirmación · Lente 3 (cálculo, datos y contratos)
+
+Revisión en **solo lectura** del clon congelado `~/archivos/opengeoslide-wt/rmc-3` (commit `5787fdf91835731c663ea52e3bab42a34f91381e`, `git status --porcelain` vacío al cierre). Alcance: **lente 1** (causas 1, 4, 5, 6, 7, 8 sin habilitación de menú y 9). Todos los modelos, scripts y registros quedan en `$TMPDIR/rmc-3/`.
+
+No se hallaron defectos CRÍTICOS (los motores `ogs-core` y `ogs-wall` y el criterio base de bloqueo por material de dovela funcionan bien). Se encontraron **6 hallazgos de severidad ALTA**, **6 MEDIA** y **1 BAJA**, todos reproducidos con modelos propios ejecutados contra `target/release/ogs`, los módulos reales del clon importados en una copia aislada (`web-copy/`) y Chrome headless sobre `apps/web/dist` en el puerto 5247 (servidor detenido al terminar).
+
+## 1. Tabla de cierre
+
+| Causa | Cerrada | Modelo y cifra que lo muestra |
+|---|---|---|
+| 1 (`k_h` y `k_v`) | parcial | Cerrado con informe completo de `ogs wall`: en voladizo propio `m1_sweep` (`φ′ = 32°, k_v = 0,08, k_h,lím = 0,575`, barrido `0–0,75`), `wallToSlope` y el selector en Chrome ofrecen solo `0` y `0,05–0,55` (omisión `0,55`), excluyendo `0,60–0,75`; lista desordenada `m1_unordered`, `k_h = k_h,lím` exacto (`m1_exact_lim`, `0,800` excluido, `0,799` elegido), todo `no_solution` (`m1_all_nosol` → estático), solo `seed_whitman` (`m1_sw_only`) e inversión de `k_v` (`m1_kv_pos` `k_v = +0,10 → −0,10`, Bishop `1,649` frente a `1,712` con `−0,10`) funcionan. Abierto: sin `seismic.rows` ni `kh_limit` no bloquea y deja pasar `k_h = 0,750 > k_h,lím` (`R-3-08`). |
+| 4 (Bloqueo por material de dovela y distancia con signo) | sí | Cerrado en los tres métodos y en no circular: en `das_graze_1mm` (0,094 mm dentro de la tablestaca), `das_left_corner_cut` (corta borde izquierdo con `depth = +0,012 m`) y `m4_heel_clip` (corta talón con `depth = +0,100 m`), el cortador inserta nodos en cada cruce y bloquea incluso con **5 dovelas** (Bishop/Spencer/M-P). En `m4_cant_joint` (losa + vástago + llave), la distancia contra la unión es `−1,105 m` (`blocked`); en muro de gravedad propio, `unionBottomAt` ignora la junta (`−1,05 m`). Renombrar el material mantiene `isRigidMaterial = true` y cambiar `id` dispara `wallChanged = true`. Brecha menor en `originSignature` con `unit_weight_sat`/`r_u` (`R-3-13`). |
+| 5 (Búsqueda no circular y frase de avisos) | parcial | Se reprodujeron FHWA (`1,1096` Spencer / `1,0970` M-P) y bloqueo no circular (`c5_sheet_nc_cross`: `5,859/5,967` → `blocked`). Abierto: la frase «indicio, no FS de diseño» oscila con el número de dovelas en FHWA (`20/30/40/60/80` → sin frase; `45/50/100` → con frase) y **no aparece** en berlineses propios factibles con `FS < 1,0` (`m7_deep_embed`: `0,907`; `m7_strong_ret_weak_sub`: `0,887`) pese a tener `negative_lambda`, `multiple_admissible_roots` y `negative_effective_normal` (`R-3-04`); además, al activar no circular se descarta Bishop y «FS mínimo de las dos búsquedas» pierde el circular de Bishop (`R-3-09`). |
+| 6 (Línea de validación honesta y GEO5 cap. 8) | parcial | Reproducido GEO5 fija (`1,8364/1,8001/1,8066`), GEO5 no circular (`1,4566` Spencer, «no validado») y cálculo dinámico de X e Y en FHWA (`1,563`, `−37,5 %` circular; `1,097`, `−56,1 %` no circular). Abierto: `fhwaLine` depende solo de `title.includes('FHWA-IF-99-015')` y compara un muro editado a `H = 6 m` (`1,614`) contra `2,5 publicado` (`−35,4 %`); la línea de GEO5 no circular cita solo Spencer (`1,457`, `−7,8 %`) y omite que Morgenstern-Price da `1,342` (`−15,1 %`) (`R-3-10`). |
+| 7 (Berlinés: `embedded` y pilas bajo el fondo) | parcial | Se reprodujo FHWA (`1,5633/1,5752/1,5834`, `embedded` a `0,24 m`, punta `2,00 m`) y las fronteras de `footMeasure` (`y = +0,01` bloquea; `0` a `−1,999` `embedded`; `−2,00` y `−2,01` `under`). Abierto: omitir las pilas **no es siempre conservador** en no circular (`m7_strong_ret_weak_sub`: Spencer `0,9678` nuevo > `0,9443` viejo, `+2,5 %`) y crea mecanismos artificiales rasantes bajo `y = 0` (`0,17–0,43 m`) que desploman muros factibles a `FS = 0,887–0,924` (`R-3-06`). |
+| 8 (Tablestaca con agua y bloqueos por límites; sin menú) | parcial | Agua de tablestaca coherente con la hipótesis del muro: en `m8_sheet_d0_0` frente a `m8_sheet_none` sobre un círculo bajo la punta (`y = −9,5 m`), el agua embalsada da `5,002` frente a `4,993` seco (`+0,18 %`, coherente con Arquímedes); `m8_bond_max` bloquea por bulbo (`blockers = 2`). Abierto: (1) un berlinés factible con **tabla 6 de FHWA** (`m8_table6`) bloquea el puente (`R-3-01`); (2) la extensión horizontal `xL`/`xR` ignora `D`, bloqueando tablestacas estándar con `FS_p = 1,5` y `+30 %` (`m8_sheet_d1_5` y `das_std`, `R-3-02`); (3) `wallToSlope` no bloquea `cover_below_min`, `no_profile` ni `spacing_below_3b` (`R-3-07`). |
+| 9 (Talud → muro y chip del voladizo) | parcial | Cerrados: `H` «No se traslada» en voladizo, texto conservador del agua, aviso con lo no trasladado, bloqueo de taludes con región rígida/`fromWall` y `lowestFs` en el chip del voladizo (verificado en 4 muros propios: sin pasivo, volcamiento, `fs_sliding = null` y empate). Abierto: (1) la tablestaca salta la verificación bajo el fondo y acepta diseñar en arena densa un talud con arcilla blanda bajo la excavación (`R-3-03`); (2) el muestreo cada `0,5 m` omite capas `< 0,5 m`, vetas delgadas y el tramo final cuando `H` no es múltiplo de `0,5 m` (`R-3-05`); (3) dos polígonos del mismo material retenido bloquean falsamente y el relleno heterogéneo horizontal no bloquea (`R-3-11`); (4) el HUD del voladizo contradice al chip (`R-3-12`). |
+
+## 2. Tabla de hallazgos
+
+| ID | severidad | archivo:línea | problema | por qué afecta | corrección propuesta | esfuerzo |
+|---|---|---|---|---|---|---|
+| R-3-01 | ALTA | `apps/web/src/bridge/wallToSlope.ts:421,436` | `num(doc, 'anchors.bond.ultimate_transfer')` devuelve `null` cuando el muro berlinés usa la tabla 6 de FHWA (`{ table: "fhwa_table_6", soil, density }`) y bloquea el puente como «sin dato». | Impide revisar la estabilidad global de cualquier muro berlinés válido y factible diseñado con la tabla 6 de FHWA (formato documentado en contrato §3). | Resolver `q_u` desde `report.assumptions` (`id === 'bond_transfer'`, campo numérico `value`) o desde la tabla 6 cuando `ultimate_transfer` es un objeto. | S |
+| R-3-02 | ALTA | `apps/web/src/bridge/wallToSlope.ts:508-512` | La extensión horizontal del talud (`xL`, `xR`) y las ventanas de búsqueda dependen solo de `crest` (`H`) e ignoran el empotramiento `D` (`foot[1]`). | En tablestacas estándar con `FS_p = 1,5` y sobre-empotramiento del 30 % (`D ≈ 1,5–1,8 H`), los círculos válidos bajo la punta salen del dominio y el puente devuelve un resultado bloqueado de fábrica (`FS = 6,4–7,7` cortando la tablestaca) en lugar del crítico real bajo la punta (`4,425`). | Incluir `D = Math.abs(foot[1])` en `xL` y `xR` (p. ej. `xL = -max(3*(crest+D), …)` y `xR = max(2*(crest+D), 10, front+2)`), ajustando `max_radius_factor` si hiciera falta. | S |
+| R-3-03 | ALTA | `apps/web/src/bridge/slopeToWall.ts:386-405` | En `cantilever_sheet_pile`, `spec.below` es `null` y el puente salta toda inspección del suelo bajo el fondo de la excavación. | Un talud con arena densa retenida sobre arcilla blanda (`c′ = 15, φ′ = 18°`) pasa con 0 bloqueos a una tablestaca en arena homogénea (`φ′ = 35°`) «Lista para calcular». La ficha de la tablestaca depende del suelo bajo el fondo: el diseño resultante es gravemente inseguro (mismo defecto de RMA-A-08, abierto en tablestaca). | En tipos de suelo homogéneo (`cantilever_sheet_pile`), inspeccionar también la vertical bajo el fondo hasta `H` (con `regionsAlong`) y bloquear si aparece un material distinto del retenido. | S |
+| R-3-04 | ALTA | `apps/web/src/bridge/wallReview.ts:351-354,375-376` | La frase «indicio de un mecanismo a revisar, no FS de diseño» solo se dispara por avisos de severidad `'aviso'` (`negative_effective_normal_major`), omitiendo `negative_lambda`, `multiple_admissible_roots` y `negative_effective_normal` (que son `'nota'`). | La frase oscila arbitrariamente con el número de dovelas en FHWA (`20/30/40/60/80` → ausente; `45/50/100` → presente) para el mismo FS (`1,08–1,11`) y desaparece en muros berlineses factibles que caen a `FS = 0,887` y `0,907 < 1,0` con `λ < 0`, raíces múltiples y tracción en la base. | Disparar la frase de cautela en búsqueda no circular también ante `negative_lambda`, `multiple_admissible_roots` o `negative_effective_normal` (o avisar siempre en no circular cuando algún método reporta tracción/`λ < 0`/raíces múltiples). | S |
+| R-3-05 | ALTA | `apps/web/src/bridge/slopeToWall.ts:390-397` | El suelo bajo el fondo se muestrea en puntos discretos cada `0,5 m` (`d = 0,5; 1,0; … ≤ H`) en vez de intersectar polígonos en el intervalo `[yLow − H, yLow]`. | Omite sin bloquear una capa de 0,40 m de arcilla blanda justo bajo el fondo (`[0; −0,4]`), una veta débil de 0,35 m entre puntos (`[−1,05; −1,40]`) y cualquier estrato en el tramo final `[−5,1; −5,4]` cuando `H = 5,4 m` no es múltiplo de `0,5 m`. | Reemplazar el lazo puntual por `regionsAlong(regions, xb, terrain.yLow - terrain.height, terrain.yLow)` deduplicando por `material` (exacto, sin huecos y ya disponible en `:242`). | S |
+| R-3-06 | ALTA | `apps/web/src/bridge/wallToSlope.ts:384`; `wallReview.ts:193-204` | En el berlinés, cortar la franja rígida en `y = 0` sin modelar las pilas bajo el fondo no siempre es conservador en no circular y crea un mecanismo rasante artificial bajo la esquina `(0, 0)`. | En `m7_strong_ret_weak_sub`, la representación nueva da Spencer no circular `0,9678` (atrapado en `y = −1,42 m`) frente a `0,9443` de la vieja (`y = −3,30 m`, `+2,5 %` no conservador). En 5 de 5 berlineses probados la crítica pasa rasante bajo `y = 0` (`0,17–0,43 m` en circular) y cae a `0,887–1,180` en no circular con `λ < 0`. | Exponer `A_w` (área del alma) en el catálogo de `ogs-wall` para modelar las pilas como refuerzos `pile` según MB-E31.7; mientras tanto, evitar afirmar sin matices que la ausencia de pilas es siempre conservadora y agregar una semilla profunda bajo la punta en búsqueda no circular. | M |
+| R-3-07 | MEDIA | `apps/web/src/bridge/wallToSlope.ts:467-477` | En el berlinés, `wallToSlope` solo emite fila «Bloquea» por `bond_exceeds_max`, pero devuelve `blockers = 0` y `seed != null` cuando `design.feasible === false` por `cover_below_min`, `no_profile` o `spacing_below_3b`. | Aunque el menú UI deshabilita el ítem si `!feasible`, el módulo puro `wallToSlope` incumple MB-E31.8 («Una fila «Bloquea» cuando un largo, una carga o un bulbo excede un límite del propio documento») si se invoca directamente o desde otra entrada. | Comprobar `report.design.feasible === false` y emitir una fila «Bloquea» por cada razón de `report.design.reasons` (`cover_below_min`, `no_profile`, `spacing_below_3b`, además de `bond_exceeds_max`). | S |
+| R-3-08 | MEDIA | `apps/web/src/bridge/wallToSlope.ts:141-154,650-652` | (a) Si el informe carece de `seismic.rows` y `seismic.kh_limit`, `khCandidates` recurre al documento con `solved = true` y acepta `k_h = 0,750 > k_h,lím` con `0` bloqueos. (b) Con un solo `k_h` válido, la nota por omisión dice «el valor que eligió en el selector». (c) Con `kh = [0]` y `kv ≠ 0`, dice «Sin sismo en el muro». | Viola MB-E27.2 (bloquear si falta una ruta necesaria del informe) y muestra texto engañoso cuando hay un único `k_h` o `k_h = 0` con `k_v ≠ 0`. | Bloquear si el documento tiene `seismic` y el informe no trae `seismic.rows`; usar `isDefault` (sin `offered.length > 1`) para la nota por omisión; informar `k_h = 0` explícitamente cuando `kh = [0]`. | S |
+| R-3-09 | MEDIA | `apps/web/src/editor/app/nonCircular.ts:26-29`; `wallReview.ts:292-313` | Al pulsar «Buscar también superficies no circulares», se elimina Bishop del análisis; `searchMinima` toma como circular solo `seed_fos` de Spencer/M-P y pierde el circular de Bishop. | En Craig 6.4 (`1,526` Bishop → informa `1,528` Spencer) y FHWA (`1,563` Bishop → informa `1,575` Spencer), el mínimo circular comunicado sube; si el refinamiento no mejora a Bishop, el «mínimo de las dos búsquedas» sería mayor que el circular ya mostrado. | Conservar el mínimo circular previo (incluyendo Bishop) al activar la búsqueda no circular, o aclararlo en el texto («circular (Spencer/M-P, sin Bishop)»). | S |
+| R-3-10 | MEDIA | `apps/web/src/bridge/wallReview.ts:54,340-348` | `fhwaLine` se activa solo por `title.includes('FHWA-IF-99-015')`; además `GEO5_NON_CIRCULAR_MEASURED = 1,457` cita solo Spencer y omite Morgenstern-Price (`1,342`, `−15,1 %`). | Editar la altura de FHWA de `10 m` a `6 m` sin cambiar el título produce `FHWA-IF-99-015, ej. 1: el motor da 1,614 frente a 2,5 publicado (−35,4 %)`, comparando un muro distinto con el publicado. Y la línea de GEO5 minimiza la discrepancia no circular (`−7,8 %` en vez de `−15,1 %` del método mínimo). | Marcar la procedencia exacta del ejemplo FHWA en `WallOrigin` (invalidándola si cambian los datos del muro) y citar en la línea de GEO5 no circular ambos métodos (`Spencer 1,457; M-P 1,342`). | S |
+| R-3-11 | MEDIA | `apps/web/src/bridge/slopeToWall.ts:370-374` | En el suelo retenido: (a) dos polígonos con el **mismo material** apilados bloquean falsamente («2 materiales entre las mesetas»); (b) dos materiales dispuestos horizontalmente (1 m de arena junto a la cara y arcilla blanda detrás) no bloquean porque solo se sondea a `0,5 m` de la coronación. | (a) Impide usar el puente en mallas divididas homogéneas; (b) diseña un muro en arena cuando la cuña activa de Rankine/Coulomb (`~3,2 m` para `H = 6 m`) está mayoritariamente en arcilla blanda. | Deduplicar por `material` en `along` (como se hace bajo el fondo) y muestrear el retenido a lo largo de la cuña activa probable (p. ej. hasta `H` detrás de la coronación). | S |
+| R-3-12 | MEDIA | `apps/web/src/wall/views/runModel.ts:169-175,231-249` | El chip del voladizo muestra el mínimo real (incluyendo deslizamiento sin pasivo, MB-E31.10), pero el HUD por defecto sigue mostrando solo `fs_sliding` con pasivo y `fs_overturning`. | En pantalla conviven dos cifras contradictorias: en `chip_A_no_passive_min`, el chip dice `FS mín. 1,293 · deslizamiento sin pasivo` y el HUD justo debajo dice `FS al deslizamiento (mínimo): 2,491` sin mencionar `1,293`. | Mostrar también el mínimo al deslizamiento sin pasivo en el HUD por defecto del voladizo (y advertir si algún caso pierde contacto en la base con `fs_sliding = null`). | S |
+| R-3-13 | BAJA | `apps/web/src/bridge/wallReview.ts:435`; `slopeToWall.ts:289` | (a) `originSignature` omite `unit_weight_sat` y `ru` del material rígido (`wallChanged = false` tras editarlos). (b) `slopeToWall.ts:289` compara coincidencia exacta de `id`/`name` mientras `wallReview.ts:92` usa `startsWith`. | Editar `γ_sat` o `r_u` en `muro-rigido` cambia el peso/empuje sin descartar la revisión; un material `muro-rigido-2` es rígido para `wallReview` pero no bloquea `slopeToWall`. | Incluir `unit_weight_sat`, `ru` y `model` en `originSignature`, y compartir `isRigidMaterial` en `bridge/rows.ts` para ambos puentes. | S |
+
+### Evidencia ejecutada de los hallazgos ALTA
+
+**R-3-01 (FHWA Tabla 6 en muro berlinés bloquea muro → talud)**
+- Modelo: `$TMPDIR/rmc-3/models/m8_table6.ogw.json` (`wall.type = "soldier_pile_lagging"`, `H = 8,5 m`, `anchors.bond.ultimate_transfer = { "table": "fhwa_table_6", "soil": "sand", "density": "medium_dense", "spt_n": 20 }`).
+- Scripts y salidas: `web-copy/src/rmc3_probe12.test.ts` (`out/probe2_causa8.json`, `out/m8_table6.wall.json`) y `probe_ui.mjs` (`out/probe_ui.json`).
+- Comandos:
+  - `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe12.test.ts -t "Causa 8"`
+  - `node $TMPDIR/rmc-3/probe_ui.mjs` (Chrome headless sobre `http://127.0.0.1:5247/?herramienta=muros`)
+- Salida exacta:
+  - `ogs wall m8_table6.ogw.json`: `design.feasible = true`, `design.reasons = []`, `design.bond_length = [4.5, 5.0]`, `assumptions[5] = { "id": "bond_transfer", "value": 145.0, "kind": "reference" }`.
+  - `wallToSlope(dT6, report)`: `blockers = 1`, `seed = null`, fila bloqueante `{ id: "anchor-anchors.bond.ultimate_transfer", wall: "sin dato", status: "block", note: "el documento no trae «anchors.bond.ultimate_transfer»" }`.
+  - En Chrome (puerto 5247): `chip = "Calculado · factible"`, `itemDisabled = false`, `blockedBadge = "1 fila bloquea el talud."`, `createDisabled = true`, `hasMissingTransferNote = true`.
+
+**R-3-02 (Extensión horizontal de tablestaca ignora `D`, bloqueando diseños estándar)**
+- Modelos: `$TMPDIR/rmc-3/models/m8_sheet_d1_5.ogw.json` (`H = 6,0 m`, `γ = 17,5`, `γ_sat = 20,5`, `φ′ = 34°`, agua a `1,5 m`, `FS_p = 1,5`, `embedment_increase = 0,3`), `m8_sheet_d1_5_wide.ogs.json`, y `das_std.ogw.json` (Das 9.1 con `FS_p = 1,5` y `embedment_increase = 0,3`).
+- Scripts y salidas: `web-copy/src/rmc3_probe12.test.ts` (`out/probe2_causa8.json`), `web-copy/src/rmc3_probe7a.test.ts` (`out/probe7a.json`), `web-copy/src/rmc3_probe56.test.ts` (`out/probe5_causa56.json`).
+- Comandos:
+  - `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe7a.test.ts`
+  - `~/archivos/opengeoslide-wt/rmc-3/target/release/ogs analyze .../models/m8_sheet_d1_5.ogs.json` vs `m8_sheet_d1_5_wide.ogs.json`
+- Salida exacta:
+  - `m8_sheet_d1_5` (`D_adopted = 9,309 m`; `wallToSlope` genera `xL = −18,3 m`, `xR = +12,0 m`): Bishop `6,4037`, Spencer `6,4242`, M-P `6,4361` — todos cortan la tablestaca (`material = 2`, `y_base = −4,12 m`) → `blocked`; no circular: Spencer `5,8589`, M-P `5,9669` (`rigidSlices = 2`, `depth = −4,55 m`) → `blocked`.
+  - Mismo modelo ampliado a `xL = −35 m`, `xR = +30 m` (`m8_sheet_d1_5_wide`): Bishop `4,4245`, Spencer `4,4415`, M-P `4,4397`, `in_rigid = false`, pasa bajo la punta (`y(0) = −9,34 m`).
+  - `das_std` (`H = 5,0 m`, `D_adopted = 9,232 m`; `wallToSlope` genera `entry = [−15,3; −0,8]`, `exit = [0,1; 10,0]`): Bishop `7,6639`, Spencer `7,6880`, M-P `7,7021`, `rigidSlices = 2`, `depth = −5,005 m` → `status = "blocked"`.
+
+**R-3-03 (Tablestaca en puente talud → muro ignora suelo bajo el fondo)**
+- Modelos: `s_sheet_clay_below` (arena densa `γ = 19, φ′ = 35°, c′ = 0` en `y ∈ [0, 6]` sobre arcilla blanda `γ = 17, φ′ = 18°, c′ = 15 kPa` en `y ∈ [−10, 0]`, también guardado en `models/s_sheet_clay_below.ogs.json`) y `s_below2` (arena + arcilla bajo el fondo).
+- Scripts y salidas: `web-copy/src/rmc3_probe56.test.ts` (`out/probe6_causa9.json`) y `probe_ui.mjs` (`out/probe_ui.json`).
+- Comandos:
+  - `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe56.test.ts`
+  - `node $TMPDIR/rmc-3/probe_ui.mjs`
+- Salida exacta:
+  - En `s_below2`: `soldier_pile_lagging` → `blockers = 1` (`below-strata`); `cantilever_retaining` → `blockers = 1` (`below-strata`); `cantilever_sheet_pile` → **`blockers = 0`**.
+  - En `s_sheet_clay_below` (`cantilever_sheet_pile`): `blockers = 0`, `createdDoc.ground.soil = { unit_weight: 19, friction_angle: 35, cohesion: 0, unit_weight_sat: 21 }`, `wallStartNotice = "Muro creado desde el talud «Talud s_sheet_clay_below»: se copiaron 5 datos. No se trasladó: otros materiales. No falta ningún dato."`.
+  - En Chrome (puerto 5247): `blockedCount = 0`, `createDisabled = false`, tras pulsar «Crear el muro» abre la tablestaca con `wallChip = "Listo para calcular"`.
+
+**R-3-04 (Frase de avisos en búsqueda no circular: oscilación por dovelas y silencio con `FS < 1,0`)**
+- Modelos: FHWA ej. 1 con `slices ∈ {20, 30, 40, 45, 50, 60, 80, 100}` (`models/c5_fhwa_nc_s*.ogs.json`) y berlineses propios factibles `c7_m7_deep_embed_new_nc.ogs.json` (`H = 8 m, b = 0,7 m, s = 2,2 m, φ′₁ = 30°, φ′₂ = 28°, q = 25 kPa, FS_p = 2,0, D = 3,5 m`) y `c7_m7_strong_ret_weak_sub_new_nc.ogs.json` (`H = 8 m, φ′₁ = 40°, φ′₂ = 26°, D = 2,5 m`).
+- Script y salida: `web-copy/src/rmc3_probe56.test.ts` (`out/probe5_causa56.json`).
+- Comando: `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe56.test.ts`
+- Salida exacta (FHWA no circular):
+  - `20 dovelas`: Spencer `1,1055`, M-P `1,0778` → `flagged = false`
+  - `30 dovelas`: Spencer `1,1063`, M-P `1,0809` → `flagged = false`
+  - `40 dovelas`: Spencer `1,1046`, M-P `1,1023` → `flagged = false`
+  - `45 dovelas`: Spencer `1,1058` (`negative_effective_normal_major`), M-P `1,0897` → `flagged = true`
+  - `50 dovelas`: Spencer `1,1096` (`negative_effective_normal_major`), M-P `1,0970` → `flagged = true`
+  - `60 dovelas`: Spencer `1,1123`, M-P `1,0995` → `flagged = false`
+  - `80 dovelas`: Spencer `1,1115`, M-P `1,1171` → `flagged = false`
+  - `100 dovelas`: Spencer `1,1069` (`negative_effective_normal_major`), M-P `1,1159` → `flagged = true`
+- Salida exacta (berlineses propios factibles con `50` dovelas):
+  - `c7_m7_deep_embed_new_nc`: Spencer `0,9243` (`negative_lambda`, `multiple_admissible_roots`, `negative_effective_normal`, `non_circular_large_change`), M-P `0,9073` (`negative_lambda`, `multiple_admissible_roots`, `non_circular_large_change`) → **`flagged = false`**, `searchText = "FS mínimo de las dos búsquedas: 0,907 (Morgenstern-Price, superficie no circular). Circular 1,330 (Spencer); no circular 0,907 (Morgenstern-Price)."`.
+  - `c7_m7_strong_ret_weak_sub_new_nc`: Spencer `0,9678`, M-P `0,8865` (mismos avisos) → **`flagged = false`**.
+
+**R-3-05 (Muestreo discreto cada 0,5 m bajo el fondo omite estratos y vetas débiles)**
+- Modelos en `web-copy/src/rmc3_probe56.test.ts` (todos `soldier_pile_lagging`, arena densa `φ′ = 35°` y arcilla blanda `c′ = 15 kPa, φ′ = 18°`):
+  - `s_thin_top` (`H = 6,0 m`, arcilla `[0; −0,40]` sobre arena `[−0,40; −10]`);
+  - `s_thin_seam` (`H = 6,0 m`, arena `[0; −1,05]`, veta de arcilla `[−1,05; −1,40]`, arena `[−1,40; −10]`);
+  - `s_tail_54` (`H = 5,4 m`, arena `[0; −5,1]`, arcilla `[−5,1; −10]`).
+- Comando: `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe56.test.ts` (salida `out/probe6_causa9.json`).
+- Salida exacta:
+  - `thin_top_04m_berlin`: `blockers = 0`, `below_subgrade = { unit_weight: 19, friction_angle: 35, cohesion: 0 }` (ignora los 0,40 m de arcilla justo bajo la excavación).
+  - `thin_seam_105_140_berlin`: `blockers = 0` (ignora la veta de 0,35 m).
+  - `tail_51_of_54_berlin`: `blockers = 0` (ignora la arcilla a `−5,1 m`, dentro de `H = 5,4 m`).
+
+**R-3-06 (Berlinés sin pilas bajo el fondo: caso no conservador en no circular y mecanismo artificial rasante)**
+- Modelos: `c7_m7_strong_ret_weak_sub` (`H = 8 m, b = 0,6 m, s = 2,4 m, φ′₁ = 40°, γ₁ = 20, φ′₂ = 26°, γ₂ = 17,5, q = 10, D = 2,5 m`, factible, `W16x26`) y los otros 4 berlineses (`fhwa`, `m7_weak_ret_strong_sub`, `m7_deep_embed`, `m7_high_q`), en `models/c7_*_{new,old}_{circ,nc}.ogs.json`.
+- Script y salida: `web-copy/src/rmc3_probe34.test.ts` (`out/probe4_causa7.json`).
+- Comando: `cd $TMPDIR/rmc-3/web-copy && ./node_modules/.bin/vitest run src/rmc3_probe34.test.ts -t "Causa 7"`
+- Salida exacta:
+  - `m7_strong_ret_weak_sub`:
+    - Representación vieja (franja hasta `−2,5 m`): circular `1,5303 / 1,5239 / 1,5274` (`y(0) = −2,63 m`); no circular Spencer **`0,9443`** (`y(0) = −3,30 m`), M-P `0,9330` (`y(0) = −3,43 m`).
+    - Representación nueva (franja hasta `y = 0`): circular `1,4674 / 1,4615 / 1,4625` (`y(0) = −1,49 m`, `embedded`); no circular Spencer **`0,9678`** (`y(0) = −1,42 m`, **+2,5 % mayor que el viejo**), M-P `0,8865` (`y(0) = −1,77 m`).
+  - `m7_deep_embed` (`D = 3,5 m`, factible): circular baja de `1,698` (`y(0) = −3,58 m`) a `1,330` (`y(0) = −0,43 m`, corta 3,07 m sobre la punta); no circular baja de `1,422 / 1,489` a **`0,924 / 0,907`** (`y(0) = −1,44 / −1,33 m`).
+  - `m7_weak_ret_strong_sub` (`D = 1,5 m`, factible): circular baja de `2,145` (`y(0) = −1,66 m`) a `1,526` (`y(0) = −0,17 m`, apenas 17 cm bajo el fondo).
+
+## 3. Notas de contrato
+
+1. **MB-E31.7 (pilas del berlinés bajo el fondo) frente al código:**
+   - MB-E31.7 prescribe dos ramas: modelar cada pila como refuerzo `pile` con `capacity.shear = 0,6·f_y·A_w` si el catálogo da `A_w`, o omitirlas si no lo da. En `crates/ogs-wall`, ni `builtin_w_shapes` ni el esquema de catálogo propio incluyen `A_w`, por lo que `wallToSlope.ts` ni siquiera tiene el código del refuerzo `pile`: siempre cae en la rama «no se cuentan».
+   - **Opinión sobre la decisión 7:** Quitar la franja continua rígida bajo el fondo resolvió el sesgo no conservador de `2,027` frente a `1,563` en circular, pero **el extremo opuesto (cero resistencia estructural bajo el fondo) distorsiona el mecanismo físico**: convierte el muro en una placa flotante que termina en el aire en `y = 0`, atrae todas las críticas a rozar a `0,17–0,43 m` bajo el fondo (como si las pilas W18x40 no existieran) y, al cambiar las semillas del optimizador no circular, puede incluso devolver un FS mayor que con la franja (`R-3-06`). Además, afirmar en `embeddedText` «el FS es conservador» sin matices queda desmentido en `m7_strong_ret_weak_sub`. Conviene incorporar `A_w` al catálogo de `ogs-wall` (es un dato tabular estándar de AISC v16.0) y activar realmente los refuerzos `pile`.
+2. **MB-E31.5 (búsqueda no circular) y la frase de los avisos:**
+   - **Opinión sobre la decisión 5:** Agregar el botón «Buscar también superficies no circulares» fue un acierto claro, porque expone caídas de 9–30 % frente a los círculos. Sin embargo, el diseño tiene dos debilidades contractuales: (a) al quitar Bishop sin conservar su mínimo circular previo, «el mínimo de las dos búsquedas» pierde el método más bajo de la búsqueda circular (`R-3-09`); y (b) **la frase de los avisos del motor**, tal como se implementó (`severity === 'aviso'`), es numéricamente inestable (`R-3-04`): depende de si una dovela más o menos hace cruzar el umbral interno entre `negative_effective_normal` (`nota`) y `negative_effective_normal_major` (`aviso`). En FHWA oscila `F, F, F, T, T, F, F, T` entre 20 y 100 dovelas para el mismo FS (`~1,10`), y en berlineses propios que caen a `FS = 0,887` con `λ < 0` y raíces múltiples no aparece en absoluto. La frase debería dispararse con cualquier señal de rama de tracción/raíz anómala en no circular (`negative_lambda`, `multiple_admissible_roots`, `negative_effective_normal`), no solo con `_major`.
+3. **MB-E31.8 (tablestaca con agua y fila «Bloquea» por límites del documento):**
+   - El cambio del agua en tablestaca (nivel horizontal a ambos lados con agua embalsada delante) concuerda con el contrato y con la física de `ogs-core` (verificado por invariancia seco/sumergido bajo la punta).
+   - El código solo implementó el bloqueo por `bond_exceeds_max`, dejando sin fila «Bloquea» en `wallToSlope` las otras tres causas de infactibilidad del berlinés (`R-3-07`), y olvidó que `anchors.bond.ultimate_transfer` puede ser un objeto de la tabla 6 de FHWA (`R-3-01`).
+   - El contrato de extensión de MB-E27.2 (`xL = −máx(3H; …)`, `xR = máx(2H; 10 m)`) está **mal planteado para tablestacas**: en una tablestaca en voladizo el empotramiento `D` suele ser `1,2–2,0 H`, por lo que `xR = 2H` hace imposible que un círculo admisible pase bajo la punta (`R-3-02`). Hay que enmendar la regla de extensión para incluir `D`.
+4. **MB-E31.9 (talud → muro):**
+   - El texto «El suelo bajo el fondo se muestrea hasta H bajo el fondo (cada 0,5 m)» del contrato indujo un muestreo puntual que falla en estratos finos y en `H` no múltiplos de `0,5 m` (`R-3-05`), cuando `regionsAlong` en el propio archivo ya resuelve el intervalo continuo exacto.
+   - El contrato tampoco precisó que la tablestaca (`cantilever_sheet_pile`, suelo único) debe bloquear cuando el suelo bajo el fondo difiere del retenido (`R-3-03`), y `wallStart` sigue sin persistir `notCarried` en `meta.notes` del `.ogw.json` (solo lo muestra en el aviso transitorio de la interfaz).
+5. **MB-E31.10 (chip del voladizo):**
+   - El chip cumple la enmienda, pero al dejar `hudOf` con el mínimo *con pasivo* (`retainingExtremes`), el contrato crea una inconsistencia visual directa entre chip y HUD (`R-3-12`).
+
+## 4. Top 10, por prioridad
+
+1. **R-3-01 (ALTA):** Resolver `anchors.bond.ultimate_transfer` cuando viene de la tabla 6 de FHWA (hoy bloquea el puente muro → talud en muros factibles).
+2. **R-3-03 (ALTA):** Inspeccionar el suelo bajo el fondo en `cantilever_sheet_pile` (hoy permite diseñar en arena densa una tablestaca empotrada en arcilla blanda).
+3. **R-3-02 (ALTA):** Incluir el empotramiento `D` en `xL` y `xR` de `wallToSlope` (hoy tablestacas estándar con `FS_p = 1,5` y `+30 %` salen bloqueadas de fábrica).
+4. **R-3-04 (ALTA):** Ampliar la condición de la frase de avisos en búsqueda no circular a `negative_lambda`, `multiple_admissible_roots` y `negative_effective_normal` (hoy oscila por dovelas y calla con `FS = 0,887`).
+5. **R-3-05 (ALTA):** Sustituir el muestreo puntual cada `0,5 m` bajo el fondo por `regionsAlong` continuo en `[yLow − H, yLow]`.
+6. **R-3-06 (ALTA):** Añadir `A_w` al catálogo de `ogs-wall` para modelar pilas del berlinés como `pile` y agregar semilla profunda bajo la punta en búsqueda no circular.
+7. **R-3-11 (MEDIA):** Deduplicar por `material` en el suelo retenido y comprobar heterogeneidad horizontal dentro de la cuña activa.
+8. **R-3-07 (MEDIA):** Emitir fila «Bloquea» en `wallToSlope` para todas las causas de `!design.feasible` (`cover_below_min`, `no_profile`, `spacing_below_3b`).
+9. **R-3-12 (MEDIA):** Alinear el HUD por defecto del voladizo con el chip (incluir deslizamiento sin pasivo).
+10. **R-3-09 (MEDIA):** Conservar el FS circular de Bishop al activar la búsqueda no circular para no sobreestimar el mínimo de las dos búsquedas.
+
+## 5. Cobertura
+
+**Comprobado en vivo (ejecutado):**
+- **Binario `target/release/ogs` (`wall` y `analyze`) + módulos reales del clon vía vitest en copia aislada (`web-copy/`):**
+  - Causa 1 (`rmc3_probe12.test.ts`, `rmc3_probe7a.test.ts`): 9 variantes de voladizos propios (barrido que cruza `k_h,lím`, lista desordenada con `0` y duplicados, `k_h = [0]` con `k_v ≠ 0`, todo `no_solution`, solo `seed_whitman`, `k_h = k_h,lím` exacto, informes sin `kh_limit` ni `rows`, único `k_h` e inversión de signo de `k_v = ±0,10` con `ogs analyze`).
+  - Causa 4 (`rmc3_probe34.test.ts`): voladizo propio con llave (junta losa/vástago y recorte de talón con `5–50` dovelas), tablestaca de Das (roce `0,094 mm`, `4,1 mm` y esquina izquierda con `depth > 0` con `5–50` dovelas), bloqueo no circular (`c5_sheet_nc_cross`), renombre/cambio de `id` y edición de `γ_sat`/`r_u`, y unión de polígonos en voladizo y muro de gravedad.
+  - Causas 5 y 6 (`rmc3_probe56.test.ts`): barrido de dovelas `20, 30, 40, 45, 50, 60, 80, 100` en FHWA no circular; chequeo de `ENGINE_FLAGGED_TEXT` en berlineses propios con `FS < 1,0`; GEO5 cap. 8 fija y no circular (`30, 40, 50, 80` dovelas); Craig 6.4 circular vs no circular; FHWA editado a `H = 6 m` conservando el título.
+  - Causa 7 (`rmc3_probe34.test.ts`): FHWA y 4 berlineses propios comparando representación nueva vs vieja en circular y no circular (20 corridas de `ogs analyze`), más 7 cotas límite en `footMeasure`.
+  - Causa 8 (`rmc3_probe12.test.ts`, `rmc3_probe7a.test.ts`): berlinés propio con tabla 6 de FHWA (`m8_table6`), las 4 causas de infactibilidad del berlinés, tablestaca propia con agua a `0`, `1,5`, `6,0 m` y seca (más variante con agua abatida delante, dominio ampliado y círculo bajo la punta para invariancia de Arquímedes) y Das 9.1 con `FS_p = 1,5` y `+30 %`.
+  - Causa 9 (`rmc3_probe56.test.ts`): 11 taludes propios (dos estratos bajo el fondo en los 3 tipos, arcilla bajo arena en tablestaca, capa fina `0,40 m`, veta `0,35 m`, cola `5,1/5,4 m`, estrato bajo `H`, dos materiales retenidos verticales/mismo material/horizontales, `H` de voladizo, agua + sismo + carga parcial/lineal + `r_u` + anclaje, bloqueo por origen/rígido) y 4 voladizos propios para `lowestFs`, chip y HUD.
+- **Navegador real (Chrome headless con `playwright-core` sobre `apps/web/dist` en puerto `5247`, `probe_ui.mjs`, 0 errores de consola):**
+  - `m8_table6.ogw.json` (tabla 6 factible → bloqueado en diálogo «Revisar la estabilidad global»);
+  - `m1_sweep.ogw.json` (selector `k_h` en diálogo);
+  - `chip_A_no_passive_min.ogw.json` (chip `1,293` vs HUD `2,491`);
+  - `s_sheet_clay_below.ogs.json` (talud arena sobre arcilla → tablestaca creada sin bloqueos y lista para calcular).
+
+**Solo leído en el código:**
+- `crates/ogs-core/src/water.rs` (regla de agua embalsada en cara vertical), `crates/ogs-core/src/slicer.rs` (cabecera y estructura `Slice`), `crates/ogs-wall/src/seismic.rs`, `crates/ogs-wall/src/retaining.rs`, `apps/web/src/bridge/WallReview.tsx`, `WallToSlopeDialog.tsx`, `symbols.tsx`, `apps/web/src/engine/warnings.ts`, `apps/web/src/wall/views/status.ts` y el diff de `EditorApp.tsx` y `docs/limitaciones.md`.
+
+**No revisado (fuera del alcance de la lente o excluido):**
+- Causas 2 y 3 en profundidad (HUD/chip/anuncio vivo/Informe de talud bloqueado, autosave/recuperación de borrador y descarte completo en UI, salvo la verificación puntual de `originSignature`/`wallChanged` en `R-3-13`);
+- Habilitación del menú «Revisar la estabilidad global…» en muros no factibles (excluida de la lente 1);
+- Informes PDF (talud y muro) y scripts de identidad/regresión del repositorio;
+- Unidades imperiales, tema oscuro, anchos 390/1024 px y auditoría `axe`.

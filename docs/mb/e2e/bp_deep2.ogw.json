@@ -1,0 +1,69 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.1",
+  "meta": {
+    "id": "bp-deep-2",
+    "title": "Berlinés propio D ~ 1.5H (suelo muy suelto bajo fondo)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "soldier_pile_lagging",
+    "height": 5.5,
+    "shaft_diameter": 0.6,
+    "length": 60
+  },
+  "ground": {
+    "retained": {
+      "unit_weight": 20,
+      "friction_angle": 36,
+      "cohesion": 0
+    },
+    "below_subgrade": {
+      "unit_weight": 16,
+      "friction_angle": 18,
+      "cohesion": 0
+    },
+    "surcharge": 30,
+    "water": "none"
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.2
+      },
+      {
+        "depth": 3
+      }
+    ],
+    "inclination": 15,
+    "spacing": 2.2,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 120,
+      "factor_of_safety": 2,
+      "min_length": 4.5,
+      "max_length": 12,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  },
+  "pile": {
+    "steel_yield": 345,
+    "allowable_ratio": 0.55,
+    "catalog": "builtin_w_shapes",
+    "radial_clearance": 0.05,
+    "embedment": {
+      "method": "broms",
+      "active_pressure": true,
+      "factor_of_safety": 2.5,
+      "length_step": 0.5
+    }
+  }
+}

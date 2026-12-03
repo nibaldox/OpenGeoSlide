@@ -36,9 +36,11 @@ const WALL_WASM = 'ogs_wall_wasm';
 // Bytes crudos de la ruta de muros en la fase 1 (8c0cb95, mb-integracion): JS que pide la página sin contar el WASM.
 const MURO_JS_FASE1 = 471489;
 // Tope por ola (MB-E29.1): bytes crudos de la ruta de muros al cerrar la ola anterior, medidos con este guion, y lo que la ola
-// en curso puede sumar. El pulido (MB-E30) sumó 302 B: la base de las correcciones de la revisión RMA (MB-E31) es 499 609 B
-// (mb-integracion, 6f3008cb) y esa ola suma como mucho 1 kB.
-const MURO_JS_BASE_OLA = 499609;
+// en curso puede sumar. El pulido (MB-E30) sumó 302 B; las correcciones de la revisión RMA (MB-E31) sumaron 657 B (499 609 →
+// 500 266 B). Las correcciones de la revisión de confirmación RMC (MB-E32) sumaron 377 B (500 266 → 500 643 B, mb-integracion
+// 1c754fca, medida con este guion). La base de las correcciones de la revisión de confirmación RMD (MB-E33) es 500 643 B y esa ola
+// suma como mucho 1 kB.
+const MURO_JS_BASE_OLA = 500643;
 const MURO_OLA_MAX_CRECIMIENTO = 1024;
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
@@ -248,7 +250,7 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: las correcciones de la revisión RMA suman como mucho 1 kB al JS de la ruta (MB-E31.13)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
+    check('muros: las correcciones de la revisión RMD suman como mucho 1 kB al JS de la ruta (MB-E33)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
       base: MURO_JS_BASE_OLA,
       crece: wallRoute.js - MURO_JS_BASE_OLA,

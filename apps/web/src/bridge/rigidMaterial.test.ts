@@ -1,0 +1,89 @@
+// MB-E33.1 (R-W-01, R-W-06, R-C-06): un solo criterio del material «muro rígido», compartido por `wallReview.ts` y `slopeToWall.ts`.
+// Es muro rígido si (a) tiene exactamente las propiedades que escribe el puente (c′ = RIGID_COHESION y φ′ = RIGID_FRICTION, comparación
+// exacta) o (b) tiene `id = "muro-rigido"` y `name = RIGID_NAME`. Un material con el id reservado que no cumple (a) ni (b) no es muro.
+import { describe, expect, it } from 'vitest';
+import { isRigidMaterial as viaReview } from './wallReview';
+import { RIGID_IDS, RIGID_NAME as ROWS_NAME } from './rows';
+import { RIGID_COHESION as MAP_COHESION, RIGID_FRICTION as MAP_FRICTION } from './wallToSlope';
+import { isRigidMaterial, RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME, reservedIdNotes, reservedIdText, usesReservedId } from './rigidMaterial';
+
+const wall = { id: 'muro-rigido', name: RIGID_NAME, cohesion: 5000, friction_angle: 45 };
+
+describe('rigidMaterial · constantes', () => {
+  it('son las que escribe el puente muro → talud (una prueba las ata a `rows.ts` y `wallToSlope.ts`: el editor no carga el mapeo)', () => {
+    expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
+    expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
+    expect(RIGID_NAME).toBe(ROWS_NAME);
+    expect(RIGID_COHESION).toBe(MAP_COHESION);
+    expect(RIGID_FRICTION).toBe(MAP_FRICTION);
+  });
+
+  it('`wallReview.ts` usa este criterio y no otro (R-C-06)', () => {
+    expect(viaReview).toBe(isRigidMaterial);
+  });
+});
+
+describe('rigidMaterial · isRigidMaterial', () => {
+  it('el material del puente, tal cual, es el muro', () => {
+    expect(isRigidMaterial(wall)).toBe(true);
+  });
+
+  it('(a) por las propiedades: con otro id (R-W-01) o con otro nombre, o con ambos, sigue siendo el muro', () => {
+    expect(isRigidMaterial({ ...wall, id: 'estructura' })).toBe(true);
+    expect(isRigidMaterial({ ...wall, name: 'Hormigón' })).toBe(true);
+    expect(isRigidMaterial({ ...wall, id: 'estructura', name: 'Hormigón' })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: 'Roca', cohesion: 5000, friction_angle: 45 })).toBe(true);
+  });
+
+  it('(b) por el id y el nombre: con las propiedades editadas sigue siendo el muro', () => {
+    expect(isRigidMaterial({ ...wall, cohesion: 0 })).toBe(true);
+    expect(isRigidMaterial({ ...wall, friction_angle: 30 })).toBe(true);
+    expect(isRigidMaterial({ ...wall, cohesion: 12, friction_angle: 30 })).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME })).toBe(true);
+  });
+
+  it('el id reservado con otro nombre y otras propiedades NO es el muro (R-W-06): modela otro material', () => {
+    expect(isRigidMaterial({ id: 'muro-rigido', name: 'Arena natural', cohesion: 5, friction_angle: 35 })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', cohesion: 5, friction_angle: 35 })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: null, cohesion: null, friction_angle: null })).toBe(false);
+  });
+
+  it('cambiar a la vez el id y las propiedades (con el nombre) es modelar otro material: la garantía declarada', () => {
+    expect(isRigidMaterial({ id: 'estructura', name: RIGID_NAME, cohesion: 12, friction_angle: 30 })).toBe(false);
+  });
+
+  it('la comparación de las propiedades es exacta: 5000,0001 o 44,999 no son el muro', () => {
+    expect(isRigidMaterial({ id: 'x', cohesion: 5000.0001, friction_angle: 45 })).toBe(false);
+    expect(isRigidMaterial({ id: 'x', cohesion: 5000, friction_angle: 44.999 })).toBe(false);
+    expect(isRigidMaterial({ id: 'x', cohesion: 5000 })).toBe(false);
+  });
+
+  it('un id parecido o el nombre solo con otro id no son el muro', () => {
+    expect(isRigidMaterial({ id: 'muro-rigido-2', name: RIGID_NAME })).toBe(false);
+    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME })).toBe(false);
+    expect(isRigidMaterial({ id: 'suelo', name: 'Suelo', cohesion: 0, friction_angle: 33 })).toBe(false);
+  });
+});
+
+describe('rigidMaterial · el id reservado sin ser el muro (R-W-06)', () => {
+  const soil = { id: 'muro-rigido', name: 'Arena natural', cohesion: 5, friction_angle: 35 };
+
+  it('usesReservedId: solo con el id reservado y sin ser el muro', () => {
+    expect(usesReservedId(soil)).toBe(true);
+    expect(usesReservedId(wall)).toBe(false);
+    expect(usesReservedId({ id: 'estructura', name: RIGID_NAME, cohesion: 5000, friction_angle: 45 })).toBe(false);
+    expect(usesReservedId({ id: 'arena' })).toBe(false);
+  });
+
+  it('el texto del contrato, con el nombre del material', () => {
+    expect(reservedIdText('Arena natural')).toBe(
+      'El material «Arena natural» usa el identificador reservado «muro-rigido» pero no tiene las propiedades de la región rígida del puente; no se trata como muro.',
+    );
+  });
+
+  it('una nota por material con el id reservado, con el puntero a su nombre', () => {
+    expect(reservedIdNotes([{ id: 'arena', name: 'Arena' }, soil, wall])).toEqual([{ index: 1, text: reservedIdText('Arena natural') }]);
+    expect(reservedIdNotes([wall, { id: 'arena', name: 'Arena' }])).toEqual([]);
+  });
+});

@@ -86,15 +86,24 @@ export function lowestFs(cases: readonly WallRetainingCase[]): (FsExtreme & { ki
 }
 
 /**
+ * MB-E32.11: el mínimo del chip si es el deslizamiento sin pasivo (menor que los dos extremos que el HUD ya muestra); `null` si el
+ * mínimo del chip es el deslizamiento con pasivo o el volcamiento (empate incluido), que el HUD ya lleva.
+ */
+export function noPassiveMinimum(cases: readonly WallRetainingCase[]): (FsExtreme & { kind: FsColumn }) | null {
+  const low = lowestFs(cases);
+  return low !== null && low.kind === 'sliding_without_passive' ? low : null;
+}
+
+/**
  * El caso que dibuja la figura y que describe el HUD cuando hay una elección: el elegido en la tabla. Sin elección (`null`),
- * el que da el FS mínimo; y si no hay FS numérico, el caso por omisión del informe.
+ * el del FS mínimo global (`lowestFs`, el del chip: MB-E33.7, R-C-05; no el del deslizamiento con pasivo, que puede estar en otro caso);
+ * y si no hay FS numérico, el caso por omisión del informe.
  */
 export function caseFor(report: WallRetainingReport, selected: string | null): WallRetainingCase | null {
   const cases = report.stability.cases;
   const chosen = selected === null ? undefined : cases.find((c) => c.id === selected);
   if (chosen !== undefined) return chosen;
-  const governing = governingFs(retainingExtremes(cases));
-  const id = governing?.caseId ?? report.stability.default_case;
+  const id = lowestFs(cases)?.caseId ?? report.stability.default_case;
   return cases.find((c) => c.id === id) ?? cases[0] ?? null;
 }
 
@@ -166,11 +175,14 @@ function hudCompactParts(report: WallAnyReport, selected: string | null, warning
         avisos,
       ]);
     }
-    const ex = retainingExtremes(r.stability.cases);
+    const ex = { ...retainingExtremes(r.stability.cases), noPassive: noPassiveMinimum(r.stability.cases) };
+    const lowest = lowestFs(r.stability.cases);
     return parts([
+      ex.noPassive ? { text: `FS mín. ${fsText(ex.noPassive.value)} sin pasivo`, optional: false } : null,
       { text: `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`, optional: false },
       { text: `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`, optional: false },
-      ex.sliding ? { text: CASE_LABEL[ex.sliding.caseId], optional: true } : null,
+      // MB-E33.7: el rótulo es el del caso del mínimo global (el del chip), no el del deslizamiento con pasivo.
+      (lowest ?? ex.sliding) ? { text: CASE_LABEL[(lowest ?? ex.sliding!).caseId], optional: true } : null,
       avisos,
     ]);
   }
@@ -229,9 +241,14 @@ function hudBody(report: WallAnyReport, selected: string | null): HudBody | null
       };
     }
     const extremes = retainingExtremes(cases);
+    const noPassive = noPassiveMinimum(cases);
     return {
       title,
       lines: [
+        // MB-E32.11: el mínimo del chip (MB-E31.10) cuando es el deslizamiento sin pasivo, que las dos líneas de abajo no muestran.
+        ...(noPassive
+          ? [{ label: 'FS al deslizamiento sin pasivo (mínimo)', value: fsText(noPassive.value), detail: `Caso: ${CASE_LABEL[noPassive.caseId]} · es el FS mínimo del muro, el del chip` }]
+          : []),
         {
           label: 'FS al deslizamiento (mínimo)',
           value: extremes.sliding ? fsText(extremes.sliding.value) : NO_VALUE,

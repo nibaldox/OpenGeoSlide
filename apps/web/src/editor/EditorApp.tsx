@@ -73,7 +73,7 @@ import { openReadText, readTextFile } from './app/openFile';
 import { NewDocumentItems } from '../ui/NewDocumentItems';
 import { SlopeToWallDialog } from '../bridge/SlopeToWallDialog';
 import { WallReviewBlock } from '../bridge/WallReview';
-import { parseWallState, reviewSection, reviewText, reviewWall, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
+import { buildWallReview, parseWallState, reviewSection, startWallState, wallChanged, type WallState } from '../bridge/wallReview';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
@@ -103,7 +103,7 @@ import {
 import { DocEpochContext } from './panels/useStoreSelector';
 import { exampleLabelFor, isStartDocument, startRestoration } from './app/startDocument';
 import { slopeStart } from './app/slopeStart';
-import { canSearchNonCircular, nonCircularCommands } from './app/nonCircular';
+import { canSearchNonCircular, circularBaselineOf, circularReportFor, nonCircularCommands, type CircularBaseline } from './app/nonCircular';
 import { createEditorStore, useEditorStore, useLocalIssues, type EditorStoreWithSave } from './state';
 import type { EditorStore, ModelDoc } from './types';
 
@@ -224,6 +224,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   // lo creó. No se guarda en el archivo, porque el formato no cambia. Se descarta (y no revive al deshacer) cuando cambia algo de lo que la
   // revisión valida, y al abrir, crear o recuperar otro documento.
   const [wallState, setWallState] = useState<WallState | null>(() => (arrival.from === 'wall' ? startWallState(arrival.origin, arrival.model) : null));
+  // «Buscar también superficies no circulares» conserva el resultado circular vigente (todos sus métodos, Bishop incluido) para compararlo con el
+  // nuevo (MB-E32.2); vale solo para el cálculo que le sigue (por su hash) y se descarta al cargar otro documento.
+  const [circularBaseline, setCircularBaseline] = useState<CircularBaseline | null>(null);
   const cases = useMemo(() => loadBuiltinCases(), []);
   const draftStorage = useMemo(() => resolveTabDraftStorage(), []);
   // El borrador se lee una sola vez (uno corrupto, también el heredado, se elimina al leerlo y solo se avisa esa vez; se ofrece el siguiente).
@@ -400,6 +403,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     (next: ModelDoc, name: string | null, opts: { saved: boolean; example: boolean }) => {
       store.dispatch({ type: 'doc/load', doc: next, fileName: name });
       setWallState(null); // otro documento: la revisión del muro de este talud no le corresponde (MB-E31.3)
+      setCircularBaseline(null);
       if (opts.saved) store.markSaved(name);
       store.dispatch({ type: 'ui/viewport', viewport: null });
       resetEngine();
@@ -570,6 +574,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
       // deja de ser un «ejemplo» en el rótulo.
       resetEngine();
       setWallState(null);
+      setCircularBaseline(null);
       setShownMethod(null);
       methodChosen.current = false;
       setIsExample(false);
@@ -591,20 +596,20 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const hasDrafts = pendingDrafts.length > 0;
   // Un resultado con borradores sin aplicar no es el del modelo que se ve: nunca es «actual» (UA3 A-02, B-01).
   const resultCurrent = engine.current && !hasDrafts;
-  // La revisión del muro (MB-E31.2 y .3): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente.
+  // La revisión del muro (MB-E31.2 y .3; MB-E32.1): cambió el talud respecto del que creó el origen, y qué dice del resultado vigente. Sin origen
+  // (un archivo reabierto, un borrador sin él) o con el origen descartado, una base en el material del muro bloquea igual.
   const wallIsChanged = wallState !== null && wallChanged(wallState, doc);
   useEffect(() => {
     if (wallState !== null && !wallState.changed && wallIsChanged) setWallState({ ...wallState, changed: true });
   }, [wallState, wallIsChanged]);
   wallStateRef.current = wallState !== null && wallIsChanged && !wallState.changed ? { ...wallState, changed: true } : wallState;
-  const wallReviewView = useMemo(() => {
-    if (wallState === null) return null;
-    const run = engine.run;
-    const report = run?.report ?? null;
-    const review = reviewWall(wallState.origin, report, { materials: run?.doc.materials ?? doc.materials, current: resultCurrent, changed: wallIsChanged });
-    return review === null ? null : { review, text: reviewText(review, wallState.origin, report, run?.doc.meta.title ?? doc.meta.title ?? '') };
-  }, [wallState, wallIsChanged, engine.run, resultCurrent, doc.materials, doc.meta.title]);
+  const wallReviewView = useMemo(
+    () => buildWallReview(wallIsChanged && wallState !== null && !wallState.changed ? { ...wallState, changed: true } : wallState, doc, engine.run, resultCurrent, circularReportFor(circularBaseline, engine.run)),
+    [wallState, wallIsChanged, engine.run, resultCurrent, doc, circularBaseline],
+  );
   const wallBlocked = wallReviewView?.review.status === 'blocked';
+  const wallBlockedRef = useRef(wallBlocked);
+  wallBlockedRef.current = wallBlocked;
   const rawExport = exportAvailability(engine.run, engine.current);
   const canExport = rawExport.canExport && !hasDrafts;
   const canExportSurface = rawExport.canExportSurface && !hasDrafts;
@@ -621,7 +626,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
 
   const exportResults = (): void => {
     if (hasDrafts || !engine.run || !engine.current) return;
-    downloadText(resultsCsv(engine.run.report, engine.run.doc.units), `${baseFileName(fileName, doc)}-resultados.csv`, 'text/csv;charset=utf-8');
+    // MB-E32.1: con el cruce del muro, el CSV rotula los FS que no son los de la estabilidad global (columna `fs_valido_global`).
+    const invalid = wallReviewView?.review.status === 'blocked' ? wallReviewView.review.crossing : undefined;
+    downloadText(resultsCsv(engine.run.report, engine.run.doc.units, invalid), `${baseFileName(fileName, doc)}-resultados.csv`, 'text/csv;charset=utf-8');
   };
   const exportSlices = (): void => {
     if (hasDrafts || !engine.run || !engine.current || !hasExportableSurface(engine.run.report.results)) return;
@@ -678,13 +685,13 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const onCheck = useCallback(async () => {
     if (hasDrafts) {
       notify('aviso', pendingDraftsNotice(pendingDrafts));
-      return;
+      return null;
     }
-    if (engineStatus !== 'ready') return; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
+    if (engineStatus !== 'ready') return null; // el botón ya está deshabilitado; esto cubre Ctrl+Intro
     // M2-WB (F9.8): «Búsqueda en cada muestra» repite la búsqueda completa en cada muestra: tope de 200 y aviso de costo con la estimación antes de calcular.
     const spsSamples = searchPerSampleSamples(store.getState().doc);
     if (spsSamples !== null) {
-      if (costGuard.current) return; // la medición del costo ya está en curso: un segundo clic no abre otro aviso
+      if (costGuard.current) return null; // la medición del costo ya está en curso: un segundo clic no abre otro aviso
       costGuard.current = true;
       try {
         const verdict = await guardSearchPerSample({
@@ -694,14 +701,18 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
           confirm: (o) => confirm(o),
           warn: (text) => notify('aviso', text),
         });
-        if (verdict === 'stop') return;
+        if (verdict === 'stop') return null;
       } finally {
         costGuard.current = false;
       }
     }
     const run = await engine.check();
     if (run) setShownMethod((m) => pickShownMethod(run.report, methodChosen.current ? m : null));
+    return run ?? null;
   }, [engine, engineStatus, hasDrafts, pendingDrafts, notify, store, client, confirm]);
+  // El último render del motor: «Buscar también superficies no circulares» necesita el resultado vigente de antes del botón.
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
 
   // ───────── Anuncios (regiones vivas persistentes) ─────────
 
@@ -710,10 +721,9 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   useEffect(() => {
     if (engine.run && engine.run !== announcedRun.current) {
       announcedRun.current = engine.run;
-      // MB-E31.2: el anuncio nombra el bloqueo del muro (con el origen vigente para el modelo que se calculó).
-      const origin = wallStateRef.current;
-      const review = origin === null ? null : reviewWall(origin.origin, engine.run.report, { materials: engine.run.doc.materials, current: true, changed: wallChanged(origin, engine.run.doc) });
-      announce(calcAnnouncement(engine.run.report, review?.status === 'blocked'));
+      // MB-E31.2: el anuncio nombra el bloqueo del muro (MB-E32.1: también sin origen o con el origen descartado).
+      const review = buildWallReview(wallStateRef.current, engine.run.doc, engine.run, true);
+      announce(calcAnnouncement(engine.run.report, review?.review.status === 'blocked'));
     }
   }, [engine.run, announce]);
   // Errores del motor y mensajes de la última pulsación (errores locales, cálculo cancelado).
@@ -836,10 +846,13 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   const onSearchNonCircular = useCallback((): void => {
     const commands = nonCircularCommands(store.getState().doc);
     if (commands.length === 0) return;
+    // MB-E32.2: el resultado circular vigente (con Bishop) es el de este momento; el botón quita Bishop del modelo y, después, se compara con él.
+    const before = engineRef.current.current ? engineRef.current.run : null;
+    const beforeBlocked = wallBlockedRef.current; // un resultado que cruzaba el muro no es un mínimo circular válido
     store.beginGesture('Búsqueda no circular');
     for (const command of commands) store.dispatch(command);
     store.endGesture();
-    void onCheckRef.current();
+    void onCheckRef.current().then((run) => setCircularBaseline(circularBaselineOf(before, run, beforeBlocked)));
   }, [store]);
   const actions = useRef<Record<ShortcutAction, () => void>>({} as Record<ShortcutAction, () => void>);
   actions.current = {
@@ -1228,6 +1241,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
               hasDrafts={hasDrafts}
               shownMethod={shownMethod ?? shown?.method ?? null}
               onShowMethod={chooseMethod}
+              invalidMethods={wallReviewView?.review.status === 'blocked' ? wallReviewView.review.crossing : undefined}
               review={
                 wallReviewView ? (
                   <WallReviewBlock

@@ -52,6 +52,17 @@ describe('exportaciones CSV', () => {
     expect(lines.slice(1).every((l) => l.endsWith(',SI'))).toBe(true);
   });
 
+  it('MB-E32.1 (fuera de lista): con métodos que cruzan el muro, el CSV de resultados agrega `fs_valido_global` y no deja su FS sin rótulo; sin ellos, el CSV no cambia', async () => {
+    const run = await makeRun();
+    const methods = run.report.results.map((r) => r.method);
+    const plain = resultsCsv(run.report);
+    expect(resultsCsv(run.report, undefined, [])).toBe(plain); // sin cruce, byte a byte
+    const marked = resultsCsv(run.report, undefined, [methods[0]!]).trim().split('\r\n');
+    expect(marked[0]).toBe('metodo,estado,fs,iteraciones,lambda,xc_m,yc_m,r_m,evaluadas,validas,avisos,unidades,fs_valido_global');
+    expect(marked[1]!.endsWith(',SI,no: cruza el muro')).toBe(true);
+    for (const row of marked.slice(2)) expect(row.endsWith(',SI,si')).toBe(true);
+  });
+
   it('resultsCsv con el motor real: λ de Spencer solo convergido; avisos separados por |', () => {
     const [bishop, spencer] = loadEngineReport('v047a-search-rtl').results as [MethodReport, MethodReport];
     const converged = resultsCsv({ engine: 'x', results: [bishop, spencer] }).trim().split('\r\n');

@@ -197,6 +197,23 @@ function isMethodReport(value: unknown): value is MethodReport {
 }
 
 /** Comprobación en tiempo de ejecución de los campos clave de un AnalysisReport (§3). */
+/**
+ * Completa lo que el motor omite al serializar (R-U-01): `strength.slices` va con `skip_serializing_if = "Vec::is_empty"`,
+ * así que un método que no converge con Hoek-Brown o SHANSEP trae `"strength": {"passes": 1}` sin `slices`. Aquí se
+ * repone `slices: []` para que el tipo `StrengthReport` siga siendo cierto. No toca nada más ni valida: eso lo hace
+ * `isAnalysisReport`. Copia superficial de lo que cambia; el resto se devuelve tal cual.
+ */
+export function normalizeAnalysisReport(value: unknown): unknown {
+  if (!isRecord(value) || !Array.isArray(value.results)) return value;
+  let changed = false;
+  const results = value.results.map((r: unknown) => {
+    if (!isRecord(r) || !isRecord(r.strength) || r.strength.slices !== undefined) return r;
+    changed = true;
+    return { ...r, strength: { ...r.strength, slices: [] } };
+  });
+  return changed ? { ...value, results } : value;
+}
+
 export function isAnalysisReport(value: unknown): value is AnalysisReport {
   return (
     isRecord(value) &&

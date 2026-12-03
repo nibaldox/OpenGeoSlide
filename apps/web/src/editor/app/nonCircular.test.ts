@@ -5,7 +5,9 @@ import { openOgsJson } from '../../io/ogsJson';
 import { createEditorStore } from '../state';
 import { validateLocal } from '../state/validateLocal';
 import type { ModelDoc } from '../types';
-import { NON_CIRCULAR_MAX_VERTICES, NON_CIRCULAR_SEEDS, canSearchNonCircular, nonCircularCommands } from './nonCircular';
+import type { AnalysisReport, MethodReport } from '../../engine/types';
+import type { EngineRun } from './reportInput';
+import { NON_CIRCULAR_MAX_VERTICES, NON_CIRCULAR_SEEDS, canSearchNonCircular, circularBaselineOf, circularReportFor, nonCircularCommands } from './nonCircular';
 
 const read = (name: string): ModelDoc => {
   const opened = openOgsJson(readFileSync(new URL(`../../bridge/fixtures/${name}`, import.meta.url), 'utf8'));
@@ -55,5 +57,51 @@ describe('nonCircularCommands', () => {
     store.undo();
     expect(store.getState().doc.analysis.search?.non_circular).toBeUndefined();
     expect(store.getState().doc.analysis.methods).toEqual(['bishop', 'spencer', 'morgenstern_price']);
+  });
+});
+
+describe('el resultado circular vigente se conserva al buscar también no circulares (MB-E32.2)', () => {
+  const method = (m: MethodReport['method'], fos: number, over: Partial<MethodReport> = {}): MethodReport => ({
+    method: m,
+    fos,
+    status: 'converged',
+    iterations: 4,
+    lambda: null,
+    surface: { xc: 3, yc: 11, r: 12 },
+    slices: [],
+    search: null,
+    warnings: [],
+    ...over,
+  });
+  const circular: AnalysisReport = { engine: 't', results: [method('bishop', 1.526), method('spencer', 1.528), method('morgenstern_price', 1.534)] };
+  const nonCircular: AnalysisReport = {
+    engine: 't',
+    results: [method('spencer', 1.3, { surface: { points: [[0, 0], [1, 1]] }, search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 1.528, polyline_fos: 1.3 } } })],
+  };
+  const run = (report: AnalysisReport, sha256: string): EngineRun => ({ revision: 1, doc: withSearch, json: '{}', sha256, report, elapsedMs: 1, checkedAt: '2026-12-02T00:00:00Z' });
+
+  it('el cálculo circular de antes del botón se guarda con el hash del cálculo no circular que le sigue', () => {
+    const baseline = circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'));
+    expect(baseline).toEqual({ report: circular, sha256: 'bbb' });
+  });
+
+  it('solo vale para el cálculo que le sigue: otro hash (se editó algo) o ningún resultado, no', () => {
+    const baseline = circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'))!;
+    expect(circularReportFor(baseline, run(nonCircular, 'bbb'))).toBe(circular);
+    expect(circularReportFor(baseline, run(nonCircular, 'ccc'))).toBeNull();
+    expect(circularReportFor(baseline, null)).toBeNull();
+    expect(circularReportFor(null, run(nonCircular, 'bbb'))).toBeNull();
+  });
+
+  it('un resultado previo que cruzaba el muro no se conserva: su FS no es válido y no puede ser «el mínimo circular»', () => {
+    expect(circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'), true)).toBeNull();
+    expect(circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'bbb'), false)).toEqual({ report: circular, sha256: 'bbb' });
+  });
+
+  it('sin resultado previo, con uno que ya era no circular o sin cálculo nuevo, no hay resultado circular que conservar', () => {
+    expect(circularBaselineOf(null, run(nonCircular, 'bbb'))).toBeNull();
+    expect(circularBaselineOf(run(nonCircular, 'aaa'), run(nonCircular, 'bbb'))).toBeNull();
+    expect(circularBaselineOf(run(circular, 'aaa'), null)).toBeNull();
+    expect(circularBaselineOf(run(circular, 'aaa'), run(nonCircular, 'aaa'))).toBeNull();
   });
 });

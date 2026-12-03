@@ -10,7 +10,7 @@ import { isM1StrengthEntry, isNewLoopLaw } from '../render/joints';
 import { analyzedPolyline, methodDetails } from '../report/methodInfo';
 import { NO_CRACK_TEXT, crackCsvHeader, hasFace, isNoCrack } from '../report/crackReport';
 import { csvRowNote, hasItoMatsui, mobilizedForce, type ForceRecord } from '../report/reinforcementReport';
-import type { Material, MethodReport, Point, SliceStrength } from '../engine/types';
+import type { Material, MethodKind, MethodReport, Point, SliceStrength } from '../engine/types';
 import { isImperialUnits } from '../editor/state/units';
 import type { ModelDoc } from '../editor/types';
 import type { CsvImportResult, ImportIssue } from './types';
@@ -261,6 +261,11 @@ export const WARNING_SEPARATOR = '|';
 export interface ResultsCsvOptions extends ToCsvOptions {
   /** `doc.units` del modelo calculado (`'SI'`, `'imperial'` o ausente = SI). */
   units?: string | null;
+  /**
+   * Métodos cuya superficie cruza el muro del que viene el talud (MB-E32.1): su FS no es el de la estabilidad global. Con al menos uno, la tabla
+   * de resultados agrega la columna `fs_valido_global` (`no: cruza el muro` o `si`); sin ellos, el CSV no cambia.
+   */
+  invalidMethods?: readonly MethodKind[];
 }
 
 /** Separador entre los pares (ξ; f) de la celda `puntos_interslice` y entre ξ y f (no son delimitadores CSV). */
@@ -308,6 +313,8 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
   const passesColumn = results.some((r) => r.strength?.slices.some((s) => isNewLoopLaw(s.law)) ?? false) ? 'pasadas_lazo' : 'pasadas_hb';
   // F7.5: las columnas de la búsqueda global solo existen si algún método trae `non_circular.global`; sin ella el CSV no cambia.
   const withGlobal = results.some((r) => r.search?.non_circular?.global !== undefined);
+  // MB-E32.1: con métodos que cruzan el muro, el FS de la tabla no es el de la estabilidad global: la columna lo rotula.
+  const withInvalid = (options.invalidMethods?.length ?? 0) > 0;
   const decimalComma = (options.decimalComma ?? false) && (options.delimiter ?? ',') !== ',';
   const rows: CsvCell[][] = results.map((r) => {
     const circle = reportCircle(r.surface);
@@ -343,6 +350,7 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
             nc?.global?.winner ?? null,
           ]
         : []),
+      ...(withInvalid ? [options.invalidMethods!.includes(r.method) ? 'no: cruza el muro' : 'si'] : []),
     ];
   });
   const header = [
@@ -368,6 +376,7 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
     ...(withGlobal
       ? ['global_algoritmo', 'global_generados', 'global_elegibles', 'global_rechazados_traccion', 'global_fs', 'global_ganador']
       : []),
+    ...(withInvalid ? ['fs_valido_global'] : []),
   ];
   return toCsv(header, rows, options);
 }

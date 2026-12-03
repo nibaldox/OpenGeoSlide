@@ -1,6 +1,7 @@
 // Cifras del puente muro → talud con el motor real (MB-E31): el k_h elegido, la representación de las pilas del berlinés y el agua de
 // la tablestaca. Como `globalStability.engine.test.ts`: el motor corre en Node con el WASM real (sin los módulos generados, se omiten).
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from '../wall/examples';
 import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
@@ -55,9 +56,49 @@ describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('voladizo con sismo (S2): el 
 });
 
 describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('tablestaca con agua (Das): la hipótesis del muro (MB-E31.8)', () => {
-  it('con el mismo nivel a ambos lados Bishop da 3,186 (la línea que bajaba hasta el fondo daba 2,162)', async () => {
+  it('con el mismo nivel a ambos lados Bishop da 2,995 con el dominio de MB-E32.7 (3,186 con el anterior; la línea que bajaba hasta el fondo daba 2,162)', async () => {
     const { fos, result } = await run('das_tablestaca');
     expect(result.seed!.model.water!.piezometric_line!.map((p) => p[1])).toEqual([3, 3]);
-    within(fos('bishop'), 3.1858, 0.005);
+    within(fos('bishop'), 2.9952, 0.005);
+  }, SLOW);
+});
+
+describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('berlinés con la tabla 6 de FHWA (MB-E32.8)', () => {
+  it('m8_table6: el muro es factible, el puente toma q_u = 145 kN/m del informe real y el talud se calcula', async () => {
+    const wall = (await loadRealWallModule())!;
+    const text = readFileSync(new URL('./fixtures/rmc_m8_table6.ogw.json', import.meta.url), 'utf8');
+    const report = JSON.parse(wall.wall_design_json(text));
+    expect(report.design.feasible).toBe(true);
+    const result = wallToSlope(JSON.parse(text), report);
+    expect(result.blockers, result.rows.filter((x) => x.status === 'block').map((x) => x.note).join(' | ')).toBe(0);
+    expect((result.seed!.model.reinforcements as { pullout: { strength: number } }[]).map((a) => a.pullout.strength)).toEqual([72.5, 72.5]);
+    const analysis = await analyzeWithWasm(result.seed!.model);
+    expect(analysis.results.every((m) => m.status === 'converged' && m.fos! > 0.5)).toBe(true);
+  }, SLOW);
+});
+
+describe.skipIf(!slopeWasmBuilt || !wallWasmBuilt)('sismo solo vertical (MB-E32.5, R-1-05)', () => {
+  const verticalOnly = async (kv: number, options: WallToSlopeOptions = {}) => {
+    const wall = (await loadRealWallModule())!;
+    const doc = JSON.parse(WALL_EXAMPLES.find((x) => x.file === 'sintetico_s2_muro')!.text);
+    doc.seismic.kh = [0];
+    doc.seismic.kv = kv;
+    const result = wallToSlope(doc, JSON.parse(wall.wall_design_json(JSON.stringify(doc))), options);
+    expect(result.blockers).toBe(0);
+    const report = await analyzeWithWasm(result.seed!.model);
+    return { result, bishop: report.results.find((m) => m.method === 'bishop')!.fos! };
+  };
+
+  it('kh = [0] con k_v = 0,08: el talud lleva k_h = 0 y k_v = −0,08 y da Bishop 2,2447; el estático, 2,2047 (antes se creaba estático)', async () => {
+    const v = await verticalOnly(0.08);
+    expect(v.result.seed!.model.analysis.seismic).toEqual({ kh: 0, kv: -0.08 });
+    within(v.bishop, 2.2447, 0.005);
+    within((await verticalOnly(0.08, { kh: 0 })).bishop, 2.2047, 0.005);
+  }, SLOW);
+
+  it('k_v = −0,08 del muro: el talud lleva k_v = +0,08 y da Bishop 2,1721 (menor que el estático)', async () => {
+    const v = await verticalOnly(-0.08);
+    expect(v.result.seed!.model.analysis.seismic).toEqual({ kh: 0, kv: 0.08 });
+    within(v.bishop, 2.1721, 0.005);
   }, SLOW);
 });

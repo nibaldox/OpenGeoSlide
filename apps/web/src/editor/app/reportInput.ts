@@ -49,8 +49,8 @@ export function buildReportInput(run: EngineRun, now: Date = new Date(), wallRev
  * Resultados por método (FS y λ solo si convergió, con los avisos; ver `resultsToCsv`). `units` es el `doc.units` del
  * modelo calculado: con él la cabecera lleva `xc_m` o `xc_ft` y la primera línea declara las unidades (B-04).
  */
-export function resultsCsv(report: AnalysisReport, units?: string | null): string {
-  return resultsToCsv(report.results, { units });
+export function resultsCsv(report: AnalysisReport, units?: string | null, invalidMethods?: readonly MethodKind[]): string {
+  return resultsToCsv(report.results, { units, ...(invalidMethods ? { invalidMethods } : {}) });
 }
 
 export function slicesCsv(run: Pick<EngineRun, 'report' | 'doc'>): string {

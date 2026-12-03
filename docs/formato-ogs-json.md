@@ -4057,6 +4057,41 @@ Spencer puede terminar en `not_converged` con el aviso `no_lambda_root` cuando l
 dovela delgada de Barton-Bandis o de Hoek-Brown queda con σ′n casi nulo. Bishop y Morgenstern-Price convergen. Véase
 [Limitaciones](limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no).
 
+## Material reservado del muro rígido (`muro-rigido`)
+
+El formato no tiene un campo que diga «este material es un muro». El puente muro → talud de la aplicación («Revisar la
+estabilidad global…») crea un talud donde el muro es una región rígida, y la aplicación reconoce ese material por una
+convención, no por el esquema (que lo acepta como cualquier otro material de Mohr-Coulomb):
+
+| | Valor |
+|---|---|
+| `id` reservado | `muro-rigido` |
+| `name` | `Muro (región rígida)` |
+| `cohesion` (c′) | `5000` kPa |
+| `friction_angle` (φ′) | `45`° |
+
+Un material de un talud es **muro rígido** si cumple una de estas dos condiciones:
+
+1. tiene exactamente las propiedades del puente: `cohesion = 5000` y `friction_angle = 45` (comparación exacta, sin
+   tolerancia), con cualquier `id` y `name`; o
+2. tiene `id = "muro-rigido"` y `name = "Muro (región rígida)"`, con cualquier propiedad.
+
+Qué cambia cuando un material es el muro rígido:
+
+- si la base de alguna dovela de cualquier método queda en él, el FS **no es válido para la estabilidad global** y la
+  aplicación lo marca así (chip, resumen, tabla, Informe y PDF), con o sin el origen del muro;
+- el puente talud → muro no trata ese talud como un terreno: remite al muro original.
+
+Un material con `id = "muro-rigido"` que no cumple ninguna de las dos condiciones (por ejemplo, un suelo natural que se
+llamó así, o el muro con el nombre y las propiedades editados) **no se trata como muro**: no bloquea nada y el panel
+de diagnósticos lo dice con una nota («El material «…» usa el identificador reservado «muro-rigido» pero no tiene las
+propiedades de la región rígida del puente; no se trata como muro»). Evite ese `id` en un suelo propio.
+
+La protección cubre los documentos del puente editados en la aplicación y los archivos editados a mano que conservan el
+`id` con el `name`, o las propiedades. Quien cambia a la vez las propiedades y la identidad del material modela otro
+material, y la aplicación no puede saber que era el muro (un rol estructural explícito en el formato requeriría una
+versión nueva; no existe hoy).
+
 ## v0.9: análisis probabilístico y sensibilidad
 
 La versión `"0.9"` agrega `analysis.probabilistic`: variables aleatorias sobre parámetros del modelo, la confiabilidad

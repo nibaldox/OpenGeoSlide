@@ -45,6 +45,7 @@ export function WallReviewBlock({
           )}
           {text.details.map((d, i) => line(d, `d${i}`))}
           {text.search ? line(text.search, 'search', 'br-review-line') : null}
+          {text.searchNote ? line(text.searchNote, 'search-note', 'br-review-line') : null}
           {onSearchNonCircular ? (
             <p className="br-review-line">
               <button type="button" className="gs-btn" data-testid="wall-review-noncircular" onClick={onSearchNonCircular}>

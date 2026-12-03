@@ -1,0 +1,67 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.2",
+  "units": "SI",
+  "meta": {
+    "id": "chip_A_no_passive_min",
+    "title": "Voladizo chip chip_A_no_passive_min"
+  },
+  "wall": {
+    "type": "cantilever_retaining",
+    "unit_weight": 24,
+    "stem": {
+      "height": 4.5,
+      "thickness": 0.45
+    },
+    "base": {
+      "thickness": 0.55,
+      "toe": 0.9,
+      "heel": 2.1
+    },
+    "key": {
+      "depth": 0.5,
+      "width": 0.4,
+      "offset": 0.5
+    }
+  },
+  "ground": {
+    "backfill": {
+      "unit_weight": 19,
+      "friction_angle": 32,
+      "cohesion": 0
+    },
+    "foundation": {
+      "unit_weight": 20,
+      "friction_angle": 34,
+      "cohesion": 5
+    },
+    "front_cover": 1,
+    "surcharge": 10,
+    "water": "none"
+  },
+  "interface": {
+    "wall_friction_ratio": 0.6667,
+    "base_friction_ratio": 0.6667,
+    "base_adhesion": 0
+  },
+  "stability": {
+    "theories": [
+      "rankine",
+      "coulomb"
+    ],
+    "passive": {
+      "depth": "to_key_bottom",
+      "reduction": 1,
+      "coulomb_cohesion": "corresponding_states"
+    }
+  },
+  "seismic": {
+    "kh": [
+      0.15
+    ],
+    "kv": 0.05,
+    "methods": [
+      "mononobe_okabe"
+    ]
+  }
+}

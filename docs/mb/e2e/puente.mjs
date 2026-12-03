@@ -13,6 +13,9 @@
 //     `<code>` (MB-E26.2); k_h y k_v usan la misma familia tipográfica y el resumen de un k_v negativo usa «−» (MB-E26.5);
 //   - MB-E31.9: con agua, con la región rígida de un muro, con un segundo estrato bajo el fondo y con sismo y carga parcial: el
 //     texto del agua, el bloqueo del talud creado desde un muro, el del suelo bajo el fondo y lo que el aviso del muro nombra;
+//   - MB-E32.6 (P3-S2): el suelo sale de la intersección exacta de las regiones con el retenido y el bajo el fondo: una capa de 0,20 m
+//     bajo el fondo, una veta de 0,35 m entre los puntos del muestreo anterior, arcilla bajo una tablestaca y capas laterales en el
+//     retenido bloquean con los nombres de los materiales; dos regiones del mismo material no bloquean;
 //   - sin errores de consola ni de página.
 //
 // Chrome headless con playwright-core (la carpeta OGS_Q lo tiene instalado, con axe-core).
@@ -441,6 +444,107 @@ async function datosDelTalud(browser) {
 
 const shot = (page, n) => page.screenshot({ path: path.join(OUT, `datos-${n}.png`) });
 
+/** MB-E32.6: documentos con estratos delgados, laterales y repetidos, armados desde ACADS 1(a) con c′ = 0 (H = 10 m, retenido a la derecha). */
+function documentosExactos() {
+  const acads = JSON.parse(readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../apps/web/src/examples/acads1a.json'), 'utf8')).model;
+  const base = () => {
+    const d = JSON.parse(JSON.stringify(acads));
+    d.version = '0.3';
+    d.meta = { id: 'puente-exacto', title: 'Talud de prueba' };
+    d.materials[0].cohesion = 0;
+    d.materials.push({ id: 'debil', name: 'Estrato débil', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 10 });
+    d.materials.push({ id: 'blanda', name: 'Arcilla blanda', model: 'mohr_coulomb', unit_weight: 17, cohesion: 0, friction_angle: 18 });
+    return d;
+  };
+  /** Suelo hasta `y` bajo el fondo (y = 25 es el fondo), con una capa `[y1, y0]` de otro material, y el resto del mismo suelo. */
+  const capa = (y0, y1, material) => {
+    const d = base();
+    d.regions = [
+      { material: 'soil', polygon: [[20, y0], [20, 25], [30, 25], [50, 35], [70, 35], [70, y0]] },
+      { material, polygon: [[20, y1], [20, y0], [70, y0], [70, y1]] },
+      { material: 'soil', polygon: [[20, 10], [20, y1], [70, y1], [70, 10]] },
+    ];
+    return d;
+  };
+  const fina = capa(24.3, 24.1, 'debil'); // 0,20 m, de 0,70 a 0,90 m bajo el fondo
+  const veta = capa(23.95, 23.6, 'debil'); // 0,35 m, de 1,05 a 1,40 m: entre los puntos del muestreo cada 0,5 m
+  const arcilla = base(); // arena retenida y arcilla blanda bajo el fondo (una tablestaca tiene un solo suelo)
+  arcilla.regions = [
+    { material: 'soil', polygon: [[20, 25], [30, 25], [50, 35], [70, 35], [70, 25]] },
+    { material: 'blanda', polygon: [[20, 10], [20, 25], [70, 25], [70, 10]] },
+  ];
+  const repetido = base(); // el mismo material en dos regiones bajo el fondo
+  repetido.regions = [
+    { material: 'soil', polygon: [[20, 25], [30, 25], [50, 35], [70, 35], [70, 25]] },
+    { material: 'soil', polygon: [[20, 10], [20, 25], [45, 25], [45, 10]] },
+    { material: 'soil', polygon: [[45, 10], [45, 25], [70, 25], [70, 10]] },
+  ];
+  const lateral = base(); // un material distinto en el retenido, a 6 m de la coronación (dentro de 2H = 20 m)
+  lateral.regions = [
+    { material: 'soil', polygon: [[20, 25], [30, 25], [50, 35], [56, 35], [56, 25]] },
+    { material: 'debil', polygon: [[56, 25], [56, 35], [70, 35], [70, 25]] },
+    { material: 'soil', polygon: [[20, 10], [20, 25], [70, 25], [70, 10]] },
+  ];
+  return { fina, veta, arcilla, repetido, lateral };
+}
+
+/** MB-E32.6 por la interfaz (1440, oscuro): bloquea lo que el muestreo no veía y no bloquea lo que era el mismo material. */
+async function suelosExactos(browser) {
+  const docs = documentosExactos();
+  const tag = 'oscuro 1440';
+  const { ctx, page } = await open(browser, { theme: 'dark', w: 1440, h: 900 });
+  try {
+    const porTipo = async (nombre) => {
+      await dialogo(page).getByRole('radio', { name: nombre, exact: true }).check();
+      await page.waitForTimeout(80);
+      return filas(page);
+    };
+    const TIPOS_SUELO = ['Muro berlinés anclado', 'Muro en voladizo', 'Tablestaca en voladizo'];
+    for (const [clave, texto] of [['fina', 'una capa de 0,20 m entre 0,70 y 0,90 m bajo el fondo'], ['veta', 'una veta de 0,35 m entre 1,05 y 1,40 m bajo el fondo']]) {
+      await abrirDocumento(page, clave, docs[clave]);
+      await abrirPuente(page);
+      for (const nombre of TIPOS_SUELO) {
+        const e = (await porTipo(nombre)).find((x) => x.id === 'below-strata');
+        check(`${tag}: ${nombre}: ${texto} bloquea con los nombres de los materiales y «Ir al campo» (MB-E32.6; MB-E33.3: la zona de la tablestaca llega a 2H)`, !!e && e.estado === 'block' && new RegExp(`2 materiales .*hasta ${nombre === 'Tablestaca en voladizo' ? '20,00' : '10,00'} m bajo el fondo`).test(e.texto) && /«Estrato débil»/.test(e.texto) && /Ir al campo/.test(e.texto), { fila: e?.texto });
+      }
+      if (clave === 'fina') await shot(page, 'capa-fina');
+      await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+    }
+
+    await abrirDocumento(page, 'arcilla', docs.arcilla);
+    await abrirPuente(page);
+    const t = (await porTipo('Tablestaca en voladizo')).find((x) => x.id === 'below-strata');
+    check(`${tag}: la tablestaca en arena con arcilla blanda bajo el fondo bloquea: «la tablestaca admite un solo suelo, el mismo a los dos lados»`, !!t && t.estado === 'block' && /la tablestaca admite un solo suelo, el mismo a los dos lados/.test(t.texto) && /«Arcilla blanda»/.test(t.texto), { fila: t?.texto });
+    for (const nombre of ['Muro berlinés anclado', 'Muro en voladizo']) {
+      const fs = await porTipo(nombre);
+      check(`${tag}: ${nombre}: la misma arcilla bajo el fondo no bloquea (dos suelos distintos caben)`, fs.every((x) => x.estado !== 'block'), { bloquean: fs.filter((x) => x.estado === 'block').map((x) => x.id) });
+    }
+    await shot(page, 'arcilla-tablestaca');
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    await abrirDocumento(page, 'repetido', docs.repetido);
+    await abrirPuente(page);
+    for (const nombre of TIPOS_SUELO) {
+      const fs = await porTipo(nombre);
+      check(`${tag}: ${nombre}: dos regiones del mismo material no bloquean y «Crear el muro» queda habilitado (MB-E32.6)`, fs.every((x) => x.estado !== 'block') && (await crear(page).isEnabled()), { bloquean: fs.filter((x) => x.estado === 'block').map((x) => x.id) });
+    }
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+    await abrirDocumento(page, 'lateral', docs.lateral);
+    await abrirPuente(page);
+    for (const nombre of TIPOS_SUELO) {
+      const e = (await porTipo(nombre)).find((x) => x.id === 'retained-strata');
+      check(`${tag}: ${nombre}: un material distinto a 6 m de la coronación (dentro de 2H) bloquea el retenido: «el muro admite un solo estrato retenido»`, !!e && e.estado === 'block' && /2 materiales hasta 20,00 m detrás de la cara/.test(e.texto) && /el muro admite un solo estrato retenido/.test(e.texto), { fila: e?.texto });
+    }
+    await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();
+  } catch (error) {
+    check(`${tag}: los suelos exactos terminan sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 400) });
+    await page.screenshot({ path: path.join(OUT, 'error-suelos-exactos.png') }).catch(() => {});
+  } finally {
+    await ctx.close();
+  }
+}
+
 /** Ayuda: el párrafo del puente. */
 async function ayuda(browser) {
   const { ctx, page } = await open(browser, { theme: 'light', w: 1440, h: 900 });
@@ -461,6 +565,7 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 try {
   for (const tema of TEMAS) for (const vp of ANCHOS) await recorrido(browser, tema, vp);
   await datosDelTalud(browser);
+  await suelosExactos(browser);
   await ayuda(browser);
 } finally {
   await browser.close();

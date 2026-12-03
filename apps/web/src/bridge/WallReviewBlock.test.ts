@@ -60,6 +60,22 @@ describe('WallReviewBlock', () => {
     }
   });
 
+  it('MB-E32.3: con un mínimo no circular, el bloque trae la frase de los avisos del motor y la línea fija', () => {
+    const nc: MethodReport = {
+      ...result(0),
+      method: 'spencer',
+      fos: 1.1,
+      surface: { points: [[-10, 8], [-1, -2.5], [1, -2.5], [10, 6]] },
+      warnings: ['negative_lambda'],
+      search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2, polyline_fos: 1.1 } },
+    };
+    const text = visible(render({ engine: 't', results: [nc] }));
+    expect(text).toContain('FS mínimo de esta corrida: 1,100 (Spencer, superficie no circular).');
+    expect(text).toContain('El motor marcó esta búsqueda con avisos (ver Diagnósticos)');
+    expect(text).toContain('Búsqueda no circular: el FS es sensible a la discretización; repita con otro número de dovelas antes de usarlo.');
+    expect(text).not.toContain('_');
+  });
+
   it('el botón solo aparece si el editor lo ofrece', () => {
     expect(render(report(0))).not.toContain('wall-review-noncircular');
   });
