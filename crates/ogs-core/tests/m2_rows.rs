@@ -136,7 +136,12 @@ fn close(a: f64, b: f64) -> bool {
 fn check_identity(ours: &Value, reference: &Value, stem: &str) {
     // E19b: the cause of the failed samples, the bounds of the PoF and `failures_seen_by` are compared too; the lists
     // (`failures`, `failures_seen_by`, `warnings`) exactly.
-    const EXACT_JSON: [&str; 3] = ["failures", "failures_seen_by", "warnings"];
+    const EXACT_JSON: [&str; 4] = [
+        "failures",
+        "failures_seen_by",
+        "warnings",
+        "failed_evaluations",
+    ];
     // E19c.2: Taylor has `fos.at_model_values` and no `fos.mean`; Monte Carlo and LHS the other way round (a `null` on both sides
     // is the field that the method does not have).
     const FIELDS: [(&str, bool); 12] = [

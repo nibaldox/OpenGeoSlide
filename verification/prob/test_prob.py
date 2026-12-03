@@ -197,7 +197,8 @@ def test_mining_oracle_summary_has_20_seeds_per_model_and_method_and_the_oracle_
         mid = {"rajo": "rajo_hoek_brown", "botadero": "botadero_mohr_coulomb", "relave": "relave_su_gradiente"}[case_id.split("-")[1]]
         for r in ref["reliability"]["results"]:
             o = res[f"{mid}|{r['method']}"]["taylor"]["fos"]
-            assert abs(r["fos"]["mean"] - o) <= 0.005 * o, (case_id, r["method"], r["fos"]["mean"], o)
+            center = r["fos"]["at_model_values"]  # Taylor (E19c.2): F en los valores del modelo, no una media
+            assert abs(center - o) <= 0.005 * o, (case_id, r["method"], center, o)
 
 
 # ------------------------------------------------------------------------------------------- criterios, por unidad
@@ -215,6 +216,44 @@ def make_result(**kw) -> dict:
          "beta": {"normal": 1.0, "lognormal": 1.1, "pof_normal": 0.158, "pof_lognormal": 0.135}}
     r.update(kw)
     return r
+
+
+def test_identity_compares_the_taylor_center_the_warning_the_not_at_mean_list_and_the_achieved_correlation():
+    """E19c.2 y E19c.4: el centro de Taylor es `fos.at_model_values`; el aviso `taylor_not_at_mean` y su lista, y la
+    `correlation_achieved` del informe (a nivel de `reliability`), se comparan con la referencia."""
+    nam = [{"variable": "phi", "value": 8.5, "sd": 8.5, "effective_mean": 10.94, "effective_sd": 6.74}]
+    taylor = make_result(fos={"at_model_values": 2.97, "sd": 0.95}, warnings=["taylor_not_at_mean"], pof=None,
+                         taylor={"fos_at_model_values": 2.97, "sd": 0.95, "terms": [], "not_at_mean": nam})
+    achieved = {"pearson": [[1.0, -0.84], [-0.84, 1.0]], "spearman": [[1.0, -0.89], [-0.89, 1.0]]}
+    ref = {"reliability": {"results": [copy.deepcopy(taylor)], "correlation_achieved": copy.deepcopy(achieved)}}
+    report = {"reliability": {"results": [copy.deepcopy(taylor)], "correlation_achieved": copy.deepcopy(achieved)}}
+    chk = {"criterion": "identity", "method": "bishop", "reference": "x"}
+    assert criteria.check_identity(chk, taylor, ref, report)["status"] == "pass"
+    # el centro de Taylor
+    off = copy.deepcopy(taylor)
+    off["fos"]["at_model_values"] *= 1 + 1e-9
+    assert "fos.at_model_values" in criteria.check_identity(chk, off, ref, report)["detail"]
+    # el aviso que falta
+    nowarn = copy.deepcopy(taylor)
+    nowarn["warnings"] = []
+    assert "warnings" in criteria.check_identity(chk, nowarn, ref, report)["detail"]
+    # la lista de variables y sus momentos efectivos
+    other = copy.deepcopy(taylor)
+    other["taylor"]["not_at_mean"][0]["effective_sd"] *= 1 + 1e-9
+    assert "effective_sd" in criteria.check_identity(chk, other, ref, report)["detail"]
+    other["taylor"]["not_at_mean"] = []
+    assert "taylor.not_at_mean" in criteria.check_identity(chk, other, ref, report)["detail"]
+    # la correlación lograda: un número, y el campo que falta
+    rep2 = copy.deepcopy(report)
+    rep2["reliability"]["correlation_achieved"]["pearson"][0][1] = -0.8401
+    assert "correlation_achieved.pearson[0][1]" in criteria.check_identity(chk, taylor, ref, rep2)["detail"]
+    rep3 = copy.deepcopy(report)
+    del rep3["reliability"]["correlation_achieved"]
+    assert "ausente en el motor" in criteria.check_identity(chk, taylor, ref, rep3)["detail"]
+    # las evaluaciones fallidas de Taylor (E19c.5) se comparan como lista exacta
+    failed = {"variable": "gamma", "direction": "minus", "cause": "invalid: invalid_unit_weight_sat"}
+    ref_f = {"reliability": {"results": [make_result(failed_evaluations=[failed])]}}
+    assert criteria.check_identity(chk, make_result(failed_evaluations=[dict(failed, direction="plus")]), ref_f)["status"] == "fail"
 
 
 def test_identity_detects_a_count_and_a_figure_off_by_more_than_1e_minus_12():
@@ -341,10 +380,11 @@ STUB = textwrap.dedent(
         print("ogs: caso desconocido", file=sys.stderr); sys.exit(2)
     ref.pop("_meta", None)
     for r in ref["reliability"]["results"]:
+        center = "mean" if "mean" in r["fos"] else "at_model_values"  # Taylor (E19c.2) no tiene media
         if mode == "perturb":
-            r["fos"]["mean"] *= 1 + 1e-9
+            r["fos"][center] *= 1 + 1e-9
         if store:
-            mu, sd, n = r["fos"]["mean"], r["fos"]["sd"], r["n_valid"]
+            mu, sd, n = r["fos"][center], r["fos"]["sd"], r["n_valid"]
             s2 = math.log1p((sd / mu) ** 2)
             rng = random.Random(5)
             r["samples"] = {"fos": [math.exp(math.log(mu) - 0.5 * s2 + math.sqrt(s2) * rng.gauss(0, 1)) for _ in range(n)]}
