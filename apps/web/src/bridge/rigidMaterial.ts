@@ -36,6 +36,8 @@ export const RIGID_COHESION_TOLERANCE = 1e-9;
 export interface RigidCandidate {
   id: string;
   name?: string | null;
+  /** La ley de resistencia: el criterio (a) solo vale para Mohr-Coulomb (ausente o `mohr_coulomb`; MB-E33.11.e.5). */
+  model?: string | null;
   cohesion?: number | null;
   friction_angle?: number | null;
 }
@@ -48,8 +50,9 @@ function cohesionInKPa(cohesion: number, units: RigidUnits): number {
   return isImperialUnits(units) ? cohesion / UNIT_FACTORS.stress : cohesion;
 }
 
-/** (a) Las propiedades del puente, en SI: c′ en kPa con tolerancia relativa y φ′ exacto. */
+/** (a) Las propiedades del puente, en SI: c′ en kPa con tolerancia relativa y φ′ exacto, y solo en Mohr-Coulomb (R-R-05: otra ley con c′ y φ′ sobrantes no es el muro). */
 function hasRigidProperties(m: RigidCandidate, units: RigidUnits): boolean {
+  if (m.model !== undefined && m.model !== null && m.model !== 'mohr_coulomb') return false;
   const c = m.cohesion;
   if (typeof c !== 'number' || !Number.isFinite(c) || m.friction_angle !== RIGID_FRICTION) return false;
   return Math.abs(cohesionInKPa(c, units) - RIGID_COHESION) <= RIGID_COHESION_TOLERANCE * RIGID_COHESION;
@@ -74,12 +77,6 @@ export const RIGID_PROTECTED_TEXT =
  * material natural que cumple el criterio sigue tratándose como muro (límite documentado en `docs/limitaciones.md`).
  */
 export const RIGID_RESERVED_TEXT = `c′ = ${RIGID_COHESION} kPa con φ′ = ${RIGID_FRICTION}° (o el id «${RIGID_MATERIAL_ID}» con el nombre «${RIGID_NAME}») está reservado al muro que crea el puente; use otro valor.`;
-
-/**
- * El texto del rechazo de «Solo cambiar la etiqueta» (`units/set`) con el muro en el modelo (MB-E33.10.e): cambiar solo la etiqueta cambiaría la
- * resistencia del muro (5000 kPa pasa a leerse como 5000 psf) sin convertirla, y el muro dejaría de serlo.
- */
-export const RIGID_UNITS_LABEL_TEXT = 'El modelo tiene el muro del puente: para cambiar el sistema de unidades use «Convertir los valores».';
 
 /** El texto del diagnóstico (MB-E33.1). */
 export function reservedIdText(name: string): string {

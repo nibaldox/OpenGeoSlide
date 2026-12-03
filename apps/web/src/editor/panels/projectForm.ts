@@ -2,10 +2,10 @@
 // Campos reales: `Meta` de `engine/types.ts` y `$defs/meta` del esquema `schema/ogs-0.2.schema.json` tienen solo `id`,
 // `title` y `notes` (`additionalProperties: false`). La «descripción» del panel es `notes`; el esquema no tiene «autor».
 
-import { RIGID_UNITS_LABEL_TEXT } from '../../bridge/rigidMaterial';
 import type { ConfirmOptions } from '../../ui/confirmQueue';
 import type { EditorCommand, ModelDoc } from '../types';
-import { isImperialUnits } from '../state/units';
+import { unitsLabelRefusal } from '../state/protection';
+import { isImperialUnits, isUnknownUnitsLabel } from '../state/units';
 import { unitLabels } from './forms';
 
 export type MetaField = 'id' | 'title' | 'notes';
@@ -42,9 +42,8 @@ export type CurrentUnits = { kind: UnitsKind } | { kind: 'other'; raw: string };
 /** Sistema de unidades del documento: sin valor cuenta como SI; otro texto se conserva y se avisa. */
 export function currentUnits(doc: Pick<ModelDoc, 'units'>): CurrentUnits {
   const u = doc.units;
-  if (u === undefined || u === null || u === 'SI') return { kind: 'SI' };
-  if (isImperialUnits(u)) return { kind: 'imperial' }; // R9-03b: también `Imperial`
-  return { kind: 'other', raw: u };
+  if (!isUnknownUnitsLabel(u)) return isImperialUnits(u) ? { kind: 'imperial' } : { kind: 'SI' }; // R9-03b: también `Imperial`; vacío o solo espacios, como ausente (R-R-06)
+  return { kind: 'other', raw: u as string };
 }
 
 export const UNITS_LABELS: Record<UnitsKind, string> = { SI: 'SI (m, kN/m³, kPa)', imperial: 'Imperial (ft, pcf, psf)' };
@@ -104,28 +103,28 @@ export interface UnitsDialog {
   defaultOption: UnitsChoice;
 }
 
-/** Opciones del diálogo de unidades. */
+/** Lo que cambia las opciones del diálogo (un objeto, no argumentos posicionales: cada rama agrega sus propios campos). */
 export interface UnitsDialogFlags {
-  /** El modelo tiene el muro del puente (MB-E33.10.e): «Solo cambiar la etiqueta» queda deshabilitada y su descripción dice por qué. */
-  wall?: boolean;
+  /** El texto de `unitsLabelRefusal` si «Solo cambiar la etiqueta» se rechaza (MB-E33.11.b); `null` o sin valor, se ofrece. */
+  labelRefusal?: string | null;
   /** E19d.9 (R-U-12): el modelo tiene variables probabilísticas; la conversión las nombra. */
   hasProbabilistic?: boolean;
 }
 
 /**
- * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `wall` (el modelo tiene el
- * muro del puente, MB-E33.10.e) «Solo cambiar la etiqueta» queda deshabilitada y su descripción dice por qué; con `hasProbabilistic` la conversión
- * nombra las variables probabilísticas.
+ * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `flags.labelRefusal` (el texto de
+ * `unitsLabelRefusal`: el invariante de la protección del muro quitaría la protección con ese cambio, MB-E33.11.b) «Solo cambiar la etiqueta» queda
+ * deshabilitada y su descripción dice qué hacer; con `flags.hasProbabilistic` la conversión nombra las variables probabilísticas (E19d.9).
  */
 export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, flags: UnitsDialogFlags = {}): UnitsDialog {
-  const wall = flags.wall ?? false;
+  const labelRefusal = flags.labelRefusal ?? null;
   const hasProbabilistic = flags.hasProbabilistic ?? false;
   const name = to === 'imperial' ? 'imperial' : 'SI';
   const t = unitLabels(to);
   const f = unitLabels(from.kind === 'imperial' ? 'imperial' : 'SI');
   const cancel: UnitsDialogOption = { id: 'cancel', label: 'Cancelar', description: 'Mantiene las unidades y los valores actuales.', recommended: false };
-  const labelOnly: UnitsDialogOption = wall
-    ? { id: 'label', label: 'Solo cambiar la etiqueta', description: RIGID_UNITS_LABEL_TEXT, recommended: false, disabled: true }
+  const labelOnly: UnitsDialogOption = labelRefusal !== null
+    ? { id: 'label', label: 'Solo cambiar la etiqueta', description: labelRefusal, recommended: false, disabled: true }
     : { id: 'label', label: 'Solo cambiar la etiqueta', description: unitsChangeConfirm(from, to).message, recommended: false };
   const intro = `El modelo pasa a unidades ${name} (${t.length}, ${t.unitWeight}, ${t.stress}).`;
   if (from.kind === 'other') {
@@ -133,7 +132,7 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, flags: Unit
       title: 'Cambiar el sistema de unidades',
       intro: `${intro} El sistema actual («${from.raw}») no tiene una convención conocida, así que no se pueden convertir los valores.`,
       options: [labelOnly, cancel],
-      defaultOption: wall ? 'cancel' : 'label',
+      defaultOption: labelRefusal !== null ? 'cancel' : 'label',
     };
   }
   const gammaW = to === 'imperial' ? ' El peso del agua pasa de 9,81 kN/m³ a 62,45 pcf (y se escribe explícito).' : ' El peso del agua vuelve a su equivalente en kN/m³.';
@@ -149,6 +148,15 @@ export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, flags: Unit
     recommended: true,
   };
   return { title: 'Cambiar el sistema de unidades', intro, options: [convert, labelOnly, cancel], defaultOption: 'convert' };
+}
+
+/**
+ * El diálogo de cambiar a `to` el modelo `doc`: «Solo cambiar la etiqueta» la decide el invariante de la protección del muro (MB-E33.11.b) y la
+ * conversión nombra las variables probabilísticas si las hay (E19d.9).
+ */
+export function unitsDialogFor(doc: Pick<ModelDoc, 'materials' | 'units' | 'regions'> & { analysis?: Pick<ModelDoc['analysis'], 'probabilistic'> }, to: UnitsKind): UnitsDialog {
+  const hasProbabilistic = (doc.analysis?.probabilistic?.variables.length ?? 0) > 0;
+  return unitsChangeDialog(currentUnits(doc), to, { labelRefusal: unitsLabelRefusal(doc, to), hasProbabilistic });
 }
 
 /** `units/convert` (valores reescritos, FS invariante), o `null` si ya está en `to` o el sistema actual no tiene convención conocida. */
