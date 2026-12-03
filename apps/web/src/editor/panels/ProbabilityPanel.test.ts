@@ -106,10 +106,10 @@ describe('ProbabilityPanel: activar y quitar el bloque', () => {
 });
 
 describe('ProbabilityPanel: variables', () => {
-  it('lee la media (el valor del modelo), la desviación y el CV, con la unidad del campo', () => {
+  it('lee el valor del modelo y, aparte, la media, la desviación y el CV de la distribución, con la unidad del campo', () => {
     const { m } = activated();
     const stats = clean(textOf(m.find((n) => n.props['data-testid'] === 'prob-stats')!));
-    expect(stats).toBe('Media (valor del modelo): 10 kPa · desviación 1 kPa · CV 10 %');
+    expect(stats).toBe('Valor del modelo: 10 kPa · Distribución que se muestrea: media 10 kPa, desviación 1 kPa, CV 10 %');
   });
 
   it('el parámetro se filtra por el modelo del material: Mohr-Coulomb, no drenado y Hoek-Brown ofrecen lo suyo', () => {
@@ -194,7 +194,7 @@ describe('ProbabilityPanel: variables', () => {
     expect(vars(store)[0]).toEqual({ id: 'c_m1', target: { material: 'm1', param: 'cohesion' }, dist: 'uniform', min: 8, max: 12 });
     expect(hasPath(m, `${BASE}/variables/0/sd`)).toBe(false);
     expect(m.text()).toContain('Mínimo');
-    expect(m.text()).toContain('desviación de la distribución 1.155'.replace('.', ','));
+    expect(m.text()).toContain('Distribución que se muestrea: media 10 kPa, desviación 1,155 kPa, CV 11,55 %');
     choose(m, `${BASE}/variables/0/dist`, 'normal');
     expect(vars(store)[0]).toEqual({ id: 'c_m1', target: { material: 'm1', param: 'cohesion' }, dist: 'normal', sd: 1.15 });
   });
@@ -439,6 +439,12 @@ describe('ProbabilityPanel: ayuda', () => {
     expect(help.type).toBe('details');
     expect(clean(textOf(help))).toContain('Duncan (2000), tabla 3');
     expect(clean(textOf(help))).toContain('Dunn (2019)');
-    expect(clean(textOf(help))).toContain('media del valor del modelo'.replace('media del valor del modelo', 'media el valor del modelo'));
+    const text = clean(textOf(help));
+    // E19c.1 y E19d.6: el valor del modelo no siempre es la media, y el análisis determinista no es «el análisis en la media».
+    expect(text).toContain('parte del valor del modelo');
+    expect(text).toContain('en la triangular es la moda');
+    expect(text).toContain('El análisis determinista se hace en los valores del modelo');
+    expect(text).toContain('Taylor (FOSM) es el método de Duncan (2000)');
+    expect(text).not.toMatch(/análisis en la media|demás en la media|media el valor del modelo/);
   });
 });

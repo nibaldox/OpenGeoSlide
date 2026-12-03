@@ -177,35 +177,57 @@ export function lognormalParams(mean: number, sd: number): { mu: number; s: numb
   return Number.isFinite(s2) && Number.isFinite(s) && Number.isFinite(mu) ? { mu, s } : null;
 }
 
+/** Una variable preparada (`ref_prob.Variable.prepare`): los límites efectivos, sus extremos estandarizados y la masa que queda. */
+export interface PreparedVariable {
+  a: number;
+  b: number;
+  /** Extremos en el espacio normal estándar (normal y lognormal; ±∞ en las demás). */
+  za: number;
+  zb: number;
+  /** `F(b) − F(a)` y la masa recortada `1 − mass`, calculada en la cola que conserva la precisión (normal y lognormal). */
+  mass: number;
+  lost: number;
+  /** Parámetros del logaritmo (solo lognormal). */
+  muLn: number;
+  sigLn: number;
+}
+
 /** Límites efectivos `[a, b]` (la intersección de `[min, max]` con el dominio, con un extremo abierto en el siguiente flotante) y la masa que queda. */
-export function truncationMass(dist: ProbDist, param: ProbParam, value: number, sd: number | null, min: number | null, max: number | null): { a: number; b: number; mass: number } {
+export function truncationMass(dist: ProbDist, param: ProbParam, value: number, sd: number | null, min: number | null, max: number | null): PreparedVariable {
   const d = PROB_DOMAINS[param];
   const domA = d.loOpen && d.lo > -INF ? nextUp(d.lo) : d.lo;
   const domB = d.hiOpen && d.hi < INF ? nextDown(d.hi) : d.hi;
   const a = min === null ? domA : Math.max(min, domA);
   const b = max === null ? domB : Math.min(max, domB);
   let mass: number;
+  let lost = 0;
+  let za = -INF;
+  let zb = INF;
+  let muLn = 0;
+  let sigLn = 0;
   if (dist === 'normal') {
     const s = sd as number;
-    const za = a > -INF ? (a - value) / s : -INF;
-    const zb = b < INF ? (b - value) / s : INF;
-    mass = stdMass(za, zb)[0];
+    za = a > -INF ? (a - value) / s : -INF;
+    zb = b < INF ? (b - value) / s : INF;
+    [mass, lost] = stdMass(za, zb);
   } else if (dist === 'lognormal') {
     // E-12b rechaza antes el par que no tiene parámetros finitos: este respaldo no se usa en una variable validada.
-    const { mu: muLn, s: sigLn } = lognormalParams(value, sd as number) ?? { mu: NaN, s: NaN };
-    const za = a > 0 ? (Math.log(a) - muLn) / sigLn : -INF;
-    const zb = b < INF ? (Math.log(b) - muLn) / sigLn : INF;
-    mass = stdMass(za, zb)[0];
+    ({ mu: muLn, s: sigLn } = lognormalParams(value, sd as number) ?? { mu: NaN, s: NaN });
+    za = a > 0 ? (Math.log(a) - muLn) / sigLn : -INF;
+    zb = b < INF ? (Math.log(b) - muLn) / sigLn : INF;
+    [mass, lost] = stdMass(za, zb);
   } else if (dist === 'uniform') {
     const lo = min as number;
     const hi = max as number;
     mass = (Math.min(b, hi) - Math.max(a, lo)) / (hi - lo);
+    lost = 1 - mass;
   } else {
     const lo = min as number;
     const hi = max as number;
     mass = triCdf(b, lo, value, hi) - triCdf(a, lo, value, hi);
+    lost = 1 - mass;
   }
-  return { a, b, mass };
+  return { a, b, za, zb, mass, lost, muLn, sigLn };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

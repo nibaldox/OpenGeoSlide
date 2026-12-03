@@ -22,7 +22,6 @@ import {
   correlationFromForm,
   correlationToForm,
   costText,
-  displayNumber,
   initialProbabilistic,
   kindOptions,
   materialOptionLabel,
@@ -42,6 +41,7 @@ import {
   sensitivityToForm,
   variableFromForm,
   variableStats,
+  variableStatsText,
   targetOfForm,
   variableToForm,
   type TargetKind,
@@ -137,9 +137,10 @@ function ProbabilityHelp() {
     <details className="pp-help" data-testid="prob-help">
       <summary>Ayuda: cómo se usa</summary>
       <p>
-        Cada variable aleatoria toma como <strong>media el valor del modelo</strong> (la cohesión del material, el kh del sismo, 0 para el desplazamiento de la
-        piezométrica). Usted agrega la dispersión: la desviación estándar, o el rango en la uniforme y la triangular. El análisis determinista es entonces el
-        análisis en la media.
+        Cada variable aleatoria parte del <strong>valor del modelo</strong> (la cohesión del material, el kh del sismo, 0 para el desplazamiento de la
+        piezométrica). Usted agrega la dispersión: la desviación estándar, o el rango en la uniforme y la triangular. El valor del modelo es la media solo en la
+        normal y la lognormal sin truncar; en la triangular es la moda, en la uniforme es un punto del rango y con truncamiento la media de la distribución
+        es otra. El análisis determinista se hace en los valores del modelo; la media y la desviación de la distribución que se muestrea se leen en cada variable.
       </p>
       <ul>
         <li>
@@ -147,7 +148,9 @@ function ProbabilityHelp() {
           La PoF es el conteo de muestras con FS menor que 1.
         </li>
         <li>
-          <strong>Taylor (FOSM)</strong> evalúa 2n + 1 veces y da β (normal y lognormal), sin PoF por conteo.
+          <strong>Taylor (FOSM)</strong> es el método de Duncan (2000): evalúa la superficie 2n + 1 veces, en los valores del modelo y con un paso de una desviación
+          nominal por variable, y da β (normal y lognormal), sin PoF por conteo. Si una variable está truncada o es asimétrica, avisa que su β puede diferir del de
+          Monte Carlo y LHS.
         </li>
         <li>
           El <strong>truncamiento</strong> corta la distribución por su función acumulada, sin rechazo ni masa en los bordes. Además, cada parámetro tiene su dominio
@@ -158,7 +161,7 @@ function ProbabilityHelp() {
           muestra</strong> repite la búsqueda completa y es mucho más lenta.
         </li>
         <li>
-          La <strong>sensibilidad</strong> mueve una variable a la vez con las demás en la media. Su orden depende de los rangos elegidos.
+          La <strong>sensibilidad</strong> mueve una variable a la vez con las demás en su valor del modelo. Su orden depende de los rangos elegidos.
         </li>
         <li>Una variable de material sin fuente se marca con una nota: cite de dónde sale la dispersión.</li>
       </ul>
@@ -223,7 +226,6 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
   const param = probParamOf(targetOfForm(form));
   const unit = probParamUnit(param, doc.units);
   const stats = variableStats(doc, variable);
-  const isSd = form.dist === 'normal' || form.dist === 'lognormal';
   const kinds = kindOptions(doc, spec, index);
   const materialOptions = doc.materials.map((m) => ({ value: m.id, label: materialOptionLabel(m) }));
   if (form.kind === 'material' && !doc.materials.some((m) => m.id === form.material)) materialOptions.push({ value: form.material, label: `${form.material} (no existe)` });
@@ -231,10 +233,8 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
   if (form.kind === 'material' && form.param !== '' && !params.some((p) => p.value === form.param)) {
     params.push({ value: form.param, label: `${form.param} (no admitido)`, disabled: false });
   }
-  const statsText =
-    stats.mean === null
-      ? 'No se puede leer el valor del modelo de este campo.'
-      : `Media (valor del modelo): ${displayNumber(stats.mean)}${unit ? ` ${unit}` : ''} · ${isSd ? 'desviación' : 'desviación de la distribución'} ${displayNumber(stats.sd)}${unit ? ` ${unit}` : ''}${stats.cv !== null ? ` · CV ${displayNumber(stats.cv * 100)} %` : ''}`;
+  const isSd = form.dist === 'normal' || form.dist === 'lognormal';
+  const statsText = variableStatsText(stats, form.dist, unit ?? '');
   const hasSource = (variable.source ?? '').trim() !== '';
 
   return (

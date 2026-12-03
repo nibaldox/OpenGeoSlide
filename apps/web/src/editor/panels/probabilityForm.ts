@@ -19,6 +19,7 @@ import {
   type ProbParam,
   type ProbQuantity,
 } from '../state/probabilistic';
+import { effectiveMoments } from '../state/probMoments';
 import type { EditorCommand, ModelDoc } from '../types';
 import { formatNumber, parseNumber, unitLabels, type FieldErrors, type FormOutcome } from './forms';
 
@@ -81,12 +82,12 @@ export function probParamUnit(param: ProbParam | null, units: string | undefined
 /** Ayuda corta de cada campo (la enlaza `aria-describedby`). Los textos largos van en la ayuda del panel y en el glosario. */
 export const PROB_HELP = {
   include:
-    'Calcula la probabilidad de falla (PoF) y el índice de confiabilidad β, o cuánto pesa cada variable en el FS. Cada variable parte del valor del modelo, que es su media.',
+    'Calcula la probabilidad de falla (PoF) y el índice de confiabilidad β, o cuánto pesa cada variable en el FS. Cada variable parte del valor del modelo.',
   id: 'Nombre corto y único; lo usan las correlaciones y los resultados.',
   target: 'El dato del modelo que se vuelve aleatorio.',
   material: 'Un material del modelo.',
   param: 'Solo los que admite el modelo del material.',
-  mean: 'Para cambiar la media, edite el dato en su paso.',
+  mean: 'Para cambiar el valor del modelo, edite el dato en su paso.',
   dist: 'Normal y lognormal piden la desviación; uniforme y triangular, el rango.',
   sd: 'Mayor que 0, en la unidad del dato. En la lognormal es la de la variable, no la de su logaritmo.',
   rangeRequired: 'Obligatorio; el valor del modelo debe quedar dentro.',
@@ -99,7 +100,7 @@ export const PROB_HELP = {
   seed: 'Entero de 0 a 9007199254740991; la misma semilla repite el resultado.',
   mode: 'La otra opción repite la búsqueda completa en cada muestra: es mucho más lenta.',
   storeSamples: 'Guarda los valores y el FS de cada muestra, para exportarlos.',
-  sensitivity: 'Mueve una variable a la vez, con las demás en su media, y mide cuánto cambia el FS.',
+  sensitivity: 'Mueve una variable a la vez, con las demás en su valor del modelo, y mide cuánto cambia el FS.',
   points: 'Entero impar de 3 a 101; por omisión 11.',
   span: 'Hasta 5 desviaciones a cada lado; por omisión 2.',
 } as const;
@@ -191,13 +192,39 @@ export function distributionSd(dist: ProbDist, mean: number, sd: number | null, 
   return Math.sqrt((min * min + max * max + mean * mean - min * max - min * mean - max * mean) / 18);
 }
 
-/** Lectura de una variable: la media (valor del modelo), la desviación y el CV; `null` donde no se pueden calcular. */
-export function variableStats(doc: ModelDoc, v: ProbVariable): { mean: number | null; sd: number | null; cv: number | null } {
-  const mean = probModelValue(doc, v.target);
+/** Lectura de una variable (E19d.6): el valor del modelo y la media, la desviación y el CV de la distribución que se muestrea. */
+export interface VariableStats {
+  /** El valor del modelo: la media solo en normal y lognormal sin truncar, la moda en triangular, un punto del rango en uniforme (F9.2, E19c.1). */
+  value: number | null;
+  /** Media y desviación de la distribución que se muestrea: con truncamiento, las efectivas (las que el motor informa); `null` si falta un campo. */
+  mean: number | null;
+  sd: number | null;
+  /** `sd / |media|` con la media de la distribución (no con el valor del modelo); `null` con media 0. */
+  cv: number | null;
+}
+
+/**
+ * Lectura de una variable: el valor del modelo y, aparte, la media, la desviación y el CV de la distribución que se muestrea (R-U-07). Los
+ * momentos son los efectivos del motor (`effectiveMoments`, con el truncamiento de `min`, `max` y del dominio del parámetro).
+ */
+export function variableStats(doc: ModelDoc, v: ProbVariable): VariableStats {
+  const value = probModelValue(doc, v.target);
+  const param = probParamOf(v.target);
   const num = (x: number | null | undefined): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
-  const sd = mean === null ? null : distributionSd(v.dist, mean, num(v.sd), num(v.min), num(v.max));
+  const m = value === null || param === null ? null : effectiveMoments(v.dist, param, value, num(v.sd), num(v.min), num(v.max));
+  const mean = m?.mean ?? null;
+  const sd = m?.sd ?? null;
   const cv = mean !== null && sd !== null && mean !== 0 ? sd / Math.abs(mean) : null;
-  return { mean, sd, cv };
+  return { value, mean, sd, cv };
+}
+
+/** El texto de la lectura: «Valor del modelo (moda): 0,05 · Distribución que se muestrea: media 0,06667, desviación 0,03118, CV 46,77 %». */
+export function variableStatsText(stats: VariableStats, dist: ProbDist, unit: string): string {
+  if (stats.value === null) return 'No se puede leer el valor del modelo de este campo.';
+  const u = unit ? ` ${unit}` : '';
+  const head = `Valor del modelo${dist === 'triangular' ? ' (moda)' : ''}: ${displayNumber(stats.value)}${u}`;
+  if (stats.mean === null || stats.sd === null) return head;
+  return `${head} · Distribución que se muestrea: media ${displayNumber(stats.mean)}${u}, desviación ${displayNumber(stats.sd)}${u}${stats.cv !== null ? `, CV ${displayNumber(stats.cv * 100)} %` : ''}`;
 }
 
 // ───────────────────────── Valores por omisión ─────────────────────────
