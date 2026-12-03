@@ -3,7 +3,9 @@
 //
 //   `lost`    un material que era protegido (criterio de `bridge/rigidMaterial.ts`, con las unidades de su documento) sigue con el mismo id y ya no lo es;
 //   `copy`    se agregó un material que es copia de uno protegido (mismos campos salvo el id y el nombre) sin serlo: el muro seguiría en el modelo sin
-//             protección ni bloqueo, que es lo que hacían «Dividir región» y la conversión a imperial (RMF, lente P);
+//             protección ni bloqueo, que es lo que hacían «Dividir región» y la conversión a imperial (RMF, lente P). Es el caso del modo heredado: en el modo con rol `copy` no se alcanza
+//             desde la interfaz, porque ninguna acción clona el material con rol (`keepsWall` de «Dividir región» deja el mismo material en las dos partes) y un suelo nuevo de 5000/45 es válido
+//             (MB-E35.3: no es una copia del muro, que ya no se reconoce por sus cifras);
 //   `role`    MB-E35.3: el rol `rigid_wall` no se quita, no se cambia, no se crea y no se agrega a otro material (panel, paleta, pegado, importación que agrega, copia del material con rol).
 //             Se mira antes que las demás: con el rol, la protección ya no depende de las cifras ni del id.
 //   `created` MB-E33.10.d: un material es protegido ahora y no lo era (no existía, o existía como suelo): solo el puente crea el muro, y un suelo
