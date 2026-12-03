@@ -97,15 +97,15 @@ describe('el material del muro se reconoce con el criterio único de rigidMateri
   it('RIGID_MATERIAL_ID es el id que crea el puente; el material del puente es el muro, y solo el id reservado, sin su nombre ni sus propiedades, no', () => {
     expect(RIGID_MATERIAL_ID).toBe('muro-rigido');
     expect(RIGID_IDS).toContain(RIGID_MATERIAL_ID);
-    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME })).toBe(true);
-    expect(isRigidMaterial({ id: 'muro-rigido' })).toBe(false);
-    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: RIGID_NAME }, 'SI')).toBe(true);
+    expect(isRigidMaterial({ id: 'muro-rigido' }, 'SI')).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido', name: 'otro nombre' }, 'SI')).toBe(false);
   });
 
   it('un id que solo empieza igual, o el nombre del muro con otro id, no es el material del muro', () => {
-    expect(isRigidMaterial({ id: 'muro-rigido-2' })).toBe(false);
-    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` })).toBe(false);
-    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME })).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido-2' }, 'SI')).toBe(false);
+    expect(isRigidMaterial({ id: 'muro-rigido-bajo-fondo', name: `${RIGID_NAME}, bajo el fondo` }, 'SI')).toBe(false);
+    expect(isRigidMaterial({ id: 'otro', name: RIGID_NAME }, 'SI')).toBe(false);
   });
 });
 

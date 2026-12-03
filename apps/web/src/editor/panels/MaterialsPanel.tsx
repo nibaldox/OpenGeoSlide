@@ -584,7 +584,7 @@ export function MaterialsPanel({ store }: { store: EditorStore }) {
     <PanelSection title="Materiales">
       <div className="ep-cards">
         {materials.map((m, i) =>
-          isRigidMaterial(m) ? (
+          isRigidMaterial(m, units) ? (
             <ProtectedMaterialCard key={m.id} store={store} material={m} index={i} units={u} usedBy={materialUsage({ regions }, m.id)} />
           ) : (
             <MaterialCard

@@ -92,7 +92,7 @@ function syncVersion(doc: ModelDoc): ModelDoc {
  */
 export function isProtectedMaterialChange(doc: ModelDoc, material: Material): boolean {
   const current = doc.materials.find((m) => m.id === material.id);
-  return current !== undefined && isRigidMaterial(current) && !deepEqual(current, material);
+  return current !== undefined && isRigidMaterial(current, doc.units) && !deepEqual(current, material);
 }
 
 export function materialInUse(doc: ModelDoc, materialId: string): boolean {

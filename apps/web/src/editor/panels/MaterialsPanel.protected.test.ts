@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RIGID_COHESION, RIGID_FRICTION, RIGID_MATERIAL_ID, RIGID_NAME } from '../../bridge/rigidMaterial';
+import { UNIT_FACTORS } from '../state/units';
 import type { Material } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { createFakeStore } from './fakeStore';
@@ -14,9 +15,9 @@ const TEXT =
 const soil: Material = { id: 'arena', name: 'Arena', model: 'mohr_coulomb', unit_weight: 18, cohesion: 0, friction_angle: 32 };
 const wall: Material = { id: RIGID_MATERIAL_ID, name: RIGID_NAME, model: 'mohr_coulomb', unit_weight: 23, cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION };
 
-function html(materials: Material[]): string {
+function html(materials: Material[], units = 'SI'): string {
   const doc = {
-    format: 'opengeoslide', version: '0.3', meta: {}, units: 'SI', materials,
+    format: 'opengeoslide', version: '0.3', meta: {}, units, materials,
     regions: materials.map((m, i) => ({ material: m.id, polygon: [[i * 10, 0], [i * 10, 10], [i * 10 + 10, 10], [i * 10 + 10, 0]] })),
     water: null, slope: { direction: 'auto' }, analysis: { methods: ['spencer'], slices: 50, surface: { type: 'circle', xc: 20, yc: 25, r: 20 } },
   } as unknown as ModelDoc;
@@ -94,3 +95,21 @@ describe('MB-E33.9 · lo demás sigue editable', () => {
     expect(sel).toContain(`<option value="arena">`);
   });
 });
+
+describe('MB-E33.10.a · el criterio con unidades en el panel (R-P-02, R-P-04)', () => {
+  it('en imperial, el muro convertido (otro id y nombre) se muestra protegido', () => {
+    const converted: Material = { ...wall, id: 'pantalla', name: 'Pantalla', unit_weight: 150, cohesion: RIGID_COHESION * UNIT_FACTORS.stress };
+    const c = card(html([converted], 'imperial'), 'pantalla');
+    expect(c).toContain('data-protected="true"');
+    expect(c).toContain(TEXT);
+  });
+
+  it('en imperial, un talud de roca con c′ = 5000 psf y φ′ = 45° es editable (no es el muro)', () => {
+    const rock: Material = { id: 'roca-caliza', name: 'Caliza meteorizada', model: 'mohr_coulomb', unit_weight: 135, cohesion: 5000, friction_angle: 45 };
+    const c = card(html([rock], 'imperial'), 'roca-caliza');
+    expect(c).not.toContain('data-protected');
+    expect(c).not.toContain(TEXT);
+    for (const i of inputs(c)) expect(i).not.toContain('readOnly');
+  });
+});
+

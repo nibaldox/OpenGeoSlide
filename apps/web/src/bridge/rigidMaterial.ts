@@ -4,8 +4,11 @@
 // que las constantes del puente muro → talud se repiten aquí y una prueba (`rigidMaterial.test.ts`) las ata a `rows.ts` y `wallToSlope.ts`.
 //
 // Un material es el muro rígido si
-//   (a) tiene exactamente las propiedades que escribe el puente (c′ = `RIGID_COHESION` y φ′ = `RIGID_FRICTION`, comparación exacta), o
+//   (a) tiene las propiedades que escribe el puente: c′ = `RIGID_COHESION` kPa y φ′ = `RIGID_FRICTION` (MB-E33.10.a: la cohesión se lleva a kPa con
+//       las unidades del documento y el factor de `editor/state/units.ts`, con tolerancia relativa `RIGID_COHESION_TOLERANCE`; φ′ exacto), o
 //   (b) tiene `id = "muro-rigido"` y `name = RIGID_NAME`.
+// En imperial el muro convertido (104 427,17 psf) se reconoce y un material con c′ = 5000 psf (una roca) no (R-P-02, R-P-04). Por eso `isRigidMaterial`
+// y `usesReservedId` reciben las unidades del documento en todos sus usos.
 // Un material con `id = "muro-rigido"` que no cumple (a) ni (b) NO es muro: no bloquea, y el diagnóstico lo dice (`reservedIdText`).
 //
 // Protección (MB-E33.9, R-E-01): en el editor un material que cumple el criterio no se cambia (`material/upsert` lo rechaza y el panel
@@ -14,6 +17,10 @@
 // Garantía declarada (`docs/limitaciones.md`): en la aplicación no hay forma de quitar la protección de un muro sin quitar el muro del modelo
 // (asignar su región a otro material); solo la edición a mano del archivo que cambia a la vez el nombre y las propiedades puede hacerlo, y la
 // aplicación no puede saber que era el muro.
+//
+// Solo importa de `editor/state/units.ts` el factor y la detección de la etiqueta imperial (ese módulo solo importa tipos): una sola fuente de las
+// unidades, sin repetir el factor aquí.
+import { isImperialUnits, UNIT_FACTORS } from '../editor/state/units';
 
 /** El `id` del material de la región rígida que crea el puente muro → talud (reservado). */
 export const RIGID_MATERIAL_ID = 'muro-rigido';
@@ -22,6 +29,8 @@ export const RIGID_NAME = 'Muro (región rígida)';
 /** Sus propiedades: la cohesión (kPa) y la fricción (°) de la región rígida. */
 export const RIGID_COHESION = 5000;
 export const RIGID_FRICTION = 45;
+/** Tolerancia relativa de la cohesión en kPa (la ida y vuelta SI ⇄ imperial deja ~1e-16: sobra margen, y un valor tecleado distinto no se confunde). */
+export const RIGID_COHESION_TOLERANCE = 1e-9;
 
 /** Lo que el criterio mira de un material. */
 export interface RigidCandidate {
@@ -31,19 +40,29 @@ export interface RigidCandidate {
   friction_angle?: number | null;
 }
 
-/** (a) Las propiedades exactas del puente. */
-function hasRigidProperties(m: RigidCandidate): boolean {
-  return m.cohesion === RIGID_COHESION && m.friction_angle === RIGID_FRICTION;
+/** Las unidades del documento (`doc.units`): una etiqueta imperial (`imperial`, `Imperial`, `imp…`) o cualquier otra, que cuenta como SI. */
+export type RigidUnits = string | null | undefined;
+
+/** La cohesión en kPa desde las unidades del documento (psf en imperial): el mismo factor que `convertDocUnits`. */
+function cohesionInKPa(cohesion: number, units: RigidUnits): number {
+  return isImperialUnits(units) ? cohesion / UNIT_FACTORS.stress : cohesion;
 }
 
-/** El material del muro rígido: (a) por sus propiedades o (b) por su id y su nombre. */
-export function isRigidMaterial(m: RigidCandidate): boolean {
-  return hasRigidProperties(m) || (m.id === RIGID_MATERIAL_ID && m.name === RIGID_NAME);
+/** (a) Las propiedades del puente, en SI: c′ en kPa con tolerancia relativa y φ′ exacto. */
+function hasRigidProperties(m: RigidCandidate, units: RigidUnits): boolean {
+  const c = m.cohesion;
+  if (typeof c !== 'number' || !Number.isFinite(c) || m.friction_angle !== RIGID_FRICTION) return false;
+  return Math.abs(cohesionInKPa(c, units) - RIGID_COHESION) <= RIGID_COHESION_TOLERANCE * RIGID_COHESION;
+}
+
+/** El material del muro rígido: (a) por sus propiedades (con las unidades del documento) o (b) por su id y su nombre. */
+export function isRigidMaterial(m: RigidCandidate, units: RigidUnits): boolean {
+  return hasRigidProperties(m, units) || (m.id === RIGID_MATERIAL_ID && m.name === RIGID_NAME);
 }
 
 /** El material usa el id reservado sin ser el muro (R-W-06): un suelo que se llamó `muro-rigido`, o el muro con la identidad y las propiedades editadas. */
-export function usesReservedId(m: RigidCandidate): boolean {
-  return m.id === RIGID_MATERIAL_ID && !isRigidMaterial(m);
+export function usesReservedId(m: RigidCandidate, units: RigidUnits): boolean {
+  return m.id === RIGID_MATERIAL_ID && !isRigidMaterial(m, units);
 }
 
 /** El texto que acompaña al material protegido en el panel y en el aviso de un cambio rechazado (MB-E33.9). */
@@ -56,6 +75,6 @@ export function reservedIdText(name: string): string {
 }
 
 /** Una nota por cada material de la lista que usa el id reservado sin ser el muro: su índice (para «Ir al campo») y el texto. */
-export function reservedIdNotes(materials: readonly RigidCandidate[]): { index: number; text: string }[] {
-  return materials.flatMap((m, index) => (usesReservedId(m) ? [{ index, text: reservedIdText(m.name ?? m.id) }] : []));
+export function reservedIdNotes(materials: readonly RigidCandidate[], units: RigidUnits): { index: number; text: string }[] {
+  return materials.flatMap((m, index) => (usesReservedId(m, units) ? [{ index, text: reservedIdText(m.name ?? m.id) }] : []));
 }
