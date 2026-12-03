@@ -2,6 +2,7 @@
 // Campos reales: `Meta` de `engine/types.ts` y `$defs/meta` del esquema `schema/ogs-0.2.schema.json` tienen solo `id`,
 // `title` y `notes` (`additionalProperties: false`). La «descripción» del panel es `notes`; el esquema no tiene «autor».
 
+import { RIGID_UNITS_LABEL_TEXT } from '../../bridge/rigidMaterial';
 import type { ConfirmOptions } from '../../ui/confirmQueue';
 import type { EditorCommand, ModelDoc } from '../types';
 import { isImperialUnits } from '../state/units';
@@ -91,6 +92,8 @@ export interface UnitsDialogOption {
   description: string;
   /** La opción recomendada (se destaca y recibe el foco). */
   recommended: boolean;
+  /** La opción no se puede elegir (MB-E33.10.e: «Solo cambiar la etiqueta» con el muro en el modelo); su descripción dice por qué. */
+  disabled?: boolean;
 }
 
 export interface UnitsDialog {
@@ -101,25 +104,25 @@ export interface UnitsDialog {
   defaultOption: UnitsChoice;
 }
 
-/** Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. */
-export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind): UnitsDialog {
+/**
+ * Texto y opciones del diálogo: convertir (por defecto), solo la etiqueta (con la advertencia de siempre) o cancelar. Con `wall` (el modelo tiene el
+ * muro del puente, MB-E33.10.e) «Solo cambiar la etiqueta» queda deshabilitada y su descripción dice por qué; lo demás no cambia.
+ */
+export function unitsChangeDialog(from: CurrentUnits, to: UnitsKind, wall = false): UnitsDialog {
   const name = to === 'imperial' ? 'imperial' : 'SI';
   const t = unitLabels(to);
   const f = unitLabels(from.kind === 'imperial' ? 'imperial' : 'SI');
   const cancel: UnitsDialogOption = { id: 'cancel', label: 'Cancelar', description: 'Mantiene las unidades y los valores actuales.', recommended: false };
-  const labelOnly: UnitsDialogOption = {
-    id: 'label',
-    label: 'Solo cambiar la etiqueta',
-    description: unitsChangeConfirm(from, to).message,
-    recommended: false,
-  };
+  const labelOnly: UnitsDialogOption = wall
+    ? { id: 'label', label: 'Solo cambiar la etiqueta', description: RIGID_UNITS_LABEL_TEXT, recommended: false, disabled: true }
+    : { id: 'label', label: 'Solo cambiar la etiqueta', description: unitsChangeConfirm(from, to).message, recommended: false };
   const intro = `El modelo pasa a unidades ${name} (${t.length}, ${t.unitWeight}, ${t.stress}).`;
   if (from.kind === 'other') {
     return {
       title: 'Cambiar el sistema de unidades',
       intro: `${intro} El sistema actual («${from.raw}») no tiene una convención conocida, así que no se pueden convertir los valores.`,
       options: [labelOnly, cancel],
-      defaultOption: 'label',
+      defaultOption: wall ? 'cancel' : 'label',
     };
   }
   const gammaW = to === 'imperial' ? ' El peso del agua pasa de 9,81 kN/m³ a 62,45 pcf (y se escribe explícito).' : ' El peso del agua vuelve a su equivalente en kN/m³.';

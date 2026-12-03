@@ -75,6 +75,12 @@ export const RIGID_PROTECTED_TEXT =
  */
 export const RIGID_RESERVED_TEXT = `c′ = ${RIGID_COHESION} kPa con φ′ = ${RIGID_FRICTION}° (o el id «${RIGID_MATERIAL_ID}» con el nombre «${RIGID_NAME}») está reservado al muro que crea el puente; use otro valor.`;
 
+/**
+ * El texto del rechazo de «Solo cambiar la etiqueta» (`units/set`) con el muro en el modelo (MB-E33.10.e): cambiar solo la etiqueta cambiaría la
+ * resistencia del muro (5000 kPa pasa a leerse como 5000 psf) sin convertirla, y el muro dejaría de serlo.
+ */
+export const RIGID_UNITS_LABEL_TEXT = 'El modelo tiene el muro del puente: para cambiar el sistema de unidades use «Convertir los valores».';
+
 /** El texto del diagnóstico (MB-E33.1). */
 export function reservedIdText(name: string): string {
   return `El material «${name}» usa el identificador reservado «${RIGID_MATERIAL_ID}» pero no tiene las propiedades de la región rígida del puente; no se trata como muro.`;
