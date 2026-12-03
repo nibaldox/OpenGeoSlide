@@ -460,23 +460,60 @@ class Variable:
             x = _tri_ppf(p, lo_, mo, hi_)
         return np.minimum(np.maximum(x, a), b)
 
-    # ---- media y desviación de la distribución truncada (F9.7) --------------------------------------------------
+    # ---- media y desviación de la distribución truncada (F9.7, E19c.3) ------------------------------------------
     def effective_moments(self) -> tuple[float, float]:
-        if self.dist in ("normal", "lognormal") and self.lost < 1e-12:
-            return self.value, self.sd  # sin masa recortada: los nominales (evita el ruido de 1e-14 de la fórmula cerrada)
+        """Media y desviación de la marginal truncada, con fórmulas estables (E19c.3, R-N-02). Una ventana angosta no se puede
+        calcular como `E[x²] − E[x]²`: cada marginal usa coordenadas centradas en la ventana.
+
+        - normal y lognormal sin masa recortada (< 1e-12): los nominales (evita el ruido de 1e-14 de la fórmula cerrada);
+        - ventana finita y angosta (`h ≤ 2` y `(|c| + 2s)·h ≤ 20`, con `c` y `h` el centro y el semiancho en el espacio normal
+          estándar y `s = 0` para la normal): Gauss-Legendre de 24 puntos de la densidad centrada `exp(−c·t − t²/2)` en
+          `[−h, h]`, la media como `(a + b)/2 + σ·E[t]` y la varianza como suma de cuadrados de desviaciones (la lognormal, con
+          `expm1(s·t)` en vez de `e^{s·t}`: `X = √(ab)·e^{s·t}`);
+        - normal ancha: la fórmula cerrada `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`, que ahí no cancela;
+        - lognormal ancha con `s < 0,03`: la serie de la varianza de `e^{sZ̃}` hasta el orden 6 con los momentos centrales de la
+          normal truncada (la cerrada cancela como `1/s²`); con `s ≥ 0,03`, la cerrada `E[Xᵏ] = e^{kμ + k²s²/2}·ΔΦ(·−ks)/Z`;
+        - uniforme: `(a + b)/2` y `(b − a)/√12`; triangular: integrales polinómicas en coordenadas centradas en la ventana.
+        """
+        if self.dist in ("normal", "lognormal") and self.lost < MASS_MIN:
+            return self.value, self.sd  # sin masa recortada: los nominales
         if self.dist == "normal":
-            al, be, z = self.za, self.zb, self.mass
-            pa, pb = _phi(al), _phi(be)
-            m1 = (pa - pb) / z
-            apa = al * pa if math.isfinite(al) else 0.0
-            bpb = be * pb if math.isfinite(be) else 0.0
-            var = 1.0 + (apa - bpb) / z - m1 * m1
-            return self.value + self.sd * m1, self.sd * math.sqrt(max(var, 0.0))
+            a, b, sd = self.a, self.b, self.sd
+            za, zb = self.za, self.zb
+            if math.isfinite(za) and math.isfinite(zb):
+                h = (b - a) / (2.0 * sd)
+                c = 0.5 * (za + zb)
+                if h <= GL_H_NARROW and abs(c) * h <= GL_L_NARROW:
+                    et, vt, _, _ = _gl_tilted(c, h, 0.0)
+                    return 0.5 * (a + b) + sd * et, sd * math.sqrt(vt)
+            m1, var = _normal_std_moments(za, zb)
+            return self.value + sd * m1, sd * math.sqrt(max(var, 0.0))
         if self.dist == "lognormal":
-            s, mu = self.sig_ln, self.mu_ln
+            a, b, s, mu = self.a, self.b, self.sig_ln, self.mu_ln
+            za, zb = self.za, self.zb
+            if math.isfinite(za) and math.isfinite(zb) and s > 0.0:
+                h = math.log1p((b - a) / a) / (2.0 * s)
+                c = 0.5 * (za + zb)
+                if h <= GL_H_NARROW and (abs(c) + 2.0 * s) * h <= GL_L_NARROW:
+                    _, _, e1, vv = _gl_tilted(c, h, s)
+                    xc = math.sqrt(a) * math.sqrt(b)  # e^{μ + s·c}: el centro geométrico de la ventana
+                    return xc * (1.0 + e1), xc * math.sqrt(vv)
+            if s < LOGNORMAL_SERIES_S:
+                m1, mom = _normal_central_moments(za, zb)
+                s2, s3 = s * s, s * s * s
+                s4, s5, s6 = s3 * s, s3 * s * s, s3 * s3
+                g = 1.0 + s2 * mom[2] / 2.0 + s3 * mom[3] / 6.0 + s4 * mom[4] / 24.0 + s5 * mom[5] / 120.0 + s6 * mom[6] / 720.0
+                c2 = mom[2]
+                c3 = mom[3]
+                c4 = 7.0 * mom[4] / 12.0 - mom[2] * mom[2] / 4.0
+                c5 = mom[5] / 4.0 - mom[2] * mom[3] / 6.0
+                c6 = 31.0 * mom[6] / 360.0 - mom[2] * mom[4] / 24.0 - mom[3] * mom[3] / 36.0
+                var_y = s2 * (c2 + s * (c3 + s * (c4 + s * (c5 + s * c6))))
+                scale = math.exp(mu + s * m1)  # e^{μ + s·m₁}
+                return scale * g, scale * math.sqrt(max(var_y, 0.0))
             z = self.mass
             def mk(k):
-                num = _std_mass(self.za - k * s, self.zb - k * s)[0]
+                num = _std_mass(za - k * s, zb - k * s)[0]
                 return math.exp(k * mu + 0.5 * k * k * s * s) * num / z
             m1, m2 = mk(1), mk(2)
             return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
@@ -484,11 +521,140 @@ class Variable:
             a0, b0 = max(self.a, self.min_in), min(self.b, self.max_in)
             return 0.5 * (a0 + b0), (b0 - a0) / math.sqrt(12.0)
         lo_, hi_, mo = self.min_in, self.max_in, self.value
-        a0, b0 = max(self.a, lo_), min(self.b, hi_)
-        m0 = _tri_moment(0, a0, b0, lo_, mo, hi_)
-        m1 = _tri_moment(1, a0, b0, lo_, mo, hi_) / m0
-        m2 = _tri_moment(2, a0, b0, lo_, mo, hi_) / m0
-        return m1, math.sqrt(max(m2 - m1 * m1, 0.0))
+        return _tri_central(max(self.a, lo_), min(self.b, hi_), lo_, mo, hi_)
+
+
+# Gauss-Legendre de 24 puntos (nodos de la raíz de P₂₄ y pesos 2/((1−x²)P₂₄′(x)²), con mpmath a 50 dígitos), de −1 a 1 en orden
+# creciente. Los mismos 48 valores están en `sample.rs` (`GL_X`, `GL_W`); `m2_sample.rs` compara la suma de los pesos y las
+# identidades exactas de cada polinomio hasta el grado 47.
+_GL_X = (
+    -0.9951872199970213, -0.9747285559713095, -0.9382745520027328, -0.8864155270044011, -0.820001985973903,
+    -0.7401241915785544, -0.6480936519369755, -0.5454214713888396, -0.4337935076260451, -0.3150426796961634,
+    -0.1911188674736163, -0.06405689286260563, 0.06405689286260563, 0.1911188674736163, 0.3150426796961634,
+    0.4337935076260451, 0.5454214713888396, 0.6480936519369755, 0.7401241915785544, 0.820001985973903,
+    0.8864155270044011, 0.9382745520027328, 0.9747285559713095, 0.9951872199970213,
+)
+_GL_W = (
+    0.0123412297999872, 0.028531388628933663, 0.04427743881741981, 0.05929858491543678, 0.0733464814110803,
+    0.08619016153195327, 0.09761865210411388, 0.10744427011596563, 0.1155056680537256, 0.12167047292780339,
+    0.1258374563468283, 0.12793819534675216, 0.12793819534675216, 0.1258374563468283, 0.12167047292780339,
+    0.1155056680537256, 0.10744427011596563, 0.09761865210411388, 0.08619016153195327, 0.0733464814110803,
+    0.05929858491543678, 0.04427743881741981, 0.028531388628933663, 0.0123412297999872,
+)
+GL_H_NARROW = 2.0  # semiancho máximo (en σ) de la ventana que se integra con Gauss-Legendre
+GL_L_NARROW = 20.0  # tope de (|c| + 2s)·h: con 24 puntos el error medido es < 1e-15 hasta 20 y 1e-12 en 30
+LOGNORMAL_SERIES_S = 0.03  # σ del logaritmo bajo el cual la lognormal ancha usa la serie (la cerrada cancela como 1/s²)
+
+
+def _gl_tilted(c: float, h: float, s: float) -> tuple[float, float, float, float]:
+    """Densidad `w(t) ∝ exp(−c·t − t²/2)` en `[−h, h]` con Gauss-Legendre de 24 puntos. Devuelve `(E[t], Var[t], E1, V)` con
+    `E1 = E[expm1(s·t)]` y `V = Var[expm1(s·t)]` (ceros con `s = 0`). Sumas secuenciales; las varianzas son sumas de cuadrados de
+    desviaciones de la media, no `E[x²] − E[x]²`, y `expm1` evita perder `s·t` contra 1."""
+    ts = [h * x for x in _GL_X]
+    fs = [w * math.exp(-c * t - 0.5 * t * t) for w, t in zip(_GL_W, ts)]
+    m0 = 0.0
+    m1 = 0.0
+    for f, t in zip(fs, ts):
+        m0 += f
+        m1 += f * t
+    et = m1 / m0
+    acc = 0.0
+    for f, t in zip(fs, ts):
+        d = t - et
+        acc += f * d * d
+    vt = acc / m0
+    e1 = 0.0
+    vv = 0.0
+    if s > 0.0:
+        gs = [math.expm1(s * t) for t in ts]
+        acc = 0.0
+        for f, g in zip(fs, gs):
+            acc += f * g
+        e1 = acc / m0
+        acc = 0.0
+        for f, g in zip(fs, gs):
+            d = g - e1
+            acc += f * d * d
+        vv = acc / m0
+    return et, vt, e1, vv
+
+
+def _ipow(x: float, k: int) -> float:
+    """`x**k` por multiplicaciones sucesivas (no por `pow` de la biblioteca: las dos implementaciones dan los mismos bits)."""
+    r = 1.0
+    for _ in range(k):
+        r *= x
+    return r
+
+
+def _normal_std_moments(za: float, zb: float) -> tuple[float, float]:
+    """Media y varianza de la normal estándar truncada a `[za, zb]` por la fórmula cerrada (ventana ancha)."""
+    mass = _std_mass(za, zb)[0]
+    pa, pb = _phi(za), _phi(zb)
+    m1 = (pa - pb) / mass
+    apa = za * pa if math.isfinite(za) else 0.0
+    bpb = zb * pb if math.isfinite(zb) else 0.0
+    return m1, 1.0 + (apa - bpb) / mass - m1 * m1
+
+
+def _normal_central_moments(za: float, zb: float) -> tuple[float, list[float]]:
+    """`m₁` y los momentos centrales `M₂…M₆` de la normal estándar truncada a `[za, zb]` (ventana ancha), de los momentos crudos
+    por la recurrencia `μₙ = (n − 1)·μₙ₋₂ + (α^{n−1}φ(α) − β^{n−1}φ(β))/Z` y la expansión binomial `Mₙ = Σ C(n,k)(−m₁)ᵏ μₙ₋ₖ`.
+    La cancelación crece como `α^{2n}·ε`, pero el término `n` pesa `sⁿ` en la serie de la lognormal."""
+    mass = _std_mass(za, zb)[0]
+    pa, pb = _phi(za), _phi(zb)
+
+    def bnd(n: int) -> float:
+        ta = _ipow(za, n - 1) * pa if math.isfinite(za) else 0.0
+        tb = _ipow(zb, n - 1) * pb if math.isfinite(zb) else 0.0
+        return ta - tb
+
+    mu = [1.0, bnd(1) / mass]
+    for n in range(2, 7):
+        mu.append((n - 1) * mu[n - 2] + bnd(n) / mass)
+    m1 = mu[1]
+    mom = [1.0, 0.0]
+    for n in range(2, 7):
+        acc = 0.0
+        for k in range(n + 1):
+            acc += math.comb(n, k) * _ipow(-m1, k) * mu[n - k]
+        mom.append(acc)
+    return m1, mom
+
+
+def _tri_central(a0: float, b0: float, lo: float, mo: float, hi: float) -> tuple[float, float]:
+    """Media y desviación de la triangular `(lo, mo, hi)` truncada a `[a0, b0]`, en coordenadas centradas en la ventana
+    (`ξ = x − (a0 + b0)/2`): en cada lado de la moda la densidad es `A + B·ξ` y los momentos de orden 0 a 2 salen de integrales
+    de potencias de `ξ` sobre `[p, q]` escritas con el punto medio y el ancho (`w·mid`, `w·(mid² + w²/12)`, …), sin restar números
+    del orden de `x` entre sí."""
+    xr = 0.5 * (a0 + b0)
+    pieces = []
+    if mo > lo:  # tramo creciente: f = 2(x − lo)/((hi − lo)(mo − lo))
+        p, q = max(a0, lo), min(b0, mo)
+        if q > p:
+            k = 2.0 / ((hi - lo) * (mo - lo))
+            pieces.append((p - xr, q - xr, k * (xr - lo), k))
+    if hi > mo:  # tramo decreciente: f = 2(hi − x)/((hi − lo)(hi − mo))
+        p, q = max(a0, mo), min(b0, hi)
+        if q > p:
+            k = 2.0 / ((hi - lo) * (hi - mo))
+            pieces.append((p - xr, q - xr, k * (hi - xr), -k))
+    m0 = 0.0
+    m1 = 0.0
+    m2 = 0.0
+    for p, q, a_, b_ in pieces:
+        w = q - p
+        mid = 0.5 * (p + q)
+        i0 = w
+        i1 = w * mid
+        i2 = w * (mid * mid + w * w / 12.0)
+        i3 = w * mid * (mid * mid + 0.25 * w * w)
+        m0 += a_ * i0 + b_ * i1
+        m1 += a_ * i1 + b_ * i2
+        m2 += a_ * i2 + b_ * i3
+    mean_c = m1 / m0
+    var = m2 / m0 - mean_c * mean_c
+    return xr + mean_c, math.sqrt(max(var, 0.0))
 
 
 def _phi(z: float) -> float:

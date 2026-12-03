@@ -1,0 +1,22 @@
+== 1446 ventanas contra la referencia independiente (moments_hp.json) ==
+   marginal    ventanas     peor error de la media        peor error de σ
+                                 E19a         E19c        E19a       E19c
+   normal           427       3.5e-08      1.4e-13     1.8e+05    4.8e-08
+   lognormal        995       5.0e-08      1.8e-11     7.8e+09    3.2e-08
+   uniform            7       0.0e+00      0.0e+00     1.9e-16    1.9e-16
+   triangular        17       1.2e-02      2.0e-16     5.5e+06    5.7e-16
+   fuera de la tolerancia (media 1e-09, σ 1e-06): E19a 659 de 1446; E19c 0 de 1446
+
+== Las ventanas de la revisión (lente N): media y σ efectivas, E19a → E19c, y la exacta ==
+   caso                                             σ E19a       σ E19c     σ exacta     media E19c
+   normal lens [49.99999, 50.00001]             6.3471e-05   5.7735e-06   5.7735e-06             50
+   normal lens [49.0, 51.0]                       0.576965     0.576965     0.576965             50
+   normal lens [49.9, 50.1]                      0.0577346    0.0577346    0.0577346             50
+   normal lens [40.0, 60.0]                         5.3956       5.3956       5.3956             50
+   lognormal lens [49.99999, 50.00001]                   0   5.7735e-06   5.7735e-06             50
+   lognormal lens [49.0, 51.0]                    0.577218     0.577218     0.577218      49.990008
+   lognormal lens [40.0, 60.0]                     5.64517      5.64517      5.64517      49.078753
+   uniform [49.99999, 50.00001] unit_weight     5.7735e-06   5.7735e-06   5.7735e-06             50
+   uniform [0.0, 55.0] unit_weight                 15.8771      15.8771      15.8771           27.5
+   triangular (49.99999, 50.0, 50.00001) unit_weight      4.46844  4.08248e-06  4.08248e-06             50
+   triangular (0.0, 50.0, 55.0) unit_weight        12.4164      12.4164      12.4164             35

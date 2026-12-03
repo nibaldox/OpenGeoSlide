@@ -576,26 +576,75 @@ impl Variable {
         x.max(a).min(b)
     }
 
-    /// Mean and standard deviation of the truncated distribution (F9.7, `ref_prob.Variable.effective_moments`): the
-    /// nominal ones when the limits cut a mass below 1e-12 (`normal` and `lognormal`: it avoids the noise of 1e-14 of the
-    /// closed formula). Normal: `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`. Lognormal: the raw moments
-    /// `E[Xᵏ] = e^{kμ + k²s²/2}·(Φ(β − ks) − Φ(α − ks))/Z`. Uniform and triangular: the integral over `[a, b]`.
+    /// Mean and standard deviation of the truncated distribution (F9.7, E19c.3, `ref_prob.Variable.effective_moments`), with
+    /// formulas that stay stable in a narrow window (R-N-02: `E[x²] − E[x]²` loses every digit there, and the old code gave
+    /// a triangular on `[49.99999, 50.00001]` a standard deviation of 4.47 instead of 4.1e-6):
+    /// - `normal` and `lognormal` that lose a mass below 1e-12: the nominal ones (it avoids the noise of 1e-14 of the closed
+    ///   formula);
+    /// - a finite, narrow window (`h ≤ 2` and `(|c| + 2s)·h ≤ 20`, with `c` and `h` the centre and the half-width in the
+    ///   standard normal space and `s = 0` for the normal): Gauss-Legendre of 24 points of the density `exp(−c·t − t²/2)`
+    ///   centred on the window, the mean as `(a + b)/2 + σ·E[t]` and the variance as a sum of squares of deviations
+    ///   (lognormal: `X = √(ab)·e^{s·t}`, with `expm1(s·t)`);
+    /// - a wide normal: the closed formula `m₁ = (φ(α) − φ(β))/Z`, `var = 1 + (αφ(α) − βφ(β))/Z − m₁²`, which does not cancel
+    ///   there;
+    /// - a wide lognormal: with `s < 0.03` the series of the variance of `e^{sZ̃}` to order 6 over the central moments of the
+    ///   truncated normal (the closed formula cancels as `1/s²`); with `s ≥ 0.03` the raw moments
+    ///   `E[Xᵏ] = e^{kμ + k²s²/2}·(Φ(β − ks) − Φ(α − ks))/Z`;
+    /// - `uniform`: `(a + b)/2` and `(b − a)/√12`; `triangular`: the polynomial integrals in coordinates centred on the window.
     pub fn effective_moments(&self) -> (f64, f64) {
         match self.dist {
             ProbDist::Normal | ProbDist::Lognormal if self.lost < MASS_MIN => (self.value, self.sd),
             ProbDist::Normal => {
-                let (al, be, z) = (self.za, self.zb, self.mass);
-                let (pa, pb) = (phi(al), phi(be));
-                let m1 = (pa - pb) / z;
-                let apa = if al.is_finite() { al * pa } else { 0.0 };
-                let bpb = if be.is_finite() { be * pb } else { 0.0 };
-                let var = 1.0 + (apa - bpb) / z - m1 * m1;
-                (self.value + self.sd * m1, self.sd * var.max(0.0).sqrt())
+                let (a, b, sd) = (self.a, self.b, self.sd);
+                let (za, zb) = (self.za, self.zb);
+                if za.is_finite() && zb.is_finite() {
+                    let h = (b - a) / (2.0 * sd);
+                    let c = 0.5 * (za + zb);
+                    if h <= GL_H_NARROW && c.abs() * h <= GL_L_NARROW {
+                        let (et, vt, _, _) = gl_tilted(c, h, 0.0);
+                        return (0.5 * (a + b) + sd * et, sd * vt.sqrt());
+                    }
+                }
+                let (m1, var) = normal_std_moments(za, zb);
+                (self.value + sd * m1, sd * var.max(0.0).sqrt())
             }
             ProbDist::Lognormal => {
-                let (s, mu, z) = (self.sig_ln, self.mu_ln, self.mass);
+                let (a, b, s, mu) = (self.a, self.b, self.sig_ln, self.mu_ln);
+                let (za, zb) = (self.za, self.zb);
+                if za.is_finite() && zb.is_finite() && s > 0.0 {
+                    let h = ((b - a) / a).ln_1p() / (2.0 * s);
+                    let c = 0.5 * (za + zb);
+                    if h <= GL_H_NARROW && (c.abs() + 2.0 * s) * h <= GL_L_NARROW {
+                        let (_, _, e1, vv) = gl_tilted(c, h, s);
+                        // e^{μ + s·c}: the geometric centre of the window
+                        let xc = a.sqrt() * b.sqrt();
+                        return (xc * (1.0 + e1), xc * vv.sqrt());
+                    }
+                }
+                if s < LOGNORMAL_SERIES_S {
+                    let (m1, mom) = normal_central_moments(za, zb);
+                    let (s2, s3) = (s * s, s * s * s);
+                    let (s4, s5, s6) = (s3 * s, s3 * s * s, s3 * s3);
+                    let g = 1.0
+                        + s2 * mom[2] / 2.0
+                        + s3 * mom[3] / 6.0
+                        + s4 * mom[4] / 24.0
+                        + s5 * mom[5] / 120.0
+                        + s6 * mom[6] / 720.0;
+                    let c2 = mom[2];
+                    let c3 = mom[3];
+                    let c4 = 7.0 * mom[4] / 12.0 - mom[2] * mom[2] / 4.0;
+                    let c5 = mom[5] / 4.0 - mom[2] * mom[3] / 6.0;
+                    let c6 =
+                        31.0 * mom[6] / 360.0 - mom[2] * mom[4] / 24.0 - mom[3] * mom[3] / 36.0;
+                    let var_y = s2 * (c2 + s * (c3 + s * (c4 + s * (c5 + s * c6))));
+                    // e^{μ + s·m₁}
+                    let scale = (mu + s * m1).exp();
+                    return (scale * g, scale * var_y.max(0.0).sqrt());
+                }
+                let z = self.mass;
                 let moment = |k: f64| {
-                    let num = std_mass(self.za - k * s, self.zb - k * s).0;
+                    let num = std_mass(za - k * s, zb - k * s).0;
                     (k * mu + 0.5 * k * k * s * s).exp() * num / z
                 };
                 let (m1, m2) = (moment(1.0), moment(2.0));
@@ -612,14 +661,214 @@ impl Variable {
                     self.max_in.unwrap_or(0.0),
                     self.value,
                 );
-                let (a0, b0) = (self.a.max(lo), self.b.min(hi));
-                let m0 = tri_moment(0, a0, b0, lo, mo, hi);
-                let m1 = tri_moment(1, a0, b0, lo, mo, hi) / m0;
-                let m2 = tri_moment(2, a0, b0, lo, mo, hi) / m0;
-                (m1, (m2 - m1 * m1).max(0.0).sqrt())
+                tri_central(self.a.max(lo), self.b.min(hi), lo, mo, hi)
             }
         }
     }
+}
+
+// Gauss-Legendre of 24 points (roots of P₂₄ and weights 2/((1 − x²)·P₂₄′(x)²), computed with mpmath at 50 digits) from −1 to 1
+// in increasing order: the same 48 values as `ref_prob._GL_X` and `_GL_W` (`tests/m2_moments.rs` checks the sum of the
+// weights and the exactness of the rule for every monomial up to degree 47).
+pub const GL_X: [f64; 24] = [
+    -0.9951872199970213,
+    -0.9747285559713095,
+    -0.9382745520027328,
+    -0.8864155270044011,
+    -0.820001985973903,
+    -0.7401241915785544,
+    -0.6480936519369755,
+    -0.5454214713888396,
+    -0.4337935076260451,
+    -0.3150426796961634,
+    -0.1911188674736163,
+    -0.06405689286260563,
+    0.06405689286260563,
+    0.1911188674736163,
+    0.3150426796961634,
+    0.4337935076260451,
+    0.5454214713888396,
+    0.6480936519369755,
+    0.7401241915785544,
+    0.820001985973903,
+    0.8864155270044011,
+    0.9382745520027328,
+    0.9747285559713095,
+    0.9951872199970213,
+];
+pub const GL_W: [f64; 24] = [
+    0.0123412297999872,
+    0.028531388628933663,
+    0.04427743881741981,
+    0.05929858491543678,
+    0.0733464814110803,
+    0.08619016153195327,
+    0.09761865210411388,
+    0.10744427011596563,
+    0.1155056680537256,
+    0.12167047292780339,
+    0.1258374563468283,
+    0.12793819534675216,
+    0.12793819534675216,
+    0.1258374563468283,
+    0.12167047292780339,
+    0.1155056680537256,
+    0.10744427011596563,
+    0.09761865210411388,
+    0.08619016153195327,
+    0.0733464814110803,
+    0.05929858491543678,
+    0.04427743881741981,
+    0.028531388628933663,
+    0.0123412297999872,
+];
+/// Largest half-width (in σ) of the window that is integrated with Gauss-Legendre.
+pub const GL_H_NARROW: f64 = 2.0;
+/// Cap of `(|c| + 2s)·h`: with 24 points the measured error is below 1e-15 up to 20 and about 1e-12 at 30.
+pub const GL_L_NARROW: f64 = 20.0;
+/// `s` of the logarithm below which a wide lognormal uses the series (the closed formula cancels as `1/s²`).
+pub const LOGNORMAL_SERIES_S: f64 = 0.03;
+
+/// The density `w(t) ∝ exp(−c·t − t²/2)` on `[−h, h]` with the Gauss-Legendre rule of 24 points: `(E[t], Var[t], E1, V)` with
+/// `E1 = E[expm1(s·t)]` and `V = Var[expm1(s·t)]` (zeros with `s = 0`). Sequential sums; the variances are sums of squares of
+/// deviations from the mean, not `E[x²] − E[x]²`, and `expm1` keeps `s·t` from being lost against 1 (`ref_prob._gl_tilted`).
+pub fn gl_tilted(c: f64, h: f64, s: f64) -> (f64, f64, f64, f64) {
+    let ts: Vec<f64> = GL_X.iter().map(|&x| h * x).collect();
+    let fs: Vec<f64> = GL_W
+        .iter()
+        .zip(&ts)
+        .map(|(&w, &t)| w * (-c * t - 0.5 * t * t).exp())
+        .collect();
+    let (mut m0, mut m1) = (0.0, 0.0);
+    for (&f, &t) in fs.iter().zip(&ts) {
+        m0 += f;
+        m1 += f * t;
+    }
+    let et = m1 / m0;
+    let mut acc = 0.0;
+    for (&f, &t) in fs.iter().zip(&ts) {
+        let d = t - et;
+        acc += f * d * d;
+    }
+    let vt = acc / m0;
+    let (mut e1, mut vv) = (0.0, 0.0);
+    if s > 0.0 {
+        let gs: Vec<f64> = ts.iter().map(|&t| (s * t).exp_m1()).collect();
+        let mut acc = 0.0;
+        for (&f, &g) in fs.iter().zip(&gs) {
+            acc += f * g;
+        }
+        e1 = acc / m0;
+        let mut acc = 0.0;
+        for (&f, &g) in fs.iter().zip(&gs) {
+            let d = g - e1;
+            acc += f * d * d;
+        }
+        vv = acc / m0;
+    }
+    (et, vt, e1, vv)
+}
+
+/// `x^k` by successive multiplications (not the `pow` of the library: both implementations give the same bits).
+fn ipow(x: f64, k: usize) -> f64 {
+    let mut r = 1.0;
+    for _ in 0..k {
+        r *= x;
+    }
+    r
+}
+
+/// Mean and variance of the standard normal truncated to `[za, zb]` by the closed formula (a wide window,
+/// `ref_prob._normal_std_moments`).
+fn normal_std_moments(za: f64, zb: f64) -> (f64, f64) {
+    let mass = std_mass(za, zb).0;
+    let (pa, pb) = (phi(za), phi(zb));
+    let m1 = (pa - pb) / mass;
+    let apa = if za.is_finite() { za * pa } else { 0.0 };
+    let bpb = if zb.is_finite() { zb * pb } else { 0.0 };
+    (m1, 1.0 + (apa - bpb) / mass - m1 * m1)
+}
+
+#[allow(clippy::needless_range_loop)] // the order of the operations is the specification
+/// `m₁` and the central moments `M₂…M₆` (`mom[n]`, with `mom[0] = 1` and `mom[1] = 0`) of the standard normal truncated to
+/// `[za, zb]` (a wide window), from the raw moments by `μₙ = (n − 1)·μₙ₋₂ + (α^{n−1}φ(α) − β^{n−1}φ(β))/Z` and the binomial
+/// expansion `Mₙ = Σ C(n, k)(−m₁)ᵏ μₙ₋ₖ` (`ref_prob._normal_central_moments`). The cancellation grows as `α^{2n}·ε`, but term
+/// `n` weighs `sⁿ` in the series of the lognormal.
+fn normal_central_moments(za: f64, zb: f64) -> (f64, [f64; 7]) {
+    let mass = std_mass(za, zb).0;
+    let (pa, pb) = (phi(za), phi(zb));
+    let bnd = |n: usize| {
+        let ta = if za.is_finite() {
+            ipow(za, n - 1) * pa
+        } else {
+            0.0
+        };
+        let tb = if zb.is_finite() {
+            ipow(zb, n - 1) * pb
+        } else {
+            0.0
+        };
+        ta - tb
+    };
+    let mut mu = [0.0_f64; 7];
+    mu[0] = 1.0;
+    mu[1] = bnd(1) / mass;
+    for n in 2..7 {
+        mu[n] = (n as f64 - 1.0) * mu[n - 2] + bnd(n) / mass;
+    }
+    let m1 = mu[1];
+    let mut mom = [0.0_f64; 7];
+    mom[0] = 1.0;
+    for n in 2..7 {
+        let mut acc = 0.0;
+        let mut comb = 1.0_f64; // C(n, k), exact in f64 for n ≤ 6
+        for k in 0..=n {
+            acc += comb * ipow(-m1, k) * mu[n - k];
+            comb = comb * (n - k) as f64 / (k + 1) as f64;
+        }
+        mom[n] = acc;
+    }
+    (m1, mom)
+}
+
+/// Mean and standard deviation of the triangular `(lo, mo, hi)` truncated to `[a0, b0]`, in coordinates centred on the
+/// window (`ξ = x − (a0 + b0)/2`): on each side of the mode the density is `A + B·ξ` and the moments of order 0 to 2 are
+/// integrals of powers of `ξ` over `[p, q]` written with the mid-point and the width (`w·mid`, `w·(mid² + w²/12)`, …), without
+/// subtracting numbers of the order of `x` from each other (`ref_prob._tri_central`).
+fn tri_central(a0: f64, b0: f64, lo: f64, mo: f64, hi: f64) -> (f64, f64) {
+    let xr = 0.5 * (a0 + b0);
+    let mut pieces: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(2);
+    if mo > lo {
+        // rising: f = 2(x − lo)/((hi − lo)(mo − lo))
+        let (p, q) = (a0.max(lo), b0.min(mo));
+        if q > p {
+            let k = 2.0 / ((hi - lo) * (mo - lo));
+            pieces.push((p - xr, q - xr, k * (xr - lo), k));
+        }
+    }
+    if hi > mo {
+        // falling: f = 2(hi − x)/((hi − lo)(hi − mo))
+        let (p, q) = (a0.max(mo), b0.min(hi));
+        if q > p {
+            let k = 2.0 / ((hi - lo) * (hi - mo));
+            pieces.push((p - xr, q - xr, k * (hi - xr), -k));
+        }
+    }
+    let (mut m0, mut m1, mut m2) = (0.0, 0.0, 0.0);
+    for (p, q, a_, b_) in pieces {
+        let w = q - p;
+        let mid = 0.5 * (p + q);
+        let i0 = w;
+        let i1 = w * mid;
+        let i2 = w * (mid * mid + w * w / 12.0);
+        let i3 = w * mid * (mid * mid + 0.25 * w * w);
+        m0 += a_ * i0 + b_ * i1;
+        m1 += a_ * i1 + b_ * i2;
+        m2 += a_ * i2 + b_ * i3;
+    }
+    let mean_c = m1 / m0;
+    let var = m2 / m0 - mean_c * mean_c;
+    (xr + mean_c, var.max(0.0).sqrt())
 }
 
 /// Standard normal density, 0 at `±∞` (`ref_prob._phi`; also 0 for `NaN`, as the reference).
