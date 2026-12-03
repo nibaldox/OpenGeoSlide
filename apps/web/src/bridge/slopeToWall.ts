@@ -9,7 +9,8 @@ import { isImperialUnits } from '../editor/state/units';
 import type { Material, Point, Region } from '../engine/types';
 import type { ModelDoc } from '../editor/types';
 import type { WallKind } from '../wall/types';
-import { clean, count, es, RIGID_IDS, RIGID_NAME, type BridgeRow } from './rows';
+import { clean, count, es, type BridgeRow } from './rows';
+import { isRigidMaterial, RIGID_NAME } from './rigidMaterial';
 
 export { STATUS_LABELS, type BridgeRow, type BridgeStatus } from './rows';
 
@@ -319,7 +320,8 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   const firstRegion = regions.length > 0 ? '/regions/0/polygon/0' : '/regions';
 
   // MB-E31.9: un talud creado desde un muro (material rígido o su origen) no es un terreno: se abre el muro original.
-  if (options.fromWall || regions.some((r) => RIGID_IDS.includes(r.material) || materials.find((m) => m.id === r.material)?.name === RIGID_NAME)) {
+  // MB-E33.1: el criterio es el de la revisión (`rigidMaterial.ts`): las propiedades del puente, o su id con su nombre. Un suelo que solo usa el id reservado no es un muro.
+  if (options.fromWall || regions.some((r) => materials.some((m) => m.id === r.material && isRigidMaterial(m)))) {
     block('from-wall', 'Región del muro', `material «${RIGID_NAME}»`, FROM_WALL_TEXT, firstRegion);
     return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
   }

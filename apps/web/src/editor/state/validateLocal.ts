@@ -16,6 +16,7 @@ import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
 import { geotechAdvisories, validPiezo } from './geotech';
 import { checkPolylineAgainstModel } from './polylineGround';
 import { isImperialUnits } from './units';
+import { reservedIdNotes } from '../../bridge/rigidMaterial';
 import { boundsOf, dedupeConsecutive, findSelfIntersection, isDegenerateRegion, polygonsOverlap } from './polygonChecks';
 
 // Los mensajes se redactan con las etiquetas de la interfaz (paneles y tabla), indican el rango válido con un
@@ -1532,6 +1533,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   validateWater(doc, issues);
   const gwNote = waterUnitWeightDefaultNote(doc);
   if (gwNote) issues.push(gwNote);
+  // MB-E33.1 (R-W-06): un material con el id reservado del muro que no es el muro no bloquea; se dice.
+  for (const r of reservedIdNotes(doc.materials ?? [])) issues.push(note('editor.reserved_material_id', r.text, `/materials/${r.index}/name`));
   validateLoads(doc, extent, tol, issues);
   validateReinforcements(doc, tol, issues);
   validateAnalysis(doc, extent, tol, issues);
