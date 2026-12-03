@@ -1856,3 +1856,24 @@ sus notas. Las pilas del berlinés bajo el fondo pasan a **MB-E34** (decisión d
     h. **Garantía** (manda sobre el punto 9): en la aplicación, ninguna acción quita la protección de un material del muro
        ni crea una copia sin protección; el muro solo sale del modelo al reasignar su región a otro material, y entonces el
        FS es el de ese material. Fuera de la aplicación, editar a mano el archivo puede quitar la protección.
+11. **Mensajes y rutas sin salida de la protección** (revisión de confirmación RMG, lente Q: R-Q-01 a R-Q-03; precisa
+    los puntos 10.e, 10.g y 10.h).
+    a. **Anuncio al reasignar** (R-Q-01, precisa 10.g). Las regiones donde «el muro sigue» son las que quedan con
+       **cualquier** material protegido, no solo con el mismo id. Si quedan, el anuncio las nombra con su material
+       («… el muro sigue en el modelo en la región 4 («Segundo muro»).»); si no queda ninguna, dice que el muro ya no está.
+    b. **«Solo cambiar la etiqueta» de unidades** (R-Q-02 y R-Q-03, manda sobre 10.e). La decide el invariante de 10.c:
+       se ofrece si el cambio no quita la protección de ningún material del muro y se deshabilita si la quitaría. El texto
+       de la opción deshabilitada dice qué hacer, según el caso:
+       - con un sistema conocido: «Cambiaría la resistencia del muro del puente sin convertirla: use «Convertir los
+         valores».»;
+       - con un sistema sin convención conocida (que el criterio del muro cuenta como SI): la etiqueta «SI» se ofrece
+         (no cambia el muro) y la otra se deshabilita con «Cambie primero la etiqueta a «SI» (el muro ya cuenta en SI) y
+         después use «Convertir los valores».»;
+       - si el material del muro no está en ninguna región: «El material «{nombre}» del muro sigue en la lista aunque
+         ninguna región lo usa: quítelo en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».»
+         Nunca dice «El modelo tiene el muro del puente» si ninguna región lo usa.
+    c. **Garantía** (manda sobre 10.h): en la aplicación, ninguna acción quita la protección de un material del muro ni
+       crea una copia sin protección. El muro solo sale del modelo por una acción que quita o reasigna su región
+       (reasignar la región a otro material, eliminar la región, reemplazar las regiones al importar), y entonces el FS
+       es el del modelo resultante. Abrir un archivo (`doc/load`) no pasa por el invariante: un archivo editado fuera de
+       la aplicación puede no tener la protección.
