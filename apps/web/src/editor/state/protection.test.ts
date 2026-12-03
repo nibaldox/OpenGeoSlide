@@ -164,4 +164,46 @@ describe('unitsLabelRefusal', () => {
     expect(text).toContain('«Arena»');
     expect(text).toContain('Convertir los valores');
   });
+
+  // MB-E33.11.e.1 (R-R-01): `created` con un sistema sin convención no manda a un botón que no existe.
+  const T_CREATED_OTHER = (name: string): string =>
+    `Cambiar solo la etiqueta haría que «${name}» valga c′ = 5000 kPa con φ′ = 45°, que está reservado al muro del puente; con un sistema sin convención no se pueden convertir los valores: cambie ese material en Materiales.`;
+  const granito = base({ id: 'granito', name: 'Granito R', cohesion: RIGID_COHESION * UNIT_FACTORS.stress, friction_angle: 45 });
+
+  it('MB-E33.11.e.1: created con un sistema sin convención («kPa», «cgs», «si») dice que se cambie el material, sin «Convertir los valores»', () => {
+    for (const u of ['kPa', 'cgs', 'si']) {
+      const text = unitsLabelRefusal(model([granito], ['granito'], u), 'imperial');
+      expect(text).toBe(T_CREATED_OTHER('Granito R'));
+      expect(text).not.toContain('use «Convertir');
+    }
+    // También junto a un muro del puente por id y nombre.
+    expect(unitsLabelRefusal(model([wallB(), granito], [RIGID_MATERIAL_ID, 'granito'], 'kPa'), 'imperial')).toBe(T_CREATED_OTHER('Granito R'));
+  });
+
+  it('MB-E33.11.e.1: con un sistema conocido (SI) created sigue diciendo «Convertir los valores»', () => {
+    expect(unitsLabelRefusal(model([granito], ['granito']), 'imperial')).toContain('use «Convertir los valores».');
+  });
+
+  // MB-E33.11.e.4 (R-R-04): todos los materiales del muro sin región.
+  it('MB-E33.11.e.4: dos o tres materiales del muro sin región se nombran todos, en plural', () => {
+    const b = wallA({ id: 'tabique', name: 'Tabique Norte' });
+    expect(unitsLabelRefusal(model([base(), wallA(), b], ['arena']), 'imperial')).toBe(
+      'Los materiales «Pantalla» y «Tabique Norte» del muro siguen en la lista aunque ninguna región los usa: quítelos en Materiales para cambiar solo la etiqueta, o use «Convertir los valores».',
+    );
+    const c = wallA({ id: 'contrafuerte', name: 'Contrafuerte' });
+    expect(unitsLabelRefusal(model([base(), wallA(), b, c], ['arena']), 'imperial')).toContain('Los materiales «Pantalla», «Tabique Norte» y «Contrafuerte» del muro siguen');
+  });
+
+  it('MB-E33.11.e.4: uno sin región y otro con región sigue mandando convertir (convertir resuelve los dos)', () => {
+    const b = wallA({ id: 'tabique', name: 'Tabique Norte' });
+    expect(unitsLabelRefusal(model([base(), wallA(), b], ['arena', 'tabique']), 'imperial')).toBe(T_CONVERT);
+  });
+
+  // MB-E33.11.e.6 (R-R-06): `units` vacío o solo espacios cuenta como SI.
+  it('MB-E33.11.e.6: units vacío o con espacios cuenta como SI: manda convertir (no «cambie primero a SI») y «SI» no es un cambio', () => {
+    for (const u of ['', '   ']) {
+      expect(unitsLabelRefusal(model([base(), wallA()], ['arena', 'pantalla'], u), 'imperial')).toBe(T_CONVERT);
+      expect(unitsLabelRefusal(model([base(), wallA()], ['arena', 'pantalla'], u), 'SI')).toBeNull();
+    }
+  });
 });
