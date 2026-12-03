@@ -48,6 +48,12 @@ describe('MB-E35.3 · los textos', () => {
     expect(RIGID_ROLE_PROTECTED_TEXT).toContain('muro rígido');
     expect(RIGID_ROLE_PROTECTED_TEXT).toContain('lo crea el diseño de muros');
   });
+
+  it('ningún texto visible lleva el valor técnico del rol ni un «_» (regla de los e2e: se ve en la tarjeta y en el mensaje de rechazo)', () => {
+    expect(RIGID_ROLE_PROTECTED_TEXT).not.toContain('rigid_wall');
+    expect(RIGID_ROLE_PROTECTED_TEXT).not.toContain('_');
+    expect(RIGID_ROLE_REFUSAL_TEXT).not.toContain('_');
+  });
 });
 
 describe('MB-E35.3 · el rol no se quita', () => {
