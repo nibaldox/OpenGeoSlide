@@ -350,6 +350,12 @@ export interface SearchMinima {
   /** Algún método trae el refinamiento no circular (`search.non_circular`) o una polilínea. */
   nonCircularActive: boolean;
   circular: SearchMinimum | null;
+  /**
+   * MB-E33.5: de dónde sale el mínimo circular con la no circular activa: `'previous'`, el cálculo circular de antes del botón (Bishop incluido, del
+   * modelo vigente); `'seeds'`, solo los círculos semilla de los métodos de esta corrida (sin Bishop, que la búsqueda no circular no admite).
+   * `null` sin búsqueda no circular o sin mínimo circular.
+   */
+  circularFrom: 'previous' | 'seeds' | null;
   nonCircular: SearchMinimum | null;
   /** El menor de los dos. */
   best: SearchMinimum | null;
@@ -383,6 +389,7 @@ export function searchMinima(report: AnalysisReport, circularReport: AnalysisRep
       circular = lower(circular, { fos: r.fos, method: r.method, surface: 'circular' });
     }
   }
+  const circularFrom = active && circular !== null ? (circularReport !== null ? 'previous' : 'seeds') : null;
   if (active && circularReport !== null) {
     for (const r of circularReport.results) {
       if (r.status !== 'converged' || r.fos === null || !Number.isFinite(r.fos) || 'points' in r.surface || r.search?.non_circular) continue;
@@ -390,7 +397,7 @@ export function searchMinima(report: AnalysisReport, circularReport: AnalysisRep
     }
   }
   const best = circular === null ? nonCircular : nonCircular === null ? circular : lower(circular, nonCircular);
-  return { nonCircularActive: active, circular, nonCircular, best };
+  return { nonCircularActive: active, circular, circularFrom, nonCircular, best };
 }
 
 // ───────── Textos del bloque, el Informe y el PDF ─────────
@@ -456,7 +463,8 @@ export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | 
   const valid = origin !== null && review.originState === 'current';
   const seismic = valid ? seismicLine(origin) : null;
   if (seismic) details.push(seismic);
-  if (valid && origin.representation) details.push(origin.representation);
+  // MB-E33.6: con la crítica en el tramo empotrado, la línea de estado ya trae el texto de las pilas (MB-E32.12): no se repite en la representación.
+  if (valid && origin.representation) details.push(review.status === 'embedded' ? origin.representation.replace(` ${PILES_TEXT}`, '') : origin.representation);
   if (blocked && review.crossing.length > 0) details.push(`Cruzan el muro: ${review.crossing.map((m) => METHOD_LABELS[m]).join(', ')}.`);
   // MB-E32.1: la vigencia se agrega al bloqueo, no lo reemplaza.
   if (blocked && review.originState === 'changed') details.push(CHANGED_TEXT);
@@ -467,8 +475,12 @@ export function reviewText(review: WallReviewResult, origin: IdentifiedOrigin | 
   let searchNote: string | null = null;
   if (minima?.nonCircularActive && minima.best && !blocked) {
     const kind = minima.best.surface === 'non_circular' ? 'no circular' : 'circular';
-    const parts = [minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]})` : null, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
-    search = `FS mínimo de las dos búsquedas: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
+    // MB-E33.5: sin el cálculo circular de antes (tras editar y recalcular) el círculo es el de las semillas de los métodos de esta corrida, sin Bishop:
+    // el texto dice qué se comparó y no llama «mínimo de las dos búsquedas» a lo que no incluye el círculo completo.
+    const seedsOnly = minima.circularFrom === 'seeds';
+    const circularText = minima.circular ? `circular ${formatFs(minima.circular.fos)} (${METHOD_LABELS[minima.circular.method]}${seedsOnly ? '; Bishop no se calculó en esta corrida' : ''})` : null;
+    const parts = [circularText, minima.nonCircular ? `no circular ${formatFs(minima.nonCircular.fos)} (${METHOD_LABELS[minima.nonCircular.method]})` : null].filter((p): p is string => p !== null);
+    search = `FS mínimo ${seedsOnly ? 'de esta corrida' : 'de las dos búsquedas'}: ${formatFs(minima.best.fos)} (${METHOD_LABELS[minima.best.method]}, superficie ${kind}). ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.`;
     // MB-E32.3: la frase va si cualquier método de la búsqueda no circular trae alguno de los códigos; la línea fija, con todo mínimo no circular.
     if (report && nonCircularFlagged(report)) search += ` ${ENGINE_FLAGGED_TEXT}`;
     if (minima.best.surface === 'non_circular') searchNote = NON_CIRCULAR_FIXED_TEXT;
@@ -524,7 +536,11 @@ export function buildWallReview(
   const changed = state !== null && wallChanged(state, doc);
   const review = reviewWall(state?.origin ?? null, report, { materials: run?.doc.materials ?? doc.materials, current, changed });
   if (review === null) return null;
-  return { review, text: reviewText(review, state?.origin ?? null, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
+  // MB-E33.4: la comparación publicada solo vale si el talud que se calculó es el que creó el puente; si no, el origen pierde su identidad.
+  const shown = run?.doc ?? doc;
+  const comparable = state !== null && state.model !== undefined && modelSignature(shown) === state.model;
+  const origin = state === null ? null : comparable ? state.origin : { ...state.origin, example: null };
+  return { review, text: reviewText(review, origin, report, run?.doc.meta?.title ?? doc.meta?.title ?? '', circularReport) };
 }
 
 // ───────── Vigencia y descarte del origen (MB-E31.3) ─────────
@@ -572,15 +588,30 @@ export function originSignature(doc: SignedDoc): string {
   });
 }
 
-/** El origen con la firma del talud que lo creó y si ya se descartó (no revive al deshacer). */
+/**
+ * MB-E33.4: la firma de las entradas del problema del talud, para decir si un resultado sigue siendo el del ejemplo publicado: todo menos `meta`,
+ * la versión y los controles de la búsqueda y la discretización (`analysis.methods`, `slices`, `search`, `tolerance`, `max_iterations`,
+ * `min_m_alpha`, `surface`, `interslice`: el botón «Buscar también superficies no circulares» y las dovelas no cambian el problema, y la línea
+ * ya dice que la fuente no da método ni superficie). Materiales, regiones, agua, cargas, refuerzos, sentido, unidades, sismo, grieta y
+ * estado de resistencia sí. Las claves van ordenadas y los nulos fuera, como en `originSignature`.
+ */
+export function modelSignature(doc: unknown): string {
+  const { meta: _meta, version: _version, analysis, ...inputs } = (doc ?? {}) as Record<string, unknown>;
+  const a = (analysis ?? {}) as Record<string, unknown>;
+  return stable({ ...inputs, analysis: { seismic: a.seismic, tension_crack: a.tension_crack, strength_state: a.strength_state } });
+}
+
+/** El origen con la firma del talud que lo creó (`signature`: lo que la revisión valida) y la de sus entradas (`model`, MB-E33.4), y si ya se descartó (no revive al deshacer). */
 export interface WallState {
   origin: IdentifiedOrigin;
   signature: string;
+  /** Un estado sin ella (un borrador anterior) no compara con el ejemplo publicado. */
+  model?: string;
   changed: boolean;
 }
 
 export function startWallState(origin: IdentifiedOrigin, doc: SignedDoc): WallState {
-  return { origin, signature: originSignature(doc), changed: false };
+  return { origin, signature: originSignature(doc), model: modelSignature(doc), changed: false };
 }
 
 /** ¿Cambió el talud respecto del que creó el origen? Una vez que cambia, queda descartado. */
@@ -597,11 +628,12 @@ export function parseWallState(raw: unknown): WallState | null {
   const s = raw as Record<string, unknown>;
   const o = s.origin as Record<string, unknown> | null | undefined;
   if (typeof o !== 'object' || o === null || typeof s.signature !== 'string' || typeof s.changed !== 'boolean') return null;
+  if (s.model !== undefined && typeof s.model !== 'string') return null;
   if (typeof o.regions !== 'string' || !Array.isArray(o.rigid) || !o.rigid.every((p) => Array.isArray(p) && p.every(isPoint)) || !isPoint(o.foot)) return null;
   if (!Array.isArray(o.anchors) || !o.anchors.every((a) => typeof a === 'object' && a !== null && typeof (a as { id?: unknown }).id === 'string' && isPoint((a as { head?: unknown }).head) && isPoint((a as { tip?: unknown }).tip))) return null;
   const seismic = o.seismic;
   if (seismic !== undefined && seismic !== null && !(typeof seismic === 'object' && isNum((seismic as { kh?: unknown }).kh) && isNum((seismic as { kv?: unknown }).kv))) return null;
   if (o.representation !== undefined && typeof o.representation !== 'string') return null;
   if (o.example !== undefined && o.example !== null && typeof o.example !== 'string') return null;
-  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, changed: s.changed };
+  return { origin: o as unknown as IdentifiedOrigin, signature: s.signature, ...(s.model === undefined ? {} : { model: s.model }), changed: s.changed };
 }

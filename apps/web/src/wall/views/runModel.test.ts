@@ -59,9 +59,10 @@ describe('FS mínimos y caso de la figura', () => {
 
   it('sin elección, la figura sigue el caso del FS mínimo; con elección, el elegido; una elección que no existe cuenta como sin elección', () => {
     const r = { stability: { default_case: 'rankine', cases: CASES } } as unknown as WallRetainingReport;
-    expect(caseFor(r, null)?.id).toBe('rankine');
-    expect(caseFor(r, 'coulomb_wedge_without_adhesion')?.id).toBe('coulomb_wedge_without_adhesion');
-    expect(caseFor(r, 'no_existe')?.id).toBe('rankine');
+    // El mínimo global es el deslizamiento sin pasivo de la cuña (0,7): el caso del chip (MB-E33.7); antes seguía el deslizamiento con pasivo (Rankine).
+    expect(caseFor(r, null)?.id).toBe('coulomb_wedge_without_adhesion');
+    expect(caseFor(r, 'coulomb_corresponding_states')?.id).toBe('coulomb_corresponding_states');
+    expect(caseFor(r, 'no_existe')?.id).toBe('coulomb_wedge_without_adhesion');
   });
 });
 
@@ -223,5 +224,66 @@ describe.skipIf(!wallWasmBuilt)('HUD del voladizo frente al chip: el mismo míni
     const report = await reportOf('chip_A_no_passive_min');
     const hud = hudOf(report, 'coulomb_corresponding_states')!;
     expect(hud.lines.map((l) => l.label)).toEqual(['FS al deslizamiento', 'FS al volcamiento']);
+  });
+});
+
+// MB-E33.7 (R-C-05): cuando el mínimo del chip está en un caso distinto del que da el deslizamiento con pasivo (Rankine sin pasivo o volcamiento
+// frente a Coulomb con pasivo), el rótulo de caso del HUD compacto y la figura por omisión son los del caso del mínimo global (`lowestFs`).
+// Muros `nopass_rankine_vs_slide_coulomb` y `overt_rankine_vs_slide_coulomb` de la lente C de la revisión RMD.
+describe.skipIf(!wallWasmBuilt)('HUD compacto y figura por omisión con el caso del mínimo del chip (MB-E33.7)', () => {
+  const reportOf = async (name: string): Promise<WallRetainingReport> => {
+    const wall = (await loadRealWallModule())!;
+    const text = readFileSync(new URL(`./fixtures/rmd_${name}.ogw.json`, import.meta.url), 'utf8');
+    return JSON.parse(wall.wall_design_json(text)) as WallRetainingReport;
+  };
+
+  it('nopass_rankine_vs_slide_coulomb: el chip es Rankine sin pasivo (1,361); el HUD compacto rotula Rankine y la figura dibuja Rankine, no Coulomb (1,395)', async () => {
+    const report = await reportOf('nopass_rankine_vs_slide_coulomb');
+    const low = lowestFs(report.stability.cases)!;
+    expect(low).toMatchObject({ kind: 'sliding_without_passive', caseId: 'rankine' });
+    expect(fsText(low.value)).toBe('1,361');
+    // El deslizamiento con pasivo mínimo está en otro caso (la premisa de la lente C).
+    expect(retainingExtremes(report.stability.cases).sliding).toMatchObject({ caseId: 'coulomb_corresponding_states' });
+    const hud = hudOf(report, null)!;
+    expect(hud.compactParts[0]).toEqual({ text: 'FS mín. 1,361 sin pasivo', optional: false });
+    expect(hud.compactParts.map((p) => p.text)).toContain(CASE_LABEL.rankine);
+    expect(hud.compact).not.toContain(CASE_LABEL.coulomb_corresponding_states);
+    expect(caseFor(report, null)?.id).toBe('rankine');
+  });
+
+  it('overt_rankine_vs_slide_coulomb: el chip es el volcamiento de Rankine (0,947); el rótulo y la figura son los de Rankine', async () => {
+    const report = await reportOf('overt_rankine_vs_slide_coulomb');
+    const low = lowestFs(report.stability.cases)!;
+    expect(low).toMatchObject({ kind: 'overturning', caseId: 'rankine' });
+    expect(fsText(low.value)).toBe('0,947');
+    expect(retainingExtremes(report.stability.cases).sliding).toMatchObject({ caseId: 'coulomb_corresponding_states' });
+    const hud = hudOf(report, null)!;
+    expect(hud.compact).toContain('volc. 0,947');
+    expect(hud.compactParts.map((p) => p.text)).toContain(CASE_LABEL.rankine);
+    expect(hud.compact).not.toContain(CASE_LABEL.coulomb_corresponding_states);
+    expect(caseFor(report, null)?.id).toBe('rankine');
+  });
+
+  it('con un caso elegido en la tabla, el rótulo y la figura son los del elegido, como antes', async () => {
+    const report = await reportOf('nopass_rankine_vs_slide_coulomb');
+    expect(caseFor(report, 'coulomb_corresponding_states')?.id).toBe('coulomb_corresponding_states');
+    expect(hudOf(report, 'coulomb_corresponding_states')!.compactParts.map((p) => p.text)).toContain(CASE_LABEL.coulomb_corresponding_states);
+  });
+
+  it('cuando el mínimo y el deslizamiento con pasivo están en el mismo caso, nada cambia (Craig 6.4: Rankine)', async () => {
+    const report = (await realReport('craig_ejemplo_6_4')) as WallRetainingReport;
+    expect(caseFor(report, null)?.id).toBe(lowestFs(report.stability.cases)!.caseId);
+    expect(hudOf(report, null)!.compactParts.map((p) => p.text)).toContain(CASE_LABEL[lowestFs(report.stability.cases)!.caseId]);
+  });
+});
+
+describe('caso por omisión y rótulo del HUD sin motor (MB-E33.7)', () => {
+  it('con casos sintéticos: el caso del mínimo global manda sobre el del deslizamiento con pasivo; sin ningún FS numérico, el caso por omisión del informe', () => {
+    // CASES: el mínimo global es el deslizamiento sin pasivo de la cuña (0,7); el deslizamiento con pasivo mínimo es Rankine (1,38).
+    const r = { stability: { default_case: 'coulomb_corresponding_states', cases: CASES } } as unknown as WallRetainingReport;
+    expect(lowestFs(CASES)).toMatchObject({ caseId: 'coulomb_wedge_without_adhesion', kind: 'sliding_without_passive' });
+    expect(caseFor(r, null)?.id).toBe('coulomb_wedge_without_adhesion');
+    const none = [CASE('rankine', null, Number.NaN, Number.NaN)];
+    expect(caseFor({ stability: { default_case: 'rankine', cases: none } } as unknown as WallRetainingReport, null)?.id).toBe('rankine');
   });
 });

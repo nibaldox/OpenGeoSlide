@@ -96,14 +96,14 @@ export function noPassiveMinimum(cases: readonly WallRetainingCase[]): (FsExtrem
 
 /**
  * El caso que dibuja la figura y que describe el HUD cuando hay una elección: el elegido en la tabla. Sin elección (`null`),
- * el que da el FS mínimo; y si no hay FS numérico, el caso por omisión del informe.
+ * el del FS mínimo global (`lowestFs`, el del chip: MB-E33.7, R-C-05; no el del deslizamiento con pasivo, que puede estar en otro caso);
+ * y si no hay FS numérico, el caso por omisión del informe.
  */
 export function caseFor(report: WallRetainingReport, selected: string | null): WallRetainingCase | null {
   const cases = report.stability.cases;
   const chosen = selected === null ? undefined : cases.find((c) => c.id === selected);
   if (chosen !== undefined) return chosen;
-  const governing = governingFs(retainingExtremes(cases));
-  const id = governing?.caseId ?? report.stability.default_case;
+  const id = lowestFs(cases)?.caseId ?? report.stability.default_case;
   return cases.find((c) => c.id === id) ?? cases[0] ?? null;
 }
 
@@ -176,11 +176,13 @@ function hudCompactParts(report: WallAnyReport, selected: string | null, warning
       ]);
     }
     const ex = { ...retainingExtremes(r.stability.cases), noPassive: noPassiveMinimum(r.stability.cases) };
+    const lowest = lowestFs(r.stability.cases);
     return parts([
       ex.noPassive ? { text: `FS mín. ${fsText(ex.noPassive.value)} sin pasivo`, optional: false } : null,
       { text: `FS desliz. ${ex.sliding ? fsText(ex.sliding.value) : NO_VALUE}`, optional: false },
       { text: `volc. ${ex.overturning ? fsText(ex.overturning.value) : NO_VALUE}`, optional: false },
-      ex.sliding ? { text: CASE_LABEL[ex.sliding.caseId], optional: true } : null,
+      // MB-E33.7: el rótulo es el del caso del mínimo global (el del chip), no el del deslizamiento con pasivo.
+      (lowest ?? ex.sliding) ? { text: CASE_LABEL[(lowest ?? ex.sliding!).caseId], optional: true } : null,
       avisos,
     ]);
   }

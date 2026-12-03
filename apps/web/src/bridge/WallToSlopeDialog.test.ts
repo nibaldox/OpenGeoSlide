@@ -15,9 +15,9 @@ const render = (text: string, report: unknown): string =>
 const options = (html: string): string[] => [...html.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map((m) => m[1]!.replace(/<!-- -->/g, ''));
 
 describe('WallToSlopeDialog · selector de k_h (MB-E32.5)', () => {
-  it('kh = [0] con k_v = 0,08: «Estático» y «Solo vertical (kh = 0, kv = −0,080)», este último elegido', () => {
+  it('kh = [0] con k_v = 0,08: «Estático» y «Solo vertical (kh = 0, kv = −0,080, en el talud)» (MB-E33.6: el signo es el del talud), este último elegido', () => {
     const html = render(s2([0], 0.08), { seismic: { kh_limit: 0.62, rows: [{ kh: 0, status: 'ok' }] } });
-    expect(options(html)).toEqual(['Estático (kh = 0)', 'Solo vertical (kh = 0, kv = −0,080)']);
+    expect(options(html)).toEqual(['Estático (kh = 0)', 'Solo vertical (kh = 0, kv = −0,080, en el talud)']);
     expect(html).toMatch(/<option value="vertical" selected=""/);
     expect(html).not.toContain('Sin sismo');
   });

@@ -1292,19 +1292,25 @@ sus propios límites y devolvía un FS que tranquilizaba sobre un diseño que no
 - **Anclajes del berlinés.** Un refuerzo `anchor` activo por fila, con la cabeza en la cara a la profundidad de la fila, la
   inclinación y el espaciamiento del documento; capacidad = carga de diseño del informe, largo libre y bulbo del informe, y
   arrancamiento `bond` con la transferencia última entre el factor de seguridad.
-- **Las pilas del berlinés bajo el fondo no se cuentan** (MB-E31.7). Bajo el fondo el suelo es continuo y la fila del puente dice «las
-  pilas bajo el fondo no se cuentan: conservador». Un refuerzo `pile` necesita el tope `capacity.shear` del perfil (0,6·f_y·A_w) y el
-  catálogo de perfiles no da A_w, así que no se suma. La primera versión llevaba la franja rígida continua hasta el pie, y no era
-  conservadora: bajo el fondo daba FHWA 2,027 frente a 1,563 sin ella (un 30 % más). La representación actual es por el lado seguro y no
-  está validada: la superficie puede pasar entre pilas que en el muro trabajan juntas. El pie para la revisión es la punta de la pila,
-  (0; −D), por debajo de la franja.
+- **Las pilas del berlinés bajo el fondo no se modelan** (MB-E31.7, texto de MB-E32.12). Bajo el fondo el suelo es continuo y no se cuenta la
+  resistencia de las pilas. El texto del puente, en la fila del diálogo, en el bloque «Revisión del muro» y en el PDF, es el mismo: «Las
+  pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los
+  mecanismos bajo el fondo.» **No se afirma que el FS sea conservador ni que esté del lado seguro**: la superficie puede pasar entre
+  pilas que en el muro trabajan juntas, y no hay un caso publicado que diga cuánto aportan. Un refuerzo `pile` necesita el tope
+  `capacity.shear` del perfil (0,6·f_y·A_w) y el catálogo de perfiles no da A_w, así que no se suma. La primera versión llevaba la franja
+  rígida continua hasta el pie y bajo el fondo daba FHWA 2,027 frente a 1,563 sin ella (un 30 % más). El pie para la revisión es la punta
+  de la pila, (0; −D), por debajo de la franja. La representación física de las pilas bajo el fondo queda pendiente de una decisión del
+  usuario (MB-E34).
 - **Sobrecarga.** Una carga uniforme desde el extremo izquierdo hasta la cara trasera del muro (el talón en el voladizo: el
   muro no cuenta la sobrecarga sobre el talón como peso).
 - **Agua** (solo la tablestaca, MB-E31.8): horizontal a la profundidad del documento, al mismo nivel a ambos lados del muro, como la
   hipótesis del muro.
 - **Sismo** (solo el voladizo, MB-E31.1): el diálogo ofrece «k_h para la revisión»: el estático y cada k_h de la lista del muro que tiene
-  solución y es menor que el k_h,lím del propio muro; por omisión, el mayor de ellos (el conservador), y la fila dice cuál es. k_v del
-  talud = −k_v del muro; la fuerza horizontal actúa hacia la excavación. Sin sismo en el muro, el talud queda estático.
+  solución y es menor que el k_h,lím del propio muro; por omisión, el mayor de ellos, y la fila dice cuál es. Un muro con k_h = 0 y k_v ≠ 0
+  (o un barrido que trae ese caso con solución) ofrece además «Solo vertical (k_h = 0, k_v = …, en el talud)», que lleva el k_v del muro
+  con el signo del talud (k_v del talud = −k_v del muro) y nunca se rotula «Sin sismo» (MB-E32.5); sin filas sísmicas ni `kh_limit` en el
+  informe no se ofrece ningún k_h > 0 (solo «Estático») y una nota lo dice. La fuerza horizontal actúa hacia la excavación. Sin sismo en el
+  muro, el talud queda estático.
 - **Búsqueda.** Circular con entrada en la coronación detrás del muro y salida en el fondo delante, con Bishop, Spencer y
   Morgenstern-Price y 50 dovelas. Sin esas restricciones, el motor encuentra arcos someros (FS 1,06 en un arco de 0,33 m en
   el borde de una sobrecarga, X7a), que no son una estabilidad global. **Es solo circular**: con superficies no circulares el FS puede
@@ -1322,7 +1328,7 @@ sus propios límites y devolvía un FS que tranquilizaba sobre un diseño que no
 | El mismo, Morgenstern-Price | — | 1,342 | — | sin referencia |
 | FHWA-IF-99-015, ap. A, ej. 1, por el puente (franja solo hasta el fondo), Bishop / Spencer / M-P | 2,5 y 2,6 | 1,563 / 1,575 / 1,583 | −37,5 % / −37,0 % / −36,7 % frente a 2,5 | **no validado**, regresión ±0,5 % |
 | El mismo con la búsqueda no circular del botón, Spencer / M-P | 2,5 y 2,6 | 1,110 / 1,097 | −55,6 % / −56,1 % frente a 2,5 | **no validado**: el motor avisa `negative_lambda`, `multiple_admissible_roots`, `negative_effective_normal` y `non_circular_large_change`; sin prueba que lo fije |
-| El mismo con la franja continua hasta el pie de la primera versión, Bishop / Spencer / M-P (circular) | 2,5 y 2,6 | 2,027 / 2,047 / 2,054 | −18,9 % / −18,1 % / −17,8 % frente a 2,5 | ya no aplica: la franja bajo el fondo no es conservadora |
+| El mismo con la franja continua hasta el pie de la primera versión, Bishop / Spencer / M-P (circular) | 2,5 y 2,6 | 2,027 / 2,047 / 2,054 | −18,9 % / −18,1 % / −17,8 % frente a 2,5 | ya no aplica: la representación cambió (MB-E31.7) |
 | Craig, ejemplo 6.4, por el puente, Bishop / Spencer / M-P | sin FS publicado | 1,526 / 1,528 / 1,534 | — | regresión ±0,5 % |
 
 - **GEO5, manual de ingeniería, parte 1, cap. 8** (talud con muro de gravedad, pp. 68 a 76 del PDF): el motor reproduce el FS
@@ -1356,34 +1362,60 @@ reemplaza el diseño estructural del muro ni la capacidad de soporte.
 ### Cuándo se bloquea el resultado
 
 - **Si alguna dovela de cualquier método que convergió tiene la base en el material «Muro (región rígida)»** (`slices[].material` del
-  informe), o la distancia con signo bajo el pie es negativa, el FS no es el de estabilidad global (sobre una superficie que cruza la
+  informe; se reconoce como se describe en «Qué material es el muro»), o la distancia con signo bajo el pie es negativa, el FS no es el de estabilidad global (sobre una superficie que cruza la
   región rígida el FS se infla: 5,8 en el corte de X5; 4,123 frente a 2,162 con 9,9 mm dentro de la tablestaca de Das) y el resultado
   se bloquea. No hay tolerancia geométrica: la de 0,01 m de la primera versión dejaba pasar lo que la revisión debe atajar (RMA-A-04).
   Rozar la esquina sin dovelas en el rígido no bloquea (0,014 m en GEO5 con búsqueda restringida).
 - **El bloqueo se ve en todo lo que muestra el FS:** el chip de la cabecera («Bloqueado: la superficie cruza el muro», sin FS), el HUD
   («FS no válido para la estabilidad global»), el anuncio vivo, la vista Informe y el PDF del talud, que llevan una sección «Revisión del
-  muro» antes de los datos y los resultados, con «FS no válido» junto a cada método. La tabla de Resultados y las exportaciones CSV
-  conservan las cifras del motor: el bloque de arriba dice que no valen.
+  muro» antes de los datos y los resultados, con «FS no válido» junto a cada método. La tabla de Resultados marca «FS no válido (cruza el
+  muro)» en cada método con base rígida y deja el valor crudo solo como diagnóstico rotulado; el CSV agrega la columna `fs_valido_global`
+  solo si algún método cruza el muro.
+- **El bloqueo no depende del origen** (MB-E32.1). Con el origen descartado o sin origen (un archivo reabierto, un borrador sin origen), una
+  base en el material del muro bloquea igual, con «La superficie cruza la región rígida del muro: el FS no es válido para la estabilidad
+  global»; el texto de vigencia («El talud cambió…» o «Este talud no conserva el origen del muro…») se agrega al bloqueo, no lo
+  reemplaza. Sin cruce y sin origen no hay bloque: es un talud como cualquiera.
 - **La distancia bajo el pie** se mide en la vertical del pie contra la unión de los polígonos rígidos (las juntas internas no son borde) y
   se informa con su signo: positiva si la superficie pasa bajo el fondo del muro, negativa si lo cruza.
 - **El berlinés tiene el pie bajo la franja** (la punta de la pila, MB-E31.7). Si la crítica pasa bajo el fondo de la franja pero sobre la
   punta (en FHWA, a unos 0,24 m bajo el fondo; la punta está a 2,00 m), no cruza ningún polígono rígido, así que no bloquea, y tampoco
   «pasa bajo el pie»: el bloque dice «La superficie crítica corta el tramo empotrado de las pilas (a d m bajo el fondo; la punta está a D m).
-  En este modelo las pilas bajo el fondo no se cuentan: el FS es conservador. El empotramiento lo revisa el diseño del muro.», con d y D
-  calculados con la geometría del origen. Bajo la punta, la distancia es la de la superficie a la punta.
+  Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los
+  mecanismos bajo el fondo.», con d y D calculados con la geometría del origen. Bajo la punta, la distancia es la de la superficie a la punta.
 - **Los anclajes pueden no intervenir.** Con refuerzos de fuerza dada, la búsqueda puede esquivarlos y el FS mínimo es el de una
   superficie que no los cruza (aviso `reinforcement_outside_mass`, que el bloque repite). En FHWA ej. 1, la crítica cruza los dos anclajes.
+
+### Qué material es el muro (MB-E32.1 y MB-E33.1)
+
+Un solo criterio, en un solo módulo compartido por la revisión del talud creado desde un muro y por el puente talud → muro: un material
+es **muro rígido** si (a) tiene exactamente las propiedades que escribe el puente (c′ = 5000 kPa y φ′ = 45°, comparación exacta), o (b) tiene
+`id = "muro-rigido"` y el nombre «Muro (región rígida)». Un material con `id = "muro-rigido"` que no cumple ni (a) ni (b) no es muro: no
+bloquea, y el bloque de diagnóstico dice «El material «{nombre}» usa el identificador reservado `muro-rigido` pero no tiene las
+propiedades de la región rígida del puente; no se trata como muro». `docs/formato-ogs-json.md` documenta el id y las propiedades reservadas.
+
+**Garantía y límite.** La protección cubre los documentos del puente editados en la aplicación y los archivos editados a mano que
+conservan el id con el nombre, o las propiedades. Quien cambia a la vez las propiedades y la identidad del material modela otro material,
+y la aplicación no puede saber que era el muro (R-W-01). Un rol estructural explícito en el formato requeriría una versión nueva del
+formato y queda fuera de esta ola.
 
 ### Vigencia y descarte de la revisión
 
 - **El origen del talud** (polígonos rígidos, pie y anclajes) no va en el archivo, porque el formato `.ogs.json` no cambia. Se guarda en el
   borrador del editor, con la misma clave, y vuelve con «Recuperar el borrador»; si se guarda un archivo y se vuelve a abrir, el talud
-  ya no trae origen y no hay bloque.
+  ya no trae origen: la distancia al pie y la representación no se pueden revisar, pero si la superficie cruza la región rígida el
+  resultado se bloquea igual (MB-E32.1); sin cruce no hay bloque.
 - **Desactualizado:** con una edición pendiente de calcular, el bloque dice «Resultados desactualizados: pulse «Calcular»» y no muestra ni
   la distancia ni la validación.
-- **Se descarta** («El talud cambió: la revisión del muro ya no aplica.») cuando cambian las regiones (o se reasigna una), c′, φ′ o γ
-  del material «Muro (región rígida)», los refuerzos (se quitan, o cambian sus cabezas, puntas o capacidades), o k_h o k_v. No revive al
-  deshacer. Abrir, crear o recuperar otro documento lo descarta: el bloque no aparece.
+- **Se descarta** («El talud cambió: la revisión del muro ya no aplica.») cuando cambian las regiones (o se reasigna una), c′, φ′, γ, γ_sat
+  o r_u del material «Muro (región rígida)» (MB-E32.10), los refuerzos (se quitan, o cambian sus cabezas, puntas o capacidades), o k_h o
+  k_v. No revive al deshacer. Abrir, crear o recuperar otro documento lo descarta: el bloque no aparece.
+- **La comparación con el ejemplo publicado** (MB-E32.4 y MB-E33.4). La línea «FHWA-IF-99-015, ej. 1: el motor da X frente a 2,5
+  publicado» aparece solo si el muro de origen es igual, campo a campo en sus entradas, al ejemplo canónico del catálogo **y** el talud
+  calculado conserva las entradas del talud que creó el puente (materiales, regiones, agua, cargas, refuerzos, unidades, sismo, grieta y
+  estado de resistencia). Si se edita después, por ejemplo φ′ del suelo retenido de 33° a 25°, la línea dice «Modelo modificado: no se
+  compara con el ejemplo publicado». Cambiar solo el título no cambia la comparación; tampoco el número de dovelas, los métodos ni el botón
+  «Buscar también superficies no circulares», que no son entradas del problema (la fuente no da método ni superficie). Un borrador
+  guardado antes de MB-E33 no trae la firma de las entradas y no compara.
 
 ### Búsqueda circular y no circular
 
@@ -1392,8 +1424,15 @@ la CLI y el WASM; FHWA ej. 1: 1,575 → 1,110 con la franja solo hasta el fondo,
 de la primera versión; Craig 6.4: 1,528 → 1,384; Das, con el agua de la primera versión: 2,194 → 1,719), y GEO5, cap. 8, publica 1,58
 poligonal frente a 1,82 circular. El bloque lo
 dice, y su botón «Buscar también superficies no circulares» activa en el mismo modelo el refinamiento no circular del editor (3 semillas,
-33 vértices, sin Bishop, que no se admite), recalcula e informa el mínimo de las dos con el método y el tipo de superficie. El bloqueo
-vale también para esas superficies. Las cifras no circulares tienen su propia incertidumbre: Spencer y Morgenstern-Price difieren hasta
+33 vértices, sin Bishop, que no se admite), recalcula e informa el mínimo de las dos con el método y el tipo de superficie (MB-E32.2:
+conserva el resultado circular de justo antes del botón, Bishop incluido, para compararlo). Ese resultado vale solo para el cálculo que
+sigue al botón: si el modelo cambia después (por ejemplo, otro número de dovelas) y se recalcula, el texto nombra los métodos de la
+corrida vigente («Circular 1,597 (Spencer; Bishop no se calculó en esta corrida)») y no dice «de las dos búsquedas» (MB-E33.5). El
+bloqueo vale también para esas superficies. Todo mínimo no circular lleva la línea «Búsqueda no circular: el FS es sensible a la
+discretización; repita con otro número de dovelas antes de usarlo.», y el bloque agrega «El motor marcó esta búsqueda con avisos (ver
+Diagnósticos)» si cualquier método de la búsqueda trae `negative_lambda`, `multiple_admissible_roots`, `negative_effective_normal`,
+`negative_effective_normal_major`, `interslice_shear_exceeds_strength` o `non_circular_global_tension_rejected`, sea nota o aviso
+(MB-E32.3). Las cifras no circulares tienen su propia incertidumbre: Spencer y Morgenstern-Price difieren hasta
 un 8 % entre sí, y el motor avisa `non_circular_large_change`.
 
 ### Lo que la revisión no compara
@@ -1401,6 +1440,29 @@ un 8 % entre sí, y el motor avisa `non_circular_large_change`.
 El FS mínimo exigible lo fija la norma o el criterio del proyecto: la revisión no lo compara. Tampoco revisa la capacidad de soporte, las
 etapas constructivas (FHWA da 2,5 y 2,6 tras cada anclaje, es decir, por etapa) ni la condición no drenada (el berlinés exige c′ en los
 dos estratos).
+
+## Diseño de un muro desde un talud
+
+El ítem «Diseñar un muro desde este talud…» del menú «Archivo» del talud (MB-E24) arma un muro a partir del talud. Lo que el muro
+representa mal, o no representa, se nombra o bloquea; nunca se pierde en silencio.
+
+- **Resistencia.** Se copia el par de resistencia que usa el análisis del talud: con `strength_state: "residual"`, el residual, y la fila
+  lo dice («se copió la resistencia residual (la del análisis del talud); la de pico es φ′ = …, c′ = …: elija en el muro cuál
+  corresponde al diseño», MB-E33.2). Anisotropía, juntas y cualquier otra ley o modificador del material que el muro no representa se
+  nombran en una fila «no se copia» y en el aviso final, que no dice «No falta ningún dato» si hay algo nombrado. Con φ′ de pico 35° y
+  residual 10°, la ficha de una tablestaca pasa de 5,45 a 28,84 m: una sensibilidad entre alternativas, no una indicación de cuál
+  corresponde al diseño.
+- **Suelo por zonas** (MB-E32.6 y MB-E33.3). Se intersectan los polígonos de las regiones del talud, sin muestreo, con dos rectángulos, de
+  altura H (la del muro): el **retenido**, del pie de la cara a 2H detrás de la corona, y el **de bajo el fondo**, de H delante del pie a 2H
+  detrás de la corona (con la cara vertical coincide con la corona; con una cara inclinada, la zona llega hasta el mismo extremo
+  retenido). La zona bajo el fondo va de H hacia abajo, y de **2H en la tablestaca**, cuya ficha suele estar entre 1,2 H y 2 H. En cada
+  zona se cuentan materiales distintos por `id` (dos regiones del mismo material son uno) con área de intersección > 1e-6·H², calculada en
+  coordenadas locales (invariante por traslación). Más de un material en una zona que el tipo de muro representa con un solo estrato
+  bloquea, con los nombres y la zona. La tablestaca bloquea también con `below-none` cuando no hay suelo bajo el fondo. La fila «Otros
+  materiales del talud» nombra los materiales; en la tablestaca dice «la tablestaca usa un solo suelo a ambos lados; los estratos bajo el
+  fondo más allá de 2H no se revisan».
+- **Qué material es el muro.** El puente talud → muro bloquea si el talud trae la región rígida del puente (véase «Qué material es el
+  muro» más arriba): el muro de un talud creado desde otro muro no es suelo.
 
 ## Web: lo que se corrigió en el bloque CM y lo que sigue abierto
 

@@ -505,7 +505,7 @@ async function suelosExactos(browser) {
       await abrirPuente(page);
       for (const nombre of TIPOS_SUELO) {
         const e = (await porTipo(nombre)).find((x) => x.id === 'below-strata');
-        check(`${tag}: ${nombre}: ${texto} bloquea con los nombres de los materiales y «Ir al campo» (MB-E32.6)`, !!e && e.estado === 'block' && /2 materiales .*hasta 10,00 m bajo el fondo/.test(e.texto) && /«Estrato débil»/.test(e.texto) && /Ir al campo/.test(e.texto), { fila: e?.texto });
+        check(`${tag}: ${nombre}: ${texto} bloquea con los nombres de los materiales y «Ir al campo» (MB-E32.6; MB-E33.3: la zona de la tablestaca llega a 2H)`, !!e && e.estado === 'block' && new RegExp(`2 materiales .*hasta ${nombre === 'Tablestaca en voladizo' ? '20,00' : '10,00'} m bajo el fondo`).test(e.texto) && /«Estrato débil»/.test(e.texto) && /Ir al campo/.test(e.texto), { fila: e?.texto });
       }
       if (clave === 'fina') await shot(page, 'capa-fina');
       await dialogo(page).getByRole('button', { name: 'Cancelar', exact: true }).click();

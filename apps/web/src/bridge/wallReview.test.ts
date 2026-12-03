@@ -26,6 +26,7 @@ import {
   originSignature,
   parseWallState,
   percentText,
+  PILES_TEXT,
   plainSymbols,
   PUBLISHED_EXAMPLES,
   publishedExampleOf,
@@ -235,7 +236,7 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
   // El origen que P3-R2 da al berlinés de FHWA: la franja rígida va de la coronación (y = 10) al fondo (y = 0) y el pie es la punta de la
   // pila, (0; −2), por debajo de ella. Con la representación que escribe el puente.
   const REPRESENTATION =
-    'Representación: franja rígida solo desde la coronación hasta el fondo; bajo el fondo las pilas no se cuentan (conservador) y la superficie puede pasar entre ellas. En el talud, el terreno retenido queda a la izquierda (x < 0).';
+    'Representación: franja rígida solo desde la coronación hasta el fondo; la superficie puede pasar entre las pilas. Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo. En el talud, el terreno retenido queda a la izquierda (x < 0).';
   const PILES: WallOrigin = { regions: '[]', rigid: [[[-0.6, 0], [0, 0], [0, 10], [-0.6, 10]]], foot: [0, -2], anchors: [], representation: REPRESENTATION };
   // La superficie crítica de FHWA ej. 1 con esa representación (Bishop 1,5633, Spencer 1,5752, M-P 1,5834, medida con el WASM): un círculo
   // que a x = 0 pasa por y = −0,2385.
@@ -275,8 +276,9 @@ describe('la punta de las pilas bajo la franja rígida: «corta el tramo empotra
     );
     expect(t.status).not.toContain('pasa bajo el pie');
     expect(t.status).not.toMatch(/conservador/);
-    // La representación del origen se muestra tal cual, y la línea de FHWA sigue calculada (con el mínimo del resultado).
-    expect(t.details).toContain(REPRESENTATION);
+    // La representación del origen se muestra sin repetir el texto de las pilas, que ya está en el estado (MB-E33.6), y la línea de FHWA sigue calculada.
+    expect(t.details).toContain(REPRESENTATION.replace(` ${PILES_TEXT}`, ''));
+    expect(t.details.join(' ')).not.toContain('no se modelan');
     expect(t.validation[1]).toBe('FHWA-IF-99-015, ej. 1: el motor da 1,563 frente a 2,5 publicado (−37,5 %), sin validar: la fuente no da método ni superficie.');
   });
 
@@ -729,7 +731,31 @@ describe('searchMinima con el resultado circular vigente conservado (MB-E32.2, R
     const review = reviewWall(o, after, ctx())!;
     const t = reviewText(review, o, after, 'x', baseline);
     expect(t.search).toContain('FS mínimo de las dos búsquedas: 1,120 (Spencer, superficie no circular). Circular 1,563 (Bishop simplificado); no circular 1,120 (Spencer).');
-    expect(reviewText(review, o, after, 'x').search).toContain('Circular 1,575 (Spencer); no circular 1,120 (Spencer).');
+  });
+
+  it('MB-E33.5 (R-W-05): sin el resultado circular de antes (tras editar y recalcular), el texto nombra lo que se comparó y no dice «el mínimo de las dos búsquedas»', () => {
+    const o: WallOrigin = BERLIN;
+    const review = reviewWall(o, after, ctx())!;
+    const t = reviewText(review, o, after, 'x'); // sin el previo: Bishop no se calculó en esta corrida
+    expect(t.search).toBe('FS mínimo de esta corrida: 1,120 (Spencer, superficie no circular). Circular 1,575 (Spencer; Bishop no se calculó en esta corrida); no circular 1,120 (Spencer).');
+    expect(t.search).not.toContain('de las dos búsquedas');
+    // Con el previo conservado, el circular es el completo (Bishop incluido) y el texto lo dice como siempre.
+    expect(reviewText(review, o, after, 'x', baseline).search).toContain('FS mínimo de las dos búsquedas: 1,120');
+    expect(reviewText(review, o, after, 'x', baseline).search).not.toContain('no se calculó');
+    expect(searchMinima(after).circularFrom).toBe('seeds');
+    expect(searchMinima(after, baseline).circularFrom).toBe('previous');
+    expect(searchMinima(report(circleResult('bishop', arcThroughBack(-2.2), { fos: 1.5 }))).circularFrom).toBeNull(); // sin búsqueda no circular el circular es el de la corrida: no hay nada que rotular
+  });
+
+  it('MB-E33.5: el PDF y el Informe dicen lo mismo; con el mínimo en el circular, el rótulo también nombra el método y avisa de Bishop', () => {
+    const o: WallOrigin = BERLIN;
+    const noGain = report(withNc('spencer', 1.575, 1.6), withNc('morgenstern_price', 1.583, 1.7));
+    const review = reviewWall(o, noGain, ctx())!;
+    const text = reviewText(review, o, noGain, 'x');
+    expect(text.search).toBe('FS mínimo de esta corrida: 1,575 (Spencer, superficie circular). Circular 1,575 (Spencer; Bishop no se calculó en esta corrida); no circular 1,600 (Spencer).');
+    const paragraphs = reviewSection(review, text).paragraphs;
+    expect(paragraphs.some((p) => p.includes('Bishop no se calculó en esta corrida'))).toBe(true);
+    expect(paragraphs.join(' ')).not.toContain('de las dos búsquedas');
   });
 });
 
@@ -827,7 +853,7 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
       search: { evaluated: 1, valid: 1, non_circular: { seeds: 3, evaluated: 9, seed_fos: 2.0467, polyline_fos: 1.6285 } },
     });
     const t = text(report(nc), { ...BERLIN, example: 'fhwa_ejemplo_1' }, 'Estabilidad global de «FHWA-IF-99-015»');
-    expect(t.search).toBe('FS mínimo de las dos búsquedas: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer); no circular 1,629 (Spencer).');
+    expect(t.search).toBe('FS mínimo de esta corrida: 1,629 (Spencer, superficie no circular). Circular 2,047 (Spencer; Bishop no se calculó en esta corrida); no circular 1,629 (Spencer).');
     expect(t.notes).toEqual([NOT_A_DESIGN_TEXT, FS_REQUIRED_TEXT]);
     expect(t.validation[1]).toContain('el motor da 1,629 frente a 2,5 publicado (−34,9 %)');
     // MB-E32.4: cita los dos métodos, Spencer 1,457 y M-P 1,342, frente a 1,58.
@@ -911,7 +937,7 @@ describe('textos de la revisión (MB-E31.2, .5, .6 y .11)', () => {
       const r = report(nc('spencer', 1.11, ['negative_lambda']));
       const review = reviewWall(BERLIN, r, ctx())!;
       const paragraphs = reviewSection(review, reviewText(review, BERLIN, r, 'x')).paragraphs;
-      const i = paragraphs.findIndex((p) => p.startsWith('FS mínimo de las dos búsquedas'));
+      const i = paragraphs.findIndex((p) => p.startsWith('FS mínimo de esta corrida'));
       expect(paragraphs[i]!.endsWith(ENGINE_FLAGGED_TEXT)).toBe(true);
       expect(paragraphs[i + 1]).toBe(NON_CIRCULAR_FIXED_TEXT);
     });
