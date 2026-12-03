@@ -143,10 +143,11 @@ describe('MB-E33.10.e y MB-E33.11.b · «Solo cambiar la etiqueta» (units/set) 
     }
   });
 
-  it('con el muro por id y nombre la etiqueta no lo desprotege: el invariante la acepta (la regla de 10.e ya no es aparte)', () => {
-    const next = reduce(fresh(withWall(wall())), { type: 'units/set', units: 'imperial' });
-    expect(next.refusal).toBeUndefined();
-    expect(next.doc.units).toBe('imperial');
+  it('MB-E33.11.d: con el muro por id y nombre (el del puente) la etiqueta tampoco se acepta: le cambiaría la resistencia', () => {
+    const s = fresh(withWall(wall()));
+    const next = reduce(s, { type: 'units/set', units: 'imperial' });
+    expect(next.refusal).toEqual({ n: 1, text: T_CONVERT });
+    expect(next.doc).toBe(s.doc);
   });
 
   it('un sistema sin convención: «SI» entra sin tocar el muro; la imperial se rechaza con el texto de qué hacer primero', () => {

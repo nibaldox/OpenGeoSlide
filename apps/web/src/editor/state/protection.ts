@@ -69,23 +69,26 @@ function unitsCreatesText(name: string): string {
 
 /**
  * El texto de por qué «Solo cambiar la etiqueta» a `to` no se ofrece, o `null` si se ofrece. La decide el invariante (`protectionBreach`) sobre el
- * documento tal como quedaría con la etiqueta nueva y los mismos números (la misma función que usa el reductor, no una regla aparte). El texto dice qué
- * hacer: convertir (sistema conocido), fijar «SI» primero (sistema sin convención), o quitar el material del muro que ninguna región usa.
+ * documento tal como quedaría con la etiqueta nueva y los mismos números (la misma función que usa el reductor), y además (MB-E33.11.d) se rechaza si
+ * el cambio altera la cohesión en kPa de algún material del muro, aunque siga protegido por su id y su nombre: pasar entre SI (o un sistema sin
+ * convención) e imperial. El texto dice qué hacer: convertir (sistema conocido), fijar «SI» primero (sistema sin convención), o quitar el material del
+ * muro que ninguna región usa.
  */
 export function unitsLabelRefusal(doc: Pick<ModelDoc, 'materials' | 'units' | 'regions'>, to: string): string | null {
   if ((doc.units ?? 'SI') === to) return null;
-  const after = { materials: doc.materials, units: to };
-  const breach = protectionBreach(doc, after);
-  if (breach === null) return null;
+  const breach = protectionBreach(doc, { materials: doc.materials, units: to });
   const was = doc.materials ?? [];
   if (breach === 'created') {
     const m = was.find((x) => !isRigidMaterial(x, doc.units) && isRigidMaterial(x, to));
     return unitsCreatesText(m?.name ?? '');
   }
+  // Los materiales del muro que el cambio desprotege o cuya resistencia en kPa cambiaría (la etiqueta imperial lee los mismos números como psf).
+  const alters = isImperialUnits(doc.units) !== isImperialUnits(to);
+  const lost = was.filter((m) => isRigidMaterial(m, doc.units) && (alters || !isRigidMaterial(m, to)));
+  if (lost.length === 0) return null;
   const u = doc.units;
   if (u !== undefined && u !== null && u !== 'SI' && !isImperialUnits(u)) return UNITS_SI_FIRST_TEXT; // sin convención conocida
-  const lost = was.filter((m) => isRigidMaterial(m, doc.units) && !isRigidMaterial(m, to));
   const used = new Set((doc.regions ?? []).map((r) => r.material));
   const unused = lost.find((m) => !used.has(m.id));
-  return lost.length > 0 && unused !== undefined && !lost.some((m) => used.has(m.id)) ? unitsUnusedText(unused.name) : UNITS_CONVERT_TEXT;
+  return unused !== undefined && !lost.some((m) => used.has(m.id)) ? unitsUnusedText(unused.name) : UNITS_CONVERT_TEXT;
 }

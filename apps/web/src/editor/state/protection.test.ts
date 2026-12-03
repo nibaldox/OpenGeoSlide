@@ -117,8 +117,20 @@ describe('unitsLabelRefusal', () => {
     expect(unitsLabelRefusal(model([base({ cohesion: 5000, friction_angle: 30 })], ['arena'], 'imperial'), 'SI')).toBeNull();
   });
 
-  it('el muro por id y nombre no pierde la protección con la etiqueta: lo decide el invariante, no una regla aparte', () => {
-    expect(unitsLabelRefusal(model([base(), wallB()], ['arena', RIGID_MATERIAL_ID]), 'imperial')).toBeNull();
+  it('MB-E33.11.d: el muro por id y nombre (el del puente) conserva la protección pero la etiqueta le cambiaría la resistencia: se deshabilita', () => {
+    expect(unitsLabelRefusal(model([base(), wallB()], ['arena', RIGID_MATERIAL_ID]), 'imperial')).toBe(T_CONVERT);
+    const puente = wallB({ cohesion: RIGID_COHESION, friction_angle: RIGID_FRICTION });
+    expect(unitsLabelRefusal(model([base(), puente], ['arena', RIGID_MATERIAL_ID]), 'imperial')).toBe(T_CONVERT);
+    expect(unitsLabelRefusal(model([base(), puente], ['arena', RIGID_MATERIAL_ID], 'imperial'), 'SI')).toBe(T_CONVERT);
+  });
+
+  it('MB-E33.11.d: sin convención («kPa») a «SI» no cambia la cohesión en kPa: se ofrece, también con el muro por id y nombre', () => {
+    expect(unitsLabelRefusal(model([base(), wallB()], ['arena', RIGID_MATERIAL_ID], 'kPa'), 'SI')).toBeNull();
+    expect(unitsLabelRefusal(model([base(), wallB()], ['arena', RIGID_MATERIAL_ID], 'kPa'), 'imperial')).toBe(T_SI_FIRST);
+  });
+
+  it('MB-E33.11.d: el muro por id y nombre sin región nombra el material (misma prioridad que 11.b)', () => {
+    expect(unitsLabelRefusal(model([base(), wallB()], ['arena']), 'imperial')).toBe(T_UNUSED('Muro (región rígida)'));
   });
 
   it('sistema sin convención conocida: «SI» se ofrece (el muro ya cuenta en SI) y la imperial dice qué hacer primero', () => {

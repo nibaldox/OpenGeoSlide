@@ -60,6 +60,14 @@ describe('unitsDialogFor · los tres casos de MB-E33.11.b', () => {
     expect(JSON.stringify(d)).not.toContain(T_OLD);
   });
 
+  it('MB-E33.11.d: el muro del puente (id y nombre) también deshabilita la etiqueta a imperial', () => {
+    const d = known();
+    const puente = { ...d, materials: d.materials.map((m) => (m.id === 'hormigon-q' ? { ...m, id: 'muro-rigido', name: 'Muro (región rígida)' } : m)), regions: d.regions.map((r) => (r.material === 'hormigon-q' ? { ...r, material: 'muro-rigido' } : r)) };
+    const x = unitsDialogFor(puente, 'imperial');
+    expect(label(x).disabled).toBe(true);
+    expect(label(x).description).toBe(T_CONVERT);
+  });
+
   it('sin muro todo queda habilitado, con la advertencia de siempre en la etiqueta', () => {
     for (const to of ['imperial'] as const) {
       const d = unitsDialogFor(noWall(), to);
