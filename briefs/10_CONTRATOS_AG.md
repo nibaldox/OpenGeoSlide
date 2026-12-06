@@ -641,6 +641,40 @@ integra hasta resolverlos y verificar de nuevo; una cota estimada no se denomina
    medir cualquier cambio de coste. El fallo de estimador en una matriz TPS concreta y otros efectos del informe siguen
    hipótesis hasta reproducirlos. No modificar la física de desembalse ni hacer push.
 
+### E20i · Desembalse: presión seca, diagnóstico de caras y oráculo
+
+La revisión independiente de `09087171554e6a6f005c83760b836322b54d78e0` (`W2-FA1..FA6`) no aprobó la rama.
+El coordinador reprodujo FA1–FA3 con su CLI congelado y también confirmó que el supuesto Spencer de la herramienta
+es en realidad M-P con función por defecto. No integrar hasta corregir y repetir contramodelos y puertas.
+
+1. **`dry` prevalece también con B̄:** en un material `piezometric: "dry"` admitido (sin `bbar` ni `drawdown` en
+   ese material), `u=0` en todas las etapas, independientemente del método global. La regla debe actuar antes de
+   seleccionar contacto y evaluar SHANSEP, sin alterar otros materiales. `cm_fa1_bbar_dry.ogs.json`: 5 dovelas secas
+   hoy reciben `u=210..1282 psf`, exactamente como al eliminar `dry`, con salida convergida; se exige cero. Cubrir MC,
+   SHANSEP, interfaces, ambos sentidos, DWW/1970/B̄ y búsquedas. La ruta estática `dry` depende de W1a: no se pide
+   implementarla aquí, solo comprobar que no se altera y señalar el stub si corresponde. La salida sin el campo sigue
+   su semántica ordinaria. Elige la implementación por invariante; la solución sugerida por el revisor es hipótesis,
+   no requisito.
+2. **Diagnósticos de caras congruentes con la etapa gobernante:** los modelos evaluados y el contexto de
+   `interslice_shear_ratio` deben corresponder a la misma etapa que generó las dovelas y fuerzas, incluyendo línea de
+   peso y semántica de presión y resistencia pertinentes; la API pública debe coincidir con el informe. No cambiar el
+   FS solo para corregir el aviso E13k. El coordinador reprodujo: en FA2 dos modelos con peso y dovelas idénticos dan
+   falso aviso solo en el de desembalse; en FA3 B̄=0 y estático equivalente dan la misma FS y dovelas, pero el de
+   desembalse omite el aviso `interslice_shear_exceeds_strength`. Convertir ambos en regresiones, con espejo y B̄.
+   **No extrapolar sin fundamento una fuerza hidráulica externa desde la regla de presión interna ni suponer `τff`
+   en una cara:** deducir el diagnóstico de la formulación vigente de E13k, contrastar con una referencia o, si no hay
+   definición respaldada para una etapa, desactivar expresamente el diagnóstico de esa combinación con aviso claro en
+   vez de afirmar silenciosamente que pasó. Diferenciar el caso con `γsat` retenido del cambio de `u`.
+3. **Oráculo y documentación:** `e20g_oracle_xslope.py` compara XSLOPE Spencer con OGS M-P por defecto `half_sine`.
+   Igualar efectivamente los métodos (Spencer vs Spencer, o M-P `constant`) y recalcular todas las cifras desde ambos
+   modelos con γw y n iguales; no copiar la cifra anterior. El coordinador verificó en n=400/γsat=140 el motor
+   Spencer `1.4467098186066598` y M-P `half_sine` `1.4465599579337054`. Corregir texto del ejemplo que dice que el
+   peso retenido «baja» FS cuando sus propias cifras suben; no convertir el signo en regla general.
+4. Reproducir también las hipótesis numéricas FA6 (finitud cerca de `phi_r=90°` y overflow), y corregir lo demostrado
+   sin permitir una etapa convergida con no finitos; preservar la semántica de los casos normales. Repetir las
+   regresiones E20c/E20g, controles con/sin γsat, filas AG2, unidades, identidad 0/232, esquema, docs y oráculo; probar
+   que cada regresión falla al revertir su corrección. Documentar límites y lo que quede sin resolver, sin push.
+
 ### E20g · Peso total retenido durante desembalse rápido
 
 **Decisión explícita del usuario:** conservar el peso de cada dovela según la línea inicial durante las etapas e
