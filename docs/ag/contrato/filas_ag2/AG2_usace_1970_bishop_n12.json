@@ -1,0 +1,97 @@
+{
+  "id": "AG2_usace_1970_bishop_n12",
+  "capability": "rapid_drawdown",
+  "gate": "prototype",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_1970_bishop_n12",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, método de 1970 con Bishop, 12 dovelas",
+      "notes": "Fila AG2 AG2_usace_1970_bishop_n12 (X57_run.py: AG2-USACE-G5-ACE1970, `ace1970_bishop`). El EM resuelve el 1970 con el método sueco modificado (1,35): ver AG2_usace_1970_publicado_retenida."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "usace_2_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.2400247586,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.2400247586
+    },
+    "warnings": [],
+    "rel_tol": 1e-06
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 1.2400247586,
+    "n_slices": 14,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.2400247586
+    },
+    "drained_slices": 0,
+    "kc_flags": {},
+    "fos_tol_1e5": 1.2400247523
+  },
+  "provenance": "X57_run.py sec_usace (ace1970_bishop) y sec_usace_filas (AG2-USACE-G5-ACE1970)",
+  "notes": "Método de 1970 (G-18 y G-19): dos etapas, s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r). Con Bishop da 1,24, no el 1,35 del EM (que usa el sueco modificado con θ = 19,4°). Solo se asevera contra el prototipo (1e-6)."
+}

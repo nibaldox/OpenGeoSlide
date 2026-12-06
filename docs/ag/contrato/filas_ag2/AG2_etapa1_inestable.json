@@ -1,0 +1,103 @@
+{
+  "id": "AG2_etapa1_inestable",
+  "capability": "rapid_drawdown",
+  "gate": "prototype",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_etapa1_inestable",
+      "title": "USACE con φ′ = 14°: la etapa 1 ya es inestable (F₁ < 1), DWW con Bishop, 40 dovelas",
+      "notes": "Fila AG2 AG2_etapa1_inestable (X57 §6 I4: USACE_phi14_etapa1_inestable). F₁ < 1 equivale a Kc > Kf en toda dovela: aviso y se continúa, con Kc acotado (E20b §2 y §3)."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 14.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 40,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 0.5417138276,
+    "stages": {
+      "1": 0.9503151524,
+      "2": 0.5424844994,
+      "3": 0.5417138276
+    },
+    "warnings": ["rapid_drawdown_stage1_unstable", "rapid_drawdown_kc_clamped"],
+    "rel_tol": 1e-06
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 0.5417138276,
+    "n_slices": 42,
+    "stages": {
+      "1": 0.9503151524,
+      "2": 0.5424844994,
+      "3": 0.5417138276
+    },
+    "drained_slices": 1,
+    "kc_flags": {
+      "kc_clamped_kf": 42
+    },
+    "kc_clamped_slices": 42,
+    "fos_sin_acotar_tol_1e5": 0.4561387597,
+    "fos_tol_1e5": 0.5417138111
+  },
+  "provenance": "X57_run.py sec_identidades (I4, sintéticos: USACE_phi14_etapa1_inestable)",
+  "notes": "F₁ = 0.9503 < 1: avisos `rapid_drawdown_stage1_unstable` y `rapid_drawdown_kc_clamped` (42 dovelas acotadas). Resultado conservador: FS final 0.5417 con acotado y 0.4561 sin acotar (`prototype.fos_sin_acotar_tol_1e5`). xslope trata F₁ < 1 como error; aquí se decide avisar y continuar (E20b §2)."
+}

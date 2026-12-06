@@ -1,0 +1,107 @@
+{
+  "id": "AG2_usace_dww_publicado",
+  "capability": "rapid_drawdown",
+  "gate": "published",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_dww_publicado",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW, cifras publicadas",
+      "notes": "Fila AG2 AG2_usace_dww_publicado; modelo idéntico a AG2_usace_dww_bishop_n12."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.44,
+    "stages": {
+      "2": 1.52,
+      "3": 1.44
+    },
+    "rel_tol": 0.01
+  },
+  "oracle": null,
+  "published": {
+    "value": 1.44,
+    "source": "USACE EM 1110-2-1902 (2003), ap. G (ejemplo de las figs. G-5 a G-13), etapas 2 y 3 (1,52 y 1,44); Slide2 Verification #96 (DWW, 12 dovelas): 1,443",
+    "method": "bishop",
+    "stages": {
+      "1": 2.2,
+      "2": 1.52,
+      "3": 1.44
+    },
+    "slide2_96": 1.443
+  },
+  "prototype": {
+    "fos": 1.4427540958,
+    "n_slices": 14,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.5231975093,
+      "3": 1.4427540958
+    },
+    "drained_slices": 3,
+    "kc_flags": {},
+    "fos_tol_1e5": 1.442754074
+  },
+  "provenance": "X57_run.py sec_usace_filas (published de AG2-USACE-G5-DWW-BISHOP)",
+  "notes": "Etapas 2 y 3 del EM a 1 %; la etapa 1 (2,20, EM da 2 cifras) queda +1.1% y no se asevera. Slide2 #96: 1,443 (prototipo -0.02%). SLOPE/W: 1,46."
+}

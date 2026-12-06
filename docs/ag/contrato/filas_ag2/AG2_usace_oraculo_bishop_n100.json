@@ -1,0 +1,119 @@
+{
+  "id": "AG2_usace_oraculo_bishop_n100",
+  "capability": "rapid_drawdown",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_oraculo_bishop_n100",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW con Bishop, 100 dovelas, oráculo cSlope 0f07e7a (WASM)",
+      "notes": "Fila AG2 AG2_usace_oraculo_bishop_n100. Geometría del EM (figs. G-5 y G-6) con R = 209,9 ft, como `coord_probe_rd.py`. N = 100 en ambos programas."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 100,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 209.9
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.4334759501,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "source": "0f07e7a",
+    "version": "0.1.0 (WASM de la fuente)",
+    "settings": {
+      "commit": "0f07e7a",
+      "wasm_sha256": "90c1a27b99db8afb1d8969dcbc6ce0bea35d9ba5028eb9d09950ddc0920c5905",
+      "wasm_build_source_hash": "c01275893e7f8a35526230af00a237324c9c912c210c6bee604230cde1db83ad",
+      "runner": "node + cslope_wasm.js (run_analysis)",
+      "method": "Bishop",
+      "interslice": null,
+      "slices": 100,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "surface": "círculo fijo (169,5; 210,0; 209,9) ft",
+      "definition": "geometría del EM en SI (round 4 decimales), como coord_probe_rd.py",
+      "water_unit_weight": "9.807 (por omisión de cSlope; 62,4 pcf = 9,8022)",
+      "fos_water_unit_weight_62_4_pcf": 1.4338330768,
+      "dev_water_unit_weight": 0.00024913,
+      "reference_coordinator": 1.43348,
+      "dev_vs_reference": -2.83e-06,
+      "xslope": {
+        "version": "1.1.0",
+        "method": "bishop",
+        "n_slices": 100,
+        "stages": {
+          "1": 2.1958259131,
+          "2": 1.5116962348,
+          "3": 1.4334641573
+        },
+        "fos": 1.4334641573,
+        "dev_vs_wasm": -8.23e-06,
+        "source": "geometría del EM (no el .sli); d y ψ de G-5/G-6"
+      }
+    },
+    "fos": 1.4334759501,
+    "n_slices": 101
+  },
+  "published": null,
+  "prototype": null,
+  "provenance": "X57/coord_probe_rd.py + coord_probe_rd_wasm.mjs (cSlope 0f07e7a ejecutado); X57_run.py xslope_usace (contraste)",
+  "notes": "Oráculo (F10.11, E20b §8): cifra de cSlope 0f07e7a (WASM) recalculada aquí; referencia del coordinador 1.43348 (desviación -2.8e-06). cSlope usa γw = 9,807 kN/m³ por omisión y el modelo 62,4 pcf (= 9,8022): con γw igualado el WASM da 1.43383 (+2.5e-04), dentro de la tolerancia de 1e-3. La rueda `cslope 0.1.0` no se usa: su envolvente de Kc = 1 no lleva cos φ′. xslope 1.1.0 se arma desde la geometría del EM (no desde el .sli) y queda en `oracle.settings.xslope`. `analysis.tolerance` 1e-5, el de las dos corridas."
+}
