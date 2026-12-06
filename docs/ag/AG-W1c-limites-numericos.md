@@ -11,8 +11,14 @@ expansiones. Una consulta que al normalizarse resulta subnormal o no finita se r
 en el triángulo unidad. No es un diagnóstico de punto exterior. La conversión de unidades de presión también se
 comprueba antes de recortar valores negativos, para no transformar un desbordamiento negativo en cero.
 
-El control de residuo TPS detecta algunas matrices singulares o mal condicionadas, pero **un residuo pequeño no
-certifica el error hacia adelante de todas las matrices mal condicionadas**. Las comparaciones de las pruebas cubren
+El control del sistema TPS comprueba las filas de nodos y las tres restricciones `Pᵀw = 0`, con tolerancia de
+residuo `1e-9` respecto a la magnitud de los datos (con piso 1). La spline usa una traslación y una escala uniforme
+por potencia de dos según la extensión de los puntos, para no condicionar el núcleo por la distancia al origen.
+Este control detecta algunas matrices singulares o mal condicionadas, pero **un residuo pequeño no
+certifica el error hacia adelante de todas las matrices mal condicionadas**. Para los seis nodos cercanos del
+contramodelo E20e F04, antes del cambio la salida Rust en `(2.5, 2.5)` era `-3001.8972748993483`, mientras
+`Decimal.from_float` a 100 dígitos da `-3001.9639730941094`; la nueva construcción rechaza ese sistema. El oráculo
+reproducible es `verification/tools/check_ag_w1c_tps_decimal.py`. Las comparaciones de las pruebas cubren
 los conjuntos y escalas indicados, no todos los datos finitos ni cualquier extrapolación. Una validación independiente
 del condicionamiento y más barridos adversariales son necesarios antes de afirmar esa garantía general. El TIN se
 construye incrementalmente y localiza consultas por recorrido de triángulos; la solución TPS usa una matriz densa.
