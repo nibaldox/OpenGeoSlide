@@ -4791,7 +4791,9 @@ demás; la 3 devuelve a drenadas las dovelas cuya resistencia drenada `s_d` qued
 FS final (si ninguna pasa, manda `F₂`). Con `usace_2_stage` son las dos primeras etapas, con
 `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con los pesos, el agua embalsada y el
 empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la columna de agua
-retirada sobre el terreno (recortada a `u ≥ 0`). Si la etapa 1 no converge, la superficie no tiene FS y el informe lleva el
+retirada sobre el terreno (recortada a `u ≥ 0`). Aquí `bbar: 0` **no** es neutro: el material conserva la presión de antes
+(no disipa nada), mientras que un material sin `bbar` drena con la línea de después; el `bbar: 0` neutro de F10.1 es el de
+las cargas (F10.5). Si la etapa 1 no converge, la superficie no tiene FS y el informe lleva el
 estado de esa etapa; con `F₁ < 1` avisa `rapid_drawdown_stage1_unstable` y continúa (descartarla subiría el mínimo de la
 búsqueda). La búsqueda minimiza el FS final: cada candidato corre sus etapas. Un material con `piezometric: "dry"` está seco
 en todas las etapas; con `unit_weight_sat` se rechaza con desembalse, porque su regla de peso (F10.2.5) aún no está.
