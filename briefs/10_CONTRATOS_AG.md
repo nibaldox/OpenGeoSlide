@@ -441,7 +441,8 @@ apoyo. El coordinador la reprodujo:
      - `rapid_drawdown_u_clipped`
    - Informativo: `rapid_drawdown_no_undrained`, para DWW o 1970 sin ningún material con `drawdown`, o B̄ sin ningún
      material con `bbar`. El desembalse no cambia la resistencia, así que la función estaría ausente.
-8. **Filas** (las arma el redactor de filas en `docs/ag/contrato/filas/`, con la forma de F10.11 y el prefijo `AG2-`):
+8. **Filas** (las arma el redactor de filas en `docs/ag/contrato/filas_ag2/`, con su propio `INDEX.json` y la forma de
+   F10.11. Van aparte porque los tipos de AG-0 todavía no leen `rapid_drawdown`; AG2-0 las conecta al arnés):
 
    | Puerta | Fila | Criterio |
    |---|---|---|
