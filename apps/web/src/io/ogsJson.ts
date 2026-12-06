@@ -100,6 +100,8 @@ const MATERIAL_HB_KEYS = ['ucs', 'gsi', 'mi', 'disturbance'] as const;
 const MATERIAL_V06_KEYS = [...MATERIAL_HB_KEYS, 'shansep'] as const;
 /** Campos de material de la v0.8 (F8.1), en el orden de F8.1 y de `Material` en el motor (F8.9). */
 const MATERIAL_V08_KEYS = ['phi_r', 'jrc', 'jcs', 'strength_curve', 'anisotropy', 'joints', 'residual'] as const;
+/** Campos de material de la v0.10 (F10.1, AG-1 y E20b §1, AG-2), en el orden de la lista de F10.1 y de `Material` en el motor. */
+const MATERIAL_V10_KEYS = ['piezometric', 'pore_grid', 'hu', 'bbar', 'bbar_fill', 'drawdown'] as const;
 const MATERIAL_KEYS = [
   'id',
   'name',
@@ -113,6 +115,7 @@ const MATERIAL_KEYS = [
   ...MATERIAL_V03_KEYS,
   ...MATERIAL_V06_KEYS,
   ...MATERIAL_V08_KEYS,
+  ...MATERIAL_V10_KEYS,
 ] as const;
 // v0.8 (F8.5, F8.6): una junta y su resistencia, con el orden de `JointSpec` y `JointStrength` (F8.9), y la residual.
 const JOINT_KEYS = ['dip', 'dip_direction', 'a', 'b', 'strength'] as const;
@@ -124,8 +127,11 @@ const STRENGTH_STATES: readonly string[] = ['peak', 'residual'];
 const SHANSEP_KEYS = ['ratio', 'exponent', 'ocr', 'pop', 'ocr_by_elevation'] as const;
 const SHANSEP_OPTIONAL_KEYS = ['exponent', 'ocr', 'pop', 'ocr_by_elevation'] as const;
 const REGION_KEYS = ['material', 'polygon'] as const;
-const WATER_KEYS = ['unit_weight', 'piezometric_line'] as const;
-const UDL_KEYS = ['type', 'id', 'x1', 'x2', 'q'] as const;
+const WATER_KEYS = ['unit_weight', 'piezometric_line', 'piezometrics', 'pore_grids'] as const;
+// v0.10 (F10.2, F10.4): una piezométrica con nombre y una grilla de presiones, con el orden de `PiezometricSpec` y `PoreGridSpec` en el motor.
+const PIEZOMETRIC_KEYS = ['id', 'line'] as const;
+const PORE_GRID_KEYS = ['id', 'quantity', 'points', 'interpolation', 'outside'] as const;
+const UDL_KEYS = ['type', 'id', 'x1', 'x2', 'q', 'excess_pore_pressure'] as const;
 const LINE_LOAD_KEYS = ['type', 'id', 'x', 'p', 'angle'] as const;
 // Refuerzos (v0.4, F4.2): `type` primero, como el motor (serde con `tag = "type"`). Cada variante rechaza las claves de las otras.
 const REINFORCEMENT_COMMON_KEYS = ['type', 'id', 'x1', 'y1', 'x2', 'y2', 'application'] as const;
@@ -156,12 +162,17 @@ const ANALYSIS_KEYS = [
   'tension_crack',
   'strength_state',
   'probabilistic',
+  'rapid_drawdown',
 ] as const;
+// v0.10 (E20b §1): el desembalse rápido y la envolvente R del material, con el orden de `RapidDrawdown` y `DrawdownEnvelope` en el motor.
+const RAPID_DRAWDOWN_KEYS = ['method', 'piezometric_line_before'] as const;
+const DRAWDOWN_KEYS = ['c_r', 'phi_r'] as const;
 // v0.9 (F9.1, PROPUESTA §5.1): el orden de campos de `ProbabilisticSpec` y sus partes. `target` es un registro plano (E-05).
 const PROB_KEYS = ['variables', 'correlations', 'reliability', 'sensitivity'] as const;
 const PROB_VARIABLE_KEYS = ['id', 'target', 'dist', 'sd', 'min', 'max', 'source'] as const;
 const PROB_VARIABLE_OPTIONAL_KEYS = ['sd', 'min', 'max', 'source'] as const;
-const PROB_TARGET_KEYS = ['material', 'param', 'water', 'seismic'] as const;
+// v0.10 (F10.9): `piezometric` es el único campo de la 0.10 que vive dentro del bloque de la 0.9.
+const PROB_TARGET_KEYS = ['material', 'param', 'water', 'seismic', 'piezometric'] as const;
 const PROB_CORRELATION_KEYS = ['a', 'b', 'rho'] as const;
 const PROB_RELIABILITY_KEYS = ['method', 'samples', 'seed', 'mode', 'store_samples'] as const;
 const PROB_RELIABILITY_OPTIONAL_KEYS = ['samples', 'seed', 'mode', 'store_samples'] as const;
@@ -694,6 +705,7 @@ const analysisSub: Sub = (v, path, ctx) => {
     seismic: orderedWith(SEISMIC_KEYS),
     interslice: orderedWith(INTERSLICE_KEYS),
     tension_crack: orderedWith(CRACK_KEYS),
+    rapid_drawdown: orderedWith(RAPID_DRAWDOWN_KEYS),
   })(v, path, ctx);
   if (isRecord(out) && out.interslice === null) delete out.interslice;
   // Un `null` es ausente (como en el motor): la grieta vacía no se escribe.
@@ -702,6 +714,8 @@ const analysisSub: Sub = (v, path, ctx) => {
   if (isRecord(out) && out.strength_state === null) delete out.strength_state;
   // v0.9: `probabilistic: null` es ausente.
   if (isRecord(out) && out.probabilistic === null) delete out.probabilistic;
+  // v0.10 (E20b §1): `rapid_drawdown: null` es ausente.
+  if (isRecord(out) && out.rapid_drawdown === null) delete out.rapid_drawdown;
   return out;
 };
 
@@ -710,10 +724,13 @@ const shansepSub: Sub = dropNull(orderedWith(SHANSEP_KEYS), SHANSEP_OPTIONAL_KEY
 const residualSub: Sub = orderedWith(RESIDUAL_KEYS);
 const jointStrengthSub: Sub = dropNull(orderedWith(JOINT_STRENGTH_KEYS, { residual: residualSub }), JOINT_STRENGTH_OPTIONAL_KEYS);
 const jointSub: Sub = orderedWith(JOINT_KEYS, { strength: jointStrengthSub });
+// v0.10 (F10.1, E20b §1): los campos de la 0.10 del material son opcionales y un `null` es ausente.
 const materialSub: Sub = dropNull(
-  orderedWith(MATERIAL_KEYS, { shansep: shansepSub, joints: listOf(jointSub), residual: residualSub }),
-  ['role', ...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS, ...MATERIAL_V08_KEYS],
+  orderedWith(MATERIAL_KEYS, { shansep: shansepSub, joints: listOf(jointSub), residual: residualSub, drawdown: orderedWith(DRAWDOWN_KEYS) }),
+  ['role', ...MATERIAL_V03_KEYS, ...MATERIAL_V06_KEYS, ...MATERIAL_V08_KEYS, ...MATERIAL_V10_KEYS],
 );
+// v0.10 (F10.2, F10.4): las piezométricas con nombre y las grillas, con su orden interno. Un `null` se conserva como el de `piezometric_line`.
+const waterSub: Sub = orderedWith(WATER_KEYS, { piezometrics: listOf(orderedWith(PIEZOMETRIC_KEYS)), pore_grids: listOf(orderedWith(PORE_GRID_KEYS)) });
 
 const INTERSLICE_FUNCTIONS: readonly string[] = ['constant', 'half_sine', 'clipped_sine', 'trapezoidal', 'data_points'];
 
@@ -964,11 +981,12 @@ export function roleValueErrors(model: unknown): { path: string; text: string }[
 }
 
 /**
- * Campos de la v0.10 que usa un modelo (F10.1, AG-1; `first_v10_field` del motor), en el orden de la lista de F10.1:
+ * Campos de la v0.10 que usa un modelo (F10.1, AG-1 y E20b §1, AG-2; `first_v10_field` del motor), en el orden de la lista de F10.1:
  * 1. `water.piezometrics` y después `water.pore_grids`;
- * 2. material por material, en el orden de la lista: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`;
+ * 2. material por material, en el orden de la lista: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`, `drawdown`;
  * 3. carga por carga: `excess_pore_pressure`;
- * 4. variable por variable de `analysis.probabilistic`: `target.piezometric` (F10.9), el único campo de la v0.10 que vive dentro del bloque de la v0.9.
+ * 4. `analysis.rapid_drawdown`;
+ * 5. variable por variable de `analysis.probabilistic`: `target.piezometric` (F10.9), el único campo de la v0.10 que vive dentro del bloque de la v0.9.
  * Un `null` cuenta como ausente.
  */
 export function v10Fields(model: unknown): VersionField[] {
@@ -985,6 +1003,7 @@ export function v10Fields(model: unknown): VersionField[] {
       ['hu', 'el coeficiente Hu'],
       ['bbar', 'el coeficiente B̄'],
       ['bbar_fill', 'el relleno que genera exceso de presión'],
+      ['drawdown', 'la envolvente R del desembalse'],
     ];
     model.materials.forEach((m, i) => {
       if (!isRecord(m)) return;
@@ -1002,6 +1021,9 @@ export function v10Fields(model: unknown): VersionField[] {
         out.push({ path: `/loads/${i}/excess_pore_pressure`, field: `loads[${i}].excess_pore_pressure`, what: `el exceso de presión de la carga ${i + 1}` });
       }
     });
+  }
+  if (isRecord(model.analysis) && present(model.analysis.rapid_drawdown)) {
+    out.push({ path: '/analysis/rapid_drawdown', field: 'analysis.rapid_drawdown', what: 'el desembalse rápido' });
   }
   const spec = isRecord(model.analysis) ? model.analysis.probabilistic : undefined;
   if (isRecord(spec) && Array.isArray(spec.variables)) {
@@ -1057,7 +1079,7 @@ function canonicalObject(doc: ModelDoc, ctx: Ctx, version: OgsVersion): Rec {
     meta: orderedWith(META_KEYS),
     materials: listOf(materialSub),
     regions: listOf(orderedWith(REGION_KEYS)),
-    water: orderedWith(WATER_KEYS),
+    water: waterSub,
     loads: listOf(loadSub),
     reinforcements: listOf(reinforcementSub),
     slope: orderedWith(SLOPE_KEYS),

@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::methods::SolveStatus;
 use crate::model::{
     Application, Circle, IntersliceSpec, MethodKind, Point, ProbDist, ProbMode, ProbTarget,
-    ReliabilityMethod,
+    RapidDrawdownMethod, ReliabilityMethod,
 };
 use crate::search::SearchStats;
 use crate::slicer::Slice;
@@ -164,6 +164,35 @@ impl StrengthReport {
     }
 }
 
+/// One stage of the rapid drawdown (E20b §7): `stage` 1, 2 or 3, its factor of safety (`null` when it is not finite),
+/// the status of its solver and its iterations.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct RapidDrawdownStage {
+    pub stage: u32,
+    pub fos: Option<f64>,
+    pub status: SolveStatus,
+    pub iterations: usize,
+}
+
+/// `results[].rapid_drawdown` (E20b §7): the rapid drawdown of one method. Only with `analysis.rapid_drawdown`;
+/// without it the field is not serialized and the report is byte for byte the one of today.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RapidDrawdownReport {
+    pub method: RapidDrawdownMethod,
+    /// Every stage that ran, in order.
+    pub stages: Vec<RapidDrawdownStage>,
+    /// The final factor of safety: `F₃` when stage 3 ran, else `F₂`; `null` when it is not finite.
+    pub fos_final: Option<f64>,
+    /// The stage that governs the final factor of safety (`None` when stage 1 did not converge).
+    pub governing_stage: Option<u32>,
+    /// Slices of materials with `drawdown` that stage 3 moved to drained.
+    pub drained_slices: usize,
+    /// Slices whose `Kc` was carried to `[1, Kf]` (the note `rapid_drawdown_kc_clamped`).
+    pub kc_clamped: usize,
+    /// Slices that took the fallback `τff = mín(τ₁, τ_Kf)` (the note `rapid_drawdown_kc_fallback`).
+    pub kc_fallback: usize,
+}
+
 /// Result of one method.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MethodReport {
@@ -195,6 +224,10 @@ pub struct MethodReport {
     /// when the method has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strength: Option<StrengthReport>,
+    /// The rapid drawdown of this method (E20b §7, v0.10); omitted without `analysis.rapid_drawdown`, so the report is
+    /// byte for byte the one of today.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rapid_drawdown: Option<RapidDrawdownReport>,
 }
 
 /// Full report: one entry per method, in the order of `analysis.methods`.

@@ -225,6 +225,19 @@ y B̄ en [0, 1], tres puntos no colineales por grilla, ``extrapolate`` solo con 
 declare ``\"0.10\"``. Las versiones se comparan como el par de enteros (mayor, menor): ``\"0.9\" < \"0.10\"``. Mientras no llegue
 la ola de física, un modelo con un campo que la necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
 
+Desembalse rápido (formato 0.10, AG-2; solo el formato, las reglas y la salida, sin física todavía): ``analysis.rapid_drawdown``
+(``{method, piezometric_line_before}``, los dos obligatorios; ``method`` es ``duncan_3_stage``, ``usace_2_stage`` o ``bbar`` y la
+línea de antes sigue las reglas de la línea por defecto) y ``materials[i].drawdown`` (``{c_r, phi_r}``, la envolvente R en tensiones
+totales, solo en un material ``mohr_coulomb``). Con ``rapid_drawdown``, ``water.piezometric_line`` es la línea de después y es obligatoria.
+Los dos campos exigen ``\"0.10\"`` y un ``null`` cuenta como ausente. Son ``InvalidModel``: la línea de antes por debajo de la de después en
+algún ``x``, un material con ``piezometric`` (menos ``\"dry\"``), ``pore_grid``, ``ru`` o ``hu``, un ``water.piezometrics`` o
+``water.pore_grids`` no vacío, ``drawdown`` sin ``rapid_drawdown`` o con ``method: \"bbar\"``, ``bbar`` con ``duncan_3_stage`` o
+``usace_2_stage``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
+``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). La salida agrega ``results[k][\"rapid_drawdown\"]``
+(``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``) y
+``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. Mientras no llegue
+la ola de física, un modelo con ``rapid_drawdown`` se detiene en un ``todo!("AG-W2")`` del motor (``RuntimeError``).
+
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
 Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos

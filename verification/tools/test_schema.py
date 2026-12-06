@@ -2310,13 +2310,13 @@ def test_the_0_10_schema_is_valid_and_is_the_one_that_the_script_generates():
 
 def test_the_0_10_schema_keeps_the_0_9_one():
     """F10.1: the 0.10 schema keeps every definition of the 0.9 one, with the changed ones only grown, and the prefix of `allOf`."""
-    changed = {"water", "material", "udl", "prob_target"}
-    assert set(SCHEMA_10["$defs"]) - set(SCHEMA_09["$defs"]) == {"piezometric", "pore_grid", "hu"}
+    changed = {"water", "material", "udl", "prob_target"}   # AG-1; AG-2 adds `analysis` (E20b §1)
+    assert set(SCHEMA_10["$defs"]) - set(SCHEMA_09["$defs"]) == {"piezometric", "pore_grid", "hu", "rapid_drawdown", "drawdown"}
     assert set(SCHEMA_09["$defs"]) <= set(SCHEMA_10["$defs"])
     for name, definition in SCHEMA_09["$defs"].items():
-        if name not in changed:
+        if name not in changed and name != "analysis":
             assert SCHEMA_10["$defs"][name] == definition, name
-    for name in ("water", "material", "udl"):
+    for name in ("water", "material", "udl", "analysis"):
         old, new = SCHEMA_09["$defs"][name], SCHEMA_10["$defs"][name]
         for key, value in old["properties"].items():
             assert new["properties"][key] == value, (name, key)
@@ -2324,10 +2324,17 @@ def test_the_0_10_schema_keeps_the_0_9_one():
         assert new.get("allOf", [])[: len(old.get("allOf", []))] == old.get("allOf", []), name
         assert new.get("additionalProperties") == old.get("additionalProperties"), name
     assert set(SCHEMA_10["$defs"]["material"]["properties"]) - set(SCHEMA_09["$defs"]["material"]["properties"]) == {
-        "piezometric", "pore_grid", "hu", "bbar", "bbar_fill"}
+        "piezometric", "pore_grid", "hu", "bbar", "bbar_fill", "drawdown"}
     assert set(SCHEMA_10["$defs"]["water"]["properties"]) - set(SCHEMA_09["$defs"]["water"]["properties"]) == {
         "piezometrics", "pore_grids"}
     assert set(SCHEMA_10["$defs"]["udl"]["properties"]) - set(SCHEMA_09["$defs"]["udl"]["properties"]) == {"excess_pore_pressure"}
+    # AG-2 (E20b §1): `analysis` grows only by `rapid_drawdown`, and `material` adds one rule more at the end of its `allOf`
+    assert set(SCHEMA_10["$defs"]["analysis"]["properties"]) - set(SCHEMA_09["$defs"]["analysis"]["properties"]) == {"rapid_drawdown"}
+    mat_all = SCHEMA_10["$defs"]["material"].get("allOf", [])
+    assert len(mat_all) == len(SCHEMA_09["$defs"]["material"].get("allOf", [])) + 4   # three of AG-1 (F10.2) and the one of AG-2, at the end
+    assert mat_all[-1]["if"]["required"] == ["drawdown"] and mat_all[-1]["then"]["properties"]["model"] == {"const": "mohr_coulomb"}
+    for name in ("rapid_drawdown", "drawdown"):
+        assert SCHEMA_10["$defs"][name]["additionalProperties"] is False, name
     # the target of the shift is the only branch of `prob_target` that grows
     old_t, new_t = SCHEMA_09["$defs"]["prob_target"]["oneOf"], SCHEMA_10["$defs"]["prob_target"]["oneOf"]
     assert len(old_t) == len(new_t) == 3 and old_t[0] == new_t[0] and old_t[2] == new_t[2]

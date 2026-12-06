@@ -113,6 +113,7 @@ fn hand_slices(n: usize) -> Vec<Slice> {
                 driving_extra: 0.0,
                 y_centroid: 0.0,
                 pore_excess: 0.0,
+                drawdown: None,
                 passive_v: 0.0,
                 passive_h: 0.0,
                 passive_h_moment_base: 0.0,

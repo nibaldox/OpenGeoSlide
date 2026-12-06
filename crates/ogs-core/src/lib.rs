@@ -680,6 +680,7 @@ pub(crate) fn analyze_method(
                 reinforcement_forces: Vec::new(),
                 tension_crack: None,
                 strength: None,
+                rapid_drawdown: None,
             });
         }
     };
@@ -893,6 +894,7 @@ pub(crate) fn analyze_method(
         reinforcement_forces,
         tension_crack: crack_report,
         strength: (!strength.is_empty()).then_some(strength),
+        rapid_drawdown: None,
     })
 }
 

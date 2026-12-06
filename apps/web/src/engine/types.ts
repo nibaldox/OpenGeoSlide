@@ -156,10 +156,37 @@ export interface Material {
   bbar?: number | null;
   /** El peso de este material genera exceso de presión (v0.10, F10.5; relleno de la segunda etapa). Ausente es `false`. Exige version "0.10". */
   bbar_fill?: boolean | null;
+  /**
+   * Envolvente R del desembalse rápido del material (v0.10, E20b §1), en tensiones totales: `c_r ≥ 0` y `0 ≤ phi_r < 90` (grados). Ausente: el material
+   * drena libremente en todas las etapas. Solo en `mohr_coulomb`, y solo con `analysis.rapid_drawdown` de método `duncan_3_stage` o `usace_2_stage`.
+   * `null` cuenta como ausente. Exige version "0.10".
+   */
+  drawdown?: DrawdownEnvelope | null;
 }
 
 /** `materials[i].hu` (v0.10, F10.3): un número en [0, 1] o la palabra `"auto"`. */
 export type HuSpec = number | 'auto';
+
+/** `materials[i].drawdown` (v0.10, E20b §1): la envolvente R del material en tensiones totales (CU). Ambos campos son obligatorios. */
+export interface DrawdownEnvelope {
+  /** Cohesión de la envolvente R, ≥ 0 (kPa o psf). */
+  c_r: number;
+  /** Ángulo de fricción de la envolvente R, en grados, en [0, 90). */
+  phi_r: number;
+}
+
+/** `analysis.rapid_drawdown.method` (v0.10, E20b §1): `duncan_3_stage` (el que recomienda el USACE), `usace_2_stage` (envolvente de 1970) o `bbar`. */
+export type RapidDrawdownMethod = 'duncan_3_stage' | 'usace_2_stage' | 'bbar';
+
+/** `analysis.rapid_drawdown` (v0.10, E20b §1): el desembalse rápido. Ambos campos son obligatorios. Exige version "0.10". */
+export interface RapidDrawdown {
+  method: RapidDrawdownMethod;
+  /**
+   * La línea piezométrica **antes** del desembalse, con las reglas de la línea por defecto. En todo x debe quedar por encima o al nivel de
+   * `water.piezometric_line` (la línea **después**, obligatoria con este bloque); la igualdad se permite.
+   */
+  piezometric_line_before: Point[];
+}
 
 export interface Region {
   material: string;
@@ -540,6 +567,8 @@ export interface AnalysisSettings {
   strength_state?: StrengthState | null;
   /** Variables aleatorias, confiabilidad y sensibilidad (v0.9, F9.1). Un `null` cuenta como ausente. Exige version "0.9". */
   probabilistic?: ProbabilisticSpec | null;
+  /** Desembalse rápido (v0.10, E20b §1). Un `null` cuenta como ausente. Exige version "0.10"; con él, `water.piezometric_line` es la línea de después y es obligatoria. */
+  rapid_drawdown?: RapidDrawdown | null;
 }
 
 export interface Model {
@@ -664,6 +693,8 @@ export interface Slice {
   y_centroid: number;
   /** Exceso de presión de poros de B̄ que `pore_pressure` ya incluye (v0.10, F10.5, F10.8). El motor lo omite cuando vale 0. */
   pore_excess?: number;
+  /** Resistencia no drenada de la dovela en el desembalse rápido (v0.10, E20b §7). Solo en las dovelas de materiales con `drawdown`; el motor lo omite sin desembalse. */
+  drawdown?: SliceDrawdown;
   // Campos de E14g (v0.4): fuerzas de los refuerzos pasivos, antes de dividir por F. El motor los omite cuando valen 0.
   /** Fuerza vertical pasiva, hacia abajo, antes de dividir por F. */
   passive_v?: number;
@@ -789,6 +820,45 @@ export interface StrengthReport {
   slices: SliceStrength[];
 }
 
+// v0.10 (E20b §7): salida del desembalse rápido. Solo existe si el documento trae `analysis.rapid_drawdown`.
+
+/** Una etapa del desembalse rápido: `stage` es 1, 2 o 3; `fos` es `null` cuando no es finito. */
+export interface RapidDrawdownStage {
+  stage: number;
+  fos: number | null;
+  status: SolveStatus;
+  iterations: number;
+}
+
+/**
+ * Resistencia no drenada de una dovela de un material con `drawdown` (E20b §7): `sigma_c` y `tau_c` son de la etapa 1; `kc` es `null` cuando se aplicó el
+ * recurso de G-11/G-8 (el aviso `rapid_drawdown_kc_fallback`); `drained` dice si la etapa 3 devolvió la dovela a drenada.
+ */
+export interface SliceDrawdown {
+  sigma_c: number;
+  tau_c: number;
+  kc: number | null;
+  tau_ff: number;
+  drained: boolean;
+}
+
+/** `results[].rapid_drawdown`: el desembalse rápido de un método (E20b §7). El FS del método es `fos_final` y `slices[]` son de la etapa que gobierna. */
+export interface RapidDrawdownReport {
+  method: RapidDrawdownMethod;
+  /** Todas las etapas que corrieron, en orden. */
+  stages: RapidDrawdownStage[];
+  /** El FS final: F₃ cuando corrió la etapa 3, si no F₂; `null` cuando no es finito. */
+  fos_final: number | null;
+  /** La etapa que gobierna el FS final; `null` cuando la etapa 1 no convergió. */
+  governing_stage: number | null;
+  /** Dovelas de materiales con `drawdown` que la etapa 3 pasó a drenadas. */
+  drained_slices: number;
+  /** Dovelas cuyo Kc se acotó a [1, Kf] (el aviso `rapid_drawdown_kc_clamped`). */
+  kc_clamped: number;
+  /** Dovelas que tomaron el recurso τff = mín(τ₁, τ_Kf) (el aviso `rapid_drawdown_kc_fallback`). */
+  kc_fallback: number;
+}
+
 export interface MethodReport {
   method: MethodKind;
   /** null cuando el FS no es finito (E4f); `status` y los avisos explican el motivo. */
@@ -810,6 +880,8 @@ export interface MethodReport {
   tension_crack?: CrackReport;
   /** Estado de resistencia en las dovelas `hoek_brown` y `shansep` (v0.6, F6.6); el motor lo omite si no hay ninguna. */
   strength?: StrengthReport;
+  /** Desembalse rápido de este método (v0.10, E20b §7); el motor lo omite sin `analysis.rapid_drawdown`. */
+  rapid_drawdown?: RapidDrawdownReport;
 }
 
 // v0.9 (F9.7): salida probabilística. Solo existe si el documento trae `analysis.probabilistic`.
