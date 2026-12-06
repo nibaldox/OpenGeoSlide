@@ -313,6 +313,15 @@ al repositorio.
 
 ## F10.12 Olas
 
+**Enrutamiento desde el 5-dic-2026** (lo pidió el usuario):
+- Escritores de código: MiniMax-M4 (`minimax`) o GLM-5.4 (`zai`).
+- Tareas simples (git, copias, exploración, filas desde un generador ya hecho): DeepSeek flash (`deepseek`) o GPT-6
+  Luna (`openai-codex`).
+- Revisión: agy más Terra, de otras familias que los escritores.
+- AG-C y AG-0, despachados antes del cambio, terminan en Sonnet.
+
+El tope es de tres escritores a la vez entre todas las rutas y dos procesos pesados.
+
 - **AG-C** (Sonnet `high`, liviano, sin código del producto): las filas de F10.11 y su generador reproducible.
   - Para las filas tomadas del corpus de cSlope, el generador cruza la cifra contra la definición propia del corpus.
   - Agrega las filas de identidad que X56 no armó: `bbar: 0`, `excess_pore_pressure: false`, línea igual a la por
