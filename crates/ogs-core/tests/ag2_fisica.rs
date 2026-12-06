@@ -1012,14 +1012,17 @@ fn e20c_drawdown_with_joints_or_anisotropy_is_rejected_by_name() {
     m.insert("anisotropy".to_string(), json!([[0.0, 1.0], [90.0, 0.8]]));
     let err = run(&anisotropy).expect_err("anisotropy with drawdown");
     assert!(err.starts_with("InvalidModel:") && err.contains("materials[0].anisotropy"), "{err}");
-    // a material without `drawdown` keeps its joints and its modifier: the restriction is by material
+    // a material without `drawdown` keeps its joints, and another one its modifier: the restriction is by material
     let mut other = usace("duncan_3_stage");
     other["materials"].as_array_mut().unwrap().push(json!({
         "id": "jointed", "name": "Jointed drained", "model": "mohr_coulomb", "unit_weight": 20.0,
         "cohesion": 5.0, "friction_angle": 30.0,
         "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
-                    "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}],
-        "anisotropy": [[0.0, 1.0], [90.0, 0.8]]
+                    "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}]
+    }));
+    other["materials"].as_array_mut().unwrap().push(json!({
+        "id": "modified", "name": "Modified drained", "model": "mohr_coulomb", "unit_weight": 20.0,
+        "cohesion": 5.0, "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]]
     }));
     let model: ogs_core::model::Model = serde_json::from_value(other).unwrap();
     ogs_core::loads::validate_document(&model).expect("a material without drawdown keeps joints and anisotropy");

@@ -47,7 +47,9 @@ fn invalid(msg: impl Into<String>) -> OgsError {
 ///    required, and the line of before stays above or at the line of after in every `x` of the model (the union of the
 ///    vertices of both lines inside `[x_min, x_max]` and those two ends, with the evaluator of lines of the engine; outside
 ///    the model nothing is required);
-/// 3. `drawdown` only on a `mohr_coulomb` material, with `c_r ≥ 0` and `0 ≤ phi_r < 90`;
+/// 3. `drawdown` only on a `mohr_coulomb` material, with `c_r ≥ 0` and `0 ≤ phi_r < 90`, and without `joints` or
+///    `anisotropy` in the same material (E20c §2: preventive, documented; the material that drains keeps them) and
+///    without `piezometric: "dry"` (E20c §3: a dry material has no undrained strength);
 /// 4. the method decides which field is read: `drawdown` does not go with `"bbar"`, `bbar` does not go with
 ///    `duncan_3_stage` or `usace_2_stage`;
 /// 5. one source of `u`: no material with `piezometric` (other than `"dry"`), `pore_grid`, `ru` or `hu`, and no
@@ -103,6 +105,20 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
             return Err(invalid(format!(
                 "el phi_r del material '{}' debe estar en [0, 90), no {}",
                 m.id, envelope.phi_r
+            )));
+        }
+        // E20c §2: a joint or the modifier would decide the drained strength of stage 1 and then be left out of the
+        // undrained strength of stage 2 (or, with a nonlinear joint, be solved again over `τff` by the loop of σ′n).
+        // Until there is a formulation and an oracle for the coupling, the document is rejected; a material without
+        // `drawdown` keeps them.
+        if m.joints.is_some() {
+            return Err(invalid(format!(
+                "materials[{i}].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)"
+            )));
+        }
+        if m.anisotropy.is_some() {
+            return Err(invalid(format!(
+                "materials[{i}].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)"
             )));
         }
     }
