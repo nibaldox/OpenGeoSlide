@@ -138,7 +138,14 @@ pub fn prepare(model: &Model) -> Result<Prepared, OgsError> {
     if analysis.search.is_none() && analysis.surface.is_none() {
         return Err(OgsError::NoSurface);
     }
-    let pm = PreparedModel::new(model)?;
+    let mut pm = PreparedModel::new(model)?;
+    // E20b §1, E20c §3: with a drawdown every material takes its `u` from the line of the stage, and `piezometric:
+    // "dry"` is applied by `drawdown` (`StageRule`). The pore model of v0.10 is not consulted: without this, the
+    // consumers that still keep the rule of v0.9 behind a stub of wave 1 (the faces of E13k, the centroid, the ranking
+    // of the global search…) stopped with `todo!("AG-W1a")` on a valid document with a dry material.
+    if model.analysis.rapid_drawdown.is_some() {
+        pm.pore = None;
+    }
     let (x_min, x_max) = pm.x_range();
     loads::validate_range(model, x_min, x_max, pm.tol())?;
     // E13c: the separation of the `x` of a polyline needs the model width.
@@ -1275,7 +1282,11 @@ pub fn interslice_shear_ratio(
     {
         return Ok(None);
     }
-    let pm = PreparedModel::new(model)?;
+    let mut pm = PreparedModel::new(model)?;
+    // As in `prepare`: with a drawdown the pore model of v0.10 is not consulted (E20c §3).
+    if model.analysis.rapid_drawdown.is_some() {
+        pm.pore = None;
+    }
     Ok(Some(methods::shear_ratio_of(
         &pm,
         report.method,

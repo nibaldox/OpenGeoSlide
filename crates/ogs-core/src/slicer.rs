@@ -1079,8 +1079,14 @@ pub(crate) fn resolve_contact(
     else {
         return;
     };
-    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it).
+    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it), unless the stage
+    // of a rapid drawdown gives the material its own `u` (E20c §4: `piezometric: "dry"`, the B̄ of the drawdown).
     crate::pore::guard_consumer(pm, "contact");
+    let stage_u = |mat: usize| {
+        pm.stage_u
+            .as_ref()
+            .and_then(|rule| rule.pressure(pm, mat, x, y_base_mid, slice.y_top_mid))
+    };
     let col = column_stress(pm, column, y_base_mid, slice.y_top_mid, pm.piezometric_y(x));
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
@@ -1088,6 +1094,9 @@ pub(crate) fn resolve_contact(
     // F8.8: each candidate is evaluated with its base law, at the α and the θb of the slice.
     let theta_b = slice.joint_theta_b(pm.sliding);
     let pressure = |mat: usize| {
+        if let Some((u, _)) = stage_u(mat) {
+            return u;
+        }
         let m = &pm.materials[mat];
         if mat == above {
             slice.pore_pressure + m.ru.map_or(0.0, |ru| ru * pond / slice.width)
@@ -1120,11 +1129,15 @@ pub(crate) fn resolve_contact(
         }
     };
     if strength(below) < strength(above) {
-        let pore_pressure = match pm.materials[below].ru {
-            Some(ru) => ru * col,
-            None => pm
-                .piezometric_y(x)
-                .map_or(0.0, |z| pm.gamma_w * (z - y_base_mid).max(0.0)),
+        // With a `u` of the stage there is no pond term to add (no `ru` with a drawdown): the value is the whole `u`.
+        let pore_pressure = match stage_u(below) {
+            Some((u, _)) => u,
+            None => match pm.materials[below].ru {
+                Some(ru) => ru * col,
+                None => pm
+                    .piezometric_y(x)
+                    .map_or(0.0, |z| pm.gamma_w * (z - y_base_mid).max(0.0)),
+            },
         };
         slice.material = below;
         (slice.cohesion, slice.tan_phi) =

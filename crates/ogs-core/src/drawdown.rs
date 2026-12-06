@@ -562,15 +562,70 @@ pub(crate) struct SurfaceOutcome {
 /// the one of after in stages 2 and 3. The v0.10 fields that would change it (`piezometric`, `pore_grid`, `ru`, `hu`)
 /// are `InvalidModel` with a drawdown (the validator), and so are `bbar_fill` and `excess_pore_pressure`: the excess of
 /// `B̄` of F10.5 does not exist here. So the prepared model of a stage carries **no** `pore` model (`None`), which is the
-/// rule of v0.9 over the line of the stage — and the `B̄` of the drawdown (E20b §6) is computed here, not by F10.5.
-/// This is also what keeps the wave out of the stubs of wave 1 (`AG-W1a`/`AG-W1b` in `pore.rs`).
+/// rule of v0.9 over the line of the stage — and the `u` of `dry` and the `B̄` of the drawdown (E20b §6) are
+/// [`StageRule`], computed here, not by F10.5. This is also what keeps the wave out of the stubs of wave 1
+/// (`AG-W1a`/`AG-W1b` in `pore.rs`).
 fn stage_model(pm: &PreparedModel, line: Option<&[Point]>) -> PreparedModel {
     let mut out = pm.clone();
     out.pore = None;
+    out.stage_u = None;
     if let Some(line) = line {
         out.piezometric = Some(line.to_vec());
     }
     out
+}
+
+/// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6; E20c §4), applied **before** every consumer of the
+/// stresses: the choice of the material on a contact (`slicer::resolve_contact` reads `PreparedModel::stage_u`), the
+/// slices of the stage ([`cut`], before SHANSEP evaluates `σ′v` and `Su`) and, through them, the search. `None` for a
+/// material that follows the line of the stage.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum StageRule {
+    /// DWW or 1970: by material, whether it is `piezometric: "dry"` (`u = 0` in every stage).
+    Dry(Vec<bool>),
+    /// B̄: by material, its `B̄` of the drawdown (`None`: it drains with the line of after), and the line of before.
+    Bbar {
+        bbar: Vec<Option<f64>>,
+        before: Vec<Point>,
+    },
+}
+
+impl StageRule {
+    /// The rule of the method of the request.
+    fn of(req: &SurfaceRequest) -> StageRule {
+        match req.spec.method {
+            RapidDrawdownMethod::Bbar => StageRule::Bbar {
+                bbar: req.model.materials.iter().map(|m| m.bbar).collect(),
+                before: req.spec.piezometric_line_before.clone(),
+            },
+            RapidDrawdownMethod::Duncan3Stage | RapidDrawdownMethod::Usace2Stage => StageRule::Dry(
+                (0..req.model.materials.len())
+                    .map(|i| dry(req.model, i))
+                    .collect(),
+            ),
+        }
+    }
+
+    /// The `u` of the material `material` at the midpoint of a base (`x_mid`, `y_base`) under the ground `y_ground`, and
+    /// whether it was clipped to `u ≥ 0` (B̄, the warning `rapid_drawdown_u_clipped`); `None` when the material follows
+    /// the line of the stage.
+    pub(crate) fn pressure(
+        &self,
+        pm: &PreparedModel,
+        material: usize,
+        x_mid: f64,
+        y_base: f64,
+        y_ground: f64,
+    ) -> Option<(f64, bool)> {
+        match self {
+            StageRule::Dry(dry) => dry.get(material).copied().filter(|&d| d).map(|_| (0.0, false)),
+            StageRule::Bbar { bbar, before } => bbar.get(material).copied().flatten().map(|b| {
+                let y_before = line_y(before, x_mid).unwrap_or(0.0);
+                let y_after = pm.piezometric_y(x_mid).unwrap_or(0.0);
+                bbar_pressure(b, pm.gamma_w, y_before, y_after, y_ground, y_base)
+            }),
+        }
+    }
 }
 
 /// The abscissae of the vertices of both lines, so that each of them is straight inside every slice (F10.2.4) and the
@@ -593,19 +648,32 @@ struct Cut {
     ponded: bool,
     /// The SHANSEP entries of the strength report, and whether some base had `σ′v ≤ 0` (E16r).
     shansep: shansep::ShansepOutcome,
+    /// Slices whose `u` of the stage was clipped to `u ≥ 0` (B̄, E20b §6).
+    u_clipped: usize,
 }
 
-/// The slices of one stage on the surface of the request: the slicing, the ponded water of the line of that stage and
-/// SHANSEP, exactly the steps of the fixed-surface path of `lib.rs` (without the crack and the reinforcements, which are
-/// incompatible with a drawdown, E20b §1).
+/// The slices of one stage on the surface of the request: the slicing, the ponded water of the line of that stage, the
+/// `u` of the stage ([`StageRule`], which the contact has already read inside the slicer) and SHANSEP, exactly the
+/// steps of the fixed-surface path of `lib.rs` (without the crack and the reinforcements, which are incompatible with a
+/// drawdown, E20b §1). The `u` of the stage is written before SHANSEP, which reads it for `σ′v` and `Su` (E20c §4, F10.6).
 fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut, SurfaceError> {
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
     let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv);
-    for s in slices.iter_mut() {
-        if !methods::is_inert(s) && dry(req.model, s.material) {
-            s.pore_pressure = 0.0;
+    let mut u_clipped = 0_usize;
+    if let Some(rule) = &pm.stage_u {
+        for s in slices.iter_mut() {
+            if methods::is_inert(s) {
+                continue;
+            }
+            let x_mid = 0.5 * (s.x_left + s.x_right);
+            let y_base = 0.5 * (s.y_base_left + s.y_base_right);
+            if let Some((u, clipped)) = rule.pressure(pm, s.material, x_mid, y_base, s.y_top_mid) {
+                u_clipped += usize::from(clipped);
+                s.pore_pressure = u;
+                s.pore_excess = 0.0;
+            }
         }
     }
     let shansep = crate::shansep::apply(pm, case.kv, &mut slices).map_err(SurfaceError::Shansep)?;
@@ -614,12 +682,14 @@ fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut,
         notes: sliced.notes,
         ponded,
         shansep,
+        u_clipped,
     })
 }
 
-/// E20b §1: `piezometric: "dry"` is allowed with a drawdown and «counts the same before and after»: the material is dry
-/// (`u = 0`) in every stage. The v0.9 rule of the slicer (the only one a stage model carries, see [`stage_model`]) would
-/// give it the line of the stage, so [`cut`] and the `B̄` drawdown set its `u` to 0 themselves.
+/// E20b §1: `piezometric: "dry"` is allowed on a material that drains and «counts the same before and after»: the
+/// material is dry (`u = 0`) in every stage. The v0.9 rule of the slicer (the only one a stage model carries, see
+/// [`stage_model`]) would give it the line of the stage, so [`StageRule`] sets its `u` to 0: on the contact before the
+/// choice of the material, and on the slice before SHANSEP.
 fn dry(model: &Model, material: usize) -> bool {
     model.materials[material].piezometric.as_deref() == Some(PIEZOMETRIC_DRY)
 }
@@ -756,37 +826,18 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
 /// `Δh(x) = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno)` is the column of ponded water withdrawn over the
 /// ground, clipped to `u ≥ 0` with the warning `rapid_drawdown_u_clipped` and its count; the other materials keep the `u`
 /// of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5 (`bbar_fill` and
-/// `excess_pore_pressure` are incompatible with a drawdown, E20b §1).
+/// `excess_pore_pressure` are incompatible with a drawdown, E20b §1). The `u` of B̄ is the rule of the stage
+/// ([`StageRule`]): it reaches the contact before the choice of the material, and every slice before SHANSEP (E20c §4).
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
-    let after_pm = stage_model(req.pm, None);
-    let mut cut = cut(req, &after_pm, req.load_case)?;
-    let before_line = req.spec.piezometric_line_before.as_slice();
-    let after_line = after_pm.piezometric.as_deref().unwrap_or(&[]);
-    let gamma_w = after_pm.gamma_w;
-    let mut u_clipped = 0_usize;
-    for s in cut.slices.iter_mut() {
-        if methods::is_inert(s) || dry(req.model, s.material) {
-            // A dry material has no water to withdraw: it stays at `u = 0`, and a `bbar` on it is inert.
-            continue;
-        }
-        let Some(bbar) = req.model.materials[s.material].bbar else {
-            continue;
-        };
-        let x_mid = 0.5 * (s.x_left + s.x_right);
-        let y_base = 0.5 * (s.y_base_left + s.y_base_right);
-        let y_before = line_y(before_line, x_mid).unwrap_or(0.0);
-        let y_after = line_y(after_line, x_mid).unwrap_or(0.0);
-        let (u, clipped) = bbar_pressure(bbar, gamma_w, y_before, y_after, s.y_top_mid, y_base);
-        u_clipped += usize::from(clipped);
-        s.pore_pressure = u;
-        s.pore_excess = 0.0;
-    }
+    let mut after_pm = stage_model(req.pm, None);
+    after_pm.stage_u = Some(StageRule::of(req));
     let Cut {
         mut slices,
         notes: slicing_notes,
         ponded,
         shansep,
-    } = cut;
+        u_clipped,
+    } = cut(req, &after_pm, req.load_case)?;
     let truncated = !slicing_notes.is_empty();
     let (result, loop_report) =
         crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
@@ -849,8 +900,12 @@ pub(crate) fn bbar_pressure(
 fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let method = req.spec.method;
     let before_line = req.spec.piezometric_line_before.as_slice();
-    let before_pm = stage_model(req.pm, Some(before_line));
-    let after_pm = stage_model(req.pm, None);
+    let mut before_pm = stage_model(req.pm, Some(before_line));
+    let mut after_pm = stage_model(req.pm, None);
+    // The `u` of `dry` (E20b §1) is the same in every stage: the contact and SHANSEP read it before anything else.
+    let rule = StageRule::of(req);
+    before_pm.stage_u = Some(rule.clone());
+    after_pm.stage_u = Some(rule);
     // Both slicings get the vertices of both lines, so they share the partition (F10.2.4).
     let case = req
         .load_case

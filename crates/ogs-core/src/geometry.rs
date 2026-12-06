@@ -63,6 +63,11 @@ pub struct PreparedModel {
     pub(crate) scale: f64,
     /// The fields of v0.10 that change the physics (F10.1, AG-1), prepared; `None` without them (the code of v0.9).
     pub(crate) pore: Option<crate::pore::PoreModel>,
+    /// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6, E20c §4): the materials with
+    /// `piezometric: "dry"` take `u = 0`, and with B̄ the `u` of E20b §6. The contact of two materials reads it before
+    /// the rule of v0.9 (`slicer::resolve_contact`) and `drawdown::cut` writes it on every soil slice before SHANSEP.
+    /// `None` without a drawdown.
+    pub(crate) stage_u: Option<crate::drawdown::StageRule>,
 }
 
 fn invalid(msg: impl Into<String>) -> OgsError {
@@ -565,6 +570,7 @@ impl PreparedModel {
             y_max,
             scale,
             pore: crate::pore::PoreModel::from_model(model),
+            stage_u: None,
         };
         pm.sliding = pm.resolve_sliding(model)?;
         Ok(pm)
