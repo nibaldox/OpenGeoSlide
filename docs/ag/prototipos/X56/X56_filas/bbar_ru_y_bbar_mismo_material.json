@@ -1,0 +1,202 @@
+{
+ "id": "bbar_ru_y_bbar_mismo_material",
+ "capability": "AG-1 B̄ con ru en el mismo material (A2: aditivo)",
+ "source": "cSlope slices.rs 684-706, 1872-1900; Slide2 «Groundwater»: «si Ru es 0 no se crea exceso»",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "V104c-bbar",
+   "title": "Terraplén sobre arcilla, B̄ = 1.0 (paso c)",
+   "notes": "X56"
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "embankment",
+    "name": "embankment",
+    "model": "mohr_coulomb",
+    "unit_weight": 20.0,
+    "unit_weight_sat": null,
+    "cohesion": 5.0,
+    "friction_angle": 32.0,
+    "ru": null,
+    "bbar_fill": true
+   },
+   {
+    "id": "upper_clay",
+    "name": "upper clay",
+    "model": "mohr_coulomb",
+    "unit_weight": 17.0,
+    "unit_weight_sat": null,
+    "cohesion": 10.0,
+    "friction_angle": 20.0,
+    "ru": 0.3,
+    "bbar": 1.0
+   },
+   {
+    "id": "lower_clay",
+    "name": "lower clay",
+    "model": "mohr_coulomb",
+    "unit_weight": 17.0,
+    "unit_weight_sat": null,
+    "cohesion": 15.0,
+    "friction_angle": 20.0,
+    "ru": null,
+    "bbar": 1.0
+   }
+  ],
+  "regions": [
+   {
+    "material": "embankment",
+    "polygon": [
+     [
+      10.0,
+      5.0
+     ],
+     [
+      13.0,
+      7.0
+     ],
+     [
+      20.6,
+      7.0
+     ],
+     [
+      23.6,
+      5.0
+     ]
+    ]
+   },
+   {
+    "material": "lower_clay",
+    "polygon": [
+     [
+      23.6,
+      4.0
+     ],
+     [
+      23.6,
+      0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      4.0
+     ]
+    ]
+   },
+   {
+    "material": "upper_clay",
+    "polygon": [
+     [
+      0.0,
+      4.0
+     ],
+     [
+      0.0,
+      5.0
+     ],
+     [
+      10.0,
+      5.0
+     ],
+     [
+      23.6,
+      5.0
+     ],
+     [
+      23.6,
+      4.0
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.807,
+   "piezometric_line": [
+    [
+     0,
+     4.3
+    ],
+    [
+     23.6,
+     4.3
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "right_to_left"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "search": {
+    "type": "circular_entry_exit",
+    "n_entry": 20,
+    "n_exit": 20,
+    "n_radius": 20,
+    "max_radius_factor": 5.0,
+    "min_width": null,
+    "refine": true
+   }
+  },
+  "loads": [
+   {
+    "type": "udl",
+    "id": "q_cresta",
+    "x1": 13.0,
+    "x2": 20.6,
+    "q": 10.0,
+    "excess_pore_pressure": true
+   }
+  ]
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 11.66,
+  "yc": 7.693,
+  "r": 3.267
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "resultados": {
+   "line/load_only": {
+    "proto": 1.4396802914728066,
+    "desv_rel": -1.0948900304872306e-06
+   },
+   "line/all": {
+    "proto": 2.0776011865677657,
+    "desv_rel": 0.44309741831468413
+   },
+   "line+ru/load_only": {
+    "proto": 1.3983450076042365,
+    "desv_rel": -0.028712496203091145
+   },
+   "line+ru/all": {
+    "proto": 1.3983450076042365,
+    "desv_rel": -0.028712496203091145
+   }
+  }
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado",
+  "bishop_N400": 1.4396818677661307
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "cSlope usa como u inicial solo la línea (no ru) para las cargas; Slide2 permite el exceso con Ru > 0. Recomendado `line+ru` [inferido]; la fila gatea solo la aditividad."
+}

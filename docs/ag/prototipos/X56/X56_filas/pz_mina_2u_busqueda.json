@@ -1,0 +1,217 @@
+{
+ "id": "pz_mina_2u_busqueda",
+ "capability": "AG-1 piezométricas por material, pared de rajo «2u», búsqueda",
+ "source": "oráculo (cSlope, su propia búsqueda)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "MINA-2u",
+   "title": "Pared de rajo sintética (2u)",
+   "notes": "Modelo sintético de X56 (SI)."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "unidad_A",
+    "name": "Unidad A, roca competente",
+    "model": "mohr_coulomb",
+    "unit_weight": 26.0,
+    "unit_weight_sat": 26.4,
+    "cohesion": 250.0,
+    "friction_angle": 40.0,
+    "ru": null,
+    "piezometric": "colgado_A"
+   },
+   {
+    "id": "unidad_B",
+    "name": "Unidad B, roca argilizada",
+    "model": "mohr_coulomb",
+    "unit_weight": 22.0,
+    "unit_weight_sat": 23.2,
+    "cohesion": 45.0,
+    "friction_angle": 26.0,
+    "ru": null,
+    "piezometric": "depres_B"
+   }
+  ],
+  "regions": [
+   {
+    "material": "unidad_A",
+    "polygon": [
+     [
+      66.0,
+      40.0
+     ],
+     [
+      138,
+      120.0
+     ],
+     [
+      260,
+      120.0
+     ],
+     [
+      260,
+      40.0
+     ]
+    ]
+   },
+   {
+    "material": "unidad_B",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      30,
+      0
+     ],
+     [
+      66.0,
+      40.0
+     ],
+     [
+      260,
+      40.0
+     ],
+     [
+      260,
+      -80.0
+     ],
+     [
+      0,
+      -80.0
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.81,
+   "piezometric_line": [
+    [
+     0,
+     6.0
+    ],
+    [
+     260,
+     6.0
+    ]
+   ],
+   "piezometrics": [
+    {
+     "id": "colgado_A",
+     "line": [
+      [
+       0,
+       6.0
+      ],
+      [
+       35.4,
+       6.0
+      ],
+      [
+       60,
+       25.0
+      ],
+      [
+       100,
+       66.0
+      ],
+      [
+       138,
+       110.0
+      ],
+      [
+       260,
+       118.0
+      ]
+     ]
+    },
+    {
+     "id": "depres_B",
+     "line": [
+      [
+       0,
+       6.0
+      ],
+      [
+       35.4,
+       6.0
+      ],
+      [
+       90,
+       22.0
+      ],
+      [
+       160,
+       34.0
+      ],
+      [
+       260,
+       36.0
+      ]
+     ]
+    }
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 190.0,
+    "yc": 230.0,
+    "r": 200.0
+   }
+  }
+ },
+ "surface": {
+  "type": "search",
+  "start": {
+   "xc": 24.807877257377726,
+   "yc": 120.73334280057043,
+   "r": 120.84484702784252
+  }
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "bishop_min_local": 0.8017740053628487,
+  "circulo": {
+   "xc": 25.37802377018466,
+   "yc": 120.76792829570596,
+   "r": 120.85629287197585
+  },
+  "evaluaciones": 120,
+  "s": 0.5181441307067871
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado",
+  "minFOS_busqueda_cslope": 0.801158197391563,
+  "circulo_cslope": {
+   "xc": 24.807877257377726,
+   "yc": 120.73334280057043,
+   "r": 120.84484702784252
+  },
+  "cslope_en_circulo_del_prototipo_N50": 0.8011081255347783,
+  "desv_rel_en_circulo_del_prototipo": 0.0008311984448115778,
+  "prototipo_menos_busqueda_cslope": 0.0007686471576907713
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "Búsqueda del prototipo: Nelder-Mead local desde el círculo crítico de cSlope (50 dovelas)."
+}

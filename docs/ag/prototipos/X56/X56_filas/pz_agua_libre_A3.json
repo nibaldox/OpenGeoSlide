@@ -1,0 +1,207 @@
+{
+ "id": "pz_agua_libre_A3",
+ "capability": "A3: agua libre solo desde la línea por defecto (Slide2) frente a la línea del material de la superficie (cSlope 0f07e7a)",
+ "source": "Slide2: ayuda «Add Water Table» y «Groundwater» (base de conocimientos); cSlope slices.rs 896-931",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "MINA-2u",
+   "title": "Pared de rajo sintética (2u)",
+   "notes": "Modelo sintético de X56 (SI)."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "unidad_A",
+    "name": "Unidad A, roca competente",
+    "model": "mohr_coulomb",
+    "unit_weight": 26.0,
+    "unit_weight_sat": 26.4,
+    "cohesion": 250.0,
+    "friction_angle": 40.0,
+    "ru": null,
+    "piezometric": "colgado_A"
+   },
+   {
+    "id": "unidad_B",
+    "name": "Unidad B, roca argilizada",
+    "model": "mohr_coulomb",
+    "unit_weight": 22.0,
+    "unit_weight_sat": 23.2,
+    "cohesion": 45.0,
+    "friction_angle": 26.0,
+    "ru": null,
+    "piezometric": "depres_B"
+   }
+  ],
+  "regions": [
+   {
+    "material": "unidad_A",
+    "polygon": [
+     [
+      66.0,
+      40.0
+     ],
+     [
+      138,
+      120.0
+     ],
+     [
+      260,
+      120.0
+     ],
+     [
+      260,
+      40.0
+     ]
+    ]
+   },
+   {
+    "material": "unidad_B",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      30,
+      0
+     ],
+     [
+      66.0,
+      40.0
+     ],
+     [
+      260,
+      40.0
+     ],
+     [
+      260,
+      -80.0
+     ],
+     [
+      0,
+      -80.0
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.81,
+   "piezometric_line": [
+    [
+     0,
+     6.0
+    ],
+    [
+     260,
+     6.0
+    ]
+   ],
+   "piezometrics": [
+    {
+     "id": "colgado_A",
+     "line": [
+      [
+       0,
+       0.0
+      ],
+      [
+       30,
+       0.0
+      ],
+      [
+       60,
+       25.0
+      ],
+      [
+       100,
+       66.0
+      ],
+      [
+       138,
+       110.0
+      ],
+      [
+       260,
+       118.0
+      ]
+     ]
+    },
+    {
+     "id": "depres_B",
+     "line": [
+      [
+       0,
+       0.0
+      ],
+      [
+       30,
+       0.0
+      ],
+      [
+       90,
+       22.0
+      ],
+      [
+       160,
+       34.0
+      ],
+      [
+       260,
+       36.0
+      ]
+     ]
+    }
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 190.0,
+    "yc": 230.0,
+    "r": 200.0
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 22.3125,
+  "yc": 72.66709064732963,
+  "r": 73.07256476930874
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "A3_default": {
+   "FS": 0.9682532258037844,
+   "desv_vs_cslope": 0.019952889320338042
+  },
+  "emulacion_cslope_surface": {
+   "FS": 0.949377372964084,
+   "desv_vs_cslope": 6.916455788688403e-05
+  }
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado",
+  "bishop_N400": 0.9493117142390718
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "El lago cubre el pie y las líneas de los materiales lo ignoran (modelo «de conflicto»). A3 = Slide2 (la línea piezométrica nunca crea agua libre; el peso del agua embalsada actúa con independencia de la presión en el material). cSlope toma la línea del material de la superficie, que es consistente pero no es Slide2."
+}

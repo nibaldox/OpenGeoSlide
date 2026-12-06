@@ -1,0 +1,193 @@
+{
+ "id": "hu_fuera_de_rango",
+ "capability": "AG-1 Hu automático: α fuera del rango de la línea (se extiende en horizontal: cos²α = 1) y en un vértice (la secante de la dovela = el tramo)",
+ "source": "cSlope slices.rs 861-890 (`head_factor`), X52",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "V082c-hu",
+   "title": "Slide2 #27 / V082c: Hu automático (cos²α)",
+   "notes": "X56"
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "soil_1",
+    "name": "Soil 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 18.28498,
+    "unit_weight_sat": 19.51026,
+    "cohesion": 23.94013,
+    "friction_angle": 14.0,
+    "ru": null,
+    "hu": "auto"
+   },
+   {
+    "id": "soil_2_zero_strength",
+    "name": "Soil 2 (zero strength)",
+    "model": "undrained",
+    "unit_weight": 18.28498,
+    "unit_weight_sat": null,
+    "undrained_strength": 0.0,
+    "strength_datum": 0.0,
+    "strength_gradient": 0.0,
+    "ru": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "soil_2_zero_strength",
+    "polygon": [
+     [
+      30.7848,
+      26.8224
+     ],
+     [
+      42.0624,
+      31.3944
+     ],
+     [
+      60.96,
+      33.528
+     ],
+     [
+      60.96,
+      30.1752
+     ]
+    ]
+   },
+   {
+    "material": "soil_1",
+    "polygon": [
+     [
+      60.96,
+      30.1752
+     ],
+     [
+      60.96,
+      23.1648
+     ],
+     [
+      49.0728,
+      17.6784
+     ],
+     [
+      40.5384,
+      17.0688
+     ],
+     [
+      34.4424,
+      19.5072
+     ],
+     [
+      28.6512,
+      19.812
+     ],
+     [
+      23.7744,
+      17.0688
+     ],
+     [
+      15.5448,
+      7.9248
+     ],
+     [
+      8.8392,
+      7.3152
+     ],
+     [
+      0.0,
+      4.572
+     ],
+     [
+      0.0,
+      20.7264
+     ],
+     [
+      6.7056,
+      20.4216
+     ],
+     [
+      11.5824,
+      19.2024
+     ],
+     [
+      19.2024,
+      22.2504
+     ],
+     [
+      30.7848,
+      26.8224
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.807,
+   "piezometric_line": [
+    [
+     11.5824,
+     19.2024
+    ],
+    [
+     31.635192,
+     24.999696
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop",
+    "spencer",
+    "morgenstern_price",
+    "janbu_corrected"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 18.1417,
+    "yc": 66.81521,
+    "r": 48.06086
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 18.1417,
+  "yc": 66.81521,
+  "r": 48.06086
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "resultados": {
+   "auto": {
+    "proto": 1.4436399214076636,
+    "cslope": 1.4435594058861412,
+    "desv_rel": 5.577568972508924e-05
+   },
+   "1.0": {
+    "proto": 1.4328262847941668,
+    "cslope": 1.4327424652178993,
+    "desv_rel": 5.850289099571461e-05
+   }
+  }
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado"
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "La línea cubre solo x = 11.6-31.6; fuera se extiende horizontal (cos²α = 1) en ambos. Los vértices de la línea son aristas de dovela: ninguna dovela los cruza."
+}

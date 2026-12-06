@@ -1,0 +1,641 @@
+{
+ "id": "grid_identidad_desde_linea",
+ "capability": "AG-1 identidad: grilla generada desde la piezométrica de V082c reproduce el FS de la línea",
+ "source": "oráculo (propio prototipo)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "V082c-hu",
+   "title": "Slide2 #27 / V082c: Hu automático (cos²α)",
+   "notes": "X56"
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "soil_1",
+    "name": "Soil 1",
+    "model": "mohr_coulomb",
+    "unit_weight": 18.28498,
+    "unit_weight_sat": 19.51026,
+    "cohesion": 23.94013,
+    "friction_angle": 14.0,
+    "ru": null
+   },
+   {
+    "id": "soil_2_zero_strength",
+    "name": "Soil 2 (zero strength)",
+    "model": "undrained",
+    "unit_weight": 18.28498,
+    "unit_weight_sat": null,
+    "undrained_strength": 0.0,
+    "strength_datum": 0.0,
+    "strength_gradient": 0.0,
+    "ru": null
+   }
+  ],
+  "regions": [
+   {
+    "material": "soil_2_zero_strength",
+    "polygon": [
+     [
+      30.7848,
+      26.8224
+     ],
+     [
+      42.0624,
+      31.3944
+     ],
+     [
+      60.96,
+      33.528
+     ],
+     [
+      60.96,
+      30.1752
+     ]
+    ]
+   },
+   {
+    "material": "soil_1",
+    "polygon": [
+     [
+      60.96,
+      30.1752
+     ],
+     [
+      60.96,
+      23.1648
+     ],
+     [
+      49.0728,
+      17.6784
+     ],
+     [
+      40.5384,
+      17.0688
+     ],
+     [
+      34.4424,
+      19.5072
+     ],
+     [
+      28.6512,
+      19.812
+     ],
+     [
+      23.7744,
+      17.0688
+     ],
+     [
+      15.5448,
+      7.9248
+     ],
+     [
+      8.8392,
+      7.3152
+     ],
+     [
+      0.0,
+      4.572
+     ],
+     [
+      0.0,
+      20.7264
+     ],
+     [
+      6.7056,
+      20.4216
+     ],
+     [
+      11.5824,
+      19.2024
+     ],
+     [
+      19.2024,
+      22.2504
+     ],
+     [
+      30.7848,
+      26.8224
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.807,
+   "piezometric_line": [
+    [
+     0.0,
+     20.7264
+    ],
+    [
+     6.7056,
+     20.4216
+    ],
+    [
+     11.5824,
+     19.2024
+    ],
+    [
+     19.2024,
+     22.2504
+    ],
+    [
+     25.28316,
+     23.798784
+    ],
+    [
+     31.635192,
+     24.999696
+    ],
+    [
+     37.081968,
+     25.749504
+    ],
+    [
+     42.553128,
+     26.496264
+    ],
+    [
+     60.96,
+     28.28544
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop",
+    "spencer",
+    "morgenstern_price",
+    "janbu_corrected"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 18.1417,
+    "yc": 66.81521,
+    "r": 48.06086
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 18.1417,
+  "yc": 66.81521,
+  "r": 48.06086
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "resultados": {
+   "linea": 1.383764517936798,
+   "pore_pressure/5 cotas/vertices/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/5 cotas/vertices/tps": {
+    "FS": 1.4213310810484874,
+    "err_rel": 0.027148089595259498,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices/tps/WT": {
+    "FS": 1.4221077358220635,
+    "err_rel": 0.02770935183569773
+   },
+   "pore_pressure/5 cotas/vertices/ltps": {
+    "FS": 1.418590487732193,
+    "err_rel": 0.02516755513237233,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices/ltps/WT": {
+    "FS": 1.4216050358802463,
+    "err_rel": 0.027346067523012284
+   },
+   "pore_pressure/5 cotas/vertices/idw": {
+    "FS": 1.4222772869591356,
+    "err_rel": 0.027831880730516387,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices/idw/WT": {
+    "FS": 1.4269052882531084,
+    "err_rel": 0.031176381354707246
+   },
+   "pore_pressure/5 cotas/vertices+25/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices+25/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/5 cotas/vertices+25/tps": {
+    "FS": 1.4277751580953815,
+    "err_rel": 0.031805006985006025,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices+25/tps/WT": {
+    "FS": 1.4277751580953815,
+    "err_rel": 0.031805006985006025
+   },
+   "pore_pressure/5 cotas/vertices+25/ltps": {
+    "FS": 1.414831542204847,
+    "err_rel": 0.022451091833435643,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices+25/ltps/WT": {
+    "FS": 1.414831542204847,
+    "err_rel": 0.022451091833435643
+   },
+   "pore_pressure/5 cotas/vertices+25/idw": {
+    "FS": 1.4024257895828225,
+    "err_rel": 0.01348587234614778,
+    "fuera": "0/57"
+   },
+   "pore_pressure/5 cotas/vertices+25/idw/WT": {
+    "FS": 1.4039237768723458,
+    "err_rel": 0.014568417295166156
+   },
+   "pore_pressure/15 cotas/vertices/tin": {
+    "FS": 1.3832561304829247,
+    "err_rel": -0.00036739448604404984,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/15 cotas/vertices/tps": {
+    "FS": 1.3816617155105038,
+    "err_rel": -0.0015196244729772663,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices/tps/WT": {
+    "FS": 1.3857558079737868,
+    "err_rel": 0.0014390382259242712
+   },
+   "pore_pressure/15 cotas/vertices/ltps": {
+    "FS": 1.376345949800284,
+    "err_rel": -0.005361149270957848,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices/ltps/WT": {
+    "FS": 1.3857297190710436,
+    "err_rel": 0.001420184654810779
+   },
+   "pore_pressure/15 cotas/vertices/idw": {
+    "FS": 1.3932566696371462,
+    "err_rel": 0.006859658256378027,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices/idw/WT": {
+    "FS": 1.399044812882547,
+    "err_rel": 0.011042554385287978
+   },
+   "pore_pressure/15 cotas/vertices+25/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices+25/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/15 cotas/vertices+25/tps": {
+    "FS": 1.38464324014001,
+    "err_rel": 0.0006350229333254007,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices+25/tps/WT": {
+    "FS": 1.3846874792477148,
+    "err_rel": 0.0006669930461093756
+   },
+   "pore_pressure/15 cotas/vertices+25/ltps": {
+    "FS": 1.3855318194698962,
+    "err_rel": 0.0012771692800254615,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices+25/ltps/WT": {
+    "FS": 1.3855318194698962,
+    "err_rel": 0.0012771692800254615
+   },
+   "pore_pressure/15 cotas/vertices+25/idw": {
+    "FS": 1.3943454684005014,
+    "err_rel": 0.007646496442530263,
+    "fuera": "0/57"
+   },
+   "pore_pressure/15 cotas/vertices+25/idw/WT": {
+    "FS": 1.3949253066969436,
+    "err_rel": 0.008065526045418688
+   },
+   "pore_pressure/40 cotas/vertices/tin": {
+    "FS": 1.3828827230986693,
+    "err_rel": -0.000637243423067056,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/40 cotas/vertices/tps": {
+    "FS": 1.3806931577465196,
+    "err_rel": -0.0022195685396370446,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices/tps/WT": {
+    "FS": 1.3849273090875664,
+    "err_rel": 0.0008403099918344978
+   },
+   "pore_pressure/40 cotas/vertices/ltps": {
+    "FS": 1.3831628693411058,
+    "err_rel": -0.000434791171397718,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices/ltps/WT": {
+    "FS": 1.3848700183750715,
+    "err_rel": 0.0007989079239592784
+   },
+   "pore_pressure/40 cotas/vertices/idw": {
+    "FS": 1.3813371570532995,
+    "err_rel": -0.001754171936073204,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices/idw/WT": {
+    "FS": 1.383044231596498,
+    "err_rel": -0.0005205266726842678
+   },
+   "pore_pressure/40 cotas/vertices+25/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices+25/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "pore_pressure/40 cotas/vertices+25/tps": {
+    "FS": 1.3838863962312848,
+    "err_rel": 8.807733751437261e-05,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices+25/tps/WT": {
+    "FS": 1.3839977452529135,
+    "err_rel": 0.00016854552425087297
+   },
+   "pore_pressure/40 cotas/vertices+25/ltps": {
+    "FS": 1.3836042240927515,
+    "err_rel": -0.00011583896101454283,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices+25/ltps/WT": {
+    "FS": 1.3836042240927515,
+    "err_rel": -0.00011583896101454283
+   },
+   "pore_pressure/40 cotas/vertices+25/idw": {
+    "FS": 1.3844596765323502,
+    "err_rel": 0.0005023676980738187,
+    "fuera": "0/57"
+   },
+   "pore_pressure/40 cotas/vertices+25/idw/WT": {
+    "FS": 1.3849187742345055,
+    "err_rel": 0.0008341421410547385
+   },
+   "total_head/5 cotas/vertices/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "total_head/5 cotas/vertices/tps": {
+    "FS": 1.3861849036953646,
+    "err_rel": 0.001749131248267099,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices/tps/WT": {
+    "FS": 1.3861849036953646,
+    "err_rel": 0.001749131248267099
+   },
+   "total_head/5 cotas/vertices/ltps": {
+    "FS": 1.3862898670883124,
+    "err_rel": 0.0018249847562788846,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices/ltps/WT": {
+    "FS": 1.3862898670883124,
+    "err_rel": 0.0018249847562788846
+   },
+   "total_head/5 cotas/vertices/idw": {
+    "FS": 1.3882142190048927,
+    "err_rel": 0.0032156490576367336,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices/idw/WT": {
+    "FS": 1.3882142190048927,
+    "err_rel": 0.0032156490576367336
+   },
+   "total_head/5 cotas/vertices+25/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices+25/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "total_head/5 cotas/vertices+25/tps": {
+    "FS": 1.3838453693002262,
+    "err_rel": 5.842855657883773e-05,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices+25/tps/WT": {
+    "FS": 1.3838453693002262,
+    "err_rel": 5.842855657883773e-05
+   },
+   "total_head/5 cotas/vertices+25/ltps": {
+    "FS": 1.3841516643925267,
+    "err_rel": 0.00027977770112635114,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices+25/ltps/WT": {
+    "FS": 1.3841516643925267,
+    "err_rel": 0.00027977770112635114
+   },
+   "total_head/5 cotas/vertices+25/idw": {
+    "FS": 1.3879313894873546,
+    "err_rel": 0.003011257693447248,
+    "fuera": "0/57"
+   },
+   "total_head/5 cotas/vertices+25/idw/WT": {
+    "FS": 1.3879313894873546,
+    "err_rel": 0.003011257693447248
+   },
+   "total_head/15 cotas/vertices/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "total_head/15 cotas/vertices/tps": {
+    "FS": 1.386586617913329,
+    "err_rel": 0.0020394365803935366,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices/tps/WT": {
+    "FS": 1.386586617913329,
+    "err_rel": 0.0020394365803935366
+   },
+   "total_head/15 cotas/vertices/ltps": {
+    "FS": 1.3846541158363839,
+    "err_rel": 0.0006428824327076656,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices/ltps/WT": {
+    "FS": 1.3846541158363839,
+    "err_rel": 0.0006428824327076656
+   },
+   "total_head/15 cotas/vertices/idw": {
+    "FS": 1.3863815351814515,
+    "err_rel": 0.0018912301990192247,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices/idw/WT": {
+    "FS": 1.3863815351814515,
+    "err_rel": 0.0018912301990192247
+   },
+   "total_head/15 cotas/vertices+25/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices+25/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "total_head/15 cotas/vertices+25/tps": {
+    "FS": 1.3837304811901998,
+    "err_rel": -2.459721011566857e-05,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices+25/tps/WT": {
+    "FS": 1.3837304811901998,
+    "err_rel": -2.459721011566857e-05
+   },
+   "total_head/15 cotas/vertices+25/ltps": {
+    "FS": 1.3836879138259142,
+    "err_rel": -5.535921024927423e-05,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices+25/ltps/WT": {
+    "FS": 1.3836879138259142,
+    "err_rel": -5.535921024927423e-05
+   },
+   "total_head/15 cotas/vertices+25/idw": {
+    "FS": 1.3848842469384044,
+    "err_rel": 0.0008091904273393334,
+    "fuera": "0/57"
+   },
+   "total_head/15 cotas/vertices+25/idw/WT": {
+    "FS": 1.3848842469384044,
+    "err_rel": 0.0008091904273393334
+   },
+   "total_head/40 cotas/vertices/tin": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices/tin/WT": {
+    "FS": 1.383764517936798,
+    "err_rel": 0.0
+   },
+   "total_head/40 cotas/vertices/tps": {
+    "FS": 1.3865777242004982,
+    "err_rel": 0.00203300939374756,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices/tps/WT": {
+    "FS": 1.3865777242004982,
+    "err_rel": 0.00203300939374756
+   },
+   "total_head/40 cotas/vertices/ltps": {
+    "FS": 1.386660206684508,
+    "err_rel": 0.0020926167062206053,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices/ltps/WT": {
+    "FS": 1.386660206684508,
+    "err_rel": 0.0020926167062206053
+   },
+   "total_head/40 cotas/vertices/idw": {
+    "FS": 1.384925505153457,
+    "err_rel": 0.0008390063494256629,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices/idw/WT": {
+    "FS": 1.384925505153457,
+    "err_rel": 0.0008390063494256629
+   },
+   "total_head/40 cotas/vertices+25/tin": {
+    "FS": 1.3837645179367979,
+    "err_rel": -1.604641556036581e-16,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices+25/tin/WT": {
+    "FS": 1.3837645179367979,
+    "err_rel": -1.604641556036581e-16
+   },
+   "total_head/40 cotas/vertices+25/tps": {
+    "FS": 1.3836638518809363,
+    "err_rel": -7.274796727110796e-05,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices+25/tps/WT": {
+    "FS": 1.3836638518809363,
+    "err_rel": -7.274796727110796e-05
+   },
+   "total_head/40 cotas/vertices+25/ltps": {
+    "FS": 1.3835866998312374,
+    "err_rel": -0.00012850315444267282,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices+25/ltps/WT": {
+    "FS": 1.3835866998312374,
+    "err_rel": -0.00012850315444267282
+   },
+   "total_head/40 cotas/vertices+25/idw": {
+    "FS": 1.3841107918756244,
+    "err_rel": 0.00025024051009961125,
+    "fuera": "0/57"
+   },
+   "total_head/40 cotas/vertices+25/idw/WT": {
+    "FS": 1.3841107918756244,
+    "err_rel": 0.00025024051009961125
+   }
+  }
+ },
+ "oracle": {
+  "program": "la propia línea piezométrica"
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "Cada método con y sin la regla «u = 0 sobre la freática»; carga total (H = y_línea(x)) y presión de poros (u = γw·h⁺)."
+}

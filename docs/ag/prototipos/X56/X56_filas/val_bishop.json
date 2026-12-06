@@ -1,0 +1,117 @@
+{
+ "id": "val_bishop",
+ "capability": "Resolvedor de referencia Bishop (Python) sobre las dovelas del CLI",
+ "source": "oráculo: CLI del candidato 30805243 (tolerancia 1e-13)",
+ "model": {
+  "nota": "10 modelos de verification/cases (circulo crítico del CLI, círculo fijo, tolerancia del motor 1e-13)"
+ },
+ "surface": null,
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "max_err_rel": 2.92970045722329e-14,
+  "criterio": "<= 1e-9",
+  "cumple": true,
+  "casos": [
+   {
+    "caso": "V070",
+    "cli_fos": 1.415497300429612,
+    "python": 1.415497300429613,
+    "err_rel": 6.27467406282271e-16,
+    "n_dovelas": 52,
+    "agua_embalsada": true,
+    "pasivos": false
+   },
+   {
+    "caso": "V069b",
+    "cli_fos": 1.2102050318909632,
+    "python": 1.210205031890977,
+    "err_rel": 1.1375564588292256e-14,
+    "n_dovelas": 51,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V044b",
+    "cli_fos": 1.760065682341201,
+    "python": 1.7600656823412038,
+    "err_rel": 1.5138839907133856e-15,
+    "n_dovelas": 52,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V101",
+    "cli_fos": 1.3339196630308272,
+    "python": 1.3339196630308663,
+    "err_rel": 2.92970045722329e-14,
+    "n_dovelas": 51,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V025",
+    "cli_fos": 1.1328343406110704,
+    "python": 1.1328343406110746,
+    "err_rel": 3.72415219272032e-15,
+    "n_dovelas": 55,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V021a",
+    "cli_fos": 1.1285634811675946,
+    "python": 1.1285634811675946,
+    "err_rel": 0.0,
+    "n_dovelas": 60,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V082b",
+    "cli_fos": 1.4995971665965686,
+    "python": 1.4995971665965702,
+    "err_rel": 1.0364865105759235e-15,
+    "n_dovelas": 62,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V003",
+    "cli_fos": 1.1141004071574725,
+    "python": 1.1141004071574767,
+    "err_rel": 3.786774932018566e-15,
+    "n_dovelas": 42,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V066a",
+    "cli_fos": 1.030636962449617,
+    "python": 1.0306369624496132,
+    "err_rel": 3.6625489102910594e-15,
+    "n_dovelas": 85,
+    "agua_embalsada": false,
+    "pasivos": false
+   },
+   {
+    "caso": "V066c",
+    "cli_fos": 1.011628095330161,
+    "python": 1.0116280953301617,
+    "err_rel": 6.58476981659639e-16,
+    "n_dovelas": 85,
+    "agua_embalsada": false,
+    "pasivos": false
+   }
+  ]
+ },
+ "oracle": {
+  "program": "ogs analyze",
+  "engine": "ogs-core 0.7.0"
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": ""
+}

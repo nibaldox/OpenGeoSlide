@@ -1,0 +1,234 @@
+{
+ "id": "pz_regla_columna_gsat",
+ "capability": "Regla de la columna γsat con varias líneas: «línea del material de cada tramo» frente a «línea de la base»",
+ "source": "cSlope slices.rs 539-565 (`water_for_weight(m.material)`)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "MINA-2u",
+   "title": "Pared de rajo sintética (2u)",
+   "notes": "Modelo sintético de X56 (SI)."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "unidad_A",
+    "name": "Unidad A, roca competente",
+    "model": "mohr_coulomb",
+    "unit_weight": 26.0,
+    "unit_weight_sat": 26.4,
+    "cohesion": 250.0,
+    "friction_angle": 40.0,
+    "ru": null,
+    "piezometric": "colgado_A"
+   },
+   {
+    "id": "unidad_B",
+    "name": "Unidad B, roca argilizada",
+    "model": "mohr_coulomb",
+    "unit_weight": 22.0,
+    "unit_weight_sat": 23.2,
+    "cohesion": 45.0,
+    "friction_angle": 26.0,
+    "ru": null,
+    "piezometric": "depres_B"
+   }
+  ],
+  "regions": [
+   {
+    "material": "unidad_A",
+    "polygon": [
+     [
+      66.0,
+      40.0
+     ],
+     [
+      138,
+      120.0
+     ],
+     [
+      260,
+      120.0
+     ],
+     [
+      260,
+      40.0
+     ]
+    ]
+   },
+   {
+    "material": "unidad_B",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      30,
+      0
+     ],
+     [
+      66.0,
+      40.0
+     ],
+     [
+      260,
+      40.0
+     ],
+     [
+      260,
+      -80.0
+     ],
+     [
+      0,
+      -80.0
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 9.81,
+   "piezometric_line": [
+    [
+     0,
+     6.0
+    ],
+    [
+     260,
+     6.0
+    ]
+   ],
+   "piezometrics": [
+    {
+     "id": "colgado_A",
+     "line": [
+      [
+       0,
+       6.0
+      ],
+      [
+       35.4,
+       6.0
+      ],
+      [
+       60,
+       25.0
+      ],
+      [
+       100,
+       66.0
+      ],
+      [
+       138,
+       110.0
+      ],
+      [
+       260,
+       118.0
+      ]
+     ]
+    },
+    {
+     "id": "depres_B",
+     "line": [
+      [
+       0,
+       6.0
+      ],
+      [
+       35.4,
+       6.0
+      ],
+      [
+       90,
+       22.0
+      ],
+      [
+       160,
+       34.0
+      ],
+      [
+       260,
+       36.0
+      ]
+     ]
+    }
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 190.0,
+    "yc": 230.0,
+    "r": 200.0
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 22.3125,
+  "yc": 72.66709064732963,
+  "r": 73.07256476930874
+ },
+ "slices": {
+  "n": 0,
+  "list": []
+ },
+ "prototype": {
+  "por_N": {
+   "50": {
+    "cslope": 0.92547531297218,
+    "tramo": {
+     "FS": 0.9274266744738934,
+     "desv_rel": 0.0021084965469760036
+    },
+    "base": {
+     "FS": 0.9282899520289112,
+     "desv_rel": 0.003041290261640714
+    }
+   },
+   "150": {
+    "cslope": 0.9253809994103652,
+    "tramo": {
+     "FS": 0.9257805707771127,
+     "desv_rel": 0.0004317911941158375
+    },
+    "base": {
+     "FS": 0.9266385375547361,
+     "desv_rel": 0.0013589409607201633
+    }
+   },
+   "400": {
+    "cslope": 0.9253609723000397,
+    "tramo": {
+     "FS": 0.925424631938718,
+     "desv_rel": 6.879438466067121e-05
+    },
+    "base": {
+     "FS": 0.9262815410577779,
+     "desv_rel": 0.0009948212484584727
+    }
+   }
+  }
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado",
+  "nota": "con N = 400 el prototipo «tramo» queda en el piso (6e-5); «base» a 1e-3"
+ },
+ "published": null,
+ "solo_slide2": false,
+ "notes": "Gana «tramo»: cada fragmento de la columna pesa γsat bajo la línea de SU material."
+}

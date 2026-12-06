@@ -1,0 +1,1725 @@
+{
+ "val_bishop": {
+  "prototype": {
+   "max_err_rel": 2.92970045722329e-14,
+   "criterio": "<= 1e-9",
+   "cumple": true,
+   "casos": [
+    {
+     "caso": "V070",
+     "cli_fos": 1.415497300429612,
+     "python": 1.415497300429613,
+     "err_rel": 6.27467406282271e-16,
+     "n_dovelas": 52,
+     "agua_embalsada": true,
+     "pasivos": false
+    },
+    {
+     "caso": "V069b",
+     "cli_fos": 1.2102050318909632,
+     "python": 1.210205031890977,
+     "err_rel": 1.1375564588292256e-14,
+     "n_dovelas": 51,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V044b",
+     "cli_fos": 1.760065682341201,
+     "python": 1.7600656823412038,
+     "err_rel": 1.5138839907133856e-15,
+     "n_dovelas": 52,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V101",
+     "cli_fos": 1.3339196630308272,
+     "python": 1.3339196630308663,
+     "err_rel": 2.92970045722329e-14,
+     "n_dovelas": 51,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V025",
+     "cli_fos": 1.1328343406110704,
+     "python": 1.1328343406110746,
+     "err_rel": 3.72415219272032e-15,
+     "n_dovelas": 55,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V021a",
+     "cli_fos": 1.1285634811675946,
+     "python": 1.1285634811675946,
+     "err_rel": 0.0,
+     "n_dovelas": 60,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V082b",
+     "cli_fos": 1.4995971665965686,
+     "python": 1.4995971665965702,
+     "err_rel": 1.0364865105759235e-15,
+     "n_dovelas": 62,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V003",
+     "cli_fos": 1.1141004071574725,
+     "python": 1.1141004071574767,
+     "err_rel": 3.786774932018566e-15,
+     "n_dovelas": 42,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V066a",
+     "cli_fos": 1.030636962449617,
+     "python": 1.0306369624496132,
+     "err_rel": 3.6625489102910594e-15,
+     "n_dovelas": 85,
+     "agua_embalsada": false,
+     "pasivos": false
+    },
+    {
+     "caso": "V066c",
+     "cli_fos": 1.011628095330161,
+     "python": 1.0116280953301617,
+     "err_rel": 6.58476981659639e-16,
+     "n_dovelas": 85,
+     "agua_embalsada": false,
+     "pasivos": false
+    }
+   ]
+  },
+  "oracle": {
+   "program": "ogs analyze",
+   "engine": "ogs-core 0.7.0"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "d1_pilote_ru_agua_embalsada": {
+  "prototype": {
+   "fuerza_a_mano_motor_kN_m": 688.1996119120103,
+   "fuerza_a_mano_regla_1mru_V_kN_m": 633.6570242621905,
+   "cambio_fuerza_rel": -0.07925402267851511,
+   "fos_estimado_con_regla": 2.8536983965424527,
+   "cambio_fs_rel_estimado": -0.03807816585907975,
+   "proxy_fuerza_constante": {
+    "F_motor": {
+     "fuerza_por_pilote": 1101.1193790592165,
+     "fos_con_fuerza_constante": 3.1798848866263754
+    },
+    "F_regla_(1-ru)V": {
+     "fuerza_por_pilote": 1013.8512388195048,
+     "fos_con_fuerza_constante": 3.058800702500635
+    }
+   }
+  },
+  "oracle": {
+   "program": "ogs",
+   "candidato 30805243": {
+    "fos": 2.9666635013967153,
+    "fuerza_pilote_kN_por_m": 688.2078434169734,
+    "soil_force": 688.2078434169734
+   },
+   "v0.7.0": {
+    "fos": 2.9666635013967153,
+    "fuerza_pilote_kN_por_m": 688.2078434169734,
+    "soil_force": 688.2078434169734
+   },
+   "desv_fuerza_a_mano_vs_cli": -1.1960783420197456e-05
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_V066d": {
+  "prototype": {
+   "bishop": 1.0100596511965156,
+   "n_dovelas": 86,
+   "tol": "1e-13 (motor) y raíz exacta (Python)"
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "ajustes": "50 dovelas, círculo fijo, porePressureHead vertical",
+   "bishop": 1.010050057016977,
+   "n_dovelas": 49,
+   "desv_rel": 9.498716892252599e-06
+  },
+  "published": {
+   "valor": 1.01,
+   "por": "Program D"
+  },
+  "solo_slide2": false
+ },
+ "pz_mina_2u_fijo": {
+  "prototype": {
+   "bishop_N50": 0.9274266744738934,
+   "bishop_N400": 0.925424631938718,
+   "n_dovelas_N50": 55
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "bishop_N50": 0.92547531297218,
+   "bishop_N400": 0.9253609723000397,
+   "desv_rel_N50": 0.0021084965469760036,
+   "desv_rel_N400": 6.879438466067121e-05,
+   "piso_N400_mismo_modelo_sin_lineas_propias": 6.177015774284006e-05
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_mina_2u_busqueda": {
+  "prototype": {
+   "bishop_min_local": 0.8017740053628487,
+   "circulo": {
+    "xc": 25.37802377018466,
+    "yc": 120.76792829570596,
+    "r": 120.85629287197585
+   },
+   "evaluaciones": 120,
+   "s": 0.5181441307067871
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda_cslope": 0.801158197391563,
+   "circulo_cslope": {
+    "xc": 24.807877257377726,
+    "yc": 120.73334280057043,
+    "r": 120.84484702784252
+   },
+   "cslope_en_circulo_del_prototipo_N50": 0.8011081255347783,
+   "desv_rel_en_circulo_del_prototipo": 0.0008311984448115778,
+   "prototipo_menos_busqueda_cslope": 0.0007686471576907713
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_mina_seca_fijo": {
+  "prototype": {
+   "bishop_N50": 1.19236276982209,
+   "bishop_N400": 1.1896821975857257,
+   "n_dovelas_N50": 59
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "bishop_N50": 1.1898852321014208,
+   "bishop_N400": 1.1896092443095412,
+   "desv_rel_N50": 0.0020821652826917263,
+   "desv_rel_N400": 6.132541129238542e-05,
+   "piso_N400_mismo_modelo_sin_lineas_propias": 6.50836606127687e-05
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_mina_seca_busqueda": {
+  "prototype": {
+   "bishop_min_local": 1.174942031268555,
+   "circulo": {
+    "xc": 30.784307482909924,
+    "yc": 120.54793965549345,
+    "r": 124.41654416518918
+   },
+   "evaluaciones": 120,
+   "s": 0.3297104835510254
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda_cslope": 1.1762650778496229,
+   "circulo_cslope": {
+    "xc": 34.07610200056851,
+    "yc": 120.42787987482996,
+    "r": 124.81587127934803
+   },
+   "cslope_en_circulo_del_prototipo_N50": 1.1722817659903728,
+   "desv_rel_en_circulo_del_prototipo": 0.002269305345660423,
+   "prototipo_menos_busqueda_cslope": -0.0011247860758448844
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_regla_columna_gsat": {
+  "prototype": {
+   "por_N": {
+    "50": {
+     "cslope": 0.92547531297218,
+     "tramo": {
+      "FS": 0.9274266744738934,
+      "desv_rel": 0.0021084965469760036
+     },
+     "base": {
+      "FS": 0.9282899520289112,
+      "desv_rel": 0.003041290261640714
+     }
+    },
+    "150": {
+     "cslope": 0.9253809994103652,
+     "tramo": {
+      "FS": 0.9257805707771127,
+      "desv_rel": 0.0004317911941158375
+     },
+     "base": {
+      "FS": 0.9266385375547361,
+      "desv_rel": 0.0013589409607201633
+     }
+    },
+    "400": {
+     "cslope": 0.9253609723000397,
+     "tramo": {
+      "FS": 0.925424631938718,
+      "desv_rel": 6.879438466067121e-05
+     },
+     "base": {
+      "FS": 0.9262815410577779,
+      "desv_rel": 0.0009948212484584727
+     }
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "nota": "con N = 400 el prototipo «tramo» queda en el piso (6e-5); «base» a 1e-3"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "pz_agua_libre_A3": {
+  "prototype": {
+   "A3_default": {
+    "FS": 0.9682532258037844,
+    "desv_vs_cslope": 0.019952889320338042
+   },
+   "emulacion_cslope_surface": {
+    "FS": 0.949377372964084,
+    "desv_vs_cslope": 6.916455788688403e-05
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "bishop_N400": 0.9493117142390718
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "hu_V082a": {
+  "prototype": {
+   "resultados": {
+    "hu_auto_N50": {
+     "proto": 1.5339279511862869,
+     "cslope": 1.5338143881543378,
+     "desv_rel": 7.403961836982462e-05,
+     "n_dovelas": [
+      62,
+      51
+     ]
+    },
+    "hu_auto_N400": {
+     "proto": 1.5338088171271071,
+     "cslope": 1.5337288068548605,
+     "desv_rel": 5.21671575112173e-05,
+     "n_dovelas": [
+      412,
+      401
+     ]
+    },
+    "hu_1.0_N50": {
+     "proto": 1.520491373478692,
+     "cslope": 1.5203745076868367,
+     "desv_rel": 7.686645051233445e-05,
+     "n_dovelas": [
+      62,
+      51
+     ]
+    },
+    "hu_1.0_N400": {
+     "proto": 1.5203770795347453,
+     "cslope": 1.5202929453927139,
+     "desv_rel": 5.5340743562894425e-05,
+     "n_dovelas": [
+      412,
+      401
+     ]
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "porePressureHead": "phreatic-correction frente a vertical"
+  },
+  "published": {
+   "valor": 1.532,
+   "por": "Slide2 #27 Tabla 27.4 (grieta seca)",
+   "bishop": true
+  },
+  "solo_slide2": false
+ },
+ "hu_V082b": {
+  "prototype": {
+   "resultados": {
+    "hu_auto_N50": {
+     "proto": 1.512741352587857,
+     "cslope": 1.5126249310117619,
+     "desv_rel": 7.696658550859492e-05,
+     "n_dovelas": [
+      62,
+      51
+     ]
+    },
+    "hu_auto_N400": {
+     "proto": 1.5126280809014356,
+     "cslope": 1.5125427651772272,
+     "desv_rel": 5.640549554871534e-05,
+     "n_dovelas": [
+      412,
+      401
+     ]
+    },
+    "hu_1.0_N50": {
+     "proto": 1.4994765978015128,
+     "cslope": 1.4993569513208234,
+     "desv_rel": 7.97985300191567e-05,
+     "n_dovelas": [
+      62,
+      51
+     ]
+    },
+    "hu_1.0_N400": {
+     "proto": 1.4993680718284794,
+     "cslope": 1.4992787362474824,
+     "desv_rel": 5.9585705337616445e-05,
+     "n_dovelas": [
+      412,
+      401
+     ]
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "porePressureHead": "phreatic-correction frente a vertical"
+  },
+  "published": {
+   "valor": 1.511,
+   "por": "Slide2 #27 + grieta con 6 ft de agua",
+   "bishop": true
+  },
+  "solo_slide2": false
+ },
+ "hu_V082c": {
+  "prototype": {
+   "resultados": {
+    "hu_auto_N50": {
+     "proto": 1.3960714892565353,
+     "cslope": 1.3958524101095864,
+     "desv_rel": 0.00015695007965187688,
+     "n_dovelas": [
+      64,
+      50
+     ]
+    },
+    "hu_auto_N400": {
+     "proto": 1.3959050182457342,
+     "cslope": 1.3958296162393,
+     "desv_rel": 5.401949174666447e-05,
+     "n_dovelas": [
+      414,
+      401
+     ]
+    },
+    "hu_1.0_N50": {
+     "proto": 1.383764517936798,
+     "cslope": 1.3835435801763265,
+     "desv_rel": 0.00015968977315730757,
+     "n_dovelas": [
+      64,
+      50
+     ]
+    },
+    "hu_1.0_N400": {
+     "proto": 1.3836041943491018,
+     "cslope": 1.3835250307084226,
+     "desv_rel": 5.7218799025728144e-05,
+     "n_dovelas": [
+      414,
+      401
+     ]
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "porePressureHead": "phreatic-correction frente a vertical"
+  },
+  "published": {
+   "valor": 1.396,
+   "por": "Slide2 #27 Tabla 27.2 (círculo único)",
+   "bishop": true
+  },
+  "solo_slide2": false
+ },
+ "hu_V082d": {
+  "prototype": {
+   "en_circulo_cslope": 1.464467008699743,
+   "minimo_local_prototipo": 1.369670584824668,
+   "circulo_prototipo": {
+    "xc": 18.84594835686108,
+    "yc": 55.179242586171554,
+    "r": 36.70101855704165
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda": 1.3693497544177964,
+   "circulo": {
+    "xc": 18.83613462940725,
+    "yc": 55.088941210041654,
+    "r": 36.61425822901352
+   },
+   "cslope_en_su_circulo": 1.4640546362980311,
+   "desv_rel_mismo_circulo": 0.000281664626092427
+  },
+  "published": {
+   "valor": 1.376,
+   "por": "Slide2 #27 Tabla 27.3"
+  },
+  "solo_slide2": false
+ },
+ "hu_V051": {
+  "prototype": {
+   "resultados": {
+    "hu_auto_N50": {
+     "proto": 1.1105267263995775,
+     "cslope": 1.1104518319393013,
+     "desv_rel": 6.74450328434344e-05
+    },
+    "hu_auto_N400": {
+     "proto": 1.1104701571341837,
+     "cslope": 1.1104078452985227,
+     "desv_rel": 5.6116170220614306e-05
+    },
+    "hu_1.0_N50": {
+     "proto": 1.0897453681371756,
+     "cslope": 1.089661187989338,
+     "desv_rel": 7.725350665452254e-05
+    },
+    "hu_1.0_N400": {
+     "proto": 1.0896952558467317,
+     "cslope": 1.0896264551927781,
+     "desv_rel": 6.314150471077325e-05
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_bishop_circular": 1.1104518319393013
+  },
+  "published": {
+   "valor": 0.707,
+   "por": "Commercial program A (optimized), Spencer no circular: NO comparable con Bishop circular",
+   "bishop": false
+  },
+  "solo_slide2": false
+ },
+ "hu_constantes": {
+  "prototype": {
+   "FS": {
+    "0.0": 1.6296300306808589,
+    "0.5": 1.5068089175342356,
+    "1.0": 1.383764517936798,
+    "auto": 1.3960714892565353,
+    "sin_campo": 1.383764517936798,
+    "piezometric_dry": 1.6399139967291196
+   },
+   "identidades": {
+    "hu1_igual_sin_campo": true,
+    "hu0_menos_dry_por_gsat": -0.010283966048260762
+   }
+  },
+  "oracle": {
+   "program": "ninguno (cSlope no tiene Hu constante)"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "hu_fuera_de_rango": {
+  "prototype": {
+   "resultados": {
+    "auto": {
+     "proto": 1.4436399214076636,
+     "cslope": 1.4435594058861412,
+     "desv_rel": 5.577568972508924e-05
+    },
+    "1.0": {
+     "proto": 1.4328262847941668,
+     "cslope": 1.4327424652178993,
+     "desv_rel": 5.850289099571461e-05
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "bbar_V104b": {
+  "prototype": {
+   "resultados": {
+    "N50_F3_none": {
+     "proto": 1.7660263802056662,
+     "cslope": 1.7636639083002195,
+     "desv_rel": 0.0013395250049220507
+    },
+    "N50_F3_load_only": {
+     "proto": 1.7660263802056662,
+     "cslope": 1.7636639083002195,
+     "desv_rel": 0.0013395250049220507
+    },
+    "N50_F3_all": {
+     "proto": 1.7660263802056662,
+     "cslope": 1.7636639083002195,
+     "desv_rel": 0.0013395250049220507
+    },
+    "N400_F3_none": {
+     "proto": 1.7634053252374742,
+     "cslope": 1.7633130827282193,
+     "desv_rel": 5.23120426873723e-05
+    },
+    "N400_F3_load_only": {
+     "proto": 1.7634053252374742,
+     "cslope": 1.7633130827282193,
+     "desv_rel": 5.23120426873723e-05
+    },
+    "N400_F3_all": {
+     "proto": 1.7634053252374742,
+     "cslope": 1.7633130827282193,
+     "desv_rel": 5.23120426873723e-05
+    }
+   },
+   "minimo_local_con_B": 1.765850123083656,
+   "circulo_min": {
+    "xc": 11.499423385833673,
+    "yc": 7.41688383632345,
+    "r": 3.3942809714656796
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda": 1.7636639083002195,
+   "circulo": {
+    "xc": 11.499569816318555,
+    "yc": 7.3619018258203255,
+    "r": 3.331032422301059
+   }
+  },
+  "published": {
+   "valor": 1.77,
+   "por": "Commercial program A (tutorial B-bar)"
+  },
+  "solo_slide2": false
+ },
+ "bbar_V104c": {
+  "prototype": {
+   "resultados": {
+    "N50_F3_none": {
+     "proto": 1.4622482320774501,
+     "cslope": 1.4618891334880348,
+     "desv_rel": 0.000245640097589682
+    },
+    "N50_F3_load_only": {
+     "proto": 1.4622482320774501,
+     "cslope": 1.4618891334880348,
+     "desv_rel": 0.000245640097589682
+    },
+    "N50_F3_all": {
+     "proto": 1.4622482320774501,
+     "cslope": 1.4618891334880348,
+     "desv_rel": 0.000245640097589682
+    },
+    "N400_F3_none": {
+     "proto": 1.4617345737081695,
+     "cslope": 1.4616700249854069,
+     "desv_rel": 4.4160940334854013e-05
+    },
+    "N400_F3_load_only": {
+     "proto": 1.4617345737081695,
+     "cslope": 1.4616700249854069,
+     "desv_rel": 4.4160940334854013e-05
+    },
+    "N400_F3_all": {
+     "proto": 1.4617345737081695,
+     "cslope": 1.4616700249854069,
+     "desv_rel": 4.4160940334854013e-05
+    }
+   },
+   "minimo_local_con_B": 1.4622293391743744,
+   "circulo_min": {
+    "xc": 11.7973197537131,
+    "yc": 7.707781587415677,
+    "r": 3.7082486950965854
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda": 1.4618891334880348,
+   "circulo": {
+    "xc": 11.800989110453072,
+    "yc": 7.706915911190082,
+    "r": 3.706915909548256
+   }
+  },
+  "published": {
+   "valor": 1.47,
+   "por": "Commercial program A (tutorial B-bar)"
+  },
+  "solo_slide2": false
+ },
+ "bbar_V104d": {
+  "prototype": {
+   "resultados": {
+    "N50_F3_none": {
+     "proto": 1.3328805762173246,
+     "cslope": 1.3323266661136328,
+     "desv_rel": 0.0004157464665234928
+    },
+    "N50_F3_load_only": {
+     "proto": 1.3328805762173246,
+     "cslope": 1.3323266661136328,
+     "desv_rel": 0.0004157464665234928
+    },
+    "N50_F3_all": {
+     "proto": 1.3328805762173246,
+     "cslope": 1.3323266661136328,
+     "desv_rel": 0.0004157464665234928
+    },
+    "N400_F3_none": {
+     "proto": 1.3323211529721852,
+     "cslope": 1.3322694341991461,
+     "desv_rel": 3.882005524670788e-05
+    },
+    "N400_F3_load_only": {
+     "proto": 1.3323211529721852,
+     "cslope": 1.3322694341991461,
+     "desv_rel": 3.882005524670788e-05
+    },
+    "N400_F3_all": {
+     "proto": 1.3323211529721852,
+     "cslope": 1.3322694341991461,
+     "desv_rel": 3.882005524670788e-05
+    }
+   },
+   "minimo_local_con_B": 1.3328760894463634,
+   "circulo_min": {
+    "xc": 11.80059149132259,
+    "yc": 7.767057690640604,
+    "r": 3.540394617955079
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "minFOS_busqueda": 1.3323266661136328,
+   "circulo": {
+    "xc": 11.801823643773945,
+    "yc": 7.757833179006793,
+    "r": 3.5295233317842825
+   }
+  },
+  "published": {
+   "valor": 1.33,
+   "por": "Commercial program A (tutorial B-bar)"
+  },
+  "solo_slide2": false
+ },
+ "bbar_regla_zona_u_inicial": {
+  "prototype": {
+   "resultados": {
+    "b": {
+     "cslope_N400": 1.9633866198890562,
+     "circulo": {
+      "xc": 11.499969494790653,
+      "yc": 7.430048593219422,
+      "r": 3.010384982851879
+     },
+     "none": {
+      "proto": 1.9633960644858082,
+      "desv_rel_vs_cslope": 4.810360148293127e-06
+     },
+     "load_only": {
+      "proto": 1.9633960644858082,
+      "desv_rel_vs_cslope": 4.810360148293127e-06
+     },
+     "all": {
+      "proto": 2.7092162612893684,
+      "desv_rel_vs_cslope": 0.3798689640873973
+     }
+    },
+    "c": {
+     "cslope_N400": 1.6942647861489564,
+     "circulo": {
+      "xc": 11.660248295038704,
+      "yc": 7.693350626280337,
+      "r": 3.2671346728253403
+     },
+     "none": {
+      "proto": 1.653312677052505,
+      "desv_rel_vs_cslope": -0.024171020628679277
+     },
+     "load_only": {
+      "proto": 1.694263861700253,
+      "desv_rel_vs_cslope": -5.456341363658747e-07
+     },
+     "all": {
+      "proto": 2.322034153747713,
+      "desv_rel_vs_cslope": 0.3705261259815646
+     }
+    },
+    "d": {
+     "cslope_N400": 1.4426359421864035,
+     "circulo": {
+      "xc": 10.458843815119177,
+      "yc": 8.935655950573215,
+      "r": 3.9356559503707054
+     },
+     "none": {
+      "proto": 1.4426373292374124,
+      "desv_rel_vs_cslope": 9.61469881886136e-07
+     },
+     "load_only": {
+      "proto": 1.4426373292374124,
+      "desv_rel_vs_cslope": 9.61469881886136e-07
+     },
+     "all": {
+      "proto": 1.4426373292374124,
+      "desv_rel_vs_cslope": 9.61469881886136e-07
+     }
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "nota": "cSlope aplica la regla a las cargas (`load_only`) pero NO al peso del relleno: con la freática baja da +38 % de diferencia contra «all»"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "bbar_ru_y_bbar_mismo_material": {
+  "prototype": {
+   "resultados": {
+    "line/load_only": {
+     "proto": 1.4396802914728066,
+     "desv_rel": -1.0948900304872306e-06
+    },
+    "line/all": {
+     "proto": 2.0776011865677657,
+     "desv_rel": 0.44309741831468413
+    },
+    "line+ru/load_only": {
+     "proto": 1.3983450076042365,
+     "desv_rel": -0.028712496203091145
+    },
+    "line+ru/all": {
+     "proto": 1.3983450076042365,
+     "desv_rel": -0.028712496203091145
+    }
+   }
+  },
+  "oracle": {
+   "program": "cslope",
+   "version": "0.1.0 (fuente 0f07e7a)",
+   "engine": "Rust, Bishop simplificado",
+   "bishop_N400": 1.4396818677661307
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "grid_S2_12": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/WT": {
+     "FS": 0.9130603681316904,
+     "desv_vs_publicado": -0.14587430483471422,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/secondary/sinWT": {
+     "FS": 0.9130603681316904,
+     "desv_vs_publicado": -0.14587430483471422,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/nearest/WT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/nearest/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/error/WT": {
+     "error": "fuera de la envolvente: (30.628, 9.807)"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (30.628, 9.807)"
+    },
+    "tps/-/WT": {
+     "FS": 1.0121312662427329,
+     "desv_vs_publicado": -0.05319806712560064,
+     "fuera_envolvente": "0/32"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.0121312662427329,
+     "desv_vs_publicado": -0.05319806712560064,
+     "fuera_envolvente": "0/32"
+    },
+    "ltps/-/WT": {
+     "FS": 0.9649565594960359,
+     "desv_vs_publicado": -0.09732782086432562,
+     "fuera_envolvente": "0/32"
+    },
+    "ltps/-/sinWT": {
+     "FS": 0.9649565594960359,
+     "desv_vs_publicado": -0.09732782086432562,
+     "fuera_envolvente": "0/32"
+    },
+    "idw/-/WT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "0/32"
+    },
+    "idw/-/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "0/32"
+    }
+   }
+  },
+  "oracle": {
+   "program": "Slide2 (manual)",
+   "nota": "sin oráculo ejecutable de grilla (ni cSlope ni xslope la leen)"
+  },
+  "published": {
+   "valor": 1.069,
+   "por": "Slide2 Bishop (Tabla 12.3 / 13.3); referencia de Pilot et al.: 1.13 (#12) y 1.24 (#13)"
+  },
+  "solo_slide2": false
+ },
+ "grid_S2_12x": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/WT": {
+     "FS": 0.9130603681316904,
+     "desv_vs_publicado": -0.14587430483471422,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/secondary/sinWT": {
+     "FS": 0.9130603681316904,
+     "desv_vs_publicado": -0.14587430483471422,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/nearest/WT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/nearest/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "7/32"
+    },
+    "tin/error/WT": {
+     "error": "fuera de la envolvente: (30.628, 9.807)"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (30.628, 9.807)"
+    },
+    "tps/-/WT": {
+     "FS": 1.0121312662427329,
+     "desv_vs_publicado": -0.05319806712560064,
+     "fuera_envolvente": "0/32"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.0121312662427329,
+     "desv_vs_publicado": -0.05319806712560064,
+     "fuera_envolvente": "0/32"
+    },
+    "ltps/-/WT": {
+     "FS": 0.9649565594960359,
+     "desv_vs_publicado": -0.09732782086432562,
+     "fuera_envolvente": "0/32"
+    },
+    "ltps/-/sinWT": {
+     "FS": 0.9649565594960359,
+     "desv_vs_publicado": -0.09732782086432562,
+     "fuera_envolvente": "0/32"
+    },
+    "idw/-/WT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "0/32"
+    },
+    "idw/-/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "0/32"
+    }
+   }
+  },
+  "oracle": {
+   "program": "Slide2 (manual)",
+   "nota": "sin oráculo ejecutable de grilla (ni cSlope ni xslope la leen)"
+  },
+  "published": {
+   "valor": 1.069,
+   "por": "Slide2 Bishop (Tabla 12.3 / 13.3); referencia de Pilot et al.: 1.13 (#12) y 1.24 (#13)"
+  },
+  "solo_slide2": true
+ },
+ "grid_S2_13": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/WT": {
+     "FS": 1.4002438546684537,
+     "desv_vs_publicado": 0.06563459259395253,
+     "fuera_envolvente": "3/25"
+    },
+    "tin/secondary/sinWT": {
+     "FS": 1.3822721392361017,
+     "desv_vs_publicado": 0.05195748800312149,
+     "fuera_envolvente": "5/27"
+    },
+    "tin/nearest/WT": {
+     "FS": 1.3592722506830874,
+     "desv_vs_publicado": 0.03445376764314108,
+     "fuera_envolvente": "3/25"
+    },
+    "tin/nearest/sinWT": {
+     "FS": 1.2684776174967405,
+     "desv_vs_publicado": -0.03464412671480942,
+     "fuera_envolvente": "5/27"
+    },
+    "tin/error/WT": {
+     "error": "fuera de la envolvente: (32.865, 7.679)"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (33.590, 8.507)"
+    },
+    "tps/-/WT": {
+     "FS": 1.3250325975554644,
+     "desv_vs_publicado": 0.00839619296458476,
+     "fuera_envolvente": "0/25"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.3191951628395542,
+     "desv_vs_publicado": 0.00395370079113708,
+     "fuera_envolvente": "0/27"
+    },
+    "ltps/-/WT": {
+     "FS": 1.349885983551161,
+     "desv_vs_publicado": 0.027310489764962635,
+     "fuera_envolvente": "0/25"
+    },
+    "ltps/-/sinWT": {
+     "FS": 1.3315380683564895,
+     "desv_vs_publicado": 0.013347083985151758,
+     "fuera_envolvente": "0/27"
+    },
+    "idw/-/WT": {
+     "FS": 1.4714369058370467,
+     "desv_vs_publicado": 0.11981499683184674,
+     "fuera_envolvente": "0/25"
+    },
+    "idw/-/sinWT": {
+     "FS": 1.3526775271616782,
+     "desv_vs_publicado": 0.02943495217783726,
+     "fuera_envolvente": "0/27"
+    }
+   }
+  },
+  "oracle": {
+   "program": "Slide2 (manual)",
+   "nota": "sin oráculo ejecutable de grilla (ni cSlope ni xslope la leen)"
+  },
+  "published": {
+   "valor": 1.314,
+   "por": "Slide2 Bishop (Tabla 12.3 / 13.3); referencia de Pilot et al.: 1.13 (#12) y 1.24 (#13)"
+  },
+  "solo_slide2": false
+ },
+ "grid_S2_13x": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/WT": {
+     "FS": 1.3746097720591863,
+     "desv_vs_publicado": 0.04612615834032441,
+     "fuera_envolvente": "3/25"
+    },
+    "tin/secondary/sinWT": {
+     "FS": 1.3562596416870096,
+     "desv_vs_publicado": 0.032161066732884,
+     "fuera_envolvente": "5/27"
+    },
+    "tin/nearest/WT": {
+     "FS": 1.3333492395162923,
+     "desv_vs_publicado": 0.014725448642535915,
+     "fuera_envolvente": "3/25"
+    },
+    "tin/nearest/sinWT": {
+     "FS": 1.2407786504533063,
+     "desv_vs_publicado": -0.05572401030950821,
+     "fuera_envolvente": "5/27"
+    },
+    "tin/error/WT": {
+     "error": "fuera de la envolvente: (32.865, 7.679)"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (33.590, 8.507)"
+    },
+    "tps/-/WT": {
+     "FS": 1.2989939446437315,
+     "desv_vs_publicado": -0.011420133452259156,
+     "fuera_envolvente": "0/25"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.2930302959883333,
+     "desv_vs_publicado": -0.0159586788521056,
+     "fuera_envolvente": "0/27"
+    },
+    "ltps/-/WT": {
+     "FS": 1.3239511100855799,
+     "desv_vs_publicado": 0.007573143139710659,
+     "fuera_envolvente": "0/25"
+    },
+    "ltps/-/sinWT": {
+     "FS": 1.3052039037353216,
+     "desv_vs_publicado": -0.006694137187730956,
+     "fuera_envolvente": "0/27"
+    },
+    "idw/-/WT": {
+     "FS": 1.4438826346472062,
+     "desv_vs_publicado": 0.09884523184718887,
+     "fuera_envolvente": "0/25"
+    },
+    "idw/-/sinWT": {
+     "FS": 1.3229761609776785,
+     "desv_vs_publicado": 0.006831172737959203,
+     "fuera_envolvente": "0/27"
+    }
+   }
+  },
+  "oracle": {
+   "program": "Slide2 (manual)",
+   "nota": "sin oráculo ejecutable de grilla (ni cSlope ni xslope la leen)"
+  },
+  "published": {
+   "valor": 1.314,
+   "por": "Slide2 Bishop (Tabla 12.3 / 13.3); referencia de Pilot et al.: 1.13 (#12) y 1.24 (#13)"
+  },
+  "solo_slide2": true
+ },
+ "grid_S2_10": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/WT": {
+     "FS": 1.5009155091771647,
+     "desv_vs_publicado": 0.0019462678085211313,
+     "fuera_envolvente": "0/22"
+    },
+    "tin/secondary/sinWT": {
+     "FS": 1.495907735520305,
+     "desv_vs_publicado": -0.0013967052601435357,
+     "fuera_envolvente": "5/28"
+    },
+    "tin/nearest/WT": {
+     "FS": 1.5009155091771647,
+     "desv_vs_publicado": 0.0019462678085211313,
+     "fuera_envolvente": "0/22"
+    },
+    "tin/nearest/sinWT": {
+     "FS": 1.495907735520305,
+     "desv_vs_publicado": -0.0013967052601435357,
+     "fuera_envolvente": "5/28"
+    },
+    "tin/error/WT": {
+     "FS": 1.5009155091771647,
+     "desv_vs_publicado": 0.0019462678085211313,
+     "fuera_envolvente": "0/22"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (48.763, 29.996)"
+    },
+    "tps/-/WT": {
+     "FS": 1.501023505744489,
+     "desv_vs_publicado": 0.0020183616451862167,
+     "fuera_envolvente": "0/22"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.496012687060677,
+     "desv_vs_publicado": -0.0013266441517510565,
+     "fuera_envolvente": "0/28"
+    },
+    "ltps/-/WT": {
+     "FS": 1.501017195645127,
+     "desv_vs_publicado": 0.0020141492958124403,
+     "fuera_envolvente": "0/22"
+    },
+    "ltps/-/sinWT": {
+     "FS": 1.496005702610654,
+     "desv_vs_publicado": -0.0013313066684553332,
+     "fuera_envolvente": "0/28"
+    },
+    "idw/-/WT": {
+     "FS": 1.5018751051581547,
+     "desv_vs_publicado": 0.0025868525755371836,
+     "fuera_envolvente": "0/22"
+    },
+    "idw/-/sinWT": {
+     "FS": 1.4969339210448203,
+     "desv_vs_publicado": -0.000711668194378998,
+     "fuera_envolvente": "0/28"
+    }
+   },
+   "n_puntos": 137
+  },
+  "oracle": {
+   "program": "Slide2 (manual)"
+  },
+  "published": {
+   "valor": 1.498,
+   "por": "Slide2 Bishop"
+  },
+  "solo_slide2": true
+ },
+ "grid_S2_11": {
+  "prototype": {
+   "resultados": {
+    "tin/secondary/sinWT": {
+     "FS": 0.9750440668410743,
+     "desv_vs_publicado": -0.05974535502307201,
+     "fuera_envolvente": "5/25"
+    },
+    "tin/nearest/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "5/25"
+    },
+    "tin/error/sinWT": {
+     "error": "fuera de la envolvente: (18.748, 7.591)"
+    },
+    "tps/-/sinWT": {
+     "FS": 1.020288383623553,
+     "desv_vs_publicado": -0.016115348482591045,
+     "fuera_envolvente": "0/25"
+    },
+    "ltps/-/sinWT": {
+     "FS": 0.9620029112700051,
+     "desv_vs_publicado": -0.07232120417550124,
+     "fuera_envolvente": "0/25"
+    },
+    "idw/-/sinWT": {
+     "FS": null,
+     "desv_vs_publicado": null,
+     "fuera_envolvente": "0/25"
+    }
+   },
+   "n_puntos": 33
+  },
+  "oracle": {
+   "program": "Slide2 (manual)"
+  },
+  "published": {
+   "valor": 1.037,
+   "por": "Slide2 Bishop"
+  },
+  "solo_slide2": true
+ },
+ "grid_identidad_desde_linea": {
+  "prototype": {
+   "resultados": {
+    "linea": 1.383764517936798,
+    "pore_pressure/5 cotas/vertices/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/5 cotas/vertices/tps": {
+     "FS": 1.4213310810484874,
+     "err_rel": 0.027148089595259498,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices/tps/WT": {
+     "FS": 1.4221077358220635,
+     "err_rel": 0.02770935183569773
+    },
+    "pore_pressure/5 cotas/vertices/ltps": {
+     "FS": 1.418590487732193,
+     "err_rel": 0.02516755513237233,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices/ltps/WT": {
+     "FS": 1.4216050358802463,
+     "err_rel": 0.027346067523012284
+    },
+    "pore_pressure/5 cotas/vertices/idw": {
+     "FS": 1.4222772869591356,
+     "err_rel": 0.027831880730516387,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices/idw/WT": {
+     "FS": 1.4269052882531084,
+     "err_rel": 0.031176381354707246
+    },
+    "pore_pressure/5 cotas/vertices+25/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices+25/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/5 cotas/vertices+25/tps": {
+     "FS": 1.4277751580953815,
+     "err_rel": 0.031805006985006025,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices+25/tps/WT": {
+     "FS": 1.4277751580953815,
+     "err_rel": 0.031805006985006025
+    },
+    "pore_pressure/5 cotas/vertices+25/ltps": {
+     "FS": 1.414831542204847,
+     "err_rel": 0.022451091833435643,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices+25/ltps/WT": {
+     "FS": 1.414831542204847,
+     "err_rel": 0.022451091833435643
+    },
+    "pore_pressure/5 cotas/vertices+25/idw": {
+     "FS": 1.4024257895828225,
+     "err_rel": 0.01348587234614778,
+     "fuera": "0/57"
+    },
+    "pore_pressure/5 cotas/vertices+25/idw/WT": {
+     "FS": 1.4039237768723458,
+     "err_rel": 0.014568417295166156
+    },
+    "pore_pressure/15 cotas/vertices/tin": {
+     "FS": 1.3832561304829247,
+     "err_rel": -0.00036739448604404984,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/15 cotas/vertices/tps": {
+     "FS": 1.3816617155105038,
+     "err_rel": -0.0015196244729772663,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices/tps/WT": {
+     "FS": 1.3857558079737868,
+     "err_rel": 0.0014390382259242712
+    },
+    "pore_pressure/15 cotas/vertices/ltps": {
+     "FS": 1.376345949800284,
+     "err_rel": -0.005361149270957848,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices/ltps/WT": {
+     "FS": 1.3857297190710436,
+     "err_rel": 0.001420184654810779
+    },
+    "pore_pressure/15 cotas/vertices/idw": {
+     "FS": 1.3932566696371462,
+     "err_rel": 0.006859658256378027,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices/idw/WT": {
+     "FS": 1.399044812882547,
+     "err_rel": 0.011042554385287978
+    },
+    "pore_pressure/15 cotas/vertices+25/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices+25/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/15 cotas/vertices+25/tps": {
+     "FS": 1.38464324014001,
+     "err_rel": 0.0006350229333254007,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices+25/tps/WT": {
+     "FS": 1.3846874792477148,
+     "err_rel": 0.0006669930461093756
+    },
+    "pore_pressure/15 cotas/vertices+25/ltps": {
+     "FS": 1.3855318194698962,
+     "err_rel": 0.0012771692800254615,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices+25/ltps/WT": {
+     "FS": 1.3855318194698962,
+     "err_rel": 0.0012771692800254615
+    },
+    "pore_pressure/15 cotas/vertices+25/idw": {
+     "FS": 1.3943454684005014,
+     "err_rel": 0.007646496442530263,
+     "fuera": "0/57"
+    },
+    "pore_pressure/15 cotas/vertices+25/idw/WT": {
+     "FS": 1.3949253066969436,
+     "err_rel": 0.008065526045418688
+    },
+    "pore_pressure/40 cotas/vertices/tin": {
+     "FS": 1.3828827230986693,
+     "err_rel": -0.000637243423067056,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/40 cotas/vertices/tps": {
+     "FS": 1.3806931577465196,
+     "err_rel": -0.0022195685396370446,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices/tps/WT": {
+     "FS": 1.3849273090875664,
+     "err_rel": 0.0008403099918344978
+    },
+    "pore_pressure/40 cotas/vertices/ltps": {
+     "FS": 1.3831628693411058,
+     "err_rel": -0.000434791171397718,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices/ltps/WT": {
+     "FS": 1.3848700183750715,
+     "err_rel": 0.0007989079239592784
+    },
+    "pore_pressure/40 cotas/vertices/idw": {
+     "FS": 1.3813371570532995,
+     "err_rel": -0.001754171936073204,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices/idw/WT": {
+     "FS": 1.383044231596498,
+     "err_rel": -0.0005205266726842678
+    },
+    "pore_pressure/40 cotas/vertices+25/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices+25/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "pore_pressure/40 cotas/vertices+25/tps": {
+     "FS": 1.3838863962312848,
+     "err_rel": 8.807733751437261e-05,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices+25/tps/WT": {
+     "FS": 1.3839977452529135,
+     "err_rel": 0.00016854552425087297
+    },
+    "pore_pressure/40 cotas/vertices+25/ltps": {
+     "FS": 1.3836042240927515,
+     "err_rel": -0.00011583896101454283,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices+25/ltps/WT": {
+     "FS": 1.3836042240927515,
+     "err_rel": -0.00011583896101454283
+    },
+    "pore_pressure/40 cotas/vertices+25/idw": {
+     "FS": 1.3844596765323502,
+     "err_rel": 0.0005023676980738187,
+     "fuera": "0/57"
+    },
+    "pore_pressure/40 cotas/vertices+25/idw/WT": {
+     "FS": 1.3849187742345055,
+     "err_rel": 0.0008341421410547385
+    },
+    "total_head/5 cotas/vertices/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "total_head/5 cotas/vertices/tps": {
+     "FS": 1.3861849036953646,
+     "err_rel": 0.001749131248267099,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices/tps/WT": {
+     "FS": 1.3861849036953646,
+     "err_rel": 0.001749131248267099
+    },
+    "total_head/5 cotas/vertices/ltps": {
+     "FS": 1.3862898670883124,
+     "err_rel": 0.0018249847562788846,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices/ltps/WT": {
+     "FS": 1.3862898670883124,
+     "err_rel": 0.0018249847562788846
+    },
+    "total_head/5 cotas/vertices/idw": {
+     "FS": 1.3882142190048927,
+     "err_rel": 0.0032156490576367336,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices/idw/WT": {
+     "FS": 1.3882142190048927,
+     "err_rel": 0.0032156490576367336
+    },
+    "total_head/5 cotas/vertices+25/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices+25/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "total_head/5 cotas/vertices+25/tps": {
+     "FS": 1.3838453693002262,
+     "err_rel": 5.842855657883773e-05,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices+25/tps/WT": {
+     "FS": 1.3838453693002262,
+     "err_rel": 5.842855657883773e-05
+    },
+    "total_head/5 cotas/vertices+25/ltps": {
+     "FS": 1.3841516643925267,
+     "err_rel": 0.00027977770112635114,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices+25/ltps/WT": {
+     "FS": 1.3841516643925267,
+     "err_rel": 0.00027977770112635114
+    },
+    "total_head/5 cotas/vertices+25/idw": {
+     "FS": 1.3879313894873546,
+     "err_rel": 0.003011257693447248,
+     "fuera": "0/57"
+    },
+    "total_head/5 cotas/vertices+25/idw/WT": {
+     "FS": 1.3879313894873546,
+     "err_rel": 0.003011257693447248
+    },
+    "total_head/15 cotas/vertices/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "total_head/15 cotas/vertices/tps": {
+     "FS": 1.386586617913329,
+     "err_rel": 0.0020394365803935366,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices/tps/WT": {
+     "FS": 1.386586617913329,
+     "err_rel": 0.0020394365803935366
+    },
+    "total_head/15 cotas/vertices/ltps": {
+     "FS": 1.3846541158363839,
+     "err_rel": 0.0006428824327076656,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices/ltps/WT": {
+     "FS": 1.3846541158363839,
+     "err_rel": 0.0006428824327076656
+    },
+    "total_head/15 cotas/vertices/idw": {
+     "FS": 1.3863815351814515,
+     "err_rel": 0.0018912301990192247,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices/idw/WT": {
+     "FS": 1.3863815351814515,
+     "err_rel": 0.0018912301990192247
+    },
+    "total_head/15 cotas/vertices+25/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices+25/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "total_head/15 cotas/vertices+25/tps": {
+     "FS": 1.3837304811901998,
+     "err_rel": -2.459721011566857e-05,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices+25/tps/WT": {
+     "FS": 1.3837304811901998,
+     "err_rel": -2.459721011566857e-05
+    },
+    "total_head/15 cotas/vertices+25/ltps": {
+     "FS": 1.3836879138259142,
+     "err_rel": -5.535921024927423e-05,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices+25/ltps/WT": {
+     "FS": 1.3836879138259142,
+     "err_rel": -5.535921024927423e-05
+    },
+    "total_head/15 cotas/vertices+25/idw": {
+     "FS": 1.3848842469384044,
+     "err_rel": 0.0008091904273393334,
+     "fuera": "0/57"
+    },
+    "total_head/15 cotas/vertices+25/idw/WT": {
+     "FS": 1.3848842469384044,
+     "err_rel": 0.0008091904273393334
+    },
+    "total_head/40 cotas/vertices/tin": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices/tin/WT": {
+     "FS": 1.383764517936798,
+     "err_rel": 0.0
+    },
+    "total_head/40 cotas/vertices/tps": {
+     "FS": 1.3865777242004982,
+     "err_rel": 0.00203300939374756,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices/tps/WT": {
+     "FS": 1.3865777242004982,
+     "err_rel": 0.00203300939374756
+    },
+    "total_head/40 cotas/vertices/ltps": {
+     "FS": 1.386660206684508,
+     "err_rel": 0.0020926167062206053,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices/ltps/WT": {
+     "FS": 1.386660206684508,
+     "err_rel": 0.0020926167062206053
+    },
+    "total_head/40 cotas/vertices/idw": {
+     "FS": 1.384925505153457,
+     "err_rel": 0.0008390063494256629,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices/idw/WT": {
+     "FS": 1.384925505153457,
+     "err_rel": 0.0008390063494256629
+    },
+    "total_head/40 cotas/vertices+25/tin": {
+     "FS": 1.3837645179367979,
+     "err_rel": -1.604641556036581e-16,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices+25/tin/WT": {
+     "FS": 1.3837645179367979,
+     "err_rel": -1.604641556036581e-16
+    },
+    "total_head/40 cotas/vertices+25/tps": {
+     "FS": 1.3836638518809363,
+     "err_rel": -7.274796727110796e-05,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices+25/tps/WT": {
+     "FS": 1.3836638518809363,
+     "err_rel": -7.274796727110796e-05
+    },
+    "total_head/40 cotas/vertices+25/ltps": {
+     "FS": 1.3835866998312374,
+     "err_rel": -0.00012850315444267282,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices+25/ltps/WT": {
+     "FS": 1.3835866998312374,
+     "err_rel": -0.00012850315444267282
+    },
+    "total_head/40 cotas/vertices+25/idw": {
+     "FS": 1.3841107918756244,
+     "err_rel": 0.00025024051009961125,
+     "fuera": "0/57"
+    },
+    "total_head/40 cotas/vertices+25/idw/WT": {
+     "FS": 1.3841107918756244,
+     "err_rel": 0.00025024051009961125
+    }
+   }
+  },
+  "oracle": {
+   "program": "la propia línea piezométrica"
+  },
+  "published": null,
+  "solo_slide2": false
+ },
+ "grid_costo_us_por_consulta_python": {
+  "tin": 5.398015006600569,
+  "tps": 4.879089174210094,
+  "ltps": 46.52871418026431,
+  "idw": 9.278439174522646
+ }
+}

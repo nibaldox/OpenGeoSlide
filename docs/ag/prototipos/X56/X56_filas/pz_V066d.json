@@ -1,0 +1,1678 @@
+{
+ "id": "pz_V066d",
+ "capability": "AG-1 piezométricas por material (dos líneas: seca en relleno y bloques; línea por defecto en la cimentación)",
+ "source": "cSlope V066d (MIT); publicado: Program D en Leshchinsky & Han (2004)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "V066d",
+   "title": "Leshchinsky & Han, muro MSE con agua hw = 3 m (V066d)",
+   "notes": "V066a con los refuerzos del problema d; capas rellenas y bloques secos (piezométrica seca); línea 6.001 en vez de un salto vertical."
+  },
+  "units": "SI",
+  "materials": [
+   {
+    "id": "reinforced_and_retained_fill",
+    "name": "Reinforced and retained fill",
+    "model": "mohr_coulomb",
+    "unit_weight": 18.0,
+    "unit_weight_sat": null,
+    "cohesion": 0.0,
+    "friction_angle": 34.0,
+    "ru": null,
+    "piezometric": "dry"
+   },
+   {
+    "id": "foundation_soil",
+    "name": "Foundation soil",
+    "model": "mohr_coulomb",
+    "unit_weight": 18.0,
+    "unit_weight_sat": null,
+    "cohesion": 10.0,
+    "friction_angle": 34.0,
+    "ru": null
+   },
+   {
+    "id": "blocks",
+    "name": "Blocks",
+    "model": "mohr_coulomb",
+    "unit_weight": 18.0,
+    "unit_weight_sat": null,
+    "cohesion": 2.5,
+    "friction_angle": 34.0,
+    "ru": null,
+    "piezometric": "dry"
+   }
+  ],
+  "regions": [
+   {
+    "material": "blocks",
+    "polygon": [
+     [
+      6.0,
+      6.0
+     ],
+     [
+      6.0,
+      9.0
+     ],
+     [
+      6.3,
+      9.0
+     ],
+     [
+      6.3,
+      6.0
+     ]
+    ]
+   },
+   {
+    "material": "blocks",
+    "polygon": [
+     [
+      7.2,
+      9.0
+     ],
+     [
+      7.2,
+      12.0
+     ],
+     [
+      7.5,
+      12.0
+     ],
+     [
+      7.5,
+      9.0
+     ]
+    ]
+   },
+   {
+    "material": "blocks",
+    "polygon": [
+     [
+      8.4,
+      12.0
+     ],
+     [
+      8.4,
+      15.0
+     ],
+     [
+      8.7,
+      15.0
+     ],
+     [
+      8.7,
+      12.0
+     ]
+    ]
+   },
+   {
+    "material": "foundation_soil",
+    "polygon": [
+     [
+      24.0,
+      6.0
+     ],
+     [
+      24.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      6.0
+     ],
+     [
+      6.0,
+      6.0
+     ],
+     [
+      6.3,
+      6.0
+     ]
+    ]
+   },
+   {
+    "material": "reinforced_and_retained_fill",
+    "polygon": [
+     [
+      8.7,
+      15.0
+     ],
+     [
+      24.0,
+      15.0
+     ],
+     [
+      24.0,
+      6.0
+     ],
+     [
+      6.3,
+      6.0
+     ],
+     [
+      6.3,
+      9.0
+     ],
+     [
+      7.2,
+      9.0
+     ],
+     [
+      7.5,
+      9.0
+     ],
+     [
+      7.5,
+      12.0
+     ],
+     [
+      8.4,
+      12.0
+     ],
+     [
+      8.7,
+      12.0
+     ]
+    ]
+   }
+  ],
+  "reinforcements": [
+   {
+    "id": "R1",
+    "type": "geosynthetic",
+    "x1": 6.05,
+    "y1": 6.3,
+    "x2": 12.6,
+    "y2": 6.3,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.17636,
+     "length2": 0.05473
+    }
+   },
+   {
+    "id": "R2",
+    "type": "geosynthetic",
+    "x1": 6.05,
+    "y1": 6.9,
+    "x2": 12.6,
+    "y2": 6.9,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.22675,
+     "length2": 0.05879
+    }
+   },
+   {
+    "id": "R3",
+    "type": "geosynthetic",
+    "x1": 6.05,
+    "y1": 7.5,
+    "x2": 12.6,
+    "y2": 7.5,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.31745,
+     "length2": 0.06349
+    }
+   },
+   {
+    "id": "R4",
+    "type": "geosynthetic",
+    "x1": 6.05,
+    "y1": 8.1,
+    "x2": 12.6,
+    "y2": 8.1,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.52908,
+     "length2": 0.06901
+    }
+   },
+   {
+    "id": "R5",
+    "type": "geosynthetic",
+    "x1": 6.05,
+    "y1": 8.7,
+    "x2": 12.6,
+    "y2": 8.7,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 1.58723,
+     "length2": 0.07558
+    }
+   },
+   {
+    "id": "R6",
+    "type": "geosynthetic",
+    "x1": 7.25,
+    "y1": 9.3,
+    "x2": 13.8,
+    "y2": 9.3,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.17636,
+     "length2": 0.08354
+    }
+   },
+   {
+    "id": "R7",
+    "type": "geosynthetic",
+    "x1": 7.25,
+    "y1": 9.9,
+    "x2": 13.8,
+    "y2": 9.9,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.22675,
+     "length2": 0.09337
+    }
+   },
+   {
+    "id": "R8",
+    "type": "geosynthetic",
+    "x1": 7.25,
+    "y1": 10.5,
+    "x2": 13.8,
+    "y2": 10.5,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.31745,
+     "length2": 0.10582
+    }
+   },
+   {
+    "id": "R9",
+    "type": "geosynthetic",
+    "x1": 7.25,
+    "y1": 11.1,
+    "x2": 13.8,
+    "y2": 11.1,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.52908,
+     "length2": 0.12209
+    }
+   },
+   {
+    "id": "R10",
+    "type": "geosynthetic",
+    "x1": 7.25,
+    "y1": 11.7,
+    "x2": 13.8,
+    "y2": 11.7,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 1.58723,
+     "length2": 0.14429
+    }
+   },
+   {
+    "id": "R11",
+    "type": "geosynthetic",
+    "x1": 8.45,
+    "y1": 12.3,
+    "x2": 15.0,
+    "y2": 12.3,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.17636,
+     "length2": 0.17636
+    }
+   },
+   {
+    "id": "R12",
+    "type": "geosynthetic",
+    "x1": 8.45,
+    "y1": 12.9,
+    "x2": 15.0,
+    "y2": 12.9,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.22675,
+     "length2": 0.22675
+    }
+   },
+   {
+    "id": "R13",
+    "type": "geosynthetic",
+    "x1": 8.45,
+    "y1": 13.5,
+    "x2": 15.0,
+    "y2": 13.5,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.31745,
+     "length2": 0.31745
+    }
+   },
+   {
+    "id": "R14",
+    "type": "geosynthetic",
+    "x1": 8.45,
+    "y1": 14.1,
+    "x2": 15.0,
+    "y2": 14.1,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 0.52908,
+     "length2": 0.52908
+    }
+   },
+   {
+    "id": "R15",
+    "type": "geosynthetic",
+    "x1": 8.45,
+    "y1": 14.7,
+    "x2": 15.0,
+    "y2": 14.7,
+    "application": "passive",
+    "tensile_capacity": 9.25,
+    "direction": "axial",
+    "end1_capacity": 0.0,
+    "end2_capacity": 0.0,
+    "spacing": 1.0,
+    "pullout": {
+     "model": "development",
+     "length1": 1.58723,
+     "length2": 1.58723
+    }
+   }
+  ],
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 50,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": -4.903,
+    "yc": 20.532,
+    "r": 18.112
+   }
+  },
+  "water": {
+   "unit_weight": 9.807,
+   "piezometric_line": [
+    [
+     0,
+     6
+    ],
+    [
+     6,
+     6
+    ],
+    [
+     6.001,
+     9
+    ],
+    [
+     24,
+     9
+    ]
+   ],
+   "piezometrics": [
+    {
+     "id": "dry",
+     "line": [
+      [
+       0,
+       -100
+      ],
+      [
+       24,
+       -100
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": -4.903,
+  "yc": 20.532,
+  "r": 18.112
+ },
+ "slices": {
+  "n": 86,
+  "list": [
+   {
+    "x_left": 6.0,
+    "x_right": 6.001,
+    "width": 0.001,
+    "alpha": 0.646008715,
+    "weight": 0.0527454685,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.001,
+    "x_right": 6.1268698595,
+    "width": 0.1258698595,
+    "alpha": 0.6504094833,
+    "weight": 6.5297217025,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.1268698595,
+    "x_right": 6.2537397191,
+    "width": 0.1268698595,
+    "alpha": 0.6592063894,
+    "weight": 6.3600023272,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.2537397191,
+    "x_right": 6.2994185908,
+    "width": 0.0456788717,
+    "alpha": 0.6652398731,
+    "weight": 2.2347415137,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.2994185908,
+    "x_right": 6.2994665908,
+    "width": 4.8e-05,
+    "alpha": 0.6668443325,
+    "weight": 0.0023328,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.2994665908,
+    "x_right": 6.3,
+    "width": 0.0005334092,
+    "alpha": 0.666864759,
+    "weight": 0.0259214904,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 2.5,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 2
+   },
+   {
+    "x_left": 6.3,
+    "x_right": 6.3806095786,
+    "width": 0.0806095786,
+    "alpha": 0.6697219273,
+    "weight": 3.8706834131,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 6.3806095786,
+    "x_right": 6.5074794381,
+    "width": 0.1268698595,
+    "alpha": 0.6770539198,
+    "weight": 5.9026731747,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 6.5074794381,
+    "x_right": 6.6343492977,
+    "width": 0.1268698595,
+    "alpha": 0.6860740516,
+    "weight": 5.6676235728,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 6.6343492977,
+    "x_right": 6.7612191572,
+    "width": 0.1268698595,
+    "alpha": 0.6951613074,
+    "weight": 5.4281918357,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 6.7612191572,
+    "x_right": 6.8880890168,
+    "width": 0.1268698595,
+    "alpha": 0.7043179766,
+    "weight": 5.1842780795,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 6.8880890168,
+    "x_right": 7.0149588763,
+    "width": 0.1268698595,
+    "alpha": 0.7135464606,
+    "weight": 4.9357774032,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.0149588763,
+    "x_right": 7.0222902516,
+    "width": 0.0073313753,
+    "alpha": 0.7184478033,
+    "weight": 0.2775517057,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.0222902516,
+    "x_right": 7.0223382516,
+    "width": 4.8e-05,
+    "alpha": 0.7187184033,
+    "weight": 0.0018144,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.0223382516,
+    "x_right": 7.1418287358,
+    "width": 0.1194904842,
+    "alpha": 0.7231198816,
+    "weight": 4.4032790989,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.1418287358,
+    "x_right": 7.2,
+    "width": 0.0581712642,
+    "alpha": 0.7296740068,
+    "weight": 2.0611867846,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.2,
+    "x_right": 7.2686985954,
+    "width": 0.0686985954,
+    "alpha": 0.7343834985,
+    "weight": 6.0734119843,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.2686985954,
+    "x_right": 7.3955684549,
+    "width": 0.1268698595,
+    "alpha": 0.7416886794,
+    "weight": 11.012594407,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.3955684549,
+    "x_right": 7.5,
+    "width": 0.1044315451,
+    "alpha": 0.7503802977,
+    "weight": 8.8641387942,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.5,
+    "x_right": 7.5224383144,
+    "width": 0.0224383144,
+    "alpha": 0.7551725086,
+    "weight": 1.8806346763,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.5224383144,
+    "x_right": 7.649308174,
+    "width": 0.1268698595,
+    "alpha": 0.7608591159,
+    "weight": 10.4713728305,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.649308174,
+    "x_right": 7.6751920897,
+    "width": 0.0258839158,
+    "alpha": 0.7666871732,
+    "weight": 2.1024162348,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.6751920897,
+    "x_right": 7.6752400897,
+    "width": 4.8e-05,
+    "alpha": 0.7676811544,
+    "weight": 0.003888,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.6752400897,
+    "x_right": 7.7761780335,
+    "width": 0.1009379438,
+    "alpha": 0.771570323,
+    "weight": 8.0867366335,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.7761780335,
+    "x_right": 7.9030478931,
+    "width": 0.1268698595,
+    "alpha": 0.7803861298,
+    "weight": 9.9087675698,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 7.9030478931,
+    "x_right": 8.0299177526,
+    "width": 0.1268698595,
+    "alpha": 0.7902921491,
+    "weight": 9.6190602543,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.0299177526,
+    "x_right": 8.1567876121,
+    "width": 0.1268698595,
+    "alpha": 0.8002982912,
+    "weight": 9.323525446,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.1567876121,
+    "x_right": 8.2685332352,
+    "width": 0.1117456231,
+    "alpha": 0.8098000191,
+    "weight": 7.9626007179,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.2685332352,
+    "x_right": 8.2685812352,
+    "width": 4.8e-05,
+    "alpha": 0.814275075,
+    "weight": 0.0033696,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.2685812352,
+    "x_right": 8.2836574717,
+    "width": 0.0150762365,
+    "alpha": 0.8148837449,
+    "weight": 1.0561749277,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.2836574717,
+    "x_right": 8.4,
+    "width": 0.1163425283,
+    "alpha": 0.8201992953,
+    "weight": 8.0030925074,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.4,
+    "x_right": 8.4105273312,
+    "width": 0.0105273312,
+    "alpha": 0.8253365501,
+    "weight": 1.2797423818,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.4105273312,
+    "x_right": 8.5373971907,
+    "width": 0.1268698595,
+    "alpha": 0.8309601255,
+    "weight": 15.2510567598,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.5373971907,
+    "x_right": 8.6642670503,
+    "width": 0.1268698595,
+    "alpha": 0.8414108476,
+    "weight": 14.9302783156,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.6642670503,
+    "x_right": 8.7,
+    "width": 0.0357329497,
+    "alpha": 0.848157964,
+    "weight": 4.1464382296,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.7,
+    "x_right": 8.7911369098,
+    "width": 0.0911369098,
+    "alpha": 0.8534767764,
+    "weight": 10.4565598121,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.7911369098,
+    "x_right": 8.8100471367,
+    "width": 0.0189102269,
+    "alpha": 0.8581024363,
+    "weight": 2.1481531982,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.8100471367,
+    "x_right": 8.8100951367,
+    "width": 4.8e-05,
+    "alpha": 0.8589028382,
+    "weight": 0.0054432,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.8100951367,
+    "x_right": 8.9180067693,
+    "width": 0.1079116327,
+    "alpha": 0.8634894618,
+    "weight": 12.1145264516,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 8.9180067693,
+    "x_right": 9.0448766289,
+    "width": 0.1268698595,
+    "alpha": 0.8735284218,
+    "weight": 13.9257593091,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.0448766289,
+    "x_right": 9.1717464884,
+    "width": 0.1268698595,
+    "alpha": 0.8845099464,
+    "weight": 13.5759598312,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.1717464884,
+    "x_right": 9.298616348,
+    "width": 0.1268698595,
+    "alpha": 0.8956407597,
+    "weight": 13.2181795683,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.298616348,
+    "x_right": 9.3056606682,
+    "width": 0.0070443202,
+    "alpha": 0.9015578707,
+    "weight": 0.723315699,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.3056606682,
+    "x_right": 9.3057086682,
+    "width": 4.8e-05,
+    "alpha": 0.9018734649,
+    "weight": 0.0049248,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.3057086682,
+    "x_right": 9.4254862075,
+    "width": 0.1197775393,
+    "alpha": 0.907244156,
+    "weight": 12.1239554659,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.4254862075,
+    "x_right": 9.552356067,
+    "width": 0.1268698595,
+    "alpha": 0.9183816938,
+    "weight": 12.4773038461,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.552356067,
+    "x_right": 9.6792259266,
+    "width": 0.1268698595,
+    "alpha": 0.9300092161,
+    "weight": 12.0934494556,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.6792259266,
+    "x_right": 9.7600288881,
+    "width": 0.0808029616,
+    "alpha": 0.9396480591,
+    "weight": 7.4981596372,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.7600288881,
+    "x_right": 9.7600768881,
+    "width": 4.8e-05,
+    "alpha": 0.9434306207,
+    "weight": 0.0044064,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.7600768881,
+    "x_right": 9.8060957861,
+    "width": 0.046018898,
+    "alpha": 0.9456035593,
+    "weight": 4.1981008738,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.8060957861,
+    "x_right": 9.9329656456,
+    "width": 0.1268698595,
+    "alpha": 0.9538278219,
+    "weight": 11.2967542281,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 9.9329656456,
+    "x_right": 10.0598355052,
+    "width": 0.1268698595,
+    "alpha": 0.9660415094,
+    "weight": 10.8829306982,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.0598355052,
+    "x_right": 10.176880509,
+    "width": 0.1170450038,
+    "alpha": 0.9779850289,
+    "weight": 9.6637518948,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.176880509,
+    "x_right": 10.176928509,
+    "width": 4.8e-05,
+    "alpha": 0.9837708346,
+    "weight": 0.003888,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.176928509,
+    "x_right": 10.1867053647,
+    "width": 0.0097768557,
+    "alpha": 0.9842608697,
+    "weight": 0.7906244309,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.1867053647,
+    "x_right": 10.3135752242,
+    "width": 0.1268698595,
+    "alpha": 0.9911428457,
+    "weight": 10.0215028092,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.3135752242,
+    "x_right": 10.4404450838,
+    "width": 0.1268698595,
+    "alpha": 1.0040607777,
+    "weight": 9.5725868631,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.4404450838,
+    "x_right": 10.5592500889,
+    "width": 0.1188050051,
+    "alpha": 1.0168187707,
+    "weight": 8.5455518535,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.5592500889,
+    "x_right": 10.5592980889,
+    "width": 4.8e-05,
+    "alpha": 1.0230557095,
+    "weight": 0.0033696,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.5592980889,
+    "x_right": 10.5673149433,
+    "width": 0.0080168544,
+    "alpha": 1.023483534,
+    "weight": 0.5618283463,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.5673149433,
+    "x_right": 10.6941848029,
+    "width": 0.1268698595,
+    "alpha": 1.0307201487,
+    "weight": 8.6345053111,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.6941848029,
+    "x_right": 10.8210546624,
+    "width": 0.1268698595,
+    "alpha": 1.0445037748,
+    "weight": 8.1435203688,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.8210546624,
+    "x_right": 10.9096392798,
+    "width": 0.0885846174,
+    "alpha": 1.0564468668,
+    "weight": 5.3869766213,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.9096392798,
+    "x_right": 10.9096872798,
+    "width": 4.8e-05,
+    "alpha": 1.0614203846,
+    "weight": 0.0028512,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.9096872798,
+    "x_right": 10.9479245219,
+    "width": 0.0382372421,
+    "alpha": 1.0635962738,
+    "weight": 2.2475824691,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 10.9479245219,
+    "x_right": 11.0747943815,
+    "width": 0.1268698595,
+    "alpha": 1.0731058941,
+    "weight": 7.1121988084,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.0747943815,
+    "x_right": 11.201664241,
+    "width": 0.1268698595,
+    "alpha": 1.0879862381,
+    "weight": 6.5692075729,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.201664241,
+    "x_right": 11.2301319219,
+    "width": 0.0284676809,
+    "alpha": 1.0972533938,
+    "weight": 1.3977868774,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.2301319219,
+    "x_right": 11.2301799219,
+    "width": 4.8e-05,
+    "alpha": 1.0989795694,
+    "weight": 0.0023328,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.2301799219,
+    "x_right": 11.3285341005,
+    "width": 0.0983541787,
+    "alpha": 1.1050281914,
+    "weight": 4.6067251999,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.3285341005,
+    "x_right": 11.4554039601,
+    "width": 0.1268698595,
+    "alpha": 1.1190978465,
+    "weight": 5.4203300149,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.4554039601,
+    "x_right": 11.5224781232,
+    "width": 0.0670741631,
+    "alpha": 1.1314753023,
+    "weight": 2.6216246294,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.5224781232,
+    "x_right": 11.5225261232,
+    "width": 4.8e-05,
+    "alpha": 1.135831954,
+    "weight": 0.0018144,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.5225261232,
+    "x_right": 11.5822738196,
+    "width": 0.0597476964,
+    "alpha": 1.1397829984,
+    "weight": 2.1885406327,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.5822738196,
+    "x_right": 11.7091436792,
+    "width": 0.1268698595,
+    "alpha": 1.152350292,
+    "weight": 4.1731003124,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.7091436792,
+    "x_right": 11.7881569049,
+    "width": 0.0790132257,
+    "alpha": 1.166514888,
+    "weight": 2.2647643229,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.7881569049,
+    "x_right": 11.7882049049,
+    "width": 4.8e-05,
+    "alpha": 1.172063503,
+    "weight": 0.001296,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.7882049049,
+    "x_right": 11.8360135387,
+    "width": 0.0478086338,
+    "alpha": 1.1754942142,
+    "weight": 1.2414846868,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.8360135387,
+    "x_right": 11.9628833982,
+    "width": 0.1268698595,
+    "alpha": 1.1883055354,
+    "weight": 2.8036190245,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 11.9628833982,
+    "x_right": 12.028423664,
+    "width": 0.0655402658,
+    "alpha": 1.2027178958,
+    "weight": 1.162071414,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.028423664,
+    "x_right": 12.028471664,
+    "width": 4.8e-05,
+    "alpha": 1.2077499647,
+    "weight": 0.0007776,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.028471664,
+    "x_right": 12.0897532578,
+    "width": 0.0612815937,
+    "alpha": 1.2125789123,
+    "weight": 0.9024098225,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.0897532578,
+    "x_right": 12.2166231173,
+    "width": 0.1268698595,
+    "alpha": 1.2278189706,
+    "weight": 1.2756508379,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.2166231173,
+    "x_right": 12.2443466439,
+    "width": 0.0277235266,
+    "alpha": 1.2405942565,
+    "weight": 0.1699241158,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.2443466439,
+    "x_right": 12.2443946439,
+    "width": 4.8e-05,
+    "alpha": 1.2429588155,
+    "weight": 0.0002592,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   },
+   {
+    "x_left": 12.2443946439,
+    "x_right": 12.3434929768,
+    "width": 0.0990983329,
+    "alpha": 1.2516831381,
+    "weight": 0.2675025623,
+    "weight_extra": 0.0,
+    "driving_extra": 0.0,
+    "cohesion": 0.0,
+    "tan_phi": 0.6745085168,
+    "pore_pressure": 0.0,
+    "material": 0
+   }
+  ]
+ },
+ "prototype": {
+  "bishop": 1.0100596511965156,
+  "n_dovelas": 86,
+  "tol": "1e-13 (motor) y raíz exacta (Python)"
+ },
+ "oracle": {
+  "program": "cslope",
+  "version": "0.1.0 (fuente 0f07e7a)",
+  "engine": "Rust, Bishop simplificado",
+  "ajustes": "50 dovelas, círculo fijo, porePressureHead vertical",
+  "bishop": 1.010050057016977,
+  "n_dovelas": 49,
+  "desv_rel": 9.498716892252599e-06
+ },
+ "published": {
+  "valor": 1.01,
+  "por": "Program D"
+ },
+ "solo_slide2": false,
+ "notes": "Reproduce V066d con waterTables + waterTableId. Las dos líneas coinciden en el modelo ogs con un salto vertical convertido a 1 mm."
+}
