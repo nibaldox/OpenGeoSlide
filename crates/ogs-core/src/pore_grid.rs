@@ -555,6 +555,11 @@ impl Mesh {
 
 /// The Delaunay triangulation of `points` (sorted by `(x, y)`), counter-clockwise, with the exact predicates.
 fn triangulate(points: &[[f64; 3]], hull: &[usize]) -> Result<Vec<[usize; 3]>, String> {
+    Ok(build_mesh(points, hull)?.tri)
+}
+
+/// The mesh of the Delaunay triangulation, with its adjacency (the tests read it).
+fn build_mesh(points: &[[f64; 3]], hull: &[usize]) -> Result<Mesh, String> {
     let mut mesh = Mesh {
         tri: Vec::with_capacity(2 * points.len()),
         adj: Vec::with_capacity(2 * points.len()),
@@ -570,14 +575,14 @@ fn triangulate(points: &[[f64; 3]], hull: &[usize]) -> Result<Vec<[usize; 3]>, S
     for &h in hull {
         on_hull[h] = true;
     }
-    for p in 0..points.len() {
-        if !on_hull[p] {
+    for (p, &on) in on_hull.iter().enumerate() {
+        if !on {
             mesh.insert(points, p)?;
         }
     }
     // The invariant holds after every insertion; the sweep is the guard that proves it in the mesh that is returned.
     mesh.lawson(points, (0..mesh.tri.len()).collect())?;
-    Ok(mesh.tri)
+    Ok(mesh)
 }
 
 // ------------------------------------------------------------------------------------------------------ the spline
@@ -644,7 +649,7 @@ fn lu_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Result<(), &'static str> 
                 pivot_row = i;
             }
         }
-        if !(best > 0.0) || !best.is_finite() {
+        if !best.is_finite() || best <= 0.0 {
             return Err("el sistema de la spline es singular");
         }
         if pivot_row != k {
@@ -869,5 +874,275 @@ mod exact {
             }
         }
         0
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------ the tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A deterministic generator of integers in `[lo, hi]`.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self, lo: i64, hi: i64) -> i64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let span = (hi - lo + 1) as u64;
+            lo + ((self.0 >> 33) % span) as i64
+        }
+    }
+
+    /// The sign of the orientation with 128-bit integers: an independent reference of the exact predicate. The
+    /// coordinates are multiplied by `scale`, which does not change the sign.
+    fn orient_reference(a: [f64; 2], b: [f64; 2], c: [f64; 2], scale: f64) -> i32 {
+        let (ax, ay) = ((a[0] * scale) as i128, (a[1] * scale) as i128);
+        let (bx, by) = ((b[0] * scale) as i128, (b[1] * scale) as i128);
+        let (cx, cy) = ((c[0] * scale) as i128, (c[1] * scale) as i128);
+        let det = (ax - cx) * (by - cy) - (ay - cy) * (bx - cx);
+        det.signum() as i32
+    }
+
+    /// The sign of the in-circle determinant with 128-bit integers.
+    fn incircle_reference(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2], scale: f64) -> i32 {
+        let s = |p: [f64; 2]| ((p[0] * scale) as i128, (p[1] * scale) as i128);
+        let ((ax, ay), (bx, by), (cx, cy), (dx, dy)) = (s(a), s(b), s(c), s(d));
+        let (adx, ady) = (ax - dx, ay - dy);
+        let (bdx, bdy) = (bx - dx, by - dy);
+        let (cdx, cdy) = (cx - dx, cy - dy);
+        let alift = adx * adx + ady * ady;
+        let blift = bdx * bdx + bdy * bdy;
+        let clift = cdx * cdx + cdy * cdy;
+        let det = alift * (bdx * cdy - cdx * bdy)
+            + blift * (cdx * ady - adx * cdy)
+            + clift * (adx * bdy - bdx * ady);
+        det.signum() as i32
+    }
+
+    #[test]
+    fn the_predicates_agree_with_integer_arithmetic() {
+        let mut rng = Lcg(0x1234_5678_9abc_def0);
+        // Integers and dyadic rationals (multiples of 1/256): the exact arithmetic is the same after scaling.
+        for scale in [1.0, 256.0] {
+            for _ in 0..20_000 {
+                let mut point = || {
+                    [
+                        rng.next(-30_000, 30_000) as f64 / scale,
+                        rng.next(-30_000, 30_000) as f64 / scale,
+                    ]
+                };
+                let (a, b, c, d) = (point(), point(), point(), point());
+                assert_eq!(
+                    exact::orient2d(a, b, c),
+                    orient_reference(a, b, c, scale),
+                    "orient2d {a:?} {b:?} {c:?}"
+                );
+                assert_eq!(
+                    exact::incircle(a, b, c, d),
+                    incircle_reference(a, b, c, d, scale),
+                    "incircle {a:?} {b:?} {c:?} {d:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_predicates_are_zero_on_degenerate_configurations() {
+        // Collinear triples, exactly, and with a perturbation of one unit: the sign is the exact one.
+        let a = [0.0, 0.0];
+        let b = [2.0, 2.0];
+        let c = [5.0, 5.0];
+        assert_eq!(exact::orient2d(a, b, c), 0);
+        assert_eq!(exact::orient2d(a, b, [5.0, 5.0 + 1.0e-13]), 1);
+        assert_eq!(exact::orient2d(a, b, [5.0, 5.0 - 1.0e-13]), -1);
+        // Cocircular quadruples: a unit square and four points of the circle of radius 5.
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        assert_eq!(
+            exact::incircle(square[0], square[1], square[2], square[3]),
+            0
+        );
+        let circle = [[3.0, 4.0], [-4.0, 3.0], [-3.0, -4.0], [4.0, -3.0]];
+        assert_eq!(
+            exact::incircle(circle[0], circle[1], circle[2], circle[3]),
+            0
+        );
+        // A point strictly inside and one strictly outside the circumcircle of the unit square.
+        assert_eq!(
+            exact::incircle(square[0], square[1], square[2], [0.5, 0.5]),
+            1
+        );
+        assert_eq!(
+            exact::incircle(square[0], square[1], square[2], [2.0, 2.0]),
+            -1
+        );
+        // The determinant of a huge configuration that cancels exactly: the filter cannot decide, the expansion does.
+        let big = 1.0e7;
+        let (p, q, r, s) = (
+            [big, big],
+            [big + 1.0, big + 1.0],
+            [big + 2.0, big],
+            [big + 1.0, big - 1.0],
+        );
+        assert_eq!(
+            exact::incircle(p, q, r, s),
+            incircle_reference(p, q, r, s, 1.0),
+            "the huge configuration"
+        );
+    }
+
+    /// A deterministic set of points with integer coordinates, sorted by `(x, y)`.
+    fn random_points(n: usize, seed: u64, span: i64) -> Vec<[f64; 3]> {
+        let mut rng = Lcg(seed);
+        let mut points: Vec<[f64; 3]> = (0..n)
+            .map(|k| {
+                [
+                    rng.next(-span, span) as f64,
+                    rng.next(-span, span) as f64,
+                    k as f64,
+                ]
+            })
+            .collect();
+        points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+        points.dedup_by(|a, b| a[0] == b[0] && a[1] == b[1]);
+        points
+    }
+
+    #[test]
+    fn the_triangulation_is_delaunay_and_consistent() {
+        for (n, seed, span) in [(12, 11, 20), (40, 22, 100), (120, 33, 400)] {
+            let points = random_points(n, seed, span);
+            assert!(points.len() >= 3);
+            let hull = convex_hull(&points);
+            let mesh = build_mesh(&points, &hull).expect("the triangulation is built");
+            // Every triangle is counter-clockwise and no other point is strictly inside its circumcircle.
+            for tri in &mesh.tri {
+                let (a, b, c) = (xy(points[tri[0]]), xy(points[tri[1]]), xy(points[tri[2]]));
+                assert_eq!(
+                    exact::orient2d(a, b, c),
+                    1,
+                    "the triangle {tri:?} is counter-clockwise"
+                );
+                for (k, p) in points.iter().enumerate() {
+                    if tri.contains(&k) {
+                        continue;
+                    }
+                    assert!(
+                        exact::incircle(a, b, c, xy(*p)) <= 0,
+                        "the point {k} is inside the circumcircle of {tri:?}"
+                    );
+                }
+            }
+            // The adjacency is symmetric and the shared edge is reversed.
+            for (t, tri) in mesh.tri.iter().enumerate() {
+                for i in 0..3 {
+                    let (u, w) = (tri[(i + 1) % 3], tri[(i + 2) % 3]);
+                    let nb = mesh.adj[t][i];
+                    if nb == NONE {
+                        continue;
+                    }
+                    let j = mesh.edge(nb, w, u);
+                    assert_ne!(j, NONE, "the neighbor {nb} of {t} has the edge {w}→{u}");
+                    assert_eq!(mesh.adj[nb][j], t, "the adjacency is symmetric");
+                }
+            }
+            // Every point is a vertex of the mesh, and the area of the triangles is the area of the hull.
+            let mut used = vec![false; points.len()];
+            for tri in &mesh.tri {
+                for &v in tri {
+                    used[v] = true;
+                }
+            }
+            assert!(
+                used.iter().all(|&u| u),
+                "every point is a vertex of the mesh"
+            );
+            let area = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
+                0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+            };
+            let triangles_area: f64 = mesh
+                .tri
+                .iter()
+                .map(|tri| area(xy(points[tri[0]]), xy(points[tri[1]]), xy(points[tri[2]])))
+                .sum();
+            let mut hull_area = 0.0;
+            for i in 0..hull.len() {
+                let (a, b) = (xy(points[hull[i]]), xy(points[hull[(i + 1) % hull.len()]]));
+                hull_area += 0.5 * (a[0] * b[1] - b[0] * a[1]);
+            }
+            assert!(
+                (triangles_area - hull_area).abs() <= 1e-9 * hull_area.abs().max(1.0),
+                "the triangles cover the hull: {triangles_area} vs {hull_area}"
+            );
+            // Euler: `T = 2n − 2 − h`, with `h` the points of the boundary of the hull.
+            let mut on_boundary = vec![false; points.len()];
+            for &h in &hull {
+                on_boundary[h] = true;
+            }
+            for i in 0..hull.len() {
+                let (a, b) = (points[hull[i]], points[hull[(i + 1) % hull.len()]]);
+                for (k, p) in points.iter().enumerate() {
+                    if exact::orient2d(xy(a), xy(b), xy(*p)) == 0
+                        && p[0] >= a[0].min(b[0])
+                        && p[0] <= a[0].max(b[0])
+                        && p[1] >= a[1].min(b[1])
+                        && p[1] <= a[1].max(b[1])
+                    {
+                        on_boundary[k] = true;
+                    }
+                }
+            }
+            let h = on_boundary.iter().filter(|&&b| b).count();
+            assert_eq!(
+                mesh.tri.len(),
+                2 * points.len() - 2 - h,
+                "Euler with {h} points in the boundary of the hull"
+            );
+        }
+    }
+
+    #[test]
+    fn the_hull_is_counter_clockwise_and_extreme() {
+        let points = random_points(60, 44, 200);
+        let hull = convex_hull(&points);
+        assert!(hull.len() >= 3);
+        for i in 0..hull.len() {
+            let (a, b) = (xy(points[hull[i]]), xy(points[hull[(i + 1) % hull.len()]]));
+            for p in &points {
+                assert!(
+                    exact::orient2d(a, b, xy(*p)) >= 0,
+                    "every point is to the left of the edge {i} of the hull"
+                );
+            }
+        }
+        // No point of the hull is on the segment of two other consecutive vertices (only extreme vertices).
+        for i in 0..hull.len() {
+            let (a, b, c) = (
+                xy(points[hull[i]]),
+                xy(points[hull[(i + 1) % hull.len()]]),
+                xy(points[hull[(i + 2) % hull.len()]]),
+            );
+            assert_eq!(
+                exact::orient2d(a, b, c),
+                1,
+                "the hull turns at the vertex {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lu_solves_a_small_system() {
+        // 3x + y = 7; x + 2y = 8 → x = 1.2, y = 3.4
+        let mut a = vec![3.0, 1.0, 1.0, 2.0];
+        let mut b = vec![7.0, 8.0];
+        lu_solve(&mut a, &mut b, 2).unwrap();
+        assert!((b[0] - 1.2).abs() <= 1e-15 && (b[1] - 3.4).abs() <= 1e-15);
+        // A singular matrix is rejected.
+        let mut a = vec![1.0, 2.0, 2.0, 4.0];
+        let mut b = vec![1.0, 2.0];
+        assert!(lu_solve(&mut a, &mut b, 2).is_err());
     }
 }
