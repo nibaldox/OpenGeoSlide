@@ -949,15 +949,26 @@ fn e20i_3_the_example_does_not_claim_that_the_heavier_soil_lowers_the_fos() {
 }
 
 /// Las cifras de Spencer de la documentación son las del emparejamiento correcto, no las de M-P `half_sine`
-/// (`1,44656`, el motor Morgenstern-Price por omisión; el Spencer del motor da `1,44671` con n = 400 y `γsat = 140`).
+/// (`1,44656`, el motor Morgenstern-Price por omisión; el Spencer del motor da `1,44671` con n = 400 y `γsat = 140`): la
+/// documentación trae la cifra recalculada y solo nombra `1,44656` para decir que era el otro método.
 #[test]
 fn e20i_3_the_documented_spencer_figure_is_the_recomputed_one() {
     for path in ["docs/limitaciones.md", "docs/formato-ogs-json.md"] {
         let doc = repo(path);
         assert!(
-            !doc.contains("1,44656"),
-            "{path}: 1,44656 es el M-P half_sine, no el Spencer"
+            doc.contains("`1,44671` con Spencer") || doc.contains("y `1,44671` (Spencer)"),
+            "{path}: falta el Spencer recalculado (1,44671)"
         );
+        for stale in [
+            "`1,44656` con Spencer",
+            "y `1,44656`\n  (Spencer)",
+            "−1,9e-5 y −6,0e-5",
+        ] {
+            assert!(
+                !doc.contains(stale),
+                "{path}: {stale:?} es el M-P half_sine comparado con el Spencer de xslope"
+            );
+        }
     }
 }
 

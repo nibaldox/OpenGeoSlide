@@ -706,10 +706,33 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   caso `γsat ≠ γ`. Medido en el G-5 con `unit_weight_sat = 140` (γ = 135) y 12 dovelas: `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`
   (con `γsat` bajo la línea de después, la convención anterior del prototipo X57, `F₂ 1,5837` y `F₃ 1,5010`). Oráculo
   (`docs/tools/e20g_oracle_xslope.py`, xslope 1.1.0 armado desde la geometría del EM con la correspondencia de la fila fina
-  de E20b §8, γw = 62,4 pcf, R = 209,9, tolerancia 1e-8): con 400 dovelas el motor da `F₃ 1,44535` (Bishop) y `1,44656`
-  (Spencer) contra `1,44538` y `1,44665` de xslope (−1,9e-5 y −6,0e-5); `F₁ 2,20722` contra `2,20720` (+1,3e-5) y
-  `F₂ 1,51994` contra `1,51993` (+8,8e-6). Con 12 dovelas la diferencia es de discretización (+4,3e-3 con Bishop, +3,6e-3 en
-  el control con γ = γsat). Ninguna fila de `filas_ag2/` declara `unit_weight_sat`: las filas no cambian.
+  de E20b §8, γw = 62,4 pcf, R = 209,9, tolerancia 1e-8), comparando **el mismo método** (Bishop con Bishop, Spencer con
+  Spencer; el `spencer` del motor es Morgenstern-Price con función constante y da el mismo FS, verificado con
+  `--check-constant`). Con 400 dovelas el motor da `F₃ 1,44535` (Bishop) y `1,44671` (Spencer) contra `1,44538` y `1,44665`
+  de xslope (−1,9e-5 y +4,4e-5); `F₁ 2,20722` contra `2,20720` (+1,3e-5) y `F₂ 1,51994` contra `1,51993` (+8,8e-6) con
+  Bishop, y `F₁ 2,21182` contra `2,21179` (+1,4e-5) y `F₂ 1,52219` contra `1,52218` (+9,3e-6) con Spencer. Control con
+  γ = γsat = 135 y 400 dovelas: Bishop `1,43340` contra `1,43335` (+3,7e-5) y Spencer `1,43522` contra `1,43526` (−2,8e-5).
+  Con 100 dovelas, γsat = 140: Bishop −6,6e-6 y Spencer +1,3e-4 (γsat = 135: +3,5e-5 y −3,5e-4). Con 12 dovelas la diferencia es
+  de discretización (γsat = 140: +4,3e-3 con Bishop y +4,0e-3 con Spencer; γsat = 135: +3,6e-3 y +4,2e-3). La cifra `1,44656`
+  que E20g registró como «Spencer» era Morgenstern-Price con la función por omisión (`half_sine`) del motor, otro método
+  (con 400 dovelas y γsat = 140, Spencer `1,44671` y `half_sine` `1,44656`). Ninguna fila de `filas_ag2/` declara
+  `unit_weight_sat`: las filas no cambian.
+- **El diagnóstico de caras del desembalse (E20i §2, E20j):** el aviso `interslice_shear_exceeds_strength` (E13k) de un
+  desembalse con Spencer o Morgenstern-Price se evalúa con la etapa que gobierna: línea de la etapa, línea de peso de E20g y
+  `u` de la etapa en las caras (`dry` = 0; con B̄ la `u(y)` de E20b §6 en la altura del punto, que es la función única de `u`
+  de F10.6 aplicada a un punto de la cara). **Límite no resuelto:** la resistencia no drenada `τff` (G-5 a G-12) se calcula en
+  la base de una dovela con sus `σ′c` y `τc` de la etapa 1; no hay una definición respaldada de ella en una cara vertical, y
+  el motor no la supone. Cuando una cara cruza un material con `drawdown` en la etapa 2 o 3, el diagnóstico **no se evalúa**:
+  el informe lleva la nota informativa `interslice_shear_not_evaluated` y la API `interslice_shear_ratio` devuelve `None`. No
+  significa que las caras resistan ni que el FS sea físico; el FS no cambia. El agua libre exterior de la cara sigue la línea
+  de la etapa: no se deriva de la regla de `u` interna.
+- **Extremos numéricos del desembalse (E20j §2):** `1 − sin φ_r` y `cos φ_r` de G-5/G-6 se calculan con el complemento
+  de `φ_r` (sin cancelación hasta el mayor `f64` por debajo de 90°) y G-12 como combinación convexa; el mínimo del recurso no
+  traga un `NaN`. Una tensión o resistencia no finita de una etapa hace fallar la superficie con
+  `rapid_drawdown_non_finite_strength` (un `c_r` enorme con `φ_r` cerca de 90°); no hay un informe con `null` en las
+  resistencias. Con resistencias finitas pero enormes (`φ_r = 89,9999995°`, `c_r = 100`: `τff ≈ 1e18`, verificadas contra
+  alta precisión) el FS no cabe en el intervalo del solver de Bishop (1000) y la etapa queda `invalid` con el código `m_alpha`,
+  sin FS final. El FS de un modelo vecino (`φ_r = 89,999°`) no es el oráculo del mismo modelo.
 - **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop
   (publicado 1,44; prototipo X57 a 1e-6; oráculos cSlope WASM con el γw del modelo y xslope 1.1.0 dentro de 0,1 % y 2e-4);
   Slide2 #100 y #101 con B̄ = 1 dan 1,2111 y 1,4172 (publicado 1,212 y 1,417). **No se reproduce** el Pumped Storage #99

@@ -23,7 +23,12 @@ Correspondencia de modelo, la misma que fijó la fila fina de E20b §8 (`docs/ag
   tolerancia de convergencia de los solvers fijada en 1e-8 (`xslope_tolerance`, como en la fila fina: `run_lem_analysis`
   no pasa tolerancia al solver). Bishop y Spencer (= Morgenstern-Price con función constante).
 - Motor: el mismo documento (`docs/ag/contrato/filas_ag2/AG2_usace_oraculo_xslope_bishop_n400.json`) con
-  `materials[0].unit_weight_sat` agregado, `slices = n`, `tolerance = 1e-12`, métodos `bishop` y `morgenstern_price`.
+  `materials[0].unit_weight_sat` agregado, `slices = n`, `tolerance = 1e-12`, métodos `bishop` y `spencer`.
+- **Mismo método en los dos lados (E20i §3).** `spencer` del motor es Morgenstern-Price con función de interslice constante
+  (`f = 1`), que es lo que es Spencer; `morgenstern_price` sin `analysis.interslice` usa `half_sine` (E13d), otro método. La
+  versión de E20g emparejaba el `spencer` de xslope con el `morgenstern_price` por omisión del motor (`half_sine`) y
+  registró como «Spencer» una cifra que era la de ese método. Con `--check-constant` se verifica además que el `spencer` del
+  motor y su `morgenstern_price` con `interslice: {function: constant}` dan el mismo FS.
 
 El G-5 publicado usa `γ = γsat` (hipótesis de pesos iguales sobre y bajo el agua, ap. G §G-4): no verifica por sí solo el
 caso `γsat ≠ γ`; por eso la fila de E20g se compara contra xslope, y la fila fina de E20b §8 (`γ = γsat`) se repite aquí
@@ -50,6 +55,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 GW = 62.4                                   # pcf, el `water.unit_weight` del modelo del USACE
 USACE_POLY = [(0, -20), (0, 0), (222, 74), (312, 110), (380, 110), (380, -20)]
 CIRCLE = (169.5, 210.0, 209.9)              # el de la fila fina de E20b §8 (R de Slide2 #96)
+# (method of xslope, method of the engine): Bishop with Bishop and Spencer with Spencer (E20i §3).
+METHOD_PAIRS = (("bishop", "bishop"), ("spencer", "spencer"))
 XSLOPE_TOL = 1e-8                           # tolerancia de convergencia de los solvers de xslope
 ROW = os.path.join(ROOT, "docs", "ag", "contrato", "filas_ag2", "AG2_usace_oraculo_xslope_bishop_n400.json")
 
@@ -105,13 +112,15 @@ def xslope_usace(n: int, method: str, gamma_sat: float | None) -> dict:
             "n_drained": int(sum(1 for x in r.get("stage3_drained", []) if x))}
 
 
-def ogs_usace(n: int, method: str, gamma_sat: float | None, ogs: str) -> dict:
+def ogs_usace(n: int, method: str, gamma_sat: float | None, ogs: str, interslice: dict | None = None) -> dict:
     """El motor sobre la fila fina de E20b §8 con `unit_weight_sat` agregado y `slices = n`."""
     with open(ROW, encoding="utf-8") as fh:
         doc = json.load(fh)["model"]
     doc["analysis"]["methods"] = [method]
     doc["analysis"]["slices"] = n
     doc["analysis"]["tolerance"] = 1e-12
+    if interslice is not None:
+        doc["analysis"]["interslice"] = interslice
     if gamma_sat is None:
         doc["materials"][0].pop("unit_weight_sat", None)
     else:
@@ -141,6 +150,9 @@ def main() -> int:
     ap.add_argument("--gamma-sat", type=float, nargs="+", default=[140.0],
                     help="γsat del material en pcf (135 = el control de la fila fina de E20b §8)")
     ap.add_argument("--n", type=int, nargs="+", default=[12, 100, 400])
+    ap.add_argument("--check-constant", action="store_true",
+                    help="verifica que `spencer` del motor = `morgenstern_price` con interslice constante, y muestra la cifra de "
+                         "`morgenstern_price` por omisión (half_sine) como otro método")
     ap.add_argument("--json", action="store_true", help="solo el bloque JSON")
     args = ap.parse_args()
     import xslope
@@ -148,7 +160,10 @@ def main() -> int:
            "rows": []}
     for gamma_sat in args.gamma_sat:
         for n in args.n:
-            for method, ogs_method in (("bishop", "bishop"), ("spencer", "morgenstern_price")):
+            # E20i §3: the same method on both sides. `spencer` of the engine is Morgenstern-Price with a constant function of
+            # interslice (f = 1), which is what Spencer is; `morgenstern_price` without `interslice` is `half_sine` (E13d), a
+            # different method that is not compared with the Spencer of xslope.
+            for method, ogs_method in METHOD_PAIRS:
                 xs = xslope_usace(n, method, gamma_sat)
                 og = ogs_usace(n, ogs_method, gamma_sat, args.ogs)
                 row = {"gamma_sat": gamma_sat, "n": n, "method": method,
@@ -159,6 +174,12 @@ def main() -> int:
                        "dev_fos": rel(og["fos"], xs["fos"]),
                        "dev_stage1": rel(og["stages"]["1"], xs["stages"]["1"]),
                        "dev_stage2": rel(og["stages"]["2"], xs["stages"]["2"])}
+                if args.check_constant and method == "spencer":
+                    const = ogs_usace(n, "morgenstern_price", gamma_sat, args.ogs, {"function": "constant"})
+                    half = ogs_usace(n, "morgenstern_price", gamma_sat, args.ogs)
+                    row["ogs_mp_constant_fos"] = const["fos"]
+                    row["ogs_mp_half_sine_fos"] = half["fos"]
+                    row["spencer_equals_mp_constant"] = abs(const["fos"] - og["fos"]) <= 1e-9 * abs(og["fos"])
                 out["rows"].append(row)
                 if not args.json:
                     print(f"γsat = {gamma_sat:g} pcf, n = {n}, {method}:")
@@ -168,6 +189,10 @@ def main() -> int:
                           f"F₃ {og['stages']['3']:.6f}  (drenadas {og['n_drained']}, dovelas {og['n_slices']})")
                     print(f"  desviación del motor respecto de xslope: FS final {row['dev_fos']:+.2e}, "
                           f"etapa 1 {row['dev_stage1']:+.2e}, etapa 2 {row['dev_stage2']:+.2e}")
+                    if "ogs_mp_constant_fos" in row:
+                        print(f"  motor: Spencer {og['fos']:.6f}, M-P constante {row['ogs_mp_constant_fos']:.6f} "
+                              f"(iguales: {row['spencer_equals_mp_constant']}), M-P half_sine {row['ogs_mp_half_sine_fos']:.6f} "
+                              f"(otro método)")
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 

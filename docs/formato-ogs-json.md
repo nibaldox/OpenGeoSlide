@@ -4789,11 +4789,13 @@ materiales con `drawdown`, `slices[].drawdown` lleva `sigma_c`, `tau_c`, `kc`, `
 recurso de G-11/G-8/G-12 y en el método de 1970, que no lo calcula). `fos_final` y `governing_stage` solo existen cuando
 la etapa que gobierna convergió con un FS finito (E20c §5): si la etapa 1 no converge, o falla la 2, la 3 o la única
 resolución de B̄, ambos son `null` y el estado de cada etapa que corrió queda en `stages` (con su valor, si el solver dejó
-uno); el `status` del método es el de esa etapa. Sin el campo, ninguno de los dos se serializa y el informe es
+uno); el `status` del método es el de esa etapa. El `fos` del método es el mismo número (`results[].fos` =
+`rapid_drawdown.fos_final`, E20j §1): `null` en esos casos, aunque Bishop deje finito el punto medio de su bisección o su raíz;
+ese valor intermedio solo aparece, etiquetado, en `stages[]`. Sin el campo, ninguno de los dos se serializa y el informe es
 byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`, `rapid_drawdown_kc_clamped`,
 `rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped` (cada uno con su conteo en el bloque: `kc_clamped`,
-`kc_fallback` y `u_clipped`, dovelas cuya `u` de B̄ se recortó a `u ≥ 0`, que es 0 en DWW y 1970), y el informativo
-`rapid_drawdown_no_undrained`. El informe lleva además lo que lleva sin desembalse: `strength.passes` del lazo de σ′n de
+`kc_fallback` y `u_clipped`, dovelas cuya `u` de B̄ se recortó a `u ≥ 0`, que es 0 en DWW y 1970), y los informativos
+`rapid_drawdown_no_undrained` e `interslice_shear_not_evaluated`. El informe lleva además lo que lleva sin desembalse: `strength.passes` del lazo de σ′n de
 la etapa que gobierna y los avisos de la búsqueda no circular (E20c §6).
 
 **El cálculo** (EM 1110-2-1902, apéndice G; `briefs/10_CONTRATOS_AG.md`, E20b §2 a §6). Con `duncan_3_stage` cada superficie
@@ -4817,7 +4819,9 @@ las cargas (F10.5). Si la etapa 1 no converge, la superficie no tiene FS y el in
 estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5). Con `F₁ < 1` avisa
 `rapid_drawdown_stage1_unstable` y continúa (descartarla subiría el mínimo de la búsqueda). La búsqueda minimiza el FS final:
 cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
-etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas; con `unit_weight_sat` se rechaza con desembalse, porque su
+etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas y con los tres métodos de desembalse, **también `bbar`**
+(E20i §1: `u = 0` antes de elegir el material de un contacto y de evaluar SHANSEP, sin alterar la `u` de los demás
+materiales); con `unit_weight_sat` se rechaza con desembalse, porque su
 regla de peso (F10.2.5) aún no está.
 
 **El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
@@ -4833,8 +4837,27 @@ pesa las dovelas con la superficie de la etapa 1 en las tres etapas) y no preten
 de la saturación (el supuesto está en `limitaciones.md`). El G-5 del manual usa γ = γsat y no distingue las dos
 convenciones: con `unit_weight_sat = 140` (γ = 135) y 12 dovelas da `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551` (con `γsat` bajo
 la línea de después, la convención anterior, `F₂ 1,5837` y `F₃ 1,5010`); con 400 dovelas y el círculo de la fila fina de
-E20b §8 (R = 209,9) el motor da `F₃ 1,44535` con Bishop y `1,44656` con Spencer, contra `1,44538` y `1,44665` de xslope 1.1.0
-(`docs/tools/e20g_oracle_xslope.py`).
+E20b §8 (R = 209,9) el motor da `F₃ 1,44535` con Bishop y `1,44671` con Spencer, contra `1,44538` y `1,44665` de xslope 1.1.0
+(−1,9e-5 y +4,4e-5; `docs/tools/e20g_oracle_xslope.py`, que compara Bishop con Bishop y Spencer con Spencer). La cifra
+`1,44656` que registró E20g como «Spencer» era Morgenstern-Price con la función por omisión (`half_sine`) del motor comparada
+con el Spencer de xslope: otro método.
+
+**Diagnóstico de caras (E13k), extremos numéricos e identidad** (E20i §2, E20j). Con Spencer o Morgenstern-Price el aviso
+`interslice_shear_exceeds_strength` se evalúa con el contexto de la etapa que gobierna, el mismo que cortó las dovelas: su
+línea y la línea de peso (E20g), y la `u` de la etapa en las caras (`dry` → 0 a toda altura; con B̄ la misma `u(y)` de E20b §6
+evaluada en la altura del punto); el agua libre sobre el terreno sigue la línea de la etapa y no se deriva de esa regla. Sin
+embargo, **la resistencia no drenada `τff` se define en la base de una dovela, no en una cara**, y ninguna referencia la
+respalda: cuando una cara cruza un material con `drawdown` en la etapa 2 o 3, el diagnóstico no se evalúa y el informe lo
+dice con la nota `interslice_shear_not_evaluated` (la API `interslice_shear_ratio` devuelve `None`); la ausencia de aviso no
+significa que las caras resistan. El FS no cambia. Las caras que no cruzan un material con `drawdown` conservan el
+diagnóstico. En la etapa 2 con `φ_r` cerca de 90° `1 − sin φ_r` se calcula con el complemento (`2·sin²(ω/2)`, `ω = 90° − φ_r`),
+sin cancelación, y `τff` (G-12) como combinación convexa de `τ(Kc = 1)` y `τ(Kc = Kf)`: no desborda con un `Kf` enorme.
+Una tensión o una resistencia no finita de una etapa (por ejemplo `c_r = 1e305` con `φ_r = 89,999°`) no se resuelve: la
+superficie falla con `rapid_drawdown_non_finite_strength` y la dovela y el campo, y la búsqueda descarta el candidato; ningún
+informe lleva `null` en las resistencias. Con `φ_r = 89,9999995°` y `c_r = 100` los `τff` (≈1e18) son los de alta precisión
+(`docs/tools/e20j_envelope_hp.py`), pero el FS de esa resistencia no cabe en el intervalo del solver y la etapa 2 queda
+`invalid` con el código `m_alpha`. Sin `bbar` y con `unit_weight_sat` igual a `unit_weight` (o sin el campo) la regla de peso
+de E20g es inerte y las dovelas de B̄ y de las etapas siguientes son las del análisis estático bit a bit.
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
@@ -4894,8 +4917,9 @@ etapa 3; en cada dovela del material, `drawdown` lleva `sigma_c`, `tau_c`, `kc`,
 
 El mismo desembalse con `unit_weight_sat = 140` (γ = 135): el suelo pesa lo mismo en las tres etapas (`γsat` bajo El. 103,
 `γ` sobre ella) y solo cambian `u`, el agua embalsada y el empuje. Da `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`, con las mismas
-3 dovelas drenadas; el suelo más pesado entre las dos líneas baja el FS frente a `F₂ 1,5232` y `F₃ 1,4428` del ejemplo sin
-`unit_weight_sat`. En cada dovela de la etapa 3, `weight` es el de la etapa 1 y `pore_pressure` el de El. 24 (o 0 en las no
+3 dovelas drenadas; el suelo más pesado entre las dos líneas sube el FS frente a `F₂ 1,5232` y `F₃ 1,4428` del ejemplo sin
+`unit_weight_sat` (la etapa 1 también lo pesa y `F₁` pasa de `2,2237` a `2,2342`; el signo es el de este modelo y no una regla
+general), y lo baja frente a la convención anterior (`F₂ 1,5837`, `F₃ 1,5010`). En cada dovela de la etapa 3, `weight` es el de la etapa 1 y `pore_pressure` el de El. 24 (o 0 en las no
 drenadas).
 
 <!-- ogs-ejemplo nombre=desembalse-usace-g5-dww-gsat estado=converged fos=bishop:1.4551 -->
