@@ -1183,7 +1183,7 @@ fn e20j_2_the_extreme_envelope_with_positive_cr_has_no_null_strength() {
             // Un fallo numérico se comunica como error explícito antes de producir un informe con no finitos...
             Err(OgsError::NoValidSurface(reason)) => {
                 assert!(
-                    reason.contains("no_finite") || reason.contains("no finit"),
+                    reason.contains("rapid_drawdown_non_finite_strength"),
                     "{name}: {reason}"
                 );
             }
@@ -1213,6 +1213,32 @@ fn e20j_2_the_extreme_envelope_with_positive_cr_has_no_null_strength() {
             }
             Err(e) => panic!("{name}: {e:?}"),
         }
+    }
+}
+
+/// Con `φ_r = 89,9999995°` y `c_r > 0` la resistencia de cada dovela es la de alta precisión (`e20j_envelope_hp.py`, 80
+/// dígitos, con los `σ′c` y `τc` de la etapa 1 del propio informe): `τff` de la dovela 18 del modelo con `c_r = 100`
+/// (G-12) y de la del modelo con `c_r = 0` (recurso `mín(τ₁, τ_Kf)`). La etapa 2 de `c_r = 100` queda `invalid` porque
+/// el FS de esa resistencia (~1e17) no cabe en el intervalo del solver, pero el informe lleva números, no `null`.
+#[test]
+fn e20j_2_the_strength_near_ninety_degrees_is_the_high_precision_one() {
+    for (name, slice, hp) in [
+        ("p02_phir_89_9999995_cr100", 18, 2.2600438803445972e18),
+        ("p02_phir_89_9999995_cr100", 22, 5.4408896932248986e17),
+        ("p02_phir_89_9999995_fallback", 18, 554.4947524266532),
+        ("p02_phir_89_9999995_fallback", 22, 0.0),
+    ] {
+        let report = report_of(&fixture(name));
+        let result = result_of(&report, "bishop");
+        let got = result.slices[slice]
+            .drawdown
+            .as_ref()
+            .expect("dovela con drawdown")
+            .tau_ff;
+        assert!(
+            (got - hp).abs() <= 1e-12 * hp.abs().max(1.0),
+            "{name}, dovela {slice}: τff = {got} y la referencia de alta precisión es {hp}"
+        );
     }
 }
 

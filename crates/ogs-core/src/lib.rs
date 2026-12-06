@@ -629,7 +629,10 @@ pub(crate) fn analyze_method(
                             record_shansep_error(&shansep_error, error);
                             None
                         }
-                        Err(drawdown::SurfaceError::NoValidSurface(_)) => None,
+                        Err(
+                            drawdown::SurfaceError::NoValidSurface(_)
+                            | drawdown::SurfaceError::NonFinite(_),
+                        ) => None,
                     }
                 })
             } else {
@@ -1183,7 +1186,9 @@ pub(crate) fn evaluate_surface_raw(
                 record_shansep_error(shansep_error, error);
                 return Err(SampleFailure::Shansep);
             }
-            Err(drawdown::SurfaceError::NoValidSurface(_)) => return Err(SampleFailure::NoSlices),
+            Err(
+                drawdown::SurfaceError::NoValidSurface(_) | drawdown::SurfaceError::NonFinite(_),
+            ) => return Err(SampleFailure::NoSlices),
         }
     } else {
         let plan = match &analysis.tension_crack {

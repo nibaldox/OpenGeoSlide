@@ -39,6 +39,9 @@ pub const U_CLIPPED: &str = "rapid_drawdown_u_clipped";
 /// Informative note (E20b §7): DWW or 1970 without any material with `drawdown`, or B̄ without any material with `bbar`: the
 /// drawdown changes no strength, so the function would be absent.
 pub const NO_UNDRAINED: &str = "rapid_drawdown_no_undrained";
+/// Reason of the failure of a surface (E20j §2): a stress or a strength of a stage is not finite. It is a reason of an
+/// error, not a warning: no report is produced with non-finite values.
+pub const NON_FINITE_STRENGTH: &str = "rapid_drawdown_non_finite_strength";
 
 fn invalid(msg: impl Into<String>) -> OgsError {
     OgsError::InvalidModel(msg.into())
@@ -361,10 +364,16 @@ impl Kc1Envelope {
 /// `d = c_r·cos φ_r·cos φ′/(1 − sin φ_r)` and `tan ψ = sin φ_r·cos φ′/(1 − sin φ_r)`, with `cos φ′` as the USACE,
 /// SLOPE/W (ec. 77-78), xslope and the source of cSlope have it (`X57_lib.py::kc1_envelope`).
 pub fn kc1_envelope(c_r: f64, phi_r_deg: f64, phi_deg: f64) -> Kc1Envelope {
-    let (pr, p) = (phi_r_deg.to_radians(), phi_deg.to_radians());
-    let (sin_pr, cos_pr, cos_p) = (pr.sin(), pr.cos(), p.cos());
-    let d = c_r * cos_pr * cos_p / (1.0 - sin_pr);
-    let tan_psi = sin_pr * cos_p / (1.0 - sin_pr);
+    // E20j §2: `1 − sin φ_r` cancels to exactly 0 in `f64` for `φ_r ≥ 89,9999994°` (an angle the document admits), and
+    // `cos φ_r` loses its relative accuracy the same way. With the complement `ω = 90° − φ_r` (an exact subtraction near
+    // 90°) the three terms are accurate over the whole range: `sin φ_r = cos ω`, `cos φ_r = sin ω` and
+    // `1 − sin φ_r = 2·sin²(ω/2)`.
+    let omega = (90.0 - phi_r_deg).to_radians();
+    let (sin_pr, cos_pr) = (omega.cos(), omega.sin());
+    let one_minus_sin = 2.0 * (0.5 * omega).sin().powi(2);
+    let cos_p = phi_deg.to_radians().cos();
+    let d = c_r * cos_pr * cos_p / one_minus_sin;
+    let tan_psi = sin_pr * cos_p / one_minus_sin;
     Kc1Envelope {
         d,
         psi_deg: tan_psi.atan().to_degrees(),
@@ -410,8 +419,25 @@ pub fn kc(sigma_fc: f64, tau_fc: f64, phi_deg: f64) -> Option<f64> {
 /// G-12: `τff = ((Kf − Kc)·τ(Kc = 1) + (Kc − 1)·τ(Kc = Kf))/(Kf − 1)`; with `Kc = 1` it gives `τ(Kc = 1)` and with `Kc = Kf`,
 /// `τ(Kc = Kf)`. The denominator is `Kf − 1`: with `Kf = 1` (`c′ = 0` and `φ′ = 0`, G-7) the formula has no value and
 /// `tau_ff` takes the fallback (E20c §1).
+///
+/// It is evaluated as the convex combination it is, `w₁·τ(Kc = 1) + w₂·τ(Kc = Kf)` with `w₁ = (Kf − Kc)/(Kf − 1)` and
+/// `w₂ = (Kc − 1)/(Kf − 1)` (E20j §2): the same formula with the division first, so a `Kf` that is finite but enormous does
+/// not overflow in the products (before: `τff = inf`), the two ends are exact and the result lies between the two
+/// strengths. A weight of 0 drops its term, so an end that is not finite does not turn `0·inf` into `NaN`.
 pub fn tau_ff_g12(kc: f64, kf: f64, tau_kc1: f64, tau_kf: f64) -> f64 {
-    ((kf - kc) * tau_kc1 + (kc - 1.0) * tau_kf) / (kf - 1.0)
+    let span = kf - 1.0;
+    let term = |w: f64, tau: f64| if w == 0.0 { 0.0 } else { w * tau };
+    term((kf - kc) / span, tau_kc1) + term((kc - 1.0) / span, tau_kf)
+}
+
+/// `mín(a, b)` that does not swallow a `NaN`: `f64::min` answers the finite operand, which turned a `NaN` of the envelope
+/// into a finite `τff` that was wrong (E20j §2).
+fn min_strict(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
+    }
 }
 
 /// The undrained strength of one slice of a material with `drawdown` (G-9 to G-12) and what the physics found on the way.
@@ -471,7 +497,7 @@ pub fn tau_ff(
         }
         // A denominator of G-11, of G-8 or of G-12 is ≤ 0: `τff = mín(τ₁, τ_Kf)`.
         _ => UndrainedStrength {
-            tau_ff: tau_kc1.min(tau_kf),
+            tau_ff: min_strict(tau_kc1, tau_kf),
             kc: None,
             kf,
             tau_kc1,
@@ -488,7 +514,7 @@ pub fn envelope_1970(sigma_c: f64, c: f64, phi_deg: f64, c_r: f64, phi_r_deg: f6
     let sc = sigma_c.max(0.0);
     let drained = c + sc * phi_deg.to_radians().tan();
     let undrained = c_r + sc * phi_r_deg.to_radians().tan();
-    drained.min(undrained)
+    min_strict(drained, undrained)
 }
 
 // -------------------------------------------------------------------------------------------------------- orchestration
@@ -502,6 +528,10 @@ pub(crate) enum SurfaceError {
     NoValidSurface(String),
     /// SHANSEP gave a strength that is not finite (E16y): the analysis fails naming the material, as without a drawdown.
     Shansep(shansep::ShansepError),
+    /// A stress or a strength of a stage is not finite (E20j §2: an overflow of the envelope R, a `NaN` of the stresses of
+    /// stage 1): the stage cannot be solved, and the surface fails with [`NON_FINITE_STRENGTH`] and the slice and the field
+    /// that failed, instead of producing a report with `null` in the strengths.
+    NonFinite(String),
 }
 
 impl SurfaceError {
@@ -510,6 +540,7 @@ impl SurfaceError {
         match self {
             SurfaceError::NoValidSurface(reason) => OgsError::NoValidSurface(reason),
             SurfaceError::Shansep(error) => crate::shansep_invalid(model, error),
+            SurfaceError::NonFinite(reason) => OgsError::NoValidSurface(reason),
         }
     }
 }
@@ -787,11 +818,42 @@ struct Cut {
     u_clipped: usize,
 }
 
+/// E20j §2: every soil slice of the stage carries finite stresses and strengths before the stage is solved. A `NaN` that the
+/// solver would absorb (a `min`, a `max`) or an `inf` that would end in a `null` of the report is a numerical failure and
+/// the surface says so with [`NON_FINITE_STRENGTH`] (`stage` names the stage).
+fn require_finite(slices: &[Slice], stage: &str) -> Result<(), SurfaceError> {
+    for (i, s) in slices.iter().enumerate() {
+        if methods::is_inert(s) {
+            continue;
+        }
+        for (field, value) in [
+            ("weight", s.weight),
+            ("weight_extra", s.weight_extra),
+            ("cohesion", s.cohesion),
+            ("tan_phi", s.tan_phi),
+            ("pore_pressure", s.pore_pressure),
+        ] {
+            if !value.is_finite() {
+                return Err(SurfaceError::NonFinite(format!(
+                    "{NON_FINITE_STRENGTH}: la dovela {i} de {stage} tiene {field} = {value}; \
+                     la resistencia no se puede calcular con estas entradas (¿una envolvente R con φ_r cerca de 90° y un c_r enorme?)"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The slices of one stage on the surface of the request: the slicing, the ponded water of the line of that stage, the
 /// `u` of the stage ([`StageRule`], which the contact has already read inside the slicer) and SHANSEP, exactly the
 /// steps of the fixed-surface path of `lib.rs` (without the crack and the reinforcements, which are incompatible with a
 /// drawdown, E20b §1). The `u` of the stage is written before SHANSEP, which reads it for `σ′v` and `Su` (E20c §4, F10.6).
-fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut, SurfaceError> {
+fn cut(
+    req: &SurfaceRequest,
+    pm: &PreparedModel,
+    case: &LoadCase,
+    stage: &str,
+) -> Result<Cut, SurfaceError> {
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
@@ -812,6 +874,7 @@ fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut,
         }
     }
     let shansep = crate::shansep::apply(pm, case.kv, &mut slices).map_err(SurfaceError::Shansep)?;
+    require_finite(&slices, stage)?;
     Ok(Cut {
         slices,
         notes: sliced.notes,
@@ -999,7 +1062,7 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
         ponded,
         shansep,
         u_clipped,
-    } = cut(req, &after_pm, case)?;
+    } = cut(req, &after_pm, case, "el desembalse con B̄")?;
     let truncated = !slicing_notes.is_empty();
     let (result, loop_report) =
         crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
@@ -1077,8 +1140,8 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
     let case = req
         .load_case
         .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
-    let cut_before = cut(req, &before_pm, &case)?;
-    let cut_after = cut(req, &after_pm, &case)?;
+    let cut_before = cut(req, &before_pm, &case, "la etapa 1")?;
+    let cut_after = cut(req, &after_pm, &case, "la etapa 2")?;
     if !same_partition(&cut_before.slices, &cut_after.slices) {
         return Err(SurfaceError::NoValidSurface(
             "las dovelas de antes y de después del desembalse no comparten la partición"
@@ -1178,6 +1241,20 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
         ..
     } = cut_after;
 
+    // E20j §2: `σ′c` and `τc` of stage 1 feed the envelope R of the slices with `drawdown`, and `máx(σ′c, 0)` would swallow a
+    // `NaN`: they are finite or the surface fails.
+    for (i, s) in before.iter().enumerate() {
+        if req.envelopes[s.material].is_some()
+            && !methods::is_inert(s)
+            && !(sigma_c[i].is_finite() && tau_c[i].is_finite())
+        {
+            return Err(SurfaceError::NonFinite(format!(
+                "{NON_FINITE_STRENGTH}: la dovela {i} de la etapa 1 tiene σ′c = {} y τc = {}",
+                sigma_c[i], tau_c[i]
+            )));
+        }
+    }
+
     // The undrained strength of the slices of materials with `drawdown` (E20b §3).
     let (mut kc_clamped, mut kc_fallback) = (0_usize, 0_usize);
     let mut undrained = vec![None; after.len()];
@@ -1228,6 +1305,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             s.pore_pressure = 0.0;
         }
     }
+    require_finite(&stage2, "la etapa 2")?;
     let (r2, loop2) =
         crate::strength_loop::solve(&after_pm, &mut stage2, req.method, opts, req.interslice);
     stages.push(stage_entry(2, &r2));
@@ -1263,6 +1341,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             }
         }
         if drained_slices > 0 {
+            require_finite(&stage3, "la etapa 3")?;
             let (r3, loop3) = crate::strength_loop::solve(
                 &after_pm,
                 &mut stage3,
@@ -1435,9 +1514,10 @@ mod tests {
         let case = req
             .load_case
             .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
-        let first = cut(&req, &before_pm, &case).expect("cut of stage 1");
-        let later = cut(&req, &after_pm, &case).expect("cut of the stages after the first one");
-        let x57 = cut(&req, &stage_model(req.pm, None, None), &case)
+        let first = cut(&req, &before_pm, &case, "stage 1").expect("cut of stage 1");
+        let later =
+            cut(&req, &after_pm, &case, "stage 2").expect("cut of the stages after the first one");
+        let x57 = cut(&req, &stage_model(req.pm, None, None), &case, "x57")
             .expect("cut without the line of weight");
         assert!(same_partition(&first.slices, &later.slices));
         assert!(
