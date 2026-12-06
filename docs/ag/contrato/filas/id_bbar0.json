@@ -1,0 +1,224 @@
+{
+  "id": "id_bbar0",
+  "capability": "bbar",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "id_bbar0",
+      "title": "V104c con bbar: 0",
+      "notes": "Fila AG-1 id_bbar0: `bbar: 0` en las arcillas frente a sin campo (F10.5: el término se omite)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 5.0],
+        [23.6, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 11.800989110453072,
+        "yc": 7.706915911190082,
+        "r": 3.706915909548256
+      }
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "q_cresta",
+        "x1": 13.0,
+        "x2": 20.6,
+        "q": 10.0
+      }
+    ]
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "id_bbar0",
+        "title": "V104c con bbar: 0",
+        "notes": "Fila AG-1 id_bbar0: `bbar: 0` en las arcillas frente a sin campo (F10.5: el término se omite)."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "embankment",
+          "name": "embankment",
+          "model": "mohr_coulomb",
+          "unit_weight": 20.0,
+          "unit_weight_sat": null,
+          "cohesion": 5.0,
+          "friction_angle": 32.0,
+          "ru": null
+        },
+        {
+          "id": "upper_clay",
+          "name": "upper clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 10.0,
+          "friction_angle": 20.0,
+          "ru": null
+        },
+        {
+          "id": "lower_clay",
+          "name": "lower clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 15.0,
+          "friction_angle": 20.0,
+          "ru": null
+        }
+      ],
+      "regions": [
+        {
+          "material": "embankment",
+          "polygon": [
+            [10.0, 5.0],
+            [13.0, 7.0],
+            [20.6, 7.0],
+            [23.6, 5.0]
+          ]
+        },
+        {
+          "material": "lower_clay",
+          "polygon": [
+            [23.6, 4.0],
+            [23.6, 0.0],
+            [0.0, 0.0],
+            [0.0, 4.0]
+          ]
+        },
+        {
+          "material": "upper_clay",
+          "polygon": [
+            [0.0, 4.0],
+            [0.0, 5.0],
+            [10.0, 5.0],
+            [23.6, 5.0],
+            [23.6, 4.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.807,
+        "piezometric_line": [
+          [0.0, 5.0],
+          [23.6, 5.0]
+        ]
+      },
+      "slope": {
+        "direction": "right_to_left"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 11.800989110453072,
+          "yc": 7.706915911190082,
+          "r": 3.706915909548256
+        }
+      },
+      "loads": [
+        {
+          "type": "udl",
+          "id": "q_cresta",
+          "x1": 13.0,
+          "x2": 20.6,
+          "q": 10.0
+        }
+      ]
+    },
+    "compare": "report_bytes",
+    "tol": 0
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": null,
+  "provenance": "X56_run.py sec_bbar (v104_model); F10.5 y F10.11",
+  "notes": "`bbar: 0` debe dar los mismos bytes de informe que el modelo sin el campo."
+}

@@ -1,0 +1,283 @@
+{
+  "id": "hu_V051",
+  "capability": "hu",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "hu_V051",
+      "title": "ACADS 4 (V051): Hu automático, Bishop circular",
+      "notes": "Fila AG-1 hu_V051 (X56_run.py sec_hu). Círculo fijo = crítico de la búsqueda Bishop de cSlope (phreatic-correction)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "soil_1",
+        "name": "Soil 1",
+        "model": "mohr_coulomb",
+        "unit_weight": 18.84,
+        "unit_weight_sat": null,
+        "cohesion": 28.5,
+        "friction_angle": 20.0,
+        "ru": null,
+        "hu": "auto"
+      },
+      {
+        "id": "weak_layer",
+        "name": "Weak Layer",
+        "model": "mohr_coulomb",
+        "unit_weight": 18.84,
+        "unit_weight_sat": null,
+        "cohesion": 0.0,
+        "friction_angle": 10.0,
+        "ru": null,
+        "hu": "auto"
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil_1",
+        "polygon": [
+          [20.0, 15.0],
+          [20.0, 18.28],
+          [84.0, 36.2],
+          [84.0, 15.0]
+        ]
+      },
+      {
+        "material": "soil_1",
+        "polygon": [
+          [20.0, 18.88],
+          [20.0, 27.75],
+          [43.0, 27.75],
+          [67.5, 40.0],
+          [84.0, 40.0],
+          [84.0, 36.8]
+        ]
+      },
+      {
+        "material": "weak_layer",
+        "polygon": [
+          [20.0, 18.28],
+          [20.0, 18.88],
+          [84.0, 36.8],
+          [84.0, 36.2]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [20.0, 27.75],
+        [43.0, 27.75],
+        [49.0, 29.8],
+        [60.0, 34.0],
+        [66.0, 35.8],
+        [74.0, 37.6],
+        [80.0, 38.4],
+        [84.0, 38.4]
+      ]
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "u1",
+        "x1": 23.0,
+        "x2": 43.0,
+        "q": 20.0
+      },
+      {
+        "type": "udl",
+        "id": "u2",
+        "x1": 70.0,
+        "x2": 70.5,
+        "q": 20.5
+      },
+      {
+        "type": "udl",
+        "id": "u3",
+        "x1": 70.5,
+        "x2": 71.0,
+        "q": 21.5
+      },
+      {
+        "type": "udl",
+        "id": "u4",
+        "x1": 71.0,
+        "x2": 71.5,
+        "q": 22.5
+      },
+      {
+        "type": "udl",
+        "id": "u5",
+        "x1": 71.5,
+        "x2": 72.0,
+        "q": 23.5
+      },
+      {
+        "type": "udl",
+        "id": "u6",
+        "x1": 72.0,
+        "x2": 72.5,
+        "q": 24.5
+      },
+      {
+        "type": "udl",
+        "id": "u7",
+        "x1": 72.5,
+        "x2": 73.0,
+        "q": 25.5
+      },
+      {
+        "type": "udl",
+        "id": "u8",
+        "x1": 73.0,
+        "x2": 73.5,
+        "q": 26.5
+      },
+      {
+        "type": "udl",
+        "id": "u9",
+        "x1": 73.5,
+        "x2": 74.0,
+        "q": 27.5
+      },
+      {
+        "type": "udl",
+        "id": "u10",
+        "x1": 74.0,
+        "x2": 74.5,
+        "q": 28.5
+      },
+      {
+        "type": "udl",
+        "id": "u11",
+        "x1": 74.5,
+        "x2": 75.0,
+        "q": 29.5
+      },
+      {
+        "type": "udl",
+        "id": "u12",
+        "x1": 75.0,
+        "x2": 75.5,
+        "q": 30.5
+      },
+      {
+        "type": "udl",
+        "id": "u13",
+        "x1": 75.5,
+        "x2": 76.0,
+        "q": 31.5
+      },
+      {
+        "type": "udl",
+        "id": "u14",
+        "x1": 76.0,
+        "x2": 76.5,
+        "q": 32.5
+      },
+      {
+        "type": "udl",
+        "id": "u15",
+        "x1": 76.5,
+        "x2": 77.0,
+        "q": 33.5
+      },
+      {
+        "type": "udl",
+        "id": "u16",
+        "x1": 77.0,
+        "x2": 77.5,
+        "q": 34.5
+      },
+      {
+        "type": "udl",
+        "id": "u17",
+        "x1": 77.5,
+        "x2": 78.0,
+        "q": 35.5
+      },
+      {
+        "type": "udl",
+        "id": "u18",
+        "x1": 78.0,
+        "x2": 78.5,
+        "q": 36.5
+      },
+      {
+        "type": "udl",
+        "id": "u19",
+        "x1": 78.5,
+        "x2": 79.0,
+        "q": 37.5
+      },
+      {
+        "type": "udl",
+        "id": "u20",
+        "x1": 79.0,
+        "x2": 79.5,
+        "q": 38.5
+      },
+      {
+        "type": "udl",
+        "id": "u21",
+        "x1": 79.5,
+        "x2": 80.0,
+        "q": 39.5
+      }
+    ],
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 47.839889486998544,
+        "yc": 65.97480502885034,
+        "r": 38.421812671602595
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.1104072064,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 47.839889486998544,
+        "yc": 65.97480502885034,
+        "r": 38.421812671602595
+      },
+      "porePressureHead": "phreatic-correction",
+      "tolerance": 1e-12
+    },
+    "fos": 1.1104072064,
+    "n_slices": 399
+  },
+  "published": {
+    "value": 0.707,
+    "source": "ACADS 4 (Giam & Donald 1989), programa A optimizado; no comparable con Bishop circular",
+    "method": "spencer_no_circular"
+  },
+  "prototype": {
+    "fos": 1.1104701571,
+    "n_slices": 419
+  },
+  "provenance": "X56_run.py sec_hu (hu_V051)",
+  "notes": "La cifra publicada de V051 (0,707) es Spencer no circular optimizado: no es comparable con esta fila Bishop circular; se prueba al integrar y se retiene con su causa si no entra (F10.11)."
+}

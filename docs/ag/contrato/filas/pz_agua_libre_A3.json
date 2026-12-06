@@ -1,0 +1,136 @@
+{
+  "id": "pz_agua_libre_A3",
+  "capability": "piezometrics",
+  "gate": "diagnostic",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pz_agua_libre_A3",
+      "title": "A3: agua libre solo desde la línea por defecto (pared «2u» con conflicto en el pie)",
+      "notes": "Fila AG-1 pz_agua_libre_A3 (X56_run.py sec_pz): el lago cubre el pie y las líneas de los materiales lo ignoran."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "colgado_A"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null,
+        "piezometric": "depres_B"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [66.0, 40.0],
+          [138, 120.0],
+          [260, 120.0],
+          [260, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, 0],
+          [30, 0],
+          [66.0, 40.0],
+          [260, 40.0],
+          [260, -80.0],
+          [0, -80.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 6.0],
+        [260, 6.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "colgado_A",
+          "line": [
+            [0, 0.0],
+            [30, 0.0],
+            [60, 25.0],
+            [100, 66.0],
+            [138, 110.0],
+            [260, 118.0]
+          ]
+        },
+        {
+          "id": "depres_B",
+          "line": [
+            [0, 0.0],
+            [30, 0.0],
+            [90, 22.0],
+            [160, 34.0],
+            [260, 36.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      }
+    }
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12
+    },
+    "fos": 0.9493116943,
+    "n_slices": 403
+  },
+  "published": null,
+  "prototype": {
+    "fos": 0.9682532258,
+    "n_slices": 404,
+    "desv_a3_vs_cslope": 0.0199529108,
+    "fos_emulacion_cslope_linea_de_superficie": 0.949377373,
+    "desv_emulacion_vs_cslope": 6.91856e-05
+  },
+  "provenance": "X56_run.py sec_pz (pz_agua_libre_A3)",
+  "notes": "Diagnóstico (no se asevera hasta E20a): A3 = Slide2 (solo la línea por defecto crea agua libre); cSlope toma la línea del material de la superficie y difiere en `prototype.desv_a3_vs_cslope` (≈ +2 %). Se documenta; aviso `pond_vs_material_line`."
+}

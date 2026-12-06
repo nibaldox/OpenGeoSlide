@@ -1,0 +1,229 @@
+{
+  "id": "id_excess_false",
+  "capability": "bbar",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "id_excess_false",
+      "title": "V104c con excess_pore_pressure: false",
+      "notes": "Fila AG-1 id_excess_false: `excess_pore_pressure: false` frente a sin campo (B̄ y relleno siguen activos)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 5.0],
+        [23.6, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 11.800989110453072,
+        "yc": 7.706915911190082,
+        "r": 3.706915909548256
+      }
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "q_cresta",
+        "x1": 13.0,
+        "x2": 20.6,
+        "q": 10.0,
+        "excess_pore_pressure": false
+      }
+    ]
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "id_excess_false",
+        "title": "V104c con excess_pore_pressure: false",
+        "notes": "Fila AG-1 id_excess_false: `excess_pore_pressure: false` frente a sin campo (B̄ y relleno siguen activos)."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "embankment",
+          "name": "embankment",
+          "model": "mohr_coulomb",
+          "unit_weight": 20.0,
+          "unit_weight_sat": null,
+          "cohesion": 5.0,
+          "friction_angle": 32.0,
+          "ru": null,
+          "bbar_fill": true
+        },
+        {
+          "id": "upper_clay",
+          "name": "upper clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 10.0,
+          "friction_angle": 20.0,
+          "ru": null,
+          "bbar": 1.0
+        },
+        {
+          "id": "lower_clay",
+          "name": "lower clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 15.0,
+          "friction_angle": 20.0,
+          "ru": null,
+          "bbar": 1.0
+        }
+      ],
+      "regions": [
+        {
+          "material": "embankment",
+          "polygon": [
+            [10.0, 5.0],
+            [13.0, 7.0],
+            [20.6, 7.0],
+            [23.6, 5.0]
+          ]
+        },
+        {
+          "material": "lower_clay",
+          "polygon": [
+            [23.6, 4.0],
+            [23.6, 0.0],
+            [0.0, 0.0],
+            [0.0, 4.0]
+          ]
+        },
+        {
+          "material": "upper_clay",
+          "polygon": [
+            [0.0, 4.0],
+            [0.0, 5.0],
+            [10.0, 5.0],
+            [23.6, 5.0],
+            [23.6, 4.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.807,
+        "piezometric_line": [
+          [0.0, 5.0],
+          [23.6, 5.0]
+        ]
+      },
+      "slope": {
+        "direction": "right_to_left"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 11.800989110453072,
+          "yc": 7.706915911190082,
+          "r": 3.706915909548256
+        }
+      },
+      "loads": [
+        {
+          "type": "udl",
+          "id": "q_cresta",
+          "x1": 13.0,
+          "x2": 20.6,
+          "q": 10.0
+        }
+      ]
+    },
+    "compare": "report_bytes",
+    "tol": 0
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": null,
+  "provenance": "X56_run.py sec_bbar (v104_model); F10.1 y F10.11",
+  "notes": "`excess_pore_pressure: false` debe dar los mismos bytes de informe que el modelo sin el campo; los materiales conservan `bbar` y `bbar_fill`."
+}

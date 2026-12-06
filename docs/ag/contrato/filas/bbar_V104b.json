@@ -1,0 +1,144 @@
+{
+  "id": "bbar_V104b",
+  "capability": "bbar",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "bbar_V104b",
+      "title": "V104b: B̄ (terraplén sobre arcilla, tutorial de B̄)",
+      "notes": "Fila AG-1 bbar_V104b (X56_run.py sec_bbar). Círculo fijo = crítico de la búsqueda de cSlope; forma F3 con regla de zona «all»."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 5.0],
+        [23.6, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 11.499569816318555,
+        "yc": 7.3619018258203255,
+        "r": 3.331032422301059
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.7633130863,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 11.499569816318555,
+        "yc": 7.3619018258203255,
+        "r": 3.331032422301059
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12,
+      "corpus": {
+        "problem": "V104b",
+        "fos": 1.7633130863,
+        "dev_rel": 0.0,
+        "flag_threshold": 1e-05
+      }
+    },
+    "fos": 1.7633130863,
+    "n_slices": 400
+  },
+  "published": {
+    "value": 1.77,
+    "source": "Tutorial de B̄ de Slide2 (programa comercial A), V104b de cSlope",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.7634053252,
+    "n_slices": 403
+  },
+  "provenance": "X56_run.py sec_bbar (bbar_V104b); corpus cSlope V104b",
+  "notes": "B̄ por el peso del relleno (`bbar_fill`)."
+}

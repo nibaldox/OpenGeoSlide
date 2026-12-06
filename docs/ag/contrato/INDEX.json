@@ -1,0 +1,202 @@
+[
+  {
+    "id": "bbar_V104b",
+    "gate": "oracle",
+    "capability": "bbar"
+  },
+  {
+    "id": "bbar_V104c",
+    "gate": "oracle",
+    "capability": "bbar"
+  },
+  {
+    "id": "bbar_V104d",
+    "gate": "oracle",
+    "capability": "bbar"
+  },
+  {
+    "id": "bbar_regla_zona_u_inicial",
+    "gate": "diagnostic",
+    "capability": "bbar"
+  },
+  {
+    "id": "bbar_ru_y_bbar_mismo_material",
+    "gate": "diagnostic",
+    "capability": "bbar"
+  },
+  {
+    "id": "d1_pilote_ru_agua_embalsada",
+    "gate": "diagnostic",
+    "capability": "consumers"
+  },
+  {
+    "id": "eq_bbar_V104c",
+    "gate": "equilibrium",
+    "capability": "bbar"
+  },
+  {
+    "id": "eq_hu_V082c",
+    "gate": "equilibrium",
+    "capability": "hu"
+  },
+  {
+    "id": "grid_S2_12",
+    "gate": "diagnostic",
+    "capability": "pore_grid"
+  },
+  {
+    "id": "grid_identidad_desde_linea",
+    "gate": "identity",
+    "capability": "pore_grid"
+  },
+  {
+    "id": "hu_V051",
+    "gate": "oracle",
+    "capability": "hu"
+  },
+  {
+    "id": "hu_V082a",
+    "gate": "oracle",
+    "capability": "hu"
+  },
+  {
+    "id": "hu_V082b",
+    "gate": "oracle",
+    "capability": "hu"
+  },
+  {
+    "id": "hu_V082c",
+    "gate": "oracle",
+    "capability": "hu"
+  },
+  {
+    "id": "hu_fuera_de_rango",
+    "gate": "oracle",
+    "capability": "hu"
+  },
+  {
+    "id": "id_bbar0",
+    "gate": "identity",
+    "capability": "bbar"
+  },
+  {
+    "id": "id_espejo_bbar",
+    "gate": "identity",
+    "capability": "bbar"
+  },
+  {
+    "id": "id_espejo_hu_auto",
+    "gate": "identity",
+    "capability": "hu"
+  },
+  {
+    "id": "id_espejo_lineas",
+    "gate": "identity",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "id_excess_false",
+    "gate": "identity",
+    "capability": "bbar"
+  },
+  {
+    "id": "id_hu1",
+    "gate": "identity",
+    "capability": "hu"
+  },
+  {
+    "id": "id_linea_igual_defecto",
+    "gate": "identity",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "mono_bbar_V104b",
+    "gate": "monotonic",
+    "capability": "bbar"
+  },
+  {
+    "id": "mono_hu_V082c",
+    "gate": "monotonic",
+    "capability": "hu"
+  },
+  {
+    "id": "mono_linea_mina_2u",
+    "gate": "monotonic",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pub_bbar_V104b_busqueda",
+    "gate": "published",
+    "capability": "bbar"
+  },
+  {
+    "id": "pub_bbar_V104c_busqueda",
+    "gate": "published",
+    "capability": "bbar"
+  },
+  {
+    "id": "pub_bbar_V104d_busqueda",
+    "gate": "published",
+    "capability": "bbar"
+  },
+  {
+    "id": "pub_grid_S2_13",
+    "gate": "published",
+    "capability": "pore_grid"
+  },
+  {
+    "id": "pub_hu_V082a",
+    "gate": "published",
+    "capability": "hu"
+  },
+  {
+    "id": "pub_hu_V082b",
+    "gate": "published",
+    "capability": "hu"
+  },
+  {
+    "id": "pub_hu_V082c",
+    "gate": "published",
+    "capability": "hu"
+  },
+  {
+    "id": "pub_hu_V082d_busqueda",
+    "gate": "published",
+    "capability": "hu"
+  },
+  {
+    "id": "pz_V066d",
+    "gate": "oracle",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_agua_libre_A3",
+    "gate": "diagnostic",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_mina_2u_busqueda",
+    "gate": "diagnostic",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_mina_2u_fijo",
+    "gate": "oracle",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_mina_seca_busqueda",
+    "gate": "diagnostic",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_mina_seca_fijo",
+    "gate": "oracle",
+    "capability": "piezometrics"
+  },
+  {
+    "id": "pz_regla_columna_gsat",
+    "gate": "oracle",
+    "capability": "piezometrics"
+  }
+]
