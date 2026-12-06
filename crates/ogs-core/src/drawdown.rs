@@ -600,34 +600,42 @@ fn soil_weight_follows_the_line_of_before(model: &Model) -> bool {
         .any(|m| m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight))
 }
 
-/// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6; E20c §4), applied **before** every consumer of the
-/// stresses: the choice of the material on a contact (`slicer::resolve_contact` reads `PreparedModel::stage_u`), the
-/// slices of the stage ([`cut`], before SHANSEP evaluates `σ′v` and `Su`) and, through them, the search. `None` for a
+/// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6; E20c §4; E20i §1), applied **before** every consumer
+/// of the stresses: the choice of the material on a contact (`slicer::resolve_contact` reads `PreparedModel::stage_u`),
+/// the slices of the stage ([`cut`], before SHANSEP evaluates `σ′v` and `Su`) and, through them, the search. `None` for a
 /// material that follows the line of the stage.
+///
+/// The two rules are **independent**, not exclusive: `dry` is a property of the material and holds in every stage and with
+/// every method of the drawdown, and `B̄` is a property of the method. A material that is `dry` takes `u = 0` whatever the
+/// method says (E20i §1: before, the method `bbar` replaced the `dry` vector and a dry material took the hydrostatic
+/// pressure of the line of after); the other materials keep the `u` of the method.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum StageRule {
-    /// DWW or 1970: by material, whether it is `piezometric: "dry"` (`u = 0` in every stage).
-    Dry(Vec<bool>),
-    /// B̄: by material, its `B̄` of the drawdown (`None`: it drains with the line of after), and the line of before.
-    Bbar {
-        bbar: Vec<Option<f64>>,
-        before: Vec<Point>,
-    },
+pub(crate) struct StageRule {
+    /// By material, whether it is `piezometric: "dry"` (`u = 0` in every stage and with every method).
+    dry: Vec<bool>,
+    /// The `B̄` of the drawdown; `None` in the DWW and in the method of 1970.
+    bbar: Option<BbarRule>,
+}
+
+/// The `B̄` of the drawdown (E20b §6): by material, its `B̄` (`None`: it drains with the line of after), and the line of
+/// before.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BbarRule {
+    bbar: Vec<Option<f64>>,
+    before: Vec<Point>,
 }
 
 impl StageRule {
-    /// The rule of the method of the request.
+    /// The rule of the request: `dry` in every method, and `B̄` in the method `bbar`.
     fn of(req: &SurfaceRequest) -> StageRule {
-        match req.spec.method {
-            RapidDrawdownMethod::Bbar => StageRule::Bbar {
+        StageRule {
+            dry: (0..req.model.materials.len())
+                .map(|i| dry(req.model, i))
+                .collect(),
+            bbar: (req.spec.method == RapidDrawdownMethod::Bbar).then(|| BbarRule {
                 bbar: req.model.materials.iter().map(|m| m.bbar).collect(),
                 before: req.spec.piezometric_line_before.clone(),
-            },
-            RapidDrawdownMethod::Duncan3Stage | RapidDrawdownMethod::Usace2Stage => StageRule::Dry(
-                (0..req.model.materials.len())
-                    .map(|i| dry(req.model, i))
-                    .collect(),
-            ),
+            }),
         }
     }
 
@@ -642,18 +650,31 @@ impl StageRule {
         y_base: f64,
         y_ground: f64,
     ) -> Option<(f64, bool)> {
-        match self {
-            StageRule::Dry(dry) => dry
-                .get(material)
-                .copied()
-                .filter(|&d| d)
-                .map(|_| (0.0, false)),
-            StageRule::Bbar { bbar, before } => bbar.get(material).copied().flatten().map(|b| {
-                let y_before = line_y(before, x_mid).unwrap_or(0.0);
-                let y_after = pm.piezometric_y(x_mid).unwrap_or(0.0);
-                bbar_pressure(b, pm.gamma_w, y_before, y_after, y_ground, y_base)
-            }),
+        // E20i §1: `dry` prevails over every other rule (the validator rejects `dry` with `bbar` in the same material).
+        if self.dry.get(material).copied().unwrap_or(false) {
+            return Some((0.0, false));
         }
+        self.bbar
+            .as_ref()?
+            .pressure(pm, material, x_mid, y_base, y_ground)
+    }
+}
+
+impl BbarRule {
+    fn pressure(
+        &self,
+        pm: &PreparedModel,
+        material: usize,
+        x_mid: f64,
+        y_base: f64,
+        y_ground: f64,
+    ) -> Option<(f64, bool)> {
+        let bbar = self.bbar.get(material).copied().flatten()?;
+        let y_before = line_y(&self.before, x_mid).unwrap_or(0.0);
+        let y_after = pm.piezometric_y(x_mid).unwrap_or(0.0);
+        Some(bbar_pressure(
+            bbar, pm.gamma_w, y_before, y_after, y_ground, y_base,
+        ))
     }
 }
 
