@@ -586,7 +586,7 @@ pub(crate) fn stage_prepared(
     let mut out = if first {
         stage_model(pm, Some(before), None)
     } else {
-        stage_model(pm, None, Some(before))
+        stage_model(pm, None, weight_line_of(model, spec))
     };
     out.stage_u = Some(if first { rule.drained() } else { rule });
     out
@@ -645,6 +645,15 @@ fn stage_model(
         out.piezometric = Some(line.to_vec());
     }
     out
+}
+
+/// The line that weighs the soil in the stages after the first one and in the B̄ solve (E20g §1), or `None` when the rule is
+/// inert (see [`soil_weight_follows_the_line_of_before`]). With an inert rule the stage weighs the soil with its own line, as
+/// the static analysis does: a redundant split of a column at the line of before (the same unit weight on both sides) can
+/// change the weight of a slice by one ULP while leaving the factor of safety alone, and E20g §3 asks for the identity, so
+/// the stage values are the ones of the static model bit for bit (E20j §3).
+fn weight_line_of<'a>(model: &Model, spec: &'a RapidDrawdown) -> Option<&'a [Point]> {
+    soil_weight_follows_the_line_of_before(model).then_some(spec.piezometric_line_before.as_slice())
 }
 
 /// E20g §3: the weight rule is active when some material declares a `unit_weight_sat` other than its `unit_weight`; with
@@ -1044,7 +1053,7 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
 /// the one of the static analysis, so the identity of E20b §7 holds slice by slice.
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let before_line = req.spec.piezometric_line_before.as_slice();
-    let mut after_pm = stage_model(req.pm, None, Some(before_line));
+    let mut after_pm = stage_model(req.pm, None, weight_line_of(req.model, req.spec));
     after_pm.stage_u = Some(StageRule::of(req.model, req.spec));
     let any_bbar = req.model.materials.iter().any(|m| m.bbar.is_some());
     let reads_before = any_bbar || soil_weight_follows_the_line_of_before(req.model);
@@ -1131,7 +1140,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
     // E20g §1: the soil keeps weighing as with the line of before in the stages after the first one (`weight_line`);
     // `u`, the ponded water and the thrust follow the line of each stage (`piezometric`).
     let mut before_pm = stage_model(req.pm, Some(before_line), None);
-    let mut after_pm = stage_model(req.pm, None, Some(before_line));
+    let mut after_pm = stage_model(req.pm, None, weight_line_of(req.model, req.spec));
     // The `u` of `dry` (E20b §1) is the same in every stage: the contact and SHANSEP read it before anything else.
     let rule = StageRule::of(req.model, req.spec);
     before_pm.stage_u = Some(rule.clone().drained());
