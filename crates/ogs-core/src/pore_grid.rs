@@ -61,6 +61,9 @@ enum Kernel {
         weights: Vec<f64>,
         shift: [f64; 2],
         scale: [f64; 2],
+        origin: [f64; 2],
+        factor: f64,
+        xy: Vec<[f64; 2]>,
     },
 }
 
@@ -138,7 +141,9 @@ pub fn check_points(
     }
     // The geometry: a normalization that is exact, a safe domain and a turn (E20d §4).
     let xy = normalize(&points).map_err(|why| format!("la grilla '{id}': {why}"))?;
-    if !has_a_turn(&xy) {
+    if !has_a_turn(&xy)
+        .ok_or_else(|| format!("la grilla '{id}': predicado fuera del dominio numérico seguro"))?
+    {
         return Err(format!(
             "la grilla '{id}' tiene todos sus puntos sobre una recta: necesita al menos 3 no colineales"
         ));
@@ -155,7 +160,9 @@ impl PoreGridModel {
         let points = check_points(&id, spec.interpolation, outside, &spec.points)?;
         let xy = normalize(&points).map_err(|why| format!("la grilla '{id}': {why}"))?;
         let scale = scale_of(&xy, &points);
-        let hull = convex_hull(&xy);
+        let hull = convex_hull(&xy).ok_or_else(|| {
+            format!("la grilla '{id}': predicado fuera del dominio numérico seguro")
+        })?;
         let kernel = match spec.interpolation {
             PoreInterpolation::Tin => Kernel::Tin {
                 triangles: triangulate(&xy, &hull)
@@ -283,14 +290,32 @@ impl PoreGridModel {
         if !det.is_finite() || det <= 0.0 {
             return f64::NAN;
         }
+        let weights = [da / det, db / det, dc / det];
+        let sum: f64 = weights.iter().sum();
+        if weights.iter().any(|w| !w.is_finite() || *w < 0.0)
+            || !sum.is_finite()
+            || (sum - 1.0).abs() > 1e-12
+        {
+            return f64::NAN;
+        }
+        if pa[2] == pb[2] && pa[2] == pc[2] {
+            return pa[2];
+        }
         let magnitude = pa[2].abs().max(pb[2].abs()).max(pc[2].abs());
         if magnitude == 0.0 {
             return 0.0;
         }
-        ((da / det) * (pa[2] / magnitude)
-            + (db / det) * (pb[2] / magnitude)
-            + (dc / det) * (pc[2] / magnitude))
-            * magnitude
+        let value = (weights[0] * (pa[2] / magnitude)
+            + weights[1] * (pb[2] / magnitude)
+            + weights[2] * (pc[2] / magnitude))
+            * magnitude;
+        let min = pa[2].min(pb[2]).min(pc[2]);
+        let max = pa[2].max(pb[2]).max(pc[2]);
+        if value < min || value > max {
+            f64::NAN
+        } else {
+            value
+        }
     }
 
     /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ`, with `x̂ = (x − shift)/scale`, as SciPy evaluates
@@ -300,13 +325,17 @@ impl PoreGridModel {
             weights,
             shift,
             scale,
+            origin,
+            factor,
+            xy,
         } = &self.kernel
         else {
             return f64::NAN;
         };
-        let n = self.xy.len();
+        let q = [(q[0] - origin[0]) * factor, (q[1] - origin[1]) * factor];
+        let n = xy.len();
         let mut acc = 0.0_f64;
-        for (p, w) in self.xy.iter().zip(weights.iter()) {
+        for (p, w) in xy.iter().zip(weights.iter()) {
             acc += *w * kernel_tps(*p, q);
         }
         acc += weights[n];
@@ -409,40 +438,46 @@ fn scale_of(xy: &[[f64; 2]], points: &[[f64; 3]]) -> f64 {
 
 /// True when the points (sorted by `x`) do not all lie on one line. The two extremes of the sorted order span the
 /// line, so one pass with the exact predicate decides it.
-fn has_a_turn(xy: &[[f64; 2]]) -> bool {
+fn has_a_turn(xy: &[[f64; 2]]) -> Option<bool> {
     let (first, last) = (xy[0], xy[xy.len() - 1]);
-    xy.iter()
-        .any(|p| exact::try_orient2d(first, last, *p) != Some(0))
+    for p in xy {
+        if exact::try_orient2d(first, last, *p)? != 0 {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 /// The convex hull of the points sorted by `(x, y)`, counter-clockwise, with only the extreme vertices (Andrew's
 /// monotone chain with exact predicates).
-fn convex_hull(xy: &[[f64; 2]]) -> Vec<usize> {
+fn convex_hull(xy: &[[f64; 2]]) -> Option<Vec<usize>> {
     let n = xy.len();
     let mut lower: Vec<usize> = Vec::with_capacity(n);
     for i in 0..n {
-        while lower.len() >= 2
-            && exact::try_orient2d(
+        while lower.len() >= 2 {
+            if exact::try_orient2d(
                 xy[lower[lower.len() - 2]],
                 xy[lower[lower.len() - 1]],
                 xy[i],
-            )
-            .is_some_and(|s| s <= 0)
-        {
+            )? > 0
+            {
+                break;
+            }
             lower.pop();
         }
         lower.push(i);
     }
     let mut upper: Vec<usize> = Vec::with_capacity(n);
     for i in (0..n).rev() {
-        while upper.len() >= 2
-            && exact::try_orient2d(
+        while upper.len() >= 2 {
+            if exact::try_orient2d(
                 xy[upper[upper.len() - 2]],
                 xy[upper[upper.len() - 1]],
                 xy[i],
-            )
-            .is_some_and(|s| s <= 0)
-        {
+            )? > 0
+            {
+                break;
+            }
             upper.pop();
         }
         upper.push(i);
@@ -450,7 +485,7 @@ fn convex_hull(xy: &[[f64; 2]]) -> Vec<usize> {
     lower.pop();
     upper.pop();
     lower.extend(upper);
-    lower
+    Some(lower)
 }
 
 /// No neighbor across an edge.
@@ -818,6 +853,27 @@ fn kernel_tps(a: [f64; 2], b: [f64; 2]) -> f64 {
 /// solution is checked against its residual (E20d §4): a system that is singular or numerically singular is rejected
 /// with a descriptive error instead of emitting weights that cancel catastrophically.
 fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, String> {
+    // Translate first, then uniformly scale by a power of two so that the kernel
+    // matrix reflects the grid span rather than its distance from the origin.
+    let origin = xy[0];
+    let mut span = xy.iter().fold(0.0_f64, |v, p| {
+        v.max((p[0] - origin[0]).abs())
+            .max((p[1] - origin[1]).abs())
+    });
+    let mut factor = 1.0_f64;
+    while span < 0.5 {
+        span *= 2.0;
+        factor *= 2.0;
+    }
+    while span >= 1.0 {
+        span *= 0.5;
+        factor *= 0.5;
+    }
+    let normalized: Vec<[f64; 2]> = xy
+        .iter()
+        .map(|p| [(p[0] - origin[0]) * factor, (p[1] - origin[1]) * factor])
+        .collect();
+    let xy = normalized.as_slice();
     let n = xy.len();
     let m = n + 3;
     let (shift, scale) = tps_domain(xy);
@@ -849,13 +905,15 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
         weights: solution,
         shift,
         scale,
+        origin,
+        factor,
+        xy: normalized,
     })
 }
 
-/// The largest residual `‖A·x − b‖∞` that a solved spline accepts, relative to the magnitude of the data. Calibrated:
-/// the measured residual of the well-conditioned systems of the battery is below `1e-11` (12 to 300 points), and a
-/// system that loses its pivot to rounding gives a residual of the order of the data.
-const TPS_RESIDUAL_TOL: f64 = 1.0e-7;
+/// Acceptance bound on the full TPS system residual relative to data magnitude. This check
+/// detects some unstable solves; it is not a bound on forward interpolation error.
+const TPS_RESIDUAL_TOL: f64 = 1.0e-9;
 
 /// The shift and the scale of the polynomial domain of the spline, as SciPy builds them from the coordinates.
 fn tps_domain(xy: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
@@ -896,6 +954,21 @@ fn tps_residual(
         s -= solution[n];
         s -= solution[n + 1] * ((xy[i][0] - shift[0]) / scale[0]);
         s -= solution[n + 2] * ((xy[i][1] - shift[1]) / scale[1]);
+        if !s.is_finite() {
+            return f64::INFINITY;
+        }
+        worst = worst.max(s.abs());
+    }
+    for axis in 0..3 {
+        let mut s = 0.0;
+        for (i, p) in xy.iter().enumerate() {
+            let basis = match axis {
+                0 => 1.0,
+                1 => (p[0] - shift[0]) / scale[0],
+                _ => (p[1] - shift[1]) / scale[1],
+            };
+            s += solution[i] * basis;
+        }
         if !s.is_finite() {
             return f64::INFINITY;
         }
@@ -966,16 +1039,28 @@ mod exact {
     const CCW_ERR: f64 = (3.0 + 16.0 * EPS) * EPS;
     /// Shewchuk's `iccerrboundA`.
     const ICC_ERR: f64 = (10.0 + 96.0 * EPS) * EPS;
-    /// `2^-200`. Below it a difference makes the expansion arithmetic inexact: the product of two differences falls
-    /// under `2^-400` and the error term of `two_product` under the normal range, so the sign of the expansion stops
-    /// being exact. Above it the products of the in-circle determinant (degree 4) keep their error terms above
-    /// `2^-853`, and the coordinates are normalized so that they cannot overflow.
+    /// `2^-200`: for the degree-four expansion, requiring every nonzero subtraction component
+    /// to exceed this threshold leaves room for products and their rounding residuals. This is a
+    /// conservative safe domain, not a statement that every smaller coordinate is invalid.
     pub(super) const MIN_DIFF: f64 = 6.223_015_277_861_142e-61;
 
     /// Whether a difference can enter the exact arithmetic.
     fn safe(d: f64) -> bool {
         d == 0.0 || (d.abs() >= MIN_DIFF && d.is_finite())
     }
+
+    /// Check every component, including the roundoff tail of a subtraction, before expansion arithmetic.
+    fn safe_diff(a: f64, b: f64, minimum: f64) -> Option<Vec<f64>> {
+        let d = diff(a, b);
+        if d.iter()
+            .all(|&v| v == 0.0 || (v.is_finite() && v.abs() >= minimum))
+        {
+            Some(d)
+        } else {
+            None
+        }
+    }
+    const MIN_ORIENT: f64 = 3.2033329522929615e-145; // 2^-480
 
     /// The sign of the orientation of `(a, b, c)`: `1` when `c` is strictly to the left of `a → b`, `-1` when it is
     /// strictly to the right, `0` when the three are collinear. `None` when the arithmetic cannot be trusted.
@@ -993,11 +1078,14 @@ mod exact {
                 return Some(-1);
             }
         }
-        if !(safe(acx) && safe(bcy) && safe(acy) && safe(bcx)) {
-            return None;
-        }
-        let left = product(&diff(a[0], c[0]), &diff(b[1], c[1]));
-        let right = product(&diff(a[1], c[1]), &diff(b[0], c[0]));
+        let left = product(
+            &safe_diff(a[0], c[0], MIN_ORIENT)?,
+            &safe_diff(b[1], c[1], MIN_ORIENT)?,
+        );
+        let right = product(
+            &safe_diff(a[1], c[1], MIN_ORIENT)?,
+            &safe_diff(b[0], c[0], MIN_ORIENT)?,
+        );
         let e = sum(&left, &negate(&right));
         if e.iter().any(|x| !x.is_finite()) {
             return None;
@@ -1012,27 +1100,18 @@ mod exact {
         try_orient2d(a, b, c).unwrap_or(0)
     }
 
-    /// The determinant of the orientation of `(a, b, c)` as a value: the filtered `f64` when the filter decides, the
-    /// exact expansion otherwise. It is the same arithmetic as [`try_orient2d`], so the barycentric coordinates of a
-    /// query agree with the predicates that located it (E20d §3).
+    /// The orientation determinant as a value, evaluated from the expansion rather than the sign filter.
+    /// Returns None when its expansion cannot be evaluated safely.
     pub(super) fn orient2d_value(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<f64> {
-        let (acx, bcy, acy, bcx) = (a[0] - c[0], b[1] - c[1], a[1] - c[1], b[0] - c[0]);
-        let det_left = acx * bcy;
-        let det_right = acy * bcx;
-        let det = det_left - det_right;
-        let bound = CCW_ERR * (det_left.abs() + det_right.abs());
-        if det.is_finite()
-            && bound.is_finite()
-            && bound >= f64::MIN_POSITIVE
-            && (det > bound || -det > bound)
-        {
-            return Some(det);
-        }
-        if !(safe(acx) && safe(bcy) && safe(acy) && safe(bcx)) {
-            return None;
-        }
-        let left = product(&diff(a[0], c[0]), &diff(b[1], c[1]));
-        let right = product(&diff(a[1], c[1]), &diff(b[0], c[0]));
+        // Evaluate determinant magnitudes from expansions, not a sign filter.
+        let left = product(
+            &safe_diff(a[0], c[0], MIN_ORIENT)?,
+            &safe_diff(b[1], c[1], MIN_ORIENT)?,
+        );
+        let right = product(
+            &safe_diff(a[1], c[1], MIN_ORIENT)?,
+            &safe_diff(b[0], c[0], MIN_ORIENT)?,
+        );
         let v = approx(&sum(&left, &negate(&right)));
         if v.is_finite() { Some(v) } else { None }
     }
@@ -1066,9 +1145,18 @@ mod exact {
                 return Some(-1);
             }
         }
-        let (adx, ady) = (diff(a[0], d[0]), diff(a[1], d[1]));
-        let (bdx, bdy) = (diff(b[0], d[0]), diff(b[1], d[1]));
-        let (cdx, cdy) = (diff(c[0], d[0]), diff(c[1], d[1]));
+        let (adx, ady) = (
+            safe_diff(a[0], d[0], MIN_DIFF)?,
+            safe_diff(a[1], d[1], MIN_DIFF)?,
+        );
+        let (bdx, bdy) = (
+            safe_diff(b[0], d[0], MIN_DIFF)?,
+            safe_diff(b[1], d[1], MIN_DIFF)?,
+        );
+        let (cdx, cdy) = (
+            safe_diff(c[0], d[0], MIN_DIFF)?,
+            safe_diff(c[1], d[1], MIN_DIFF)?,
+        );
         let alift = sum(&product(&adx, &adx), &product(&ady, &ady));
         let blift = sum(&product(&bdx, &bdx), &product(&bdy, &bdy));
         let clift = sum(&product(&cdx, &cdx), &product(&cdy, &cdy));
@@ -1420,7 +1508,7 @@ mod tests {
         for (n, seed, span) in [(12, 11, 20), (40, 22, 100), (120, 33, 400)] {
             let (points, xy) = random_points(n, seed, span);
             assert!(points.len() >= 3);
-            let hull = convex_hull(&xy);
+            let hull = convex_hull(&xy).unwrap();
             let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
             // Every triangle is counter-clockwise and no other point is strictly inside its circumcircle.
             for tri in &mesh.tri {
@@ -1520,7 +1608,7 @@ mod tests {
                 })
                 .collect();
             let xy = normalize(&points).expect("the safe domain");
-            let hull = convex_hull(&xy);
+            let hull = convex_hull(&xy).unwrap();
             let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
             assert!(mesh.is_delaunay(&xy).expect("decided"));
             for tri in &mesh.tri {
@@ -1549,7 +1637,7 @@ mod tests {
     #[test]
     fn the_hull_is_counter_clockwise_and_extreme() {
         let (_, xy) = random_points(60, 44, 200);
-        let hull = convex_hull(&xy);
+        let hull = convex_hull(&xy).unwrap();
         assert!(hull.len() >= 3);
         for i in 0..hull.len() {
             let (a, b) = (xy[hull[i]], xy[hull[(i + 1) % hull.len()]]);
@@ -1588,6 +1676,30 @@ mod tests {
         assert!(lu_solve(&mut a, &mut b, 2).is_err());
     }
 
+    #[test]
+    fn e20e_tps_close_points_probe() {
+        let points = vec![
+            [0.0, 0.0, 10.0],
+            [10.0, 0.0, 20.0],
+            [0.0, 10.0, 30.0],
+            [10.0, 10.0, 40.0],
+            [5.0, 5.0, 25.0],
+            [5.0 + 3e-6, 5.0, 25.1],
+        ];
+        let spec = PoreGridSpec {
+            id: "tps_probe".into(),
+            points,
+            quantity: PoreQuantity::PorePressure,
+            interpolation: PoreInterpolation::Tps,
+            outside: Some(PoreOutside::Extrapolate),
+        };
+        let err = PoreGridModel::build(&spec).unwrap_err();
+        assert!(
+            err.contains("tps_probe") && err.contains("condicionado"),
+            "{err}"
+        );
+    }
+
     /// The normalization is exact and keeps every predicate decidable at the scales that overflow the raw products
     /// (E20d §4).
     #[test]
@@ -1609,7 +1721,7 @@ mod tests {
                 Some(1),
                 "the point 3 is inside the circumcircle of 0, 1, 2 at the scale 1e{k}"
             );
-            let hull = convex_hull(&xy);
+            let hull = convex_hull(&xy).unwrap();
             let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
             assert!(mesh.is_delaunay(&xy).expect("decided"));
         }

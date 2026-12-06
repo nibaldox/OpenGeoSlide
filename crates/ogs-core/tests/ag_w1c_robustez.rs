@@ -419,8 +419,11 @@ fn e20d_5_a_grid_that_cannot_be_built_is_a_model_error_and_never_a_panic() {
 
 #[test]
 fn transformed_cases_match_independent_scipy() {
-    let cases: Value = serde_json::from_str(include_str!("data/ag_w1c_scipy.json")).unwrap();
-    for case in cases.as_array().unwrap() {
+    let mut cases: Vec<Value> =
+        serde_json::from_str(include_str!("data/ag_w1c_scipy.json")).unwrap();
+    let utm: Vec<Value> = serde_json::from_str(include_str!("data/ag_w1c_utm_scipy.json")).unwrap();
+    cases.extend(utm);
+    for case in &cases {
         let name = case["name"].as_str().unwrap();
         let points: Vec<[f64; 3]> = serde_json::from_value(case["points"].clone()).unwrap();
         let queries: Vec<[f64; 2]> = serde_json::from_value(case["queries"].clone()).unwrap();
