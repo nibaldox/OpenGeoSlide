@@ -590,3 +590,25 @@ revisión completa `ag-w1c-final-lens-a/out.md`.
    distinguibles de `outside`; cubrir escalas/traslaciones y cada método afectado. Los casos de sobre-rechazo y costo
    F03/F05 se distinguen de resultados silenciosamente incorrectos; medir antes de prometer mejoras. Los demás hallazgos
    del revisor son hipótesis hasta su reproducción independiente. No tocar la física de desembalse ni integrar/push.
+
+### E20f · Segunda revisión de cierre W1c — commit `7e8f9b2d`
+
+La revisión de cierre y las pruebas del coordinador en scratch `ag-w1c-closure-independent/tests/closure_r3.rs`
+reproducen tres fallos. No se integra W1c hasta corregirlos y repetir puertas y revisión:
+
+1. **Sobre-rechazo ordinario de TIN:** para `[[0,0,1],[10,0,1],[0,10,49]]`, la consulta `(1,0)` se rechaza aunque
+   su interpolación es 1. Una grilla hidrostática regular de 40 × 40 m también rechaza `(8.8,30)`. La verificación de
+   rango convexo no puede fallar por un único redondeo ordinario; debe conservar las garantías E20e y resolver bordes
+   reales con precisión controlada, sin aceptar ni recortar desvíos arbitrarios. Cubrir otros rangos y aristas con
+   valores iguales o distintos, y demostrar RED→GREEN.
+2. **TPS mal condicionado con extrapolación:** puntos `[[0,0,10],[25,1e-15,20],[50,0,35],[75,-1e-15,45],
+   [100,0,60]]`, `TPS` con `outside=extrapolate`, consulta `(50,10)`: Rust devuelve −0,9930265187815266 y
+   `pressure` lo recorta a 0; oráculo independiente con los mismos bits `f64` y `Decimal.from_float` converge a
+   34,534110269223486 a 100 y 150 dígitos. Es una consulta **fuera** de la envolvente con extrapolación habilitada, no
+   un resultado del slicer integrado. El residual pequeño no basta: implementar una guarda o cómputo que evite valores
+   erróneos o rechazar explícitamente; no fijar un valor de tolerancia sin justificarlo con barridos y casos válidos.
+3. La revisión propone otros casos TPS interiores, cambios de escala y de desplazamiento de valores: son hipótesis hasta
+   contrastar salida Rust con oráculo independiente de los mismos bits. Cubrir escala pequeña, offset y ambas políticas
+   de fuera. No sustituir presión errónea por cero, extrapolación aparente ni dato fuera de la envolvente; conservar
+   pruebas E20d/E20e, SciPy, WASM, identidad y límites documentados. Revisión F03–F06 no demostrada no se cierra por
+   declaración. El costo de localizar puntos se mide aparte, no justifica perder exactitud.
