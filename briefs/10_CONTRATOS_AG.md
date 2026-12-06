@@ -731,3 +731,37 @@ repite el problema E13k ya recogido en E20i; no tomar como cerrado el `dry`+B̄ 
 4. Pruebas originales: `ag-w2-e20g-final-review-A/p01a_bbar_maxiter1.ogs.json`, `tmp_mma_60.ogs.json`,
    `p02_phir_89_9999995_fallback.ogs.json`, `p02_phir_89_9999995_cr100.ogs.json`, `tmp_in_bb.ogs.json`,
    `tmp_in_st.ogs.json`; pruebas propias RED→GREEN y replay sobre el binario final. E20i sigue vigente.
+
+### E20k · Cuarta revisión de cierre W1c: extrapolación TPS
+
+La revisión independiente del commit `5b50dae0ecc369a6b6b77a4d43f8df32252c4feb` encontró resultados TPS erróneos
+aceptados exclusivamente en las extrapolaciones ejecutadas; en el barrido reportado no encontró fallos interiores,
+lo que no demuestra su ausencia. El coordinador reprodujo en release dos familias de casos con entradas exactas y oráculo
+Decimal; los mecanismos propuestos se confirmarán con regresiones y pruebas de mutación antes de considerarlos cerrados.
+No integrar W1c hasta corregirlas y volver a revisar; las propuestas concretas de código se tratan como hipótesis.
+
+1. **Centrado de valores:** `rhs=(p[2]-value_shift)/value_scale` redondea antes de calcular residuos y la perturbación
+   se amplifica en geometría casi colineal. Para los puntos `[[0,0,0],[0.1,dy,0.1+0.5*dy],
+   [0.2,-dy,0.2-0.5*dy],[50,0,50],[100,0,100]]` (operaciones de entrada `f64`), TPS con extrapolación devuelve:
+   - `dy=1e-14, q=(50,-80)`: `interpolate=-6.570817932442317`, presión recortada `0`, oráculo
+     `10.031971113494364…` (16,6 % del rango de error e inversión de signo).
+   - `dy=1e-15, q=(50,-110)`: `interpolate=pressure=53.748262765028414`, oráculo `-4.956039718945244…`
+     (presión exacta recortada a `0`, error 58,7 % del rango). Ambos puntos son exteriores y la extrapolación está
+     habilitada. También probar distancias de separaciones geotécnicas y rechazar correctamente cuando no pueda
+     alcanzarse la tolerancia; no ocultar fallos mediante recorte de presión.
+2. **Coordenadas del bloque polinomial:** `hats` al ensamblar el sistema ignora `xy_lo`, a diferencia del cálculo de
+   consulta; con `dy=7e-7` en `PURE_C_far_dy_7e-7`, consulta `(-200000,200000)`, Rust devuelve
+   `512.1244166597021` frente a Decimal `512.124390940452008…` (`5.84369e-8·rango`). El ejemplo usa extrapolación
+   remota y valores centrados exactos por Sterbenz; no afirmar que ese alcance sea geotécnicamente habitual. Verificar
+   también variaciones próximas e interiores. El resultado debe cumplir `1e-9·rango` o rechazarse explícitamente,
+   sujeto a cuantización bien declarada, sin usar un estimador heurístico como demostración universal.
+3. **`floor_norm`:** confirmado por inspección que lee el array `a` tras LU in situ; ya no corresponde a la matriz
+   original. Corregir la procedencia de las magnitudes con prueba discriminante que falle sin corrección, conservando
+   el costo razonable. Un cambio real de decisión por esta causa no está demostrado; no inventarlo. El `value_rest`
+   redondeado en ruta parcial DD es hipótesis, reproducir antes de afirmar un fallo. El desbordamiento del centro de
+   valores con entradas enormes provoca rechazo seguro con mensaje incorrecto; corregir o documentar sin sobreprometer.
+4. Ejecutables y referencia del revisor están en scratch `ag-w1c-e20h-math-audit`: `attack_boom_all`, `attack_round4`
+   y `oracle_independent.py`; reconstruirlos contra el commit final antes del replay. Oráculos a 100 y 150 dígitos con
+   mismos bits `f64`, además de contramodelos previos y SciPy. Exigir RED→GREEN, barridos con distintos offsets,
+   escalas, permutaciones, interior/exterior y presiones recortadas; mantener API fallible y errores distintos de
+   outside, pruebas E20d–h, WASM y 0/232. F06 y conexión W1b permanecen fuera de alcance; ninguna ruta `/home/` nueva.
