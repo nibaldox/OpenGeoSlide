@@ -612,3 +612,32 @@ reproducen tres fallos. No se integra W1c hasta corregirlos y repetir puertas y 
    de fuera. No sustituir presión errónea por cero, extrapolación aparente ni dato fuera de la envolvente; conservar
    pruebas E20d/E20e, SciPy, WASM, identidad y límites documentados. Revisión F03–F06 no demostrada no se cierra por
    declaración. El costo de localizar puntos se mide aparte, no justifica perder exactitud.
+
+### E20g · Peso total retenido durante desembalse rápido
+
+**Decisión explícita del usuario:** conservar el peso de cada dovela según la línea inicial durante las etapas e
+implementarlo y verificarlo. Se sustituye exclusivamente para análisis con `analysis.rapid_drawdown` la regla de X57
+que recalculaba `γsat` con la línea de después; F10.2.5 continúa sin cambios en análisis sin desembalse.
+
+1. En cada tramo material de la columna, el peso **del suelo** se calcula una vez según la línea de antes:
+   `unit_weight_sat` bajo esa línea y `unit_weight` sobre ella, con la semántica existente de `dry` y el fallback
+   existente cuando no hay `unit_weight_sat`. La misma distribución y peso del suelo se usan en las etapas posteriores
+   y en el método B̄ de desembalse. No reinterpretar este peso como flotante ni como una presión de poros.
+2. Las presiones de poros, empujes y peso de **agua libre externa** siguen correspondiendo a su etapa: antes en la
+   primera y después en las posteriores, o a las reglas B̄ ya contratadas. Retener peso de suelo no retiene el empuje
+   del embalse ni congela el campo de presión. La regla cubre materiales drenados y no drenados permitidos por E20b/c.
+3. Garantizar la misma partición espacial en las etapas y cortar en los vértices necesarios de ambas líneas cuando
+   intervengan en los cálculos; mapear explícitamente las dovelas y sus materiales, sin relajar el rechazo E20c por
+   cambio de material. No modificar la partición histórica cuando la nueva regla sea inerte (p. ej. ninguna columna usa
+   `unit_weight_sat` distinto de `unit_weight`), salvo que una regla previa ya exigiera cortes.
+4. Pruebas RED→GREEN con `unit_weight_sat ≠ unit_weight`: porciones sobre, entre y bajo las líneas; materiales
+   drenados/no drenados, más B̄; mismos pesos de suelo antes/después sin congelar `u` ni cargas de agua. Comparar
+   pesos contra integración geométrica independiente y mostrar FS por etapa, con `γw` igualado. Incluir la geometría
+   escalonada de una línea y al menos una superficie fija y una búsqueda. Cubrir identidad sin campo o con pesos
+   iguales, el ejemplo G-5 publicado y modelos de varias capas. Ejecutar el oráculo independiente pertinente antes
+   de afirmar equivalencia física y documentar toda diferencia.
+5. **Fuente y alcance:** XSLOPE, «Rapid Drawdown Analysis», sección *Unit weights*, pesa las dovelas con la línea de
+   etapa 1 en las tres etapas: https://xslope.org/en/latest/lem/rapid/ . USACE EM 1110-2-1902, apéndice G §G-4,
+   usa peso constante en G-5 bajo la hipótesis de pesos iguales sobre y bajo el agua; ese ejemplo no verifica por sí
+   solo pesos distintos: http://www.civil.uwaterloo.ca/maknight/courses/cive554650/lectures/EarthDams/US-Army/US%20Corps-slope%20stabilty.pdf .
+   La elección no pretende representar evolución transitoria real de saturación; documentar el supuesto.
