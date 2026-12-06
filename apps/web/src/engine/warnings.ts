@@ -193,6 +193,7 @@ export const ENGINE_WARNING_CODES = [
   'rapid_drawdown_kc_fallback', // E20b §3, E20c §1: τff = mín(τ₁, τ_Kf) porque un denominador de G-11, de G-8 o de G-12 (Kf = 1) es ≤ 0 o Kf no es finito (aviso)
   'rapid_drawdown_u_clipped', // E20b §6: una u del desembalse con B̄ se recortó a u ≥ 0, con su conteo (aviso)
   'rapid_drawdown_no_undrained', // E20b §7: desembalse sin ningún material con `drawdown` (o `bbar`): la resistencia no cambia (nota informativa)
+  'interslice_shear_not_evaluated', // E20i §2: el diagnóstico de E13k no se evalúa: una cara cruza un material con `drawdown` en la etapa 2 o 3 (nota informativa)
 ] as const;
 
 /**
@@ -440,6 +441,10 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'nota',
     text: 'El desembalse rápido no cambia la resistencia de ningún material: ningún material tiene envolvente R (métodos de 3 etapas o de 1970) o B̄ (método B̄). Las etapas dan lo mismo que el análisis con la línea de después; agregue la envolvente R o el B̄ a los materiales no drenados si el descenso debe cambiar su resistencia.',
   },
+  interslice_shear_not_evaluated: {
+    severity: 'nota',
+    text: 'En el desembalse rápido, una cara vertical entre dovelas cruza un material con envolvente R (drawdown) en la etapa 2 o 3, y su resistencia de cara no tiene una definición respaldada (la resistencia no drenada τff se calcula en la base de cada dovela). El diagnóstico de corte entre dovelas (Chen y Morgenstern, 1983) no se evaluó: su ausencia no indica que las caras resistan. El factor de seguridad no cambia.',
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -497,6 +502,7 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   rapid_drawdown_kc_fallback: '/analysis/rapid_drawdown',
   rapid_drawdown_u_clipped: '/analysis/rapid_drawdown',
   rapid_drawdown_no_undrained: '/analysis/rapid_drawdown',
+  interslice_shear_not_evaluated: '/analysis/rapid_drawdown',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',

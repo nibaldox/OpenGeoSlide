@@ -538,6 +538,29 @@ pub(crate) struct SurfaceRequest<'a> {
     pub interslice: Option<&'a IntersliceSpec>,
 }
 
+/// The prepared model of the stage `stage` of the drawdown of `model` (E20i §2): the same context that stage used to cut its
+/// slices and to solve its forces — the line of the stage, the line of the weight of the soil (E20g §1) and the rule of
+/// `u` (E20b §1 and §6, E20i §1) —, so that the diagnostic of the faces of E13k reads what the slices read. `pm` is the
+/// prepared model of the document; `stage` is the number of the stage of the block `rapid_drawdown` (the single solve of
+/// the B̄ method is the state of after, whatever its number).
+pub(crate) fn stage_prepared(
+    pm: &PreparedModel,
+    model: &Model,
+    spec: &RapidDrawdown,
+    stage: u32,
+) -> PreparedModel {
+    let before = spec.piezometric_line_before.as_slice();
+    let first = stage <= 1 && spec.method != RapidDrawdownMethod::Bbar;
+    let rule = StageRule::of(model, spec);
+    let mut out = if first {
+        stage_model(pm, Some(before), None)
+    } else {
+        stage_model(pm, None, Some(before))
+    };
+    out.stage_u = Some(if first { rule.drained() } else { rule });
+    out
+}
+
 /// What the orchestration gives back for one surface (E20b §7): the result of the stage that governs, its slices, the
 /// block `rapid_drawdown` of the report, the notes of the surface and the strength entries of SHANSEP of that stage.
 pub(crate) struct SurfaceOutcome {
@@ -558,6 +581,9 @@ pub(crate) struct SurfaceOutcome {
     /// The slicing of the governing stage truncated the mass (E10a, `truncated_mass`): the surface of the report is the
     /// analysed range, as in `analyze_method` (E13l-7).
     pub truncated: bool,
+    /// The prepared model of the stage that governs (E20i §2): the line of the stage, the line of the weight and the rule
+    /// of `u` that cut its slices, which the diagnostic of E13k must read on the faces of those slices.
+    pub stage_pm: PreparedModel,
 }
 
 // -------------------------------------------------------------------------------------------- the pieces of the stages
@@ -613,6 +639,9 @@ fn soil_weight_follows_the_line_of_before(model: &Model) -> bool {
 pub(crate) struct StageRule {
     /// By material, whether it is `piezometric: "dry"` (`u = 0` in every stage and with every method).
     dry: Vec<bool>,
+    /// By material, whether it carries `drawdown` **and** the stage is one that uses its undrained strength (stages 2 and
+    /// 3, E20b §4 and §5). The strength of a vertical face through it has no supported definition (E20i §2).
+    undrained: Vec<bool>,
     /// The `B̄` of the drawdown; `None` in the DWW and in the method of 1970.
     bbar: Option<BbarRule>,
 }
@@ -626,17 +655,64 @@ pub(crate) struct BbarRule {
 }
 
 impl StageRule {
-    /// The rule of the request: `dry` in every method, and `B̄` in the method `bbar`.
-    fn of(req: &SurfaceRequest) -> StageRule {
+    /// The rule of a stage that uses the undrained strength (stages 2 and 3, and the single solve of B̄, where no
+    /// material has `drawdown`): `dry` in every method, and `B̄` in the method `bbar`.
+    pub(crate) fn of(model: &Model, spec: &RapidDrawdown) -> StageRule {
         StageRule {
-            dry: (0..req.model.materials.len())
-                .map(|i| dry(req.model, i))
+            dry: (0..model.materials.len()).map(|i| dry(model, i)).collect(),
+            undrained: model
+                .materials
+                .iter()
+                .map(|m| m.drawdown.is_some())
                 .collect(),
-            bbar: (req.spec.method == RapidDrawdownMethod::Bbar).then(|| BbarRule {
-                bbar: req.model.materials.iter().map(|m| m.bbar).collect(),
-                before: req.spec.piezometric_line_before.clone(),
+            bbar: (spec.method == RapidDrawdownMethod::Bbar).then(|| BbarRule {
+                bbar: model.materials.iter().map(|m| m.bbar).collect(),
+                before: spec.piezometric_line_before.clone(),
             }),
         }
+    }
+
+    /// The rule of stage 1 (E20b §2): every material drains with `c′`, `φ′`, so no face has an undrained strength.
+    pub(crate) fn drained(mut self) -> StageRule {
+        self.undrained.iter_mut().for_each(|u| *u = false);
+        self
+    }
+
+    /// Whether some material has an undrained strength in this stage (a face can cross it).
+    pub(crate) fn any_undrained(&self) -> bool {
+        self.undrained.iter().any(|&u| u)
+    }
+
+    /// Whether a vertical face that crosses `material` has no supported strength in this stage: the material carries
+    /// `drawdown` and the stage uses its undrained strength, which is defined on the base of a slice (`σ′c`, `τc` of its
+    /// own stage 1) and not on a face. No `τff` is assumed on a face (E20i §2).
+    pub(crate) fn face_strength_undefined(&self, material: usize) -> bool {
+        self.undrained.get(material).copied().unwrap_or(false)
+    }
+
+    /// The water of the stage at the point `(x, y)` of the column of a vertical face under the ground `y_ground` (E20i §2),
+    /// for the **internal** pore pressure of the face: `Dry` for a dry material (`u = 0` at any height) and, in the B̄
+    /// drawdown, the line `y_eq` whose hydrostatic pressure is the `u` of E20b §6 at any height of the column,
+    /// `u(y) = máx(0, γw·(y_antes − y) − B̄·γw·Δh) = γw·máx(0, y_eq − y)` with `y_eq = y_antes − B̄·Δh`: the single
+    /// function of `u` at a point that every consumer of the stresses shares (F10.6). `None` when the material follows
+    /// the line of the stage. The ponded water over the ground is not derived from this rule: it follows the line of the
+    /// stage, as in the slices.
+    pub(crate) fn water(
+        &self,
+        pm: &PreparedModel,
+        material: usize,
+        x: f64,
+        y_ground: f64,
+    ) -> Option<StageWater> {
+        if self.dry.get(material).copied().unwrap_or(false) {
+            return Some(StageWater::Dry);
+        }
+        let rule = self.bbar.as_ref()?;
+        let bbar = rule.bbar.get(material).copied().flatten()?;
+        let y_before = line_y(&rule.before, x).unwrap_or(0.0);
+        let y_after = pm.piezometric_y(x).unwrap_or(0.0);
+        let removed = (y_before - y_ground).max(0.0) - (y_after - y_ground).max(0.0);
+        Some(StageWater::Line(y_before - bbar * removed))
     }
 
     /// The `u` of the material `material` at the midpoint of a base (`x_mid`, `y_base`) under the ground `y_ground`, and
@@ -658,6 +734,15 @@ impl StageRule {
             .as_ref()?
             .pressure(pm, material, x_mid, y_base, y_ground)
     }
+}
+
+/// The internal water of a material at a point of a face (see [`StageRule::water`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum StageWater {
+    /// `piezometric: "dry"`: no pore pressure at any height.
+    Dry,
+    /// The hydrostatic pressure of a line at this elevation, `u(y) = γw·máx(0, z − y)`.
+    Line(f64),
 }
 
 impl BbarRule {
@@ -897,7 +982,7 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let before_line = req.spec.piezometric_line_before.as_slice();
     let mut after_pm = stage_model(req.pm, None, Some(before_line));
-    after_pm.stage_u = Some(StageRule::of(req));
+    after_pm.stage_u = Some(StageRule::of(req.model, req.spec));
     let any_bbar = req.model.materials.iter().any(|m| m.bbar.is_some());
     let reads_before = any_bbar || soil_weight_follows_the_line_of_before(req.model);
     let with_breaks = req
@@ -952,6 +1037,7 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
         notes,
         strength,
         truncated,
+        stage_pm: after_pm,
     })
 }
 
@@ -984,8 +1070,8 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
     let mut before_pm = stage_model(req.pm, Some(before_line), None);
     let mut after_pm = stage_model(req.pm, None, Some(before_line));
     // The `u` of `dry` (E20b §1) is the same in every stage: the contact and SHANSEP read it before anything else.
-    let rule = StageRule::of(req);
-    before_pm.stage_u = Some(rule.clone());
+    let rule = StageRule::of(req.model, req.spec);
+    before_pm.stage_u = Some(rule.clone().drained());
     after_pm.stage_u = Some(rule);
     // Both slicings get the vertices of both lines, so they share the partition (F10.2.4).
     let case = req
@@ -1064,6 +1150,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             notes: stage_notes,
             strength: strength_report(&loop1, &shansep_before.slices),
             truncated: !cut_before_notes.is_empty(),
+            stage_pm: before_pm,
         });
     }
     if r1.fos < 1.0 {
@@ -1231,6 +1318,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
         notes: notes_out,
         strength,
         truncated: !cut_after_notes.is_empty(),
+        stage_pm: after_pm,
     })
 }
 

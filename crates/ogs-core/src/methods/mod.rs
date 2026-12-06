@@ -47,6 +47,9 @@ pub(crate) const AIR_GAP_MESSAGE: &str = "air_gap_thrust";
 
 /// Warning: the interslice shear exceeds the strength of the vertical faces, `r_v > 3` (E13k).
 pub(crate) const INTERSLICE_SHEAR_MESSAGE: &str = "interslice_shear_exceeds_strength";
+/// Informative note (E20i §2): the diagnostic of E13k is **not evaluated** because a face crosses a material with `drawdown`
+/// in stage 2 or 3, whose strength has no supported definition on a face. It is stated, never a silent pass.
+pub(crate) const INTERSLICE_SHEAR_NOT_EVALUATED: &str = "interslice_shear_not_evaluated";
 
 /// Classification threshold of `interslice_shear_exceeds_strength` (E13k): the warning is raised when `r_v` is above
 /// it. Calibrated, like E8c, between the largest `r_v` of the reference cases (1.63, D13) and the smallest of the
@@ -316,7 +319,8 @@ pub fn interslice_shear_ratio(
 }
 
 /// `r_v` (E13k) of a converged Spencer or Morgenstern-Price result on `slices`: the interslice forces at `(fos, lambda)`
-/// and the strength of each face read on `pm`. `spec` is `analysis.interslice` (Morgenstern-Price only).
+/// and the strength of each face read on `pm`. `spec` is `analysis.interslice` (Morgenstern-Price only). `None` when a
+/// face crosses a material whose strength in the stage that `pm` stands for has no supported definition (E20i §2).
 pub(crate) fn shear_ratio_of(
     pm: &PreparedModel,
     method: MethodKind,
@@ -324,7 +328,12 @@ pub(crate) fn shear_ratio_of(
     slices: &[Slice],
     fos: f64,
     lambda: f64,
-) -> f64 {
+) -> Option<f64> {
+    if (1..slices.len())
+        .any(|j| crate::slicer::face_strength_undefined(pm, &slices[j - 1], &slices[j]))
+    {
+        return None;
+    }
     let faces = match method {
         MethodKind::MorgensternPrice => {
             let (function, points) = match spec {
@@ -336,9 +345,9 @@ pub(crate) fn shear_ratio_of(
         _ => vec![1.0; slices.len() + 1],
     };
     let e = spencer::interslice_forces(slices, &faces, fos, lambda);
-    interslice_shear_ratio(&e, &faces, lambda, fos, |j| {
+    Some(interslice_shear_ratio(&e, &faces, lambda, fos, |j| {
         interslice_face_strength(pm, &slices[j - 1], &slices[j])
-    })
+    }))
 }
 
 /// Amendment E3 (with E12b) on a **circle**: true when the surface has no driving moment

@@ -12,6 +12,7 @@
 
 use serde::Serialize;
 
+use crate::drawdown::StageWater;
 use crate::geometry::{PreparedModel, Sliding};
 use crate::loads::{LINE_TOUCH_FRACTION, LoadCase};
 use crate::model::Circle;
@@ -1373,6 +1374,36 @@ pub(crate) fn interslice_face_strength(
     near.strength
 }
 
+/// Whether the strength of the face between `toe` and `crest` has no supported definition in the stage of the rapid
+/// drawdown that `pm` stands for (E20i §2): the face crosses a material with `drawdown` in stage 2 or 3, whose strength is
+/// the `τff` of the **base** of a slice (from its own `σ′c` and `τc` of stage 1). No `τff` is assumed on a face, so the
+/// diagnostic of E13k is not evaluated for that stage; the report says so instead of stating that it passed.
+pub(crate) fn face_strength_undefined(pm: &PreparedModel, toe: &Slice, crest: &Slice) -> bool {
+    let Some(rule) = pm.stage_u.as_ref().filter(|rule| rule.any_undrained()) else {
+        return false;
+    };
+    let on_left = (toe.x_left - crest.x_right).abs() <= (toe.x_right - crest.x_left).abs();
+    let (x, y_base, inward) = if on_left {
+        (toe.x_left, toe.y_base_left, 1.0)
+    } else {
+        (toe.x_right, toe.y_base_right, -1.0)
+    };
+    let crosses = |side: &FaceSide| {
+        side.materials
+            .iter()
+            .any(|&m| rule.face_strength_undefined(m))
+    };
+    let x_in = x + inward * pm.tol().min(0.5 * toe.width);
+    let Some(near) = face_side(pm, x, x_in, y_base, None) else {
+        return false;
+    };
+    if crosses(&near) {
+        return true;
+    }
+    let x_out = x - inward * pm.tol().min(0.5 * crest.width);
+    face_side(pm, x, x_out, y_base, Some(near.top)).is_some_and(|far| crosses(&far))
+}
+
 /// First non-finite SHANSEP strength on either side of a face (E16y).
 pub(crate) fn invalid_shansep_face(
     pm: &PreparedModel,
@@ -1450,6 +1481,10 @@ fn face_side(
     // The pieces of `γsat` follow the line of the weight, as the weight of the slices does (E20g §1); the ponded water
     // over the face and the `u` of the face are those of the stage (`piezo`).
     let weight_piezo = pm.weight_piezometric_y(x);
+    // E20i §2: the **internal** pore pressure of the face is the `u` of the stage, as for every consumer of the stresses
+    // (F10.6): `dry` → 0 and, in the B̄ drawdown, the line `y_eq` of E20b §6. The external water over the ground is not
+    // derived from that rule: it keeps following the line of the stage (`piezo`).
+    let stage = pm.stage_u.as_ref();
     let (mut cohesion_force, mut tan_sum, mut soil, mut water) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let mut sigma_v = 0.0_f64;
@@ -1459,6 +1494,7 @@ fn face_side(
         let m = &pm.materials[mat];
         let length = hi - lo;
         soil += length;
+        let stage_water = stage.and_then(|rule| rule.water(pm, mat, x, top));
         // Pieces of constant unit weight, top first: above and below the level of `γsat` when `unit_weight_sat`
         // applies (as in the weight of the slice), the whole interval otherwise.
         let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, weight_piezo) {
@@ -1503,12 +1539,18 @@ fn face_side(
                             sigma_v_y += gamma * above;
                         }
                     }
-                    let u = if let Some(ru) = m.ru {
-                        ru * sigma_v_y
-                    } else if let Some(z) = piezo {
-                        pm.gamma_w * (z - y).max(0.0)
-                    } else {
-                        0.0
+                    let u = match stage_water {
+                        Some(StageWater::Dry) => 0.0,
+                        Some(StageWater::Line(z)) => pm.gamma_w * (z - y).max(0.0),
+                        None => {
+                            if let Some(ru) = m.ru {
+                                ru * sigma_v_y
+                            } else if let Some(z) = piezo {
+                                pm.gamma_w * (z - y).max(0.0)
+                            } else {
+                                0.0
+                            }
+                        }
                     };
                     let tau = crate::strength::face_tau(m, sigma_v_y - u, y);
                     cohesion_force += tau * step;
@@ -1525,9 +1567,19 @@ fn face_side(
             if len <= 0.0 {
                 continue;
             }
-            if let Some(ru) = m.ru {
-                water += ru * (sigma_v * len + 0.5 * gamma * len * len);
-            } else if let Some(z) = piezo {
+            let line = match stage_water {
+                Some(StageWater::Dry) => None,
+                Some(StageWater::Line(z)) => Some(z),
+                None => {
+                    if let Some(ru) = m.ru {
+                        water += ru * (sigma_v * len + 0.5 * gamma * len * len);
+                        None
+                    } else {
+                        piezo
+                    }
+                }
+            };
+            if let Some(z) = line {
                 let wet_hi = p_hi.min(z);
                 if wet_hi > p_lo {
                     water += 0.5 * pm.gamma_w * ((z - p_lo).powi(2) - (z - wet_hi).powi(2));

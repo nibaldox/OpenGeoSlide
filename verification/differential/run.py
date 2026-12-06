@@ -126,6 +126,7 @@ OGS_INFORMATIVE_WARNINGS = (
     "pond_vs_material_line",   # F10.2.6: ponded water over a base whose material takes its pressure from another source
     "pore_grid_extrapolated",   # F10.4: queries of a `tps` grid outside its hull, extrapolated by declaration
     "rapid_drawdown_no_undrained",   # E20b §7: a drawdown with no material with `drawdown` (or `bbar`): the strength does not change
+    "interslice_shear_not_evaluated",   # E20i §2: E13k is not evaluated: a face crosses a material with `drawdown` in stage 2 or 3
 )
 
 

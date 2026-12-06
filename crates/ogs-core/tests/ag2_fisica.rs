@@ -1147,7 +1147,16 @@ fn e20c_a_dry_material_works_in_every_method_and_search() {
         ogs_core::methods::SolveStatus::Converged
     );
     let ratio = ogs_core::interslice_shear_ratio(&model, &analysis.results[0]).unwrap();
-    assert!(ratio.is_some_and(|r| r.is_finite()), "{ratio:?}");
+    // E20i §2: the faces cross the dam, whose undrained strength in stage 2 and 3 has no supported definition on a face,
+    // so the diagnostic is not evaluated: the API has no ratio and the report says so (the dry fill never reaches a stub).
+    let notice = analysis.results[0]
+        .warnings
+        .iter()
+        .any(|w| w == "interslice_shear_not_evaluated");
+    match ratio {
+        Some(r) => assert!(r.is_finite() && !notice, "{r}"),
+        None => assert!(notice, "{:?}", analysis.results[0].warnings),
+    }
 }
 
 // ----------------------------------------------------------------------------------------------------------- E20c §4

@@ -797,7 +797,6 @@ pub(crate) fn analyze_method(
         return Ok(drawdown_report(
             model,
             analysis,
-            pm,
             method,
             &surface,
             SearchNotes {
@@ -905,13 +904,10 @@ pub(crate) fn analyze_method(
         reinforcement_forces.clear();
     }
     // E13k: a converged Spencer or Morgenstern-Price whose interslice shear exceeds the strength of the faces.
-    if let Some(ratio) =
-        interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
-        && ratio > methods::INTERSLICE_SHEAR_LIMIT
+    if let Some(code) =
+        interslice_shear_code(pm, method, analysis.interslice.as_ref(), &slices, &result)
     {
-        result
-            .warnings
-            .push(methods::INTERSLICE_SHEAR_MESSAGE.to_string());
+        result.warnings.push(code.to_string());
     }
 
     // 3. Warnings (stable codes, contract E6). Water over the ground inside the sliding mass is ignored in v0.1.
@@ -1017,7 +1013,6 @@ struct SearchNotes {
 fn drawdown_report(
     model: &Model,
     analysis: &AnalysisSettings,
-    pm: &PreparedModel,
     method: MethodKind,
     surface: &Surface,
     search: SearchNotes,
@@ -1034,15 +1029,18 @@ fn drawdown_report(
         notes,
         strength,
         truncated,
+        stage_pm,
     } = outcome;
-    // E13k: a converged Spencer or Morgenstern-Price whose interslice shear exceeds the strength of the faces.
-    if let Some(ratio) =
-        interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
-        && ratio > methods::INTERSLICE_SHEAR_LIMIT
-    {
-        result
-            .warnings
-            .push(methods::INTERSLICE_SHEAR_MESSAGE.to_string());
+    // E13k on the stage that governs (E20i §2): the faces are read with the context that cut the slices and solved the
+    // forces of that stage — its line, its line of the weight and its rule of `u` —, not with the model of the document.
+    if let Some(code) = interslice_shear_code(
+        &stage_pm,
+        method,
+        analysis.interslice.as_ref(),
+        &slices,
+        &result,
+    ) {
+        result.warnings.push(code.to_string());
     }
     // E20c §6: the codes of the non-circular search, as in `analyze_method` without a drawdown.
     let converged_fos = converged_fos_of(&result);
@@ -1290,25 +1288,39 @@ fn uses_default_water_unit_weight(model: &Model) -> bool {
             .is_some_and(|tc| tc.water_fill > 0.0)
 }
 
-/// `r_v` of E13k (see `methods::interslice_shear_ratio`) of a converged Spencer or Morgenstern-Price result; `None` for
-/// the other methods (Janbu has `X = 0`, Bishop has no interslice forces) and for a result that did not converge.
-pub(crate) fn interslice_shear_ratio_of(
+/// The code of E13k that the result of `method` on `slices` carries, read with `pm` (the prepared model of the stage that
+/// cut the slices): the warning `interslice_shear_exceeds_strength` when `r_v` is above the limit (see
+/// `methods::interslice_shear_ratio`), the note `interslice_shear_not_evaluated` when a face crosses a material whose
+/// strength in that stage has no supported definition (E20i §2), and `None` when the diagnostic applies and passes, for the
+/// other methods (Janbu has `X = 0`, Bishop has no interslice forces) and for a result that did not converge. The factor of
+/// safety is never changed to fix a warning.
+pub(crate) fn interslice_shear_code(
     pm: &PreparedModel,
     method: MethodKind,
     spec: Option<&IntersliceSpec>,
     slices: &[Slice],
     result: &methods::MethodResult,
-) -> Option<f64> {
+) -> Option<&'static str> {
     let applies = matches!(method, MethodKind::Spencer | MethodKind::MorgensternPrice);
     let lambda = result.lambda.filter(|_| applies)?;
-    (result.status == SolveStatus::Converged && result.fos.is_finite() && result.fos > 0.0)
-        .then(|| methods::shear_ratio_of(pm, method, spec, slices, result.fos, lambda))
+    if !(result.status == SolveStatus::Converged && result.fos.is_finite() && result.fos > 0.0) {
+        return None;
+    }
+    match methods::shear_ratio_of(pm, method, spec, slices, result.fos, lambda) {
+        None => Some(methods::INTERSLICE_SHEAR_NOT_EVALUATED),
+        Some(ratio) if ratio > methods::INTERSLICE_SHEAR_LIMIT => {
+            Some(methods::INTERSLICE_SHEAR_MESSAGE)
+        }
+        Some(_) => None,
+    }
 }
 
 /// `r_v` of E13k for the result of `report` on `model`: the ratio of the interslice shear to the shear that the
 /// vertical faces can mobilize (Chen and Morgenstern 1983). The warning `interslice_shear_exceeds_strength` is raised
-/// when it is above 3. `None` unless the method is Spencer or Morgenstern-Price and the result converged. It re-reads
-/// the slices of the report, so it is the value of the report, not a new analysis.
+/// when it is above 3. `None` unless the method is Spencer or Morgenstern-Price and the result converged, and when the
+/// diagnostic is not evaluated because a face crosses a material with `drawdown` in stage 2 or 3 (the note
+/// `interslice_shear_not_evaluated`, E20i §2). It re-reads the slices of the report, so it is the value of the report, not
+/// a new analysis: with a rapid drawdown the faces are read with the context of the stage that governs the report.
 pub fn interslice_shear_ratio(
     model: &Model,
     report: &MethodReport,
@@ -1326,17 +1338,25 @@ pub fn interslice_shear_ratio(
     }
     let mut pm = PreparedModel::new(model)?;
     // As in `prepare`: with a drawdown the pore model of v0.10 is not consulted (E20c §3).
-    if model.analysis.rapid_drawdown.is_some() {
+    if let Some(spec) = &model.analysis.rapid_drawdown {
         pm.pore = None;
+        // E20i §2: the faces are read with the context of the stage that governs the report — its line, its line of the
+        // weight and its rule of `u` —, the same that the report used to raise the warning or not.
+        let stage = report
+            .rapid_drawdown
+            .as_ref()
+            .and_then(|rd| rd.governing_stage)
+            .unwrap_or(1);
+        pm = drawdown::stage_prepared(&pm, model, spec, stage);
     }
-    Ok(Some(methods::shear_ratio_of(
+    Ok(methods::shear_ratio_of(
         &pm,
         report.method,
         model.analysis.interslice.as_ref(),
         &report.slices,
         fos,
         lambda,
-    )))
+    ))
 }
 
 /// The interslice function reported by `morgenstern_price`: the declared one, or `half_sine` by default (E13d).
