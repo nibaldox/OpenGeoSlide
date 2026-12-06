@@ -1,0 +1,99 @@
+{
+  "id": "AG2_usace_dww_bishop_n12",
+  "capability": "rapid_drawdown",
+  "gate": "prototype",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_dww_bishop_n12",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW con Bishop, 12 dovelas",
+      "notes": "Fila AG2 AG2_usace_dww_bishop_n12 (X57_run.py sec_usace_filas: AG2-USACE-G5-DWW-BISHOP). Círculo (169,5; 210,0; 210,0); analysis.slices 12 (el motor parte en los vértices del terreno: 14 dovelas)."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.4427540958,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.5231975093,
+      "3": 1.4427540958
+    },
+    "warnings": [],
+    "rel_tol": 1e-06
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 1.4427540958,
+    "n_slices": 14,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.5231975093,
+      "3": 1.4427540958
+    },
+    "drained_slices": 3,
+    "kc_flags": {},
+    "fos_tol_1e5": 1.442754074
+  },
+  "provenance": "X57_run.py sec_usace (run_usace) y sec_usace_filas (AG2-USACE-G5-DWW-BISHOP)",
+  "notes": "Puerta `prototype` (F10.11): el esperado es la cifra del prototipo X57 recalculada aquí con el mismo número de dovelas (14 del motor), no un oráculo. analysis.tolerance 1e-12 para que el esperado sea la raíz y no dependa del conteo de iteraciones (con 1e-5, como X57: F3 en `prototype.fos_tol_1e5`). Tolerancia de la fila 1e-6."
+}

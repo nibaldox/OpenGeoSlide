@@ -6,7 +6,12 @@ Contrato: `briefs/10_CONTRATOS_AG.md` (F10.1 y F10.11). Escribe, junto a este ar
     filas/<id>.json   una fila por archivo (forma de F10.11)
     INDEX.json        lista ordenada de {id, gate, capability}
     base_ok.json      FS del CLI del candidato con los campos v0.10 quitados (versión 0.9; no es una referencia)
-    README.md         tabla de filas, marcas y diferencias contra X56
+    README.md         tabla de filas, marcas y diferencias contra X56 (y la tabla de AG-2)
+
+y, por medio de su hermano `build_filas_ag2.py` (desembalse rápido, enmienda E20b; se importa y se corre aquí):
+
+    filas_ag2/<id>.json, filas_ag2/INDEX.json, filas_ag2/base_ok.json   filas de AG-2
+    drawdown_unidades.json                                              cifras de G-5 a G-12 y de la envolvente de 1970
 
 Uso (entorno del oráculo: cslope 0.1.0, scipy, shapely, numpy):
 
@@ -18,8 +23,8 @@ Entorno (todas las rutas por variable; ninguna se escribe en los archivos genera
     OGS_CANDIDATE CLI del candidato 30805243 (por omisión el de X56_lib: `_coord-bin/cand-30805243/ogs`)
     OGS_V07       CLI de v0.7.0 (solo para la fila D1; si falta, se omite esa columna)
 
-`--check` regenera todo en memoria y sale con 1 si algún archivo difiere (o falta, o sobra una fila).
-`--no-candidate` omite `base_ok.json` (y su verificación en `--check`).
+`--check` regenera todo en memoria (AG-1 y AG-2) y sale con 1 si algún archivo difiere (o falta, o sobra una fila).
+`--no-candidate` omite `base_ok.json` y `filas_ag2/base_ok.json` (y su verificación en `--check`).
 
 Wrapper sobre X56_lib (no se copia ni se edita): se importa por ruta con TMPDIR apuntando a un directorio privado, de modo
 que los `makedirs` de su importación no toquen `ag-coord/`; después se reasignan sus globales: `REPO` (casos y harness del
@@ -94,6 +99,7 @@ TOL_EQ = 1e-9  # Spencer / Morgenstern-Price
 BISHOP = ("bishop",)
 CS_VERSION = {"program": "cslope", "version": "0.1.0", "source": "0f07e7a"}
 CORPUS_FLAG = 1e-5
+RTOL_GSAT = 3e-4  # F10.11: la única fila de oráculo con rel_tol propio (discrimina la regla «base», +9,9e-4)
 
 
 # ------------------------------------------------------------------------------------------------ utilidades
@@ -467,8 +473,10 @@ def rows_pz():
     cmp56("pz_regla_columna_gsat", "prototipo «base» N=400", Fb, x["base"]["FS"])
     cmp56("pz_regla_columna_gsat", "cSlope N=400 (tol 1e-5)", cs_fixed(m, c, N_ORACLE, "vertical", tol=1e-5)[0], x["cslope"])
     add(row("pz_regla_columna_gsat", "piezometrics", "oracle", m, provenance="X56_run.py sec_pz (pz_regla_columna_gsat)",
-            notes="Con N = 400 la regla «tramo» queda en el piso (F10.2.5); la alternativa «línea de la base» (cifra en `prototype.fos_regla_base`) queda ≈ 15 veces más arriba.",
-            expected={"method": "bishop", "fos": rnd(Fc), "rel_tol": 1e-3},
+            notes=(f"rel_tol 3e-4 (F10.11), no 1e-3: con N = 400 la regla adoptada «tramo» (cada tramo pesa γsat bajo la línea de su material; F10.2.5) queda en {rel(F, Fc):+.1e} "
+                   f"de cSlope y la alternativa «línea del material de la base» (cifra en `prototype.fos_regla_base`) en {rel(Fb, Fc):+.1e}; con 1e-3 la fila no distinguiría entre las dos reglas. "
+                   "El margen de 3e-4 sobre la regla adoptada es de ≈ 4 veces (el piso de la comparación con N = 400 es ≈ 6e-5)."),
+            expected={"method": "bishop", "fos": rnd(Fc), "rel_tol": RTOL_GSAT},
             oracle_=oracle(Fc, ncs, settings_fixed(N_ORACLE, "vertical", c)),
             prototype=proto_block(F, nsl, fos_regla_base=Fb, desv_regla_base=rel(Fb, Fc))))
 
@@ -1093,20 +1101,21 @@ def fmt(x, nd=5):
     return "—" if x is None else f"{x:.{nd}f}".replace(".", ",")
 
 
-def build_readme(index, flagged, base_ok):
+def build_readme(index, flagged, base_ok, ag2_section=None):
     L_ = []
     A = L_.append
-    A("# Filas de aceptación de AG-1 (presión de poros, formato v0.10)\n")
-    A("Generado por `build_filas.py` (no editar a mano). Contrato: `briefs/10_CONTRATOS_AG.md`, F10.1 y F10.11. Evidencia de partida: `docs/ag/prototipos/X56/`.\n")
+    A("# Filas de aceptación de AG-1 (presión de poros) y AG-2 (desembalse rápido), formato v0.10\n")
+    A("Generado por `build_filas.py` y su hermano `build_filas_ag2.py` (no editar a mano). Contrato: `briefs/10_CONTRATOS_AG.md`, F10.1 y F10.11. Evidencia de partida: `docs/ag/prototipos/X56/`.\n")
     A("## Regenerar y comprobar\n")
     A("```bash")
-    A("env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python docs/ag/contrato/build_filas.py          # escribe filas/, INDEX.json, base_ok.json, README.md")
+    A("env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python docs/ag/contrato/build_filas.py          # escribe filas/, filas_ag2/, INDEX.json, base_ok.json, drawdown_unidades.json, README.md")
     A("env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python docs/ag/contrato/build_filas.py --check  # regenera en memoria; sale con 1 si algo difiere")
+    A("env -u PYTHONPATH -u PYTHONHOME $TMPDIR/oracle-venv/bin/python docs/ag/contrato/build_filas_ag2.py      # solo AG-2: filas_ag2/ y drawdown_unidades.json (con --check, solo esos)")
     A("```\n")
-    A("Entorno: `TMPDIR`, `CSLOPE_SRC` (clon de cSlope en `0f07e7a`; por omisión `$TMPDIR/cslope-src`), `OGS_CANDIDATE` (CLI del candidato `30805243`; por omisión el de `X56_lib`) y `OGS_V07` (solo D1). "
+    A("Entorno: `TMPDIR`, `CSLOPE_SRC` (clon de cSlope en `0f07e7a`; por omisión `$TMPDIR/cslope-src`), `OGS_CANDIDATE` (CLI del candidato `30805243`; por omisión el de `X56_lib`) `OGS_V07` (solo D1), `ORACLE_SRC` (checkout de cSlope en `0f07e7a` con su WASM; por omisión `$TMPDIR/cslope-src`) y `NODE` (AG-2). "
       "Dos corridas seguidas dan los mismos bytes; las filas no llevan tiempos, fechas ni rutas. `--no-candidate` omite `base_ok.json`.\n")
     A("## Convenciones\n")
-    A("- **Cifras recalculadas:** cada `expected.fos` de oráculo es la cifra de cSlope (0.1.0, `0f07e7a`) recalculada por el generador con N = 400 dovelas y el círculo fijo de la fila; `rel_tol` 1e-3. "
+    A("- **Cifras recalculadas:** cada `expected.fos` de oráculo es la cifra de cSlope (0.1.0, `0f07e7a`) recalculada por el generador con N = 400 dovelas y el círculo fijo de la fila; `rel_tol` 1e-3, salvo `pz_regla_columna_gsat` (3e-4, F10.11: discrimina la regla alternativa «base», +9,9e-4). "
       "Las filas `published` llevan la cifra publicada y `rel_tol` 1e-2 (fijo) o 2e-2 (búsqueda). Las filas de diagnóstico no llevan `expected`.")
     A("- **Dovelas:** 400 en las filas de oráculo, en las publicadas de círculo fijo y en los diagnósticos con círculo fijo y oráculo; 50 en identidad, monotonía, equilibrio y búsquedas; las de Slide2 en `pub_grid_S2_13` (25), `grid_S2_12` (30) y D1 (40).")
     A(f"- **`analysis.tolerance`:** {TOL_FIXED:g} en los círculos fijos (Bishop), {TOL_EQ:g} en Spencer y Morgenstern-Price; las búsquedas conservan 1e-5.")
@@ -1167,6 +1176,8 @@ def build_readme(index, flagged, base_ok):
         A(f"Cada fila, con los campos v0.10 quitados y la versión 0.9, corre en el candidato `30805243` (ogs-core 0.7.0). Errores: {n_err} de {len(base_ok['filas'])}. "
           "Sirve para ver qué cambia cada campo; no es una referencia. `identidad_parte_comun` demuestra que la parte común de cada par de identidad da los mismos bytes de informe.")
         A("")
+    if ag2_section:
+        A(ag2_section)
     return "\n".join(L_) + "\n"
 
 
@@ -1188,8 +1199,17 @@ def generate(with_candidate: bool):
     files["INDEX.json"] = dumps(index) + "\n"
     if base_ok is not None:
         files["base_ok.json"] = dumps(clean(base_ok)) + "\n"
-    files["README.md"] = build_readme(index, FLAGGED, base_ok)
-    return files, index
+    # AG-2 (E20b): el hermano se importa aquí, con este módulo ya definido
+    sys.modules.setdefault("build_filas", sys.modules[__name__])
+    spec = importlib.util.spec_from_file_location("build_filas_ag2", os.path.join(HERE, "build_filas_ag2.py"))
+    ag2 = importlib.util.module_from_spec(spec)
+    sys.modules["build_filas_ag2"] = ag2
+    spec.loader.exec_module(ag2)
+    files2, index2, section2 = ag2.generate(with_candidate)
+    ag2_flagged = list(ag2.FLAGGED)
+    files.update(files2)
+    files["README.md"] = build_readme(index, FLAGGED, base_ok, section2)
+    return files, index, index2, ag2_flagged
 
 
 def main():
@@ -1198,14 +1218,17 @@ def main():
     ap.add_argument("--no-candidate", action="store_true", help="omite base_ok.json")
     args = ap.parse_args()
     t0 = time.time()
-    files, index = generate(not args.no_candidate)
+    files, index, index2, flagged2 = generate(not args.no_candidate)
     if args.check:
         bad = []
         for rel_path, text in files.items():
             p = os.path.join(OUT_DIR, rel_path)
             if not os.path.exists(p) or open(p, encoding="utf-8").read() != text:
                 bad.append(rel_path)
-        on_disk = {f"filas/{f}" for f in os.listdir(ROWS_DIR)} if os.path.isdir(ROWS_DIR) else set()
+        on_disk = set()
+        for sub in ("filas", "filas_ag2"):
+            d = os.path.join(OUT_DIR, sub)
+            on_disk |= {f"{sub}/{f}" for f in os.listdir(d)} if os.path.isdir(d) else set()
         extra = sorted(on_disk - {k.replace(os.sep, "/") for k in files})
         for b in bad:
             print(f"difiere: {b}")
@@ -1213,14 +1236,16 @@ def main():
             print(f"sobra: {e}")
         print(f"--check: {len(files)} archivos, {len(bad)} difieren, {len(extra)} sobran ({time.time() - t0:.0f} s)")
         sys.exit(1 if (bad or extra) else 0)
-    os.makedirs(ROWS_DIR, exist_ok=True)
-    for f in os.listdir(ROWS_DIR):
-        if f.endswith(".json"):
-            os.unlink(os.path.join(ROWS_DIR, f))
+    for sub in ("filas", "filas_ag2"):
+        d = os.path.join(OUT_DIR, sub)
+        os.makedirs(d, exist_ok=True)
+        for f in os.listdir(d):
+            if f.endswith(".json"):
+                os.unlink(os.path.join(d, f))
     for rel_path, text in files.items():
         with open(os.path.join(OUT_DIR, rel_path), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    print(f"{len(index)} filas escritas; marcadas: {[r for r, _ in FLAGGED] or 'ninguna'}; {time.time() - t0:.0f} s")
+    print(f"{len(index)} filas AG-1 y {len(index2)} filas AG-2 escritas; marcadas AG-1: {[r for r, _ in FLAGGED] or 'ninguna'}; AG-2: {[r for r, _ in flagged2] or 'ninguna'}; {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

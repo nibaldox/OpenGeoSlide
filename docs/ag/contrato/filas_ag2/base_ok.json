@@ -1,0 +1,302 @@
+{
+  "candidato": {
+    "cli": "cand-30805243",
+    "sha256": "ac6d6de15b8d06d267646cb0454d744f569b106929de177335ae0139f89a2f91",
+    "nota": "Cada fila con `rapid_drawdown`, `drawdown` y `bbar` quitados y version 0.9: el estático con la línea de después. No es una referencia: muestra qué cambia el desembalse."
+  },
+  "filas": {
+    "AG2_bbar_100": {
+      "fos": {
+        "bishop": 2.2884413037
+      }
+    },
+    "AG2_bbar_100_igual_V069b": {
+      "fos": {
+        "bishop": 2.2884413037
+      }
+    },
+    "AG2_bbar_101": {
+      "fos": {
+        "bishop": 2.2120184658
+      },
+      "warnings": ["water_above_ground"]
+    },
+    "AG2_bbar_101_igual_V070": {
+      "fos": {
+        "bishop": 2.2120184658
+      },
+      "warnings": ["water_above_ground"]
+    },
+    "AG2_cota_usace": {
+      "pairs": [
+        {
+          "bishop": 1.7543807433
+        },
+        {
+          "bishop": 1.660850468
+        },
+        {
+          "bishop": 1.7807403477
+        },
+        {
+          "bishop": 1.6513772482
+        },
+        {
+          "bishop": 1.7037464225
+        },
+        {
+          "bishop": 1.7349934047
+        },
+        {
+          "bishop": 1.6721724831
+        },
+        {
+          "bishop": 1.7579221081
+        },
+        {
+          "bishop": 1.6557198921
+        },
+        {
+          "bishop": 1.6420603034
+        },
+        {
+          "bishop": 1.6323653182
+        },
+        {
+          "bishop": 1.9960496224
+        },
+        {
+          "bishop": 1.8709309453
+        },
+        {
+          "bishop": 1.932396979
+        },
+        {
+          "bishop": 1.816573042
+        },
+        {
+          "bishop": 1.8329689852
+        },
+        {
+          "bishop": 1.8124847981
+        },
+        {
+          "bishop": 1.8642874982
+        },
+        {
+          "bishop": 1.7424146503
+        },
+        {
+          "bishop": 1.8476527163
+        },
+        {
+          "bishop": 1.6987843679
+        },
+        {
+          "bishop": 1.7762329821
+        },
+        {
+          "bishop": 1.6896211915
+        },
+        {
+          "bishop": 1.7171088803
+        },
+        {
+          "bishop": 1.7161396548
+        },
+        {
+          "bishop": 2.301191709
+        },
+        {
+          "bishop": 2.243278409
+        },
+        {
+          "bishop": 2.198793955
+        },
+        {
+          "bishop": 1.9777331053
+        },
+        {
+          "bishop": 2.0492997399
+        },
+        {
+          "bishop": 1.9720875423
+        },
+        {
+          "bishop": 1.7875769371
+        },
+        {
+          "bishop": 1.9590449839
+        },
+        {
+          "bishop": 1.8996786129
+        },
+        {
+          "bishop": 1.6717865854
+        },
+        {
+          "bishop": 1.8723402714
+        },
+        {
+          "bishop": 1.9058107647
+        },
+        {
+          "bishop": 1.8084372555
+        },
+        {
+          "bishop": 1.9453299311
+        },
+        {
+          "bishop": 1.7710032072
+        },
+        {
+          "bishop": 2.5553304585
+        },
+        {
+          "bishop": 2.6170382725
+        },
+        {
+          "bishop": 2.0836424247
+        },
+        {
+          "bishop": 2.3188762884
+        },
+        {
+          "bishop": 2.3920966087
+        },
+        {
+          "bishop": 1.8574608167
+        },
+        {
+          "bishop": 2.2572390372
+        },
+        {
+          "bishop": 1.7130878719
+        },
+        {
+          "bishop": 2.2303008435
+        },
+        {
+          "bishop": 1.5825491679
+        },
+        {
+          "bishop": 2.216732765
+        },
+        {
+          "bishop": 1.4534205588
+        },
+        {
+          "bishop": 3.1460152259
+        },
+        {
+          "bishop": 3.3571126683
+        },
+        {
+          "bishop": 2.6883983489
+        },
+        {
+          "bishop": 2.5028657145
+        },
+        {
+          "bishop": 2.4165193018
+        },
+        {
+          "bishop": 2.3852079043
+        },
+        {
+          "bishop": 2.4041192815
+        }
+      ]
+    },
+    "AG2_espejo_usace": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_etapa1_inestable": {
+      "fos": {
+        "bishop": 0.8725475159
+      }
+    },
+    "AG2_id_sin_no_drenados": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_1970_bishop_n12": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_1970_publicado_retenida": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_cota110": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_dww_bishop_n12": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_dww_publicado": {
+      "fos": {
+        "bishop": 2.0283771533
+      }
+    },
+    "AG2_usace_oraculo_bishop_n100": {
+      "fos": {
+        "bishop": 2.0196905231
+      }
+    },
+    "AG2_usace_oraculo_mp_n100": {
+      "fos": {
+        "morgenstern_price": 2.0209002175
+      }
+    },
+    "AG2_usace_oraculo_xslope_bishop_n400": {
+      "fos": {
+        "bishop": 2.0195788123
+      }
+    },
+    "AG2_usace_oraculo_xslope_spencer_n400": {
+      "fos": {
+        "morgenstern_price": 2.0207738055
+      }
+    }
+  },
+  "identidad_parte_comun": {
+    "AG2_bbar_100_igual_V069b": {
+      "compare": "fos_rel",
+      "common_part_identical_input": false,
+      "fos_sin_campos_v010": 2.2884413037,
+      "fos_referencia": 1.2111442868
+    },
+    "AG2_bbar_101_igual_V070": {
+      "compare": "fos_rel",
+      "common_part_identical_input": false,
+      "fos_sin_campos_v010": 2.2120184658,
+      "fos_referencia": 1.4172054422
+    },
+    "AG2_espejo_usace": {
+      "compare": "fos_rel",
+      "common_part_identical_input": false,
+      "fos_sin_campos_v010": 2.0283771533,
+      "fos_referencia": 2.0283771533,
+      "dif_rel_fos": 0.0
+    },
+    "AG2_id_sin_no_drenados": {
+      "compare": "fos_rel",
+      "common_part_identical_input": true,
+      "report_bytes_equal": true,
+      "sha256_report": "392ad8611a1022176642b56b742be4f899c5c6dd10c6adc317983196fcc4db48",
+      "fos_sin_campos_v010": 2.0283771533,
+      "fos_referencia": 2.0283771533,
+      "dif_rel_fos": 0.0
+    }
+  }
+}

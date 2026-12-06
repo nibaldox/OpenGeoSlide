@@ -1,0 +1,145 @@
+{
+  "id": "AG2_bbar_101_igual_V070",
+  "capability": "rapid_drawdown_bbar",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_bbar_101_igual_V070",
+      "title": "Slide2 #101: B̄ = 1 igual al estático V070",
+      "notes": "Fila AG2 AG2_bbar_101_igual_V070; modelo de AG2_bbar_101."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "soil",
+        "name": "Morgenstern soil",
+        "model": "mohr_coulomb",
+        "unit_weight": 124.8,
+        "cohesion": 312.0,
+        "friction_angle": 30.0,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil",
+        "polygon": [
+          [0, 0],
+          [300, 100],
+          [373, 100],
+          [373, 0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 50.0],
+        [150, 50.0],
+        [300, 50.0],
+        [373, 50.0]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 25,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 167.844,
+        "yc": 236.387,
+        "r": 202.133
+      },
+      "rapid_drawdown": {
+        "method": "bbar",
+        "piezometric_line_before": [
+          [0, 100.0],
+          [150, 100.0],
+          [300, 100.0],
+          [373, 100.0]
+        ]
+      }
+    }
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "AG2_bbar_101_igual_V070_ref",
+        "title": "Estático V070 (referencia)",
+        "notes": "Estático de V070 en pies sobre el mismo círculo y el mismo n."
+      },
+      "units": "imperial",
+      "materials": [
+        {
+          "id": "soil",
+          "name": "Morgenstern soil",
+          "model": "mohr_coulomb",
+          "unit_weight": 124.8,
+          "cohesion": 312.0,
+          "friction_angle": 30.0
+        }
+      ],
+      "regions": [
+        {
+          "material": "soil",
+          "polygon": [
+            [0, 0],
+            [300, 100],
+            [373, 100],
+            [373, 0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 62.4,
+        "piezometric_line": [
+          [0, 50],
+          [150, 50],
+          [300, 100],
+          [373, 100]
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 25,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 167.844,
+          "yc": 236.387,
+          "r": 202.133
+        }
+      }
+    },
+    "compare": "fos_rel",
+    "tol": 1e-12
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 1.4172054422,
+    "n_slices": 27,
+    "fos_tol_1e5": 1.4172052687,
+    "fos_estatico_cli": 1.4172054422,
+    "dif_rel_vs_estatico": 0.0,
+    "dev_vs_publicado": 0.00014498,
+    "fos_V069b_V070_SI_mismo_circulo": 1.4166818508,
+    "dev_vs_SI": 0.00036959
+  },
+  "provenance": "X57_run.py sec_bbar (identidad con V070); E20b §8",
+  "notes": "B̄ = 1 con el nivel inicial en 100 ft da la misma presión de poros que la línea del estático V070 (sobre la cara del talud): FS igual a 1e-12. El prototipo da diferencia relativa 0.0e+00. `reference_model` es V070 en pies (γ 124,8 pcf, c′ 312 psf, φ′ 30°); el caso versionado en SI sobre el círculo escalado da 1.41668185 (-3.7e-04, por la conversión de unidades)."
+}

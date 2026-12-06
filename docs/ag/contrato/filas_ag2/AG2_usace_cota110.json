@@ -1,0 +1,93 @@
+{
+  "id": "AG2_usace_cota110",
+  "capability": "rapid_drawdown",
+  "gate": "diagnostic",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_cota110",
+      "title": "USACE: cota inicial 110 (descartada), DWW con Bishop, 12 dovelas",
+      "notes": "Fila AG2 AG2_usace_cota110 (X57_run.py: AG2-USACE-G5-COTA110-DESCARTADA). Registro: El. 110 es la cota de la corona; el .sli de Slide2 #95/#96 y la fig. G-5 del EM traen 103."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 110],
+          [380, 110]
+        ]
+      }
+    }
+  },
+  "oracle": null,
+  "published": {
+    "value": 1.44,
+    "source": "USACE EM 1110-2-1902 (2003), ap. G (ejemplo de las figs. G-5 a G-13); con El. 110 el EM no se reproduce (etapa 1 +5 %, etapa 2 −0,7 %, 1970 −3 %)",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.4364817307,
+    "n_slices": 14,
+    "stages": {
+      "1": 2.3101770701,
+      "2": 1.5087506193,
+      "3": 1.4364817307
+    },
+    "drained_slices": 3,
+    "kc_flags": {},
+    "ace1970_bishop": 1.210240268,
+    "ace1970_sueco_19_4": 1.3105286876
+  },
+  "provenance": "X57_run.py sec_usace (pool 110) y sec_usace_filas (AG2-USACE-G5-COTA110-DESCARTADA)",
+  "notes": "Diagnóstico (no se asevera): la cota 110 es la de la corona; el texto del manual de Slide2 la toma por nivel de agua, pero el .sli y la fig. G-5 traen 103. La etapa 3 cae cerca de 1,44 por compensación y no discrimina. `prototype.ace1970_bishop` y `ace1970_sueco_19_4` van contra 1,24 y 1,35 de El. 103."
+}

@@ -107,7 +107,7 @@
   "expected": {
     "method": "bishop",
     "fos": 0.9253609413,
-    "rel_tol": 0.001
+    "rel_tol": 0.0003
   },
   "oracle": {
     "program": "cslope",
@@ -136,5 +136,5 @@
     "desv_regla_base": 0.0009948548
   },
   "provenance": "X56_run.py sec_pz (pz_regla_columna_gsat)",
-  "notes": "Con N = 400 la regla «tramo» queda en el piso (F10.2.5); la alternativa «línea de la base» (cifra en `prototype.fos_regla_base`) queda ≈ 15 veces más arriba."
+  "notes": "rel_tol 3e-4 (F10.11), no 1e-3: con N = 400 la regla adoptada «tramo» (cada tramo pesa γsat bajo la línea de su material; F10.2.5) queda en +6.9e-05 de cSlope y la alternativa «línea del material de la base» (cifra en `prototype.fos_regla_base`) en +9.9e-04; con 1e-3 la fila no distinguiría entre las dos reglas. El margen de 3e-4 sobre la regla adoptada es de ≈ 4 veces (el piso de la comparación con N = 400 es ≈ 6e-5)."
 }

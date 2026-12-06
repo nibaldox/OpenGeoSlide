@@ -1,0 +1,142 @@
+{
+  "id": "AG2_id_sin_no_drenados",
+  "capability": "rapid_drawdown",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_id_sin_no_drenados",
+      "title": "USACE: desembalse sin materiales no drenados y con el nivel de antes igual al de después",
+      "notes": "Fila AG2 AG2_id_sin_no_drenados (X57 §6 I1; E20b §8). DWW sin ningún material con `drawdown` y línea de antes = línea de después = 24: FS y dovelas idénticos al estático."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 24],
+          [380, 24]
+        ]
+      }
+    }
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "AG2_id_sin_no_drenados",
+        "title": "USACE: desembalse sin materiales no drenados y con el nivel de antes igual al de después",
+        "notes": "Fila AG2 AG2_id_sin_no_drenados (X57 §6 I1; E20b §8). DWW sin ningún material con `drawdown` y línea de antes = línea de después = 24: FS y dovelas idénticos al estático."
+      },
+      "units": "imperial",
+      "materials": [
+        {
+          "id": "dam",
+          "name": "Dam",
+          "model": "mohr_coulomb",
+          "unit_weight": 135.0,
+          "cohesion": 0.0,
+          "friction_angle": 30.0
+        }
+      ],
+      "regions": [
+        {
+          "material": "dam",
+          "polygon": [
+            [0, -20],
+            [0, 0],
+            [222, 74],
+            [312, 110],
+            [380, 110],
+            [380, -20]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 62.4,
+        "piezometric_line": [
+          [0, 24],
+          [380, 24]
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 12,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 169.5,
+          "yc": 210.0,
+          "r": 210.0
+        }
+      }
+    },
+    "compare": "fos_rel",
+    "tol": 0
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 2.0283771533,
+    "n_slices": 14,
+    "fos_estatico_cli": 2.0283771533,
+    "dif_rel": 0.0,
+    "stages": {
+      "1": 2.0283771533,
+      "2": 2.0283771533
+    }
+  },
+  "provenance": "X57_run.py sec_identidades (I1); E20b §8",
+  "notes": "Sin materiales con `drawdown` el desembalse no cambia la resistencia: aviso informativo `rapid_drawdown_no_undrained`, etapas 1 a 3 idénticas y FS igual al del estático con tol 0. Con la envolvente R y 24 → 24 el FS NO es el estático (X57 §6: −4,1 %): la identidad vale solo sin materiales no drenados."
+}

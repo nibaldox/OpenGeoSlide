@@ -1,0 +1,95 @@
+{
+  "id": "AG2_bbar_101",
+  "capability": "rapid_drawdown_bbar",
+  "gate": "published",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_bbar_101",
+      "title": "Slide2 #101 / Morgenstern (1963): desembalse con B̄ = 1, Bishop",
+      "notes": "Fila AG2 AG2_bbar_101 (X57_run.py sec_bbar: AG2-SLIDE2-101-BBAR). Datos de la Tabla 101.1 del manual público de Slide2; círculo de la fig. 101.2 (pies, pcf, psf). Los vértices de las líneas antes y después coinciden con los de la línea del estático V069b/V070 (misma partición de dovelas)."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "soil",
+        "name": "Morgenstern soil",
+        "model": "mohr_coulomb",
+        "unit_weight": 124.8,
+        "cohesion": 312.0,
+        "friction_angle": 30.0,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil",
+        "polygon": [
+          [0, 0],
+          [300, 100],
+          [373, 100],
+          [373, 0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 50.0],
+        [150, 50.0],
+        [300, 50.0],
+        [373, 50.0]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 25,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 167.844,
+        "yc": 236.387,
+        "r": 202.133
+      },
+      "rapid_drawdown": {
+        "method": "bbar",
+        "piezometric_line_before": [
+          [0, 100.0],
+          [150, 100.0],
+          [300, 100.0],
+          [373, 100.0]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.417,
+    "rel_tol": 0.001
+  },
+  "oracle": null,
+  "published": {
+    "value": 1.417,
+    "source": "Slide2 Verification #101 (manual público; DWW con B̄), Morgenstern (1963): 1.41",
+    "method": "bishop",
+    "morgenstern_1963": 1.41
+  },
+  "prototype": {
+    "fos": 1.4172054422,
+    "n_slices": 27,
+    "fos_tol_1e5": 1.4172052687,
+    "fos_estatico_cli": 1.4172054422,
+    "dif_rel_vs_estatico": 0.0,
+    "dev_vs_publicado": 0.00014498,
+    "fos_V069b_V070_SI_mismo_circulo": 1.4166818508,
+    "dev_vs_SI": 0.00036959
+  },
+  "provenance": "X57_run.py sec_bbar (AG2-SLIDE2-101-BBAR)",
+  "notes": "Publicado ±0,1 %: el prototipo da 1.417205 (+1.45e-04 de lo publicado). n = 25 como X57. B̄ = 1: u final = u de la línea de antes − γw·Δh = hidrostática del nivel final. Con B̄ = 1 el FS es el del estático V070 con la línea sobre la cara (ver `AG2_bbar_101_igual_V070`). Sin oráculo ejecutable (cSlope no tiene B̄ de desembalse)."
+}

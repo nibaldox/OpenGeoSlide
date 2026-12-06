@@ -1,0 +1,158 @@
+{
+  "id": "AG2_espejo_usace",
+  "capability": "rapid_drawdown",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_espejo_usace",
+      "title": "USACE: desembalse DWW con 12 dovelas, espejo x → −x",
+      "notes": "Fila AG2 AG2_espejo_usace: espejo del modelo AG2_usace_dww_bishop_n12 (regiones, líneas de antes y de después con x creciente, círculo xc → −xc; la dirección `auto` se conserva)."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [-380, -20],
+          [-380, 110],
+          [-312, 110],
+          [-222, 74],
+          [0, 0],
+          [0, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [-380, 24],
+        [0, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 12,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": -169.5,
+        "yc": 210.0,
+        "r": 210.0
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [-380, 103],
+          [0, 103]
+        ]
+      }
+    }
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "AG2_usace_dww_bishop_n12",
+        "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW con Bishop, 12 dovelas (referencia del espejo)",
+        "notes": "Referencia de AG2_espejo_usace."
+      },
+      "units": "imperial",
+      "materials": [
+        {
+          "id": "dam",
+          "name": "Dam",
+          "model": "mohr_coulomb",
+          "unit_weight": 135.0,
+          "cohesion": 0.0,
+          "friction_angle": 30.0,
+          "drawdown": {
+            "c_r": 1200.0,
+            "phi_r": 16.0
+          }
+        }
+      ],
+      "regions": [
+        {
+          "material": "dam",
+          "polygon": [
+            [0, -20],
+            [0, 0],
+            [222, 74],
+            [312, 110],
+            [380, 110],
+            [380, -20]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 62.4,
+        "piezometric_line": [
+          [0, 24],
+          [380, 24]
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 12,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 169.5,
+          "yc": 210.0,
+          "r": 210.0
+        },
+        "rapid_drawdown": {
+          "method": "duncan_3_stage",
+          "piezometric_line_before": [
+            [0, 103],
+            [380, 103]
+          ]
+        }
+      }
+    },
+    "compare": "fos_rel",
+    "tol": 1e-09
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 1.4427540958,
+    "n_slices": 14,
+    "stages": {
+      "1": 2.2237315477,
+      "2": 1.5231975093,
+      "3": 1.4427540958
+    },
+    "fos_referencia": 1.4427540958,
+    "dif_rel_max": 0.0
+  },
+  "provenance": "F10.11 (espejo); X57_run.py (run_usace)",
+  "notes": "Espejo x → −x de AG2_usace_dww_bishop_n12: regiones, ambas líneas (se invierte el orden para que x crezca) y círculo. El FS final (y cada etapa) debe coincidir a 1e-9."
+}

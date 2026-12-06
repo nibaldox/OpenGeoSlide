@@ -1,0 +1,87 @@
+[
+  {
+    "id": "AG2_bbar_100",
+    "gate": "published",
+    "capability": "rapid_drawdown_bbar"
+  },
+  {
+    "id": "AG2_bbar_100_igual_V069b",
+    "gate": "identity",
+    "capability": "rapid_drawdown_bbar"
+  },
+  {
+    "id": "AG2_bbar_101",
+    "gate": "published",
+    "capability": "rapid_drawdown_bbar"
+  },
+  {
+    "id": "AG2_bbar_101_igual_V070",
+    "gate": "identity",
+    "capability": "rapid_drawdown_bbar"
+  },
+  {
+    "id": "AG2_cota_usace",
+    "gate": "bound",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_espejo_usace",
+    "gate": "identity",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_etapa1_inestable",
+    "gate": "prototype",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_id_sin_no_drenados",
+    "gate": "identity",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_1970_bishop_n12",
+    "gate": "prototype",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_1970_publicado_retenida",
+    "gate": "diagnostic",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_cota110",
+    "gate": "diagnostic",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_dww_bishop_n12",
+    "gate": "prototype",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_dww_publicado",
+    "gate": "published",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_bishop_n100",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_mp_n100",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_xslope_bishop_n400",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_xslope_spencer_n400",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
+  }
+]
