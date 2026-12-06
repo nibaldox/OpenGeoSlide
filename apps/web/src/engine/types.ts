@@ -847,9 +847,9 @@ export interface RapidDrawdownReport {
   method: RapidDrawdownMethod;
   /** Todas las etapas que corrieron, en orden. */
   stages: RapidDrawdownStage[];
-  /** El FS final: F₃ cuando corrió la etapa 3, si no F₂; `null` cuando no es finito. */
+  /** El FS final: F₃ cuando corrió la etapa 3, si no F₂; `null` cuando la etapa que gobierna no convergió o su FS no es finito (E20c §5). */
   fos_final: number | null;
-  /** La etapa que gobierna el FS final; `null` cuando la etapa 1 no convergió. */
+  /** La etapa que gobierna el FS final; `null` cuando esa etapa no convergió (la 1 incluida, E20c §5). El estado de cada etapa queda en `stages`. */
   governing_stage: number | null;
   /** Dovelas de materiales con `drawdown` que la etapa 3 pasó a drenadas. */
   drained_slices: number;

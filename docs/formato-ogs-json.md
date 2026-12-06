@@ -4758,15 +4758,21 @@ en los materiales que llevan una envolvente R, resistencia no drenada. Los dos c
   `[xmin, xmax]` y en esos dos extremos. Fuera del modelo no se exige nada: dos líneas que se cruzan más allá del pie o de la
   corona se aceptan. La igualdad se permite.
 - `drawdown` es la envolvente R: `c_r ≥ 0` y `0 ≤ phi_r < 90`, solo en un material `mohr_coulomb`. Un material **sin**
-  `drawdown` drena libremente en todas las etapas.
+  `drawdown` drena libremente en todas las etapas. Un material **con** `drawdown` no lleva `joints` ni `anisotropy`
+  (E20c §2: la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la
+  resistencia no drenada de la etapa 2; es una restricción preventiva hasta que haya una formulación y un oráculo del
+  acoplamiento) ni `piezometric: "dry"` (E20c §3: un material seco no tiene presión de agua retenida ni resistencia no
+  drenada que calcular). Ambas combinaciones se rechazan por nombre; un material sin `drawdown` conserva sus juntas y
+  su modificador.
 - `method: "bbar"` lee `materials[].bbar` (el B̄ de la descarga, F10.5) en lugar de la envolvente R: los materiales sin `bbar`
-  drenan.
+  drenan. Tampoco aquí un material `piezometric: "dry"` admite `bbar` (E20c §3).
 - **El método decide qué campo se lee.** Sin `analysis.rapid_drawdown`, un material con `drawdown` es un error. Con
   `"bbar"`, un material con `drawdown` es un error. Con `duncan_3_stage` o `usace_2_stage`, un material con `bbar` es un
   error: sería inerte.
 - **Una sola fuente de presión de poros.** Con `rapid_drawdown` todo material toma su `u` de la línea por defecto (la de antes
-  en la etapa 1 y la de después en las demás): en cualquier material son un error `piezometric` (se permite `"dry"`, que vale
-  igual antes y después), `pore_grid`, `ru` y `hu`, aunque su valor sea neutro (`hu: 1`, `ru: 0`), y también un
+  en la etapa 1 y la de después en las demás): en cualquier material son un error `piezometric` (se permite `"dry"` en los
+  materiales que drenan: vale igual antes y después, `u = 0` en todas las etapas, en todos los métodos y búsquedas), `pore_grid`,
+  `ru` y `hu`, aunque su valor sea neutro (`hu: 1`, `ru: 0`), y también un
   `water.piezometrics` o `water.pore_grids` con entradas. Una línea propia, una grilla o `ru` no tienen un par antes/después, y
   usarlos igual en todas las etapas falsearía el desembalse sin aviso.
 - **Incompatibles** en v0.10: `analysis.seismic` con `kh` o `kv` distintos de 0; `reinforcements`; `analysis.tension_crack`;
@@ -4778,25 +4784,39 @@ en los materiales que llevan una envolvente R, resistencia no drenada. Los dos c
 `stage`, `fos`, `status` e `iterations` por etapa, `fos_final`, `governing_stage`, `drained_slices`, `kc_clamped`,
 `kc_fallback` y `u_clipped`), el `fos` del método es el final y `slices[]` son las de la etapa que gobierna; en las dovelas de
 materiales con `drawdown`, `slices[].drawdown` lleva `sigma_c`, `tau_c`, `kc`, `tau_ff` y `drained` (`kc` es `null` con el
-recurso de G-11/G-8 y en el método de 1970, que no lo calcula). Sin el campo, ninguno de los dos se serializa y el informe es
+recurso de G-11/G-8/G-12 y en el método de 1970, que no lo calcula). `fos_final` y `governing_stage` solo existen cuando
+la etapa que gobierna convergió con un FS finito (E20c §5): si la etapa 1 no converge, o falla la 2, la 3 o la única
+resolución de B̄, ambos son `null` y el estado de cada etapa que corrió queda en `stages` (con su valor, si el solver dejó
+uno); el `status` del método es el de esa etapa. Sin el campo, ninguno de los dos se serializa y el informe es
 byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`, `rapid_drawdown_kc_clamped`,
-`rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped` (cada uno con su conteo en el bloque), y el informativo
-`rapid_drawdown_no_undrained`.
+`rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped` (cada uno con su conteo en el bloque: `kc_clamped`,
+`kc_fallback` y `u_clipped`, dovelas cuya `u` de B̄ se recortó a `u ≥ 0`, que es 0 en DWW y 1970), y el informativo
+`rapid_drawdown_no_undrained`. El informe lleva además lo que lleva sin desembalse: `strength.passes` del lazo de σ′n de
+la etapa que gobierna y los avisos de la búsqueda no circular (E20c §6).
 
 **El cálculo** (EM 1110-2-1902, apéndice G; `briefs/10_CONTRATOS_AG.md`, E20b §2 a §6). Con `duncan_3_stage` cada superficie
 resuelve tres etapas: la 1 con la línea de antes y `c′`, `φ′` en todos los materiales, que da `F₁` y, por dovela, `σ′c = N′/Δℓ`
 y `τc = S/Δℓ`; la 2 con `φ = 0`, `c = τff` y `u = 0` en los materiales con `drawdown` (la resistencia no drenada de G-5 a
-G-12, con `Kc` acotado a `[1, Kf]` y el recurso `τff = mín(τ₁, τ_Kf)` cuando `Kf` no es finito) y la línea de después en los
-demás; la 3 devuelve a drenadas las dovelas cuya resistencia drenada `s_d` queda por debajo de `τff` y resuelve `F₃`, que es el
-FS final (si ninguna pasa, manda `F₂`). Con `usace_2_stage` son las dos primeras etapas, con
-`s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con los pesos, el agua embalsada y el
-empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la columna de agua
-retirada sobre el terreno (recortada a `u ≥ 0`). Aquí `bbar: 0` **no** es neutro: el material conserva la presión de antes
+G-12, con `Kc` acotado a `[1, Kf]` y el recurso `τff = mín(τ₁, τ_Kf)` cuando un denominador de G-11, de G-8 o de G-12 es
+≤ 0 —entre otros con `c′ = 0` y `φ′ = 0`, donde `Kf = 1`—, siempre con el aviso `rapid_drawdown_kc_fallback` y su conteo)
+y la línea de después en los demás; la 3 devuelve a drenadas las dovelas cuya resistencia drenada `s_d` queda por debajo de
+`τff` y resuelve `F₃`, que es el FS final (si ninguna pasa, manda `F₂` y la etapa 3 no corre). Con `usace_2_stage` son las
+dos primeras etapas, con `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con los pesos, el
+agua embalsada y el empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la
+columna de agua retirada sobre el terreno (recortada a `u ≥ 0`); con algún material con `bbar`, los vértices de la línea de
+antes dentro del modelo también son bordes de dovela. La `u` de cada etapa (la de `dry`, la de B̄) llega a todos los
+consumidores de tensiones: a la elección del material en un contacto antes de comparar los candidatos, y a `σ′v` y `Su` de
+SHANSEP antes de evaluarlos (E20c §4, F10.6). Una base a lo largo de un contacto que la etapa 1 asigna a un material y la
+etapa 2 a otro, cuando alguno de los dos lleva `drawdown`, no tiene resultado (`NoValidSurface` con la dovela y los dos
+materiales; en búsqueda, el candidato se descarta): la envolvente R no se alimenta con tensiones de otro material. Aquí `bbar: 0`
+**no** es neutro: el material conserva la presión de antes
 (no disipa nada), mientras que un material sin `bbar` drena con la línea de después; el `bbar: 0` neutro de F10.1 es el de
 las cargas (F10.5). Si la etapa 1 no converge, la superficie no tiene FS y el informe lleva el
-estado de esa etapa; con `F₁ < 1` avisa `rapid_drawdown_stage1_unstable` y continúa (descartarla subiría el mínimo de la
-búsqueda). La búsqueda minimiza el FS final: cada candidato corre sus etapas. Un material con `piezometric: "dry"` está seco
-en todas las etapas; con `unit_weight_sat` se rechaza con desembalse, porque su regla de peso (F10.2.5) aún no está.
+estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5). Con `F₁ < 1` avisa
+`rapid_drawdown_stage1_unstable` y continúa (descartarla subiría el mínimo de la búsqueda). La búsqueda minimiza el FS final:
+cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
+etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas; con `unit_weight_sat` se rechaza con desembalse, porque su
+regla de peso (F10.2.5) aún no está.
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
@@ -4893,6 +4913,44 @@ hidrostática con la freática en la cara del talud.
 }
 ```
 
+Una presa con `drawdown` sobre un relleno seco (`piezometric: "dry"`), con Spencer: el relleno está seco en las tres
+etapas (`u = 0` en sus dovelas) y la presa corre sus etapas. `dry` funciona igual con Morgenstern-Price y en las búsquedas,
+circulares y no circulares.
+
+<!-- ogs-ejemplo nombre=desembalse-usace-g5-dry estado=converged fos=spencer:1.6451 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": { "id": "usace-g5-dry", "title": "Presa del USACE (G-5) con desembalse sobre un relleno seco" },
+  "units": "imperial",
+  "materials": [
+    { "id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "cohesion": 0.0, "friction_angle": 30.0,
+      "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } },
+    { "id": "dry", "name": "Dry fill", "model": "mohr_coulomb", "unit_weight": 120.0, "cohesion": 300.0,
+      "friction_angle": 34.0, "piezometric": "dry" }
+  ],
+  "regions": [
+    { "material": "dam", "polygon": [[135, -20], [135, 45], [222, 74], [312, 110], [380, 110], [380, -20]] },
+    { "material": "dry", "polygon": [[0, -20], [0, 0], [135, 45], [135, -20]] }
+  ],
+  "water": { "unit_weight": 62.4, "piezometric_line": [[0, 24], [380, 24]] },
+  "slope": { "direction": "auto" },
+  "analysis": {
+    "methods": ["spencer"], "slices": 12, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+    "surface": { "type": "circle", "xc": 169.5, "yc": 210.0, "r": 210.0 },
+    "rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+  }
+}
+```
+
+El relleno seco con `unit_weight_sat` se rechaza: su regla de peso (F10.2.5, `dry` pesa γ) es AG-W1a.
+
+<!-- ogs-fragmento base=desembalse-usace-g5-dry ruta=materials.1.unit_weight_sat esperado=error:materials[1]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
+```json
+130.0
+```
+
 ### Rechazos del desembalse
 
 Cada fragmento se sustituye en el ejemplo anterior y se corre (el motor responde `InvalidModel`, código de salida 2). Los
@@ -4913,7 +4971,11 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
-| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
+| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
+| `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | no |
+| `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | no |
+| `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | no |
+| `piezometric: "dry"` en un material con `bbar` (E20c §3) | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)` | no |
 | `water.piezometrics` con entradas | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: water.piezometrics no se admite (debe estar vacío o ausente)` | no |
 | `analysis.seismic` con `kh` | `analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown` | no |
 | `reinforcements` | `reinforcements es incompatible con analysis.rapid_drawdown` | no |
@@ -4938,12 +5000,37 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103]] }
 ```
 
-<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~no~admite~drawdown esquema=acepta -->
+```json
+{
+  "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 }, "materials.0.piezometric": "dry",
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].joints~no~se~admite~en~un~material~con~drawdown esquema=acepta -->
 ```json
 {
   "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 },
-  "materials.0.piezometric": "dry", "materials.0.unit_weight_sat": 135.0,
+  "materials.0.joints": [{ "dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                           "strength": { "model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0 } }],
   "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].anisotropy~no~se~admite~en~un~material~con~drawdown esquema=acepta -->
+```json
+{
+  "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 }, "materials.0.anisotropy": [[0.0, 1.0], [90.0, 0.8]],
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~no~admite~bbar esquema=acepta -->
+```json
+{
+  "materials.0.piezometric": "dry", "materials.0.bbar": 1.0,
+  "analysis.rapid_drawdown": { "method": "bbar", "piezometric_line_before": [[0, 103], [380, 103]] }
 }
 ```
 

@@ -687,7 +687,20 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   modificado con θ constante del manual de 1970 (por eso el 1,35 del EM sale 1,24 con Bishop); el desembalse con M2; y
   cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
   `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
-  seco en todas las etapas, pero con `unit_weight_sat` se rechaza hasta que llegue la regla de peso de F10.2.5.
+  seco en todas las etapas (con Bishop, Spencer, Morgenstern-Price y en las búsquedas), pero con `unit_weight_sat` se rechaza
+  hasta que llegue la regla de peso de F10.2.5, y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
+  retenida ni resistencia no drenada).
+- **Restricciones preventivas del desembalse (E20c):** un material con `drawdown` no lleva `joints` ni `anisotropy` (E20c §2):
+  la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la resistencia no drenada de
+  la etapa 2 (y con una junta no lineal el lazo de σ′n volvía a resolver la tangente drenada de la junta sobre `τff`). Se
+  rechaza por nombre hasta que haya una formulación y un oráculo del acoplamiento; un material sin `drawdown` los conserva.
+  Una base a lo largo de un contacto entre dos materiales que la etapa 1 asigna a uno y la etapa 2 a otro, cuando alguno lleva
+  `drawdown`, no tiene resultado (E20c §4: la envolvente R no se alimenta con `σ′c` y `τc` de otro material): `NoValidSurface`
+  en superficie fija, candidato descartado en búsqueda, como el que no se puede rebanar. En B̄ (una sola resolución) no hay
+  etapas y el contacto se resuelve con la `u` de B̄. El peso en las etapas 2 y 3 (y en B̄) sigue la convención del prototipo
+  X57: `γsat` bajo la **línea de después**; la masa entre las dos líneas, que aún no ha drenado, pesa γ. Medido en el G-5 con
+  `unit_weight_sat = 140` (γ = 135): `F₁ 2,2419` (pesa γsat bajo El. 103), `F₂ 1,5865` y `F₃ 1,5014` (pesan γsat solo bajo
+  El. 24); ninguna fila de `filas_ag2/` declara `unit_weight_sat`.
 - **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop
   (publicado 1,44; prototipo X57 a 1e-6; oráculos cSlope WASM con el γw del modelo y xslope 1.1.0 dentro de 0,1 % y 2e-4);
   Slide2 #100 y #101 con B̄ = 1 dan 1,2111 y 1,4172 (publicado 1,212 y 1,417). **No se reproduce** el Pumped Storage #99

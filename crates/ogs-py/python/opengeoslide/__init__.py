@@ -230,14 +230,16 @@ Desembalse rápido (formato 0.10, AG-2): ``analysis.rapid_drawdown``
 línea de antes sigue las reglas de la línea por defecto) y ``materials[i].drawdown`` (``{c_r, phi_r}``, la envolvente R en tensiones
 totales, solo en un material ``mohr_coulomb``). Con ``rapid_drawdown``, ``water.piezometric_line`` es la línea de después y es obligatoria.
 Los dos campos exigen ``\"0.10\"`` y un ``null`` cuenta como ausente. Son ``InvalidModel``: la línea de antes por debajo de la de después en
-algún ``x``, un material con ``piezometric`` (menos ``\"dry\"``), ``pore_grid``, ``ru`` o ``hu``, un ``water.piezometrics`` o
+algún ``x``, un material con ``piezometric`` (menos ``\"dry\"`` en un material que drena), ``pore_grid``, ``ru`` o ``hu``, un ``water.piezometrics`` o
 ``water.pore_grids`` no vacío, ``drawdown`` sin ``rapid_drawdown`` o con ``method: \"bbar\"``, ``bbar`` con ``duncan_3_stage`` o
-``usace_2_stage``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
+``usace_2_stage``, un material con ``drawdown`` que lleve ``joints`` o ``anisotropy`` o ``piezometric: \"dry\"`` (E20c §2 y §3), un material
+``\"dry\"`` con ``bbar`` o ``unit_weight_sat``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
 ``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). La salida agrega ``results[k][\"rapid_drawdown\"]``
 (``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``, ``u_clipped``) y
 ``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. El cálculo
 (EM 1110-2-1902, apéndice G): ``duncan_3_stage`` resuelve tres etapas y el FS final es ``F₃``; ``usace_2_stage``, dos; ``bbar``,
-una sola resolución con ``u = u_antes − B̄·γw·Δh``. Si la etapa 1 no converge, el método no tiene FS.
+una sola resolución con ``u = u_antes − B̄·γw·Δh``. ``fos_final`` y ``governing_stage`` son ``None`` cuando la etapa que gobierna no
+converge (E20c §5); el estado de cada etapa queda en ``stages``.
 
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
