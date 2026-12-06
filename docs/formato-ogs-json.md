@@ -4762,10 +4762,12 @@ en los materiales que llevan una envolvente R, resistencia no drenada. Los dos c
   (E20c §2: la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la
   resistencia no drenada de la etapa 2; es una restricción preventiva hasta que haya una formulación y un oráculo del
   acoplamiento) ni `piezometric: "dry"` (E20c §3: un material seco no tiene presión de agua retenida ni resistencia no
-  drenada que calcular). Ambas combinaciones se rechazan por nombre; un material sin `drawdown` conserva sus juntas y
-  su modificador.
+  drenada que calcular). Ambas combinaciones se rechazan por nombre, por el esquema y por el motor (un `null` cuenta como
+  ausente y una lista vacía como presente, igual que en el motor; en otro material no cuentan); un material sin `drawdown`
+  conserva sus juntas y su modificador.
 - `method: "bbar"` lee `materials[].bbar` (el B̄ de la descarga, F10.5) en lugar de la envolvente R: los materiales sin `bbar`
-  drenan. Tampoco aquí un material `piezometric: "dry"` admite `bbar` (E20c §3).
+  drenan. Tampoco aquí un material `piezometric: "dry"` admite `bbar` (E20c §3); esta regla relaciona el material con
+  `analysis.rapid_drawdown` (sin él el motor acepta el documento) y la valida solo el motor.
 - **El método decide qué campo se lee.** Sin `analysis.rapid_drawdown`, un material con `drawdown` es un error. Con
   `"bbar"`, un material con `drawdown` es un error. Con `duncan_3_stage` o `usace_2_stage`, un material con `bbar` es un
   error: sería inerte.
@@ -4972,10 +4974,10 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
 | `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
-| `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | no |
-| `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | no |
-| `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | no |
-| `piezometric: "dry"` en un material con `bbar` (E20c §3) | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)` | no |
+| `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | sí |
+| `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | sí |
+| `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | sí |
+| `piezometric: "dry"` en un material con `bbar` (E20c §3) | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)` | no (sin `rapid_drawdown` el motor lo acepta) |
 | `water.piezometrics` con entradas | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: water.piezometrics no se admite (debe estar vacío o ausente)` | no |
 | `analysis.seismic` con `kh` | `analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown` | no |
 | `reinforcements` | `reinforcements es incompatible con analysis.rapid_drawdown` | no |
@@ -5000,7 +5002,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103]] }
 ```
 
-<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~no~admite~drawdown esquema=acepta -->
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~no~admite~drawdown esquema=rechaza -->
 ```json
 {
   "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 }, "materials.0.piezometric": "dry",
@@ -5008,7 +5010,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 }
 ```
 
-<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].joints~no~se~admite~en~un~material~con~drawdown esquema=acepta -->
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].joints~no~se~admite~en~un~material~con~drawdown esquema=rechaza -->
 ```json
 {
   "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 },
@@ -5018,7 +5020,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 }
 ```
 
-<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].anisotropy~no~se~admite~en~un~material~con~drawdown esquema=acepta -->
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].anisotropy~no~se~admite~en~un~material~con~drawdown esquema=rechaza -->
 ```json
 {
   "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 }, "materials.0.anisotropy": [[0.0, 1.0], [90.0, 0.8]],
