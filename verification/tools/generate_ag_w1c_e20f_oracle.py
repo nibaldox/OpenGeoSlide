@@ -82,3 +82,17 @@ if __name__ == "__main__":
     show("close pair d=1e-3", pair(1e-3), q)
     show("close pair d=1e-3, values x1e-7", [(x, y, v * 1e-7) for x, y, v in pair(1e-3)], q)
     show("close pair d=1e-4", pair(1e-4), q)
+
+    def cluster(r):
+        return [(0.0, 0.0, 10.0), (10.0, 0.0, 20.0), (0.0, 10.0, 30.0), (10.0, 10.0, 40.0), (5.0, 5.0, 25.0), (5.0 + r, 5.0, 25.05), (5.0, 5.0 + r, 24.95), (5.0 + r, 5.0 + r, 25.1)]
+
+    show("cluster of four r=1e-2 (the reviewer's probe 3b)", cluster(1e-2), [(2.5, 2.5), (20.0, 20.0)])
+    show("cluster of four r=1e-3", cluster(1e-3), [(2.5, 2.5), (20.0, 20.0)])
+
+    def line_with_offline(h):
+        return [(0.0, 0.0, 10.0), (25.0, 0.0, 20.0), (50.0, 0.0, 35.0), (75.0, 0.0, 45.0), (100.0, 0.0, 60.0), (50.0, h, 36.0)]
+
+    # The exact spline of five boreholes on a line and one 1 cm off it is huge off the line: the bound certifies
+    # the numerics, not the physical sense of the data.
+    show("line + one borehole 1e-2 off it", line_with_offline(1e-2), [(50.0, 10.0), (25.0, 5.0)])
+    show("line + one borehole 1e-6 off it", line_with_offline(1e-6), [(50.0, 10.0)])

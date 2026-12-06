@@ -2361,6 +2361,83 @@ mod tests {
         assert!(lu_factor(&mut a, 2).is_err());
     }
 
+    /// Hager–Higham against the exact `‖A⁻¹‖₁` (every column of the inverse solved with the same factorization): the
+    /// estimate never exceeds the exact norm and, on these matrices, is within a factor of three of it. The exact
+    /// norm also checks the transposed solve, which the estimator uses.
+    #[test]
+    fn the_condition_estimate_is_a_lower_bound_close_to_the_exact_inverse_norm() {
+        let mut worst = 0.0_f64;
+        for (n, seed) in [(6_u32, 1_u64), (12, 2), (25, 3), (40, 4), (12, 5)] {
+            // A spline system of `n − 3` random points: the kernel block and the polynomial of degree 1.
+            let mut r = Lcg(seed);
+            let k = (n - 3) as usize;
+            let mut points: Vec<[f64; 2]> = (0..k)
+                .map(|_| {
+                    [
+                        r.next(0, 1000) as f64 / 1000.0,
+                        r.next(0, 1000) as f64 / 1000.0,
+                    ]
+                })
+                .collect();
+            if seed == 5 {
+                // Two nearly duplicated points (the close pair of E20e F04) and three on a line: κ ~ 1e13.
+                points = vec![
+                    [0.0, 0.0],
+                    [1.0, 0.0],
+                    [0.0, 1.0],
+                    [1.0, 1.0],
+                    [0.5, 0.5],
+                    [0.5 + 3e-6, 0.5],
+                    [0.25, 0.0],
+                    [0.5, 0.0],
+                    [0.75, 0.0],
+                ];
+            }
+            let n = n as usize;
+            let mut a = vec![0.0_f64; n * n];
+            for i in 0..k {
+                for j in 0..k {
+                    a[i * n + j] = kernel_tps(points[i], points[j]);
+                }
+                a[i * n + k] = 1.0;
+                a[k * n + i] = 1.0;
+                a[i * n + k + 1] = points[i][0];
+                a[(k + 1) * n + i] = points[i][0];
+                a[i * n + k + 2] = points[i][1];
+                a[(k + 2) * n + i] = points[i][1];
+            }
+            let mut lu = a.clone();
+            let piv = lu_factor(&mut lu, n).expect("nonsingular");
+            let exact: f64 = (0..n)
+                .map(|j| {
+                    let mut e = vec![0.0; n];
+                    e[j] = 1.0;
+                    lu_solve_factored(&lu, &piv, &mut e, n).expect("solved");
+                    e.iter().map(|v| v.abs()).sum::<f64>()
+                })
+                .fold(0.0, f64::max);
+            let estimate = estimate_inverse_norm_1(&lu, &piv, n);
+            assert!(
+                estimate <= exact * (1.0 + 1e-12),
+                "{n}: {estimate:e} > {exact:e}"
+            );
+            worst = worst.max(exact / estimate);
+            // The transposed solve: Aᵀ·(A⁻¹·e_j) = e_j.
+            let mut y = vec![0.0; n];
+            y[n / 2] = 1.0;
+            lu_solve_transposed(&lu, &piv, &mut y, n);
+            for i in 0..n {
+                let aty: f64 = (0..n).map(|k| a[k * n + i] * y[k]).sum();
+                assert!(
+                    (aty - if i == n / 2 { 1.0 } else { 0.0 }).abs() <= 1e-10,
+                    "{n}: {i}"
+                );
+            }
+        }
+        println!("worst exact/estimate: {worst:.3}");
+        assert!(worst <= 3.0, "the estimate underestimated by {worst:.3}");
+    }
+
     #[test]
     fn e20e_tps_close_points_probe() {
         let points = vec![
