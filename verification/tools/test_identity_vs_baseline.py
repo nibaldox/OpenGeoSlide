@@ -423,3 +423,22 @@ def test_a_v10_field_never_reaches_the_comparison(tmp_path):
     wet.write_text(json.dumps({"format": "opengeoslide", "version": "0.10", "materials": [{"id": "s", "hu": 0.5}]}))
     rest, skipped = ivb.split_v10({"plain.json": str(plain), "wet.json": str(wet)})
     assert list(rest) == ["plain.json"] and list(skipped) == ["wet.json"]
+
+
+def test_every_model_runs_the_variants_at_0_10_only_with_v10(tmp_path):
+    """F10.1: `--with-v10` adds own@0.10, search@0.10 and fixed@0.10, run by the new binary only."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})
+    at_0_10 = {"own@0.10", "search@0.10", "fixed@0.10"}
+    old = ivb.WITH_V10
+    try:
+        ivb.WITH_V10 = True
+        ivb.STATS.clear()
+        assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+        assert at_0_10 <= {variant for variant, _ in ivb.STATS}
+        ivb.WITH_V10 = False
+        ivb.STATS.clear()
+        assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+        assert not at_0_10 & {variant for variant, _ in ivb.STATS}
+    finally:
+        ivb.WITH_V10 = old

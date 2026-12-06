@@ -20,6 +20,9 @@ use ogs_core::{analyze, analyze_json};
 use serde_json::{Value, json};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+/// A mutation of a document (a field of AG-1 written into it), boxed so that the cases of a table are one type.
+type Mutation = Box<dyn Fn(&mut Value)>;
+
 /// ACADS 1(a) with a default piezometric line and Bishop on a fixed circle: a valid v0.9 document, fast to analyze.
 fn wet() -> Value {
     json!({
@@ -826,7 +829,7 @@ fn output(doc: &Value) -> String {
 #[test]
 fn f10_1_neutral_values_are_bit_for_bit_the_absence() {
     let reference = output(&two_units());
-    let neutral: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+    let neutral: Vec<(&str, Mutation)> = vec![
         ("hu: 1", Box::new(|m| m["materials"][0]["hu"] = json!(1))),
         (
             "hu: 1.0 on every material",
@@ -927,7 +930,7 @@ fn the_stubs_are_reached_only_with_their_field() {
         m["water"]["piezometrics"] = json!([own_line()]);
         m["materials"][1]["piezometric"] = json!("colgada");
     };
-    let cases: Vec<(&str, &str, Box<dyn Fn(&mut Value)>)> = vec![
+    let cases: Vec<(&str, &str, Mutation)> = vec![
         ("a named line", "AG-W1a", Box::new(named)),
         (
             "dry",
