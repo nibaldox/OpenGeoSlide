@@ -314,13 +314,13 @@ al repositorio.
 ## F10.12 Olas
 
 **Enrutamiento desde el 5-dic-2026** (lo pidió el usuario):
-- Escritores de código: MiniMax-M4 (`minimax`) o GLM-5.4 (`zai`).
-- Tareas simples (git, copias, exploración, filas desde un generador ya hecho): DeepSeek flash (`deepseek`) o GPT-6
-  Luna (`openai-codex`).
-- Revisión: agy más Terra, de otras familias que los escritores.
-- AG-C y AG-0, despachados antes del cambio, terminan en Sonnet.
+- Escritores de código: MiniMax-M4 (`minimax`) y GLM-5.4 (`zai`), con **máximo un subagente activo por proveedor**.
+- Tareas simples (git, copias, exploración, filas desde un generador ya hecho): DeepSeek flash (`deepseek`). No usar
+  Haiku para preservar la suscripción de Claude; no asumir Anthropic como respaldo.
+- Revisión: agy más Terra, de otras familias que los escritores, respetando también el máximo de un subagente por proveedor.
+- AG-C y AG-0, despachados antes del cambio, terminaron en Sonnet.
 
-El tope es de tres escritores a la vez entre todas las rutas y dos procesos pesados.
+El tope adicional es de dos procesos pesados; nunca dos subagentes simultáneos del mismo proveedor.
 
 - **AG-C** (Sonnet `high`, liviano, sin código del producto): las filas de F10.11 y su generador reproducible.
   - Para las filas tomadas del corpus de cSlope, el generador cruza la cifra contra la definición propia del corpus.
@@ -344,7 +344,7 @@ El tope es de tres escritores a la vez entre todas las rutas y dos procesos pesa
   - Luego W1b (B̄ y conexión de la grilla al rebanado), después de W1a porque comparten la zona de `slicer.rs`.
   - V1: casos, arnés y batería; fase A sin motor, fase B con el CLI integrado.
   - WB: resultados, informe, PDF, CSV y lienzo.
-  - Como máximo tres escritores a la vez en la cuenta Anthropic y dos procesos pesados.
+  - Se respeta el límite anterior: un subagente por proveedor y dos procesos pesados en total.
 - **Cierre:** documentación (formato, limitaciones, verificación y README), CHANGELOG del coordinador, revisión
   adversarial (agy: A matemática y datos, B propagación; Terra: C ingeniero que firma), correcciones. Release propuesta
   0.10.0, después de la 0.9.0.
