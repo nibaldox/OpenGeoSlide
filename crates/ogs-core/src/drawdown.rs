@@ -6,6 +6,12 @@
 //! - the codes of the notes of §7;
 //! - the physics of the rapid drawdown: the pure functions of the envelope (G-5 to G-12 and G-18/G-19) and the
 //!   orchestration per surface ([`run_surface`]), with the search and the fixed surface.
+//!
+//! The soil weight (E20g): in every stage and in B̄ the soil of each piece of the column weighs `γsat` under the line of
+//! **before** and `γ` over it (F10.2.5 with the line of before), because the soil keeps the saturation it had with the full
+//! pool while the pore pressures fall; the stage models after the first one carry that line in `PreparedModel::weight_line`.
+//! The pore pressures, the ponded water and the thrust are those of each stage (E20g §2): the same soil weight is not the
+//! same total weight. Without `analysis.rapid_drawdown` nothing of this is read.
 
 use crate::OgsError;
 use crate::geometry::{PreparedModel, line_y};
@@ -557,7 +563,9 @@ pub(crate) struct SurfaceOutcome {
 // -------------------------------------------------------------------------------------------- the pieces of the stages
 
 /// The prepared model of one stage: the line of that stage (the one of **before** when `line` is `Some`, the one of
-/// **after**, the `pm` of the request, when it is `None`) and the rule of `u` of E20b §1.
+/// **after**, the `pm` of the request, when it is `None`), the rule of `u` of E20b §1 and the line of the weight of the
+/// soil (E20g §1: `weight_line`, the line of **before** in the stages after the first one and in B̄; `None` in stage 1,
+/// where the line of the stage is the line of before).
 ///
 /// With `analysis.rapid_drawdown` *every* material takes its `u` from the default line: the one of before in stage 1 and
 /// the one of after in stages 2 and 3. The v0.10 fields that would change it (`piezometric`, `pore_grid`, `ru`, `hu`)
@@ -565,15 +573,31 @@ pub(crate) struct SurfaceOutcome {
 /// `B̄` of F10.5 does not exist here. So the prepared model of a stage carries **no** `pore` model (`None`), which is the
 /// rule of v0.9 over the line of the stage — and the `u` of `dry` and the `B̄` of the drawdown (E20b §6) are
 /// [`StageRule`], computed here, not by F10.5. This is also what keeps the wave out of the stubs of wave 1
-/// (`AG-W1a`/`AG-W1b` in `pore.rs`).
-fn stage_model(pm: &PreparedModel, line: Option<&[Point]>) -> PreparedModel {
+/// (`AG-W1a`/`AG-W1b` in `pore.rs`). The line of the weight never reaches `u`, the ponded water or the thrust: those read
+/// `piezometric`, the line of the stage.
+fn stage_model(
+    pm: &PreparedModel,
+    line: Option<&[Point]>,
+    weight_line: Option<&[Point]>,
+) -> PreparedModel {
     let mut out = pm.clone();
     out.pore = None;
     out.stage_u = None;
+    out.weight_line = weight_line.map(|l| l.to_vec());
     if let Some(line) = line {
         out.piezometric = Some(line.to_vec());
     }
     out
+}
+
+/// E20g §3: the weight rule is active when some material declares a `unit_weight_sat` other than its `unit_weight`; with
+/// none (no field, or the same weight over and under the water) the line of before does not change the weight of any
+/// column, and the partition of the static analysis stays where it was.
+fn soil_weight_follows_the_line_of_before(model: &Model) -> bool {
+    model
+        .materials
+        .iter()
+        .any(|m| m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight))
 }
 
 /// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6; E20c §4), applied **before** every consumer of the
@@ -838,25 +862,27 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
     }
 }
 
-/// The single solve of the `B̄` drawdown (E20b §6): the slices of the state **after** (weights, ponded water and thrust of
-/// the line of after), with `u = u_antes − B̄·γw·Δh` in the materials with `bbar`, where
-/// `Δh(x) = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno)` is the column of ponded water withdrawn over the
-/// ground, clipped to `u ≥ 0` with the warning `rapid_drawdown_u_clipped` and its count; the other materials keep the `u`
-/// of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5 (`bbar_fill` and
-/// `excess_pore_pressure` are incompatible with a drawdown, E20b §1). The `u` of B̄ is the rule of the stage
-/// ([`StageRule`]): it reaches the contact before the choice of the material, and every slice before SHANSEP (E20c §4).
-/// With some material with `bbar` the line of before is read at the midpoint of each slice, so its vertices inside the
-/// model are edges of a slice too (F10.2.4, E20c §5); without any, the line of before changes nothing and the
-/// partition is the one of the static analysis, so the identity of E20b §7 holds slice by slice.
+/// The single solve of the `B̄` drawdown (E20b §6): the slices of the state **after** (`u`, ponded water and thrust of the
+/// line of after, but the soil weight of the line of **before**, E20g §1), with `u = u_antes − B̄·γw·Δh` in the materials
+/// with `bbar`, where `Δh(x) = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno)` is the column of ponded water
+/// withdrawn over the ground, clipped to `u ≥ 0` with the warning `rapid_drawdown_u_clipped` and its count; the other
+/// materials keep the `u` of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5
+/// (`bbar_fill` and `excess_pore_pressure` are incompatible with a drawdown, E20b §1). The `u` of B̄ is the rule of the
+/// stage ([`StageRule`]): it reaches the contact before the choice of the material, and every slice before SHANSEP (E20c §4).
+/// With some material with `bbar` the line of before is read at the midpoint of each slice for `u`, and with some material
+/// with `unit_weight_sat ≠ unit_weight` it is read for the weight too (E20g §3), so its vertices inside the model are
+/// edges of a slice in both cases (F10.2.4, E20c §5); without any, the line of before changes nothing and the partition is
+/// the one of the static analysis, so the identity of E20b §7 holds slice by slice.
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
-    let mut after_pm = stage_model(req.pm, None);
+    let before_line = req.spec.piezometric_line_before.as_slice();
+    let mut after_pm = stage_model(req.pm, None, Some(before_line));
     after_pm.stage_u = Some(StageRule::of(req));
     let any_bbar = req.model.materials.iter().any(|m| m.bbar.is_some());
-    let with_breaks = req.load_case.with_extra_breaks(line_breaks(
-        &req.spec.piezometric_line_before,
-        after_pm.piezometric.as_deref(),
-    ));
-    let case = if any_bbar {
+    let reads_before = any_bbar || soil_weight_follows_the_line_of_before(req.model);
+    let with_breaks = req
+        .load_case
+        .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
+    let case = if reads_before {
         &with_breaks
     } else {
         req.load_case
@@ -932,8 +958,10 @@ pub(crate) fn bbar_pressure(
 fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let method = req.spec.method;
     let before_line = req.spec.piezometric_line_before.as_slice();
-    let mut before_pm = stage_model(req.pm, Some(before_line));
-    let mut after_pm = stage_model(req.pm, None);
+    // E20g §1: the soil keeps weighing as with the line of before in the stages after the first one (`weight_line`);
+    // `u`, the ponded water and the thrust follow the line of each stage (`piezometric`).
+    let mut before_pm = stage_model(req.pm, Some(before_line), None);
+    let mut after_pm = stage_model(req.pm, None, Some(before_line));
     // The `u` of `dry` (E20b §1) is the same in every stage: the contact and SHANSEP read it before anything else.
     let rule = StageRule::of(req);
     before_pm.stage_u = Some(rule.clone());
@@ -1240,5 +1268,105 @@ mod tests {
         let s = tau_ff(100.0, 0.0, 0.0, 1e-9, &kc1_envelope(30.0, 15.0, 1e-9));
         assert!(!s.fallback && s.tau_ff.is_finite(), "{s:?}");
         assert_eq!(s.kc, Some(1.0));
+    }
+
+    /// E20g §1 and §3: the two cuts of the stages share the partition and give the same soil weight, bit for bit, because
+    /// the stages after the first one weigh the soil with the line of before (`weight_line`). The water is that of each
+    /// stage (E20g §2): the ponded water of El. 103 over the upstream face and the `u` of El. 103 in stage 1; in the
+    /// cut of after, `u` is the one of El. 24 and the pool no longer lies over the mass. Without the line of weight (the
+    /// rule before E20g) the soil of the later stages weighed less in the slices between the two lines.
+    #[test]
+    fn e20g_the_cut_of_every_stage_weighs_the_soil_with_the_line_of_before() {
+        let doc = serde_json::json!({
+            "format": "opengeoslide", "version": "0.10", "units": "imperial",
+            "materials": [{"id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0,
+                           "unit_weight_sat": 140.0, "cohesion": 0.0, "friction_angle": 30.0,
+                           "drawdown": {"c_r": 1200.0, "phi_r": 16.0}}],
+            "regions": [{"material": "dam", "polygon": [[0, -20], [0, 0], [222, 74], [312, 110], [380, 110], [380, -20]]}],
+            "water": {"unit_weight": 62.4, "piezometric_line": [[0, 24], [380, 24]]},
+            "slope": {"direction": "auto"},
+            "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+                         "surface": {"type": "circle", "xc": 169.5, "yc": 210.0, "r": 210.0},
+                         "rapid_drawdown": {"method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]]}}
+        });
+        let model: Model = serde_json::from_value(doc).expect("model");
+        let prepared = crate::prepare(&model).expect("prepared");
+        let envelopes = envelopes(&model);
+        let req = SurfaceRequest {
+            model: &model,
+            pm: &prepared.pm,
+            spec: model.analysis.rapid_drawdown.as_ref().unwrap(),
+            envelopes: &envelopes,
+            surface: &Surface::Circle(crate::model::Circle {
+                xc: 169.5,
+                yc: 210.0,
+                r: 210.0,
+            }),
+            n: 40,
+            load_case: &prepared.load_case,
+            method: MethodKind::Bishop,
+            opts: &prepared.opts,
+            interslice: None,
+        };
+        let before_line = req.spec.piezometric_line_before.as_slice();
+        let before_pm = stage_model(req.pm, Some(before_line), None);
+        assert!(before_pm.weight_line.is_none() && before_pm.piezometric_y(100.0) == Some(103.0));
+        let after_pm = stage_model(req.pm, None, Some(before_line));
+        assert_eq!(after_pm.weight_line.as_deref(), Some(before_line));
+        assert_eq!(
+            after_pm.piezometric_y(100.0),
+            Some(24.0),
+            "the line of the stage stays"
+        );
+        assert_eq!(
+            after_pm.weight_piezometric_y(100.0),
+            Some(103.0),
+            "the weight reads the line of before"
+        );
+        let case = req
+            .load_case
+            .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
+        let first = cut(&req, &before_pm, &case).expect("cut of stage 1");
+        let later = cut(&req, &after_pm, &case).expect("cut of the stages after the first one");
+        let x57 = cut(&req, &stage_model(req.pm, None, None), &case)
+            .expect("cut without the line of weight");
+        assert!(same_partition(&first.slices, &later.slices));
+        assert!(
+            first.ponded,
+            "the pool of El. 103 lies over the upstream face in stage 1"
+        );
+        let mut between = 0_usize;
+        for ((a, b), c) in first.slices.iter().zip(&later.slices).zip(&x57.slices) {
+            assert_eq!(a.x_left, c.x_left);
+            assert_eq!(a.x_right, c.x_right);
+            assert_eq!(a.weight, b.weight, "{a:?}\n{b:?}");
+            if methods::is_inert(a) {
+                continue;
+            }
+            let y_base = 0.5 * (a.y_base_left + a.y_base_right);
+            let u_before = req.pm.gamma_w * (103.0 - y_base).max(0.0);
+            assert_eq!(a.pore_pressure, u_before, "{a:?}");
+            if a.pore_pressure > 0.0 {
+                assert_ne!(a.pore_pressure, b.pore_pressure, "{a:?}\n{b:?}");
+            }
+            // `γsat` under El. 103 against `γsat` under El. 24: the difference is `(γsat − γ)·b·h` over the stretch of
+            // the column between the two lines
+            let h_between = (103.0_f64.min(a.y_top_mid) - y_base).max(0.0)
+                - (24.0_f64.min(a.y_top_mid) - y_base).max(0.0);
+            assert!(
+                ((b.weight - c.weight) - 5.0 * a.width * h_between).abs()
+                    < 1e-9 * b.weight.max(1.0),
+                "{a:?}\n{b:?}\n{c:?}"
+            );
+            if h_between > 0.0 {
+                between += 1;
+            }
+        }
+        assert!(between >= 10, "{between}");
+        // the water of each stage: the ponded water and its thrust are in stage 1 only
+        let sum = |slices: &[Slice], key: fn(&Slice) -> f64| slices.iter().map(key).sum::<f64>();
+        assert!(sum(&first.slices, |s| s.weight_extra) > 0.0);
+        assert!(sum(&later.slices, |s| s.weight_extra) < sum(&first.slices, |s| s.weight_extra));
+        assert!(sum(&first.slices, |s| s.h_force).abs() > sum(&later.slices, |s| s.h_force).abs());
     }
 }

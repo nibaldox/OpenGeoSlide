@@ -825,7 +825,9 @@ fn slice_span(
 
         let piezo = pm.piezometric_y(xm);
 
-        // Σ γ_k h_k along the column between the base midpoint and the ground (F10.2.5: the pieces by material).
+        // Σ γ_k h_k along the column between the base midpoint and the ground (F10.2.5: the pieces by material), with
+        // `γsat` under the line of the weight (E20g §1: the line of before in the stages after the first one of a
+        // drawdown), which is not necessarily the line of the stage that gives `u` below.
         let edges = crate::pore::SliceEdges {
             x_left: xl,
             x_right: xr,
@@ -833,7 +835,7 @@ fn slice_span(
             y_base_right: yr,
             y_top_mid,
         };
-        let col = crate::pore::column_stress(pm, edges, &column, piezo);
+        let col = crate::pore::column_stress(pm, edges, &column, pm.weight_piezometric_y(xm));
         let probe = y_base_mid + eps;
         let base_material = column
             .iter()
@@ -1087,7 +1089,15 @@ pub(crate) fn resolve_contact(
             .as_ref()
             .and_then(|rule| rule.pressure(pm, mat, x, y_base_mid, slice.y_top_mid))
     };
-    let col = column_stress(pm, column, y_base_mid, slice.y_top_mid, pm.piezometric_y(x));
+    // The `σv` of the column is the one of the weight of the slice (the line of the weight, E20g §1); the ponded water
+    // of the stage is added apart, as every stage has its own.
+    let col = column_stress(
+        pm,
+        column,
+        y_base_mid,
+        slice.y_top_mid,
+        pm.weight_piezometric_y(x),
+    );
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
     let sigma = sigma_v * slice.alpha.cos().powi(2);
@@ -1224,7 +1234,8 @@ fn soil_centroid(
     for x in [xm - offset, xm + offset] {
         let y_base = s.y_base_left + (s.y_base_right - s.y_base_left) * (x - s.xl) / width;
         let Some(y_top) = pm.top_at(x) else { continue };
-        let piezo = pm.piezometric_y(x);
+        // The pieces of the weight are those of the slice: `γsat` under the line of the weight (E20g §1).
+        let piezo = pm.weight_piezometric_y(x);
         pm.column(x, column, scratch);
         for &(lo, hi, mat) in column.iter() {
             let (lo, hi) = (lo.max(y_base), hi.min(y_top));
@@ -1436,6 +1447,9 @@ fn face_side(
         .collect();
     intervals.sort_by(|a, b| b.1.total_cmp(&a.1));
     let piezo = pm.piezometric_y(x);
+    // The pieces of `γsat` follow the line of the weight, as the weight of the slices does (E20g §1); the ponded water
+    // over the face and the `u` of the face are those of the stage (`piezo`).
+    let weight_piezo = pm.weight_piezometric_y(x);
     let (mut cohesion_force, mut tan_sum, mut soil, mut water) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let mut sigma_v = 0.0_f64;
@@ -1445,9 +1459,9 @@ fn face_side(
         let m = &pm.materials[mat];
         let length = hi - lo;
         soil += length;
-        // Pieces of constant unit weight, top first: above and below the piezometric level when `unit_weight_sat`
+        // Pieces of constant unit weight, top first: above and below the level of `γsat` when `unit_weight_sat`
         // applies (as in the weight of the slice), the whole interval otherwise.
-        let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, piezo) {
+        let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, weight_piezo) {
             (Some(sat), Some(z)) => {
                 let split = z.clamp(lo, hi);
                 [(split, hi, m.unit_weight), (lo, split, sat)]
@@ -1975,5 +1989,90 @@ mod tests {
             assert!((face.cohesion_force - 40.0).abs() < 1e-9, "{face:?}");
             assert_eq!(face.tan_phi, 0.0, "{face:?}");
         }
+    }
+
+    /// E20g §1: the weight-weighted centroid of a slice follows the line of the weight (`weight_line`), as the weight of
+    /// the slice does. With `γsat = 22` and `γ = 18`, a ground at 10, a base at 2 and the line of the stage at 7, the
+    /// centroid of a model whose line of weight is El. 9 is the one of a model whose piezometric line is El. 9 (bit for
+    /// bit), and it is not the one with El. 7: the stretch between the two lines now weighs `γsat` and the centroid moves
+    /// up.
+    #[test]
+    fn e20g_the_weight_centroid_follows_the_line_of_the_weight() {
+        let model = |line: f64| -> PreparedModel {
+            let doc = json!({
+                "format": "opengeoslide", "version": "0.10",
+                "materials": [{"id": "a", "name": "A", "model": "mohr_coulomb", "unit_weight": 18.0,
+                               "unit_weight_sat": 22.0, "cohesion": 5.0, "friction_angle": 0.0}],
+                "regions": [{"material": "a", "polygon": [[0, 0], [0, 10], [10, 10], [10, 0]]}],
+                "water": {"unit_weight": 9.81, "piezometric_line": [[0, line], [10, line]]},
+                "slope": {"direction": "right_to_left"},
+                "analysis": {}
+            });
+            let model: Model = serde_json::from_value(doc).expect("test model");
+            PreparedModel::new(&model).expect("valid model")
+        };
+        let mut staged = model(7.0);
+        staged.weight_line = Some(vec![[0.0, 9.0], [10.0, 9.0]]);
+        let reference = model(9.0);
+        let plain = model(7.0);
+        let s = SoilSlice {
+            xl: 3.0,
+            xr: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            weight: 1.0,
+        };
+        let loads = LoadCase {
+            kh: 0.1,
+            ..LoadCase::default()
+        };
+        let centroid = |pm: &PreparedModel| {
+            let (mut column, mut scratch) = (Vec::new(), Vec::new());
+            slice_loads(
+                pm,
+                &Surface::Circle(Circle {
+                    xc: 0.0,
+                    yc: 0.0,
+                    r: 0.0,
+                }),
+                &loads,
+                &s,
+                &mut column,
+                &mut scratch,
+            )
+            .y_centroid
+        };
+        // the closed form: γ·(10 − 9)·9,5 + γsat·(9 − 2)·5,5 over γ·1 + γsat·7
+        let closed = (18.0 * 1.0 * 9.5 + 22.0 * 7.0 * 5.5) / (18.0 * 1.0 + 22.0 * 7.0);
+        assert!(
+            (centroid(&staged) - closed).abs() < 1e-12,
+            "{} vs {closed}",
+            centroid(&staged)
+        );
+        assert_eq!(centroid(&staged), centroid(&reference));
+        // the stretch between El. 7 and El. 9 now weighs γsat: the centroid moves up
+        assert!(
+            centroid(&staged) > centroid(&plain),
+            "{} {}",
+            centroid(&staged),
+            centroid(&plain)
+        );
+        // the weight of the slice follows the same line through the accessor: `γ + 7·γsat` under El. 9 against
+        // `3·γ + 5·γsat` under El. 7
+        let (mut column, mut scratch) = (Vec::new(), Vec::new());
+        let edges = crate::pore::SliceEdges {
+            x_left: 3.0,
+            x_right: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            y_top_mid: 10.0,
+        };
+        staged.column(4.0, &mut column, &mut scratch);
+        let w =
+            crate::pore::column_stress(&staged, edges, &column, staged.weight_piezometric_y(4.0));
+        assert!((w - (18.0 + 7.0 * 22.0)).abs() < 1e-12, "{w}");
+        plain.column(4.0, &mut column, &mut scratch);
+        let w = crate::pore::column_stress(&plain, edges, &column, plain.weight_piezometric_y(4.0));
+        assert!((w - (3.0 * 18.0 + 5.0 * 22.0)).abs() < 1e-12, "{w}");
     }
 }
