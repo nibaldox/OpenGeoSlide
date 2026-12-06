@@ -515,3 +515,29 @@ apoyo. El coordinador la reprodujo:
       RED. Empieza después de integrar AG-0, porque los dos tocan el generador del esquema.
     - W2 implementa el desembalse en un módulo nuevo, `drawdown.rs`, más la orquestación en `lib.rs` y el informe.
     - WC implementa la web del desembalse.
+
+### E20c · Seguridad y propagación de W2 — revisión del commit `0c1a0311`
+
+La revisión independiente y los contramodelos ejecutados impiden integrar W2 tal como está. Antes de integrar:
+
+1. Una salida con `status: converged` no puede llevar tensiones, resistencias ni factores no finitos: G-12 debe tratar
+   el caso degenerado `Kf = 1` sin dividir por cero, con fallback explícito y su aviso cuando corresponda.
+2. Hasta disponer de una formulación y un oráculo para el acoplamiento, se rechaza `drawdown` junto con `joints` o
+   `anisotropy` en el mismo material. No sustituir silenciosamente la resistencia de una etapa por una junta drenada.
+   Esta restricción es preventiva y documentada; no afecta materiales sin esos campos.
+3. `piezometric: "dry"` se permite en materiales que drenan y debe funcionar sin pánicos en todos los métodos y
+   búsquedas admitidos. Se aclara que no se combina con `drawdown` en el mismo material (E20b §1); tampoco con `bbar`
+   de desembalse, ya que el material seco no tiene presión de agua retenida. Rechazar esas combinaciones por nombre.
+4. La presión de la etapa debe llegar antes de evaluar contactos, SHANSEP y cualquier consumidor de tensiones. En
+   `method: "bbar"`, la u de E20b §6 debe regir tanto la elección de material como σ′v y Su; entre etapas no se puede
+   alimentar la envolvente de un material con tensiones de otro sin una regla física verificada. Si un caso no puede
+   implementarse correctamente, rechazarlo explícitamente y documentar la limitación; no inventar una solución física.
+5. En B̄, incluir en la partición los vértices de la línea anterior y posterior pertinentes al modelo, preservando la
+   identidad sin materiales con B̄ cuando el contrato la exige. Una superficie fija no convergida no tendrá
+   `rapid_drawdown.fos_final` ni `governing_stage` como resultado válido; conservar el estado de cada etapa.
+6. Propagar los avisos existentes y el informe completo de pasadas/resistencia de la etapa ejecutada, también para
+   búsqueda no circular y leyes iteradas. Mantener `u_clipped` como conteo explícito en el bloque de salida de §7.
+7. Cada contramodelo aceptado debe tener una regresión que falle sin la corrección; arreglar el test que etiqueta
+   `usace_2_stage` pero ejecuta `duncan_3_stage`. Reproducir filas, unidades, identidad y puertas sin reducir
+   tolerancias. Las sospechas de pesos saturados y avisos de caras requieren contraste separado y no se dan por
+   verificadas solo por la revisión estática.
