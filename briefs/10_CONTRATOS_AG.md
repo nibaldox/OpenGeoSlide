@@ -703,3 +703,31 @@ que recalculaba `γsat` con la línea de después; F10.2.5 continúa sin cambios
    usa peso constante en G-5 bajo la hipótesis de pesos iguales sobre y bajo el agua; ese ejemplo no verifica por sí
    solo pesos distintos: http://www.civil.uwaterloo.ca/maknight/courses/cive554650/lectures/EarthDams/US-Army/US%20Corps-slope%20stabilty.pdf .
    La elección no pretende representar evolución transitoria real de saturación; documentar el supuesto.
+
+### E20j · Segunda lente de desembalse: estados y extremos numéricos
+
+Revisión `W2B` del mismo commit `09087171`; coordinador reprodujo los casos en el binario congelado. W2B-02
+repite el problema E13k ya recogido en E20i; no tomar como cerrado el `dry`+B̄ de W2-04, que FA1 demostró abierto.
+1. **Coherencia del informe:** en `rapid_drawdown`, `results[].fos` es el FS final y debe coincidir con
+   `rapid_drawdown.fos_final`; si el estado no es `converged`, ambos son `null`, igual que `governing_stage`.
+   Se pueden conservar los valores intermedios expresamente etiquetados en `stages[]`. El coordinador reprodujo
+   `not_converged` con `results.fos=250.10125681700788` y `invalid` con `1.5231975092767727` pese a `fos_final=null`.
+   Probar fallos en B̄ y etapas posteriores, las tres variantes y búsqueda; no modificar la semántica de la ruta
+   estática fuera de este alcance sin decisión y prueba de identidad.
+2. **Extremo de envolvente:** `phi_r=89.9999995°`, `c_r=0` produce `1-sin(phi_r)=0` en `f64` y el fallback
+   absorbe `NaN` mediante `min`, aunque el ángulo es admitido. Con `σ′c=-46.850274...`, la dovela 22 obtiene
+   `τff=500` cuando la formulación con `c_r=0` y `σ′c≤0` exige `τ₁=0`. El análisis devuelve convergido
+   FS `6.468468661956154`; un modelo vecino con `phi_r=89.999°` da `5.287052732868142`, pero **no es un oráculo
+   del mismo modelo**. Verificar con cálculo de alta precisión para las mismas entradas, o rechazar explícitamente si
+   no se puede resolver con fiabilidad. Sin `c_r=0`, otro caso devuelve `invalid` con `cohesion` y `tau_ff` en `null`;
+   detectar y comunicar el fallo numérico antes de producir informe con no finitos, incluso si la etapa es inválida.
+   Cubrir la vecindad de 90°, casos sin fallback y con fallback, espejo y casos ordinarios. No afirmar un error exacto
+   de FS basado solo en el ángulo vecino.
+3. **Identidad con pesos iguales:** sin `bbar`, con `γsat=γ` y líneas distintas, el coordinador observó misma FS y
+   partición que el estático pero hasta `1.1368683772161603e-13` de diferencia en peso de una dovela. E20g exige
+   identidad cuando la regla es inerte: preservar también los valores de dovela bit a bit donde no exista otra razón
+   contractual para cambios, y probar caso mixto con/sin `unit_weight_sat`. No relajar los cortes necesarios al haber
+   diferencias de peso o `bbar`.
+4. Pruebas originales: `ag-w2-e20g-final-review-A/p01a_bbar_maxiter1.ogs.json`, `tmp_mma_60.ogs.json`,
+   `p02_phir_89_9999995_fallback.ogs.json`, `p02_phir_89_9999995_cr100.ogs.json`, `tmp_in_bb.ogs.json`,
+   `tmp_in_st.ogs.json`; pruebas propias RED→GREEN y replay sobre el binario final. E20i sigue vigente.
