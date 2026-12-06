@@ -697,10 +697,19 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   Una base a lo largo de un contacto entre dos materiales que la etapa 1 asigna a uno y la etapa 2 a otro, cuando alguno lleva
   `drawdown`, no tiene resultado (E20c §4: la envolvente R no se alimenta con `σ′c` y `τc` de otro material): `NoValidSurface`
   en superficie fija, candidato descartado en búsqueda, como el que no se puede rebanar. En B̄ (una sola resolución) no hay
-  etapas y el contacto se resuelve con la `u` de B̄. El peso en las etapas 2 y 3 (y en B̄) sigue la convención del prototipo
-  X57: `γsat` bajo la **línea de después**; la masa entre las dos líneas, que aún no ha drenado, pesa γ. Medido en el G-5 con
-  `unit_weight_sat = 140` (γ = 135): `F₁ 2,2419` (pesa γsat bajo El. 103), `F₂ 1,5865` y `F₃ 1,5014` (pesan γsat solo bajo
-  El. 24); ninguna fila de `filas_ag2/` declara `unit_weight_sat`.
+  etapas y el contacto se resuelve con la `u` de B̄.
+- **El peso del suelo durante el desembalse (E20g, decisión del usuario):** en las etapas 2 y 3 y en B̄ el suelo de cada tramo
+  pesa como en la etapa 1, `γsat` bajo la **línea de antes** y `γ` sobre ella, con la misma partición espacial; `u`, el agua
+  embalsada y el empuje son los de cada etapa. Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
+  evolución transitoria real de la saturación**: es un supuesto explícito del usuario, que retiene la distribución de peso
+  que tenía la masa con el embalse lleno mientras las presiones caen. El G-5 del EM usa γ = γsat y no verifica por sí solo el
+  caso `γsat ≠ γ`. Medido en el G-5 con `unit_weight_sat = 140` (γ = 135) y 12 dovelas: `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`
+  (con `γsat` bajo la línea de después, la convención anterior del prototipo X57, `F₂ 1,5837` y `F₃ 1,5010`). Oráculo
+  (`docs/tools/e20g_oracle_xslope.py`, xslope 1.1.0 armado desde la geometría del EM con la correspondencia de la fila fina
+  de E20b §8, γw = 62,4 pcf, R = 209,9, tolerancia 1e-8): con 400 dovelas el motor da `F₃ 1,44535` (Bishop) y `1,44656`
+  (Spencer) contra `1,44538` y `1,44665` de xslope (−1,9e-5 y −6,0e-5); `F₁ 2,20722` contra `2,20720` (+1,3e-5) y
+  `F₂ 1,51994` contra `1,51993` (+8,8e-6). Con 12 dovelas la diferencia es de discretización (+4,3e-3 con Bishop, +3,6e-3 en
+  el control con γ = γsat). Ninguna fila de `filas_ag2/` declara `unit_weight_sat`: las filas no cambian.
 - **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop
   (publicado 1,44; prototipo X57 a 1e-6; oráculos cSlope WASM con el γw del modelo y xslope 1.1.0 dentro de 0,1 % y 2e-4);
   Slide2 #100 y #101 con B̄ = 1 dan 1,2111 y 1,4172 (publicado 1,212 y 1,417). **No se reproduce** el Pumped Storage #99

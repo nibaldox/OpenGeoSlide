@@ -4803,10 +4803,10 @@ G-12, con `Kc` acotado a `[1, Kf]` y el recurso `τff = mín(τ₁, τ_Kf)` cuan
 ≤ 0 —entre otros con `c′ = 0` y `φ′ = 0`, donde `Kf = 1`—, siempre con el aviso `rapid_drawdown_kc_fallback` y su conteo)
 y la línea de después en los demás; la 3 devuelve a drenadas las dovelas cuya resistencia drenada `s_d` queda por debajo de
 `τff` y resuelve `F₃`, que es el FS final (si ninguna pasa, manda `F₂` y la etapa 3 no corre). Con `usace_2_stage` son las
-dos primeras etapas, con `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con los pesos, el
-agua embalsada y el empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la
-columna de agua retirada sobre el terreno (recortada a `u ≥ 0`); con algún material con `bbar`, los vértices de la línea de
-antes dentro del modelo también son bordes de dovela. La `u` de cada etapa (la de `dry`, la de B̄) llega a todos los
+dos primeras etapas, con `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con el agua embalsada y el
+empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la columna de agua
+retirada sobre el terreno (recortada a `u ≥ 0`); con algún material con `bbar` o con `unit_weight_sat` distinto de
+`unit_weight`, los vértices de la línea de antes dentro del modelo también son bordes de dovela. La `u` de cada etapa (la de `dry`, la de B̄) llega a todos los
 consumidores de tensiones: a la elección del material en un contacto antes de comparar los candidatos, y a `σ′v` y `Su` de
 SHANSEP antes de evaluarlos (E20c §4, F10.6). Una base a lo largo de un contacto que la etapa 1 asigna a un material y la
 etapa 2 a otro, cuando alguno de los dos lleva `drawdown`, no tiene resultado (`NoValidSurface` con la dovela y los dos
@@ -4819,6 +4819,22 @@ estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5)
 cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
 etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas; con `unit_weight_sat` se rechaza con desembalse, porque su
 regla de peso (F10.2.5) aún no está.
+
+**El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
+cada tramo de la columna se calcula como en la etapa 1: `unit_weight_sat` bajo la línea de **antes** y `unit_weight` sobre
+ella (F10.2.5 con la línea de antes; un material sin `unit_weight_sat` pesa γ en todo el tramo). Todas las etapas cortan la
+masa en la misma partición y pesan el mismo suelo; en B̄, cuando algún material tiene `unit_weight_sat` distinto de
+`unit_weight`, los vértices de la línea de antes dentro del modelo también son bordes de dovela (sin `bbar` ni `γsat ≠ γ` la
+partición es la del análisis estático). Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
+etapa: antes en la 1, después en las demás, o la regla de B̄. Retener el peso del suelo no congela el campo de presión ni el
+empuje del embalse, y el mismo peso de suelo no es el mismo peso total: en el G-5 la etapa 1 lleva el estanque de El. 103
+sobre la cara de aguas arriba y la etapa que gobierna no. Es la regla de xslope (*Rapid Drawdown Analysis*, *Unit weights*:
+pesa las dovelas con la superficie de la etapa 1 en las tres etapas) y no pretende representar la evolución transitoria real
+de la saturación (el supuesto está en `limitaciones.md`). El G-5 del manual usa γ = γsat y no distingue las dos
+convenciones: con `unit_weight_sat = 140` (γ = 135) y 12 dovelas da `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551` (con `γsat` bajo
+la línea de después, la convención anterior, `F₂ 1,5837` y `F₃ 1,5010`); con 400 dovelas y el círculo de la fila fina de
+E20b §8 (R = 209,9) el motor da `F₃ 1,44535` con Bishop y `1,44656` con Spencer, contra `1,44538` y `1,44665` de xslope 1.1.0
+(`docs/tools/e20g_oracle_xslope.py`).
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
@@ -4862,6 +4878,36 @@ etapa 3; en cada dovela del material, `drawdown` lleva `sigma_c`, `tau_c`, `kc`,
   "materials": [
     { "id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "cohesion": 0.0, "friction_angle": 30.0,
       "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } }
+  ],
+  "regions": [
+    { "material": "dam", "polygon": [[0, -20], [0, 0], [222, 74], [312, 110], [380, 110], [380, -20]] }
+  ],
+  "water": { "unit_weight": 62.4, "piezometric_line": [[0, 24], [380, 24]] },
+  "slope": { "direction": "auto" },
+  "analysis": {
+    "methods": ["bishop"], "slices": 12, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+    "surface": { "type": "circle", "xc": 169.5, "yc": 210.0, "r": 210.0 },
+    "rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+  }
+}
+```
+
+El mismo desembalse con `unit_weight_sat = 140` (γ = 135): el suelo pesa lo mismo en las tres etapas (`γsat` bajo El. 103,
+`γ` sobre ella) y solo cambian `u`, el agua embalsada y el empuje. Da `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`, con las mismas
+3 dovelas drenadas; el suelo más pesado entre las dos líneas baja el FS frente a `F₂ 1,5232` y `F₃ 1,4428` del ejemplo sin
+`unit_weight_sat`. En cada dovela de la etapa 3, `weight` es el de la etapa 1 y `pore_pressure` el de El. 24 (o 0 en las no
+drenadas).
+
+<!-- ogs-ejemplo nombre=desembalse-usace-g5-dww-gsat estado=converged fos=bishop:1.4551 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": { "id": "usace-g5-dww-gsat", "title": "Presa del USACE (G-5), desembalse El. 103 → 24 con unit_weight_sat = 140" },
+  "units": "imperial",
+  "materials": [
+    { "id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "unit_weight_sat": 140.0,
+      "cohesion": 0.0, "friction_angle": 30.0, "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } }
   ],
   "regions": [
     { "material": "dam", "polygon": [[0, -20], [0, 0], [222, 74], [312, 110], [380, 110], [380, -20]] }
