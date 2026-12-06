@@ -54,7 +54,7 @@ fn invalid(msg: impl Into<String>) -> OgsError {
 ///    `duncan_3_stage` or `usace_2_stage`;
 /// 5. one source of `u`: no material with `piezometric` (other than `"dry"`), `pore_grid`, `ru` or `hu`, and no
 ///    `water.piezometrics` or `water.pore_grids` with entries; a `"dry"` material carries no `unit_weight_sat` (its weight
-///    rule of F10.2.5 is AG-W1a; the orchestration of W2 only keeps it dry, see [`dry`]);
+///    rule of F10.2.5 is AG-W1a; the orchestration of W2 only keeps it dry, see [`dry`]) and no `bbar` (E20c §3);
 /// 6. the incompatibles: `analysis.seismic` with `kh` or `kv` ≠ 0, `reinforcements`, the tension crack,
 ///    `analysis.probabilistic`, `bbar_fill`, `excess_pore_pressure`, and any method other than `bishop`, `spencer` and
 ///    `morgenstern_price`.
@@ -121,6 +121,13 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
                 "materials[{i}].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)"
             )));
         }
+        // E20c §3: a dry material has no retained water, so it has no undrained strength to compute either: `dry`
+        // is for the materials that drain.
+        if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) {
+            return Err(invalid(format!(
+                "materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)"
+            )));
+        }
     }
     match spec.method {
         RapidDrawdownMethod::Bbar => {
@@ -148,13 +155,23 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
                 "{one_source}: materials[{i}].piezometric \"{id}\" no se admite (solo \"{PIEZOMETRIC_DRY}\")"
             )));
         }
-        // E20b §1 allows `piezometric: "dry"`, that «counts the same before and after»: the material stays dry (u = 0) in
-        // every stage, which the orchestration applies. Its weight rule with `unit_weight_sat` (F10.2.5: `dry`, γ) is
-        // AG-W1a, not here; rather than weighing it γsat under the line of the stage, the document is rejected.
-        if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) && m.unit_weight_sat.is_some() {
-            return Err(invalid(format!(
-                "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
-            )));
+        // E20b §1 allows `piezometric: "dry"` on a material that drains, that «counts the same before and after»: the
+        // material stays dry (u = 0) in every stage, which the orchestration applies. Its weight rule with
+        // `unit_weight_sat` (F10.2.5: `dry`, γ) is AG-W1a, not here; rather than weighing it γsat under the line of the
+        // stage, the document is rejected.
+        if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) {
+            if m.unit_weight_sat.is_some() {
+                return Err(invalid(format!(
+                    "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
+                )));
+            }
+            // E20c §3: with `drawdown` it was rejected above; with `bbar` (read by `method: "bbar"`) there is no water to
+            // withdraw from a dry material either.
+            if m.bbar.is_some() {
+                return Err(invalid(format!(
+                    "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)"
+                )));
+            }
         }
         for (field, present) in [
             ("pore_grid", m.pore_grid.is_some()),

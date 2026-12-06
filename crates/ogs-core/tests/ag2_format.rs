@@ -639,13 +639,16 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
         "materials[1].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)",
     );
     accepts(|d| {
-        // a material without `drawdown` keeps its joints and its modifier
-        d["materials"].as_array_mut().unwrap().push(json!({
-            "id": "jointed", "name": "Jointed", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
-            "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]],
-            "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
-                        "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}]
-        }));
+        // a material without `drawdown` keeps its joints, and another one its modifier
+        let extra = json!([
+            {"id": "jointed", "name": "Jointed", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+             "friction_angle": 30.0,
+             "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                         "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}]},
+            {"id": "modified", "name": "Modified", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+             "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]]}
+        ]);
+        d["materials"].as_array_mut().unwrap().extend(extra.as_array().unwrap().iter().cloned());
     });
 }
 
@@ -689,7 +692,12 @@ fn e20b_rule_5_the_method_decides_which_field_is_read() {
     accepts(|d| d["materials"][0]["bbar"] = Value::Null);
     // E20c §3: a dry material has no retained water: no `bbar` on it either, named after the method that reads it
     rule(
-        |d| d["materials"][0]["piezometric"] = json!("dry"),
+        |d| {
+            d["analysis"]["rapid_drawdown"]["method"] = json!("bbar");
+            d["materials"][0]["drawdown"] = Value::Null;
+            d["materials"][0]["bbar"] = json!(1.0);
+            d["materials"][0]["piezometric"] = json!("dry");
+        },
         "con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric \"dry\" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)",
     );
 }
