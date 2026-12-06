@@ -249,6 +249,31 @@ fn performance_tps_2000() {
     assert!(grid.interpolate(10.0, 10.0).unwrap().value.is_finite());
 }
 
+#[test]
+#[ignore = "performance probe: run explicitly in release"]
+fn performance_tin_2500() {
+    let points: Vec<[f64; 3]> = (0..2500)
+        .map(|i| {
+            let x = (i % 50) as f64;
+            let y = (i / 50) as f64;
+            [x, y, 10.0 + 0.1 * x + 0.2 * y]
+        })
+        .collect();
+    let start = std::time::Instant::now();
+    let grid = build(PoreInterpolation::Tin, points).unwrap();
+    let built = start.elapsed().as_secs_f64();
+    let start = std::time::Instant::now();
+    for i in 0..1000 {
+        let x = 0.3 + (i % 48) as f64;
+        let y = 0.7 + ((i * 13) % 48) as f64;
+        assert!(grid.interpolate(x, y).unwrap().inside_hull);
+    }
+    println!(
+        "TIN 2500 build: {built:.3}s; 1000 queries: {:.3}s",
+        start.elapsed().as_secs_f64()
+    );
+}
+
 /// Contramodelo 3 (W1C-03): un triángulo esquirla donde `exact::orient2d` da `+2u² > 0` pero `orient_f64` se anula
 /// por cancelación. La consulta del nodo `(0, 0)` devolvía `NaN` con `inside_hull = true`.
 #[test]
