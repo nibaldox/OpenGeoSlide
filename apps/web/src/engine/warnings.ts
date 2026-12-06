@@ -185,6 +185,9 @@ export const ENGINE_WARNING_CODES = [
   'joint_step', // E18l §2 (F8.10): una familia con A = B gobierna parte de la base (aviso informativo)
   'joint_tie', // E18l §2 (F8.10): dos familias del mismo material empatan en δ en parte de la base (aviso informativo)
   'rigid_wall_crossed', // MB-E35.2: la superficie pasa por un material con `role: "rigid_wall"` (nota informativa; el texto lo arma la web desde `slices[]`)
+  'pond_vs_material_line', // F10.2.6: agua embalsada sobre una base cuyo material toma su presión de otra fuente que la línea por defecto (nota informativa)
+  'pore_grid_extrapolated', // F10.4: consultas de una grilla `tps` con `outside: "extrapolate"` fuera de su envolvente (nota informativa)
+  'pore_grid_outside', // F10.4: la base de una dovela queda fuera de la envolvente de una grilla con `outside: "error"` (motivo de superficie inválida)
 ] as const;
 
 /**
@@ -398,6 +401,19 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'nota',
     text: (ctx) => (ctx.rigidWall ? rigidWallCrossedText(ctx.rigidWall) : RIGID_WALL_CROSSED_GENERIC_TEXT),
   },
+  // F10.2.6, F10.4 y F10.8 (AG-1): la presión de poros por material y las grillas.
+  pond_vs_material_line: {
+    severity: 'nota',
+    text: 'Hay agua embalsada sobre una base cuyo material toma su presión de otra fuente (su propia piezométrica, «seco» o una grilla). Solo la piezométrica por defecto crea agua libre, con su peso y su empuje; la presión bajo el estanque sale de la fuente del material. Si el estanque está revestido es lo esperado; si no, revise la piezométrica de ese material.',
+  },
+  pore_grid_extrapolated: {
+    severity: 'nota',
+    text: 'Algunas bases quedaron fuera de la envolvente de los puntos de la grilla de presiones y su presión se extrapoló con la spline (política «extrapolar»). Fuera de los puntos el valor no tiene datos que lo respalden: agregue puntos en el borde o compare con una grilla que cubra la superficie.',
+  },
+  pore_grid_outside: {
+    severity: 'aviso',
+    text: 'La base de alguna dovela queda fuera de la envolvente de los puntos de la grilla de presiones y la política es «error»: esa superficie no es válida. Agregue puntos de la grilla en el borde, use la interpolación «tps» con la extrapolación declarada o elija una superficie que quede dentro de la grilla.',
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -447,6 +463,9 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   joint_step: '/materials', // E18l §2: el panel de materiales (la familia con A = B está en «Juntas»)
   joint_tie: '/materials',
   rigid_wall_crossed: '/materials',
+  pond_vs_material_line: '/water',
+  pore_grid_extrapolated: '/water/pore_grids',
+  pore_grid_outside: '/water/pore_grids',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',
