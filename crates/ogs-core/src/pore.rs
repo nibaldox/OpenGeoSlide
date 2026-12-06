@@ -22,9 +22,7 @@
 use crate::OgsError;
 use crate::geometry::PreparedModel;
 use crate::loads::Udl;
-use crate::model::{
-    HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec, PoreInterpolation, PoreOutside,
-};
+use crate::model::{HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec};
 use crate::pore_grid::PoreGridModel;
 
 /// Informative note (F10.2.6): ponded water over a slice whose base material takes its pressure from something other
@@ -112,78 +110,15 @@ fn validate_line(id: &str, line: &[Point]) -> Result<(), OgsError> {
     Ok(())
 }
 
-/// The rules of a grid (F10.4): `extrapolate` only with `tps`, at most 2000 points with `tps`, three or more points,
-/// finite, no two with the same `(x, y)`, and not all on one line.
+/// The rules of a grid (F10.4, E20d §1 y §4): `extrapolate` only with `tps`, at most 2000 points with `tps`, three or
+/// more points, finite, no two with the same `(x, y)` (the sign of zero does not make two points different), not all on
+/// one line, and a geometry inside the safe domain of the exact predicates. It is the **same function**
+/// [`crate::pore_grid::check_points`] that [`PoreGridModel::build`] calls, so a grid the document accepts is a grid the
+/// model builds: no grid accepted here can reach the construction with a rule the construction does not know.
 fn validate_grid(grid: &PoreGridSpec) -> Result<(), OgsError> {
-    let id = &grid.id;
-    if grid.outside() == PoreOutside::Extrapolate && grid.interpolation == PoreInterpolation::Tin {
-        return Err(invalid(format!(
-            "la grilla '{id}': TIN no extrapola: usa tps o agrega puntos en el borde"
-        )));
-    }
-    let n = grid.points.len();
-    if grid.interpolation == PoreInterpolation::Tps && n > crate::model::MAX_TPS_POINTS {
-        return Err(invalid(format!(
-            "la grilla '{id}' tiene {n} puntos y tps admite hasta {}: usa tin o reduce los puntos",
-            crate::model::MAX_TPS_POINTS
-        )));
-    }
-    if n < 3 {
-        return Err(invalid(format!(
-            "la grilla '{id}' necesita al menos 3 puntos no colineales, no {n}"
-        )));
-    }
-    if grid
-        .points
-        .iter()
-        .any(|p| !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()))
-    {
-        return Err(invalid(format!(
-            "la grilla '{id}' tiene valores no finitos"
-        )));
-    }
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| {
-        grid.points[a][0]
-            .total_cmp(&grid.points[b][0])
-            .then(grid.points[a][1].total_cmp(&grid.points[b][1]))
-    });
-    for w in order.windows(2) {
-        let (a, b) = (grid.points[w[0]], grid.points[w[1]]);
-        if a[0] == b[0] && a[1] == b[1] {
-            return Err(invalid(format!(
-                "la grilla '{id}' tiene dos puntos con el mismo (x, y): ({}, {})",
-                a[0], a[1]
-            )));
-        }
-    }
-    if all_collinear(&grid.points) {
-        return Err(invalid(format!(
-            "la grilla '{id}' tiene todos sus puntos sobre una recta: necesita al menos 3 no colineales"
-        )));
-    }
-    Ok(())
-}
-
-/// True when every point lies on one line, within `1e-12` of the square of the largest distance to the first point.
-fn all_collinear(points: &[[f64; 3]]) -> bool {
-    let o = points[0];
-    let far = points
-        .iter()
-        .max_by(|a, b| {
-            (a[0] - o[0])
-                .hypot(a[1] - o[1])
-                .total_cmp(&(b[0] - o[0]).hypot(b[1] - o[1]))
-        })
-        .copied()
-        .unwrap_or(o);
-    let (dx, dy) = (far[0] - o[0], far[1] - o[1]);
-    let reach = dx.hypot(dy);
-    let widest = points
-        .iter()
-        .map(|p| (dx * (p[1] - o[1]) - dy * (p[0] - o[0])).abs())
-        .fold(0.0_f64, f64::max);
-    widest <= 1e-12 * reach * reach
+    crate::pore_grid::check_points(&grid.id, grid.interpolation, grid.outside(), &grid.points)
+        .map(|_| ())
+        .map_err(invalid)
 }
 
 /// F10.2 to F10.5 for one material: one source of pressure, existing ids, `hu` only with a line, `bbar` in `[0, 1]`.
@@ -338,8 +273,9 @@ pub(crate) struct PoreModel {
 
 impl PoreModel {
     /// The prepared fields of `model`, or `None` when they are all neutral or absent. `model` has passed
-    /// [`validate`].
-    pub(crate) fn from_model(model: &Model) -> Option<PoreModel> {
+    /// [`validate`]. A grid that the validation accepts and that cannot be built is an `InvalidModel` that names it
+    /// (E20d §5): the construction never panics.
+    pub(crate) fn from_model(model: &Model) -> Result<Option<PoreModel>, OgsError> {
         let water = model.water.as_ref();
         let default_line = water.and_then(|w| w.piezometric_line.as_deref());
         let lines: Vec<NamedLine> = water
@@ -404,16 +340,12 @@ impl PoreModel {
             if let PoreSource::Grid(k) = mp.source
                 && grids[k].is_none()
             {
-                // AG-W1c: the stub of the pure module is reached here with a grid that a material uses.
-                grids[k] = Some(
-                    PoreGridModel::build(&grid_specs[k]).unwrap_or_else(|reason| {
-                        panic!("la grilla no se puede construir: {reason}")
-                    }),
-                );
+                // AG-W1c: the grid is built here, once per model; a failure is a model error, never a panic.
+                grids[k] = Some(PoreGridModel::build(&grid_specs[k]).map_err(invalid)?);
             }
         }
         if !named_active && materials.iter().all(Option::is_none) {
-            return None;
+            return Ok(None);
         }
         let own_source = materials
             .iter()
@@ -421,14 +353,14 @@ impl PoreModel {
             .any(|mp| mp.source != PoreSource::Default);
         let gsat_by_piece =
             own_source && model.materials.iter().any(|m| m.unit_weight_sat.is_some());
-        Some(PoreModel {
+        Ok(Some(PoreModel {
             lines,
             grids,
             materials,
             excess_udls: marked_udls,
             excess_active,
             gsat_by_piece,
-        })
+        }))
     }
 
     /// The abscissae of the vertices of the named lines, which are edges of a slice like those of the default line

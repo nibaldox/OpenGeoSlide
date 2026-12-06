@@ -319,7 +319,7 @@ fn tin_matches_the_qhull_oracle() {
     ] {
         let model = tin_of(points);
         for (i, q) in queries.iter().enumerate() {
-            let got = model.interpolate(q[0], q[1]);
+            let got = model.interpolate(q[0], q[1]).unwrap();
             assert_eq!(
                 got.inside_hull, inside[i],
                 "query {i} ({}, {}): inside_hull",
@@ -352,7 +352,7 @@ fn tin_gives_the_value_of_the_node_bit_for_bit() {
     for points in [&TIN1_POINTS[..], &TIN2_POINTS[..]] {
         let model = tin_of(points);
         for p in points {
-            let got = model.interpolate(p[0], p[1]);
+            let got = model.interpolate(p[0], p[1]).unwrap();
             assert!(got.inside_hull, "the node ({}, {}) is inside", p[0], p[1]);
             assert_eq!(
                 bits(got.value),
@@ -375,7 +375,7 @@ fn tin_does_not_depend_on_the_order_of_the_input() {
     let reference: Vec<GridValueBits> = TIN1_QUERIES
         .iter()
         .map(|q| {
-            let g = model.interpolate(q[0], q[1]);
+            let g = model.interpolate(q[0], q[1]).unwrap();
             GridValueBits {
                 value: bits(g.value),
                 inside_hull: g.inside_hull,
@@ -386,7 +386,7 @@ fn tin_does_not_depend_on_the_order_of_the_input() {
         let order = permutation(TIN1_POINTS.len(), seed);
         let other = tin_of(&shuffled(&TIN1_POINTS, &order));
         for (i, q) in TIN1_QUERIES.iter().enumerate() {
-            let g = other.interpolate(q[0], q[1]);
+            let g = other.interpolate(q[0], q[1]).unwrap();
             assert_eq!(
                 GridValueBits {
                     value: bits(g.value),
@@ -432,7 +432,7 @@ fn tin_with_cocircular_points_is_deterministic() {
     let reference: Vec<GridValueBits> = queries
         .iter()
         .map(|q| {
-            let g = model.interpolate(q[0], q[1]);
+            let g = model.interpolate(q[0], q[1]).unwrap();
             GridValueBits {
                 value: bits(g.value),
                 inside_hull: g.inside_hull,
@@ -443,7 +443,7 @@ fn tin_with_cocircular_points_is_deterministic() {
         let order = permutation(points.len(), 100 + seed);
         let other = tin_of(&shuffled(&points, &order));
         for (i, q) in queries.iter().enumerate() {
-            let g = other.interpolate(q[0], q[1]);
+            let g = other.interpolate(q[0], q[1]).unwrap();
             assert_eq!(
                 GridValueBits {
                     value: bits(g.value),
@@ -462,7 +462,7 @@ fn tin_with_cocircular_points_is_deterministic() {
         let v = |p: [f64; 2]| p[0] * p[0] + p[1] * p[1];
         let first = 0.5 * (v(ends[0]) + v(ends[1]));
         let second = 0.5 * (v(ends[2]) + v(ends[3]));
-        let got = model.interpolate(q[0], q[1]).value;
+        let got = model.interpolate(q[0], q[1]).unwrap().value;
         assert!(
             (got - first).abs() <= 1e-12 || (got - second).abs() <= 1e-12,
             "the centre of the cell ({}, {}) gives {got}, neither {first} nor {second}",
@@ -488,7 +488,7 @@ fn tin_on_the_edges_and_outside_the_hull() {
         let (pa, pb) = (square[a], square[b]);
         for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let q = [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])];
-            let got = model.interpolate(q[0], q[1]);
+            let got = model.interpolate(q[0], q[1]).unwrap();
             assert!(
                 got.inside_hull,
                 "the edge {a}→{b} at t = {t} is inside the hull"
@@ -504,14 +504,14 @@ fn tin_on_the_edges_and_outside_the_hull() {
     // Outside: NaN and `inside_hull = false`.
     let model = tin_of(&TIN1_POINTS);
     for q in [[0.0, 0.0], [70.0, 5.0], [35.0, 40.0], [30.0, -10.0]] {
-        let got = model.interpolate(q[0], q[1]);
+        let got = model.interpolate(q[0], q[1]).unwrap();
         assert!(!got.inside_hull, "({}, {}) is outside", q[0], q[1]);
         assert!(got.value.is_nan(), "({}, {}) gives NaN", q[0], q[1]);
     }
 }
 
 #[test]
-fn a_query_that_is_not_finite_is_outside_and_nan() {
+fn a_query_that_is_not_finite_is_an_error() {
     let model = tin_of(&TIN1_POINTS);
     for q in [
         [f64::NAN, 1.0],
@@ -519,9 +519,7 @@ fn a_query_that_is_not_finite_is_outside_and_nan() {
         [f64::INFINITY, 0.0],
         [0.0, f64::NEG_INFINITY],
     ] {
-        let got = model.interpolate(q[0], q[1]);
-        assert!(!got.inside_hull);
-        assert!(got.value.is_nan());
+        assert!(model.interpolate(q[0], q[1]).is_err());
     }
 }
 
@@ -555,7 +553,7 @@ fn tps_matches_the_scipy_oracle() {
     ] {
         let model = tps_of(points);
         for (i, q) in queries.iter().enumerate() {
-            let got = model.interpolate(q[0], q[1]);
+            let got = model.interpolate(q[0], q[1]).unwrap();
             assert_eq!(
                 got.inside_hull, inside[i],
                 "query {i} ({}, {}): inside_hull",
@@ -578,7 +576,7 @@ fn tps_interpolates_the_nodes() {
     for points in [&TPS1_POINTS[..], &TPS2_POINTS[..]] {
         let model = tps_of(points);
         for p in points {
-            let got = model.interpolate(p[0], p[1]);
+            let got = model.interpolate(p[0], p[1]).unwrap();
             assert!(got.inside_hull);
             assert!(
                 (got.value - p[2]).abs() <= 1e-9,
@@ -605,7 +603,7 @@ fn tps_extrapolates_outside_the_hull() {
     );
     for i in outside {
         let q = TPS1_QUERIES[i];
-        let got = model.interpolate(q[0], q[1]);
+        let got = model.interpolate(q[0], q[1]).unwrap();
         assert!(!got.inside_hull);
         assert!(got.value.is_finite(), "the spline is evaluated outside");
         assert!((got.value - TPS1_TPS[i]).abs() <= 1e-9);
@@ -625,7 +623,7 @@ fn tin_reproduces_an_affine_function() {
     let model = tin_of(&points);
     let mut checked = 0;
     for q in &TIN1_QUERIES {
-        let got = model.interpolate(q[0], q[1]);
+        let got = model.interpolate(q[0], q[1]).unwrap();
         assert!(got.inside_hull);
         let expected = f(q[0], q[1]);
         assert!(
@@ -649,7 +647,7 @@ fn tps_reproduces_an_affine_function() {
         .collect();
     let model = tps_of(&points);
     for q in &TPS2_QUERIES {
-        let got = model.interpolate(q[0], q[1]);
+        let got = model.interpolate(q[0], q[1]).unwrap();
         let expected = f(q[0], q[1]);
         assert!(
             (got.value - expected).abs() <= 1e-9 * expected.abs().max(1.0),
@@ -682,11 +680,11 @@ fn the_three_quantities_and_the_clip() {
         points.clone(),
     ))
     .unwrap();
-    let (u, inside) = head.pressure(gamma_w, 5.0, 4.0);
+    let (u, inside) = head.pressure(gamma_w, 5.0, 4.0).unwrap();
     assert!(inside);
     assert!((u - gamma_w * (10.0 - 4.0)).abs() <= 1e-12);
     // Over the head, inside the hull: the difference is negative and the clip gives 0.
-    let (u, inside) = head.pressure(gamma_w, 5.0, 15.0);
+    let (u, inside) = head.pressure(gamma_w, 5.0, 15.0).unwrap();
     assert!(inside);
     assert_eq!(u, 0.0, "no suction in v0.10");
     // `pressure_head`: u = γw·hp.
@@ -698,7 +696,7 @@ fn the_three_quantities_and_the_clip() {
         points.clone(),
     ))
     .unwrap();
-    let (u, _) = pressure_head.pressure(gamma_w, 5.0, 4.0);
+    let (u, _) = pressure_head.pressure(gamma_w, 5.0, 4.0).unwrap();
     assert!((u - gamma_w * 10.0).abs() <= 1e-12);
     // A negative head is clipped.
     let negative = PoreGridModel::build(&spec(
@@ -714,7 +712,7 @@ fn the_three_quantities_and_the_clip() {
         ],
     ))
     .unwrap();
-    let (u, _) = negative.pressure(gamma_w, 5.0, 5.0);
+    let (u, _) = negative.pressure(gamma_w, 5.0, 5.0).unwrap();
     assert_eq!(u, 0.0);
     // `pore_pressure`: u = p, without the unit weight.
     let stress = PoreGridModel::build(&spec(
@@ -725,22 +723,22 @@ fn the_three_quantities_and_the_clip() {
         points,
     ))
     .unwrap();
-    let (u, _) = stress.pressure(gamma_w, 5.0, 4.0);
+    let (u, _) = stress.pressure(gamma_w, 5.0, 4.0).unwrap();
     assert!((u - 10.0).abs() <= 1e-12);
     // With γw = 0 a head gives no pressure.
-    let (u, _) = head.pressure(0.0, 5.0, 4.0);
+    let (u, _) = head.pressure(0.0, 5.0, 4.0).unwrap();
     assert_eq!(u, 0.0);
 }
 
 #[test]
 fn the_pressure_outside_the_hull_of_a_tin_is_nan_and_the_flag_says_so() {
     let model = tin_of(&TIN1_POINTS);
-    let (u, inside) = model.pressure(9.81, 0.0, 0.0);
+    let (u, inside) = model.pressure(9.81, 0.0, 0.0).unwrap();
     assert!(!inside);
     assert!(u.is_nan(), "the clip must not turn NaN into 0: got {u}");
     // The spline outside the hull gives a finite pressure.
     let spline = tps_of(&TIN1_POINTS);
-    let (u, inside) = spline.pressure(9.81, 0.0, 0.0);
+    let (u, inside) = spline.pressure(9.81, 0.0, 0.0).unwrap();
     assert!(!inside);
     assert!(u.is_finite());
 }
@@ -759,7 +757,7 @@ fn numeric_extremes() {
     ];
     let model = tin_of(&points);
     for p in &points {
-        let got = model.interpolate(p[0], p[1]);
+        let got = model.interpolate(p[0], p[1]).unwrap();
         assert!(got.inside_hull);
         assert_eq!(bits(got.value), bits(p[2]), "the node at 1e7");
     }
@@ -772,14 +770,14 @@ fn numeric_extremes() {
     ];
     let model = tin_of(&almost);
     for p in &almost {
-        let got = model.interpolate(p[0], p[1]);
+        let got = model.interpolate(p[0], p[1]).unwrap();
         assert!(got.inside_hull);
         assert_eq!(bits(got.value), bits(p[2]), "the nearly collinear node");
     }
     // Very small triangles: the barycentric weights are 1/2, 1/4 and 1/4.
     let tiny = vec![[0.0, 0.0, 1.0], [1.0e-8, 0.0, 2.0], [0.0, 1.0e-8, 3.0]];
     let model = tin_of(&tiny);
-    let got = model.interpolate(0.25e-8, 0.25e-8);
+    let got = model.interpolate(0.25e-8, 0.25e-8).unwrap();
     assert!(got.inside_hull);
     assert!(
         (got.value - 1.75).abs() <= 1e-9,
@@ -792,7 +790,7 @@ fn numeric_extremes() {
         .map(|p| [p[0], p[1], p[2] * 1.0e6])
         .collect();
     let model = tps_of(&big);
-    let got = model.interpolate(33.0, 12.0);
+    let got = model.interpolate(33.0, 12.0).unwrap();
     assert!(
         (got.value - 1.0e6 * TPS1_TPS[2]).abs() <= 1e-9 * 1.0e6 * TPS1_TPS[2].abs().max(1.0),
         "the scaled spline: {} vs {}",
@@ -817,7 +815,7 @@ fn a_tps_of_a_few_hundred_points_is_built() {
         .collect();
     let model = tps_of(&points);
     for p in points.iter().take(20) {
-        let got = model.interpolate(p[0], p[1]);
+        let got = model.interpolate(p[0], p[1]).unwrap();
         assert!(got.inside_hull);
         assert!(
             (got.value - p[2]).abs() <= 1e-6 * p[2].abs().max(1.0),

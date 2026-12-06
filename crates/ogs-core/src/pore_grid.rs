@@ -13,8 +13,9 @@
 //!   clip `u < 0 → 0` (no suction in v0.10).
 //!
 //! The rules of the points (three or more, not collinear, finite, no two with the same `(x, y)`) are checked by
-//! [`crate::pore::validate`] before this module sees them; [`PoreGridModel::build`] repeats them so that the module is
-//! sound on its own.
+//! [`crate::pore::validate`] before this module sees them; [`PoreGridModel::build`] repeats them through
+//! [`check_points`], the single function both callers share, so that a grid the document accepts is a grid the model
+//! builds.
 //!
 //! **What is left for the other waves.** This module does not decide what a query outside the hull means: the caller
 //! reads [`GridValue::inside_hull`] and applies `outside` (`error` → the surface is invalid with `pore_grid_outside`;
@@ -22,10 +23,20 @@
 //! (the base of a slice, the contacts, the faces) through `pore::initial_pressure`, and **AG-W1a** that moves the
 //! consumers of F10.6 to the single function. `build` is called once per model by `PoreModel::from_model`.
 //!
-//! **Numerics.** The predicates are exact (Shewchuk's adaptive scheme: a floating-point filter and, when the filter
-//! cannot decide, expansion arithmetic), so the triangulation is the same for every platform and for cocircular
-//! points. The exact arithmetic assumes that the coordinates do not overflow: `|x|, |y| ≲ 1e150`. The kernel
-//! `r²·ln r` is `0` at `r = 0`, as in SciPy.
+//! **Numerics (E20d).** The predicates are exact (Shewchuk's adaptive scheme: a floating-point filter and, when the
+//! filter cannot decide, expansion arithmetic), so the triangulation is the same for every platform and for cocircular
+//! points. Three rules make that exactness hold for the coordinates a model can carry:
+//!
+//! 1. **Canonical order without the sign of zero.** `-0.0` and `+0.0` are one coordinate: the points are sorted and
+//!    compared with the zero normalized, so the duplicate check and the monotone chain see the same neighbours.
+//! 2. **Normalization by a power of two.** The coordinates are scaled by `2^-e` (exact, no rounding) so that the
+//!    largest one lies in `[0.5, 1)`. The predicates only use differences, so the scale does not change any sign, and
+//!    it keeps every product of the in-circle determinant inside the range of `f64`. The same uniform scale is applied
+//!    to the spline: the thin plate spline is invariant under a similarity, so the interpolant is the same function.
+//! 3. **A safe domain with an explicit refusal.** Below [`exact::MIN_DIFF`] a difference makes the exact arithmetic
+//!    inexact (the error term of `two_product` falls under the normal range), so a grid outside the domain is
+//!    rejected with a descriptive error that names the grid instead of being triangulated with wrong signs. A query
+//!    whose predicates or interpolation cannot be decided returns `InvalidModel`, distinct from an outside query.
 
 use crate::model::{MAX_TPS_POINTS, PoreGridSpec, PoreInterpolation, PoreOutside, PoreQuantity};
 
@@ -44,7 +55,8 @@ enum Kernel {
     /// The Delaunay triangulation of the points, counter-clockwise, as indices into the canonical order.
     Tin { triangles: Vec<[usize; 3]> },
     /// The weights of the spline (one per point, then the three coefficients of the polynomial of degree 1) with the
-    /// shift and the scale of the polynomial domain, exactly as `scipy.interpolate.RBFInterpolator` builds them.
+    /// shift and the scale of the polynomial domain, in the normalized coordinates, exactly as
+    /// `scipy.interpolate.RBFInterpolator` builds them.
     Tps {
         weights: Vec<f64>,
         shift: [f64; 2],
@@ -64,12 +76,74 @@ pub struct PoreGridModel {
     pub interpolation: PoreInterpolation,
     /// What to do outside the convex hull.
     pub outside: PoreOutside,
-    /// The points `[x, y, v]` in the canonical order: sorted by `(x, y)`.
+    /// The points `[x, y, v]` in the canonical order: sorted by `(x, y)`, with `-0.0` written as `0.0`.
     points: Vec<[f64; 3]>,
+    /// The coordinates of `points` scaled by `scale` (the domain of the predicates and of the spline).
+    xy: Vec<[f64; 2]>,
+    /// The power of two that brings the largest coordinate into `[0.5, 1)`.
+    scale: f64,
     /// The convex hull of the points, counter-clockwise, as indices into `points`.
     hull: Vec<usize>,
     /// The triangulation (`tin`) or the weights of the spline (`tps`).
     kernel: Kernel,
+}
+
+/// The rules of the points of a grid (F10.4, E20d §1 y §4), shared by [`PoreGridModel::build`] and
+/// [`crate::pore::validate`]: `extrapolate` only with `tps`, at most 2000 points with `tps`, three or more points,
+/// finite, no two with the same `(x, y)` (the sign of zero does not make two points different), not all on one line,
+/// and a geometry inside the safe domain of the exact predicates. It answers the points in the **canonical order**
+/// (sorted by `(x, y)`, `-0.0` written as `0.0`); `Err` carries the Spanish reason, which names the grid.
+pub fn check_points(
+    id: &str,
+    interpolation: PoreInterpolation,
+    outside: PoreOutside,
+    points: &[[f64; 3]],
+) -> Result<Vec<[f64; 3]>, String> {
+    if outside == PoreOutside::Extrapolate && interpolation == PoreInterpolation::Tin {
+        return Err(format!(
+            "la grilla '{id}': TIN no extrapola: usa tps o agrega puntos en el borde"
+        ));
+    }
+    let n = points.len();
+    if interpolation == PoreInterpolation::Tps && n > MAX_TPS_POINTS {
+        return Err(format!(
+            "la grilla '{id}' tiene {n} puntos y tps admite hasta {MAX_TPS_POINTS}: usa tin o reduce los puntos"
+        ));
+    }
+    if n < 3 {
+        return Err(format!(
+            "la grilla '{id}' necesita al menos 3 puntos no colineales, no {n}"
+        ));
+    }
+    if points
+        .iter()
+        .any(|p| !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()))
+    {
+        return Err(format!("la grilla '{id}' tiene valores no finitos"));
+    }
+    // The canonical order: the result does not depend on the order of the input (F10.4), and `-0.0` is the same
+    // coordinate as `+0.0` (E20d §1), so the duplicate check sees the two neighbours of a repeated point.
+    let mut points: Vec<[f64; 3]> = points
+        .iter()
+        .map(|p| [zero(p[0]), zero(p[1]), p[2]])
+        .collect();
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    for w in points.windows(2) {
+        if w[0][0] == w[1][0] && w[0][1] == w[1][1] {
+            return Err(format!(
+                "la grilla '{id}' tiene dos puntos con el mismo (x, y): ({}, {})",
+                w[0][0], w[0][1]
+            ));
+        }
+    }
+    // The geometry: a normalization that is exact, a safe domain and a turn (E20d §4).
+    let xy = normalize(&points).map_err(|why| format!("la grilla '{id}': {why}"))?;
+    if !has_a_turn(&xy) {
+        return Err(format!(
+            "la grilla '{id}' tiene todos sus puntos sobre una recta: necesita al menos 3 no colineales"
+        ));
+    }
+    Ok(points)
 }
 
 impl PoreGridModel {
@@ -78,51 +152,16 @@ impl PoreGridModel {
     pub fn build(spec: &PoreGridSpec) -> Result<Self, String> {
         let id = spec.id.clone();
         let outside = spec.outside();
-        if outside == PoreOutside::Extrapolate && spec.interpolation == PoreInterpolation::Tin {
-            return Err(format!(
-                "la grilla '{id}': TIN no extrapola: usa tps o agrega puntos en el borde"
-            ));
-        }
-        let n = spec.points.len();
-        if spec.interpolation == PoreInterpolation::Tps && n > MAX_TPS_POINTS {
-            return Err(format!(
-                "la grilla '{id}' tiene {n} puntos y tps admite hasta {MAX_TPS_POINTS}: usa tin o reduce los puntos"
-            ));
-        }
-        if n < 3 {
-            return Err(format!(
-                "la grilla '{id}' necesita al menos 3 puntos no colineales, no {n}"
-            ));
-        }
-        if spec
-            .points
-            .iter()
-            .any(|p| !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()))
-        {
-            return Err(format!("la grilla '{id}' tiene valores no finitos"));
-        }
-        // The canonical order: the result does not depend on the order of the input (F10.4).
-        let mut points = spec.points.clone();
-        points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-        for w in points.windows(2) {
-            if w[0][0] == w[1][0] && w[0][1] == w[1][1] {
-                return Err(format!(
-                    "la grilla '{id}' tiene dos puntos con el mismo (x, y): ({}, {})",
-                    w[0][0], w[0][1]
-                ));
-            }
-        }
-        if !has_a_turn(&points) {
-            return Err(format!(
-                "la grilla '{id}' tiene todos sus puntos sobre una recta: necesita al menos 3 no colineales"
-            ));
-        }
-        let hull = convex_hull(&points);
+        let points = check_points(&id, spec.interpolation, outside, &spec.points)?;
+        let xy = normalize(&points).map_err(|why| format!("la grilla '{id}': {why}"))?;
+        let scale = scale_of(&xy, &points);
+        let hull = convex_hull(&xy);
         let kernel = match spec.interpolation {
             PoreInterpolation::Tin => Kernel::Tin {
-                triangles: triangulate(&points, &hull)?,
+                triangles: triangulate(&xy, &hull)
+                    .map_err(|why| format!("la grilla '{id}': {why}"))?,
             },
-            PoreInterpolation::Tps => tps_solve(&points, &id)?,
+            PoreInterpolation::Tps => tps_solve(&xy, &points, &id)?,
         };
         Ok(Self {
             id,
@@ -130,93 +169,133 @@ impl PoreGridModel {
             interpolation: spec.interpolation,
             outside,
             points,
+            xy,
+            scale,
             hull,
             kernel,
         })
     }
 
-    /// The interpolated quantity at `(x, y)` and whether the point is inside the convex hull. A point outside the hull
-    /// gets a value only with `tps` (the spline is evaluated); with `tin` the value is `NaN`. **AG-W1c.**
-    pub fn interpolate(&self, x: f64, y: f64) -> GridValue {
+    /// Query the grid. Numerical failures are model errors, distinct from a point outside the hull.
+    pub fn interpolate(&self, x: f64, y: f64) -> Result<GridValue, crate::OgsError> {
+        let failure = || {
+            crate::OgsError::InvalidModel(format!(
+                "la grilla '{}': la consulta ({x}, {y}) está fuera del dominio numérico seguro",
+                self.id
+            ))
+        };
         if !(x.is_finite() && y.is_finite()) {
-            return GridValue {
-                value: f64::NAN,
-                inside_hull: false,
-            };
+            return Err(failure());
         }
-        let q = [x, y];
-        match &self.kernel {
-            Kernel::Tin { triangles } => match self.locate(triangles, q) {
+        let q = [x * self.scale, y * self.scale];
+        if !q[0].is_finite()
+            || !q[1].is_finite()
+            || (x != 0.0 && q[0].abs() < f64::MIN_POSITIVE)
+            || (y != 0.0 && q[1].abs() < f64::MIN_POSITIVE)
+        {
+            return Err(failure());
+        }
+        let result = match &self.kernel {
+            Kernel::Tin { triangles } => match self.locate(triangles, q).ok_or_else(failure)? {
                 Some(t) => GridValue {
                     value: self.linear(triangles[t], q),
                     inside_hull: true,
                 },
-                None => GridValue {
-                    value: f64::NAN,
-                    inside_hull: false,
-                },
+                None => {
+                    return Ok(GridValue {
+                        value: f64::NAN,
+                        inside_hull: false,
+                    });
+                }
             },
             Kernel::Tps { .. } => GridValue {
-                value: self.spline(x, y),
-                inside_hull: self.inside_hull(q),
+                value: self.spline(q),
+                inside_hull: self.inside_hull(q).ok_or_else(failure)?,
             },
+        };
+        if !result.value.is_finite() {
+            return Err(failure());
         }
+        Ok(result)
     }
 
-    /// The pore pressure `u` at `(x, y)` for the unit weight of the water `gamma_w`: the interpolated quantity
-    /// converted by [`PoreGridModel::quantity`] and clipped at 0 (F10.4). Also says whether the point was inside the hull.
-    /// **AG-W1c.**
-    pub fn pressure(&self, gamma_w: f64, x: f64, y: f64) -> (f64, bool) {
-        let g = self.interpolate(x, y);
+    /// Convert the interpolated quantity to pore pressure, preserving numerical errors.
+    pub fn pressure(&self, gamma_w: f64, x: f64, y: f64) -> Result<(f64, bool), crate::OgsError> {
+        let g = self.interpolate(x, y)?;
+        if !g.inside_hull && self.interpolation == PoreInterpolation::Tin {
+            return Ok((f64::NAN, false));
+        }
         let raw = match self.quantity {
             PoreQuantity::TotalHead => gamma_w * (g.value - y),
             PoreQuantity::PressureHead => gamma_w * g.value,
             PoreQuantity::PorePressure => g.value,
         };
-        // F10.4: no suction in v0.10. The comparison is written so that `NaN` (a `tin` point outside the hull) stays
-        // `NaN`: the caller reads `inside_hull` and applies the policy `outside`.
-        (if raw < 0.0 { 0.0 } else { raw }, g.inside_hull)
+        if !raw.is_finite() {
+            return Err(crate::OgsError::InvalidModel(format!(
+                "la grilla '{}': la conversión de presión no es finita",
+                self.id
+            )));
+        }
+        Ok((if raw <= 0.0 { 0.0 } else { raw }, g.inside_hull))
     }
 
-    /// The triangle of `triangles` that contains `q` (edges included), the first one in the canonical order.
-    fn locate(&self, triangles: &[[usize; 3]], q: [f64; 2]) -> Option<usize> {
+    /// Returns None when a predicate is undecidable, not when the point is outside.
+    fn locate(&self, triangles: &[[usize; 3]], q: [f64; 2]) -> Option<Option<usize>> {
         for (t, tri) in triangles.iter().enumerate() {
-            let (a, b, c) = (
-                xy(self.points[tri[0]]),
-                xy(self.points[tri[1]]),
-                xy(self.points[tri[2]]),
-            );
-            // A cheap rejection first; the predicates are exact, so they decide the boundary.
-            let inside = exact::orient2d(a, b, q) >= 0
-                && exact::orient2d(b, c, q) >= 0
-                && exact::orient2d(c, a, q) >= 0;
+            let (a, b, c) = (self.xy[tri[0]], self.xy[tri[1]], self.xy[tri[2]]);
+            let inside = exact::try_orient2d(a, b, q)? >= 0
+                && exact::try_orient2d(b, c, q)? >= 0
+                && exact::try_orient2d(c, a, q)? >= 0;
             if inside {
-                return Some(t);
+                return Some(Some(t));
             }
         }
-        None
+        Some(None)
     }
 
-    /// The linear interpolation in the triangle `tri` (counter-clockwise), with the barycentric coordinates of `q`.
-    /// A query that coincides with a vertex gives its `v` bit for bit.
+    /// The linear interpolation in the triangle `tri` (counter-clockwise), with the barycentric coordinates of `q`
+    /// evaluated with the same exact arithmetic as the predicates (E20d §3). A query that coincides with a vertex gives
+    /// its `v` bit for bit; a query whose determinants cannot be evaluated gives `NaN`, never a wrong pressure.
     fn linear(&self, tri: [usize; 3], q: [f64; 2]) -> f64 {
         let (pa, pb, pc) = (
             self.points[tri[0]],
             self.points[tri[1]],
             self.points[tri[2]],
         );
-        let (a, b, c) = (xy(pa), xy(pb), xy(pc));
-        let area = orient_f64(a, b, c);
-        let (wa, wb, wc) = (
-            orient_f64(q, b, c) / area,
-            orient_f64(a, q, c) / area,
-            orient_f64(a, b, q) / area,
-        );
-        wa * pa[2] + wb * pb[2] + wc * pc[2]
+        let (a, b, c) = (self.xy[tri[0]], self.xy[tri[1]], self.xy[tri[2]]);
+        if a == q {
+            return pa[2];
+        }
+        if b == q {
+            return pb[2];
+        }
+        if c == q {
+            return pc[2];
+        }
+        let (Some(det), Some(da), Some(db), Some(dc)) = (
+            exact::orient2d_value(a, b, c),
+            exact::orient2d_value(q, b, c),
+            exact::orient2d_value(a, q, c),
+            exact::orient2d_value(a, b, q),
+        ) else {
+            return f64::NAN;
+        };
+        if !det.is_finite() || det <= 0.0 {
+            return f64::NAN;
+        }
+        let magnitude = pa[2].abs().max(pb[2].abs()).max(pc[2].abs());
+        if magnitude == 0.0 {
+            return 0.0;
+        }
+        ((da / det) * (pa[2] / magnitude)
+            + (db / det) * (pb[2] / magnitude)
+            + (dc / det) * (pc[2] / magnitude))
+            * magnitude
     }
 
-    /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ`, with `x̂ = (x − shift)/scale`, as SciPy evaluates it.
-    fn spline(&self, x: f64, y: f64) -> f64 {
+    /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ`, with `x̂ = (x − shift)/scale`, as SciPy evaluates
+    /// it, in the normalized coordinates of the model.
+    fn spline(&self, q: [f64; 2]) -> f64 {
         let Kernel::Tps {
             weights,
             shift,
@@ -225,64 +304,130 @@ impl PoreGridModel {
         else {
             return f64::NAN;
         };
-        let q = [x, y];
-        let n = self.points.len();
+        let n = self.xy.len();
         let mut acc = 0.0_f64;
-        for (p, w) in self.points.iter().zip(weights.iter()) {
-            acc += *w * kernel_tps(xy(*p), q);
+        for (p, w) in self.xy.iter().zip(weights.iter()) {
+            acc += *w * kernel_tps(*p, q);
         }
         acc += weights[n];
-        acc += weights[n + 1] * ((x - shift[0]) / scale[0]);
-        acc += weights[n + 2] * ((y - shift[1]) / scale[1]);
+        acc += weights[n + 1] * ((q[0] - shift[0]) / scale[0]);
+        acc += weights[n + 2] * ((q[1] - shift[1]) / scale[1]);
         acc
     }
 
-    /// Whether `q` is inside the convex hull of the points, edges included (exact predicates).
-    fn inside_hull(&self, q: [f64; 2]) -> bool {
+    /// Whether `q` is inside the convex hull, or None when a predicate cannot be decided.
+    fn inside_hull(&self, q: [f64; 2]) -> Option<bool> {
         let h = self.hull.len();
-        (0..h).all(|i| {
-            let (a, b) = (
-                xy(self.points[self.hull[i]]),
-                xy(self.points[self.hull[(i + 1) % h]]),
-            );
-            exact::orient2d(a, b, q) >= 0
-        })
+        for i in 0..h {
+            let (a, b) = (self.xy[self.hull[i]], self.xy[self.hull[(i + 1) % h]]);
+            if exact::try_orient2d(a, b, q)? < 0 {
+                return Some(false);
+            }
+        }
+        Some(true)
     }
 }
 
 // ------------------------------------------------------------------------------------------------- the geometry
 
-/// The `(x, y)` of a point of the grid.
-fn xy(p: [f64; 3]) -> [f64; 2] {
-    [p[0], p[1]]
+/// `-0.0` written as `+0.0`: the two are the same coordinate (E20d §1).
+fn zero(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
 }
 
-/// The determinant of the orientation of `(a, b, c)`, in `f64`: `> 0` when `c` is to the left of `a → b`.
-fn orient_f64(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
-    (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0])
+/// The coordinates of `points` scaled by the power of two that brings the largest one into `[0.5, 1)`, when that
+/// scaling is exact and the differences stay inside the safe domain of the exact predicates (E20d §4).
+fn normalize(points: &[[f64; 3]]) -> Result<Vec<[f64; 2]>, String> {
+    let mag = points
+        .iter()
+        .fold(0.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()));
+    if !(mag > 0.0 && mag.is_finite()) {
+        return Err("las coordenadas están fuera del dominio numérico seguro".to_string());
+    }
+    let mut scale = 1.0_f64;
+    let mut m = mag;
+    while m >= 1.0 {
+        m *= 0.5;
+        scale *= 0.5;
+    }
+    while m < 0.5 {
+        m *= 2.0;
+        scale *= 2.0;
+        if !scale.is_finite() {
+            return Err(format!(
+                "las coordenadas están fuera del dominio numérico seguro (magnitud {mag:e})"
+            ));
+        }
+    }
+    let mut xy = Vec::with_capacity(points.len());
+    for p in points {
+        let q = [p[0] * scale, p[1] * scale];
+        for v in q {
+            // A power of two scales exactly, unless the result leaves the normal range.
+            if v != 0.0 && !(v.abs() >= f64::MIN_POSITIVE && v.is_finite()) {
+                return Err(format!(
+                    "las coordenadas están fuera del dominio numérico seguro (magnitud {mag:e})"
+                ));
+            }
+        }
+        xy.push(q);
+    }
+    // The smallest difference between two coordinates of the grid, per axis: the products of the exact arithmetic
+    // stay in the normal range only above it.
+    let mut smallest = f64::INFINITY;
+    for axis in 0..2 {
+        let mut values: Vec<f64> = xy.iter().map(|p| p[axis]).collect();
+        values.sort_by(f64::total_cmp);
+        for w in values.windows(2) {
+            let d = (w[1] - w[0]).abs();
+            if d > 0.0 && d < smallest {
+                smallest = d;
+            }
+        }
+    }
+    if smallest < exact::MIN_DIFF {
+        return Err(format!(
+            "las coordenadas están fuera del dominio numérico seguro: la menor diferencia entre dos puntos es {smallest:e} y las operaciones exactas requieren al menos {:e}",
+            exact::MIN_DIFF
+        ));
+    }
+    Ok(xy)
+}
+
+/// The power of two that `normalize` applied: the ratio between the normalized and the original coordinates.
+fn scale_of(xy: &[[f64; 2]], points: &[[f64; 3]]) -> f64 {
+    for (q, p) in xy.iter().zip(points) {
+        if p[0] != 0.0 {
+            return q[0] / p[0];
+        }
+        if p[1] != 0.0 {
+            return q[1] / p[1];
+        }
+    }
+    1.0
 }
 
 /// True when the points (sorted by `x`) do not all lie on one line. The two extremes of the sorted order span the
 /// line, so one pass with the exact predicate decides it.
-fn has_a_turn(points: &[[f64; 3]]) -> bool {
-    let (first, last) = (xy(points[0]), xy(points[points.len() - 1]));
-    points
-        .iter()
-        .any(|p| exact::orient2d(first, last, xy(*p)) != 0)
+fn has_a_turn(xy: &[[f64; 2]]) -> bool {
+    let (first, last) = (xy[0], xy[xy.len() - 1]);
+    xy.iter()
+        .any(|p| exact::try_orient2d(first, last, *p) != Some(0))
 }
 
 /// The convex hull of the points sorted by `(x, y)`, counter-clockwise, with only the extreme vertices (Andrew's
 /// monotone chain with exact predicates).
-fn convex_hull(points: &[[f64; 3]]) -> Vec<usize> {
-    let n = points.len();
+fn convex_hull(xy: &[[f64; 2]]) -> Vec<usize> {
+    let n = xy.len();
     let mut lower: Vec<usize> = Vec::with_capacity(n);
     for i in 0..n {
         while lower.len() >= 2
-            && exact::orient2d(
-                xy(points[lower[lower.len() - 2]]),
-                xy(points[lower[lower.len() - 1]]),
-                xy(points[i]),
-            ) <= 0
+            && exact::try_orient2d(
+                xy[lower[lower.len() - 2]],
+                xy[lower[lower.len() - 1]],
+                xy[i],
+            )
+            .is_some_and(|s| s <= 0)
         {
             lower.pop();
         }
@@ -291,11 +436,12 @@ fn convex_hull(points: &[[f64; 3]]) -> Vec<usize> {
     let mut upper: Vec<usize> = Vec::with_capacity(n);
     for i in (0..n).rev() {
         while upper.len() >= 2
-            && exact::orient2d(
-                xy(points[upper[upper.len() - 2]]),
-                xy(points[upper[upper.len() - 1]]),
-                xy(points[i]),
-            ) <= 0
+            && exact::try_orient2d(
+                xy[upper[upper.len() - 2]],
+                xy[upper[upper.len() - 1]],
+                xy[i],
+            )
+            .is_some_and(|s| s <= 0)
         {
             upper.pop();
         }
@@ -356,27 +502,6 @@ impl Mesh {
         self.tri.len() - 1
     }
 
-    /// Links every pair of triangles that share an edge (the initial fan of the hull).
-    fn link_all(&mut self) {
-        let mut seen: std::collections::HashMap<(usize, usize), (usize, usize)> =
-            std::collections::HashMap::with_capacity(3 * self.tri.len());
-        for t in 0..self.tri.len() {
-            for i in 0..3 {
-                let (u, w) = (self.tri[t][(i + 1) % 3], self.tri[t][(i + 2) % 3]);
-                let key = if u < w { (u, w) } else { (w, u) };
-                match seen.get(&key) {
-                    Some(&(other, other_i)) => {
-                        self.adj[t][i] = other;
-                        self.adj[other][other_i] = t;
-                    }
-                    None => {
-                        seen.insert(key, (t, i));
-                    }
-                }
-            }
-        }
-    }
-
     /// Flips the edge opposite to the vertex `i` of `t` (Lawson's flip) and returns the two triangles.
     fn flip(&mut self, t: usize, i: usize) -> (usize, usize) {
         let tri = self.tri[t];
@@ -403,10 +528,14 @@ impl Mesh {
         (t, nb)
     }
 
-    /// Lawson's flips from the triangles of `stack` until no edge is against the Delaunay condition.
-    fn lawson(&mut self, points: &[[f64; 3]], mut stack: Vec<usize>) -> Result<(), String> {
-        // Each flip strictly improves the triangulation, so the loop ends; the budget is only a guard against a bug.
-        let mut budget = 64 * (self.tri.len() + 1) + 1024;
+    /// Lawson's flips from the triangles of `stack` until no edge is against the Delaunay condition. `budget` is the
+    /// number of flips the whole construction may still spend (E20d §2).
+    fn lawson(
+        &mut self,
+        xy: &[[f64; 2]],
+        mut stack: Vec<usize>,
+        budget: &mut usize,
+    ) -> Result<(), String> {
         while let Some(t) = stack.pop() {
             for i in 0..3 {
                 let nb = self.adj[t][i];
@@ -418,13 +547,19 @@ impl Mesh {
                 let Some(&b) = self.tri[nb].iter().find(|&&v| v != u && v != w) else {
                     continue;
                 };
-                let (pa, pb, pc) = (xy(points[tri[0]]), xy(points[tri[1]]), xy(points[tri[2]]));
-                if exact::incircle(pa, pb, pc, xy(points[b])) > 0 {
+                let (pa, pb, pc) = (xy[tri[0]], xy[tri[1]], xy[tri[2]]);
+                let Some(inside) = exact::try_incircle(pa, pb, pc, xy[b]) else {
+                    return Err(
+                        "las coordenadas están fuera del dominio numérico seguro de los predicados"
+                            .to_string(),
+                    );
+                };
+                if inside > 0 {
                     let (t1, t2) = self.flip(t, i);
                     stack.push(t1);
                     stack.push(t2);
-                    budget = budget.saturating_sub(1);
-                    if budget == 0 {
+                    *budget = budget.saturating_sub(1);
+                    if *budget == 0 {
                         return Err(
                             "la triangulación no converge: el número de flips supera el límite"
                                 .to_string(),
@@ -437,20 +572,19 @@ impl Mesh {
         Ok(())
     }
 
-    /// Inserts the point `p` (an index into `points`) in the mesh and restores the Delaunay condition.
-    fn insert(&mut self, points: &[[f64; 3]], p: usize) -> Result<(), String> {
-        let q = xy(points[p]);
+    /// Inserts the point `p` (an index into `xy`) in the mesh and restores the Delaunay condition.
+    fn insert(&mut self, xy: &[[f64; 2]], p: usize, budget: &mut usize) -> Result<(), String> {
+        let q = xy[p];
+        let undecidable =
+            "las coordenadas están fuera del dominio numérico seguro de los predicados".to_string();
         let mut found: Option<(usize, usize, bool)> = None;
         for (t, tri) in self.tri.iter().enumerate() {
             let mut zeros = 0;
             let mut zero = 0;
             let mut inside = true;
             for k in 0..3 {
-                let s = exact::orient2d(
-                    xy(points[tri[(k + 1) % 3]]),
-                    xy(points[tri[(k + 2) % 3]]),
-                    q,
-                );
+                let s = exact::try_orient2d(xy[tri[(k + 1) % 3]], xy[tri[(k + 2) % 3]], q)
+                    .ok_or_else(|| undecidable.clone())?;
                 if s < 0 {
                     inside = false;
                     break;
@@ -472,18 +606,67 @@ impl Mesh {
             found = Some((t, zero, zeros == 1));
             break;
         }
-        let Some((t, k, on_edge)) = found else {
-            return Err(format!(
-                "el punto ({}, {}) cae fuera de la triangulación",
-                q[0], q[1]
-            ));
+        let stack = match found {
+            Some((t, k, true)) => self.split_edge(t, k, p),
+            Some((t, _, false)) => self.split_triangle(t, p),
+            None => self.insert_outside(xy, p)?,
         };
-        let stack = if on_edge {
-            self.split_edge(points, t, k, p)
-        } else {
-            self.split_triangle(t, p)
-        };
-        self.lawson(points, stack)
+        self.lawson(xy, stack, budget)
+    }
+
+    /// Connects a point outside the current hull to the boundary edges it sees, as the incremental construction of the
+    /// convex hull does. The visible edges (`q` strictly to the right of `u → w`, the interior being to the left) form
+    /// one chain of the boundary cycle.
+    fn insert_outside(&mut self, xy: &[[f64; 2]], p: usize) -> Result<Vec<usize>, String> {
+        let q = xy[p];
+        let undecidable =
+            "las coordenadas están fuera del dominio numérico seguro de los predicados".to_string();
+        let mut next: Vec<Option<(usize, usize)>> = vec![None; xy.len()];
+        for (t, tri) in self.tri.iter().enumerate() {
+            for i in 0..3 {
+                if self.adj[t][i] != NONE {
+                    continue;
+                }
+                let (u, w) = (tri[(i + 1) % 3], tri[(i + 2) % 3]);
+                let s = exact::try_orient2d(xy[u], xy[w], q).ok_or_else(|| undecidable.clone())?;
+                if s < 0 {
+                    next[u] = Some((w, t));
+                }
+            }
+        }
+        // The chain starts at the visible edge whose start is not the end of another visible edge.
+        let start = (0..xy.len())
+            .filter(|&u| next[u].is_some())
+            .find(|&u| !next.iter().flatten().any(|&(w, _)| w == u))
+            .ok_or_else(|| {
+                format!(
+                    "el punto ({}, {}) cae fuera de la triangulación y no ve ninguna arista",
+                    q[0], q[1]
+                )
+            })?;
+        let mut chain: Vec<(usize, usize, usize)> = Vec::new();
+        let mut u = start;
+        while let Some((w, t)) = next[u] {
+            chain.push((u, w, t));
+            u = w;
+            if chain.len() > xy.len() {
+                return Err("las aristas visibles no forman una cadena simple".to_string());
+            }
+        }
+        if chain.len() != next.iter().flatten().count() {
+            return Err("las aristas visibles no forman una cadena simple".to_string());
+        }
+        let created: Vec<usize> = chain
+            .iter()
+            .map(|&(u, w, _)| self.push([w, u, p]))
+            .collect();
+        for (k, &(u, w, t)) in chain.iter().enumerate() {
+            self.link(t, u, w, created[k]);
+            if k + 1 < chain.len() {
+                self.link(created[k], p, w, created[k + 1]);
+            }
+        }
+        Ok(created)
     }
 
     /// Splits the triangle `t` in three with the point `p` inside it.
@@ -510,7 +693,7 @@ impl Mesh {
     }
 
     /// Splits the edge opposite to the vertex `k` of `t`, which holds the point `p`, with the triangle across it.
-    fn split_edge(&mut self, _points: &[[f64; 3]], t: usize, k: usize, p: usize) -> Vec<usize> {
+    fn split_edge(&mut self, t: usize, k: usize, p: usize) -> Vec<usize> {
         let tri = self.tri[t];
         let (a, u, w) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
         let nb = self.across(t, u, w);
@@ -551,37 +734,73 @@ impl Mesh {
         self.link(t4, u, b, n_ub);
         vec![t, t2, nb, t4]
     }
+
+    /// Whether every edge of the mesh satisfies the Delaunay condition (the guard that proves the invariant of the
+    /// mesh that is returned).
+    fn is_delaunay(&self, xy: &[[f64; 2]]) -> Result<bool, String> {
+        for (t, tri) in self.tri.iter().enumerate() {
+            for i in 0..3 {
+                let nb = self.adj[t][i];
+                if nb == NONE {
+                    continue;
+                }
+                let (u, w) = (tri[(i + 1) % 3], tri[(i + 2) % 3]);
+                let Some(&b) = self.tri[nb].iter().find(|&&v| v != u && v != w) else {
+                    continue;
+                };
+                let inside = exact::try_incircle(xy[tri[0]], xy[tri[1]], xy[tri[2]], xy[b])
+                    .ok_or_else(|| {
+                        "las coordenadas están fuera del dominio numérico seguro de los predicados"
+                            .to_string()
+                    })?;
+                if inside > 0 {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
 }
 
-/// The Delaunay triangulation of `points` (sorted by `(x, y)`), counter-clockwise, with the exact predicates.
-fn triangulate(points: &[[f64; 3]], hull: &[usize]) -> Result<Vec<[usize; 3]>, String> {
-    Ok(build_mesh(points, hull)?.tri)
+/// The Delaunay triangulation of the points (sorted by `(x, y)`), counter-clockwise, with the exact predicates.
+fn triangulate(xy: &[[f64; 2]], hull: &[usize]) -> Result<Vec<[usize; 3]>, String> {
+    Ok(build_mesh(xy, hull)?.tri)
 }
 
 /// The mesh of the Delaunay triangulation, with its adjacency (the tests read it).
-fn build_mesh(points: &[[f64; 3]], hull: &[usize]) -> Result<Mesh, String> {
+///
+/// The construction is the incremental one (E20d §2): a first triangle of three extreme vertices of the hull and the
+/// other points in the canonical order, each one inserted inside a triangle, on an edge, or outside the current hull.
+/// Every flip of an insertion is across an edge opposite to the inserted point and raises its degree by one, so an
+/// insertion spends at most `n − 4` flips and the whole build at most `n·(n − 4)`: the guard below cannot be reached by
+/// a valid grid, and it only protects against a defect of the mesh.
+fn build_mesh(xy: &[[f64; 2]], hull: &[usize]) -> Result<Mesh, String> {
+    let n = xy.len();
     let mut mesh = Mesh {
-        tri: Vec::with_capacity(2 * points.len()),
-        adj: Vec::with_capacity(2 * points.len()),
+        tri: Vec::with_capacity(2 * n),
+        adj: Vec::with_capacity(2 * n),
     };
-    // A fan from the first vertex of the hull covers the hull; the flips make it Delaunay.
-    for w in hull[1..].windows(2) {
-        mesh.push([hull[0], w[0], w[1]]);
+    // Three extreme vertices of the hull are never collinear.
+    let (v0, v1, v2) = (hull[0], hull[1], hull[2]);
+    let s = exact::try_orient2d(xy[v0], xy[v1], xy[v2]).ok_or_else(|| {
+        "las coordenadas están fuera del dominio numérico seguro de los predicados".to_string()
+    })?;
+    let first = if s > 0 { [v0, v1, v2] } else { [v0, v2, v1] };
+    mesh.push(first);
+    let mut inserted = vec![false; n];
+    for v in first {
+        inserted[v] = true;
     }
-    mesh.link_all();
-    mesh.lawson(points, (0..mesh.tri.len()).collect())?;
-    // The points that are not extreme vertices of the hull, in the canonical order.
-    let mut on_hull = vec![false; points.len()];
-    for &h in hull {
-        on_hull[h] = true;
-    }
-    for (p, &on) in on_hull.iter().enumerate() {
-        if !on {
-            mesh.insert(points, p)?;
+    let mut budget = n * (n + 1) + 1024;
+    for (p, was_inserted) in inserted.iter().enumerate() {
+        if !was_inserted {
+            mesh.insert(xy, p, &mut budget)?;
         }
     }
     // The invariant holds after every insertion; the sweep is the guard that proves it in the mesh that is returned.
-    mesh.lawson(points, (0..mesh.tri.len()).collect())?;
+    if !mesh.is_delaunay(xy)? {
+        return Err("la triangulación no es de Delaunay".to_string());
+    }
     Ok(mesh)
 }
 
@@ -595,13 +814,54 @@ fn kernel_tps(a: [f64; 2], b: [f64; 2]) -> f64 {
 }
 
 /// The system of the thin plate spline, as `scipy.interpolate.RBFInterpolator` builds it: the kernel matrix with the
-/// polynomial of degree 1 in the shifted and scaled domain, `smoothing = 0`, solved by LU with partial pivoting.
-fn tps_solve(points: &[[f64; 3]], id: &str) -> Result<Kernel, String> {
-    let n = points.len();
+/// polynomial of degree 1 in the shifted and scaled domain, `smoothing = 0`, solved by LU with partial pivoting. The
+/// solution is checked against its residual (E20d §4): a system that is singular or numerically singular is rejected
+/// with a descriptive error instead of emitting weights that cancel catastrophically.
+fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, String> {
+    let n = xy.len();
     let m = n + 3;
+    let (shift, scale) = tps_domain(xy);
+    let mut lhs = vec![0.0_f64; m * m];
+    let mut rhs = vec![0.0_f64; m];
+    for (i, pi) in xy.iter().enumerate() {
+        for (j, pj) in xy.iter().enumerate().take(i + 1) {
+            let v = kernel_tps(*pi, *pj);
+            lhs[i * m + j] = v;
+            lhs[j * m + i] = v;
+        }
+        let hat = [(pi[0] - shift[0]) / scale[0], (pi[1] - shift[1]) / scale[1]];
+        for (k, mono) in [1.0, hat[0], hat[1]].into_iter().enumerate() {
+            lhs[i * m + n + k] = mono;
+            lhs[(n + k) * m + i] = mono;
+        }
+        rhs[i] = points[i][2];
+    }
+    let mut solution = rhs.clone();
+    lu_solve(&mut lhs, &mut solution, m).map_err(|why| format!("la grilla '{id}': {why}"))?;
+    let residual = tps_residual(xy, &shift, &scale, &solution, &rhs);
+    let magnitude = rhs.iter().fold(0.0_f64, |m, v| m.max(v.abs())).max(1.0);
+    if !(residual.is_finite() && residual <= TPS_RESIDUAL_TOL * magnitude) {
+        return Err(format!(
+            "la grilla '{id}': el sistema de la spline es singular o está mal condicionado (residuo {residual:e} con datos de magnitud {magnitude:e})"
+        ));
+    }
+    Ok(Kernel::Tps {
+        weights: solution,
+        shift,
+        scale,
+    })
+}
+
+/// The largest residual `‖A·x − b‖∞` that a solved spline accepts, relative to the magnitude of the data. Calibrated:
+/// the measured residual of the well-conditioned systems of the battery is below `1e-11` (12 to 300 points), and a
+/// system that loses its pivot to rounding gives a residual of the order of the data.
+const TPS_RESIDUAL_TOL: f64 = 1.0e-7;
+
+/// The shift and the scale of the polynomial domain of the spline, as SciPy builds them from the coordinates.
+fn tps_domain(xy: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
     let mut mins = [f64::INFINITY; 2];
     let mut maxs = [f64::NEG_INFINITY; 2];
-    for p in points {
+    for p in xy {
         for k in 0..2 {
             mins[k] = mins[k].min(p[k]);
             maxs[k] = maxs[k].max(p[k]);
@@ -614,27 +874,34 @@ fn tps_solve(points: &[[f64; 3]], id: &str) -> Result<Kernel, String> {
             *s = 1.0;
         }
     }
-    let mut lhs = vec![0.0_f64; m * m];
-    let mut rhs = vec![0.0_f64; m];
-    for (i, pi) in points.iter().enumerate() {
-        for (j, pj) in points.iter().enumerate().take(i + 1) {
-            let v = kernel_tps(xy(*pi), xy(*pj));
-            lhs[i * m + j] = v;
-            lhs[j * m + i] = v;
+    (shift, scale)
+}
+
+/// The largest absolute residual of the solved system, recomputed from the coordinates (the matrix was overwritten by
+/// its factorization).
+fn tps_residual(
+    xy: &[[f64; 2]],
+    shift: &[f64; 2],
+    scale: &[f64; 2],
+    solution: &[f64],
+    rhs: &[f64],
+) -> f64 {
+    let n = xy.len();
+    let mut worst = 0.0_f64;
+    for i in 0..n {
+        let mut s = rhs[i];
+        for (j, pj) in xy.iter().enumerate() {
+            s -= solution[j] * kernel_tps(xy[i], *pj);
         }
-        let hat = [(pi[0] - shift[0]) / scale[0], (pi[1] - shift[1]) / scale[1]];
-        for (k, mono) in [1.0, hat[0], hat[1]].into_iter().enumerate() {
-            lhs[i * m + n + k] = mono;
-            lhs[(n + k) * m + i] = mono;
+        s -= solution[n];
+        s -= solution[n + 1] * ((xy[i][0] - shift[0]) / scale[0]);
+        s -= solution[n + 2] * ((xy[i][1] - shift[1]) / scale[1]);
+        if !s.is_finite() {
+            return f64::INFINITY;
         }
-        rhs[i] = pi[2];
+        worst = worst.max(s.abs());
     }
-    lu_solve(&mut lhs, &mut rhs, m).map_err(|why| format!("la grilla '{id}': {why}"))?;
-    Ok(Kernel::Tps {
-        weights: rhs,
-        shift,
-        scale,
-    })
+    worst
 }
 
 /// Solves `a·x = b` in place with LU and partial pivoting. `Err` when the matrix is singular.
@@ -689,7 +956,9 @@ fn lu_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Result<(), &'static str> 
 // -------------------------------------------------------------------------------------------------- the predicates
 
 /// The exact sign of the geometric predicates, with Shewchuk's adaptive scheme (a filter of `f64` and, when the
-/// filter cannot decide, expansion arithmetic). `0` means exactly collinear or exactly cocircular.
+/// filter cannot decide, expansion arithmetic). `0` means exactly collinear or exactly cocircular. The `try_*`
+/// variants answer `None` when the arithmetic cannot be trusted (a non-finite product or a difference under
+/// [`MIN_DIFF`]), so that a caller rejects the grid instead of deciding with a wrong sign.
 mod exact {
     /// `2^-53`, the unit roundoff of `f64`.
     const EPS: f64 = 1.110_223_024_625_156_5e-16;
@@ -697,37 +966,87 @@ mod exact {
     const CCW_ERR: f64 = (3.0 + 16.0 * EPS) * EPS;
     /// Shewchuk's `iccerrboundA`.
     const ICC_ERR: f64 = (10.0 + 96.0 * EPS) * EPS;
+    /// `2^-200`. Below it a difference makes the expansion arithmetic inexact: the product of two differences falls
+    /// under `2^-400` and the error term of `two_product` under the normal range, so the sign of the expansion stops
+    /// being exact. Above it the products of the in-circle determinant (degree 4) keep their error terms above
+    /// `2^-853`, and the coordinates are normalized so that they cannot overflow.
+    pub(super) const MIN_DIFF: f64 = 6.223_015_277_861_142e-61;
+
+    /// Whether a difference can enter the exact arithmetic.
+    fn safe(d: f64) -> bool {
+        d == 0.0 || (d.abs() >= MIN_DIFF && d.is_finite())
+    }
 
     /// The sign of the orientation of `(a, b, c)`: `1` when `c` is strictly to the left of `a → b`, `-1` when it is
-    /// strictly to the right, `0` when the three are collinear.
-    pub(super) fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
-        let det_left = (a[0] - c[0]) * (b[1] - c[1]);
-        let det_right = (a[1] - c[1]) * (b[0] - c[0]);
+    /// strictly to the right, `0` when the three are collinear. `None` when the arithmetic cannot be trusted.
+    pub(super) fn try_orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<i32> {
+        let (acx, bcy, acy, bcx) = (a[0] - c[0], b[1] - c[1], a[1] - c[1], b[0] - c[0]);
+        let det_left = acx * bcy;
+        let det_right = acy * bcx;
         let det = det_left - det_right;
         let bound = CCW_ERR * (det_left.abs() + det_right.abs());
-        if det > bound {
-            return 1;
+        if det.is_finite() && bound.is_finite() && bound >= f64::MIN_POSITIVE {
+            if det > bound {
+                return Some(1);
+            }
+            if -det > bound {
+                return Some(-1);
+            }
         }
-        if -det > bound {
-            return -1;
+        if !(safe(acx) && safe(bcy) && safe(acy) && safe(bcx)) {
+            return None;
         }
-        let (acx, bcy, acy, bcx) = (
-            diff(a[0], c[0]),
-            diff(b[1], c[1]),
-            diff(a[1], c[1]),
-            diff(b[0], c[0]),
-        );
-        let left = product(&acx, &bcy);
-        let right = product(&acy, &bcx);
-        sign(&sum(&left, &negate(&right)))
+        let left = product(&diff(a[0], c[0]), &diff(b[1], c[1]));
+        let right = product(&diff(a[1], c[1]), &diff(b[0], c[0]));
+        let e = sum(&left, &negate(&right));
+        if e.iter().any(|x| !x.is_finite()) {
+            return None;
+        }
+        Some(sign(&e))
+    }
+
+    /// The sign of the orientation of `(a, b, c)`, `0` when the arithmetic cannot be trusted (the tests use it in the
+    /// safe domain).
+    #[cfg(test)]
+    pub(super) fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
+        try_orient2d(a, b, c).unwrap_or(0)
+    }
+
+    /// The determinant of the orientation of `(a, b, c)` as a value: the filtered `f64` when the filter decides, the
+    /// exact expansion otherwise. It is the same arithmetic as [`try_orient2d`], so the barycentric coordinates of a
+    /// query agree with the predicates that located it (E20d §3).
+    pub(super) fn orient2d_value(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<f64> {
+        let (acx, bcy, acy, bcx) = (a[0] - c[0], b[1] - c[1], a[1] - c[1], b[0] - c[0]);
+        let det_left = acx * bcy;
+        let det_right = acy * bcx;
+        let det = det_left - det_right;
+        let bound = CCW_ERR * (det_left.abs() + det_right.abs());
+        if det.is_finite()
+            && bound.is_finite()
+            && bound >= f64::MIN_POSITIVE
+            && (det > bound || -det > bound)
+        {
+            return Some(det);
+        }
+        if !(safe(acx) && safe(bcy) && safe(acy) && safe(bcx)) {
+            return None;
+        }
+        let left = product(&diff(a[0], c[0]), &diff(b[1], c[1]));
+        let right = product(&diff(a[1], c[1]), &diff(b[0], c[0]));
+        let v = approx(&sum(&left, &negate(&right)));
+        if v.is_finite() { Some(v) } else { None }
     }
 
     /// The sign of the in-circle determinant of `(a, b, c)` (counter-clockwise) and `d`: `1` when `d` is strictly
-    /// inside the circumcircle, `-1` when it is strictly outside, `0` when the four are cocircular.
-    pub(super) fn incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> i32 {
+    /// inside the circumcircle, `-1` when it is strictly outside, `0` when the four are cocircular. `None` when the
+    /// arithmetic cannot be trusted.
+    pub(super) fn try_incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<i32> {
         let (adx, ady) = (a[0] - d[0], a[1] - d[1]);
         let (bdx, bdy) = (b[0] - d[0], b[1] - d[1]);
         let (cdx, cdy) = (c[0] - d[0], c[1] - d[1]);
+        if !(safe(adx) && safe(ady) && safe(bdx) && safe(bdy) && safe(cdx) && safe(cdy)) {
+            return None;
+        }
         let (bdxcdy, cdxbdy) = (bdx * cdy, cdx * bdy);
         let (cdxady, adxcdy) = (cdx * ady, adx * cdy);
         let (adxbdy, bdxady) = (adx * bdy, bdx * ady);
@@ -739,11 +1058,13 @@ mod exact {
             + (cdxady.abs() + adxcdy.abs()) * blift
             + (adxbdy.abs() + bdxady.abs()) * clift;
         let bound = ICC_ERR * permanent;
-        if det > bound {
-            return 1;
-        }
-        if -det > bound {
-            return -1;
+        if det.is_finite() && bound.is_finite() {
+            if det > bound {
+                return Some(1);
+            }
+            if -det > bound {
+                return Some(-1);
+            }
         }
         let (adx, ady) = (diff(a[0], d[0]), diff(a[1], d[1]));
         let (bdx, bdy) = (diff(b[0], d[0]), diff(b[1], d[1]));
@@ -754,10 +1075,21 @@ mod exact {
         let bc = sum(&product(&bdx, &cdy), &negate(&product(&cdx, &bdy)));
         let ca = sum(&product(&cdx, &ady), &negate(&product(&adx, &cdy)));
         let ab = sum(&product(&adx, &bdy), &negate(&product(&bdx, &ady)));
-        sign(&sum(
+        let e = sum(
             &sum(&product(&alift, &bc), &product(&blift, &ca)),
             &product(&clift, &ab),
-        ))
+        );
+        if e.iter().any(|x| !x.is_finite()) {
+            return None;
+        }
+        Some(sign(&e))
+    }
+
+    /// The sign of the in-circle determinant, `0` when the arithmetic cannot be trusted (the tests use it in the safe
+    /// domain).
+    #[cfg(test)]
+    pub(super) fn incircle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> i32 {
+        try_incircle(a, b, c, d).unwrap_or(0)
     }
 
     /// `a + b` as the sum and its exact error.
@@ -875,6 +1207,11 @@ mod exact {
         }
         0
     }
+
+    /// The value of an expansion of increasing magnitude, added from the smallest component.
+    fn approx(e: &[f64]) -> f64 {
+        e.iter().fold(0.0_f64, |s, &x| s + x)
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------ the tests
@@ -979,7 +1316,7 @@ mod tests {
             exact::incircle(square[0], square[1], square[2], [2.0, 2.0]),
             -1
         );
-        // The determinant of a huge configuration that cancels exactly: the filter cannot decide, the expansion does.
+        // A determinant of a huge configuration that cancels exactly: the filter cannot decide, the expansion does.
         let big = 1.0e7;
         let (p, q, r, s) = (
             [big, big],
@@ -994,8 +1331,74 @@ mod tests {
         );
     }
 
-    /// A deterministic set of points with integer coordinates, sorted by `(x, y)`.
-    fn random_points(n: usize, seed: u64, span: i64) -> Vec<[f64; 3]> {
+    /// The filter cannot decide these: the exact expansions are the only way to the sign (E20d §6).
+    #[test]
+    fn the_predicates_fall_back_to_the_expansions_near_cancellation() {
+        // An orientation determinant of the order of `2^-104` with components of the order of 1.
+        let u = f64::EPSILON;
+        let (a, b, c) = (
+            [-(1.0 + u), -(1.0 + 3.0 * u)],
+            [0.0, 0.0],
+            [1.0 + 2.0 * u, 1.0 + 4.0 * u],
+        );
+        // The filter: `det_left` and `det_right` are the same number, so `det == 0` and the bound is 0.
+        let det_left = (a[0] - c[0]) * (b[1] - c[1]);
+        let det_right = (a[1] - c[1]) * (b[0] - c[0]);
+        assert_eq!(det_left, det_right, "the filter cancels exactly");
+        let exact_sign = exact::try_orient2d(a, b, c).expect("the safe domain decides");
+        assert_eq!(
+            exact_sign,
+            orient_reference(a, b, c, 2.0_f64.powi(56)),
+            "the expansion gives the sign the filter cannot"
+        );
+        // The value follows the sign and is not zero.
+        let value = exact::orient2d_value(a, b, c).expect("the value is computed");
+        assert!(
+            value != 0.0 && (value > 0.0) == (exact_sign > 0),
+            "{value:e}"
+        );
+        // An in-circle determinant that the filter cannot decide either: the unit square with one vertex moved by
+        // `2^-53`, whose determinant is `(1 − u)·u > 0` (strictly inside the circumcircle).
+        let (p, q, r, s) = ([0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [u, 1.0]);
+        let (adx, ady) = (p[0] - s[0], p[1] - s[1]);
+        let (bdx, bdy) = (q[0] - s[0], q[1] - s[1]);
+        let (cdx, cdy) = (r[0] - s[0], r[1] - s[1]);
+        let det = (adx * adx + ady * ady) * (bdx * cdy - cdx * bdy)
+            + (bdx * bdx + bdy * bdy) * (cdx * ady - adx * cdy)
+            + (cdx * cdx + cdy * cdy) * (adx * bdy - bdx * ady);
+        let permanent = ((bdx * cdy).abs() + (cdx * bdy).abs()) * (adx * adx + ady * ady)
+            + ((cdx * ady).abs() + (adx * cdy).abs()) * (bdx * bdx + bdy * bdy)
+            + ((adx * bdy).abs() + (bdx * ady).abs()) * (cdx * cdx + cdy * cdy);
+        assert!(
+            det.abs() <= 10.0 * f64::EPSILON * permanent,
+            "the filter cannot decide this determinant ({det:e} against a bound of {permanent:e})"
+        );
+        assert_eq!(
+            exact::try_incircle(p, q, r, s),
+            Some(1),
+            "the expansion gives the sign the filter cannot: (1 − u)·u > 0"
+        );
+    }
+
+    #[test]
+    fn a_predicate_outside_the_safe_domain_is_not_decided() {
+        // A well-separated determinant can use the filter even when a coordinate difference is tiny.
+        let tiny = exact::MIN_DIFF / 4.0;
+        assert_eq!(
+            exact::try_orient2d([0.0, 0.0], [1.0, 0.0], [0.5, tiny]),
+            Some(1)
+        );
+        // When even the filter's error bound underflows, the expansion must not guess.
+        assert!(exact::try_orient2d([0.0, 0.0], [1.0, 0.0], [0.5, 1e-320]).is_none());
+        assert!(exact::try_incircle([0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [tiny, tiny]).is_none());
+        // The same configuration scaled up by a power of two is inside the domain and is decided.
+        let k = 2.0_f64.powi(210);
+        let s = |p: [f64; 2]| [p[0] * k, p[1] * k];
+        assert!(exact::try_orient2d(s([0.0, 0.0]), s([1.0, 0.0]), s([0.5, tiny])).is_some());
+    }
+
+    /// A deterministic set of points with integer coordinates, sorted by `(x, y)`, and their normalized coordinates.
+    fn random_points(n: usize, seed: u64, span: i64) -> (Vec<[f64; 3]>, Vec<[f64; 2]>) {
         let mut rng = Lcg(seed);
         let mut points: Vec<[f64; 3]> = (0..n)
             .map(|k| {
@@ -1008,30 +1411,31 @@ mod tests {
             .collect();
         points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
         points.dedup_by(|a, b| a[0] == b[0] && a[1] == b[1]);
-        points
+        let xy = normalize(&points).expect("the points are in the safe domain");
+        (points, xy)
     }
 
     #[test]
     fn the_triangulation_is_delaunay_and_consistent() {
         for (n, seed, span) in [(12, 11, 20), (40, 22, 100), (120, 33, 400)] {
-            let points = random_points(n, seed, span);
+            let (points, xy) = random_points(n, seed, span);
             assert!(points.len() >= 3);
-            let hull = convex_hull(&points);
-            let mesh = build_mesh(&points, &hull).expect("the triangulation is built");
+            let hull = convex_hull(&xy);
+            let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
             // Every triangle is counter-clockwise and no other point is strictly inside its circumcircle.
             for tri in &mesh.tri {
-                let (a, b, c) = (xy(points[tri[0]]), xy(points[tri[1]]), xy(points[tri[2]]));
+                let (a, b, c) = (xy[tri[0]], xy[tri[1]], xy[tri[2]]);
                 assert_eq!(
                     exact::orient2d(a, b, c),
                     1,
                     "the triangle {tri:?} is counter-clockwise"
                 );
-                for (k, p) in points.iter().enumerate() {
+                for (k, p) in xy.iter().enumerate() {
                     if tri.contains(&k) {
                         continue;
                     }
                     assert!(
-                        exact::incircle(a, b, c, xy(*p)) <= 0,
+                        exact::incircle(a, b, c, *p) <= 0,
                         "the point {k} is inside the circumcircle of {tri:?}"
                     );
                 }
@@ -1050,7 +1454,7 @@ mod tests {
                 }
             }
             // Every point is a vertex of the mesh, and the area of the triangles is the area of the hull.
-            let mut used = vec![false; points.len()];
+            let mut used = vec![false; xy.len()];
             for tri in &mesh.tri {
                 for &v in tri {
                     used[v] = true;
@@ -1066,11 +1470,11 @@ mod tests {
             let triangles_area: f64 = mesh
                 .tri
                 .iter()
-                .map(|tri| area(xy(points[tri[0]]), xy(points[tri[1]]), xy(points[tri[2]])))
+                .map(|tri| area(xy[tri[0]], xy[tri[1]], xy[tri[2]]))
                 .sum();
             let mut hull_area = 0.0;
             for i in 0..hull.len() {
-                let (a, b) = (xy(points[hull[i]]), xy(points[hull[(i + 1) % hull.len()]]));
+                let (a, b) = (xy[hull[i]], xy[hull[(i + 1) % hull.len()]]);
                 hull_area += 0.5 * (a[0] * b[1] - b[0] * a[1]);
             }
             assert!(
@@ -1078,14 +1482,14 @@ mod tests {
                 "the triangles cover the hull: {triangles_area} vs {hull_area}"
             );
             // Euler: `T = 2n − 2 − h`, with `h` the points of the boundary of the hull.
-            let mut on_boundary = vec![false; points.len()];
+            let mut on_boundary = vec![false; xy.len()];
             for &h in &hull {
                 on_boundary[h] = true;
             }
             for i in 0..hull.len() {
-                let (a, b) = (points[hull[i]], points[hull[(i + 1) % hull.len()]]);
-                for (k, p) in points.iter().enumerate() {
-                    if exact::orient2d(xy(a), xy(b), xy(*p)) == 0
+                let (a, b) = (xy[hull[i]], xy[hull[(i + 1) % hull.len()]]);
+                for (k, p) in xy.iter().enumerate() {
+                    if exact::orient2d(a, b, *p) == 0
                         && p[0] >= a[0].min(b[0])
                         && p[0] <= a[0].max(b[0])
                         && p[1] >= a[1].min(b[1])
@@ -1098,22 +1502,60 @@ mod tests {
             let h = on_boundary.iter().filter(|&&b| b).count();
             assert_eq!(
                 mesh.tri.len(),
-                2 * points.len() - 2 - h,
+                2 * xy.len() - 2 - h,
                 "Euler with {h} points in the boundary of the hull"
+            );
+        }
+    }
+
+    /// The incremental construction also handles the points that arrive outside the current hull, including the ones
+    /// collinear with a boundary edge (E20d §2).
+    #[test]
+    fn the_triangulation_of_a_curved_hull_is_delaunay_and_covers_it() {
+        for n in [147_usize, 200, 400] {
+            let points: Vec<[f64; 3]> = (0..n)
+                .map(|k| {
+                    let x = -((n - 1 - k) as f64);
+                    [x, -x * x, 10.0]
+                })
+                .collect();
+            let xy = normalize(&points).expect("the safe domain");
+            let hull = convex_hull(&xy);
+            let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
+            assert!(mesh.is_delaunay(&xy).expect("decided"));
+            for tri in &mesh.tri {
+                assert_eq!(exact::orient2d(xy[tri[0]], xy[tri[1]], xy[tri[2]]), 1);
+            }
+            let area = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
+                0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+            };
+            let triangles_area: f64 = mesh
+                .tri
+                .iter()
+                .map(|tri| area(xy[tri[0]], xy[tri[1]], xy[tri[2]]))
+                .sum();
+            let mut hull_area = 0.0;
+            for i in 0..hull.len() {
+                let (a, b) = (xy[hull[i]], xy[hull[(i + 1) % hull.len()]]);
+                hull_area += 0.5 * (a[0] * b[1] - b[0] * a[1]);
+            }
+            assert!(
+                (triangles_area - hull_area).abs() <= 1e-9 * hull_area.abs(),
+                "{n} points: {triangles_area} vs {hull_area}"
             );
         }
     }
 
     #[test]
     fn the_hull_is_counter_clockwise_and_extreme() {
-        let points = random_points(60, 44, 200);
-        let hull = convex_hull(&points);
+        let (_, xy) = random_points(60, 44, 200);
+        let hull = convex_hull(&xy);
         assert!(hull.len() >= 3);
         for i in 0..hull.len() {
-            let (a, b) = (xy(points[hull[i]]), xy(points[hull[(i + 1) % hull.len()]]));
-            for p in &points {
+            let (a, b) = (xy[hull[i]], xy[hull[(i + 1) % hull.len()]]);
+            for p in &xy {
                 assert!(
-                    exact::orient2d(a, b, xy(*p)) >= 0,
+                    exact::orient2d(a, b, *p) >= 0,
                     "every point is to the left of the edge {i} of the hull"
                 );
             }
@@ -1121,9 +1563,9 @@ mod tests {
         // No point of the hull is on the segment of two other consecutive vertices (only extreme vertices).
         for i in 0..hull.len() {
             let (a, b, c) = (
-                xy(points[hull[i]]),
-                xy(points[hull[(i + 1) % hull.len()]]),
-                xy(points[hull[(i + 2) % hull.len()]]),
+                xy[hull[i]],
+                xy[hull[(i + 1) % hull.len()]],
+                xy[hull[(i + 2) % hull.len()]],
             );
             assert_eq!(
                 exact::orient2d(a, b, c),
@@ -1144,5 +1586,32 @@ mod tests {
         let mut a = vec![1.0, 2.0, 2.0, 4.0];
         let mut b = vec![1.0, 2.0];
         assert!(lu_solve(&mut a, &mut b, 2).is_err());
+    }
+
+    /// The normalization is exact and keeps every predicate decidable at the scales that overflow the raw products
+    /// (E20d §4).
+    #[test]
+    fn the_normalization_keeps_the_signs_at_every_scale() {
+        for k in [-150, -78, -20, 0, 20, 78, 150, 300] {
+            let s = 10f64.powi(k);
+            let points = vec![
+                [0.0, 0.0, 0.0],
+                [2.0 * s, 0.0, 0.0],
+                [2.0 * s, 1.0 * s, 100.0],
+                [0.0, 0.9 * s, 100.0],
+            ];
+            let xy = normalize(&points).expect("the scale is in the safe domain");
+            // The in-circle test that the raw arithmetic cannot decide (degree 4) is decided here: the fourth point
+            // is strictly inside the circumcircle of the first three, so the diagonal must be flipped.
+            let inside = exact::try_incircle(xy[0], xy[1], xy[2], xy[3]);
+            assert_eq!(
+                inside,
+                Some(1),
+                "the point 3 is inside the circumcircle of 0, 1, 2 at the scale 1e{k}"
+            );
+            let hull = convex_hull(&xy);
+            let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
+            assert!(mesh.is_delaunay(&xy).expect("decided"));
+        }
     }
 }
