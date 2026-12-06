@@ -374,8 +374,8 @@ fn e20f_3_the_close_pair_variants_offset_and_scaled_are_the_oracle_or_refused() 
                 [10.0, 0.0, 2e-6],
                 [0.0, 10.0, 3e-6],
                 [10.0, 10.0, 4e-6],
-                [5.0, 5.0, 2.5e-6],
-                [5.0 + 1e-7, 5.0, 2.51e-6],
+                [5.0, 5.0, 2.5e-06],
+                [5.0 + 1e-7, 5.0, 2.51e-06],
             ]
             .to_vec(),
             -0.007380765522701388,
@@ -419,32 +419,33 @@ fn close_pair(d: f64) -> Vec<[f64; 3]> {
     ]
 }
 
-/// Un sistema razonablemente condicionado con dos puntos cercanos (1 mm en una grilla de 10 m) es el oráculo dentro;
-/// el par a 1e-4 se rechaza en la construcción. Lejos de los datos la evaluación misma cancela términos de 1e11
-/// hasta 112: su redondeo está acotado por 2,5e-8 del rango, por encima de la tolerancia, así que esa consulta se
-/// rechaza con su cota (el oráculo daría 112,25714869090415, a 3e-9 del rango).
+/// Two points `d` apart in a 10 m grid: at 1 mm and at 0.1 mm the spline is the oracle (100 digits), inside and
+/// extrapolated; at 0.01 mm the estimate at a node exceeds the tolerance and the grid is refused when it is built.
+/// (E20h: before the exact residual, 0.1 mm was refused as singular and the old value was off by 34 % of the range.)
 #[test]
 fn e20f_3_a_moderately_close_pair_is_accurate_and_a_tighter_one_is_refused() {
-    let model = tps(close_pair(1e-3)).expect("1 mm in a 10 m grid is a sound system");
-    for (q, expected) in [([2.5, 2.5], 2.8785367135363793), ([5.0, 5.0], 25.0)] {
-        let g = model
-            .interpolate(q[0], q[1])
-            .unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
-        assert!(
-            (g.value - expected).abs() <= 1e-9 * 30.0,
-            "{q:?}: {} vs {expected}",
-            g.value
-        );
+    for (d, inside, far) in [
+        (1e-3, 2.8785367135363793, 112.25714869090415),
+        (1e-4, -100.62733333813316, -1284.00591074195),
+    ] {
+        let model = tps(close_pair(d)).unwrap_or_else(|e| panic!("d={d:e}: {e}"));
+        for (q, expected) in [([2.5, 2.5], inside), ([100.0, 100.0], far)] {
+            let g = model
+                .interpolate(q[0], q[1])
+                .unwrap_or_else(|e| panic!("d={d:e} {q:?}: {e:?}"));
+            assert!(
+                (g.value - expected).abs() <= 1e-9 * 30.0,
+                "d={d:e} {q:?}: {} vs {expected}",
+                g.value
+            );
+        }
+        let g = model.interpolate(5.0, 5.0).unwrap();
+        assert!((g.value - 25.0).abs() <= 1e-9 * 30.0, "{g:?}");
     }
-    match model.interpolate(100.0, 100.0) {
-        Err(OgsError::InvalidModel(why)) => assert!(why.contains("fiable"), "{why}"),
-        Ok(g) => assert!((g.value - 112.25714869090415).abs() <= 1e-9 * 30.0, "{g:?}"),
-        Err(other) => panic!("{other:?}"),
-    }
-    let err = tps(close_pair(1e-4))
-        .expect_err("two points 0.1 mm apart with different values are numerically singular");
+    let err = tps(close_pair(1e-5))
+        .expect_err("two points 0.01 mm apart: the estimate at a node exceeds the tolerance");
     assert!(
-        err.contains("la grilla 'e20f'") && err.contains("condicionad"),
+        err.contains("la grilla 'e20f'") && err.contains("fiable"),
         "{err}"
     );
 }
@@ -488,9 +489,9 @@ fn e20f_3_the_verdict_does_not_depend_on_the_scale_or_offset_of_the_values() {
     );
 }
 
-/// El clúster de cuatro puntos de la sonda 3b del revisor: a 1 cm en una grilla de 10 m es el oráculo dentro y fuera;
-/// a 1 mm, el interior es el oráculo y la extrapolación lejana se rechaza con su cota; a 0,1 mm se rechaza en la
-/// construcción. El veredicto no depende de cómo se presenten los datos, solo de la geometría y de la cota.
+/// The cluster of four points of the reviewer's probe 3b: at 1 cm, 1 mm and 0.1 mm in a 10 m grid it is the oracle
+/// (100 digits), inside and extrapolated; at 0.03 mm the estimate at a node exceeds the tolerance and the grid is
+/// refused when it is built.
 #[test]
 fn e20f_3_a_cluster_of_four_points_is_the_oracle_or_refused() {
     let cluster = |r: f64| {
@@ -505,37 +506,32 @@ fn e20f_3_a_cluster_of_four_points_is_the_oracle_or_refused() {
             [5.0 + r, 5.0 + r, 25.1],
         ]
     };
-    let model = tps(cluster(1e-2)).expect("1 cm in a 10 m grid");
-    for (q, expected) in [
-        ([2.5, 2.5], 16.07368563939997),
-        ([20.0, 20.0], 67.1684494467966),
+    for (r, inside, far) in [
+        (1e-2, 16.07368563939997, 67.1684494467966),
+        (1e-3, 2.6213458452398712, 41.20332031771772),
+        (1e-4, -104.0529538452953, -164.46656686103833),
     ] {
-        let g = model
-            .interpolate(q[0], q[1])
-            .unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
-        assert!(
-            (g.value - expected).abs() <= 1e-9 * 30.0,
-            "{q:?}: {} vs {expected}",
-            g.value
-        );
+        let model = tps(cluster(r)).unwrap_or_else(|e| panic!("r={r:e}: {e}"));
+        for (q, expected) in [([2.5, 2.5], inside), ([20.0, 20.0], far)] {
+            let g = model
+                .interpolate(q[0], q[1])
+                .unwrap_or_else(|e| panic!("r={r:e} {q:?}: {e:?}"));
+            assert!(
+                (g.value - expected).abs() <= 1e-9 * 30.0,
+                "r={r:e} {q:?}: {} vs {expected}",
+                g.value
+            );
+        }
     }
-    let model = tps(cluster(1e-3)).expect("1 mm in a 10 m grid");
-    let g = model.interpolate(2.5, 2.5).unwrap();
-    assert!((g.value - 2.6213458452398712).abs() <= 1e-9 * 30.0, "{g:?}");
-    match model.interpolate(20.0, 20.0) {
-        Err(OgsError::InvalidModel(why)) => assert!(why.contains("fiable"), "{why}"),
-        Ok(g) => assert!((g.value - 41.20332031771772).abs() <= 1e-9 * 30.0, "{g:?}"),
-        Err(other) => panic!("{other:?}"),
-    }
-    let err = tps(cluster(1e-4)).expect_err("0.1 mm in a 10 m grid");
+    let err = tps(cluster(3e-5)).expect_err("0.03 mm in a 10 m grid");
     assert!(
-        err.contains("la grilla 'e20f'") && err.contains("condicionad"),
+        err.contains("la grilla 'e20f'") && err.contains("fiable"),
         "{err}"
     );
 }
 
 /// La spline exacta de datos casi colineales puede ser enorme fuera de la recta: cinco sondeos sobre una recta y uno
-/// a 1 cm dan 1034 kPa a 10 m de la recta, y a 1e-6 m dan 1e7 kPa, para datos de 10 a 60. La cota certifica que es
+/// a 1 cm dan 1034 kPa a 10 m de la recta, y a 1e-6 m dan 1e7 kPa, para datos de 10 a 60. La cota estimada dice que es
 /// la spline del contrato (oráculo a 100 dígitos), no su sentido físico; la documentación lo dice y recomienda `tin`.
 #[test]
 fn e20f_2_a_line_of_boreholes_with_one_off_it_is_the_exact_spline_with_its_bound() {
