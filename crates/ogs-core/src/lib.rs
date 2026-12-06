@@ -1067,7 +1067,10 @@ fn drawdown_report(
     }
     MethodReport {
         method,
-        fos: result.fos.is_finite().then_some(result.fos),
+        // E20j §1: `fos` is the final factor of safety, the one of the block `rapid_drawdown`: `null` unless the stage that
+        // governs converged. A solver may keep a finite last iterate (Bishop keeps the midpoint of its bisection when it does
+        // not converge, and its root when the stage is invalid): it stays labeled in `rapid_drawdown.stages[]`, not here.
+        fos: report.fos_final,
         status: result.status,
         iterations: result.iterations,
         lambda: result.lambda,

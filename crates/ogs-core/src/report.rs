@@ -201,7 +201,9 @@ pub struct RapidDrawdownReport {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MethodReport {
     pub method: MethodKind,
-    /// Factor of safety; `None` (JSON `null`) when it is not finite. `status` and `warnings` say why.
+    /// Factor of safety; `None` (JSON `null`) when it is not finite. `status` and `warnings` say why. With a rapid
+    /// drawdown it is the final factor of safety (`rapid_drawdown.fos_final`), so it is `None` unless the stage that
+    /// governs converged (E20j §1); the intermediate value of a stage that did not stays in `rapid_drawdown.stages[]`.
     pub fos: Option<f64>,
     pub status: SolveStatus,
     pub iterations: usize,
