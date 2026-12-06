@@ -1,0 +1,906 @@
+{
+ "id": "AG2-USACE-G5-ACE1970",
+ "capability": "rapid_drawdown.usace_2_stage + sueco modificado (θ = 19,4°)",
+ "source": "USACE EM 1110-2-1902 (2003), ap. G, §G-2 y §G-5, figs. G-7 a G-9 (resumen §G-8: 1,35); Slide2 Verification #95 (pp. 307-308)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "usace-g5-before",
+   "title": "USACE G-5 antes"
+  },
+  "units": "imperial",
+  "materials": [
+   {
+    "id": "dam",
+    "name": "Dam",
+    "model": "mohr_coulomb",
+    "unit_weight": 135.0,
+    "cohesion": 0.0,
+    "friction_angle": 30.0,
+    "drawdown": {
+     "c_r": 1200.0,
+     "phi_r": 16.0
+    }
+   }
+  ],
+  "regions": [
+   {
+    "material": "dam",
+    "polygon": [
+     [
+      0,
+      -20
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      222,
+      74
+     ],
+     [
+      312,
+      110
+     ],
+     [
+      380,
+      110
+     ],
+     [
+      380,
+      -20
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 62.4,
+   "piezometric_line": [
+    [
+     0,
+     24.0
+    ],
+    [
+     380,
+     24.0
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 12,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 169.5,
+    "yc": 210.0,
+    "r": 210.0
+   },
+   "rapid_drawdown": {
+    "method": "usace_2_stage",
+    "piezometric_line_before": [
+     [
+      0,
+      103
+     ],
+     [
+      380,
+      103
+     ]
+    ],
+    "stage3": false,
+    "kc_policy": "clamp",
+    "interslice": "constant_theta",
+    "theta": 19.4
+   }
+  }
+ },
+ "stage_models": {
+  "before": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "usace-g5-before",
+    "title": "USACE G-5 antes"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "dam",
+     "name": "Dam",
+     "model": "mohr_coulomb",
+     "unit_weight": 135.0,
+     "cohesion": 0.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "dam",
+     "polygon": [
+      [
+       0,
+       -20
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       222,
+       74
+      ],
+      [
+       312,
+       110
+      ],
+      [
+       380,
+       110
+      ],
+      [
+       380,
+       -20
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      103
+     ],
+     [
+      380,
+      103
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 12,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 169.5,
+     "yc": 210.0,
+     "r": 210.0
+    }
+   }
+  },
+  "after": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "usace-g5-after",
+    "title": "USACE G-5 despues"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "dam",
+     "name": "Dam",
+     "model": "mohr_coulomb",
+     "unit_weight": 135.0,
+     "cohesion": 0.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "dam",
+     "polygon": [
+      [
+       0,
+       -20
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       222,
+       74
+      ],
+      [
+       312,
+       110
+      ],
+      [
+       380,
+       110
+      ],
+      [
+       380,
+       -20
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      24.0
+     ],
+     [
+      380,
+      24.0
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 12,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 169.5,
+     "yc": 210.0,
+     "r": 210.0
+    }
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 169.5,
+  "yc": 210.0,
+  "r": 210.0
+ },
+ "slices": {
+  "before": [
+   {
+    "x_left": 72.00705346482536,
+    "x_right": 95.51995343660607,
+    "y_base_left": 24.002351154941806,
+    "y_base_right": 13.462592083649213,
+    "y_top_mid": 27.92116781690524,
+    "width": 23.512899971780712,
+    "alpha": -0.4214012721855638,
+    "base_length": 25.767091150610305,
+    "weight": 29167.14076633971,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 5258.29377095596,
+    "material": 0,
+    "weight_extra": 110156.03483783918,
+    "h_force": -36718.678279279724,
+    "h_moment_base": -312361.17001803947,
+    "driving_extra": -31955.85557079072
+   },
+   {
+    "x_left": 95.51995343660607,
+    "x_right": 119.03285340838679,
+    "y_base_left": 13.462592083649213,
+    "y_base_right": 6.154305625797861,
+    "y_top_mid": 35.75880114083214,
+    "width": 23.512899971780712,
+    "alpha": -0.3013538705336492,
+    "base_length": 24.62250019865933,
+    "weight": 82372.68506732525,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 5815.1527914652515,
+    "material": 0,
+    "weight_extra": 98656.62036411349,
+    "h_force": -32885.540121371145,
+    "h_moment_base": -828355.7418005072,
+    "driving_extra": -27405.007358795272
+   },
+   {
+    "x_left": 119.03285340838679,
+    "x_right": 142.5457533801675,
+    "y_base_left": 6.154305625797861,
+    "y_base_right": 1.7370205985777147,
+    "y_top_mid": 43.59643446475905,
+    "width": 23.512899971780712,
+    "alpha": -0.18570193020482667,
+    "base_length": 23.92423190187448,
+    "weight": 125861.12378328909,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 6180.990621799482,
+    "material": 0,
+    "weight_extra": 87157.20589038782,
+    "h_force": -29052.401963462602,
+    "h_moment_base": -1126914.5380282146,
+    "driving_extra": -23140.280397863073
+   },
+   {
+    "x_left": 142.5457533801675,
+    "x_right": 166.0586533519482,
+    "y_base_left": 1.7370205985777147,
+    "y_base_right": 0.028199195111085373,
+    "y_top_mid": 51.43406778868595,
+    "width": 23.512899971780712,
+    "alpha": -0.07254836110875208,
+    "base_length": 23.574913269658303,
+    "weight": 160462.53533320493,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 6372.125142436909,
+    "material": 0,
+    "weight_extra": 75657.79141666213,
+    "h_force": -25219.263805554037,
+    "h_moment_base": -1249834.9428616755,
+    "driving_extra": -19161.674687994102
+   },
+   {
+    "x_left": 166.0586533519482,
+    "x_right": 189.57155332372892,
+    "y_base_left": 0.028199195111085373,
+    "y_base_right": 0.961408474002809,
+    "y_top_mid": 59.27170111261286,
+    "width": 23.512899971780712,
+    "alpha": 0.03966842602353967,
+    "base_length": 23.531411870968878,
+    "weight": 186572.0663573254,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 6396.324240723647,
+    "material": 0,
+    "weight_extra": 64158.37694293646,
+    "h_force": -21386.1256476455,
+    "h_moment_base": -1231974.5008992231,
+    "driving_extra": -15469.19022918838
+   },
+   {
+    "x_left": 189.57155332372892,
+    "x_right": 213.08445329550963,
+    "y_base_left": 0.961408474002809,
+    "y_base_right": 4.572651696684886,
+    "y_top_mid": 67.10933443653975,
+    "width": 23.512899971780712,
+    "alpha": 0.1523948044423959,
+    "base_length": 23.788601108437053,
+    "weight": 204238.01243207793,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 6254.537322674544,
+    "material": 0,
+    "weight_extra": 52658.962469210775,
+    "h_force": -17552.987489736934,
+    "h_moment_base": -1104364.053869355,
+    "driving_extra": -12062.827021445884
+   },
+   {
+    "x_left": 213.08445329550963,
+    "x_right": 222.0,
+    "y_base_left": 4.572651696684886,
+    "y_base_right": 6.6683743241106015,
+    "y_top_mid": 72.51407554925161,
+    "width": 8.915546704490367,
+    "alpha": 0.23087245672046733,
+    "base_length": 9.158549359535778,
+    "weight": 80513.01194106136,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 6076.479988151181,
+    "material": 0,
+    "weight_extra": 16960.23783606124,
+    "h_force": -5653.412612020403,
+    "h_moment_base": -376812.06453983986,
+    "driving_extra": -3707.7595468830355
+   },
+   {
+    "x_left": 222.0,
+    "x_right": 236.59735326729034,
+    "y_base_left": 6.6683743241106015,
+    "y_base_right": 11.007675563793555,
+    "y_top_mid": 76.91947065345808,
+    "width": 14.597353267290345,
+    "alpha": 0.28894693246154635,
+    "base_length": 15.2286656558868,
+    "weight": 134164.20338588353,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 5875.70724349739,
+    "material": 0,
+    "weight_extra": 23756.098096810903,
+    "h_force": -9502.439238724368,
+    "h_moment_base": -639434.922400761,
+    "driving_extra": -6057.592965291052
+   },
+   {
+    "x_left": 236.59735326729034,
+    "x_right": 260.1102532390711,
+    "y_base_left": 11.007675563793555,
+    "y_base_right": 20.554012953688016,
+    "y_top_mid": 84.5415213012723,
+    "width": 23.51289997178074,
+    "alpha": 0.38567171680202816,
+    "base_length": 25.37693879577802,
+    "weight": 218262.99437455012,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 5442.475318254575,
+    "material": 0,
+    "weight_extra": 27082.371468324443,
+    "h_force": -10832.94858732978,
+    "h_moment_base": -713516.2676901786,
+    "driving_extra": -6621.189814902276
+   },
+   {
+    "x_left": 260.1102532390711,
+    "x_right": 283.6231532108518,
+    "y_base_left": 20.554012953688016,
+    "y_base_right": 33.71640490047733,
+    "y_top_mid": 93.94668128998458,
+    "width": 23.512899971780712,
+    "alpha": 0.5103318634759655,
+    "base_length": 26.946336056018257,
+    "weight": 212075.74799590104,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 4733.962962950041,
+    "material": 0,
+    "weight_extra": 13283.074099853584,
+    "h_force": -5313.229639941434,
+    "h_moment_base": -323620.0837051463,
+    "driving_extra": -3085.631163453218
+   },
+   {
+    "x_left": 283.6231532108518,
+    "x_right": 307.1360531826325,
+    "y_base_left": 33.71640490047733,
+    "y_base_right": 51.39256995869471,
+    "y_top_mid": 103.35184127869687,
+    "width": 23.512899971780712,
+    "alpha": 0.6446294752593484,
+    "base_length": 29.416037738762682,
+    "weight": 192985.48344641857,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 3771.7999843938323,
+    "material": 0,
+    "weight_extra": 1476.4563350110488,
+    "h_force": -590.5825340044195,
+    "h_moment_base": -21980.261842726726,
+    "driving_extra": -366.23872989893925
+   },
+   {
+    "x_left": 307.1360531826325,
+    "x_right": 312.0,
+    "y_base_left": 51.39256995869471,
+    "y_base_right": 55.747771490976504,
+    "y_top_mid": 109.0272106365265,
+    "width": 4.863946817367491,
+    "alpha": 0.7302705319788723,
+    "base_length": 6.528840557784288,
+    "weight": 36414.91252517727,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 3084.421346770258,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 312.0,
+    "x_right": 330.6489531544132,
+    "y_base_left": 55.747771490976504,
+    "y_base_right": 75.34854290711618,
+    "y_top_mid": 110.0,
+    "width": 18.64895315441322,
+    "alpha": 0.8102773456873211,
+    "base_length": 27.05501236117361,
+    "weight": 111912.34509301392,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 2336.994990779508,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 330.6489531544132,
+    "x_right": 354.1618531261939,
+    "y_base_left": 75.34854290711618,
+    "y_base_right": 110.0,
+    "y_top_mid": 110.0,
+    "width": 23.512899971780655,
+    "alpha": 0.9746088197380649,
+    "base_length": 41.87576797794795,
+    "weight": 54996.046503846286,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 644.325461297975,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   }
+  ],
+  "after": [
+   {
+    "x_left": 72.00705346482536,
+    "x_right": 95.51995343660607,
+    "y_base_left": 24.002351154941806,
+    "y_base_right": 13.462592083649213,
+    "y_top_mid": 27.92116781690524,
+    "width": 23.512899971780712,
+    "alpha": -0.4214012721855638,
+    "base_length": 25.767091150610305,
+    "weight": 29167.14076633971,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 328.6937709559602,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 95.51995343660607,
+    "x_right": 119.03285340838679,
+    "y_base_left": 13.462592083649213,
+    "y_base_right": 6.154305625797861,
+    "y_top_mid": 35.75880114083214,
+    "width": 23.512899971780712,
+    "alpha": -0.3013538705336492,
+    "base_length": 24.62250019865933,
+    "weight": 82372.68506732525,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 885.5527914652513,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 119.03285340838679,
+    "x_right": 142.5457533801675,
+    "y_base_left": 6.154305625797861,
+    "y_base_right": 1.7370205985777147,
+    "y_top_mid": 43.59643446475905,
+    "width": 23.512899971780712,
+    "alpha": -0.18570193020482667,
+    "base_length": 23.92423190187448,
+    "weight": 125861.12378328909,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 1251.390621799482,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 142.5457533801675,
+    "x_right": 166.0586533519482,
+    "y_base_left": 1.7370205985777147,
+    "y_base_right": 0.028199195111085373,
+    "y_top_mid": 51.43406778868595,
+    "width": 23.512899971780712,
+    "alpha": -0.07254836110875208,
+    "base_length": 23.574913269658303,
+    "weight": 160462.53533320493,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 1442.5251424369094,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 166.0586533519482,
+    "x_right": 189.57155332372892,
+    "y_base_left": 0.028199195111085373,
+    "y_base_right": 0.961408474002809,
+    "y_top_mid": 59.27170111261286,
+    "width": 23.512899971780712,
+    "alpha": 0.03966842602353967,
+    "base_length": 23.531411870968878,
+    "weight": 186572.0663573254,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 1466.7242407236465,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 189.57155332372892,
+    "x_right": 213.08445329550963,
+    "y_base_left": 0.961408474002809,
+    "y_base_right": 4.572651696684886,
+    "y_top_mid": 67.10933443653975,
+    "width": 23.512899971780712,
+    "alpha": 0.1523948044423959,
+    "base_length": 23.788601108437053,
+    "weight": 204238.01243207793,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 1324.9373226745438,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 213.08445329550963,
+    "x_right": 222.0,
+    "y_base_left": 4.572651696684886,
+    "y_base_right": 6.6683743241106015,
+    "y_top_mid": 72.51407554925161,
+    "width": 8.915546704490367,
+    "alpha": 0.23087245672046733,
+    "base_length": 9.158549359535778,
+    "weight": 80513.01194106136,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 1146.8799881511807,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 222.0,
+    "x_right": 236.59735326729034,
+    "y_base_left": 6.6683743241106015,
+    "y_base_right": 11.007675563793555,
+    "y_top_mid": 76.91947065345808,
+    "width": 14.597353267290345,
+    "alpha": 0.28894693246154635,
+    "base_length": 15.2286656558868,
+    "weight": 134164.20338588353,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 946.1072434973903,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 236.59735326729034,
+    "x_right": 260.1102532390711,
+    "y_base_left": 11.007675563793555,
+    "y_base_right": 20.554012953688016,
+    "y_top_mid": 84.5415213012723,
+    "width": 23.51289997178074,
+    "alpha": 0.38567171680202816,
+    "base_length": 25.37693879577802,
+    "weight": 218262.99437455012,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 512.875318254575,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 260.1102532390711,
+    "x_right": 283.6231532108518,
+    "y_base_left": 20.554012953688016,
+    "y_base_right": 33.71640490047733,
+    "y_top_mid": 93.94668128998458,
+    "width": 23.512899971780712,
+    "alpha": 0.5103318634759655,
+    "base_length": 26.946336056018257,
+    "weight": 212075.74799590104,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 283.6231532108518,
+    "x_right": 307.1360531826325,
+    "y_base_left": 33.71640490047733,
+    "y_base_right": 51.39256995869471,
+    "y_top_mid": 103.35184127869687,
+    "width": 23.512899971780712,
+    "alpha": 0.6446294752593484,
+    "base_length": 29.416037738762682,
+    "weight": 192985.48344641857,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 307.1360531826325,
+    "x_right": 312.0,
+    "y_base_left": 51.39256995869471,
+    "y_base_right": 55.747771490976504,
+    "y_top_mid": 109.0272106365265,
+    "width": 4.863946817367491,
+    "alpha": 0.7302705319788723,
+    "base_length": 6.528840557784288,
+    "weight": 36414.91252517727,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 312.0,
+    "x_right": 330.6489531544132,
+    "y_base_left": 55.747771490976504,
+    "y_base_right": 75.34854290711618,
+    "y_top_mid": 110.0,
+    "width": 18.64895315441322,
+    "alpha": 0.8102773456873211,
+    "base_length": 27.05501236117361,
+    "weight": 111912.34509301392,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 330.6489531544132,
+    "x_right": 354.1618531261939,
+    "y_base_left": 75.34854290711618,
+    "y_base_right": 110.0,
+    "y_top_mid": 110.0,
+    "width": 23.512899971780655,
+    "alpha": 0.9746088197380649,
+    "base_length": 41.87576797794795,
+    "weight": 54996.046503846286,
+    "cohesion": 0.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   }
+  ]
+ },
+ "prototype": {
+  "sueco_modificado_19_4_n12": {
+   "fos1": 3.5118,
+   "fos2": 1.3472,
+   "fos3": null,
+   "fos": 1.3472,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  },
+  "sueco_modificado_19_4_n40": {
+   "fos1": 3.4947,
+   "fos2": 1.3433,
+   "fos3": null,
+   "fos": 1.3433,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  },
+  "sueco_modificado_19_4_n100": {
+   "fos1": 3.4907,
+   "fos2": 1.3421,
+   "fos3": null,
+   "fos": 1.3421,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  },
+  "bishop_n12": {
+   "fos1": 2.2237,
+   "fos2": 1.24,
+   "fos3": null,
+   "fos": 1.24,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  },
+  "bishop_n100": {
+   "fos1": 2.1975,
+   "fos2": 1.2331,
+   "fos3": null,
+   "fos": 1.2331,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  },
+  "sueco_modificado_19_4_n12_cota_110_rechazada": {
+   "fos1": 4.0656,
+   "fos2": 1.3105,
+   "fos3": null,
+   "fos": 1.3105,
+   "stage3_active": false,
+   "solves": 2,
+   "n_drained": 0,
+   "n_slices": null,
+   "drained_slices": [],
+   "kc_flags": []
+  }
+ },
+ "oracle": {
+  "Slide2 9.045 (manual público)": {
+   "fos": 1.347,
+   "metodo_de_estabilidad": "corp of eng#1 (fig. 95.2)"
+  }
+ },
+ "published": {
+  "EM §G-8 ejemplo 1": 1.35,
+  "EM etapa 1 (sueco modificado)": 3.49,
+  "Slide2 #95": 1.347
+ },
+ "solo_slide2": false,
+ "notes": [
+  "El 1970 del EM usa el método sueco modificado con fuerzas laterales totales inclinadas 19,4° (pendiente media del talud, 2,84:1); con Bishop el mismo procedimiento da 1,23 (el EM lo advierte en §G-8: el sueco modificado sobreestima el FS).",
+  "El motor no tiene el método sueco modificado: el prototipo lo resuelve en Python (equilibrio de fuerzas, ΣΔZ = 0). Falta decidir si el 1970 se ofrece solo con Bishop/Spencer (el FS de 1,23 no reproduce 1,35) o si se agrega el método sueco modificado.",
+  "σ′c de la etapa 1 (EM §G-2.b): con la regla alternativa de la ayuda de Slide2 (σ′n posterior) no se probó."
+ ]
+}

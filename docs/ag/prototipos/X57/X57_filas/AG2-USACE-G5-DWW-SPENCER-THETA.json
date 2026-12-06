@@ -1,0 +1,384 @@
+{
+ "id": "AG2-USACE-G5-DWW-SPENCER-THETA",
+ "capability": "rapid_drawdown.duncan_3_stage + sueco modificado con θ de Spencer (6,0° / 12,2° / 13,7°)",
+ "source": "USACE EM 1110-2-1902 (2003), ap. G, §G-7, figs. G-12 y G-13 (F = 2,23; 1,52; 1,44; θ por etapa de la tabla de §G-7)",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "usace-g5-before",
+   "title": "USACE G-5 antes"
+  },
+  "units": "imperial",
+  "materials": [
+   {
+    "id": "dam",
+    "name": "Dam",
+    "model": "mohr_coulomb",
+    "unit_weight": 135.0,
+    "cohesion": 0.0,
+    "friction_angle": 30.0,
+    "drawdown": {
+     "c_r": 1200.0,
+     "phi_r": 16.0
+    }
+   }
+  ],
+  "regions": [
+   {
+    "material": "dam",
+    "polygon": [
+     [
+      0,
+      -20
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      222,
+      74
+     ],
+     [
+      312,
+      110
+     ],
+     [
+      380,
+      110
+     ],
+     [
+      380,
+      -20
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 62.4,
+   "piezometric_line": [
+    [
+     0,
+     24.0
+    ],
+    [
+     380,
+     24.0
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 12,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 169.5,
+    "yc": 210.0,
+    "r": 210.0
+   },
+   "rapid_drawdown": {
+    "method": "duncan_3_stage",
+    "piezometric_line_before": [
+     [
+      0,
+      103
+     ],
+     [
+      380,
+      103
+     ]
+    ],
+    "stage3": true,
+    "kc_policy": "clamp",
+    "interslice": "constant_theta_by_stage",
+    "theta": [
+     6.0,
+     12.2,
+     13.7
+    ]
+   }
+  }
+ },
+ "stage_models": {
+  "before": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "usace-g5-before",
+    "title": "USACE G-5 antes"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "dam",
+     "name": "Dam",
+     "model": "mohr_coulomb",
+     "unit_weight": 135.0,
+     "cohesion": 0.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "dam",
+     "polygon": [
+      [
+       0,
+       -20
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       222,
+       74
+      ],
+      [
+       312,
+       110
+      ],
+      [
+       380,
+       110
+      ],
+      [
+       380,
+       -20
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      103
+     ],
+     [
+      380,
+      103
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 12,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 169.5,
+     "yc": 210.0,
+     "r": 210.0
+    }
+   }
+  },
+  "after": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "usace-g5-after",
+    "title": "USACE G-5 despues"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "dam",
+     "name": "Dam",
+     "model": "mohr_coulomb",
+     "unit_weight": 135.0,
+     "cohesion": 0.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "dam",
+     "polygon": [
+      [
+       0,
+       -20
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       222,
+       74
+      ],
+      [
+       312,
+       110
+      ],
+      [
+       380,
+       110
+      ],
+      [
+       380,
+       -20
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      24.0
+     ],
+     [
+      380,
+      24.0
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 12,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 169.5,
+     "yc": 210.0,
+     "r": 210.0
+    }
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 169.5,
+  "yc": 210.0,
+  "r": 210.0
+ },
+ "slices": null,
+ "prototype": {
+  "n12": {
+   "fos1": 2.2288,
+   "fos2": 1.5226,
+   "fos3": 1.4398,
+   "fos": 1.4398,
+   "stage3_active": true,
+   "solves": 3,
+   "n_drained": 2,
+   "n_slices": 14,
+   "drained_slices": [
+    1,
+    14
+   ],
+   "kc_flags": []
+  },
+  "n40": {
+   "fos1": 2.2237,
+   "fos2": 1.5175,
+   "fos3": 1.4352,
+   "fos": 1.4352,
+   "stage3_active": true,
+   "solves": 3,
+   "n_drained": 8,
+   "n_slices": 42,
+   "drained_slices": [
+    1,
+    2,
+    3,
+    4,
+    39,
+    40,
+    41,
+    42
+   ],
+   "kc_flags": []
+  },
+  "n100": {
+   "fos1": 2.2214,
+   "fos2": 1.5163,
+   "fos3": 1.435,
+   "fos": 1.435,
+   "stage3_active": true,
+   "solves": 3,
+   "n_drained": 20,
+   "n_slices": 102,
+   "drained_slices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102
+   ],
+   "kc_flags": []
+  }
+ },
+ "oracle": {
+  "xslope 1.1.0 Spencer": {
+   "n12": {
+    "fos1": 2.2197,
+    "fos2": 1.5217,
+    "fos3": 1.4459,
+    "n_drenadas": 5
+   },
+   "n40": {
+    "fos1": 2.2013,
+    "fos2": 1.5143,
+    "fos3": 1.437,
+    "n_drenadas": 11
+   },
+   "n100": {
+    "fos1": 2.2007,
+    "fos2": 1.5141,
+    "fos3": 1.4356,
+    "n_drenadas": 25
+   }
+  }
+ },
+ "published": {
+  "EM etapa 1": 2.23,
+  "EM etapa 2": 1.52,
+  "EM etapa 3": 1.44
+ },
+ "solo_slide2": false,
+ "notes": [
+  "Spencer propio no implementado en el prototipo: se usa el método sueco modificado con el θ que el EM reporta de Spencer en cada etapa. El FS del motor (CLI) con Spencer en las etapas con resistencia por dovela requiere el solver dentro del motor."
+ ]
+}

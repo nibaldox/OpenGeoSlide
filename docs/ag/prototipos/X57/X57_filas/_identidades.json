@@ -1,0 +1,116 @@
+{
+ "I1_USACE_sin_no_drenados_24_24": {
+  "fos_rd": 2.0204918785430457,
+  "fos_cli_estatico": 2.0204918785430457,
+  "rel": 0.0,
+  "bit_a_bit": true
+ },
+ "I1b_con_no_drenados_24_24_no_es_el_estatico": {
+  "n12": {
+   "fos_estatico": 2.028376,
+   "fos1": 2.028376,
+   "fos2": 2.074192,
+   "fos3": 1.945315,
+   "n_drenadas": 6,
+   "rel_final_vs_estatico": -0.04095
+  },
+  "n40": {
+   "fos_estatico": 2.020492,
+   "fos1": 2.020492,
+   "fos2": 2.063946,
+   "fos3": 1.936864,
+   "n_drenadas": 18,
+   "rel_final_vs_estatico": -0.04139
+  }
+ },
+ "I2_FSrd_menor_o_igual_estatico": {
+  "USACE": {
+   "circulos": 59,
+   "violaciones_FS_RD>estatico": 4,
+   "max_(FS_RD-FS_est)/FS_est": 0.003482,
+   "min_(FS_RD-FS_est)/FS_est": -0.104531
+  },
+  "pilarcitos": {
+   "circulos": 58,
+   "violaciones_FS_RD>estatico": 0,
+   "max_(FS_RD-FS_est)/FS_est": 0.0,
+   "min_(FS_RD-FS_est)/FS_est": -0.463452
+  },
+  "walter_bouldin": {
+   "circulos": 53,
+   "violaciones_FS_RD>estatico": 15,
+   "max_(FS_RD-FS_est)/FS_est": 0.000777,
+   "min_(FS_RD-FS_est)/FS_est": -0.078476
+  }
+ },
+ "I3_Kc1_es_G9": {
+  "max_dif": 0.0,
+  "casos": [
+   {
+    "sigma_c": 100.0,
+    "tau_ff": 1412.0597762624784,
+    "G9": 1412.0597762624784,
+    "kc": 1.0,
+    "dif": 0.0
+   },
+   {
+    "sigma_c": 1000.0,
+    "tau_ff": 1708.648865799054,
+    "G9": 1708.648865799054,
+    "kc": 1.0,
+    "dif": 0.0
+   },
+   {
+    "sigma_c": 5000.0,
+    "tau_ff": 3026.822597072722,
+    "G9": 3026.822597072722,
+    "kc": 1.0,
+    "dif": 0.0
+   },
+   {
+    "sigma_c": 20000.0,
+    "tau_ff": 7969.974089348978,
+    "G9": 7969.974089348978,
+    "kc": 1.0,
+    "dif": 0.0
+   }
+  ],
+  "G5_d_psf": 1379.1054329806368,
+  "G6_psi_deg": 18.239296357678935
+ },
+ "I3b_Kc_igual_Kf_es_G10": {
+  "tau_ff": 577.3502691896259,
+  "G10": 577.3502691896257,
+  "kc": 2.9999999999999996,
+  "kf": 3.0
+ },
+ "I4_acotado_y_respaldo": {
+  "mallas_de_circulos": {
+   "USACE": {},
+   "pilarcitos": {},
+   "walter_bouldin": {
+    "kc_fallback": 151
+   }
+  },
+  "sinteticos": {
+   "USACE_phi30": {
+    "fos1": 2.2006,
+    "banderas_con_acotado": {},
+    "fos_final_con_acotado": 1.4344,
+    "fos_final_sin_acotado": 1.4344,
+    "banderas_sin_acotado": {}
+   },
+   "USACE_phi14_etapa1_inestable": {
+    "fos1": 0.9503,
+    "banderas_con_acotado": {
+     "kc_clamped_kf": 42
+    },
+    "fos_final_con_acotado": 0.5417,
+    "fos_final_sin_acotado": 0.4561,
+    "banderas_sin_acotado": {
+     "kc_out_of_range": 42
+    }
+   }
+  }
+ }
+}

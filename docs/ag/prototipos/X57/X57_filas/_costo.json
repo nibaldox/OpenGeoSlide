@@ -1,0 +1,77 @@
+{
+ "por_modelo": {
+  "USACE_103_24": {
+   "circulos": 59,
+   "iter_estatico": 5.14,
+   "iter_etapa1": 5.88,
+   "iter_etapa2": 1.0,
+   "iter_etapa3": 3.92,
+   "p_etapa3_activa": 1.0,
+   "soluciones_por_superficie_dww": 3.0,
+   "multiplicador_iteraciones_dww": 2.102
+  },
+  "pilarcitos": {
+   "circulos": 58,
+   "iter_estatico": 5.62,
+   "iter_etapa1": 6.26,
+   "iter_etapa2": 1.0,
+   "iter_etapa3": 2.6,
+   "p_etapa3_activa": 0.69,
+   "soluciones_por_superficie_dww": 2.69,
+   "multiplicador_iteraciones_dww": 1.61
+  },
+  "walter_bouldin": {
+   "circulos": 53,
+   "iter_estatico": 4.83,
+   "iter_etapa1": 5.32,
+   "iter_etapa2": 2.66,
+   "iter_etapa3": 3.84,
+   "p_etapa3_activa": 0.962,
+   "soluciones_por_superficie_dww": 2.962,
+   "multiplicador_iteraciones_dww": 2.418
+  },
+  "pumped_storage": {
+   "circulos": 81,
+   "iter_estatico": 4.89,
+   "iter_etapa1": 5.01,
+   "iter_etapa2": 3.67,
+   "iter_etapa3": 3.73,
+   "p_etapa3_activa": 0.593,
+   "soluciones_por_superficie_dww": 2.593,
+   "multiplicador_iteraciones_dww": 2.227
+  }
+ },
+ "bench_motor": {
+  "bishop": {
+   "median_ms": 42.712535,
+   "candidatos": 8054,
+   "us_por_candidato": 5.303269803824187
+  },
+  "spencer": {
+   "median_ms": 137.35945999999998,
+   "candidatos": 8050,
+   "us_por_candidato": 17.06328695652174
+  },
+  "morgenstern_price": {
+   "median_ms": 276.486364,
+   "candidatos": 8026,
+   "us_por_candidato": 34.448836780463495
+  }
+ },
+ "estimacion_factor_RD_sobre_estatico": {
+  "bishop_s=0.50": 1.69,
+  "bishop_s=0.75": 1.89,
+  "bishop_s=1.00": 2.09,
+  "spencer_rebanado_0.5_de_Bishop": 2.58,
+  "spencer_rebanado_0": 2.81,
+  "morgenstern_price_rebanado_0.5_de_Bishop": 2.69,
+  "morgenstern_price_rebanado_0": 2.81
+ },
+ "soluciones": {
+  "dww": "3 (2 si ninguna dovela pasa a drenada; p3 medio 0.81)",
+  "ace1970": 2,
+  "lowe_karafiath": 2,
+  "bbar": 1
+ },
+ "nota": "Las iteraciones de punto fijo del prototipo coinciden con las del motor (50 de 50 casos). La etapa 2 (φ = 0) converge en 1-2 iteraciones porque m_α = cos α no depende de F. El reparto rebanado/resolución dentro del candidato no se midió."
+}

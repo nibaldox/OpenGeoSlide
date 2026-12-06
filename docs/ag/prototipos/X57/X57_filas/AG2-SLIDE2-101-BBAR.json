@@ -1,0 +1,854 @@
+{
+ "id": "AG2-SLIDE2-101-BBAR",
+ "capability": "rapid_drawdown.bbar (u final = u previa − B̄·γw·Δh) + bishop",
+ "source": "Slide2 Verification #101 (manual público: datos del problema y figura 101.2 con el círculo) y Morgenstern (1963); caso versionado V070",
+ "model": {
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+   "id": "morg",
+   "title": "Morgenstern"
+  },
+  "units": "imperial",
+  "materials": [
+   {
+    "id": "soil",
+    "name": "Morgenstern soil",
+    "model": "mohr_coulomb",
+    "unit_weight": 124.8,
+    "cohesion": 312.0,
+    "friction_angle": 30.0,
+    "bbar": 1.0
+   }
+  ],
+  "regions": [
+   {
+    "material": "soil",
+    "polygon": [
+     [
+      0,
+      0
+     ],
+     [
+      300,
+      100
+     ],
+     [
+      373,
+      100
+     ],
+     [
+      373,
+      0
+     ]
+    ]
+   }
+  ],
+  "water": {
+   "unit_weight": 62.4,
+   "piezometric_line": [
+    [
+     0,
+     50.0
+    ],
+    [
+     150,
+     50.0
+    ],
+    [
+     300,
+     50.0
+    ],
+    [
+     373,
+     50.0
+    ]
+   ]
+  },
+  "slope": {
+   "direction": "auto"
+  },
+  "analysis": {
+   "methods": [
+    "bishop"
+   ],
+   "slices": 25,
+   "tolerance": 1e-05,
+   "max_iterations": 500,
+   "min_m_alpha": 0.2,
+   "surface": {
+    "type": "circle",
+    "xc": 167.844,
+    "yc": 236.387,
+    "r": 202.133
+   },
+   "rapid_drawdown": {
+    "method": "bbar",
+    "piezometric_line_before": [
+     [
+      0,
+      100.0
+     ],
+     [
+      373,
+      100.0
+     ]
+    ],
+    "stage3": false,
+    "kc_policy": "clamp"
+   }
+  }
+ },
+ "stage_models": {
+  "final_level_model": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "morg",
+    "title": "Morgenstern"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "soil",
+     "name": "Morgenstern soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 124.8,
+     "cohesion": 312.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "soil",
+     "polygon": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       100
+      ],
+      [
+       373,
+       100
+      ],
+      [
+       373,
+       0
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      50.0
+     ],
+     [
+      150,
+      50.0
+     ],
+     [
+      300,
+      50.0
+     ],
+     [
+      373,
+      50.0
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 25,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 167.844,
+     "yc": 236.387,
+     "r": 202.133
+    }
+   }
+  },
+  "static_equivalent_B1": {
+   "format": "opengeoslide",
+   "version": "0.3",
+   "meta": {
+    "id": "morg",
+    "title": "Morgenstern"
+   },
+   "units": "imperial",
+   "materials": [
+    {
+     "id": "soil",
+     "name": "Morgenstern soil",
+     "model": "mohr_coulomb",
+     "unit_weight": 124.8,
+     "cohesion": 312.0,
+     "friction_angle": 30.0
+    }
+   ],
+   "regions": [
+    {
+     "material": "soil",
+     "polygon": [
+      [
+       0,
+       0
+      ],
+      [
+       300,
+       100
+      ],
+      [
+       373,
+       100
+      ],
+      [
+       373,
+       0
+      ]
+     ]
+    }
+   ],
+   "water": {
+    "unit_weight": 62.4,
+    "piezometric_line": [
+     [
+      0,
+      50
+     ],
+     [
+      150,
+      50
+     ],
+     [
+      300,
+      100
+     ],
+     [
+      373,
+      100
+     ]
+    ]
+   },
+   "slope": {
+    "direction": "auto"
+   },
+   "analysis": {
+    "methods": [
+     "bishop"
+    ],
+    "slices": 25,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+     "type": "circle",
+     "xc": 167.844,
+     "yc": 236.387,
+     "r": 202.133
+    }
+   }
+  }
+ },
+ "surface": {
+  "type": "circle",
+  "xc": 167.844,
+  "yc": 236.387,
+  "r": 202.133
+ },
+ "slices": {
+  "final": [
+   {
+    "x_left": 119.99625983635725,
+    "x_right": 127.87759246058823,
+    "y_base_left": 39.99875327878573,
+    "y_base_right": 38.244536208429935,
+    "y_top_mid": 41.31230871615758,
+    "width": 7.8813326242309785,
+    "alpha": -0.21900865891064453,
+    "base_length": 8.074198502866723,
+    "weight": 2154.715859160856,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 678.8093679988713,
+    "material": 0,
+    "weight_extra": 4272.564488062687,
+    "h_force": -1424.188162687561,
+    "h_moment_base": -2177.0765020757353,
+    "driving_extra": -1379.12120911694
+   },
+   {
+    "x_left": 127.87759246058823,
+    "x_right": 135.75892508481923,
+    "y_base_left": 38.244536208429935,
+    "y_base_right": 36.8167175011088,
+    "y_top_mid": 43.93941959090124,
+    "width": 7.881332624230993,
+    "alpha": -0.1792207887605586,
+    "base_length": 8.009623598818111,
+    "weight": 6303.626443696699,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 778.0888842623915,
+    "material": 0,
+    "weight_extra": 2980.5640862403284,
+    "h_force": -993.5213620801067,
+    "h_moment_base": -5424.431292435074,
+    "driving_extra": -950.5801794517689
+   },
+   {
+    "x_left": 135.75892508481923,
+    "x_right": 143.64025770905022,
+    "y_base_left": 36.8167175011088,
+    "y_base_right": 35.70833011175978,
+    "y_top_mid": 46.56653046564491,
+    "width": 7.881332624230993,
+    "alpha": -0.13971820453729208,
+    "base_length": 7.958889780530682,
+    "weight": 10134.921119672552,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 857.2185144785004,
+    "material": 0,
+    "weight_extra": 1688.5636844179583,
+    "h_force": -562.8545614726543,
+    "h_moment_base": -4856.815953525536,
+    "driving_extra": -533.2338526334074
+   },
+   {
+    "x_left": 143.64025770905022,
+    "x_right": 150.0,
+    "y_base_left": 35.70833011175978,
+    "y_base_right": 35.04316137313762,
+    "y_top_mid": 48.94004295150837,
+    "width": 6.359742290949782,
+    "alpha": -0.10421162343797734,
+    "base_length": 6.3944328488252475,
+    "weight": 10765.926239012115,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 912.5534656712011,
+    "material": 0,
+    "weight_extra": 420.64174887586944,
+    "h_force": -140.21391629195634,
+    "h_moment_base": -1406.500803862729,
+    "driving_extra": -132.4774993412591
+   },
+   {
+    "x_left": 150.0,
+    "x_right": 151.52159033328118,
+    "y_base_left": 35.04316137313762,
+    "y_base_right": 34.914101992174125,
+    "y_top_mid": 50.2535983888802,
+    "width": 1.521590333281182,
+    "alpha": -0.08461621596110908,
+    "base_length": 1.527053851751607,
+    "weight": 2900.6317618365774,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 937.3333830022735,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 151.52159033328118,
+    "x_right": 159.40292295751217,
+    "y_base_left": 34.914101992174125,
+    "y_base_right": 34.430326658011154,
+    "y_top_mid": 51.82075221513223,
+    "width": 7.881332624230993,
+    "alpha": -0.06130550975460573,
+    "base_length": 7.896166317125817,
+    "weight": 16867.135725102664,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 956.4538261142193,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 159.40292295751217,
+    "x_right": 167.28425558174317,
+    "y_base_left": 34.430326658011154,
+    "y_base_right": 34.25477502044305,
+    "y_top_mid": 54.44786308987589,
+    "width": 7.881332624230993,
+    "alpha": -0.02227067698208882,
+    "base_length": 7.88328753193873,
+    "weight": 19775.390339501388,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 977.0248276322288,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 167.28425558174317,
+    "x_right": 175.16558820597413,
+    "y_base_left": 34.25477502044305,
+    "y_base_right": 34.38664347768557,
+    "y_top_mid": 57.07497396461955,
+    "width": 7.881332624230964,
+    "alpha": 0.016730185111121336,
+    "base_length": 7.882435741811211,
+    "weight": 22380.874319618015,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 978.3877428583871,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 175.16558820597413,
+    "x_right": 183.04692083020512,
+    "y_base_left": 34.38664347768557,
+    "y_base_right": 34.82653540629423,
+    "y_top_mid": 59.70208483936321,
+    "width": 7.881332624230993,
+    "alpha": 0.05575655927857444,
+    "base_length": 7.893599232455548,
+    "weight": 24683.686135250315,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 960.5488188198304,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 183.04692083020512,
+    "x_right": 190.92825345443612,
+    "y_base_left": 34.82653540629423,
+    "y_base_right": 35.57647504811567,
+    "y_top_mid": 62.32919571410687,
+    "width": 7.881332624230993,
+    "alpha": 0.09486828050990666,
+    "base_length": 7.916932069946228,
+    "weight": 26682.53353639672,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 923.4260738224112,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 190.92825345443612,
+    "x_right": 198.80958607866708,
+    "y_base_left": 35.57647504811567,
+    "y_base_right": 36.63995454549354,
+    "y_top_mid": 64.95630658885052,
+    "width": 7.881332624230964,
+    "alpha": 0.13412637119461346,
+    "base_length": 7.952760060199881,
+    "weight": 28374.703592035134,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 866.8473966793928,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 198.80958607866708,
+    "x_right": 206.69091870289805,
+    "y_base_left": 36.63995454549354,
+    "y_base_right": 38.0220167083655,
+    "y_top_mid": 67.5834174635942,
+    "width": 7.881332624230964,
+    "alpha": 0.1735939227774448,
+    "base_length": 8.001593576020321,
+    "weight": 29755.99885397928,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 790.5464968795981,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 206.69091870289805,
+    "x_right": 214.57225132712907,
+    "y_base_left": 38.0220167083655,
+    "y_base_right": 39.7293781876007,
+    "y_top_mid": 70.21052833833785,
+    "width": 7.881332624231021,
+    "alpha": 0.21333706039117242,
+    "base_length": 8.06414825970756,
+    "weight": 30820.636076370178,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 694.1564792458545,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 214.57225132712907,
+    "x_right": 222.45358395136003,
+    "y_base_left": 39.7293781876007,
+    "y_base_right": 41.77060030650202,
+    "y_top_mid": 72.83763921308152,
+    "width": 7.881332624230964,
+    "alpha": 0.2534260336364761,
+    "base_length": 8.141375293674855,
+    "weight": 31561.101625519696,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 577.2006709839951,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 222.45358395136003,
+    "x_right": 230.33491657559102,
+    "y_base_left": 41.77060030650202,
+    "y_base_right": 44.15631817594121,
+    "y_top_mid": 75.46475008782517,
+    "width": 7.881332624230993,
+    "alpha": 0.29393648733439515,
+    "base_length": 8.234503851861948,
+    "weight": 31967.954788093797,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 439.0801433477713,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 230.33491657559102,
+    "x_right": 238.21624919982202,
+    "y_base_left": 44.15631817594121,
+    "y_base_right": 46.89954333978159,
+    "y_top_mid": 78.09186096256884,
+    "width": 7.881332624230993,
+    "alpha": 0.3349509822517269,
+    "base_length": 8.345099653886397,
+    "weight": 32029.56625384362,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 279.0571207094487,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 238.21624919982202,
+    "x_right": 246.097581824053,
+    "y_base_left": 46.89954333978159,
+    "y_base_right": 50.016061759333724,
+    "y_top_mid": 80.71897183731251,
+    "width": 7.881332624230993,
+    "alpha": 0.3765608600197626,
+    "base_length": 8.475145485074314,
+    "weight": 31731.773549226975,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 96.2331209076023,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 246.097581824053,
+    "x_right": 253.97891444828394,
+    "y_base_left": 50.016061759333724,
+    "y_base_right": 53.52495855348545,
+    "y_top_mid": 83.34608271205616,
+    "width": 7.881332624230936,
+    "alpha": 0.41886858286214246,
+    "base_length": 8.627152522459259,
+    "weight": 31057.427245926225,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 253.97891444828394,
+    "x_right": 261.86024707251494,
+    "y_base_left": 53.52495855348545,
+    "y_base_right": 57.449315384936796,
+    "y_top_mid": 85.9731935867998,
+    "width": 7.881332624230993,
+    "alpha": 0.4619907341648361,
+    "base_length": 8.80431601399715,
+    "weight": 29985.789925023473,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 261.86024707251494,
+    "x_right": 269.74157969674593,
+    "y_base_left": 57.449315384936796,
+    "y_base_right": 61.817148820177664,
+    "y_top_mid": 88.60030446154349,
+    "width": 7.881332624230993,
+    "alpha": 0.5060619519904522,
+    "base_length": 9.010736532147403,
+    "weight": 28491.73172493501,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 269.74157969674593,
+    "x_right": 277.6229123209769,
+    "y_base_left": 61.817148820177664,
+    "y_base_right": 66.66269384845532,
+    "y_top_mid": 91.22741533628714,
+    "width": 7.881332624230993,
+    "alpha": 0.5512402047049249,
+    "base_length": 9.251740947239828,
+    "weight": 26544.63763211139,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 277.6229123209769,
+    "x_right": 285.5042449452079,
+    "y_base_left": 66.66269384845532,
+    "y_base_right": 72.02819601179351,
+    "y_top_mid": 93.85452621103082,
+    "width": 7.881332624230993,
+    "alpha": 0.5977140428215544,
+    "base_length": 9.534359831606661,
+    "weight": 24106.894891764263,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 285.5042449452079,
+    "x_right": 293.38557756943885,
+    "y_base_left": 72.02819601179351,
+    "y_base_right": 77.9664773699551,
+    "y_top_mid": 96.48163708577447,
+    "width": 7.881332624230936,
+    "alpha": 0.6457128436109878,
+    "base_length": 9.868059050413933,
+    "weight": 21131.749717865805,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 293.38557756943885,
+    "x_right": 300.0,
+    "y_base_left": 77.9664773699551,
+    "y_base_right": 83.44079588561212,
+    "y_top_mid": 98.89759626157314,
+    "width": 6.614422430561149,
+    "alpha": 0.6913650802770125,
+    "base_length": 8.585962223348977,
+    "weight": 15018.748330867207,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 300.0,
+    "x_right": 301.2669101936699,
+    "y_base_left": 83.44079588561212,
+    "y_base_right": 84.54472418574628,
+    "y_top_mid": 100.0,
+    "width": 1.2669101936699008,
+    "alpha": 0.7167617379815316,
+    "base_length": 1.6803925525488963,
+    "weight": 2530.910988318117,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 301.2669101936699,
+    "x_right": 309.1482428179009,
+    "y_base_left": 84.54472418574628,
+    "y_base_right": 91.85028960897267,
+    "y_top_mid": 100.0,
+    "width": 7.881332624230993,
+    "alpha": 0.7475042115486265,
+    "base_length": 10.746473379058306,
+    "weight": 11608.817867350335,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   },
+   {
+    "x_left": 309.1482428179009,
+    "x_right": 317.02957544213183,
+    "y_base_left": 91.85028960897267,
+    "y_base_right": 100.00000000000003,
+    "y_top_mid": 100.0,
+    "width": 7.881332624230936,
+    "alpha": 0.8021377291525148,
+    "base_length": 11.337247610923304,
+    "weight": 4007.988091089048,
+    "cohesion": 312.0,
+    "tan_phi": 0.5773502691896257,
+    "pore_pressure": 0.0,
+    "material": 0,
+    "weight_extra": 0.0,
+    "h_force": 0.0,
+    "h_moment_base": 0.0,
+    "driving_extra": 0.0
+   }
+  ]
+ },
+ "prototype": {
+  "circulo_publicado_fig": [
+   167.844,
+   236.387,
+   202.133
+  ],
+  "publicado": {
+   "Slide2 9.045": 1.417,
+   "Morgenstern 1963": 1.41
+  },
+  "n25": {
+   "bbar1_fos": 1.417205,
+   "estatico_linea_que_sigue_la_cara_CLI": 1.417205,
+   "rel": 0.0,
+   "dovelas": 27,
+   "con_agua_embalsada": 4
+  },
+  "n50": {
+   "bbar1_fos": 1.416546,
+   "estatico_linea_que_sigue_la_cara_CLI": 1.416546,
+   "rel": 3.135015220829071e-16,
+   "dovelas": 52,
+   "con_agua_embalsada": 8
+  },
+  "barrido_bbar_n25": {
+   "0.00": {
+    "fos": null,
+    "estado": "invalid",
+    "mensaje": "m_alpha"
+   },
+   "0.25": {
+    "fos": null,
+    "estado": "invalid",
+    "mensaje": "m_alpha"
+   },
+   "0.50": {
+    "fos": 0.6608,
+    "estado": "converged",
+    "mensaje": null
+   },
+   "0.75": {
+    "fos": 1.0585,
+    "estado": "converged",
+    "mensaje": null
+   },
+   "1.00": {
+    "fos": 1.4172,
+    "estado": "converged",
+    "mensaje": null
+   }
+  }
+ },
+ "oracle": {
+  "Slide2 9.045 (manual)": 1.417
+ },
+ "published": {
+  "Slide2 9.045": 1.417,
+  "Morgenstern 1963": 1.41
+ },
+ "solo_slide2": false,
+ "notes": [
+  "Entradas del manual público: γ = 124,8 pcf, c′ = 312 psf, φ′ = 30°, B̄ = 1, talud 3:1 de 100 ft (geometría del caso versionado V070); círculo de la figura 101.2.",
+  "Con B̄ = 1 el error relativo frente al estático de la línea que sigue la cara es el de la partición de dovelas; con los mismos vértices es ≤ 1e-12.",
+  "B̄ < 1 deja presión de poros residual: FS bajo (a 0,5 en #101: 0,66); en el desembalse B̄ = 0 retiene la presión inicial (no es drenado)."
+ ]
+}

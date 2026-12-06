@@ -1,0 +1,612 @@
+{
+ "resumen": {
+  "n_eng": 16,
+  "F1": 2.2219383284291268,
+  "F2": 1.5218008900294724,
+  "F3": 1.4410826193966615,
+  "max_rel_dovelas_completas_3_a_12": {
+   "sigma_c_ksf": 0.04689655172413797,
+   "tau_c_ksf": 0.05526315789473689,
+   "tau_ff_ksf": 0.026190476190476264,
+   "S_d_ksf": 0.06278195488721813
+  },
+  "mismo_estado_D_U": true,
+  "n_completas": 10,
+  "n_dovelas_3_a_12": 8
+ },
+ "comparacion": [
+  {
+   "eng_slice": 1,
+   "em_slice": 12,
+   "x": [
+    72.0,
+    105.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    55,
+    55.3
+   ],
+   "sigma_c_ksf": [
+    1.01,
+    1.012
+   ],
+   "tau_c_ksf": [
+    0.27,
+    0.263
+   ],
+   "tau_ff_ksf": [
+    1.31,
+    1.315
+   ],
+   "sigma_d_ksf": [
+    1.61,
+    1.608
+   ],
+   "S_d_ksf": [
+    0.93,
+    0.928
+   ],
+   "etapa3": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "eng_slice": 2,
+   "em_slice": 11,
+   "x": [
+    105.0,
+    135.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    136,
+    135.7
+   ],
+   "sigma_c_ksf": [
+    2.6,
+    2.596
+   ],
+   "tau_c_ksf": [
+    0.68,
+    0.675
+   ],
+   "tau_ff_ksf": [
+    1.97,
+    1.975
+   ],
+   "sigma_d_ksf": [
+    3.75,
+    3.746
+   ],
+   "S_d_ksf": [
+    2.16,
+    2.163
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 3,
+   "em_slice": 10,
+   "x": [
+    135.0,
+    166.1
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    230,
+    204.3
+   ],
+   "sigma_c_ksf": [
+    3.66,
+    3.624
+   ],
+   "tau_c_ksf": [
+    0.96,
+    0.942
+   ],
+   "tau_ff_ksf": [
+    2.42,
+    2.404
+   ],
+   "sigma_d_ksf": [
+    5.38,
+    5.315
+   ],
+   "S_d_ksf": [
+    3.11,
+    3.069
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 4,
+   "em_slice": 10,
+   "x": [
+    166.1,
+    170.0
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    230,
+    29.8
+   ],
+   "sigma_c_ksf": [
+    3.66,
+    4.073
+   ],
+   "tau_c_ksf": [
+    0.96,
+    1.058
+   ],
+   "tau_ff_ksf": [
+    2.42,
+    2.591
+   ],
+   "sigma_d_ksf": [
+    5.38,
+    6.075
+   ],
+   "S_d_ksf": [
+    3.11,
+    3.507
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 5,
+   "em_slice": 9,
+   "x": [
+    170.0,
+    201.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    249,
+    253.8
+   ],
+   "sigma_c_ksf": [
+    4.31,
+    4.317
+   ],
+   "tau_c_ksf": [
+    1.13,
+    1.122
+   ],
+   "tau_ff_ksf": [
+    2.69,
+    2.693
+   ],
+   "sigma_d_ksf": [
+    6.61,
+    6.628
+   ],
+   "S_d_ksf": [
+    3.81,
+    3.827
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 6,
+   "em_slice": 8,
+   "x": [
+    201.0,
+    222.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    196,
+    187.0
+   ],
+   "sigma_c_ksf": [
+    4.54,
+    4.548
+   ],
+   "tau_c_ksf": [
+    1.19,
+    1.182
+   ],
+   "tau_ff_ksf": [
+    2.78,
+    2.789
+   ],
+   "sigma_d_ksf": [
+    7.3,
+    7.317
+   ],
+   "S_d_ksf": [
+    4.22,
+    4.224
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 7,
+   "em_slice": 8,
+   "x": [
+    222.0,
+    223.0
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    196,
+    9.1
+   ],
+   "sigma_c_ksf": [
+    4.54,
+    4.583
+   ],
+   "tau_c_ksf": [
+    1.19,
+    1.191
+   ],
+   "tau_ff_ksf": [
+    2.78,
+    2.803
+   ],
+   "sigma_d_ksf": [
+    7.3,
+    7.545
+   ],
+   "S_d_ksf": [
+    4.22,
+    4.356
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 8,
+   "em_slice": 7,
+   "x": [
+    223.0,
+    246.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    212,
+    212.1
+   ],
+   "sigma_c_ksf": [
+    4.57,
+    4.573
+   ],
+   "tau_c_ksf": [
+    1.2,
+    1.188
+   ],
+   "tau_ff_ksf": [
+    2.8,
+    2.799
+   ],
+   "sigma_d_ksf": [
+    7.77,
+    7.792
+   ],
+   "S_d_ksf": [
+    4.49,
+    4.499
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 9,
+   "em_slice": 6,
+   "x": [
+    246.0,
+    260.1
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    204,
+    131.3
+   ],
+   "sigma_c_ksf": [
+    4.45,
+    4.497
+   ],
+   "tau_c_ksf": [
+    1.17,
+    1.169
+   ],
+   "tau_ff_ksf": [
+    2.75,
+    2.768
+   ],
+   "sigma_d_ksf": [
+    8.13,
+    8.11
+   ],
+   "S_d_ksf": [
+    4.69,
+    4.682
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 10,
+   "em_slice": 6,
+   "x": [
+    260.1,
+    268.0
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    204,
+    72.7
+   ],
+   "sigma_c_ksf": [
+    4.45,
+    4.383
+   ],
+   "tau_c_ksf": [
+    1.17,
+    1.139
+   ],
+   "tau_ff_ksf": [
+    2.75,
+    2.72
+   ],
+   "sigma_d_ksf": [
+    8.13,
+    8.225
+   ],
+   "S_d_ksf": [
+    4.69,
+    4.749
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 11,
+   "em_slice": 5,
+   "x": [
+    268.0,
+    296.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    241,
+    244.0
+   ],
+   "sigma_c_ksf": [
+    4.05,
+    4.021
+   ],
+   "tau_c_ksf": [
+    1.06,
+    1.045
+   ],
+   "tau_ff_ksf": [
+    2.58,
+    2.569
+   ],
+   "sigma_d_ksf": [
+    7.69,
+    7.638
+   ],
+   "S_d_ksf": [
+    4.44,
+    4.41
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 12,
+   "em_slice": 4,
+   "x": [
+    296.0,
+    312.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    137,
+    124.7
+   ],
+   "sigma_c_ksf": [
+    3.64,
+    3.639
+   ],
+   "tau_c_ksf": [
+    0.95,
+    0.945
+   ],
+   "tau_ff_ksf": [
+    2.41,
+    2.41
+   ],
+   "sigma_d_ksf": [
+    6.52,
+    6.471
+   ],
+   "S_d_ksf": [
+    3.76,
+    3.736
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 13,
+   "em_slice": 4,
+   "x": [
+    312.0,
+    314.0
+   ],
+   "dovela_completa": false,
+   "W_kips": [
+    137,
+    14.4
+   ],
+   "sigma_c_ksf": [
+    3.64,
+    3.465
+   ],
+   "tau_c_ksf": [
+    0.95,
+    0.9
+   ],
+   "tau_ff_ksf": [
+    2.41,
+    2.337
+   ],
+   "sigma_d_ksf": [
+    6.52,
+    5.76
+   ],
+   "S_d_ksf": [
+    3.76,
+    3.326
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 14,
+   "em_slice": 3,
+   "x": [
+    314.0,
+    332.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    109,
+    103.8
+   ],
+   "sigma_c_ksf": [
+    2.9,
+    2.764
+   ],
+   "tau_c_ksf": [
+    0.76,
+    0.718
+   ],
+   "tau_ff_ksf": [
+    2.1,
+    2.045
+   ],
+   "sigma_d_ksf": [
+    4.61,
+    4.319
+   ],
+   "S_d_ksf": [
+    2.66,
+    2.493
+   ],
+   "etapa3": [
+    "U",
+    "U"
+   ]
+  },
+  {
+   "eng_slice": 15,
+   "em_slice": 2,
+   "x": [
+    332.0,
+    352.0
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    58,
+    49.8
+   ],
+   "sigma_c_ksf": [
+    1.44,
+    1.289
+   ],
+   "tau_c_ksf": [
+    0.38,
+    0.335
+   ],
+   "tau_ff_ksf": [
+    1.49,
+    1.43
+   ],
+   "sigma_d_ksf": [
+    1.48,
+    1.123
+   ],
+   "S_d_ksf": [
+    0.86,
+    0.649
+   ],
+   "etapa3": [
+    "D",
+    "D"
+   ]
+  },
+  {
+   "eng_slice": 16,
+   "em_slice": 1,
+   "x": [
+    352.0,
+    354.2
+   ],
+   "dovela_completa": true,
+   "W_kips": [
+    2,
+    0.6
+   ],
+   "sigma_c_ksf": [
+    0.32,
+    0.179
+   ],
+   "tau_c_ksf": [
+    0.08,
+    0.047
+   ],
+   "tau_ff_ksf": [
+    1.02,
+    0.967
+   ],
+   "sigma_d_ksf": [
+    -0.72,
+    -0.881
+   ],
+   "S_d_ksf": [
+    0,
+    0.0
+   ],
+   "etapa3": [
+    "D",
+    "D"
+   ]
+  }
+ ],
+ "nota": "cada par es [EM, prototipo]; EM transcrito de las figs. G-10 y G-11 (dominio público)"
+}

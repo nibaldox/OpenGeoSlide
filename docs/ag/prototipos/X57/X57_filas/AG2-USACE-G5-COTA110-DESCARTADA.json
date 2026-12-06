@@ -1,0 +1,137 @@
+{
+ "id": "AG2-USACE-G5-COTA110-DESCARTADA",
+ "capability": "registro de la cota inicial en disputa (no es compuerta)",
+ "source": "Slide2 Verification #95/#96, texto «initial water level … elevation 110 ft» frente al .sli (freática en 103) y EM fig. G-5 (Max. Pool El. 103)",
+ "model": null,
+ "stage_models": null,
+ "surface": {
+  "type": "circle",
+  "xc": 169.5,
+  "yc": 210.0,
+  "r": 210.0
+ },
+ "slices": null,
+ "prototype": {
+  "n12_El103": {
+   "dww": {
+    "fos1": 2.2237,
+    "fos2": 1.5232,
+    "fos3": 1.4428,
+    "fos": 1.4428,
+    "stage3_active": true,
+    "solves": 3,
+    "n_drained": 3,
+    "n_slices": 14,
+    "drained_slices": [
+     1,
+     2,
+     14
+    ],
+    "kc_flags": []
+   },
+   "sueco_19_4_1970": 1.3472,
+   "sueco_etapa1": null
+  },
+  "n12_El110": {
+   "dww": {
+    "fos1": 2.3102,
+    "fos2": 1.5088,
+    "fos3": 1.4365,
+    "fos": 1.4365,
+    "stage3_active": true,
+    "solves": 3,
+    "n_drained": 3,
+    "n_slices": 14,
+    "drained_slices": [
+     1,
+     2,
+     14
+    ],
+    "kc_flags": []
+   },
+   "sueco_19_4_1970": 1.3105
+  },
+  "n100_El103": {
+   "dww": {
+    "fos1": 2.1975,
+    "fos2": 1.5119,
+    "fos3": 1.4335,
+    "fos": 1.4335,
+    "stage3_active": true,
+    "solves": 3,
+    "n_drained": 21,
+    "n_slices": 102,
+    "drained_slices": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     95,
+     96,
+     97,
+     98,
+     99,
+     100,
+     101,
+     102
+    ],
+    "kc_flags": []
+   }
+  },
+  "n100_El110": {
+   "dww": {
+    "fos1": 2.2836,
+    "fos2": 1.4987,
+    "fos3": 1.427,
+    "fos": 1.427,
+    "stage3_active": true,
+    "solves": 3,
+    "n_drained": 20,
+    "n_slices": 102,
+    "drained_slices": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     96,
+     97,
+     98,
+     99,
+     100,
+     101,
+     102
+    ],
+    "kc_flags": []
+   }
+  }
+ },
+ "oracle": null,
+ "published": {
+  "Slide2 #95": 1.347,
+  "Slide2 #96": 1.443,
+  "EM etapa 1 Bishop": 2.2
+ },
+ "solo_slide2": false,
+ "notes": [
+  "El. 103 reproduce 2,20 (etapa 1), 1,35/1,347 (1970) y 1,443/1,44 (DWW); El. 110 da 2,31, 1,31 y 1,437.",
+  "La cota 110 es la cota de la corona: el texto del manual de Slide2 la toma por nivel de agua, pero su modelo (.sli) y su figura 95.2/96.2 tienen el nivel inicial en 103."
+ ]
+}

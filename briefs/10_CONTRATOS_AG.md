@@ -204,10 +204,9 @@ grillas, Hu y B̄ como variables aleatorias.
   - Opción recomendada: corregir con la función única y declararlo como excepción de identidad por nombre.
   - Alternativa: declararlo en `limitaciones.md` y conservar la regla antigua en el pilote hasta otra versión.
 
-## F10.7 Desembalse rápido **[cond. X57]**
+## F10.7 Desembalse rápido — **cerrada por E20b**
 
-Procedimiento del USACE EM 1110-2-1902 (2003), ap. G (A7). Los tipos, las reglas y las filas los congela E20b con las
-cifras de X57. Hasta entonces ningún escritor toca el desembalse.
+Procedimiento del USACE EM 1110-2-1902 (2003), ap. G (A7). Tipos, reglas y filas: E20b.
 
 ## F10.8 Salida, avisos y estados
 
@@ -336,3 +335,129 @@ al repositorio.
   0.10.0, después de la 0.9.0.
 
 ## Enmiendas
+
+### E20a · Decisiones del usuario: D1 y regla de zona de B̄ — **pendiente**
+
+Se congela cuando el usuario responda. Hasta entonces ningún escritor implementa F10.5 (regla de zona) ni el pilote de
+F10.6.
+
+### E20b · Desembalse rápido (cierra F10.7 con X57)
+
+**Evidencia.** `docs/ag/prototipos/X57/`: `X57.md`, los scripts, las 6 filas que no son `solo_slide2` y los archivos de
+apoyo. El coordinador la reprodujo:
+- La corrida completa da las mismas cifras: 10 671 valores, de los que solo difieren 14 tiempos y costos.
+- `coord_probe_rd.py` ejecuta la fuente de cSlope `0f07e7a` (el WASM versionado de su checkout, el oráculo de M2) sobre
+  el ejemplo del USACE, armado desde la geometría pública del EM.
+  - Bishop: 1,44505, 1,43114 y 1,43348 con n = 12, 40 y 100.
+  - Morgenstern-Price constante: 1,43425 y 1,43487 con n = 40 y 100.
+  - Prototipo X57 con n = 100 (102 dovelas): 1,4335, a 1e-5 de cSlope.
+  - La rueda `cslope 0.1.0` da 1,54477 en la misma definición: su envolvente de Kc = 1 no lleva cos φ′ y **no se usa
+    como oráculo de desembalse**.
+  - xslope 1.1.0 coincide (X57 §3: 1,4335 con n = 100).
+
+1. **Formato** (v0.10, con la compuerta de F10.1):
+
+   ```jsonc
+   "analysis": { "rapid_drawdown": { "method": "duncan_3_stage" | "usace_2_stage" | "bbar",
+                                      "piezometric_line_before": [[x, y], …] } },
+   "materials": [{ …, "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } }]
+   ```
+
+   - `method` es obligatorio. La web preselecciona `duncan_3_stage`, que el USACE recomienda (§G-1.b).
+   - `water.piezometric_line` es la línea **después** del desembalse y es obligatoria con `rapid_drawdown`.
+   - `piezometric_line_before` es la línea antes del desembalse, con las reglas de la línea por defecto. En todo x debe
+     quedar por encima o al nivel de la de después; si no, `InvalidModel`. La igualdad se permite.
+   - `drawdown` es la envolvente R (CU en tensiones totales). Solo va en `mohr_coulomb`, con `c_r ≥ 0` y
+     `0 ≤ phi_r < 90`.
+     - Un material sin `drawdown` drena libremente en todas las etapas.
+     - Un material con `drawdown` usa la línea por defecto: con `piezometric`, `pore_grid`, `ru` o `hu` es error.
+   - `method: "bbar"` usa `materials[].bbar` (F10.5) como el B̄ de la descarga. Los materiales sin `bbar` drenan.
+   - **Incompatibles en v0.10** (`InvalidModel`; se documenta):
+     - `analysis.seismic` con kh o kv ≠ 0;
+     - `reinforcements`;
+     - grieta de tracción;
+     - `analysis.probabilistic`;
+     - `bbar_fill` y `excess_pore_pressure`;
+     - el método `janbu`.
+
+     Se admiten Bishop (en círculos), Spencer y Morgenstern-Price.
+2. **Etapa 1** (G-1, G-2):
+   - Análisis completo con la línea de antes (u, agua embalsada y empuje) y c′, φ′ en todos los materiales. Da F₁ y, por
+     dovela, σ′c = N′/Δℓ y τc = S/Δℓ, con S = (c′Δℓ + N′·tan φ′)/F₁ y N′ del propio método.
+   - Si la etapa 1 no converge, la superficie no tiene FS: lleva el estado de la etapa 1.
+   - **F₁ < 1:** aviso `rapid_drawdown_stage1_unstable` y se continúa.
+     - Decisión del coordinador (pregunta 2 de X57): descartar la superficie subiría el mínimo de la búsqueda, que es el
+       lado no conservador.
+     - Con Kc acotado, el resultado es bajo: 0,54 en la prueba de X57.
+3. **Resistencia no drenada por dovela**, en los materiales con `drawdown`. Un σ′c < 0 se toma como 0 en G-9, G-10 y la
+   envolvente de 1970.
+   - **DWW** (G-5 a G-12):
+     - d = c_r·cos φ_r·**cos φ′**/(1 − sin φ_r) y tan ψ = sin φ_r·**cos φ′**/(1 − sin φ_r). Así lo hacen el USACE,
+       SLOPE/W (ec. 77-78), xslope y la fuente de cSlope; la rueda 0.1.0 no.
+     - τ₁ = d + σ′c·tan ψ (G-9); τ_Kf = c′ + σ′c·tan φ′ (G-10).
+     - Kf: G-7 si c′ = 0; si no, G-8 con σ′fc = σ′c, la normal en el plano de falla (X53 §1.2).
+     - Kc por G-11; τff por G-12.
+   - **Acotado:**
+     - Un Kc fuera de [1, Kf] se lleva al extremo, con el aviso `rapid_drawdown_kc_clamped` y su conteo.
+     - Si el denominador de G-11 o de G-8 es ≤ 0, o Kf no es finito, τff = mín(τ₁, τ_Kf), con el aviso
+       `rapid_drawdown_kc_fallback` y su conteo.
+     - Nunca se acota en silencio.
+   - **1970** (G-18, G-19): s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r). Es la envolvente inferior; equivale a G-18 y
+     G-19 y cubre el caso paralelo.
+4. **Etapa 2:**
+   - Materiales con `drawdown`: φ = 0, c = τff (DWW) o s₂ (1970), y u = 0.
+   - Los demás materiales: c′, φ′ y la u de la línea de después.
+   - Agua embalsada y empuje de la línea de después.
+   - Resultado: F₂.
+5. **Etapa 3** (solo DWW, G-13 a G-15):
+   - En cada dovela de un material con `drawdown`: σ = N/Δℓ de la etapa 2; σ′d = σ − u_después; s_d = c′ + máx(0,
+     σ′d)·tan φ′.
+   - Si s_d < τff, la dovela pasa a drenada, con c′, φ′ y u_después.
+   - Si alguna pasa, se resuelve F₃ y el FS final es F₃. Si ninguna pasa, el FS final es F₂.
+6. **B̄** (`method: "bbar"`; Slide2 #100-#101, Morgenstern 1963):
+   - Δh(x) = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno): la columna de agua embalsada retirada sobre el
+     terreno.
+   - En los materiales con `bbar`: u = u_antes − B̄·γw·Δh. Se recorta a u ≥ 0, con el aviso `rapid_drawdown_u_clipped`
+     y su conteo.
+   - Los demás materiales usan la u de la línea de después.
+   - Una sola resolución.
+7. **Salida:**
+   - `results[].rapid_drawdown = { "method", "stages": [{ "stage", "fos", "status", "iterations" }], "fos_final",
+     "governing_stage", "drained_slices", "kc_clamped", "kc_fallback" }`.
+   - El `fos` del método es el FS final. `slices[]` son las de la etapa que gobierna.
+   - En las dovelas de materiales con `drawdown`: `slices[].drawdown = { "sigma_c", "tau_c", "kc", "tau_ff", "drained"
+     }`.
+   - La búsqueda minimiza el FS final; cada candidato corre todas sus etapas.
+   - Avisos nuevos en la lista E6 y en los catálogos de F10.8:
+     - `rapid_drawdown_stage1_unstable`
+     - `rapid_drawdown_kc_clamped`
+     - `rapid_drawdown_kc_fallback`
+     - `rapid_drawdown_u_clipped`
+   - Informativo: `rapid_drawdown_no_undrained`, para DWW o 1970 sin ningún material con `drawdown`, o B̄ sin ningún
+     material con `bbar`. El desembalse no cambia la resistencia, así que la función estaría ausente.
+8. **Filas** (las arma el redactor de filas en `docs/ag/contrato/filas/`, con la forma de F10.11 y el prefijo `AG2-`):
+
+   | Puerta | Fila | Criterio |
+   |---|---|---|
+   | prototipo | USACE, DWW con Bishop, El. 103 → 24, n = 12 (14 dovelas del motor): F₁ 2,2237, F₂ 1,5232, F₃ 1,4428 | 1e-6 del prototipo X57 (mismas dovelas) |
+   | publicado | USACE: F₂ 1,52 y F₃ 1,44 (EM); Slide2 #96: 1,443 | 1 % |
+   | oráculo | USACE (geometría del EM, R = 209,9 ft): Bishop y Morgenstern-Price constante, n = 100 | 0,1 % de cSlope `0f07e7a` (WASM): 1,43348 y 1,43487 |
+   | prototipo | USACE 1970 con Bishop, n = 12: 1,2400 | 1e-6 |
+   | publicado + identidad | B̄: #100 (1,212) y #101 (1,417) | 0,1 % de lo publicado, y FS igual al estático V069b / V070 en el mismo círculo (`fos_rel` 1e-12) |
+   | identidad | sin materiales con `drawdown` y con la línea de antes igual a la de después | FS y dovelas idénticos bit a bit al estático |
+   | cota | FS final ≤ FS estático con la línea de después × (1 + 0,005), en los 59 círculos del USACE de X57 | constante calibrada: máximo medido +0,35 % (USACE) y +0,08 % (Walter Bouldin, local) |
+   | unidad | G-5/G-6 contra la Fig. G-5 (d = 1379,1 psf, ψ = 18,24°); G-9 con Kc = 1; G-10 con Kc = Kf | 1e-12 (G-5/G-6 contra la figura: 0,1 %) |
+   | espejo | USACE espejado | 1e-9 |
+   | retenida | USACE 1970 publicado (1,35) | requiere el método sueco modificado con θ constante, que va a B5 con USACE 1 y 2 (pregunta 3 de X57; decisión del coordinador) |
+   | retenida | Pumped Storage (#99 DWW 1,534; SLOPE/W 1,55) | no se reproduce: 1,436-1,461; xslope da 1,4627 en el mismo círculo. Pregunta 1 de X57; decisión del coordinador |
+   | local (`solo_slide2`) | Pilarcitos (1,0428 frente a 1,043), Walter Bouldin (1,0381 frente a 1,039), 1970 de #97/#98 con Bishop | se miden con la instalación del usuario; no se versionan |
+
+9. **Costo:** 3 soluciones por superficie en DWW (2,81 en promedio), 2 en 1970 y 1 en B̄. Factor medido sobre el
+   estático: Bishop 1,7-2,1× y Spencer o Morgenstern-Price 2,6-2,8×. Se presupuesta 3×; `ogs bench` lo mide en la ola.
+10. **Fuera de v0.10:** Lowe-Karafiath (A7); el método sueco modificado y la opción `constant_theta` (a B5); el
+    desembalse con M2.
+11. **Olas de AG-2:**
+    - AG2-0 agrega estos tipos al esquema 0.10, con la compuerta, la validación, el stub `todo!("AG-W2")` y las filas en
+      RED. Empieza después de integrar AG-0, porque los dos tocan el generador del esquema.
+    - W2 implementa el desembalse en un módulo nuevo, `drawdown.rs`, más la orquestación en `lib.rs` y el informe.
+    - WC implementa la web del desembalse.
