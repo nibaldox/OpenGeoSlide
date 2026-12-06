@@ -88,9 +88,6 @@ STUB_MARKS = (
     "not yet implemented: AG-W1a",
     "not yet implemented: AG-W1b",
     "not yet implemented: AG-W1c",
-    # The stub of AG2-0 (E20b §11): a valid document with `analysis.rapid_drawdown` stops at `todo!(\"AG-W2\")` (the envelope and
-    # the orchestration of the drawdown, wave 2).
-    "not yet implemented: AG-W2",
     # A surface whose base leaves the hull of a grid with `outside: \"error\"` (F10.4) is a valid document whose analysis has no
     # surface, like the crack that is not reached.
     "pore_grid_outside",

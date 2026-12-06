@@ -225,7 +225,7 @@ y B̄ en [0, 1], tres puntos no colineales por grilla, ``extrapolate`` solo con 
 declare ``\"0.10\"``. Las versiones se comparan como el par de enteros (mayor, menor): ``\"0.9\" < \"0.10\"``. Mientras no llegue
 la ola de física, un modelo con un campo que la necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
 
-Desembalse rápido (formato 0.10, AG-2; solo el formato, las reglas y la salida, sin física todavía): ``analysis.rapid_drawdown``
+Desembalse rápido (formato 0.10, AG-2): ``analysis.rapid_drawdown``
 (``{method, piezometric_line_before}``, los dos obligatorios; ``method`` es ``duncan_3_stage``, ``usace_2_stage`` o ``bbar`` y la
 línea de antes sigue las reglas de la línea por defecto) y ``materials[i].drawdown`` (``{c_r, phi_r}``, la envolvente R en tensiones
 totales, solo en un material ``mohr_coulomb``). Con ``rapid_drawdown``, ``water.piezometric_line`` es la línea de después y es obligatoria.
@@ -234,9 +234,10 @@ algún ``x``, un material con ``piezometric`` (menos ``\"dry\"``), ``pore_grid``
 ``water.pore_grids`` no vacío, ``drawdown`` sin ``rapid_drawdown`` o con ``method: \"bbar\"``, ``bbar`` con ``duncan_3_stage`` o
 ``usace_2_stage``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
 ``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). La salida agrega ``results[k][\"rapid_drawdown\"]``
-(``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``) y
-``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. Mientras no llegue
-la ola de física, un modelo con ``rapid_drawdown`` se detiene en un ``todo!("AG-W2")`` del motor (``RuntimeError``).
+(``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``, ``u_clipped``) y
+``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. El cálculo
+(EM 1110-2-1902, apéndice G): ``duncan_3_stage`` resuelve tres etapas y el FS final es ``F₃``; ``usace_2_stage``, dos; ``bbar``,
+una sola resolución con ``u = u_antes − B̄·γw·Δh``. Si la etapa 1 no converge, el método no tiene FS.
 
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 

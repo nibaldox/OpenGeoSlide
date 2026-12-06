@@ -4775,14 +4775,26 @@ en los materiales que llevan una envolvente R, resistencia no drenada. Los dos c
   regla de superficie: solo en círculos.
 
 **La salida.** Con `analysis.rapid_drawdown`, cada `results[]` lleva el bloque `rapid_drawdown` (`method`, `stages` con
-`stage`, `fos`, `status` e `iterations` por etapa, `fos_final`, `governing_stage`, `drained_slices`, `kc_clamped` y
-`kc_fallback`), el `fos` del método es el final y `slices[]` son las de la etapa que gobierna; en las dovelas de materiales con
-`drawdown`, `slices[].drawdown` lleva `sigma_c`, `tau_c`, `kc`, `tau_ff` y `drained`. Sin el campo, ninguno de los dos se
-serializa y el informe es byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`,
-`rapid_drawdown_kc_clamped`, `rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped`, y el informativo
-`rapid_drawdown_no_undrained`. **El cálculo llega con la ola W2**: hasta entonces un documento con `analysis.rapid_drawdown`
-pasa la validación completa y el motor se detiene en `not yet implemented: AG-W2`; por eso no hay aquí un ejemplo completo
-con el desembalse, y los fragmentos siguientes solo prueban rechazos.
+`stage`, `fos`, `status` e `iterations` por etapa, `fos_final`, `governing_stage`, `drained_slices`, `kc_clamped`,
+`kc_fallback` y `u_clipped`), el `fos` del método es el final y `slices[]` son las de la etapa que gobierna; en las dovelas de
+materiales con `drawdown`, `slices[].drawdown` lleva `sigma_c`, `tau_c`, `kc`, `tau_ff` y `drained` (`kc` es `null` con el
+recurso de G-11/G-8 y en el método de 1970, que no lo calcula). Sin el campo, ninguno de los dos se serializa y el informe es
+byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`, `rapid_drawdown_kc_clamped`,
+`rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped` (cada uno con su conteo en el bloque), y el informativo
+`rapid_drawdown_no_undrained`.
+
+**El cálculo** (EM 1110-2-1902, apéndice G; `briefs/10_CONTRATOS_AG.md`, E20b §2 a §6). Con `duncan_3_stage` cada superficie
+resuelve tres etapas: la 1 con la línea de antes y `c′`, `φ′` en todos los materiales, que da `F₁` y, por dovela, `σ′c = N′/Δℓ`
+y `τc = S/Δℓ`; la 2 con `φ = 0`, `c = τff` y `u = 0` en los materiales con `drawdown` (la resistencia no drenada de G-5 a
+G-12, con `Kc` acotado a `[1, Kf]` y el recurso `τff = mín(τ₁, τ_Kf)` cuando `Kf` no es finito) y la línea de después en los
+demás; la 3 devuelve a drenadas las dovelas cuya resistencia drenada `s_d` queda por debajo de `τff` y resuelve `F₃`, que es el
+FS final (si ninguna pasa, manda `F₂`). Con `usace_2_stage` son las dos primeras etapas, con
+`s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con los pesos, el agua embalsada y el
+empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la columna de agua
+retirada sobre el terreno (recortada a `u ≥ 0`). Si la etapa 1 no converge, la superficie no tiene FS y el informe lleva el
+estado de esa etapa; con `F₁ < 1` avisa `rapid_drawdown_stage1_unstable` y continúa (descartarla subiría el mínimo de la
+búsqueda). La búsqueda minimiza el FS final: cada candidato corre sus etapas. Un material con `piezometric: "dry"` está seco
+en todas las etapas; con `unit_weight_sat` se rechaza con desembalse, porque su regla de peso (F10.2.5) aún no está.
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
@@ -4809,6 +4821,76 @@ psf, y el círculo fijo del ejemplo con Bishop.
 }
 ```
 
+### El desembalse del ejemplo G-5
+
+El mismo ejemplo con el desembalse El. 103 → 24 y la envolvente R del manual (`c_r = 1200` psf, `φ_r = 16°`), DWW con Bishop
+y 12 dovelas (14 en el motor): da `F₁ 2,2237`, `F₂ 1,5232` y `F₃ 1,4428` (el manual publica 1,52 y 1,44), con 3 dovelas que la
+etapa 3 devuelve a drenadas. El bloque `rapid_drawdown` lista las tres etapas, `fos_final` es `F₃` y `slices[]` son las de la
+etapa 3; en cada dovela del material, `drawdown` lleva `sigma_c`, `tau_c`, `kc`, `tau_ff` y `drained`.
+
+<!-- ogs-ejemplo nombre=desembalse-usace-g5-dww estado=converged fos=bishop:1.4428 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": { "id": "usace-g5-dww", "title": "Presa homogénea del USACE (G-5), desembalse El. 103 → 24, DWW" },
+  "units": "imperial",
+  "materials": [
+    { "id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "cohesion": 0.0, "friction_angle": 30.0,
+      "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } }
+  ],
+  "regions": [
+    { "material": "dam", "polygon": [[0, -20], [0, 0], [222, 74], [312, 110], [380, 110], [380, -20]] }
+  ],
+  "water": { "unit_weight": 62.4, "piezometric_line": [[0, 24], [380, 24]] },
+  "slope": { "direction": "auto" },
+  "analysis": {
+    "methods": ["bishop"], "slices": 12, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+    "surface": { "type": "circle", "xc": 169.5, "yc": 210.0, "r": 210.0 },
+    "rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+  }
+}
+```
+
+El método de 1970 sobre el mismo ejemplo son dos etapas y da 1,2400 con Bishop (el 1,35 del manual es con el método sueco
+modificado, que no está implementado). Los demás fragmentos de esta sección prueban rechazos; este corre bien:
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=ok esquema=acepta fos=bishop:1.2400 -->
+```json
+{
+  "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 },
+  "analysis.rapid_drawdown": { "method": "usace_2_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+El desembalse con B̄ (Slide2 #100, Morgenstern 1963): el estanque baja de 100 ft a 0 sobre un talud 3H:1V, `B̄ = 1` en el
+material y el círculo del manual de Slide2. Da 1,2111 (publicado 1,212) con una sola etapa: con `B̄ = 1` la presión final es la
+hidrostática con la freática en la cara del talud.
+
+<!-- ogs-ejemplo nombre=desembalse-bbar-slide2-100 estado=converged fos=bishop:1.2111 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": { "id": "slide2-100-bbar", "title": "Slide2 #100 (Morgenstern 1963): desembalse con B̄ = 1" },
+  "units": "imperial",
+  "materials": [
+    { "id": "soil", "name": "Morgenstern soil", "model": "mohr_coulomb", "unit_weight": 124.8, "cohesion": 312.0,
+      "friction_angle": 30.0, "bbar": 1.0 }
+  ],
+  "regions": [
+    { "material": "soil", "polygon": [[0, 0], [300, 100], [373, 100], [373, 0]] }
+  ],
+  "water": { "unit_weight": 62.4, "piezometric_line": [[0, 0], [300, 0], [373, 0]] },
+  "slope": { "direction": "auto" },
+  "analysis": {
+    "methods": ["bishop"], "slices": 25, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+    "surface": { "type": "circle", "xc": 87.28, "yc": 319.953, "r": 318.831 },
+    "rapid_drawdown": { "method": "bbar", "piezometric_line_before": [[0, 100], [300, 100], [373, 100]] }
+  }
+}
+```
+
 ### Rechazos del desembalse
 
 Cada fragmento se sustituye en el ejemplo anterior y se corre (el motor responde `InvalidModel`, código de salida 2). Los
@@ -4829,6 +4911,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
+| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
 | `water.piezometrics` con entradas | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: water.piezometrics no se admite (debe estar vacío o ausente)` | no |
 | `analysis.seismic` con `kh` | `analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown` | no |
 | `reinforcements` | `reinforcements es incompatible con analysis.rapid_drawdown` | no |
@@ -4851,6 +4934,15 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 <!-- ogs-fragmento base=desembalse-usace-g5 ruta=analysis.rapid_drawdown esperado=error:analysis.rapid_drawdown.piezometric_line_before~necesita~al~menos~2~puntos esquema=rechaza -->
 ```json
 { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103]] }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
+```json
+{
+  "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 },
+  "materials.0.piezometric": "dry", "materials.0.unit_weight_sat": 135.0,
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
 ```
 
 <!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:con~analysis.rapid_drawdown,~water.piezometric_line~es~obligatoria esquema=acepta -->

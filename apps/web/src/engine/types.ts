@@ -857,6 +857,8 @@ export interface RapidDrawdownReport {
   kc_clamped: number;
   /** Dovelas que tomaron el recurso τff = mín(τ₁, τ_Kf) (el aviso `rapid_drawdown_kc_fallback`). */
   kc_fallback: number;
+  /** Dovelas del desembalse con B̄ cuya u se recortó a u ≥ 0 (el aviso `rapid_drawdown_u_clipped`, E20b §6). */
+  u_clipped: number;
 }
 
 export interface MethodReport {

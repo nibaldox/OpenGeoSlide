@@ -49,8 +49,8 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   [más abajo](#pilotes-de-ito-matsui-e15i-qué-hace-y-qué-no).
 - **Grieta de tracción con límites** (formato v0.5): solo vertical, una por superficie, sin zona ni
   ángulo, sin tope de profundidad y con la regla de que descarta los candidatos que no la alcanzan. El **agua embalsada**
-  (agua sobre el terreno) se incluye ahora en todas las versiones, con límites: sin desembalse rápido, sin sismo sobre el
-  agua y con una regla de `ru` que no se puede comparar con el oráculo. Los detalles están
+  (agua sobre el terreno) se incluye ahora en todas las versiones, con límites: sin sismo sobre el agua, con una regla de
+  `ru` que no se puede comparar con el oráculo y sin desembalse rápido hasta la 0.10 (ver su sección). Los detalles están
   [más abajo](#grieta-de-tracción-y-agua-embalsada-formato-v05-qué-hace-y-qué-no).
 - **Sismo solo pseudoestático** (`kh` y `kv`, aplicados al peso del suelo, nunca a las cargas) y **cargas solo `udl` y
   `line`**. No hay análisis dinámico ni de desplazamientos.
@@ -677,11 +677,24 @@ que usar solo el suelo (X21, pregunta 7). **No se puede verificar contra el orá
 de la línea de agua del material, una convención distinta que OpenGeoSlide no puede expresar, porque aquí `ru`
 reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado verificado. El arrancamiento `interface` no cambia: su `σ′v` en un material con `ru` no cuenta el agua libre (E14o-4).
 
-### Sin desembalse rápido, y el sismo no actúa sobre el agua
+### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
-- **No hay desembalse rápido** (rapid drawdown): el nivel del agua es una piezométrica estacionaria, y el agua embalsada
-  entra con ese nivel. Ni la presión de poros transitoria ni el cambio de resistencia del suelo al bajar el nivel se
-  calculan; hágalos con una piezométrica que usted defina o con otra herramienta.
+- **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el
+  procedimiento del USACE EM 1110-2-1902, apéndice G, con las líneas de antes y de después, la envolvente R
+  (`materials[i].drawdown`) y tres métodos: `duncan_3_stage` (tres etapas, `F₃` final), `usace_2_stage` (dos etapas con la
+  envolvente compuesta de 1970) y `bbar` (una resolución con `u = u_antes − B̄·γw·Δh`, el B̄ de la descarga). En las versiones
+  anteriores el nivel del agua es una piezométrica estacionaria. Lo que **no** está en la 0.10: Lowe-Karafiath; el método sueco
+  modificado con θ constante del manual de 1970 (por eso el 1,35 del EM sale 1,24 con Bishop); el desembalse con M2; y
+  cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
+  `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
+  seco en todas las etapas, pero con `unit_weight_sat` se rechaza hasta que llegue la regla de peso de F10.2.5.
+- **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop
+  (publicado 1,44; prototipo X57 a 1e-6; oráculos cSlope WASM con el γw del modelo y xslope 1.1.0 dentro de 0,1 % y 2e-4);
+  Slide2 #100 y #101 con B̄ = 1 dan 1,2111 y 1,4172 (publicado 1,212 y 1,417). **No se reproduce** el Pumped Storage #99
+  (1,436-1,461 frente a 1,534 del manual; xslope da 1,4627 en el mismo círculo). La rueda `cslope 0.1.0` no es oráculo del
+  desembalse (su envolvente de `Kc = 1` no lleva `cos φ′`). La cota «FS del desembalse real ≤ 1,01·FS estático con la línea de
+  después» se cumple en los 59 círculos de la malla del USACE (máximo +0,596 %), y el exceso es propio del método (la etapa 3
+  compara con las `N′` de la etapa 2), no del motor. Sin el campo `rapid_drawdown` la salida es la de siempre, byte a byte.
 - **El sismo pseudoestático no actúa sobre el agua** (E7): ni `kh·V` ni `kv·V`, y tampoco sobre la fuerza `Pw` de la
   grieta. Solo se aplica al peso del suelo, como siempre (y nunca a las cargas). Es lo que hace el oráculo: en V047a con
   `kh = 0,1`, `kv = 0,05` y Spencer, el prototipo sin sismo sobre el agua quedó a +0,02 % de cSlope, y aplicarlo
