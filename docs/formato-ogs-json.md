@@ -534,7 +534,7 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic` o algún `materials[i].role`, y `"0.10"` solo si trae algún campo de AG-1 (`water.piezometrics`, `water.pore_grids`, `materials[i].piezometric`, `pore_grid`, `hu`, `bbar` o `bbar_fill`, `loads[i].excess_pore_pressure` o `analysis.probabilistic.variables[i].target.piezometric`);
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic` o algún `materials[i].role`, y `"0.10"` solo si trae algún campo de AG-1 (`water.piezometrics`, `water.pore_grids`, `materials[i].piezometric`, `pore_grid`, `hu`, `bbar` o `bbar_fill`, `loads[i].excess_pore_pressure` o `analysis.probabilistic.variables[i].target.piezometric`) o de AG-2 (`analysis.rapid_drawdown` o `materials[i].drawdown`);
 abre las diez versiones (v0.1 a v0.10).
 
 **La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
@@ -571,14 +571,15 @@ null
 "residual"
 ```
 
-**La v0.10** (F10.1): los campos de la presión de poros de AG-1 exigen `"version": "0.10"`. Con una versión menor el error
+**La v0.10** (F10.1): los campos de la presión de poros de AG-1 y los del desembalse rápido de AG-2
+([Desembalse rápido](#v010-desembalse-rápido-analysisrapid_drawdown)) exigen `"version": "0.10"`. Con una versión menor el error
 es `InvalidModel: <campo> requiere version "0.10"`, nombrando el **primer** campo en el orden de la compuerta
 (`loads.rs::first_v10_field`): primero el agua (`water.piezometrics`, después `water.pore_grids`); después material por
-material y, en cada uno, `piezometric`, `pore_grid`, `hu`, `bbar` y `bbar_fill`; después carga por carga,
-`excess_pore_pressure` (solo en una `udl`: en otra carga el campo se rechaza al leerlo); y al final variable por variable
-de `analysis.probabilistic`, `target.piezometric`, el único campo de la v0.10 que vive dentro del bloque de la v0.9. Un
-`null` cuenta como ausente, y las versiones se comparan como la tupla de enteros `(mayor, menor)`: `"0.9" < "0.10" <
-"0.11"`.
+material y, en cada uno, `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill` y `drawdown`; después carga por carga,
+`excess_pore_pressure` (solo en una `udl`: en otra carga el campo se rechaza al leerlo); después `analysis.rapid_drawdown`;
+y al final variable por variable de `analysis.probabilistic`, `target.piezometric`, el único campo de la v0.10 que vive
+dentro del bloque de la v0.9. Un `null` cuenta como ausente, y las versiones se comparan como la tupla de enteros
+`(mayor, menor)`: `"0.9" < "0.10" < "0.11"`.
 
 | Campo | Error con una versión menor |
 |---|---|
@@ -589,7 +590,9 @@ de `analysis.probabilistic`, `target.piezometric`, el único campo de la v0.10 q
 | `materials[i].hu` | `materials[i].hu requiere version "0.10"` |
 | `materials[i].bbar` | `materials[i].bbar requiere version "0.10"` |
 | `materials[i].bbar_fill` | `materials[i].bbar_fill requiere version "0.10"` |
+| `materials[i].drawdown` (AG-2) | `materials[i].drawdown requiere version "0.10"` |
 | `loads[i].excess_pore_pressure` (una `udl`) | `loads[i].excess_pore_pressure requiere version "0.10"` |
+| `analysis.rapid_drawdown` (AG-2) | `analysis.rapid_drawdown requiere version "0.10"` |
 | `analysis.probabilistic.variables[i].target.piezometric` | `analysis.probabilistic.variables[i].target.piezometric requiere version "0.10"` |
 
 Los fragmentos siguientes cambian el ejemplo del terraplén (versión 0.3) y comprueban la compuerta; el esquema
@@ -637,7 +640,17 @@ true
 [{ "type": "udl", "id": "u1", "x1": 7.0, "x2": 10.0, "q": 20.0, "excess_pore_pressure": true }]
 ```
 
-Un documento sin campos de AG-1 también puede declarar `"0.10"`: la compuerta lo acepta y la salida es la misma.
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.drawdown esperado=error:materials[0].drawdown~requiere~version~"0.10" esquema=rechaza -->
+```json
+{ "c_r": 10.0, "phi_r": 20.0 }
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=analysis.rapid_drawdown esperado=error:analysis.rapid_drawdown~requiere~version~"0.10" esquema=rechaza -->
+```json
+{ "method": "bbar", "piezometric_line_before": [[10, 30], [60, 5]] }
+```
+
+Un documento sin campos de AG-1 ni de AG-2 también puede declarar `"0.10"`: la compuerta lo acepta y la salida es la misma.
 
 <!-- ogs-fragmento base=terraplen-su-lineal ruta=version esperado=ok esquema=acepta estado=converged -->
 ```json
@@ -4720,6 +4733,234 @@ Spencer no debe leerse sin sus cotas: el aviso `pof_failed_sensitive` lo señala
 ```
 
 
+## v0.10: desembalse rápido (`analysis.rapid_drawdown`)
+
+El desembalse rápido (contrato `briefs/10_CONTRATOS_AG.md`, E20b; USACE EM 1110-2-1902, ap. G) analiza cada superficie
+en etapas: la primera con la línea **antes** del descenso y resistencia drenada, las siguientes con la línea **después** y,
+en los materiales que llevan una envolvente R, resistencia no drenada. Los dos campos exigen `"version": "0.10"`
+([Compuerta de versión](#compuerta-de-versión)) y entran en `analysis` y en cada material:
+
+```jsonc
+"analysis": {
+  "rapid_drawdown": {
+    "method": "duncan_3_stage",                    // "duncan_3_stage" | "usace_2_stage" | "bbar"
+    "piezometric_line_before": [[0, 103], [380, 103]]   // la línea antes del desembalse
+  }
+},
+"materials": [{ …, "drawdown": { "c_r": 1200.0, "phi_r": 16.0 } }]   // la envolvente R (CU en tensiones totales)
+```
+
+- `method` y `piezometric_line_before` son obligatorios. La web preselecciona `duncan_3_stage`, el que recomienda el USACE.
+- `water.piezometric_line` es la línea **después** del desembalse y es obligatoria con `rapid_drawdown`.
+  `piezometric_line_before` cumple las reglas de la línea por defecto (al menos dos puntos, finitos, `x` estrictamente
+  creciente) y debe quedar por encima o al nivel de la de después **en todo `x` del modelo**: la comparación se hace con el
+  evaluador de líneas del motor (constante fuera de los extremos) en la unión de los vértices de ambas líneas que caen en
+  `[xmin, xmax]` y en esos dos extremos. Fuera del modelo no se exige nada: dos líneas que se cruzan más allá del pie o de la
+  corona se aceptan. La igualdad se permite.
+- `drawdown` es la envolvente R: `c_r ≥ 0` y `0 ≤ phi_r < 90`, solo en un material `mohr_coulomb`. Un material **sin**
+  `drawdown` drena libremente en todas las etapas.
+- `method: "bbar"` lee `materials[].bbar` (el B̄ de la descarga, F10.5) en lugar de la envolvente R: los materiales sin `bbar`
+  drenan.
+- **El método decide qué campo se lee.** Sin `analysis.rapid_drawdown`, un material con `drawdown` es un error. Con
+  `"bbar"`, un material con `drawdown` es un error. Con `duncan_3_stage` o `usace_2_stage`, un material con `bbar` es un
+  error: sería inerte.
+- **Una sola fuente de presión de poros.** Con `rapid_drawdown` todo material toma su `u` de la línea por defecto (la de antes
+  en la etapa 1 y la de después en las demás): en cualquier material son un error `piezometric` (se permite `"dry"`, que vale
+  igual antes y después), `pore_grid`, `ru` y `hu`, aunque su valor sea neutro (`hu: 1`, `ru: 0`), y también un
+  `water.piezometrics` o `water.pore_grids` con entradas. Una línea propia, una grilla o `ru` no tienen un par antes/después, y
+  usarlos igual en todas las etapas falsearía el desembalse sin aviso.
+- **Incompatibles** en v0.10: `analysis.seismic` con `kh` o `kv` distintos de 0; `reinforcements`; `analysis.tension_crack`;
+  `analysis.probabilistic`; `materials[i].bbar_fill` y `loads[i].excess_pore_pressure` (por presencia, aunque el valor sea
+  neutro); y cualquier método de `analysis.methods` que no sea `bishop`, `spencer` o `morgenstern_price`. Bishop conserva su
+  regla de superficie: solo en círculos.
+
+**La salida.** Con `analysis.rapid_drawdown`, cada `results[]` lleva el bloque `rapid_drawdown` (`method`, `stages` con
+`stage`, `fos`, `status` e `iterations` por etapa, `fos_final`, `governing_stage`, `drained_slices`, `kc_clamped` y
+`kc_fallback`), el `fos` del método es el final y `slices[]` son las de la etapa que gobierna; en las dovelas de materiales con
+`drawdown`, `slices[].drawdown` lleva `sigma_c`, `tau_c`, `kc`, `tau_ff` y `drained`. Sin el campo, ninguno de los dos se
+serializa y el informe es byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`,
+`rapid_drawdown_kc_clamped`, `rapid_drawdown_kc_fallback` y `rapid_drawdown_u_clipped`, y el informativo
+`rapid_drawdown_no_undrained`. **El cálculo llega con la ola W2**: hasta entonces un documento con `analysis.rapid_drawdown`
+pasa la validación completa y el motor se detiene en `not yet implemented: AG-W2`; por eso no hay aquí un ejemplo completo
+con el desembalse, y los fragmentos siguientes solo prueban rechazos.
+
+El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
+psf, y el círculo fijo del ejemplo con Bishop.
+
+<!-- ogs-ejemplo nombre=desembalse-usace-g5 estado=converged fos=bishop:2.0284 -->
+```json
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": { "id": "usace-g5", "title": "Presa homogénea del USACE (G-5) con la línea de después del desembalse" },
+  "units": "imperial",
+  "materials": [
+    { "id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "cohesion": 0.0, "friction_angle": 30.0 }
+  ],
+  "regions": [
+    { "material": "dam", "polygon": [[0, -20], [0, 0], [222, 74], [312, 110], [380, 110], [380, -20]] }
+  ],
+  "water": { "unit_weight": 62.4, "piezometric_line": [[0, 24], [380, 24]] },
+  "slope": { "direction": "auto" },
+  "analysis": {
+    "methods": ["bishop"], "slices": 12, "tolerance": 1e-12, "max_iterations": 500, "min_m_alpha": 0.2,
+    "surface": { "type": "circle", "xc": 169.5, "yc": 210.0, "r": 210.0 }
+  }
+}
+```
+
+### Rechazos del desembalse
+
+Cada fragmento se sustituye en el ejemplo anterior y se corre (el motor responde `InvalidModel`, código de salida 2). Los
+que llevan varias rutas a la vez prueban una regla que solo existe con otro campo presente. `esquema=` es lo que dice
+`schema/ogs-0.10.schema.json`: las reglas que relacionan dos partes del documento las valida solo el motor.
+
+| Caso | Mensaje del motor | ¿Lo rechaza el esquema? |
+|---|---|---|
+| `drawdown` en un material sin `analysis.rapid_drawdown` | `materials[0].drawdown exige analysis.rapid_drawdown` | no |
+| `rapid_drawdown` sin `method` | `analysis.rapid_drawdown.method es obligatorio` | sí |
+| `piezometric_line_before` de un punto | `analysis.rapid_drawdown.piezometric_line_before necesita al menos 2 puntos` | sí |
+| sin `water.piezometric_line` | `con analysis.rapid_drawdown, water.piezometric_line es obligatoria (es la línea de después del desembalse)` | no |
+| la línea de antes por debajo de la de después | `analysis.rapid_drawdown.piezometric_line_before queda por debajo de water.piezometric_line en x = 380 (20 < 24): …` | no |
+| `drawdown` en un material `undrained` | `materials[0].drawdown: solo un material mohr_coulomb admite drawdown, y el material 'dam' es "undrained"` | sí |
+| `c_r` negativo | `el c_r del material 'dam' debe ser >= 0, no -1` | sí |
+| `phi_r` de 90° | `el phi_r del material 'dam' debe estar en [0, 90), no 90` | sí |
+| `drawdown` con `method: "bbar"` | `materials[0].drawdown no va con analysis.rapid_drawdown.method "bbar" (el método B̄ usa materials[].bbar)` | no |
+| `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
+| `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
+| `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
+| `water.piezometrics` con entradas | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: water.piezometrics no se admite (debe estar vacío o ausente)` | no |
+| `analysis.seismic` con `kh` | `analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown` | no |
+| `reinforcements` | `reinforcements es incompatible con analysis.rapid_drawdown` | no |
+| `analysis.tension_crack` | `analysis.tension_crack es incompatible con analysis.rapid_drawdown` | no |
+| `analysis.probabilistic` | `analysis.probabilistic es incompatible con analysis.rapid_drawdown` | no |
+| `materials[i].bbar_fill` | `materials[0].bbar_fill es incompatible con analysis.rapid_drawdown` | no |
+| `loads[i].excess_pore_pressure` | `loads[0].excess_pore_pressure es incompatible con analysis.rapid_drawdown` | no |
+| `janbu_simplified` en `analysis.methods` | `analysis.methods: "janbu_simplified" no se admite con analysis.rapid_drawdown (solo bishop, spencer y morgenstern_price)` | no |
+
+<!-- ogs-fragmento base=desembalse-usace-g5 ruta=materials.0.drawdown esperado=error:materials[0].drawdown~exige~analysis.rapid_drawdown esquema=acepta -->
+```json
+{ "c_r": 1200.0, "phi_r": 16.0 }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 ruta=analysis.rapid_drawdown esperado=error:analysis.rapid_drawdown.method~es~obligatorio esquema=rechaza -->
+```json
+{ "piezometric_line_before": [[0, 103], [380, 103]] }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 ruta=analysis.rapid_drawdown esperado=error:analysis.rapid_drawdown.piezometric_line_before~necesita~al~menos~2~puntos esquema=rechaza -->
+```json
+{ "method": "duncan_3_stage", "piezometric_line_before": [[0, 103]] }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:con~analysis.rapid_drawdown,~water.piezometric_line~es~obligatoria esquema=acepta -->
+```json
+{ "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }, "water.piezometric_line": null }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 ruta=analysis.rapid_drawdown esperado=error:piezometric_line_before~queda~por~debajo~de~water.piezometric_line~en~x~=~380~(20~<~24) esquema=acepta -->
+```json
+{ "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 20]] }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].drawdown:~solo~un~material~mohr_coulomb~admite~drawdown,~y~el~material~'dam'~es~"undrained" esquema=rechaza -->
+```json
+{
+  "materials.0.model": "undrained", "materials.0.undrained_strength": 1000.0, "materials.0.cohesion": null, "materials.0.friction_angle": null,
+  "materials.0.drawdown": { "c_r": 400.0, "phi_r": 16.0 },
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:el~c_r~del~material~'dam'~debe~ser~>=~0,~no~-1 esquema=rechaza -->
+```json
+{ "materials.0.drawdown": { "c_r": -1.0, "phi_r": 16.0 }, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:el~phi_r~del~material~'dam'~debe~estar~en~[0,~90),~no~90 esquema=rechaza -->
+```json
+{ "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 90.0 }, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].drawdown~no~va~con~analysis.rapid_drawdown.method~"bbar" esquema=acepta -->
+```json
+{ "materials.0.drawdown": { "c_r": 1200.0, "phi_r": 16.0 }, "analysis.rapid_drawdown": { "method": "bbar", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].bbar~no~va~con~analysis.rapid_drawdown.method~"duncan_3_stage"~(la~envolvente~R~va~en~materials[].drawdown) esquema=acepta -->
+```json
+{ "materials.0.bbar": 0.5, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:con~analysis.rapid_drawdown~todo~material~toma~su~u~de~la~línea~por~defecto:~materials[0].ru~no~se~admite esquema=acepta -->
+```json
+{ "materials.0.ru": 0.3, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].piezometric~"colgada"~no~se~admite~(solo~"dry") esquema=acepta -->
+```json
+{
+  "water.piezometrics": [{ "id": "colgada", "line": [[0, 30], [380, 30]] }],
+  "materials.0.piezometric": "colgada",
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:water.piezometrics~no~se~admite~(debe~estar~vacío~o~ausente) esquema=acepta -->
+```json
+{
+  "water.piezometrics": [{ "id": "colgada", "line": [[0, 30], [380, 30]] }],
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:analysis.seismic~con~kh~o~kv~distintos~de~0~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{ "analysis.seismic": { "kh": 0.1, "kv": 0.0 }, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:reinforcements~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{
+  "reinforcements": [{ "type": "nail", "id": "N1", "x1": 300.0, "y1": 104.0, "x2": 280.0, "y2": 97.0, "application": "passive", "tensile_capacity": 300.0, "direction": "axial" }],
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:analysis.tension_crack~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{ "analysis.tension_crack": { "depth": "auto", "water_fill": 0.0 }, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:analysis.probabilistic~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{
+  "analysis.probabilistic": { "variables": [{ "id": "phi", "target": { "material": "dam", "param": "friction_angle" }, "dist": "normal", "sd": 1.0 }], "reliability": { "method": "taylor" } },
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:materials[0].bbar_fill~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{ "materials.0.bbar_fill": true, "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] } }
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:loads[0].excess_pore_pressure~es~incompatible~con~analysis.rapid_drawdown esquema=acepta -->
+```json
+{
+  "loads": [{ "type": "udl", "id": "q", "x1": 100.0, "x2": 120.0, "q": 10.0, "excess_pore_pressure": true }],
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
+<!-- ogs-fragmento base=desembalse-usace-g5 esperado=error:analysis.methods:~"janbu_simplified"~no~se~admite~con~analysis.rapid_drawdown~(solo~bishop,~spencer~y~morgenstern_price) esquema=acepta -->
+```json
+{
+  "analysis.methods": ["bishop", "janbu_simplified"],
+  "analysis.rapid_drawdown": { "method": "duncan_3_stage", "piezometric_line_before": [[0, 103], [380, 103]] }
+}
+```
+
 ## Qué valida el esquema y qué solo el motor
 
 El esquema y el binario `ogs` aceptan y rechazan los mismos documentos, salvo las reglas que JSON Schema no puede
@@ -4800,12 +5041,14 @@ expresar y que valida solo el motor:
 
 Cada bloque `json` de esta página precedido por un comentario `ogs-ejemplo` u `ogs-fragmento` se prueba con
 [`docs/tools/validar_ejemplos.py`](tools/validar_ejemplos.py): los ejemplos completos contra
-`schema/ogs-0.9.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
+`schema/ogs-0.10.schema.json` y con `ogs analyze` (estado de cada método y, donde se cita, el FS a 4 decimales, los
 `status` de `reinforcement_forces`, los avisos, el objeto `tension_crack` del informe, los campos `soil_force`, `governs` y `arm` del cruce de un pilote de Ito-Matsui, y, en la v0.6, `strength.passes`, la `law` y los `vertical_stress` y `ocr` de `strength.slices`, el objeto `search.non_circular` y que la superficie crítica sea una polilínea de a lo sumo `max_vertices` vértices; en la v0.7, el ejemplo de la búsqueda global; en la v0.8, `ley=` y `pasadas=`); los fragmentos, sustituidos en su ejemplo base, con el resultado
-esperado del motor y del esquema.
+esperado del motor y del esquema. Un fragmento sin `ruta=` lleva en su bloque un objeto `{ "ruta": valor, … }` y sustituye
+todas las rutas a la vez (los rechazos del desembalse que necesitan dos campos presentes, en
+[v0.10: desembalse rápido](#v010-desembalse-rápido-analysisrapid_drawdown)).
 
 ```sh
 cargo build --release -p ogs-cli
 env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema \
-  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.9.schema.json
+  python docs/tools/validar_ejemplos.py --schema schema/ogs-0.10.schema.json
 ```
