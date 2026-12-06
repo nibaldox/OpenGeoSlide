@@ -266,15 +266,15 @@ fn e20b_a_stage_1_that_does_not_converge_leaves_the_surface_without_a_factor() {
     );
 
     // the same with 1970, with Spencer and with the single solve of B̄: the state of the stage that ran
-    for (label, method) in [
-        ("usace_2_stage", "bishop"),
-        ("spencer", "spencer"),
-        ("bbar", "bishop"),
+    for (label, drawdown, method) in [
+        ("usace_2_stage", "usace_2_stage", "bishop"),
+        ("spencer", "duncan_3_stage", "spencer"),
+        ("bbar", "bbar", "bishop"),
     ] {
         let mut doc = if label == "bbar" {
             bbar_100()
         } else {
-            usace("duncan_3_stage")
+            usace(drawdown)
         };
         doc["analysis"]["max_iterations"] = json!(1);
         doc["analysis"]["methods"] = json!([method]);
@@ -284,9 +284,11 @@ fn e20b_a_stage_1_that_does_not_converge_leaves_the_surface_without_a_factor() {
         assert_eq!(stages.len(), 1, "{label}: {r}");
         assert_eq!(stages[0]["status"], json!("not_converged"), "{label}");
         if label == "bbar" {
-            // one solve: its value, with the state that says it did not converge (as E4f does for a method)
-            assert_eq!(r["rapid_drawdown"]["fos_final"], r["fos"], "{label}");
-            assert_eq!(r["rapid_drawdown"]["governing_stage"], json!(1));
+            // E20c §5: one solve that did not converge keeps its value and its state in `stages[0]`, but the block has
+            // no valid result: `fos_final` and `governing_stage` are `null`, as when stage 1 fails.
+            assert!(stages[0]["fos"].is_number(), "{label}: the state keeps the value: {r}");
+            assert_eq!(r["rapid_drawdown"]["fos_final"], Value::Null, "{label}");
+            assert_eq!(r["rapid_drawdown"]["governing_stage"], Value::Null, "{label}");
         } else {
             assert_eq!(r["rapid_drawdown"]["fos_final"], Value::Null, "{label}");
             assert_eq!(
@@ -743,4 +745,617 @@ fn e20b_a_fixed_polyline_runs_its_stages_or_says_why() {
     assert_eq!(block["stages"].as_array().unwrap().len(), 0, "{r}");
     assert_eq!(block["fos_final"], Value::Null);
     assert_eq!(block["governing_stage"], Value::Null);
+}
+
+// ============================================================================================================ E20c
+//
+// The regressions of amendment E20c (safety and propagation of W2). Every model here is a countermodel of the
+// independent review of `0c1a0311` that the coordinator ran: on that commit each test fails for the reason the review
+// found (a panic, a `NaN`, a strength fed with the stresses of another material, a result without a state…).
+
+/// The USACE embankment over a strong base, in SI, with an upper layer of `c′ = 0, φ′ = 0` and `drawdown` (the
+/// countermodel CM-03 of the review): stage 1 converges thanks to the base, and the upper layer has `Kf = 1`.
+fn zero_strength_layer() -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "zero_drained", "name": "Zero drained MC", "model": "mohr_coulomb", "unit_weight": 19.0,
+             "cohesion": 0.0, "friction_angle": 0.0, "drawdown": {"c_r": 30.0, "phi_r": 15.0}},
+            {"id": "base", "name": "Strong base", "model": "mohr_coulomb", "unit_weight": 21.0,
+             "cohesion": 40.0, "friction_angle": 35.0}
+        ],
+        "regions": [
+            {"material": "zero_drained", "polygon": [[0, 12], [0, 13], [20, 13], [40, 25], [60, 25], [60, 12]]},
+            {"material": "base", "polygon": [[0, 0], [0, 12], [60, 12], [60, 0]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0, 13], [60, 13]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["bishop"], "slices": 20, "tolerance": 1e-9, "max_iterations": 500, "min_m_alpha": 0.2,
+                     "surface": {"type": "circle", "xc": 26.0, "yc": 38.0, "r": 32.0},
+                     "rapid_drawdown": {"method": "duncan_3_stage", "piezometric_line_before": [[0, 23], [60, 23]]}}
+    })
+}
+
+/// The USACE embankment with `drawdown` over a dry fill on its left (the countermodel CM-01 of the review): the dam is
+/// the material 0, the dry fill the material 1, with `piezometric: "dry"`.
+fn dam_over_dry_fill() -> Value {
+    let mut doc = usace("duncan_3_stage");
+    doc["materials"] = json!([
+        {"id": "dam", "name": "Dam", "model": "mohr_coulomb", "unit_weight": 135.0, "cohesion": 0.0,
+         "friction_angle": 30.0, "drawdown": {"c_r": 1200.0, "phi_r": 16.0}},
+        {"id": "dry", "name": "Dry fill", "model": "mohr_coulomb", "unit_weight": 120.0, "cohesion": 300.0,
+         "friction_angle": 34.0, "piezometric": "dry"}
+    ]);
+    doc["regions"] = json!([
+        {"material": "dam", "polygon": [[135, -20], [135, 45], [222, 74], [312, 110], [380, 110], [380, -20]]},
+        {"material": "dry", "polygon": [[0, -20], [0, 0], [135, 45], [135, -20]]}
+    ]);
+    doc["analysis"]["methods"] = json!(["spencer"]);
+    doc
+}
+
+/// Slide2 #100 with a SHANSEP clay (the countermodel CM-04a of the review): with `bbar`, the clay keeps the pressure
+/// of before, so `σ′v` and `Su` must read it; without it, the clay is the drained one of the line of after.
+fn bbar_shansep(with_bbar: bool) -> Value {
+    let mut doc = bbar_100();
+    let mut clay = json!({
+        "id": "clay_sh", "name": "SHANSEP with bbar", "model": "shansep", "unit_weight": 124.8,
+        "shansep": {"ratio": 0.25, "ocr": 1.5, "exponent": 0.8}
+    });
+    if with_bbar {
+        clay["bbar"] = json!(0.0);
+    }
+    doc["materials"] = json!([clay]);
+    doc["regions"] = json!([{"material": "clay_sh", "polygon": [[0, 0], [300, 100], [373, 100], [373, 0]]}]);
+    doc["analysis"]["slices"] = json!(25);
+    doc
+}
+
+/// Two layers in SI, the upper one over the lower along `y = 10`, with a fixed polyline that runs along the contact
+/// from `x = 10` to `x = 45` (the countermodel CM-04b of the review for B̄; CM-10 for the envelope R). `upper` is
+/// the material 0 (`id` "upper") and `lower` the material 1; `method` is the method of the drawdown.
+fn contact_polyline(method: &str, upper: Value) -> Value {
+    let mut upper = upper;
+    upper["id"] = json!("upper");
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [upper, {"id": "lower", "name": "Lower free draining", "model": "mohr_coulomb",
+                              "unit_weight": 20.0, "cohesion": 10.0, "friction_angle": 30.0}],
+        "regions": [
+            {"material": "upper", "polygon": [[0, 10], [40, 22], [60, 22], [60, 10]]},
+            {"material": "lower", "polygon": [[0, 0], [0, 10], [60, 10], [60, 0]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0, 10], [60, 10]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["spencer"], "slices": 20, "tolerance": 1e-9, "max_iterations": 500, "min_m_alpha": 0.2,
+                     "surface": {"type": "polyline", "points": [[10, 10], [45, 10], [55, 22]]},
+                     "rapid_drawdown": {"method": method, "piezometric_line_before": [[0, 22], [60, 22]]}}
+    })
+}
+
+/// An embankment with `drawdown` over a Hoek-Brown foundation (CM-06 and CM-15 of the review), in SI, with a fixed
+/// circle that cuts the rock.
+fn hoek_brown_foundation() -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "fill", "name": "Embankment", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+             "friction_angle": 30.0, "drawdown": {"c_r": 25.0, "phi_r": 16.0}},
+            {"id": "rock", "name": "Hoek-Brown foundation", "model": "hoek_brown", "unit_weight": 24.0,
+             "ucs": 3000.0, "gsi": 35.0, "mi": 10.0, "disturbance": 0.5}
+        ],
+        "regions": [
+            {"material": "fill", "polygon": [[0, 10], [45, 25], [70, 25], [70, 10]]},
+            {"material": "rock", "polygon": [[0, 0], [0, 10], [70, 10], [70, 0]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0, 12], [70, 12]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["spencer"], "slices": 25, "tolerance": 1e-6, "max_iterations": 500, "min_m_alpha": 0.2,
+                     "surface": {"type": "circle", "xc": 35.0, "yc": 40.0, "r": 36.0},
+                     "rapid_drawdown": {"method": "duncan_3_stage", "piezometric_line_before": [[0, 23], [70, 23]]}}
+    })
+}
+
+/// The same with a weak seam between the embankment and the rock, and a non-circular search (CM-14 of the review):
+/// the polyline lowers the factor far below the seed circle.
+fn weak_seam_search() -> Value {
+    let mut doc = hoek_brown_foundation();
+    doc["materials"] = json!([
+        doc["materials"][0],
+        {"id": "seam", "name": "Weak seam", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 3.0,
+         "friction_angle": 8.0},
+        doc["materials"][1]
+    ]);
+    doc["regions"] = json!([
+        {"material": "fill", "polygon": [[0, 10], [45, 25], [70, 25], [70, 10]]},
+        {"material": "seam", "polygon": [[0, 7], [0, 10], [70, 10], [70, 7]]},
+        {"material": "rock", "polygon": [[0, 0], [0, 7], [70, 7], [70, 0]]}
+    ]);
+    doc["analysis"].as_object_mut().unwrap().remove("surface");
+    doc["analysis"]["search"] = json!({
+        "type": "circular_entry_exit", "entry": [40, 68], "exit": [2, 25],
+        "n_entry": 3, "n_exit": 3, "n_radius": 3, "max_radius_factor": 4.0, "refine": false,
+        "non_circular": {"seeds": 2, "max_vertices": 9, "global": {"generated": 50, "seed": 1}}
+    });
+    doc
+}
+
+/// The static analysis of the line of after of a document of these tests: no `rapid_drawdown`, no `drawdown`, no `bbar`.
+fn static_after(doc: &Value) -> Value {
+    let mut doc = doc.clone();
+    doc["analysis"].as_object_mut().unwrap().remove("rapid_drawdown");
+    for m in doc["materials"].as_array_mut().unwrap() {
+        m.as_object_mut().unwrap().remove("drawdown");
+        m.as_object_mut().unwrap().remove("bbar");
+    }
+    doc
+}
+
+fn warnings_of(r: &Value) -> Vec<String> {
+    r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w.as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The slices of `r` with weight.
+fn soil_slices(r: &Value) -> Vec<&Value> {
+    r["slices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| f(&s["weight"]) > 0.0)
+        .collect()
+}
+
+/// A circular search of 3 × 3 × 3 candidates, without `surface`.
+fn with_circular_search(doc: &Value) -> Value {
+    let mut doc = doc.clone();
+    doc["analysis"].as_object_mut().unwrap().remove("surface");
+    doc["analysis"]["search"] = json!({
+        "type": "circular_entry_exit", "entry": null, "exit": null,
+        "n_entry": 3, "n_exit": 3, "n_radius": 3, "max_radius_factor": 5.0, "min_width": null, "refine": false
+    });
+    doc
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §1
+
+/// G-12 with `Kf = 1` (E20c §1): a material with `c′ = 0` and `φ′ = 0` has `Kf = 1` (G-7) and the denominator of
+/// G-12 is 0. The strength is finite: the fallback `τff = mín(τ₁, τ_Kf)` with its warning and its count, `kc: null`.
+/// On `0c1a0311`, `0/0` gave `NaN`: `tau_ff: null` on every slice of the layer and stage 2 `invalid` (`m_alpha`).
+#[test]
+fn e20c_g12_with_kf_equal_to_one_is_finite_and_takes_the_fallback() {
+    let r = only(&zero_strength_layer());
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let block = &r["rapid_drawdown"];
+    assert_eq!(block["method"], json!("duncan_3_stage"));
+    let stages = block["stages"].as_array().unwrap();
+    assert_eq!(stages.len(), 3, "{r}");
+    assert_eq!(stages[0]["status"], json!("converged"), "{r}");
+    assert_eq!(block["fos_final"], r["fos"], "{r}");
+    assert_eq!(block["governing_stage"], stages.last().unwrap()["stage"], "{r}");
+    let fos = f(&r["fos"]);
+    assert!(fos.is_finite() && fos > 0.0, "{r}");
+    let soil = soil_slices(&r);
+    let zero: Vec<&&Value> = soil.iter().filter(|s| s["material"] == json!(0)).collect();
+    assert!(!zero.is_empty(), "{r}");
+    let nulls = zero
+        .iter()
+        .filter(|s| s["drawdown"]["kc"] == Value::Null)
+        .count();
+    // every slice of the layer takes the fallback: the count of the block, the warning, `kc: null`, a finite `τff`
+    assert_eq!(block["kc_fallback"], json!(zero.len()), "{r}");
+    assert_eq!(nulls, zero.len(), "{r}");
+    assert_eq!(block["kc_clamped"], json!(0), "{r}");
+    assert!(warnings_of(&r).contains(&"rapid_drawdown_kc_fallback".to_string()), "{r}");
+    for s in &zero {
+        let tau = f(&s["drawdown"]["tau_ff"]);
+        // τ_Kf = c′ + σ′c·tan φ′ = 0 and the fallback is the lower envelope: the layer has no undrained strength
+        assert!(tau.is_finite() && tau >= 0.0, "{s}");
+        assert_eq!(tau, 0.0, "{s}");
+        assert_eq!(f(&s["cohesion"]), 0.0, "{s}");
+        assert_eq!(f(&s["tan_phi"]), 0.0, "{s}");
+        assert_eq!(f(&s["pore_pressure"]), 0.0, "{s}");
+    }
+    // the base keeps its drained strength in every stage
+    for s in soil.iter().filter(|s| s["material"] == json!(1)) {
+        assert!(s.get("drawdown").is_none(), "{s}");
+        assert!((f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12, "{s}");
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §2
+
+/// `drawdown` does not go with `joints` or `anisotropy` in the same material (E20c §2): the document is rejected by
+/// name. On `0c1a0311` the countermodel CM-02 converged with `tau_ff: null` on every slice (a `NaN`), and stage 2
+/// of 1970 solved the drained tangent of the joint with `u = 0`.
+#[test]
+fn e20c_drawdown_with_joints_or_anisotropy_is_rejected_by_name() {
+    let joints = json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [{"id": "rock_dd", "name": "Jointed MC with drawdown", "model": "mohr_coulomb", "unit_weight": 21.0,
+                       "cohesion": 15.0, "friction_angle": 32.0, "drawdown": {"c_r": 25.0, "phi_r": 18.0},
+                       "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                                   "strength": {"model": "barton_bandis", "phi_r": 25.0, "jrc": 8.0, "jcs": 5000.0}}]}],
+        "regions": [{"material": "rock_dd", "polygon": [[0, 0], [0, 10], [20, 10], [40, 25], [60, 25], [60, 0]]}],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0, 11], [60, 11]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["bishop"], "slices": 20, "tolerance": 1e-9, "max_iterations": 500, "min_m_alpha": 0.2,
+                     "surface": {"type": "circle", "xc": 25.0, "yc": 35.0, "r": 28.0},
+                     "rapid_drawdown": {"method": "duncan_3_stage", "piezometric_line_before": [[0, 23], [60, 23]]}}
+    });
+    for method in ["duncan_3_stage", "usace_2_stage"] {
+        let mut doc = joints.clone();
+        doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
+        let err = run(&doc).expect_err("joints with drawdown");
+        assert!(err.starts_with("InvalidModel:"), "{err}");
+        assert!(err.contains("materials[0].joints") && err.contains("drawdown"), "{err}");
+    }
+    // a joint with a linear law is rejected too: the rule is by presence
+    let mut linear = joints.clone();
+    linear["materials"][0]["joints"][0]["strength"] =
+        json!({"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0});
+    let err = run(&linear).expect_err("a linear joint with drawdown");
+    assert!(err.starts_with("InvalidModel:") && err.contains("materials[0].joints"), "{err}");
+    // the modifier of the strength by the inclination of the base
+    let mut anisotropy = joints.clone();
+    let m = anisotropy["materials"][0].as_object_mut().unwrap();
+    m.remove("joints");
+    m.insert("anisotropy".to_string(), json!([[0.0, 1.0], [90.0, 0.8]]));
+    let err = run(&anisotropy).expect_err("anisotropy with drawdown");
+    assert!(err.starts_with("InvalidModel:") && err.contains("materials[0].anisotropy"), "{err}");
+    // a material without `drawdown` keeps its joints and its modifier: the restriction is by material
+    let mut other = usace("duncan_3_stage");
+    other["materials"].as_array_mut().unwrap().push(json!({
+        "id": "jointed", "name": "Jointed drained", "model": "mohr_coulomb", "unit_weight": 20.0,
+        "cohesion": 5.0, "friction_angle": 30.0,
+        "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                    "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}],
+        "anisotropy": [[0.0, 1.0], [90.0, 0.8]]
+    }));
+    let model: ogs_core::model::Model = serde_json::from_value(other).unwrap();
+    ogs_core::loads::validate_document(&model).expect("a material without drawdown keeps joints and anisotropy");
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §3
+
+/// `piezometric: "dry"` does not go with `drawdown` or with `bbar` in the same material (E20c §3): a dry soil has no
+/// water to retain and no undrained strength to compute. On `0c1a0311` both documents were accepted.
+#[test]
+fn e20c_dry_with_drawdown_or_bbar_in_the_same_material_is_rejected_by_name() {
+    let mut dry_dam = usace("duncan_3_stage");
+    dry_dam["materials"][0]["piezometric"] = json!("dry");
+    let err = run(&dry_dam).expect_err("dry with drawdown");
+    assert!(err.starts_with("InvalidModel:"), "{err}");
+    assert!(err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("drawdown"), "{err}");
+    let mut dry_bbar = bbar_100();
+    dry_bbar["materials"][0]["piezometric"] = json!("dry");
+    let err = run(&dry_bbar).expect_err("dry with bbar");
+    assert!(err.starts_with("InvalidModel:"), "{err}");
+    assert!(err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("bbar"), "{err}");
+}
+
+/// A material with `piezometric: "dry"` works in every admitted method and search (E20c §3): no panic of the stubs
+/// of wave 1, `u = 0` on its slices in the governing stage, the dam keeps its stages. On `0c1a0311` every variant
+/// but Bishop panicked in `pore.rs` (`todo!("AG-W1a")`): the faces of E13k, the polyline of the non-circular search
+/// and the ranking of the global search read the prepared model with the pore model of `dry`.
+#[test]
+fn e20c_a_dry_material_works_in_every_method_and_search() {
+    let check = |label: &str, doc: &Value| {
+        let r = only(doc);
+        assert_eq!(r["status"], json!("converged"), "{label}: {r}");
+        let block = &r["rapid_drawdown"];
+        let stages = block["stages"].as_array().unwrap();
+        assert_eq!(stages.len(), 3, "{label}: {r}");
+        assert_eq!(block["fos_final"], r["fos"], "{label}: {r}");
+        assert_eq!(block["governing_stage"], json!(3), "{label}: {r}");
+        let soil = soil_slices(&r);
+        let dry: Vec<&&Value> = soil.iter().filter(|s| s["material"] == json!(1)).collect();
+        assert!(dry.len() >= 3, "{label}: the surface cuts the dry fill: {r}");
+        for s in dry {
+            assert_eq!(f(&s["pore_pressure"]), 0.0, "{label}: {s}");
+            assert!(s.get("drawdown").is_none(), "{label}: {s}");
+            assert_eq!(f(&s["cohesion"]), 300.0, "{label}: {s}");
+        }
+        let dam: Vec<&&Value> = soil.iter().filter(|s| s["material"] == json!(0)).collect();
+        assert!(!dam.is_empty(), "{label}: {r}");
+        for s in dam {
+            assert!(s["drawdown"].is_object(), "{label}: {s}");
+        }
+        r
+    };
+    let doc = dam_over_dry_fill();
+    check("spencer", &doc);
+    let mut mp = doc.clone();
+    mp["analysis"]["methods"] = json!(["morgenstern_price"]);
+    check("morgenstern_price", &mp);
+    let found = check("spencer, circular search", &with_circular_search(&doc));
+    assert!(found["search"]["valid"].as_u64().unwrap() > 0, "{found}");
+    let mut non_circular = with_circular_search(&doc);
+    non_circular["analysis"]["search"]["non_circular"] =
+        json!({"seeds": 2, "max_vertices": 9, "global": {"generated": 50, "seed": 1}});
+    let found = check("spencer, non-circular search", &non_circular);
+    assert!(found["search"]["non_circular"]["evaluated"].as_u64().unwrap() > 0, "{found}");
+    // the public `interslice_shear_ratio` reads the same report without reaching the stubs
+    let model: ogs_core::model::Model = serde_json::from_value(doc).unwrap();
+    let analysis = ogs_core::analyze(&model).unwrap();
+    assert_eq!(analysis.results[0].status, ogs_core::methods::SolveStatus::Converged);
+    let ratio = ogs_core::interslice_shear_ratio(&model, &analysis.results[0]).unwrap();
+    assert!(ratio.is_some_and(|r| r.is_finite()), "{ratio:?}");
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §4
+
+/// The pressure of the stage reaches the contact of two materials, σ′v of SHANSEP and `Su` before they are evaluated
+/// (E20c §4, F10.6). With `bbar: 0` the clay keeps the pressure of before: `σ′v = (W + Q + V)/b − u_bbar` in every
+/// entry of SHANSEP, and the result is not the one of the drained clay. On `0c1a0311` `Su` was computed with the
+/// line of after and the result was bit for bit the one without `bbar` (FS 1,3012613844046064).
+#[test]
+fn e20c_the_bbar_pressure_reaches_shansep_before_its_strength() {
+    let drained = only(&bbar_shansep(false));
+    assert_eq!(drained["status"], json!("converged"), "{drained}");
+    let r = only(&bbar_shansep(true));
+    let slices = r["slices"].as_array().unwrap();
+    let entries = r["strength"]["slices"]
+        .as_array()
+        .expect("the SHANSEP entries");
+    assert!(!entries.is_empty(), "{r}");
+    for e in entries {
+        let i = e["index"].as_u64().unwrap() as usize;
+        let s = &slices[i];
+        let w = f(&s["weight"]) / (f(&s["x_right"]) - f(&s["x_left"]));
+        let expected = w - f(&s["pore_pressure"]);
+        assert!(rel(f(&e["vertical_stress"]), expected) < 1e-12, "{e}: {expected}");
+        let y_base = 0.5 * (f(&s["y_base_left"]) + f(&s["y_base_right"]));
+        // `B̄ = 0`: the pressure of before on every slice of the clay
+        assert!(rel(f(&s["pore_pressure"]), 62.4 * (100.0 - y_base).max(0.0)) < 1e-9, "{s}");
+        let su = if expected > 0.0 {
+            0.25 * expected * 1.5_f64.powf(0.8)
+        } else {
+            0.0
+        };
+        assert!(rel(f(&s["cohesion"]), su) < 1e-12, "{s}: {su}");
+        assert_eq!(f(&s["tan_phi"]), 0.0, "{s}");
+    }
+    // the B̄ = 0 clay is not the drained clay: the B̄ drawdown changed its strength
+    assert_ne!(
+        (drained["fos"].clone(), drained["status"].clone()),
+        (r["fos"].clone(), r["status"].clone()),
+        "the B̄ = 0 clay gave the drained result: {r}"
+    );
+    // the same rule in the search
+    let found = run(&with_circular_search(&bbar_shansep(true))).expect("the search with bbar and SHANSEP");
+    assert_eq!(found["status"], json!("converged"), "{found}");
+    let slices = found["slices"].as_array().unwrap();
+    for e in found["strength"]["slices"].as_array().unwrap() {
+        let s = &slices[e["index"].as_u64().unwrap() as usize];
+        let w = f(&s["weight"]) / (f(&s["x_right"]) - f(&s["x_left"]));
+        assert!(rel(f(&e["vertical_stress"]), w - f(&s["pore_pressure"])) < 1e-12, "{e}");
+    }
+}
+
+/// In `method: "bbar"` the `u` of E20b §6 governs the choice of the material on a contact (E20c §4): along the run on
+/// the contact, the upper material with `bbar: 0` keeps `u = γw·12` and is the weaker one, so it governs. On
+/// `0c1a0311` both candidates were evaluated with the line of after and the lower material was chosen on every slice.
+#[test]
+fn e20c_the_bbar_pressure_governs_the_contact() {
+    let doc = contact_polyline(
+        "bbar",
+        json!({"id": "upper", "name": "Upper retains u_before", "model": "mohr_coulomb", "unit_weight": 20.0,
+               "cohesion": 10.0, "friction_angle": 35.0, "bbar": 0.0}),
+    );
+    let r = only(&doc);
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let on_contact: Vec<&Value> = soil_slices(&r)
+        .into_iter()
+        .filter(|s| f(&s["x_left"]) >= 10.0 - 1e-9 && f(&s["x_right"]) <= 45.0 + 1e-9)
+        .collect();
+    assert!(on_contact.len() >= 10, "{r}");
+    for s in &on_contact {
+        let y_base = 0.5 * (f(&s["y_base_left"]) + f(&s["y_base_right"]));
+        assert!((y_base - 10.0).abs() < 1e-9, "{s}");
+        assert_eq!(s["material"], json!(0), "{s}");
+        assert!(rel(f(&s["pore_pressure"]), 9.81 * 12.0) < 1e-9, "{s}");
+        assert!((f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12, "{s}");
+    }
+    // without `bbar` the upper material drains with the line of after and the lower one is the weaker on the contact
+    let mut drained = doc.clone();
+    drained["materials"][0].as_object_mut().unwrap().remove("bbar");
+    let d = only(&drained);
+    assert!(
+        soil_slices(&d)
+            .into_iter()
+            .filter(|s| f(&s["x_left"]) >= 10.0 - 1e-9 && f(&s["x_right"]) <= 45.0 + 1e-9)
+            .all(|s| s["material"] == json!(1)),
+        "{d}"
+    );
+}
+
+/// Between the stages, the envelope R of a material is not fed with the stresses that another material produced
+/// (E20c §4): on a base along a contact whose choice changes between the line of before and the line of after, the
+/// surface has no result and says why. On `0c1a0311` the countermodel CM-10 converged (2,7272) with `σ′c` and `τc`
+/// of the lower material in the envelope of the upper one.
+#[test]
+fn e20c_a_base_that_changes_material_between_the_stages_has_no_result() {
+    let upper = json!({"id": "upper", "name": "Upper with drawdown", "model": "mohr_coulomb", "unit_weight": 20.0,
+                       "cohesion": 20.0, "friction_angle": 20.0, "drawdown": {"c_r": 25.0, "phi_r": 16.0}});
+    for method in ["duncan_3_stage", "usace_2_stage"] {
+        let err = run(&contact_polyline(method, upper.clone()))
+            .expect_err("the contact changes material between the stages");
+        assert!(err.starts_with("NoValidSurface:"), "{err}");
+        assert!(err.contains("etapa 1") && err.contains("'lower'") && err.contains("'upper'"), "{err}");
+    }
+    // the same geometry with a circular search: a circle does not follow the contact, and the search gives a result
+    let found = run(&with_circular_search(&contact_polyline("duncan_3_stage", upper.clone())))
+        .expect("the circular search does not follow the contact");
+    assert_eq!(found["status"], json!("converged"), "{found}");
+    // without any envelope there is nothing to feed: both stages are the static analysis of their line
+    let mut plain = upper.clone();
+    plain.as_object_mut().unwrap().remove("drawdown");
+    let r = only(&contact_polyline("duncan_3_stage", plain));
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    assert!(warnings_of(&r).contains(&"rapid_drawdown_no_undrained".to_string()), "{r}");
+    // a `drawdown` material over another one is not rejected while the base keeps its material: the dam of the
+    // USACE over a base with its envelope
+    let mut layered = usace("duncan_3_stage");
+    layered["materials"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "base", "name": "Base", "model": "mohr_coulomb", "unit_weight": 21.0,
+                     "cohesion": 50.0, "friction_angle": 35.0, "drawdown": {"c_r": 100.0, "phi_r": 10.0}}));
+    layered["regions"] = json!([
+        {"material": "dam", "polygon": [[0, 0], [222, 74], [312, 110], [380, 110], [380, 0]]},
+        {"material": "base", "polygon": [[0, -20], [0, 0], [380, 0], [380, -20]]}
+    ]);
+    layered["analysis"]["surface"] =
+        json!({"type": "circle", "xc": 169.5, "yc": 210.0, "r": 216.0});
+    let r = only(&layered);
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let mats: Vec<i64> = soil_slices(&r).iter().map(|s| s["material"].as_i64().unwrap()).collect();
+    assert!(mats.contains(&0) && mats.contains(&1), "{mats:?}");
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §5
+
+/// In B̄, the vertices of the line of before inside the range of the surface are edges of a slice (E20c §5,
+/// F10.2.4). On `0c1a0311` the countermodel CM-05 crossed `x = 120` and `x = 220` with a single slice each.
+#[test]
+fn e20c_bbar_cuts_the_vertices_of_the_line_of_before() {
+    let mut doc = bbar_100();
+    doc["materials"][0]["bbar"] = json!(0.5);
+    doc["analysis"]["slices"] = json!(10);
+    doc["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+        json!([[0, 100.0], [120, 100.0], [220, 40.0], [373, 40.0]]);
+    let r = only(&doc);
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let slices = r["slices"].as_array().unwrap();
+    let (x0, x1) = (f(&slices[0]["x_left"]), f(&slices.last().unwrap()["x_right"]));
+    assert!(x0 < 120.0 && 120.0 < x1 && x0 < 220.0 && 220.0 < x1, "{x0} {x1}");
+    let edges: Vec<f64> = slices
+        .iter()
+        .flat_map(|s| [f(&s["x_left"]), f(&s["x_right"])])
+        .collect();
+    for x in [120.0, 220.0] {
+        assert!(edges.iter().any(|e| (*e - x).abs() <= 1e-9 * 373.0), "{x}: {edges:?}");
+        assert!(
+            !slices.iter().any(|s| f(&s["x_left"]) < x && x < f(&s["x_right"])),
+            "{x}: {edges:?}"
+        );
+    }
+    // without any material with `bbar` the line of before changes nothing (E20b §7) and the identity with the static
+    // analysis of the line of after holds, slices included: no vertex is added
+    let mut none = doc.clone();
+    none["materials"][0].as_object_mut().unwrap().remove("bbar");
+    let n = only(&none);
+    let s = only(&static_after(&none));
+    assert_eq!(n["slices"], s["slices"], "the identity of the slices");
+    assert_eq!(n["fos"], s["fos"]);
+    // with `bbar`, the partition is the one of the static analysis plus the two vertices
+    let static_slices = s["slices"].as_array().unwrap().len();
+    assert_eq!(slices.len(), static_slices + 2, "{slices:?}");
+}
+
+/// A surface whose governing stage did not converge has no final factor and no governing stage (E20c §5): the block
+/// keeps the state of every stage that ran. On `0c1a0311` the countermodel CM-07 reported `governing_stage: 2` with
+/// `fos_final: null`, and the single solve of B̄ reported its value as `fos_final`.
+#[test]
+fn e20c_a_surface_whose_last_stage_fails_has_no_final_factor() {
+    // stage 2 of 1970 with `c_r = phi_r = 0`: no strength anywhere, `invalid` (`m_alpha`)
+    let mut cm07 = usace("usace_2_stage");
+    cm07["materials"][0]["drawdown"] = json!({"c_r": 0.0, "phi_r": 0.0});
+    let r = only(&cm07);
+    assert_eq!(r["status"], json!("invalid"), "{r}");
+    assert_eq!(r["fos"], Value::Null, "{r}");
+    let block = &r["rapid_drawdown"];
+    let stages = block["stages"].as_array().unwrap();
+    assert_eq!(stages.len(), 2, "{r}");
+    assert_eq!(stages[0]["status"], json!("converged"), "{r}");
+    assert!(f(&stages[0]["fos"]) > 1.0, "{r}");
+    assert_eq!(stages[1]["status"], json!("invalid"), "{r}");
+    assert_eq!(block["fos_final"], Value::Null, "{r}");
+    assert_eq!(block["governing_stage"], Value::Null, "{r}");
+    assert_eq!(block["drained_slices"], json!(0), "{r}");
+    // the slices are those of stage 2: `c = s₂ = 0`, `φ = 0`, `u = 0`
+    for s in soil_slices(&r) {
+        assert_eq!(f(&s["cohesion"]), 0.0, "{s}");
+        assert_eq!(f(&s["tan_phi"]), 0.0, "{s}");
+        assert_eq!(f(&s["pore_pressure"]), 0.0, "{s}");
+    }
+    // the single solve of B̄ that does not converge: the value stays in `stages[0]`, not in `fos_final`
+    let mut b = bbar_100();
+    b["analysis"]["max_iterations"] = json!(1);
+    let r = only(&b);
+    assert_eq!(r["status"], json!("not_converged"), "{r}");
+    assert_eq!(r["rapid_drawdown"]["fos_final"], Value::Null, "{r}");
+    assert_eq!(r["rapid_drawdown"]["governing_stage"], Value::Null, "{r}");
+    let stages = r["rapid_drawdown"]["stages"].as_array().unwrap();
+    assert_eq!(stages.len(), 1, "{r}");
+    assert_eq!(stages[0]["status"], json!("not_converged"), "{r}");
+    assert!(stages[0]["fos"].is_number(), "the state keeps the value: {r}");
+    assert_eq!(r["rapid_drawdown"]["u_clipped"], json!(0), "{r}");
+    // a converged surface is unchanged: the governing stage and the final factor are there
+    let ok = only(&usace("duncan_3_stage"));
+    assert_eq!(ok["rapid_drawdown"]["governing_stage"], json!(3));
+    assert_eq!(ok["rapid_drawdown"]["fos_final"], ok["fos"]);
+}
+
+/// The identity without envelopes (E20b §8, F10.1): with the line of before equal to the line of after and no
+/// material with `drawdown` or `bbar`, the slices and the strength entries are the ones of the static analysis,
+/// byte for byte, in the three methods.
+#[test]
+fn e20c_the_identity_without_envelopes_is_bit_for_bit() {
+    for method in ["duncan_3_stage", "usace_2_stage", "bbar"] {
+        // no material with `drawdown`: the envelope of `usace()` goes
+        let mut doc = usace("duncan_3_stage");
+        doc["materials"][0].as_object_mut().unwrap().remove("drawdown");
+        doc["analysis"]["methods"] = json!(["spencer"]);
+        doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
+        doc["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[0, 24], [380, 24]]);
+        let a = only(&doc);
+        let s = only(&static_after(&doc));
+        assert_eq!(a["status"], json!("converged"), "{method}: {a}");
+        assert_eq!(a["fos"], s["fos"], "{method}");
+        assert_eq!(a["slices"], s["slices"], "{method}");
+        assert_eq!(a["strength"], s["strength"], "{method}");
+        assert_eq!(a["lambda"], s["lambda"], "{method}");
+        assert!(warnings_of(&a).contains(&"rapid_drawdown_no_undrained".to_string()), "{method}");
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------- E20c §6
+
+/// The report of a drawdown keeps the passes of the loop of σ′n (E20c §6, F8.10) and the notes of the non-circular
+/// search (F6.7, E16x). On `0c1a0311` `strength.passes` was omitted and `non_circular_large_change` was lost.
+#[test]
+fn e20c_the_report_keeps_the_passes_and_the_notes_of_the_search() {
+    // a fixed circle that cuts the Hoek-Brown foundation: the loop of σ′n runs in every stage
+    let r = only(&hoek_brown_foundation());
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let strength = r["strength"].as_object().expect("the strength report");
+    let passes = strength["passes"].as_u64().expect("the passes of the governing stage");
+    assert!(passes >= 1, "{r}");
+    let laws: Vec<&str> = strength["slices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["law"].as_str())
+        .collect();
+    assert!(laws.contains(&"hoek_brown"), "{r}");
+    // the static analysis of the line of after reports its passes the same way
+    let s = only(&static_after(&hoek_brown_foundation()));
+    assert!(s["strength"]["passes"].as_u64().is_some(), "{s}");
+
+    // the weak seam: the non-circular search lowers the factor more than 15 % below its seed circle, and the note
+    // `non_circular_large_change` reaches the report with the drawdown as it does without it
+    let r = only(&weak_seam_search());
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let nc = &r["search"]["non_circular"];
+    let (seed, final_) = (f(&nc["seed_fos"]), f(&r["fos"]));
+    assert!((seed - final_) / seed > 0.15, "{seed} {final_}");
+    assert!(warnings_of(&r).contains(&"non_circular_large_change".to_string()), "{r}");
+    let s = only(&static_after(&weak_seam_search()));
+    assert!(warnings_of(&s).contains(&"non_circular_large_change".to_string()), "{s}");
 }

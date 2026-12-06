@@ -596,6 +596,26 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
     accepts(|d| {
         d["materials"][0]["drawdown"] = json!({"c_r": 0.0, "phi_r": 89.999});
     });
+    // E20c §2: `joints` and `anisotropy` do not go with `drawdown` in the same material, by presence (also a joint
+    // with a linear law), and a material without `drawdown` keeps them
+    rule(
+        |d| {
+            d["materials"][0]["joints"] = json!([{
+                "dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}
+            }]);
+        },
+        "materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)",
+    );
+    rule(
+        |d| d["materials"][0]["anisotropy"] = json!([[0.0, 1.0], [90.0, 0.8]]),
+        "materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)",
+    );
+    // E20c §3: a dry material has no retained water and no undrained strength: no `drawdown` on it
+    rule(
+        |d| d["materials"][0]["piezometric"] = json!("dry"),
+        "materials[0] con piezometric \"dry\" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)",
+    );
     // the second material is named by its index
     rule(
         |d| {
@@ -606,6 +626,27 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
         },
         "el phi_r del material 'toe' debe estar en [0, 90), no 95",
     );
+    rule(
+        |d| {
+            d["materials"].as_array_mut().unwrap().push(json!({
+                "id": "toe", "name": "Toe", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0, "friction_angle": 30.0,
+                "drawdown": {"c_r": 10.0, "phi_r": 10.0}, "joints": [{
+                    "dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                    "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}
+                }]
+            }));
+        },
+        "materials[1].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)",
+    );
+    accepts(|d| {
+        // a material without `drawdown` keeps its joints and its modifier
+        d["materials"].as_array_mut().unwrap().push(json!({
+            "id": "jointed", "name": "Jointed", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+            "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]],
+            "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                        "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}]
+        }));
+    });
 }
 
 #[test]
@@ -646,6 +687,11 @@ fn e20b_rule_5_the_method_decides_which_field_is_read() {
     });
     // `bbar: null` is absent
     accepts(|d| d["materials"][0]["bbar"] = Value::Null);
+    // E20c §3: a dry material has no retained water: no `bbar` on it either, named after the method that reads it
+    rule(
+        |d| d["materials"][0]["piezometric"] = json!("dry"),
+        "con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric \"dry\" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)",
+    );
 }
 
 #[test]
@@ -681,8 +727,23 @@ fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
         |d| d["materials"][0]["hu"] = json!(1),
         &format!("{prefix}: materials[0].hu no se admite"),
     );
-    // `piezometric: "dry"` is allowed, and the second material is named by its index
-    accepts(|d| d["materials"][0]["piezometric"] = json!("dry"));
+    // `piezometric: "dry"` is allowed on a material that drains (E20b §1, E20c §3): the second material, named by its
+    // index when it carries `unit_weight_sat` (AG-W1a); on the material with `drawdown` it is rejected (rule 4)
+    accepts(|d| {
+        d["materials"].as_array_mut().unwrap().push(json!({
+            "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
+            "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry"
+        }));
+    });
+    rule(
+        |d| {
+            d["materials"].as_array_mut().unwrap().push(json!({
+                "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
+                "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry", "unit_weight_sat": 22.0
+            }));
+        },
+        &format!("{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"),
+    );
     // the water lists, when they have entries (a material that uses them is named first)
     rule(
         |d| d["water"]["piezometrics"] = line.clone(),
