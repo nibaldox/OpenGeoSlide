@@ -392,6 +392,35 @@ fn e20d_5_a_grid_that_cannot_be_built_is_a_model_error_and_never_a_panic() {
     }
 }
 
+#[test]
+fn transformed_cases_match_independent_scipy() {
+    let cases: Value = serde_json::from_str(include_str!("data/ag_w1c_scipy.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let points: Vec<[f64; 3]> = serde_json::from_value(case["points"].clone()).unwrap();
+        let queries: Vec<[f64; 2]> = serde_json::from_value(case["queries"].clone()).unwrap();
+        let expected: Vec<f64> = serde_json::from_value(case["expected"].clone()).unwrap();
+        let mode = match case["method"].as_str().unwrap() {
+            "tin" => PoreInterpolation::Tin,
+            "tps" => PoreInterpolation::Tps,
+            other => panic!("unexpected method {other}"),
+        };
+        let grid = build(mode, points).unwrap();
+        for (q, expected) in queries.iter().zip(expected) {
+            let got = grid.interpolate(q[0], q[1]).unwrap();
+            assert!(
+                got.inside_hull && got.value.is_finite(),
+                "{name}: {q:?}: {got:?}"
+            );
+            assert!(
+                (got.value - expected).abs() <= 1e-9 * expected.abs().max(1.0),
+                "{name}: {q:?}: {} vs {expected}",
+                got.value
+            );
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------- utilidades
 
 /// Un documento v0.10 mínimo con una grilla de presión que usa el material.
