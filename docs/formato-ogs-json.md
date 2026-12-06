@@ -534,8 +534,8 @@ Los fragmentos siguientes cambian `version` a `"0.2"` en los dos ejemplos de arr
 El esquema `ogs-0.3.schema.json` aplica la misma regla con un `if/then` por versión. **La web** guarda la versión
 mínima: `"0.2"` si el modelo no usa ningún campo de 0.3, `"0.3"` si usa alguno, `"0.4"` si hay refuerzos y `"0.5"` solo
 si existe `analysis.tension_crack` o algún pilote lleva `lateral_pressure`, y `"0.6"` solo si hay un material `hoek_brown` o
-`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic` o algún `materials[i].role`;
-abre las nueve versiones (v0.1 a v0.9).
+`shansep`, alguno de sus campos o `analysis.search.non_circular`, y `"0.7"` solo si hay `analysis.search.non_circular.global`, y `"0.8"` solo si el modelo tiene algún campo de la v0.8 (materiales `barton_bandis` o `shear_normal`, `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints`, `residual` o `analysis.strength_state`), y `"0.9"` solo si el modelo trae `analysis.probabilistic` o algún `materials[i].role`, y `"0.10"` solo si trae algún campo de AG-1 (`water.piezometrics`, `water.pore_grids`, `materials[i].piezometric`, `pore_grid`, `hu`, `bbar` o `bbar_fill`, `loads[i].excess_pore_pressure` o `analysis.probabilistic.variables[i].target.piezometric`);
+abre las diez versiones (v0.1 a v0.10).
 
 **La v0.8** sigue el orden de la [versión mínima 0.6](#versión-mínima-06): la puerta recorre los materiales en orden y, en
 cada uno, mira primero `model` y después los campos `phi_r`, `jrc`, `jcs`, `strength_curve`, `anisotropy`, `joints` y
@@ -569,6 +569,79 @@ null
 <!-- ogs-fragmento base=terraplen-su-lineal ruta=analysis.strength_state esperado=error:analysis.strength_state~requiere~version~"0.8" esquema=rechaza -->
 ```json
 "residual"
+```
+
+**La v0.10** (F10.1): los campos de la presión de poros de AG-1 exigen `"version": "0.10"`. Con una versión menor el error
+es `InvalidModel: <campo> requiere version "0.10"`, nombrando el **primer** campo en el orden de la compuerta
+(`loads.rs::first_v10_field`): primero el agua (`water.piezometrics`, después `water.pore_grids`); después material por
+material y, en cada uno, `piezometric`, `pore_grid`, `hu`, `bbar` y `bbar_fill`; después carga por carga,
+`excess_pore_pressure` (solo en una `udl`: en otra carga el campo se rechaza al leerlo); y al final variable por variable
+de `analysis.probabilistic`, `target.piezometric`, el único campo de la v0.10 que vive dentro del bloque de la v0.9. Un
+`null` cuenta como ausente, y las versiones se comparan como la tupla de enteros `(mayor, menor)`: `"0.9" < "0.10" <
+"0.11"`.
+
+| Campo | Error con una versión menor |
+|---|---|
+| `water.piezometrics` | `water.piezometrics requiere version "0.10"` |
+| `water.pore_grids` | `water.pore_grids requiere version "0.10"` |
+| `materials[i].piezometric` | `materials[i].piezometric requiere version "0.10"` |
+| `materials[i].pore_grid` | `materials[i].pore_grid requiere version "0.10"` |
+| `materials[i].hu` | `materials[i].hu requiere version "0.10"` |
+| `materials[i].bbar` | `materials[i].bbar requiere version "0.10"` |
+| `materials[i].bbar_fill` | `materials[i].bbar_fill requiere version "0.10"` |
+| `loads[i].excess_pore_pressure` (una `udl`) | `loads[i].excess_pore_pressure requiere version "0.10"` |
+| `analysis.probabilistic.variables[i].target.piezometric` | `analysis.probabilistic.variables[i].target.piezometric requiere version "0.10"` |
+
+Los fragmentos siguientes cambian el ejemplo del terraplén (versión 0.3) y comprueban la compuerta; el esquema
+`ogs-0.10.schema.json` la aplica igual, con su `if/then` por versión que anula cada campo nuevo. `target.piezometric`
+no tiene fragmento aquí porque vive dentro de `analysis.probabilistic`, que ya exige `"0.9"`: la compuerta de la 0.9
+responde primero.
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=water esperado=error:water.piezometrics~requiere~version~"0.10" esquema=rechaza -->
+```json
+{ "unit_weight": 9.81, "piezometrics": [{ "id": "l1", "line": [[10, 0], [60, 0]] }] }
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=water esperado=error:water.pore_grids~requiere~version~"0.10" esquema=rechaza -->
+```json
+{ "unit_weight": 9.81, "pore_grids": [{ "id": "g1", "quantity": "pore_pressure", "interpolation": "tin", "points": [[0, 0, 10], [10, 0, 10], [0, 10, 10]] }] }
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.piezometric esperado=error:materials[0].piezometric~requiere~version~"0.10" esquema=rechaza -->
+```json
+"l1"
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.pore_grid esperado=error:materials[0].pore_grid~requiere~version~"0.10" esquema=rechaza -->
+```json
+"g1"
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.hu esperado=error:materials[0].hu~requiere~version~"0.10" esquema=rechaza -->
+```json
+0.5
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.bbar esperado=error:materials[0].bbar~requiere~version~"0.10" esquema=rechaza -->
+```json
+0.3
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=materials.0.bbar_fill esperado=error:materials[0].bbar_fill~requiere~version~"0.10" esquema=rechaza -->
+```json
+true
+```
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=loads esperado=error:loads[0].excess_pore_pressure~requiere~version~"0.10" esquema=rechaza -->
+```json
+[{ "type": "udl", "id": "u1", "x1": 7.0, "x2": 10.0, "q": 20.0, "excess_pore_pressure": true }]
+```
+
+Un documento sin campos de AG-1 también puede declarar `"0.10"`: la compuerta lo acepta y la salida es la misma.
+
+<!-- ogs-fragmento base=terraplen-su-lineal ruta=version esperado=ok esquema=acepta estado=converged -->
+```json
+"0.10"
 ```
 
 ## Sismo y cargas (v0.2)
