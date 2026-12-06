@@ -1,6 +1,7 @@
 //! Seismic coefficients and surface loads (schema v0.2, amendments E12a and E12b), and the version gate of the
 //! document (the fields of v0.2 to v0.10, E13a, E14a, E15a, F6.1, F7.1, F8.1, F9.1 and F10.1) with the rules of the v0.8 materials
-//! (F8.2 to F8.7) and of the pore pressure of v0.10 (F10.2 to F10.5, in `pore::validate`).
+//! (F8.2 to F8.7), of the pore pressure of v0.10 (F10.2 to F10.5, in `pore::validate`) and of the rapid drawdown of v0.10
+//! (E20b §1, in `drawdown::validate`).
 //!
 //! - [`validate_document`] checks the new fields that do not need the geometry: the version (and which fields each
 //!   version admits), finiteness, ranges and repeated ids. [`validate_range`] checks the x positions against the model extent, once the model is prepared.
@@ -374,11 +375,12 @@ fn first_v09_field(model: &Model) -> Option<String> {
 }
 
 /// The first field of the document that needs version `"0.10"` (F10.1), named as in the JSON, or `None`, in the order
-/// of the list of F10.1:
+/// of the list of F10.1, with the two fields of AG-2 (E20b §1) in their place:
 /// 1. `water.piezometrics`, then `water.pore_grids`;
-/// 2. material by material, in the order of the list: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`;
+/// 2. material by material, in the order of the list: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`, `drawdown`;
 /// 3. load by load: `excess_pore_pressure` (a `udl`; any other load rejects the field when it is read);
-/// 4. variable by variable of `analysis.probabilistic`: `target.piezometric` (F10.9).
+/// 4. `analysis.rapid_drawdown`;
+/// 5. variable by variable of `analysis.probabilistic`: `target.piezometric` (F10.9), the last one.
 ///
 /// A `null` counts as absent (serde `Option`).
 fn first_v10_field(model: &Model) -> Option<String> {
@@ -397,6 +399,7 @@ fn first_v10_field(model: &Model) -> Option<String> {
             ("hu", m.hu.is_some()),
             ("bbar", m.bbar.is_some()),
             ("bbar_fill", m.bbar_fill.is_some()),
+            ("drawdown", m.drawdown.is_some()),
         ];
         if let Some((name, _)) = present.into_iter().find(|(_, present)| *present) {
             return Some(format!("materials[{i}].{name}"));
@@ -408,6 +411,9 @@ fn first_v10_field(model: &Model) -> Option<String> {
         {
             return Some(format!("loads[{i}].excess_pore_pressure"));
         }
+    }
+    if model.analysis.rapid_drawdown.is_some() {
+        return Some("analysis.rapid_drawdown".to_string());
     }
     if let Some(spec) = &model.analysis.probabilistic {
         for (i, v) in spec.variables.iter().enumerate() {
@@ -919,7 +925,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
             "{field} requiere version \"{FORMAT_VERSION_V09}\""
         )));
     }
-    // F10.1: the fields of AG-1 need version "0.10" or later.
+    // F10.1: the fields of AG-1 and of AG-2 (E20b §1) need version "0.10" or later.
     if !at_least(FORMAT_VERSION_V10)
         && let Some(field) = first_v10_field(model)
     {
@@ -932,6 +938,7 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
     validate_v08(model)?;
     validate_roles(model)?;
     crate::pore::validate(model)?;
+    crate::drawdown::validate(model)?;
     if let Some(s) = &model.analysis.seismic {
         if !(s.kh.is_finite() && (0.0..1.0).contains(&s.kh)) {
             return Err(invalid("analysis.seismic.kh debe estar en [0, 1)"));

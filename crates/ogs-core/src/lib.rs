@@ -29,6 +29,7 @@
 //! stays as an informative note.
 
 pub mod crack;
+pub mod drawdown;
 pub mod geometry;
 mod global;
 pub mod hoek_brown;

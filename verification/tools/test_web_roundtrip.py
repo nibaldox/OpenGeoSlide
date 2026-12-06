@@ -60,13 +60,14 @@ def model_for_check(model: dict, check: dict) -> dict:
 V03_METHODS = ("morgenstern_price", "janbu_simplified", "janbu_corrected")
 
 
-V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill", "drawdown")
 
 
 def v10_field(model: dict) -> str | None:
-    """El primer campo de AG-1 (F10.1) del modelo, en el orden del motor (``first_v10_field``): ``water.piezometrics`` y
-    ``water.pore_grids``, los materiales en orden de lista, las cargas y, al final, ``target.piezometric`` de las variables
-    del bloque probabilístico. Un ``null`` cuenta como ausente."""
+    """El primer campo de AG-1 (F10.1) o de AG-2 (E20b §1) del modelo, en el orden del motor (``first_v10_field``):
+    ``water.piezometrics`` y ``water.pore_grids``, los materiales en orden de lista (``drawdown`` el último de cada uno), las
+    cargas, ``analysis.rapid_drawdown`` y, al final, ``target.piezometric`` de las variables del bloque probabilístico. Un
+    ``null`` cuenta como ausente."""
     water = model.get("water") or {}
     for name in ("piezometrics", "pore_grids"):
         if water.get(name) is not None:
@@ -78,6 +79,8 @@ def v10_field(model: dict) -> str | None:
     for i, load in enumerate(model.get("loads") or []):
         if load.get("excess_pore_pressure") is not None:
             return f"loads[{i}].excess_pore_pressure"
+    if (model.get("analysis") or {}).get("rapid_drawdown") is not None:
+        return "analysis.rapid_drawdown"
     for i, v in enumerate(((model.get("analysis") or {}).get("probabilistic") or {}).get("variables") or []):
         if (v.get("target") or {}).get("piezometric") is not None:
             return f"analysis.probabilistic.variables[{i}].target.piezometric"
@@ -91,7 +94,7 @@ def minimal_version(model: dict) -> str:
     polilínea fija, métodos M-P y Janbu, función entre dovelas).
     """
     analysis = model.get("analysis") or {}
-    if v10_field(model) is not None:      # v0.10: presión de poros por material, Hu, B̄ y grillas (F10.1, AG-1)
+    if v10_field(model) is not None:      # v0.10: presión de poros por material, Hu, B̄ y grillas (F10.1, AG-1); desembalse rápido (E20b §1, AG-2)
         return "0.10"
     if analysis.get("strength_state") is not None or any(      # v0.8: curva, Barton-Bandis, moduladora, juntas y residual (F8.1)
             m.get("model") in ("barton_bandis", "shear_normal")

@@ -96,6 +96,28 @@ fn resolve_water(model: &Model) -> Result<(f64, Option<Vec<Point>>), OgsError> {
     Ok((gamma_w, Some(line.clone())))
 }
 
+/// The elevation of a piezometric line at `x` (contract §4.5, R1-04): linear between its points and constant outside its
+/// ends, so `±∞` give the end values; `None` without a line, with less than two points or with a NaN `x` (not a position on
+/// the line). The one evaluator of lines of the engine: `PreparedModel::piezometric_y` and the rule «in every `x`» of the
+/// rapid drawdown (E20b §1) both call it.
+pub(crate) fn line_y(line: &[Point], x: f64) -> Option<f64> {
+    if line.len() < 2 || x.is_nan() {
+        return None;
+    }
+    let (first, last) = (line[0], line[line.len() - 1]);
+    if x <= first[0] {
+        return Some(first[1]);
+    }
+    if x >= last[0] {
+        return Some(last[1]);
+    }
+    // First point with abscissa > x. Since first[0] < x < last[0] and the abscissae are
+    // strictly increasing, the partition point is in 1..len, so both indices are valid.
+    let i = line.partition_point(|p| p[0] <= x);
+    let (a, b) = (line[i - 1], line[i]);
+    Some(a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))
+}
+
 /// True if the polygon's area is at most `DEGENERATE_AREA_FRACTION · scale²` (or NaN).
 ///
 /// The shoelace sum is taken relative to the first vertex and in units of `scale`, so the products
@@ -553,22 +575,7 @@ impl PreparedModel {
     /// Outside the line's x-range the nearest end value is used, so `±∞` return the end values
     /// (contract §4.5, R1-04). A NaN abscissa is not a position on the line, so it gives `None`.
     pub fn piezometric_y(&self, x: f64) -> Option<f64> {
-        let line = self.piezometric.as_ref()?;
-        if x.is_nan() {
-            return None;
-        }
-        let (first, last) = (line[0], line[line.len() - 1]);
-        if x <= first[0] {
-            return Some(first[1]);
-        }
-        if x >= last[0] {
-            return Some(last[1]);
-        }
-        // First point with abscissa > x. Since first[0] < x < last[0] and the abscissae are
-        // strictly increasing, the partition point is in 1..len, so both indices are valid.
-        let i = line.partition_point(|p| p[0] <= x);
-        let (a, b) = (line[i - 1], line[i]);
-        Some(a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))
+        line_y(self.piezometric.as_ref()?, x)
     }
 
     /// Lower envelope of the regions at `x` (the model base); `None` outside the model.

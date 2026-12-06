@@ -897,6 +897,8 @@ _ALL_MATERIAL_KEYS = {
     "phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual",
     # F10.1 (AG-1): a `null` counts as absent; a value is refused earlier by `first_v10_field`.
     "piezometric", "pore_grid", "hu", "bbar", "bbar_fill",
+    # E20b §1 (AG-2): the envelope R of the rapid drawdown, refused earlier by `first_v10_field`.
+    "drawdown",
 }
 _SHANSEP_KEYS = {"ratio", "exponent", "ocr", "pop", "ocr_by_elevation"}
 _NON_CIRCULAR_KEYS = {"seeds", "max_vertices", "global"}
@@ -1227,15 +1229,17 @@ def first_v08_field(model: dict) -> str | None:
     return None
 
 
-V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill", "drawdown")
+# The fields of AG-2 (E20b §1): the converter refuses them with a message of their own (the wheel 0.1.0 is no drawdown oracle).
+V10_DRAWDOWN_FIELDS = ("materials[].drawdown", "analysis.rapid_drawdown")
 
 
 def first_v10_field(model: dict) -> str | None:
-    """First field of ``model`` that needs version ``"0.10"``: the order of ``loads.rs::first_v10_field`` (F10.1, AG-1).
+    """First field of ``model`` that needs version ``\"0.10\"``: the order of ``loads.rs::first_v10_field`` (F10.1, AG-1; E20b §1, AG-2).
 
     ``water.piezometrics`` and ``water.pore_grids``; then the materials in list order, each one with ``piezometric``,
-    ``pore_grid``, ``hu``, ``bbar`` and ``bbar_fill``; then ``loads[i].excess_pore_pressure``; at the end
-    ``analysis.probabilistic.variables[i].target.piezometric``. A ``null`` counts as absent.
+    ``pore_grid``, ``hu``, ``bbar``, ``bbar_fill`` and ``drawdown``; then ``loads[i].excess_pore_pressure``; then
+    ``analysis.rapid_drawdown``; at the end ``analysis.probabilistic.variables[i].target.piezometric``. A ``null`` counts as absent.
     """
     water = model.get("water") or {}
     for name in ("piezometrics", "pore_grids"):
@@ -1249,12 +1253,19 @@ def first_v10_field(model: dict) -> str | None:
     for i, load in enumerate(model.get("loads") or []):
         if isinstance(load, dict) and load.get("type") == "udl" and load.get("excess_pore_pressure") is not None:
             return f"loads[{i}].excess_pore_pressure"
+    if (model.get("analysis") or {}).get("rapid_drawdown") is not None:
+        return "analysis.rapid_drawdown"
     prob = (model.get("analysis") or {}).get("probabilistic") or {}
     for i, v in enumerate(prob.get("variables") or []):
         target = v.get("target") if isinstance(v, dict) else None
         if isinstance(target, dict) and target.get("piezometric") is not None:
             return f"analysis.probabilistic.variables[{i}].target.piezometric"
     return None
+
+
+def _is_drawdown_field(field: str) -> bool:
+    """Whether a field named by `first_v10_field` is one of AG-2 (E20b §1): `materials[i].drawdown` or `analysis.rapid_drawdown`."""
+    return field in V10_DRAWDOWN_FIELDS or field.startswith("materials[") and field.endswith("].drawdown")
 
 
 def barton_bandis_tau(phi_r: float, jrc: float, jcs: float, sigma: float) -> float:
@@ -1781,6 +1792,13 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
     if v10_field is not None:
         if not version_at_least(model.get("version"), F10_VERSION):
             raise UnsupportedModel(f'{v10_field} requiere version "{F10_VERSION}"')
+        if _is_drawdown_field(v10_field):
+            # E20b §1 (decision of the coordinator): the wheel 0.1.0 computes the envelope of Kc = 1 without cos φ′, so it is
+            # no oracle of the drawdown; the oracle is the WASM of the source 0f07e7a or xslope.
+            raise UnsupportedModel(
+                f"{v10_field} no tiene conversión a cSlope 0.1.0 (AG-2): la rueda 0.1.0 no sirve de oráculo de desembalse; "
+                "usar el WASM de 0f07e7a o xslope"
+            )
         raise UnsupportedModel(
             f"{v10_field} no tiene conversión a cSlope 0.1.0 (AG-1): la presión de poros por material, Hu, B̄ y las grillas "
             "se comparan con la referencia de docs/ag/prototipos/X56, no con el oráculo cSlope"

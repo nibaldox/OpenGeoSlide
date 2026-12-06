@@ -1314,6 +1314,15 @@ pub enum RapidDrawdownMethod {
 }
 
 impl RapidDrawdownMethod {
+    /// The name of the method, as written in the JSON.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Duncan3Stage => "duncan_3_stage",
+            Self::Usace2Stage => "usace_2_stage",
+            Self::Bbar => "bbar",
+        }
+    }
+
     /// Whether the method reads `materials[].drawdown` (the envelope R) instead of `materials[].bbar` (E20b §1).
     pub fn uses_drawdown_envelope(self) -> bool {
         matches!(self, Self::Duncan3Stage | Self::Usace2Stage)

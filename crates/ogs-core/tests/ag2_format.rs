@@ -13,6 +13,7 @@
 //! The rows of acceptance are in `ag_filas.rs` (`ag2_filas_*`) and the unit cases in `ag2_unidades.rs`.
 
 use ogs_core::analyze_json;
+use ogs_core::loads;
 use ogs_core::methods::SolveStatus;
 use ogs_core::model::{DrawdownEnvelope, Model, RapidDrawdown, RapidDrawdownMethod};
 use ogs_core::report::{RapidDrawdownReport, RapidDrawdownStage};
@@ -65,6 +66,10 @@ fn reject(doc: &Value) -> String {
         Ok(_) => panic!("the document must be rejected, but it was analyzed: {doc}"),
         Err(e) => e,
     }
+}
+
+fn expect_message(doc: &Value, message: &str) {
+    assert_eq!(reject(doc), format!("InvalidModel: {message}"), "{doc}");
 }
 
 /// The document is rejected by serde (`InvalidModel: el documento no coincide con el esquema: …`) mentioning `needle`.
@@ -316,4 +321,491 @@ fn e20b_the_report_of_a_document_without_drawdown_has_none_of_the_new_fields() {
                 .is_some()
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------- F10.1 the gate
+
+/// The two fields of AG-2, each one alone in a document (the name is the one of the message of the engine).
+fn ag2_field_table() -> Vec<(&'static str, Value)> {
+    let envelope_only = {
+        let mut doc = with_version(dam(), "0.10");
+        doc["materials"][0]["drawdown"] = envelope();
+        doc
+    };
+    let drawdown_only = {
+        let mut doc = with_version(dam(), "0.10");
+        doc["analysis"]["rapid_drawdown"] =
+            json!({"method": "bbar", "piezometric_line_before": before()});
+        doc
+    };
+    vec![
+        ("materials[0].drawdown", envelope_only),
+        ("analysis.rapid_drawdown", drawdown_only),
+    ]
+}
+
+#[test]
+fn e20b_the_gate_names_the_two_fields_in_their_place() {
+    for (field, doc) in ag2_field_table() {
+        for old in ["0.1", "0.5", "0.9"] {
+            expect_message(
+                &with_version(doc.clone(), old),
+                &format!("{field} requiere version \"0.10\""),
+            );
+        }
+    }
+    // The gate comes before the rules of the fields: an invalid value under an old version gets the gate.
+    let mut doc = drawdown_doc();
+    doc["analysis"]["methods"] = json!(["janbu_simplified"]);
+    doc["materials"][0]["drawdown"] = json!({"c_r": -1.0, "phi_r": 16.0});
+    expect_message(
+        &with_version(doc, "0.9"),
+        "materials[0].drawdown requiere version \"0.10\"",
+    );
+    // The order of the list of F10.1: inside the material `drawdown` is the last; the loads go before the analysis and the
+    // probabilistic target after it.
+    let mut m = with_version(dam(), "0.9");
+    m["materials"][0]["drawdown"] = envelope();
+    m["materials"][0]["bbar_fill"] = json!(true);
+    expect_message(&m, "materials[0].bbar_fill requiere version \"0.10\"");
+    m["materials"][0]["bbar_fill"] = Value::Null;
+    m["water"]["pore_grids"] = json!([]);
+    expect_message(&m, "water.pore_grids requiere version \"0.10\"");
+    m["water"]["pore_grids"] = Value::Null;
+    m["analysis"]["rapid_drawdown"] =
+        json!({"method": "bbar", "piezometric_line_before": before()});
+    m["loads"] = json!([{"type": "udl", "x1": 100.0, "x2": 120.0, "q": 10.0, "excess_pore_pressure": false}]);
+    // the material goes before the loads, and the loads before the analysis
+    expect_message(&m, "materials[0].drawdown requiere version \"0.10\"");
+    m["materials"][0]["drawdown"] = Value::Null;
+    expect_message(
+        &m,
+        "loads[0].excess_pore_pressure requiere version \"0.10\"",
+    );
+    m["loads"][0]["excess_pore_pressure"] = Value::Null;
+    expect_message(&m, "analysis.rapid_drawdown requiere version \"0.10\"");
+    // `analysis.rapid_drawdown` speaks before the probabilistic target (the 0.9 gate of the block opens with 0.9).
+    m["analysis"]["probabilistic"] = json!({
+        "variables": [{"id": "napa", "target": {"water": "piezometric_shift", "piezometric": "colgada"}, "dist": "uniform", "min": -1.0, "max": 1.0}],
+        "reliability": {"method": "taylor"}
+    });
+    m["water"]["piezometrics"] = json!([{"id": "colgada", "line": [[0, 30], [380, 30]]}]);
+    expect_message(&m, "water.piezometrics requiere version \"0.10\"");
+    m["water"]["piezometrics"] = Value::Null;
+    expect_message(&m, "analysis.rapid_drawdown requiere version \"0.10\"");
+    m["analysis"]["rapid_drawdown"] = Value::Null;
+    expect_message(
+        &m,
+        "analysis.probabilistic.variables[0].target.piezometric requiere version \"0.10\"",
+    );
+}
+
+#[test]
+fn e20b_a_null_counts_as_absent_for_the_gate_and_the_rules() {
+    let mut doc = with_version(dam(), "0.9");
+    doc["materials"][0]["drawdown"] = Value::Null;
+    doc["analysis"]["rapid_drawdown"] = Value::Null;
+    let plain: Model = serde_json::from_value(with_version(dam(), "0.9")).unwrap();
+    let model: Model = serde_json::from_value(doc).expect("a null is absent");
+    assert_eq!(
+        serde_json::to_value(&model).unwrap(),
+        serde_json::to_value(&plain).unwrap()
+    );
+    loads::validate_document(&model).expect("no field, no rule");
+}
+
+// ---------------------------------------------------------------------------------------------------- the rules (E20b §1)
+
+/// `drawdown_doc()` after `f`, parsed as a `Model`.
+fn model_of(f: impl FnOnce(&mut Value)) -> Model {
+    let mut doc = drawdown_doc();
+    f(&mut doc);
+    serde_json::from_value(doc).expect("the document is read")
+}
+
+fn accepts(f: impl FnOnce(&mut Value)) {
+    loads::validate_document(&model_of(f)).expect("the document validates");
+}
+
+/// The document with `f` applied is rejected by `loads::validate_document` with exactly `message`.
+fn rule(f: impl FnOnce(&mut Value), message: &str) {
+    let model = model_of(f);
+    match loads::validate_document(&model) {
+        Ok(()) => panic!(
+            "the document must be rejected with {message:?}: {}",
+            serde_json::to_string(&model).unwrap()
+        ),
+        Err(e) => assert_eq!(e.to_string(), format!("InvalidModel: {message}")),
+    }
+}
+
+#[test]
+fn e20b_rule_1_the_line_of_before_follows_the_rules_of_the_default_line() {
+    let name = "analysis.rapid_drawdown.piezometric_line_before";
+    rule(
+        |d| d["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[0, 103]]),
+        &format!("{name} necesita al menos 2 puntos"),
+    );
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[380, 103], [0, 103]])
+        },
+        &format!("{name} debe tener x estrictamente creciente"),
+    );
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 103], [380, 103], [380, 100]])
+        },
+        &format!("{name} debe tener x estrictamente creciente"),
+    );
+    // The same rules as the default line, with its texts: the line of after says what it always said.
+    let mut doc = with_version(dam(), "0.10");
+    doc["water"]["piezometric_line"] = json!([[0, 24]]);
+    let model: Model = serde_json::from_value(doc).unwrap();
+    loads::validate_document(&model)
+        .expect("the document validates (the geometry is checked by `prepare`)");
+    let err = ogs_core::prepare(&model).expect_err("prepare rejects the line");
+    assert_eq!(
+        err.to_string(),
+        "InvalidModel: la piezométrica necesita al menos 2 puntos"
+    );
+}
+
+#[test]
+fn e20b_rule_2_the_line_of_after_is_required() {
+    let message = "con analysis.rapid_drawdown, water.piezometric_line es obligatoria (es la línea de después del desembalse)";
+    rule(|d| d["water"]["piezometric_line"] = Value::Null, message);
+    rule(|d| d["water"] = Value::Null, message);
+    // With the line of after, the document validates (the physics is of W2).
+    accepts(|_| {});
+}
+
+#[test]
+fn e20b_rule_3_the_line_of_before_stays_above_the_line_of_after_in_every_x() {
+    let prefix = "analysis.rapid_drawdown.piezometric_line_before queda por debajo de water.piezometric_line en x = ";
+    let suffix = ": la línea de antes debe quedar por encima o al nivel de la de después en todo x";
+    // below at a vertex of the line of before
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 103], [380, 20]])
+        },
+        &format!("{prefix}380 (20 < 24){suffix}"),
+    );
+    // below only at a vertex of the line of after
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 30], [380, 30]]);
+            d["water"]["piezometric_line"] = json!([[0, 24], [200, 40], [380, 24]]);
+        },
+        &format!("{prefix}200 (30 < 40){suffix}"),
+    );
+    // crossing lines: the first offending x of the union is named (the vertex 200 of the line of before, inside the model)
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 100], [200, 20], [380, 100]]);
+            d["water"]["piezometric_line"] = json!([[0, 0], [380, 50]]);
+        },
+        &format!("{prefix}200 (20 < 26.31578947368421){suffix}"),
+    );
+    // the left end of the model counts and is named: it is the first offending x of the union, before the vertex 0 of
+    // the line of after, and it is a vertex of neither line
+    let mut ends = drawdown_doc();
+    ends["regions"][0]["polygon"] = json!([
+        [-20, -20],
+        [-20, 0],
+        [222, 74],
+        [312, 110],
+        [380, 110],
+        [380, -20]
+    ]);
+    ends["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[10, 30], [370, 30]]);
+    ends["water"]["piezometric_line"] = json!([[0, 40], [20, 0], [380, 0]]);
+    let model: Model = serde_json::from_value(ends).unwrap();
+    assert_eq!(
+        loads::validate_document(&model).unwrap_err().to_string(),
+        format!("InvalidModel: {prefix}-20 (30 < 40){suffix}")
+    );
+    // the same lines in a model that starts at x = 0: the end is now the vertex 0 of the line of after
+    let mut no_end = drawdown_doc();
+    no_end["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[10, 30], [370, 30]]);
+    no_end["water"]["piezometric_line"] = json!([[0, 40], [20, 0], [380, 0]]);
+    let model: Model = serde_json::from_value(no_end).unwrap();
+    assert_eq!(
+        loads::validate_document(&model).unwrap_err().to_string(),
+        format!("InvalidModel: {prefix}0 (30 < 40){suffix}")
+    );
+    // the equality is allowed, line for line, and also a line of before equal to the line of after
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+            d["water"]["piezometric_line"].clone();
+    });
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[0, 24], [380, 24]]);
+    });
+    // above everywhere, with a line of before shorter than the model (constant outside its ends)
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+            json!([[100, 103], [300, 103]]);
+    });
+    // touching at one point (the equality) is not a violation
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+            json!([[0, 40], [200, 24], [380, 40]]);
+    });
+}
+
+#[test]
+fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
+    rule(
+        |d| {
+            d["materials"][0]["model"] = json!("undrained");
+            d["materials"][0]["undrained_strength"] = json!(1000.0);
+            d["materials"][0]["cohesion"] = Value::Null;
+            d["materials"][0]["friction_angle"] = Value::Null;
+        },
+        "materials[0].drawdown: solo un material mohr_coulomb admite drawdown, y el material 'dam' es \"undrained\"",
+    );
+    rule(
+        |d| d["materials"][0]["drawdown"]["c_r"] = json!(-1.0),
+        "el c_r del material 'dam' debe ser >= 0, no -1",
+    );
+    rule(
+        |d| d["materials"][0]["drawdown"]["phi_r"] = json!(90.0),
+        "el phi_r del material 'dam' debe estar en [0, 90), no 90",
+    );
+    rule(
+        |d| d["materials"][0]["drawdown"]["phi_r"] = json!(-0.5),
+        "el phi_r del material 'dam' debe estar en [0, 90), no -0.5",
+    );
+    // the bounds are closed at 0 and open at 90 for phi_r
+    accepts(|d| {
+        d["materials"][0]["drawdown"] = json!({"c_r": 0.0, "phi_r": 0.0});
+    });
+    accepts(|d| {
+        d["materials"][0]["drawdown"] = json!({"c_r": 0.0, "phi_r": 89.999});
+    });
+    // the second material is named by its index
+    rule(
+        |d| {
+            d["materials"].as_array_mut().unwrap().push(json!({
+                "id": "toe", "name": "Toe", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0, "friction_angle": 30.0,
+                "drawdown": {"c_r": 10.0, "phi_r": 95.0}
+            }));
+        },
+        "el phi_r del material 'toe' debe estar en [0, 90), no 95",
+    );
+}
+
+#[test]
+fn e20b_rule_5_the_method_decides_which_field_is_read() {
+    // without `analysis.rapid_drawdown`, a material with `drawdown` is an error
+    let mut plain = with_version(dam(), "0.10");
+    plain["materials"][0]["drawdown"] = envelope();
+    let model: Model = serde_json::from_value(plain).unwrap();
+    assert_eq!(
+        loads::validate_document(&model).unwrap_err().to_string(),
+        "InvalidModel: materials[0].drawdown exige analysis.rapid_drawdown"
+    );
+    // with `bbar`, `drawdown` is an error
+    rule(
+        |d| d["analysis"]["rapid_drawdown"]["method"] = json!("bbar"),
+        "materials[0].drawdown no va con analysis.rapid_drawdown.method \"bbar\" (el método B̄ usa materials[].bbar)",
+    );
+    // with `duncan_3_stage` or `usace_2_stage`, `bbar` in a material is an error
+    for method in ["duncan_3_stage", "usace_2_stage"] {
+        rule(
+            |d| {
+                d["analysis"]["rapid_drawdown"]["method"] = json!(method);
+                d["materials"][0]["bbar"] = json!(0.5);
+            },
+            &format!(
+                "materials[0].bbar no va con analysis.rapid_drawdown.method \"{method}\" (la envolvente R va en materials[].drawdown)"
+            ),
+        );
+    }
+    // `bbar` with its method, and no material with `bbar`: both validate
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["method"] = json!("bbar");
+        d["materials"][0]["drawdown"] = Value::Null;
+        d["materials"][0]["bbar"] = json!(1.0);
+    });
+    accepts(|d| {
+        d["analysis"]["rapid_drawdown"]["method"] = json!("usace_2_stage");
+    });
+    // `bbar: null` is absent
+    accepts(|d| d["materials"][0]["bbar"] = Value::Null);
+}
+
+#[test]
+fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
+    let prefix = "con analysis.rapid_drawdown todo material toma su u de la línea por defecto";
+    let line = json!([{"id": "colgada", "line": [[0, 30], [380, 30]]}]);
+    rule(
+        |d| {
+            d["water"]["piezometrics"] = line.clone();
+            d["materials"][0]["piezometric"] = json!("colgada");
+        },
+        &format!("{prefix}: materials[0].piezometric \"colgada\" no se admite (solo \"dry\")"),
+    );
+    // the grid is declared, so `pore::validate` finds its id; the material is named before the water list
+    rule(
+        |d| {
+            d["water"]["pore_grids"] = json!([{"id": "g1", "quantity": "pore_pressure", "interpolation": "tin",
+                                               "points": [[0, 0, 10], [380, 0, 10], [0, 110, 10]]}]);
+            d["materials"][0]["pore_grid"] = json!("g1");
+        },
+        &format!("{prefix}: materials[0].pore_grid no se admite"),
+    );
+    rule(
+        |d| d["materials"][0]["ru"] = json!(0.3),
+        &format!("{prefix}: materials[0].ru no se admite"),
+    );
+    rule(
+        |d| d["materials"][0]["hu"] = json!(0.5),
+        &format!("{prefix}: materials[0].hu no se admite"),
+    );
+    // a `hu` of 1 is absent in the engine but is still a declared field: it is an error too
+    rule(
+        |d| d["materials"][0]["hu"] = json!(1),
+        &format!("{prefix}: materials[0].hu no se admite"),
+    );
+    // `piezometric: "dry"` is allowed, and the second material is named by its index
+    accepts(|d| d["materials"][0]["piezometric"] = json!("dry"));
+    // the water lists, when they have entries (a material that uses them is named first)
+    rule(
+        |d| d["water"]["piezometrics"] = line.clone(),
+        &format!("{prefix}: water.piezometrics no se admite (debe estar vacío o ausente)"),
+    );
+    rule(
+        |d| {
+            d["water"]["pore_grids"] = json!([{"id": "g1", "quantity": "pore_pressure", "interpolation": "tin",
+                                               "points": [[0, 0, 10], [380, 0, 10], [0, 110, 10]]}]);
+        },
+        &format!("{prefix}: water.pore_grids no se admite (debe estar vacío o ausente)"),
+    );
+    accepts(|d| {
+        d["water"]["piezometrics"] = json!([]);
+        d["water"]["pore_grids"] = json!([]);
+    });
+}
+
+#[test]
+fn e20b_rule_7_the_incompatibles() {
+    rule(
+        |d| d["analysis"]["seismic"] = json!({"kh": 0.1, "kv": 0.0}),
+        "analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown",
+    );
+    rule(
+        |d| d["analysis"]["seismic"] = json!({"kh": 0.0, "kv": -0.2}),
+        "analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown",
+    );
+    accepts(|d| d["analysis"]["seismic"] = json!({"kh": 0.0, "kv": 0.0}));
+    rule(
+        |d| {
+            d["reinforcements"] = json!([{"type": "nail", "id": "N1", "x1": 300.0, "y1": 104.0, "x2": 280.0, "y2": 97.0,
+                                          "application": "passive", "tensile_capacity": 300.0, "direction": "axial"}]);
+        },
+        "reinforcements es incompatible con analysis.rapid_drawdown",
+    );
+    accepts(|d| d["reinforcements"] = json!([]));
+    rule(
+        |d| d["analysis"]["tension_crack"] = json!({"depth": "auto", "water_fill": 0.0}),
+        "analysis.tension_crack es incompatible con analysis.rapid_drawdown",
+    );
+    accepts(|d| d["analysis"]["tension_crack"] = Value::Null);
+    rule(
+        |d| {
+            d["analysis"]["probabilistic"] = json!({
+                "variables": [{"id": "c", "target": {"material": "dam", "param": "cohesion"}, "dist": "normal", "sd": 1.0}],
+                "reliability": {"method": "taylor"}
+            });
+        },
+        "analysis.probabilistic es incompatible con analysis.rapid_drawdown",
+    );
+    rule(
+        |d| d["materials"][0]["bbar_fill"] = json!(true),
+        "materials[0].bbar_fill es incompatible con analysis.rapid_drawdown",
+    );
+    rule(
+        |d| d["materials"][0]["bbar_fill"] = json!(false),
+        "materials[0].bbar_fill es incompatible con analysis.rapid_drawdown",
+    );
+    accepts(|d| d["materials"][0]["bbar_fill"] = Value::Null);
+    rule(
+        |d| d["loads"] = json!([{"type": "udl", "id": "q", "x1": 100.0, "x2": 120.0, "q": 10.0, "excess_pore_pressure": true}]),
+        "loads[0].excess_pore_pressure es incompatible con analysis.rapid_drawdown",
+    );
+    // a load without the flag is fine
+    accepts(|d| {
+        d["loads"] = json!([{"type": "udl", "id": "q", "x1": 100.0, "x2": 120.0, "q": 10.0}])
+    });
+    for method in ["janbu_simplified", "janbu_corrected"] {
+        rule(
+            |d| d["analysis"]["methods"] = json!(["bishop", method]),
+            &format!(
+                "analysis.methods: \"{method}\" no se admite con analysis.rapid_drawdown (solo bishop, spencer y morgenstern_price)"
+            ),
+        );
+    }
+    accepts(|d| d["analysis"]["methods"] = json!(["bishop", "spencer", "morgenstern_price"]));
+}
+
+#[test]
+fn e20b_the_rules_say_the_first_error_in_the_order_of_the_contract() {
+    // the line of before before the line of after, and both before the materials
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 20], [380, 20]]);
+            d["water"]["piezometric_line"] = Value::Null;
+            d["materials"][0]["drawdown"]["c_r"] = json!(-1.0);
+        },
+        "con analysis.rapid_drawdown, water.piezometric_line es obligatoria (es la línea de después del desembalse)",
+    );
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[0, 103], [380, 20]]);
+            d["materials"][0]["drawdown"]["c_r"] = json!(-1.0);
+            d["analysis"]["methods"] = json!(["janbu_simplified"]);
+        },
+        "analysis.rapid_drawdown.piezometric_line_before queda por debajo de water.piezometric_line en x = 380 (20 < 24): la línea de antes debe quedar por encima o al nivel de la de después en todo x",
+    );
+    // the materials before the methods
+    rule(
+        |d| {
+            d["materials"][0]["drawdown"]["c_r"] = json!(-1.0);
+            d["analysis"]["methods"] = json!(["janbu_simplified"]);
+        },
+        "el c_r del material 'dam' debe ser >= 0, no -1",
+    );
+    // one source of u before the incompatibles
+    rule(
+        |d| {
+            d["materials"][0]["ru"] = json!(0.3);
+            d["analysis"]["probabilistic"] =
+                json!({"variables": [], "reliability": {"method": "taylor"}});
+        },
+        "con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite",
+    );
+}
+
+#[test]
+fn e20b_a_document_without_a_drawdown_validates_as_before() {
+    // None of the rules of AG-2 applies without `analysis.rapid_drawdown`: the fields of AG-1, a Janbu method, a crack,
+    // a seismic coefficient and a probabilistic block keep their rules of today.
+    let mut doc = with_version(dam(), "0.10");
+    doc["analysis"]["methods"] = json!(["bishop", "janbu_simplified", "janbu_corrected"]);
+    doc["analysis"]["seismic"] = json!({"kh": 0.1, "kv": 0.0});
+    doc["analysis"]["tension_crack"] = json!({"depth": "auto", "water_fill": 0.5});
+    doc["materials"][0]["bbar"] = json!(0.4);
+    let model: Model = serde_json::from_value(doc).unwrap();
+    loads::validate_document(&model).expect("the document validates");
+    // `bbar` alone is neutral (no fill and no marked load): the document analyzes as it did before AG-2.
+    analyze_json(&serde_json::to_string(&model).unwrap()).expect("it analyzes");
 }

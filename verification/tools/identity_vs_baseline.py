@@ -282,13 +282,14 @@ def split_v09(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     return rest, v09
 
 
-V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill", "drawdown")
 
 
 def v10_field_class(model: dict) -> str | None:
-    """The class of the first field of AG-1 (F10.1) that the model carries, or `None`: `water.piezometrics`,
-    `water.pore_grids`, `materials[].<field>`, `loads[].excess_pore_pressure` or `target.piezometric`. A `null` counts as
-    absent; a model that only declares `"version": "0.10"` is a plain one (the variants `@0.10` are for them)."""
+    """The class of the first field of AG-1 (F10.1) or AG-2 (E20b §1) that the model carries, or `None`: `water.piezometrics`,
+    `water.pore_grids`, `materials[].<field>` (`drawdown` last), `loads[].excess_pore_pressure`, `analysis.rapid_drawdown` or
+    `target.piezometric`. A `null` counts as absent; a model that only declares `"version": "0.10"` is a plain one (the variants
+    `@0.10` are for them)."""
     water = model.get("water") if isinstance(model.get("water"), dict) else {}
     for name in ("piezometrics", "pore_grids"):
         if water.get(name) is not None:
@@ -302,6 +303,8 @@ def v10_field_class(model: dict) -> str | None:
         if isinstance(load, dict) and load.get("excess_pore_pressure") is not None:
             return "loads[].excess_pore_pressure"
     analysis = model.get("analysis") if isinstance(model.get("analysis"), dict) else {}
+    if analysis.get("rapid_drawdown") is not None:
+        return "analysis.rapid_drawdown"
     prob = analysis.get("probabilistic") if isinstance(analysis.get("probabilistic"), dict) else {}
     for v in prob.get("variables") or []:
         target = v.get("target") if isinstance(v, dict) else None
@@ -311,13 +314,13 @@ def v10_field_class(model: dict) -> str | None:
 
 
 def has_v10_fields(model: dict) -> bool:
-    """`True` when the model needs version 0.10 (F10.1): it carries a field of AG-1. The baseline of AG-0 reads up to
-    version 0.9, so there is nothing to compare."""
+    """`True` when the model needs version 0.10 (F10.1): it carries a field of AG-1 or of AG-2 (E20b §1). The baseline of AG-0
+    reads up to version 0.9, so there is nothing to compare."""
     return v10_field_class(model) is not None
 
 
 def split_v10(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
-    """Splits `models` into the ones the baseline can read and the ones with a field of AG-1 (skipped and counted apart,
+    """Splits `models` into the ones the baseline can read and the ones with a field of AG-1 or AG-2 (skipped and counted apart,
     **always**, by class of field)."""
     rest: dict[str, str] = {}
     v10: dict[str, str] = {}

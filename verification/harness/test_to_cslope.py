@@ -1589,6 +1589,45 @@ def test_versions_compare_as_pairs_of_integers_and_the_fields_of_ag_1_need_0_10(
         ogs_to_cslope(m, _check("fixed", "bishop"))
 
 
+def test_the_fields_of_ag_2_need_0_10_and_the_wheel_is_no_drawdown_oracle():
+    """E20b §1: `to_cslope` refuses the drawdown with an explicit message (the wheel 0.1.0 computes the envelope of Kc = 1 without
+    cos φ′); the gate of version speaks first under an older version, and the order of the fields is the one of the engine."""
+    from to_cslope import first_v10_field
+    m = v06_model()
+    m["version"] = "0.10"
+    m["analysis"]["rapid_drawdown"] = {"method": "duncan_3_stage", "piezometric_line_before": [[0, 10], [60, 10]]}
+    m["materials"][0]["drawdown"] = {"c_r": 1200.0, "phi_r": 16.0}
+    # the material goes before the analysis
+    assert first_v10_field(m) == "materials[0].drawdown"
+    with pytest.raises(UnsupportedModel, match=r"materials\[0\]\.drawdown no tiene conversión a cSlope 0\.1\.0 \(AG-2\): "
+                                               r"la rueda 0\.1\.0 no sirve de oráculo de desembalse; usar el WASM de 0f07e7a o xslope"):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
+    del m["materials"][0]["drawdown"]
+    assert first_v10_field(m) == "analysis.rapid_drawdown"
+    with pytest.raises(UnsupportedModel, match=r"analysis\.rapid_drawdown no tiene conversión.*no sirve de oráculo de desembalse; "
+                                               r"usar el WASM de 0f07e7a o xslope"):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
+    # under an older version the gate speaks first, with the text of the engine
+    m["materials"][0]["drawdown"] = {"c_r": 1200.0, "phi_r": 16.0}
+    m["version"] = "0.9"
+    with pytest.raises(UnsupportedModel, match=r'materials\[0\]\.drawdown requiere version "0.10"'):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
+    del m["materials"][0]["drawdown"]
+    with pytest.raises(UnsupportedModel, match=r'analysis\.rapid_drawdown requiere version "0.10"'):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
+    # the loads go before the drawdown, and the probabilistic target after it
+    m["version"] = "0.10"
+    m["materials"][0]["drawdown"] = {"c_r": 1200.0, "phi_r": 16.0}
+    m["loads"] = [{"type": "udl", "x1": 20.0, "x2": 30.0, "q": 10.0, "excess_pore_pressure": False}]
+    assert first_v10_field(m) == "materials[0].drawdown"
+    del m["materials"][0]["drawdown"]
+    assert first_v10_field(m) == "loads[0].excess_pore_pressure"
+    # a null counts as absent
+    m["loads"][0]["excess_pore_pressure"] = None
+    m["analysis"]["rapid_drawdown"] = None
+    assert first_v10_field(m) is None
+
+
 def test_version_0_7_drops_global_and_keeps_the_non_circular_search():
     m = v06_model(methods=["spencer"])
     m["version"] = "0.7"
