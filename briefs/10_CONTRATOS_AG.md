@@ -633,10 +633,13 @@ integra hasta resolverlos y verificar de nuevo; una cota estimada no se denomina
    evaluación del núcleo cerca de `r=1`, piso de redondeo en el segundo residual y desbordamiento en el estimador de
    condición. Comprobar cada causa y convertirla en regresión propia antes de modificarla; un fallo al estimar condición
    debe rechazarse, no convertirse en condición cero. El factor que multiplica una estimación que puede ser inferior a la
-   norma real no es una demostración general. Estudiar datos subnormales y cambios de escala sin permitir un `0>0` falso.
+   norma real no es una demostración general. En una grilla TPS de valores del orden de `1e-320`, el coordinador
+   reprodujo `1e-9·rango = 0` en `f64` y un error real **8,6285e-6·rango** aceptado (oráculo Decimal 100/150 dígitos;
+   `closure_subnormal.rs`). Es un dominio no físico, pero no se puede afirmar ahí la precisión prometida: rechazar lo
+   no representable o formular una cota que tenga en cuenta la cuantización.
 4. Conservar las garantías y pruebas E20d–f, SciPy/Decimal con bits exactos, W1b fallible y casos geotécnicos normales;
-   medir cualquier cambio de coste. Los casos de valores subnormales, fallo de estimador en una matriz TPS concreta y
-   otros efectos del informe siguen hipótesis hasta reproducirlos. No modificar la física de desembalse ni hacer push.
+   medir cualquier cambio de coste. El fallo de estimador en una matriz TPS concreta y otros efectos del informe siguen
+   hipótesis hasta reproducirlos. No modificar la física de desembalse ni hacer push.
 
 ### E20g · Peso total retenido durante desembalse rápido
 
