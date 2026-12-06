@@ -541,3 +541,25 @@ La revisión independiente y los contramodelos ejecutados impiden integrar W2 ta
    `usace_2_stage` pero ejecuta `duncan_3_stage`. Reproducir filas, unidades, identidad y puertas sin reducir
    tolerancias. Las sospechas de pesos saturados y avisos de caras requieren contraste separado y no se dan por
    verificadas solo por la revisión estática.
+
+### E20d · Robustez de grillas — revisión del commit `9a0b7693`
+
+La revisión y sondas independientes en `ag-w1c` demostraron cinco fallos; W1c no se integra hasta corregirlos:
+
+1. `-0.0` y `+0.0` son la misma coordenada geométrica para orden, detección de duplicados, envolvente y
+   triangulación; ordenar canónicamente sin perder puntos extremos ni depender del signo de cero.
+2. Una envolvente válida de 147 puntos sobre `y = −x²` no debe ser rechazada por un límite arbitrario de flips. La
+   triangulación sigue siendo Delaunay, determinista y terminante; pruebas con bordes colineales y cocirculares.
+3. La consulta de un nodo devuelve su valor finito, y ningún punto interior válido devuelve `NaN` por cancelación en
+   las coordenadas baricéntricas. Usar evaluación consistente con predicados robustos o devolver error explícito si el
+   cálculo no es fiable; no sustituir una presión no finita por cero.
+4. Las operaciones geométricas y TPS no deben desbordar o subdesbordar en silencio ni marcar como cocircular una
+   configuración por `NaN`. Se prefiere normalización numérica con conservación del problema; para entradas fuera de
+   un dominio seguro demostrable se permite rechazo explícito con `InvalidModel` que nombre la grilla. No se afirma
+   que escalas como `1e155` sean representativas de un modelo geotécnico. No relajar precisión sin evidencia.
+5. Un fallo de construcción de grilla debe propagarse como error de modelo descriptivo, **nunca `panic!`**. Mantener
+   inalterada la ruta sin grillas y asegurar que datos inválidos no lleguen como resultados aparentemente válidos.
+6. Los contramodelos confirmados se prueban RED→GREEN; agregar casos casi degenerados con predicado exacto no trivial,
+   ceros de signo mixto, transformación de escala/traslación y prueba contra SciPy reproducible. Medir el coste de
+   grillas representativas y TPS hasta 2000 sin prometer tiempos antes de ejecutarlos. Si no puede satisfacerse un
+   caso correctamente, informar la limitación y rechazarlo explícitamente, nunca inventar interpolaciones.
