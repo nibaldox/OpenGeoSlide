@@ -457,11 +457,12 @@ apoyo. El coordinador la reprodujo:
    |---|---|---|
    | prototipo | USACE, DWW con Bishop, El. 103 → 24, n = 12 (14 dovelas del motor): F₁ 2,2237, F₂ 1,5232, F₃ 1,4428 | 1e-6 del prototipo X57 (mismas dovelas) |
    | publicado | USACE: F₂ 1,52 y F₃ 1,44 (EM); Slide2 #96: 1,443 | 1 % |
-   | oráculo | USACE (geometría del EM, R = 209,9 ft): Bishop y Morgenstern-Price constante, n = 100 | 0,1 % de cSlope `0f07e7a` (WASM): 1,43348 y 1,43487 |
+   | oráculo | USACE (geometría del EM, R = 209,9 ft): Bishop y Morgenstern-Price constante, n = 100 | 0,1 % de cSlope `0f07e7a` (WASM) con `waterUnitWeight` igualado al del modelo (62,4 pcf = 9,802229 kN/m³): 1,43383 y 1,43522. Con el γw por omisión de cSlope (9,807) da 1,43348 y 1,43487, que no son el mismo problema. El DWW del WASM salta ±2e-4 con n (n = 100/200/400: 1,43383/1,43310/1,43316), así que no admite un criterio menor que 0,1 % |
+   | oráculo fino | USACE, igual que la fila anterior, con N = 400 (F10.11) y xslope 1.1.0 armado desde la geometría del EM (no desde el `.sli`): Bishop y Spencer (= Morgenstern-Price con función constante) | Bishop: 2e-4. Prototipo − xslope: −3,5e-5, −4,2e-5 y −3,7e-5 con n = 100, 200 y 400, estable. Spencer: 0,1 %, porque no hay prototipo propio |
    | prototipo | USACE 1970 con Bishop, n = 12: 1,2400 | 1e-6 |
    | publicado + identidad | B̄: #100 (1,212) y #101 (1,417) | 0,1 % de lo publicado, y FS igual al estático V069b / V070 en el mismo círculo (`fos_rel` 1e-12) |
    | identidad | sin materiales con `drawdown` y con la línea de antes igual a la de después | FS y dovelas idénticos bit a bit al estático |
-   | cota | FS final ≤ FS estático con la línea de después × (1 + 0,005), en los 59 círculos del USACE de X57 | constante calibrada: máximo medido +0,35 % (USACE) y +0,08 % (Walter Bouldin, local) |
+   | cota | FS final del desembalse **real** (103 → 24) ≤ FS estático con la línea de después × (1 + 0,01), en los 59 círculos de la malla del USACE de X57, con n = 25 | constante calibrada. Máximo medido +0,596 %, en 1 de 59 círculos, el (57,0; 123,0; 134,42). En el mismo círculo xslope da +0,453 %: el exceso es del método (la etapa 3 compara con las N′ de la etapa 2), no del prototipo. Con 24 → 24 (X57 §6 I2) el máximo es +0,348 %, pero esos pares no desembalsan y no se usan. Walter Bouldin (local): +0,08 %. **Mutación de control:** con F₂ en lugar del FS final (un motor sin etapa 3) la cota debe fallar en al menos un par. Reemplaza el 1 + 0,005 que propuso X57 |
    | unidad | G-5/G-6 contra la Fig. G-5 (d = 1379,1 psf, ψ = 18,24°); G-9 con Kc = 1; G-10 con Kc = Kf | 1e-12 (G-5/G-6 contra la figura: 0,1 %) |
    | espejo | USACE espejado | 1e-9 |
    | retenida | USACE 1970 publicado (1,35) | requiere el método sueco modificado con θ constante, que va a B5 con USACE 1 y 2 (pregunta 3 de X57; decisión del coordinador) |
