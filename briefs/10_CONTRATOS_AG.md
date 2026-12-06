@@ -351,10 +351,20 @@ El tope es de tres escritores a la vez entre todas las rutas y dos procesos pesa
 
 ## Enmiendas
 
-### E20a · Decisiones del usuario: D1 y regla de zona de B̄ — **pendiente**
+### E20a · Decisiones del usuario: D1 y regla de zona de B̄ — **cerrada**
 
-Se congela cuando el usuario responda. Hasta entonces ningún escritor implementa F10.5 (regla de zona) ni el pilote de
-F10.6.
+El usuario aprobó continuar con las dos recomendaciones presentadas:
+
+1. **D1, pilote con `ru` bajo agua embalsada:** corregir en esta ola el cálculo de σ′v del pilote de Ito-Matsui usando
+   la regla compartida de presión de poros de F10.6. Registrar por nombre la excepción deliberada de identidad para
+   los modelos afectados, y comprobar tanto el caso bajo embalse como la identidad de los no afectados. La fuerza
+   previa medida fue 688,21 kN/m frente a 633,66 kN/m con la regla corregida; el cambio de FS es una estimación hasta
+   que se ejecute el motor corregido.
+2. **B̄, zona de aplicación:** no generar exceso cuando la u inicial en la base es ≤ 0, tanto para el peso de rellenos
+   como para las cargas marcadas. Así se adopta la opción recomendada de F10.5; la alternativa cSlope para rellenos no
+   es la regla de producto. La fila `bbar_regla_zona_u_inicial` debe discriminar ambas reglas.
+
+Las decisiones no habilitan cambiar la física ajena a F10.5/F10.6 ni omitir las puertas de identidad y oráculo.
 
 ### E20b · Desembalse rápido (cierra F10.7 con X57)
 
