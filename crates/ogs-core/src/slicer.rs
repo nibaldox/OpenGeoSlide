@@ -70,6 +70,10 @@ pub struct Slice {
     /// Ordinate `ȳ` of the weight-weighted centroid of the soil of the slice. It is computed only when `kh > 0`, and it
     /// is `0` otherwise (it is not used then).
     pub y_centroid: f64,
+    /// The excess pore pressure of `B̄` (F10.5, v0.10) that `pore_pressure` already includes: `Δu = B̄·Δσv`. Zero without
+    /// `bbar`, and then it is not serialized (F10.8).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub pore_excess: f64,
     /// Vertical force of the passive reinforcements, downward and **before** dividing by `F` (E14g): each method
     /// evaluates `W* + passive_v / F`. Zero without reinforcements, and then it is not serialized.
     #[serde(skip_serializing_if = "is_zero")]
@@ -158,6 +162,7 @@ pub(crate) const ZERO_SLICE: Slice = Slice {
     h_moment_base: 0.0,
     driving_extra: 0.0,
     y_centroid: 0.0,
+    pore_excess: 0.0,
     passive_v: 0.0,
     passive_h: 0.0,
     passive_h_moment_base: 0.0,
@@ -181,6 +186,9 @@ pub enum SurfaceError {
     TooFewSlices,
     #[error("no material at the base of a slice")]
     NoMaterial,
+    /// F10.4: the base of a slice is outside the convex hull of a pressure grid whose `outside` is `error`.
+    #[error("the base of a slice is outside the hull of a pressure grid (pore_grid_outside)")]
+    PoreGridOutside,
 }
 
 /// Informative note (contract E10a, code `truncated_mass`): only the main soil block was analysed.
@@ -250,6 +258,8 @@ pub(crate) struct Built {
     /// `true` for soil slices whose base lies outside the model (no material). They are an error only when they
     /// stay in the analysed block (E10a′, see [`slice_surface`]).
     pub(crate) unsupported: Vec<bool>,
+    /// What the pore pressure gave back while slicing (F10.8): the notes of the surface.
+    pub(crate) pore_notes: crate::pore::PoreNotes,
 }
 
 /// Sliding range of the lower arc: its two ground crossings, plus the arc breakpoints (contract §4.1, steps 1–3).
@@ -509,6 +519,7 @@ pub fn slice_surface_cracked(
         mut slices,
         mut air,
         mut unsupported,
+        pore_notes,
     } = built;
     // Built left to right; the toe is on the left for RightToLeft and on the right otherwise.
     if pm.sliding == Sliding::LeftToRight {
@@ -533,24 +544,26 @@ pub fn slice_surface_cracked(
     let driving = truncated && discards_driving(pm, &slices, &air);
 
     // E11d: the kept block is sliced again over its own span, so `n` divisions apply to it and not to the whole arc.
-    let (block, block_air, block_unsupported) = if truncated {
+    let (block, block_air, block_unsupported, block_notes) = if truncated {
         let re = slice_span(pm, surface, l, r, &tramo.breaks, n, loads)?;
         let Built {
             mut slices,
             mut air,
             mut unsupported,
+            pore_notes,
         } = re;
         if pm.sliding == Sliding::LeftToRight {
             slices.reverse();
             air.reverse();
             unsupported.reverse();
         }
-        (slices, air, unsupported)
+        (slices, air, unsupported, pore_notes)
     } else {
         (
             slices[lo..hi].to_vec(),
             air[lo..hi].to_vec(),
             unsupported[lo..hi].to_vec(),
+            pore_notes,
         )
     };
     if block_air.iter().filter(|&&a| !a).count() < MIN_SOIL_SLICES {
@@ -559,11 +572,13 @@ pub fn slice_surface_cracked(
     if block_unsupported.iter().any(|&u| u) {
         return Err(SurfaceError::NoMaterial);
     }
-    let notes = match (truncated, driving) {
+    let mut notes = match (truncated, driving) {
         (false, _) => Vec::new(),
         (true, true) => vec![TRUNCATED_DRIVING_MASS.to_string()],
         (true, false) => vec![TRUNCATED_MASS.to_string()],
     };
+    // F10.8: the informative notes of the pore pressure (`pond_vs_material_line`, `pore_grid_extrapolated`).
+    notes.extend(block_notes.codes());
     Ok(SlicedSurface {
         slices: block,
         notes,
@@ -736,6 +751,7 @@ fn slice_span(
     let mut slices = Vec::with_capacity(bounds.len() - 1);
     let mut air_flags = Vec::with_capacity(bounds.len() - 1);
     let mut unsupported = Vec::with_capacity(bounds.len() - 1);
+    let mut pore_notes = crate::pore::PoreNotes::default();
 
     for w in bounds.windows(2) {
         let (xl, xr) = (w[0], w[1]);
@@ -789,8 +805,15 @@ fn slice_span(
 
         let piezo = pm.piezometric_y(xm);
 
-        // Σ γ_k h_k along the column between the base midpoint and the ground.
-        let col = column_stress(pm, &column, y_base_mid, y_top_mid, piezo);
+        // Σ γ_k h_k along the column between the base midpoint and the ground (F10.2.5: the pieces by material).
+        let edges = crate::pore::SliceEdges {
+            x_left: xl,
+            x_right: xr,
+            y_base_left: yl,
+            y_base_right: yr,
+            y_top_mid,
+        };
+        let col = crate::pore::column_stress(pm, edges, &column, piezo);
         let probe = y_base_mid + eps;
         let base_material = column
             .iter()
@@ -828,13 +851,22 @@ fn slice_span(
 
         let weight = width * col;
         let sigma_v = col;
-        let pore_pressure = if let Some(ru) = m.ru {
-            ru * sigma_v
-        } else if let Some(z) = piezo {
-            pm.gamma_w * (z - y_base_mid).max(0.0)
-        } else {
-            0.0
-        };
+        // F10.6: the single function of `u` per material (the rule of v0.9, bit for bit, without v0.10 fields).
+        let base = crate::pore::material_pressure(
+            &crate::pore::BaseQuery {
+                pm,
+                edges,
+                material: mat,
+                column: &column,
+                udls: &loads.udls,
+                piezo,
+                sigma_v,
+                u_initial: 0.0,
+            },
+            &mut pore_notes,
+        )
+        .map_err(|_| SurfaceError::PoreGridOutside)?;
+        let (pore_pressure, pore_excess) = (base.u, base.excess);
 
         // E12b: seismic force and surface loads, resolved on this soil slice. Skipped in a model without them.
         let mut extra = ZERO_SLICE;
@@ -868,6 +900,7 @@ fn slice_span(
             cohesion,
             tan_phi,
             pore_pressure,
+            pore_excess,
             material: mat,
             joint_theta,
             ..extra
@@ -890,6 +923,7 @@ fn slice_span(
         slices,
         air: air_flags,
         unsupported,
+        pore_notes,
     };
     drop_hairline_air(pm, &mut built);
     Ok(built)
@@ -966,7 +1000,7 @@ fn drop_hairline_air(pm: &PreparedModel, built: &mut Built) {
 /// run along it, a circle that grazes it at the midpoint), it takes the weaker of the two. Strengths use
 /// σv = (W + pond + vertical loads)/b, excluding seismic acceleration;
 /// each candidate uses its own pore pressure. A tie keeps `above`.
-fn column_stress(
+pub(crate) fn column_stress(
     pm: &PreparedModel,
     column: &[(f64, f64, usize)],
     y_base: f64,
@@ -1025,6 +1059,8 @@ pub(crate) fn resolve_contact(
     else {
         return;
     };
+    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it).
+    crate::pore::guard_consumer(pm, "contact");
     let col = column_stress(pm, column, y_base_mid, slice.y_top_mid, pm.piezometric_y(x));
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
@@ -1149,6 +1185,8 @@ fn soil_centroid(
     let width = s.xr - s.xl;
     let offset = width / (2.0 * 3.0_f64.sqrt());
     let xm = 0.5 * (s.xl + s.xr);
+    // F10.2.5: the weight of the centroid still takes `γsat` under the default line (AG-W1a moves it).
+    crate::pore::guard_consumer(pm, "centroid");
     let (mut mass, mut moment) = (0.0_f64, 0.0_f64);
     for x in [xm - offset, xm + offset] {
         let y_base = s.y_base_left + (s.y_base_right - s.y_base_left) * (x - s.xl) / width;
@@ -1345,6 +1383,8 @@ fn face_side(
 ) -> Option<FaceSide> {
     let mut column = Vec::with_capacity(8);
     let mut scratch = Vec::with_capacity(8);
+    // F10.6: the water of the face is still the rule of v0.9 (AG-W1a moves it).
+    crate::pore::guard_consumer(pm, "interslice face");
     pm.column(x_in, &mut column, &mut scratch);
     let top = match top {
         Some(top) => top,

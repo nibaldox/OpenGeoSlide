@@ -80,6 +80,8 @@ fn rho(pm: &PreparedModel, region: usize, depth: f64, y: f64) -> f64 {
     if !(depth > 0.0 && m.unit_weight > 0.0) {
         return f64::INFINITY;
     }
+    // F10.6: the ranking of the regions still takes `ru` as the only source of pressure (AG-W1a).
+    crate::pore::guard_consumer(pm, "region ranking");
     let sigma_v = m.unit_weight * depth * (1.0 - m.ru.unwrap_or(0.0));
     let tau = match &m.law {
         StrengthLaw::Linear => {

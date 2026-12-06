@@ -148,23 +148,35 @@ describe('materialModels: el selector sale de la lista única', () => {
 });
 
 describe('materialModels: la tabla de versiones', () => {
-  it('OGS_VERSIONS tiene las nueve versiones, en orden, y la puerta del motor empieza en la 0.6', () => {
-    expect([...OGS_VERSIONS]).toEqual(['0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']);
+  it('OGS_VERSIONS tiene las diez versiones, en orden, y la puerta del motor empieza en la 0.6', () => {
+    expect([...OGS_VERSIONS]).toEqual(['0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10']);
     expect(ENGINE_GATE_FROM).toBe('0.6');
     expect(versionAtLeast('0.8', '0.8')).toBe(true);
     expect(versionAtLeast('0.7', '0.8')).toBe(false);
     expect(versionAtLeast('0.9', '0.8')).toBe(true);
     expect(versionAtLeast('0.8', '0.9')).toBe(false);
+    // F10.1: las versiones se comparan como el par de enteros (mayor, menor), no como texto ni como número.
+    expect(versionAtLeast('0.10', '0.9')).toBe(true);
+    expect(versionAtLeast('0.9', '0.10')).toBe(false);
+    expect(versionAtLeast('0.10', '0.10')).toBe(true);
+    expect(versionAtLeast('0.1', '0.10')).toBe(false);
+    expect(versionAtLeast('0.10', '0.1')).toBe(true);
+    expect(versionAtLeast('0.11', '0.10')).toBe(true);
+    expect(versionAtLeast('0.10', '0.11' as never)).toBe(false);
+    expect(versionAtLeast('x', '0.1')).toBe(false);
+    expect('0.10' < '0.9').toBe(true); // el orden de texto NO es el de las versiones
     expect(isKnownOgsVersion('0.8')).toBe(true);
     expect(isKnownOgsVersion('0.9')).toBe(true);
+    expect(isKnownOgsVersion('0.10')).toBe(true);
+    expect(isKnownOgsVersion('0.11')).toBe(false);
     expect(isKnownOgsVersion('1.0')).toBe(false);
     expect(isKnownOgsVersion(0.8)).toBe(false);
   });
 
-  it('el mensaje de versión desconocida enumera las nueve, igual que el motor (F8.1, F9.1)', () => {
-    expect(unknownVersionMessage('1.0')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"');
-    expect(unknownVersionMessage(undefined)).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "undefined"');
-    expect(supportedVersionsText()).toBe('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 y 0.9');
+  it('el mensaje de versión desconocida enumera las diez, igual que el motor (F8.1, F9.1, F10.1)', () => {
+    expect(unknownVersionMessage('1.0')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "1.0"');
+    expect(unknownVersionMessage(undefined)).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "undefined"');
+    expect(supportedVersionsText()).toBe('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 y 0.10');
   });
 
   it('el mensaje de la puerta es el del motor', () => {

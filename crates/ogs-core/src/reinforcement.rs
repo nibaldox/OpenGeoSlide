@@ -680,6 +680,8 @@ fn effective_vertical_stress_at(
     scratch: &mut Vec<f64>,
 ) -> Option<f64> {
     let tol = pm.tol();
+    // F10.6: the `σ′v` of the reinforcements is still the rule of v0.9 (AG-W1a moves it to the single function).
+    crate::pore::guard_consumer(pm, "effective vertical stress");
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
     let piezo = pm.piezometric_y(x);
@@ -1477,6 +1479,8 @@ fn pressure_at(
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
 ) -> Option<(f64, f64)> {
+    // F10.6 and D1: the `σ′v` of the pile is still the rule of v0.9 (AG-W1a moves it to the single function).
+    crate::pore::guard_consumer(pm, "pile pressure");
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
     let tol = pm.tol();

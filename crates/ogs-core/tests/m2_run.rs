@@ -267,6 +267,7 @@ fn variable(i: usize) -> Variable {
         param: Some("cohesion".to_string()),
         water: None,
         seismic: None,
+        piezometric: None,
     };
     Variable::new(
         format!("v{i}"),

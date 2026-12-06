@@ -1,6 +1,6 @@
 //! Seismic coefficients and surface loads (schema v0.2, amendments E12a and E12b), and the version gate of the
-//! document (the fields of v0.2 to v0.9, E13a, E14a, E15a, F6.1, F7.1, F8.1 and F9.1) with the rules of the v0.8 materials
-//! (F8.2 to F8.7).
+//! document (the fields of v0.2 to v0.10, E13a, E14a, E15a, F6.1, F7.1, F8.1, F9.1 and F10.1) with the rules of the v0.8 materials
+//! (F8.2 to F8.7) and of the pore pressure of v0.10 (F10.2 to F10.5, in `pore::validate`).
 //!
 //! - [`validate_document`] checks the new fields that do not need the geometry: the version (and which fields each
 //!   version admits), finiteness, ranges and repeated ids. [`validate_range`] checks the x positions against the model extent, once the model is prepared.
@@ -14,8 +14,9 @@ use crate::OgsError;
 use crate::model::{
     CrackDepth, FORMAT_VERSION, FORMAT_VERSION_V02, FORMAT_VERSION_V03, FORMAT_VERSION_V04,
     FORMAT_VERSION_V05, FORMAT_VERSION_V06, FORMAT_VERSION_V07, FORMAT_VERSION_V08,
-    FORMAT_VERSION_V09, JointModel, JointStrength, Load, MAX_GLOBAL_SEED, Material, MaterialModel,
-    MethodKind, Model, ResidualSpec, StrengthState, SurfaceSpec,
+    FORMAT_VERSION_V09, FORMAT_VERSION_V10, FORMAT_VERSIONS, JointModel, JointStrength, Load,
+    MAX_GLOBAL_SEED, Material, MaterialModel, MethodKind, Model, ResidualSpec, StrengthState,
+    SurfaceSpec, version_at_least,
 };
 use crate::slicer::Slice;
 
@@ -370,6 +371,54 @@ fn first_v09_field(model: &Model) -> Option<String> {
         .probabilistic
         .is_some()
         .then(|| "analysis.probabilistic".to_string())
+}
+
+/// The first field of the document that needs version `"0.10"` (F10.1), named as in the JSON, or `None`, in the order
+/// of the list of F10.1:
+/// 1. `water.piezometrics`, then `water.pore_grids`;
+/// 2. material by material, in the order of the list: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`;
+/// 3. load by load: `excess_pore_pressure` (a `udl`; any other load rejects the field when it is read);
+/// 4. variable by variable of `analysis.probabilistic`: `target.piezometric` (F10.9).
+///
+/// A `null` counts as absent (serde `Option`).
+fn first_v10_field(model: &Model) -> Option<String> {
+    if let Some(water) = &model.water {
+        if water.piezometrics.is_some() {
+            return Some("water.piezometrics".to_string());
+        }
+        if water.pore_grids.is_some() {
+            return Some("water.pore_grids".to_string());
+        }
+    }
+    for (i, m) in model.materials.iter().enumerate() {
+        let present = [
+            ("piezometric", m.piezometric.is_some()),
+            ("pore_grid", m.pore_grid.is_some()),
+            ("hu", m.hu.is_some()),
+            ("bbar", m.bbar.is_some()),
+            ("bbar_fill", m.bbar_fill.is_some()),
+        ];
+        if let Some((name, _)) = present.into_iter().find(|(_, present)| *present) {
+            return Some(format!("materials[{i}].{name}"));
+        }
+    }
+    for (i, load) in model.loads.iter().enumerate() {
+        if let Load::Udl(u) = load
+            && u.excess_pore_pressure.is_some()
+        {
+            return Some(format!("loads[{i}].excess_pore_pressure"));
+        }
+    }
+    if let Some(spec) = &model.analysis.probabilistic {
+        for (i, v) in spec.variables.iter().enumerate() {
+            if v.target.piezometric.is_some() {
+                return Some(format!(
+                    "analysis.probabilistic.variables[{i}].target.piezometric"
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// MB-E35: the only value of `materials[i].role` is `"rigid_wall"`. The check of the value comes after the gate of
@@ -802,21 +851,14 @@ fn validate_v06(model: &Model) -> Result<(), OgsError> {
 pub fn validate_document(model: &Model) -> Result<(), OgsError> {
     let has_loads = !model.loads.is_empty();
     let has_seismic = model.analysis.seismic.is_some();
-    if ![
-        FORMAT_VERSION,
-        FORMAT_VERSION_V02,
-        FORMAT_VERSION_V03,
-        FORMAT_VERSION_V04,
-        FORMAT_VERSION_V05,
-        FORMAT_VERSION_V06,
-        FORMAT_VERSION_V07,
-        FORMAT_VERSION_V08,
-        FORMAT_VERSION_V09,
-    ]
-    .contains(&model.version.as_str())
-    {
+    if !FORMAT_VERSIONS.contains(&model.version.as_str()) {
+        // `"0.1", "0.2", … o "0.10"`: the list of the message comes from `FORMAT_VERSIONS`.
+        let quoted: Vec<String> = FORMAT_VERSIONS.iter().map(|v| format!("\"{v}\"")).collect();
+        let (first, last) = quoted.split_at(quoted.len() - 1);
         return Err(invalid(format!(
-            "version debe ser \"{FORMAT_VERSION}\", \"{FORMAT_VERSION_V02}\", \"{FORMAT_VERSION_V03}\", \"{FORMAT_VERSION_V04}\", \"{FORMAT_VERSION_V05}\", \"{FORMAT_VERSION_V06}\", \"{FORMAT_VERSION_V07}\", \"{FORMAT_VERSION_V08}\" o \"{FORMAT_VERSION_V09}\", no \"{}\"",
+            "version debe ser {} o {}, no \"{}\"",
+            first.join(", "),
+            last.join(""),
             model.version
         )));
     }
@@ -825,91 +867,71 @@ pub fn validate_document(model: &Model) -> Result<(), OgsError> {
             "los campos 'loads' y 'analysis.seismic' requieren version \"{FORMAT_VERSION_V02}\""
         )));
     }
-    if ![
-        FORMAT_VERSION_V03,
-        FORMAT_VERSION_V04,
-        FORMAT_VERSION_V05,
-        FORMAT_VERSION_V06,
-        FORMAT_VERSION_V07,
-        FORMAT_VERSION_V08,
-        FORMAT_VERSION_V09,
-    ]
-    .contains(&model.version.as_str())
+    // F10.1: every gate compares the version as the pair of integers (major, minor): `"0.10"` is after `"0.9"`.
+    let at_least = |minimum: &str| version_at_least(&model.version, minimum);
+    if !at_least(FORMAT_VERSION_V03)
         && let Some(field) = first_v03_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V03}\""
         )));
     }
-    if ![
-        FORMAT_VERSION_V04,
-        FORMAT_VERSION_V05,
-        FORMAT_VERSION_V06,
-        FORMAT_VERSION_V07,
-        FORMAT_VERSION_V08,
-        FORMAT_VERSION_V09,
-    ]
-    .contains(&model.version.as_str())
+    if !at_least(FORMAT_VERSION_V04)
         && let Some(field) = first_v04_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V04}\""
         )));
     }
-    if ![
-        FORMAT_VERSION_V05,
-        FORMAT_VERSION_V06,
-        FORMAT_VERSION_V07,
-        FORMAT_VERSION_V08,
-        FORMAT_VERSION_V09,
-    ]
-    .contains(&model.version.as_str())
+    if !at_least(FORMAT_VERSION_V05)
         && let Some(field) = first_v05_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V05}\""
         )));
     }
-    if ![
-        FORMAT_VERSION_V06,
-        FORMAT_VERSION_V07,
-        FORMAT_VERSION_V08,
-        FORMAT_VERSION_V09,
-    ]
-    .contains(&model.version.as_str())
+    if !at_least(FORMAT_VERSION_V06)
         && let Some(field) = first_v06_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V06}\""
         )));
     }
-    if ![FORMAT_VERSION_V07, FORMAT_VERSION_V08, FORMAT_VERSION_V09]
-        .contains(&model.version.as_str())
+    if !at_least(FORMAT_VERSION_V07)
         && let Some(field) = first_v07_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V07}\""
         )));
     }
-    if ![FORMAT_VERSION_V08, FORMAT_VERSION_V09].contains(&model.version.as_str())
+    if !at_least(FORMAT_VERSION_V08)
         && let Some(field) = first_v08_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V08}\""
         )));
     }
-    // F9.1 (E-01): `analysis.probabilistic` and every field inside it need exactly version "0.9".
-    if model.version != FORMAT_VERSION_V09
+    // F9.1 (E-01): `analysis.probabilistic` and every field inside it need version "0.9" or later.
+    if !at_least(FORMAT_VERSION_V09)
         && let Some(field) = first_v09_field(model)
     {
         return Err(invalid(format!(
             "{field} requiere version \"{FORMAT_VERSION_V09}\""
         )));
     }
+    // F10.1: the fields of AG-1 need version "0.10" or later.
+    if !at_least(FORMAT_VERSION_V10)
+        && let Some(field) = first_v10_field(model)
+    {
+        return Err(invalid(format!(
+            "{field} requiere version \"{FORMAT_VERSION_V10}\""
+        )));
+    }
     validate_v06(model)?;
     validate_v07(model)?;
     validate_v08(model)?;
     validate_roles(model)?;
+    crate::pore::validate(model)?;
     if let Some(s) = &model.analysis.seismic {
         if !(s.kh.is_finite() && (0.0..1.0).contains(&s.kh)) {
             return Err(invalid("analysis.seismic.kh debe estar en [0, 1)"));

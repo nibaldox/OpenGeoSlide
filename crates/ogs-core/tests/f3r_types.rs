@@ -114,8 +114,8 @@ fn version_0_4_without_reinforcements_is_a_plain_model() {
     assert_eq!(verdict(&doc), Ok(()));
     doc["version"] = json!("0.6");
     assert_eq!(verdict(&doc), Ok(()));
-    doc["version"] = json!("0.10");
-    let err = verdict(&doc).expect_err("0.10");
+    doc["version"] = json!("0.11");
+    let err = verdict(&doc).expect_err("0.11");
     assert!(
         err.contains("version debe ser") && err.contains("\"0.6\""),
         "{err}"

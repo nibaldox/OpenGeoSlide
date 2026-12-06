@@ -15,6 +15,21 @@ v0.3.0, except for the engine version number).
 - The models with fields of version 0.8 (`barton_bandis` or `shear_normal` materials, `phi_r`, `jrc`, `jcs`,
   `strength_curve`, `anisotropy`, `joints` or `residual` in a material, `analysis.strength_state`, or `version: "0.8"`)
   are **always skipped and counted apart**: the baseline cannot read them. Their capability is the oracle's (G4).
+**AG (F10.1, gate of AG-0): the baseline is the candidate binary that reads up to 0.9** (`_coord-bin/cand-30805243/ogs`):
+
+    env -u PYTHONPATH -u PYTHONHOME python3 verification/tools/identity_vs_baseline.py --normalize-version \\
+        --include-reinforced --include-v05 --with-v06 --include-v06 --include-v08 --include-v09 --with-v10 \\
+        --base $COORD/_coord-bin/cand-30805243/ogs --new $CARGO_TARGET_DIR/release/ogs --out $TMPDIR/ag-0-identity
+
+- `--include-v09` also runs the models with `analysis.probabilistic` or `materials[i].role` (the baseline reads 0.9); their
+  variants `@0.4`, `@0.6` and `@0.8` are not run (the fields cannot be written as an older version).
+- `--with-v10` adds the variants `own@0.10`, `search@0.10` and `fixed@0.10`: the same document with `"version": "0.10"`,
+  run by the new binary only and compared with the baseline output of `own`, `search` and `fixed` (the baseline rejects
+  "0.10"). The models that carry a field of AG-1 (`water.piezometrics`, `water.pore_grids`, `materials[i].piezometric`,
+  `pore_grid`, `hu`, `bbar`, `bbar_fill`, `loads[i].excess_pore_pressure`, `target.piezometric`; a `null` counts as absent)
+  are **always skipped and counted apart, by class of field**: the baseline cannot read them (there are none yet in `cases`,
+  `pending`, the battery or `examples`).
+
 **M2 (F9.1, E19a, gate of M2-0E): the baseline is v0.7.0** (`ogs 0.7.0`, it reads the format up to 0.8):
 
     env -u PYTHONPATH -u PYTHONHOME python3 verification/tools/identity_vs_baseline.py --normalize-version \\
@@ -267,6 +282,50 @@ def split_v09(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     return rest, v09
 
 
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+
+
+def v10_field_class(model: dict) -> str | None:
+    """The class of the first field of AG-1 (F10.1) that the model carries, or `None`: `water.piezometrics`,
+    `water.pore_grids`, `materials[].<field>`, `loads[].excess_pore_pressure` or `target.piezometric`. A `null` counts as
+    absent; a model that only declares `"version": "0.10"` is a plain one (the variants `@0.10` are for them)."""
+    water = model.get("water") if isinstance(model.get("water"), dict) else {}
+    for name in ("piezometrics", "pore_grids"):
+        if water.get(name) is not None:
+            return f"water.{name}"
+    for m in model.get("materials") or []:
+        if isinstance(m, dict):
+            for name in V10_MATERIAL_FIELDS:
+                if m.get(name) is not None:
+                    return f"materials[].{name}"
+    for load in model.get("loads") or []:
+        if isinstance(load, dict) and load.get("excess_pore_pressure") is not None:
+            return "loads[].excess_pore_pressure"
+    analysis = model.get("analysis") if isinstance(model.get("analysis"), dict) else {}
+    prob = analysis.get("probabilistic") if isinstance(analysis.get("probabilistic"), dict) else {}
+    for v in prob.get("variables") or []:
+        target = v.get("target") if isinstance(v, dict) else None
+        if isinstance(target, dict) and target.get("piezometric") is not None:
+            return "analysis.probabilistic.variables[].target.piezometric"
+    return None
+
+
+def has_v10_fields(model: dict) -> bool:
+    """`True` when the model needs version 0.10 (F10.1): it carries a field of AG-1. The baseline of AG-0 reads up to
+    version 0.9, so there is nothing to compare."""
+    return v10_field_class(model) is not None
+
+
+def split_v10(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Splits `models` into the ones the baseline can read and the ones with a field of AG-1 (skipped and counted apart,
+    **always**, by class of field)."""
+    rest: dict[str, str] = {}
+    v10: dict[str, str] = {}
+    for name, path in models.items():
+        (v10 if has_v10_fields(_load(path)) else rest)[name] = path
+    return rest, v10
+
+
 def split_v08(models: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """Splits `models` into the ones the v0.6.0 baseline can read and the ones with fields of version 0.8 (skipped and
     counted apart, **always**: their capability is the oracle's, F8.13 and G4)."""
@@ -293,6 +352,8 @@ NORMALIZE = False
 # an Ito-Matsui pile too, and `--with-v06` adds the variants `search@0.6` and `fixed@0.6` (the same documents with
 # `version: "0.6"`, run by the new binary only and compared with the baseline output of `search` and `fixed`).
 WITH_V06 = False
+# AG-0 (F10.1): `--with-v10` adds the variants `own@0.10`, `search@0.10` and `fixed@0.10`.
+WITH_V10 = False
 
 
 def normalize_version(data: bytes) -> bytes:
@@ -470,9 +531,16 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
     base_own = run(base, model, stem + ".own.base.json")
     compare("own", base_own, run(new, model, stem + ".own.new.json"))
     # F8.1: the same document as version 0.8, run by the new binary only (the baseline rejects "0.8").
-    compare("own@0.8", base_own, run(new, as_version(model, "0.8"), stem + ".own08.new.json"))
+    # A model with a field of 0.9 (`--include-v09`) cannot be written as an older version.
+    v09_model = has_v09_fields(model)
+    if not v09_model:
+        compare("own@0.8", base_own, run(new, as_version(model, "0.8"), stem + ".own08.new.json"))
     # F9.1: the same document as version 0.9, with no block, run by the new binary only (the baseline rejects "0.9").
-    compare("own@0.9", base_own, run(new, as_version(model, "0.9"), stem + ".own09.new.json"))
+    if not v09_model:
+        compare("own@0.9", base_own, run(new, as_version(model, "0.9"), stem + ".own09.new.json"))
+    # F10.1: the same document as version 0.10, run by the new binary only (the baseline rejects "0.10").
+    if WITH_V10:
+        compare("own@0.10", base_own, run(new, as_version(model, "0.10"), stem + ".own010.new.json"))
 
     # search
     searched = at_least_v03(model)
@@ -483,17 +551,20 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
     base_search = run(base, searched, stem + ".search.base.json")
     compare("search", base_search, run(new, searched, stem + ".search.new.json"))
     v05_only = (has_tension_crack(model) or has_lateral_pressure(model) or has_v06_fields(model)
-                or has_v08_fields(model))
+                or has_v08_fields(model) or v09_model)
     if not v05_only:  # a crack, an Ito-Matsui pile or a field of version 0.6 cannot be written as version 0.4
         as_v04 = copy.deepcopy(searched)
         as_v04["version"] = "0.4"
         compare("search@0.4", base_search, run(new, as_v04, stem + ".search04.new.json"))
-    if WITH_V06 and not has_v07_fields(model) and not has_v08_fields(model):  # a global search cannot be written as 0.6
+    if WITH_V06 and not has_v07_fields(model) and not has_v08_fields(model) and not v09_model:  # a global search cannot be written as 0.6
         as_v06 = copy.deepcopy(searched)
         as_v06["version"] = "0.6"
         compare("search@0.6", base_search, run(new, as_v06, stem + ".search06.new.json"))
-    compare("search@0.8", base_search, run(new, as_version(searched, "0.8"), stem + ".search08.new.json"))
-    compare("search@0.9", base_search, run(new, as_version(searched, "0.9"), stem + ".search09.new.json"))
+    if not v09_model:
+        compare("search@0.8", base_search, run(new, as_version(searched, "0.8"), stem + ".search08.new.json"))
+        compare("search@0.9", base_search, run(new, as_version(searched, "0.9"), stem + ".search09.new.json"))
+    if WITH_V10:
+        compare("search@0.10", base_search, run(new, as_version(searched, "0.10"), stem + ".search010.new.json"))
 
     # fixed
     fixed = copy.deepcopy(searched)
@@ -512,12 +583,15 @@ def check(name: str, path: str, base: str, new: str, tmp: str, exceptions: list[
             fixed04 = copy.deepcopy(fixed)
             fixed04["version"] = "0.4"
             compare("fixed@0.4", base_fixed, run(new, fixed04, stem + ".fixed04.new.json"))
-        if WITH_V06 and not has_v08_fields(model):  # without its search, a global model is a version 0.6 document too
+        if WITH_V06 and not has_v08_fields(model) and not v09_model:  # without its search, a global model is a version 0.6 document too
             fixed06 = copy.deepcopy(fixed)
             fixed06["version"] = "0.6"
             compare("fixed@0.6", base_fixed, run(new, fixed06, stem + ".fixed06.new.json"))
-        compare("fixed@0.8", base_fixed, run(new, as_version(fixed, "0.8"), stem + ".fixed08.new.json"))
-        compare("fixed@0.9", base_fixed, run(new, as_version(fixed, "0.9"), stem + ".fixed09.new.json"))
+        if not v09_model:
+            compare("fixed@0.8", base_fixed, run(new, as_version(fixed, "0.8"), stem + ".fixed08.new.json"))
+            compare("fixed@0.9", base_fixed, run(new, as_version(fixed, "0.9"), stem + ".fixed09.new.json"))
+        if WITH_V10:
+            compare("fixed@0.10", base_fixed, run(new, as_version(fixed, "0.10"), stem + ".fixed010.new.json"))
     return diffs
 
 
@@ -541,12 +615,18 @@ def main() -> int:
     ap.add_argument("--include-v08", action="store_true",
                     help="also run the models with fields of version 0.8 (the baseline must read version 0.8, as v0.7.0 does); "
                          "their variants @0.4 and @0.6 are skipped")
+    ap.add_argument("--include-v09", action="store_true",
+                    help="also run the models with analysis.probabilistic or materials[i].role (the baseline must read "
+                         "version 0.9, as the candidate of AG-0 does); their variants @0.4, @0.6 and @0.8 are skipped")
+    ap.add_argument("--with-v10", action="store_true",
+                    help="add the variants own@0.10, search@0.10 and fixed@0.10, run by the new binary only (F10.1, AG-0)")
     ap.add_argument("--with-v06", action="store_true",
                     help="add the variants search@0.6 and fixed@0.6, run by the new binary only (F3B, E16a)")
     args = ap.parse_args()
-    global NORMALIZE, WITH_V06
+    global NORMALIZE, WITH_V06, WITH_V10
     NORMALIZE = args.normalize_version
     WITH_V06 = args.with_v06
+    WITH_V10 = args.with_v10
     for exe in (args.base, args.new):
         if not os.path.isfile(exe):
             print(f"error: binario no encontrado: {exe}", file=sys.stderr)
@@ -572,18 +652,29 @@ def main() -> int:
         v08 = {}
     else:
         models, v08 = split_v08(models)
-    # F9.1: always (no baseline reads the block); there are no such models in the corpus yet.
-    models, v09 = split_v09(models)
+    # F9.1: skipped unless `--include-v09` (the baseline of AG-0 reads up to version 0.9).
+    if args.include_v09:
+        v09 = {}
+    else:
+        models, v09 = split_v09(models)
+    # F10.1: always (no baseline reads AG-1); there are no such models in the corpus yet.
+    models, v10 = split_v10(models)
     # D-X41-6: with the v0.6.0 baseline the models with water over the ground count; their list is informative.
     _, ponded = split_ponded(models)
-    print(f"{len(models)} modelos; variantes own, search, fixed, @0.4, @0.6, @0.8 y @0.9"
+    print(f"{len(models)} modelos; variantes own, search, fixed, @0.4, @0.6, @0.8, @0.9" + (" y @0.10" if WITH_V10 else "")
           + (" (versión del motor normalizada)" if NORMALIZE else ""))
     print(f"{len(skipped)} modelos con refuerzos saltados aparte (el binario base no los lee)")
     print(f"{len(cracked)} modelos con tension_crack saltados aparte (el binario base no lee la versión 0.5)")
     print(f"{len(ito)} modelos con lateral_pressure (Ito-Matsui) saltados aparte (el binario base no lee la versión 0.5)")
     print(f"{len(v06)} modelos con campos v0.6 saltados aparte (el binario base no lee la versión 0.6)")
     print(f"{len(v08)} modelos con campos v0.8 saltados aparte (el binario base no lee la versión 0.8)")
-    print(f"{len(v09)} modelos con analysis.probabilistic saltados aparte (el binario base no lee la versión 0.9)")
+    print(f"{len(v09)} modelos con analysis.probabilistic o role saltados aparte (el binario base no lee la versión 0.9)")
+    classes: dict[str, int] = {}
+    for path in v10.values():
+        cls = v10_field_class(_load(path)) or "?"
+        classes[cls] = classes.get(cls, 0) + 1
+    print(f"{len(v10)} modelos con campos v0.10 saltados aparte (el binario base no lee la versión 0.10)"
+          + ("".join(f"; {cls}: {n}" for cls, n in sorted(classes.items())) if classes else ""))
     print(f"{len(ponded)} modelos con la piezométrica sobre el terreno, incluidos en la comparación (base v0.6.0)")
     diffs: list[tuple[str, str, str]] = []
     excepted: list[tuple[str, str, dict, str]] = []
@@ -603,7 +694,7 @@ def main() -> int:
         print(f"  AGUA {name}: " + (f"cambia en {', '.join(mine)}" if mine else "idéntico"))
     print(f"{len(diffs)} diferencias en {len(models)} modelos ({len(skipped)} con refuerzos, "
           f"{len(cracked)} con tension_crack, {len(ito)} con lateral_pressure, {len(v06)} con campos v0.6 y "
-          f"{len(v08)} con campos v0.8 y {len(v09)} con v0.9, saltados; {len(ponded)} con agua sobre el terreno, incluidos)")
+          f"{len(v08)} con campos v0.8, {len(v09)} con v0.9 y {len(v10)} con v0.10, saltados; {len(ponded)} con agua sobre el terreno, incluidos)")
     print(f"{len(excepted)} excepciones declaradas informadas aparte, que no cuentan "
           f"(de {len(exceptions)} entradas en {os.path.basename(args.exceptions) or 'ninguna'})")
     return 1 if diffs else 0

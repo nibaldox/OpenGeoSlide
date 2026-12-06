@@ -694,6 +694,10 @@ fn polyline_break_points(
     if let Some(line) = &pm.piezometric {
         others.extend(line.iter().map(|p| p[0]).filter(|&x| inside(x)));
     }
+    // F10.2.4: every vertex of every named line is an edge of a slice.
+    if let Some(pore) = &pm.pore {
+        others.extend(pore.line_vertices().into_iter().filter(|&x| inside(x)));
+    }
     for w in pts.windows(2) {
         for e in &pm.edges {
             if let Some(x) = segment_edge_x(w[0], w[1], e[0], e[1])

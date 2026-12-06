@@ -10,6 +10,7 @@
 
 import type { Material, MaterialModel, ProbDist, ProbMaterialParam, ProbVariable, ReliabilitySpec } from '../../engine/types';
 import type { ModelDoc } from '../types';
+import { versionAtLeast } from '../../engine/materialModels';
 import { cholesky, nextDown, nextUp, stdMass, triCdf } from './probMath';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -285,7 +286,7 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
   const push = (id: string, text: string, path: string, variable?: string): void => {
     out.push(variable === undefined ? { id, text, path } : { id, text, path, variable });
   };
-  if (doc.version !== '0.9') {
+  if (!versionAtLeast(doc.version, '0.9')) {
     push('E-01', 'analysis.probabilistic requiere version "0.9"', BASE);
     return out;
   }

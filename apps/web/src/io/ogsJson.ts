@@ -32,6 +32,7 @@ import {
   OGS_V07,
   OGS_V08,
   OGS_V09,
+  OGS_V10,
   isJointModel,
   isKnownOgsVersion,
   isMaterialModel,
@@ -58,6 +59,7 @@ export {
   OGS_V07,
   OGS_V08,
   OGS_V09,
+  OGS_V10,
   OGS_VERSIONS,
   isKnownOgsVersion,
   supportedVersionsText,
@@ -961,6 +963,61 @@ export function roleValueErrors(model: unknown): { path: string; text: string }[
   return out;
 }
 
+/**
+ * Campos de la v0.10 que usa un modelo (F10.1, AG-1; `first_v10_field` del motor), en el orden de la lista de F10.1:
+ * 1. `water.piezometrics` y después `water.pore_grids`;
+ * 2. material por material, en el orden de la lista: `piezometric`, `pore_grid`, `hu`, `bbar`, `bbar_fill`;
+ * 3. carga por carga: `excess_pore_pressure`;
+ * 4. variable por variable de `analysis.probabilistic`: `target.piezometric` (F10.9), el único campo de la v0.10 que vive dentro del bloque de la v0.9.
+ * Un `null` cuenta como ausente.
+ */
+export function v10Fields(model: unknown): VersionField[] {
+  const out: VersionField[] = [];
+  if (!isRecord(model)) return out;
+  if (isRecord(model.water)) {
+    if (present(model.water.piezometrics)) out.push({ path: '/water/piezometrics', field: 'water.piezometrics', what: 'las piezométricas con nombre' });
+    if (present(model.water.pore_grids)) out.push({ path: '/water/pore_grids', field: 'water.pore_grids', what: 'las grillas de presiones' });
+  }
+  if (Array.isArray(model.materials)) {
+    const names: readonly (readonly [string, string])[] = [
+      ['piezometric', 'la piezométrica'],
+      ['pore_grid', 'la grilla de presiones'],
+      ['hu', 'el coeficiente Hu'],
+      ['bbar', 'el coeficiente B̄'],
+      ['bbar_fill', 'el relleno que genera exceso de presión'],
+    ];
+    model.materials.forEach((m, i) => {
+      if (!isRecord(m)) return;
+      for (const [name, what] of names) {
+        if (present(m[name])) {
+          out.push({ path: `/materials/${i}/${name}`, field: `materials[${i}].${name}`, what: `${what} del material ${i + 1}` });
+          break;
+        }
+      }
+    });
+  }
+  if (Array.isArray(model.loads)) {
+    model.loads.forEach((l, i) => {
+      if (isRecord(l) && present(l.excess_pore_pressure)) {
+        out.push({ path: `/loads/${i}/excess_pore_pressure`, field: `loads[${i}].excess_pore_pressure`, what: `el exceso de presión de la carga ${i + 1}` });
+      }
+    });
+  }
+  const spec = isRecord(model.analysis) ? model.analysis.probabilistic : undefined;
+  if (isRecord(spec) && Array.isArray(spec.variables)) {
+    spec.variables.forEach((v, i) => {
+      if (isRecord(v) && isRecord(v.target) && present(v.target.piezometric)) {
+        out.push({
+          path: `/analysis/probabilistic/variables/${i}/target/piezometric`,
+          field: `analysis.probabilistic.variables[${i}].target.piezometric`,
+          what: `la piezométrica que desplaza la variable ${i + 1}`,
+        });
+      }
+    });
+  }
+  return out;
+}
+
 export interface VersionGate {
   readonly version: OgsVersion;
   readonly fields: (model: unknown) => VersionField[];
@@ -980,6 +1037,7 @@ export const VERSION_FIELD_TABLE: readonly VersionGate[] = [
   { version: OGS_V07, fields: v07Fields },
   { version: OGS_V08, fields: v08Fields },
   { version: OGS_V09, fields: v09Fields },
+  { version: OGS_V10, fields: v10Fields },
 ] as const;
 
 /**

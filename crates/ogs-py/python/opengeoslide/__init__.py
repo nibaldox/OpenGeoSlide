@@ -213,6 +213,18 @@ una base de suelo en un material con el rol (también en el resultado de una bú
 (bases de suelo en materiales con rol) y ``{m}`` (bases de suelo del método), que se cuentan en ``results[k][\"slices\"]`` por el
 índice ``material`` y el peso (cero en una base de aire).
 
+Presión de poros por material (formato 0.10, AG-1; solo el formato y las reglas, sin física todavía): ``water.piezometrics``
+(lista de ``{id, line}``), ``water.pore_grids`` (lista de ``{id, quantity, points, interpolation, outside}``),
+``materials[i].piezometric`` (el ``id`` de una piezométrica o ``\"dry\"``), ``materials[i].pore_grid``, ``materials[i].hu``
+(un número en [0, 1] o ``\"auto\"``), ``materials[i].bbar``, ``materials[i].bbar_fill``, ``loads[i].excess_pore_pressure`` (solo
+en una ``udl``) y ``analysis.probabilistic.variables[i].target.piezometric``. Un campo de 0.10 con una versión menor es
+``InvalidModel`` (``<campo> requiere version \"0.10\"``, el primero en el orden de F10.1); un ``null`` cuenta como ausente;
+las reglas de F10.2 a F10.5 (una sola fuente de presión por material, ids existentes y no repetidos, ``\"dry\"`` reservado, Hu
+y B̄ en [0, 1], tres puntos no colineales por grilla, ``extrapolate`` solo con ``tps``, hasta 2000 puntos con ``tps``) son
+``InvalidModel`` con su texto. Un modelo sin esos campos, o con solo valores neutros, da la misma salida que en la 0.9 aunque
+declare ``\"0.10\"``. Las versiones se comparan como el par de enteros (mayor, menor): ``\"0.9\" < \"0.10\"``. Mientras no llegue
+la ola de física, un modelo con un campo que la necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
+
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
 Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos

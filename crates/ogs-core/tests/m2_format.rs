@@ -102,12 +102,12 @@ fn expect_schema_error(doc: &Value, needle: &str) {
 // -------------------------------------------------------------------------------------------------- F9.1 versions
 
 #[test]
-fn f9_1_unknown_version_lists_the_nine() {
+fn f9_1_unknown_version_lists_the_ten() {
     let mut doc = acads();
-    doc["version"] = json!("0.10");
+    doc["version"] = json!("0.11");
     expect_message(
         &doc,
-        "version debe ser \"0.1\", \"0.2\", \"0.3\", \"0.4\", \"0.5\", \"0.6\", \"0.7\", \"0.8\" o \"0.9\", no \"0.10\"",
+        "version debe ser \"0.1\", \"0.2\", \"0.3\", \"0.4\", \"0.5\", \"0.6\", \"0.7\", \"0.8\", \"0.9\" o \"0.10\", no \"0.11\"",
     );
 }
 
@@ -397,7 +397,8 @@ fn f9_1_the_types_round_trip_without_loss() {
             material: Some("soil".into()),
             param: Some("cohesion".into()),
             water: None,
-            seismic: None
+            seismic: None,
+            piezometric: None,
         }
     );
     assert_eq!(

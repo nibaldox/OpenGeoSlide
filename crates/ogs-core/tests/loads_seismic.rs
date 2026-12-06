@@ -288,7 +288,7 @@ fn f11_version_gates_the_new_fields() {
     empty["loads"] = json!([]);
     analyze_json(&empty.to_string()).expect("empty loads in v0.1");
     let mut future = v02_doc();
-    future["version"] = json!("0.10");
+    future["version"] = json!("0.11");
     expect_invalid(&future, "version debe ser");
 }
 

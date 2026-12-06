@@ -14,7 +14,7 @@
 // - Bordes de dovela uniformes (sin puntos de quiebre).
 
 import { EngineError, type Engine } from './engine';
-import { OGS_V09, isKnownOgsVersion, unknownVersionMessage, versionGateMessage } from './materialModels';
+import { OGS_V09, isKnownOgsVersion, unknownVersionMessage, versionAtLeast, versionGateMessage } from './materialModels';
 import { RIGID_WALL_CROSSED, rigidWallCrossing } from './rigidWall';
 import { roleValueErrors, v06Fields, v07Fields, v08Fields, v09Fields } from '../io/ogsJson';
 import { pondPolygons } from '../render/pond';
@@ -124,7 +124,7 @@ function validateModel(model: Model): void {
   }
   // Rol del muro (v0.9, MB-E35.1): la puerta de versión y el valor, con los textos del motor (el rol no cambia la física: solo agrega `rigid_wall_crossed`).
   const role = v09Fields(model).find((f) => f.field.endsWith('.role'));
-  if (role !== undefined && model.version !== OGS_V09) throw new EngineError(`InvalidModel: ${versionGateMessage(role.field, OGS_V09)}`);
+  if (role !== undefined && !versionAtLeast(model.version, OGS_V09)) throw new EngineError(`InvalidModel: ${versionGateMessage(role.field, OGS_V09)}`);
   const badRole = roleValueErrors(model)[0];
   if (badRole !== undefined) throw new EngineError(`InvalidModel: ${badRole.text}`);
   if (Array.isArray(model.reinforcements) && model.reinforcements.length > 0) {

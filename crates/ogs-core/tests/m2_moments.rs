@@ -38,6 +38,7 @@ fn variable_of(case: &Value) -> Variable {
                 param: None,
                 water: Some("piezometric_shift".into()),
                 seismic: None,
+                piezometric: None,
             },
         ),
         "kh" => (
@@ -47,6 +48,7 @@ fn variable_of(case: &Value) -> Variable {
                 param: None,
                 water: None,
                 seismic: Some("kh".into()),
+                piezometric: None,
             },
         ),
         name => (
@@ -56,6 +58,7 @@ fn variable_of(case: &Value) -> Variable {
                 param: Some(name.into()),
                 water: None,
                 seismic: None,
+                piezometric: None,
             },
         ),
     };
@@ -163,6 +166,7 @@ fn su(dist: ProbDist, sd: Option<f64>, min: f64, max: f64) -> Variable {
         param: Some("undrained_strength".into()),
         water: None,
         seismic: None,
+        piezometric: None,
     };
     let mut v = Variable::new(
         "su".into(),
@@ -267,6 +271,7 @@ fn lognormal(value: f64, sd: f64) -> Variable {
         param: Some("cohesion".into()),
         water: None,
         seismic: None,
+        piezometric: None,
     };
     let mut v = Variable::new(
         "v".into(),
@@ -394,6 +399,7 @@ fn the_nominal_sd_of_the_triangular_is_stable_in_narrow_windows() {
             param: Some("undrained_strength".into()),
             water: None,
             seismic: None,
+            piezometric: None,
         };
         let mut v = Variable::new(
             "su".into(),

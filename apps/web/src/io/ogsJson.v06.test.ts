@@ -20,6 +20,7 @@ import {
   v07Fields,
   v08Fields,
   v09Fields,
+  v10Fields,
 } from './ogsJson';
 
 type Json = Record<string, unknown>;
@@ -58,12 +59,13 @@ const errors = (m: unknown) => open(m).issues.filter((i) => i.severity === 'erro
 const saved = (doc: ModelDoc): Json => JSON.parse(saveOgsJson(doc)) as Json;
 
 describe('v0.6: tabla única «campo → versión» y versión mínima (F6.1)', () => {
-  it('la tabla `VERSION_FIELD_TABLE` enumera en orden creciente de la 0.2 a la 0.9 y contiene las puertas v06Fields a v09Fields', () => {
-    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']);
-    expect(VERSION_FIELD_TABLE.at(-1)?.fields).toBe(v09Fields);
-    expect(VERSION_FIELD_TABLE.at(-2)?.fields).toBe(v08Fields);
-    expect(VERSION_FIELD_TABLE.at(-3)?.fields).toBe(v07Fields);
-    expect(VERSION_FIELD_TABLE.at(-4)?.fields).toBe(v06Fields);
+  it('la tabla `VERSION_FIELD_TABLE` enumera en orden creciente de la 0.2 a la 0.10 y contiene las puertas v06Fields a v10Fields', () => {
+    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10']);
+    expect(VERSION_FIELD_TABLE.at(-1)?.fields).toBe(v10Fields);
+    expect(VERSION_FIELD_TABLE.at(-2)?.fields).toBe(v09Fields);
+    expect(VERSION_FIELD_TABLE.at(-3)?.fields).toBe(v08Fields);
+    expect(VERSION_FIELD_TABLE.at(-4)?.fields).toBe(v07Fields);
+    expect(VERSION_FIELD_TABLE.at(-5)?.fields).toBe(v06Fields);
     expect(OGS_V06).toBe('0.6');
   });
 
@@ -278,16 +280,16 @@ describe('v0.6: apertura, puerta de versión y orden de F6.1', () => {
     expect(localErrs[0]?.text).toBe('materials[0].gsi requiere version "0.6"');
   });
 
-  it('versión desconocida "1.0": openOgsJson la rechaza enumerando 0.1 a 0.9 y validateLocal usa el texto exacto del motor', () => {
-    expect(unknownVersionMessage('1.0')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"');
+  it('versión desconocida "1.0": openOgsJson la rechaza enumerando 0.1 a 0.10 y validateLocal usa el texto exacto del motor', () => {
+    expect(unknownVersionMessage('1.0')).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "1.0"');
     const r = open(model('1.0'));
     expect(r.doc).toBeNull();
     expect(r.issues[0]?.code).toBe('io.version');
-    expect(r.issues[0]?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 y 0.9');
+    expect(r.issues[0]?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 y 0.10');
 
     const badDoc = { ...baseDoc(), version: '1.0' as ModelDoc['version'] };
     const vErr = validateLocal(badDoc).find((i) => i.path === '/version');
-    expect(vErr?.text).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"');
+    expect(vErr?.text).toBe('version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "1.0"');
   });
 });
 

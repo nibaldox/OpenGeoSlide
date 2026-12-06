@@ -49,7 +49,7 @@ describe('MB-E35.1: el rol en la tabla campo → versión', () => {
     const m = model('0.9', 'rigid_wall', { probabilistic: PROB });
     expect(v09Fields(m).map((f) => f.field)).toEqual(['materials[1].role', 'analysis.probabilistic']);
     expect(v09Fields(m)[0]).toMatchObject({ path: '/materials/1/role' });
-    expect(VERSION_FIELD_TABLE.at(-1)).toMatchObject({ version: '0.9', fields: v09Fields });
+    expect(VERSION_FIELD_TABLE.at(-2)).toMatchObject({ version: '0.9', fields: v09Fields });
   });
 
   it('`null` y ausente no son campo (como los demás Option del formato)', () => {

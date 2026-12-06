@@ -133,6 +133,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -164,15 +165,30 @@ F5_VERSION = "0.5"
 F6_VERSION = "0.6"
 F7_VERSION = "0.7"
 F8_VERSION = "0.8"
-ALL_VERSIONS = ("0.1", SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
-# versions that admit the fields of each stage (a later version admits everything of the earlier ones)
-SEISMIC_LOADS_VERSIONS = (SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
-F3_VERSIONS = (F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
-F4_VERSIONS = (F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
-F5_VERSIONS = (F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION)
-F6_VERSIONS = (F6_VERSION, F7_VERSION, F8_VERSION)
-F7_VERSIONS = (F7_VERSION, F8_VERSION)
-F8_VERSIONS = (F8_VERSION,)
+F9_VERSION = "0.9"
+F10_VERSION = "0.10"
+ALL_VERSIONS = ("0.1", SEISMIC_LOADS_VERSION, F3_VERSION, F4_VERSION, F5_VERSION, F6_VERSION, F7_VERSION, F8_VERSION,
+                F9_VERSION, F10_VERSION)
+
+
+def version_tuple(version) -> tuple[int, int] | None:
+    """A format version as the pair of integers (major, minor): ``"0.10"`` is ``(0, 10)``, after ``"0.9"`` (F10.1).
+
+    Never compare versions as text (``"0.10" < "0.9"``) or as numbers (``float("0.10")`` is 0.1). ``None`` when it is not
+    ``<digits>.<digits>`` without sign, spaces or leading zeros.
+    """
+    if not isinstance(version, str):
+        return None
+    m = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def version_at_least(version, required: str) -> bool:
+    """``version`` is equal to or later than ``required``, by the tuples; what is not a version is earlier than all."""
+    have, need = version_tuple(version), version_tuple(required)
+    return have is not None and need is not None and have >= need
+
+
 F3_METHODS = ("morgenstern_price", "janbu_simplified", "janbu_corrected")
 # ogs interslice function -> cSlope `intersliceFunction`
 INTERSLICE_MAP = {
@@ -783,7 +799,7 @@ def reinforcements_to_cslope(model: dict, notes: list[str]) -> dict[str, list[di
         raise UnsupportedModel("reinforcements debe ser una lista")
     if not items:
         return {}
-    if model.get("version") not in F4_VERSIONS:
+    if not version_at_least(model.get("version"), F4_VERSION):
         raise UnsupportedModel(f'reinforcements requiere version "{F4_VERSION}"')
     tension: list[dict] = []
     piles: list[dict] = []
@@ -822,7 +838,7 @@ def reinforcements_to_cslope(model: dict, notes: list[str]) -> dict[str, list[di
             _unknown(item, _PILE_KEYS_V05 if kind == "pile" else _SHEET_KEYS, where)
             lateral = item.get("lateral_pressure")
             if lateral is not None or item.get("capacity") is not None:
-                if model.get("version") not in F5_VERSIONS:
+                if not version_at_least(model.get("version"), F5_VERSION):
                     raise UnsupportedModel(f'lateral_pressure requiere version "{F5_VERSION}"')
             direction = item.get("direction")
             if direction not in ("angle", "tangent", "perpendicular"):
@@ -879,6 +895,8 @@ _ALL_MATERIAL_KEYS = {
     "undrained_strength", "strength_datum", "strength_gradient", "strength_limit",
     "ucs", "gsi", "mi", "disturbance", "shansep",
     "phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual",
+    # F10.1 (AG-1): a `null` counts as absent; a value is refused earlier by `first_v10_field`.
+    "piezometric", "pore_grid", "hu", "bbar", "bbar_fill",
 }
 _SHANSEP_KEYS = {"ratio", "exponent", "ocr", "pop", "ocr_by_elevation"}
 _NON_CIRCULAR_KEYS = {"seeds", "max_vertices", "global"}
@@ -1206,6 +1224,36 @@ def first_v08_field(model: dict) -> str | None:
                 return f"materials[{i}].{name}"
     if (model.get("analysis") or {}).get("strength_state") is not None:
         return "analysis.strength_state"
+    return None
+
+
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+
+
+def first_v10_field(model: dict) -> str | None:
+    """First field of ``model`` that needs version ``"0.10"``: the order of ``loads.rs::first_v10_field`` (F10.1, AG-1).
+
+    ``water.piezometrics`` and ``water.pore_grids``; then the materials in list order, each one with ``piezometric``,
+    ``pore_grid``, ``hu``, ``bbar`` and ``bbar_fill``; then ``loads[i].excess_pore_pressure``; at the end
+    ``analysis.probabilistic.variables[i].target.piezometric``. A ``null`` counts as absent.
+    """
+    water = model.get("water") or {}
+    for name in ("piezometrics", "pore_grids"):
+        if water.get(name) is not None:
+            return f"water.{name}"
+    for i, m in enumerate(model.get("materials") or []):
+        if isinstance(m, dict):
+            for name in V10_MATERIAL_FIELDS:
+                if m.get(name) is not None:
+                    return f"materials[{i}].{name}"
+    for i, load in enumerate(model.get("loads") or []):
+        if isinstance(load, dict) and load.get("type") == "udl" and load.get("excess_pore_pressure") is not None:
+            return f"loads[{i}].excess_pore_pressure"
+    prob = (model.get("analysis") or {}).get("probabilistic") or {}
+    for i, v in enumerate(prob.get("variables") or []):
+        target = v.get("target") if isinstance(v, dict) else None
+        if isinstance(target, dict) and target.get("piezometric") is not None:
+            return f"analysis.probabilistic.variables[{i}].target.piezometric"
     return None
 
 
@@ -1610,7 +1658,7 @@ def non_circular_options(model: dict, method: str, kind: str, notes: list[str]) 
     if not isinstance(nc, dict):
         raise UnsupportedModel("analysis.search.non_circular debe ser un objeto")
     _unknown(nc, _NON_CIRCULAR_KEYS, "analysis.search.non_circular")
-    if nc.get("global") is not None and model.get("version") not in F7_VERSIONS:
+    if nc.get("global") is not None and not version_at_least(model.get("version"), F7_VERSION):
         raise UnsupportedModel(f'analysis.search.non_circular.global requiere version "{F7_VERSION}"')
     raw_seeds = nc.get("seeds")
     if raw_seeds is None:
@@ -1656,7 +1704,7 @@ def tension_crack_options(model: dict) -> dict[str, Any]:
     crack = (model.get("analysis") or {}).get("tension_crack")
     if crack is None:
         return {}
-    if model.get("version") not in F5_VERSIONS:
+    if not version_at_least(model.get("version"), F5_VERSION):
         raise UnsupportedModel(f'tension_crack requiere version "{F5_VERSION}"')
     if not isinstance(crack, dict):
         raise UnsupportedModel("analysis.tension_crack debe ser un objeto")
@@ -1697,37 +1745,46 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
     if method not in METHOD_MAP:
         raise UnsupportedModel(f"unsupported method {method!r}")
     if "version" in model and model["version"] not in ALL_VERSIONS:
+        quoted = [f'"{v}"' for v in ALL_VERSIONS]
         raise UnsupportedModel(
-            f'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8", no {model["version"]!r}'
+            f'version debe ser {", ".join(quoted[:-1])} o {quoted[-1]}, no {model["version"]!r}'
         )
     analysis = model.get("analysis") or {}
     notes: list[str] = []
 
     has_seismic = analysis.get("seismic") is not None
-    if (model.get("loads") or has_seismic) and model.get("version") not in SEISMIC_LOADS_VERSIONS:
+    if (model.get("loads") or has_seismic) and not version_at_least(model.get("version"), SEISMIC_LOADS_VERSION):
         raise UnsupportedModel(
             f"los campos 'loads' y 'analysis.seismic' requieren version \"{SEISMIC_LOADS_VERSION}\""
         )
     features = v03_features(model)
-    if features and model.get("version") not in F3_VERSIONS:
+    if features and not version_at_least(model.get("version"), F3_VERSION):
         raise UnsupportedModel(f"{features[0]} requiere version \"{F3_VERSION}\"")
     raw_reinf = model.get("reinforcements")
-    if isinstance(raw_reinf, list) and raw_reinf and model.get("version") not in F4_VERSIONS:
+    if isinstance(raw_reinf, list) and raw_reinf and not version_at_least(model.get("version"), F4_VERSION):
         raise UnsupportedModel(f'reinforcements requiere version "{F4_VERSION}"')
     if isinstance(raw_reinf, list) and any(
         isinstance(r, dict) and r.get("type") == "pile"
         and (r.get("lateral_pressure") is not None or r.get("capacity") is not None)
         for r in raw_reinf
-    ) and model.get("version") not in F5_VERSIONS:
+    ) and not version_at_least(model.get("version"), F5_VERSION):
         raise UnsupportedModel(f'lateral_pressure requiere version "{F5_VERSION}"')
     crack_options = tension_crack_options(model)
     v06_field = first_v06_field(model)
-    if v06_field is not None and model.get("version") not in F6_VERSIONS:
+    if v06_field is not None and not version_at_least(model.get("version"), F6_VERSION):
         raise UnsupportedModel(f'{v06_field} requiere version "{F6_VERSION}"')
     validate_v06_interactions(model)
     v08_field = first_v08_field(model)
-    if v08_field is not None and model.get("version") not in F8_VERSIONS:
+    if v08_field is not None and not version_at_least(model.get("version"), F8_VERSION):
         raise UnsupportedModel(f'{v08_field} requiere version "{F8_VERSION}"')
+    v10_field = first_v10_field(model)
+    if v10_field is not None:
+        if not version_at_least(model.get("version"), F10_VERSION):
+            raise UnsupportedModel(f'{v10_field} requiere version "{F10_VERSION}"')
+        raise UnsupportedModel(
+            f"{v10_field} no tiene conversión a cSlope 0.1.0 (AG-1): la presión de poros por material, Hu, B̄ y las grillas "
+            "se comparan con la referencia de docs/ag/prototipos/X56, no con el oráculo cSlope"
+        )
     strength_state = analysis.get("strength_state")
     if strength_state not in (None, "peak"):
         raise UnsupportedModel(
