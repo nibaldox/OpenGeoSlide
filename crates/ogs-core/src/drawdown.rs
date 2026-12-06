@@ -490,8 +490,9 @@ pub fn envelope_1970(sigma_c: f64, c: f64, phi_deg: f64, c_r: f64, phi_r_deg: f6
 /// Why a surface has no outcome (E20b §7).
 #[derive(Debug)]
 pub(crate) enum SurfaceError {
-    /// The surface cannot be cut (the reason of the slicer, as in the path without a drawdown), or the two slicings do
-    /// not share the partition.
+    /// The surface cannot be cut (the reason of the slicer, as in the path without a drawdown), the two slicings do
+    /// not share the partition, or a base along a contact changes material between stage 1 and stage 2 with an
+    /// envelope involved (E20c §4); the reason says which.
     NoValidSurface(String),
     /// SHANSEP gave a strength that is not finite (E16y): the analysis fails naming the material, as without a drawdown.
     Shansep(shansep::ShansepError),
@@ -941,6 +942,23 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             "las dovelas de antes y de después del desembalse no comparten la partición"
                 .to_string(),
         ));
+    }
+    // E20c §4: the contact of two materials takes the weaker one with the `u` of each stage, so a base along it can
+    // change material between the line of before and the line of after. The `σ′c` and `τc` of stage 1 would then be
+    // those of one material and the envelope R those of another, which no verified rule allows: the surface has no
+    // result and says why. A base that keeps its material, or a model without any envelope, is not affected.
+    if req.envelopes.iter().any(Option::is_some) {
+        for (i, (a, b)) in cut_before.slices.iter().zip(&cut_after.slices).enumerate() {
+            if methods::is_inert(a) || a.material == b.material {
+                continue;
+            }
+            if req.envelopes[a.material].is_some() || req.envelopes[b.material].is_some() {
+                return Err(SurfaceError::NoValidSurface(format!(
+                    "la dovela {i} de la base queda sobre un contacto que la etapa 1 asigna al material '{}' y la etapa 2 al '{}': la envolvente R no se alimenta con tensiones de otro material (E20c §4); separe los materiales o mueva la superficie",
+                    req.model.materials[a.material].id, req.model.materials[b.material].id
+                )));
+            }
+        }
     }
     let cut_before_notes = cut_before.notes.clone();
     let cut_after_notes = cut_after.notes.clone();
