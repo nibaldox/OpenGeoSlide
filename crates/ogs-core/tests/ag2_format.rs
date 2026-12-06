@@ -8,17 +8,21 @@
 //! - E19a.10 (inherited): every new object is read from a JSON object only (`[]` and a positional array are rejected);
 //! - E20b §7: the output types serialize with the fields of the contract, and a document without `rapid_drawdown` has
 //!   none of them in its report;
-//! - the stubs `todo!("AG-W2")` are reached only with `analysis.rapid_drawdown` (these tests change when W2 lands).
+//! - the stubs `todo!("AG-W2")` are reached only with `analysis.rapid_drawdown` (these tests change when W2 lands): the pure
+//!   functions of the envelope, and the orchestration per surface from a fixed surface and from the search;
+//! - the decision «in every `x`» holds inside the model only (the coordinator's answer to AG2-0).
 //!
 //! The rows of acceptance are in `ag_filas.rs` (`ag2_filas_*`) and the unit cases in `ag2_unidades.rs`.
 
 use ogs_core::analyze_json;
+use ogs_core::drawdown;
 use ogs_core::loads;
 use ogs_core::methods::SolveStatus;
 use ogs_core::model::{DrawdownEnvelope, Model, RapidDrawdown, RapidDrawdownMethod};
 use ogs_core::report::{RapidDrawdownReport, RapidDrawdownStage};
 use ogs_core::slicer::SliceDrawdown;
 use serde_json::{Value, json};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// The USACE embankment of example G-5 (EM 1110-2-1902, appendix G) with the pool **after** the drawdown (El. 24) and a
 /// fixed circle: a valid v0.9 document without any field of AG-1 or AG-2, fast to analyze.
@@ -808,4 +812,234 @@ fn e20b_a_document_without_a_drawdown_validates_as_before() {
     loads::validate_document(&model).expect("the document validates");
     // `bbar` alone is neutral (no fill and no marked load): the document analyzes as it did before AG-2.
     analyze_json(&serde_json::to_string(&model).unwrap()).expect("it analyzes");
+}
+
+// ---------------------------------------------------------------------------------------- «in every x» inside the model only
+
+#[test]
+fn e20b_rule_3_outside_the_model_nothing_is_required() {
+    let prefix = "analysis.rapid_drawdown.piezometric_line_before queda por debajo de water.piezometric_line en x = ";
+    let suffix = ": la línea de antes debe quedar por encima o al nivel de la de después en todo x";
+    // The model of `dam()` goes from x = 0 to x = 380. The line of before drops to 0 at x = −50 and at x = 430, below the
+    // line of after (24, constant beyond its ends): the two lines cross at both sides, outside the model. Inside it the
+    // line of before stays at 103, so the document validates.
+    let crossing = |d: &mut Value| {
+        d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+            json!([[-50, 0], [0, 103], [380, 103], [430, 0]]);
+    };
+    accepts(|d| crossing(d));
+    // The same with a line of after whose vertices are outside the model too: only the two ends `x` are compared.
+    accepts(|d| {
+        crossing(d);
+        d["water"]["piezometric_line"] = json!([[-50, 24], [430, 24]]);
+    });
+    // A vertex of the line of before inside the model is still compared: the crossing counts when it is inside.
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[-50, 0], [0, 103], [200, 10], [380, 103], [430, 0]]);
+        },
+        &format!("{prefix}200 (10 < 24){suffix}"),
+    );
+    // The same two lines in a model that reaches x = −60: the left end of the model is now the first offending `x` (the
+    // line of before is already at 0 there), which shows that only the extent of the model decides what is outside.
+    let mut wider = drawdown_doc();
+    crossing(&mut wider);
+    wider["regions"][0]["polygon"] = json!([
+        [-60, -20],
+        [-60, 0],
+        [222, 74],
+        [312, 110],
+        [380, 110],
+        [380, -20]
+    ]);
+    let model: Model = serde_json::from_value(wider).unwrap();
+    assert_eq!(
+        loads::validate_document(&model).unwrap_err().to_string(),
+        format!("InvalidModel: {prefix}-60 (0 < 24){suffix}")
+    );
+    // And with the line of before dropping inside the model only at its last vertex, the end `x = 380` is compared.
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["piezometric_line_before"] =
+                json!([[-50, 103], [380, 20], [430, 0]]);
+        },
+        &format!("{prefix}380 (20 < 24){suffix}"),
+    );
+}
+
+// ----------------------------------------------------------------------------------------------------------- the stub (AG-W2)
+
+/// The message of the stub of wave 2 (`drawdown.rs`).
+const W2: &str = "not yet implemented: AG-W2";
+
+/// Runs `f` with the panic hook in silence and gives the message of its panic, or `None` when it does not panic.
+fn panic_message_of(f: impl FnOnce()) -> Option<String> {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let out = catch_unwind(AssertUnwindSafe(f));
+    std::panic::set_hook(previous);
+    out.err().map(|payload| {
+        payload
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+            .unwrap_or_default()
+    })
+}
+
+/// The pure functions of the envelope, one by one: each one is the stub of wave 2.
+#[test]
+fn e20b_the_pure_functions_of_the_envelope_are_the_stub_of_wave_2() {
+    let envelope = drawdown::Kc1Envelope {
+        d: 1379.1,
+        psi_deg: 18.24,
+        tan_psi: 0.3295,
+    };
+    let stubs: [(&str, Option<String>); 7] = [
+        (
+            "kc1_envelope",
+            panic_message_of(|| {
+                drawdown::kc1_envelope(1200.0, 16.0, 30.0);
+            }),
+        ),
+        (
+            "kf",
+            panic_message_of(|| {
+                drawdown::kf(0.0, 30.0, 100.0);
+            }),
+        ),
+        (
+            "tau_kf",
+            panic_message_of(|| {
+                drawdown::tau_kf(0.0, 30.0, 100.0);
+            }),
+        ),
+        (
+            "kc",
+            panic_message_of(|| {
+                drawdown::kc(1000.0, 0.0, 30.0);
+            }),
+        ),
+        (
+            "tau_ff_g12",
+            panic_message_of(|| {
+                drawdown::tau_ff_g12(1.0, 3.0, 1708.6, 577.3);
+            }),
+        ),
+        (
+            "tau_ff",
+            panic_message_of(|| {
+                drawdown::tau_ff(100.0, 0.0, 0.0, 30.0, &envelope);
+            }),
+        ),
+        (
+            "envelope_1970",
+            panic_message_of(|| {
+                drawdown::envelope_1970(100.0, 0.0, 30.0, 1200.0, 16.0);
+            }),
+        ),
+    ];
+    for (name, message) in stubs {
+        assert_eq!(message.as_deref(), Some(W2), "{name}");
+    }
+    // G-9 is the envelope itself: `τ(Kc = 1) = d + σ′c·tan ψ`, with a negative `σ′c` taken as 0 (`drawdown_unidades.json`,
+    // G-9, first case: 1412.0597762624784).
+    let kc1 = drawdown::Kc1Envelope {
+        d: 1379.1054329806368,
+        psi_deg: 18.239296357678935,
+        tan_psi: 0.3295434328184171,
+    };
+    assert!(
+        (kc1.tau(100.0) - 1412.0597762624784).abs() < 1e-9,
+        "{}",
+        kc1.tau(100.0)
+    );
+    assert_eq!(kc1.tau(-50.0), kc1.tau(0.0));
+}
+
+/// The orchestration per surface is the stub of wave 2, and it is reached only with `analysis.rapid_drawdown`: a fixed
+/// surface, in the three methods; the search, in every candidate; and never without the field (these tests change when W2
+/// lands: the stub turns into a report with the block `rapid_drawdown`).
+#[test]
+fn e20b_the_orchestration_is_reached_only_with_a_drawdown() {
+    for method in ["bishop", "spencer", "morgenstern_price"] {
+        let mut doc = drawdown_doc();
+        doc["analysis"]["methods"] = json!([method]);
+        let model: Model = serde_json::from_value(doc.clone()).unwrap();
+        assert_eq!(
+            panic_message_of(|| {
+                let _ = ogs_core::analyze(&model);
+            })
+            .as_deref(),
+            Some(W2),
+            "fixed surface, {method}"
+        );
+        // the search goes through the same hook, candidate by candidate
+        let mut search = doc.clone();
+        search["analysis"]
+            .as_object_mut()
+            .unwrap()
+            .remove("surface");
+        search["analysis"]["search"] = json!({
+            "type": "circular_entry_exit", "entry": null, "exit": null,
+            "n_entry": 3, "n_exit": 3, "n_radius": 3, "max_radius_factor": 5.0, "min_width": null, "refine": false
+        });
+        let model: Model = serde_json::from_value(search).unwrap();
+        loads::validate_document(&model).expect("a search with a drawdown validates");
+        assert_eq!(
+            panic_message_of(|| {
+                let _ = ogs_core::analyze(&model);
+            })
+            .as_deref(),
+            Some(W2),
+            "search, {method}"
+        );
+    }
+    // The other methods of the drawdown and a material with `bbar` go through the same stub.
+    for (method, field) in [("usace_2_stage", "drawdown"), ("bbar", "bbar")] {
+        let mut doc = drawdown_doc();
+        doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
+        if field == "bbar" {
+            doc["materials"][0]["drawdown"] = Value::Null;
+            doc["materials"][0]["bbar"] = json!(1.0);
+        }
+        let model: Model = serde_json::from_value(doc).unwrap();
+        assert_eq!(
+            panic_message_of(|| {
+                let _ = ogs_core::analyze(&model);
+            })
+            .as_deref(),
+            Some(W2),
+            "{method}"
+        );
+    }
+    // Without `analysis.rapid_drawdown` the stub is never reached: the same document analyzes as it always did, in the
+    // fixed surface and in the search (which evaluates its candidates), and its report has no block of the drawdown.
+    for search in [false, true] {
+        let mut doc = with_version(dam(), "0.10");
+        doc["analysis"]["methods"] = json!(["bishop", "spencer", "morgenstern_price"]);
+        if search {
+            doc["analysis"].as_object_mut().unwrap().remove("surface");
+            doc["analysis"]["search"] = json!({
+                "type": "circular_entry_exit", "entry": null, "exit": null,
+                "n_entry": 3, "n_exit": 3, "n_radius": 3, "max_radius_factor": 5.0, "min_width": null, "refine": false
+            });
+        }
+        let model: Model = serde_json::from_value(doc).unwrap();
+        let out = panic_message_of(|| {
+            let report = ogs_core::analyze(&model).expect("it analyzes");
+            let text = serde_json::to_string(&report).unwrap();
+            assert!(!text.contains("rapid_drawdown"), "{text}");
+            if search {
+                for r in &report.results {
+                    assert!(
+                        r.search.is_some_and(|s| s.evaluated > 0),
+                        "the search ran no candidate"
+                    );
+                }
+            }
+        });
+        assert_eq!(out, None, "search = {search}");
+    }
 }

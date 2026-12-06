@@ -73,7 +73,8 @@ describe('describeWarning', () => {
     // The contract wraps this sentence over two lines, so whitespace is matched loosely.
     const block = /Los códigos de aviso \(([\s\S]*?)\)\s+son\s+identificadores\s+estables/.exec(contract);
     expect(block, 'no se encuentra la lista E6 en el contrato').not.toBeNull();
-    const fromContract = [...block![1].matchAll(/`([a-z_]+)`/g)].map((m) => m[1]);
+    // E20b §2: `rapid_drawdown_stage1_unstable` lleva un dígito (la etapa 1), así que el patrón admite cifras.
+    const fromContract = [...block![1].matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]);
     expect(fromContract.length).toBeGreaterThan(0);
     // G3 (E15i-8): `ito_matsui_spacing_range` ya está en la lista de E6 (integrado en F3G): la coincidencia es exacta.
     // R13 (E15m-6): `water_unit_weight_default` ya está en E6 (integrado): la coincidencia es exacta.

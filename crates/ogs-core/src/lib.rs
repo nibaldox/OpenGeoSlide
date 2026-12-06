@@ -686,6 +686,27 @@ pub(crate) fn analyze_method(
         }
     };
 
+    // E20b §7 (AG-2): with `analysis.rapid_drawdown` every surface runs its stages in `drawdown::run_surface` (wave 2) and the
+    // report comes from that; without the field nothing below changes, and the new code is not called.
+    if let Some(spec) = &analysis.rapid_drawdown {
+        let envelopes = drawdown::envelopes(model);
+        let outcome = drawdown::run_surface(&drawdown::SurfaceRequest {
+            model,
+            pm,
+            spec,
+            envelopes: &envelopes,
+            surface: &surface,
+            n,
+            load_case,
+            method,
+            opts,
+            interslice: analysis.interslice.as_ref(),
+        })?;
+        return Ok(drawdown_report(
+            model, analysis, method, &surface, search, outcome,
+        ));
+    }
+
     // 2. Slice the chosen surface and solve it. A method that fails (`Invalid`, `NotConverged`) is
     //    reported through its status; only a surface that cannot be sliced is an error.
     // E15d (G1): the position of the crack on the fitted surface. A surface that does not get to it has no mass: the
@@ -899,6 +920,57 @@ pub(crate) fn analyze_method(
     })
 }
 
+/// The report of a method on a surface with a rapid drawdown (E20b §7), from the outcome of `drawdown::run_surface`: the
+/// factor of safety is the final one and the slices are those of the governing stage; the block `rapid_drawdown` carries the
+/// stages and the counts; the notes are the codes of the surface, then the ones of the model, without duplicates. The
+/// crack, the reinforcements and the forces of the report do not exist with a drawdown (they are incompatible, E20b §1).
+fn drawdown_report(
+    model: &Model,
+    analysis: &AnalysisSettings,
+    method: MethodKind,
+    surface: &Surface,
+    search: Option<search::SearchStats>,
+    outcome: drawdown::SurfaceOutcome,
+) -> MethodReport {
+    let drawdown::SurfaceOutcome {
+        result,
+        slices,
+        report,
+        notes,
+    } = outcome;
+    let mut warnings: Vec<String> = Vec::new();
+    for code in notes
+        .into_iter()
+        .chain(result.warnings.iter().cloned())
+        .chain(result.message.iter().cloned())
+        .chain(
+            uses_default_water_unit_weight(model)
+                .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
+        )
+    {
+        if !warnings.contains(&code) {
+            warnings.push(code);
+        }
+    }
+    MethodReport {
+        method,
+        fos: result.fos.is_finite().then_some(result.fos),
+        status: result.status,
+        iterations: result.iterations,
+        lambda: result.lambda,
+        surface: surface.to_report(),
+        slices,
+        search,
+        warnings,
+        correction_factor: None,
+        interslice: interslice_report(analysis, method),
+        reinforcement_forces: Vec::new(),
+        tension_crack: None,
+        strength: None,
+        rapid_drawdown: Some(report),
+    }
+}
+
 /// Slices and solves a candidate surface with the fixed-surface steps (crack, water, reinforcements, SHANSEP and the
 /// Hoek-Brown loop). Returns `Some(FS)` only for a valid, converged surface. This is the polyline evaluator of the
 /// non-circular search (F6.6 hook 3).
@@ -958,55 +1030,77 @@ pub(crate) fn evaluate_surface_raw(
 ) -> Result<methods::MethodResult, SampleFailure> {
     let analysis = &model.analysis;
     let n = analysis.slices;
-    let plan = match &analysis.tension_crack {
-        Some(tc) => match crack::locate(tc, pm, surface, load_case) {
-            Ok(plan) => Some(plan),
-            Err(crack::CrackError::NoGround) => None,
-            Err(crack::CrackError::NotReached) => return Err(SampleFailure::CrackNotReached),
-        },
-        None => None,
-    };
-    let mut nodes = if model.reinforcements.is_empty() {
-        Vec::new()
-    } else {
-        reinforcement::crossing_nodes_with(&model.reinforcements, pm, surface, pile_profiles)
-    };
-    if let Some(plan) = &plan {
-        nodes.extend_from_slice(&plan.breaks);
-    }
-    let case;
-    let slicing_case = if model.reinforcements.is_empty() && plan.is_none() {
-        load_case
-    } else {
-        case = load_case.with_extra_breaks(nodes);
-        &case
-    };
-    let crack_x = plan
-        .as_ref()
-        .filter(|plan| !plan.breaks.is_empty())
-        .map(|plan| plan.x_c);
-    let mut slices = slice_surface_cracked(pm, surface, n, slicing_case, crack_x)
-        .map_err(|_| SampleFailure::NoSlices)?
-        .slices;
-    if let Some(plan) = &plan {
-        crack::truncate(plan, pm, surface, &mut slices);
-    }
-    let _ = water::apply_ponded(pm, surface, &mut slices, load_case.kv);
-    if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
-        record_shansep_error(shansep_error, material);
-        return Err(SampleFailure::Shansep);
-    }
-    if !model.reinforcements.is_empty() {
-        reinforcement::apply_to_slices_with(
-            &model.reinforcements,
+    // E20b §7 (AG-2): with `analysis.rapid_drawdown` the surface runs its stages in `drawdown::run_surface` (wave 2) and the
+    // search minimizes the final factor of safety; without the field the path is the one of today, and the new code is not called.
+    let res = if let Some(spec) = &analysis.rapid_drawdown {
+        let envelopes = drawdown::envelopes(model);
+        // A surface that cannot be cut is `NoSlices`, as in the slicing below; the other errors are the same class here.
+        drawdown::run_surface(&drawdown::SurfaceRequest {
+            model,
             pm,
+            spec,
+            envelopes: &envelopes,
             surface,
-            &mut slices,
-            pile_profiles,
-        );
-    }
-    let (res, _strength) =
-        strength_loop::solve(pm, &mut slices, method, opts, analysis.interslice.as_ref());
+            n,
+            load_case,
+            method,
+            opts,
+            interslice: analysis.interslice.as_ref(),
+        })
+        .map_err(|_| SampleFailure::NoSlices)?
+        .result
+    } else {
+        let plan = match &analysis.tension_crack {
+            Some(tc) => match crack::locate(tc, pm, surface, load_case) {
+                Ok(plan) => Some(plan),
+                Err(crack::CrackError::NoGround) => None,
+                Err(crack::CrackError::NotReached) => return Err(SampleFailure::CrackNotReached),
+            },
+            None => None,
+        };
+        let mut nodes = if model.reinforcements.is_empty() {
+            Vec::new()
+        } else {
+            reinforcement::crossing_nodes_with(&model.reinforcements, pm, surface, pile_profiles)
+        };
+        if let Some(plan) = &plan {
+            nodes.extend_from_slice(&plan.breaks);
+        }
+        let case;
+        let slicing_case = if model.reinforcements.is_empty() && plan.is_none() {
+            load_case
+        } else {
+            case = load_case.with_extra_breaks(nodes);
+            &case
+        };
+        let crack_x = plan
+            .as_ref()
+            .filter(|plan| !plan.breaks.is_empty())
+            .map(|plan| plan.x_c);
+        let mut slices = slice_surface_cracked(pm, surface, n, slicing_case, crack_x)
+            .map_err(|_| SampleFailure::NoSlices)?
+            .slices;
+        if let Some(plan) = &plan {
+            crack::truncate(plan, pm, surface, &mut slices);
+        }
+        let _ = water::apply_ponded(pm, surface, &mut slices, load_case.kv);
+        if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
+            record_shansep_error(shansep_error, material);
+            return Err(SampleFailure::Shansep);
+        }
+        if !model.reinforcements.is_empty() {
+            reinforcement::apply_to_slices_with(
+                &model.reinforcements,
+                pm,
+                surface,
+                &mut slices,
+                pile_profiles,
+            );
+        }
+        let (res, _strength) =
+            strength_loop::solve(pm, &mut slices, method, opts, analysis.interslice.as_ref());
+        res
+    };
     if res.status != SolveStatus::Converged {
         return Err(SampleFailure::Solver {
             status: res.status,

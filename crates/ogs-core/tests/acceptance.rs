@@ -28,11 +28,11 @@ const INFORMATIVE_WARNINGS: &[&str] = &[
     "reinforcement_compression_ignored",
     "reinforcement_active_compression",
     "structural_checks_not_covered",
-    "water_above_ground",         // F5.3: a note, the ponded water is included
-    "water_unit_weight_default",  // E15m-6: imperial model with water and without water.unit_weight
+    "water_above_ground",          // F5.3: a note, the ponded water is included
+    "water_unit_weight_default", // E15m-6: imperial model with water and without water.unit_weight
     "hoek_brown_low_confinement", // F6.7: Hoek-Brown with σ′n under the low-confinement rule
     "shansep_nonpositive_stress", // F6.7: SHANSEP with σ′v ≤ 0 (Su = 0 there)
-    "non_circular_large_change",  // F6.7: the non-circular surface lowered the FS by more than 15 %
+    "non_circular_large_change", // F6.7: the non-circular surface lowered the FS by more than 15 %
     "non_circular_not_refined", // E16x: no admissible polyline, the result is the circle of the circular search
     "nonlinear_tension", // F8.10: a base of Barton-Bandis, of a curve or of a nonlinear joint with σ′n ≤ 0
     "shear_normal_extrapolated", // F8.10: a base of a curve with σ′n over the last point of the curve
@@ -40,6 +40,7 @@ const INFORMATIVE_WARNINGS: &[&str] = &[
     "joint_tie",  // E18l §2: two families of the same orientation govern the same part of a base
     "pond_vs_material_line", // F10.2.6: ponded water over a base whose material takes its pressure from another source
     "pore_grid_extrapolated", // F10.4: queries of a `tps` grid outside its hull, extrapolated by declaration
+    "rapid_drawdown_no_undrained", // E20b §7: a drawdown with no material with `drawdown` (or `bbar`): the strength does not change
 ];
 
 #[derive(Deserialize)]

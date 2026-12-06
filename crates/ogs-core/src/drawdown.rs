@@ -7,9 +7,17 @@
 //! - the hooks of wave 2 (**AG-W2**): the pure functions of the envelope and the orchestration per surface.
 
 use crate::OgsError;
-use crate::geometry::line_y;
-use crate::model::{MaterialModel, Model, PIEZOMETRIC_DRY, Point, RapidDrawdownMethod};
+use crate::geometry::{PreparedModel, line_y};
+use crate::loads::LoadCase;
+use crate::methods::{MethodResult, SolveOptions};
+use crate::model::{
+    DrawdownEnvelope, IntersliceSpec, MaterialModel, MethodKind, Model, PIEZOMETRIC_DRY, Point,
+    RapidDrawdown, RapidDrawdownMethod,
+};
+use crate::report::RapidDrawdownReport;
+use crate::slicer::Slice;
 use crate::strength::model_name;
+use crate::surface::Surface;
 
 /// Warning (E20b §2): stage 1 gave `F₁ < 1`; the surface goes on (dropping it would raise the minimum of the search).
 pub const STAGE1_UNSTABLE: &str = "rapid_drawdown_stage1_unstable";
@@ -33,8 +41,9 @@ fn invalid(msg: impl Into<String>) -> OgsError {
 /// first error found, in this order:
 /// 1. without `analysis.rapid_drawdown`, no material carries `drawdown`;
 /// 2. with it: the line of before has the rules of the default line, `water.piezometric_line` (the line of after) is
-///    required, and the line of before stays above or at the line of after in every `x` (the union of the vertices of both
-///    lines and the two ends of the model, with the evaluator of lines of the engine);
+///    required, and the line of before stays above or at the line of after in every `x` of the model (the union of the
+///    vertices of both lines inside `[x_min, x_max]` and those two ends, with the evaluator of lines of the engine; outside
+///    the model nothing is required);
 /// 3. `drawdown` only on a `mohr_coulomb` material, with `c_r ≥ 0` and `0 ≤ phi_r < 90`;
 /// 4. the method decides which field is read: `drawdown` does not go with `"bbar"`, `bbar` does not go with
 ///    `duncan_3_stage` or `usace_2_stage`;
@@ -233,15 +242,24 @@ fn model_x_range(model: &Model) -> Option<(f64, f64)> {
     any.then_some((x_min, x_max))
 }
 
-/// The decision «in every `x`» (E20b §1): the line of before stays above or at the line of after (the equality is allowed)
-/// at the union of the vertices of both lines and at the two ends `x` of the model, both evaluated with `line_y`, the
-/// evaluator of lines of the engine (constant outside the ends). The first offending `x` is named.
+/// The decision «in every `x`» (E20b §1, as the coordinator closed it for AG2-0): the line of before stays above or at the
+/// line of after (the equality is allowed) **inside the model only**, at the union of the vertices of both lines that fall in
+/// `[x_min, x_max]` and at those two ends, both evaluated with `line_y`, the evaluator of lines of the engine (constant
+/// outside the ends). Outside the model nothing is required: two lines that cross beyond `x_max` (or before `x_min`) are
+/// accepted. Without a telling `x` range (`ends` is `None`: no regions or a non-finite abscissa, which `PreparedModel::new`
+/// rejects) every vertex is checked. The first offending `x` is named.
 fn check_before_above(
     before: &[Point],
     after: &[Point],
     ends: Option<(f64, f64)>,
 ) -> Result<(), OgsError> {
-    let mut xs: Vec<f64> = before.iter().chain(after).map(|p| p[0]).collect();
+    let inside = |x: &f64| ends.is_none_or(|(x_min, x_max)| *x >= x_min && *x <= x_max);
+    let mut xs: Vec<f64> = before
+        .iter()
+        .chain(after)
+        .map(|p| p[0])
+        .filter(inside)
+        .collect();
     if let Some((x_min, x_max)) = ends {
         xs.extend([x_min, x_max]);
     }
@@ -258,4 +276,157 @@ fn check_before_above(
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------- the envelope (AG-W2)
+//
+// The pure functions of the strength of the DWW (EM 1110-2-1902, appendix G). Each one carries in its signature everything
+// the physics reads (`X57_lib.py`: `kc1_envelope`, `tau_ff`, `composite_s2`), in psf or kPa and degrees, and returns what
+// the report and the notes need. They compute nothing yet: **AG-W2** fills them in (`drawdown_unidades.json` turns green).
+
+/// The envelope of `Kc = 1` of the DWW (G-5, G-6): `d = c_r·cos φ_r·cos φ′/(1 − sin φ_r)` and
+/// `tan ψ = sin φ_r·cos φ′/(1 − sin φ_r)`. With `cos φ′`, as the USACE, SLOPE/W, xslope and the source of cSlope (the wheel
+/// 0.1.0 leaves it out and is no oracle).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Kc1Envelope {
+    /// The intercept `d`.
+    pub d: f64,
+    /// The slope `ψ`, in degrees.
+    pub psi_deg: f64,
+    /// `tan ψ`.
+    pub tan_psi: f64,
+}
+
+impl Kc1Envelope {
+    /// G-9: `τ(Kc = 1) = d + σ′c·tan ψ`, with a negative `σ′c` taken as 0 (E20b §3).
+    pub fn tau(&self, sigma_c: f64) -> f64 {
+        self.d + sigma_c.max(0.0) * self.tan_psi
+    }
+}
+
+/// G-5 and G-6 from `c_r`, `φ_r` and `φ′` (degrees). **AG-W2**.
+pub fn kc1_envelope(c_r: f64, phi_r_deg: f64, phi_deg: f64) -> Kc1Envelope {
+    let _ = (c_r, phi_r_deg, phi_deg);
+    todo!("AG-W2")
+}
+
+/// G-7 (with `c′ = 0`) or G-8 (with `c′ > 0` and `σ′fc > c′·cos φ′`): `Kf`; `None` when it is not finite, which turns on the
+/// fallback of G-11/G-8. **AG-W2**.
+pub fn kf(c: f64, phi_deg: f64, sigma_fc: f64) -> Option<f64> {
+    let _ = (c, phi_deg, sigma_fc);
+    todo!("AG-W2")
+}
+
+/// G-10: `τ(Kc = Kf) = c′ + σ′c·tan φ′`, with a negative `σ′c` taken as 0. **AG-W2**.
+pub fn tau_kf(c: f64, phi_deg: f64, sigma_c: f64) -> f64 {
+    let _ = (c, phi_deg, sigma_c);
+    todo!("AG-W2")
+}
+
+/// G-11: `Kc = σ′1c/σ′3c`, with `σ′1c = σ′fc + τfc·(1 + sin φ′)/cos φ′` and `σ′3c = σ′fc − τfc·(1 − sin φ′)/cos φ′`, where
+/// `σ′fc` is the normal on the plane of failure (X53 §1.2); `None` when `σ′3c ≤ 0`, which turns on the fallback. **AG-W2**.
+pub fn kc(sigma_fc: f64, tau_fc: f64, phi_deg: f64) -> Option<f64> {
+    let _ = (sigma_fc, tau_fc, phi_deg);
+    todo!("AG-W2")
+}
+
+/// G-12: `τff = ((Kf − Kc)·τ(Kc = 1) + (Kc − 1)·τ(Kc = Kf))/(Kf − 1)`; with `Kc = 1` it gives `τ(Kc = 1)` and with `Kc = Kf`,
+/// `τ(Kc = Kf)`. **AG-W2**.
+pub fn tau_ff_g12(kc: f64, kf: f64, tau_kc1: f64, tau_kf: f64) -> f64 {
+    let _ = (kc, kf, tau_kc1, tau_kf);
+    todo!("AG-W2")
+}
+
+/// The undrained strength of one slice of a material with `drawdown` (G-9 to G-12) and what the physics found on the way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UndrainedStrength {
+    /// `τff` of stage 2 (`SliceDrawdown::tau_ff`).
+    pub tau_ff: f64,
+    /// `Kc` after the clamping to `[1, Kf]` (`SliceDrawdown::kc`); `None` with the fallback.
+    pub kc: Option<f64>,
+    /// `Kf`; `None` when it is not finite (the fallback).
+    pub kf: Option<f64>,
+    /// G-9 at this slice: `τ(Kc = 1)`.
+    pub tau_kc1: f64,
+    /// G-10 at this slice: `τ(Kc = Kf)`.
+    pub tau_kf: f64,
+    /// A `Kc` outside `[1, Kf]` was carried to the end: the warning `rapid_drawdown_kc_clamped` (E20b §3). Never silently.
+    pub clamped: bool,
+    /// `τff = mín(τ₁, τ_Kf)` because a denominator of G-11 or of G-8 is ≤ 0 or `Kf` is not finite: the warning
+    /// `rapid_drawdown_kc_fallback` (E20b §3).
+    pub fallback: bool,
+}
+
+/// The undrained strength of a slice from the stresses of stage 1 (`σ′c = N′/Δℓ`, `τc = S/Δℓ`), the strength `c′`, `φ′`
+/// of its material and the envelope R: G-9 (`τ₁`), G-10 (`τ_Kf`), G-7 or G-8 (`Kf`), G-11 (`Kc`, carried to `[1, Kf]` with its
+/// flag) and G-12 (`τff`), or the fallback with its flag. A negative `σ′c` is taken as 0 in G-9 and G-10. **AG-W2**.
+pub fn tau_ff(
+    sigma_c: f64,
+    tau_c: f64,
+    c: f64,
+    phi_deg: f64,
+    envelope: &Kc1Envelope,
+) -> UndrainedStrength {
+    let _ = (sigma_c, tau_c, c, phi_deg, envelope);
+    todo!("AG-W2")
+}
+
+/// The composite envelope of 1970 (G-18, G-19): `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`, the lower envelope, which
+/// also covers the parallel case; a negative `σ′c` is taken as 0. **AG-W2**.
+pub fn envelope_1970(sigma_c: f64, c: f64, phi_deg: f64, c_r: f64, phi_r_deg: f64) -> f64 {
+    let _ = (sigma_c, c, phi_deg, c_r, phi_r_deg);
+    todo!("AG-W2")
+}
+
+// -------------------------------------------------------------------------------------------------------- orchestration (AG-W2)
+
+/// The envelope R by material (the order of `Model.materials`); `None`: the material drains freely in every stage.
+pub(crate) fn envelopes(model: &Model) -> Vec<Option<DrawdownEnvelope>> {
+    model.materials.iter().map(|m| m.drawdown).collect()
+}
+
+/// Everything the orchestration of one surface reads (`X57_lib.py`, `rapid_drawdown`): the prepared model (the line of
+/// **after**, `γw`, the materials) and the document (the line of **before** and the method, in `spec`); the surface and
+/// its number of slices, with the load case, to cut the slices of before and of after on the same geometry; the envelope R
+/// by material; the method of equilibrium and its options, with the function of interslice, to solve each stage.
+#[derive(Clone, Copy)]
+#[allow(dead_code)] // read only by the orchestration, which is still a stub (AG-W2)
+pub(crate) struct SurfaceRequest<'a> {
+    pub model: &'a Model,
+    pub pm: &'a PreparedModel,
+    pub spec: &'a RapidDrawdown,
+    /// By material; see [`envelopes`].
+    pub envelopes: &'a [Option<DrawdownEnvelope>],
+    pub surface: &'a Surface,
+    pub n: usize,
+    pub load_case: &'a LoadCase,
+    pub method: MethodKind,
+    pub opts: &'a SolveOptions,
+    pub interslice: Option<&'a IntersliceSpec>,
+}
+
+/// What the orchestration gives back for one surface (E20b §7): the channel of the notes, the counts and the results by
+/// stage.
+pub(crate) struct SurfaceOutcome {
+    /// The result of the stage that governs the final factor of safety (its `fos` is `fos_final`), with the status, the
+    /// iterations and `λ` of that stage.
+    pub result: MethodResult,
+    /// The slices of the governing stage, with `drawdown` on those of materials with `drawdown`.
+    pub slices: Vec<Slice>,
+    /// The block `rapid_drawdown` of the report: the stages, the final factor of safety and the counts.
+    pub report: RapidDrawdownReport,
+    /// The codes of the notes of the surface, in a fixed order: the warnings of §7 and the informative note.
+    pub notes: Vec<String>,
+}
+
+/// The rapid drawdown of one surface (E20b §2 to §6): stage 1 with the line of before and `c′`, `φ′` everywhere, which gives
+/// `F₁`, `σ′c` and `τc` by slice (and the warning `rapid_drawdown_stage1_unstable` when `F₁ < 1`); the undrained strength
+/// of the slices of materials with `drawdown` ([`tau_ff`] or [`envelope_1970`]); stage 2 with `φ = 0`, `c = τff`, `u = 0`
+/// there and the line of after elsewhere; stage 3 of the DWW, which moves to drained the slices whose `s_d < τff` and solves
+/// `F₃` if any moved; or the single solve of B̄ (`u = u_antes − B̄·γw·Δh`, clipped to `u ≥ 0` with the warning
+/// `rapid_drawdown_u_clipped`). Without any material with `drawdown` (DWW or 1970) or with `bbar` (B̄), the note
+/// `rapid_drawdown_no_undrained`. **AG-W2**.
+pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, OgsError> {
+    let _ = req;
+    todo!("AG-W2")
 }
