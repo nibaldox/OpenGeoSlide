@@ -25,7 +25,8 @@ use crate::surface::Surface;
 pub const STAGE1_UNSTABLE: &str = "rapid_drawdown_stage1_unstable";
 /// Warning (E20b §3): a `Kc` outside `[1, Kf]` was carried to the end, with its count.
 pub const KC_CLAMPED: &str = "rapid_drawdown_kc_clamped";
-/// Warning (E20b §3): `τff = mín(τ₁, τ_Kf)` because a denominator of G-11 or of G-8 is ≤ 0 or `Kf` is not finite.
+/// Warning (E20b §3, E20c §1): `τff = mín(τ₁, τ_Kf)` because a denominator of G-11, of G-8 or of G-12 (`Kf = 1`) is ≤ 0 or
+/// `Kf` is not finite.
 pub const KC_FALLBACK: &str = "rapid_drawdown_kc_fallback";
 /// Warning (E20b §6): a `u` of the B̄ drawdown was clipped to `u ≥ 0`, with its count.
 pub const U_CLIPPED: &str = "rapid_drawdown_u_clipped";
@@ -368,7 +369,8 @@ pub fn kc(sigma_fc: f64, tau_fc: f64, phi_deg: f64) -> Option<f64> {
 }
 
 /// G-12: `τff = ((Kf − Kc)·τ(Kc = 1) + (Kc − 1)·τ(Kc = Kf))/(Kf − 1)`; with `Kc = 1` it gives `τ(Kc = 1)` and with `Kc = Kf`,
-/// `τ(Kc = Kf)`.
+/// `τ(Kc = Kf)`. The denominator is `Kf − 1`: with `Kf = 1` (`c′ = 0` and `φ′ = 0`, G-7) the formula has no value and
+/// `tau_ff` takes the fallback (E20c §1).
 pub fn tau_ff_g12(kc: f64, kf: f64, tau_kc1: f64, tau_kf: f64) -> f64 {
     ((kf - kc) * tau_kc1 + (kc - 1.0) * tau_kf) / (kf - 1.0)
 }
@@ -400,6 +402,10 @@ pub struct UndrainedStrength {
 /// `σ′fc = σ′c` and `τfc = τc`: the normal and the shear on the plane of failure (X53 §1.2). Never clamped in silence:
 /// `clamped` is the note `rapid_drawdown_kc_clamped` and `fallback` the note `rapid_drawdown_kc_fallback`
 /// (`X57_lib.py::tau_ff` with `kc_clamp = true`, `nonneg = true`).
+///
+/// The fallback is taken when a denominator is ≤ 0: of G-11 (`σ′3c ≤ 0`), of G-8 (`Kf` not finite) or of G-12 (`Kf = 1`,
+/// which is the case of `c′ = 0` and `φ′ = 0`, where G-7 gives `Kf = 1` and the interpolation of G-12 has no span; before
+/// E20c §1 it was `0/0 = NaN`, and a `converged` stage 2 carried it as `tau_ff: null`).
 pub fn tau_ff(
     sigma_c: f64,
     tau_c: f64,
@@ -411,7 +417,7 @@ pub fn tau_ff(
     let tau_kf = tau_kf(c, phi_deg, sigma_c); // G-10
     let kf = kf(c, phi_deg, sigma_c); // G-7 or G-8
     match (kc(sigma_c, tau_c, phi_deg), kf) {
-        (Some(kc), Some(kf)) => {
+        (Some(kc), Some(kf)) if kf - 1.0 > 0.0 => {
             // G-11, carried to [1, Kf]: `min(max(Kc, 1), Kf)`, as cSlope and xslope do.
             let clamped = kc.max(1.0).min(kf);
             UndrainedStrength {
@@ -424,7 +430,7 @@ pub fn tau_ff(
                 fallback: false,
             }
         }
-        // A denominator of G-11 or of G-8 is ≤ 0, or `Kf` is not finite: `τff = mín(τ₁, τ_Kf)`.
+        // A denominator of G-11, of G-8 or of G-12 is ≤ 0: `τff = mín(τ₁, τ_Kf)`.
         _ => UndrainedStrength {
             tau_ff: tau_kc1.min(tau_kf),
             kc: None,
@@ -1077,5 +1083,25 @@ mod tests {
                 assert!(!clipped && u >= 0.0, "{bbar} {ground} {base}: {u}");
             }
         }
+    }
+
+    /// E20c §1: with `c′ = 0` and `φ′ = 0` the drained envelope has no friction, `Kf = 1` (G-7) and the denominator of
+    /// G-12 is 0. The strength is the fallback `mín(τ₁, τ_Kf)`, never a `NaN`, with its flag and without `Kc`.
+    #[test]
+    fn tau_ff_with_kf_equal_to_one_takes_the_fallback() {
+        let kc1 = kc1_envelope(30.0, 15.0, 0.0);
+        assert_eq!(kf(0.0, 0.0, 100.0), Some(1.0));
+        let s = tau_ff(100.0, 0.0, 0.0, 0.0, &kc1);
+        assert!(s.tau_ff.is_finite(), "{s:?}");
+        assert!(s.fallback && s.kc.is_none(), "{s:?}");
+        assert_eq!(s.kf, Some(1.0));
+        assert_eq!(s.tau_kf, 0.0);
+        // the lower envelope: `τ_Kf = 0` is below `τ₁ = d`
+        assert_eq!(s.tau_ff, 0.0);
+        assert!(s.tau_kc1 > 0.0);
+        // a tiny `φ′` keeps `Kf > 1` and G-12 interpolates: no fallback, `Kc = 1`
+        let s = tau_ff(100.0, 0.0, 0.0, 1e-9, &kc1_envelope(30.0, 15.0, 1e-9));
+        assert!(!s.fallback && s.tau_ff.is_finite(), "{s:?}");
+        assert_eq!(s.kc, Some(1.0));
     }
 }

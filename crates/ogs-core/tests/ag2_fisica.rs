@@ -933,10 +933,15 @@ fn e20c_g12_with_kf_equal_to_one_is_finite_and_takes_the_fallback() {
     let block = &r["rapid_drawdown"];
     assert_eq!(block["method"], json!("duncan_3_stage"));
     let stages = block["stages"].as_array().unwrap();
-    assert_eq!(stages.len(), 3, "{r}");
+    // stage 3 is legitimately omitted: no slice drains (`s_d = 0` is not below `τff = 0`), so `F₂` governs (the
+    // case of CM-09 of the review, which no row covered)
+    assert_eq!(stages.len(), 2, "{r}");
     assert_eq!(stages[0]["status"], json!("converged"), "{r}");
     assert_eq!(block["fos_final"], r["fos"], "{r}");
     assert_eq!(block["governing_stage"], stages.last().unwrap()["stage"], "{r}");
+    assert_eq!(block["governing_stage"], json!(2), "{r}");
+    assert_eq!(block["drained_slices"], json!(0), "{r}");
+    assert!(f(&stages[1]["fos"]) < f(&stages[0]["fos"]), "{r}");
     let fos = f(&r["fos"]);
     assert!(fos.is_finite() && fos > 0.0, "{r}");
     let soil = soil_slices(&r);
