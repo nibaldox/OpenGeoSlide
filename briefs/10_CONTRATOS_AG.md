@@ -263,7 +263,13 @@ X56/`, más `INDEX.json`. Una fila es:
 
 Las filas de oráculo usan **N = 400** dovelas en ambos programas: el piso de la comparación queda en ≈ 6e-5, y con
 N = 50 el reparto distinto de dovelas da hasta 2e-3 sin ninguna regla nueva (X56 §0). La cifra del prototipo se
-registra y se imprime junto a la del motor, sin aseverarse.
+registra y se imprime junto a la del motor, sin aseverarse. Excepción: `pz_regla_columna_gsat` usa `rel_tol` 3e-4.
+La regla adoptada queda en +6,9e-5 y la alternativa («línea del material de la base») en +9,9e-4; con 1e-3 la fila no
+distinguiría entre las dos.
+
+Puertas que agrega E20b (desembalse):
+- `prototype`: como `oracle`, con `expected` del prototipo y su `rel_tol`.
+- `bound`: `pairs: [{ "model", "reference_model" }]` y `factor`. Cada par debe cumplir FS(model) ≤ factor·FS(reference_model).
 
 Criterios (el motor, no el prototipo; un número de dovelas por fila, elegido donde el piso de la comparación esté bajo
 el criterio):
