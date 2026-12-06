@@ -800,8 +800,10 @@ pub(crate) fn analyze_method(
             pm,
             method,
             &surface,
-            search,
-            global_tension_note,
+            SearchNotes {
+                stats: search,
+                global_tension: global_tension_note,
+            },
             outcome,
         ));
     }
@@ -999,22 +1001,32 @@ pub(crate) fn analyze_method(
     })
 }
 
+/// What the search leaves for the report (E20c §6): its counters, when the surface was searched, and whether the global
+/// stage rejected candidates by global tension (`non_circular_global_tension_rejected`).
+struct SearchNotes {
+    stats: Option<search::SearchStats>,
+    global_tension: bool,
+}
+
 /// The report of a method on a surface with a rapid drawdown (E20b §7), from the outcome of `drawdown::run_surface`: the
 /// factor of safety is the final one and the slices are those of the governing stage; the block `rapid_drawdown` carries the
 /// stages and the counts; the notes are the codes of the surface (the model, the slicing, the warnings of E20b §7), then
-/// the ones of the solver and the default unit weight of water, without duplicates; the strength entries are those of the
-/// governing stage (E13k is checked on them, as in `analyze_method`). The crack, the reinforcements and the forces of the
-/// report do not exist with a drawdown (they are incompatible, E20b §1).
+/// the ones of the solver and the default unit weight of water, without duplicates; the strength report is the one of the
+/// governing stage, with its passes (E13k is checked on its slices, as in `analyze_method`). The crack, the reinforcements
+/// and the forces of the report do not exist with a drawdown (they are incompatible, E20b §1).
 fn drawdown_report(
     model: &Model,
     analysis: &AnalysisSettings,
     pm: &PreparedModel,
     method: MethodKind,
     surface: &Surface,
-    search: Option<search::SearchStats>,
-    global_tension_note: bool,
+    search: SearchNotes,
     outcome: drawdown::SurfaceOutcome,
 ) -> MethodReport {
+    let SearchNotes {
+        stats: search,
+        global_tension: global_tension_note,
+    } = search;
     let drawdown::SurfaceOutcome {
         mut result,
         slices,
