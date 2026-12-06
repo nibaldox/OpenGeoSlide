@@ -1313,6 +1313,34 @@ fn e20j_2_no_converged_stage_carries_non_finite_values() {
     }
 }
 
+/// El mínimo del recurso `mín(τ₁, τ_Kf)` no traga un `NaN`: `f64::min` responde el operando finito y daba una resistencia
+/// finita y equivocada (la `τff = 500` de la dovela 22 de la revisión). Con un `τ₁` que no es un número el resultado tampoco
+/// lo es, en el recurso de G-11/G-8 y en la envolvente de 1970, y la etapa lo detecta.
+#[test]
+fn e20j_2_a_nan_of_the_envelope_is_not_swallowed_by_the_minimum() {
+    use ogs_core::drawdown::{Kc1Envelope, envelope_1970, tau_ff};
+    let nan_envelope = Kc1Envelope {
+        d: f64::NAN,
+        psi_deg: f64::NAN,
+        tan_psi: f64::NAN,
+    };
+    // c′ = 500, φ′ = 30°, σ′c = 10 ≤ c′·cos φ′: G-8 no tiene valor y se toma el recurso.
+    let u = tau_ff(10.0, 2.0, 500.0, 30.0, &nan_envelope);
+    assert!(u.fallback, "el caso toma el recurso: {u:?}");
+    assert!(
+        u.tau_ff.is_nan(),
+        "τff = {}: el NaN de τ₁ no puede ocultarse tras τ_Kf = {}",
+        u.tau_ff,
+        u.tau_kf
+    );
+    let s2 = envelope_1970(10.0, 500.0, 30.0, f64::NAN, 16.0);
+    assert!(s2.is_nan(), "s₂ de 1970 = {s2}");
+    // Con operandos finitos nada cambia.
+    let ok = envelope_1970(10.0, 500.0, 30.0, 100.0, 16.0);
+    assert_eq!(ok, ok.min(f64::INFINITY));
+    assert!(ok.is_finite());
+}
+
 /// G-12 es una combinación convexa de `τ(Kc=1)` y `τ(Kc=Kf)`: no desborda con un `Kf` finito enorme, da exactamente
 /// los extremos en `Kc = 1` y `Kc = Kf`, y en el caso ordinario coincide con la forma del manual.
 #[test]
