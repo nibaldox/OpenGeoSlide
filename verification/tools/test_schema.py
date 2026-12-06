@@ -38,6 +38,10 @@ from the worktree root:
   field needs "0.10" (the engine names the first one in the order of F10.1, the schema rejects the same documents), a `null`
   counts as absent, the schema and the engine agree on the table of values, and the rules that JSON Schema cannot express (the
   known differences between the schema and the engine, F10.2 to F10.5) pass the schema and fail in the engine with their text;
+- version "0.10" (AG-2, E20b and E20c): the same tables for the rapid drawdown; the three rules of E20c §2-§3 that are local to
+  the material (the envelope against `joints`, `anisotropy` and `piezometric: "dry"`) are rejected by the schema and by the
+  engine value by value (a `null` is absent, an empty list is present, another material is another rule), and `dry` with `bbar`,
+  which needs `analysis.rapid_drawdown`, is a known difference;
 - the same documents are accepted or rejected by the ogs binary (it must exist: the tests fail otherwise), including a
   table of boundary values of every bound in briefs/00_CONTRATOS.md §4.5 (E12h, R5-07).
 """
@@ -2084,6 +2088,14 @@ def _mat(**fields):
     return mutate
 
 
+def _mat1(**fields):
+    """Appends a second material `w` (mohr_coulomb, used by no region: the engine accepts it) with the given fields."""
+    def mutate(m: dict) -> None:
+        m["materials"].append({"id": "w", "name": "W", "model": "mohr_coulomb", "unit_weight": 24.0,
+                               "cohesion": 5.0, "friction_angle": 30.0, **fields})
+    return mutate
+
+
 def _load0(**fields):
     """Sets fields of the `udl` `loads[0]`."""
     def mutate(m: dict) -> None:
@@ -2346,7 +2358,6 @@ V10_TABLE += [
     ("a drawdown usace_2_stage with the envelope", _drawdown(method="usace_2_stage"), True),
     ("a drawdown bbar with bbar in the material", _both(_no_seismic, _rd(method="bbar"), _mat(bbar=1.0)), True),
     ("a drawdown without any envelope", _both(_no_seismic, _rd()), True),
-    ("a drawdown with dry in the material", _both(_drawdown(), _mat(piezometric="dry")), True),
     ("a drawdown with the three methods", _both(_drawdown(), lambda m: m["analysis"].update(methods=["bishop", "spencer", "morgenstern_price"])), True),
     ("a drawdown with an earthquake of zero", _both(_rd(), _env(), lambda m: m["analysis"].update(seismic={"kh": 0.0, "kv": 0.0})), True),
     ("a drawdown with the line of before equal to the line of after", _drawdown(piezometric_line_before=[[0.0, 5.0], [30.0, 5.0], [45.5, 9.0], [70.0, 12.0], [80.0, 12.0]]), True),
@@ -2378,6 +2389,50 @@ V10_TABLE += [
     ("drawdown with c_r as a text", _env(c_r="1200"), False),
     ("drawdown on an undrained material", _undrained(drawdown=_ENV), False),
     ("drawdown on a hoek_brown material", _hb(drawdown=_ENV), False),
+    # --- rejected: E20c §2-§3, the envelope against the joints, the modifier and `dry` of the SAME material. A dry soil
+    # has no retained water and no undrained strength (§3), and a joint or the modifier would decide the drained strength
+    # of the stage 1 (§2). The rule is local to the material and the schema rejects it too: in every document a material
+    # with an envelope is an error with any of the three, because without `rapid_drawdown` (or with `bbar`) the envelope
+    # itself is the error, and the engine still rejects the document.
+    ("a drawdown with dry in the material", _both(_drawdown(), _mat(piezometric="dry")), False),   # accepted before E20c §3
+    ("a drawdown with joints in the material", _both(_drawdown(), _mat(joints=[_joint()])), False),
+    ("a drawdown with anisotropy in the material", _both(_drawdown(), _mat(anisotropy=_ANISO)), False),
+    ("a drawdown usace_2_stage with dry in the material", _both(_drawdown(method="usace_2_stage"), _mat(piezometric="dry")), False),
+    ("an envelope without a drawdown, with dry", _both(_env(), _mat(piezometric="dry")), False),
+    ("an envelope without a drawdown, with joints", _both(_env(), _mat(joints=[_joint()])), False),
+    ("an envelope without a drawdown, with anisotropy", _both(_env(), _mat(anisotropy=_ANISO)), False),
+    ("an envelope with the method bbar, with dry", _both(_no_seismic, _rd(method="bbar"), _env(), _mat(piezometric="dry")), False),
+    ("an envelope with the method bbar, with joints", _both(_no_seismic, _rd(method="bbar"), _env(), _mat(joints=[_joint()])), False),
+    ("an envelope with the method bbar, with anisotropy", _both(_no_seismic, _rd(method="bbar"), _env(), _mat(anisotropy=_ANISO)), False),
+    ("an envelope on an undrained material, with dry", _both(_no_seismic, _rd(), _undrained(drawdown=_ENV, piezometric="dry")), False),
+    # an empty list is present for the engine (`is_some`), and it is out of the ranges of 0.8 for both
+    ("a drawdown with joints empty", _both(_drawdown(), _mat(joints=[])), False),
+    ("a drawdown with anisotropy empty", _both(_drawdown(), _mat(anisotropy=[])), False),
+    ("joints empty without an envelope", _mat(joints=[]), False),
+    ("anisotropy empty without an envelope", _mat(anisotropy=[]), False),
+    # --- accepted: the neighbours of E20c §2-§3. A null counts as absent, and the rule is per material: the dry, the
+    # joints or the modifier of ANOTHER material do not reach the envelope, and a material without an envelope keeps them
+    ("a drawdown with piezometric null in the material", _both(_drawdown(), _mat(piezometric=None)), True),
+    ("a drawdown with joints null in the material", _both(_drawdown(), _mat(joints=None)), True),
+    ("a drawdown with anisotropy null in the material", _both(_drawdown(), _mat(anisotropy=None)), True),
+    ("a drawdown with dry and a null envelope", _both(_drawdown(), _mat(drawdown=None, piezometric="dry")), True),
+    ("a drawdown with joints and a null envelope", _both(_drawdown(), _mat(drawdown=None, joints=[_joint()])), True),
+    ("a drawdown with anisotropy and a null envelope", _both(_drawdown(), _mat(drawdown=None, anisotropy=_ANISO)), True),
+    ("a drawdown with dry in another material", _both(_drawdown(), _mat1(piezometric="dry")), True),
+    ("a drawdown with joints in another material", _both(_drawdown(), _mat1(joints=[_joint()])), True),
+    ("a drawdown with anisotropy in another material", _both(_drawdown(), _mat1(anisotropy=_ANISO)), True),
+    ("a drawdown with dry in another material and joints in the material", _both(_drawdown(), _mat(joints=[_joint()]), _mat1(piezometric="dry")), False),
+    ("a drawdown without an envelope, with dry in the material", _both(_no_seismic, _rd(), _mat(piezometric="dry")), True),
+    ("a drawdown without an envelope, with joints in the material", _both(_no_seismic, _rd(), _mat(joints=[_joint()])), True),
+    ("a drawdown without an envelope, with anisotropy in the material", _both(_no_seismic, _rd(), _mat(anisotropy=_ANISO)), True),
+    ("a drawdown without an envelope, with dry and joints in the material", _both(_no_seismic, _rd(), _mat(piezometric="dry", joints=[_joint()])), True),
+    # --- E20c §3, `dry` with `bbar`: a cross rule, it needs `analysis.rapid_drawdown` (see the engine-only table). Without
+    # it the engine accepts the document (it stops at the stub AG-W1a: it passed every validation), and so must the schema
+    ("dry with bbar, without a drawdown", _mat(piezometric="dry", bbar=0.5), True),
+    ("dry with bbar 0, without a drawdown", _mat(piezometric="dry", bbar=0), True),
+    ("dry with bbar null in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(piezometric="dry", bbar=None)), True),
+    ("dry in another material, with bbar in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(bbar=0.5), _mat1(piezometric="dry")), True),
+    ("piezometric null with bbar in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(piezometric=None, bbar=0.5)), True),
 ]
 
 # The rules of AG-2 that JSON Schema cannot express (E20b §1 and the decisions of the coordinator): they pass the schema and
@@ -2404,6 +2459,14 @@ V10_ENGINE_ONLY_TABLE += [
     ("bbar_fill with a drawdown", _both(_drawdown(), _mat(bbar_fill=True)), "materials[0].bbar_fill es incompatible con analysis.rapid_drawdown"),
     ("a marked udl with a drawdown", _both(_drawdown(), _load0(excess_pore_pressure=True)), "loads[0].excess_pore_pressure es incompatible con analysis.rapid_drawdown"),
     ("janbu with a drawdown", _both(_drawdown(), lambda m: m["analysis"].update(methods=["bishop", "janbu_simplified"])), 'analysis.methods: "janbu_simplified" no se admite con analysis.rapid_drawdown'),
+    # E20c §3: `dry` with `bbar` relates the material with `analysis.rapid_drawdown`, so the schema cannot forbid it in
+    # the material: without `rapid_drawdown` the engine accepts the document (the rows `dry with bbar, without a drawdown`
+    # of the table above). With `duncan_3_stage` the error of the method comes first (`bbar with the method
+    # duncan_3_stage`); with `bbar`, `bbar: 0` is not neutral: the material keeps the pressure of before.
+    ("dry with bbar in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(piezometric="dry", bbar=1.0)),
+     'materials[0] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)'),
+    ("dry with bbar 0 in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(piezometric="dry", bbar=0)),
+     'materials[0] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)'),
 ]
 
 
@@ -2439,11 +2502,19 @@ def test_the_0_10_schema_keeps_the_0_9_one():
     assert set(SCHEMA_10["$defs"]["water"]["properties"]) - set(SCHEMA_09["$defs"]["water"]["properties"]) == {
         "piezometrics", "pore_grids"}
     assert set(SCHEMA_10["$defs"]["udl"]["properties"]) - set(SCHEMA_09["$defs"]["udl"]["properties"]) == {"excess_pore_pressure"}
-    # AG-2 (E20b §1): `analysis` grows only by `rapid_drawdown`, and `material` adds one rule more at the end of its `allOf`
+    # AG-2 (E20b §1): `analysis` grows only by `rapid_drawdown`, and `material` adds its rules at the end of its `allOf`:
+    # the one of the model (E20b §1) and the three of E20c §2-§3 (the envelope against `joints`, `anisotropy` and `dry`)
     assert set(SCHEMA_10["$defs"]["analysis"]["properties"]) - set(SCHEMA_09["$defs"]["analysis"]["properties"]) == {"rapid_drawdown"}
     mat_all = SCHEMA_10["$defs"]["material"].get("allOf", [])
-    assert len(mat_all) == len(SCHEMA_09["$defs"]["material"].get("allOf", [])) + 4   # three of AG-1 (F10.2) and the one of AG-2, at the end
-    assert mat_all[-1]["if"]["required"] == ["drawdown"] and mat_all[-1]["then"]["properties"]["model"] == {"const": "mohr_coulomb"}
+    old_all = SCHEMA_09["$defs"]["material"].get("allOf", [])
+    assert len(mat_all) == len(old_all) + 7   # three of AG-1 (F10.2), the one of AG-2 and the three of E20c, at the end
+    ag2 = mat_all[len(old_all) + 3]
+    assert ag2["if"]["required"] == ["drawdown"] and ag2["then"]["properties"]["model"] == {"const": "mohr_coulomb"}
+    e20c = mat_all[len(old_all) + 4:]
+    assert [rule["if"]["required"] for rule in e20c] == [["drawdown", "joints"], ["drawdown", "anisotropy"], ["drawdown", "piezometric"]]
+    assert all(rule["then"] is False and rule["if"]["properties"]["drawdown"] == {"type": "object"} for rule in e20c)
+    assert e20c[0]["if"]["properties"]["joints"] == {"type": "array"} and e20c[1]["if"]["properties"]["anisotropy"] == {"type": "array"}
+    assert e20c[2]["if"]["properties"]["piezometric"] == {"const": "dry"}
     for name in ("rapid_drawdown", "drawdown"):
         assert SCHEMA_10["$defs"][name]["additionalProperties"] is False, name
     # the target of the shift is the only branch of `prob_target` that grows
@@ -2491,6 +2562,38 @@ def test_v0_10_engine_only_rules_pass_the_schema_and_fail_in_the_engine(name, mu
     assert _errors(model, SCHEMA_10) == [], name
     ok, err = _engine_accepts(model, tmp_path)
     assert not ok and "InvalidModel" in err and text in err, (name, err)
+
+
+# (field, a present value, the empty list when the field is a list): the three fields of E20c §2-§3 that do not go with
+# the envelope of the same material.
+_E20C_FIELDS = [
+    ("joints", [_joint()], []),
+    ("anisotropy", _ANISO, []),
+    ("piezometric", "dry", None),
+]
+
+
+@pytest.mark.parametrize("field,present,empty", _E20C_FIELDS, ids=[row[0] for row in _E20C_FIELDS])
+def test_the_e20c_rules_of_the_material_agree_with_the_engine_value_by_value(field, present, empty, tmp_path):
+    """E20c §2-§3 in the schema and in the engine, value by value: the document is rejected only when the envelope is an
+    object and the other field is present in the SAME material. A `null` is absent for both; an empty list is present for
+    the engine (`is_some`) and is out of the ranges of 0.8 for both, so both reject it with or without an envelope; in
+    another material the field does not reach the envelope. `dry` with `bbar` is not here: it is a cross rule (it needs
+    `analysis.rapid_drawdown`), see the tables."""
+    others = [(_DEL, "absent"), (None, "absent"), (present, "same material")]
+    others += [(empty, "always")] if empty is not None else []
+    for envelope in (_DEL, None, _ENV):
+        for other, kind in others:
+            model = _prepare_v10(_both(_no_seismic, _rd(), _mat(drawdown=envelope), _mat(**{field: other})))
+            expected = kind == "always" or (kind == "same material" and envelope == _ENV)
+            assert (_errors(model, SCHEMA_10) == []) != expected, (envelope, other, _errors(model, SCHEMA_10)[:1])
+            ok, err = _engine_accepts(model, tmp_path)
+            assert ok != expected, (envelope, other, err)
+    # the same field in another material is another rule: it does not reach the envelope
+    model = _prepare_v10(_both(_drawdown(), _mat1(**{field: present})))
+    assert _errors(model, SCHEMA_10) == []
+    ok, err = _engine_accepts(model, tmp_path)
+    assert ok, err
 
 
 @pytest.mark.parametrize("field,mutate,olds", V10_FIELD_TABLE, ids=[row[0] for row in V10_FIELD_TABLE])
