@@ -719,7 +719,19 @@ pub(crate) fn analyze_method(
                 reinforcement_forces: Vec::new(),
                 tension_crack: None,
                 strength: None,
-                rapid_drawdown: None,
+                // E20b §7: with a drawdown the block is always there; no stage ran on a surface that cannot be fitted.
+                rapid_drawdown: analysis.rapid_drawdown.as_ref().map(|spec| {
+                    report::RapidDrawdownReport {
+                        method: spec.method,
+                        stages: Vec::new(),
+                        fos_final: None,
+                        governing_stage: None,
+                        drained_slices: 0,
+                        kc_clamped: 0,
+                        kc_fallback: 0,
+                        u_clipped: 0,
+                    }
+                }),
             });
         }
     };

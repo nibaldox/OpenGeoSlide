@@ -702,3 +702,45 @@ fn e20b_the_notes_of_the_dww_say_what_happened() {
     assert!(rel(f(&stages[1]["fos"]), f(&s["fos"])) < 1e-12, "{n}");
     assert_eq!(n["rapid_drawdown"]["governing_stage"], json!(2));
 }
+
+// --------------------------------------------------------------------------------------------------- fixed polyline
+
+/// A fixed polyline runs its stages like a circle (Spencer; Bishop is for circles only), and one that cannot be fitted to
+/// the ground gives the method `invalid` with its reason, no slices and the block `rapid_drawdown` without stages: with a
+/// drawdown every `results[]` carries the block.
+#[test]
+fn e20b_a_fixed_polyline_runs_its_stages_or_says_why() {
+    let mut doc = usace("duncan_3_stage");
+    doc["analysis"]["methods"] = json!(["spencer"]);
+    doc["analysis"]["surface"] =
+        json!({"type": "polyline", "points": [[60, 20], [150, 0], [250, 10], [360, 100]]});
+    let r = only(&doc);
+    assert_eq!(r["status"], json!("converged"), "{r}");
+    let block = &r["rapid_drawdown"];
+    assert_eq!(block["stages"].as_array().unwrap().len(), 3, "{r}");
+    assert_eq!(block["governing_stage"], json!(3));
+    assert_eq!(r["fos"], block["fos_final"]);
+    assert!(r["slices"].as_array().unwrap().len() > 12, "{r}");
+
+    let mut far = usace("duncan_3_stage");
+    far["analysis"]["methods"] = json!(["spencer"]);
+    far["analysis"]["surface"] =
+        json!({"type": "polyline", "points": [[10, 50], [100, 20], [300, 5], [500, -10]]});
+    let r = only(&far);
+    assert_eq!(r["status"], json!("invalid"), "{r}");
+    assert_eq!(r["fos"], Value::Null);
+    assert_eq!(r["slices"].as_array().unwrap().len(), 0, "{r}");
+    assert!(
+        r["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w == "polyline_no_ground_crossing"),
+        "{r}"
+    );
+    let block = &r["rapid_drawdown"];
+    assert_eq!(block["method"], json!("duncan_3_stage"));
+    assert_eq!(block["stages"].as_array().unwrap().len(), 0, "{r}");
+    assert_eq!(block["fos_final"], Value::Null);
+    assert_eq!(block["governing_stage"], Value::Null);
+}
