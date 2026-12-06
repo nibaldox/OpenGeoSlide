@@ -250,14 +250,21 @@ cifras de X57. Hasta entonces ningún escritor toca el desembalse.
 X56/`, más `INDEX.json`. Una fila es:
 
 ```jsonc
-{ "id": "hu_V082c_N400", "capability": "hu", "gate": "oracle" | "published" | "identity" | "diagnostic",
+{ "id": "hu_V082c_N400", "capability": "hu",
+  "gate": "oracle" | "published" | "identity" | "monotonic" | "equilibrium" | "diagnostic",
   "model": { … documento v0.10 completo: analysis.surface fijo (o search), analysis.slices, analysis.methods … },
   "expected": { "method": "bishop", "fos": 1.39583, "rel_tol": 1e-3 },
   "identity": { "reference_model": { … }, "compare": "report_bytes" | "fos_rel", "tol": 0 },
+  "series": [ { … modelo … }, … ], "expect": "non_increasing",          // solo gate = monotonic
+  "methods": ["spencer", "morgenstern_price"], "residual_tol": 1e-6,     // solo gate = equilibrium
   "oracle": { "program": "cslope", "version": "0.1.0", "source": "0f07e7a", "settings": { … }, "fos": …, "n_slices": … },
   "published": { "value": …, "source": "…", "method": "…" } | null,
   "prototype": { "fos": …, "n_slices": … }, "provenance": "…", "notes": "…" }
 ```
+
+Las filas de oráculo usan **N = 400** dovelas en ambos programas: el piso de la comparación queda en ≈ 6e-5, y con
+N = 50 el reparto distinto de dovelas da hasta 2e-3 sin ninguna regla nueva (X56 §0). La cifra del prototipo se
+registra y se imprime junto a la del motor, sin aseverarse.
 
 Criterios (el motor, no el prototipo; un número de dovelas por fila, elegido donde el piso de la comparación esté bajo
 el criterio):
