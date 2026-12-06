@@ -84,9 +84,11 @@ resuelta una vez por modelo. El TIN se construye incrementalmente y localiza con
 (`O(T)` por consulta, `O(n²)` la inserción); no se ha tocado.
 
 Sobre-rechazo conocido (E20e-N3, baja): en `tin`, una consulta a menos de `MIN_ORIENT = 2^-480` de una arista, como
-`(1e-150, 0.5)` en el triángulo unidad, no puede calcular el valor exacto del determinante y se rechaza, mientras que
-`tps` la acepta; a `1e-145` de una arista ambos rechazan. Son coordenadas sin sentido físico; no se ha relajado el
-dominio seguro de las expansiones para admitirlas.
+`(1e-150, 0.5)` o `(1e-145, 0.5)` en el triángulo unidad, no puede calcular el valor exacto del determinante y se
+rechaza, mientras que `tps` la acepta (2,0 exacto en ambos); a `1e-140` de la arista ambos responden. Son coordenadas
+sin sentido físico; no se ha relajado el dominio seguro de las expansiones para admitirlas. TIN es además bit a bit
+exacto en campos lineales; TPS reproduce los polinomios de grado 1 con un error de unos ulp (2,69999999999999973 en
+`(0.3, 0.7)` del triángulo unidad, dentro de su cota).
 
 La rama solo implementa la preparación de grillas: el consumidor de presión de la ola paralela aún debe integrar la
 nueva firma fallible y propagar el error hasta el resultado de análisis, sin reemplazarlo por `outside`, cero o un
