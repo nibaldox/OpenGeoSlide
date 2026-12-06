@@ -32,9 +32,10 @@
 //!   un documento que declara `pore_grid`: la fila se reporta como «valida; `prepare` llega al stub AG-W1c». Cualquier
 //!   otro pánico o error falla. Cuando W1c implemente `build`, la tolerancia deja de aplicarse sola y `prepare` tiene
 //!   que pasar entero.
-//! - `ag_filas_red` y `ag2_filas_red` (rojas hasta que lleguen las olas 1 y 2): corren cada fila dentro de `catch_unwind`,
-//!   imprimen la tabla `id | puerta | esperado | motor | estado` y fallan si alguna fila de aceptación no queda en `ok`. El
-//!   estado `RED(AG-W1x)` o `RED(AG-W2)` (el stub nombrado) es el esperado hoy; `FALLA` es una aserción que no se cumple;
+//! - `ag_filas_red` (roja hasta que llegue la ola 1) y `ag2_filas` (verde desde AG-W2: 15 ok y 2 diag): corren cada fila
+//!   dentro de `catch_unwind`, imprimen la tabla `id | puerta | esperado | motor | estado` y fallan si alguna fila de
+//!   aceptación no queda en `ok`. El estado `RED(AG-W1x)` o `RED(AG-W2)` (el stub nombrado) es el esperado hoy en las filas
+//!   de AG-1; `FALLA` es una aserción que no se cumple;
 //!   `ERROR` es cualquier otra cosa (un error del motor o un pánico que no es el stub), y es un defecto de la fila o del
 //!   motor, no un RED.
 //!
@@ -1128,7 +1129,7 @@ fn ag2_filas_parse_and_validate() {
 }
 
 #[test]
-fn ag2_filas_red() {
+fn ag2_filas() {
     red(&ag2_filas_dir());
 }
 

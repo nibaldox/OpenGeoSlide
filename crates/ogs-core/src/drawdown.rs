@@ -50,7 +50,8 @@ fn invalid(msg: impl Into<String>) -> OgsError {
 /// 4. the method decides which field is read: `drawdown` does not go with `"bbar"`, `bbar` does not go with
 ///    `duncan_3_stage` or `usace_2_stage`;
 /// 5. one source of `u`: no material with `piezometric` (other than `"dry"`), `pore_grid`, `ru` or `hu`, and no
-///    `water.piezometrics` or `water.pore_grids` with entries;
+///    `water.piezometrics` or `water.pore_grids` with entries; a `"dry"` material carries no `unit_weight_sat` (its weight
+///    rule of F10.2.5 is AG-W1a; the orchestration of W2 only keeps it dry, see [`dry`]);
 /// 6. the incompatibles: `analysis.seismic` with `kh` or `kv` ≠ 0, `reinforcements`, the tension crack,
 ///    `analysis.probabilistic`, `bbar_fill`, `excess_pore_pressure`, and any method other than `bishop`, `spencer` and
 ///    `morgenstern_price`.
@@ -128,6 +129,14 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
         {
             return Err(invalid(format!(
                 "{one_source}: materials[{i}].piezometric \"{id}\" no se admite (solo \"{PIEZOMETRIC_DRY}\")"
+            )));
+        }
+        // E20b §1 allows `piezometric: "dry"`, that «counts the same before and after»: the material stays dry (u = 0) in
+        // every stage, which the orchestration applies. Its weight rule with `unit_weight_sat` (F10.2.5: `dry`, γ) is
+        // AG-W1a, not here; rather than weighing it γsat under the line of the stage, the document is rejected.
+        if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) && m.unit_weight_sat.is_some() {
+            return Err(invalid(format!(
+                "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
             )));
         }
         for (field, present) in [
@@ -555,6 +564,11 @@ fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut,
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
     let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv);
+    for s in slices.iter_mut() {
+        if !methods::is_inert(s) && dry(req.model, s.material) {
+            s.pore_pressure = 0.0;
+        }
+    }
     let shansep = crate::shansep::apply(pm, case.kv, &mut slices).map_err(SurfaceError::Shansep)?;
     Ok(Cut {
         slices,
@@ -562,6 +576,13 @@ fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut,
         ponded,
         shansep,
     })
+}
+
+/// E20b §1: `piezometric: "dry"` is allowed with a drawdown and «counts the same before and after»: the material is dry
+/// (`u = 0`) in every stage. The v0.9 rule of the slicer (the only one a stage model carries, see [`stage_model`]) would
+/// give it the line of the stage, so [`cut`] and the `B̄` drawdown set its `u` to 0 themselves.
+fn dry(model: &Model, material: usize) -> bool {
+    model.materials[material].piezometric.as_deref() == Some(PIEZOMETRIC_DRY)
 }
 
 /// Whether the two slicings share the partition (`X57_lib.py::rapid_drawdown`: the same `x_left` and `x_right` within
@@ -705,7 +726,8 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
     let gamma_w = after_pm.gamma_w;
     let mut u_clipped = 0_usize;
     for s in cut.slices.iter_mut() {
-        if methods::is_inert(s) {
+        if methods::is_inert(s) || dry(req.model, s.material) {
+            // A dry material has no water to withdraw: it stays at `u = 0`, and a `bbar` on it is inert.
             continue;
         }
         let Some(bbar) = req.model.materials[s.material].bbar else {
@@ -715,15 +737,9 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
         let y_base = 0.5 * (s.y_base_left + s.y_base_right);
         let y_before = line_y(before_line, x_mid).unwrap_or(0.0);
         let y_after = line_y(after_line, x_mid).unwrap_or(0.0);
-        let ground = s.y_top_mid;
-        // u_antes: the rule of the line at the midpoint of the base (F10.2.3).
-        let u_before = gamma_w * (y_before - y_base).max(0.0);
-        let removed = (y_before - ground).max(0.0) - (y_after - ground).max(0.0);
-        let u = u_before - bbar * gamma_w * removed;
-        if u < 0.0 {
-            u_clipped += 1;
-        }
-        s.pore_pressure = u.max(0.0);
+        let (u, clipped) = bbar_pressure(bbar, gamma_w, y_before, y_after, s.y_top_mid, y_base);
+        u_clipped += usize::from(clipped);
+        s.pore_pressure = u;
         s.pore_excess = 0.0;
     }
     let Cut {
@@ -768,6 +784,26 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
         strength,
         truncated,
     })
+}
+
+/// The `u` of the `B̄` drawdown at the midpoint of the base of a slice (E20b §6): `u = u_antes − B̄·γw·Δh`, with
+/// `u_antes = γw·máx(0, y_antes − y_base)` (the rule of the line, F10.2.3) and
+/// `Δh = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno)`, the column of ponded water withdrawn over the
+/// ground, both lines evaluated at the midpoint. The result is clipped to `u ≥ 0`, and the flag says whether it was (the
+/// warning `rapid_drawdown_u_clipped`). With `B̄ ∈ [0, 1]` (the range of the validator) `B̄·Δh ≤ u_antes/γw` in every soil
+/// slice, so the clipping is a guard; it is never silent.
+pub(crate) fn bbar_pressure(
+    bbar: f64,
+    gamma_w: f64,
+    y_before: f64,
+    y_after: f64,
+    y_ground: f64,
+    y_base: f64,
+) -> (f64, bool) {
+    let u_before = gamma_w * (y_before - y_base).max(0.0);
+    let removed = (y_before - y_ground).max(0.0) - (y_after - y_ground).max(0.0);
+    let u = u_before - bbar * gamma_w * removed;
+    if u < 0.0 { (0.0, true) } else { (u, false) }
 }
 
 /// The stages of the DWW (three) and of the composite envelope of 1970 (two) (E20b §2 to §5).
@@ -1004,4 +1040,42 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
         strength,
         truncated: !cut_after_notes.is_empty(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bbar_one_leaves_the_hydrostatic_of_the_ground() {
+        let close = |got: f64, want: f64| {
+            assert!(
+                (got - want).abs() < 1e-9 * want.abs().max(1.0),
+                "{got} vs {want}"
+            )
+        };
+        // Slide2 #100 in feet: the pool goes from 100 to 0 over a face at 50; B̄ = 1 leaves the water table on the face.
+        let (u, clipped) = bbar_pressure(1.0, 62.4, 100.0, 0.0, 50.0, 10.0);
+        close(u, 62.4 * 40.0);
+        assert!(!clipped);
+        // B̄ = 0 keeps the pressure of before; nothing is withdrawn over a ground above the pool of before.
+        let (u, clipped) = bbar_pressure(0.0, 62.4, 100.0, 0.0, 50.0, 10.0);
+        close(u, 62.4 * 90.0);
+        assert!(!clipped);
+        let (u, _) = bbar_pressure(1.0, 62.4, 20.0, 0.0, 50.0, 10.0);
+        close(u, 62.4 * 10.0);
+        // Water left over the ground (El. 70 over a face at 50): only the column that actually went is withdrawn.
+        let (u, _) = bbar_pressure(1.0, 62.4, 100.0, 70.0, 50.0, 10.0);
+        close(u, 62.4 * 60.0);
+        // The guard: a B̄ over 1 (outside the validator) would give a negative u, which is clipped and flagged.
+        let (u, clipped) = bbar_pressure(200.0, 62.4, 100.0, 0.0, 99.0, 0.0);
+        assert_eq!((u, clipped), (0.0, true));
+        // With B̄ ≤ 1 the raw value never goes negative on a soil slice (base under the ground).
+        for bbar in [0.0, 0.3, 1.0] {
+            for (ground, base) in [(99.0, 0.0), (50.0, 49.9), (10.0, 9.9)] {
+                let (u, clipped) = bbar_pressure(bbar, 62.4, 100.0, 0.0, ground, base);
+                assert!(!clipped && u >= 0.0, "{bbar} {ground} {base}: {u}");
+            }
+        }
+    }
 }
