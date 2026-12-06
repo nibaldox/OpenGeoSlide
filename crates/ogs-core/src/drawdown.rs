@@ -750,6 +750,15 @@ fn stage_entry(stage: u32, result: &MethodResult) -> RapidDrawdownStage {
     }
 }
 
+/// `fos_final` and `governing_stage` of the block from the result of the stage that governs (E20c §5): both only when
+/// that stage converged with a finite factor; otherwise `None`, and the state of every stage stays in `stages`. Before
+/// E20c §5 a stage 2 or 3 that failed left `governing_stage` set (and a `NotConverged` Bishop, whose value is the
+/// midpoint of its bisection, was reported as `fos_final`).
+fn final_of(result: &MethodResult, governing: u32) -> (Option<f64>, Option<u32>) {
+    let ok = result.status == SolveStatus::Converged && result.fos.is_finite();
+    (ok.then_some(result.fos), ok.then_some(governing))
+}
+
 /// The notes of the model on the slices of the governing stage, in the order of `analyze_method` without a drawdown:
 /// the water over the ground (E15l-5), a load that acts on no slice (E12b), a base in a rigid wall (MB-E35) and the ends
 /// of a searched surface (E11d′). The `WATER_UNIT_WEIGHT_DEFAULT` and the codes of the solver are added by
@@ -869,13 +878,15 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
         push_once(&mut notes, NO_UNDRAINED);
     }
     let stages = vec![stage_entry(1, &result)];
-    let fos_final = result.fos.is_finite().then_some(result.fos);
+    // E20c §5: a solve that did not converge keeps its value and its state in `stages[0]`, but it is no result: the
+    // block has no final factor and no governing stage, as when stage 1 of the DWW fails.
+    let (fos_final, governing_stage) = final_of(&result, 1);
     Ok(SurfaceOutcome {
         report: RapidDrawdownReport {
             method: RapidDrawdownMethod::Bbar,
             stages,
             fos_final,
-            governing_stage: Some(1),
+            governing_stage,
             drained_slices: 0,
             kc_clamped: 0,
             kc_fallback: 0,
@@ -1129,13 +1140,13 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
     if shansep_after.nonpositive_stress {
         push_once(&mut notes_out, crate::shansep::SHANSEP_NONPOSITIVE_STRESS);
     }
-    let fos_final = result.fos.is_finite().then_some(result.fos);
+    let (fos_final, governing_stage) = final_of(&result, governing);
     Ok(SurfaceOutcome {
         report: RapidDrawdownReport {
             method,
             stages,
             fos_final,
-            governing_stage: Some(governing),
+            governing_stage,
             drained_slices,
             kc_clamped,
             kc_fallback,

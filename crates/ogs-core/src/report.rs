@@ -181,9 +181,11 @@ pub struct RapidDrawdownReport {
     pub method: RapidDrawdownMethod,
     /// Every stage that ran, in order.
     pub stages: Vec<RapidDrawdownStage>,
-    /// The final factor of safety: `F₃` when stage 3 ran, else `F₂`; `null` when it is not finite.
+    /// The final factor of safety: `F₃` when stage 3 ran, else `F₂`; `null` when the stage that governs did not
+    /// converge or its factor is not finite (E20c §5: the state of each stage stays in `stages`).
     pub fos_final: Option<f64>,
-    /// The stage that governs the final factor of safety (`None` when stage 1 did not converge).
+    /// The stage that governs the final factor of safety (`None` when the stage that governs did not converge, stage 1
+    /// included; E20c §5).
     pub governing_stage: Option<u32>,
     /// Slices of materials with `drawdown` that stage 3 moved to drained.
     pub drained_slices: usize,
