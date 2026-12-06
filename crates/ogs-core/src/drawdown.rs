@@ -828,16 +828,29 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
 /// of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5 (`bbar_fill` and
 /// `excess_pore_pressure` are incompatible with a drawdown, E20b §1). The `u` of B̄ is the rule of the stage
 /// ([`StageRule`]): it reaches the contact before the choice of the material, and every slice before SHANSEP (E20c §4).
+/// With some material with `bbar` the line of before is read at the midpoint of each slice, so its vertices inside the
+/// model are edges of a slice too (F10.2.4, E20c §5); without any, the line of before changes nothing and the
+/// partition is the one of the static analysis, so the identity of E20b §7 holds slice by slice.
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let mut after_pm = stage_model(req.pm, None);
     after_pm.stage_u = Some(StageRule::of(req));
+    let any_bbar = req.model.materials.iter().any(|m| m.bbar.is_some());
+    let with_breaks = req.load_case.with_extra_breaks(line_breaks(
+        &req.spec.piezometric_line_before,
+        after_pm.piezometric.as_deref(),
+    ));
+    let case = if any_bbar {
+        &with_breaks
+    } else {
+        req.load_case
+    };
     let Cut {
         mut slices,
         notes: slicing_notes,
         ponded,
         shansep,
         u_clipped,
-    } = cut(req, &after_pm, req.load_case)?;
+    } = cut(req, &after_pm, case)?;
     let truncated = !slicing_notes.is_empty();
     let (result, loop_report) =
         crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
@@ -852,7 +865,7 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
     if u_clipped > 0 {
         push_once(&mut notes, U_CLIPPED);
     }
-    if !req.model.materials.iter().any(|m| m.bbar.is_some()) {
+    if !any_bbar {
         push_once(&mut notes, NO_UNDRAINED);
     }
     let stages = vec![stage_entry(1, &result)];
