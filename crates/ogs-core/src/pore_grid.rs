@@ -262,7 +262,17 @@ impl PoreGridModel {
 
     /// The linear interpolation in the triangle `tri` (counter-clockwise), with the barycentric coordinates of `q`
     /// evaluated with the same exact arithmetic as the predicates (E20d §3). A query that coincides with a vertex gives
-    /// its `v` bit for bit; a query whose determinants cannot be evaluated gives `NaN`, never a wrong pressure.
+    /// its `v` bit for bit; a constant field gives its value bit for bit; the result is a convex combination of the
+    /// three values, so it never leaves `[min, max]` (E20e §1). A query whose determinants cannot be evaluated, or
+    /// whose value falls outside the range by more than the rounding budget of the computation, gives `NaN`, never a
+    /// wrong pressure.
+    ///
+    /// **The convex form (E20f §1).** The combination is anchored at the minimum: `min + Σ wᵢ·(vᵢ − min)`. Every
+    /// factor is non-negative (the weights are checked, `vᵢ − min ≥ 0` because rounding is monotone), so the sum is
+    /// non-negative and the result is never below `min`; on an edge whose two vertices carry the minimum (an isoline,
+    /// the common case of a grid read along a piezometric surface) the weight of the third vertex is exactly zero
+    /// and the result is `min` bit for bit. The old form `(Σ wᵢ·(vᵢ/M))·M` divided by the magnitude and rounded
+    /// `(1/49)·49` to `1 − ulp`, and the strict range check turned that ordinary rounding into `InvalidModel`.
     fn linear(&self, tri: [usize; 3], q: [f64; 2]) -> f64 {
         let (pa, pb, pc) = (
             self.points[tri[0]],
@@ -298,24 +308,37 @@ impl PoreGridModel {
         {
             return f64::NAN;
         }
-        if pa[2] == pb[2] && pa[2] == pc[2] {
+        // On an edge exactly one weight is zero (the determinants are exact); when its two vertices carry the same
+        // value (an isoline), that value, bit for bit, whether it is the minimum or the maximum of the triangle.
+        if weights[0] == 0.0 && pb[2] == pc[2] {
+            return pb[2];
+        }
+        if weights[1] == 0.0 && pa[2] == pc[2] {
             return pa[2];
         }
-        let magnitude = pa[2].abs().max(pb[2].abs()).max(pc[2].abs());
+        if weights[2] == 0.0 && pa[2] == pb[2] {
+            return pa[2];
+        }
+        let (min, max) = (pa[2].min(pb[2]).min(pc[2]), pa[2].max(pb[2]).max(pc[2]));
+        if min == max {
+            return pa[2];
+        }
+        let magnitude = min.abs().max(max.abs());
         if magnitude == 0.0 {
             return 0.0;
         }
-        let value = (weights[0] * (pa[2] / magnitude)
-            + weights[1] * (pb[2] / magnitude)
-            + weights[2] * (pc[2] / magnitude))
-            * magnitude;
-        let min = pa[2].min(pb[2]).min(pc[2]);
-        let max = pa[2].max(pb[2]).max(pc[2]);
-        if value < min || value > max {
-            f64::NAN
+        let (va, vb, vc) = (pa[2], pb[2], pc[2]);
+        let value = if (max - min).is_finite() {
+            min + (weights[0] * (va - min) + weights[1] * (vb - min) + weights[2] * (vc - min))
         } else {
-            value
-        }
+            // The range overflows `f64` (from a huge negative value to a huge positive one): every factor stays in
+            // `[-1, 1]` and the range check below has no anchor, only the budget.
+            (weights[0] * (va / magnitude)
+                + weights[1] * (vb / magnitude)
+                + weights[2] * (vc / magnitude))
+                * magnitude
+        };
+        convex_range(value, min, max)
     }
 
     /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ`, with `x̂ = (x − shift)/scale`, as SciPy evaluates
@@ -354,6 +377,32 @@ impl PoreGridModel {
             }
         }
         Some(true)
+    }
+}
+
+/// The rounding budget of the linear combination, as a multiple of [`f64::EPSILON`] and of the largest value `M` of
+/// the triangle (ε is the unit roundoff, `2^-53`, half of `f64::EPSILON`): the three exact determinants are rounded to
+/// `f64` (each component of their expansions is non-overlapping, so the relative error of `approx` is below `8ε`), the
+/// three divisions add `ε/2`, so `Σ|wᵢ − λᵢ| < 27ε` and the weights move the exact combination `V ∈ [min, max]` by at
+/// most `27ε·span ≤ 54ε·M`; the products and sums of the combination add `4ε·M`, the final rounding `ε/2·M`. The
+/// budget `64·f64::EPSILON·M = 128ε·M` is twice that bound, and no more.
+const CONVEX_BUDGET: f64 = 64.0;
+
+/// The end of [`PoreGridModel::linear`]: the exact interpolation is a convex combination of the three values, so it
+/// lies in `[min, max]`. A computed value outside the range by less than the rounding budget is that combination
+/// with its ordinary rounding, and the nearest end of the range is within the budget of the exact value: it is
+/// returned. A value outside by more is not a rounding but an error: `NaN` (E20e §1, E20f §1). Nothing is clipped
+/// silently beyond what the budget proves.
+fn convex_range(value: f64, min: f64, max: f64) -> f64 {
+    let budget = CONVEX_BUDGET * f64::EPSILON * min.abs().max(max.abs());
+    if !value.is_finite() || value < min - budget || value > max + budget {
+        f64::NAN
+    } else if value < min {
+        min
+    } else if value > max {
+        max
+    } else {
+        value
     }
 }
 
@@ -1660,6 +1709,46 @@ mod tests {
                 1,
                 "the hull turns at the vertex {i}"
             );
+        }
+    }
+
+    /// The range check accepts an ordinary rounding (a few ulps outside the range) and returns the end of the range,
+    /// which is then within the rounding budget of the exact value; a deviation beyond the budget is an error (E20f §1).
+    #[test]
+    fn the_convex_range_check_tolerates_rounding_and_nothing_else() {
+        let eps = f64::EPSILON;
+        // Within the budget: the end of the range, bit for bit.
+        assert_eq!(bits(convex_range(1.0 - eps, 1.0, 49.0)), bits(1.0));
+        assert_eq!(
+            bits(convex_range(49.0 * (1.0 + 2.0 * eps), 1.0, 49.0)),
+            bits(49.0)
+        );
+        assert_eq!(
+            bits(convex_range(-5.0 * (1.0 + 50.0 * eps), -5.0, 3.0)),
+            bits(-5.0)
+        );
+        assert!(convex_range(-5.0 * (1.0 + 100.0 * eps), -5.0, 3.0).is_nan());
+        assert_eq!(bits(convex_range(-5.0 + 0.0, -5.0, 3.0)), bits(-5.0));
+        assert_eq!(bits(convex_range(3.0, -5.0, 3.0)), bits(3.0));
+        // Inside: untouched.
+        assert_eq!(bits(convex_range(1.0 + 48.0 * 0.25, 1.0, 49.0)), bits(13.0));
+        // Beyond the budget (`128ε·49 ≈ 7e-13` below the minimum of 1): NaN, never a clipped value (the F01
+        // deviation was 31 % of the range).
+        assert!(convex_range(1.0 * (1.0 - 1e-12), 1.0, 49.0).is_nan());
+        assert!(convex_range(1.0 * (1.0 - 1e-11), 1.0, 49.0).is_nan());
+        assert!(convex_range(49.0 * (1.0 + 1e-11), 1.0, 49.0).is_nan());
+        assert!(convex_range(130.9895833333334, 100.0, 100.0).is_nan());
+        assert!(convex_range(f64::NAN, 1.0, 49.0).is_nan());
+        assert!(convex_range(f64::INFINITY, 1.0, f64::MAX).is_nan());
+        // The budget scales with the magnitude: at 1e300 the same relative deviations are decided the same way.
+        let m = 1e300;
+        assert_eq!(
+            bits(convex_range(49.0 * m * (1.0 + eps), m, 49.0 * m)),
+            bits(49.0 * m)
+        );
+        assert!(convex_range(49.0 * m * (1.0 + 1e-12), m, 49.0 * m).is_nan());
+        fn bits(v: f64) -> u64 {
+            v.to_bits()
         }
     }
 

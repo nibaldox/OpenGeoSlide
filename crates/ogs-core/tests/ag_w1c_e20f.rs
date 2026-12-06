@@ -9,9 +9,9 @@
 //!
 //! Los valores esperados del TPS vienen de `verification/tools/generate_ag_w1c_e20f_oracle.py` (`Decimal.from_float`
 //! con los mismos bits `f64`, 100 dígitos, dos precisiones coinciden), que imprime las constantes de este archivo.
+use ogs_core::OgsError;
 use ogs_core::model::{PoreGridSpec, PoreInterpolation, PoreOutside, PoreQuantity};
 use ogs_core::pore_grid::PoreGridModel;
-use ogs_core::OgsError;
 
 fn build(
     interpolation: PoreInterpolation,
@@ -32,7 +32,11 @@ fn tin(points: Vec<[f64; 3]>) -> PoreGridModel {
 }
 
 fn tps(points: Vec<[f64; 3]>) -> Result<PoreGridModel, String> {
-    build(PoreInterpolation::Tps, Some(PoreOutside::Extrapolate), points)
+    build(
+        PoreInterpolation::Tps,
+        Some(PoreOutside::Extrapolate),
+        points,
+    )
 }
 
 fn bits(v: f64) -> u64 {
@@ -47,7 +51,9 @@ fn bits(v: f64) -> u64 {
 fn e20f_1_an_ordinary_edge_with_the_minimum_value_is_exact() {
     let model = tin(vec![[0.0, 0.0, 1.0], [10.0, 0.0, 1.0], [0.0, 10.0, 49.0]]);
     for x in [1.0, 2.0, 3.0, 5.0, 7.0, 9.0, 2.5, 1e-3] {
-        let g = model.interpolate(x, 0.0).unwrap_or_else(|e| panic!("({x}, 0): {e:?}"));
+        let g = model
+            .interpolate(x, 0.0)
+            .unwrap_or_else(|e| panic!("({x}, 0): {e:?}"));
         assert!(g.inside_hull, "({x}, 0): {g:?}");
         assert_eq!(bits(g.value), bits(1.0), "({x}, 0): {g:?}");
     }
@@ -57,10 +63,20 @@ fn e20f_1_an_ordinary_edge_with_the_minimum_value_is_exact() {
 #[test]
 fn e20f_1_a_hydrostatic_grid_is_not_rejected_on_its_isolines() {
     let points: Vec<[f64; 3]> = (0..5)
-        .flat_map(|i| (0..5).map(move |j| [10.0 * i as f64, 10.0 * j as f64, 9.81 * (40.0 - 10.0 * j as f64)]))
+        .flat_map(|i| {
+            (0..5).map(move |j| {
+                [
+                    10.0 * i as f64,
+                    10.0 * j as f64,
+                    9.81 * (40.0 - 10.0 * j as f64),
+                ]
+            })
+        })
         .collect();
     let model = tin(points);
-    let g = model.interpolate(8.8, 30.0).unwrap_or_else(|e| panic!("(8.8, 30): {e:?}"));
+    let g = model
+        .interpolate(8.8, 30.0)
+        .unwrap_or_else(|e| panic!("(8.8, 30): {e:?}"));
     assert!(g.inside_hull);
     assert!((g.value - 98.1).abs() <= 1e-9 * 98.1, "{g:?}");
     // Every isoline of the grid, interior and exterior, queried off the nodes.
@@ -69,9 +85,14 @@ fn e20f_1_a_hydrostatic_grid_is_not_rejected_on_its_isolines() {
         for i in 0..23 {
             let (x, y) = (0.4 + 1.7 * i as f64, 10.0 * j as f64);
             let expected = 9.81 * (40.0 - y);
-            let g = model.interpolate(x, y).unwrap_or_else(|e| panic!("({x}, {y}): {e:?}"));
+            let g = model
+                .interpolate(x, y)
+                .unwrap_or_else(|e| panic!("({x}, {y}): {e:?}"));
             assert!(g.inside_hull, "({x}, {y}): {g:?}");
-            assert!((g.value - expected).abs() <= 4.0 * f64::EPSILON * expected.abs(), "({x}, {y}): {g:?} vs {expected}");
+            assert!(
+                (g.value - expected).abs() <= 4.0 * f64::EPSILON * expected.abs(),
+                "({x}, {y}): {g:?} vs {expected}"
+            );
             checked += 1;
         }
     }
@@ -83,23 +104,51 @@ fn e20f_1_a_hydrostatic_grid_is_not_rejected_on_its_isolines() {
 #[test]
 fn e20f_1_edges_where_two_vertices_tie_are_never_rejected_whatever_the_third_value() {
     let mut checked = 0;
-    for c in [2.0, 5.0, 49.0, 1e2, 1e6, 1e12, 1e300, -1.0, -49.0, -1e300, 1e-300, -1e-300, 0.0, 1.0 + 1e-15] {
+    for c in [
+        2.0,
+        5.0,
+        49.0,
+        1e2,
+        1e6,
+        1e12,
+        1e300,
+        -1.0,
+        -49.0,
+        -1e300,
+        1e-300,
+        -1e-300,
+        0.0,
+        1.0 + 1e-15,
+    ] {
         for (values, edge_value, tie_at_min) in [
             (vec![1.0, 1.0, c], 1.0, c >= 1.0),
             (vec![c, c, 1.0], c, 1.0 >= c),
         ] {
-            let model = tin(vec![[0.0, 0.0, values[0]], [10.0, 0.0, values[1]], [0.0, 10.0, values[2]]]);
+            let model = tin(vec![
+                [0.0, 0.0, values[0]],
+                [10.0, 0.0, values[1]],
+                [0.0, 10.0, values[2]],
+            ]);
             for k in 1..=9 {
                 let x = k as f64;
-                let g = model.interpolate(x, 0.0).unwrap_or_else(|e| panic!("{values:?} ({x}, 0): {e:?}"));
+                let g = model
+                    .interpolate(x, 0.0)
+                    .unwrap_or_else(|e| panic!("{values:?} ({x}, 0): {e:?}"));
                 assert!(g.inside_hull);
                 let error = (g.value - edge_value).abs();
                 if tie_at_min {
                     // Anchored at the minimum: exact, bit for bit.
-                    assert_eq!(bits(g.value), bits(edge_value), "{values:?} ({x}, 0): {g:?}");
+                    assert_eq!(
+                        bits(g.value),
+                        bits(edge_value),
+                        "{values:?} ({x}, 0): {g:?}"
+                    );
                 } else {
                     // The edge carries the maximum: within the rounding budget, never above it.
-                    assert!(g.value <= edge_value && error <= 8.0 * f64::EPSILON * edge_value.abs(), "{values:?} ({x}, 0): {g:?}");
+                    assert!(
+                        g.value <= edge_value && error <= 8.0 * f64::EPSILON * edge_value.abs(),
+                        "{values:?} ({x}, 0): {g:?}"
+                    );
                 }
                 checked += 1;
             }
@@ -113,17 +162,23 @@ fn e20f_1_edges_where_two_vertices_tie_are_never_rejected_whatever_the_third_val
 fn e20f_1_interior_and_other_edges_stay_in_the_convex_range() {
     let model = tin(vec![[0.0, 0.0, 1.0], [10.0, 0.0, 1.0], [0.0, 10.0, 49.0]]);
     // Interior points: the value is 1 + 48·λ_c, λ_c = y/10; the reference is the exact rational value.
-    for (x, y) in [(2.5, 2.5), (0.1, 7.3), (6.6, 3.3), (0.3, 0.05), (9.9, 0.1)] {
+    for (x, y) in [(2.5, 2.5), (0.1, 7.3), (6.6, 3.3), (0.3, 0.05), (9.5, 0.2)] {
         let g = model.interpolate(x, y).unwrap();
         let expected = 1.0 + 48.0 * (y / 10.0);
-        assert!(g.inside_hull && (g.value - expected).abs() <= 8.0 * f64::EPSILON * 49.0, "{g:?} vs {expected}");
+        assert!(
+            g.inside_hull && (g.value - expected).abs() <= 8.0 * f64::EPSILON * 49.0,
+            "{g:?} vs {expected}"
+        );
         assert!((1.0..=49.0).contains(&g.value), "{g:?}");
     }
     // The other two edges carry values between 1 and 49.
     for t in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0] {
         for q in [[10.0 * (1.0 - t), 10.0 * t], [0.0, 10.0 * (1.0 - t)]] {
             let g = model.interpolate(q[0], q[1]).unwrap();
-            assert!(g.inside_hull && g.value >= 1.0 && g.value <= 49.0, "{q:?}: {g:?}");
+            assert!(
+                g.inside_hull && g.value >= 1.0 && g.value <= 49.0,
+                "{q:?}: {g:?}"
+            );
         }
     }
     // A regular grid with the maximum on an isoline.
@@ -133,7 +188,10 @@ fn e20f_1_interior_and_other_edges_stay_in_the_convex_range() {
     let model = tin(points);
     for x in [0.2, 1.3, 2.7] {
         let g = model.interpolate(x, 0.0).unwrap();
-        assert!(g.inside_hull && (g.value - 50.0).abs() <= 4.0 * f64::EPSILON * 50.0, "{g:?}");
+        assert!(
+            g.inside_hull && (g.value - 50.0).abs() <= 4.0 * f64::EPSILON * 50.0,
+            "{g:?}"
+        );
     }
 }
 
@@ -141,22 +199,40 @@ fn e20f_1_interior_and_other_edges_stay_in_the_convex_range() {
 /// y una grilla cuyo rango desborda `f64` (de −1e308 a 1e308) se evalúa con la forma escalada sin salirse del rango.
 #[test]
 fn e20f_1_value_ranges_from_1e300_to_1e308_and_an_overflowing_span() {
-    let model = tin(vec![[0.0, 0.0, 100.0], [10.0, 0.0, 100.0], [0.0, 10.0, 1e308]]);
+    let model = tin(vec![
+        [0.0, 0.0, 100.0],
+        [10.0, 0.0, 100.0],
+        [0.0, 10.0, 1e308],
+    ]);
     let g = model.interpolate(3.0, 0.0).unwrap();
     assert!(g.inside_hull && bits(g.value) == bits(100.0), "{g:?}");
-    let model = tin(vec![[0.0, 0.0, 1e-300], [10.0, 0.0, 1e-300], [0.0, 10.0, 1e300]]);
+    let model = tin(vec![
+        [0.0, 0.0, 1e-300],
+        [10.0, 0.0, 1e-300],
+        [0.0, 10.0, 1e300],
+    ]);
     let g = model.interpolate(3.0, 0.0).unwrap();
     assert!(g.inside_hull && bits(g.value) == bits(1e-300), "{g:?}");
-    let model = tin(vec![[0.0, 0.0, -1e308], [10.0, 0.0, -1e308], [0.0, 10.0, 1e308]]);
+    let model = tin(vec![
+        [0.0, 0.0, -1e308],
+        [10.0, 0.0, -1e308],
+        [0.0, 10.0, 1e308],
+    ]);
     let g = model.interpolate(3.0, 0.0).unwrap();
     assert!(g.inside_hull && bits(g.value) == bits(-1e308), "{g:?}");
     // The span overflows: inside, the value is the scaled convex combination.
     let g = model.interpolate(2.5, 2.5).unwrap();
     let expected = -1e308 * 0.75 + 1e308 * 0.25;
-    assert!(g.inside_hull && (g.value - expected).abs() <= 1e-14 * 1e308, "{g:?} vs {expected}");
+    assert!(
+        g.inside_hull && (g.value - expected).abs() <= 1e-14 * 1e308,
+        "{g:?} vs {expected}"
+    );
     let g = model.interpolate(0.25, 0.25).unwrap();
     let expected = -1e308 * 0.975 + 1e308 * 0.025;
-    assert!(g.inside_hull && (g.value - expected).abs() <= 1e-14 * 1e308, "{g:?} vs {expected}");
+    assert!(
+        g.inside_hull && (g.value - expected).abs() <= 1e-14 * 1e308,
+        "{g:?} vs {expected}"
+    );
 }
 
 // ------------------------------------------------------------------------------------------- E20f §2 and §3
@@ -166,26 +242,44 @@ fn e20f_1_value_ranges_from_1e300_to_1e308_and_an_overflowing_span() {
 #[test]
 fn e20f_2_the_borehole_extrapolation_is_the_oracle_value_or_an_explicit_refusal() {
     let d = 1e-15;
-    let points = vec![[0.0, 0.0, 10.0], [25.0, d, 20.0], [50.0, 0.0, 35.0], [75.0, -d, 45.0], [100.0, 0.0, 60.0]];
+    let points = vec![
+        [0.0, 0.0, 10.0],
+        [25.0, d, 20.0],
+        [50.0, 0.0, 35.0],
+        [75.0, -d, 45.0],
+        [100.0, 0.0, 60.0],
+    ];
     match tps(points) {
         Err(why) => {
-            assert!(why.contains("la grilla 'e20f'") && why.contains("condicionad"), "{why}");
+            assert!(
+                why.contains("la grilla 'e20f'") && why.contains("condicionad"),
+                "{why}"
+            );
             println!("refused at build: {why}");
         }
         Ok(model) => match model.interpolate(50.0, 10.0) {
             Err(OgsError::InvalidModel(why)) => {
-                assert!(why.contains("la grilla 'e20f'") && why.contains("fiable"), "{why}");
+                assert!(
+                    why.contains("la grilla 'e20f'") && why.contains("fiable"),
+                    "{why}"
+                );
                 println!("refused at the query: {why}");
             }
             Err(other) => panic!("unexpected {other:?}"),
             Ok(g) => {
-                // Oracle (100 and 150 digits agree): 34.534110269223486…; (50, 50): 34.2287159…; (25, 0): 20.
+                // Oracle (100 and 150 digits agree): 34.53411026922348…; (50, 50): 34.2287159…; (25, 0): 20.
                 assert!(!g.inside_hull, "extrapolated: {g:?}");
-                assert!((g.value - 34.534110269223486).abs() <= 1e-9 * 50.0, "{g:?}");
+                assert!((g.value - 34.53411026922348).abs() <= 1e-9 * 50.0, "{g:?}");
                 let far = model.interpolate(50.0, 50.0).unwrap();
-                assert!((far.value - 34.228715924314706).abs() <= 1e-9 * 50.0, "{far:?}");
+                assert!(
+                    (far.value - 34.228715924314706).abs() <= 1e-9 * 50.0,
+                    "{far:?}"
+                );
                 let (u, inside) = model.pressure(9.81, 50.0, 10.0).unwrap();
-                assert!(!inside && (u - 34.534110269223486).abs() <= 1e-9 * 50.0, "{u}");
+                assert!(
+                    !inside && (u - 34.53411026922348).abs() <= 1e-9 * 50.0,
+                    "{u}"
+                );
             }
         },
     }
@@ -196,7 +290,13 @@ fn e20f_2_the_borehole_extrapolation_is_the_oracle_value_or_an_explicit_refusal(
 #[test]
 fn e20f_2_the_near_collinear_family_is_accurate_or_refused_for_every_offset() {
     for dy in [1e-8, 1e-10, 1e-12, 1e-13, 1e-14, 1e-15] {
-        let points = vec![[0.0, 0.0, 10.0], [25.0, dy, 20.0], [50.0, 0.0, 35.0], [75.0, -dy, 45.0], [100.0, 0.0, 60.0]];
+        let points = vec![
+            [0.0, 0.0, 10.0],
+            [25.0, dy, 20.0],
+            [50.0, 0.0, 35.0],
+            [75.0, -dy, 45.0],
+            [100.0, 0.0, 60.0],
+        ];
         match tps(points) {
             Err(why) => assert!(why.contains("condicionad"), "{why}"),
             Ok(model) => {
@@ -207,16 +307,24 @@ fn e20f_2_the_near_collinear_family_is_accurate_or_refused_for_every_offset() {
                     ([12.5, 0.0], 14.679607420710216),
                     ([50.0, 0.0], 35.0),
                 ] {
-                    let g = model.interpolate(q[0], q[1]).unwrap_or_else(|e| panic!("dy={dy:e} {q:?}: {e:?}"));
+                    let g = model
+                        .interpolate(q[0], q[1])
+                        .unwrap_or_else(|e| panic!("dy={dy:e} {q:?}: {e:?}"));
                     assert!(g.inside_hull, "dy={dy:e} {q:?}: {g:?}");
-                    assert!((g.value - expected).abs() <= 1e-9 * 50.0, "dy={dy:e} {q:?}: {g:?} vs {expected}");
+                    assert!(
+                        (g.value - expected).abs() <= 1e-9 * 50.0,
+                        "dy={dy:e} {q:?}: {g:?} vs {expected}"
+                    );
                 }
                 // Outside: the exact TPS does not depend on dy (to 1e-12); a wrong value is refused.
                 match model.interpolate(50.0, 10.0) {
                     Err(OgsError::InvalidModel(why)) => assert!(why.contains("fiable"), "{why}"),
                     Ok(g) => {
                         assert!(!g.inside_hull);
-                        assert!((g.value - 34.534110269223486).abs() <= 1e-9 * 50.0, "dy={dy:e}: {g:?}");
+                        assert!(
+                            (g.value - 34.53411026922348).abs() <= 1e-9 * 50.0,
+                            "dy={dy:e}: {g:?}"
+                        );
                     }
                     Err(other) => panic!("{other:?}"),
                 }
@@ -230,19 +338,67 @@ fn e20f_2_the_near_collinear_family_is_accurate_or_refused_for_every_offset() {
 /// hasta 90 % (extrapolado). Han de ser el oráculo o un rechazo explícito.
 #[test]
 fn e20f_3_the_close_pair_variants_offset_and_scaled_are_the_oracle_or_refused() {
-    let base = |d: f64| vec![[0.0, 0.0, 10.0], [10.0, 0.0, 20.0], [0.0, 10.0, 30.0], [10.0, 10.0, 40.0], [5.0, 5.0, 25.0], [5.0 + d, 5.0, 25.1]];
+    let base = |d: f64| {
+        vec![
+            [0.0, 0.0, 10.0],
+            [10.0, 0.0, 20.0],
+            [0.0, 10.0, 30.0],
+            [10.0, 10.0, 40.0],
+            [5.0, 5.0, 25.0],
+            [5.0 + d, 5.0, 25.1],
+        ]
+    };
     for (name, points, oracle_inside, oracle_far) in [
-        ("+1e6", base(3e-6).iter().map(|p| [p[0], p[1], p[2] + 1e6]).collect(), 996998.03602760898, 959578.10735654611),
-        ("x1e-4", base(3e-6).iter().map(|p| [p[0], p[1], p[2] * 1e-4]).collect(), -0.30019639730940744, -4.0421892652937910),
-        ("x1e-7 d=1e-7", vec![[0.0, 0.0, 1e-6], [10.0, 0.0, 2e-6], [0.0, 10.0, 3e-6], [10.0, 10.0, 4e-6], [5.0, 5.0, 2.5e-6], [5.0 + 1e-7, 5.0, 2.51e-6]], -0.0073807655227013882, -0.099556260597287222),
+        (
+            "+1e6",
+            base(3e-6)
+                .iter()
+                .map(|p| [p[0], p[1], p[2] + 1e6])
+                .collect(),
+            996998.036027609,
+            959578.1073565461,
+        ),
+        (
+            "x1e-4",
+            base(3e-6)
+                .iter()
+                .map(|p| [p[0], p[1], p[2] * 1e-4])
+                .collect(),
+            -0.30019639730940745,
+            -4.042189265293791,
+        ),
+        (
+            "x1e-7 d=1e-7",
+            [
+                [0.0, 0.0, 1e-6],
+                [10.0, 0.0, 2e-6],
+                [0.0, 10.0, 3e-6],
+                [10.0, 10.0, 4e-6],
+                [5.0, 5.0, 2.5e-6],
+                [5.0 + 1e-7, 5.0, 2.51e-6],
+            ]
+            .to_vec(),
+            -0.007380765522701388,
+            -0.09955626059728723,
+        ),
     ] {
         match tps(points) {
-            Err(why) => assert!(why.contains("la grilla 'e20f'") && why.contains("condicionad"), "{name}: {why}"),
+            Err(why) => assert!(
+                why.contains("la grilla 'e20f'") && why.contains("condicionad"),
+                "{name}: {why}"
+            ),
             Ok(model) => {
                 for (q, expected) in [([2.5, 2.5], oracle_inside), ([100.0, 100.0], oracle_far)] {
                     match model.interpolate(q[0], q[1]) {
-                        Err(OgsError::InvalidModel(why)) => assert!(why.contains("fiable"), "{name}: {why}"),
-                        Ok(g) => assert!((g.value - expected).abs() <= 1e-9 * 30.0 * expected.abs().max(1.0) / 30.0, "{name} {q:?}: {} vs {expected}", g.value),
+                        Err(OgsError::InvalidModel(why)) => {
+                            assert!(why.contains("fiable"), "{name}: {why}")
+                        }
+                        Ok(g) => assert!(
+                            (g.value - expected).abs()
+                                <= 1e-9 * 30.0 * expected.abs().max(1.0) / 30.0,
+                            "{name} {q:?}: {} vs {expected}",
+                            g.value
+                        ),
                         Err(other) => panic!("{name}: {other:?}"),
                     }
                 }
@@ -255,45 +411,106 @@ fn e20f_3_the_close_pair_variants_offset_and_scaled_are_the_oracle_or_refused() 
 /// y fuera; el par a 1e-4 (error real de 1e-8·S hacia adelante) se rechaza en la construcción.
 #[test]
 fn e20f_3_a_moderately_close_pair_is_accurate_and_a_tighter_one_is_refused() {
-    let close = |d: f64| vec![[0.0, 0.0, 10.0], [10.0, 0.0, 20.0], [0.0, 10.0, 30.0], [10.0, 10.0, 40.0], [5.0, 5.0, 25.0], [5.0 + d, 5.0, 25.1]];
+    let close = |d: f64| {
+        vec![
+            [0.0, 0.0, 10.0],
+            [10.0, 0.0, 20.0],
+            [0.0, 10.0, 30.0],
+            [10.0, 10.0, 40.0],
+            [5.0, 5.0, 25.0],
+            [5.0 + d, 5.0, 25.1],
+        ]
+    };
     let model = tps(close(1e-3)).expect("1 mm in a 10 m grid is a sound system");
-    for (q, expected) in [([2.5, 2.5], 2.8785367135363795), ([100.0, 100.0], 112.25714869090415), ([5.0, 5.0], 25.0)] {
-        let g = model.interpolate(q[0], q[1]).unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
-        assert!((g.value - expected).abs() <= 1e-9 * 30.0, "{q:?}: {} vs {expected}", g.value);
+    for (q, expected) in [
+        ([2.5, 2.5], 2.8785367135363793),
+        ([100.0, 100.0], 112.25714869090415),
+        ([5.0, 5.0], 25.0),
+    ] {
+        let g = model
+            .interpolate(q[0], q[1])
+            .unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
+        assert!(
+            (g.value - expected).abs() <= 1e-9 * 30.0,
+            "{q:?}: {} vs {expected}",
+            g.value
+        );
     }
-    let err = tps(close(1e-4)).expect_err("two points 0.1 mm apart with different values are numerically singular");
-    assert!(err.contains("la grilla 'e20f'") && err.contains("condicionad"), "{err}");
+    let err = tps(close(1e-4))
+        .expect_err("two points 0.1 mm apart with different values are numerically singular");
+    assert!(
+        err.contains("la grilla 'e20f'") && err.contains("condicionad"),
+        "{err}"
+    );
 }
 
 /// Los datos no cambian el condicionamiento: el mismo sistema con valores ×1e6, +1e6 o ×1e-7 da el mismo veredicto
 /// que sin transformar, y las variantes aceptadas reproducen el oráculo.
 #[test]
 fn e20f_3_the_verdict_does_not_depend_on_the_scale_or_offset_of_the_values() {
-    let base = vec![[0.0, 0.0, 10.0], [10.0, 0.0, 20.0], [0.0, 10.0, 30.0], [10.0, 10.0, 40.0], [5.0, 5.0, 25.0], [5.0 + 3e-6, 5.0, 25.1]];
+    let base = vec![
+        [0.0, 0.0, 10.0],
+        [10.0, 0.0, 20.0],
+        [0.0, 10.0, 30.0],
+        [10.0, 10.0, 40.0],
+        [5.0, 5.0, 25.0],
+        [5.0 + 3e-6, 5.0, 25.1],
+    ];
     let verdict = |points: Vec<[f64; 3]>| tps(points).is_err();
     assert!(verdict(base.clone()));
-    assert!(verdict(base.iter().map(|p| [p[0], p[1], p[2] * 1e6]).collect()));
-    assert!(verdict(base.iter().map(|p| [p[0], p[1], p[2] + 1e6]).collect()));
-    assert!(verdict(base.iter().map(|p| [p[0], p[1], p[2] * 1e-7]).collect()));
-    assert!(verdict(base.iter().map(|p| [p[0], p[1], p[2] * 1e300]).collect()));
+    assert!(verdict(
+        base.iter().map(|p| [p[0], p[1], p[2] * 1e6]).collect()
+    ));
+    assert!(verdict(
+        base.iter().map(|p| [p[0], p[1], p[2] + 1e6]).collect()
+    ));
+    assert!(verdict(
+        base.iter().map(|p| [p[0], p[1], p[2] * 1e-7]).collect()
+    ));
+    assert!(verdict(
+        base.iter().map(|p| [p[0], p[1], p[2] * 1e300]).collect()
+    ));
     // A sound system scaled by 1e-7 (the `.max(1.0)` floor of the old residual check hid a 3 % error): the oracle.
-    let points: Vec<[f64; 3]> = vec![[0.0, 0.0, 1.0], [10.0, 0.0, 2.0], [0.0, 10.0, 3.0], [10.0, 10.0, 4.0], [5.0, 5.0, 2.5], [5.0 + 1e-3, 5.0, 2.51]]
-        .iter()
-        .map(|p| [p[0], p[1], p[2] * 1e-7])
-        .collect();
+    let points: Vec<[f64; 3]> = [
+        [0.0, 0.0, 1.0],
+        [10.0, 0.0, 2.0],
+        [0.0, 10.0, 3.0],
+        [10.0, 10.0, 4.0],
+        [5.0, 5.0, 2.5],
+        [5.0 + 1e-3, 5.0, 2.51],
+    ]
+    .iter()
+    .map(|p| [p[0], p[1], p[2] * 1e-7])
+    .collect();
     let model = tps(points).expect("two points 1 mm apart in a 10 m grid are sound at any scale");
     let g = model.interpolate(2.5, 2.5).unwrap();
-    assert!((g.value - 2.8785367135361039e-7).abs() <= 1e-9 * 3e-7, "{g:?}");
+    assert!(
+        (g.value - 2.8785367135361037e-07).abs() <= 1e-9 * 3e-7,
+        "{g:?}"
+    );
 }
 
 /// Un error numérico de la spline es un `InvalidModel` que nombra la grilla, distinguible de `outside`.
 #[test]
 fn e20f_3_a_numerical_refusal_names_the_grid_and_is_not_an_outside_query() {
-    let points = vec![[0.0, 0.0, 10.0], [10.0, 0.0, 20.0], [0.0, 10.0, 30.0], [10.0, 10.0, 40.0], [5.0, 5.0, 25.0], [5.0 + 3e-6, 5.0, 25.1]];
+    let points = vec![
+        [0.0, 0.0, 10.0],
+        [10.0, 0.0, 20.0],
+        [0.0, 10.0, 30.0],
+        [10.0, 10.0, 40.0],
+        [5.0, 5.0, 25.0],
+        [5.0 + 3e-6, 5.0, 25.1],
+    ];
     let err = tps(points.clone()).expect_err("numerically singular");
     assert!(err.contains("la grilla 'e20f'"), "{err}");
-    assert!(!err.contains("fuera de la envolvente") && !err.contains("extrapola"), "{err}");
+    assert!(
+        !err.contains("fuera de la envolvente") && !err.contains("extrapola"),
+        "{err}"
+    );
     // The same with `outside = error`: still refused at build, never mistaken for `pore_grid_outside`.
     let err = build(PoreInterpolation::Tps, None, points).expect_err("numerically singular");
-    assert!(err.contains("la grilla 'e20f'") && err.contains("condicionad"), "{err}");
+    assert!(
+        err.contains("la grilla 'e20f'") && err.contains("condicionad"),
+        "{err}"
+    );
 }
