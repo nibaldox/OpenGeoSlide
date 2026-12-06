@@ -11,25 +11,37 @@
 //!   de las dovelas (las fuerzas entre dovelas se reconstruyen, no se leen del solver), `≤ residual_tol` (1e-6 por defecto);
 //! - `diagnostic`: solo corre e imprime; nunca falla.
 //!
-//! Dos pruebas:
+//! AG2-0 (E20b §7 y §8) agrega las filas del desembalse rápido, `docs/ag/contrato/filas_ag2/*.json` (directorio sustituible
+//! con `OGS_AG2_FILAS`), y dos puertas:
 //!
-//! - `ag_filas_parse_and_validate` (verde): cada documento de cada fila (`model`, `identity.reference_model`, `series[]`)
-//!   se lee con `serde_json::from_value::<Model>` y pasa la validación (`loads::validate_document`) **siempre**; después
-//!   corre `prepare` (la validación completa y la geometría, sin correr ningún método). El RED debe caer en el stub
-//!   (`not yet implemented: AG-W1x`), nunca en el lector.
+//! - `prototype`: como `oracle`, y además, cuando la fila los trae, `expected.stages` (`{ "1": F₁, "2": F₂, … }`) contra
+//!   `results[].rapid_drawdown.stages` con el mismo `rel_tol`, y `expected.warnings`, que deben estar en el informe del
+//!   método. `published` también compara las etapas cuando la fila las trae;
+//! - `bound`: en cada par de `pairs[]` (`model`, `reference_model`) y en cada método del modelo, `FS(model) ≤ factor·
+//!   FS(reference_model)`, con el `factor` de la fila; imprime el cociente máximo.
+//!
+//! Dos pruebas por directorio:
+//!
+//! - `ag_filas_parse_and_validate` y `ag2_filas_parse_and_validate` (verdes): cada documento de cada fila (`model`,
+//!   `identity.reference_model`, `series[]` y los `pairs[]` de la cota) se lee con `serde_json::from_value::<Model>` y pasa
+//!   la validación (`loads::validate_document`) **siempre**; después corre `prepare` (la validación completa y la geometría,
+//!   sin correr ningún método). El RED debe caer en el stub (`not yet implemented: AG-W1x` o `AG-W2`), nunca en el lector.
 //!
 //!   `prepare` llega hoy al stub `AG-W1c` (`PoreGridModel::build`) en los documentos con grilla de presión, porque
 //!   `PoreModel::from_model` construye la grilla que un material usa. Ese es el único pánico que se tolera, y solo en
 //!   un documento que declara `pore_grid`: la fila se reporta como «valida; `prepare` llega al stub AG-W1c». Cualquier
 //!   otro pánico o error falla. Cuando W1c implemente `build`, la tolerancia deja de aplicarse sola y `prepare` tiene
 //!   que pasar entero.
-//! - `ag_filas_red` (rojo hasta que lleguen las olas 1 y 2): corre cada fila dentro de `catch_unwind`, imprime la tabla
-//!   `id | puerta | esperado | motor | estado` y falla si alguna fila de aceptación no queda en `ok`. El estado `RED(AG-W1a)`
-//!   (el stub nombrado) es el esperado hoy; `FALLA` es una aserción que no se cumple; `ERROR` es cualquier otra cosa
-//!   (un error del motor o un pánico que no es el stub), y es un defecto de la fila o del motor, no un RED.
+//! - `ag_filas_red` y `ag2_filas_red` (rojas hasta que lleguen las olas 1 y 2): corren cada fila dentro de `catch_unwind`,
+//!   imprimen la tabla `id | puerta | esperado | motor | estado` y fallan si alguna fila de aceptación no queda en `ok`. El
+//!   estado `RED(AG-W1x)` o `RED(AG-W2)` (el stub nombrado) es el esperado hoy; `FALLA` es una aserción que no se cumple;
+//!   `ERROR` es cualquier otra cosa (un error del motor o un pánico que no es el stub), y es un defecto de la fila o del
+//!   motor, no un RED.
 //!
 //! Además, `the_gates_work_on_rows_the_engine_already_passes` prueba las puertas con filas del motor de hoy (sin campos
-//! v0.10), para que el RED de las olas no dependa de un arnés sin probar.
+//! v0.10), para que el RED de las olas no dependa de un arnés sin probar, y `ag2_base_ok_reproduces_the_static_factor`
+//! corrobora que el estático de cada fila AG2 (sin `rapid_drawdown`, `drawdown` ni `bbar`) da el FS que `base_ok.json`
+//! guardó del candidato.
 
 use ogs_core::geometry::PreparedModel;
 use ogs_core::loads::validate_document;
@@ -41,22 +53,59 @@ use ogs_core::{OgsError, Prepared, analyze, prepare};
 use serde_json::{Value, json};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Un solo hilo cambia el gancho de pánico a la vez (las pruebas de un binario corren en paralelo).
 static HOOK: Mutex<()> = Mutex::new(());
 
-/// Directorio de filas: `OGS_AG_FILAS`, o `docs/ag/contrato/filas` de la raíz del repositorio.
-fn filas_dir() -> PathBuf {
-    match std::env::var_os("OGS_AG_FILAS") {
+/// Directorio de filas: la variable de entorno `var`, o `default` bajo la raíz del repositorio.
+fn rows_dir(var: &str, default: &str) -> PathBuf {
+    match std::env::var_os(var) {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/ag/contrato/filas"),
+        None => PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(default),
     }
 }
 
-/// `(nombre de archivo sin extensión, contenido)` de cada fila del directorio, por orden de nombre. `INDEX.json` y los
-/// archivos que empiezan con `_` no son filas.
+/// Directorio de las filas de AG-1: `OGS_AG_FILAS`, o `docs/ag/contrato/filas`.
+fn filas_dir() -> PathBuf {
+    rows_dir("OGS_AG_FILAS", "docs/ag/contrato/filas")
+}
+
+/// Directorio de las filas de AG-2 (el desembalse rápido, E20b §8): `OGS_AG2_FILAS`, o `docs/ag/contrato/filas_ag2`.
+fn ag2_filas_dir() -> PathBuf {
+    rows_dir("OGS_AG2_FILAS", "docs/ag/contrato/filas_ag2")
+}
+
+/// `(id, puerta)` de cada entrada de `INDEX.json` del directorio (una lista de `{ "id", "gate", … }`), por orden de id.
+/// Vacío si el archivo no existe o no tiene esa forma.
+fn index_entries(dir: &Path) -> Vec<(String, String)> {
+    let Ok(text) = fs::read_to_string(dir.join("INDEX.json")) else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(list) = value.as_array() else {
+        return Vec::new();
+    };
+    let mut entries: Vec<(String, String)> = list
+        .iter()
+        .filter_map(|e| {
+            Some((
+                e["id"].as_str()?.to_string(),
+                e["gate"].as_str().unwrap_or("").to_string(),
+            ))
+        })
+        .collect();
+    entries.sort();
+    entries
+}
+
+/// `(nombre de archivo sin extensión, contenido)` de cada fila del directorio, por orden de nombre. `INDEX.json`,
+/// `base_ok.json` (el estático del candidato de AG-2) y los archivos que empiezan con `_` no son filas.
 fn load_rows(dir: &std::path::Path) -> Vec<(String, Value)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -66,7 +115,7 @@ fn load_rows(dir: &std::path::Path) -> Vec<(String, Value)> {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .filter(|p| {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            name != "INDEX.json" && !name.starts_with('_')
+            !matches!(name, "INDEX.json" | "base_ok.json") && !name.starts_with('_')
         })
         .collect();
     paths.sort();
@@ -94,7 +143,7 @@ enum Status {
     Ok,
     /// Una fila de diagnóstico: corrió y se imprimió.
     Diag,
-    /// Cayó en el stub nombrado de una ola (`AG-W1a`, `AG-W1b`, `AG-W1c`): el RED esperado.
+    /// Cayó en el stub nombrado de una ola (`AG-W1a`, `AG-W1b`, `AG-W1c`, `AG-W2`): el RED esperado.
     Red(String),
     /// La aserción de la fila no se cumple.
     Fail(String),
@@ -120,9 +169,9 @@ struct Outcome {
     status: Status,
 }
 
-/// El nombre del stub de una ola en el mensaje de un pánico (`not yet implemented: AG-W1a`).
+/// El nombre del stub de una ola en el mensaje de un pánico (`not yet implemented: AG-W1a`, `not yet implemented: AG-W2`).
 fn stub_name(message: &str) -> Option<String> {
-    let at = message.find("AG-W1")?;
+    let at = message.find("AG-W")?;
     let name: String = message[at..]
         .chars()
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
@@ -189,36 +238,299 @@ fn f(v: Option<f64>) -> String {
 
 // ---------------------------------------------------------------------------------------------------- las puertas
 
-fn gate_oracle(row: &Value) -> Outcome {
+/// Lo que una puerta de FS mira además del FS (`F10.11`, E20b §7 y §8).
+#[derive(Debug, Clone, Copy)]
+struct ExpectedChecks {
+    /// `expected.stages` contra `results[].rapid_drawdown.stages`, con el mismo `rel_tol`.
+    stages: bool,
+    /// `expected.warnings`: cada código debe estar en el informe del método.
+    warnings: bool,
+}
+
+/// Los métodos de `analysis.methods` de un documento (para la puerta `bound`); `["bishop"]` si no los declara.
+fn model_methods(model: &Value) -> Vec<String> {
+    model["analysis"]["methods"]
+        .as_array()
+        .map(|m| {
+            m.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_else(|| vec!["bishop".into()])
+}
+
+/// `expected.stages` (`{ "1": F₁, "2": F₂, … }`, por número de etapa) contra las etapas del bloque `rapid_drawdown` del
+/// método, con `rel_tol`; `Ok(None)` cuando la fila no trae etapas. Devuelve lo que se imprime bajo «motor».
+fn check_stages(expected: &Value, r: &MethodReport) -> Result<Option<String>, Status> {
+    let Some(stages) = expected["stages"].as_object().filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let tol = expected["rel_tol"].as_f64().unwrap_or(0.0);
+    let Some(block) = &r.rapid_drawdown else {
+        return Err(Status::Error(
+            "expected.stages: el informe del método no trae el bloque rapid_drawdown".into(),
+        ));
+    };
+    let mut keys: Vec<&String> = stages.keys().collect();
+    keys.sort_by_key(|k| k.parse::<u32>().unwrap_or(u32::MAX));
+    let mut shown = Vec::new();
+    for key in keys {
+        let stage: u32 = key.parse().map_err(|_| {
+            Status::Error(format!(
+                "expected.stages: la etapa {key:?} no es un número entero"
+            ))
+        })?;
+        let Some(want) = stages[key].as_f64() else {
+            return Err(Status::Error(format!(
+                "expected.stages[\"{key}\"] no es un número"
+            )));
+        };
+        let Some(got) = block.stages.iter().find(|s| s.stage == stage) else {
+            return Err(Status::Error(format!(
+                "el bloque rapid_drawdown no trae la etapa {stage}"
+            )));
+        };
+        let Some(got) = got.fos else {
+            return Err(Status::Error(format!(
+                "la etapa {stage} no dio FS ({:?})",
+                block
+                    .stages
+                    .iter()
+                    .find(|s| s.stage == stage)
+                    .map(|s| s.status)
+            )));
+        };
+        if (got - want).abs() / want.abs() > tol {
+            return Err(Status::Fail(format!(
+                "etapa {stage}: {got:.6} frente a {want:.6} (|Δ|/FS = {:.2e})",
+                (got - want).abs() / want.abs()
+            )));
+        }
+        shown.push(format!("{stage}: {got:.6}"));
+    }
+    Ok(Some(shown.join(", ")))
+}
+
+/// `expected.warnings`: cada código debe estar en los avisos del método. Nada cuando la fila no los trae.
+fn check_warnings(expected: &Value, r: &MethodReport) -> Result<(), Status> {
+    let Some(codes) = expected["warnings"].as_array() else {
+        return Ok(());
+    };
+    for code in codes {
+        let Some(code) = code.as_str() else {
+            return Err(Status::Error(
+                "expected.warnings: un código no es texto".into(),
+            ));
+        };
+        if !r.warnings.iter().any(|w| w == code) {
+            return Err(Status::Fail(format!("falta el aviso {code}")));
+        }
+    }
+    Ok(())
+}
+
+/// Compara el informe con `expected`: el FS del método con `rel_tol`, y las etapas y los avisos que `checks` pida. `Ok` con
+/// lo que se imprime bajo «motor»; `Err` con el estado de la fila.
+fn check_expected(
+    row: &Value,
+    report: &AnalysisReport,
+    method: &str,
+    checks: ExpectedChecks,
+) -> Result<String, Status> {
     let expected = &row["expected"];
     let (Some(want), Some(tol)) = (expected["fos"].as_f64(), expected["rel_tol"].as_f64()) else {
-        return Outcome {
-            expected: "—".into(),
-            engine: "—".into(),
-            status: Status::Error("la fila no trae expected.fos y expected.rel_tol".into()),
-        };
+        return Err(Status::Error(
+            "la fila no trae expected.fos y expected.rel_tol".into(),
+        ));
     };
+    let Some(r) = report.results.iter().find(|r| method_name(r) == method) else {
+        return Err(Status::Error(format!(
+            "el informe no trae el método {method}"
+        )));
+    };
+    let Some(got) = r.fos else {
+        return Err(Status::Error(format!(
+            "el método {method} no dio FS ({:?})",
+            r.status
+        )));
+    };
+    if (got - want).abs() / want.abs() > tol {
+        return Err(Status::Fail(format!(
+            "{got:.6}: |Δ|/FS = {:.2e}",
+            (got - want).abs() / want.abs()
+        )));
+    }
+    let mut shown = vec![format!("{got:.6}")];
+    if checks.stages
+        && let Some(text) = check_stages(expected, r)?
+    {
+        shown.push(format!("etapas {text}"));
+    }
+    checks
+        .warnings
+        .then(|| check_warnings(expected, r))
+        .transpose()?;
+    Ok(shown.join("; "))
+}
+
+/// Las puertas de FS (`oracle`, `published`, `prototype`): el FS del método de `expected.method` contra `expected.fos`, con
+/// `expected.rel_tol`; `published` compara también las etapas, y `prototype` las etapas y los avisos.
+fn gate_fs(row: &Value, checks: ExpectedChecks) -> Outcome {
+    let expected = &row["expected"];
     let method = row_method(row, &row["model"]);
-    let label = format!("{want:.6} ±{tol:.0e} ({method})");
+    let label = match (expected["fos"].as_f64(), expected["rel_tol"].as_f64()) {
+        (Some(want), Some(tol)) => {
+            let mut label = format!("{want:.6} ±{tol:.0e} ({method})");
+            if checks.stages && expected["stages"].is_object() {
+                label.push_str(" + etapas");
+            }
+            if checks.warnings && expected["warnings"].is_array() {
+                label.push_str(" + avisos");
+            }
+            label
+        }
+        _ => "—".to_string(),
+    };
     match analyze_doc(&row["model"]) {
         Err(status) => Outcome {
             expected: label,
             engine: "—".into(),
             status,
         },
-        Ok((_, report)) => {
-            let got = fos_of(&report, &method);
-            let status = match got {
-                None => Status::Error(format!("el método {method} no dio FS")),
-                Some(g) if (g - want).abs() / want.abs() <= tol => Status::Ok,
-                Some(g) => Status::Fail(format!("|Δ|/FS = {:.2e}", (g - want).abs() / want.abs())),
-            };
-            Outcome {
+        Ok((_, report)) => match check_expected(row, &report, &method, checks) {
+            Ok(engine) => Outcome {
                 expected: label,
-                engine: f(got),
+                engine,
+                status: Status::Ok,
+            },
+            Err(status) => Outcome {
+                expected: label,
+                engine: "—".into(),
                 status,
+            },
+        },
+    }
+}
+
+fn gate_oracle(row: &Value) -> Outcome {
+    gate_fs(
+        row,
+        ExpectedChecks {
+            stages: false,
+            warnings: false,
+        },
+    )
+}
+
+fn gate_published(row: &Value) -> Outcome {
+    gate_fs(
+        row,
+        ExpectedChecks {
+            stages: true,
+            warnings: false,
+        },
+    )
+}
+
+fn gate_prototype(row: &Value) -> Outcome {
+    gate_fs(
+        row,
+        ExpectedChecks {
+            stages: true,
+            warnings: true,
+        },
+    )
+}
+
+/// E20b §8, puerta `bound`: en cada par de `pairs[]` y en cada método del modelo del par, `FS(model) ≤ factor·FS(reference_model)`,
+/// con el `factor` de la fila (1 si no lo trae). Corren todos los pares: el error de cualquier documento se reporta antes que
+/// un stub; bajo «motor» van el cociente máximo `FS(model)/FS(reference_model)` y los pares sobre la cota, o, cuando algún
+/// documento no dio FS, cuántas referencias lo dieron.
+fn gate_bound(row: &Value) -> Outcome {
+    let factor = row["factor"].as_f64().unwrap_or(1.0);
+    let Some(pairs) = row["pairs"].as_array().filter(|p| !p.is_empty()) else {
+        return Outcome {
+            expected: "—".into(),
+            engine: "—".into(),
+            status: Status::Error("la fila no trae pairs[]".into()),
+        };
+    };
+    let label = format!("FS ≤ {factor}·FS_ref; {} pares", pairs.len());
+    let (mut first_error, mut first_red) = (None, None);
+    let (mut refs_ok, mut worst, mut over) = (0_usize, 0.0_f64, 0_usize);
+    for (k, pair) in pairs.iter().enumerate() {
+        if pair["reference_model"].is_null() {
+            first_error.get_or_insert_with(|| format!("pairs[{k}] no trae reference_model"));
+            continue;
+        }
+        let methods = model_methods(&pair["model"]);
+        let reference = analyze_doc(&pair["reference_model"]);
+        let model = analyze_doc(&pair["model"]);
+        match &reference {
+            Ok((_, b)) => {
+                refs_ok += 1;
+                if let Ok((_, a)) = &model {
+                    for name in &methods {
+                        match (fos_of(a, name), fos_of(b, name)) {
+                            (Some(x), Some(y)) => {
+                                worst = worst.max(x / y);
+                                if x > factor * y {
+                                    over += 1;
+                                }
+                            }
+                            _ => {
+                                first_error.get_or_insert_with(|| {
+                                    format!(
+                                        "pairs[{k}]: el método {name} no dio FS en ambos documentos"
+                                    )
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            Err(Status::Error(w)) => {
+                first_error.get_or_insert_with(|| format!("pairs[{k}].reference_model: {w}"));
+            }
+            Err(status) => {
+                first_red.get_or_insert_with(|| status.clone());
             }
         }
+        match &model {
+            Err(Status::Error(w)) => {
+                first_error.get_or_insert_with(|| format!("pairs[{k}].model: {w}"));
+            }
+            Err(status) => {
+                first_red.get_or_insert_with(|| status.clone());
+            }
+            Ok(_) => {}
+        }
+    }
+    let complete = first_error.is_none() && first_red.is_none();
+    let status = if let Some(w) = first_error {
+        Status::Error(w)
+    } else if let Some(red) = first_red {
+        red
+    } else if over > 0 {
+        Status::Fail(format!(
+            "{over} de {} pares por encima de la cota; cociente máximo {worst:.6}",
+            pairs.len()
+        ))
+    } else {
+        Status::Ok
+    };
+    let engine = if complete {
+        format!(
+            "cociente máx {worst:.6}; {over}/{} sobre la cota",
+            pairs.len()
+        )
+    } else {
+        format!("{refs_ok}/{} referencias con FS", pairs.len())
+    };
+    Outcome {
+        expected: label,
+        engine,
+        status,
     }
 }
 
@@ -530,7 +842,10 @@ fn gate_diagnostic(row: &Value) -> Outcome {
 fn run_row(row: &Value) -> (String, Outcome) {
     let gate = row["gate"].as_str().unwrap_or("?").to_string();
     let run = catch_unwind(AssertUnwindSafe(|| match gate.as_str() {
-        "oracle" | "published" => gate_oracle(row),
+        "oracle" => gate_oracle(row),
+        "published" => gate_published(row),
+        "prototype" => gate_prototype(row),
+        "bound" => gate_bound(row),
         "identity" => gate_identity(row),
         "monotonic" => gate_monotonic(row),
         "equilibrium" => gate_equilibrium(row),
@@ -588,27 +903,40 @@ fn print_table(table: &[(String, String, Outcome)]) {
 
 // ----------------------------------------------------------------------------------------------------- las pruebas
 
-/// Cada documento de una fila: `model`, `identity.reference_model` y `series[]`.
-fn documents(row: &Value) -> Vec<(&'static str, &Value)> {
+/// Cada documento de una fila: `model`, `identity.reference_model`, `series[]` y, en la cota (`bound`), los `model` y
+/// `reference_model` de cada par.
+fn documents(row: &Value) -> Vec<(String, &Value)> {
     let mut docs = Vec::new();
     if !row["model"].is_null() {
-        docs.push(("model", &row["model"]));
+        docs.push(("model".to_string(), &row["model"]));
     }
     if !row["identity"]["reference_model"].is_null() {
         docs.push((
-            "identity.reference_model",
+            "identity.reference_model".to_string(),
             &row["identity"]["reference_model"],
         ));
     }
     if let Some(series) = row["series"].as_array() {
-        docs.extend(series.iter().map(|d| ("series[]", d)));
+        docs.extend(series.iter().map(|d| ("series[]".to_string(), d)));
+    }
+    if let Some(pairs) = row["pairs"].as_array() {
+        for (k, pair) in pairs.iter().enumerate() {
+            docs.push((format!("pairs[{k}].model"), &pair["model"]));
+            docs.push((
+                format!("pairs[{k}].reference_model"),
+                &pair["reference_model"],
+            ));
+        }
     }
     docs
 }
 
-const GATES: [&str; 6] = [
+/// Las puertas de F10.11 y de E20b §8 que el arnés corre.
+const GATES: [&str; 8] = [
     "oracle",
     "published",
+    "prototype",
+    "bound",
     "identity",
     "monotonic",
     "equilibrium",
@@ -681,11 +1009,16 @@ fn check_doc(doc: &Value) -> Result<DocCheck, String> {
     check_doc_with(doc, prepare)
 }
 
-#[test]
-fn ag_filas_parse_and_validate() {
-    let dir = filas_dir();
-    let rows = load_rows(&dir);
+/// Recorre las filas de `dir`: cada documento se lee, valida y pasa `prepare` (con la única tolerancia, la del stub `AG-W1c`
+/// en un documento con grilla). Con `index`, las filas del directorio son además las de su `INDEX.json`, con la misma puerta.
+fn parse_and_validate(dir: &Path, index: bool) {
+    let rows = load_rows(dir);
     println!("{} filas en {}", rows.len(), dir.display());
+    assert!(
+        !rows.is_empty(),
+        "no hay filas de aceptación en {}: las trae el redactor de filas; la variable de entorno cambia el directorio",
+        dir.display()
+    );
     let mut bad = Vec::new();
     let mut tolerated = Vec::new();
     let mut docs_total = 0_usize;
@@ -697,7 +1030,7 @@ fn ag_filas_parse_and_validate() {
         let docs = documents(row);
         if docs.is_empty() {
             bad.push(format!(
-                "{id}: la fila no trae ningún documento (model, identity.reference_model o series)"
+                "{id}: la fila no trae ningún documento (model, identity.reference_model, series o pairs)"
             ));
         }
         for (what, doc) in docs {
@@ -712,6 +1045,20 @@ fn ag_filas_parse_and_validate() {
             }
         }
     }
+    if index {
+        let entries = index_entries(dir);
+        if !entries.is_empty() {
+            let found: Vec<(String, String)> = rows
+                .iter()
+                .map(|(id, row)| (id.clone(), row["gate"].as_str().unwrap_or("").to_string()))
+                .collect();
+            if found != entries {
+                bad.push(format!(
+                    "las filas del directorio no son las de INDEX.json:\n  directorio: {found:?}\n  INDEX.json: {entries:?}"
+                ));
+            }
+        }
+    }
     println!(
         "{docs_total} documento(s) en {} filas: {} validan y pasan `prepare`; {} validan y `prepare` llega al stub AG-W1c",
         rows.len(),
@@ -720,20 +1067,21 @@ fn ag_filas_parse_and_validate() {
     );
     assert!(
         bad.is_empty(),
-        "{} problema(s) en las filas:\n{}",
+        "{} problema(s) en las filas de {}:\n{}",
         bad.len(),
+        dir.display(),
         bad.join("\n")
     );
 }
 
-#[test]
-fn ag_filas_red() {
-    let dir = filas_dir();
-    let rows = load_rows(&dir);
+/// Corre cada fila de `dir` por su puerta dentro de `catch_unwind` e imprime la tabla; falla mientras alguna fila de
+/// aceptación no quede en `ok` (o `diag`).
+fn red(dir: &Path) {
+    let rows = load_rows(dir);
     println!("{} filas en {}", rows.len(), dir.display());
     assert!(
         !rows.is_empty(),
-        "no hay filas de aceptación en {}: llegan con docs/ag/contrato/filas/ (AG-C); OGS_AG_FILAS cambia el directorio",
+        "no hay filas de aceptación en {}: llegan con docs/ag/contrato/ (el redactor de filas); la variable de entorno cambia el directorio",
         dir.display()
     );
     let table = run_rows(&rows);
@@ -762,6 +1110,153 @@ fn ag_filas_red() {
         table.len(),
         pending.join("\n")
     );
+}
+
+#[test]
+fn ag_filas_parse_and_validate() {
+    parse_and_validate(&filas_dir(), false);
+}
+
+#[test]
+fn ag_filas_red() {
+    red(&filas_dir());
+}
+
+#[test]
+fn ag2_filas_parse_and_validate() {
+    parse_and_validate(&ag2_filas_dir(), true);
+}
+
+#[test]
+fn ag2_filas_red() {
+    red(&ag2_filas_dir());
+}
+
+/// `base_ok.json` de las filas AG2: el estático de cada fila, sin `rapid_drawdown`, `drawdown` ni `bbar` (su nota), corre en el
+/// motor de hoy y da el FS que el candidato dio, `round(FS, 10)`: `|FS − base| ≤ 5e-11` (la respuesta del coordinador a la
+/// pregunta de AG2-0). Los avisos del estático son los que guardó el candidato, cuando los trae. Es verde hoy y sigue siéndolo
+/// cuando W2 llegue: no lee ningún campo del desembalse.
+#[test]
+fn ag2_base_ok_reproduces_the_static_factor() {
+    let dir = ag2_filas_dir();
+    let base = fs::read_to_string(dir.join("base_ok.json"))
+        .unwrap_or_else(|e| panic!("base_ok.json: {e}"));
+    let base: Value = serde_json::from_str(&base).expect("base_ok.json es JSON");
+    let rows = load_rows(&dir);
+    let mut bad = Vec::new();
+    let mut checked = 0_usize;
+    for (id, row) in &rows {
+        let Some(entry) = base["filas"].get(id) else {
+            bad.push(format!("{id}: base_ok.json no trae la fila"));
+            continue;
+        };
+        if row["gate"] == "bound" {
+            let (Some(pairs), Some(saved)) = (row["pairs"].as_array(), entry["pairs"].as_array())
+            else {
+                bad.push(format!("{id}: la fila o base_ok.json no trae pairs[]"));
+                continue;
+            };
+            if saved.len() != pairs.len() {
+                bad.push(format!(
+                    "{id}: base_ok.json trae {} pares y la fila {}",
+                    saved.len(),
+                    pairs.len()
+                ));
+                continue;
+            }
+            for (k, (pair, want)) in pairs.iter().zip(saved).enumerate() {
+                checked += 1;
+                // the cota saved only the factor of safety of each pair, so its notes are not compared
+                if let Err(why) = static_matches(&pair["model"], want, None) {
+                    bad.push(format!("{id} pairs[{k}].model: {why}"));
+                }
+            }
+            continue;
+        }
+        checked += 1;
+        // the candidate saved the notes only when there were some: none saved means none expected
+        let expected: &[Value] = entry["warnings"].as_array().map_or(&[], Vec::as_slice);
+        if let Err(why) = static_matches(&row["model"], &entry["fos"], Some(expected)) {
+            bad.push(format!("{id}: {why}"));
+        }
+    }
+    println!(
+        "{checked} estático(s) de {} filas cotejados con base_ok.json",
+        rows.len()
+    );
+    assert!(checked > 0, "nada que cotejar en {}", dir.display());
+    assert!(
+        bad.is_empty(),
+        "{} estático(s) sin reproducir el FS del candidato:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+/// El documento sin los campos del desembalse (su nota de `base_ok.json`: `rapid_drawdown`, `drawdown` y `bbar`, y la versión
+/// 0.9), como lo corrió el candidato.
+fn without_drawdown(doc: &Value) -> Value {
+    let mut doc = doc.clone();
+    doc["version"] = json!("0.9");
+    if let Some(analysis) = doc["analysis"].as_object_mut() {
+        analysis.remove("rapid_drawdown");
+    }
+    for material in doc["materials"].as_array_mut().into_iter().flatten() {
+        if let Some(m) = material.as_object_mut() {
+            for key in [
+                "drawdown",
+                "bbar",
+                "bbar_fill",
+                "piezometric",
+                "pore_grid",
+                "hu",
+            ] {
+                m.remove(key);
+            }
+        }
+    }
+    doc
+}
+
+/// `Err` cuando el estático del documento no da, en cada método de `want` (`{ método: FS }`), el FS guardado a `5e-11`, o
+/// cuando sus avisos (sin duplicados, en cualquier orden) no son `warnings`; `None` no mira los avisos.
+fn static_matches(doc: &Value, want: &Value, warnings: Option<&[Value]>) -> Result<(), String> {
+    let (_, report) = analyze_doc(&without_drawdown(doc))
+        .map_err(|s| format!("el estático no corrió: {}", s.label()))?;
+    let want = want
+        .as_object()
+        .ok_or("base_ok.json no trae el FS del estático")?;
+    for (method, base) in want {
+        let base = base
+            .as_f64()
+            .ok_or_else(|| format!("el FS guardado de {method} no es un número"))?;
+        let got =
+            fos_of(&report, method).ok_or_else(|| format!("el estático no dio FS en {method}"))?;
+        if (got - base).abs() > 5e-11 {
+            return Err(format!(
+                "{method}: {got:.12} frente a {base}, |Δ| = {:.1e}",
+                (got - base).abs()
+            ));
+        }
+    }
+    let Some(want) = warnings else {
+        return Ok(());
+    };
+    let mut got: Vec<String> = report
+        .results
+        .iter()
+        .flat_map(|r| r.warnings.iter().cloned())
+        .collect();
+    got.sort();
+    got.dedup();
+    let want: Vec<String> = want
+        .iter()
+        .filter_map(|w| w.as_str().map(str::to_string))
+        .collect();
+    if got != want {
+        return Err(format!("avisos {got:?} frente a {want:?}"));
+    }
+    Ok(())
 }
 
 /// ACADS 1(a) con línea piezométrica y círculo fijo (Bishop, Spencer y M-P): el motor de hoy, sin campos v0.10.
@@ -814,6 +1309,26 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         d["materials"][0]["hu"] = json!(0.5);
         d
     };
+    // the same slope with the pool above the ground inside the mass: its report carries the note `water_above_ground`
+    let ponded = {
+        let mut d = wet("0.10", json!(["bishop"]));
+        d["water"]["piezometric_line"] = json!([[20, 23], [30, 30], [50, 40], [70, 30]]);
+        d
+    };
+    let (fos_ponded, ponded_warnings) = {
+        let (_, report) = analyze_doc(&ponded).expect("the ponded model analyzes");
+        let r = &report.results[0];
+        let warnings = r.warnings.clone();
+        assert!(
+            warnings.iter().any(|w| w == "water_above_ground"),
+            "the ponded model must carry its note: {warnings:?}"
+        );
+        (
+            r.fos.expect("bishop converges on the ponded model"),
+            json!(warnings),
+        )
+    };
+    let two_methods = wet("0.10", json!(["bishop", "spencer"]));
     let st = statuses(vec![
         // oracle / published: the FS of the engine itself, and one that is far away
         (
@@ -921,6 +1436,83 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
                 json!({"expect": "non_increasing", "series": [base.clone(), hu_half.clone()]}),
             ),
         ),
+        // prototype (E20b §8): the FS as `oracle`; the stages need the block `rapid_drawdown` of the report; the notes
+        // of the row must be in the report
+        (
+            "prototype_ok",
+            row_of(
+                "prototype",
+                json!({"model": base, "expected": {"method": "bishop", "fos": fos, "rel_tol": 1e-9}}),
+            ),
+        ),
+        (
+            "prototype_stages_need_the_block",
+            row_of(
+                "prototype",
+                json!({"model": base, "expected": {"method": "bishop", "fos": fos, "rel_tol": 1e-9, "stages": {"1": fos}}}),
+            ),
+        ),
+        (
+            "prototype_warnings_ok",
+            row_of(
+                "prototype",
+                json!({"model": ponded, "expected": {"method": "bishop", "fos": fos_ponded, "rel_tol": 1e-9, "warnings": ponded_warnings}}),
+            ),
+        ),
+        (
+            "prototype_warning_missing",
+            row_of(
+                "prototype",
+                json!({"model": ponded, "expected": {"method": "bishop", "fos": fos_ponded, "rel_tol": 1e-9,
+                                                     "warnings": ["rapid_drawdown_stage1_unstable"]}}),
+            ),
+        ),
+        // published compares the stages too
+        (
+            "published_stages_need_the_block",
+            row_of(
+                "published",
+                json!({"model": base, "expected": {"method": "bishop", "fos": fos, "rel_tol": 1e-2, "stages": {"1": fos}}}),
+            ),
+        ),
+        // bound (E20b §8): every pair under the factor, in every method of the pair; a factor below 1 fails
+        (
+            "bound_ok",
+            row_of(
+                "bound",
+                json!({"model": with_ru(base.clone(), 0.2), "factor": 1.0,
+                       "pairs": [{"model": with_ru(base.clone(), 0.2), "reference_model": base.clone()},
+                                 {"model": with_ru(base.clone(), 0.4), "reference_model": base}]}),
+            ),
+        ),
+        (
+            "bound_two_methods_ok",
+            row_of(
+                "bound",
+                json!({"model": with_ru(two_methods.clone(), 0.2), "factor": 1.0,
+                       "pairs": [{"model": with_ru(two_methods.clone(), 0.2), "reference_model": two_methods}]}),
+            ),
+        ),
+        (
+            "bound_factor_below_one",
+            row_of(
+                "bound",
+                json!({"model": base, "factor": 0.99,
+                       "pairs": [{"model": base, "reference_model": base}]}),
+            ),
+        ),
+        (
+            "bound_without_pairs",
+            row_of("bound", json!({"model": base, "factor": 1.0})),
+        ),
+        (
+            "bound_stub_in_a_pair",
+            row_of(
+                "bound",
+                json!({"model": hu_half, "factor": 1.0,
+                       "pairs": [{"model": hu_half, "reference_model": base}]}),
+            ),
+        ),
         // other things that are not a stub
         ("unknown_gate", row_of("oraculo", json!({"model": base}))),
         (
@@ -946,6 +1538,16 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Diag,
         Status::Red("AG-W1a".into()),
         Status::Red("AG-W1a".into()),
+        Status::Ok,
+        Status::Error(String::new()),
+        Status::Ok,
+        Status::Fail(String::new()),
+        Status::Error(String::new()),
+        Status::Ok,
+        Status::Ok,
+        Status::Fail(String::new()),
+        Status::Error(String::new()),
+        Status::Red("AG-W1a".into()),
         Status::Error(String::new()),
         Status::Error(String::new()),
     ];
@@ -968,6 +1570,10 @@ fn the_stub_names_are_read_from_the_panic_message() {
     assert_eq!(
         stub_name("not yet implemented: AG-W1c: grilla"),
         Some("AG-W1c".to_string())
+    );
+    assert_eq!(
+        stub_name("not yet implemented: AG-W2"),
+        Some("AG-W2".to_string())
     );
     assert_eq!(stub_name("index out of bounds"), None);
 }
@@ -1016,6 +1622,7 @@ fn rows_and_index_files_are_told_apart() {
     fs::write(dir.join("b.json"), "{\"gate\": \"diagnostic\"}").unwrap();
     fs::write(dir.join("a.json"), "{\"gate\": \"diagnostic\"}").unwrap();
     fs::write(dir.join("INDEX.json"), "[]").unwrap();
+    fs::write(dir.join("base_ok.json"), "{\"filas\": {}}").unwrap();
     fs::write(dir.join("_resumen.json"), "{}").unwrap();
     fs::write(dir.join("notas.txt"), "x").unwrap();
     let names: Vec<String> = load_rows(&dir).into_iter().map(|(id, _)| id).collect();
@@ -1024,5 +1631,34 @@ fn rows_and_index_files_are_told_apart() {
     assert!(
         load_rows(&dir).is_empty(),
         "a missing directory has no rows"
+    );
+}
+
+/// `INDEX.json` de las filas AG2 es el índice de las filas del directorio: cada entrada `{id, gate}` es una fila, y
+/// `index_entries` las lee en orden de id; sin el archivo, o con otra forma, no dice nada.
+#[test]
+fn the_index_of_the_rows_directory_is_read_by_id_and_gate() {
+    let dir = std::env::temp_dir().join(format!("ag_filas_index_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    assert!(index_entries(&dir).is_empty(), "no INDEX.json");
+    fs::write(
+        dir.join("INDEX.json"),
+        r#"[{"id": "z", "gate": "bound", "capability": "x"}, {"id": "a", "gate": "prototype"}]"#,
+    )
+    .unwrap();
+    assert_eq!(
+        index_entries(&dir),
+        [
+            ("a".to_string(), "prototype".to_string()),
+            ("z".to_string(), "bound".to_string())
+        ]
+    );
+    fs::write(dir.join("INDEX.json"), "{\"rows\": []}").unwrap();
+    assert!(index_entries(&dir).is_empty(), "another shape says nothing");
+    fs::remove_dir_all(&dir).ok();
+    // the rows of the repository: the AG2 directory has its index
+    assert!(
+        !index_entries(&ag2_filas_dir()).is_empty(),
+        "filas_ag2/INDEX.json lists its rows"
     );
 }

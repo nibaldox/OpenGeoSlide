@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Genera `schema/ogs-0.10.schema.json` a partir de `schema/ogs-0.9.schema.json` (briefs/10_CONTRATOS_AG.md, F10.1-F10.5, F10.9).
+"""Genera `schema/ogs-0.10.schema.json` a partir de `schema/ogs-0.9.schema.json` (briefs/10_CONTRATOS_AG.md, F10.1-F10.5, F10.9 y E20b §1).
 
-El esquema 0.10 es el 0.9 más lo de AG-1 (presión de poros); no se edita a mano. Cambia solo cuatro `$defs` del 0.9
-(`water`, `material`, `udl` y `prob_target`), agrega tres (`piezometric`, `pore_grid` y `hu`) y suma una puerta al
-final de `allOf`: con una versión de 0.1 a 0.9 cada campo nuevo solo puede ser null o estar ausente (un `null` cuenta
-como ausente, igual que en ogs-core). Lo demás (todos los `$defs` y el prefijo de `allOf`) queda idéntico; la prueba
-`test_the_0_10_schema_keeps_the_0_9_one` de `verification/tools/test_schema.py` lo comprueba.
+El esquema 0.10 es el 0.9 más lo de AG-1 (presión de poros) y lo de AG-2 (desembalse rápido); no se edita a mano. Cambia
+cinco `$defs` del 0.9 (`water`, `material`, `udl`, `prob_target` y `analysis`), agrega cinco (`piezometric`, `pore_grid`,
+`hu`, `rapid_drawdown` y `drawdown`) y suma una puerta al final de `allOf`: con una versión de 0.1 a 0.9 cada campo nuevo
+solo puede ser null o estar ausente (un `null` cuenta como ausente, igual que en ogs-core). Lo demás (todos los `$defs` y
+el prefijo de `allOf`) queda idéntico; la prueba `test_the_0_10_schema_keeps_the_0_9_one` de
+`verification/tools/test_schema.py` lo comprueba.
 
 Uso, desde la raíz del repositorio:
 
@@ -31,6 +32,21 @@ TARGET = os.path.join(SCHEMA_DIR, "ogs-0.10.schema.json")
 
 NEW_VERSION = "0.10"
 OLD_VERSIONS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]
+
+AG2_DESCRIPTION = (
+    " AG-2 (v0.10, briefs/10_CONTRATOS_AG.md E20b §1; desembalse rápido): analysis.rapid_drawdown (objeto con method "
+    "\"duncan_3_stage\", \"usace_2_stage\" o \"bbar\" y piezometric_line_before, la línea de antes del desembalse, con "
+    "las reglas de la línea por defecto; ambos obligatorios) y materials[i].drawdown (la envolvente R en tensiones "
+    "totales: c_r ≥ 0 y 0 ≤ phi_r < 90, solo en un material mohr_coulomb). Los dos exigen version 0.10: con una "
+    "versión menor solo pueden ser null o estar ausentes. Lo que JSON Schema no puede expresar y valida solo el motor: "
+    "method y piezometric_line_before obligatorios, water.piezometric_line obligatoria con rapid_drawdown, la línea de "
+    "antes por encima o al nivel de la de después en todo x, drawdown solo con mohr_coulomb y según el método (sin "
+    "rapid_drawdown, con method \"bbar\" o junto con bbar es error), una sola fuente de u (con rapid_drawdown ningún "
+    "material admite piezometric con id, pore_grid, ru ni hu; water.piezometrics y water.pore_grids no vacíos también "
+    "son error) y los incompatibles (analysis.seismic con kh o kv ≠ 0, reinforcements, grieta de tracción, "
+    "analysis.probabilistic, bbar_fill, excess_pore_pressure y cualquier método fuera de bishop, spencer y "
+    "morgenstern_price)."
+)
 
 AG_DESCRIPTION = (
     " AG-1 (v0.10, briefs/10_CONTRATOS_AG.md F10.1 a F10.5 y F10.9; presión de poros): water.piezometrics (lista de "
@@ -62,10 +78,40 @@ def build(base: dict) -> dict:
     assert desc.startswith("Formato de modelo v0.9 ") and "Admite version 0.1 a 0.9." in desc
     desc = desc.replace("Formato de modelo v0.9 ", "Formato de modelo v0.10 ", 1)
     desc = desc.replace("Admite version 0.1 a 0.9.", "Admite version 0.1 a 0.10.", 1)
-    s["description"] = desc + AG_DESCRIPTION
+    s["description"] = desc + AG_DESCRIPTION + AG2_DESCRIPTION
     s["properties"]["version"] = {"enum": [*base["properties"]["version"]["enum"], NEW_VERSION]}
 
     # --- defs nuevas
+    defs["rapid_drawdown"] = {
+        "description": (
+            "AG-2 (E20b §1): el desembalse rápido. `method` es obligatorio: `duncan_3_stage` (el que recomienda el "
+            "USACE), `usace_2_stage` o `bbar`. `piezometric_line_before` es la línea de antes del desembalse y es "
+            "obligatoria, con las reglas de la línea por defecto (al menos 2 puntos; x estrictamente creciente y "
+            "«en todo x por encima o al nivel de la de después» solo lo valida el motor)."
+        ),
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["method", "piezometric_line_before"],
+        "properties": {
+            "method": {"enum": ["duncan_3_stage", "usace_2_stage", "bbar"]},
+            "piezometric_line_before": {"$ref": "#/$defs/polyline"},
+        },
+    }
+    defs["drawdown"] = {
+        "description": (
+            "AG-2 (E20b §1): la envolvente R del material, en tensiones totales (CU): `c_r` ≥ 0 y `0 ≤ phi_r < 90` "
+            "(grados). Solo en un material `mohr_coulomb`; un material sin `drawdown` drena libremente en todas las "
+            "etapas."
+        ),
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["c_r", "phi_r"],
+        "properties": {
+            "c_r": {"type": "number", "minimum": 0},
+            "phi_r": {"type": "number", "minimum": 0, "exclusiveMaximum": 90},
+        },
+    }
+
     defs["piezometric"] = {
         "description": (
             "AG-1 (F10.2): una piezométrica con nombre. `id` no vacío y distinto de \"dry\" (reservado: sin presión); `line` "
@@ -168,6 +214,15 @@ def build(base: dict) -> dict:
         "description": "AG-1 (F10.5, solo version 0.10): el peso de este material genera exceso de presión (relleno de la segunda etapa); ausente es false. Un null cuenta como ausente.",
         "type": ["boolean", "null"],
     }
+    # --- AG-2: la envolvente R del desembalse, solo en `mohr_coulomb` (el esquema distingue el modelo)
+    mat["properties"]["drawdown"] = {
+        "description": (
+            "AG-2 (E20b §1, solo version 0.10): la envolvente R del material (CU, tensiones totales), con c_r ≥ 0 y "
+            "0 ≤ phi_r < 90. Solo en un material mohr_coulomb. Un material sin drawdown drena libremente en todas las "
+            "etapas. Un null cuenta como ausente."
+        ),
+        "anyOf": [{"$ref": "#/$defs/drawdown"}, {"type": "null"}],
+    }
     both = {"type": "string"}
     for a, b, why in (
         ("ru", "piezometric", "piezometric con ru"),
@@ -182,6 +237,15 @@ def build(base: dict) -> dict:
                 "then": False,
             }
         )
+    # La restricción «solo en mohr_coulomb» va como una rama nueva al final de `allOf`: el prefijo del 0.9 queda intacto
+    # (la prueba `test_the_0_10_schema_keeps_the_0_9_one` de `verification/tools/test_schema.py` lo comprueba).
+    mat["allOf"].append(
+        {
+            "description": "AG-2 (E20b §1): drawdown solo en un material mohr_coulomb (un null cuenta como ausente).",
+            "if": {"required": ["drawdown"], "properties": {"drawdown": {"type": "object"}}},
+            "then": {"properties": {"model": {"const": "mohr_coulomb"}}},
+        }
+    )
 
     # --- carga distribuida
     defs["udl"]["properties"]["excess_pore_pressure"] = {
@@ -197,10 +261,20 @@ def build(base: dict) -> dict:
         "minLength": 1,
     }
 
+    # --- AG-2: el desembalse rápido (E20b §1)
+    defs["analysis"]["properties"]["rapid_drawdown"] = {
+        "description": (
+            "AG-2 (E20b §1, solo version 0.10): el desembalse rápido, con `method` y `piezometric_line_before` "
+            "obligatorios. `water.piezometric_line` es la línea de después y es obligatoria con este campo. Un null "
+            "cuenta como ausente."
+        ),
+        "anyOf": [{"$ref": "#/$defs/rapid_drawdown"}, {"type": "null"}],
+    }
+
     # --- puerta de versión (al final de allOf: el prefijo del 0.9 queda igual)
     s["allOf"].append(
         {
-            "description": "Versiones 0.1 a 0.9: ningún campo de AG-1 (F10.1; un null cuenta como ausente).",
+            "description": "Versiones 0.1 a 0.9: ningún campo de AG-1 ni de AG-2 (F10.1 y E20b §1; un null cuenta como ausente).",
             "if": {"properties": {"version": {"enum": list(OLD_VERSIONS)}}},
             "then": {
                 "properties": {
@@ -215,12 +289,14 @@ def build(base: dict) -> dict:
                                 "hu": {"type": "null"},
                                 "bbar": {"type": "null"},
                                 "bbar_fill": {"type": "null"},
+                                "drawdown": {"type": "null"},
                             }
                         }
                     },
                     "loads": {"items": {"properties": {"excess_pore_pressure": {"type": "null"}}}},
                     "analysis": {
                         "properties": {
+                            "rapid_drawdown": {"type": "null"},
                             "probabilistic": {
                                 "properties": {
                                     "variables": {
@@ -231,7 +307,7 @@ def build(base: dict) -> dict:
                                         }
                                     }
                                 }
-                            }
+                            },
                         }
                     },
                 }

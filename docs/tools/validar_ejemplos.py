@@ -33,7 +33,11 @@ El documento marca cada ejemplo con un comentario HTML justo antes del bloque ``
         lugar de espacio). `esquema=` es lo que debe decir el esquema (`rechaza` = hay errores). Con `esperado=ok`,
         también valen `fos=`, `fuerzas=` y `avisos=`, con el mismo sentido que en `ogs-ejemplo`.
 
-Sale con código 1 si algo no se cumple.
+    <!-- ogs-fragmento base=<id> esperado=… esquema=… -->  con un cuerpo `{ "<ruta>": <valor>, … }`
+        Sin `ruta=`, el cuerpo es un objeto de rutas: reemplaza **todas** a la vez en el ejemplo `base` y lo corre
+        igual (para rechazos que necesitan dos campos, como una regla que solo existe con otro campo presente).
+
+    Sale con código 1 si algo no se cumple.
 """
 from __future__ import annotations
 
@@ -201,8 +205,18 @@ def main() -> int:
             if base is None:
                 fallos.append(f"fragmento con base desconocida: {at['base']}")
                 continue
-            doc = fijar(base, at["ruta"], valor)
-            nombre = f"{at['base']}:{at['ruta']}"
+            if "ruta" in at:
+                doc = fijar(base, at["ruta"], valor)
+                nombre = f"{at['base']}:{at['ruta']}"
+            else:
+                # Varias rutas a la vez: el cuerpo es `{ruta: valor, …}` (un rechazo que necesita dos campos presentes).
+                if not isinstance(valor, dict) or not valor:
+                    fallos.append(f"[{at['base']}] fragmento sin ruta= y con un cuerpo que no es un objeto de rutas")
+                    continue
+                doc = base
+                for ruta, v in valor.items():
+                    doc = fijar(doc, ruta, v)
+                nombre = f"{at['base']}:{','.join(valor)}"
             rechaza = bool(list(validador.iter_errors(doc)))
             if (at["esquema"] == "rechaza") != rechaza:
                 fallos.append(f"[{nombre}] el esquema {'rechaza' if rechaza else 'acepta'}, se esperaba {at['esquema']}")

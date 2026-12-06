@@ -17,6 +17,20 @@ use crate::loads::{LINE_TOUCH_FRACTION, LoadCase};
 use crate::model::Circle;
 use crate::surface::Surface;
 
+/// The undrained strength of one slice of a material with `drawdown`, as the rapid drawdown computed it (E20b §7).
+///
+/// `sigma_c` and `tau_c` come from stage 1 (`σ′c = N′/Δℓ`, `τc = S/Δℓ`); `kc` is the coefficient of the DWW envelope
+/// (`None` when the fallback of G-11 or G-8 applies); `tau_ff` is the undrained strength of stage 2; `drained` tells
+/// whether stage 3 moved the slice to drained.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SliceDrawdown {
+    pub sigma_c: f64,
+    pub tau_c: f64,
+    pub kc: Option<f64>,
+    pub tau_ff: f64,
+    pub drained: bool,
+}
+
 /// One slice, in the ORIGINAL model frame.
 ///
 /// Sign convention: `alpha` is positive when the base rises toward the crest (driving component `W·sin α > 0`).
@@ -74,6 +88,11 @@ pub struct Slice {
     /// `bbar`, and then it is not serialized (F10.8).
     #[serde(skip_serializing_if = "is_zero")]
     pub pore_excess: f64,
+    /// The undrained strength of the slice in the rapid drawdown (E20b §7, v0.10): `σ′c` and `τc` of stage 1, `Kc`,
+    /// `τff` and whether stage 3 drained it. Only on a slice of a material with `drawdown`, and then it is serialized;
+    /// without a rapid drawdown it is `None` and it is not serialized, so the report is byte for byte the one of today.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawdown: Option<SliceDrawdown>,
     /// Vertical force of the passive reinforcements, downward and **before** dividing by `F` (E14g): each method
     /// evaluates `W* + passive_v / F`. Zero without reinforcements, and then it is not serialized.
     #[serde(skip_serializing_if = "is_zero")]
@@ -163,6 +182,7 @@ pub(crate) const ZERO_SLICE: Slice = Slice {
     driving_extra: 0.0,
     y_centroid: 0.0,
     pore_excess: 0.0,
+    drawdown: None,
     passive_v: 0.0,
     passive_h: 0.0,
     passive_h_moment_base: 0.0,

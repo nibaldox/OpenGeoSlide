@@ -576,6 +576,11 @@ pub struct Material {
     /// ([`Material::bbar_fill`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bbar_fill: Option<bool>,
+    /// The R envelope of the rapid drawdown, in total stresses (E20b §1, v0.10): `c_r ≥ 0` and `0 ≤ phi_r < 90`.
+    /// Absent: the material drains freely in every stage. Only on `mohr_coulomb`, and only with a
+    /// `duncan_3_stage` or `usace_2_stage` `analysis.rapid_drawdown`. `null` counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawdown: Option<DrawdownEnvelope>,
 }
 
 /// `materials[i].piezometric` when the material has no pressure from a line (F10.2): the reserved word, never the `id` of
@@ -1294,6 +1299,107 @@ impl PoreGridSpec {
     }
 }
 
+/// `analysis.rapid_drawdown.method` (E20b §1): how the rapid drawdown is computed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RapidDrawdownMethod {
+    /// DWW of three stages (G-5 to G-15); the one the USACE recommends (§G-1.b).
+    #[serde(rename = "duncan_3_stage")]
+    Duncan3Stage,
+    /// The composite envelope of 1970, two stages (G-18, G-19).
+    #[serde(rename = "usace_2_stage")]
+    Usace2Stage,
+    /// `B̄` of the material as the B̄ of the drawdown (Slide2 #100-#101, Morgenstern 1963); one solve.
+    #[serde(rename = "bbar")]
+    Bbar,
+}
+
+impl RapidDrawdownMethod {
+    /// The name of the method, as written in the JSON.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Duncan3Stage => "duncan_3_stage",
+            Self::Usace2Stage => "usace_2_stage",
+            Self::Bbar => "bbar",
+        }
+    }
+
+    /// Whether the method reads `materials[].drawdown` (the envelope R) instead of `materials[].bbar` (E20b §1).
+    pub fn uses_drawdown_envelope(self) -> bool {
+        matches!(self, Self::Duncan3Stage | Self::Usace2Stage)
+    }
+}
+
+/// `analysis.rapid_drawdown` (E20b §1, v0.10): the rapid drawdown. Both fields are required; they are optional for
+/// serde only so that a missing one is reported with its path and in Spanish
+/// (`analysis.rapid_drawdown.<campo> es obligatorio`) instead of a message of the JSON reader.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RapidDrawdown {
+    pub method: RapidDrawdownMethod,
+    /// The piezometric line **before** the drawdown, with the rules of the default line. In every `x` it must stay
+    /// above or at the level of `water.piezometric_line` (the one after); the equality is allowed.
+    pub piezometric_line_before: Vec<Point>,
+}
+
+impl<'de> Deserialize<'de> for RapidDrawdown {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            #[serde(default)]
+            method: Option<RapidDrawdownMethod>,
+            #[serde(default)]
+            piezometric_line_before: Option<Vec<Point>>,
+        }
+        let raw: Raw = only_object(
+            deserializer,
+            "un objeto analysis.rapid_drawdown con method y piezometric_line_before",
+        )?;
+        let missing = |field: &str| {
+            serde::de::Error::custom(format!("analysis.rapid_drawdown.{field} es obligatorio"))
+        };
+        Ok(RapidDrawdown {
+            method: raw.method.ok_or_else(|| missing("method"))?,
+            piezometric_line_before: raw
+                .piezometric_line_before
+                .ok_or_else(|| missing("piezometric_line_before"))?,
+        })
+    }
+}
+
+/// `materials[i].drawdown` (E20b §1, v0.10): the R envelope of the material, in total stresses (CU). Both fields are
+/// required; they are optional for serde only so that a missing one is reported with its path and in Spanish.
+/// A material without it drains freely in every stage. Only on a `mohr_coulomb` material.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct DrawdownEnvelope {
+    /// `c_r ≥ 0`.
+    pub c_r: f64,
+    /// `0 ≤ phi_r < 90`, in degrees.
+    pub phi_r: f64,
+}
+
+impl<'de> Deserialize<'de> for DrawdownEnvelope {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            #[serde(default)]
+            c_r: Option<f64>,
+            #[serde(default)]
+            phi_r: Option<f64>,
+        }
+        let raw: Raw = only_object(
+            deserializer,
+            "un objeto materials[i].drawdown con c_r y phi_r",
+        )?;
+        let missing =
+            |field: &str| serde::de::Error::custom(format!("drawdown.{field} es obligatorio"));
+        Ok(DrawdownEnvelope {
+            c_r: raw.c_r.ok_or_else(|| missing("c_r"))?,
+            phi_r: raw.phi_r.ok_or_else(|| missing("phi_r"))?,
+        })
+    }
+}
+
 /// Direction in which the sliding mass moves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1597,6 +1703,10 @@ pub struct AnalysisSettings {
     /// `version: "0.9"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probabilistic: Option<ProbabilisticSpec>,
+    /// Rapid drawdown (E20b §1, v0.10). `None` is absent (a `null` counts as absent); the block needs
+    /// `version: "0.10"`, and with it `water.piezometric_line` is the line **after** the drawdown and is required.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rapid_drawdown: Option<RapidDrawdown>,
 }
 
 impl AnalysisSettings {
@@ -1621,6 +1731,7 @@ impl Default for AnalysisSettings {
             tension_crack: None,
             strength_state: None,
             probabilistic: None,
+            rapid_drawdown: None,
         }
     }
 }

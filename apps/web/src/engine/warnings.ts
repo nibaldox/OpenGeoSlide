@@ -188,6 +188,11 @@ export const ENGINE_WARNING_CODES = [
   'pond_vs_material_line', // F10.2.6: agua embalsada sobre una base cuyo material toma su presión de otra fuente que la línea por defecto (nota informativa)
   'pore_grid_extrapolated', // F10.4: consultas de una grilla `tps` con `outside: "extrapolate"` fuera de su envolvente (nota informativa)
   'pore_grid_outside', // F10.4: la base de una dovela queda fuera de la envolvente de una grilla con `outside: "error"` (motivo de superficie inválida)
+  'rapid_drawdown_stage1_unstable', // E20b §2: la etapa 1 del desembalse rápido dio F₁ < 1 y se continúa (aviso)
+  'rapid_drawdown_kc_clamped', // E20b §3: un Kc fuera de [1, Kf] se llevó al extremo, con su conteo (aviso)
+  'rapid_drawdown_kc_fallback', // E20b §3: τff = mín(τ₁, τ_Kf) porque un denominador de G-11 o de G-8 es ≤ 0 o Kf no es finito (aviso)
+  'rapid_drawdown_u_clipped', // E20b §6: una u del desembalse con B̄ se recortó a u ≥ 0, con su conteo (aviso)
+  'rapid_drawdown_no_undrained', // E20b §7: desembalse sin ningún material con `drawdown` (o `bbar`): la resistencia no cambia (nota informativa)
 ] as const;
 
 /**
@@ -414,6 +419,27 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'aviso',
     text: 'La base de alguna dovela queda fuera de la envolvente de los puntos de la grilla de presiones y la política es «error»: esa superficie no es válida. Agregue puntos de la grilla en el borde, use la interpolación «tps» con la extrapolación declarada o elija una superficie que quede dentro de la grilla.',
   },
+  // E20b §2, §3, §6 y §7 (AG-2): el desembalse rápido.
+  rapid_drawdown_stage1_unstable: {
+    severity: 'aviso',
+    text: 'En el desembalse rápido, la etapa 1 (antes del descenso, con resistencia drenada) dio un factor de seguridad menor que 1. El cálculo continúa con las etapas siguientes porque descartar la superficie subiría el mínimo de la búsqueda, que es el lado no conservador; revise la resistencia del material antes del descenso.',
+  },
+  rapid_drawdown_kc_clamped: {
+    severity: 'aviso',
+    text: 'En el desembalse rápido, el coeficiente K de alguna dovela quedó fuera del rango [1, Kf] y se llevó al extremo del rango, como hace el USACE. El resultado es conservador; revise la envolvente R (c_r, φ_r) del material si el conteo de dovelas acotadas es alto.',
+  },
+  rapid_drawdown_kc_fallback: {
+    severity: 'aviso',
+    text: 'En el desembalse rápido, alguna dovela no tiene un coeficiente K calculable (la tensión efectiva de consolidación es baja o Kf no es finito) y su resistencia no drenada se tomó como la menor entre la de K = 1 y la de K = Kf. Revise la envolvente R (c_r, φ_r) y la posición de la superficie.',
+  },
+  rapid_drawdown_u_clipped: {
+    severity: 'aviso',
+    text: 'En el desembalse rápido con B̄, la presión de poros de alguna dovela quedó por debajo de 0 al descontar B̄·γw·Δh y se recortó a 0. Revise el B̄ del material si el conteo de dovelas recortadas es alto.',
+  },
+  rapid_drawdown_no_undrained: {
+    severity: 'nota',
+    text: 'El desembalse rápido no cambia la resistencia de ningún material: ningún material tiene envolvente R (métodos de 3 etapas o de 1970) o B̄ (método B̄). Las etapas dan lo mismo que el análisis con la línea de después; agregue la envolvente R o el B̄ a los materiales no drenados si el descenso debe cambiar su resistencia.',
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -466,6 +492,11 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   pond_vs_material_line: '/water',
   pore_grid_extrapolated: '/water/pore_grids',
   pore_grid_outside: '/water/pore_grids',
+  rapid_drawdown_stage1_unstable: '/analysis/rapid_drawdown',
+  rapid_drawdown_kc_clamped: '/analysis/rapid_drawdown',
+  rapid_drawdown_kc_fallback: '/analysis/rapid_drawdown',
+  rapid_drawdown_u_clipped: '/analysis/rapid_drawdown',
+  rapid_drawdown_no_undrained: '/analysis/rapid_drawdown',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',

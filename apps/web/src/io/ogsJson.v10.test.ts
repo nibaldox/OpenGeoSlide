@@ -12,12 +12,44 @@ import {
   versionAtLeast,
 } from '../engine/materialModels';
 import type { KnownOgsVersion } from '../engine/materialModels';
-import { VERSION_FIELD_TABLE, v09Fields, v10Fields } from './ogsJson';
+import type { ModelDoc } from '../editor/types';
+import { engineModel, minimalVersion, openOgsJson, saveOgsJson, VERSION_FIELD_TABLE, v09Fields, v10Fields } from './ogsJson';
 
 type Json = Record<string, unknown>;
 
 const LINE = { id: 'colgada', line: [[20, 22], [70, 28]] };
 const GRID = { id: 'g1', quantity: 'total_head', interpolation: 'tin', points: [[0, 0, 1], [1, 0, 1], [0, 1, 1]] };
+// AG-2 (E20b §1): el desembalse rápido y la envolvente R.
+const RD: Json = { method: 'duncan_3_stage', piezometric_line_before: [[0, 10], [20, 10]] };
+const ENV: Json = { c_r: 1200, phi_r: 16 };
+
+/** Presa homogénea con la línea de después (la de hoy) y, con `withDrawdown`, el desembalse 10 → 2. */
+function dam(withDrawdown: boolean, version = '0.10'): Json {
+  return {
+    format: 'opengeoslide',
+    version,
+    meta: { id: 'presa', title: 'Presa homogénea' },
+    units: 'SI',
+    materials: [{ id: 'dam', name: 'Dam', model: 'mohr_coulomb', unit_weight: 20, cohesion: 5, friction_angle: 30, ...(withDrawdown ? { drawdown: ENV } : {}) }],
+    regions: [{ material: 'dam', polygon: [[0, 0], [0, 12], [30, 12], [50, 0]] }],
+    water: { unit_weight: 9.81, piezometric_line: [[0, 2], [50, 2]] },
+    slope: { direction: 'auto' },
+    analysis: {
+      methods: ['bishop', 'spencer'],
+      slices: 25,
+      surface: { type: 'circle', xc: 22, yc: 30, r: 22 },
+      ...(withDrawdown ? { rapid_drawdown: RD } : {}),
+    },
+  };
+}
+
+const open = (m: unknown) => openOgsJson(JSON.stringify(m));
+const docOf = (m: unknown): ModelDoc => {
+  const r = open(m);
+  expect(r.issues.filter((i) => i.severity === 'error'), 'el archivo debe abrirse').toEqual([]);
+  return r.doc as ModelDoc;
+};
+const saved = (doc: ModelDoc): Json => JSON.parse(saveOgsJson(doc)) as Json;
 
 function model(extra: Json = {}): Json {
   return {
@@ -102,6 +134,9 @@ describe('F10.1: v10Fields y la tabla campo → versión', () => {
         'analysis.probabilistic.variables[0].target.piezometric',
         '/analysis/probabilistic/variables/0/target/piezometric',
       ],
+      // AG-2 (E20b §1): la envolvente R del material y el desembalse rápido
+      [withMaterial({ drawdown: { c_r: 1200, phi_r: 16 } }), 'materials[0].drawdown', '/materials/0/drawdown'],
+      [model({ analysis: { methods: ['bishop'], slices: 20, rapid_drawdown: RD } }), 'analysis.rapid_drawdown', '/analysis/rapid_drawdown'],
     ];
     for (const [m, field, path] of cases) {
       const found = v10Fields(m);
@@ -110,33 +145,123 @@ describe('F10.1: v10Fields y la tabla campo → versión', () => {
     }
   });
 
-  it('el orden es el de F10.1: el agua, material por material (piezometric, pore_grid, hu, bbar, bbar_fill), las cargas y el objetivo', () => {
+  it('el orden es el de F10.1: el agua, material por material (piezometric, pore_grid, hu, bbar, bbar_fill, drawdown), las cargas, el desembalse y el objetivo', () => {
     const all = model({
       water: { piezometrics: [LINE], pore_grids: [GRID] },
       loads: [{ type: 'udl', x1: 1, x2: 2, q: 3, excess_pore_pressure: false }],
       analysis: {
         methods: ['bishop'],
         slices: 20,
+        rapid_drawdown: RD,
         probabilistic: { variables: [{ id: 'n', target: { water: 'piezometric_shift', piezometric: 'colgada' } }] },
       },
     });
-    (all.materials as Json[])[0] = { id: 'a', name: 'A', model: 'mohr_coulomb', unit_weight: 20, cohesion: 3, friction_angle: 20, bbar_fill: true, hu: 0.5, piezometric: 'dry' };
+    (all.materials as Json[])[0] = { id: 'a', name: 'A', model: 'mohr_coulomb', unit_weight: 20, cohesion: 3, friction_angle: 20, bbar_fill: true, hu: 0.5, piezometric: 'dry', drawdown: ENV };
     expect(v10Fields(all).map((f) => f.field)).toEqual([
       'water.piezometrics',
       'water.pore_grids',
       'materials[0].piezometric',
       'loads[0].excess_pore_pressure',
+      'analysis.rapid_drawdown',
       'analysis.probabilistic.variables[0].target.piezometric',
     ]);
+    // dentro del material, `drawdown` es el último: con `bbar_fill` presente gana `bbar_fill`; solo, nombra `drawdown`
+    expect(withMaterial({ bbar_fill: true, drawdown: ENV })).toBeDefined();
+    expect(v10Fields(withMaterial({ bbar_fill: true, drawdown: ENV })).map((f) => f.field)).toEqual(['materials[0].bbar_fill']);
+    expect(v10Fields(withMaterial({ drawdown: ENV })).map((f) => f.field)).toEqual(['materials[0].drawdown']);
   });
 
   it('`null`, ausente y un modelo vacío no son campo', () => {
     expect(v10Fields({})).toEqual([]);
     expect(v10Fields(null)).toEqual([]);
     expect(v10Fields(model())).toEqual([]);
-    const nulls = withMaterial({ piezometric: null, pore_grid: null, hu: null, bbar: null, bbar_fill: null });
+    const nulls = withMaterial({ piezometric: null, pore_grid: null, hu: null, bbar: null, bbar_fill: null, drawdown: null });
     nulls.water = { piezometrics: null, pore_grids: null };
     nulls.loads = [{ type: 'udl', x1: 1, x2: 2, q: 3, excess_pore_pressure: null }];
+    nulls.analysis = { methods: ['bishop'], slices: 20, rapid_drawdown: null };
     expect(v10Fields(nulls)).toEqual([]);
+  });
+});
+
+describe('v0.10 (AG-2, E20b §1): el desembalse rápido entra y sale sin pérdida', () => {
+  it('abre, guarda con la versión mínima 0.10 y vuelve a abrir igual (ida y vuelta)', () => {
+    const doc = docOf(dam(true));
+    expect(minimalVersion(doc)).toBe('0.10');
+    const text = saveOgsJson(doc);
+    const out = JSON.parse(text) as Json;
+    expect(out.version).toBe('0.10');
+    expect((out.materials as Json[])[0]!.drawdown).toEqual(ENV);
+    expect((out.analysis as Json).rapid_drawdown).toEqual(RD);
+    const again = docOf(JSON.parse(text));
+    expect(again.materials[0]!.drawdown).toEqual(ENV);
+    expect(again.analysis.rapid_drawdown).toEqual(RD);
+    expect(saveOgsJson(again)).toBe(text);
+    // el modelo que se manda al motor conserva la 0.10 y el bloque
+    expect(engineModel(doc).version).toBe('0.10');
+    expect(engineModel(doc).analysis.rapid_drawdown).toEqual(RD);
+  });
+
+  it('los tres métodos y la línea de antes salen tal cual, y las claves internas en el orden del contrato', () => {
+    for (const method of ['duncan_3_stage', 'usace_2_stage', 'bbar'] as const) {
+      const m = dam(true);
+      (m.analysis as Json).rapid_drawdown = { piezometric_line_before: [[0, 10], [50, 10]], method };
+      const out = saved(docOf(m));
+      expect((out.analysis as Json).rapid_drawdown, method).toEqual({ method, piezometric_line_before: [[0, 10], [50, 10]] });
+    }
+    const m = dam(true);
+    (m.materials as Json[])[0]!.drawdown = { phi_r: 16, c_r: 1200 };
+    const out = saved(docOf(m));
+    const material = (out.materials as Json[])[0]!;
+    expect(Object.keys(material)).toEqual(['id', 'name', 'model', 'unit_weight', 'cohesion', 'friction_angle', 'drawdown']);
+    expect(Object.keys(material.drawdown as Json)).toEqual(['c_r', 'phi_r']);
+    const analysis = out.analysis as Json;
+    expect(Object.keys(analysis).at(-1)).toBe('rapid_drawdown');
+    expect(Object.keys(analysis.rapid_drawdown as Json)).toEqual(['method', 'piezometric_line_before']);
+  });
+
+  it('`bbar` (AG-1) entra y sale junto con el método `bbar`', () => {
+    const m = dam(true);
+    (m.analysis as Json).rapid_drawdown = { method: 'bbar', piezometric_line_before: [[0, 10], [50, 10]] };
+    delete (m.materials as Json[])[0]!.drawdown;
+    (m.materials as Json[])[0]!.bbar = 1;
+    const out = saved(docOf(m));
+    expect((out.materials as Json[])[0]!.bbar).toBe(1);
+    expect((out.materials as Json[])[0]!.drawdown).toBeUndefined();
+    expect(v10Fields(out).map((f) => f.field)).toEqual(['materials[0].bbar', 'analysis.rapid_drawdown']);
+  });
+
+  it('un `null` es ausente: no se escribe y no sube la versión mínima', () => {
+    const m = dam(false);
+    (m.materials as Json[])[0]!.drawdown = null;
+    (m.analysis as Json).rapid_drawdown = null;
+    (m.analysis as Json).probabilistic = null;
+    const doc = docOf({ ...m, version: '0.9' });
+    expect(minimalVersion(doc)).not.toBe('0.10');
+    expect(versionAtLeast('0.10', minimalVersion(doc))).toBe(true);
+    const out = saved(doc);
+    expect((out.materials as Json[])[0]!.drawdown).toBeUndefined();
+    expect((out.analysis as Json).rapid_drawdown).toBeUndefined();
+    expect(v10Fields(out)).toEqual([]);
+  });
+
+  it('la compuerta de la web nombra los dos campos con el texto exacto del motor', () => {
+    const m = dam(true);
+    m.version = '0.9';
+    const errors = open(m).issues.filter((i) => i.severity === 'error');
+    expect(errors.map((i) => [i.code, i.path, i.text])).toContainEqual([
+      'io.version_fields',
+      '/materials/0/drawdown',
+      'materials[0].drawdown requiere version "0.10"',
+    ]);
+    expect(errors.map((i) => [i.code, i.path, i.text])).toContainEqual([
+      'io.version_fields',
+      '/analysis/rapid_drawdown',
+      'analysis.rapid_drawdown requiere version "0.10"',
+    ]);
+    // `analysis.rapid_drawdown` solo, sin la envolvente: es el único campo que nombra
+    const only = dam(true);
+    only.version = '0.9';
+    delete (only.materials as Json[])[0]!.drawdown;
+    expect(open(only).issues.filter((i) => i.severity === 'error').map((i) => i.text)).toEqual(['analysis.rapid_drawdown requiere version "0.10"']);
   });
 });

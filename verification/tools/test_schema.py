@@ -88,6 +88,9 @@ STUB_MARKS = (
     "not yet implemented: AG-W1a",
     "not yet implemented: AG-W1b",
     "not yet implemented: AG-W1c",
+    # The stub of AG2-0 (E20b §11): a valid document with `analysis.rapid_drawdown` stops at `todo!(\"AG-W2\")` (the envelope and
+    # the orchestration of the drawdown, wave 2).
+    "not yet implemented: AG-W2",
     # A surface whose base leaves the hull of a grid with `outside: \"error\"` (F10.4) is a valid document whose analysis has no
     # surface, like the crack that is not reached.
     "pore_grid_outside",
@@ -2295,6 +2298,117 @@ V10_FIELD_TABLE = [
     ("analysis.probabilistic.variables[0].target.piezometric", _prob_water(piezometric="colgada"), ("0.9",)),
 ]
 
+# ---------------------------------------------------------------------------------------- v0.10: rapid drawdown (AG-2, E20b §1)
+
+_RD = {"method": "duncan_3_stage", "piezometric_line_before": [[0.0, 30.0], [80.0, 30.0]]}   # above the line of V097a
+_ENV = {"c_r": 1200.0, "phi_r": 16.0}
+
+
+def _rd(**fields):
+    """`analysis.rapid_drawdown` with the fields replaced (`_DEL` removes one)."""
+    def mutate(m: dict) -> None:
+        rd = {**_RD, **fields}
+        for k, v in fields.items():
+            if v is _DEL:
+                rd.pop(k, None)
+        m["analysis"]["rapid_drawdown"] = rd
+    return mutate
+
+
+def _env(**fields):
+    """`materials[0].drawdown` (the envelope R) with the fields replaced (`_DEL` removes one)."""
+    def mutate(m: dict) -> None:
+        env = {**_ENV, **fields}
+        for k, v in fields.items():
+            if v is _DEL:
+                env.pop(k, None)
+        m["materials"][0]["drawdown"] = env
+    return mutate
+
+
+def _no_seismic(m: dict) -> None:
+    m["analysis"]["seismic"] = None
+
+
+def _drawdown(**rd):
+    """The complete v0.2 model with the drawdown of the example and no earthquake (V097a keeps its line of after)."""
+    return _both(_no_seismic, _rd(**rd), _env())
+
+
+# The field table of 0.10 grows with the two fields of AG-2, in their place: `drawdown` after `bbar_fill` inside the material,
+# and `analysis.rapid_drawdown` after the loads and before the probabilistic target.
+# (the table is parametrized by position, so the two rows go into their place and the target stays the last one)
+_TARGET_ROW = V10_FIELD_TABLE.pop()
+_LOAD_ROW_AT = next(k for k, row in enumerate(V10_FIELD_TABLE) if row[0] == "loads[0].excess_pore_pressure")
+V10_FIELD_TABLE[_LOAD_ROW_AT:_LOAD_ROW_AT] = [("materials[0].drawdown", _env(), _V10_FIELDS_OLD_MATERIAL)]
+V10_FIELD_TABLE += [("analysis.rapid_drawdown", _rd(), _V10_FIELDS_OLD_MATERIAL), _TARGET_ROW]
+
+V10_TABLE += [
+    # --- accepted: the drawdown of the example, its three methods, and the neutral values
+    ("a drawdown duncan_3_stage with the envelope", _drawdown(), True),
+    ("a drawdown usace_2_stage with the envelope", _drawdown(method="usace_2_stage"), True),
+    ("a drawdown bbar with bbar in the material", _both(_no_seismic, _rd(method="bbar"), _mat(bbar=1.0)), True),
+    ("a drawdown without any envelope", _both(_no_seismic, _rd()), True),
+    ("a drawdown with dry in the material", _both(_drawdown(), _mat(piezometric="dry")), True),
+    ("a drawdown with the three methods", _both(_drawdown(), lambda m: m["analysis"].update(methods=["bishop", "spencer", "morgenstern_price"])), True),
+    ("a drawdown with an earthquake of zero", _both(_rd(), _env(), lambda m: m["analysis"].update(seismic={"kh": 0.0, "kv": 0.0})), True),
+    ("a drawdown with the line of before equal to the line of after", _drawdown(piezometric_line_before=[[0.0, 5.0], [30.0, 5.0], [45.5, 9.0], [70.0, 12.0], [80.0, 12.0]]), True),
+    ("a drawdown with c_r 0 and phi_r 0", _both(_no_seismic, _rd(), _env(c_r=0.0, phi_r=0.0)), True),
+    ("rapid_drawdown null", lambda m: m["analysis"].update(rapid_drawdown=None), True),
+    ("drawdown null", lambda m: m["materials"][0].update(drawdown=None), True),
+    ("every field of ag-2 null in 0.9", _both(_version("0.9"), lambda m: m["analysis"].update(rapid_drawdown=None), lambda m: m["materials"][0].update(drawdown=None)), True),
+    # --- rejected: the object and its fields (the schema names them; the engine, the same)
+    ("rapid_drawdown without method", _rd(method=_DEL), False),
+    ("rapid_drawdown without the line of before", _rd(piezometric_line_before=_DEL), False),
+    ("rapid_drawdown with another method", _rd(method="duncan"), False),
+    ("rapid_drawdown with the method in capitals", _rd(method="Duncan_3_stage"), False),
+    ("rapid_drawdown as a list", lambda m: m["analysis"].update(rapid_drawdown=[["duncan_3_stage"], [[0.0, 30.0], [80.0, 30.0]]]), False),
+    ("rapid_drawdown as an empty list", lambda m: m["analysis"].update(rapid_drawdown=[]), False),
+    ("rapid_drawdown as a text", lambda m: m["analysis"].update(rapid_drawdown="duncan"), False),
+    ("rapid_drawdown with an extra field", _rd(note="x"), False),
+    ("the line of before with one point", _rd(piezometric_line_before=[[0.0, 30.0]]), False),
+    ("the line of before as an object", _rd(piezometric_line_before={"x": 0.0, "y": 30.0}), False),
+    ("the line of before with a point of three numbers", _rd(piezometric_line_before=[[0.0, 30.0, 1.0], [80.0, 30.0]]), False),
+    ("drawdown without c_r", _env(c_r=_DEL), False),
+    ("drawdown without phi_r", _env(phi_r=_DEL), False),
+    ("drawdown with c_r below 0", _both(_rd(), _env(c_r=-1.0)), False),
+    ("drawdown with phi_r 90", _both(_rd(), _env(phi_r=90.0)), False),
+    ("drawdown with phi_r below 0", _both(_rd(), _env(phi_r=-1.0)), False),
+    ("drawdown with an extra field", _env(note="x"), False),
+    ("drawdown as a list", lambda m: m["materials"][0].update(drawdown=[1200.0, 16.0]), False),
+    ("drawdown as an empty list", lambda m: m["materials"][0].update(drawdown=[]), False),
+    ("drawdown as a text", lambda m: m["materials"][0].update(drawdown="x"), False),
+    ("drawdown with c_r as a text", _env(c_r="1200"), False),
+    ("drawdown on an undrained material", _undrained(drawdown=_ENV), False),
+    ("drawdown on a hoek_brown material", _hb(drawdown=_ENV), False),
+]
+
+# The rules of AG-2 that JSON Schema cannot express (E20b §1 and the decisions of the coordinator): they pass the schema and
+# fail in the engine. They are added to the known differences of v0.10.
+V10_ENGINE_ONLY_TABLE += [
+    ("the line of before under the line of after", _rd(piezometric_line_before=[[0.0, 30.0], [80.0, 10.0]]), "queda por debajo de water.piezometric_line en x = 80 (10 < 12)"),
+    ("the line of before with x not increasing", _rd(piezometric_line_before=[[0.0, 30.0], [40.0, 20.0], [40.0, 25.0]]), "analysis.rapid_drawdown.piezometric_line_before debe tener x estrictamente creciente"),
+    ("a drawdown without the line of after", _both(_water_set("piezometric_line", None), _rd()), "water.piezometric_line es obligatoria"),
+    ("an envelope without a drawdown", _env(), "materials[0].drawdown exige analysis.rapid_drawdown"),
+    ("an envelope with the method bbar", _both(_rd(method="bbar"), _env()), 'materials[0].drawdown no va con analysis.rapid_drawdown.method "bbar"'),
+    ("bbar with the method duncan_3_stage", _both(_rd(), _mat(bbar=0.5)), 'materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage"'),
+    ("piezometric with a drawdown", _both(_drawdown(), _line(), _mat(piezometric="colgada")), 'materials[0].piezometric "colgada" no se admite'),
+    ("pore_grid with a drawdown", _both(_drawdown(), _grid(), _mat(pore_grid="g1")), "materials[0].pore_grid no se admite"),
+    ("ru with a drawdown", _both(_drawdown(), _mat(ru=0.2)), "materials[0].ru no se admite"),
+    ("hu with a drawdown", _both(_drawdown(), _mat(hu=0.5)), "materials[0].hu no se admite"),
+    ("a named line with a drawdown", _both(_drawdown(), _line()), "water.piezometrics no se admite"),
+    ("a grid with a drawdown", _both(_drawdown(), _grid()), "water.pore_grids no se admite"),
+    ("an earthquake with a drawdown", _both(_rd(), _env()), "analysis.seismic con kh o kv distintos de 0 es incompatible con analysis.rapid_drawdown"),
+    ("reinforcements with a drawdown", _both(_drawdown(), lambda m: m.update(reinforcements=[{
+        "type": "nail", "id": "N1", "x1": 50.0, "y1": 15.0, "x2": 40.0, "y2": 10.0, "application": "passive", "tensile_capacity": 300.0, "direction": "axial"}])),
+     "reinforcements es incompatible con analysis.rapid_drawdown"),
+    ("a tension crack with a drawdown", _both(_drawdown(), lambda m: m["analysis"].update(tension_crack={"depth": 2.0, "water_fill": 0.0})), "analysis.tension_crack es incompatible con analysis.rapid_drawdown"),
+    ("a probabilistic block with a drawdown", _both(_drawdown(), _prob_block), "analysis.probabilistic es incompatible con analysis.rapid_drawdown"),
+    ("bbar_fill with a drawdown", _both(_drawdown(), _mat(bbar_fill=True)), "materials[0].bbar_fill es incompatible con analysis.rapid_drawdown"),
+    ("a marked udl with a drawdown", _both(_drawdown(), _load0(excess_pore_pressure=True)), "loads[0].excess_pore_pressure es incompatible con analysis.rapid_drawdown"),
+    ("janbu with a drawdown", _both(_drawdown(), lambda m: m["analysis"].update(methods=["bishop", "janbu_simplified"])), 'analysis.methods: "janbu_simplified" no se admite con analysis.rapid_drawdown'),
+]
+
 
 def test_the_0_10_schema_is_valid_and_is_the_one_that_the_script_generates():
     jsonschema.Draft202012Validator.check_schema(SCHEMA_10)
@@ -2310,13 +2424,13 @@ def test_the_0_10_schema_is_valid_and_is_the_one_that_the_script_generates():
 
 def test_the_0_10_schema_keeps_the_0_9_one():
     """F10.1: the 0.10 schema keeps every definition of the 0.9 one, with the changed ones only grown, and the prefix of `allOf`."""
-    changed = {"water", "material", "udl", "prob_target"}
-    assert set(SCHEMA_10["$defs"]) - set(SCHEMA_09["$defs"]) == {"piezometric", "pore_grid", "hu"}
+    changed = {"water", "material", "udl", "prob_target"}   # AG-1; AG-2 adds `analysis` (E20b §1)
+    assert set(SCHEMA_10["$defs"]) - set(SCHEMA_09["$defs"]) == {"piezometric", "pore_grid", "hu", "rapid_drawdown", "drawdown"}
     assert set(SCHEMA_09["$defs"]) <= set(SCHEMA_10["$defs"])
     for name, definition in SCHEMA_09["$defs"].items():
-        if name not in changed:
+        if name not in changed and name != "analysis":
             assert SCHEMA_10["$defs"][name] == definition, name
-    for name in ("water", "material", "udl"):
+    for name in ("water", "material", "udl", "analysis"):
         old, new = SCHEMA_09["$defs"][name], SCHEMA_10["$defs"][name]
         for key, value in old["properties"].items():
             assert new["properties"][key] == value, (name, key)
@@ -2324,10 +2438,17 @@ def test_the_0_10_schema_keeps_the_0_9_one():
         assert new.get("allOf", [])[: len(old.get("allOf", []))] == old.get("allOf", []), name
         assert new.get("additionalProperties") == old.get("additionalProperties"), name
     assert set(SCHEMA_10["$defs"]["material"]["properties"]) - set(SCHEMA_09["$defs"]["material"]["properties"]) == {
-        "piezometric", "pore_grid", "hu", "bbar", "bbar_fill"}
+        "piezometric", "pore_grid", "hu", "bbar", "bbar_fill", "drawdown"}
     assert set(SCHEMA_10["$defs"]["water"]["properties"]) - set(SCHEMA_09["$defs"]["water"]["properties"]) == {
         "piezometrics", "pore_grids"}
     assert set(SCHEMA_10["$defs"]["udl"]["properties"]) - set(SCHEMA_09["$defs"]["udl"]["properties"]) == {"excess_pore_pressure"}
+    # AG-2 (E20b §1): `analysis` grows only by `rapid_drawdown`, and `material` adds one rule more at the end of its `allOf`
+    assert set(SCHEMA_10["$defs"]["analysis"]["properties"]) - set(SCHEMA_09["$defs"]["analysis"]["properties"]) == {"rapid_drawdown"}
+    mat_all = SCHEMA_10["$defs"]["material"].get("allOf", [])
+    assert len(mat_all) == len(SCHEMA_09["$defs"]["material"].get("allOf", [])) + 4   # three of AG-1 (F10.2) and the one of AG-2, at the end
+    assert mat_all[-1]["if"]["required"] == ["drawdown"] and mat_all[-1]["then"]["properties"]["model"] == {"const": "mohr_coulomb"}
+    for name in ("rapid_drawdown", "drawdown"):
+        assert SCHEMA_10["$defs"][name]["additionalProperties"] is False, name
     # the target of the shift is the only branch of `prob_target` that grows
     old_t, new_t = SCHEMA_09["$defs"]["prob_target"]["oneOf"], SCHEMA_10["$defs"]["prob_target"]["oneOf"]
     assert len(old_t) == len(new_t) == 3 and old_t[0] == new_t[0] and old_t[2] == new_t[2]

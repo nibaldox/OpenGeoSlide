@@ -415,6 +415,26 @@ def test_v10_field_class_names_the_first_field_of_ag_1_and_a_null_is_absent():
     assert not ivb.has_v10_fields({}) and not ivb.has_v10_fields({"water": None, "materials": None, "loads": None})
 
 
+def test_v10_field_class_names_the_fields_of_ag_2_in_the_order_of_the_gate():
+    """E20b §1: `materials[].drawdown` is the last field of the material and `analysis.rapid_drawdown` goes after the loads and
+    before the probabilistic target, as in `loads.rs::first_v10_field`."""
+    rd = {"method": "duncan_3_stage", "piezometric_line_before": [[0, 10], [50, 10]]}
+    assert ivb.v10_field_class({"materials": [{"id": "a", "drawdown": {"c_r": 1200, "phi_r": 16}}]}) == "materials[].drawdown"
+    assert ivb.v10_field_class({"analysis": {"rapid_drawdown": rd}}) == "analysis.rapid_drawdown"
+    assert ivb.has_v10_fields({"analysis": {"rapid_drawdown": rd}})
+    # inside the material: every other field goes first
+    assert ivb.v10_field_class({"materials": [{"id": "a", "bbar_fill": False, "drawdown": {"c_r": 1, "phi_r": 1}}]}) == "materials[].bbar_fill"
+    # the materials go before the loads and the analysis; the loads before the drawdown; the target is still the last one
+    assert ivb.v10_field_class({"analysis": {"rapid_drawdown": rd}, "materials": [{"id": "a", "drawdown": {"c_r": 1, "phi_r": 1}}]}) == "materials[].drawdown"
+    assert ivb.v10_field_class({"analysis": {"rapid_drawdown": rd}, "loads": [{"type": "udl", "excess_pore_pressure": True}]}) == "loads[].excess_pore_pressure"
+    target = {"analysis": {"rapid_drawdown": rd, "probabilistic": {"variables": [
+        {"id": "n", "target": {"water": "piezometric_shift", "piezometric": "colgada"}}]}}}
+    assert ivb.v10_field_class(target) == "analysis.rapid_drawdown"
+    # a null counts as absent
+    nulls = {"materials": [{"id": "a", "drawdown": None}], "analysis": {"rapid_drawdown": None}}
+    assert ivb.v10_field_class(nulls) is None and not ivb.has_v10_fields(nulls)
+
+
 def test_a_v10_field_never_reaches_the_comparison(tmp_path):
     """The gate always splits the models with a field of AG-1 before running anything (the baseline cannot read them)."""
     plain = tmp_path / "plain.json"
