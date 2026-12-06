@@ -1,0 +1,83 @@
+{
+ "format": "opengeoslide",
+ "version": "0.10",
+ "units": "imperial",
+ "materials": [
+  {
+   "id": "soil",
+   "name": "Soil",
+   "model": "mohr_coulomb",
+   "unit_weight": 124.8,
+   "cohesion": 312.0,
+   "friction_angle": 30.0,
+   "bbar": 1.0
+  }
+ ],
+ "regions": [
+  {
+   "material": "soil",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     300,
+     100
+    ],
+    [
+     373,
+     100
+    ],
+    [
+     373,
+     0
+    ]
+   ]
+  }
+ ],
+ "water": {
+  "unit_weight": 62.4,
+  "piezometric_line": [
+   [
+    0,
+    0.0
+   ],
+   [
+    373,
+    0.0
+   ]
+  ]
+ },
+ "slope": {
+  "direction": "auto"
+ },
+ "analysis": {
+  "methods": [
+   "bishop"
+  ],
+  "slices": 25,
+  "tolerance": 1e-12,
+  "max_iterations": 1,
+  "min_m_alpha": 0.2,
+  "surface": {
+   "type": "circle",
+   "xc": 87.28,
+   "yc": 319.953,
+   "r": 318.831
+  },
+  "rapid_drawdown": {
+   "method": "bbar",
+   "piezometric_line_before": [
+    [
+     0,
+     100.0
+    ],
+    [
+     373,
+     100.0
+    ]
+   ]
+  }
+ }
+}

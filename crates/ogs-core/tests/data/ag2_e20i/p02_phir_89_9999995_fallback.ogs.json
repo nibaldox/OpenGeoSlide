@@ -1,0 +1,115 @@
+{
+ "format": "opengeoslide",
+ "version": "0.10",
+ "units": "SI",
+ "materials": [
+  {
+   "id": "m0",
+   "name": "Extreme",
+   "model": "mohr_coulomb",
+   "unit_weight": 19.0,
+   "cohesion": 500.0,
+   "friction_angle": 30.0,
+   "drawdown": {
+    "c_r": 0.0,
+    "phi_r": 89.9999995
+   }
+  },
+  {
+   "id": "base",
+   "name": "Base",
+   "model": "mohr_coulomb",
+   "unit_weight": 21.0,
+   "cohesion": 40.0,
+   "friction_angle": 35.0
+  }
+ ],
+ "regions": [
+  {
+   "material": "m0",
+   "polygon": [
+    [
+     20,
+     12
+    ],
+    [
+     40,
+     25
+    ],
+    [
+     60,
+     25
+    ],
+    [
+     60,
+     12
+    ]
+   ]
+  },
+  {
+   "material": "base",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     12
+    ],
+    [
+     60,
+     12
+    ],
+    [
+     60,
+     0
+    ]
+   ]
+  }
+ ],
+ "water": {
+  "unit_weight": 9.81,
+  "piezometric_line": [
+   [
+    0,
+    13
+   ],
+   [
+    60,
+    13
+   ]
+  ]
+ },
+ "slope": {
+  "direction": "right_to_left"
+ },
+ "analysis": {
+  "methods": [
+   "bishop"
+  ],
+  "slices": 20,
+  "tolerance": 1e-09,
+  "max_iterations": 500,
+  "min_m_alpha": 0.2,
+  "surface": {
+   "type": "circle",
+   "xc": 26.0,
+   "yc": 38.0,
+   "r": 32.0
+  },
+  "rapid_drawdown": {
+   "method": "duncan_3_stage",
+   "piezometric_line_before": [
+    [
+     0,
+     23
+    ],
+    [
+     60,
+     23
+    ]
+   ]
+  }
+ }
+}

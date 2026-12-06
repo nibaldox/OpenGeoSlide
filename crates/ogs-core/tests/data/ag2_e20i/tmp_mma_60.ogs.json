@@ -1,0 +1,94 @@
+{
+ "format": "opengeoslide",
+ "version": "0.10",
+ "units": "imperial",
+ "materials": [
+  {
+   "id": "dam",
+   "name": "Dam",
+   "model": "mohr_coulomb",
+   "unit_weight": 135.0,
+   "cohesion": 0.0,
+   "friction_angle": 30.0,
+   "drawdown": {
+    "c_r": 1200.0,
+    "phi_r": 16.0
+   }
+  }
+ ],
+ "regions": [
+  {
+   "material": "dam",
+   "polygon": [
+    [
+     0,
+     -20
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     222,
+     74
+    ],
+    [
+     312,
+     110
+    ],
+    [
+     380,
+     110
+    ],
+    [
+     380,
+     -20
+    ]
+   ]
+  }
+ ],
+ "water": {
+  "unit_weight": 62.4,
+  "piezometric_line": [
+   [
+    0,
+    24
+   ],
+   [
+    380,
+    24
+   ]
+  ]
+ },
+ "slope": {
+  "direction": "auto"
+ },
+ "analysis": {
+  "methods": [
+   "bishop"
+  ],
+  "slices": 12,
+  "tolerance": 1e-12,
+  "max_iterations": 500,
+  "min_m_alpha": 0.6,
+  "surface": {
+   "type": "circle",
+   "xc": 169.5,
+   "yc": 210.0,
+   "r": 210.0
+  },
+  "rapid_drawdown": {
+   "method": "duncan_3_stage",
+   "piezometric_line_before": [
+    [
+     0,
+     103
+    ],
+    [
+     380,
+     103
+    ]
+   ]
+  }
+ }
+}
