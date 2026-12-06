@@ -563,3 +563,30 @@ La revisión y sondas independientes en `ag-w1c` demostraron cinco fallos; W1c n
    ceros de signo mixto, transformación de escala/traslación y prueba contra SciPy reproducible. Medir el coste de
    grillas representativas y TPS hasta 2000 sin prometer tiempos antes de ejecutarlos. Si no puede satisfacerse un
    caso correctamente, informar la limitación y rechazarlo explícitamente, nunca inventar interpolaciones.
+
+### E20e · Cierre numérico W1c — revisión del commit `1968a061`
+
+El coordinador reprodujo tres fallas de la revisión de cierre (`ag-w1c-closure-independent/tests/closure.rs`,
+3/3 RED en release). El módulo sigue bloqueado; las entradas y los resultados se conservan en scratch y en la
+revisión completa `ag-w1c-final-lens-a/out.md`.
+
+1. **Invariante de campo constante y pesos:** en un TIN con cuatro nodos y valores todos `100`, el punto interior de
+   la prueba da `130,9895833333334`. Un filtro que garantiza el **signo** de un determinante no garantiza su
+   exactitud relativa para pesos baricéntricos. Toda consulta interior debe preservar valores constantes y, para una
+   interpolación lineal correctamente calculada, la partición de la unidad y el rango convexo de los nodos. Si no se
+   puede evaluar con fiabilidad, devolver `InvalidModel`; nunca un valor finito erróneo o aplicar recorte para ocultarlo.
+2. **Predicados y escala mixta:** en la malla con coordenadas normales y componentes `e = 2^-550`, los residuos
+   de `two_sum` pueden subdesbordar dentro de productos de expansión incluso cuando las diferencias redondeadas
+   parecen seguras. La triangulación devolvió `5,4266571032350524e-164` en vez de `100` y clasificó un punto
+   estrictamente exterior como interior. El coordinador comprobó el signo del predicado con `fractions.Fraction`.
+   Detectar y rechazar la operación no fiable, o implementar predicado verdaderamente exacto sin desbordamiento ni
+   subdesbordamiento; una prueba de coherencia Delaunay que usa el mismo predicado no es un oráculo independiente.
+3. **TPS mal condicionado:** la revisión plantea un ejemplo con nodos cercanos para el cual el residuo de nodos
+   pasa pero el error hacia adelante supera dicho residuo; también detecta que no se comprueban las filas `Pᵀw = 0`.
+   Tratarlo como hipótesis hasta contrastar **la salida real Rust** contra un oráculo de alta precisión construido
+   desde los mismos bits `f64` (`Decimal.from_float`, no `Decimal(repr(...))`), y comparar las tres restricciones.
+   No afirmar estabilidad general a partir de un residuo. Reparar o rechazar explícitamente lo que se demuestre no fiable.
+4. Los contramodelos F01/F02 deben ser RED→GREEN sobre el commit previo y el nuevo. Mantener errores numéricos
+   distinguibles de `outside`; cubrir escalas/traslaciones y cada método afectado. Los casos de sobre-rechazo y costo
+   F03/F05 se distinguen de resultados silenciosamente incorrectos; medir antes de prometer mejoras. Los demás hallazgos
+   del revisor son hipótesis hasta su reproducción independiente. No tocar la física de desembalse ni integrar/push.
