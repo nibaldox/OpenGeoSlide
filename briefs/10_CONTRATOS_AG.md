@@ -405,7 +405,10 @@ apoyo. El coordinador la reprodujo:
        - Con `duncan_3_stage` o `usace_2_stage`, un material con `bbar` es `InvalidModel`: sería inerte, porque
          `bbar_fill` y `excess_pore_pressure` están excluidos.
      - **«En todo x»:** la comparación de las dos líneas se evalúa con el mismo evaluador de líneas del motor (constante
-       fuera de los extremos), en la unión de los vértices de ambas y en los dos extremos x del modelo.
+       fuera de los extremos), en la unión de los vértices de ambas que caen en [xmin, xmax] del modelo y en esos dos
+       extremos. Fuera del modelo no se exige nada.
+     - **Por presencia:** `hu`, `ru`, `bbar_fill` y `excess_pore_pressure` se rechazan con desembalse aunque su valor
+       sea neutro (0 o vacío).
      - **Métodos:** en `analysis.methods` solo `bishop`, `spencer` y `morgenstern_price`. Cualquier otro es
        `InvalidModel`. Bishop mantiene su regla de superficie actual.
      - **Herramientas:** `verification/harness/to_cslope.py` rechaza `rapid_drawdown` con un mensaje explícito, porque
