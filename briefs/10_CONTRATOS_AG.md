@@ -365,7 +365,10 @@ apoyo. El coordinador la reprodujo:
   el ejemplo del USACE, armado desde la geometría pública del EM.
   - Bishop: 1,44505, 1,43114 y 1,43348 con n = 12, 40 y 100.
   - Morgenstern-Price constante: 1,43425 y 1,43487 con n = 40 y 100.
-  - Prototipo X57 con n = 100 (102 dovelas): 1,4335, a 1e-5 de cSlope.
+  - Prototipo X57 con n = 100 (102 dovelas): 1,4335.
+  - **Corrección posterior (coordinador):** esas cifras de cSlope usan su γw por omisión, 9,807 kN/m³ (62,43 pcf), y no
+    el del modelo, 62,4 pcf. Con el mismo γw, cSlope da 1,43383 (Bishop) y 1,43522 (Morgenstern-Price), y el prototipo
+    queda a −2,2e-4 de cSlope. La coincidencia a 1e-5 era una cancelación. Las cifras vigentes son las de §8.
   - La rueda `cslope 0.1.0` da 1,54477 en la misma definición: su envolvente de Kc = 1 no lleva cos φ′ y **no se usa
     como oráculo de desembalse**.
   - xslope 1.1.0 coincide (X57 §3: 1,4335 con n = 100).
@@ -387,6 +390,27 @@ apoyo. El coordinador la reprodujo:
      - Un material sin `drawdown` drena libremente en todas las etapas.
      - Un material con `drawdown` usa la línea por defecto: con `piezometric`, `pore_grid`, `ru` o `hu` es error.
    - `method: "bbar"` usa `materials[].bbar` (F10.5) como el B̄ de la descarga. Los materiales sin `bbar` drenan.
+   - **Decisiones del coordinador para AG2-0** (cierran los huecos de §1; se documentan y se pueden abrir en otra versión):
+     - **Una sola fuente de u con desembalse:** con `rapid_drawdown`, *todo* material toma su u de la línea por
+       defecto: la de antes en la etapa 1 y la de después en las etapas 2 y 3. Por eso es `InvalidModel` en
+       cualquier material:
+       - `piezometric: "<id>"`, `pore_grid`, `ru` o `hu`.
+       - Se permite `piezometric: "dry"`, que vale igual antes y después.
+
+       También es error un `water.piezometrics` o `water.pore_grids` no vacío. Motivo: una línea propia, una grilla o
+       `ru` no tienen un par antes/después, y usarlos igual en las tres etapas falsearía el desembalse sin aviso.
+     - **El método decide qué campo se lee:**
+       - Sin `analysis.rapid_drawdown`, un material con `drawdown` es `InvalidModel`.
+       - Con `method: "bbar"`, un material con `drawdown` es `InvalidModel`.
+       - Con `duncan_3_stage` o `usace_2_stage`, un material con `bbar` es `InvalidModel`: sería inerte, porque
+         `bbar_fill` y `excess_pore_pressure` están excluidos.
+     - **«En todo x»:** la comparación de las dos líneas se evalúa con el mismo evaluador de líneas del motor (constante
+       fuera de los extremos), en la unión de los vértices de ambas y en los dos extremos x del modelo.
+     - **Métodos:** en `analysis.methods` solo `bishop`, `spencer` y `morgenstern_price`. Cualquier otro es
+       `InvalidModel`. Bishop mantiene su regla de superficie actual.
+     - **Herramientas:** `verification/harness/to_cslope.py` rechaza `rapid_drawdown` con un mensaje explícito, porque
+       la rueda 0.1.0 no sirve de oráculo de desembalse (el oráculo es el WASM de `0f07e7a` o xslope).
+       `identity_vs_baseline.py` separa los modelos con estos campos, como los demás campos v0.10.
    - **Incompatibles en v0.10** (`InvalidModel`; se documenta):
      - `analysis.seismic` con kh o kv ≠ 0;
      - `reinforcements`;
