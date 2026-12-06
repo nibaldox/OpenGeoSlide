@@ -4,18 +4,20 @@
 //! - [`validate`]: the rules of the document for `analysis.rapid_drawdown` and `materials[i].drawdown` (E20b §1, with the
 //!   decisions of the coordinator for AG2-0), called by `loads::validate_document` after the gate of version;
 //! - the codes of the notes of §7;
-//! - the hooks of wave 2 (**AG-W2**): the pure functions of the envelope and the orchestration per surface.
+//! - the physics of the rapid drawdown: the pure functions of the envelope (G-5 to G-12 and G-18/G-19) and the
+//!   orchestration per surface ([`run_surface`]), with the search and the fixed surface.
 
 use crate::OgsError;
 use crate::geometry::{PreparedModel, line_y};
 use crate::loads::LoadCase;
-use crate::methods::{MethodResult, SolveOptions};
+use crate::methods::{self, MethodResult, SolveOptions, SolveStatus};
 use crate::model::{
-    DrawdownEnvelope, IntersliceSpec, MaterialModel, MethodKind, Model, PIEZOMETRIC_DRY, Point,
-    RapidDrawdown, RapidDrawdownMethod,
+    DrawdownEnvelope, IntersliceFunction, IntersliceSpec, MaterialModel, MethodKind, Model,
+    PIEZOMETRIC_DRY, Point, RapidDrawdown, RapidDrawdownMethod,
 };
-use crate::report::RapidDrawdownReport;
-use crate::slicer::Slice;
+use crate::report::{RapidDrawdownReport, RapidDrawdownStage, SliceStrength};
+use crate::shansep;
+use crate::slicer::{Slice, SliceDrawdown};
 use crate::strength::model_name;
 use crate::surface::Surface;
 
@@ -278,11 +280,12 @@ fn check_before_above(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------- the envelope (AG-W2)
+// ----------------------------------------------------------------------------------------------------------- the envelope
 //
-// The pure functions of the strength of the DWW (EM 1110-2-1902, appendix G). Each one carries in its signature everything
-// the physics reads (`X57_lib.py`: `kc1_envelope`, `tau_ff`, `composite_s2`), in psf or kPa and degrees, and returns what
-// the report and the notes need. They compute nothing yet: **AG-W2** fills them in (`drawdown_unidades.json` turns green).
+// The pure functions of the strength of the DWW (EM 1110-2-1902, appendix G), as `X57_lib.py` computes them
+// (`kc1_envelope`, `tau_ff`, `composite_s2`). Each one carries in its signature everything the physics reads, in the
+// units of the model (psf or kPa) and degrees, and returns what the report and the notes need; the figures of the
+// manual and of the prototype are checked to 1e-12 in `tests/ag2_unidades.rs` (`drawdown_unidades.json`).
 
 /// The envelope of `Kc = 1` of the DWW (G-5, G-6): `d = c_r·cos φ_r·cos φ′/(1 − sin φ_r)` and
 /// `tan ψ = sin φ_r·cos φ′/(1 − sin φ_r)`. With `cos φ′`, as the USACE, SLOPE/W, xslope and the source of cSlope (the wheel
@@ -304,37 +307,61 @@ impl Kc1Envelope {
     }
 }
 
-/// G-5 and G-6 from `c_r`, `φ_r` and `φ′` (degrees). **AG-W2**.
+/// G-5 and G-6 from `c_r`, `φ_r` and `φ′` (degrees).
+///
+/// `d = c_r·cos φ_r·cos φ′/(1 − sin φ_r)` and `tan ψ = sin φ_r·cos φ′/(1 − sin φ_r)`, with `cos φ′` as the USACE,
+/// SLOPE/W (ec. 77-78), xslope and the source of cSlope have it (`X57_lib.py::kc1_envelope`).
 pub fn kc1_envelope(c_r: f64, phi_r_deg: f64, phi_deg: f64) -> Kc1Envelope {
-    let _ = (c_r, phi_r_deg, phi_deg);
-    todo!("AG-W2")
+    let (pr, p) = (phi_r_deg.to_radians(), phi_deg.to_radians());
+    let (sin_pr, cos_pr, cos_p) = (pr.sin(), pr.cos(), p.cos());
+    let d = c_r * cos_pr * cos_p / (1.0 - sin_pr);
+    let tan_psi = sin_pr * cos_p / (1.0 - sin_pr);
+    Kc1Envelope {
+        d,
+        psi_deg: tan_psi.atan().to_degrees(),
+        tan_psi,
+    }
 }
 
 /// G-7 (with `c′ = 0`) or G-8 (with `c′ > 0` and `σ′fc > c′·cos φ′`): `Kf`; `None` when it is not finite, which turns on the
-/// fallback of G-11/G-8. **AG-W2**.
+/// fallback of G-11/G-8 (`X57_lib.py::tau_ff`).
 pub fn kf(c: f64, phi_deg: f64, sigma_fc: f64) -> Option<f64> {
-    let _ = (c, phi_deg, sigma_fc);
-    todo!("AG-W2")
+    let phi = phi_deg.to_radians();
+    let (sin, cos) = (phi.sin(), phi.cos());
+    let value = if c == 0.0 {
+        // G-7: it does not read σ′fc.
+        (1.0 + sin) / (1.0 - sin)
+    } else {
+        let cc = c * cos;
+        if sigma_fc > cc {
+            // G-8.
+            (sigma_fc + cc) * (1.0 + sin) / ((sigma_fc - cc) * (1.0 - sin))
+        } else {
+            return None;
+        }
+    };
+    value.is_finite().then_some(value)
 }
 
-/// G-10: `τ(Kc = Kf) = c′ + σ′c·tan φ′`, with a negative `σ′c` taken as 0. **AG-W2**.
+/// G-10: `τ(Kc = Kf) = c′ + σ′c·tan φ′`, with a negative `σ′c` taken as 0.
 pub fn tau_kf(c: f64, phi_deg: f64, sigma_c: f64) -> f64 {
-    let _ = (c, phi_deg, sigma_c);
-    todo!("AG-W2")
+    c + sigma_c.max(0.0) * phi_deg.to_radians().tan()
 }
 
 /// G-11: `Kc = σ′1c/σ′3c`, with `σ′1c = σ′fc + τfc·(1 + sin φ′)/cos φ′` and `σ′3c = σ′fc − τfc·(1 − sin φ′)/cos φ′`, where
-/// `σ′fc` is the normal on the plane of failure (X53 §1.2); `None` when `σ′3c ≤ 0`, which turns on the fallback. **AG-W2**.
+/// `σ′fc` is the normal on the plane of failure (X53 §1.2); `None` when `σ′3c ≤ 0`, which turns on the fallback.
 pub fn kc(sigma_fc: f64, tau_fc: f64, phi_deg: f64) -> Option<f64> {
-    let _ = (sigma_fc, tau_fc, phi_deg);
-    todo!("AG-W2")
+    let phi = phi_deg.to_radians();
+    let (sin, cos) = (phi.sin(), phi.cos());
+    let sigma_1c = sigma_fc + tau_fc * (sin + 1.0) / cos;
+    let sigma_3c = sigma_fc + tau_fc * (sin - 1.0) / cos;
+    (sigma_3c > 0.0).then(|| sigma_1c / sigma_3c)
 }
 
 /// G-12: `τff = ((Kf − Kc)·τ(Kc = 1) + (Kc − 1)·τ(Kc = Kf))/(Kf − 1)`; with `Kc = 1` it gives `τ(Kc = 1)` and with `Kc = Kf`,
-/// `τ(Kc = Kf)`. **AG-W2**.
+/// `τ(Kc = Kf)`.
 pub fn tau_ff_g12(kc: f64, kf: f64, tau_kc1: f64, tau_kf: f64) -> f64 {
-    let _ = (kc, kf, tau_kc1, tau_kf);
-    todo!("AG-W2")
+    ((kf - kc) * tau_kc1 + (kc - 1.0) * tau_kf) / (kf - 1.0)
 }
 
 /// The undrained strength of one slice of a material with `drawdown` (G-9 to G-12) and what the physics found on the way.
@@ -359,7 +386,11 @@ pub struct UndrainedStrength {
 
 /// The undrained strength of a slice from the stresses of stage 1 (`σ′c = N′/Δℓ`, `τc = S/Δℓ`), the strength `c′`, `φ′`
 /// of its material and the envelope R: G-9 (`τ₁`), G-10 (`τ_Kf`), G-7 or G-8 (`Kf`), G-11 (`Kc`, carried to `[1, Kf]` with its
-/// flag) and G-12 (`τff`), or the fallback with its flag. A negative `σ′c` is taken as 0 in G-9 and G-10. **AG-W2**.
+/// flag) and G-12 (`τff`), or the fallback with its flag. A negative `σ′c` is taken as 0 in G-9 and G-10.
+///
+/// `σ′fc = σ′c` and `τfc = τc`: the normal and the shear on the plane of failure (X53 §1.2). Never clamped in silence:
+/// `clamped` is the note `rapid_drawdown_kc_clamped` and `fallback` the note `rapid_drawdown_kc_fallback`
+/// (`X57_lib.py::tau_ff` with `kc_clamp = true`, `nonneg = true`).
 pub fn tau_ff(
     sigma_c: f64,
     tau_c: f64,
@@ -367,18 +398,66 @@ pub fn tau_ff(
     phi_deg: f64,
     envelope: &Kc1Envelope,
 ) -> UndrainedStrength {
-    let _ = (sigma_c, tau_c, c, phi_deg, envelope);
-    todo!("AG-W2")
+    let tau_kc1 = envelope.tau(sigma_c); // G-9
+    let tau_kf = tau_kf(c, phi_deg, sigma_c); // G-10
+    let kf = kf(c, phi_deg, sigma_c); // G-7 or G-8
+    match (kc(sigma_c, tau_c, phi_deg), kf) {
+        (Some(kc), Some(kf)) => {
+            // G-11, carried to [1, Kf]: `min(max(Kc, 1), Kf)`, as cSlope and xslope do.
+            let clamped = kc.max(1.0).min(kf);
+            UndrainedStrength {
+                tau_ff: tau_ff_g12(clamped, kf, tau_kc1, tau_kf), // G-12
+                kc: Some(clamped),
+                kf: Some(kf),
+                tau_kc1,
+                tau_kf,
+                clamped: clamped != kc,
+                fallback: false,
+            }
+        }
+        // A denominator of G-11 or of G-8 is ≤ 0, or `Kf` is not finite: `τff = mín(τ₁, τ_Kf)`.
+        _ => UndrainedStrength {
+            tau_ff: tau_kc1.min(tau_kf),
+            kc: None,
+            kf,
+            tau_kc1,
+            tau_kf,
+            clamped: false,
+            fallback: true,
+        },
+    }
 }
 
 /// The composite envelope of 1970 (G-18, G-19): `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`, the lower envelope, which
-/// also covers the parallel case; a negative `σ′c` is taken as 0. **AG-W2**.
+/// also covers the parallel case; a negative `σ′c` is taken as 0 (E20b §3).
 pub fn envelope_1970(sigma_c: f64, c: f64, phi_deg: f64, c_r: f64, phi_r_deg: f64) -> f64 {
-    let _ = (sigma_c, c, phi_deg, c_r, phi_r_deg);
-    todo!("AG-W2")
+    let sc = sigma_c.max(0.0);
+    let drained = c + sc * phi_deg.to_radians().tan();
+    let undrained = c_r + sc * phi_r_deg.to_radians().tan();
+    drained.min(undrained)
 }
 
-// -------------------------------------------------------------------------------------------------------- orchestration (AG-W2)
+// -------------------------------------------------------------------------------------------------------- orchestration
+
+/// Why a surface has no outcome (E20b §7).
+#[derive(Debug)]
+pub(crate) enum SurfaceError {
+    /// The surface cannot be cut (the reason of the slicer, as in the path without a drawdown), or the two slicings do
+    /// not share the partition.
+    NoValidSurface(String),
+    /// SHANSEP gave a strength that is not finite (E16y): the analysis fails naming the material, as without a drawdown.
+    Shansep(shansep::ShansepError),
+}
+
+impl SurfaceError {
+    /// The error of the analysis; `model` names the material of SHANSEP.
+    pub(crate) fn into_ogs(self, model: &Model) -> OgsError {
+        match self {
+            SurfaceError::NoValidSurface(reason) => OgsError::NoValidSurface(reason),
+            SurfaceError::Shansep(error) => crate::shansep_invalid(model, error),
+        }
+    }
+}
 
 /// The envelope R by material (the order of `Model.materials`); `None`: the material drains freely in every stage.
 pub(crate) fn envelopes(model: &Model) -> Vec<Option<DrawdownEnvelope>> {
@@ -390,7 +469,6 @@ pub(crate) fn envelopes(model: &Model) -> Vec<Option<DrawdownEnvelope>> {
 /// its number of slices, with the load case, to cut the slices of before and of after on the same geometry; the envelope R
 /// by material; the method of equilibrium and its options, with the function of interslice, to solve each stage.
 #[derive(Clone, Copy)]
-#[allow(dead_code)] // read only by the orchestration, which is still a stub (AG-W2)
 pub(crate) struct SurfaceRequest<'a> {
     pub model: &'a Model,
     pub pm: &'a PreparedModel,
@@ -405,18 +483,192 @@ pub(crate) struct SurfaceRequest<'a> {
     pub interslice: Option<&'a IntersliceSpec>,
 }
 
-/// What the orchestration gives back for one surface (E20b §7): the channel of the notes, the counts and the results by
-/// stage.
+/// What the orchestration gives back for one surface (E20b §7): the result of the stage that governs, its slices, the
+/// block `rapid_drawdown` of the report, the notes of the surface and the strength entries of SHANSEP of that stage.
 pub(crate) struct SurfaceOutcome {
     /// The result of the stage that governs the final factor of safety (its `fos` is `fos_final`), with the status, the
-    /// iterations and `λ` of that stage.
+    /// iterations and `λ` of that stage. When stage 1 does not converge it is the result of stage 1, without a factor.
     pub result: MethodResult,
     /// The slices of the governing stage, with `drawdown` on those of materials with `drawdown`.
     pub slices: Vec<Slice>,
     /// The block `rapid_drawdown` of the report: the stages, the final factor of safety and the counts.
     pub report: RapidDrawdownReport,
-    /// The codes of the notes of the surface, in a fixed order: the warnings of §7 and the informative note.
+    /// The codes of the notes of the surface, in a fixed order: the notes of the model (the water over the ground, the
+    /// loads outside the mass, the rigid wall, the ends of a searched surface), then the notes of the slicing (E10a),
+    /// the note of SHANSEP, the warnings of §7 and the informative note.
     pub notes: Vec<String>,
+    /// The entries of `MethodReport.strength` of the governing stage: the loop of σ′n and the SHANSEP bases (F8.10), in
+    /// the order of the index; empty without them.
+    pub strength: Vec<SliceStrength>,
+    /// The slicing of the governing stage truncated the mass (E10a, `truncated_mass`): the surface of the report is the
+    /// analysed range, as in `analyze_method` (E13l-7).
+    pub truncated: bool,
+}
+
+// -------------------------------------------------------------------------------------------- the pieces of the stages
+
+/// The prepared model of one stage: the line of that stage (the one of **before** when `line` is `Some`, the one of
+/// **after**, the `pm` of the request, when it is `None`) and the rule of `u` of E20b §1.
+///
+/// With `analysis.rapid_drawdown` *every* material takes its `u` from the default line: the one of before in stage 1 and
+/// the one of after in stages 2 and 3. The v0.10 fields that would change it (`piezometric`, `pore_grid`, `ru`, `hu`)
+/// are `InvalidModel` with a drawdown (the validator), and so are `bbar_fill` and `excess_pore_pressure`: the excess of
+/// `B̄` of F10.5 does not exist here. So the prepared model of a stage carries **no** `pore` model (`None`), which is the
+/// rule of v0.9 over the line of the stage — and the `B̄` of the drawdown (E20b §6) is computed here, not by F10.5.
+/// This is also what keeps the wave out of the stubs of wave 1 (`AG-W1a`/`AG-W1b` in `pore.rs`).
+fn stage_model(pm: &PreparedModel, line: Option<&[Point]>) -> PreparedModel {
+    let mut out = pm.clone();
+    out.pore = None;
+    if let Some(line) = line {
+        out.piezometric = Some(line.to_vec());
+    }
+    out
+}
+
+/// The abscissae of the vertices of both lines, so that each of them is straight inside every slice (F10.2.4) and the
+/// two slicings — the one of before and the one of after — share the same partition (`X57_lib.py::rapid_drawdown`
+/// asserts it).
+fn line_breaks(before: &[Point], after: Option<&[Point]>) -> Vec<f64> {
+    let mut xs: Vec<f64> = before.iter().map(|p| p[0]).collect();
+    if let Some(after) = after {
+        xs.extend(after.iter().map(|p| p[0]));
+    }
+    xs
+}
+
+/// The slices of one stage, as the slicer and the water of that stage left them.
+struct Cut {
+    slices: Vec<Slice>,
+    /// The notes of the slicing (E10a: `truncated_mass`).
+    notes: Vec<String>,
+    /// Whether the ponded water of the line of the stage gave some slice a weight or a thrust (E15l-5).
+    ponded: bool,
+    /// The SHANSEP entries of the strength report, and whether some base had `σ′v ≤ 0` (E16r).
+    shansep: shansep::ShansepOutcome,
+}
+
+/// The slices of one stage on the surface of the request: the slicing, the ponded water of the line of that stage and
+/// SHANSEP, exactly the steps of the fixed-surface path of `lib.rs` (without the crack and the reinforcements, which are
+/// incompatible with a drawdown, E20b §1).
+fn cut(req: &SurfaceRequest, pm: &PreparedModel, case: &LoadCase) -> Result<Cut, SurfaceError> {
+    let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
+        .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
+    let mut slices = sliced.slices;
+    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv);
+    let shansep = crate::shansep::apply(pm, case.kv, &mut slices).map_err(SurfaceError::Shansep)?;
+    Ok(Cut {
+        slices,
+        notes: sliced.notes,
+        ponded,
+        shansep,
+    })
+}
+
+/// Whether the two slicings share the partition (`X57_lib.py::rapid_drawdown`: the same `x_left` and `x_right` within
+/// `1e-9·max(1, |x|)`). Without it the stages would not be comparable and the surface has no answer.
+fn same_partition(before: &[Slice], after: &[Slice]) -> bool {
+    before.len() == after.len()
+        && before.iter().zip(after).all(|(a, b)| {
+            let close = |x: f64, y: f64| (x - y).abs() <= 1e-9 * x.abs().max(1.0);
+            close(a.x_left, b.x_left) && close(a.x_right, b.x_right)
+        })
+}
+
+/// `N′` and `S` of every slice at the solution of `result` (E20b §2): `N′` of the method itself — Bishop's `N′` with
+/// `ΔX = 0`, and the direct form of Spencer / Morgenstern-Price with its interslice forces — and
+/// `S = (c′Δℓ + N′·tan φ′)/F`. `strength_loop::normals` computes the same `N′` for the loop of σ′n.
+fn forces(
+    slices: &[Slice],
+    result: &MethodResult,
+    interslice: Option<&IntersliceSpec>,
+) -> Vec<(f64, f64)> {
+    let f = result.fos / result.correction_factor.unwrap_or(1.0);
+    let n: Vec<f64> = if matches!(
+        result.method,
+        MethodKind::Spencer | MethodKind::MorgensternPrice
+    ) {
+        let faces = if result.method == MethodKind::MorgensternPrice {
+            let (function, points) = interslice.map_or((IntersliceFunction::HalfSine, None), |s| {
+                (s.function, s.points.as_deref())
+            });
+            methods::morgenstern_price::interslice_faces(slices, function, points)
+        } else {
+            vec![1.0; slices.len() + 1]
+        };
+        let lambda = result.lambda.unwrap_or(0.0);
+        let e = methods::spencer::interslice_forces(slices, &faces, f, lambda);
+        methods::spencer::direct_normals_with_at(slices, f, &faces, lambda, &e)
+    } else {
+        slices
+            .iter()
+            .map(|s| methods::effective_normal(s, f, 0.0))
+            .collect()
+    };
+    n.iter()
+        .zip(slices)
+        .map(|(&n, s)| (n, (s.cohesion * s.base_length + n * s.tan_phi) / f))
+        .collect()
+}
+
+/// One entry of `results[].rapid_drawdown.stages` (E20b §7).
+fn stage_entry(stage: u32, result: &MethodResult) -> RapidDrawdownStage {
+    RapidDrawdownStage {
+        stage,
+        fos: result.fos.is_finite().then_some(result.fos),
+        status: result.status,
+        iterations: result.iterations,
+    }
+}
+
+/// The notes of the model on the slices of the governing stage, in the order of `analyze_method` without a drawdown:
+/// the water over the ground (E15l-5), a load that acts on no slice (E12b), a base in a rigid wall (MB-E35) and the ends
+/// of a searched surface (E11d′). The `WATER_UNIT_WEIGHT_DEFAULT` and the codes of the solver are added by
+/// `drawdown_report`; the slicing notes, the note of SHANSEP (F6.7) and the codes of §7 are added by the stages.
+fn model_notes(
+    req: &SurfaceRequest,
+    pm: &PreparedModel,
+    slices: &[Slice],
+    ponded: bool,
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    if ponded || crate::water_over_ground(pm, slices) {
+        notes.push("water_above_ground".to_string());
+    }
+    if req.load_case.unused(slices, pm.x_max - pm.x_min) {
+        notes.push(crate::LOAD_OUTSIDE_MASS.to_string());
+    }
+    if crate::rigid_wall::crossing(req.model, slices).is_some() {
+        notes.push(crate::rigid_wall::RIGID_WALL_CROSSED.to_string());
+    }
+    if let Some(spec) = &req.model.analysis.search {
+        notes.extend(
+            crate::search::effective_block_warnings(pm, spec, slices)
+                .into_iter()
+                .map(str::to_string),
+        );
+    }
+    notes
+}
+
+/// The strength entries of the governing stage: the ones of the loop of σ′n and the SHANSEP bases, in the order of
+/// the index (as `analyze_method` does with `StrengthReport`).
+fn strength_entries(
+    loop_report: &crate::report::StrengthReport,
+    shansep: &[SliceStrength],
+) -> Vec<SliceStrength> {
+    let mut slices = loop_report.slices.clone();
+    if !shansep.is_empty() {
+        slices.extend(shansep.iter().cloned());
+        slices.sort_by_key(SliceStrength::index);
+    }
+    slices
+}
+
+/// Pushes `code` at the end of `notes` when it is not there yet.
+fn push_once(notes: &mut Vec<String>, code: &str) {
+    if !notes.iter().any(|n| n == code) {
+        notes.push(code.to_string());
+    }
 }
 
 /// The rapid drawdown of one surface (E20b §2 to §6): stage 1 with the line of before and `c′`, `φ′` everywhere, which gives
@@ -425,8 +677,331 @@ pub(crate) struct SurfaceOutcome {
 /// there and the line of after elsewhere; stage 3 of the DWW, which moves to drained the slices whose `s_d < τff` and solves
 /// `F₃` if any moved; or the single solve of B̄ (`u = u_antes − B̄·γw·Δh`, clipped to `u ≥ 0` with the warning
 /// `rapid_drawdown_u_clipped`). Without any material with `drawdown` (DWW or 1970) or with `bbar` (B̄), the note
-/// `rapid_drawdown_no_undrained`. **AG-W2**.
-pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, OgsError> {
-    let _ = req;
-    todo!("AG-W2")
+/// `rapid_drawdown_no_undrained`.
+pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, SurfaceError> {
+    let opts = SolveOptions {
+        circular: !req.surface.is_polyline(),
+        ..*req.opts
+    };
+    match req.spec.method {
+        RapidDrawdownMethod::Bbar => run_bbar(req, &opts),
+        RapidDrawdownMethod::Duncan3Stage | RapidDrawdownMethod::Usace2Stage => {
+            run_stages(req, &opts)
+        }
+    }
+}
+
+/// The single solve of the `B̄` drawdown (E20b §6): the slices of the state **after** (weights, ponded water and thrust of
+/// the line of after), with `u = u_antes − B̄·γw·Δh` in the materials with `bbar`, where
+/// `Δh(x) = máx(0, y_antes − y_terreno) − máx(0, y_después − y_terreno)` is the column of ponded water withdrawn over the
+/// ground, clipped to `u ≥ 0` with the warning `rapid_drawdown_u_clipped` and its count; the other materials keep the `u`
+/// of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5 (`bbar_fill` and
+/// `excess_pore_pressure` are incompatible with a drawdown, E20b §1).
+fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
+    let after_pm = stage_model(req.pm, None);
+    let mut cut = cut(req, &after_pm, req.load_case)?;
+    let before_line = req.spec.piezometric_line_before.as_slice();
+    let after_line = after_pm.piezometric.as_deref().unwrap_or(&[]);
+    let gamma_w = after_pm.gamma_w;
+    let mut u_clipped = 0_usize;
+    for s in cut.slices.iter_mut() {
+        if methods::is_inert(s) {
+            continue;
+        }
+        let Some(bbar) = req.model.materials[s.material].bbar else {
+            continue;
+        };
+        let x_mid = 0.5 * (s.x_left + s.x_right);
+        let y_base = 0.5 * (s.y_base_left + s.y_base_right);
+        let y_before = line_y(before_line, x_mid).unwrap_or(0.0);
+        let y_after = line_y(after_line, x_mid).unwrap_or(0.0);
+        let ground = s.y_top_mid;
+        // u_antes: the rule of the line at the midpoint of the base (F10.2.3).
+        let u_before = gamma_w * (y_before - y_base).max(0.0);
+        let removed = (y_before - ground).max(0.0) - (y_after - ground).max(0.0);
+        let u = u_before - bbar * gamma_w * removed;
+        if u < 0.0 {
+            u_clipped += 1;
+        }
+        s.pore_pressure = u.max(0.0);
+        s.pore_excess = 0.0;
+    }
+    let Cut {
+        mut slices,
+        notes: slicing_notes,
+        ponded,
+        shansep,
+    } = cut;
+    let truncated = !slicing_notes.is_empty();
+    let (result, loop_report) =
+        crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
+    let strength = strength_entries(&loop_report, &shansep.slices);
+    let mut notes = model_notes(req, &after_pm, &slices, ponded);
+    for code in slicing_notes {
+        push_once(&mut notes, &code);
+    }
+    if shansep.nonpositive_stress {
+        push_once(&mut notes, crate::shansep::SHANSEP_NONPOSITIVE_STRESS);
+    }
+    if u_clipped > 0 {
+        push_once(&mut notes, U_CLIPPED);
+    }
+    if !req.model.materials.iter().any(|m| m.bbar.is_some()) {
+        push_once(&mut notes, NO_UNDRAINED);
+    }
+    let stages = vec![stage_entry(1, &result)];
+    let fos_final = result.fos.is_finite().then_some(result.fos);
+    Ok(SurfaceOutcome {
+        report: RapidDrawdownReport {
+            method: RapidDrawdownMethod::Bbar,
+            stages,
+            fos_final,
+            governing_stage: Some(1),
+            drained_slices: 0,
+            kc_clamped: 0,
+            kc_fallback: 0,
+            u_clipped,
+        },
+        result,
+        slices,
+        notes,
+        strength,
+        truncated,
+    })
+}
+
+/// The stages of the DWW (three) and of the composite envelope of 1970 (two) (E20b §2 to §5).
+fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
+    let method = req.spec.method;
+    let before_line = req.spec.piezometric_line_before.as_slice();
+    let before_pm = stage_model(req.pm, Some(before_line));
+    let after_pm = stage_model(req.pm, None);
+    // Both slicings get the vertices of both lines, so they share the partition (F10.2.4).
+    let case = req
+        .load_case
+        .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
+    let cut_before = cut(req, &before_pm, &case)?;
+    let cut_after = cut(req, &after_pm, &case)?;
+    if !same_partition(&cut_before.slices, &cut_after.slices) {
+        return Err(SurfaceError::NoValidSurface(
+            "las dovelas de antes y de después del desembalse no comparten la partición"
+                .to_string(),
+        ));
+    }
+    let cut_before_notes = cut_before.notes.clone();
+    let cut_after_notes = cut_after.notes.clone();
+    let mut notes: Vec<String> = Vec::new();
+    for code in cut_before_notes.iter().chain(&cut_after_notes) {
+        push_once(&mut notes, code);
+    }
+
+    // Etapa 1 (G-1, G-2): the whole analysis with the line of before and c′, φ′ everywhere.
+    let Cut {
+        slices: mut before,
+        ponded: ponded_before,
+        shansep: shansep_before,
+        ..
+    } = cut_before;
+    let (r1, loop1) =
+        crate::strength_loop::solve(&before_pm, &mut before, req.method, opts, req.interslice);
+    let mut stages = vec![stage_entry(1, &r1)];
+    if r1.status != SolveStatus::Converged {
+        // E20b §2: the surface has no factor of safety; it carries the state of stage 1. No note of an unstable stage 1:
+        // there is no factor of safety to compare with 1.
+        let mut result = r1;
+        result.fos = f64::NAN;
+        let mut stage_notes = model_notes(req, &before_pm, &before, ponded_before);
+        for code in notes {
+            push_once(&mut stage_notes, &code);
+        }
+        if shansep_before.nonpositive_stress {
+            push_once(&mut stage_notes, crate::shansep::SHANSEP_NONPOSITIVE_STRESS);
+        }
+        if !req.envelopes.iter().any(Option::is_some) {
+            push_once(&mut stage_notes, NO_UNDRAINED);
+        }
+        return Ok(SurfaceOutcome {
+            report: RapidDrawdownReport {
+                method,
+                stages,
+                fos_final: None,
+                governing_stage: None,
+                drained_slices: 0,
+                kc_clamped: 0,
+                kc_fallback: 0,
+                u_clipped: 0,
+            },
+            result,
+            slices: before,
+            notes: stage_notes,
+            strength: strength_entries(&loop1, &shansep_before.slices),
+            truncated: !cut_before_notes.is_empty(),
+        });
+    }
+    if r1.fos < 1.0 {
+        // E20b §2: the surface is already unstable with the full pool; it goes on (dropping it would raise the minimum).
+        push_once(&mut notes, STAGE1_UNSTABLE);
+    }
+
+    // σ′c = N′/Δℓ and τc = S/Δℓ by slice (G-1/G-21 and G-2/G-23).
+    let stage1_forces = forces(&before, &r1, req.interslice);
+    let sigma_c: Vec<f64> = stage1_forces
+        .iter()
+        .zip(&before)
+        .map(|(&(n, _), s)| n / s.base_length)
+        .collect();
+    let tau_c: Vec<f64> = stage1_forces
+        .iter()
+        .zip(&before)
+        .map(|(&(_, shear), s)| shear / s.base_length)
+        .collect();
+
+    let Cut {
+        slices: after,
+        ponded: ponded_after,
+        shansep: shansep_after,
+        ..
+    } = cut_after;
+
+    // The undrained strength of the slices of materials with `drawdown` (E20b §3).
+    let (mut kc_clamped, mut kc_fallback) = (0_usize, 0_usize);
+    let mut undrained = vec![None; after.len()];
+    let mut strengths = vec![None; after.len()];
+    for (i, s) in after.iter().enumerate() {
+        let Some(envelope) = req.envelopes[s.material] else {
+            continue;
+        };
+        if methods::is_inert(s) {
+            continue;
+        }
+        let phi_deg = s.tan_phi.atan().to_degrees();
+        let tau = match method {
+            RapidDrawdownMethod::Usace2Stage => envelope_1970(
+                sigma_c[i],
+                s.cohesion,
+                phi_deg,
+                envelope.c_r,
+                envelope.phi_r,
+            ),
+            _ => {
+                let kc1 = kc1_envelope(envelope.c_r, envelope.phi_r, phi_deg);
+                let u = tau_ff(sigma_c[i], tau_c[i], s.cohesion, phi_deg, &kc1);
+                kc_clamped += usize::from(u.clamped);
+                kc_fallback += usize::from(u.fallback);
+                strengths[i] = Some(u);
+                u.tau_ff
+            }
+        };
+        undrained[i] = Some(tau);
+    }
+    if kc_clamped > 0 {
+        push_once(&mut notes, KC_CLAMPED);
+    }
+    if kc_fallback > 0 {
+        push_once(&mut notes, KC_FALLBACK);
+    }
+    if !req.envelopes.iter().any(Option::is_some) {
+        push_once(&mut notes, NO_UNDRAINED);
+    }
+
+    // Etapa 2 (E20b §4): φ = 0, c = τff and u = 0 in the materials with `drawdown`; the line of after elsewhere.
+    let mut stage2 = after.clone();
+    for (i, s) in stage2.iter_mut().enumerate() {
+        if let Some(tau) = undrained[i] {
+            s.cohesion = tau;
+            s.tan_phi = 0.0;
+            s.pore_pressure = 0.0;
+        }
+    }
+    let (r2, loop2) =
+        crate::strength_loop::solve(&after_pm, &mut stage2, req.method, opts, req.interslice);
+    stages.push(stage_entry(2, &r2));
+
+    // The stage that governs so far is stage 2; its slices and its strength entries are the ones reported.
+    let mut drained_slices = 0_usize;
+    let mut governing = 2_u32;
+    let mut result = r2;
+    let mut loop_report = loop2;
+    let mut reported = stage2;
+    let mut drained = vec![false; reported.len()];
+
+    // Etapa 3 (E20b §5, only the DWW, G-13 to G-15): it runs when stage 2 converged.
+    let stage3_runs =
+        method == RapidDrawdownMethod::Duncan3Stage && result.status == SolveStatus::Converged;
+    if stage3_runs {
+        let stage2_forces = forces(&reported, &result, req.interslice);
+        let mut stage3 = reported.clone();
+        for (i, s) in stage3.iter_mut().enumerate() {
+            let Some(tau) = undrained[i] else {
+                continue;
+            };
+            // u = 0 in stage 2, so N′ = N (G-13); σ′d = σ − u_después (G-14); s_d = c′ + máx(0, σ′d)·tan φ′ (G-15).
+            let sigma = stage2_forces[i].0 / s.base_length;
+            let sigma_d = sigma - after[i].pore_pressure;
+            let s_d = after[i].cohesion + sigma_d.max(0.0) * after[i].tan_phi;
+            if s_d < tau {
+                drained[i] = true;
+                drained_slices += 1;
+                s.cohesion = after[i].cohesion;
+                s.tan_phi = after[i].tan_phi;
+                s.pore_pressure = after[i].pore_pressure;
+            }
+        }
+        if drained_slices > 0 {
+            let (r3, loop3) = crate::strength_loop::solve(
+                &after_pm,
+                &mut stage3,
+                req.method,
+                opts,
+                req.interslice,
+            );
+            stages.push(stage_entry(3, &r3));
+            governing = 3;
+            result = r3;
+            loop_report = loop3;
+            reported = stage3;
+        }
+    }
+
+    // `slices[].drawdown` of the governing stage (E20b §7). `kc` is `None` with the fallback of G-11/G-8, and also in
+    // the method of 1970, which does not compute it.
+    for (i, s) in reported.iter_mut().enumerate() {
+        let Some(tau) = undrained[i] else {
+            continue;
+        };
+        s.drawdown = Some(SliceDrawdown {
+            sigma_c: sigma_c[i],
+            tau_c: tau_c[i],
+            kc: strengths[i].and_then(|u| u.kc),
+            tau_ff: tau,
+            drained: drained[i],
+        });
+    }
+
+    let strength = strength_entries(&loop_report, &shansep_after.slices);
+    let mut notes_out = model_notes(req, &after_pm, &reported, ponded_after);
+    for code in notes {
+        push_once(&mut notes_out, &code);
+    }
+    if shansep_after.nonpositive_stress {
+        push_once(&mut notes_out, crate::shansep::SHANSEP_NONPOSITIVE_STRESS);
+    }
+    let fos_final = result.fos.is_finite().then_some(result.fos);
+    Ok(SurfaceOutcome {
+        report: RapidDrawdownReport {
+            method,
+            stages,
+            fos_final,
+            governing_stage: Some(governing),
+            drained_slices,
+            kc_clamped,
+            kc_fallback,
+            u_clipped: 0,
+        },
+        result,
+        slices: reported,
+        notes: notes_out,
+        strength,
+        truncated: !cut_after_notes.is_empty(),
+    })
 }

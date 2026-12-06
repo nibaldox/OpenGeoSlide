@@ -202,7 +202,7 @@ fn record_shansep_error(
     *guard = Some(guard.map_or(material, |m| m.min(material)));
 }
 
-fn shansep_invalid(model: &Model, error: shansep::ShansepError) -> OgsError {
+pub(crate) fn shansep_invalid(model: &Model, error: shansep::ShansepError) -> OgsError {
     let id = &model.materials[error.material].id;
     match error.kind {
         shansep::ShansepErrorKind::VerticalStress => invalid(format!(
@@ -483,7 +483,11 @@ pub(crate) fn analyze_method(
             // E15l-7: how many evaluated candidates were discarded because they do not get to the crack.
             let not_reached = AtomicUsize::new(0);
             let shansep_error = Mutex::new(None);
-            let result = search_circular_reinforced(pm, spec, &ends, |candidate| {
+            // E20b §7 (AG-2): with `analysis.rapid_drawdown` every candidate runs all its stages in `drawdown::run_surface`
+            // and the search minimizes the **final** factor of safety; a candidate whose stage 1 does not converge has no
+            // factor of safety and is discarded, like any candidate that cannot be cut, and a SHANSEP error is recorded as
+            // below. Without the field the evaluator is the one of today.
+            let evaluate_static = |candidate: &model::Circle| -> Option<(f64, u32)> {
                 // E14d.4: the crossings of the reinforcements are computed for each candidate. E15d (G9): a candidate
                 // that does not get to the crack is discarded.
                 let surface = Surface::Circle(*candidate);
@@ -555,7 +559,41 @@ pub(crate) fn analyze_method(
                 let valid =
                     res.status == SolveStatus::Converged && res.fos.is_finite() && res.fos > 0.0;
                 valid.then_some((res.fos, crossings))
-            });
+            };
+            let result = if let Some(rd) = &analysis.rapid_drawdown {
+                let envelopes = drawdown::envelopes(model);
+                search_circular_reinforced(pm, spec, &ends, |candidate| {
+                    let surface = Surface::Circle(*candidate);
+                    let outcome = drawdown::run_surface(&drawdown::SurfaceRequest {
+                        model,
+                        pm,
+                        spec: rd,
+                        envelopes: &envelopes,
+                        surface: &surface,
+                        n,
+                        load_case,
+                        method,
+                        opts,
+                        interslice: analysis.interslice.as_ref(),
+                    });
+                    match outcome {
+                        Ok(outcome) => {
+                            let res = outcome.result;
+                            let valid = res.status == SolveStatus::Converged
+                                && res.fos.is_finite()
+                                && res.fos > 0.0;
+                            valid.then_some((res.fos, 0_u32))
+                        }
+                        Err(drawdown::SurfaceError::Shansep(error)) => {
+                            record_shansep_error(&shansep_error, error);
+                            None
+                        }
+                        Err(drawdown::SurfaceError::NoValidSurface(_)) => None,
+                    }
+                })
+            } else {
+                search_circular_reinforced(pm, spec, &ends, evaluate_static)
+            };
             if let Some(material) = *shansep_error.lock().unwrap() {
                 return Err(shansep_invalid(model, material));
             }
@@ -686,7 +724,7 @@ pub(crate) fn analyze_method(
         }
     };
 
-    // E20b §7 (AG-2): with `analysis.rapid_drawdown` every surface runs its stages in `drawdown::run_surface` (wave 2) and the
+    // E20b §7 (AG-2): with `analysis.rapid_drawdown` every surface runs its stages in `drawdown::run_surface` and the
     // report comes from that; without the field nothing below changes, and the new code is not called.
     if let Some(spec) = &analysis.rapid_drawdown {
         let envelopes = drawdown::envelopes(model);
@@ -701,9 +739,10 @@ pub(crate) fn analyze_method(
             method,
             opts,
             interslice: analysis.interslice.as_ref(),
-        })?;
+        })
+        .map_err(|e| e.into_ogs(model))?;
         return Ok(drawdown_report(
-            model, analysis, method, &surface, search, outcome,
+            model, analysis, pm, method, &surface, search, outcome,
         ));
     }
 
@@ -922,34 +961,47 @@ pub(crate) fn analyze_method(
 
 /// The report of a method on a surface with a rapid drawdown (E20b §7), from the outcome of `drawdown::run_surface`: the
 /// factor of safety is the final one and the slices are those of the governing stage; the block `rapid_drawdown` carries the
-/// stages and the counts; the notes are the codes of the surface, then the ones of the model, without duplicates. The
-/// crack, the reinforcements and the forces of the report do not exist with a drawdown (they are incompatible, E20b §1).
+/// stages and the counts; the notes are the codes of the surface (the model, the slicing, the warnings of E20b §7), then
+/// the ones of the solver and the default unit weight of water, without duplicates; the strength entries are those of the
+/// governing stage (E13k is checked on them, as in `analyze_method`). The crack, the reinforcements and the forces of the
+/// report do not exist with a drawdown (they are incompatible, E20b §1).
 fn drawdown_report(
     model: &Model,
     analysis: &AnalysisSettings,
+    pm: &PreparedModel,
     method: MethodKind,
     surface: &Surface,
     search: Option<search::SearchStats>,
     outcome: drawdown::SurfaceOutcome,
 ) -> MethodReport {
     let drawdown::SurfaceOutcome {
-        result,
+        mut result,
         slices,
         report,
         notes,
+        strength,
+        truncated,
     } = outcome;
-    let mut warnings: Vec<String> = Vec::new();
-    for code in notes
-        .into_iter()
-        .chain(result.warnings.iter().cloned())
-        .chain(result.message.iter().cloned())
-        .chain(
-            uses_default_water_unit_weight(model)
-                .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
-        )
+    // E13k: a converged Spencer or Morgenstern-Price whose interslice shear exceeds the strength of the faces.
+    if let Some(ratio) =
+        interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
+        && ratio > methods::INTERSLICE_SHEAR_LIMIT
     {
+        result
+            .warnings
+            .push(methods::INTERSLICE_SHEAR_MESSAGE.to_string());
+    }
+    let mut warnings: Vec<String> = Vec::new();
+    for code in notes.into_iter().chain(
+        uses_default_water_unit_weight(model).then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
+    ) {
         if !warnings.contains(&code) {
             warnings.push(code);
+        }
+    }
+    for code in result.warnings.iter().chain(result.message.iter()) {
+        if !warnings.contains(code) {
+            warnings.push(code.clone());
         }
     }
     MethodReport {
@@ -958,7 +1010,20 @@ fn drawdown_report(
         status: result.status,
         iterations: result.iterations,
         lambda: result.lambda,
-        surface: surface.to_report(),
+        surface: match (truncated, slices.first(), slices.last()) {
+            (true, Some(_), Some(_)) => {
+                let x0 = slices
+                    .iter()
+                    .map(|s| s.x_left)
+                    .fold(f64::INFINITY, f64::min);
+                let x1 = slices
+                    .iter()
+                    .map(|s| s.x_right)
+                    .fold(f64::NEG_INFINITY, f64::max);
+                surface.to_report_within(x0, x1)
+            }
+            _ => surface.to_report(),
+        },
         slices,
         search,
         warnings,
@@ -966,7 +1031,10 @@ fn drawdown_report(
         interslice: interslice_report(analysis, method),
         reinforcement_forces: Vec::new(),
         tension_crack: None,
-        strength: None,
+        strength: (!strength.is_empty()).then_some(report::StrengthReport {
+            passes: None,
+            slices: strength,
+        }),
         rapid_drawdown: Some(report),
     }
 }
@@ -1034,8 +1102,9 @@ pub(crate) fn evaluate_surface_raw(
     // search minimizes the final factor of safety; without the field the path is the one of today, and the new code is not called.
     let res = if let Some(spec) = &analysis.rapid_drawdown {
         let envelopes = drawdown::envelopes(model);
-        // A surface that cannot be cut is `NoSlices`, as in the slicing below; the other errors are the same class here.
-        drawdown::run_surface(&drawdown::SurfaceRequest {
+        // A surface that cannot be cut is `NoSlices`, as in the slicing below; a SHANSEP strength that is not finite is
+        // recorded and reported as in the path without a drawdown.
+        match drawdown::run_surface(&drawdown::SurfaceRequest {
             model,
             pm,
             spec,
@@ -1046,9 +1115,14 @@ pub(crate) fn evaluate_surface_raw(
             method,
             opts,
             interslice: analysis.interslice.as_ref(),
-        })
-        .map_err(|_| SampleFailure::NoSlices)?
-        .result
+        }) {
+            Ok(outcome) => outcome.result,
+            Err(drawdown::SurfaceError::Shansep(error)) => {
+                record_shansep_error(shansep_error, error);
+                return Err(SampleFailure::Shansep);
+            }
+            Err(drawdown::SurfaceError::NoValidSurface(_)) => return Err(SampleFailure::NoSlices),
+        }
     } else {
         let plan = match &analysis.tension_crack {
             Some(tc) => match crack::locate(tc, pm, surface, load_case) {
@@ -1157,7 +1231,7 @@ fn uses_default_water_unit_weight(model: &Model) -> bool {
 
 /// `r_v` of E13k (see `methods::interslice_shear_ratio`) of a converged Spencer or Morgenstern-Price result; `None` for
 /// the other methods (Janbu has `X = 0`, Bishop has no interslice forces) and for a result that did not converge.
-fn interslice_shear_ratio_of(
+pub(crate) fn interslice_shear_ratio_of(
     pm: &PreparedModel,
     method: MethodKind,
     spec: Option<&IntersliceSpec>,
@@ -1212,7 +1286,7 @@ fn interslice_report(analysis: &AnalysisSettings, method: MethodKind) -> Option<
 
 /// True when the piezometric line is above the ground at the ends or the midpoint of a soil slice,
 /// by more than the model tolerance (`1e-9 · scale`, contract §4.5). Air slices are excluded.
-fn water_over_ground(pm: &PreparedModel, slices: &[Slice]) -> bool {
+pub(crate) fn water_over_ground(pm: &PreparedModel, slices: &[Slice]) -> bool {
     let tol = pm.tol();
     slices.iter().filter(|s| !is_inert(s)).any(|s| {
         let x_mid = 0.5 * (s.x_left + s.x_right);
@@ -1226,7 +1300,7 @@ fn water_over_ground(pm: &PreparedModel, slices: &[Slice]) -> bool {
 }
 
 /// Spanish reason for a surface that cannot be sliced.
-fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
+pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
     if surface.is_polyline() {
         return match e {
             SurfaceError::NoIntersection => "la polilínea no corta el terreno".to_string(),

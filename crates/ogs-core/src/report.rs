@@ -191,6 +191,8 @@ pub struct RapidDrawdownReport {
     pub kc_clamped: usize,
     /// Slices that took the fallback `τff = mín(τ₁, τ_Kf)` (the note `rapid_drawdown_kc_fallback`).
     pub kc_fallback: usize,
+    /// Slices whose `u` of the `B̄` drawdown was clipped to `u ≥ 0` (the note `rapid_drawdown_u_clipped`, E20b §6).
+    pub u_clipped: usize,
 }
 
 /// Result of one method.
