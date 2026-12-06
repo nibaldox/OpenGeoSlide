@@ -286,9 +286,16 @@ fn e20b_a_stage_1_that_does_not_converge_leaves_the_surface_without_a_factor() {
         if label == "bbar" {
             // E20c §5: one solve that did not converge keeps its value and its state in `stages[0]`, but the block has
             // no valid result: `fos_final` and `governing_stage` are `null`, as when stage 1 fails.
-            assert!(stages[0]["fos"].is_number(), "{label}: the state keeps the value: {r}");
+            assert!(
+                stages[0]["fos"].is_number(),
+                "{label}: the state keeps the value: {r}"
+            );
             assert_eq!(r["rapid_drawdown"]["fos_final"], Value::Null, "{label}");
-            assert_eq!(r["rapid_drawdown"]["governing_stage"], Value::Null, "{label}");
+            assert_eq!(
+                r["rapid_drawdown"]["governing_stage"],
+                Value::Null,
+                "{label}"
+            );
         } else {
             assert_eq!(r["rapid_drawdown"]["fos_final"], Value::Null, "{label}");
             assert_eq!(
@@ -806,7 +813,8 @@ fn bbar_shansep(with_bbar: bool) -> Value {
         clay["bbar"] = json!(0.0);
     }
     doc["materials"] = json!([clay]);
-    doc["regions"] = json!([{"material": "clay_sh", "polygon": [[0, 0], [300, 100], [373, 100], [373, 0]]}]);
+    doc["regions"] =
+        json!([{"material": "clay_sh", "polygon": [[0, 0], [300, 100], [373, 100], [373, 0]]}]);
     doc["analysis"]["slices"] = json!(25);
     doc
 }
@@ -883,7 +891,10 @@ fn weak_seam_search() -> Value {
 /// The static analysis of the line of after of a document of these tests: no `rapid_drawdown`, no `drawdown`, no `bbar`.
 fn static_after(doc: &Value) -> Value {
     let mut doc = doc.clone();
-    doc["analysis"].as_object_mut().unwrap().remove("rapid_drawdown");
+    doc["analysis"]
+        .as_object_mut()
+        .unwrap()
+        .remove("rapid_drawdown");
     for m in doc["materials"].as_array_mut().unwrap() {
         m.as_object_mut().unwrap().remove("drawdown");
         m.as_object_mut().unwrap().remove("bbar");
@@ -938,7 +949,11 @@ fn e20c_g12_with_kf_equal_to_one_is_finite_and_takes_the_fallback() {
     assert_eq!(stages.len(), 2, "{r}");
     assert_eq!(stages[0]["status"], json!("converged"), "{r}");
     assert_eq!(block["fos_final"], r["fos"], "{r}");
-    assert_eq!(block["governing_stage"], stages.last().unwrap()["stage"], "{r}");
+    assert_eq!(
+        block["governing_stage"],
+        stages.last().unwrap()["stage"],
+        "{r}"
+    );
     assert_eq!(block["governing_stage"], json!(2), "{r}");
     assert_eq!(block["drained_slices"], json!(0), "{r}");
     assert!(f(&stages[1]["fos"]) < f(&stages[0]["fos"]), "{r}");
@@ -955,7 +970,10 @@ fn e20c_g12_with_kf_equal_to_one_is_finite_and_takes_the_fallback() {
     assert_eq!(block["kc_fallback"], json!(zero.len()), "{r}");
     assert_eq!(nulls, zero.len(), "{r}");
     assert_eq!(block["kc_clamped"], json!(0), "{r}");
-    assert!(warnings_of(&r).contains(&"rapid_drawdown_kc_fallback".to_string()), "{r}");
+    assert!(
+        warnings_of(&r).contains(&"rapid_drawdown_kc_fallback".to_string()),
+        "{r}"
+    );
     for s in &zero {
         let tau = f(&s["drawdown"]["tau_ff"]);
         // τ_Kf = c′ + σ′c·tan φ′ = 0 and the fallback is the lower envelope: the layer has no undrained strength
@@ -968,7 +986,10 @@ fn e20c_g12_with_kf_equal_to_one_is_finite_and_takes_the_fallback() {
     // the base keeps its drained strength in every stage
     for s in soil.iter().filter(|s| s["material"] == json!(1)) {
         assert!(s.get("drawdown").is_none(), "{s}");
-        assert!((f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12, "{s}");
+        assert!(
+            (f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12,
+            "{s}"
+        );
     }
 }
 
@@ -997,21 +1018,30 @@ fn e20c_drawdown_with_joints_or_anisotropy_is_rejected_by_name() {
         doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
         let err = run(&doc).expect_err("joints with drawdown");
         assert!(err.starts_with("InvalidModel:"), "{err}");
-        assert!(err.contains("materials[0].joints") && err.contains("drawdown"), "{err}");
+        assert!(
+            err.contains("materials[0].joints") && err.contains("drawdown"),
+            "{err}"
+        );
     }
     // a joint with a linear law is rejected too: the rule is by presence
     let mut linear = joints.clone();
     linear["materials"][0]["joints"][0]["strength"] =
         json!({"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0});
     let err = run(&linear).expect_err("a linear joint with drawdown");
-    assert!(err.starts_with("InvalidModel:") && err.contains("materials[0].joints"), "{err}");
+    assert!(
+        err.starts_with("InvalidModel:") && err.contains("materials[0].joints"),
+        "{err}"
+    );
     // the modifier of the strength by the inclination of the base
     let mut anisotropy = joints.clone();
     let m = anisotropy["materials"][0].as_object_mut().unwrap();
     m.remove("joints");
     m.insert("anisotropy".to_string(), json!([[0.0, 1.0], [90.0, 0.8]]));
     let err = run(&anisotropy).expect_err("anisotropy with drawdown");
-    assert!(err.starts_with("InvalidModel:") && err.contains("materials[0].anisotropy"), "{err}");
+    assert!(
+        err.starts_with("InvalidModel:") && err.contains("materials[0].anisotropy"),
+        "{err}"
+    );
     // a material without `drawdown` keeps its joints, and another one its modifier: the restriction is by material
     let mut other = usace("duncan_3_stage");
     other["materials"].as_array_mut().unwrap().push(json!({
@@ -1025,7 +1055,8 @@ fn e20c_drawdown_with_joints_or_anisotropy_is_rejected_by_name() {
         "cohesion": 5.0, "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]]
     }));
     let model: ogs_core::model::Model = serde_json::from_value(other).unwrap();
-    ogs_core::loads::validate_document(&model).expect("a material without drawdown keeps joints and anisotropy");
+    ogs_core::loads::validate_document(&model)
+        .expect("a material without drawdown keeps joints and anisotropy");
 }
 
 // ----------------------------------------------------------------------------------------------------------- E20c §3
@@ -1038,12 +1069,18 @@ fn e20c_dry_with_drawdown_or_bbar_in_the_same_material_is_rejected_by_name() {
     dry_dam["materials"][0]["piezometric"] = json!("dry");
     let err = run(&dry_dam).expect_err("dry with drawdown");
     assert!(err.starts_with("InvalidModel:"), "{err}");
-    assert!(err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("drawdown"), "{err}");
+    assert!(
+        err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("drawdown"),
+        "{err}"
+    );
     let mut dry_bbar = bbar_100();
     dry_bbar["materials"][0]["piezometric"] = json!("dry");
     let err = run(&dry_bbar).expect_err("dry with bbar");
     assert!(err.starts_with("InvalidModel:"), "{err}");
-    assert!(err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("bbar"), "{err}");
+    assert!(
+        err.contains("materials[0]") && err.contains("\"dry\"") && err.contains("bbar"),
+        "{err}"
+    );
 }
 
 /// A material with `piezometric: "dry"` works in every admitted method and search (E20c §3): no panic of the stubs
@@ -1063,7 +1100,10 @@ fn e20c_a_dry_material_works_in_every_method_and_search() {
         let soil = soil_slices(&r);
         let dry: Vec<&&Value> = soil.iter().filter(|s| s["material"] == json!(1)).collect();
         if cuts_the_fill {
-            assert!(dry.len() >= 3, "{label}: the surface cuts the dry fill: {r}");
+            assert!(
+                dry.len() >= 3,
+                "{label}: the surface cuts the dry fill: {r}"
+            );
         }
         for s in dry {
             assert_eq!(f(&s["pore_pressure"]), 0.0, "{label}: {s}");
@@ -1082,17 +1122,30 @@ fn e20c_a_dry_material_works_in_every_method_and_search() {
     let mut mp = doc.clone();
     mp["analysis"]["methods"] = json!(["morgenstern_price"]);
     check("morgenstern_price", &mp, true);
-    let found = check("spencer, circular search", &with_circular_search(&doc), false);
+    let found = check(
+        "spencer, circular search",
+        &with_circular_search(&doc),
+        false,
+    );
     assert!(found["search"]["valid"].as_u64().unwrap() > 0, "{found}");
     let mut non_circular = with_circular_search(&doc);
     non_circular["analysis"]["search"]["non_circular"] =
         json!({"seeds": 2, "max_vertices": 9, "global": {"generated": 50, "seed": 1}});
     let found = check("spencer, non-circular search", &non_circular, false);
-    assert!(found["search"]["non_circular"]["evaluated"].as_u64().unwrap() > 0, "{found}");
+    assert!(
+        found["search"]["non_circular"]["evaluated"]
+            .as_u64()
+            .unwrap()
+            > 0,
+        "{found}"
+    );
     // the public `interslice_shear_ratio` reads the same report without reaching the stubs
     let model: ogs_core::model::Model = serde_json::from_value(doc).unwrap();
     let analysis = ogs_core::analyze(&model).unwrap();
-    assert_eq!(analysis.results[0].status, ogs_core::methods::SolveStatus::Converged);
+    assert_eq!(
+        analysis.results[0].status,
+        ogs_core::methods::SolveStatus::Converged
+    );
     let ratio = ogs_core::interslice_shear_ratio(&model, &analysis.results[0]).unwrap();
     assert!(ratio.is_some_and(|r| r.is_finite()), "{ratio:?}");
 }
@@ -1118,10 +1171,16 @@ fn e20c_the_bbar_pressure_reaches_shansep_before_its_strength() {
         let s = &slices[i];
         let w = f(&s["weight"]) / (f(&s["x_right"]) - f(&s["x_left"]));
         let expected = w - f(&s["pore_pressure"]);
-        assert!(rel(f(&e["vertical_stress"]), expected) < 1e-12, "{e}: {expected}");
+        assert!(
+            rel(f(&e["vertical_stress"]), expected) < 1e-12,
+            "{e}: {expected}"
+        );
         let y_base = 0.5 * (f(&s["y_base_left"]) + f(&s["y_base_right"]));
         // `B̄ = 0`: the pressure of before on every slice of the clay
-        assert!(rel(f(&s["pore_pressure"]), 62.4 * (100.0 - y_base).max(0.0)) < 1e-9, "{s}");
+        assert!(
+            rel(f(&s["pore_pressure"]), 62.4 * (100.0 - y_base).max(0.0)) < 1e-9,
+            "{s}"
+        );
         let su = if expected > 0.0 {
             0.25 * expected * 1.5_f64.powf(0.8)
         } else {
@@ -1137,13 +1196,17 @@ fn e20c_the_bbar_pressure_reaches_shansep_before_its_strength() {
         "the B̄ = 0 clay gave the drained result: {r}"
     );
     // the same rule in the search
-    let found = run(&with_circular_search(&bbar_shansep(true))).expect("the search with bbar and SHANSEP");
+    let found =
+        run(&with_circular_search(&bbar_shansep(true))).expect("the search with bbar and SHANSEP");
     assert_eq!(found["status"], json!("converged"), "{found}");
     let slices = found["slices"].as_array().unwrap();
     for e in found["strength"]["slices"].as_array().unwrap() {
         let s = &slices[e["index"].as_u64().unwrap() as usize];
         let w = f(&s["weight"]) / (f(&s["x_right"]) - f(&s["x_left"]));
-        assert!(rel(f(&e["vertical_stress"]), w - f(&s["pore_pressure"])) < 1e-12, "{e}");
+        assert!(
+            rel(f(&e["vertical_stress"]), w - f(&s["pore_pressure"])) < 1e-12,
+            "{e}"
+        );
     }
 }
 
@@ -1173,11 +1236,17 @@ fn e20c_the_bbar_pressure_governs_the_contact() {
         assert!((y_base - 10.0).abs() < 1e-9, "{s}");
         assert_eq!(s["material"], json!(0), "{s}");
         assert!(rel(f(&s["pore_pressure"]), 9.81 * 4.0) < 1e-9, "{s}");
-        assert!((f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12, "{s}");
+        assert!(
+            (f(&s["tan_phi"]) - 35.0_f64.to_radians().tan()).abs() < 1e-12,
+            "{s}"
+        );
     }
     // without `bbar` the upper material drains with the line of after and the lower one is the weaker on the run
     let mut drained = doc.clone();
-    drained["materials"][0].as_object_mut().unwrap().remove("bbar");
+    drained["materials"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("bbar");
     let d = only(&drained);
     assert_eq!(d["status"], json!("converged"), "{d}");
     let on_contact: Vec<&Value> = soil_slices(&d)
@@ -1203,18 +1272,27 @@ fn e20c_a_base_that_changes_material_between_the_stages_has_no_result() {
         let err = run(&contact_polyline(method, upper.clone()))
             .expect_err("the contact changes material between the stages");
         assert!(err.starts_with("NoValidSurface:"), "{err}");
-        assert!(err.contains("etapa 1") && err.contains("'lower'") && err.contains("'upper'"), "{err}");
+        assert!(
+            err.contains("etapa 1") && err.contains("'lower'") && err.contains("'upper'"),
+            "{err}"
+        );
     }
     // the same geometry with a circular search: a circle does not follow the contact, and the search gives a result
-    let found = run(&with_circular_search(&contact_polyline("duncan_3_stage", upper.clone())))
-        .expect("the circular search does not follow the contact");
+    let found = run(&with_circular_search(&contact_polyline(
+        "duncan_3_stage",
+        upper.clone(),
+    )))
+    .expect("the circular search does not follow the contact");
     assert_eq!(found["status"], json!("converged"), "{found}");
     // without any envelope there is nothing to feed: both stages are the static analysis of their line
     let mut plain = upper.clone();
     plain.as_object_mut().unwrap().remove("drawdown");
     let r = only(&contact_polyline("duncan_3_stage", plain));
     assert_eq!(r["status"], json!("converged"), "{r}");
-    assert!(warnings_of(&r).contains(&"rapid_drawdown_no_undrained".to_string()), "{r}");
+    assert!(
+        warnings_of(&r).contains(&"rapid_drawdown_no_undrained".to_string()),
+        "{r}"
+    );
     // a `drawdown` material over another one is not rejected while the base keeps its material: the dam of the
     // USACE over a base with its envelope
     let mut layered = usace("duncan_3_stage");
@@ -1231,7 +1309,10 @@ fn e20c_a_base_that_changes_material_between_the_stages_has_no_result() {
         json!({"type": "circle", "xc": 169.5, "yc": 210.0, "r": 216.0});
     let r = only(&layered);
     assert_eq!(r["status"], json!("converged"), "{r}");
-    let mats: Vec<i64> = soil_slices(&r).iter().map(|s| s["material"].as_i64().unwrap()).collect();
+    let mats: Vec<i64> = soil_slices(&r)
+        .iter()
+        .map(|s| s["material"].as_i64().unwrap())
+        .collect();
     assert!(mats.contains(&0) && mats.contains(&1), "{mats:?}");
 }
 
@@ -1249,16 +1330,27 @@ fn e20c_bbar_cuts_the_vertices_of_the_line_of_before() {
     let r = only(&doc);
     assert_eq!(r["status"], json!("converged"), "{r}");
     let slices = r["slices"].as_array().unwrap();
-    let (x0, x1) = (f(&slices[0]["x_left"]), f(&slices.last().unwrap()["x_right"]));
-    assert!(x0 < 120.0 && 120.0 < x1 && x0 < 220.0 && 220.0 < x1, "{x0} {x1}");
+    let (x0, x1) = (
+        f(&slices[0]["x_left"]),
+        f(&slices.last().unwrap()["x_right"]),
+    );
+    assert!(
+        x0 < 120.0 && 120.0 < x1 && x0 < 220.0 && 220.0 < x1,
+        "{x0} {x1}"
+    );
     let edges: Vec<f64> = slices
         .iter()
         .flat_map(|s| [f(&s["x_left"]), f(&s["x_right"])])
         .collect();
     for x in [120.0, 220.0] {
-        assert!(edges.iter().any(|e| (*e - x).abs() <= 1e-9 * 373.0), "{x}: {edges:?}");
         assert!(
-            !slices.iter().any(|s| f(&s["x_left"]) < x && x < f(&s["x_right"])),
+            edges.iter().any(|e| (*e - x).abs() <= 1e-9 * 373.0),
+            "{x}: {edges:?}"
+        );
+        assert!(
+            !slices
+                .iter()
+                .any(|s| f(&s["x_left"]) < x && x < f(&s["x_right"])),
             "{x}: {edges:?}"
         );
     }
@@ -1311,7 +1403,10 @@ fn e20c_a_surface_whose_last_stage_fails_has_no_final_factor() {
     let stages = r["rapid_drawdown"]["stages"].as_array().unwrap();
     assert_eq!(stages.len(), 1, "{r}");
     assert_eq!(stages[0]["status"], json!("not_converged"), "{r}");
-    assert!(stages[0]["fos"].is_number(), "the state keeps the value: {r}");
+    assert!(
+        stages[0]["fos"].is_number(),
+        "the state keeps the value: {r}"
+    );
     assert_eq!(r["rapid_drawdown"]["u_clipped"], json!(0), "{r}");
     // a converged surface is unchanged: the governing stage and the final factor are there
     let ok = only(&usace("duncan_3_stage"));
@@ -1327,7 +1422,10 @@ fn e20c_the_identity_without_envelopes_is_bit_for_bit() {
     for method in ["duncan_3_stage", "usace_2_stage", "bbar"] {
         // no material with `drawdown`: the envelope of `usace()` goes
         let mut doc = usace("duncan_3_stage");
-        doc["materials"][0].as_object_mut().unwrap().remove("drawdown");
+        doc["materials"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("drawdown");
         doc["analysis"]["methods"] = json!(["spencer"]);
         doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
         doc["analysis"]["rapid_drawdown"]["piezometric_line_before"] = json!([[0, 24], [380, 24]]);
@@ -1338,7 +1436,10 @@ fn e20c_the_identity_without_envelopes_is_bit_for_bit() {
         assert_eq!(a["slices"], s["slices"], "{method}");
         assert_eq!(a["strength"], s["strength"], "{method}");
         assert_eq!(a["lambda"], s["lambda"], "{method}");
-        assert!(warnings_of(&a).contains(&"rapid_drawdown_no_undrained".to_string()), "{method}");
+        assert!(
+            warnings_of(&a).contains(&"rapid_drawdown_no_undrained".to_string()),
+            "{method}"
+        );
     }
 }
 
@@ -1352,7 +1453,9 @@ fn e20c_the_report_keeps_the_passes_and_the_notes_of_the_search() {
     let r = only(&hoek_brown_foundation());
     assert_eq!(r["status"], json!("converged"), "{r}");
     let strength = r["strength"].as_object().expect("the strength report");
-    let passes = strength["passes"].as_u64().expect("the passes of the governing stage");
+    let passes = strength["passes"]
+        .as_u64()
+        .expect("the passes of the governing stage");
     assert!(passes >= 1, "{r}");
     let laws: Vec<&str> = strength["slices"]
         .as_array()
@@ -1372,7 +1475,13 @@ fn e20c_the_report_keeps_the_passes_and_the_notes_of_the_search() {
     let nc = &r["search"]["non_circular"];
     let (seed, final_) = (f(&nc["seed_fos"]), f(&r["fos"]));
     assert!((seed - final_) / seed > 0.15, "{seed} {final_}");
-    assert!(warnings_of(&r).contains(&"non_circular_large_change".to_string()), "{r}");
+    assert!(
+        warnings_of(&r).contains(&"non_circular_large_change".to_string()),
+        "{r}"
+    );
     let s = only(&static_after(&weak_seam_search()));
-    assert!(warnings_of(&s).contains(&"non_circular_large_change".to_string()), "{s}");
+    assert!(
+        warnings_of(&s).contains(&"non_circular_large_change".to_string()),
+        "{s}"
+    );
 }

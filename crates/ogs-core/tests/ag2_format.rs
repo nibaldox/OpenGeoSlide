@@ -648,7 +648,10 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
             {"id": "modified", "name": "Modified", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
              "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]]}
         ]);
-        d["materials"].as_array_mut().unwrap().extend(extra.as_array().unwrap().iter().cloned());
+        d["materials"]
+            .as_array_mut()
+            .unwrap()
+            .extend(extra.as_array().unwrap().iter().cloned());
     });
 }
 
@@ -750,7 +753,9 @@ fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
                 "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry", "unit_weight_sat": 22.0
             }));
         },
-        &format!("{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"),
+        &format!(
+            "{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
+        ),
     );
     // the water lists, when they have entries (a material that uses them is named first)
     rule(

@@ -483,7 +483,8 @@ fn non_circular_notes(
 ) -> impl Iterator<Item = &'static str> {
     let nc = search.and_then(|s| s.non_circular);
     let large_change = nc.is_some_and(|nc| {
-        converged_fos.is_some_and(|fos| nc.seed_fos > 0.0 && (nc.seed_fos - fos) / nc.seed_fos > 0.15)
+        converged_fos
+            .is_some_and(|fos| nc.seed_fos > 0.0 && (nc.seed_fos - fos) / nc.seed_fos > 0.15)
     });
     let not_refined = nc.is_some_and(|nc| nc.evaluated == 0);
     let no_candidates = nc.and_then(|nc| nc.global).is_some_and(|g| g.eligible == 0);
@@ -794,7 +795,14 @@ pub(crate) fn analyze_method(
         })
         .map_err(|e| e.into_ogs(model))?;
         return Ok(drawdown_report(
-            model, analysis, pm, method, &surface, search, global_tension_note, outcome,
+            model,
+            analysis,
+            pm,
+            method,
+            &surface,
+            search,
+            global_tension_note,
+            outcome,
         ));
     }
 
@@ -949,7 +957,10 @@ pub(crate) fn analyze_method(
                 .nonpositive_stress
                 .then(|| shansep::SHANSEP_NONPOSITIVE_STRESS.to_string()),
         )
-        .chain(non_circular_notes(search.as_ref(), global_tension_note, converged_fos).map(str::to_string))
+        .chain(
+            non_circular_notes(search.as_ref(), global_tension_note, converged_fos)
+                .map(str::to_string),
+        )
     {
         if !warnings.contains(&code) {
             warnings.push(code);
@@ -1013,7 +1024,8 @@ fn drawdown_report(
         truncated,
     } = outcome;
     // E13k: a converged Spencer or Morgenstern-Price whose interslice shear exceeds the strength of the faces.
-    if let Some(ratio) = interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
+    if let Some(ratio) =
+        interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
         && ratio > methods::INTERSLICE_SHEAR_LIMIT
     {
         result
@@ -1023,9 +1035,16 @@ fn drawdown_report(
     // E20c §6: the codes of the non-circular search, as in `analyze_method` without a drawdown.
     let converged_fos = converged_fos_of(&result);
     let mut warnings: Vec<String> = Vec::new();
-    for code in notes.into_iter().chain(
-        uses_default_water_unit_weight(model).then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
-    ).chain(non_circular_notes(search.as_ref(), global_tension_note, converged_fos).map(str::to_string))
+    for code in notes
+        .into_iter()
+        .chain(
+            uses_default_water_unit_weight(model)
+                .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
+        )
+        .chain(
+            non_circular_notes(search.as_ref(), global_tension_note, converged_fos)
+                .map(str::to_string),
+        )
     {
         if !warnings.contains(&code) {
             warnings.push(code);

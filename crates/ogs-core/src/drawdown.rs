@@ -619,7 +619,11 @@ impl StageRule {
         y_ground: f64,
     ) -> Option<(f64, bool)> {
         match self {
-            StageRule::Dry(dry) => dry.get(material).copied().filter(|&d| d).map(|_| (0.0, false)),
+            StageRule::Dry(dry) => dry
+                .get(material)
+                .copied()
+                .filter(|&d| d)
+                .map(|_| (0.0, false)),
             StageRule::Bbar { bbar, before } => bbar.get(material).copied().flatten().map(|b| {
                 let y_before = line_y(before, x_mid).unwrap_or(0.0);
                 let y_after = pm.piezometric_y(x_mid).unwrap_or(0.0);
