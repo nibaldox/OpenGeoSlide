@@ -96,3 +96,31 @@ if __name__ == "__main__":
     # the numerics, not the physical sense of the data.
     show("line + one borehole 1e-2 off it", line_with_offline(1e-2), [(50.0, 10.0), (25.0, 5.0)])
     show("line + one borehole 1e-6 off it", line_with_offline(1e-6), [(50.0, 10.0)])
+
+    # E20h: the coordinator's countermodels of the third review (closure_r4, closure_subnormal) and their variants.
+    plane = lambda lo, hi: [(0.0, 0.0, lo), (10.0, 0.0, lo), (0.0, 10.0, hi), (10.0, 10.0, hi)]
+    show("E20h §1: plane 1000 +/- 0.0005 m (refused at the node by the old offset bound)", plane(1000.0, 1000.001), [(5.0, 5.0), (3.0, 7.0), (15.0, 5.0)])
+    show("E20h §1: plane 3500 +/- 0.0025 m", plane(3500.0, 3500.005), [(5.0, 5.0)])
+    show("E20h §1: plane 1e6..1e6+1", plane(1e6, 1e6 + 1.0), [(5.0, 5.0)])
+    show("E20h §1: plane -1000..-999.999", plane(-1000.0, -999.999), [(5.0, 5.0)])
+    show("E20h §1: plane in mm, 3.5e6 +/- 5", plane(3.5e6, 3500005.0), [(5.0, 5.0)])
+    interior = [(-1e-5, 0.0, 0.0), (-1e-5, 8e-5, 1.0), (0.0, 0.99, 0.0), (0.0, -0.99, 0.0), (0.72, 0.72, 0.0), (0.72, -0.72, 0.0), (0.98, 0.0, 0.0)]
+    exterior = [(0.0, -1e-4, 0.0), (0.0, 0.0, 1.0), (0.0, 1e-4, 0.0), (0.99999, 0.001, 0.0), (0.99999, -0.001, 0.0)]
+    q_in = [(0.7282615431826874, -0.685288668657455), (0.3, 0.0)]
+    q_out = [(0.3530194012193304, 0.9356160015533859), (0.6, 0.8), (0.5, 0.5)]
+    # Before E20h: -8.673489830167522 (1.45e-9 of error) and -4.516246603536229 (8.86e-9), accepted.
+    show("E20h §2: interior, kernels at r = 1 (closure_r4)", interior, q_in)
+    show("E20h §2: exterior with extrapolation, kernels at r = 1 (closure_r4)", exterior, q_out)
+    for name, f in [("x1e6", lambda v: v * 1e6), ("+1e6", lambda v: v + 1e6), ("x1e-7", lambda v: v * 1e-7), ("x1e-300", lambda v: v * 1e-300)]:
+        show(f"E20h §1: interior {name}", [(x, y, f(v)) for x, y, v in interior], q_in)
+        show(f"E20h §1: exterior {name}", [(x, y, f(v)) for x, y, v in exterior], q_out)
+    # The subnormal grid of the coordinator: the tolerance 1e-9*range underflows to 0 in f64.
+    s = 1e-320
+    show("E20h §3: values 1e-320 (closure_subnormal; refused: not representable to 1e-9 of the range)", [(0.0, 0.0, s), (10.0, 0.0, 2 * s), (0.0, 10.0, 3 * s), (10.0, 10.0, 5 * s)], [(2.5, 7.5)])
+    show("E20h §3: the same grid x1e300", [(0.0, 0.0, s * 1e300), (10.0, 0.0, 2 * s * 1e300), (0.0, 10.0, 3 * s * 1e300), (10.0, 10.0, 5 * s * 1e300)], [(2.5, 7.5)])
+    show("E20h §3: boreholes dy=1e-21 (refused off the line)", [(0.0, 0.0, 10.0), (35.0, 1e-21, 25.0), (50.0, 0.0, 35.0), (65.0, -1e-21, 40.0), (100.0, 0.0, 60.0)], [(50.0, 200.0), (50.0, 10.0)])
+    show("E20h §3: a pair at distance exactly 1 in the normalized domain (the f64 kernel is 0, the low part is not)", [(0.0, 0.0, 1.0), (-0.25, 0.0, 2.0), (0.25, 5e-9, 4.0), (0.0, 0.25, 8.0)], [(0.1, 0.1), (0.25, 0.0), (-0.25, 2.5e-9)])
+    for d in [3e-5, 1e-5]:
+        show(f"close pair d={d:.0e}", pair(d), [(2.5, 2.5), (100.0, 100.0)])
+    for r in [1e-4, 3e-5]:
+        show(f"cluster of four r={r:.0e}", cluster(r), [(2.5, 2.5), (20.0, 20.0)])

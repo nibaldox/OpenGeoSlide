@@ -27,61 +27,102 @@ de la arista `(1,0)`…`(7,0)` de `[0,0,1] [10,0,1] [0,10,49]` y de `(8.8, 30)` 
 Cuando el rango desborda `f64` (de −1e308 a 1e308) se usa la forma escalada `(Σ wᵢ·vᵢ/M)·M` con el mismo
 presupuesto y sin ancla.
 
-## TPS: resolución certificada y cota de error hacia adelante (E20e §3, E20f §2 y §3)
+## TPS: resolución con residuo exacto y estimación del error hacia adelante (E20e §3, E20f §2 y §3, E20h)
 
-Un residuo pequeño no acota el error hacia adelante. El sistema de la spline se resuelve así:
+Un residuo pequeño no acota el error hacia adelante, y una cota con factores heurísticos no es una cota. El sistema
+de la spline se resuelve así:
 
-1. **Núcleo dos veces.** La matriz que factoriza la LU usa el núcleo `r²·ln r` en `f64`; el mismo núcleo se calcula
-   además en doble-doble (`hi + lo`, error relativo por debajo de `1e-28`, con `ln` por serie de `atanh` tras una
-   reducción a `m ∈ [1, 2)` y tres raíces) y se guardan las partes bajas. El residuo `b − A·x` se calcula exactamente
-   a partir de ambas (productos exactos, sumas compensadas, y `(b − suma) − baja` sin redondear `A·x` antes), así que
-   contiene todo el error de la factorización: su error hacia atrás **y el redondeo del núcleo**.
-2. **Un paso de refinamiento.** `d₀ = LU⁻¹(b − A·x̂)`; los pesos se guardan como `x̂ + d₀` en doble-doble. Un segundo
-   residuo exacto de los pesos corregidos da `d₁`, que mide el error que queda (el de resolver `d₀`).
-3. **Cota en cada consulta.** `|a(q)ᵀ(x̂ + d₀ − x*)| ≤ |a(q)ᵀd₁| + 4·κ̂ε·‖a(q)‖₁·‖d₁‖∞` (κ̂, estimación de Hager–Higham
-   del número de condición en norma 1) más el redondeo de la evaluación `8ε·Σ|términos|`. Si la cota supera
-   `TPS_TOLERANCE = 1e-9` veces el rango de los datos (`máx v − mín v`; la magnitud si es constante), la spline se
-   **rechaza**: en los nodos al construir el modelo (`el sistema de la spline está mal condicionado: …`) y en la
-   consulta en caso contrario (`la spline no es numéricamente fiable en (x, y): la cota de su error … supera 1e-9
-   veces el rango de los datos`). Nunca un valor.
+1. **Valores centrados y escalados.** `ṽ = (v − (mín + máx)/2) / 2^k`, con `2^k` la menor potencia de dos no menor
+   que el rango. La spline es afín en los valores (una constante está en el espacio polinomial), así que esto no
+   cambia nada en aritmética exacta, y quita el origen y las unidades de todo lo que se compara con la tolerancia:
+   la cota anterior llevaba `8ε·|wₙ| ≈ 8ε·1000` para una carga de `1000 ± 0,0005 m`, más que `1e-9` de su rango, y
+   rechazaba un plano bien condicionado (E20h §1). Los datos constantes devuelven la constante bit a bit.
+2. **Núcleo dos veces, coordenadas exactas.** La matriz que factoriza la LU usa el núcleo `r²·ln r` en `f64`; el
+   mismo núcleo se calcula además en doble-doble (`hi + lo`, error relativo por debajo de `1e-28`, con `ln` por
+   serie de `atanh` tras una reducción a `m ∈ [1, 2)` y tres raíces) a partir de las diferencias exactas con el
+   origen, y se guardan las partes bajas **para todo par fuera de la diagonal**: a `r = 1` el núcleo `f64` vale
+   exactamente `0` (`ln 1 = 0`) y la parte baja no (≈`5e-17`); antes se descartaba al comprobar `hi == 0`.
+3. **Dos correcciones con residuos exactos.** `r₀ = b − M·x₀` se calcula exactamente a partir de ambas matrices
+   (productos exactos, sumas compensadas, `(b − suma) − baja`) y se guarda en doble-doble; la factorización lo
+   resuelve como un solo `f64` (`hi + lo`: cuando `hi` es cero, `lo` es todo el residuo). `x₁ = x₀ ⊕ d₀`,
+   `r₁ = r₀ − M·d₀` del `r₀` doble-doble (no del redondeado: ahí se perdía el piso), `x₂ = x₁ ⊕ d₁` en doble-doble
+   de tres términos, `r₂`, y el resto `d₂ = LU⁻¹·r₂`. La grilla se rechaza si la primera corrección es comparable a
+   la solución o si la segunda no se contrae.
+4. **Estimación en cada consulta** (en las unidades escaladas, tolerancia `1e-9·rango`):
+   `|a(q)ᵀ·d₂|` (calculado) `+ ‖a(q)‖₁·‖d₂‖∞·g/(1 − g) + ‖a(q)‖₁·‖M⁻¹‖₁·‖E·x‖∞ + Σ|wᵢ|·δφᵢ + 2mε²·Σ|términos| +
+   ½·espaciado(valor)`.
+   - `g` acota `‖I − LU⁻¹M‖∞`: primero con la cota estándar de la factorización y los solves
+     (`μ̂·5γₘ·‖|L|‖∞·‖|U|‖∞`, normas medidas en los factores); cuando esa cota supera `½` —más de mil puntos con
+     `κ > 1e9`, por el factor `m` de `γₘ`, en grillas que el refinamiento resuelve a `1e-13`— se usa la contracción
+     observada del refinamiento, `‖d₁‖∞/‖d₀‖∞`. Es la práctica habitual (`κ̂ε` medido en este sistema) y no es una
+     prueba: `G` puede actuar de otro modo en otras direcciones.
+   - `‖M⁻¹‖₁` es la estimación de Hager–Higham (`dlacon`, con el vector alternante siempre): nunca supera la norma
+     salvo por la exactitud de la factorización, y puede quedarse corta (menos de dos veces en las matrices de
+     spline medidas, más en las adversarias). `E` es el piso del núcleo doble-doble (`4e-30` absoluto, `2e-31`
+     relativo, derivados de las cotas por operación de sus algoritmos con margen tres).
+   - `δφᵢ` es la cota del error absoluto del núcleo `f64`, derivada del redondeo de cada operación y doblada:
+     `ε·(2u(5,5|ln r| + 1) + 2|φ| + 4r(2|ln r| + 1))`, con `u = r²`. El término en `u` es el que faltaba
+     (E20h §2): cerca de `r = 1` el núcleo vale cero y su error no. Se valida contra el núcleo doble-doble en las
+     pruebas unitarias.
+   - El espaciado es la cuantización inevitable del resultado (`value_shift + 2^k·s̃`): una precisión que `f64` no
+     puede representar en el nivel de los valores no se promete. Con `1000 ± 1e-6` la grilla se rechaza al
+     construir («por debajo de la resolución de f64 en el nivel de los valores… cambia de unidades»); con
+     `1e-320`, igual (el caso subnormal del coordinador era exactamente eso: el valor ya era el `f64` más cercano al
+     exacto y la tolerancia subdesbordaba a `0`).
+   - Cuando la evaluación en `f64` no alcanza la tolerancia (pesos de `1e8` con `ε` de redondeo cada uno), los
+     nodos que concentran los pesos se evalúan en doble-doble y la suma `f64` se corrige por la diferencia; solo
+     esos nodos, y solo en las consultas que lo necesitan. Si aún supera la tolerancia, la suma entera en
+     doble-doble; si aún, se rechaza.
+5. **Rechazos**, siempre distintos de `outside` y con la grilla nombrada: en la construcción («el sistema de la
+   spline está mal condicionado (…)»: sistema singular, solución o residuo no finito, corrección comparable,
+   refinamiento sin contracción, `κ̂ε > ½`, estimador de condición fallido —devuelve `∞`, nunca `0`—, factorización
+   sin precisión suficiente, nodo con cota por encima de la tolerancia, precisión irrepresentable) y en la consulta
+   («la spline no es numéricamente fiable en (x, y): la cota estimada de su error … supera 1e-9 veces el rango de
+   los datos»). Nunca un valor.
 
-También se rechaza la grilla en la construcción cuando la corrección es comparable a la solución (‖d₀‖ > ½‖x̂‖),
-cuando la segunda corrección no se contrae (‖d₁‖ > ½‖d₀‖ por encima del piso de redondeo) o cuando `κ̂ε > ½`.
+**Qué es cálculo y qué es estimación.** El término principal `|a(q)ᵀ·d₂|`, el redondeo por término y la cuantización
+están calculados. Los otros dos multiplican cantidades en el piso de la computación (el resto es a lo sumo
+`κ̂ε²·‖x‖`, la perturbación `E` es `1e-30`) por las dos estimaciones `g` y `‖M⁻¹‖₁`: la estimación es estimación
+porque Hager–Higham puede subestimar la norma y porque la cota de `g` la usa. La decisión es insensible a esa
+exactitud siempre que esos términos estén lejos de la tolerancia, que es el caso de toda grilla ordinaria; cerca de la
+frontera de rechazo la estimación puede equivocarse por el factor de subestimación. Los nodos son donde la respuesta
+se sabe: la estimación se comprueba ahí al construir. **No es una prueba para toda matriz.** La evidencia de que vale
+donde se usa es la comparación con la spline exacta a 100 dígitos (`verification/tools/generate_ag_w1c_e20f_oracle.py`,
+`Decimal.from_float` de los mismos bits, 100 y 150 dígitos coincidentes) de cada grilla de las pruebas:
 
-**Qué cubre la cota y qué no.** Hager–Higham puede subestimar κ (en la práctica por un factor de hasta tres), de modo
-que la cota es una estimación con factor de seguridad cuatro, no una prueba para toda matriz. La evidencia de que
-vale donde se usa son los barridos de `crates/ogs-core/tests/ag_w1c_e20f.rs`, `ag_w1c_pore_grid.rs` y
-`verification/tools/generate_ag_w1c_e20f_oracle.py` (oráculo `Decimal.from_float` de los mismos bits, 100 y 150
-dígitos coincidentes):
+| Caso | `7e8f9b2d` | `e56ba416` (E20f) | Ahora | Oráculo 100 dígitos |
+|---|---|---|---|---|
+| Sondeos casi colineales (`dy = 1e-15`), `(50, 10)`, extrapolación | −0,9930265187815266 (recortado a 0 por `pressure`) | 34,53411026922349 | 34,53411026922348 | 34,534110269223486 |
+| `dy = 1e-12`, `(50, 50)` | 34,051080240374681 | 34,228715924314749 | 34,22871592431470 | 34,228715924314706 |
+| Plano `1000 ± 0,0005` (E20h §1), `(5, 5)` | — | **rechazado en el nodo** (cota 1,78e-12 > 1e-12) | 1000,0005 (cota 2,9e-11, casi toda cuantización) | 1000,0005 |
+| Interior E20h §2 (`r = 1`), `(0,728…, −0,685…)` | — | −8,673489830167522 (**error 1,45e-9**) | −8,673489828727881 (error 7,9e-12) | −8,67348982872 |
+| Exterior E20h §2 (`r = 1`), `(0,353…, 0,936…)` | — | −4,516246603536229 (**error 8,86e-9**) | −4,516246594676669 (error 4,5e-13) | −4,516246594677117 |
+| Valores `1e-320` (E20h §3), `(2.5, 7.5)` | — | aceptado con `1e-9·rango = 0` (error real 8,6e-6·rango) | **rechazado en build** (resolución de f64) | 2,91699808673e-320 |
+| Sondeo `dy = 1e-21`, `(50, 200)` | — | 36,65955853557 (**error 1,58e-9·rango**) | rechazado en la consulta (cota 1,2e-2) | 36,65955845669 |
+| Par cercano `d = 3e-6`, valores +1e6, `(2.5, 2.5)` | 995931,1721 (error 0,2 % del rango) | rechazado en build | rechazado en build (factorización sin precisión suficiente) | 996998,036028 |
+| Par cercano `d = 1e-7`, valores ~1e-6 | −0,0098533786 (error 34 % del rango) | rechazado en build | rechazado en build (κ̂ ≈ 8e15) | −0,0073807655227 |
+| Par cercano `d = 1e-4`, `(2.5, 2.5)` | −135,1718298 (error 34 % del rango) | rechazado en build (cota 2,1e-9·rango) | −100,627333338133 (error 1e-13; evaluación en dd) | −100,62733333813 |
+| Par cercano `d = 1e-5` | — | rechazado en build | rechazado en build (cota 5,5e-8 en el nodo) | −967,41942987 |
+| Par cercano `d = 1e-3`, `(100, 100)` extrapolado | 112,2571486 | rechazado en la consulta (cota 2,5e-8·rango) | 112,257148690904 (error 1e-13) | 112,25714869090415 |
+| Clúster de cuatro `r = 1e-4`, `(20, 20)` | — | rechazado en build | −164,466566861038 (error 1e-13) | −164,46656686103833 |
 
-| Caso | Antes (commit `7e8f9b2d`) | Ahora | Oráculo 100 dígitos |
-|---|---|---|---|
-| Sondeos casi colineales (`dy = 1e-15`), `(50, 10)`, extrapolación | −0,9930265187815266 (recortado a 0 por `pressure`) | 34,534110269223490 | 34,534110269223486 |
-| `dy = 1e-14`, `(50, 10)` | 30,981396590422989 | 34,534110269223483 | 34,534110269223486 |
-| `dy = 1e-12`, `(50, 50)` | 34,051080240374681 | 34,228715924314706 | 34,228715924314706 |
-| Par cercano `d = 3e-6`, valores +1e6, `(2.5, 2.5)` | 995931,1721 (error 0,2 % del rango) | rechazado en build (cota 1,77 = 0,06·rango en el nodo) | 996998,036028 |
-| Par cercano `d = 3e-6`, valores ×1e-4 | −0,4068827908 (error 35 % del rango) | rechazado en build | −0,30019639730941 |
-| Par cercano `d = 1e-7`, valores ~1e-6 | −0,0098533786 (error 34 % del rango) | rechazado en build (κ̂ ≈ 8e15) | −0,0073807655227 |
-| Par cercano `d = 1e-4`, `(2.5, 2.5)` | −135,1718298 (error 34 % del rango) | rechazado en build (cota 2,1e-9·rango en el nodo) | −100,62733333813 |
-| Par cercano `d = 1e-3` (1 mm en 10 m), `(2.5, 2.5)` | 2,878536715 (3e-10 rel.) | 2,8785367135450 | 2,8785367135364 |
-| Par cercano `d = 1e-3`, `(100, 100)` extrapolado | 112,2571486 | rechazado en la consulta (cota 2,5e-8·rango) | 112,257148691 |
+Las variantes con valores ×1e6, +1e6, ×1e-7 o ×1e300 dan el mismo veredicto y el mismo oráculo escalado que sin
+transformar (E20h §1): la matriz no depende de los valores y la estimación es relativa al rango. Las grillas
+ordinarias de los barridos (regulares, aleatorias, UTM, de 3 a 2000 puntos) tienen estimación por debajo de `1e-13`
+del rango.
 
-Las variantes con valores desplazados o escalados dan el mismo veredicto que sin transformar: la matriz no depende de
-los valores, y la cota es relativa al rango. Las grillas ordinarias de los barridos (regulares, aleatorias, UTM, de 3 a
-2000 puntos) tienen cota por debajo de `1e-13` del rango.
-
-**Hipersensibilidad.** La cota certifica la exactitud numérica frente a la spline exacta (la de SciPy en aritmética
-exacta), no el sentido físico. Con puntos casi colineales la spline exacta puede ser enorme fuera de la recta (cinco
+**Hipersensibilidad.** La estimación dice que el número es la spline exacta (la de SciPy en aritmética exacta), no
+que tenga sentido físico. Con puntos casi colineales la spline exacta puede ser enorme fuera de la recta (cinco
 sondeos sobre una recta y uno a 1e-6 m: `1,0000035e7 kPa` en `(50, 10)` para datos de 10 a 60 kPa); el módulo la
-devuelve con su cota. Es el TPS del contrato; para esos datos conviene `tin`.
+devuelve con su estimación. Es el TPS del contrato; para esos datos conviene `tin`.
 
 ## Coste y límites conocidos
 
 Medido en `release`, un hilo (una máquina concreta; no es una cota ni extrapola a WASM): TPS construye en 2 ms
-(n = 100), 14 ms (300), 0,19 s (1000) y 1,1 s (2000), y consulta en 1,9 / 5,7 / 18 / 37 µs. El núcleo doble-doble
-y las sumas compensadas cuestan unas cuatro veces la consulta anterior; la factorización sigue siendo una LU densa
-resuelta una vez por modelo. El TIN se construye incrementalmente y localiza consultas por recorrido de triángulos
-(`O(T)` por consulta, `O(n²)` la inserción); no se ha tocado.
+(n = 100), 17 ms (300), 0,22 s (1000) y 1,1 s (2000), y consulta en 2,0 / 5,8 / 19 / 46 µs (37 µs antes de E20h: la
+grilla aleatoria de 2000 puntos, `κ ≈ 2e9`, concentra pesos en unos pocos nodos y los evalúa en doble-doble; con
+`κ ≈ 1e10` serían casi todos, ~250 µs, y con pesos de `1e8` en todos, ~450 µs). El TIN no ha cambiado (build 29 ms,
+consulta 16 µs a n = 2000, recorrido de triángulos `O(T)` e inserción `O(n²)`).
 
 Sobre-rechazo conocido (E20e-N3, baja): en `tin`, una consulta a menos de `MIN_ORIENT = 2^-480` de una arista, como
 `(1e-150, 0.5)` o `(1e-145, 0.5)` en el triángulo unidad, no puede calcular el valor exacto del determinante y se
