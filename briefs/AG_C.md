@@ -12,7 +12,7 @@ Evidencia de partida: `docs/ag/prototipos/X56/` (`X56.md`, `X56_lib.py`, `X56_ru
   xslope 1.1.0, shapely, numpy, scipy); fuente de cSlope `$TMPDIR/cslope-src` (`0f07e7a`). CLI del candidato:
   `~/archivos/opengeoslide-wt/_coord-bin/cand-30805243/ogs` (formato hasta 0.9; no lee 0.10).
 - Antepón `env -u PYTHONPATH -u PYTHONHOME` a todo Python. Comandos en primer plano, uno a la vez, con `timeout`.
-- Rutas en los archivos del repo: relativas o por variable de entorno; **nunca** el home absoluto (`/home/…`).
+- Rutas en los archivos del repo: relativas o por variable de entorno; **nunca** la ruta absoluta del home.
 - Los ejemplos de Slide2 en `~/Documentos/OpenGeoSlide/referencias/` tienen copyright de Rocscience. No copies nada de ellos.
   Las filas `solo_slide2` (#10, #11, #13x) **no** entran al repo.
 
@@ -75,7 +75,7 @@ Evidencia de partida: `docs/ag/prototipos/X56/` (`X56.md`, `X56_lib.py`, `X56_ru
   investiga y dilo.
 - Cada afirmación de tu informe lleva [verificado] (comando y salida) o [inferido].
 - Al terminar: corre `build_filas.py` dos veces y `--check`, confirma 0 rutas home (`git diff ag-integracion | grep
-  '^+' | grep -c /home/`) y haz commit.
+  '^+' | grep -c '/ho[m]e/'`) y haz commit.
 - Responde con un resumen de 12 líneas como máximo:
   - SHA;
   - número de filas por puerta;
