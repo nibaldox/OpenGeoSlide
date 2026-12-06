@@ -123,6 +123,8 @@ OGS_INFORMATIVE_WARNINGS = (
     "shear_normal_extrapolated",   # F8.10, E18c
     "joint_step",   # E18l §2: a family of joints with A = B governs part of a base
     "joint_tie",   # E18l §2: two families of the same orientation govern the same part of a base
+    "pond_vs_material_line",   # F10.2.6: ponded water over a base whose material takes its pressure from another source
+    "pore_grid_extrapolated",   # F10.4: queries of a `tps` grid outside its hull, extrapolated by declaration
 )
 
 

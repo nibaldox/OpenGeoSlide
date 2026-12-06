@@ -1,5 +1,5 @@
-//! `.ogs.json` model v0.1 to v0.9 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b, F6.1, F7.1, F8.1 and
-//! F9.1 with E19a).
+//! `.ogs.json` model v0.1 to v0.10 (contract §1, amendments E12a, E13a, E14a-E14b and E15a-E15b, F6.1, F7.1, F8.1,
+//! F9.1 with E19a and F10.1 to F10.5).
 //! Field names are snake_case and frozen. Angles are in degrees. Units are not converted by the engine.
 //!
 //! v0.2 adds `loads` (surface loads) and `analysis.seismic` (pseudo-static `kh`, `kv`). v0.3 adds the undrained
@@ -8,8 +8,9 @@
 //! tension crack, dry or with water; E15b). v0.6 adds the `hoek_brown` and `shansep` materials and the non-circular
 //! search, v0.7 the global non-circular search. v0.8 adds the `barton_bandis` and `shear_normal` materials, the
 //! modifier `anisotropy`, the `joints`, the `residual` strength and `analysis.strength_state` (F8.1 to F8.6). v0.9 adds
-//! `analysis.probabilistic` (random variables, reliability and sensitivity; F9.1). A document without the fields of a
-//! later version gives the same result in every version.
+//! `analysis.probabilistic` (random variables, reliability and sensitivity; F9.1). v0.10 adds the pore pressure of AG-1:
+//! the piezometric lines by material, `hu`, the pressure grids and B̄ (F10.1 to F10.5). A document without the fields of
+//! a later version gives the same result in every version.
 
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,48 @@ pub const FORMAT_VERSION_V07: &str = "0.7";
 pub const FORMAT_VERSION_V08: &str = "0.8";
 /// Version that admits `analysis.probabilistic` (F9.1, E19a).
 pub const FORMAT_VERSION_V09: &str = "0.9";
+/// Version that admits the pore pressure of AG-1: `water.piezometrics`, `water.pore_grids`, and the fields `piezometric`,
+/// `pore_grid`, `hu`, `bbar` and `bbar_fill` of a material, `excess_pore_pressure` of a `udl` and
+/// `analysis.probabilistic.variables[i].target.piezometric` (F10.1).
+pub const FORMAT_VERSION_V10: &str = "0.10";
+
+/// Every version of the format that the engine reads, in order (F10.1). The order is the one of the numbers, not of the
+/// text: `"0.10"` goes after `"0.9"`.
+pub const FORMAT_VERSIONS: [&str; 10] = [
+    FORMAT_VERSION,
+    FORMAT_VERSION_V02,
+    FORMAT_VERSION_V03,
+    FORMAT_VERSION_V04,
+    FORMAT_VERSION_V05,
+    FORMAT_VERSION_V06,
+    FORMAT_VERSION_V07,
+    FORMAT_VERSION_V08,
+    FORMAT_VERSION_V09,
+    FORMAT_VERSION_V10,
+];
+
+/// A version of the format as the pair of integers `(major, minor)` (F10.1): `"0.10"` is `(0, 10)`. A version is never
+/// compared as text (`"0.10" < "0.9"`) or as a float (`0.10` is `0.1`). `None` unless the text is `<digits>.<digits>`
+/// with no sign, no space and no leading zero (`"0.09"`, `"00.9"`, `"0.9 "`, `"v0.9"` and `"0.9.1"` are not versions).
+pub fn version_tuple(version: &str) -> Option<(u32, u32)> {
+    fn number(part: &str) -> Option<u32> {
+        let plain = !part.is_empty()
+            && part.bytes().all(|b| b.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0'));
+        if plain { part.parse().ok() } else { None }
+    }
+    let (major, minor) = version.split_once('.')?;
+    Some((number(major)?, number(minor)?))
+}
+
+/// True when `version` is a version of the format that is the same as `minimum` or later, by the tuples of
+/// [`version_tuple`] (F10.1). A text that is not a version is before everything.
+pub fn version_at_least(version: &str, minimum: &str) -> bool {
+    match (version_tuple(version), version_tuple(minimum)) {
+        (Some(v), Some(m)) => v >= m,
+        _ => false,
+    }
+}
 
 /// `γw` by default in kN/m³ (SI), contract §1.
 pub const DEFAULT_WATER_UNIT_WEIGHT_SI: f64 = 9.81;
@@ -516,6 +559,97 @@ pub struct Material {
     /// the physics, only a note in the result (`rigid_wall_crossed`). `null` counts as absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<MaterialRole>,
+    /// The piezometric line of the material (F10.2, v0.10): the `id` of a line of `water.piezometrics`, or
+    /// [`PIEZOMETRIC_DRY`] (no pressure). Absent: the default line (`water.piezometric_line`). `null` counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piezometric: Option<String>,
+    /// The pressure grid of the material (F10.4, v0.10): the `id` of a grid of `water.pore_grids`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pore_grid: Option<String>,
+    /// `Hu` (F10.3, v0.10): a number in `[0, 1]` or `"auto"`. Absent is 1 ([`Material::hu`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hu: Option<HuSpec>,
+    /// `B̄` of the material, in `[0, 1]` (F10.5, v0.10). Absent is 0 ([`Material::bbar`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bbar: Option<f64>,
+    /// The weight of this material makes excess pore pressure (F10.5, v0.10). Absent is `false`
+    /// ([`Material::bbar_fill`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bbar_fill: Option<bool>,
+}
+
+/// `materials[i].piezometric` when the material has no pressure from a line (F10.2): the reserved word, never the `id` of
+/// a line.
+pub const PIEZOMETRIC_DRY: &str = "dry";
+
+impl Material {
+    /// `Hu` of the material: the declared one, or `1` (F10.3).
+    pub fn hu(&self) -> HuSpec {
+        self.hu.unwrap_or(HuSpec::Value(1.0))
+    }
+
+    /// `B̄` of the material: the declared one, or `0` (F10.5).
+    pub fn bbar(&self) -> f64 {
+        self.bbar.unwrap_or(0.0)
+    }
+
+    /// Whether the weight of the material makes excess pore pressure: the declared value, or `false` (F10.5).
+    pub fn bbar_fill(&self) -> bool {
+        self.bbar_fill.unwrap_or(false)
+    }
+}
+
+/// `materials[i].hu` (F10.3): a number (checked in `[0, 1]` by `validate_document`) or the word `"auto"`, which is
+/// `cos²α` of the line of the material. It is read as an untagged value, number or text, and nothing else.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HuSpec {
+    /// A constant `Hu`.
+    Value(f64),
+    /// `"auto"`: `Hu = cos²α` with `α` the inclination of the line of the material over the slice.
+    Auto,
+}
+
+impl HuSpec {
+    /// The only text that `hu` admits besides a number.
+    pub const AUTO: &'static str = "auto";
+}
+
+impl Serialize for HuSpec {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            HuSpec::Value(v) => serializer.serialize_f64(*v),
+            HuSpec::Auto => serializer.serialize_str(Self::AUTO),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for HuSpec {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct HuVisitor;
+        impl serde::de::Visitor<'_> for HuVisitor {
+            type Value = HuSpec;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("hu: un número en [0, 1] o \"auto\"")
+            }
+            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<HuSpec, E> {
+                Ok(HuSpec::Value(v))
+            }
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<HuSpec, E> {
+                Ok(HuSpec::Value(v as f64))
+            }
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<HuSpec, E> {
+                Ok(HuSpec::Value(v as f64))
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<HuSpec, E> {
+                if v == HuSpec::AUTO {
+                    Ok(HuSpec::Auto)
+                } else {
+                    Err(E::invalid_value(serde::de::Unexpected::Str(v), &self))
+                }
+            }
+        }
+        deserializer.deserialize_any(HuVisitor)
+    }
 }
 
 /// `materials[i].role` (MB-E35). The text of the document is read as it is: a value that is not `"rigid_wall"` is kept
@@ -575,6 +709,16 @@ where
     f64::deserialize(deserializer).map(Some)
 }
 
+/// Like [`deserialize_present_f64`] for any `T`: the field may be absent but never `null` (a nested field of v0.10 that
+/// the schema declares without `null`).
+fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 /// Water data. `unit_weight` absent means the default of the units of the model: 9.81 kN/m³ in `SI`, the equivalent
 /// (≈ 62.45 pcf) in imperial (see [`default_water_unit_weight`], E15l-6).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -588,6 +732,12 @@ pub struct Water {
     pub unit_weight: Option<f64>,
     #[serde(default)]
     pub piezometric_line: Option<Vec<Point>>,
+    /// Piezometric lines with a name, besides the default one (F10.2, v0.10). `null` counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piezometrics: Option<Vec<PiezometricSpec>>,
+    /// Pressure grids (F10.4, v0.10). `null` counts as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pore_grids: Option<Vec<PoreGridSpec>>,
 }
 
 /// Surface load (v0.2). Serialized with a `"type"` tag: `"udl"` or `"line"`.
@@ -607,6 +757,17 @@ pub struct UdlLoad {
     pub x1: f64,
     pub x2: f64,
     pub q: f64,
+    /// The load makes excess pore pressure, `B̄` of the material of the base (F10.5, v0.10). Absent is `false`
+    /// ([`UdlLoad::excess_pore_pressure`]). `udl` only: any other load rejects the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excess_pore_pressure: Option<bool>,
+}
+
+impl UdlLoad {
+    /// Whether the load makes excess pore pressure: the declared value, or `false` (F10.5).
+    pub fn excess_pore_pressure(&self) -> bool {
+        self.excess_pore_pressure.unwrap_or(false)
+    }
 }
 
 /// Line load `p` (kN/m, or lbf/ft in imperial units) applied at `(x, y_top(x))`. `angle` is in degrees, measured from
@@ -966,6 +1127,10 @@ map_only_struct! {
         /// Only `"kh"`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub seismic: Option<String>,
+        /// With `water: "piezometric_shift"`: the `id` of the line of `water.piezometrics` that moves (F10.9, v0.10).
+        /// Absent: the default line.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub piezometric: Option<String>,
     }
 }
 
@@ -1061,6 +1226,71 @@ impl SensitivitySpec {
     }
     pub fn span_sd(&self) -> f64 {
         self.span_sd.unwrap_or(DEFAULT_SENSITIVITY_SPAN_SD)
+    }
+}
+
+map_only_struct! {
+    /// A piezometric line with a name (F10.2, v0.10): `id` is not empty and is not [`PIEZOMETRIC_DRY`]; `line` has the
+    /// rules of the default line (at least 2 points, `x` strictly increasing, finite), which `pore::validate` checks.
+    struct PiezometricSpec ["un objeto de water.piezometrics con id y line"] {
+        pub id: String,
+        pub line: Vec<Point>,
+    }
+}
+
+/// What `v` is in the points of a pressure grid (F10.4), as in Slide2 (*Water Pressure Grid*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoreQuantity {
+    /// A length: `u = γw·(H − y)`.
+    TotalHead,
+    /// A length: `u = γw·hp`.
+    PressureHead,
+    /// A stress: `u = p`.
+    PorePressure,
+}
+
+/// Interpolation of a pressure grid (F10.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoreInterpolation {
+    /// Delaunay triangulation of the points sorted by `(x, y)` and linear interpolation inside the triangle.
+    Tin,
+    /// Global thin plate spline (`r²·ln r` plus a polynomial of degree 1, smoothing 0), up to 2000 points.
+    Tps,
+}
+
+/// What a pressure grid does for a point outside the convex hull of its points (F10.4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoreOutside {
+    /// The surface is invalid (`pore_grid_outside`).
+    #[default]
+    Error,
+    /// The spline is evaluated and the note `pore_grid_extrapolated` counts the queries (`tps` only).
+    Extrapolate,
+}
+
+/// Most points of a `tps` grid (F10.4): the dense system is solved once per model.
+pub const MAX_TPS_POINTS: usize = 2000;
+
+map_only_struct! {
+    /// A pressure grid (F10.4, v0.10): the points `[x, y, v]` live in the document; the engine reads no file.
+    /// `interpolation` has no default (the web preselects `tin`); `outside` is `error` when absent.
+    struct PoreGridSpec ["un objeto de water.pore_grids con id, quantity, points, interpolation y outside"] {
+        pub id: String,
+        pub quantity: PoreQuantity,
+        pub points: Vec<[f64; 3]>,
+        pub interpolation: PoreInterpolation,
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_present")]
+        pub outside: Option<PoreOutside>,
+    }
+}
+
+impl PoreGridSpec {
+    /// The policy outside the hull: the declared one, or `error`.
+    pub fn outside(&self) -> PoreOutside {
+        self.outside.unwrap_or_default()
     }
 }
 

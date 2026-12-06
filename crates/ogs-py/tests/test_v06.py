@@ -143,7 +143,7 @@ def test_unknown_version_names_supported_versions():
     model['version'] = '1.0'
     message = error_of(model)
     assert message.endswith(
-        'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"'
+        'version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "1.0"'
     ), message
 
 

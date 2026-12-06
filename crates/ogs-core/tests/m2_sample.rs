@@ -223,6 +223,7 @@ fn variable_of(index: usize, case: &Value) -> Variable {
                 param: None,
                 water: Some("piezometric_shift".into()),
                 seismic: None,
+                piezometric: None,
             },
         ),
         "kh" => (
@@ -232,6 +233,7 @@ fn variable_of(index: usize, case: &Value) -> Variable {
                 param: None,
                 water: None,
                 seismic: Some("kh".into()),
+                piezometric: None,
             },
         ),
         name => (
@@ -241,6 +243,7 @@ fn variable_of(index: usize, case: &Value) -> Variable {
                 param: Some(name.into()),
                 water: None,
                 seismic: None,
+                piezometric: None,
             },
         ),
     };
@@ -1189,6 +1192,7 @@ fn hand_variable(
         param: Some(param.name().into()),
         water: None,
         seismic: None,
+        piezometric: None,
     };
     let mut v = Variable::new(
         "v".into(),

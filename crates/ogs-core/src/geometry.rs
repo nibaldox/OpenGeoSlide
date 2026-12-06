@@ -61,6 +61,8 @@ pub struct PreparedModel {
     pub(crate) y_max: f64,
     /// Characteristic model size; all geometric tolerances are relative to it.
     pub(crate) scale: f64,
+    /// The fields of v0.10 that change the physics (F10.1, AG-1), prepared; `None` without them (the code of v0.9).
+    pub(crate) pore: Option<crate::pore::PoreModel>,
 }
 
 fn invalid(msg: impl Into<String>) -> OgsError {
@@ -540,6 +542,7 @@ impl PreparedModel {
             y_min,
             y_max,
             scale,
+            pore: crate::pore::PoreModel::from_model(model),
         };
         pm.sliding = pm.resolve_sliding(model)?;
         Ok(pm)
@@ -726,6 +729,10 @@ impl PreparedModel {
         raw.extend(self.vertex_xs.iter().copied().filter(|&x| x > a && x < b));
         if let Some(line) = &self.piezometric {
             raw.extend(line.iter().map(|p| p[0]).filter(|&x| x > a && x < b));
+        }
+        // F10.2.4: every vertex of every named line is an edge of a slice.
+        if let Some(pore) = &self.pore {
+            raw.extend(pore.line_vertices().into_iter().filter(|&x| x > a && x < b));
         }
         for e in &self.edges {
             for x in circle_edge_xs(c, e, lower, tol).into_iter().flatten() {

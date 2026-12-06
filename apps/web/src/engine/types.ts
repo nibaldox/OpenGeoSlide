@@ -143,7 +143,23 @@ export interface Material {
    * el aviso `rigid_wall_crossed`, el bloqueo del FS y la protección del editor. `null` cuenta como ausente. Exige version "0.9".
    */
   role?: 'rigid_wall' | null;
+  /**
+   * Piezométrica del material (v0.10, F10.2): el `id` de una línea de `water.piezometrics`, o `"dry"` (sin presión). Ausente: la línea por defecto
+   * (`water.piezometric_line`). No va con `ru` ni con `pore_grid`. `null` cuenta como ausente. Exige version "0.10".
+   */
+  piezometric?: string | null;
+  /** Grilla de presiones del material (v0.10, F10.4): el `id` de una de `water.pore_grids`. No va con `ru` ni con `piezometric`. Exige version "0.10". */
+  pore_grid?: string | null;
+  /** Hu (v0.10, F10.3): un número en [0, 1] o `"auto"` (cos²α de la línea del material). Ausente es 1. Solo con una línea. Exige version "0.10". */
+  hu?: HuSpec | null;
+  /** B̄ del material en [0, 1] (v0.10, F10.5): exceso de presión por incremento de tensión vertical en su base. Ausente es 0. Exige version "0.10". */
+  bbar?: number | null;
+  /** El peso de este material genera exceso de presión (v0.10, F10.5; relleno de la segunda etapa). Ausente es `false`. Exige version "0.10". */
+  bbar_fill?: boolean | null;
 }
+
+/** `materials[i].hu` (v0.10, F10.3): un número en [0, 1] o la palabra `"auto"`. */
+export type HuSpec = number | 'auto';
 
 export interface Region {
   material: string;
@@ -154,6 +170,35 @@ export interface Water {
   /** Por defecto 9.81. */
   unit_weight?: number;
   piezometric_line?: Point[] | null;
+  /** Piezométricas con nombre, además de la línea por defecto (v0.10, F10.2). `null` cuenta como ausente. Exige version "0.10". */
+  piezometrics?: PiezometricLine[] | null;
+  /** Grillas de presiones (v0.10, F10.4). `null` cuenta como ausente. Exige version "0.10". */
+  pore_grids?: PoreGrid[] | null;
+}
+
+/** Una piezométrica con nombre (v0.10, F10.2): `id` no vacío y distinto de `"dry"`; `line` con las reglas de la línea por defecto (≥ 2 puntos, x estrictamente creciente). */
+export interface PiezometricLine {
+  id: string;
+  line: Point[];
+}
+
+/** Qué es `v` en los puntos de una grilla (v0.10, F10.4): `total_head` y `pressure_head` son longitudes; `pore_pressure` es una tensión. */
+export type PoreGridQuantity = 'total_head' | 'pressure_head' | 'pore_pressure';
+/** Interpolación de una grilla (v0.10, F10.4): `tin` (Delaunay) o `tps` (thin plate spline, hasta 2000 puntos). */
+export type PoreGridInterpolation = 'tin' | 'tps';
+/** Qué hace una grilla fuera de la envolvente convexa de sus puntos (v0.10, F10.4): `error` (superficie inválida) o `extrapolate` (solo con `tps`). */
+export type PoreGridOutside = 'error' | 'extrapolate';
+/** Un punto `[x, y, v]` de una grilla de presiones. */
+export type PoreGridPoint = [number, number, number];
+
+/** Grilla de presiones como puntos dentro del documento (v0.10, F10.4). `interpolation` es obligatoria; `outside` es `error` si falta. */
+export interface PoreGrid {
+  id: string;
+  quantity: PoreGridQuantity;
+  /** Tres o más no colineales, sin dos con el mismo (x, y). */
+  points: PoreGridPoint[];
+  interpolation: PoreGridInterpolation;
+  outside?: PoreGridOutside;
 }
 
 /** Hacia dónde se mueve la masa. */
@@ -252,6 +297,8 @@ export interface UdlLoad {
   x2: number;
   /** kPa (SI) o psf (imperial); q ≥ 0. */
   q: number;
+  /** La carga genera exceso de presión de poros, B̄ del material de la base (v0.10, F10.5). Ausente es `false`. Solo en `udl`. Exige version "0.10". */
+  excess_pore_pressure?: boolean | null;
 }
 
 /** Carga lineal aplicada en (x, y_top(x)) (v0.2). */
@@ -416,7 +463,10 @@ export type ProbMaterialParam =
   | 'disturbance';
 
 /** Campo al que apunta una variable: un parámetro de material, el desplazamiento vertical de la piezométrica o el `kh` del sismo. Una sola forma por variable (E-05). */
-export type ProbTarget = { material: string; param: ProbMaterialParam } | { water: 'piezometric_shift' } | { seismic: 'kh' };
+export type ProbTarget =
+  | { material: string; param: ProbMaterialParam }
+  | { water: 'piezometric_shift'; /** El `id` de la piezométrica que se desplaza (v0.10, F10.9). Ausente: la línea por defecto. Exige version "0.10". */ piezometric?: string | null }
+  | { seismic: 'kh' };
 
 /**
  * Variable aleatoria (v0.9, F9.2). Su media es el valor determinista del campo apuntado: no trae media propia.
@@ -494,7 +544,7 @@ export interface AnalysisSettings {
 
 export interface Model {
   format: string;
-  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8' | '0.9';
+  version: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.6' | '0.7' | '0.8' | '0.9' | '0.10';
   meta: Meta;
   units?: string;
   materials: Material[];
@@ -612,6 +662,8 @@ export interface Slice {
   driving_extra: number;
   /** Ordenada ȳ del centroide del suelo de la dovela, ponderado por peso. Solo se calcula con kh > 0; en otro caso es 0. */
   y_centroid: number;
+  /** Exceso de presión de poros de B̄ que `pore_pressure` ya incluye (v0.10, F10.5, F10.8). El motor lo omite cuando vale 0. */
+  pore_excess?: number;
   // Campos de E14g (v0.4): fuerzas de los refuerzos pasivos, antes de dividir por F. El motor los omite cuando valen 0.
   /** Fuerza vertical pasiva, hacia abajo, antes de dividir por F. */
   passive_v?: number;

@@ -1144,6 +1144,11 @@ mod tests {
             joints: None,
             residual: None,
             role: None,
+            piezometric: None,
+            pore_grid: None,
+            hu: None,
+            bbar: None,
+            bbar_fill: None,
         };
         let a = resolve_one(&mc, StrengthState::Peak);
         assert_eq!((a.cohesion, a.tan_phi), (5.0, 30.0_f64.to_radians().tan()));

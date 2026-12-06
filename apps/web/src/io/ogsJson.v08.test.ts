@@ -84,11 +84,11 @@ const F81_CASES: { field: string; build: () => Json }[] = [
 ];
 
 describe('v0.8: la tabla «campo → versión» (F8.1)', () => {
-  it('es una sola tabla: la puerta 0.8 con v08Fields va antes de la 0.9 y OGS_VERSIONS termina en 0.9', () => {
+  it('es una sola tabla: la puerta 0.8 con v08Fields va antes de la 0.9 y la 0.10, y OGS_VERSIONS termina en 0.10', () => {
     expect(OGS_V08).toBe('0.8');
-    expect(OGS_VERSIONS.at(-1)).toBe('0.9');
-    expect(VERSION_FIELD_TABLE.at(-2)).toMatchObject({ version: '0.8', fields: v08Fields });
-    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']);
+    expect(OGS_VERSIONS.at(-1)).toBe('0.10');
+    expect(VERSION_FIELD_TABLE.at(-3)).toMatchObject({ version: '0.8', fields: v08Fields });
+    expect(VERSION_FIELD_TABLE.map((g) => g.version)).toEqual(['0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10']);
   });
 
   it('cada campo de F8.1 sube la versión a 0.8 al guardar (minimalVersion, guardado y engineModel)', () => {
@@ -210,9 +210,9 @@ describe('v0.8: apertura y la puerta de versión (F8.1)', () => {
     expect(validateLocal(docOf(model('0.8', [MC, BB]))).filter((i) => i.path === '/version')).toEqual([]);
   });
 
-  it('una versión desconocida enumera las nueve', () => {
+  it('una versión desconocida enumera las diez', () => {
     const e = errors(model('1.0')).find((i) => i.code === 'io.version');
-    expect(e?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 y 0.9');
+    expect(e?.text).toContain('0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 y 0.10');
   });
 
   it('un modelo de material desconocido nombra los seis modelos', () => {

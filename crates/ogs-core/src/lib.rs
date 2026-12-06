@@ -38,6 +38,8 @@ pub mod methods;
 pub mod model;
 pub mod noncircular;
 pub mod nonlinear;
+pub mod pore;
+pub mod pore_grid;
 pub mod prob;
 pub mod reinforcement;
 pub mod report;
@@ -1137,6 +1139,7 @@ fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
             SurfaceError::OutsideModel => "la polilínea sale del modelo".to_string(),
             SurfaceError::TooFewSlices => "número de dovelas insuficiente".to_string(),
             SurfaceError::NoMaterial => "alguna dovela de la base no tiene material".to_string(),
+            SurfaceError::PoreGridOutside => pore_grid_outside_reason(),
         };
     }
     match e {
@@ -1151,7 +1154,17 @@ fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
         SurfaceError::OutsideModel => "el arco de deslizamiento sale del modelo".to_string(),
         SurfaceError::TooFewSlices => "número de dovelas insuficiente".to_string(),
         SurfaceError::NoMaterial => "alguna dovela de la base no tiene material".to_string(),
+        SurfaceError::PoreGridOutside => pore_grid_outside_reason(),
     }
+}
+
+/// The reason of a surface whose base leaves the hull of a pressure grid with `outside: "error"` (F10.4), with the
+/// stable code first, like `tension_crack_not_reached`.
+fn pore_grid_outside_reason() -> String {
+    format!(
+        "{}: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error)",
+        pore::PORE_GRID_OUTSIDE
+    )
 }
 
 /// JSON in, JSON out: parses a `.ogs.json` document, analyzes it and returns the pretty-printed report.

@@ -1535,11 +1535,12 @@ def test_every_v06_field_needs_version_0_6_in_contract_order():
         ogs_to_cslope(m_order, _check("search", "spencer"))
 
 
-def test_unknown_version_lists_all_eight_versions():
-    for bad in ("0.0", "0.9", "1.0", "v0.6"):
+def test_unknown_version_lists_all_ten_versions():
+    for bad in ("0.0", "0.11", "0.010", "1.0", "v0.6", "0.10 "):
         m = v06_model()
         m["version"] = bad
-        with pytest.raises(UnsupportedModel, match='"0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7" o "0.8"'):
+        with pytest.raises(UnsupportedModel,
+                           match='"0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10"'):
             _mapped(m)
 
 
@@ -1558,8 +1559,33 @@ def test_version_0_7_is_accepted_with_and_without_global_and_0_8_too():
     assert ogs_to_cslope(m, _check("fixed", "bishop")).document["options"]    # un modelo v0.7 sin búsqueda no circular
     m["version"] = "0.8"                                  # F8.1: the converter takes up to "0.8"
     assert ogs_to_cslope(m, _check("fixed", "bishop")).document["options"]
+    for version in ("0.9", "0.10"):                      # F10.1: the converter takes up to "0.10" (a model without fields of AG-1)
+        m["version"] = version
+        assert ogs_to_cslope(m, _check("fixed", "bishop")).document["options"], version
+    m["version"] = "0.11"
+    with pytest.raises(UnsupportedModel, match='"0.9" o "0.10"'):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
+
+
+def test_versions_compare_as_pairs_of_integers_and_the_fields_of_ag_1_need_0_10():
+    from to_cslope import first_v10_field, version_at_least, version_tuple
+    assert version_tuple("0.10") == (0, 10) and version_tuple("0.9") == (0, 9) and version_tuple("0.09") is None
+    assert version_at_least("0.10", "0.9") and not version_at_least("0.9", "0.10") and not version_at_least("0.11", "x")
+    assert not version_at_least("0.1", "0.10") and version_at_least("0.10", "0.4") and not version_at_least(None, "0.1")
+    m = v06_model()
+    m["version"] = "0.10"
+    assert first_v10_field(m) is None
+    m["materials"][0]["hu"] = None                       # a null counts as absent
+    assert first_v10_field(m) is None and ogs_to_cslope(m, _check("fixed", "bishop")).document["options"]
+    m["materials"][0]["bbar"] = 0.5
+    m["water"] = {**(m.get("water") or {}), "pore_grids": []}
+    assert first_v10_field(m) == "water.pore_grids"                    # the water goes before the materials
+    del m["water"]["pore_grids"]
+    assert first_v10_field(m) == "materials[0].bbar"
+    with pytest.raises(UnsupportedModel, match=r"materials\[0\]\.bbar no tiene conversión a cSlope"):
+        ogs_to_cslope(m, _check("fixed", "bishop"))
     m["version"] = "0.9"
-    with pytest.raises(UnsupportedModel, match='"0.7" o "0.8"'):
+    with pytest.raises(UnsupportedModel, match=r'materials\[0\]\.bbar requiere version "0.10"'):
         ogs_to_cslope(m, _check("fixed", "bishop"))
 
 

@@ -124,7 +124,7 @@ describe('mockEngine: rechazo de los campos v0.6 (F6.13)', () => {
   it('rechaza una versión desconocida ("1.0") con el mensaje exacto del motor', () => {
     const bad = mutate(() => {}, '1.0');
     expect(() => analyzeMock(bad)).toThrow(
-      'InvalidModel: version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" o "0.9", no "1.0"',
+      'InvalidModel: version debe ser "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" o "0.10", no "1.0"',
     );
   });
 });

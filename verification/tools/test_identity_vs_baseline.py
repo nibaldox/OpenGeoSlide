@@ -389,3 +389,56 @@ def test_a_v08_model_has_no_variants_at_0_4_or_0_6_when_it_is_included(tmp_path)
     variants = {variant for variant, _ in ivb.STATS}
     assert {"own", "own@0.8", "own@0.9", "search", "fixed", "search@0.9", "fixed@0.9"} <= variants
     assert not variants & {"search@0.4", "fixed@0.4", "search@0.6", "fixed@0.6"}
+
+
+# ------------------------------------------- AG (F10.1, AG-0): base = the candidate that reads 0.9, the fields of 0.10 and @0.10
+
+def test_v10_field_class_names_the_first_field_of_ag_1_and_a_null_is_absent():
+    assert ivb.v10_field_class({"water": {"piezometrics": [{"id": "a", "line": []}]}}) == "water.piezometrics"
+    assert ivb.v10_field_class({"water": {"pore_grids": []}}) == "water.pore_grids"
+    assert ivb.v10_field_class({"materials": [{"id": "a"}, {"id": "b", "hu": "auto"}]}) == "materials[].hu"
+    for name in ("piezometric", "pore_grid", "bbar", "bbar_fill"):
+        assert ivb.v10_field_class({"materials": [{"id": "a", name: "x"}]}) == f"materials[].{name}"
+    assert ivb.v10_field_class({"loads": [{"type": "udl", "excess_pore_pressure": False}]}) == "loads[].excess_pore_pressure"
+    target = {"analysis": {"probabilistic": {"variables": [
+        {"id": "n", "target": {"water": "piezometric_shift", "piezometric": "colgada"}}]}}}
+    assert ivb.v10_field_class(target) == "analysis.probabilistic.variables[].target.piezometric"
+    # the water goes before the materials (the order of F10.1)
+    both = {"water": {"pore_grids": []}, "materials": [{"id": "a", "hu": 0.5}]}
+    assert ivb.v10_field_class(both) == "water.pore_grids"
+    # a null counts as absent, and a plain document that only declares "0.10" is not a v0.10 model (it runs @0.10)
+    nulls = {"version": "0.10", "water": {"piezometrics": None, "pore_grids": None, "piezometric_line": []},
+             "materials": [{"id": "a", "piezometric": None, "pore_grid": None, "hu": None, "bbar": None, "bbar_fill": None}],
+             "loads": [{"type": "udl", "excess_pore_pressure": None}],
+             "analysis": {"probabilistic": {"variables": [{"id": "n", "target": {"water": "piezometric_shift", "piezometric": None}}]}}}
+    assert ivb.v10_field_class(nulls) is None and not ivb.has_v10_fields(nulls)
+    assert not ivb.has_v10_fields({}) and not ivb.has_v10_fields({"water": None, "materials": None, "loads": None})
+
+
+def test_a_v10_field_never_reaches_the_comparison(tmp_path):
+    """The gate always splits the models with a field of AG-1 before running anything (the baseline cannot read them)."""
+    plain = tmp_path / "plain.json"
+    plain.write_text(json.dumps({"format": "opengeoslide", "version": "0.2", "materials": [{"id": "s"}]}))
+    wet = tmp_path / "wet.json"
+    wet.write_text(json.dumps({"format": "opengeoslide", "version": "0.10", "materials": [{"id": "s", "hu": 0.5}]}))
+    rest, skipped = ivb.split_v10({"plain.json": str(plain), "wet.json": str(wet)})
+    assert list(rest) == ["plain.json"] and list(skipped) == ["wet.json"]
+
+
+def test_every_model_runs_the_variants_at_0_10_only_with_v10(tmp_path):
+    """F10.1: `--with-v10` adds own@0.10, search@0.10 and fixed@0.10, run by the new binary only."""
+    stub = _stub_engine(tmp_path)
+    path = _write(tmp_path, "plain.json", analysis={"methods": ["bishop"]})
+    at_0_10 = {"own@0.10", "search@0.10", "fixed@0.10"}
+    old = ivb.WITH_V10
+    try:
+        ivb.WITH_V10 = True
+        ivb.STATS.clear()
+        assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+        assert at_0_10 <= {variant for variant, _ in ivb.STATS}
+        ivb.WITH_V10 = False
+        ivb.STATS.clear()
+        assert ivb.check("plain", path, stub, stub, str(tmp_path)) == []
+        assert not at_0_10 & {variant for variant, _ in ivb.STATS}
+    finally:
+        ivb.WITH_V10 = old

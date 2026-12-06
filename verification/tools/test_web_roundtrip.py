@@ -60,13 +60,39 @@ def model_for_check(model: dict, check: dict) -> dict:
 V03_METHODS = ("morgenstern_price", "janbu_simplified", "janbu_corrected")
 
 
+V10_MATERIAL_FIELDS = ("piezometric", "pore_grid", "hu", "bbar", "bbar_fill")
+
+
+def v10_field(model: dict) -> str | None:
+    """El primer campo de AG-1 (F10.1) del modelo, en el orden del motor (``first_v10_field``): ``water.piezometrics`` y
+    ``water.pore_grids``, los materiales en orden de lista, las cargas y, al final, ``target.piezometric`` de las variables
+    del bloque probabilístico. Un ``null`` cuenta como ausente."""
+    water = model.get("water") or {}
+    for name in ("piezometrics", "pore_grids"):
+        if water.get(name) is not None:
+            return f"water.{name}"
+    for i, m in enumerate(model.get("materials") or []):
+        for name in V10_MATERIAL_FIELDS:
+            if m.get(name) is not None:
+                return f"materials[{i}].{name}"
+    for i, load in enumerate(model.get("loads") or []):
+        if load.get("excess_pore_pressure") is not None:
+            return f"loads[{i}].excess_pore_pressure"
+    for i, v in enumerate(((model.get("analysis") or {}).get("probabilistic") or {}).get("variables") or []):
+        if (v.get("target") or {}).get("piezometric") is not None:
+            return f"analysis.probabilistic.variables[{i}].target.piezometric"
+    return None
+
+
 def minimal_version(model: dict) -> str:
-    """Versión mínima con la que se guarda un modelo (F3.9): ``"0.8"`` con curva, Barton-Bandis, moduladora, juntas o residual (F8.1), ``"0.7"`` con ``non_circular.global`` (F7.1), ``"0.6"`` con búsqueda no circular o material Hoek-Brown o SHANSEP (F6.1), ``"0.5"`` con grieta de tracción o pilote de Ito-Matsui (``lateral_pressure``), ``"0.4"`` con refuerzos, ``"0.3"`` si usa algún campo de la v0.3, si no ``"0.2"``.
+    """Versión mínima con la que se guarda un modelo (F3.9): ``"0.10"`` con algún campo de AG-1 (F10.1), ``"0.8"`` con curva, Barton-Bandis, moduladora, juntas o residual (F8.1), ``"0.7"`` con ``non_circular.global`` (F7.1), ``"0.6"`` con búsqueda no circular o material Hoek-Brown o SHANSEP (F6.1), ``"0.5"`` con grieta de tracción o pilote de Ito-Matsui (``lateral_pressure``), ``"0.4"`` con refuerzos, ``"0.3"`` si usa algún campo de la v0.3, si no ``"0.2"``.
 
     Independiente del código de la web: los campos de la v0.3 son los de F3.1 (material no drenado y sus parámetros,
     polilínea fija, métodos M-P y Janbu, función entre dovelas).
     """
     analysis = model.get("analysis") or {}
+    if v10_field(model) is not None:      # v0.10: presión de poros por material, Hu, B̄ y grillas (F10.1, AG-1)
+        return "0.10"
     if analysis.get("strength_state") is not None or any(      # v0.8: curva, Barton-Bandis, moduladora, juntas y residual (F8.1)
             m.get("model") in ("barton_bandis", "shear_normal")
             or any(m.get(k) is not None for k in ("phi_r", "jrc", "jcs", "strength_curve", "anisotropy", "joints", "residual"))

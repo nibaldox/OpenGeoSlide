@@ -567,7 +567,10 @@ pub(crate) fn apply_sample(
         match v.param {
             // The whole piezometric line moves in `y`; the water over the ground is the ponded water of the engine.
             ProbParam::PiezometricShift => {
-                if let Some(line) = out.pm.piezometric.as_mut() {
+                // F10.9: with `target.piezometric` the named line moves, and not the default one (AG-W1a).
+                if let Some(line_id) = v.target.piezometric.as_deref() {
+                    crate::pore::shift_named_line(&mut out.pm, line_id, x);
+                } else if let Some(line) = out.pm.piezometric.as_mut() {
                     for point in line.iter_mut() {
                         point[1] += x;
                     }

@@ -15,7 +15,7 @@
 use crate::OgsError;
 use crate::model::{
     FORMAT_VERSION_V09, MaterialModel, Model, ProbDist, ProbMode, ProbVariable, ProbabilisticSpec,
-    ReliabilityMethod, ReliabilitySpec, StrengthState,
+    ReliabilityMethod, ReliabilitySpec, StrengthState, version_at_least,
 };
 use crate::prob::ProbParam;
 use crate::prob::sample::{MASS_MIN, Variable, cholesky, correlation_matrix, lognormal_params};
@@ -92,6 +92,8 @@ fn model_value(model: &Model, material: Option<usize>, param: ProbParam) -> Opti
 enum TargetKey {
     Material(String, ProbParam),
     Water,
+    /// A named line of `water.piezometrics` (F10.9).
+    WaterLine(String),
     Seismic,
 }
 
@@ -104,7 +106,7 @@ pub fn validate(model: &Model) -> Result<Vec<Variable>, OgsError> {
     let Some(spec) = &model.analysis.probabilistic else {
         return Err(invalid("el modelo no trae analysis.probabilistic"));
     };
-    if model.version != FORMAT_VERSION_V09 {
+    if !version_at_least(&model.version, FORMAT_VERSION_V09) {
         return Err(invalid(format!(
             "analysis.probabilistic requiere version \"{FORMAT_VERSION_V09}\""
         )));
@@ -219,6 +221,11 @@ fn validate_variable<'a>(
             "la variable '{id}' debe tener exactamente un target: {{material, param}}, {{water}} o {{seismic}}"
         )));
     }
+    if t.piezometric.is_some() && forms[0] != "water" {
+        return Err(invalid(format!(
+            "la variable '{id}': target.piezometric solo se admite con target.water"
+        )));
+    }
     let (param, material, key) = match forms[0] {
         "material" => {
             let mid = t.material.as_deref().unwrap_or_default();
@@ -251,16 +258,35 @@ fn validate_variable<'a>(
                     "la variable '{id}': el target water solo admite \"piezometric_shift\""
                 )));
             }
-            if model
-                .water
-                .as_ref()
-                .is_none_or(|w| w.piezometric_line.is_none())
-            {
-                return Err(invalid(format!(
-                    "la variable '{id}': water.piezometric_shift requiere water.piezometric_line"
-                )));
+            // F10.9: with `target.piezometric` the line that moves is the named one.
+            if let Some(pid) = t.piezometric.as_deref() {
+                let exists = model
+                    .water
+                    .as_ref()
+                    .and_then(|w| w.piezometrics.as_deref())
+                    .is_some_and(|lines| lines.iter().any(|l| l.id == pid));
+                if !exists {
+                    return Err(invalid(format!(
+                        "la variable '{id}': la piezométrica '{pid}' no existe en water.piezometrics"
+                    )));
+                }
+                (
+                    ProbParam::PiezometricShift,
+                    None,
+                    TargetKey::WaterLine(pid.to_string()),
+                )
+            } else {
+                if model
+                    .water
+                    .as_ref()
+                    .is_none_or(|w| w.piezometric_line.is_none())
+                {
+                    return Err(invalid(format!(
+                        "la variable '{id}': water.piezometric_shift requiere water.piezometric_line"
+                    )));
+                }
+                (ProbParam::PiezometricShift, None, TargetKey::Water)
             }
-            (ProbParam::PiezometricShift, None, TargetKey::Water)
         }
         _ => {
             if t.seismic.as_deref() != Some("kh") {

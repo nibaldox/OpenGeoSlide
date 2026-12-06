@@ -515,7 +515,7 @@ describe('ogsJson: mensajes en lenguaje de usuario (R7-19, UX-13)', () => {
     expect(firstError({ ...base(), format: undefined })?.text).toContain('no tiene marca de formato');
     const v = firstError({ ...base(), version: '1.0' });
     expect(v?.text).toBe(
-      'El archivo declara la versión "1.0" del formato, y esta aplicación solo abre las versiones 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 y 0.9. Guárdelo de nuevo con una versión compatible.',
+      'El archivo declara la versión "1.0" del formato, y esta aplicación solo abre las versiones 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 y 0.10. Guárdelo de nuevo con una versión compatible.',
     );
     expect(v?.detail).toBe('version = "1.0"');
     expect(firstError({ ...base(), version: undefined })?.text).toContain('ninguna versión');

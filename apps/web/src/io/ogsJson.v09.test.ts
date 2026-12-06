@@ -56,10 +56,10 @@ const withProb = (patch: (p: Json) => void): Json => {
 };
 
 describe('v0.9: tabla «campo → versión» (F9.1)', () => {
-  it('la última puerta es la 0.9 con v09Fields y OGS_VERSIONS termina en 0.9', () => {
+  it('la puerta 0.9 con v09Fields va antes de la 0.10 y OGS_VERSIONS termina en 0.10', () => {
     expect(OGS_V09).toBe('0.9');
-    expect(OGS_VERSIONS.at(-1)).toBe('0.9');
-    expect(VERSION_FIELD_TABLE.at(-1)).toMatchObject({ version: '0.9', fields: v09Fields });
+    expect(OGS_VERSIONS.at(-1)).toBe('0.10');
+    expect(VERSION_FIELD_TABLE.at(-2)).toMatchObject({ version: '0.9', fields: v09Fields });
   });
 
   it('v09Fields detecta el bloque (también incompleto) y trata null y ausente como sin campo', () => {
