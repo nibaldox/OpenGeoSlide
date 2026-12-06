@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import contextlib
 import copy
+import functools
 import hashlib
 import importlib.util
 import json
@@ -465,10 +467,46 @@ def wasm_runs(defn, runs):
     return out, p2.stdout, src
 
 
-def xslope_usace(n, method, circle):
-    """xslope 1.1.0 (advanced.rapid_drawdown) sobre el ejemplo armado desde la geometría del EM (no desde el .sli)."""
+XSLOPE_TOL = 1e-8   # tolerancia de convergencia de los solvers de xslope (por omisión: bishop 1e-6, spencer 1e-4)
+
+
+@contextlib.contextmanager
+def xslope_tolerance(tol=XSLOPE_TOL):
+    """Fija la tolerancia de convergencia de los solvers de xslope mientras corre el análisis.
+
+    `search.run_lem_analysis` no pasa tolerancia al solver: sus `tol`, `fs_tol` y `max_iter` son de búsqueda y solo se
+    usan en `analysis="auto_search"` (en `single_surface` quedan registrados en `options`). El camino real es
+    `solve.solve_selected(method, slice_df, rapid=...)` → `advanced.rapid_drawdown(slice_df, method)`, que llama
+    `solve.<método>(df)` con los valores por omisión (bishop `tol=1e-6`, spencer `tol=1e-4`). Se reasigna el atributo
+    del módulo `xslope.solve` con `functools.partial(..., tol=tol)` durante la corrida: `solve_selected` lo lee con
+    `globals()[method_name]` y `rapid_drawdown` con `getattr(solve, method_name)`, los dos en el momento de la llamada.
+    Con 1e-12 Spencer no converge (devuelve `None`); con 1e-8 sí, y el resultado es estable.
+    """
+    import xslope.solve as xs_solve
+    saved = {k: getattr(xs_solve, k) for k in ("bishop", "spencer")}
+    try:
+        for k, f in saved.items():
+            setattr(xs_solve, k, functools.partial(f, tol=tol))
+        yield
+    finally:
+        for k, f in saved.items():
+            setattr(xs_solve, k, f)
+
+
+def _xslope_fs(results):
+    """Clave del FS de un `results` estático de xslope (sin desembalse)."""
+    for k in ("FS", "fs", "FOS", "stage1_FS"):
+        if results.get(k) is not None:
+            return float(results[k])
+    raise KeyError(sorted(results))
+
+
+def xslope_usace(n, method, circle, *, rapid=True, before=103.0, after=24.0):
+    """xslope 1.1.0 (advanced.rapid_drawdown) sobre el ejemplo armado desde la geometría del EM (no desde el .sli).
+
+    `rapid=False` es el estático con `piezo_line` en `after` (sin `rapidDrawdown`).
+    """
     import io
-    import contextlib
     from shapely.geometry import Polygon
     import xslope.slide2 as s2
     from xslope import search
@@ -478,27 +516,35 @@ def xslope_usace(n, method, circle):
     mat.update(gamma=135.0, option="mc", c=0.0, phi=phi, d=d, psi=psi, u="piezo")
     poly = Polygon([tuple(p) for p in C57.USACE_POLY])
     ground, dom = s2.build_ground_surface_from_polygons([{"polygon": poly, "mat_id": 0}])
+    lv = lambda y: [[0.0, y], [380.0, y]]  # noqa: E731
     sd = {"template_version": None, "unit_system": "imperial", "time_unit": None, "gamma_water": GW, "tcrack_depth": 0.0, "tcrack_water": 0.0, "k_seismic": 0.0,
           "k_vertical": 0.0, "max_depth": None, "profile_lines": [], "polygons": [{"polygon": poly, "mat_id": 0}], "domain_polygon": dom, "ground_surface": ground,
-          "tcrack_surface": None, "materials": [mat], "piezo_line": [[0.0, 103.0], [380.0, 103.0]], "piezo_line2": [[0.0, 24.0], [380.0, 24.0]],
+          "tcrack_surface": None, "materials": [mat], "piezo_line": lv(before if rapid else after), "piezo_line2": lv(after),
           "piezo_phreatic": True, "piezo_phreatic2": True, "circular": True,
           "circles": [{"Xo": circle[0], "Yo": circle[1], "R": circle[2], "Depth": circle[1] - circle[2]}], "non_circ": [], "dloads": [], "dloads2": [],
           "reinforce_lines": [], "reinforcement_lines": [], "pile_lines": [], "line_loads": [],
           "seepage_bc": {"specified_heads": [], "specified_fluxes": [], "exit_face": []}, "seepage_bc2": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
           "has_seepage_bc2": False, "mesh": None, "water_loads": "auto"}
-    with contextlib.redirect_stdout(io.StringIO()):
-        out = search.run_lem_analysis(sd, method, analysis="single_surface", surface="circular", rapid=True, num_slices=n, announce=False)
+    with xslope_tolerance(), contextlib.redirect_stdout(io.StringIO()):
+        out = search.run_lem_analysis(sd, method, analysis="single_surface", surface="circular", rapid=rapid, num_slices=n, announce=False)
     r = out["results"]
+    if not rapid:
+        return {"fos": rnd(_xslope_fs(r))}
     return {"stages": {"1": rnd(r["stage1_FS"]), "2": rnd(r["stage2_FS"]), "3": rnd(r["stage3_FS"])}, "fos": rnd(r["stage3_FS"])}
 
 
+ORACLE_CIRCLE = (169.5, 210.0, 209.9)
+XSLOPE_SOURCE = "geometría del EM (no el .sli); d y ψ de G-5/G-6"
+
+
 def rows_oracle():
-    circle = (169.5, 210.0, 209.9)
+    circle = ORACLE_CIRCLE
     defn = usace_cslope_definition(circle)
     check_probe_definition(defn)
     gw_matched = GW * PCF
     runs = [["Bishop", 100, {}], ["Morgenstern-Price", 100, {"intersliceFunction": "constant"}],
-            ["Bishop", 100, {"waterUnitWeight": gw_matched}], ["Morgenstern-Price", 100, {"intersliceFunction": "constant", "waterUnitWeight": gw_matched}]]
+            ["Bishop", 100, {"waterUnitWeight": gw_matched}], ["Morgenstern-Price", 100, {"intersliceFunction": "constant", "waterUnitWeight": gw_matched}],
+            ["Bishop", 200, {"waterUnitWeight": gw_matched}], ["Bishop", 400, {"waterUnitWeight": gw_matched}]]
     res, probe_txt, src = wasm_runs(defn, runs)
     probe = {}
     for ln in probe_txt.strip().splitlines():
@@ -509,37 +555,101 @@ def rows_oracle():
     info = json.load(open(os.path.join(src, "packages/engine/src/wasm/BUILD-INFO.json"), encoding="utf-8"))
     assert info["wasmSha256"] == sha, "el .wasm no es el de BUILD-INFO.json"
     pkg = json.load(open(os.path.join(src, "packages/engine/package.json"), encoding="utf-8"))
-    ref = {"Bishop": 1.43348, "Morgenstern-Price": 1.43487}
+    ref = {"Bishop": 1.43348, "Morgenstern-Price": 1.43487}         # describen la corrida con el γw por omisión de cSlope
+    ref_gw = {"Bishop": 1.4338331, "Morgenstern-Price": 1.43522}    # describen la corrida con el γw del modelo
     for method, k in (("Bishop", 0), ("Morgenstern-Price", 1)):
         assert f"{res[k]['fos']:.5f}" == f"{probe[f'{method} n=100']:.5f}", "el WASM de este generador difiere de coord_probe_rd_wasm.mjs"
+    # convergencia con n (solo la fila Bishop): el DWW del WASM salta con n, el prototipo y xslope convergen suave
+    xs100 = {m: xslope_usace(100, m, circle) for m in ("bishop", "spencer")}
+    conv = []
+    for n, k in ((100, 2), (200, 4), (400, 5)):
+        p = proto_rd(rd_model("x", "x", "x", method="duncan_3_stage", before=line(103), after=line(24), n=n, circle=circle, tol=TOL))
+        xs = xs100["bishop"] if n == 100 else xslope_usace(n, "bishop", circle)
+        conv.append({"n": n, "wasm": {"fos": rnd(res[k]["fos"]), "n_slices": res[k]["n_slices"]},
+                     "prototipo": {"fos": rnd(p["fos"]), "n_slices": p["_n"]}, "xslope": {"fos": rnd(xs["fos"])}})
+    conv_txt = ", ".join(f"n = {c['n']}: WASM {c['wasm']['fos']:.6f} ({c['wasm']['n_slices']}), prototipo {c['prototipo']['fos']:.6f} ({c['prototipo']['n_slices']}), xslope {c['xslope']['fos']:.6f}" for c in conv)
     for method, mid, k, meth_key, interslice in (("Bishop", "AG2_usace_oraculo_bishop_n100", 0, "bishop", None),
                                                  ("Morgenstern-Price", "AG2_usace_oraculo_mp_n100", 1, "morgenstern_price", "constant")):
-        F, nsl = res[k]["fos"], res[k]["n_slices"]
-        dev = rel(F, ref[method])
-        if abs(dev) > 1e-5:
-            FLAGGED.append((mid, f"la cifra del WASM ({F:.5f}) difiere {dev:+.1e} de la referencia del coordinador ({ref[method]})"))
+        F_def = res[k]["fos"]          # γw por omisión de cSlope (9,807 kN/m³): solo información
+        F, nsl = res[k + 2]["fos"], res[k + 2]["n_slices"]   # γw igualado al del modelo: el oráculo de la fila
+        dev_ref = rel(F_def, ref[method])
+        if abs(dev_ref) > 1e-5:
+            FLAGGED.append((mid, f"la cifra del WASM con el γw por omisión ({F_def:.5f}) difiere {dev_ref:+.1e} de la referencia del coordinador ({ref[method]})"))
+        dev_gw = rel(F, ref_gw[method])
+        if abs(dev_gw) > 1e-5:
+            FLAGGED.append((mid, f"la cifra del WASM con el γw igualado ({F:.7f}) difiere {dev_gw:+.1e} de la cifra del coordinador ({ref_gw[method]})"))
         m = rd_model(mid, f"USACE (EM G-5): desembalse El. 103 → 24, DWW con {method}, 100 dovelas, oráculo cSlope 0f07e7a (WASM)",
                      f"Fila AG2 {mid}. Geometría del EM (figs. G-5 y G-6) con R = 209,9 ft, como `coord_probe_rd.py`. N = 100 en ambos programas.",
                      method="duncan_3_stage", before=line(103), after=line(24), n=100, circle=circle, tol=TOL_ORACLE, methods=(meth_key,), interslice=interslice)
-        xs = xslope_usace(100, "bishop" if k == 0 else "spencer", circle)
+        xs = xs100["bishop" if k == 0 else "spencer"]
+        settings = {"commit": "0f07e7a", "wasm_sha256": sha, "wasm_build_source_hash": info["sourceHash"], "runner": "node + cslope_wasm.js (run_analysis)",
+                    "method": method, "interslice": interslice, "slices": 100, "tolerance": 1e-5, "max_iterations": 500, "surface": "círculo fijo (169,5; 210,0; 209,9) ft",
+                    "definition": "geometría del EM en SI (round 4 decimales), como coord_probe_rd.py",
+                    "water_unit_weight": f"{GW:g} pcf = {gw_matched:.6f} kN/m³: el γw del modelo, pasado como `waterUnitWeight`",
+                    "fos_water_unit_weight_default_9_807": rnd(F_def), "dev_water_unit_weight_default_9_807": rnd(rel(F_def, F), 8),
+                    "reference_coordinator": ref[method], "dev_vs_reference": rnd(dev_ref, 8),
+                    "reference_coordinator_gamma_w_igualado": ref_gw[method], "dev_vs_reference_gamma_w_igualado": rnd(dev_gw, 8),
+                    "xslope": {"version": "1.1.0", "method": "bishop" if k == 0 else "spencer", "n_slices": 100, **xs,
+                               "dev_vs_wasm": rnd(rel(xs["fos"], F), 8), "tolerance": XSLOPE_TOL, "source": XSLOPE_SOURCE}}
+        if k == 0:
+            settings["convergencia_n"] = conv
+        spencer_txt = ("" if k == 0 else " xslope corre Spencer, que equivale a Morgenstern-Price con función constante (no es un método distinto): "
+                                          f"da {xs['fos']:.5f}, {rel(xs['fos'], F):+.1e} del WASM, y esa diferencia es de la implementación, no del método. ")
         add(row2(mid, "rapid_drawdown", "oracle", m,
                  expected={"method": meth_key, "fos": rnd(F), "rel_tol": 1e-3},
-                 oracle={**CS_VERSION_WASM, "version": pkg["version"] + " (WASM de la fuente)",
-                         "settings": {"commit": "0f07e7a", "wasm_sha256": sha, "wasm_build_source_hash": info["sourceHash"], "runner": "node + cslope_wasm.js (run_analysis)",
-                                      "method": method, "interslice": interslice, "slices": 100, "tolerance": 1e-5, "max_iterations": 500, "surface": "círculo fijo (169,5; 210,0; 209,9) ft",
-                                      "definition": "geometría del EM en SI (round 4 decimales), como coord_probe_rd.py", "water_unit_weight": "9.807 (por omisión de cSlope; 62,4 pcf = 9,8022)",
-                                      "fos_water_unit_weight_62_4_pcf": rnd(res[k + 2]["fos"]), "dev_water_unit_weight": rnd(rel(res[k + 2]["fos"], F), 8),
-                                      "reference_coordinator": ref[method], "dev_vs_reference": rnd(dev, 8),
-                                      "xslope": {"version": "1.1.0", "method": "bishop" if k == 0 else "spencer", "n_slices": 100, **xs,
-                                                 "dev_vs_wasm": rnd(rel(xs["fos"], F), 8), "source": "geometría del EM (no el .sli); d y ψ de G-5/G-6"}},
-                         "fos": rnd(F), "n_slices": nsl},
+                 oracle={**CS_VERSION_WASM, "version": pkg["version"] + " (WASM de la fuente)", "settings": settings, "fos": rnd(F), "n_slices": nsl},
                  published=None, prototype=None,
                  provenance="X57/coord_probe_rd.py + coord_probe_rd_wasm.mjs (cSlope 0f07e7a ejecutado); X57_run.py xslope_usace (contraste)",
-                 notes=f"Oráculo (F10.11, E20b §8): cifra de cSlope 0f07e7a (WASM) recalculada aquí; referencia del coordinador {ref[method]} (desviación {dev:+.1e}). "
-                       f"cSlope usa γw = 9,807 kN/m³ por omisión y el modelo 62,4 pcf (= 9,8022): con γw igualado el WASM da {res[k + 2]['fos']:.5f} ({rel(res[k + 2]['fos'], F):+.1e}), dentro de la tolerancia de 1e-3. "
-                       "La rueda `cslope 0.1.0` no se usa: su envolvente de Kc = 1 no lleva cos φ′. xslope 1.1.0 se arma desde la geometría del EM (no desde el .sli) y queda en `oracle.settings.xslope`. "
-                       "`analysis.tolerance` 1e-5, el de las dos corridas."))
-    return {"wasm_ref": ref, "wasm": {m: res[i]["fos"] for i, m in enumerate(("Bishop", "Morgenstern-Price"))}, "sha": sha}
+                 notes=f"Oráculo (F10.11, E20b §8): `expected.fos` es la corrida del WASM con el γw del modelo (62,4 pcf = {gw_matched:.6f} kN/m³), {F:.7f}, "
+                       f"a {dev_gw:+.1e} de la cifra del coordinador ({ref_gw[method]}). La corrida con el γw por omisión de cSlope (9,807 kN/m³) da {F_def:.5f} "
+                       f"({rel(F_def, F):+.1e}); es la que describen las referencias {ref[method]} del coordinador ({dev_ref:+.1e}) y queda solo como información. "
+                       + spencer_txt +
+                       "La rueda `cslope 0.1.0` no se usa: su envolvente de Kc = 1 no lleva cos φ′. xslope 1.1.0 se arma desde la geometría del EM (no desde el .sli) "
+                       "y queda en `oracle.settings.xslope`. `analysis.tolerance` 1e-5, el de las corridas del WASM."
+                       + ("" if k else f" `oracle.settings.convergencia_n`: {conv_txt}; el DWW del WASM salta ±2e-4 con n, mientras que el prototipo y xslope "
+                                      "convergen suavemente con un desfase estable de unos −4e-5 (xslope respecto del prototipo).")))
+    return {"wasm_ref": ref, "wasm_ref_gw": ref_gw, "wasm": {m: res[i]["fos"] for i, m in enumerate(("Bishop", "Morgenstern-Price"))},
+            "wasm_gw": {m: res[i + 2]["fos"] for i, m in enumerate(("Bishop", "Morgenstern-Price"))},
+            "wasm_gw_default": {m: res[i]["fos"] for i, m in enumerate(("Bishop", "Morgenstern-Price"))}, "conv": conv, "sha": sha}
+
+
+def rows_oracle_fino():
+    """E20b §8, «oráculo fino»: N = 400 (F10.11) contra xslope 1.1.0 armado desde la geometría del EM."""
+    circle = ORACLE_CIRCLE
+    xs_b = xslope_usace(400, "bishop", circle)
+    xs_s = xslope_usace(400, "spencer", circle)
+    settings_b = {"method": "bishop", "slices": 400, "source": XSLOPE_SOURCE, "tolerance": XSLOPE_TOL,
+                  "tolerance_como": "search.run_lem_analysis no pasa tolerancia al solver (sus `tol`/`fs_tol` son de búsqueda); solve_selected → "
+                                    "advanced.rapid_drawdown llama solve.<método>(df) con los valores por omisión (bishop 1e-6, spencer 1e-4). "
+                                    "El generador reasigna xslope.solve.bishop y xslope.solve.spencer con functools.partial(tol=1e-8) mientras corre."}
+    settings_s = dict(settings_b, method="spencer")
+    # Bishop: el prototipo con n = 400
+    mb = rd_model("AG2_usace_oraculo_xslope_bishop_n400", "USACE (EM G-5): desembalse El. 103 → 24, DWW con Bishop, 400 dovelas, oráculo fino xslope 1.1.0",
+                  "Fila AG2 AG2_usace_oraculo_xslope_bishop_n400 (E20b §8, «oráculo fino»). Mismo círculo (169,5; 210,0; 209,9) y mismo modelo que "
+                  "AG2_usace_oraculo_bishop_n100, con analysis.slices 400 (F10.11) y analysis.tolerance 1e-12.",
+                  method="duncan_3_stage", before=line(103), after=line(24), n=400, circle=circle, tol=TOL, methods=("bishop",))
+    pb = proto_rd(mb)
+    dev_b = rel(xs_b["fos"], pb["fos"])
+    add(row2("AG2_usace_oraculo_xslope_bishop_n400", "rapid_drawdown", "oracle", mb,
+             expected={"method": "bishop", "fos": xs_b["fos"], "rel_tol": 2e-4},
+             oracle={"program": "xslope", "version": "1.1.0", "settings": settings_b},
+             published=None, prototype=proto_block(pb, dev_vs_xslope=rnd(dev_b, 8)),
+             provenance="X57_run.py xslope_usace (xslope 1.1.0 sobre la geometría del EM); E20b §8",
+             notes=f"Oráculo fino (F10.11, E20b §8): `expected.fos` es xslope 1.1.0 con N = 400, {xs_b['fos']:.7f}, tolerancia 2e-4. "
+                   f"El prototipo con n = 400 da {pb['fos']:.7f} ({pb['_n']} dovelas); `prototype.dev_vs_xslope` = {dev_b:+.1e} es la desviación de xslope "
+                   "respecto del prototipo, con la convención de E20b §8 (el prototipo queda por encima de xslope)."))
+    # Spencer (= Morgenstern-Price con función constante): sin prototipo propio
+    ms = rd_model("AG2_usace_oraculo_xslope_spencer_n400", "USACE (EM G-5): desembalse El. 103 → 24, DWW con Morgenstern-Price constante, 400 dovelas, oráculo fino xslope 1.1.0 (Spencer)",
+                  "Fila AG2 AG2_usace_oraculo_xslope_spencer_n400 (E20b §8, «oráculo fino»). Mismo círculo (169,5; 210,0; 209,9) y mismo modelo que "
+                  "AG2_usace_oraculo_mp_n100, con analysis.slices 400 (F10.11) y analysis.tolerance 1e-12. Spencer equivale a Morgenstern-Price con función constante.",
+                  method="duncan_3_stage", before=line(103), after=line(24), n=400, circle=circle, tol=TOL, methods=("morgenstern_price",), interslice="constant")
+    add(row2("AG2_usace_oraculo_xslope_spencer_n400", "rapid_drawdown", "oracle", ms,
+             expected={"method": "morgenstern_price", "fos": xs_s["fos"], "rel_tol": 1e-3},
+             oracle={"program": "xslope", "version": "1.1.0", "settings": settings_s},
+             published=None, prototype=None,
+             provenance="X57_run.py xslope_usace (xslope 1.1.0 sobre la geometría del EM); E20b §8",
+             notes=f"Oráculo fino (F10.11, E20b §8): `expected.fos` es el Spencer de xslope 1.1.0 con N = 400, {xs_s['fos']:.7f}, tolerancia 1e-3. "
+                   "Spencer equivale a Morgenstern-Price con función constante; no hay prototipo propio (el prototipo X57 no tiene Spencer), de ahí el 0,1 %."))
 
 
 # ------------------------------------------------------------------------------------------------ filas (e): B̄
@@ -641,9 +751,14 @@ def rows_identity_misc():
 
 # ------------------------------------------------------------------------------------------------ fila (g): cota
 def usace_pairs(before_level):
+    """Los 59 círculos de la malla del USACE de X57 que resuelven, con n = 25.
+
+    Devuelve `(pairs, excess, excess2)`: `excess` es (FS final − FS estático)/FS estático y `excess2` lo mismo con el
+    FS de la etapa 2 (`fos2`), que es lo que daría un motor sin etapa 3.
+    """
     ymax, ymin = 110.0, -20.0
     dam = {"regions": [{"material": "dam", "polygon": C57.USACE_POLY}]}
-    pairs, excess = [], []
+    pairs, excess, excess2 = [], [], []
     for circ in R57.circle_grid((0, 380), ymax, ymin):
         circ = tuple(round(float(v), 6) for v in circ)
         m = rd_model("par", "par", "par", method="duncan_3_stage", before=line(before_level), after=line(24), n=25, circle=circ)
@@ -665,40 +780,56 @@ def usace_pairs(before_level):
             continue
         pairs.append((m, circ))
         excess.append((r["fos"] - ra["fos"]) / ra["fos"])
-    return pairs, excess
+        excess2.append((r["fos2"] - ra["fos"]) / ra["fos"])
+    return pairs, excess, excess2
 
 
 def rows_bound():
-    pairs, excess = usace_pairs(24)
+    pairs, excess, excess2 = usace_pairs(103)
     assert len(pairs) == 59, len(pairs)
     mx, mn = max(excess), min(excess)
+    imx = excess.index(mx)
+    circ_mx = pairs[imx][1]
     viol = sum(1 for e in excess if e > 1e-9)
+    assert mx <= 0.01, f"el máximo medido {mx:.4%} supera la cota de 1 %"
+    # mutación de control: F₂ en lugar del FS final (un motor sin etapa 3)
+    mx2 = max(excess2)
+    n2 = sum(1 for e in excess2 if e > 0.01)
+    assert n2 >= 1, "la mutación de control no falla en ningún par: no hay evidencia de que la cota discrimine"
+    # el exceso de xslope en el círculo del máximo (n = 25): DWW frente al estático con la línea en 24
+    xs_rd = xslope_usace(25, "bishop", circ_mx)["fos"]
+    xs_st = xslope_usace(25, "bishop", circ_mx, rapid=False)["fos"]
+    xs_ex = rel(xs_rd, xs_st)
+    # la medición antigua 24 → 24 (X57 §6 I2): solo información, esos pares no desembalsan
+    pairs24, excess24, _ = usace_pairs(24)
+    mx24 = max(excess24) if excess24 else None
+    viol24 = sum(1 for e in excess24 if e > 1e-9)
     x57 = x57_json("_identidades.json")["I2_FSrd_menor_o_igual_estatico"]["USACE"]
-    cmp57("AG2_cota_usace", "círculos", len(pairs), x57["circulos"], 0)
-    cmp57("AG2_cota_usace", "violaciones FS_RD > estático", viol, x57["violaciones_FS_RD>estatico"], 0)
-    cmp57("AG2_cota_usace", "máx (FS_RD − FS_est)/FS_est", mx, x57["max_(FS_RD-FS_est)/FS_est"], 6)
-    cmp57("AG2_cota_usace", "mín (FS_RD − FS_est)/FS_est", mn, x57["min_(FS_RD-FS_est)/FS_est"], 6)
-    assert mx <= 0.005, f"el máximo medido {mx:.4%} supera la cota de 0,5 %"
+    cmp57("AG2_cota_usace", "círculos (24 → 24)", len(pairs24), x57["circulos"], 0)
+    cmp57("AG2_cota_usace", "violaciones FS_RD > estático (24 → 24)", viol24, x57["violaciones_FS_RD>estatico"], 0)
+    cmp57("AG2_cota_usace", "máx (FS_RD − FS_est)/FS_est (24 → 24)", mx24, x57["max_(FS_RD-FS_est)/FS_est"], 6)
+    cmp57("AG2_cota_usace", "mín (FS_RD − FS_est)/FS_est (24 → 24)", min(excess24), x57["min_(FS_RD-FS_est)/FS_est"], 6)
     pp = []
     for i, (m, circ) in enumerate(pairs):
-        m["meta"] = {"id": f"AG2_cota_usace_{i + 1:02d}", "title": f"USACE: círculo {i + 1} de 59 de la malla de X57, desembalse 24 → 24",
-                     "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."}
+        m["meta"] = {"id": f"AG2_cota_usace_{i + 1:02d}", "title": f"USACE: círculo {i + 1} de 59 de la malla de X57, desembalse 103 → 24",
+                     "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."}
         ref = rd_model(f"AG2_cota_usace_{i + 1:02d}_ref", "USACE: estático con la línea de después", "Referencia del par.", method="duncan_3_stage",
                        before=line(24), after=line(24), n=25, circle=circ, static=True)
         pp.append({"model": m, "reference_model": ref})
-    pairs103, excess103 = usace_pairs(103)
-    mx103 = max(excess103) if excess103 else None
-    viol103 = sum(1 for e in excess103 if e > 1e-9)
-    if mx103 is not None and mx103 > 0.005:
-        FLAGGED.append(("AG2_cota_usace", f"con el desembalse real 103 → 24 en los mismos 59 círculos (n = 25) el máximo medido es {mx103:+.3%}, sobre la cota de 0,5 % ({viol103} de {len(pairs103)} pares sobre el estático); "
-                                          f"con 24 → 24, como X57, es {mx:+.3%}"))
-    add(row2("AG2_cota_usace", "rapid_drawdown", "bound", pp[0]["model"], pairs=pp, factor=1.005,
-             prototype={"n_pairs": len(pp), "max_rel_excess": rnd(mx, 8), "min_rel_excess": rnd(mn, 8), "violations_gt_1e-9": viol, "n_slices": 25,
-                        "max_rel_excess_103_to_24": rnd(mx103, 8), "violations_103_to_24": viol103, "n_pairs_103_to_24": len(pairs103)},
-             oracle=None, published=None, provenance="X57_run.py sec_identidades (I2: malla circle_grid del USACE, 59 círculos válidos)",
-             notes=f"Puerta `bound`: en cada par FS(model) ≤ 1,005·FS(reference_model). `model` del nivel de la fila es el del primer par. La malla es la de X57 §6 I2 (7×6×4 círculos; 59 resuelven), n = 25, "
-                   f"nivel de antes = después = 24 como en X57. Máximo medido {mx:+.3%} ({viol} de 59 pares sobre el estático; mínimo {mn:+.1%}). "
-                   + (f"Con 103 → 24 en los mismos círculos: máximo {mx103:+.3%} ({viol103} de {len(pairs103)})." if mx103 is not None else "")))
+    add(row2("AG2_cota_usace", "rapid_drawdown", "bound", pp[0]["model"], pairs=pp, factor=1.01,
+             prototype={"n_pairs": len(pp), "n_slices": 25, "max_rel_excess": rnd(mx, 8), "max_rel_excess_circle": list(circ_mx),
+                        "violations_gt_1e-9": viol, "min_rel_excess": rnd(mn, 8),
+                        "xslope_max_circle": {"fos_dww": xs_rd, "fos_estatico": xs_st, "rel_excess": rnd(xs_ex, 8), "n_slices": 25},
+                        "mutation_no_stage3_max_rel_excess": rnd(mx2, 8), "mutation_no_stage3_pairs_gt_factor": n2,
+                        "info_24_to_24": {"max_rel_excess": rnd(mx24, 8), "violations_gt_1e-9": viol24, "n_pairs": len(pairs24)}},
+             oracle=None, published=None, provenance="X57_run.py sec_identidades (I2: malla circle_grid del USACE, 59 círculos válidos); E20b §8",
+             notes=f"Puerta `bound` (E20b §8): en cada par FS(model) ≤ 1,01·FS(reference_model), con el desembalse **real** 103 → 24 (DWW, n = 25). "
+                   f"`model` del nivel de la fila es el del primer par. La malla es la de X57 §6 I2 (7×6×4 círculos; 59 resuelven). "
+                   f"Máximo medido {mx:+.3%} en el círculo ({circ_mx[0]:g}; {circ_mx[1]:g}; {circ_mx[2]:g}), {viol} de {len(pairs)} pares sobre el estático; "
+                   f"el mínimo es negativo ({mn:+.1%}). En ese mismo círculo xslope 1.1.0 da DWW {xs_rd:.5f} frente a estático {xs_st:.5f} ({xs_ex:+.3%}): "
+                   f"el exceso es propio del método DWW (la etapa 3 compara con las N′ de la etapa 2), no del prototipo, y xslope lo confirma. "
+                   f"Mutación de control: con F₂ en lugar del FS final (un motor sin etapa 3) el máximo es {mx2:+.1%} y {n2} de {len(pairs)} pares superarían 1,01. "
+                   f"Con 24 → 24 (X57 §6 I2) el máximo era {mx24:+.3%} ({viol24} de {len(pairs24)}), pero esos pares no desembalsan y no se usan."))
 
 
 # ------------------------------------------------------------------------------------------------ unidades
@@ -811,7 +942,7 @@ NOT_VERSIONED = [
     ("AG2-SLIDE2-099-PUMPED_STORAGE-DWW / -ACE1970", "retenida y solo_slide2", "no se versiona y no se reproduce: DWW 1,436-1,461 frente a 1,534 de Slide2 y 1,55 de SLOPE/W (xslope: 1,4627 en el mismo círculo); pregunta 1 de X57, decisión del coordinador. 1970: 1,3658 (sueco θ 17,4°) frente a 1,345."),
     ("AG2-SLIDE2-09{7,8,9}-*-LK-RETENIDA (3)", "solo_slide2, retenida", "Lowe-Karafiath: fuera de v0.10 (A7)."),
     ("AG2-SLOPEW-{PILARCITOS,WALTER_BOULDIN,PUMPED_STORAGE}-DWW", "solo_slide2", "no se versionan: geometría del .sli de Slide2."),
-    ("AG2-USACE-G5-DWW-SPENCER-THETA", "contraste", "no se versiona: sueco modificado con el θ de Spencer del EM; el prototipo no tiene Spencer propio. xslope da el Spencer real en AG2_usace_oraculo_mp_n100 (`oracle.settings.xslope`)."),
+    ("AG2-USACE-G5-DWW-SPENCER-THETA", "contraste", "no se versiona: sueco modificado con el θ de Spencer del EM; el prototipo no tiene Spencer propio. El Spencer real de xslope va en `AG2_usace_oraculo_xslope_spencer_n400` (y, con n = 100, en `AG2_usace_oraculo_mp_n100`, `oracle.settings.xslope`)."),
     ("AG2-USACE-G5-COTA110-DESCARTADA", "diagnóstico", "versionada como `AG2_usace_cota110`."),
 ]
 
@@ -830,10 +961,12 @@ def readme_section(index, rows, flagged, base_ok, wasm):
     A(f"- **`analysis.tolerance`:** {TOL:g} en las filas de prototipo, publicadas, identidad, cota y diagnóstico (el esperado es la raíz y no depende del conteo de iteraciones; la cifra con 1e-5, la de X57, queda en `prototype.fos_tol_1e5`); "
       f"{TOL_ORACLE:g} en las filas de oráculo (el ajuste de las corridas del WASM).")
     A("- **Prototipo:** `expected.fos` es el FS final del prototipo X57 recalculado aquí con las mismas dovelas del CLI del candidato; `expected.stages` trae F₁, F₂ y F₃ (F₃ solo si la etapa 3 se activa); `expected.warnings` los avisos de E20b §7.")
-    A("- **`bound`:** `pairs` trae `{model, reference_model}` y `factor`; por compatibilidad con las demás puertas, `model` de la fila es el del primer par.")
+    A("- **`bound`:** `pairs` trae `{model, reference_model}` y `factor`; por compatibilidad con las demás puertas, `model` de la fila es el del primer par. "
+      "`AG2_cota_usace` usa el desembalse **real** 103 → 24 con `factor` 1,01 (E20b §8) y una mutación de control con F₂ en lugar del FS final.")
     A("- **Oráculo:** cifras de cSlope `0f07e7a` ejecutado como WASM con node (`ORACLE_SRC`), con la definición armada desde la geometría del EM como `coord_probe_rd.py` (se comprueba que sea idéntica) y el `.wasm` verificado contra `BUILD-INFO.json`; "
-      "`oracle.settings` registra el commit y el sha256 del `.wasm`. La rueda `cslope 0.1.0` no se usa (su envolvente de Kc = 1 no lleva cos φ′).\n")
-    A("| id | gate | capability | N | expected | oráculo (cSlope WASM) | publicado | nota |")
+      "`oracle.settings` registra el commit y el sha256 del `.wasm`. `expected.fos` es la corrida con el γw del modelo (62,4 pcf = 9,802229 kN/m³); la del γw por omisión de cSlope (9,807) queda como información. "
+      "La rueda `cslope 0.1.0` no se usa (su envolvente de Kc = 1 no lleva cos φ′). El «oráculo fino» de E20b §8 (N = 400) va contra xslope 1.1.0.\n")
+    A("| id | gate | capability | N | expected | oráculo | publicado | nota |")
     A("|---|---|---|---:|---|---|---|---|")
     for e in index:
         r = rows[e["id"]]
@@ -849,7 +982,7 @@ def readme_section(index, rows, flagged, base_ok, wasm):
         else:
             exs = "—"
         o = r.get("oracle")
-        cs = fmt(o["fos"], 5) if o and o.get("fos") is not None else "—"
+        cs = fmt(o["fos"], 5) if o and o.get("fos") is not None else (f"{o['program']} {o['version']}" if o else "—")
         p = r.get("published")
         ps = fmt(p["value"], 3) if p else "—"
         nota = r["notes"].split(". ")[0].rstrip(".")
@@ -859,18 +992,46 @@ def readme_section(index, rows, flagged, base_ok, wasm):
     A("")
     gates = Counter(e["gate"] for e in index)
     A("Filas por puerta: " + ", ".join(f"{g} {gates[g]}" for g in ("prototype", "published", "oracle", "identity", "bound", "diagnostic") if g in gates) + f"; total {len(index)}.\n")
-    A("### Oráculo: cSlope `0f07e7a` (WASM) frente a las referencias del coordinador\n")
-    A("| fila | WASM (aquí) | referencia | desviación | γw igualado (62,4 pcf) | xslope 1.1.0 |\n|---|---:|---:|---:|---:|---:|")
+    A("### Oráculo: cSlope `0f07e7a` (WASM) con el γw del modelo frente a las cifras del coordinador\n")
+    A("| fila | `expected.fos` (γw igualado) | cifra del coordinador | desviación | γw por omisión (9,807) | referencia | desviación | xslope 1.1.0 |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for rid in ("AG2_usace_oraculo_bishop_n100", "AG2_usace_oraculo_mp_n100"):
         o = rows[rid]["oracle"]["settings"]
-        A(f"| `{rid}` | {rows[rid]['oracle']['fos']:.8f} | {o['reference_coordinator']} | {o['dev_vs_reference']:+.1e} | {o['fos_water_unit_weight_62_4_pcf']:.8f} | {o['xslope']['fos']:.8f} ({o['xslope']['method']}, {o['xslope']['dev_vs_wasm']:+.1e}) |")
+        A(f"| `{rid}` | {rows[rid]['oracle']['fos']:.8f} | {o['reference_coordinator_gamma_w_igualado']} | {o['dev_vs_reference_gamma_w_igualado']:+.1e} | "
+          f"{o['fos_water_unit_weight_default_9_807']:.8f} | {o['reference_coordinator']} | {o['dev_vs_reference']:+.1e} | "
+          f"{o['xslope']['fos']:.8f} ({o['xslope']['method']}, {o['xslope']['dev_vs_wasm']:+.1e}) |")
     A(f"\nsha256 del `.wasm`: `{wasm['sha']}`.\n")
+    A("### Convergencia con n (fila Bishop, círculo (169,5; 210,0; 209,9), γw igualado)\n")
+    A("| n | WASM | dovelas | prototipo | dovelas | xslope Bishop | xslope − prototipo |\n|---:|---:|---:|---:|---:|---:|---:|")
+    for c in wasm["conv"]:
+        A(f"| {c['n']} | {c['wasm']['fos']:.6f} | {c['wasm']['n_slices']} | {c['prototipo']['fos']:.6f} | {c['prototipo']['n_slices']} | {c['xslope']['fos']:.6f} | "
+          f"{rel(c['xslope']['fos'], c['prototipo']['fos']):+.1e} |")
+    A("\nEl DWW del WASM salta ±2e-4 con n, mientras que el prototipo y xslope convergen suavemente con un desfase estable de unos −4e-5.\n")
+    A("### Oráculo fino: xslope 1.1.0 con N = 400 (E20b §8)\n")
+    A("| fila | método de xslope | `expected.fos` | rel_tol | prototipo |\n|---|---|---:|---:|---|")
+    for rid in ("AG2_usace_oraculo_xslope_bishop_n400", "AG2_usace_oraculo_xslope_spencer_n400"):
+        r = rows[rid]
+        pr = r.get("prototype")
+        prs = f"{fmt(pr['fos'], 8)} ({pr['dev_vs_xslope']:+.1e})" if pr else "—"
+        A(f"| `{rid}` | {r['oracle']['settings']['method']} | {r['expected']['fos']:.8f} | {r['expected']['rel_tol']:.0e} | {prs} |")
+    A(f"\nTolerancia de convergencia de xslope: {XSLOPE_TOL:g} (`oracle.settings.tolerance` y `tolerance_como`).\n")
+    A("### Cota `AG2_cota_usace`: desembalse real 103 → 24, `factor` 1,01\n")
+    bp = rows["AG2_cota_usace"]["prototype"]
+    xc = bp["xslope_max_circle"]
+    A(f"- Pares: {bp['n_pairs']}, n = {bp['n_slices']}. Máximo medido {bp['max_rel_excess']:+.3%} en el círculo "
+      f"({bp['max_rel_excess_circle'][0]:g}; {bp['max_rel_excess_circle'][1]:g}; {bp['max_rel_excess_circle'][2]:g}); "
+      f"{bp['violations_gt_1e-9']} de {bp['n_pairs']} sobre el estático; mínimo {bp['min_rel_excess']:+.1%}.")
+    A(f"- xslope 1.1.0 en ese círculo: DWW {xc['fos_dww']:.5f} frente a estático {xc['fos_estatico']:.5f} ({xc['rel_excess']:+.3%}).")
+    A(f"- Mutación de control (F₂ en lugar del FS final): máximo {bp['mutation_no_stage3_max_rel_excess']:+.1%}; "
+      f"{bp['mutation_no_stage3_pairs_gt_factor']} de {bp['n_pairs']} pares superarían 1,01.")
+    A(f"- Información: con 24 → 24 el máximo era {bp['info_24_to_24']['max_rel_excess']:+.3%} "
+      f"({bp['info_24_to_24']['violations_gt_1e-9']} de {bp['info_24_to_24']['n_pairs']}); esos pares no desembalsan.\n")
     A("### Filas marcadas de AG-2\n")
     if flagged:
         for rid, txt in flagged:
             A(f"- `{rid}`: {txt}")
     else:
-        A("Ninguna: las dos cifras del WASM coinciden con las referencias a ≤ 1e-5, el espejo cierra a ≤ 1e-9 y la cota se cumple.")
+        A("Ninguna: las cifras del WASM con el γw igualado coinciden con las del coordinador a ≤ 1e-5, las del γw por omisión con sus referencias a ≤ 1e-5, "
+          "el espejo cierra a ≤ 1e-9, la cota de 1,01 se cumple y la mutación de control la rompe.")
     A("")
     A("### Filas de X57 que no se versionan\n")
     A("| fila de X57 | estado | nota |\n|---|---|---|")
@@ -903,6 +1064,7 @@ def generate(with_candidate=True):
     rows_identity_misc()
     rows_bound()
     wasm = rows_oracle()
+    rows_oracle_fino()
     print(f"[ag2 filas] {time.time() - t:.0f} s", file=sys.stderr, flush=True)
     index = [{"id": rid, "gate": ROWS[rid]["gate"], "capability": ROWS[rid]["capability"]} for rid in sorted(ROWS)]
     base_ok = None

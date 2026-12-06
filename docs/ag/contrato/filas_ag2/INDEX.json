@@ -73,5 +73,15 @@
     "id": "AG2_usace_oraculo_mp_n100",
     "gate": "oracle",
     "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_xslope_bishop_n400",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
+  },
+  {
+    "id": "AG2_usace_oraculo_xslope_spencer_n400",
+    "gate": "oracle",
+    "capability": "rapid_drawdown"
   }
 ]

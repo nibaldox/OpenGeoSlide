@@ -257,6 +257,16 @@
       "fos": {
         "morgenstern_price": 2.0209002175
       }
+    },
+    "AG2_usace_oraculo_xslope_bishop_n400": {
+      "fos": {
+        "bishop": 2.0195788123
+      }
+    },
+    "AG2_usace_oraculo_xslope_spencer_n400": {
+      "fos": {
+        "morgenstern_price": 2.0207738055
+      }
     }
   },
   "identidad_parte_comun": {

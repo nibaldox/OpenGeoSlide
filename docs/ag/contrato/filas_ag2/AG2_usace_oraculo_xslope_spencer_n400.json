@@ -1,0 +1,95 @@
+{
+  "id": "AG2_usace_oraculo_xslope_spencer_n400",
+  "capability": "rapid_drawdown",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_oraculo_xslope_spencer_n400",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW con Morgenstern-Price constante, 400 dovelas, oráculo fino xslope 1.1.0 (Spencer)",
+      "notes": "Fila AG2 AG2_usace_oraculo_xslope_spencer_n400 (E20b §8, «oráculo fino»). Mismo círculo (169,5; 210,0; 209,9) y mismo modelo que AG2_usace_oraculo_mp_n100, con analysis.slices 400 (F10.11) y analysis.tolerance 1e-12. Spencer equivale a Morgenstern-Price con función constante."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["morgenstern_price"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 209.9
+      },
+      "interslice": {
+        "function": "constant"
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "morgenstern_price",
+    "fos": 1.4352584834,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "xslope",
+    "version": "1.1.0",
+    "settings": {
+      "method": "spencer",
+      "slices": 400,
+      "source": "geometría del EM (no el .sli); d y ψ de G-5/G-6",
+      "tolerance": 1e-08,
+      "tolerance_como": "search.run_lem_analysis no pasa tolerancia al solver (sus `tol`/`fs_tol` son de búsqueda); solve_selected → advanced.rapid_drawdown llama solve.<método>(df) con los valores por omisión (bishop 1e-6, spencer 1e-4). El generador reasigna xslope.solve.bishop y xslope.solve.spencer con functools.partial(tol=1e-8) mientras corre."
+    }
+  },
+  "published": null,
+  "prototype": null,
+  "provenance": "X57_run.py xslope_usace (xslope 1.1.0 sobre la geometría del EM); E20b §8",
+  "notes": "Oráculo fino (F10.11, E20b §8): `expected.fos` es el Spencer de xslope 1.1.0 con N = 400, 1.4352585, tolerancia 1e-3. Spencer equivale a Morgenstern-Price con función constante; no hay prototipo propio (el prototipo X57 no tiene Spencer), de ahí el 0,1 %."
+}

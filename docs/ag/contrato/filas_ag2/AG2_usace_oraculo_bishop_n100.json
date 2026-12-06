@@ -71,7 +71,7 @@
   },
   "expected": {
     "method": "bishop",
-    "fos": 1.4334759501,
+    "fos": 1.4338330768,
     "rel_tol": 0.001
   },
   "oracle": {
@@ -90,30 +90,77 @@
       "max_iterations": 500,
       "surface": "círculo fijo (169,5; 210,0; 209,9) ft",
       "definition": "geometría del EM en SI (round 4 decimales), como coord_probe_rd.py",
-      "water_unit_weight": "9.807 (por omisión de cSlope; 62,4 pcf = 9,8022)",
-      "fos_water_unit_weight_62_4_pcf": 1.4338330768,
-      "dev_water_unit_weight": 0.00024913,
+      "water_unit_weight": "62.4 pcf = 9.802229 kN/m³: el γw del modelo, pasado como `waterUnitWeight`",
+      "fos_water_unit_weight_default_9_807": 1.4334759501,
+      "dev_water_unit_weight_default_9_807": -0.00024907,
       "reference_coordinator": 1.43348,
       "dev_vs_reference": -2.83e-06,
+      "reference_coordinator_gamma_w_igualado": 1.4338331,
+      "dev_vs_reference_gamma_w_igualado": -2e-08,
       "xslope": {
         "version": "1.1.0",
         "method": "bishop",
         "n_slices": 100,
         "stages": {
-          "1": 2.1958259131,
-          "2": 1.5116962348,
-          "3": 1.4334641573
+          "1": 2.1958259463,
+          "2": 1.511696251,
+          "3": 1.4334641726
         },
-        "fos": 1.4334641573,
-        "dev_vs_wasm": -8.23e-06,
+        "fos": 1.4334641726,
+        "dev_vs_wasm": -0.00025729,
+        "tolerance": 1e-08,
         "source": "geometría del EM (no el .sli); d y ψ de G-5/G-6"
-      }
+      },
+      "convergencia_n": [
+        {
+          "n": 100,
+          "wasm": {
+            "fos": 1.4338330768,
+            "n_slices": 101
+          },
+          "prototipo": {
+            "fos": 1.4335139451,
+            "n_slices": 102
+          },
+          "xslope": {
+            "fos": 1.4334641726
+          }
+        },
+        {
+          "n": 200,
+          "wasm": {
+            "fos": 1.433096612,
+            "n_slices": 201
+          },
+          "prototipo": {
+            "fos": 1.4334191909,
+            "n_slices": 202
+          },
+          "xslope": {
+            "fos": 1.4333588936
+          }
+        },
+        {
+          "n": 400,
+          "wasm": {
+            "fos": 1.4331641296,
+            "n_slices": 400
+          },
+          "prototipo": {
+            "fos": 1.4333992405,
+            "n_slices": 402
+          },
+          "xslope": {
+            "fos": 1.4333458402
+          }
+        }
+      ]
     },
-    "fos": 1.4334759501,
+    "fos": 1.4338330768,
     "n_slices": 101
   },
   "published": null,
   "prototype": null,
   "provenance": "X57/coord_probe_rd.py + coord_probe_rd_wasm.mjs (cSlope 0f07e7a ejecutado); X57_run.py xslope_usace (contraste)",
-  "notes": "Oráculo (F10.11, E20b §8): cifra de cSlope 0f07e7a (WASM) recalculada aquí; referencia del coordinador 1.43348 (desviación -2.8e-06). cSlope usa γw = 9,807 kN/m³ por omisión y el modelo 62,4 pcf (= 9,8022): con γw igualado el WASM da 1.43383 (+2.5e-04), dentro de la tolerancia de 1e-3. La rueda `cslope 0.1.0` no se usa: su envolvente de Kc = 1 no lleva cos φ′. xslope 1.1.0 se arma desde la geometría del EM (no desde el .sli) y queda en `oracle.settings.xslope`. `analysis.tolerance` 1e-5, el de las dos corridas."
+  "notes": "Oráculo (F10.11, E20b §8): `expected.fos` es la corrida del WASM con el γw del modelo (62,4 pcf = 9.802229 kN/m³), 1.4338331, a -1.6e-08 de la cifra del coordinador (1.4338331). La corrida con el γw por omisión de cSlope (9,807 kN/m³) da 1.43348 (-2.5e-04); es la que describen las referencias 1.43348 del coordinador (-2.8e-06) y queda solo como información. La rueda `cslope 0.1.0` no se usa: su envolvente de Kc = 1 no lleva cos φ′. xslope 1.1.0 se arma desde la geometría del EM (no desde el .sli) y queda en `oracle.settings.xslope`. `analysis.tolerance` 1e-5, el de las corridas del WASM. `oracle.settings.convergencia_n`: n = 100: WASM 1.433833 (101), prototipo 1.433514 (102), xslope 1.433464, n = 200: WASM 1.433097 (201), prototipo 1.433419 (202), xslope 1.433359, n = 400: WASM 1.433164 (400), prototipo 1.433399 (402), xslope 1.433346; el DWW del WASM salta ±2e-4 con n, mientras que el prototipo y xslope convergen suavemente con un desfase estable de unos −4e-5 (xslope respecto del prototipo)."
 }

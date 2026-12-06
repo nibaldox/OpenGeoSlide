@@ -1,0 +1,103 @@
+{
+  "id": "AG2_usace_oraculo_xslope_bishop_n400",
+  "capability": "rapid_drawdown",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "AG2_usace_oraculo_xslope_bishop_n400",
+      "title": "USACE (EM G-5): desembalse El. 103 → 24, DWW con Bishop, 400 dovelas, oráculo fino xslope 1.1.0",
+      "notes": "Fila AG2 AG2_usace_oraculo_xslope_bishop_n400 (E20b §8, «oráculo fino»). Mismo círculo (169,5; 210,0; 209,9) y mismo modelo que AG2_usace_oraculo_bishop_n100, con analysis.slices 400 (F10.11) y analysis.tolerance 1e-12."
+    },
+    "units": "imperial",
+    "materials": [
+      {
+        "id": "dam",
+        "name": "Dam",
+        "model": "mohr_coulomb",
+        "unit_weight": 135.0,
+        "cohesion": 0.0,
+        "friction_angle": 30.0,
+        "drawdown": {
+          "c_r": 1200.0,
+          "phi_r": 16.0
+        }
+      }
+    ],
+    "regions": [
+      {
+        "material": "dam",
+        "polygon": [
+          [0, -20],
+          [0, 0],
+          [222, 74],
+          [312, 110],
+          [380, 110],
+          [380, -20]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 62.4,
+      "piezometric_line": [
+        [0, 24],
+        [380, 24]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 169.5,
+        "yc": 210.0,
+        "r": 209.9
+      },
+      "rapid_drawdown": {
+        "method": "duncan_3_stage",
+        "piezometric_line_before": [
+          [0, 103],
+          [380, 103]
+        ]
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.4333458402,
+    "rel_tol": 0.0002
+  },
+  "oracle": {
+    "program": "xslope",
+    "version": "1.1.0",
+    "settings": {
+      "method": "bishop",
+      "slices": 400,
+      "source": "geometría del EM (no el .sli); d y ψ de G-5/G-6",
+      "tolerance": 1e-08,
+      "tolerance_como": "search.run_lem_analysis no pasa tolerancia al solver (sus `tol`/`fs_tol` son de búsqueda); solve_selected → advanced.rapid_drawdown llama solve.<método>(df) con los valores por omisión (bishop 1e-6, spencer 1e-4). El generador reasigna xslope.solve.bishop y xslope.solve.spencer con functools.partial(tol=1e-8) mientras corre."
+    }
+  },
+  "published": null,
+  "prototype": {
+    "fos": 1.4333992405,
+    "n_slices": 402,
+    "stages": {
+      "1": 2.1957748291,
+      "2": 1.5116871652,
+      "3": 1.4333992405
+    },
+    "drained_slices": 84,
+    "kc_flags": {},
+    "dev_vs_xslope": -3.725e-05
+  },
+  "provenance": "X57_run.py xslope_usace (xslope 1.1.0 sobre la geometría del EM); E20b §8",
+  "notes": "Oráculo fino (F10.11, E20b §8): `expected.fos` es xslope 1.1.0 con N = 400, 1.4333458, tolerancia 2e-4. El prototipo con n = 400 da 1.4333992 (402 dovelas); `prototype.dev_vs_xslope` = -3.7e-05 es la desviación de xslope respecto del prototipo, con la convención de E20b §8 (el prototipo queda por encima de xslope)."
+}

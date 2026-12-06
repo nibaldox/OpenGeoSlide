@@ -7,8 +7,8 @@
     "version": "0.10",
     "meta": {
       "id": "AG2_cota_usace_01",
-      "title": "USACE: círculo 1 de 59 de la malla de X57, desembalse 24 → 24",
-      "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+      "title": "USACE: círculo 1 de 59 de la malla de X57, desembalse 103 → 24",
+      "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
     },
     "units": "imperial",
     "materials": [
@@ -63,8 +63,8 @@
       "rapid_drawdown": {
         "method": "duncan_3_stage",
         "piezometric_line_before": [
-          [0, 24],
-          [380, 24]
+          [0, 103],
+          [380, 103]
         ]
       }
     }
@@ -76,8 +76,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_01",
-          "title": "USACE: círculo 1 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 1 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -132,8 +132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -201,8 +201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_02",
-          "title": "USACE: círculo 2 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 2 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -257,8 +257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -326,8 +326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_03",
-          "title": "USACE: círculo 3 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 3 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -382,8 +382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -451,8 +451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_04",
-          "title": "USACE: círculo 4 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 4 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -507,8 +507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -576,8 +576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_05",
-          "title": "USACE: círculo 5 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 5 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -632,8 +632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -701,8 +701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_06",
-          "title": "USACE: círculo 6 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 6 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -757,8 +757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -826,8 +826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_07",
-          "title": "USACE: círculo 7 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 7 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -882,8 +882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -951,8 +951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_08",
-          "title": "USACE: círculo 8 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 8 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1007,8 +1007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1076,8 +1076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_09",
-          "title": "USACE: círculo 9 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 9 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1132,8 +1132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1201,8 +1201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_10",
-          "title": "USACE: círculo 10 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 10 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1257,8 +1257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1326,8 +1326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_11",
-          "title": "USACE: círculo 11 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 11 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1382,8 +1382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1451,8 +1451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_12",
-          "title": "USACE: círculo 12 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 12 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1507,8 +1507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1576,8 +1576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_13",
-          "title": "USACE: círculo 13 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 13 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1632,8 +1632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1701,8 +1701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_14",
-          "title": "USACE: círculo 14 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 14 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1757,8 +1757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1826,8 +1826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_15",
-          "title": "USACE: círculo 15 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 15 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -1882,8 +1882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -1951,8 +1951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_16",
-          "title": "USACE: círculo 16 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 16 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2007,8 +2007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2076,8 +2076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_17",
-          "title": "USACE: círculo 17 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 17 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2132,8 +2132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2201,8 +2201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_18",
-          "title": "USACE: círculo 18 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 18 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2257,8 +2257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2326,8 +2326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_19",
-          "title": "USACE: círculo 19 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 19 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2382,8 +2382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2451,8 +2451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_20",
-          "title": "USACE: círculo 20 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 20 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2507,8 +2507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2576,8 +2576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_21",
-          "title": "USACE: círculo 21 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 21 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2632,8 +2632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2701,8 +2701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_22",
-          "title": "USACE: círculo 22 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 22 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2757,8 +2757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2826,8 +2826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_23",
-          "title": "USACE: círculo 23 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 23 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -2882,8 +2882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -2951,8 +2951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_24",
-          "title": "USACE: círculo 24 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 24 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3007,8 +3007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3076,8 +3076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_25",
-          "title": "USACE: círculo 25 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 25 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3132,8 +3132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3201,8 +3201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_26",
-          "title": "USACE: círculo 26 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 26 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3257,8 +3257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3326,8 +3326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_27",
-          "title": "USACE: círculo 27 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 27 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3382,8 +3382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3451,8 +3451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_28",
-          "title": "USACE: círculo 28 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 28 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3507,8 +3507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3576,8 +3576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_29",
-          "title": "USACE: círculo 29 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 29 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3632,8 +3632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3701,8 +3701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_30",
-          "title": "USACE: círculo 30 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 30 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3757,8 +3757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3826,8 +3826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_31",
-          "title": "USACE: círculo 31 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 31 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -3882,8 +3882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -3951,8 +3951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_32",
-          "title": "USACE: círculo 32 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 32 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4007,8 +4007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4076,8 +4076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_33",
-          "title": "USACE: círculo 33 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 33 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4132,8 +4132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4201,8 +4201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_34",
-          "title": "USACE: círculo 34 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 34 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4257,8 +4257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4326,8 +4326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_35",
-          "title": "USACE: círculo 35 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 35 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4382,8 +4382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4451,8 +4451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_36",
-          "title": "USACE: círculo 36 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 36 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4507,8 +4507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4576,8 +4576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_37",
-          "title": "USACE: círculo 37 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 37 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4632,8 +4632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4701,8 +4701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_38",
-          "title": "USACE: círculo 38 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 38 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4757,8 +4757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4826,8 +4826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_39",
-          "title": "USACE: círculo 39 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 39 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -4882,8 +4882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -4951,8 +4951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_40",
-          "title": "USACE: círculo 40 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 40 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5007,8 +5007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5076,8 +5076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_41",
-          "title": "USACE: círculo 41 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 41 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5132,8 +5132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5201,8 +5201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_42",
-          "title": "USACE: círculo 42 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 42 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5257,8 +5257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5326,8 +5326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_43",
-          "title": "USACE: círculo 43 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 43 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5382,8 +5382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5451,8 +5451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_44",
-          "title": "USACE: círculo 44 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 44 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5507,8 +5507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5576,8 +5576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_45",
-          "title": "USACE: círculo 45 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 45 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5632,8 +5632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5701,8 +5701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_46",
-          "title": "USACE: círculo 46 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 46 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5757,8 +5757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5826,8 +5826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_47",
-          "title": "USACE: círculo 47 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 47 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -5882,8 +5882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -5951,8 +5951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_48",
-          "title": "USACE: círculo 48 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 48 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6007,8 +6007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6076,8 +6076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_49",
-          "title": "USACE: círculo 49 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 49 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6132,8 +6132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6201,8 +6201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_50",
-          "title": "USACE: círculo 50 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 50 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6257,8 +6257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6326,8 +6326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_51",
-          "title": "USACE: círculo 51 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 51 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6382,8 +6382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6451,8 +6451,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_52",
-          "title": "USACE: círculo 52 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 52 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6507,8 +6507,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6576,8 +6576,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_53",
-          "title": "USACE: círculo 53 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 53 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6632,8 +6632,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6701,8 +6701,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_54",
-          "title": "USACE: círculo 54 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 54 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6757,8 +6757,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6826,8 +6826,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_55",
-          "title": "USACE: círculo 55 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 55 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -6882,8 +6882,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -6951,8 +6951,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_56",
-          "title": "USACE: círculo 56 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 56 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -7007,8 +7007,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -7076,8 +7076,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_57",
-          "title": "USACE: círculo 57 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 57 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -7132,8 +7132,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -7201,8 +7201,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_58",
-          "title": "USACE: círculo 58 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 58 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -7257,8 +7257,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -7326,8 +7326,8 @@
         "version": "0.10",
         "meta": {
           "id": "AG2_cota_usace_59",
-          "title": "USACE: círculo 59 de 59 de la malla de X57, desembalse 24 → 24",
-          "notes": "Par de AG2_cota_usace: DWW con la envolvente R frente al estático con la línea de después (mismo círculo y mismo n = 25)."
+          "title": "USACE: círculo 59 de 59 de la malla de X57, desembalse 103 → 24",
+          "notes": "Par de AG2_cota_usace: desembalse real 103 → 24 (DWW con la envolvente R) frente al estático con la línea de después (mismo círculo y mismo n = 25)."
         },
         "units": "imperial",
         "materials": [
@@ -7382,8 +7382,8 @@
           "rapid_drawdown": {
             "method": "duncan_3_stage",
             "piezometric_line_before": [
-              [0, 24],
-              [380, 24]
+              [0, 103],
+              [380, 103]
             ]
           }
         }
@@ -7446,19 +7446,30 @@
       }
     }
   ],
-  "factor": 1.005,
+  "factor": 1.01,
   "oracle": null,
   "published": null,
   "prototype": {
     "n_pairs": 59,
-    "max_rel_excess": 0.00348157,
-    "min_rel_excess": -0.10453111,
-    "violations_gt_1e-9": 4,
     "n_slices": 25,
-    "max_rel_excess_103_to_24": 0.0059557,
-    "violations_103_to_24": 1,
-    "n_pairs_103_to_24": 59
+    "max_rel_excess": 0.0059557,
+    "max_rel_excess_circle": [57.0, 123.0, 134.42],
+    "violations_gt_1e-9": 1,
+    "min_rel_excess": -0.36246284,
+    "xslope_max_circle": {
+      "fos_dww": 1.7865240315,
+      "fos_estatico": 1.7784629817,
+      "rel_excess": 0.00453259,
+      "n_slices": 25
+    },
+    "mutation_no_stage3_max_rel_excess": 9.75887641,
+    "mutation_no_stage3_pairs_gt_factor": 28,
+    "info_24_to_24": {
+      "max_rel_excess": 0.00348157,
+      "violations_gt_1e-9": 4,
+      "n_pairs": 59
+    }
   },
-  "provenance": "X57_run.py sec_identidades (I2: malla circle_grid del USACE, 59 círculos válidos)",
-  "notes": "Puerta `bound`: en cada par FS(model) ≤ 1,005·FS(reference_model). `model` del nivel de la fila es el del primer par. La malla es la de X57 §6 I2 (7×6×4 círculos; 59 resuelven), n = 25, nivel de antes = después = 24 como en X57. Máximo medido +0.348% (4 de 59 pares sobre el estático; mínimo -10.5%). Con 103 → 24 en los mismos círculos: máximo +0.596% (1 de 59)."
+  "provenance": "X57_run.py sec_identidades (I2: malla circle_grid del USACE, 59 círculos válidos); E20b §8",
+  "notes": "Puerta `bound` (E20b §8): en cada par FS(model) ≤ 1,01·FS(reference_model), con el desembalse **real** 103 → 24 (DWW, n = 25). `model` del nivel de la fila es el del primer par. La malla es la de X57 §6 I2 (7×6×4 círculos; 59 resuelven). Máximo medido +0.596% en el círculo (57; 123; 134.42), 1 de 59 pares sobre el estático; el mínimo es negativo (-36.2%). En ese mismo círculo xslope 1.1.0 da DWW 1.78652 frente a estático 1.77846 (+0.453%): el exceso es propio del método DWW (la etapa 3 compara con las N′ de la etapa 2), no del prototipo, y xslope lo confirma. Mutación de control: con F₂ en lugar del FS final (un motor sin etapa 3) el máximo es +975.9% y 28 de 59 pares superarían 1,01. Con 24 → 24 (X57 §6 I2) el máximo era +0.348% (4 de 59), pero esos pares no desembalsan y no se usan."
 }
