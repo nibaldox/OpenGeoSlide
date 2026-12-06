@@ -27,11 +27,11 @@
 //!   la validación (`loads::validate_document`) **siempre**; después corre `prepare` (la validación completa y la geometría,
 //!   sin correr ningún método). El RED debe caer en el stub (`not yet implemented: AG-W1x` o `AG-W2`), nunca en el lector.
 //!
-//!   `prepare` llega hoy al stub `AG-W1c` (`PoreGridModel::build`) en los documentos con grilla de presión, porque
-//!   `PoreModel::from_model` construye la grilla que un material usa. Ese es el único pánico que se tolera, y solo en
-//!   un documento que declara `pore_grid`: la fila se reporta como «valida; `prepare` llega al stub AG-W1c». Cualquier
-//!   otro pánico o error falla. Cuando W1c implemente `build`, la tolerancia deja de aplicarse sola y `prepare` tiene
-//!   que pasar entero.
+//!   Con `AG-W1c` implementado, `prepare` pasa entero también en los documentos con grilla de presión (`PoreModel::from_model`
+//!   construye la grilla que un material usa). La tolerancia estrecha sigue declarada y solo admite el stub `AG-W1c` de un
+//!   documento que declara `pore_grid`; cualquier otro pánico o error falla. Lo que sigue en `todo!("AG-W1c")` es la consulta
+//!   de la grilla (`pore::initial_pressure`, hasta W1b): eso es lo que deja `RED(AG-W1c)` las filas con grilla de
+//!   `ag_filas_red`, no `prepare`.
 //! - `ag_filas_red` y `ag2_filas_red` (rojas hasta que lleguen las olas 1 y 2): corren cada fila dentro de `catch_unwind`,
 //!   imprimen la tabla `id | puerta | esperado | motor | estado` y fallan si alguna fila de aceptación no queda en `ok`. El
 //!   estado `RED(AG-W1x)` o `RED(AG-W2)` (el stub nombrado) es el esperado hoy; `FALLA` es una aserción que no se cumple;
@@ -945,8 +945,8 @@ const GATES: [&str; 8] = [
 
 // --------------------------------------------------------------------------------- el pánico tolerado de W1c
 
-/// El mensaje de `todo!("AG-W1c")` de `pore_grid::PoreGridModel::build`: el único pánico que
-/// `ag_filas_parse_and_validate` tolera, y solo en un documento que declara una grilla de presión.
+/// El mensaje de `todo!("AG-W1c")` de la consulta de la grilla (`pore::initial_pressure`, hasta W1b): el único pánico
+/// que la tolerancia admite, y solo en un documento que declara una grilla de presión.
 const W1C_STUB: &str = "not yet implemented: AG-W1c";
 
 /// Corre `f` con el gancho de pánico en silencio (un stub que cae no imprime su traza). Toma [`HOOK`], así que no se
@@ -1578,8 +1578,10 @@ fn the_stub_names_are_read_from_the_panic_message() {
     assert_eq!(stub_name("index out of bounds"), None);
 }
 
-/// El tolerado de `ag_filas_parse_and_validate`: un documento con `pore_grid` pasa cuando `prepare` llega al stub
-/// `AG-W1c`; cualquier otro pánico falla, y el propio stub de W1c también falla sin grilla declarada.
+/// El tolerado de `ag_filas_parse_and_validate`: con `AG-W1c` implementado, `prepare` pasa entero también con
+/// `pore_grid`; la tolerancia estrecha sigue viva para el stub `AG-W1c` de un documento con grilla declarada (se
+/// comprueba con un stub simulado, porque `PoreGridModel::build` ya no cae), y cualquier otro pánico, el propio stub
+/// sin grilla declarada y un error del motor siguen fallando.
 #[test]
 fn only_the_w1c_stub_of_a_grid_document_is_tolerated() {
     let plain = wet("0.10", json!(["bishop"]));
@@ -1590,22 +1592,29 @@ fn only_the_w1c_stub_of_a_grid_document_is_tolerated() {
     }]);
     with_grid["materials"][0]["pore_grid"] = json!("g");
 
-    // El `prepare` de verdad: valida y llega al stub de W1c con la grilla que el material usa.
-    assert_eq!(check_doc(&with_grid), Ok(DocCheck::ToleratedW1c));
+    // El `prepare` de verdad: valida, construye la grilla válida que el material usa (AG-W1c) y pasa entero.
+    assert_eq!(check_doc(&with_grid), Ok(DocCheck::Prepared));
     // Sin grilla, `prepare` pasa entero.
     assert_eq!(check_doc(&plain), Ok(DocCheck::Prepared));
 
+    // La tolerancia estrecha sigue viva: el stub `AG-W1c` de un documento con grilla declarada se tolera.
+    let tolerated = check_doc_with(&with_grid, |_| panic!("{W1C_STUB}"));
+    assert_eq!(
+        tolerated,
+        Ok(DocCheck::ToleratedW1c),
+        "el stub con grilla declarada se tolera: {tolerated:?}"
+    );
+    // El stub de W1c sin grilla declarada: falla (la tolerancia es por documento, no por mensaje).
+    let undeclared = check_doc_with(&plain, |_| panic!("{W1C_STUB}"));
+    assert!(
+        matches!(&undeclared, Err(why) if why.contains(W1C_STUB)),
+        "el stub sin grilla declarada debe fallar: {undeclared:?}"
+    );
     // Otro pánico, en el mismo documento con grilla: falla.
     let other = check_doc_with(&with_grid, |_| panic!("index out of bounds"));
     assert!(
         matches!(&other, Err(why) if why.contains("index out of bounds")),
         "otro pánico debe fallar: {other:?}"
-    );
-    // El stub de W1c sin grilla declarada: también falla (la tolerancia es por documento, no por mensaje).
-    let undeclared = check_doc_with(&plain, |_| panic!("{W1C_STUB}"));
-    assert!(
-        matches!(&undeclared, Err(why) if why.contains(W1C_STUB)),
-        "el stub sin grilla declarada debe fallar: {undeclared:?}"
     );
     // Y un error del motor no se tolera.
     let failing = check_doc_with(&with_grid, |_| Err(OgsError::NoSurface));
