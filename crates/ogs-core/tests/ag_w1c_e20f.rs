@@ -407,26 +407,26 @@ fn e20f_3_the_close_pair_variants_offset_and_scaled_are_the_oracle_or_refused() 
     }
 }
 
-/// Un sistema razonablemente condicionado con dos puntos cercanos (1 mm en una grilla de 10 m) es el oráculo, dentro
-/// y fuera; el par a 1e-4 (error real de 1e-8·S hacia adelante) se rechaza en la construcción.
+/// Two points `d` apart in a 10 m grid, with values that differ by 0.1 (the countermodel of E20e F04).
+fn close_pair(d: f64) -> Vec<[f64; 3]> {
+    vec![
+        [0.0, 0.0, 10.0],
+        [10.0, 0.0, 20.0],
+        [0.0, 10.0, 30.0],
+        [10.0, 10.0, 40.0],
+        [5.0, 5.0, 25.0],
+        [5.0 + d, 5.0, 25.1],
+    ]
+}
+
+/// Un sistema razonablemente condicionado con dos puntos cercanos (1 mm en una grilla de 10 m) es el oráculo dentro;
+/// el par a 1e-4 se rechaza en la construcción. Lejos de los datos la evaluación misma cancela términos de 1e11
+/// hasta 112: su redondeo está acotado por 2,5e-8 del rango, por encima de la tolerancia, así que esa consulta se
+/// rechaza con su cota (el oráculo daría 112,25714869090415, a 3e-9 del rango).
 #[test]
 fn e20f_3_a_moderately_close_pair_is_accurate_and_a_tighter_one_is_refused() {
-    let close = |d: f64| {
-        vec![
-            [0.0, 0.0, 10.0],
-            [10.0, 0.0, 20.0],
-            [0.0, 10.0, 30.0],
-            [10.0, 10.0, 40.0],
-            [5.0, 5.0, 25.0],
-            [5.0 + d, 5.0, 25.1],
-        ]
-    };
-    let model = tps(close(1e-3)).expect("1 mm in a 10 m grid is a sound system");
-    for (q, expected) in [
-        ([2.5, 2.5], 2.8785367135363793),
-        ([100.0, 100.0], 112.25714869090415),
-        ([5.0, 5.0], 25.0),
-    ] {
+    let model = tps(close_pair(1e-3)).expect("1 mm in a 10 m grid is a sound system");
+    for (q, expected) in [([2.5, 2.5], 2.8785367135363793), ([5.0, 5.0], 25.0)] {
         let g = model
             .interpolate(q[0], q[1])
             .unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
@@ -436,7 +436,12 @@ fn e20f_3_a_moderately_close_pair_is_accurate_and_a_tighter_one_is_refused() {
             g.value
         );
     }
-    let err = tps(close(1e-4))
+    match model.interpolate(100.0, 100.0) {
+        Err(OgsError::InvalidModel(why)) => assert!(why.contains("fiable"), "{why}"),
+        Ok(g) => assert!((g.value - 112.25714869090415).abs() <= 1e-9 * 30.0, "{g:?}"),
+        Err(other) => panic!("{other:?}"),
+    }
+    let err = tps(close_pair(1e-4))
         .expect_err("two points 0.1 mm apart with different values are numerically singular");
     assert!(
         err.contains("la grilla 'e20f'") && err.contains("condicionad"),
@@ -471,17 +476,10 @@ fn e20f_3_the_verdict_does_not_depend_on_the_scale_or_offset_of_the_values() {
         base.iter().map(|p| [p[0], p[1], p[2] * 1e300]).collect()
     ));
     // A sound system scaled by 1e-7 (the `.max(1.0)` floor of the old residual check hid a 3 % error): the oracle.
-    let points: Vec<[f64; 3]> = [
-        [0.0, 0.0, 1.0],
-        [10.0, 0.0, 2.0],
-        [0.0, 10.0, 3.0],
-        [10.0, 10.0, 4.0],
-        [5.0, 5.0, 2.5],
-        [5.0 + 1e-3, 5.0, 2.51],
-    ]
-    .iter()
-    .map(|p| [p[0], p[1], p[2] * 1e-7])
-    .collect();
+    let points: Vec<[f64; 3]> = close_pair(1e-3)
+        .iter()
+        .map(|p| [p[0], p[1], p[2] * 1e-7])
+        .collect();
     let model = tps(points).expect("two points 1 mm apart in a 10 m grid are sound at any scale");
     let g = model.interpolate(2.5, 2.5).unwrap();
     assert!(

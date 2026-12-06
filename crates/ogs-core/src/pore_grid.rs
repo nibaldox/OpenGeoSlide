@@ -37,6 +37,14 @@
 //!    inexact (the error term of `two_product` falls under the normal range), so a grid outside the domain is
 //!    rejected with a descriptive error that names the grid instead of being triangulated with wrong signs. A query
 //!    whose predicates or interpolation cannot be decided returns `InvalidModel`, distinct from an outside query.
+//!
+//! **Values (E20e, E20f).** The linear interpolation of `tin` is a convex combination by construction: it is anchored
+//! at the minimum of the three values, exact on every isoline, and a result outside the range by more than the
+//! rounding budget of the computation is an error, never a clipped value ([`convex_range`]). The spline of `tps`
+//! carries a **forward error bound at every query** ([`tps_solve`]): the system is solved by LU with partial pivoting,
+//! corrected once with a residual computed exactly from a kernel assembled to double-double accuracy, and the
+//! remaining error is bounded by a second correction and by the rounding of the evaluation. Above [`TPS_TOLERANCE`]
+//! of the data range the spline is refused, at the nodes when the model is built and at the query otherwise.
 
 use crate::model::{MAX_TPS_POINTS, PoreGridSpec, PoreInterpolation, PoreOutside, PoreQuantity};
 
@@ -54,11 +62,18 @@ pub struct GridValue {
 enum Kernel {
     /// The Delaunay triangulation of the points, counter-clockwise, as indices into the canonical order.
     Tin { triangles: Vec<[usize; 3]> },
-    /// The weights of the spline (one per point, then the three coefficients of the polynomial of degree 1) with the
-    /// shift and the scale of the polynomial domain, in the normalized coordinates, exactly as
-    /// `scipy.interpolate.RBFInterpolator` builds them.
+    /// The weights of the spline (one per point, then the three coefficients of the polynomial of degree 1) as
+    /// double-double numbers (`weights + weights_lo`), with the second correction of the refinement (`remainder`,
+    /// which bounds the error that remains), its norm, the contraction `κ̂ε` of the factorization, the data range
+    /// that scales [`TPS_TOLERANCE`], and the shift and the scale of the polynomial domain, in the normalized
+    /// coordinates, as `scipy.interpolate.RBFInterpolator` builds them. See [`tps_solve`].
     Tps {
         weights: Vec<f64>,
+        weights_lo: Vec<f64>,
+        remainder: Vec<f64>,
+        remainder_norm: f64,
+        contraction: f64,
+        data_range: f64,
         shift: [f64; 2],
         scale: [f64; 2],
         origin: [f64; 2],
@@ -170,7 +185,7 @@ impl PoreGridModel {
             },
             PoreInterpolation::Tps => tps_solve(&xy, &points, &id)?,
         };
-        Ok(Self {
+        let model = Self {
             id,
             quantity: spec.quantity,
             interpolation: spec.interpolation,
@@ -180,7 +195,32 @@ impl PoreGridModel {
             scale,
             hull,
             kernel,
-        })
+        };
+        model.tps_check_nodes()?;
+        Ok(model)
+    }
+
+    /// The spline must reproduce every node within its certified bound ([`TPS_TOLERANCE`] of the data range): a grid
+    /// whose own system cannot be trusted at its nodes is refused when the model is built, with the node named.
+    fn tps_check_nodes(&self) -> Result<(), String> {
+        let Kernel::Tps { data_range, .. } = &self.kernel else {
+            return Ok(());
+        };
+        for p in &self.points {
+            let g = self.interpolate(p[0], p[1]).map_err(|e| {
+                format!(
+                    "la grilla '{}': el sistema de la spline está mal condicionado: en su nodo ({}, {}) {e}",
+                    self.id, p[0], p[1]
+                )
+            })?;
+            if (g.value - p[2]).abs() > TPS_TOLERANCE * data_range {
+                return Err(format!(
+                    "la grilla '{}': el sistema de la spline está mal condicionado: su nodo ({}, {}) da {} en vez de {}",
+                    self.id, p[0], p[1], g.value, p[2]
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Query the grid. Numerical failures are model errors, distinct from a point outside the hull.
@@ -215,10 +255,27 @@ impl PoreGridModel {
                     });
                 }
             },
-            Kernel::Tps { .. } => GridValue {
-                value: self.spline(q),
-                inside_hull: self.inside_hull(q).ok_or_else(failure)?,
-            },
+            Kernel::Tps { .. } => {
+                let Some((value, bound)) = self.tps_evaluate(q) else {
+                    return Err(failure());
+                };
+                if !(value.is_finite() && bound.is_finite()) {
+                    return Err(failure());
+                }
+                let Kernel::Tps { data_range, .. } = &self.kernel else {
+                    return Err(failure());
+                };
+                if bound > TPS_TOLERANCE * data_range {
+                    return Err(crate::OgsError::InvalidModel(format!(
+                        "la grilla '{}': la spline no es numéricamente fiable en ({x}, {y}): la cota de su error {bound:e} supera {TPS_TOLERANCE:e} veces el rango de los datos ({data_range:e}); usa tin o revisa los puntos casi duplicados o casi colineales",
+                        self.id
+                    )));
+                }
+                GridValue {
+                    value,
+                    inside_hull: self.inside_hull(q).ok_or_else(failure)?,
+                }
+            }
         };
         if !result.value.is_finite() {
             return Err(failure());
@@ -341,30 +398,59 @@ impl PoreGridModel {
         convex_range(value, min, max)
     }
 
-    /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ`, with `x̂ = (x − shift)/scale`, as SciPy evaluates
-    /// it, in the normalized coordinates of the model.
-    fn spline(&self, q: [f64; 2]) -> f64 {
+    /// The spline `Σ wᵢ·φ(|pᵢ − q|) + w_n + w_{n+1}·x̂ + w_{n+2}·ŷ` at `q` (in the normalized coordinates of the
+    /// model), as SciPy evaluates it, with the weights in double-double, and the bound of its forward error
+    /// ([`tps_solve`]): `|a(q)ᵀd₁| + 4·κ̂ε·‖a(q)‖₁·‖d₁‖∞` for the solution, `8ε·Σ|terms|` for the rounding of the
+    /// evaluation (the products, the kernel itself to `3ε`, the sums). `None` when a term is not finite.
+    fn tps_evaluate(&self, q: [f64; 2]) -> Option<(f64, f64)> {
         let Kernel::Tps {
             weights,
+            weights_lo,
+            remainder,
+            remainder_norm,
+            contraction,
             shift,
             scale,
             origin,
             factor,
             xy,
+            ..
         } = &self.kernel
         else {
-            return f64::NAN;
+            return None;
         };
         let q = [(q[0] - origin[0]) * factor, (q[1] - origin[1]) * factor];
         let n = xy.len();
-        let mut acc = 0.0_f64;
-        for (p, w) in xy.iter().zip(weights.iter()) {
-            acc += *w * kernel_tps(*p, q);
+        let (xhat, yhat) = ((q[0] - shift[0]) / scale[0], (q[1] - shift[1]) / scale[1]);
+        let mut value = Compensated::new();
+        let mut lead = Compensated::new();
+        let mut terms = 0.0_f64;
+        let mut norm_a = 1.0 + xhat.abs() + yhat.abs();
+        for i in 0..n {
+            let phi = kernel_tps(xy[i], q);
+            value.add_product(weights[i], phi);
+            value.add(weights_lo[i] * phi);
+            lead.add_product(remainder[i], phi);
+            terms += (weights[i].abs() + weights_lo[i].abs()) * phi.abs();
+            norm_a += phi.abs();
         }
-        acc += weights[n];
-        acc += weights[n + 1] * ((q[0] - shift[0]) / scale[0]);
-        acc += weights[n + 2] * ((q[1] - shift[1]) / scale[1]);
-        acc
+        value.add(weights[n]);
+        value.add(weights_lo[n]);
+        value.add_product(weights[n + 1], xhat);
+        value.add(weights_lo[n + 1] * xhat);
+        value.add_product(weights[n + 2], yhat);
+        value.add(weights_lo[n + 2] * yhat);
+        lead.add(remainder[n]);
+        lead.add_product(remainder[n + 1], xhat);
+        lead.add_product(remainder[n + 2], yhat);
+        terms += weights[n].abs()
+            + weights_lo[n].abs()
+            + (weights[n + 1].abs() + weights_lo[n + 1].abs()) * xhat.abs()
+            + (weights[n + 2].abs() + weights_lo[n + 2].abs()) * yhat.abs();
+        let (value, lead) = (value.value(), lead.value());
+        let bound =
+            lead.abs() + 4.0 * contraction * norm_a * remainder_norm + 8.0 * f64::EPSILON * terms;
+        Some((value, bound))
     }
 
     /// Whether `q` is inside the convex hull, or None when a predicate cannot be decided.
@@ -890,20 +976,140 @@ fn build_mesh(xy: &[[f64; 2]], hull: &[usize]) -> Result<Mesh, String> {
 
 // ------------------------------------------------------------------------------------------------------ the spline
 
-/// The kernel of the thin plate spline, `r²·ln r`, with `0` at `r = 0` (as `scipy.interpolate`).
+/// The certified tolerance of the spline: the bound of its forward error must stay below this multiple of the data
+/// range `max(v) − min(v)` (of the magnitude when the data is constant). It is the relative tolerance at which the
+/// module is tested against SciPy (F10.12: 1e-9); it is more than `1e4` times the bound of every ordinary grid of the
+/// sweeps (3 to 2000 points, regular, random, UTM: below `1e-13` of the range) and more than `1e2` times below the
+/// smallest bound of a reproduced false value that the refinement cannot correct (two points `3e-4` apart in a 10 m
+/// grid: above `1e-6`); and it is far below every acceptance gate of F10.11 (6e-5 to 1e-3 of the factor of safety).
+const TPS_TOLERANCE: f64 = 1.0e-9;
+
+/// The kernel of the thin plate spline, `r²·ln r`, with `0` at `r = 0` (as `scipy.interpolate`): the value in `f64`
+/// with which the system is assembled and evaluated.
 fn kernel_tps(a: [f64; 2], b: [f64; 2]) -> f64 {
     let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
     let r = (dx * dx + dy * dy).sqrt();
     if r == 0.0 { 0.0 } else { r * r * r.ln() }
 }
 
+/// The index of the pair `(i, j)` with `i ≤ j` in the upper triangle of `n × n`, row by row.
+fn tri(i: usize, j: usize, n: usize) -> usize {
+    let (i, j) = if i <= j { (i, j) } else { (j, i) };
+    i * n - i * (i.saturating_sub(1)) / 2 + (j - i)
+}
+
+/// A compensated (Neumaier) sum: the error stays below `2ε²·Σ|terms|` instead of `nε·Σ|terms|`.
+struct Compensated {
+    sum: f64,
+    low: f64,
+}
+
+impl Compensated {
+    fn new() -> Self {
+        Compensated { sum: 0.0, low: 0.0 }
+    }
+
+    fn add(&mut self, t: f64) {
+        let s = self.sum + t;
+        if self.sum.abs() >= t.abs() {
+            self.low += (self.sum - s) + t;
+        } else {
+            self.low += (t - s) + self.sum;
+        }
+        self.sum = s;
+    }
+
+    /// Adds `a·b` with its exact product.
+    fn add_product(&mut self, a: f64, b: f64) {
+        let (p, e) = exact::two_product(a, b);
+        self.add(p);
+        if e != 0.0 {
+            self.add(e);
+        }
+    }
+
+    fn value(&self) -> f64 {
+        self.sum + self.low
+    }
+}
+
+/// `A·v` for the system of the spline, to second order, as the compensated sum of every row `(sum, low)`: the `f64`
+/// kernel by exact products, the low parts of the kernel and of the polynomial entries by products whose rounding is
+/// `ε²` of the term. The pair is what a residual needs: `(b − sum) − low` is exact where `b` is close to `sum`
+/// (Sterbenz), whereas `b − (sum + low)` would round `A·v` to one `f64` first and lose everything below its ulp,
+/// which is the whole residual. `xy` are the coordinates of the polynomial domain, `low` the low parts of the kernel
+/// (upper triangle), `hats` the polynomial entries as double-double, `n` the number of points.
+fn tps_apply_exact(
+    xy: &[[f64; 2]],
+    low: &[f64],
+    hats: &[[dd::Dd; 2]],
+    v: &[f64],
+    n: usize,
+) -> Vec<(f64, f64)> {
+    let mut out = vec![(0.0_f64, 0.0_f64); n + 3];
+    for i in 0..n {
+        let mut acc = Compensated::new();
+        for j in 0..n {
+            acc.add_product(kernel_tps(xy[i], xy[j]), v[j]);
+            let lo = low[tri(i, j, n)];
+            if lo != 0.0 && v[j] != 0.0 {
+                acc.add(lo * v[j]);
+            }
+        }
+        acc.add(v[n]);
+        for k in 0..2 {
+            let h = hats[i][k];
+            acc.add_product(h.hi(), v[n + 1 + k]);
+            if h.lo() != 0.0 && v[n + 1 + k] != 0.0 {
+                acc.add(h.lo() * v[n + 1 + k]);
+            }
+        }
+        out[i] = (acc.sum, acc.low);
+    }
+    for k in 0..3 {
+        let mut acc = Compensated::new();
+        for i in 0..n {
+            let h = if k == 0 { dd::Dd::ONE } else { hats[i][k - 1] };
+            acc.add_product(h.hi(), v[i]);
+            if h.lo() != 0.0 && v[i] != 0.0 {
+                acc.add(h.lo() * v[i]);
+            }
+        }
+        out[n + k] = (acc.sum, acc.low);
+    }
+    out
+}
+
 /// The system of the thin plate spline, as `scipy.interpolate.RBFInterpolator` builds it: the kernel matrix with the
-/// polynomial of degree 1 in the shifted and scaled domain, `smoothing = 0`, solved by LU with partial pivoting. The
-/// solution is checked against its residual (E20d §4): a system that is singular or numerically singular is rejected
-/// with a descriptive error instead of emitting weights that cancel catastrophically.
+/// polynomial of degree 1 in the shifted and scaled domain, `smoothing = 0`, solved by LU with partial pivoting.
+/// **The solution is certified (E20e §3, E20f §2)**, because a small residual does not bound the forward error:
+///
+/// 1. **The kernel is assembled twice.** The `f64` kernel [`kernel_tps`] gives the matrix that the factorization
+///    solves; the same kernel to double-double accuracy ([`dd::kernel`], a relative error below `1e-28`) gives the
+///    low parts that are kept. The residual `b − A·x` is computed exactly from both ([`tps_apply_exact`]), so it
+///    contains the whole error of the factorization: its backward error **and the rounding of the kernel itself**.
+///    A residual computed from the `f64` matrix alone cannot see the latter, and for a hypersensitive geometry it
+///    dominates: with five boreholes within `1e-15` m of a line, queried 10 m off it, the rounding of the kernel
+///    leaves `2^-48` of noise in the coefficient of the perpendicular direction and the query amplifies it by
+///    `q_y / dy ≈ 1e16`: `-0.99` instead of `34.53`, with a residual of `7e-15`.
+/// 2. **One step of iterative refinement** with that exact residual: `d₀ = LU⁻¹(b − A·x̂)` and the weights are kept
+///    as `x̂ + d₀` in double-double. A second exact residual, of the corrected weights, gives `d₁`, which measures the
+///    error that remains (the error of solving for `d₀`).
+/// 3. **A forward error bound at every query**: `|a(q)ᵀ(x̂ + d₀ − x*)| ≤ |a(q)ᵀd₁| + 4·κ̂ε·‖a(q)‖₁·‖d₁‖∞`, where
+///    `κ̂` is the Hager–Higham estimate of the 1-norm condition number, plus the rounding of the evaluation,
+///    `8ε·Σ|terms|`. Above [`TPS_TOLERANCE`] of the data range the spline is refused at the nodes when the model is
+///    built ([`PoreGridModel::tps_check_nodes`]) and at the query otherwise: never a value.
+///
+/// The model is also refused when the refinement does not contract: a correction comparable to the solution, a second
+/// correction that does not shrink, or `κ̂ε > 1/2`. Hager–Higham can underestimate κ (by about three in practice), so
+/// the bound is an estimate with a safety factor of four, not a proof for every matrix; the sweeps of the tests
+/// (`ag_w1c_e20f.rs`, `verification/tools/check_ag_w1c_tps_decimal.py`) are the evidence that it holds where it is
+/// used. With the kernel to second order the refinement converges to the spline of the **exact** kernel, which is the
+/// spline of the contract and of the oracle; the data themselves can still make it hypersensitive (points almost
+/// collinear or almost duplicated): the module then returns that spline with its bound, or refuses it.
 fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, String> {
-    // Translate first, then uniformly scale by a power of two so that the kernel
-    // matrix reflects the grid span rather than its distance from the origin.
+    // Translate first, then uniformly scale by a power of two so that the kernel matrix reflects the grid span rather
+    // than its distance from the origin.
     let origin = xy[0];
     let mut span = xy.iter().fold(0.0_f64, |v, p| {
         v.max((p[0] - origin[0]).abs())
@@ -926,32 +1132,123 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     let n = xy.len();
     let m = n + 3;
     let (shift, scale) = tps_domain(xy);
-    let mut lhs = vec![0.0_f64; m * m];
-    let mut rhs = vec![0.0_f64; m];
-    for (i, pi) in xy.iter().enumerate() {
-        for (j, pj) in xy.iter().enumerate().take(i + 1) {
-            let v = kernel_tps(*pi, *pj);
-            lhs[i * m + j] = v;
-            lhs[j * m + i] = v;
+    let hats: Vec<[dd::Dd; 2]> = xy
+        .iter()
+        .map(|p| {
+            [
+                dd::ratio(p[0], shift[0], scale[0]),
+                dd::ratio(p[1], shift[1], scale[1]),
+            ]
+        })
+        .collect();
+    // The matrix in f64 (what the factorization solves) and the low parts of the kernel (what the residual needs).
+    let mut a = vec![0.0_f64; m * m];
+    let mut low = vec![0.0_f64; n * (n + 1) / 2];
+    for i in 0..n {
+        for j in i..n {
+            let hi = kernel_tps(xy[i], xy[j]);
+            a[i * m + j] = hi;
+            a[j * m + i] = hi;
+            low[tri(i, j, n)] = if hi == 0.0 {
+                0.0
+            } else {
+                dd::kernel(xy[i], xy[j]).minus_f64(hi)
+            };
         }
-        let hat = [(pi[0] - shift[0]) / scale[0], (pi[1] - shift[1]) / scale[1]];
-        for (k, mono) in [1.0, hat[0], hat[1]].into_iter().enumerate() {
-            lhs[i * m + n + k] = mono;
-            lhs[(n + k) * m + i] = mono;
+        a[i * m + n] = 1.0;
+        a[n * m + i] = 1.0;
+        for k in 0..2 {
+            let h = hats[i][k].hi();
+            a[i * m + n + 1 + k] = h;
+            a[(n + 1 + k) * m + i] = h;
         }
-        rhs[i] = points[i][2];
     }
-    let mut solution = rhs.clone();
-    lu_solve(&mut lhs, &mut solution, m).map_err(|why| format!("la grilla '{id}': {why}"))?;
-    let residual = tps_residual(xy, &shift, &scale, &solution, &rhs);
-    let magnitude = rhs.iter().fold(0.0_f64, |m, v| m.max(v.abs())).max(1.0);
-    if !(residual.is_finite() && residual <= TPS_RESIDUAL_TOL * magnitude) {
+    let norm_a = (0..m)
+        .map(|j| (0..m).map(|i| a[i * m + j].abs()).sum::<f64>())
+        .fold(0.0_f64, f64::max);
+    let rhs: Vec<f64> = points.iter().map(|p| p[2]).chain([0.0; 3]).collect();
+    let undetermined = |why: &str| {
+        format!("la grilla '{id}': el sistema de la spline está mal condicionado ({why})")
+    };
+    let piv = lu_factor(&mut a, m).map_err(|why| format!("la grilla '{id}': {why}"))?;
+    let solve = |b: &[f64]| -> Result<Vec<f64>, String> {
+        let mut x = b.to_vec();
+        lu_solve_factored(&a, &piv, &mut x, m).map_err(|why| format!("la grilla '{id}': {why}"))?;
+        Ok(x)
+    };
+    let x = solve(&rhs)?;
+    if x.iter().any(|v| !v.is_finite()) {
+        return Err(undetermined("la solución no es finita"));
+    }
+    // The refinement: exact residual, correction, corrected weights in double-double, second residual.
+    let ax = tps_apply_exact(xy, &low, &hats, &x, n);
+    let r0: Vec<f64> = (0..m).map(|i| (rhs[i] - ax[i].0) - ax[i].1).collect();
+    if r0.iter().any(|v| !v.is_finite()) {
+        return Err(undetermined("el residuo del sistema no es finito"));
+    }
+    let d0 = solve(&r0)?;
+    let norm_inf = |v: &[f64]| v.iter().fold(0.0_f64, |s, t| s.max(t.abs()));
+    let (norm_x, norm_d0) = (norm_inf(&x), norm_inf(&d0));
+    if !(norm_d0.is_finite()) || norm_d0 > 0.5 * norm_x {
+        return Err(undetermined(&format!(
+            "la corrección de la solución es comparable a ella: {norm_d0:e} frente a {norm_x:e}"
+        )));
+    }
+    let weights: Vec<f64> = x
+        .iter()
+        .zip(&d0)
+        .map(|(h, d)| exact::two_sum(*h, *d).0)
+        .collect();
+    let weights_lo: Vec<f64> = x
+        .iter()
+        .zip(&d0)
+        .map(|(h, d)| exact::two_sum(*h, *d).1)
+        .collect();
+    let ad0 = tps_apply_exact(xy, &low, &hats, &d0, n);
+    let r1: Vec<f64> = (0..m).map(|i| (r0[i] - ad0[i].0) - ad0[i].1).collect();
+    let d1 = solve(&r1)?;
+    let norm_d1 = norm_inf(&d1);
+    // When the first correction is above the rounding floor, the second must contract: otherwise the factorization
+    // does not resolve the system and no correction can be trusted.
+    if !(norm_d1.is_finite()) || (norm_d0 > 8.0 * f64::EPSILON * norm_x && norm_d1 > 0.5 * norm_d0)
+    {
+        return Err(undetermined(&format!(
+            "el refinamiento no converge: {norm_d1:e} tras una corrección de {norm_d0:e}"
+        )));
+    }
+    // The condition number decides how much the correction itself can be trusted (Hager–Higham, 1-norm).
+    let kappa = norm_a * estimate_inverse_norm_1(&a, &piv, m);
+    let contraction = kappa * f64::EPSILON;
+    if !(contraction.is_finite() && contraction <= 0.5) {
+        return Err(undetermined(&format!(
+            "número de condición estimado κ₁ ≈ {kappa:.3e} con {n} puntos"
+        )));
+    }
+    let (vmin, vmax) = points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[2]), hi.max(p[2]))
+        });
+    let data_range = vmax - vmin;
+    if !data_range.is_finite() {
         return Err(format!(
-            "la grilla '{id}': el sistema de la spline es singular o está mal condicionado (residuo {residual:e} con datos de magnitud {magnitude:e})"
+            "la grilla '{id}': el rango de los valores de la spline ({vmin:e} a {vmax:e}) desborda f64 y no se puede certificar"
         ));
     }
+    let data_range = if data_range > 0.0 {
+        data_range
+    } else if vmin.abs().max(vmax.abs()) > 0.0 {
+        vmin.abs().max(vmax.abs())
+    } else {
+        1.0
+    };
     Ok(Kernel::Tps {
-        weights: solution,
+        weights,
+        weights_lo,
+        remainder: d1,
+        remainder_norm: norm_d1,
+        contraction,
+        data_range,
         shift,
         scale,
         origin,
@@ -959,10 +1256,6 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
         xy: normalized,
     })
 }
-
-/// Acceptance bound on the full TPS system residual relative to data magnitude. This check
-/// detects some unstable solves; it is not a bound on forward interpolation error.
-const TPS_RESIDUAL_TOL: f64 = 1.0e-9;
 
 /// The shift and the scale of the polynomial domain of the spline, as SciPy builds them from the coordinates.
 fn tps_domain(xy: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
@@ -984,50 +1277,11 @@ fn tps_domain(xy: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
     (shift, scale)
 }
 
-/// The largest absolute residual of the solved system, recomputed from the coordinates (the matrix was overwritten by
-/// its factorization).
-fn tps_residual(
-    xy: &[[f64; 2]],
-    shift: &[f64; 2],
-    scale: &[f64; 2],
-    solution: &[f64],
-    rhs: &[f64],
-) -> f64 {
-    let n = xy.len();
-    let mut worst = 0.0_f64;
-    for i in 0..n {
-        let mut s = rhs[i];
-        for (j, pj) in xy.iter().enumerate() {
-            s -= solution[j] * kernel_tps(xy[i], *pj);
-        }
-        s -= solution[n];
-        s -= solution[n + 1] * ((xy[i][0] - shift[0]) / scale[0]);
-        s -= solution[n + 2] * ((xy[i][1] - shift[1]) / scale[1]);
-        if !s.is_finite() {
-            return f64::INFINITY;
-        }
-        worst = worst.max(s.abs());
-    }
-    for axis in 0..3 {
-        let mut s = 0.0;
-        for (i, p) in xy.iter().enumerate() {
-            let basis = match axis {
-                0 => 1.0,
-                1 => (p[0] - shift[0]) / scale[0],
-                _ => (p[1] - shift[1]) / scale[1],
-            };
-            s += solution[i] * basis;
-        }
-        if !s.is_finite() {
-            return f64::INFINITY;
-        }
-        worst = worst.max(s.abs());
-    }
-    worst
-}
-
-/// Solves `a·x = b` in place with LU and partial pivoting. `Err` when the matrix is singular.
-fn lu_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Result<(), &'static str> {
+/// LU factorization with partial pivoting, in place: `a` (row-major `n × n`) becomes `L` (unit lower) below the
+/// diagonal and `U` on and above it. Returns the pivot of every step: the row exchanged with row `k`. `Err` when a
+/// pivot is zero or not finite (a singular matrix).
+fn lu_factor(a: &mut [f64], n: usize) -> Result<Vec<usize>, &'static str> {
+    let mut piv = vec![0_usize; n];
     for k in 0..n {
         let mut pivot_row = k;
         let mut best = a[k * n + k].abs();
@@ -1041,19 +1295,43 @@ fn lu_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Result<(), &'static str> 
         if !best.is_finite() || best <= 0.0 {
             return Err("el sistema de la spline es singular");
         }
+        piv[k] = pivot_row;
         if pivot_row != k {
             for j in 0..n {
                 a.swap(k * n + j, pivot_row * n + j);
             }
-            b.swap(k, pivot_row);
         }
         let pivot = a[k * n + k];
         for i in k + 1..n {
             let f = a[i * n + k] / pivot;
+            a[i * n + k] = f;
             if f != 0.0 {
-                for j in k..n {
+                for j in k + 1..n {
                     a[i * n + j] -= f * a[k * n + j];
                 }
+            }
+        }
+    }
+    Ok(piv)
+}
+
+/// Solves `A·x = b` in place with the factorization of [`lu_factor`] (`P·A = L·U`): every pivot is applied to `b`
+/// first, in order (`P·b`), then `L` (the multipliers are the ones of the final permutation), then `U`.
+fn lu_solve_factored(
+    a: &[f64],
+    piv: &[usize],
+    b: &mut [f64],
+    n: usize,
+) -> Result<(), &'static str> {
+    for (k, &p) in piv.iter().enumerate() {
+        if p != k {
+            b.swap(k, p);
+        }
+    }
+    for k in 0..n {
+        for i in k + 1..n {
+            let f = a[i * n + k];
+            if f != 0.0 {
                 b[i] -= f * b[k];
             }
         }
@@ -1073,6 +1351,318 @@ fn lu_solve(a: &mut [f64], b: &mut [f64], n: usize) -> Result<(), &'static str> 
         return Err("el sistema de la spline es singular");
     }
     Ok(())
+}
+
+/// Solves `Aᵀ·x = b` in place with the factorization: `A = Pᵀ·L·U`, so `Aᵀ = Uᵀ·Lᵀ·P`; `Uᵀ` is lower (forward),
+/// `Lᵀ` is upper and unit (backward), and `P` is undone by applying the pivots in reverse.
+fn lu_solve_transposed(a: &[f64], piv: &[usize], b: &mut [f64], n: usize) {
+    for k in 0..n {
+        let mut s = b[k];
+        for j in 0..k {
+            s -= a[j * n + k] * b[j];
+        }
+        b[k] = s / a[k * n + k];
+    }
+    for k in (0..n).rev() {
+        let mut s = b[k];
+        for j in k + 1..n {
+            s -= a[j * n + k] * b[j];
+        }
+        b[k] = s;
+    }
+    for (k, &p) in piv.iter().enumerate().rev() {
+        if p != k {
+            b.swap(k, p);
+        }
+    }
+}
+
+/// Hager–Higham's estimate of `‖A⁻¹‖₁` with the factorization (Higham, *ASNA* algorithm 15.4; the estimator of
+/// LAPACK's `dgecon`). Every iterate is `‖A⁻¹x‖₁` for a unit `x`, so the result never exceeds the true norm; in
+/// practice it is within a factor of three of it. At most six iterations.
+fn estimate_inverse_norm_1(a: &[f64], piv: &[usize], n: usize) -> f64 {
+    let mut x = vec![1.0 / n as f64; n];
+    let mut est = 0.0_f64;
+    let mut transposed = false;
+    let mut best_inf = 0.0_f64;
+    for _ in 0..6 {
+        let mut z = x.clone();
+        if transposed {
+            lu_solve_transposed(a, piv, &mut z, n);
+            // The coordinate with the largest entry names the unit vector that can improve the estimate most.
+            let (j, value) = z
+                .iter()
+                .enumerate()
+                .fold((0_usize, 0.0_f64), |best, (i, v)| {
+                    if v.abs() > best.1 { (i, v.abs()) } else { best }
+                });
+            if !(value.is_finite()) || value <= best_inf {
+                break;
+            }
+            best_inf = value;
+            x.iter_mut().for_each(|v| *v = 0.0);
+            x[j] = 1.0;
+        } else {
+            lu_solve_factored(a, piv, &mut z, n).ok();
+            let e: f64 = z.iter().map(|v| v.abs()).sum();
+            if !e.is_finite() {
+                break;
+            }
+            if e <= est {
+                break;
+            }
+            est = e;
+            for (v, w) in x.iter_mut().zip(&z) {
+                *v = if *w >= 0.0 { 1.0 } else { -1.0 };
+            }
+        }
+        transposed = !transposed;
+    }
+    est
+}
+
+/// Double-double arithmetic (`hi + lo`, 106 significant bits) for the kernel of the spline, built on the error-free
+/// transformations of [`exact`]. Every result is normalized (`|lo| ≤ ulp(hi)/2`) and accurate to `ε²` relative.
+mod dd {
+    use super::exact::{two_product, two_sum};
+
+    /// A double-double number `hi + lo`.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) struct Dd(f64, f64);
+
+    impl Dd {
+        pub(super) const ZERO: Dd = Dd(0.0, 0.0);
+        pub(super) const ONE: Dd = Dd(1.0, 0.0);
+        /// `hi + lo` normalized (it requires `|hi| ≥ |lo|`, which every construction here satisfies).
+        pub(super) fn new(hi: f64, lo: f64) -> Dd {
+            let s = hi + lo;
+            Dd(s, lo - (s - hi))
+        }
+        pub(super) fn hi(self) -> f64 {
+            self.0
+        }
+        pub(super) fn lo(self) -> f64 {
+            self.1
+        }
+        /// The nearest `f64` (the tests compare with it).
+        #[cfg(test)]
+        pub(super) fn to_f64(self) -> f64 {
+            self.0 + self.1
+        }
+        /// The low part relative to an `f64` value: `self − b`, when `b` is the nearest `f64` to `self`.
+        pub(super) fn minus_f64(self, b: f64) -> f64 {
+            let (x, y) = two_sum(self.0, -b);
+            x + (y + self.1)
+        }
+    }
+
+    /// `ln 2` to double-double accuracy.
+    const LN2: Dd = Dd(std::f64::consts::LN_2, 2.3190468138462996e-17);
+    /// `1/(2i + 1)` for `i = 0..11`, to double-double accuracy (the coefficients of the series of [`ln`]).
+    const ODD_RECIPROCAL: [Dd; 11] = [
+        Dd(1.0, 0.0),
+        Dd(0.3333333333333333, 1.850371707708594e-17),
+        Dd(0.2, -1.1102230246251566e-17),
+        Dd(0.14285714285714285, 7.93016446160826e-18),
+        Dd(0.1111111111111111, 6.1679056923619804e-18),
+        Dd(0.09090909090909091, -2.523234146875356e-18),
+        Dd(0.07692307692307693, -4.270088556250602e-18),
+        Dd(0.06666666666666667, 9.251858538542971e-19),
+        Dd(0.058823529411764705, 8.163404592832033e-19),
+        Dd(0.05263157894736842, 2.921639538487254e-18),
+        Dd(0.047619047619047616, 2.64338815386942e-18),
+    ];
+
+    pub(super) fn add(a: Dd, b: Dd) -> Dd {
+        let (s1, s2) = two_sum(a.0, b.0);
+        let (t1, t2) = two_sum(a.1, b.1);
+        let s2 = s2 + t1;
+        let (s1, s2) = {
+            let s = s1 + s2;
+            (s, s2 - (s - s1))
+        };
+        Dd::new(s1, s2 + t2)
+    }
+
+    pub(super) fn neg(a: Dd) -> Dd {
+        Dd(-a.0, -a.1)
+    }
+
+    pub(super) fn sub(a: Dd, b: Dd) -> Dd {
+        add(a, neg(b))
+    }
+
+    /// `a · b`: the leading product is exact, the cross terms are rounded at the `ε²` level.
+    pub(super) fn mul(a: Dd, b: Dd) -> Dd {
+        let (p1, p2) = two_product(a.0, b.0);
+        Dd::new(p1, p2 + a.0 * b.1 + a.1 * b.0)
+    }
+
+    /// `a · b` with `b` in `f64`.
+    pub(super) fn mul_f64(a: Dd, b: f64) -> Dd {
+        let (p1, p2) = two_product(a.0, b);
+        Dd::new(p1, p2 + a.1 * b)
+    }
+
+    /// `(a − s)/t` with `a`, `s` and `t` in `f64`: the difference is exact, the division to `ε²`.
+    pub(super) fn ratio(a: f64, s: f64, t: f64) -> Dd {
+        let (x, y) = two_sum(a, -s);
+        div(Dd(x, y), Dd(t, 0.0))
+    }
+
+    /// `a / b` by three divisions (the QD library's accurate quotient).
+    pub(super) fn div(a: Dd, b: Dd) -> Dd {
+        let q1 = a.0 / b.0;
+        let mut r = sub(a, mul_f64(b, q1));
+        let q2 = r.0 / b.0;
+        r = sub(r, mul_f64(b, q2));
+        let q3 = r.0 / b.0;
+        let (h, l) = {
+            let s = q1 + q2;
+            (s, q2 - (s - q1))
+        };
+        Dd::new(h, l + q3)
+    }
+
+    /// `√a` for `a ≥ 0`: the `f64` root, corrected by the exact residual of its square.
+    pub(super) fn sqrt(a: Dd) -> Dd {
+        if a.0 == 0.0 {
+            return Dd::ZERO;
+        }
+        let x = a.0.sqrt();
+        let (p1, p2) = two_product(x, x);
+        let r = sub(a, Dd(p1, p2));
+        Dd(x, (r.0 + r.1) / (2.0 * x))
+    }
+
+    /// `2^k` exactly, for `k` in the range of the exponents of `f64`.
+    fn pow2(k: i32) -> f64 {
+        if k >= -1022 {
+            f64::from_bits(((k + 1023) as u64) << 52)
+        } else {
+            f64::from_bits(1_u64 << (k + 1074))
+        }
+    }
+
+    /// `ln a` for a positive normal `a`, to `ε²` relative (to `1e-32` absolute near `a = 1`): `a = 2^k·m` with
+    /// `m ∈ [1, 2)`, `ln m = 16·atanh(z)` with `z = (m^{1/8} − 1)/(m^{1/8} + 1)`, `|z| ≤ 0.044`, and the series
+    /// of `atanh` truncated after eleven terms (the twelfth is below `2e-33`).
+    pub(super) fn ln(a: Dd) -> Dd {
+        let k = ((a.0.to_bits() >> 52) & 0x7ff) as i32 - 1023;
+        let m = mul_f64(a, pow2(-k));
+        let v = sqrt(sqrt(sqrt(m)));
+        let z = div(sub(v, Dd::ONE), add(v, Dd::ONE));
+        let z2 = mul(z, z);
+        let mut term = z;
+        let mut sum = z;
+        for r in ODD_RECIPROCAL.iter().skip(1) {
+            term = mul(term, z2);
+            sum = add(sum, mul(term, *r));
+        }
+        add(mul_f64(LN2, k as f64), mul_f64(sum, 16.0))
+    }
+
+    /// `r²·ln r` with `r = |a − b|`, to `ε²` relative: the differences, the squares and the squares' sum are exact
+    /// to `ε²`, and `ln` is [`ln`]. `0` when `a = b`.
+    pub(super) fn kernel(a: [f64; 2], b: [f64; 2]) -> Dd {
+        let diff = |x: f64, y: f64| {
+            let (d, e) = two_sum(x, -y);
+            Dd(d, e)
+        };
+        let (dx, dy) = (diff(a[0], b[0]), diff(a[1], b[1]));
+        let u = add(mul(dx, dx), mul(dy, dy));
+        if u.0 == 0.0 {
+            return Dd::ZERO;
+        }
+        mul(mul_f64(u, 0.5), ln(u))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// `ln` against the `f64` logarithm (which is correctly rounded): the double-double value is within `ε` of it,
+        /// and its low part is below `ε` of the high part.
+        #[test]
+        fn dd_ln_agrees_with_the_f64_logarithm() {
+            for k in -400..=3 {
+                for m in [1.0, 1.0000001, 1.3, 1.9999999, 1.0 + 2.0 * f64::EPSILON] {
+                    let a = Dd(m * pow2(k), 0.0);
+                    let l = ln(a);
+                    let reference = (m * pow2(k)).ln();
+                    assert!(
+                        (l.to_f64() - reference).abs()
+                            <= 2.0 * f64::EPSILON * reference.abs().max(1e-300),
+                        "ln({a:?}) = {l:?} vs {reference:e}"
+                    );
+                    assert!(
+                        l.1.abs() <= 2.0 * f64::EPSILON * l.0.abs(),
+                        "ln({a:?}) = {l:?}"
+                    );
+                }
+            }
+        }
+
+        /// `ln` to `ε²`: the identities `ln u + ln(1/u) = 0` and `ln(u·v) = ln u + ln v` hold to `1e-30` absolute
+        /// per unit of logarithm (the quotient and the product are computed in double-double too), which the `f64`
+        /// logarithm could not satisfy to better than `ε`. Near `u = 1` the error is absolute: `1e-32` in `ln u`
+        /// is `5e-33` in `r²·ln r`, negligible against `Σ|φ|·‖x‖` whatever the sensitivity of the grid.
+        #[test]
+        fn dd_ln_satisfies_the_logarithm_identities_to_the_square_of_epsilon() {
+            for (u, v) in [
+                (Dd(0.390625, 0.0), Dd(1.7, 1e-17)),
+                (Dd(2.5e-9, 0.0), Dd(1.0000001, 0.0)),
+                (Dd(1.0 + 2.0 * f64::EPSILON, 0.0), Dd(0.75, 0.0)),
+                (Dd(1e-120, 0.0), Dd(3.0, 0.0)),
+            ] {
+                let (lu, lv, luv, lu_inv) = (ln(u), ln(v), ln(mul(u, v)), ln(div(Dd::ONE, u)));
+                let scale = |x: Dd| x.to_f64().abs().max(1.0);
+                let id1 = add(lu, lu_inv).to_f64().abs() / scale(lu);
+                let id2 = sub(luv, add(lu, lv)).to_f64().abs() / scale(luv);
+                let id3 = sub(ln(mul(u, u)), mul_f64(lu, 2.0)).to_f64().abs() / scale(lu);
+                assert!(
+                    id1 <= 1e-30 && id2 <= 1e-30 && id3 <= 1e-30,
+                    "{u:?} {v:?}: {id1:e} {id2:e} {id3:e}"
+                );
+                // And the `f64` logarithm, which is correctly rounded, is within `ε` of the double-double one.
+                assert!(
+                    (lu.to_f64() - u.0.ln()).abs() <= 2.0 * f64::EPSILON * scale(lu),
+                    "{u:?}: {lu:?}"
+                );
+            }
+        }
+
+        /// The double-double kernel agrees with the `f64` kernel to a few `ε` and its low part is of the order of
+        /// `ε`; the kernel of a point with itself is zero.
+        #[test]
+        fn dd_kernel_agrees_with_the_f64_kernel() {
+            let pairs = [
+                ([0.0, 0.0], [0.78125, 1.5625e-17]),
+                ([0.1953125, 1.5625e-17], [0.5859375, -1.5625e-17]),
+                ([0.390625, 1.0], [0.390625, 1.0000001]),
+                ([1.0, 1.0], [1.0, 1.0]),
+                ([0.1, 0.2], [0.30000000000000004, 0.5]),
+                ([1e-5, 2e-5], [3.0000001e-5, 1.5e-5]),
+                ([0.5, 0.5], [0.5 + 1e-9, 0.5]),
+            ];
+            for (a, b) in pairs {
+                let k = kernel(a, b);
+                let f = super::super::kernel_tps(a, b);
+                if f == 0.0 {
+                    assert_eq!(k, Dd::ZERO, "{a:?} {b:?}: {k:?}");
+                    continue;
+                }
+                assert!(
+                    (k.to_f64() - f).abs() <= 4.0 * f64::EPSILON * f.abs(),
+                    "{a:?} {b:?}: {k:?} vs {f:e}"
+                );
+                assert!(
+                    k.1.abs() <= 4.0 * f64::EPSILON * k.0.abs(),
+                    "{a:?} {b:?}: {k:?}"
+                );
+            }
+        }
+    }
 }
 
 // -------------------------------------------------------------------------------------------------- the predicates
@@ -1230,7 +1820,7 @@ mod exact {
     }
 
     /// `a + b` as the sum and its exact error.
-    fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    pub(super) fn two_sum(a: f64, b: f64) -> (f64, f64) {
         let x = a + b;
         let b_virt = x - a;
         let a_virt = x - b_virt;
@@ -1248,7 +1838,7 @@ mod exact {
     }
 
     /// `a · b` as the product and its exact error.
-    fn two_product(a: f64, b: f64) -> (f64, f64) {
+    pub(super) fn two_product(a: f64, b: f64) -> (f64, f64) {
         let x = a * b;
         let (a_hi, a_lo) = split(a);
         let (b_hi, b_lo) = split(b);
@@ -1756,13 +2346,19 @@ mod tests {
     fn the_lu_solves_a_small_system() {
         // 3x + y = 7; x + 2y = 8 → x = 1.2, y = 3.4
         let mut a = vec![3.0, 1.0, 1.0, 2.0];
+        let piv = lu_factor(&mut a, 2).unwrap();
         let mut b = vec![7.0, 8.0];
-        lu_solve(&mut a, &mut b, 2).unwrap();
+        lu_solve_factored(&a, &piv, &mut b, 2).unwrap();
         assert!((b[0] - 1.2).abs() <= 1e-15 && (b[1] - 3.4).abs() <= 1e-15);
+        // The transposed solve: Aᵀ·y = b.
+        let mut y = vec![7.0, 8.0];
+        lu_solve_transposed(&a, &piv, &mut y, 2);
+        assert!(
+            (3.0 * y[0] + y[1] - 7.0).abs() <= 1e-14 && (y[0] + 2.0 * y[1] - 8.0).abs() <= 1e-14
+        );
         // A singular matrix is rejected.
         let mut a = vec![1.0, 2.0, 2.0, 4.0];
-        let mut b = vec![1.0, 2.0];
-        assert!(lu_solve(&mut a, &mut b, 2).is_err());
+        assert!(lu_factor(&mut a, 2).is_err());
     }
 
     #[test]
