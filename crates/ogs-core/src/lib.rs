@@ -464,6 +464,39 @@ fn is_global_tension(warnings: &[String]) -> bool {
         .any(|w| w == "negative_lambda" || w == "negative_effective_normal_major")
 }
 
+/// The `fos` of a result only when it is a result: `Converged`, finite and positive (the rule of the search).
+fn converged_fos_of(result: &methods::MethodResult) -> Option<f64> {
+    (result.status == SolveStatus::Converged && result.fos.is_finite() && result.fos > 0.0)
+        .then_some(result.fos)
+}
+
+/// The codes of the non-circular search of a report, in a fixed order (F6.7, F6.10 point 8, E16s, E16x, F7):
+/// `non_circular_large_change` when the final factor is more than 15 % below the seed circle, `non_circular_not_refined`
+/// when no polyline was admissible, `non_circular_global_no_candidates` when the global stage left no eligible candidate,
+/// and `non_circular_global_tension_rejected` when it rejected candidates by global tension. `converged_fos` is the
+/// final factor of the method ([`converged_fos_of`]). The path with a drawdown and the one without use the same rule
+/// (E20c §6: the early return of the drawdown used to drop them).
+fn non_circular_notes(
+    search: Option<&search::SearchStats>,
+    global_tension: bool,
+    converged_fos: Option<f64>,
+) -> impl Iterator<Item = &'static str> {
+    let nc = search.and_then(|s| s.non_circular);
+    let large_change = nc.is_some_and(|nc| {
+        converged_fos.is_some_and(|fos| nc.seed_fos > 0.0 && (nc.seed_fos - fos) / nc.seed_fos > 0.15)
+    });
+    let not_refined = nc.is_some_and(|nc| nc.evaluated == 0);
+    let no_candidates = nc.and_then(|nc| nc.global).is_some_and(|g| g.eligible == 0);
+    [
+        large_change.then_some(noncircular::NON_CIRCULAR_LARGE_CHANGE),
+        not_refined.then_some(noncircular::NON_CIRCULAR_NOT_REFINED),
+        no_candidates.then_some("non_circular_global_no_candidates"),
+        global_tension.then_some("non_circular_global_tension_rejected"),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 pub(crate) fn analyze_method(
     model: &Model,
     pm: &PreparedModel,
@@ -761,7 +794,7 @@ pub(crate) fn analyze_method(
         })
         .map_err(|e| e.into_ogs(model))?;
         return Ok(drawdown_report(
-            model, analysis, pm, method, &surface, search, outcome,
+            model, analysis, pm, method, &surface, search, global_tension_note, outcome,
         ));
     }
 
@@ -902,22 +935,9 @@ pub(crate) fn analyze_method(
             .collect(),
         None => Vec::new(),
     };
-    // F6.7 and F6.10 (point 8, E16s): the non-circular search lowered the FS more than 15 % below its seed circle.
-    let large_change = search
-        .as_ref()
-        .and_then(|s| s.non_circular)
-        .is_some_and(|nc| {
-            result.status == SolveStatus::Converged
-                && result.fos.is_finite()
-                && result.fos > 0.0
-                && nc.seed_fos > 0.0
-                && (nc.seed_fos - result.fos) / nc.seed_fos > 0.15
-        });
-    // E16x: the non-circular search was asked for and no polyline was admissible: the result is the circle.
-    let not_refined = search
-        .as_ref()
-        .and_then(|s| s.non_circular)
-        .is_some_and(|nc| nc.evaluated == 0);
+    // F6.7 and F6.10 (point 8, E16s), E16x and F7: the codes of the non-circular search, the same ones with a drawdown
+    // (`drawdown_report`, E20c §6).
+    let converged_fos = converged_fos_of(&result);
     for code in sliced
         .notes
         .into_iter()
@@ -929,17 +949,7 @@ pub(crate) fn analyze_method(
                 .nonpositive_stress
                 .then(|| shansep::SHANSEP_NONPOSITIVE_STRESS.to_string()),
         )
-        .chain(large_change.then(|| noncircular::NON_CIRCULAR_LARGE_CHANGE.to_string()))
-        .chain(not_refined.then(|| noncircular::NON_CIRCULAR_NOT_REFINED.to_string()))
-        .chain(
-            search
-                .as_ref()
-                .and_then(|s| s.non_circular)
-                .and_then(|s| s.global)
-                .is_some_and(|g| g.eligible == 0)
-                .then(|| "non_circular_global_no_candidates".to_string()),
-        )
-        .chain(global_tension_note.then(|| "non_circular_global_tension_rejected".to_string()))
+        .chain(non_circular_notes(search.as_ref(), global_tension_note, converged_fos).map(str::to_string))
     {
         if !warnings.contains(&code) {
             warnings.push(code);
@@ -991,6 +1001,7 @@ fn drawdown_report(
     method: MethodKind,
     surface: &Surface,
     search: Option<search::SearchStats>,
+    global_tension_note: bool,
     outcome: drawdown::SurfaceOutcome,
 ) -> MethodReport {
     let drawdown::SurfaceOutcome {
@@ -1002,18 +1013,20 @@ fn drawdown_report(
         truncated,
     } = outcome;
     // E13k: a converged Spencer or Morgenstern-Price whose interslice shear exceeds the strength of the faces.
-    if let Some(ratio) =
-        interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
+    if let Some(ratio) = interslice_shear_ratio_of(pm, method, analysis.interslice.as_ref(), &slices, &result)
         && ratio > methods::INTERSLICE_SHEAR_LIMIT
     {
         result
             .warnings
             .push(methods::INTERSLICE_SHEAR_MESSAGE.to_string());
     }
+    // E20c §6: the codes of the non-circular search, as in `analyze_method` without a drawdown.
+    let converged_fos = converged_fos_of(&result);
     let mut warnings: Vec<String> = Vec::new();
     for code in notes.into_iter().chain(
         uses_default_water_unit_weight(model).then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
-    ) {
+    ).chain(non_circular_notes(search.as_ref(), global_tension_note, converged_fos).map(str::to_string))
+    {
         if !warnings.contains(&code) {
             warnings.push(code);
         }
@@ -1050,10 +1063,8 @@ fn drawdown_report(
         interslice: interslice_report(analysis, method),
         reinforcement_forces: Vec::new(),
         tension_crack: None,
-        strength: (!strength.is_empty()).then_some(report::StrengthReport {
-            passes: None,
-            slices: strength,
-        }),
+        // E20c §6: the whole strength report of the governing stage, with its passes (F8.10).
+        strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: Some(report),
     }
 }

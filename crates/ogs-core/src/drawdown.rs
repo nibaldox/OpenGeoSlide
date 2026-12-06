@@ -546,9 +546,9 @@ pub(crate) struct SurfaceOutcome {
     /// loads outside the mass, the rigid wall, the ends of a searched surface), then the notes of the slicing (E10a),
     /// the note of SHANSEP, the warnings of §7 and the informative note.
     pub notes: Vec<String>,
-    /// The entries of `MethodReport.strength` of the governing stage: the loop of σ′n and the SHANSEP bases (F8.10), in
-    /// the order of the index; empty without them.
-    pub strength: Vec<SliceStrength>,
+    /// The entries of `MethodReport.strength` of the governing stage: the loop of σ′n with its passes and the SHANSEP
+    /// bases (F8.10), in the order of the index; empty without them.
+    pub strength: crate::report::StrengthReport,
     /// The slicing of the governing stage truncated the mass (E10a, `truncated_mass`): the surface of the report is the
     /// analysed range, as in `analyze_method` (E13l-7).
     pub truncated: bool,
@@ -790,18 +790,21 @@ fn model_notes(
     notes
 }
 
-/// The strength entries of the governing stage: the ones of the loop of σ′n and the SHANSEP bases, in the order of
-/// the index (as `analyze_method` does with `StrengthReport`).
-fn strength_entries(
+/// The strength report of the governing stage (E20c §6, F8.10): the passes of the loop of σ′n and its entries, plus the
+/// SHANSEP bases, in the order of the index (as `analyze_method` does). The passes used to be dropped here.
+fn strength_report(
     loop_report: &crate::report::StrengthReport,
     shansep: &[SliceStrength],
-) -> Vec<SliceStrength> {
+) -> crate::report::StrengthReport {
     let mut slices = loop_report.slices.clone();
     if !shansep.is_empty() {
         slices.extend(shansep.iter().cloned());
         slices.sort_by_key(SliceStrength::index);
     }
-    slices
+    crate::report::StrengthReport {
+        passes: loop_report.passes,
+        slices,
+    }
 }
 
 /// Pushes `code` at the end of `notes` when it is not there yet.
@@ -864,7 +867,7 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
     let truncated = !slicing_notes.is_empty();
     let (result, loop_report) =
         crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
-    let strength = strength_entries(&loop_report, &shansep.slices);
+    let strength = strength_report(&loop_report, &shansep.slices);
     let mut notes = model_notes(req, &after_pm, &slices, ponded);
     for code in slicing_notes {
         push_once(&mut notes, &code);
@@ -1006,7 +1009,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             result,
             slices: before,
             notes: stage_notes,
-            strength: strength_entries(&loop1, &shansep_before.slices),
+            strength: strength_report(&loop1, &shansep_before.slices),
             truncated: !cut_before_notes.is_empty(),
         });
     }
@@ -1150,7 +1153,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
         });
     }
 
-    let strength = strength_entries(&loop_report, &shansep_after.slices);
+    let strength = strength_report(&loop_report, &shansep_after.slices);
     let mut notes_out = model_notes(req, &after_pm, &reported, ponded_after);
     for code in notes {
         push_once(&mut notes_out, &code);
