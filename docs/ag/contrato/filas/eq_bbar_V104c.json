@@ -1,0 +1,143 @@
+{
+  "id": "eq_bbar_V104c",
+  "capability": "bbar",
+  "gate": "equilibrium",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "eq_bbar_V104c",
+      "title": "V104c con B̄: Spencer y Morgenstern-Price",
+      "notes": "Fila AG-1 eq_bbar_V104c: residuo global independiente de Spencer y M-P en el círculo fijo."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 5.0],
+        [23.6, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["spencer", "morgenstern_price"],
+      "slices": 50,
+      "tolerance": 1e-09,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 11.800989110453072,
+        "yc": 7.706915911190082,
+        "r": 3.706915909548256
+      }
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "q_cresta",
+        "x1": 13.0,
+        "x2": 20.6,
+        "q": 10.0,
+        "excess_pore_pressure": true
+      }
+    ]
+  },
+  "methods": ["spencer", "morgenstern_price"],
+  "residual_tol": 1e-06,
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 50,
+      "method": "Spencer / Morgenstern-Price",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 11.800989110453072,
+        "yc": 7.706915911190082,
+        "r": 3.706915909548256
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12,
+      "fos_por_metodo": {
+        "spencer": 1.4611121404,
+        "morgenstern_price": 1.4615678816
+      },
+      "nota": "spencer = Morgenstern-Price con función constante; morgenstern_price = half-sine"
+    },
+    "fos": null,
+    "n_slices": null
+  },
+  "published": null,
+  "prototype": null,
+  "provenance": "X56_run.py sec_bbar (bbar_V104c); F10.11 (equilibrio)",
+  "notes": "No se asevera el FS: la puerta pide un residuo global independiente < 1e-6 con cada método. Cifras de cSlope con N = 50 solo informativas."
+}

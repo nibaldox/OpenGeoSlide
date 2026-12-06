@@ -1,0 +1,124 @@
+{
+  "id": "hu_fuera_de_rango",
+  "capability": "hu",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "hu_fuera_de_rango",
+      "title": "Hu automático con la línea más corta que la superficie",
+      "notes": "Fila AG-1 hu_fuera_de_rango (X56_run.py sec_hu): la línea cubre x = 11,6-31,6; fuera se prolonga en horizontal (α = 0)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "soil_1",
+        "name": "Soil 1",
+        "model": "mohr_coulomb",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": 19.51026,
+        "cohesion": 23.94013,
+        "friction_angle": 14.0,
+        "ru": null,
+        "hu": "auto"
+      },
+      {
+        "id": "soil_2_zero_strength",
+        "name": "Soil 2 (zero strength)",
+        "model": "undrained",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": null,
+        "undrained_strength": 0.0,
+        "strength_datum": 0.0,
+        "strength_gradient": 0.0,
+        "ru": null
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil_2_zero_strength",
+        "polygon": [
+          [30.7848, 26.8224],
+          [42.0624, 31.3944],
+          [60.96, 33.528],
+          [60.96, 30.1752]
+        ]
+      },
+      {
+        "material": "soil_1",
+        "polygon": [
+          [60.96, 30.1752],
+          [60.96, 23.1648],
+          [49.0728, 17.6784],
+          [40.5384, 17.0688],
+          [34.4424, 19.5072],
+          [28.6512, 19.812],
+          [23.7744, 17.0688],
+          [15.5448, 7.9248],
+          [8.8392, 7.3152],
+          [0.0, 4.572],
+          [0.0, 20.7264],
+          [6.7056, 20.4216],
+          [11.5824, 19.2024],
+          [19.2024, 22.2504],
+          [30.7848, 26.8224]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [11.5824, 19.2024],
+        [31.635192, 24.999696]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 18.1417,
+        "yc": 66.81521,
+        "r": 48.06086
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.4435593507,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 18.1417,
+        "yc": 66.81521,
+        "r": 48.06086
+      },
+      "porePressureHead": "phreatic-correction",
+      "tolerance": 1e-12
+    },
+    "fos": 1.4435593507,
+    "n_slices": 399
+  },
+  "published": null,
+  "prototype": {
+    "fos": 1.4436399214,
+    "n_slices": 411
+  },
+  "provenance": "X56_run.py sec_hu (hu_fuera_de_rango)",
+  "notes": "Fuera del rango de la línea: prolongación horizontal y aviso de prolongación (F10.2.3); los vértices de la línea son bordes de dovela (F10.2.4)."
+}

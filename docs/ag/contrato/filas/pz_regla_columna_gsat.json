@@ -1,0 +1,140 @@
+{
+  "id": "pz_regla_columna_gsat",
+  "capability": "piezometrics",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pz_regla_columna_gsat",
+      "title": "Regla de la columna γsat: cada tramo pesa γsat bajo la línea de su material",
+      "notes": "Fila AG-1 pz_regla_columna_gsat (X56_run.py sec_pz). Círculo que cruza el contacto A/B del modelo «2u»."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "colgado_A"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null,
+        "piezometric": "depres_B"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [66.0, 40.0],
+          [138, 120.0],
+          [260, 120.0],
+          [260, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, 0],
+          [30, 0],
+          [66.0, 40.0],
+          [260, 40.0],
+          [260, -80.0],
+          [0, -80.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 6.0],
+        [260, 6.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "colgado_A",
+          "line": [
+            [0, 6.0],
+            [35.4, 6.0],
+            [60, 25.0],
+            [100, 66.0],
+            [138, 110.0],
+            [260, 118.0]
+          ]
+        },
+        {
+          "id": "depres_B",
+          "line": [
+            [0, 6.0],
+            [35.4, 6.0],
+            [90, 22.0],
+            [160, 34.0],
+            [260, 36.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 0.9253609413,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12
+    },
+    "fos": 0.9253609413,
+    "n_slices": 402
+  },
+  "published": null,
+  "prototype": {
+    "fos": 0.9254246319,
+    "n_slices": 405,
+    "fos_regla_base": 0.9262815411,
+    "desv_regla_base": 0.0009948548
+  },
+  "provenance": "X56_run.py sec_pz (pz_regla_columna_gsat)",
+  "notes": "Con N = 400 la regla «tramo» queda en el piso (F10.2.5); la alternativa «línea de la base» (cifra en `prototype.fos_regla_base`) queda ≈ 15 veces más arriba."
+}

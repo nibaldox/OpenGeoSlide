@@ -1,0 +1,223 @@
+{
+  "id": "id_espejo_lineas",
+  "capability": "piezometrics",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "id_espejo_lineas",
+      "title": "Pared de rajo «2u» con líneas por material, espejo x -> −x",
+      "notes": "Fila AG-1 id_espejo_lineas: espejo x -> −x del modelo de referencia (`identity.reference_model`)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "colgado_A"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null,
+        "piezometric": "depres_B"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [-260, 40.0],
+          [-260, 120.0],
+          [-138, 120.0],
+          [-66.0, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, -80.0],
+          [-260, -80.0],
+          [-260, 40.0],
+          [-66.0, 40.0],
+          [-30, 0],
+          [0, 0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [-260, 6.0],
+        [0, 6.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "colgado_A",
+          "line": [
+            [-260, 118.0],
+            [-138, 110.0],
+            [-100, 66.0],
+            [-60, 25.0],
+            [-35.4, 6.0],
+            [0, 6.0]
+          ]
+        },
+        {
+          "id": "depres_B",
+          "line": [
+            [-260, 36.0],
+            [-160, 34.0],
+            [-90, 22.0],
+            [-35.4, 6.0],
+            [0, 6.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": -22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      }
+    }
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "id_espejo_lineas",
+        "title": "Pared de rajo «2u» con líneas por material (referencia del espejo)",
+        "notes": "Referencia de id_espejo_lineas."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "unidad_A",
+          "name": "Unidad A, roca competente",
+          "model": "mohr_coulomb",
+          "unit_weight": 26.0,
+          "unit_weight_sat": 26.4,
+          "cohesion": 250.0,
+          "friction_angle": 40.0,
+          "ru": null,
+          "piezometric": "colgado_A"
+        },
+        {
+          "id": "unidad_B",
+          "name": "Unidad B, roca argilizada",
+          "model": "mohr_coulomb",
+          "unit_weight": 22.0,
+          "unit_weight_sat": 23.2,
+          "cohesion": 45.0,
+          "friction_angle": 26.0,
+          "ru": null,
+          "piezometric": "depres_B"
+        }
+      ],
+      "regions": [
+        {
+          "material": "unidad_A",
+          "polygon": [
+            [66.0, 40.0],
+            [138, 120.0],
+            [260, 120.0],
+            [260, 40.0]
+          ]
+        },
+        {
+          "material": "unidad_B",
+          "polygon": [
+            [0, 0],
+            [30, 0],
+            [66.0, 40.0],
+            [260, 40.0],
+            [260, -80.0],
+            [0, -80.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.81,
+        "piezometric_line": [
+          [0, 6.0],
+          [260, 6.0]
+        ],
+        "piezometrics": [
+          {
+            "id": "colgado_A",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [60, 25.0],
+              [100, 66.0],
+              [138, 110.0],
+              [260, 118.0]
+            ]
+          },
+          {
+            "id": "depres_B",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [90, 22.0],
+              [160, 34.0],
+              [260, 36.0]
+            ]
+          }
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 22.3125,
+          "yc": 72.66709064732963,
+          "r": 73.07256476930874
+        }
+      }
+    },
+    "compare": "fos_rel",
+    "tol": 1e-09
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 0.9274266745,
+    "n_slices": 55,
+    "fos_referencia": 0.9274266745,
+    "dif_rel": 0.0
+  },
+  "provenance": "F10.11 (espejo); X56_run.py mina_rows",
+  "notes": "El espejo invierte el orden de cada línea (por defecto y por material) para que x crezca."
+}

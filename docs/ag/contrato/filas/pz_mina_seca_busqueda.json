@@ -1,0 +1,153 @@
+{
+  "id": "pz_mina_seca_busqueda",
+  "capability": "piezometrics",
+  "gate": "diagnostic",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pz_mina_seca_busqueda",
+      "title": "Pared de rajo sintética «seca», búsqueda",
+      "notes": "Fila AG-1 pz_mina_seca_busqueda (X56_run.py sec_pz): búsqueda circular 20×20×20 con refinamiento (la de cSlope por omisión en X56), 50 dovelas."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "dry"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null
+      },
+      {
+        "id": "unidad_C",
+        "name": "Unidad C, roca intermedia",
+        "model": "mohr_coulomb",
+        "unit_weight": 24.0,
+        "unit_weight_sat": 24.8,
+        "cohesion": 90.0,
+        "friction_angle": 33.0,
+        "ru": null,
+        "piezometric": "depres_C"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [66.0, 40.0],
+          [138, 120.0],
+          [260, 120.0],
+          [260, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_C",
+        "polygon": [
+          [66.0, 40.0],
+          [260, 40.0],
+          [260, 0.0],
+          [30, 0.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, 0],
+          [30, 0],
+          [260, 0.0],
+          [260, -80.0],
+          [0, -80.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 5.0],
+        [90, 5.0],
+        [260, 40.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "depres_C",
+          "line": [
+            [0, 5.0],
+            [34.5, 5.0],
+            [80, 30.0],
+            [160, 38.0],
+            [260, 40.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "search": {
+        "type": "circular_entry_exit",
+        "n_entry": 20,
+        "n_exit": 20,
+        "n_radius": 20,
+        "max_radius_factor": 5.0,
+        "min_width": null,
+        "refine": true
+      }
+    }
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 50,
+      "method": "Bishop",
+      "surface": "búsqueda circular de cSlope",
+      "porePressureHead": "vertical",
+      "circle": {
+        "xc": 34.07610200056851,
+        "yc": 120.42787987482996,
+        "r": 124.81587127934803
+      },
+      "tolerance": 1e-05
+    },
+    "fos": 1.1762650778,
+    "n_slices": 59
+  },
+  "published": null,
+  "prototype": {
+    "fos": 1.1749420313,
+    "n_slices": 50,
+    "circulo": {
+      "xc": 30.784307482909924,
+      "yc": 120.54793965549345,
+      "r": 124.41654416518918
+    },
+    "evaluaciones": 120,
+    "fos_cslope_en_su_circulo": 1.172281766,
+    "desv_en_circulo_del_prototipo": 0.0022693053,
+    "desv_vs_busqueda_cslope": -0.0011247861
+  },
+  "provenance": "X56_run.py sec_pz (pz_mina_seca_busqueda)",
+  "notes": "Búsqueda minera: se corre y se imprime; no se asevera (F10.11). Mínimo local del prototipo por Nelder-Mead desde el círculo crítico de cSlope."
+}

@@ -1,0 +1,145 @@
+{
+  "id": "hu_V082a",
+  "capability": "hu",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "hu_V082a",
+      "title": "V082a (Slide2 #27): Hu automático",
+      "notes": "Fila AG-1 hu_V082a (X56_run.py sec_hu). Círculo fijo del caso; Hu `auto` = `phreatic-correction` de cSlope."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "soil_1",
+        "name": "Soil 1",
+        "model": "mohr_coulomb",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": 19.51026,
+        "cohesion": 23.94013,
+        "friction_angle": 14.0,
+        "ru": null,
+        "hu": "auto"
+      },
+      {
+        "id": "soil_2_zero_strength",
+        "name": "Soil 2 (zero strength)",
+        "model": "undrained",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": null,
+        "undrained_strength": 0.0,
+        "strength_datum": 0.0,
+        "strength_gradient": 0.0,
+        "ru": null
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil_1",
+        "polygon": [
+          [30.7848, 26.8224],
+          [42.0624, 31.3944],
+          [60.96, 33.528],
+          [60.96, 30.1752]
+        ]
+      },
+      {
+        "material": "soil_1",
+        "polygon": [
+          [60.96, 30.1752],
+          [60.96, 23.1648],
+          [49.0728, 17.6784],
+          [40.5384, 17.0688],
+          [34.4424, 19.5072],
+          [28.6512, 19.812],
+          [23.7744, 17.0688],
+          [15.5448, 7.9248],
+          [8.8392, 7.3152],
+          [0.0, 4.572],
+          [0.0, 20.7264],
+          [6.7056, 20.4216],
+          [11.5824, 19.2024],
+          [19.2024, 22.2504],
+          [30.7848, 26.8224]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 20.7264],
+        [6.7056, 20.4216],
+        [11.5824, 19.2024],
+        [19.2024, 22.2504],
+        [25.28316, 23.798784],
+        [31.635192, 24.999696],
+        [37.081968, 25.749504],
+        [42.553128, 26.496264],
+        [60.96, 28.28544]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 18.1417,
+        "yc": 66.81521,
+        "r": 48.06086
+      },
+      "tension_crack": {
+        "depth": 3.3528,
+        "water_fill": 0.0
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.5337287236,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 18.1417,
+        "yc": 66.81521,
+        "r": 48.06086
+      },
+      "porePressureHead": "phreatic-correction",
+      "tolerance": 1e-12,
+      "corpus": {
+        "problem": "V082a",
+        "fos": 1.5337287236,
+        "dev_rel": 0.0,
+        "flag_threshold": 1e-05
+      }
+    },
+    "fos": 1.5337287236,
+    "n_slices": 401
+  },
+  "published": {
+    "value": 1.532,
+    "source": "Slide2, manual de verificación, problema 27 (Sharma 1996), tabla 27.4 (grieta seca de 11 ft)",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.5338088171,
+    "n_slices": 412
+  },
+  "provenance": "X56_run.py sec_hu (hu_V082a)",
+  "notes": "V082a hoy corre con la altura vertical y la nota PHREATIC_NOTE; con Hu `auto` pasa a v0.10. Grieta seca de 11 ft en `analysis.tension_crack`."
+}

@@ -1,0 +1,157 @@
+{
+  "id": "pub_bbar_V104d_busqueda",
+  "capability": "bbar",
+  "gate": "published",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pub_bbar_V104d_busqueda",
+      "title": "V104d: B̄, búsqueda del caso",
+      "notes": "Fila AG-1 pub_bbar_V104d_busqueda; modelo de bbar_V104d con la búsqueda que usa hoy V104a (20×20×20, refine)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": 0.4,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 5.0],
+        [23.6, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "search": {
+        "type": "circular_entry_exit",
+        "n_entry": 20,
+        "n_exit": 20,
+        "n_radius": 20,
+        "max_radius_factor": 5.0,
+        "min_width": null,
+        "refine": true
+      }
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "q_cresta",
+        "x1": 13.0,
+        "x2": 20.6,
+        "q": 10.0,
+        "excess_pore_pressure": true
+      }
+    ]
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.33,
+    "rel_tol": 0.02
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 50,
+      "method": "Bishop",
+      "surface": "búsqueda circular de cSlope",
+      "porePressureHead": "vertical",
+      "circle": {
+        "xc": 11.801823643773945,
+        "yc": 7.757833179006793,
+        "r": 3.5295233317842825
+      },
+      "tolerance": 1e-05
+    },
+    "fos": 1.3323266661,
+    "n_slices": 54
+  },
+  "published": {
+    "value": 1.33,
+    "source": "Tutorial de B̄ de Slide2 (programa comercial A)",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.3328760894,
+    "n_slices": 50,
+    "circulo": {
+      "xc": 11.80059149132259,
+      "yc": 7.767057690640604,
+      "r": 3.540394617955079
+    },
+    "evaluaciones": 82
+  },
+  "provenance": "X56_run.py sec_bbar (bbar_V104d: minimo_local_con_B)",
+  "notes": "Búsqueda circular del caso V104a (50 dovelas). El mínimo local del prototipo parte del círculo crítico de cSlope."
+}

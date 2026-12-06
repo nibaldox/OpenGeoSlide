@@ -1,0 +1,424 @@
+{
+  "id": "mono_linea_mina_2u",
+  "capability": "piezometrics",
+  "gate": "monotonic",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "mono_linea_mina_2u",
+      "title": "Pared «2u» con la línea de la unidad B subida 0 m",
+      "notes": "Fila AG-1 mono_linea_mina_2u: línea `depres_B` desplazada +0 m (serie 0, 8, 16)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "colgado_A"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null,
+        "piezometric": "depres_B"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [66.0, 40.0],
+          [138, 120.0],
+          [260, 120.0],
+          [260, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, 0],
+          [30, 0],
+          [66.0, 40.0],
+          [260, 40.0],
+          [260, -80.0],
+          [0, -80.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 6.0],
+        [260, 6.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "colgado_A",
+          "line": [
+            [0, 6.0],
+            [35.4, 6.0],
+            [60, 25.0],
+            [100, 66.0],
+            [138, 110.0],
+            [260, 118.0]
+          ]
+        },
+        {
+          "id": "depres_B",
+          "line": [
+            [0, 6.0],
+            [35.4, 6.0],
+            [90, 22.0],
+            [160, 34.0],
+            [260, 36.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 22.3125,
+        "yc": 72.66709064732963,
+        "r": 73.07256476930874
+      }
+    }
+  },
+  "series": [
+    {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "mono_linea_mina_2u",
+        "title": "Pared «2u» con la línea de la unidad B subida 0 m",
+        "notes": "Fila AG-1 mono_linea_mina_2u: línea `depres_B` desplazada +0 m (serie 0, 8, 16)."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "unidad_A",
+          "name": "Unidad A, roca competente",
+          "model": "mohr_coulomb",
+          "unit_weight": 26.0,
+          "unit_weight_sat": 26.4,
+          "cohesion": 250.0,
+          "friction_angle": 40.0,
+          "ru": null,
+          "piezometric": "colgado_A"
+        },
+        {
+          "id": "unidad_B",
+          "name": "Unidad B, roca argilizada",
+          "model": "mohr_coulomb",
+          "unit_weight": 22.0,
+          "unit_weight_sat": 23.2,
+          "cohesion": 45.0,
+          "friction_angle": 26.0,
+          "ru": null,
+          "piezometric": "depres_B"
+        }
+      ],
+      "regions": [
+        {
+          "material": "unidad_A",
+          "polygon": [
+            [66.0, 40.0],
+            [138, 120.0],
+            [260, 120.0],
+            [260, 40.0]
+          ]
+        },
+        {
+          "material": "unidad_B",
+          "polygon": [
+            [0, 0],
+            [30, 0],
+            [66.0, 40.0],
+            [260, 40.0],
+            [260, -80.0],
+            [0, -80.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.81,
+        "piezometric_line": [
+          [0, 6.0],
+          [260, 6.0]
+        ],
+        "piezometrics": [
+          {
+            "id": "colgado_A",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [60, 25.0],
+              [100, 66.0],
+              [138, 110.0],
+              [260, 118.0]
+            ]
+          },
+          {
+            "id": "depres_B",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [90, 22.0],
+              [160, 34.0],
+              [260, 36.0]
+            ]
+          }
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 22.3125,
+          "yc": 72.66709064732963,
+          "r": 73.07256476930874
+        }
+      }
+    },
+    {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "mono_linea_mina_2u",
+        "title": "Pared «2u» con la línea de la unidad B subida 8 m",
+        "notes": "Fila AG-1 mono_linea_mina_2u: línea `depres_B` desplazada +8 m (serie 0, 8, 16)."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "unidad_A",
+          "name": "Unidad A, roca competente",
+          "model": "mohr_coulomb",
+          "unit_weight": 26.0,
+          "unit_weight_sat": 26.4,
+          "cohesion": 250.0,
+          "friction_angle": 40.0,
+          "ru": null,
+          "piezometric": "colgado_A"
+        },
+        {
+          "id": "unidad_B",
+          "name": "Unidad B, roca argilizada",
+          "model": "mohr_coulomb",
+          "unit_weight": 22.0,
+          "unit_weight_sat": 23.2,
+          "cohesion": 45.0,
+          "friction_angle": 26.0,
+          "ru": null,
+          "piezometric": "depres_B"
+        }
+      ],
+      "regions": [
+        {
+          "material": "unidad_A",
+          "polygon": [
+            [66.0, 40.0],
+            [138, 120.0],
+            [260, 120.0],
+            [260, 40.0]
+          ]
+        },
+        {
+          "material": "unidad_B",
+          "polygon": [
+            [0, 0],
+            [30, 0],
+            [66.0, 40.0],
+            [260, 40.0],
+            [260, -80.0],
+            [0, -80.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.81,
+        "piezometric_line": [
+          [0, 6.0],
+          [260, 6.0]
+        ],
+        "piezometrics": [
+          {
+            "id": "colgado_A",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [60, 25.0],
+              [100, 66.0],
+              [138, 110.0],
+              [260, 118.0]
+            ]
+          },
+          {
+            "id": "depres_B",
+            "line": [
+              [0, 14.0],
+              [35.4, 14.0],
+              [90, 30.0],
+              [160, 42.0],
+              [260, 44.0]
+            ]
+          }
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 22.3125,
+          "yc": 72.66709064732963,
+          "r": 73.07256476930874
+        }
+      }
+    },
+    {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "mono_linea_mina_2u",
+        "title": "Pared «2u» con la línea de la unidad B subida 16 m",
+        "notes": "Fila AG-1 mono_linea_mina_2u: línea `depres_B` desplazada +16 m (serie 0, 8, 16)."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "unidad_A",
+          "name": "Unidad A, roca competente",
+          "model": "mohr_coulomb",
+          "unit_weight": 26.0,
+          "unit_weight_sat": 26.4,
+          "cohesion": 250.0,
+          "friction_angle": 40.0,
+          "ru": null,
+          "piezometric": "colgado_A"
+        },
+        {
+          "id": "unidad_B",
+          "name": "Unidad B, roca argilizada",
+          "model": "mohr_coulomb",
+          "unit_weight": 22.0,
+          "unit_weight_sat": 23.2,
+          "cohesion": 45.0,
+          "friction_angle": 26.0,
+          "ru": null,
+          "piezometric": "depres_B"
+        }
+      ],
+      "regions": [
+        {
+          "material": "unidad_A",
+          "polygon": [
+            [66.0, 40.0],
+            [138, 120.0],
+            [260, 120.0],
+            [260, 40.0]
+          ]
+        },
+        {
+          "material": "unidad_B",
+          "polygon": [
+            [0, 0],
+            [30, 0],
+            [66.0, 40.0],
+            [260, 40.0],
+            [260, -80.0],
+            [0, -80.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.81,
+        "piezometric_line": [
+          [0, 6.0],
+          [260, 6.0]
+        ],
+        "piezometrics": [
+          {
+            "id": "colgado_A",
+            "line": [
+              [0, 6.0],
+              [35.4, 6.0],
+              [60, 25.0],
+              [100, 66.0],
+              [138, 110.0],
+              [260, 118.0]
+            ]
+          },
+          {
+            "id": "depres_B",
+            "line": [
+              [0, 22.0],
+              [35.4, 22.0],
+              [90, 38.0],
+              [160, 50.0],
+              [260, 52.0]
+            ]
+          }
+        ]
+      },
+      "slope": {
+        "direction": "auto"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 22.3125,
+          "yc": 72.66709064732963,
+          "r": 73.07256476930874
+        }
+      }
+    }
+  ],
+  "expect": "non_increasing",
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos_series": [0.9274266745, 0.7900528935, 0.6167979742],
+    "n_slices": 50
+  },
+  "provenance": "X56_run.py mine_wall/mina_rows (pz_mina_2u_fijo)",
+  "notes": "La línea propia de la unidad B sube 0, 8 y 16 m: más presión y más γsat; el FS no crece (círculo fijo)."
+}

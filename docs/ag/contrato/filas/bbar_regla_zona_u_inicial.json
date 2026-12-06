@@ -1,0 +1,192 @@
+{
+  "id": "bbar_regla_zona_u_inicial",
+  "capability": "bbar",
+  "gate": "diagnostic",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "bbar_regla_zona_u_inicial",
+      "title": "V104b con la freática en y = 4,3: regla de zona de B̄",
+      "notes": "Fila AG-1 bbar_regla_zona_u_inicial (X56_run.py sec_bbar). El modelo es el paso b; las cifras de c y d están en `prototype.pasos`."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [10.0, 5.0],
+          [13.0, 7.0],
+          [20.6, 7.0],
+          [23.6, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [23.6, 4.0],
+          [23.6, 0.0],
+          [0.0, 0.0],
+          [0.0, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 5.0],
+          [10.0, 5.0],
+          [23.6, 5.0],
+          [23.6, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0, 4.3],
+        [23.6, 4.3]
+      ]
+    },
+    "slope": {
+      "direction": "right_to_left"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 11.499969494790653,
+        "yc": 7.430048593219422,
+        "r": 3.010384982851879
+      }
+    }
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 11.499969494790653,
+        "yc": 7.430048593219422,
+        "r": 3.010384982851879
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12,
+      "nota": "cSlope: regla solo en cargas"
+    },
+    "fos": 1.9633866419,
+    "n_slices": 399
+  },
+  "published": null,
+  "prototype": {
+    "fos": 2.7092162613,
+    "n_slices": 400,
+    "pasos": {
+      "b": {
+        "cslope_N400": 1.9633866419,
+        "circulo": {
+          "xc": 11.499969494790653,
+          "yc": 7.430048593219422,
+          "r": 3.010384982851879
+        },
+        "none": {
+          "fos": 1.9633960645,
+          "desv_vs_cslope": 4.8e-06
+        },
+        "load_only": {
+          "fos": 1.9633960645,
+          "desv_vs_cslope": 4.8e-06
+        },
+        "all": {
+          "fos": 2.7092162613,
+          "desv_vs_cslope": 0.37986895
+        }
+      },
+      "c": {
+        "cslope_N400": 1.6942649528,
+        "circulo": {
+          "xc": 11.660248295038704,
+          "yc": 7.693350626280337,
+          "r": 3.2671346728253403
+        },
+        "none": {
+          "fos": 1.6533126771,
+          "desv_vs_cslope": -0.02417112
+        },
+        "load_only": {
+          "fos": 1.6942638617,
+          "desv_vs_cslope": -6.4e-07
+        },
+        "all": {
+          "fos": 2.3220341537,
+          "desv_vs_cslope": 0.37052599
+        }
+      },
+      "d": {
+        "cslope_N400": 1.4426362113,
+        "circulo": {
+          "xc": 10.458843815119177,
+          "yc": 8.935655950573215,
+          "r": 3.9356559503707054
+        },
+        "none": {
+          "fos": 1.4426373292,
+          "desv_vs_cslope": 7.7e-07
+        },
+        "load_only": {
+          "fos": 1.4426373292,
+          "desv_vs_cslope": 7.7e-07
+        },
+        "all": {
+          "fos": 1.4426373292,
+          "desv_vs_cslope": 7.7e-07
+        }
+      }
+    }
+  },
+  "provenance": "X56_run.py sec_bbar (bbar_regla_zona_u_inicial)",
+  "notes": "Decisión del usuario → E20a (regla de zona de B̄). cSlope aplica «sin exceso donde u inicial ≤ 0» solo a las cargas; la opción recomendada la aplica también al relleno (zona `all`): en el paso b la diferencia es de ≈ +38 %. `none` = sin regla; `load_only` = cSlope; `all` = opción recomendada."
+}

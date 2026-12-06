@@ -1,0 +1,147 @@
+{
+  "id": "pub_hu_V082d_busqueda",
+  "capability": "hu",
+  "gate": "published",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pub_hu_V082d_busqueda",
+      "title": "V082d (Slide2 #27): Hu automático, búsqueda con límites de entrada y salida",
+      "notes": "Fila AG-1 pub_hu_V082d_busqueda (X56_run.py sec_hu): la búsqueda de V082d con límites de entrada y salida."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "soil_1",
+        "name": "Soil 1",
+        "model": "mohr_coulomb",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": 19.51026,
+        "cohesion": 23.94013,
+        "friction_angle": 14.0,
+        "ru": null,
+        "hu": "auto"
+      },
+      {
+        "id": "soil_2_zero_strength",
+        "name": "Soil 2 (zero strength)",
+        "model": "undrained",
+        "unit_weight": 18.28498,
+        "unit_weight_sat": null,
+        "undrained_strength": 0.0,
+        "strength_datum": 0.0,
+        "strength_gradient": 0.0,
+        "ru": null
+      }
+    ],
+    "regions": [
+      {
+        "material": "soil_2_zero_strength",
+        "polygon": [
+          [30.7848, 26.8224],
+          [42.0624, 31.3944],
+          [60.96, 33.528],
+          [60.96, 30.1752]
+        ]
+      },
+      {
+        "material": "soil_1",
+        "polygon": [
+          [60.96, 30.1752],
+          [60.96, 23.1648],
+          [49.0728, 17.6784],
+          [40.5384, 17.0688],
+          [34.4424, 19.5072],
+          [28.6512, 19.812],
+          [23.7744, 17.0688],
+          [15.5448, 7.9248],
+          [8.8392, 7.3152],
+          [0.0, 4.572],
+          [0.0, 20.7264],
+          [6.7056, 20.4216],
+          [11.5824, 19.2024],
+          [19.2024, 22.2504],
+          [30.7848, 26.8224]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [0.0, 20.7264],
+        [6.7056, 20.4216],
+        [11.5824, 19.2024],
+        [19.2024, 22.2504],
+        [25.28316, 23.798784],
+        [31.635192, 24.999696],
+        [37.081968, 25.749504],
+        [42.553128, 26.496264],
+        [60.96, 28.28544]
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-05,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "search": {
+        "type": "circular_entry_exit",
+        "n_entry": 20,
+        "n_exit": 20,
+        "n_radius": 20,
+        "max_radius_factor": 5.0,
+        "entry": [36.576, 54.864],
+        "exit": [11.5824, 21.336],
+        "min_width": null,
+        "refine": true
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.376,
+    "rel_tol": 0.02
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 50,
+      "method": "Bishop",
+      "surface": "búsqueda circular de cSlope",
+      "porePressureHead": "phreatic-correction",
+      "circle": {
+        "xc": 18.83613462940725,
+        "yc": 55.088941210041654,
+        "r": 36.61425822901352
+      },
+      "tolerance": 1e-05
+    },
+    "fos": 1.3693497544,
+    "n_slices": 51
+  },
+  "published": {
+    "value": 1.376,
+    "source": "Slide2, manual de verificación, problema 27 (Sharma 1996), tabla 27.3 (búsqueda)",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.3696705848,
+    "n_slices": 50,
+    "circulo": {
+      "xc": 18.84594835686108,
+      "yc": 55.179242586171554,
+      "r": 36.70101855704165
+    },
+    "evaluaciones": 100,
+    "fos_en_circulo_de_cslope": 1.4644670087
+  },
+  "provenance": "X56_run.py sec_hu (hu_V082d)",
+  "notes": "Búsqueda circular con límites de entrada y salida, 50 dovelas (como los casos del repo). El mínimo de cSlope con 8000 iteraciones queda bajo el publicado: es de la búsqueda, no de la regla de Hu."
+}

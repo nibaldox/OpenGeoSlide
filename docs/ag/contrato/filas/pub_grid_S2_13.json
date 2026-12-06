@@ -1,0 +1,173 @@
+{
+  "id": "pub_grid_S2_13",
+  "capability": "pore_grid",
+  "gate": "published",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pub_grid_S2_13",
+      "title": "Slide2 #13 (Cubzac-les-Ponts): grilla de presión de poros con TPS",
+      "notes": "Fila AG-1 pub_grid_S2_13 (X56_run.py sec_grid). Geometría pública del manual (Fig. 13.1: cresta 13,5 y pie 27, etiquetas redondeadas), 44 puntos de la Tabla 13.2."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "Embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 21.2,
+        "unit_weight_sat": null,
+        "cohesion": 0.0,
+        "friction_angle": 35.0,
+        "ru": null
+      },
+      {
+        "id": "upper_clay",
+        "name": "Upper Clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 15.5,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 24.0,
+        "ru": null,
+        "pore_grid": "g13"
+      },
+      {
+        "id": "lower_clay",
+        "name": "Lower Clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 15.5,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 28.4,
+        "ru": null,
+        "pore_grid": "g13"
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [0, 9],
+          [0, 13.5],
+          [20, 13.5],
+          [27, 9]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [0, 6],
+          [0, 9],
+          [44, 9],
+          [44, 6]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [0, 0],
+          [0, 6],
+          [44, 6],
+          [44, 0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 8],
+        [44, 8]
+      ],
+      "pore_grids": [
+        {
+          "id": "g13",
+          "quantity": "pore_pressure",
+          "points": [
+            [11.5, 4.5, 125],
+            [11.5, 5.3, 100],
+            [11.5, 6.8, 50],
+            [11.5, 7.2, 25],
+            [12.75, 3.35, 125],
+            [12.75, 5.2, 100],
+            [12.75, 6.8, 50],
+            [12.75, 7.2, 25],
+            [14, 2.3, 125],
+            [14, 5.1, 100],
+            [14, 6.8, 50],
+            [14, 7.2, 25],
+            [16, 2.3, 125],
+            [16, 5.2, 100],
+            [16, 6.8, 50],
+            [16, 7.2, 25],
+            [18, 2.3, 125],
+            [18, 5.3, 100],
+            [18, 6.8, 50],
+            [18, 7.2, 25],
+            [20, 1.15, 125],
+            [20, 4.85, 100],
+            [20, 6.8, 50],
+            [20, 7.2, 25],
+            [22, 0, 125],
+            [22, 4.4, 100],
+            [22, 6.8, 50],
+            [22, 7.2, 25],
+            [24.5, 3.75, 100],
+            [24.5, 6.45, 50],
+            [24.5, 7.2, 25],
+            [27, 3.1, 100],
+            [27, 6.1, 50],
+            [27, 7.2, 25],
+            [29.75, 1.55, 100],
+            [29.75, 5.55, 50],
+            [29.75, 7.2, 25],
+            [32.5, 0, 100],
+            [32.5, 5, 50],
+            [32.5, 7.2, 25],
+            [37.25, 4.7, 50],
+            [37.25, 6.85, 25],
+            [42, 4.4, 50],
+            [42, 6.5, 25]
+          ],
+          "interpolation": "tps",
+          "outside": "extrapolate"
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 25,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 25.74,
+        "yc": 14.65,
+        "r": 9.968
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.314,
+    "rel_tol": 0.01
+  },
+  "oracle": null,
+  "published": {
+    "value": 1.314,
+    "source": "Slide2, manual de verificación, problema 13 (Cubzac-les-Ponts), tabla 13.3",
+    "method": "bishop"
+  },
+  "prototype": {
+    "fos": 1.3250325976,
+    "n_slices": 30,
+    "desv_vs_publicado": 0.008396193
+  },
+  "provenance": "X56_run.py sec_grid (grid_S2_13)",
+  "notes": "Traducción X56: `outside: \"secondary\"` -> `\"extrapolate\"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolvente de los puntos). 25 dovelas como Slide2. Referencia independiente de Pilot et al.: 1,24. Sin oráculo ejecutable de grillas (cSlope y xslope no las leen)."
+}

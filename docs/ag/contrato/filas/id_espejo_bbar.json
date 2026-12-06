@@ -1,0 +1,235 @@
+{
+  "id": "id_espejo_bbar",
+  "capability": "bbar",
+  "gate": "identity",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "id_espejo_bbar",
+      "title": "V104c con B̄, espejo x -> −x",
+      "notes": "Fila AG-1 id_espejo_bbar: espejo x -> −x del modelo de referencia (`identity.reference_model`)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "embankment",
+        "name": "embankment",
+        "model": "mohr_coulomb",
+        "unit_weight": 20.0,
+        "unit_weight_sat": null,
+        "cohesion": 5.0,
+        "friction_angle": 32.0,
+        "ru": null,
+        "bbar_fill": true
+      },
+      {
+        "id": "upper_clay",
+        "name": "upper clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 10.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      },
+      {
+        "id": "lower_clay",
+        "name": "lower clay",
+        "model": "mohr_coulomb",
+        "unit_weight": 17.0,
+        "unit_weight_sat": null,
+        "cohesion": 15.0,
+        "friction_angle": 20.0,
+        "ru": null,
+        "bbar": 1.0
+      }
+    ],
+    "regions": [
+      {
+        "material": "embankment",
+        "polygon": [
+          [-23.6, 5.0],
+          [-20.6, 7.0],
+          [-13.0, 7.0],
+          [-10.0, 5.0]
+        ]
+      },
+      {
+        "material": "lower_clay",
+        "polygon": [
+          [0.0, 4.0],
+          [0.0, 0.0],
+          [-23.6, 0.0],
+          [-23.6, 4.0]
+        ]
+      },
+      {
+        "material": "upper_clay",
+        "polygon": [
+          [-23.6, 4.0],
+          [-23.6, 5.0],
+          [-10.0, 5.0],
+          [0.0, 5.0],
+          [0.0, 4.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.807,
+      "piezometric_line": [
+        [-23.6, 5.0],
+        [0.0, 5.0]
+      ]
+    },
+    "slope": {
+      "direction": "left_to_right"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 50,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": -11.800989110453072,
+        "yc": 7.706915911190082,
+        "r": 3.706915909548256
+      }
+    },
+    "loads": [
+      {
+        "type": "udl",
+        "id": "q_cresta",
+        "x1": -20.6,
+        "x2": -13.0,
+        "q": 10.0,
+        "excess_pore_pressure": true
+      }
+    ]
+  },
+  "identity": {
+    "reference_model": {
+      "format": "opengeoslide",
+      "version": "0.10",
+      "meta": {
+        "id": "id_espejo_bbar",
+        "title": "V104c con B̄ (referencia del espejo)",
+        "notes": "Referencia de id_espejo_bbar."
+      },
+      "units": "SI",
+      "materials": [
+        {
+          "id": "embankment",
+          "name": "embankment",
+          "model": "mohr_coulomb",
+          "unit_weight": 20.0,
+          "unit_weight_sat": null,
+          "cohesion": 5.0,
+          "friction_angle": 32.0,
+          "ru": null,
+          "bbar_fill": true
+        },
+        {
+          "id": "upper_clay",
+          "name": "upper clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 10.0,
+          "friction_angle": 20.0,
+          "ru": null,
+          "bbar": 1.0
+        },
+        {
+          "id": "lower_clay",
+          "name": "lower clay",
+          "model": "mohr_coulomb",
+          "unit_weight": 17.0,
+          "unit_weight_sat": null,
+          "cohesion": 15.0,
+          "friction_angle": 20.0,
+          "ru": null,
+          "bbar": 1.0
+        }
+      ],
+      "regions": [
+        {
+          "material": "embankment",
+          "polygon": [
+            [10.0, 5.0],
+            [13.0, 7.0],
+            [20.6, 7.0],
+            [23.6, 5.0]
+          ]
+        },
+        {
+          "material": "lower_clay",
+          "polygon": [
+            [23.6, 4.0],
+            [23.6, 0.0],
+            [0.0, 0.0],
+            [0.0, 4.0]
+          ]
+        },
+        {
+          "material": "upper_clay",
+          "polygon": [
+            [0.0, 4.0],
+            [0.0, 5.0],
+            [10.0, 5.0],
+            [23.6, 5.0],
+            [23.6, 4.0]
+          ]
+        }
+      ],
+      "water": {
+        "unit_weight": 9.807,
+        "piezometric_line": [
+          [0.0, 5.0],
+          [23.6, 5.0]
+        ]
+      },
+      "slope": {
+        "direction": "right_to_left"
+      },
+      "analysis": {
+        "methods": ["bishop"],
+        "slices": 50,
+        "tolerance": 1e-12,
+        "max_iterations": 500,
+        "min_m_alpha": 0.2,
+        "surface": {
+          "type": "circle",
+          "xc": 11.800989110453072,
+          "yc": 7.706915911190082,
+          "r": 3.706915909548256
+        }
+      },
+      "loads": [
+        {
+          "type": "udl",
+          "id": "q_cresta",
+          "x1": 13.0,
+          "x2": 20.6,
+          "q": 10.0,
+          "excess_pore_pressure": true
+        }
+      ]
+    },
+    "compare": "fos_rel",
+    "tol": 1e-09
+  },
+  "oracle": null,
+  "published": null,
+  "prototype": {
+    "fos": 1.4622482321,
+    "n_slices": 53,
+    "fos_referencia": 1.4622482321,
+    "dif_rel": 0.0
+  },
+  "provenance": "F10.11 (espejo); modelo de X56_run.py sec_bbar (v104_model)",
+  "notes": "El espejo refleja la carga (x1, x2), el relleno y la dirección (right_to_left -> left_to_right)."
+}

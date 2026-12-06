@@ -1,0 +1,146 @@
+{
+  "id": "pz_mina_seca_fijo",
+  "capability": "piezometrics",
+  "gate": "oracle",
+  "model": {
+    "format": "opengeoslide",
+    "version": "0.10",
+    "meta": {
+      "id": "pz_mina_seca_fijo",
+      "title": "Pared de rajo sintética «seca», círculo fijo",
+      "notes": "Fila AG-1 pz_mina_seca_fijo (X56_run.py: mina_rows). Círculo fijo = crítico del CLI del candidato en el modelo v0.9 (solo el lago)."
+    },
+    "units": "SI",
+    "materials": [
+      {
+        "id": "unidad_A",
+        "name": "Unidad A, roca competente",
+        "model": "mohr_coulomb",
+        "unit_weight": 26.0,
+        "unit_weight_sat": 26.4,
+        "cohesion": 250.0,
+        "friction_angle": 40.0,
+        "ru": null,
+        "piezometric": "dry"
+      },
+      {
+        "id": "unidad_B",
+        "name": "Unidad B, roca argilizada",
+        "model": "mohr_coulomb",
+        "unit_weight": 22.0,
+        "unit_weight_sat": 23.2,
+        "cohesion": 45.0,
+        "friction_angle": 26.0,
+        "ru": null
+      },
+      {
+        "id": "unidad_C",
+        "name": "Unidad C, roca intermedia",
+        "model": "mohr_coulomb",
+        "unit_weight": 24.0,
+        "unit_weight_sat": 24.8,
+        "cohesion": 90.0,
+        "friction_angle": 33.0,
+        "ru": null,
+        "piezometric": "depres_C"
+      }
+    ],
+    "regions": [
+      {
+        "material": "unidad_A",
+        "polygon": [
+          [66.0, 40.0],
+          [138, 120.0],
+          [260, 120.0],
+          [260, 40.0]
+        ]
+      },
+      {
+        "material": "unidad_C",
+        "polygon": [
+          [66.0, 40.0],
+          [260, 40.0],
+          [260, 0.0],
+          [30, 0.0]
+        ]
+      },
+      {
+        "material": "unidad_B",
+        "polygon": [
+          [0, 0],
+          [30, 0],
+          [260, 0.0],
+          [260, -80.0],
+          [0, -80.0]
+        ]
+      }
+    ],
+    "water": {
+      "unit_weight": 9.81,
+      "piezometric_line": [
+        [0, 5.0],
+        [90, 5.0],
+        [260, 40.0]
+      ],
+      "piezometrics": [
+        {
+          "id": "depres_C",
+          "line": [
+            [0, 5.0],
+            [34.5, 5.0],
+            [80, 30.0],
+            [160, 38.0],
+            [260, 40.0]
+          ]
+        }
+      ]
+    },
+    "slope": {
+      "direction": "auto"
+    },
+    "analysis": {
+      "methods": ["bishop"],
+      "slices": 400,
+      "tolerance": 1e-12,
+      "max_iterations": 500,
+      "min_m_alpha": 0.2,
+      "surface": {
+        "type": "circle",
+        "xc": 39.93912901647092,
+        "yc": 120.01695233612648,
+        "r": 126.48795545286661
+      }
+    }
+  },
+  "expected": {
+    "method": "bishop",
+    "fos": 1.1896095679,
+    "rel_tol": 0.001
+  },
+  "oracle": {
+    "program": "cslope",
+    "version": "0.1.0",
+    "source": "0f07e7a",
+    "settings": {
+      "slices": 400,
+      "method": "Bishop",
+      "surface": "circle fijo",
+      "circle": {
+        "xc": 39.93912901647092,
+        "yc": 120.01695233612648,
+        "r": 126.48795545286661
+      },
+      "porePressureHead": "vertical",
+      "tolerance": 1e-12
+    },
+    "fos": 1.1896095679,
+    "n_slices": 401
+  },
+  "published": null,
+  "prototype": {
+    "fos": 1.1896821976,
+    "n_slices": 409
+  },
+  "provenance": "X56_run.py sec_pz (pz_mina_seca_fijo) + mine_wall/mina_rows",
+  "notes": "Modelo sintético de X56 (SI). Piso de la comparación con N = 400: ≈ 6e-5."
+}
