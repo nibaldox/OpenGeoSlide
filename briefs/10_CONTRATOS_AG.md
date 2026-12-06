@@ -613,6 +613,31 @@ reproducen tres fallos. No se integra W1c hasta corregirlos y repetir puertas y 
    pruebas E20d/E20e, SciPy, WASM, identidad y límites documentados. Revisión F03–F06 no demostrada no se cierra por
    declaración. El costo de localizar puntos se mide aparte, no justifica perder exactitud.
 
+### E20h · Tercera revisión de cierre W1c — commit `e56ba416`
+
+El coordinador reprodujo 3/3 fallos en release (`ag-w1c-closure-independent/tests/closure_r4.rs`) y contrastó
+salidas interiores y extrapoladas contra el sistema TPS a 100 y 150 dígitos desde los mismos bits `f64`. W1c no se
+integra hasta resolverlos y verificar de nuevo; una cota estimada no se denomina certificación rigurosa.
+
+1. **Invariancia por desplazamiento en datos ordinarios:** TPS debe aceptar un plano bien condicionado de 10×10 m
+   con cargas totales `[1000,1000,1000.001,1000.001]`, y evaluar el centro cerca de `1000.0005`; la versión revisada
+   rechaza el sistema en el nodo por la cota dependiente del offset. Cubrir también `3500±mm`, offsets positivos y
+   negativos, datos constantes, unidades y rangos casi nulos. La guarda no debe depender artificialmente del origen
+   elegido para el valor. No eliminar las guardas frente a matrices efectivamente mal condicionadas.
+2. **Fidelidad de la cota:** las salidas aceptadas no satisfacen la precisión declarada de `1e-9·rango`:
+   `closure_r4` reproduce error **1,4475e-9** en un punto interior (rango 1) y **8,8591e-9** en un punto exterior
+   con extrapolación habilitada. El resultado debe cumplir el criterio o rechazarlo explícitamente. Si solo puede
+   implementarse un estimador, identificarlo como tal y no presentar su resultado como una garantía demostrada;
+   cualquier cambio de tolerancia requiere una enmienda sustentada, no una relajación implícita.
+3. **Auditar los sumandos:** el revisor señala pérdida de la parte baja cuando `hi == 0` para pares distintos,
+   evaluación del núcleo cerca de `r=1`, piso de redondeo en el segundo residual y desbordamiento en el estimador de
+   condición. Comprobar cada causa y convertirla en regresión propia antes de modificarla; un fallo al estimar condición
+   debe rechazarse, no convertirse en condición cero. El factor que multiplica una estimación que puede ser inferior a la
+   norma real no es una demostración general. Estudiar datos subnormales y cambios de escala sin permitir un `0>0` falso.
+4. Conservar las garantías y pruebas E20d–f, SciPy/Decimal con bits exactos, W1b fallible y casos geotécnicos normales;
+   medir cualquier cambio de coste. Los casos de valores subnormales, fallo de estimador en una matriz TPS concreta y
+   otros efectos del informe siguen hipótesis hasta reproducirlos. No modificar la física de desembalse ni hacer push.
+
 ### E20g · Peso total retenido durante desembalse rápido
 
 **Decisión explícita del usuario:** conservar el peso de cada dovela según la línea inicial durante las etapas e
