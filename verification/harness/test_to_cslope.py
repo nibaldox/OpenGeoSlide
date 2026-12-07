@@ -1582,8 +1582,12 @@ def test_versions_compare_as_pairs_of_integers_and_the_fields_of_ag_1_need_0_10(
     assert first_v10_field(m) == "water.pore_grids"                    # the water goes before the materials
     del m["water"]["pore_grids"]
     assert first_v10_field(m) == "materials[0].bbar"
-    with pytest.raises(UnsupportedModel, match=r"materials\[0\]\.bbar no tiene conversión a cSlope"):
+    # AG-V1a: B̄ has a conversion now (bBar); what keeps no conversion is the grid
+    assert ogs_to_cslope(m, _check("fixed", "bishop")).document["definition"]["materials"][0]["model"]["bBar"] == 0.5
+    m["materials"][0]["pore_grid"] = "g"
+    with pytest.raises(UnsupportedModel, match=r"materials\[0\]\.pore_grid no tiene conversión a cSlope"):
         ogs_to_cslope(m, _check("fixed", "bishop"))
+    del m["materials"][0]["pore_grid"]
     m["version"] = "0.9"
     with pytest.raises(UnsupportedModel, match=r'materials\[0\]\.bbar requiere version "0.10"'):
         ogs_to_cslope(m, _check("fixed", "bishop"))
@@ -2168,3 +2172,355 @@ def test_the_two_interaction_rejections_name_the_four_nonlinear_materials_e18b()
     # the joints do not count: they look at the `model` of the material (E18b)
     rock = v08_model(_joint_material(), tension_crack={"depth": "auto", "water_fill": 0.0})
     assert "tensionCrackAuto" in ogs_to_cslope(rock, _check("fixed", "bishop")).document["options"]
+
+
+# ============================================================ v0.10 -> cSlope (AG-V1a, F10.11 «Tres patas», punto 2)
+# Per-material lines, Hu `auto`, B̄. cSlope has no constant Hu and no grids: those are refused with a message.
+
+import copy  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+from to_cslope import DRY_LINE_ID  # noqa: E402
+
+AG_ROWS = os.path.normpath(os.path.join(HERE, "..", "..", "docs", "ag", "contrato", "filas"))
+CSLOPE_V10_PIN = "cslope==0.1.0"
+# the rows of acceptance that the converter must reproduce with cSlope 0.1.0 (the figures came from the same program)
+V10_ORACLE_ROWS = ("pz_V066d", "hu_V082a", "hu_V082b", "hu_V082c", "bbar_V104b", "bbar_V104c", "bbar_V104d")
+V10_ORACLE_REL_TOL = 1e-9
+LINE_A = [[0.0, 6.0], [40.0, 12.0]]
+
+
+def v10_model(materials=None, water="default", loads=None, **analysis) -> dict:
+    """Two stacked rectangles (fill above clay) with the version 0.10, a default line and a fixed circle."""
+    model = stacked_model()
+    model["version"] = "0.10"
+    model["materials"] = materials if materials is not None else [_material("fill", 18.0), _material("clay", 17.0)]
+    if water == "default":
+        water = {"unit_weight": 9.807, "piezometric_line": [[0, 5.0], [40, 5.0]]}
+    if water is not None:
+        model["water"] = water
+    if loads is not None:
+        model["loads"] = loads
+    model["analysis"].update(analysis)
+    return model
+
+
+def _with_lines(**clay) -> dict:
+    """The default line, a line `colgado` and the clay on it (+ extra fields of the clay)."""
+    water = {"unit_weight": 9.807, "piezometric_line": [[0, 5.0], [40, 5.0]],
+             "piezometrics": [{"id": "colgado", "line": LINE_A}]}
+    return v10_model([_material("fill", 18.0), _material("clay", 17.0, piezometric="colgado", **clay)], water=water)
+
+
+def _conv(model: dict, kind: str = "fixed", method: str = "bishop"):
+    return ogs_to_cslope(model, _check(kind, method))
+
+
+def _definition_of_materials(conv) -> dict:
+    return {m["name"]: m for m in conv.document["definition"]["materials"]}
+
+
+# ---- lines per material
+def test_v10_lines_per_material_become_water_tables_and_water_table_id():
+    conv = _conv(_with_lines())
+    d = conv.document["definition"]
+    assert d["waterTable"]["value"] == [[0.0, 5.0], [40.0, 5.0]]               # the default line stays the main one
+    assert [(t["id"], t["coordinates"]) for t in d["waterTables"]] == [("colgado", [[0.0, 6.0], [40.0, 12.0]])]
+    mats = _definition_of_materials(conv)
+    assert mats["clay"]["waterTableId"] == "colgado"
+    assert "waterTableId" not in mats["fill"]                                    # no field: the default line
+    assert "porePressureHead" not in conv.document["options"]
+
+
+def test_v10_lines_without_a_default_line_and_unused_lines():
+    water = {"unit_weight": 9.807, "piezometrics": [{"id": "a", "line": LINE_A}, {"id": "b", "line": [[0, 1.0], [40, 2.0]]}]}
+    model = v10_model([_material("fill", 18.0), _material("clay", 17.0, piezometric="b")], water=water)
+    conv = _conv(model)
+    d = conv.document["definition"]
+    assert "waterTable" not in d
+    assert [t["id"] for t in d["waterTables"]] == ["a", "b"]                     # list order; an unused line is still written
+    assert _definition_of_materials(conv)["clay"]["waterTableId"] == "b"
+
+
+def test_v10_line_is_sorted_and_writes_no_free_water_of_its_own_choice():
+    water = {"unit_weight": 9.807, "piezometrics": [{"id": "a", "line": [[40.0, 12.0], [0.0, 6.0]]}]}
+    conv = _conv(v10_model([_material("fill", 18.0, piezometric="a"), _material("clay", 17.0)], water=water))
+    entry = conv.document["definition"]["waterTables"][0]
+    assert entry["coordinates"] == [[0.0, 6.0], [40.0, 12.0]]
+    assert entry["followBoundary"] is False
+
+
+def test_v10_dry_is_the_water_line_far_below_and_is_shared_with_ru():
+    dry = [_material("fill", 18.0, piezometric="dry"), _material("clay", 17.0)]
+    conv = _conv(v10_model(dry))
+    d = conv.document["definition"]
+    tables = d["waterTables"]
+    assert [t["id"] for t in tables] == [DRY_LINE_ID] and tables[0]["freeWater"] is False
+    assert tables[0]["coordinates"][0][1] < -900.0                               # far below: no pressure
+    assert _definition_of_materials(conv)["fill"]["waterTableId"] == DRY_LINE_ID
+    # a `dry` and a `ru` together share the one dry line; own lines go first
+    both = _with_lines()
+    both["materials"] = [_material("fill", 18.0, piezometric="dry"), _material("clay", 17.0, piezometric="colgado"),
+                         _material("silt", 17.0, ru=0.2)]
+    both["regions"].append({"material": "silt", "polygon": [[0, -5], [0, 0], [40, 0], [40, -5]]})
+    tables = _conv(both).document["definition"]["waterTables"]
+    assert [t["id"] for t in tables] == ["colgado", DRY_LINE_ID]
+
+
+def test_v10_dry_without_default_line_and_with_saturated_weight_converts():
+    model = v10_model([_material("fill", 18.0, unit_weight_sat=19.0, piezometric="dry"), _material("clay", 17.0)], water=None)
+    conv = _conv(model)
+    assert _definition_of_materials(conv)["fill"]["waterTableId"] == DRY_LINE_ID
+    assert _definition_of_materials(conv)["fill"]["model"]["unitWeightSat"] == 19.0
+
+
+@pytest.mark.parametrize("mutate, match", [
+    (lambda m: m["materials"][1].update(piezometric="no_existe"), r"piezometric 'no_existe'.*no está en water\.piezometrics"),
+    (lambda m: m["water"]["piezometrics"].__setitem__(0, {"id": "dry", "line": LINE_A}), r"'dry' es una palabra reservada"),
+    (lambda m: m["water"]["piezometrics"].append({"id": "colgado", "line": LINE_A}), r"id de piezométrica repetido: 'colgado'"),
+    (lambda m: m["water"]["piezometrics"].__setitem__(0, {"id": "", "line": LINE_A}), r"water\.piezometrics\[0\]\.id"),
+    (lambda m: m["water"]["piezometrics"].__setitem__(0, {"id": "colgado", "line": [[0, 1.0]]}), r"al menos 2 puntos"),
+    (lambda m: m["water"]["piezometrics"].__setitem__(0, {"id": DRY_LINE_ID, "line": LINE_A}), r"reservado por el arnés"),
+    (lambda m: m["materials"][1].update(ru=0.2), r"clay.*una sola fuente de presión.*ru"),
+    (lambda m: m["materials"][1].update(piezometric=5), r"clay\.piezometric"),
+])
+def test_v10_line_rejections(mutate, match):
+    model = _with_lines()
+    mutate(model)
+    with pytest.raises(UnsupportedModel, match=match):
+        _conv(model)
+
+
+def test_v10_own_lines_with_other_water_weight_are_refused():
+    model = _with_lines()
+    model["water"]["unit_weight"] = 10.0
+    with pytest.raises(UnsupportedModel, match=r"water\.unit_weight=10\.0"):
+        _conv(model)
+    model["water"]["unit_weight"] = 9.81                                           # the default of ogs: accepted with a note
+    assert any("9.81" in n for n in _conv(model).notes)
+
+
+def test_v10_note_when_the_default_line_pond_and_a_material_line_may_conflict():
+    model = _with_lines()
+    model["water"]["piezometric_line"] = [[0, 5.0], [40, 20.0]]                  # above the ground (15) on the right
+    assert any("agua libre" in n and "pz_agua_libre_A3" in n for n in _conv(model).notes)
+    assert not any("pz_agua_libre_A3" in n for n in _conv(_with_lines()).notes)
+
+
+# ---- Hu
+def _auto(model: dict, *ids) -> dict:
+    for m in model["materials"]:
+        if m["id"] in ids:
+            m["hu"] = "auto"
+    return model
+
+
+def test_v10_hu_auto_in_every_material_with_a_line_is_phreatic_correction():
+    conv = _conv(_auto(v10_model(), "fill", "clay"))
+    assert conv.document["options"]["porePressureHead"] == "phreatic-correction"
+    # also with own lines
+    conv = _conv(_auto(_with_lines(), "fill", "clay"))
+    assert conv.document["options"]["porePressureHead"] == "phreatic-correction"
+    assert any("phreatic-correction" in n for n in conv.notes)
+
+
+def test_v10_hu_auto_ignores_the_materials_without_a_line_or_without_pressure_effect():
+    # ru (no line), dry (no pressure) and undrained (phi = 0) do not count in «all the materials with a line»
+    model = v10_model([_material("fill", 18.0, hu="auto"), _material("clay", 17.0, ru=0.2),
+                       _material("silt", 17.0, piezometric="dry"),
+                       {"id": "su", "name": "su", "model": "undrained", "unit_weight": 18.0, "undrained_strength": 30.0,
+                        "unit_weight_sat": None, "ru": None}])
+    model["regions"].append({"material": "silt", "polygon": [[0, -5], [0, 0], [40, 0], [40, -5]]})
+    model["regions"].append({"material": "su", "polygon": [[0, -10], [0, -5], [40, -5], [40, -10]]})
+    assert _conv(model).document["options"]["porePressureHead"] == "phreatic-correction"
+
+
+def test_v10_hu_one_is_neutral_and_identical_to_the_model_without_the_field():
+    base = _conv(v10_model()).document
+    for hu in (1, 1.0):
+        model = v10_model([_material("fill", 18.0, hu=hu), _material("clay", 17.0, hu=hu)])
+        assert _conv(model).document == base
+
+
+@pytest.mark.parametrize("materials, match", [
+    ([_material("fill", 18.0, hu="auto"), _material("clay", 17.0, hu=1.0)], r"mezcla de Hu.*auto.*clay"),
+    ([_material("fill", 18.0, hu="auto"), _material("clay", 17.0)], r"mezcla de Hu.*auto.*clay"),
+    ([_material("fill", 18.0, hu=0.5), _material("clay", 17.0)], r"fill\.hu = 0\.5.*cSlope 0\.1\.0 no tiene Hu constante"),
+    ([_material("fill", 18.0, hu=0.0), _material("clay", 17.0)], r"fill\.hu = 0\.0.*no tiene Hu constante"),
+    ([_material("fill", 18.0, hu=1.5), _material("clay", 17.0)], r"fill\.hu.*\[0, 1\]"),
+    ([_material("fill", 18.0, hu=-0.1), _material("clay", 17.0)], r"fill\.hu.*\[0, 1\]"),
+    ([_material("fill", 18.0, hu="otro"), _material("clay", 17.0)], r"fill\.hu.*\"auto\""),
+    ([_material("fill", 18.0, hu=True), _material("clay", 17.0)], r"fill\.hu.*\"auto\""),
+    ([_material("fill", 18.0, hu="auto", ru=0.2), _material("clay", 17.0)], r"fill\.hu.*ru"),
+    ([_material("fill", 18.0, hu="auto", piezometric="dry"), _material("clay", 17.0)], r"fill\.hu.*dry"),
+])
+def test_v10_hu_rejections(materials, match):
+    with pytest.raises(UnsupportedModel, match=match):
+        _conv(v10_model(materials))
+
+
+def test_v10_hu_without_any_line_is_refused():
+    with pytest.raises(UnsupportedModel, match=r"fill\.hu.*sin línea"):
+        _conv(v10_model([_material("fill", 18.0, hu="auto"), _material("clay", 17.0)], water=None))
+
+
+# ---- B̄
+def _bbar_model(**load) -> dict:
+    mats = [_material("fill", 18.0, bbar_fill=True), _material("clay", 17.0, bbar=0.6)]
+    loads = [dict({"type": "udl", "id": "q", "x1": 10.0, "x2": 20.0, "q": 15.0}, **load)]
+    return v10_model(mats, loads=loads)
+
+
+def test_v10_bbar_bbar_fill_and_excess_pore_pressure_map_to_bBar_bBarLoad_and_excessPorePressure():
+    conv = _conv(_bbar_model(excess_pore_pressure=True))
+    mats = _definition_of_materials(conv)
+    assert mats["clay"]["model"]["bBar"] == 0.6 and "bBarLoad" not in mats["clay"]["model"]
+    assert mats["fill"]["model"]["bBarLoad"] is True and "bBar" not in mats["fill"]["model"]
+    udl = conv.document["definition"]["udls"][0]
+    assert udl["excessPorePressure"] == [{"material": "clay", "ratio": 0.6}]    # the ratio is the B̄ of the base material
+
+
+def test_v10_excess_ratio_is_the_bbar_of_each_material_with_bbar():
+    model = _bbar_model(excess_pore_pressure=True)
+    model["materials"][0]["bbar"] = 0.25
+    udl = _conv(model).document["definition"]["udls"][0]
+    assert udl["excessPorePressure"] == [{"material": "fill", "ratio": 0.25}, {"material": "clay", "ratio": 0.6}]
+
+
+def test_v10_neutral_bbar_fields_are_identical_to_their_absence():
+    base = _conv(v10_model(loads=[{"type": "udl", "id": "q", "x1": 10.0, "x2": 20.0, "q": 15.0}])).document
+    neutral = v10_model([_material("fill", 18.0, bbar=0.0), _material("clay", 17.0, bbar=0.0, bbar_fill=False)],
+                        loads=[{"type": "udl", "id": "q", "x1": 10.0, "x2": 20.0, "q": 15.0, "excess_pore_pressure": False}])
+    assert _conv(neutral).document == base
+    # `excess_pore_pressure: true` without any B̄ > 0 adds nothing either; the flag alone is accepted by cSlope
+    flag = v10_model([_material("fill", 18.0, bbar_fill=True), _material("clay", 17.0)],
+                     loads=[{"type": "udl", "id": "q", "x1": 10.0, "x2": 20.0, "q": 15.0, "excess_pore_pressure": True}])
+    assert "excessPorePressure" not in _conv(flag).document["definition"]["udls"][0]
+
+
+@pytest.mark.parametrize("mutate, match", [
+    (lambda m: m["materials"][1].update(bbar=1.5), r"clay\.bbar.*\[0, 1\]"),
+    (lambda m: m["materials"][1].update(bbar=-0.1), r"clay\.bbar.*\[0, 1\]"),
+    (lambda m: m["materials"][1].update(bbar="x"), r"clay\.bbar"),
+    (lambda m: m["materials"][1].update(bbar_fill="yes"), r"clay\.bbar_fill.*booleano"),
+    (lambda m: m["loads"][0].update(excess_pore_pressure="yes"), r"loads\[0\]\.excess_pore_pressure.*booleano"),
+    (lambda m: m["loads"][0].update(excess_pore_pressure=[{"material": "clay", "ratio": 0.5}]), r"excess_pore_pressure.*booleano"),
+    (lambda m: m["loads"].append({"type": "line", "id": "p", "x": 5.0, "p": 10.0, "excess_pore_pressure": True}),
+     r"carga 1 \(line\) con campos desconocidos: excess_pore_pressure"),
+    (lambda m: m["materials"][1].update(model="undrained", undrained_strength=30.0),
+     r"clay\.bbar.*undrained"),
+])
+def test_v10_bbar_rejections(mutate, match):
+    model = _bbar_model(excess_pore_pressure=True)
+    mutate(model)
+    with pytest.raises(UnsupportedModel, match=match):
+        _conv(model)
+
+
+def test_v10_bbar_with_ru_in_the_same_material_converts_with_a_note_of_the_difference():
+    model = _bbar_model(excess_pore_pressure=True)
+    model["materials"][0].update(ru=0.4)
+    conv = _conv(model)
+    assert any("bbar_ru_y_bbar_mismo_material" in n for n in conv.notes)
+
+
+# ---- what has no conversion
+@pytest.mark.parametrize("mutate, field, why", [
+    (lambda m: m["water"].update(pore_grids=[{"id": "g", "quantity": "pore_pressure", "points": [], "interpolation": "tin"}]),
+     "water.pore_grids", "cSlope 0.1.0 no tiene grillas de presión de poros"),
+    (lambda m: m["materials"][1].update(pore_grid="g"), "materials[1].pore_grid", "cSlope 0.1.0 no tiene grillas de presión de poros"),
+    (lambda m: m["analysis"].update(rapid_drawdown={"method": "duncan_3_stage"}), "analysis.rapid_drawdown",
+     "no sirve de oráculo de desembalse"),
+    (lambda m: m["materials"][1].update(drawdown={"c_r": 1.0, "phi_r": 10.0}), "materials[1].drawdown",
+     "no sirve de oráculo de desembalse"),
+    (lambda m: m["analysis"].update(probabilistic={"variables": [{"target": {"piezometric": "colgado"}}]}),
+     "analysis.probabilistic.variables[0].target.piezometric", "cSlope 0.1.0 no tiene análisis probabilístico"),
+])
+def test_v10_fields_without_conversion_say_why_even_after_converted_ones(mutate, field, why):
+    model = _with_lines(bbar=0.5)                    # converted fields first: the unsupported one must still be found
+    model["materials"][0]["hu"] = None
+    mutate(model)
+    with pytest.raises(UnsupportedModel) as err:
+        _conv(model)
+    text = str(err.value)
+    assert field in text and "no tiene conversión a cSlope 0.1.0" in text and why in text
+
+
+def test_v10_fields_need_version_0_10_before_anything_else():
+    model = _with_lines()
+    model["version"] = "0.9"
+    with pytest.raises(UnsupportedModel, match=r'water\.piezometrics requiere version "0\.10"'):
+        _conv(model)
+
+
+def test_v10_converted_documents_are_valid_for_cslope():
+    cs = pytest.importorskip("cslope")
+    models = [_with_lines(), _auto(_with_lines(), "fill", "clay"), _bbar_model(excess_pore_pressure=True),
+              v10_model([_material("fill", 18.0, piezometric="dry"), _material("clay", 17.0)])]
+    for model in models:
+        issues = cs.validate(_conv(model).document)
+        assert [i for i in issues if i.get("severity") == "error"] == []
+
+
+# ---- the reproduction with cSlope 0.1.0 (F10.11 leg 2): the rows of acceptance, the FS of the row at <= 1e-9
+def _cslope_runner_script() -> str:
+    return (
+        "import json, sys\n"
+        f"sys.path.insert(0, {HERE!r})\n"
+        "import cslope as cs\n"
+        "from run import run_cslope\n"
+        "docs = json.load(sys.stdin)\n"
+        "print(json.dumps({k: run_cslope(cs, d) for k, d in docs.items()}))\n"
+    )
+
+
+def run_cslope_documents(docs: dict) -> dict:
+    """{name: run_cslope(...)} with `run.py`'s `run_cslope`: in this interpreter if cSlope is installed; else with
+    `uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely` (as `run.py` documents). Skips if neither."""
+    try:
+        import cslope as cs  # noqa: PLC0415
+    except ImportError:
+        cs = None
+    if cs is not None:
+        from run import run_cslope  # noqa: PLC0415
+        return {k: run_cslope(cs, d) for k, d in docs.items()}
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("cslope no está instalado y no hay uv: instala cslope==0.1.0 o usa uv")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    proc = subprocess.run([uv, "run", "--python", "3.13", "--no-project", "--with", CSLOPE_V10_PIN, "--with", "shapely",
+                           "python", "-c", _cslope_runner_script()],
+                          input=json.dumps(docs), capture_output=True, text=True, timeout=600, env=env)
+    if proc.returncode != 0:
+        pytest.skip(f"uv no pudo correr cslope==0.1.0: {proc.stderr.strip().splitlines()[-1:]}")
+    return json.loads(proc.stdout)
+
+
+def _ag_row(name: str) -> dict:
+    with open(os.path.join(AG_ROWS, f"{name}.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+@pytest.fixture(scope="module")
+def v10_oracle_results() -> dict:
+    docs = {}
+    for name in V10_ORACLE_ROWS:
+        row = _ag_row(name)
+        slices = row["model"]["analysis"]["slices"]
+        check = {"method": "bishop", "kind": "fixed", "published": 1.0, "tolerance": 0.1, "options": {"slices": slices}}
+        docs[name] = ogs_to_cslope(row["model"], check).document
+    return {"docs": docs, "results": run_cslope_documents(docs)}
+
+
+@pytest.mark.parametrize("name", V10_ORACLE_ROWS)
+def test_v10_rows_reproduce_the_recorded_cslope_fos(name, v10_oracle_results):
+    row = _ag_row(name)
+    got = v10_oracle_results["results"][name]
+    assert got["error"] is None, got
+    want = row["oracle"]["fos"]
+    rel = abs(got["fos"] - want) / want
+    assert rel <= V10_ORACLE_REL_TOL, f"{name}: cSlope {got['fos']!r} frente a oracle.fos {want!r} (rel {rel:.3e})"
+    # the document asks cSlope for the head the row recorded
+    head = v10_oracle_results["docs"][name]["options"].get("porePressureHead", "vertical")
+    assert head == row["oracle"]["settings"]["porePressureHead"]
