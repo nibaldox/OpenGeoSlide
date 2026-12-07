@@ -749,3 +749,29 @@ fn p_02_the_same_ranges_over_ground_under_the_gap_name_only_min_width() {
         "{msg}"
     );
 }
+
+/// P-03 (review P, mutation M08 of `has_direction_pairs`: `>` → `>=`): with `entry == exit` (one point) there is no sliding
+/// direction, so the pair is not one in the direction and the ranges are the cause. `p1_B5` has `min_width` 0 (not named); with a
+/// `min_width` of 5 the single pair (0 wide) is narrower than it and it is named after the ranges.
+#[test]
+fn p_03_entry_and_exit_at_the_same_point_have_no_sliding_direction() {
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [10.0, 10.0],
+        [10.0, 10.0],
+        0.0,
+    ));
+    assert!(msg.ends_with(RANGES_RTL), "{msg}");
+    let msg = search_error(&dry_slope_min_width(
+        "left_to_right",
+        [10.0, 10.0],
+        [10.0, 10.0],
+        5.0,
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (5)"
+        ),
+        "{msg}"
+    );
+}

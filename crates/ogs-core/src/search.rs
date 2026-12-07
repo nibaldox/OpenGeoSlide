@@ -889,3 +889,74 @@ where
 {
     (0..n).map(f).collect()
 }
+
+/// `has_direction_pairs` and `widest_pair` (PUL-5, P-02, P-03) on a ground that the test controls, without the rest of the engine.
+#[cfg(test)]
+mod pairs_tests {
+    use super::*;
+
+    /// A flat ground at `y = 0` over `x ∈ [0, 60]`, except `x ∈ (20, 40)`, where there is none (a gap).
+    struct Gap(Sliding);
+
+    impl Ground for Gap {
+        fn y_top(&self, x: f64) -> Option<f64> {
+            ((0.0..=60.0).contains(&x) && !(x > 20.0 && x < 40.0)).then_some(0.0)
+        }
+        fn x_range(&self) -> (f64, f64) {
+            (0.0, 60.0)
+        }
+        fn sliding(&self) -> Sliding {
+            self.0
+        }
+    }
+
+    fn space(ground: &Gap) -> Space<'_, Gap> {
+        Space {
+            ground,
+            sliding: ground.0,
+            entry: [0.0, 60.0],
+            exit: [0.0, 60.0],
+            min_width: 0.0,
+            rho: [0.0, 1.0],
+            tol_x: 0.0,
+            through: None,
+        }
+    }
+
+    #[test]
+    fn a_pair_is_in_the_sliding_direction_only_if_it_is_strict() {
+        // One point shared by the two axes: no direction, for either slope (M08: `>=` counts it).
+        for sliding in [Sliding::LeftToRight, Sliding::RightToLeft] {
+            let g = Gap(sliding);
+            assert!(!has_direction_pairs(&space(&g), &[10.0], &[10.0]));
+        }
+        let ltr = Gap(Sliding::LeftToRight);
+        let rtl = Gap(Sliding::RightToLeft);
+        // Entry at 10 uphill of exit at 50 for `left_to_right`; the mirror for `right_to_left`.
+        assert!(has_direction_pairs(&space(&ltr), &[10.0], &[50.0]));
+        assert!(!has_direction_pairs(&space(&ltr), &[50.0], &[10.0]));
+        assert!(has_direction_pairs(&space(&rtl), &[50.0], &[10.0]));
+        assert!(!has_direction_pairs(&space(&rtl), &[10.0], &[50.0]));
+    }
+
+    #[test]
+    fn a_point_without_ground_makes_no_pair() {
+        let g = Gap(Sliding::LeftToRight);
+        let s = space(&g);
+        // The entry (x = 30) or the exit (x = 35) is in the gap: no pair has ground at both points (M04: it counts them).
+        assert!(!has_direction_pairs(&s, &[30.0], &[50.0]));
+        assert!(!has_direction_pairs(&s, &[10.0], &[35.0]));
+        assert!(has_direction_pairs(&s, &[10.0, 30.0], &[50.0]));
+        assert_eq!(widest_pair(&s, &[30.0], &[50.0]), None);
+        assert_eq!(widest_pair(&s, &[10.0], &[35.0]), None);
+    }
+
+    #[test]
+    fn the_widest_pair_is_the_widest_of_either_direction() {
+        let g = Gap(Sliding::LeftToRight);
+        let s = space(&g);
+        assert_eq!(widest_pair(&s, &[10.0, 50.0], &[15.0, 45.0]), Some(35.0));
+        assert_eq!(widest_pair(&s, &[10.0], &[10.0]), Some(0.0));
+        assert_eq!(widest_pair(&s, &[], &[10.0]), None);
+    }
+}
