@@ -1005,9 +1005,16 @@ correcciones las hace W1b-int (tareas 6 a 9).
 4. **M2 (G-04).**
    - `pore_grid_invalid` es una causa de muestra inválida de M2, y está documentada.
    - Las muestras extrapoladas no llevan aviso por muestra: el aviso va en el resultado determinista.
+   - `pore_grid_outside` como causa de muestra es **defensiva**: hoy no se alcanza (K-05 de la revisión del
+     candidato). Con geometría fija, «fuera» vale para todas las muestras y aborta en el determinista; con búsqueda por
+     muestra, la candidata fuera se descarta antes de ser crítica. Se conserva por si una variable futura mueve la
+     grilla o la geometría.
 5. **Cara E13k (G-05).**
    - La cuadratura de Simpson es exacta solo si u > 0 en toda la cara o si está presente la línea por defecto.
    - Si la grilla cruza u = 0 sin línea por defecto, el recorte u < 0 → 0 introduce un quiebre. El error medido es
      ≤ 5,4e-4 en P_w y 1e-5 en r_v, sin efecto en el FS. Se documenta y no se corrige.
+   - Precisión (J-obs-3): esa cifra es una **medida** en los casos de la lente G, no una cota. Una capa de presión
+     más delgada que la altura de la cara dividida por 64 puede perderse entera (P_w exacta 6 kN/m, medida 0), y con
+     B̄ un cruce a 0,1 m del pie da un error de 2,3e-3. Solo afecta al diagnóstico E13k, nunca al FS.
 6. **Fe de erratas de E20o.** La fila del prototipo con `u_arc` es con **N = 25**, no 30 (1,3250326; la lente G lo
    recalculó). De la cuerda al arco con 25 dovelas, el FS se mueve 0,34 %.
