@@ -578,6 +578,71 @@ fn when_the_search_discards_every_candidate_the_message_says_so() {
     assert!(k > 0 && k <= evaluated, "{k} of {evaluated}: {msg}");
 }
 
+/// The `K` of «; K quedan fuera de la envolvente…» and the evaluated candidates of the message of a search without a valid surface.
+fn outside_count(msg: &str) -> (usize, usize) {
+    let k = msg
+        .split("; ")
+        .find_map(|part| {
+            part.trim_end_matches(')')
+                .strip_suffix(", pore_grid_outside")?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("the message has no count of the grid: {msg}"));
+    let evaluated = msg
+        .split('(')
+        .nth(1)
+        .and_then(|s| s.split_whitespace().next()?.parse().ok())
+        .unwrap_or_else(|| panic!("{msg}"));
+    (k, evaluated)
+}
+
+/// Review G, G-01: a candidate whose bases of the block are **all** outside the hull is counted too (it used to be discarded
+/// as «above the ground», without a count). One candidate (the circle of the base, entry `x = 30.00006`, exit `x = 0`) over a
+/// grid whose right edge is at `x = 10`: the message says «1 quedan fuera».
+#[test]
+fn a_search_counts_the_candidate_whose_bases_are_all_outside() {
+    let one_candidate = |d: &mut Value| {
+        d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": [30.00006, 30.00006],
+            "exit": [0.0, 0.0], "n_entry": 1, "n_exit": 1, "n_radius": 1, "refine": false});
+    };
+    // With the full hull the candidate converges: it is a valid surface that only the grid discards.
+    let mut full = narrow(-5.0, 65.0, "error", "tin");
+    one_candidate(&mut full);
+    let ok = run(&full).expect("the candidate is valid with the full hull");
+    assert_eq!(ok.results[0].fos.is_some(), true);
+    let mut d = narrow(0.0, 10.0, "error", "tin");
+    one_candidate(&mut d);
+    let msg = expect_no_valid_surface(run(&d));
+    assert_eq!(outside_count(&msg), (1, 1), "{msg}");
+}
+
+/// The count of a whole search is not smaller than the candidates that the grid alone discards: every candidate that is valid
+/// with the full hull and discarded with a narrow one (the grid ends at `x = 10`, the bases are over `x ∈ [~11, 60]`) is in `K`.
+#[test]
+fn the_count_of_a_search_has_every_candidate_that_only_the_grid_discards() {
+    let mut full = with_search(narrow(-5.0, 65.0, "error", "tin"));
+    full["analysis"]["search"]["refine"] = json!(false);
+    let valid_full =
+        serde_json::to_value(&run(&full).unwrap().results[0]).unwrap()["search"]["valid"]
+            .as_u64()
+            .expect("the search reports its valid candidates") as usize;
+    assert!(
+        valid_full > 10,
+        "{valid_full} valid candidates with the full hull"
+    );
+    let mut narrow_d = with_search(narrow(0.0, 10.0, "error", "tin"));
+    narrow_d["analysis"]["search"]["refine"] = json!(false);
+    let msg = expect_no_valid_surface(run(&narrow_d));
+    let (k, evaluated) = outside_count(&msg);
+    assert!(
+        k >= valid_full,
+        "K = {k} of {evaluated} but {valid_full} are valid with the full hull: {msg}"
+    );
+}
+
 // --------------------------------------------------------------------------------- a failure of the grid
 
 /// The model of the base scaled by `s` (every coordinate and the radius), with a grid that stays at the size of the
