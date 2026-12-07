@@ -15,12 +15,17 @@
 //!   point. Without v0.10 fields it is, in the same arithmetic, what the slicer computed in v0.9. [`shift_named_line`] is the
 //!   shift of a named line of the probabilistic analysis (F10.9), and [`PoreModel::line_vertices`] the nodes that every line
 //!   adds to the slicing (F10.2.4);
-//! - the hooks that are still stubs: [`excess_pressure`] (`todo!("AG-W1b")`, the excess of `B̄`), the query of a grid in
-//!   [`initial_pressure`] and [`point_water`] (`todo!("AG-W1c")`), and [`guard_consumer`], which stops the consumers that would
-//!   read a pressure without the excess of `B̄` (`todo!("AG-W1b")`). Only a document with a v0.10 field of those waves reaches
-//!   them.
+//! - **AG-W1b-g** (F10.4): the query of a pressure grid. [`grid_pressure`] interpolates the declared quantity at the midpoint
+//!   of the base and converts and clips it (`PoreGridModel::pressure`), with the rule of the default line (over it `u = 0`)
+//!   and the policy `outside` (`error`: [`PoreFailure::Outside`], the surface is invalid with `pore_grid_outside`;
+//!   `extrapolate`: the spline, counted for the note `pore_grid_extrapolated`); a numerical failure of the grid is
+//!   [`PoreFailure::Invalid`], an `InvalidModel` that is not an `outside` and is never turned into zero. The consumers that
+//!   read a point ([`point_water`]) get a [`PointWater::Grid`];
+//! - the hooks that are still stubs: [`excess_pressure`] (`todo!("AG-W1b")`, the excess of `B̄`) and [`guard_consumer`], which
+//!   stops the consumers that would read a pressure without the excess of `B̄` (`todo!("AG-W1b")`). Only a document with a
+//!   v0.10 field of that wave reaches them.
 //!
-//! # The rules (F10.2, F10.3, F10.6)
+//! # The rules (F10.2, F10.3, F10.4, F10.6)
 //!
 //! - **One source per material.** `ru`, the default line, an own line or `dry`; with no line `u = 0`. A material with `ru` and no
 //!   v0.10 field keeps `ru` even if there is a default line (v0.9).
@@ -29,6 +34,9 @@
 //! - **`Hu = "auto"`** is `cos²α` of the secant of the line between the edges of the slice, `1/(1 + s²)` for the slope `s`; outside
 //!   the range of the line `s = 0`. At a point (faces, reinforcements) it is that of the stretch of the line that holds the
 //!   abscissa.
+//! - **A grid** (F10.4): `u` is the interpolation of its quantity at `(x_m, y_m)`, converted (`total_head`: `γw·(H − y)`;
+//!   `pressure_head`: `γw·hp`; `pore_pressure`: `p`) and clipped at 0; with a default line, `u = 0` over it and the grid under
+//!   it. Outside the hull: `error` (the surface is invalid) or `extrapolate` (`tps`, with the note).
 //! - **Free water (A3):** only the default line makes ponded water (`water.rs` reads `PreparedModel::piezometric` and nothing
 //!   else). A base under ponded water whose material takes its pressure from an own line, `dry` or a grid sets the note
 //!   `pond_vs_material_line`.
@@ -44,7 +52,7 @@
 use crate::OgsError;
 use crate::geometry::{PreparedModel, line_y};
 use crate::loads::Udl;
-use crate::model::{HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec};
+use crate::model::{HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec, PoreOutside};
 use crate::pore_grid::PoreGridModel;
 
 /// Informative note (F10.2.6): ponded water over a slice whose base material takes its pressure from something other
@@ -274,7 +282,7 @@ pub(crate) struct MaterialPore {
 
 /// The v0.10 fields of the document, prepared (F10.1): `None` in `PreparedModel::pore` when none of them changes the
 /// physics. It is `Clone` (the probabilistic analysis clones the prepared model for each sample). Some fields are read
-/// only by the waves that are still stubs (W1b, W1c).
+/// only by the wave that is still a stub (W1b: B̄).
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub(crate) struct PoreModel {
@@ -403,6 +411,11 @@ impl PoreModel {
             .collect()
     }
 
+    /// Whether some material takes its pressure from a grid (F10.4).
+    pub(crate) fn has_grid(&self) -> bool {
+        self.grids.iter().any(Option::is_some)
+    }
+
     /// The v0.10 fields of the material `material`, or `None` when it takes the code of v0.9.
     #[inline]
     pub(crate) fn of(&self, material: usize) -> Option<&MaterialPore> {
@@ -475,7 +488,7 @@ impl PoreNotes {
 }
 
 /// The query of the pressure at the base of one slice: everything that the physics reads (F10.6). The column, the loads
-/// and the initial `u` are read by the hooks of wave 1 that are still stubs (B̄ and the grids).
+/// and the initial `u` are read by the hooks of wave 1 that are still stubs (B̄).
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)]
 pub(crate) struct BaseQuery<'a> {
@@ -498,10 +511,16 @@ pub(crate) struct BaseQuery<'a> {
     pub(crate) u_initial: f64,
 }
 
-/// A grid query that fell outside the hull with `outside: "error"` (F10.4): the surface is invalid
-/// ([`PORE_GRID_OUTSIDE`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PoreGridOutside;
+/// Why a query of a pressure grid gave no pressure (F10.4, AG-W1b): the two causes are kept apart on purpose, and neither
+/// is ever turned into `u = 0`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PoreFailure {
+    /// The query fell outside the hull of a grid with `outside: "error"`: the surface is invalid ([`PORE_GRID_OUTSIDE`]).
+    Outside,
+    /// The grid could not be evaluated at the point (a spline that is not reliable there, a point outside the safe domain
+    /// of the exact predicates): `InvalidModel` naming the grid, which the analysis propagates (E20h).
+    Invalid(OgsError),
+}
 
 /// The pressure at a base: the total, and the part of it that is excess of `B̄` (`Slice::pore_excess`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -519,7 +538,7 @@ pub(crate) struct BasePressure {
 pub(crate) fn material_pressure(
     q: &BaseQuery,
     notes: &mut PoreNotes,
-) -> Result<BasePressure, PoreGridOutside> {
+) -> Result<BasePressure, PoreFailure> {
     let pm = q.pm;
     let Some(mp) = pm.pore.as_ref().and_then(|p| p.of(q.material)) else {
         return Ok(BasePressure {
@@ -562,8 +581,8 @@ const DEFAULT_LINE_NAME: &str = "piezometric_line";
 /// The initial `u` of a material with v0.10 fields: its line with `Hu`, `dry`, its grid, or the rule of v0.9 (F10.2,
 /// F10.3, F10.4). `u = γw·Hu·max(0, y_line − y_m)` at the midpoint of the base, `Hu = cos²α` with `"auto"` (the secant of
 /// the line between the edges of the slice; 1 outside its range); the line of the material is its own, or the default
-/// one; a line shorter than the model is extended in horizontal and the note names it. A grid gives `u = 0` over the
-/// default line and its own interpolation under it. **AG-W1a** (lines, `dry`, `Hu`) and **AG-W1c** (grids).
+/// default line and its own interpolation under it ([`grid_pressure`]). **AG-W1a** (lines, `dry`, `Hu`) and **AG-W1b-g**
+/// (grids).
 ///
 /// It also sets the note of F10.2.6: ponded water over the slice (the default line over the ground, the only one that
 /// makes water, A3) whose base takes its pressure from something that is not the default line nor `ru`.
@@ -571,13 +590,23 @@ fn initial_pressure(
     q: &BaseQuery,
     mp: &MaterialPore,
     notes: &mut PoreNotes,
-) -> Result<f64, PoreGridOutside> {
+) -> Result<f64, PoreFailure> {
     let pm = q.pm;
     let (line, name): (&[Point], &str) = match mp.source {
-        PoreSource::Grid(_) => {
-            // The grid is built (and its stub reached) in `PoreModel::from_model`; the query itself is W1c too.
+        PoreSource::Grid(k) => {
             note_pond(q, notes);
-            todo!("AG-W1c")
+            let grid = pm
+                .pore
+                .as_ref()
+                .and_then(|p| p.grids.get(k))
+                .and_then(Option::as_ref)
+                .expect("a grid source needs its grid, built by `PoreModel::from_model`");
+            // F10.4: over the default line `u = 0`; under it the grid (the rule of Slide2 with a Water Table).
+            let y_mid = q.edges.y_mid();
+            if q.piezo.is_some_and(|z| z - y_mid <= 0.0) {
+                return Ok(0.0);
+            }
+            return grid_pressure(pm.gamma_w, grid, q.edges.x_mid(), y_mid, notes);
         }
         PoreSource::Dry => {
             note_pond(q, notes);
@@ -620,6 +649,43 @@ fn note_pond(q: &BaseQuery, notes: &mut PoreNotes) {
     }
 }
 
+/// The failure of a grid as an `InvalidModel` that names it (E20h: it is never mistaken for `outside` nor turned into
+/// zero). The grid already writes its message in Spanish and names itself.
+fn grid_failure(error: OgsError) -> PoreFailure {
+    PoreFailure::Invalid(error)
+}
+
+/// The pressure of a grid at `(x, y)` (F10.4): the declared quantity interpolated there, converted (`total_head`:
+/// `γw·(H − y)`; `pressure_head`: `γw·hp`; `pore_pressure`: `p`) and clipped at 0 (no suction in v0.10), all of it by
+/// [`PoreGridModel::pressure`]; here only what the document decides **outside the hull** (`outside`):
+/// - `error`: the query is [`PoreFailure::Outside`], counted in [`PoreNotes::grid_outside`];
+/// - `extrapolate` (`tps` only): the value of the spline, counted in [`PoreNotes::grid_extrapolated`], which makes the
+///   note `pore_grid_extrapolated`.
+///
+/// A numerical failure of the grid is [`PoreFailure::Invalid`], never an `outside` and never a zero.
+fn grid_pressure(
+    gamma_w: f64,
+    grid: &PoreGridModel,
+    x: f64,
+    y: f64,
+    notes: &mut PoreNotes,
+) -> Result<f64, PoreFailure> {
+    let (u, inside) = grid.pressure(gamma_w, x, y).map_err(grid_failure)?;
+    if inside {
+        return Ok(u);
+    }
+    match grid.outside {
+        PoreOutside::Error => {
+            notes.grid_outside += 1;
+            Err(PoreFailure::Outside)
+        }
+        PoreOutside::Extrapolate => {
+            notes.grid_extrapolated += 1;
+            Ok(u)
+        }
+    }
+}
+
 /// F10.2.3: a query outside the range of `x` of a line reads its end, extended in horizontal; the note names the line.
 #[inline]
 fn note_extension(line: &[Point], name: &str, x: f64, notes: &mut PoreNotes) {
@@ -655,20 +721,80 @@ fn hu_at(line: &[Point], x: f64) -> f64 {
 
 /// What a material takes as pore pressure on the vertical line at `x`, for the consumers that read the pressure at a
 /// point and not at the base of a slice (the faces of E13k, the `σ′v` of the reinforcements): F10.6.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum PointWater {
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PointWater<'a> {
     /// No pressure: `piezometric: "dry"`, or no line at all.
     None,
     /// `u = ru·σv` (a material with `ru`: the rule of v0.9).
     Ru(f64),
     /// The hydrostatic pressure of a line at elevation `z`: `u(y) = γw·hu·max(0, z − y)`.
     Line { z: f64, hu: f64 },
+    /// The pressure of a grid on the vertical line, `u(y)` by [`GridWater::u_at`] (F10.4).
+    Grid(GridWater<'a>),
+}
+
+/// A pressure grid read on the vertical line at `x` (F10.4, AG-W1b-g): the consumers that need `u(y)` at a point, which
+/// is not constant in `y` like the hydrostatic pressure of a line, ask the grid for each `y`.
+///
+/// A point consumer has no notes and no error channel of its own, so a query that cannot be answered (outside the hull
+/// with `outside: "error"`, or a numerical failure of the grid) gives `NaN`, **never 0**: the consumers keep the `NaN`
+/// (a non-finite strength is reported, or the surface is discarded) instead of turning it into a pressure.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GridWater<'a> {
+    grid: &'a PoreGridModel,
+    gamma_w: f64,
+    x: f64,
+    /// The default line at `x`: over it `u = 0` (F10.4, the rule of Slide2 with a Water Table).
+    line: Option<f64>,
+}
+
+/// Panels of the Simpson rule of [`GridWater::integral`]. The interpolation of a grid is piecewise linear in `y` on
+/// a vertical line (a TIN, and the total head of a line grid), so the rule is exact on each panel without a kink.
+const GRID_INTEGRAL_PANELS: usize = 32;
+
+impl GridWater<'_> {
+    /// `u(y)` of the grid at `(x, y)`: `0` over the default line, the converted and clipped grid under it, and `NaN` when
+    /// the grid gives no pressure there.
+    pub(crate) fn u_at(&self, y: f64) -> f64 {
+        if self.line.is_some_and(|z| z - y <= 0.0) {
+            return 0.0;
+        }
+        match self.grid.pressure(self.gamma_w, self.x, y) {
+            Ok((u, true)) => u,
+            // An extrapolated spline is a pressure by declaration; a point consumer does not count it (it has no notes).
+            Ok((u, false)) if self.grid.outside == PoreOutside::Extrapolate => u,
+            _ => f64::NAN,
+        }
+    }
+
+    /// `∫ u(y) dy` over `[lo, hi]`: the water force of a vertical face piece. Only the part under the default line counts
+    /// (over it `u = 0`); the rule is Simpson over [`GRID_INTEGRAL_PANELS`] panels. `NaN` if a point gives no pressure.
+    pub(crate) fn integral(&self, lo: f64, hi: f64) -> f64 {
+        let hi = self.line.map_or(hi, |z| hi.min(z));
+        if hi <= lo {
+            return 0.0;
+        }
+        let h = (hi - lo) / GRID_INTEGRAL_PANELS as f64;
+        let mut sum = 0.0;
+        for i in 0..GRID_INTEGRAL_PANELS {
+            let a = lo + i as f64 * h;
+            let (ua, um, ub) = (self.u_at(a), self.u_at(a + 0.5 * h), self.u_at(a + h));
+            sum += h / 6.0 * (ua + 4.0 * um + ub);
+        }
+        sum
+    }
 }
 
 /// The source of pressure of `material` on the vertical line at `x`, with its line read at `x` and its `Hu` read on the
 /// stretch of the line that holds `x_side` (the abscissa just inside the slice: on a vertex of the line the stretch of the
 /// slice is the one that counts). Without v0.10 fields it is the rule of v0.9: `ru`, else the default line, else nothing.
-pub(crate) fn point_water(pm: &PreparedModel, material: usize, x: f64, x_side: f64) -> PointWater {
+/// A grid is [`PointWater::Grid`] (F10.4).
+pub(crate) fn point_water(
+    pm: &PreparedModel,
+    material: usize,
+    x: f64,
+    x_side: f64,
+) -> PointWater<'_> {
     let legacy = || match pm.materials[material].ru {
         Some(ru) => PointWater::Ru(ru),
         None => match pm.piezometric_y(x) {
@@ -694,7 +820,17 @@ pub(crate) fn point_water(pm: &PreparedModel, material: usize, x: f64, x_side: f
     };
     match mp.source {
         PoreSource::Dry => PointWater::None,
-        PoreSource::Grid(_) => todo!("AG-W1c"),
+        PoreSource::Grid(k) => match pore.grids.get(k).and_then(Option::as_ref) {
+            Some(grid) => PointWater::Grid(GridWater {
+                grid,
+                gamma_w: pm.gamma_w,
+                x,
+                line: pm.piezometric_y(x),
+            }),
+            // `PoreModel::from_model` builds the grid of every material that uses it; without it there is no pressure to
+            // read, which is not zero either.
+            None => unreachable!("a grid source needs its grid, built by `PoreModel::from_model`"),
+        },
         PoreSource::Line(k) => line_and_hu(&pore.lines[k].line),
         PoreSource::Default if mp.hu == HuSpec::Value(1.0) => legacy(),
         PoreSource::Default => match pm.piezometric.as_deref() {

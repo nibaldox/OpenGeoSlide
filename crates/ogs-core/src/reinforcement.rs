@@ -734,12 +734,22 @@ fn effective_vertical_stress_at(
                 let u = pm.gamma_w * hu * (z - y).max(0.0);
                 sigma_soil + free_water - u
             }
+            // F10.4: the grid at the point; `NaN` (never 0) if it gives no pressure there.
+            crate::pore::PointWater::Grid(grid) => sigma_soil + free_water - grid.u_at(y),
             crate::pore::PointWater::None => sigma_soil + free_water,
         };
-        found = Some(found.map_or(sigma_v, |f: f64| f.min(sigma_v)));
+        // `f64::min` drops a `NaN`: a pressure that the grid could not give must reach the profile, not be skipped.
+        found = Some(match found {
+            Some(f) if f.is_nan() || sigma_v.is_nan() => f64::NAN,
+            Some(f) => f.min(sigma_v),
+            None => sigma_v,
+        });
     }
     found
 }
+
+/// Pieces in which the profile of an `interface` element is cut when some material takes its pressure from a grid (F10.4).
+const GRID_PROFILE_PIECES: usize = 32;
 
 /// Builds the profile of the resistance of `bond` and `interface` along the element, with the **exact** integral
 /// (E14m-2): the element is cut at every crossing with the edges of the regions (the ground and the contacts), at the
@@ -826,6 +836,14 @@ fn rate_profile(
     if bonded_from > 0.0 {
         add(bonded_from / len);
     }
+    // F10.4: along a straight element the pressure of a grid is piecewise linear with kinks that the edges of its
+    // triangles decide, which the lines above do not show; `σ′v` is sampled on uniform pieces so that the linear rule of
+    // each piece follows it (the error falls with the square of the piece).
+    if interface.is_some() && pm.pore.as_ref().is_some_and(|p| p.has_grid()) {
+        for k in 1..GRID_PROFILE_PIECES {
+            add(k as f64 / GRID_PROFILE_PIECES as f64);
+        }
+    }
     ts.sort_by(f64::total_cmp);
     ts.dedup_by(|b, a| (*b - *a).abs() <= 1e-13);
 
@@ -867,7 +885,8 @@ fn rate_profile(
                 // σ′v is the line through (t1, g1) and (t2, g2): its values at the ends of the piece.
                 let slope = (g2 - g1) / (t2 - t1);
                 let (ga, gb) = (g1 + slope * (ta - t1), g1 + slope * (tb - t1));
-                let rate = |g: f64| c0 + c1 * g.max(0.0);
+                // A `NaN` (the grid gave no pressure) is not clamped to 0 by `max`: the rate, and the force, stay `NaN`.
+                let rate = |g: f64| if g.is_nan() { g } else { c0 + c1 * g.max(0.0) };
                 if (ga >= 0.0) == (gb >= 0.0) {
                     pieces.push([sa, sb, rate(ga), rate(gb)]);
                 } else {
@@ -1549,6 +1568,12 @@ fn pressure_at(
             crate::pore::PointWater::Line { z, hu } => {
                 let u = pm.gamma_w * hu * (z - y).max(0.0);
                 (sigma_total - u).max(0.0)
+            }
+            // F10.4: the grid at the point. `f64::max` would turn a `NaN` (no pressure from the grid) into 0: it stays
+            // `NaN`, and the profile refuses it (E15l-11).
+            crate::pore::PointWater::Grid(grid) => {
+                let s = sigma_total - grid.u_at(y);
+                if s.is_nan() { s } else { s.max(0.0) }
             }
             crate::pore::PointWater::None => (sigma_total - 0.0).max(0.0),
         }

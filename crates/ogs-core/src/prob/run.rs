@@ -79,6 +79,12 @@ pub(crate) fn failure_cause(failure: SampleFailure) -> FailureCause {
     match failure {
         // The surface cannot be sliced: the CLI of the reference exits with `NoValidSurface` (`invalid: no_valid_surface`).
         SampleFailure::NoSlices => (SolveStatus::Invalid, "no_valid_surface".to_string()),
+        // F10.4: a base outside the hull of a pressure grid with `outside: "error"`, or a grid that cannot be evaluated.
+        SampleFailure::PoreGridOutside => (
+            SolveStatus::Invalid,
+            crate::pore::PORE_GRID_OUTSIDE.to_string(),
+        ),
+        SampleFailure::PoreGridInvalid => (SolveStatus::Invalid, "pore_grid_invalid".to_string()),
         SampleFailure::CrackNotReached => (
             SolveStatus::Invalid,
             crate::crack::TENSION_CRACK_NOT_REACHED.to_string(),
