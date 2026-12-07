@@ -1,4 +1,14 @@
-//! E20m §5 (AG-W2): prueba de propiedad determinista del invariante de refinamiento de la regla de peso de E20g.
+//! E20m §5 y §6 (AG-W2): prueba de propiedad determinista de la decisión única de la regla de peso de E20g.
+//!
+//! **Historia.** E20m §5 supuso que la partición final refinaba la previa y que, por tanto, volver a decidir sobre las dovelas
+//! del informe daba la misma respuesta. La revisión de MiniMax lo refutó (H-01): el rebanador descarta un nodo a menos de
+//! `min_width` de un corte y la dovela que empezaba en él se fusiona con la anterior (familia E, abajo). Desde E20m §6 la
+//! decisión se toma una vez por superficie y viaja en `rapid_drawdown.soil_weight_before_line`; esta prueba comprueba que el
+//! campo del informe y el contexto que arma la API son los del análisis, y cuenta los casos en que decidir de nuevo sobre
+//! `slices[]` daría otra cosa.
+//!
+//! Texto original de E20m §5:
+//!
 //!
 //! El análisis decide si la regla está activa sobre la **partición previa** (`drawdown::soil_weight_rule_active` sobre las
 //! dovelas de la etapa 1, o el rebanado de B̄ sin los cortes que solo pide la regla), y la API de caras

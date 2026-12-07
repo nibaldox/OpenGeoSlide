@@ -708,8 +708,13 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   columnas, así que el FS puede ser discontinuo entre una candidata que roza el material y otra que no (el peso difiere en
   un área que tiende a 0, la partición en los cortes de la línea de antes). El criterio se evalúa en el punto medio de la
   dovela de la partición previa a los cortes que pide la propia regla (una región más estrecha que una dovela, que ningún punto
-  medio toca, no la activa), y el diagnóstico de caras de la API (`interslice_shear_ratio`) lo decide con las dovelas del
-  informe: difieren solo si la partición final con cortes deja de tocar un material que la previa sí tocaba. **Tolerancia (E20m §1):**
+  medio toca, no la activa). **La decisión se toma una vez por superficie** (E20m §6): el análisis la toma sobre la partición
+  previa y la lleva en el informe, `rapid_drawdown.soil_weight_before_line` (`true` si pesó el suelo con la línea de antes); el
+  diagnóstico de caras de la API (`interslice_shear_ratio`) arma el contexto de la etapa con ese valor y **no** vuelve a
+  decidir sobre `slices[]`, porque la partición final puede no refinar la previa: el rebanador descarta un nodo a menos de
+  `min_width = 1e-9·(ancho de la masa)` de un corte (la guarda de dovelas degeneradas), la dovela que empezaba en ese nodo se
+  fusiona con la anterior y, en un círculo, su cuerda queda más alta y el solape de una región bajo la tolerancia (revisión de
+  MiniMax: 237 de 100 396 casos, con solapes entre 1 y ≈ 1,013 tolerancias). El campo no cambia FS, dovelas ni notas. **Tolerancia (E20m §1):**
   un tramo activa la regla solo si su altura supera `máx(1e-9·escala, 256·ε·|ordenadas|)` (la tolerancia geométrica del
   modelo, E12c, que la cara de una dovela ya usa para descartar un tramo de suelo como ruido); una dovela cuya cuerda es una
   arista de la región tiene un solape exacto de 0 y el redondeo no la activa. **El umbral depende de la extensión del

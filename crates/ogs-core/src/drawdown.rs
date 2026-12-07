@@ -671,7 +671,8 @@ const ORDINATE_ROUNDING: f64 = 256.0 * f64::EPSILON;
 /// surface that stays off the region) the line of before changes the weight of no slice and the partition of the static
 /// analysis stays where it was.
 ///
-/// `slices` are those of the partition **before** the rule can add cuts: the stage 1 slices of the DWW and the 1970
+/// `slices` are those of the partition **before** the rule can add cuts (the decision is taken once per surface, here, and
+/// travels in `RapidDrawdownReport::soil_weight_before_line`, E20m §6; nothing decides it again on the slices of a report): the stage 1 slices of the DWW and the 1970
 /// method (their partition already has the vertices of both lines whatever the rule says) and the slicing of B̄ without
 /// the cuts that only the rule asks for. Deciding with them breaks the circle (the columns depend on the partition, the
 /// partition on the rule): when the rule is inert the partition **is** that one, so the decision is made on the columns

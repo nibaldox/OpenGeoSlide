@@ -235,7 +235,7 @@ algún ``x``, un material con ``piezometric`` (menos ``\"dry\"`` en un material 
 ``usace_2_stage``, un material con ``drawdown`` que lleve ``joints`` o ``anisotropy`` o ``piezometric: \"dry\"`` (E20c §2 y §3), un material
 ``\"dry\"`` con ``bbar`` o ``unit_weight_sat``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
 ``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). La salida agrega ``results[k][\"rapid_drawdown\"]``
-(``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``, ``u_clipped``) y
+(``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``, ``u_clipped``, ``soil_weight_before_line``) y
 ``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. El cálculo
 (EM 1110-2-1902, apéndice G): ``duncan_3_stage`` resuelve tres etapas y el FS final es ``F₃``; ``usace_2_stage``, dos; ``bbar``,
 una sola resolución con ``u = u_antes − B̄·γw·Δh``. ``fos_final`` y ``governing_stage`` son ``None`` cuando la etapa que gobierna no
