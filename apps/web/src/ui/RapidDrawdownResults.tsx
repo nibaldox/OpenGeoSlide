@@ -53,7 +53,6 @@ export function RapidDrawdownTable({ report }: { report: AnalysisReport }) {
                   return (
                     <tr key={s.stage} data-stage={s.stage} data-governing={governing ? 'true' : undefined} className={s.status !== 'converged' ? 'row-warn' : undefined}>
                       <th scope="row">
-                        <span className="visually-hidden">Etapa {s.stage}: </span>
                         {stageLabel(rd.method, s.stage)}
                         {governing ? (
                           <>

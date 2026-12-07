@@ -94,7 +94,7 @@ function expectCardMatches(r: MethodReport): void {
   expect(rows).toHaveLength(rd.stages.length);
   rd.stages.forEach((s, i) => {
     const t = text(rows[i]!);
-    expect(t, `etapa ${s.stage}`).toContain(`Etapa ${s.stage}`);
+    expect(t, `etapa ${s.stage}`).toContain(rd.method === 'bbar' ? 'Única resolución' : `Etapa ${s.stage}`);
     expect(t).toContain(formatFs(s.fos));
     expect(t).toContain(STATUS[s.status]);
     expect(t).toContain(` ${s.iterations}`);

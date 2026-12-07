@@ -122,7 +122,7 @@ export function RapidDrawdownSection({ store }: { store: EditorStore }) {
               : `Línea de después: la piezométrica del panel «Agua» (${after.length} ${after.length === 1 ? 'punto' : 'puntos'}).`}
           </p>
 
-          <h4>Línea piezométrica de antes</h4>
+          <h3>Línea piezométrica de antes</h3>
           <div className="ep-table-wrap" role="region" aria-label="Puntos de la línea piezométrica de antes" tabIndex={0}>
             <table className="ep-table">
               <thead>
