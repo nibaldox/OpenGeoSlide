@@ -369,7 +369,13 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
     } else if (forms[0] === 'water') {
       if (t.water !== 'piezometric_shift') {
         // F10.9: hu, B̄ y las grillas son datos, no variables aleatorias.
-        const why = typeof t.water === 'string' && NOT_RANDOM_TARGET_WATER.includes(t.water) ? ` ('${t.water}' no es una variable aleatoria: hu, B̄ y las grillas son datos)` : '';
+        // O-4.2: `bbar_fill` es una opción del material: lleva la causa que tiene como `param`.
+        const why =
+          typeof t.water === 'string' && NOT_RANDOM_TARGET_WATER.includes(t.water)
+            ? ` ('${t.water}' no es una variable aleatoria: hu, B̄ y las grillas son datos)`
+            : t.water === 'bbar_fill'
+              ? ` (${NOT_RANDOM_WATER_DATA.bbar_fill})`
+              : '';
         return fail('E-09', `la variable '${id}': el target water solo admite \"piezometric_shift\"${why}`, `${vb}/target`);
       }
       if (has(t.piezometric)) {

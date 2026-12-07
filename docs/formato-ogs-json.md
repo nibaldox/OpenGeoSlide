@@ -4809,7 +4809,9 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   la otra). Son `InvalidModel`, con la causa en el texto:
   - `hu`, `bbar`, `bbar_fill`, `pore_grid` y `piezometric` como `param` de un material (`el parámetro 'hu' de la variable 'v' no
     admite variables aleatorias en la versión 0.10: Hu es un dato de la fuente de presión del material y no una variable
-    aleatoria (admite: …)`), y `hu`, `bbar`, `pore_grid` o `pore_grids` como `target.water`. Una clave `pore_grid`, `hu` o `bbar`
+    aleatoria (admite: …)`), y `hu`, `bbar`, `pore_grid` o `pore_grids` como `target.water`
+    (`'hu' no es una variable aleatoria: hu, B̄ y las grillas son datos`); `bbar_fill` como `target.water` lleva la misma
+    causa que como `param` (`bbar_fill es una opción del material y no una variable aleatoria`). Una clave `pore_grid`, `hu` o `bbar`
     suelta en `target` la rechaza la lectura estricta del objeto, nombrando el campo;
   - un `piezometric` que no es una línea de `water.piezometrics` (`la piezométrica 'nube' no existe en water.piezometrics`);
   - `piezometric: "dry"` (`piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar`);

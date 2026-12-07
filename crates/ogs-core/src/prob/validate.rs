@@ -281,12 +281,16 @@ fn validate_variable<'a>(
         }
         "water" => {
             if t.water.as_deref() != Some("piezometric_shift") {
-                // F10.9: `hu`, `bbar` and the grids are data and not random variables.
+                // F10.9: `hu`, `bbar` and the grids are data and not random variables. O-4.2: `bbar_fill` is an option of the
+                // material, with the cause that it has as a `param`.
                 let name = t.water.as_deref().unwrap_or_default();
                 let why = if matches!(name, "hu" | "bbar" | "pore_grid" | "pore_grids") {
                     format!(
                         " ('{name}' no es una variable aleatoria: hu, B̄ y las grillas son datos)"
                     )
+                } else if name == "bbar_fill" {
+                    not_random_water_data(name)
+                        .map_or_else(String::new, |cause| format!(" ({cause})"))
                 } else {
                     String::new()
                 };
