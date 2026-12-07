@@ -1,0 +1,30 @@
+/* Tarjeta del desembalse rápido (E20b §7) bajo la tabla de resultados: una por método, con la tabla de etapas y el resumen en pares rótulo/valor. */
+.rd-card {
+  overflow-x: auto;
+  margin: 0 0 14px;
+}
+.rd-card .rf-table th[scope='row'] {
+  text-align: left;
+  font-weight: 400;
+  max-width: 46ch;
+}
+.rd-card tr[data-governing='true'] th[scope='row'],
+.rd-card tr[data-governing='true'] td {
+  font-weight: 600;
+}
+.rd-summary {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 2px 16px;
+  margin: 8px 0 0;
+}
+.rd-summary > div {
+  display: contents;
+}
+.rd-summary dt {
+  margin: 0;
+}
+.rd-summary dd {
+  margin: 0;
+  text-align: right;
+}
