@@ -199,14 +199,120 @@ pub(crate) fn invalid(msg: impl Into<String>) -> OgsError {
     OgsError::InvalidModel(msg.into())
 }
 
-/// E16y: records a non-finite SHANSEP strength found while evaluating a candidate. It keeps the lowest material index, so
-/// the reported error does not depend on the order in which parallel evaluations finish (F6.10, point 7).
-fn record_shansep_error(
-    slot: &Mutex<Option<shansep::ShansepError>>,
-    material: shansep::ShansepError,
-) {
-    let mut guard = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    *guard = Some(guard.map_or(material, |m| m.min(material)));
+/// What the evaluation of the candidates of a search can report besides a factor of safety, kept in a slot that the
+/// parallel evaluations share. Both slots are chosen by a rule that does not depend on the order in which the evaluations
+/// finish (F6.10, point 7), so the error of an analysis is the same with and without threads.
+#[derive(Default)]
+pub(crate) struct CandidateErrors {
+    /// E16y: a non-finite SHANSEP strength; the lowest material index.
+    shansep: Mutex<Option<shansep::ShansepError>>,
+    /// E20l §2: a non-finite strength of a rapid drawdown; the lowest candidate ([`CandidateKey`]).
+    non_finite: Mutex<Option<NonFiniteCandidate>>,
+}
+
+/// A candidate surface of a search whose strengths in a rapid drawdown are not finite (E20l §2): where it is, and why.
+struct NonFiniteCandidate {
+    key: CandidateKey,
+    /// The surface in the words of the error (circle `xc`, `yc`, `r`; or its points).
+    surface: String,
+    /// The reason of [`drawdown::SurfaceError::NonFinite`]: the code, the stage, the slice and the field.
+    reason: String,
+}
+
+/// The total order of the candidates of a search that picks which non-finite candidate is reported: circles before
+/// polylines, then the parameters (`xc`, `yc`, `r`; the vertices) one after the other with [`f64::total_cmp`]. It is a
+/// property of the surface, not of the time at which a thread evaluated it, so the same set of candidates (the search is
+/// deterministic) always names the same one.
+#[derive(Debug, Clone, PartialEq)]
+struct CandidateKey(Vec<f64>);
+
+impl CandidateKey {
+    fn of(surface: &Surface) -> Self {
+        Self(match surface {
+            Surface::Circle(c) => vec![0.0, c.xc, c.yc, c.r],
+            Surface::Polyline(p) => std::iter::once(1.0)
+                .chain(p.points.iter().flatten().copied())
+                .collect(),
+        })
+    }
+
+    fn precedes(&self, other: &Self) -> bool {
+        self.0
+            .iter()
+            .zip(&other.0)
+            .map(|(a, b)| a.total_cmp(b))
+            .find(|o| o.is_ne())
+            .unwrap_or_else(|| self.0.len().cmp(&other.0.len()))
+            .is_lt()
+    }
+}
+
+/// How the error of a candidate names its surface (E20l §2).
+fn describe_surface(surface: &Surface) -> String {
+    match surface {
+        Surface::Circle(c) => format!("círculo (xc = {}, yc = {}, r = {})", c.xc, c.yc, c.r),
+        Surface::Polyline(p) => {
+            let points: Vec<String> = p
+                .points
+                .iter()
+                .map(|v| format!("[{}, {}]", v[0], v[1]))
+                .collect();
+            format!("polilínea [{}]", points.join(", "))
+        }
+    }
+}
+
+impl CandidateErrors {
+    /// E16y: records a non-finite SHANSEP strength found while evaluating a candidate. It keeps the lowest material index.
+    fn record_shansep(&self, material: shansep::ShansepError) {
+        let mut guard = self
+            .shansep
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some(guard.map_or(material, |m| m.min(material)));
+    }
+
+    /// E20l §2: records a candidate whose strength in a rapid drawdown is not finite. It keeps the lowest candidate by
+    /// [`CandidateKey`]; the surface is described only when it is kept.
+    fn record_non_finite(&self, surface: &Surface, reason: String) {
+        let key = CandidateKey::of(surface);
+        let mut guard = self
+            .non_finite
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.as_ref().is_none_or(|kept| key.precedes(&kept.key)) {
+            *guard = Some(NonFiniteCandidate {
+                key,
+                surface: describe_surface(surface),
+                reason,
+            });
+        }
+    }
+
+    /// The error of the search, if some candidate recorded one: SHANSEP first (E16y, as before), then the non-finite
+    /// strength of a drawdown (E20l §2), which names the surface that could not be evaluated. A search never presents a
+    /// critical surface when part of its domain could not be evaluated for these reasons: a candidate that is merely
+    /// `invalid`, `not_converged` or impossible to cut is still discarded, and nothing here changes that.
+    fn error(&self, model: &Model) -> Option<OgsError> {
+        let shansep = *self
+            .shansep
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(material) = shansep {
+            return Some(shansep_invalid(model, material));
+        }
+        let guard = self
+            .non_finite
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.as_ref().map(|c| {
+            OgsError::NoValidSurface(format!(
+                "{} Candidata de la búsqueda: {}. La búsqueda se aborta: una resistencia no finita en una candidata \
+                 impide afirmar que la crítica sea el mínimo del dominio (E20l §2)",
+                c.reason, c.surface
+            ))
+        })
+    }
 }
 
 pub(crate) fn shansep_invalid(model: &Model, error: shansep::ShansepError) -> OgsError {
@@ -523,7 +629,7 @@ pub(crate) fn analyze_method(
             let ends = reinforcement_ends(&model.reinforcements);
             // E15l-7: how many evaluated candidates were discarded because they do not get to the crack.
             let not_reached = AtomicUsize::new(0);
-            let shansep_error = Mutex::new(None);
+            let errors = CandidateErrors::default();
             // E20b §7 (AG-2): with `analysis.rapid_drawdown` every candidate runs all its stages in `drawdown::run_surface`
             // and the search minimizes the **final** factor of safety; a candidate whose stage 1 does not converge has no
             // factor of safety and is discarded, like any candidate that cannot be cut, and a SHANSEP error is recorded as
@@ -578,7 +684,7 @@ pub(crate) fn analyze_method(
                 }
                 let _ = water::apply_ponded(pm, &surface, &mut slices, load_case.kv);
                 if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
-                    record_shansep_error(&shansep_error, material);
+                    errors.record_shansep(material);
                     return None;
                 }
                 if !model.reinforcements.is_empty() {
@@ -626,20 +732,22 @@ pub(crate) fn analyze_method(
                             valid.then_some((res.fos, 0_u32))
                         }
                         Err(drawdown::SurfaceError::Shansep(error)) => {
-                            record_shansep_error(&shansep_error, error);
+                            errors.record_shansep(error);
                             None
                         }
-                        Err(
-                            drawdown::SurfaceError::NoValidSurface(_)
-                            | drawdown::SurfaceError::NonFinite(_),
-                        ) => None,
+                        // E20l §2: a strength that is not finite is not a discard: the search aborts, naming this surface.
+                        Err(drawdown::SurfaceError::NonFinite(reason)) => {
+                            errors.record_non_finite(&surface, reason);
+                            None
+                        }
+                        Err(drawdown::SurfaceError::NoValidSurface(_)) => None,
                     }
                 })
             } else {
                 search_circular_reinforced(pm, spec, &ends, evaluate_static)
             };
-            if let Some(material) = *shansep_error.lock().unwrap() {
-                return Err(shansep_invalid(model, material));
+            if let Some(error) = errors.error(model) {
+                return Err(error);
             }
             let SearchResult {
                 best,
@@ -679,7 +787,7 @@ pub(crate) fn analyze_method(
                             load_case,
                             &pile_profiles,
                             method,
-                            (&polyline_opts, &shansep_error),
+                            (&polyline_opts, &errors),
                             surface,
                         )
                     });
@@ -700,7 +808,7 @@ pub(crate) fn analyze_method(
                                 load_case,
                                 &pile_profiles,
                                 method,
-                                (&polyline_opts, &shansep_error),
+                                (&polyline_opts, &errors),
                                 surface,
                             )?;
                             let tension = is_global_tension(&result.warnings);
@@ -712,8 +820,8 @@ pub(crate) fn analyze_method(
                     nc_stats.global = Some(global_stats);
                     global_tension_note = tension;
                 }
-                if let Some(material) = *shansep_error.lock().unwrap() {
-                    return Err(shansep_invalid(model, material));
+                if let Some(error) = errors.error(model) {
+                    return Err(error);
                 }
                 stats.non_circular = Some(nc_stats);
                 (polyline, Some(stats))
@@ -1113,7 +1221,7 @@ fn evaluate_surface(
     load_case: &LoadCase,
     pile_profiles: &reinforcement::PileProfiles,
     method: MethodKind,
-    (opts, shansep_error): (&SolveOptions, &Mutex<Option<shansep::ShansepError>>),
+    (opts, errors): (&SolveOptions, &CandidateErrors),
     surface: &Surface,
 ) -> Option<f64> {
     evaluate_surface_result(
@@ -1122,7 +1230,7 @@ fn evaluate_surface(
         load_case,
         pile_profiles,
         method,
-        (opts, shansep_error),
+        (opts, errors),
         surface,
     )
     .map(|result| result.fos)
@@ -1138,6 +1246,8 @@ pub(crate) enum SampleFailure {
     CrackNotReached,
     /// A SHANSEP strength that is not finite (E16y); the error itself is recorded in the slot.
     Shansep,
+    /// A strength of a rapid drawdown that is not finite (E20j §2, E20l §2); the error itself is recorded in the slot.
+    DrawdownNonFinite,
     /// The solver did not give an admissible answer: its status (`NotConverged` or `Invalid`) and its reason
     /// (`MethodResult.message`, the stable code of E8d), when it has one.
     Solver {
@@ -1158,7 +1268,7 @@ pub(crate) fn evaluate_surface_raw(
     load_case: &LoadCase,
     pile_profiles: &reinforcement::PileProfiles,
     method: MethodKind,
-    (opts, shansep_error): (&SolveOptions, &Mutex<Option<shansep::ShansepError>>),
+    (opts, errors): (&SolveOptions, &CandidateErrors),
     surface: &Surface,
 ) -> Result<methods::MethodResult, SampleFailure> {
     let analysis = &model.analysis;
@@ -1183,12 +1293,16 @@ pub(crate) fn evaluate_surface_raw(
         }) {
             Ok(outcome) => outcome.result,
             Err(drawdown::SurfaceError::Shansep(error)) => {
-                record_shansep_error(shansep_error, error);
+                errors.record_shansep(error);
                 return Err(SampleFailure::Shansep);
             }
-            Err(
-                drawdown::SurfaceError::NoValidSurface(_) | drawdown::SurfaceError::NonFinite(_),
-            ) => return Err(SampleFailure::NoSlices),
+            // E20l §2: a strength that is not finite aborts the search that evaluates this surface; the cause is
+            // recorded with the surface, and the sample is a failure with its own cause.
+            Err(drawdown::SurfaceError::NonFinite(reason)) => {
+                errors.record_non_finite(surface, reason);
+                return Err(SampleFailure::DrawdownNonFinite);
+            }
+            Err(drawdown::SurfaceError::NoValidSurface(_)) => return Err(SampleFailure::NoSlices),
         }
     } else {
         let plan = match &analysis.tension_crack {
@@ -1226,7 +1340,7 @@ pub(crate) fn evaluate_surface_raw(
         }
         let _ = water::apply_ponded(pm, surface, &mut slices, load_case.kv);
         if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
-            record_shansep_error(shansep_error, material);
+            errors.record_shansep(material);
             return Err(SampleFailure::Shansep);
         }
         if !model.reinforcements.is_empty() {
@@ -1264,7 +1378,7 @@ pub(crate) fn evaluate_surface_result(
     load_case: &LoadCase,
     pile_profiles: &reinforcement::PileProfiles,
     method: MethodKind,
-    (opts, shansep_error): (&SolveOptions, &Mutex<Option<shansep::ShansepError>>),
+    (opts, errors): (&SolveOptions, &CandidateErrors),
     surface: &Surface,
 ) -> Option<methods::MethodResult> {
     evaluate_surface_raw(
@@ -1273,7 +1387,7 @@ pub(crate) fn evaluate_surface_result(
         load_case,
         pile_profiles,
         method,
-        (opts, shansep_error),
+        (opts, errors),
         surface,
     )
     .ok()
@@ -1470,5 +1584,242 @@ mod global_guard_tests {
             "negative_effective_normal".into(),
             "multiple_admissible_roots".into()
         ]));
+    }
+}
+
+/// E20l §2: the error of a search with a non-finite strength names the lowest candidate, whatever the order of the
+/// evaluations; the polylines of the non-circular refinement are recorded the same way.
+#[cfg(test)]
+mod e20l_search_error_tests {
+    use super::*;
+    use crate::model::Circle;
+
+    const CIRCULAR: &str = include_str!("../tests/data/ag2_e20l/t02_circular_search.ogs.json");
+
+    fn circle(xc: f64, yc: f64, r: f64) -> Surface {
+        Surface::Circle(Circle { xc, yc, r })
+    }
+
+    fn model_of(text: &str) -> Model {
+        serde_json::from_str(text).expect("a model")
+    }
+
+    fn message(error: Option<OgsError>) -> String {
+        match error {
+            Some(OgsError::NoValidSurface(msg)) => msg,
+            other => panic!("se esperaba NoValidSurface, no {other:?}"),
+        }
+    }
+
+    /// Four candidates of different kinds, in every order and from several threads: the same error, the one of the lowest
+    /// by `(xc, yc, r)` (circles before polylines).
+    #[test]
+    fn e20l_the_reported_candidate_does_not_depend_on_the_order_of_the_evaluations() {
+        let model = model_of(CIRCULAR);
+        let candidates = [
+            (circle(1.0, 2.0, 3.0), "reason-a"),
+            (circle(1.0, 2.0, 4.0), "reason-b"),
+            (circle(-0.5, 9.0, 9.0), "reason-c"),
+            (
+                Surface::Polyline(surface::Polyline::declared(vec![[0.0, 1.0], [2.0, 3.0]])),
+                "reason-d",
+            ),
+        ];
+        let mut orders = Vec::new();
+        let mut order: Vec<usize> = (0..candidates.len()).collect();
+        // Heap's algorithm, iterative.
+        let mut counters = vec![0_usize; order.len()];
+        orders.push(order.clone());
+        let mut i = 0;
+        while i < order.len() {
+            if counters[i] < i {
+                order.swap(if i % 2 == 0 { 0 } else { counters[i] }, i);
+                orders.push(order.clone());
+                counters[i] += 1;
+                i = 0;
+            } else {
+                counters[i] = 0;
+                i += 1;
+            }
+        }
+        assert_eq!(orders.len(), 24);
+        let mut messages = std::collections::BTreeSet::new();
+        for order in orders {
+            let errors = CandidateErrors::default();
+            for k in order {
+                let (surface, reason) = &candidates[k];
+                errors.record_non_finite(surface, (*reason).to_string());
+            }
+            messages.insert(message(errors.error(&model)));
+        }
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        let msg = messages.into_iter().next().unwrap();
+        assert!(msg.contains("reason-c"), "{msg}");
+        assert!(msg.contains("círculo (xc = -0.5, yc = 9, r = 9)"), "{msg}");
+        // The same from threads.
+        let errors = CandidateErrors::default();
+        std::thread::scope(|scope| {
+            for t in 0..4 {
+                let (errors, candidates) = (&errors, &candidates);
+                scope.spawn(move || {
+                    for round in 0..50 {
+                        let (surface, reason) = &candidates[(t + round) % candidates.len()];
+                        errors.record_non_finite(surface, (*reason).to_string());
+                    }
+                });
+            }
+        });
+        assert_eq!(message(errors.error(&model)), msg);
+        // A polyline only wins when no circle was recorded.
+        let errors = CandidateErrors::default();
+        errors.record_non_finite(&candidates[3].0, "reason-d".to_string());
+        assert!(message(errors.error(&model)).contains("polilínea [[0, 1], [2, 3]]"));
+        // SHANSEP is reported first, as before E20l.
+        let errors = CandidateErrors::default();
+        errors.record_non_finite(&candidates[0].0, "reason-a".to_string());
+        errors.record_shansep(shansep::ShansepError {
+            material: 0,
+            kind: shansep::ShansepErrorKind::Strength,
+        });
+        assert!(matches!(
+            errors.error(&model),
+            Some(OgsError::InvalidModel(_))
+        ));
+    }
+
+    /// Every candidate that the search evaluates, with whether its strengths were not finite, collected by an evaluator that
+    /// is the one of the search. The error of the analysis names the lowest of those by `(xc, yc, r)`: a property of the set of
+    /// candidates, which the search fixes by itself, not of the threads.
+    fn lowest_non_finite_candidate(model: &Model) -> (usize, usize, Circle) {
+        let prepared = prepare(model).expect("prepared");
+        let spec = model.analysis.search.as_ref().expect("a search");
+        let rd = model.analysis.rapid_drawdown.as_ref().expect("a drawdown");
+        let envelopes = drawdown::envelopes(model);
+        let seen = Mutex::new(Vec::new());
+        let _ = search_circular_reinforced(&prepared.pm, spec, &[], |candidate| {
+            let surface = Surface::Circle(*candidate);
+            let outcome = drawdown::run_surface(&drawdown::SurfaceRequest {
+                model,
+                pm: &prepared.pm,
+                spec: rd,
+                envelopes: &envelopes,
+                surface: &surface,
+                n: model.analysis.slices,
+                load_case: &prepared.load_case,
+                method: model.analysis.methods[0],
+                opts: &prepared.opts,
+                interslice: None,
+            });
+            seen.lock().unwrap().push((
+                *candidate,
+                matches!(outcome, Err(drawdown::SurfaceError::NonFinite(_))),
+            ));
+            match outcome {
+                Ok(o) if o.result.status == SolveStatus::Converged && o.result.fos > 0.0 => {
+                    Some((o.result.fos, 0))
+                }
+                _ => None,
+            }
+        });
+        let seen = seen.into_inner().unwrap();
+        let bad: Vec<Circle> = seen
+            .iter()
+            .filter(|(_, bad)| *bad)
+            .map(|(c, _)| *c)
+            .collect();
+        let lowest = bad
+            .iter()
+            .copied()
+            .reduce(|a, b| {
+                if CandidateKey::of(&Surface::Circle(b))
+                    .precedes(&CandidateKey::of(&Surface::Circle(a)))
+                {
+                    b
+                } else {
+                    a
+                }
+            })
+            .expect("some candidate is not finite");
+        (seen.len(), bad.len(), lowest)
+    }
+
+    /// The circular search of the review: the candidate that the error names is the lowest of all the non-finite ones that
+    /// the search evaluated, with and without the pattern refinement that evaluates more.
+    #[test]
+    fn e20l_the_error_of_the_search_names_the_lowest_non_finite_candidate() {
+        for refine in [false, true] {
+            let mut doc: serde_json::Value = serde_json::from_str(CIRCULAR).unwrap();
+            doc["analysis"]["search"]["refine"] = serde_json::json!(refine);
+            let model: Model = serde_json::from_value(doc).unwrap();
+            let (evaluated, bad, lowest) = lowest_non_finite_candidate(&model);
+            assert!(bad >= 100 && bad < evaluated, "{bad} of {evaluated}");
+            let msg = match analyze(&model) {
+                Err(OgsError::NoValidSurface(msg)) => msg,
+                other => panic!("se esperaba el error de resistencia no finita: {other:?}"),
+            };
+            let named = describe_surface(&Surface::Circle(lowest));
+            assert!(
+                msg.contains(&named),
+                "refine = {refine}: «{named}» no está en «{msg}»"
+            );
+        }
+    }
+
+    /// The evaluator of a fixed surface (the polyline of the non-circular refinement and of the global stage) records the
+    /// same error: a polyline over the sensitive layer is a failed evaluation with its cause and its points.
+    #[test]
+    fn e20l_a_non_finite_polyline_is_recorded_by_the_evaluator_of_the_refinement() {
+        let model = model_of(CIRCULAR);
+        let prepared = prepare(&model).expect("prepared");
+        let polyline = Surface::Polyline(surface::Polyline::declared(vec![
+            [20.0, 12.0],
+            [30.0, 12.2],
+            [40.0, 12.6],
+            [52.0, 19.0],
+            [60.0, 25.0],
+        ]));
+        let polyline = polyline
+            .fit_to_ground(&prepared.pm)
+            .expect("fitted to the ground");
+        let errors = CandidateErrors::default();
+        let profiles = reinforcement::PileProfiles::try_with_step(&[], &prepared.pm, 1.0).unwrap();
+        let opts = SolveOptions {
+            circular: false,
+            ..prepared.opts
+        };
+        // Bishop only admits circles (E13f): the polylines of the refinement are solved with Spencer.
+        let method = MethodKind::Spencer;
+        let result = evaluate_surface_raw(
+            &model,
+            &prepared.pm,
+            &prepared.load_case,
+            &profiles,
+            method,
+            (&opts, &errors),
+            &polyline,
+        );
+        assert!(
+            matches!(result, Err(SampleFailure::DrawdownNonFinite)),
+            "{:?}",
+            result.map(|r| r.fos)
+        );
+        let msg = message(errors.error(&model));
+        assert!(msg.contains(drawdown::NON_FINITE_STRENGTH), "{msg}");
+        assert!(msg.contains("polilínea ["), "{msg}");
+        // `evaluate_surface_result`, the one of the global stage, leaves the record too.
+        let errors = CandidateErrors::default();
+        assert!(
+            evaluate_surface_result(
+                &model,
+                &prepared.pm,
+                &prepared.load_case,
+                &profiles,
+                method,
+                (&opts, &errors),
+                &polyline,
+            )
+            .is_none()
+        );
+        assert!(errors.error(&model).is_some());
     }
 }

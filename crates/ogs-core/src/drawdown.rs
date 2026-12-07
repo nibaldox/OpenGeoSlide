@@ -530,7 +530,8 @@ pub(crate) enum SurfaceError {
     Shansep(shansep::ShansepError),
     /// A stress or a strength of a stage is not finite (E20j §2: an overflow of the envelope R, a `NaN` of the stresses of
     /// stage 1): the stage cannot be solved, and the surface fails with [`NON_FINITE_STRENGTH`] and the slice and the field
-    /// that failed, instead of producing a report with `null` in the strengths.
+    /// that failed, instead of producing a report with `null` in the strengths. In a search (E20l §2) it is no discard: the
+    /// candidate is recorded (`CandidateErrors`) and the analysis aborts with this reason and the surface.
     NonFinite(String),
 }
 
