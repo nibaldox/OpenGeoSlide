@@ -91,8 +91,13 @@ export function humanizeEngineError(raw: string): string {
       const plain = stripEngineCode(detail, 'tension_crack_not_reached');
       return `No hay ninguna superficie de deslizamiento válida: ${plain}. ${CRACK_NOT_REACHED_HINT}`;
     }
-    case 'InvalidModel':
+    case 'InvalidModel': {
+      // PUL-5 (K-03): el pilote cuyo punto queda fuera de la grilla es un InvalidModel con el código en el detalle (`...del pilote: pore_grid_outside: el punto queda...`); pierde el código y lleva el consejo de la grilla, como en NoValidSurface.
+      if (detail.includes('pore_grid_outside')) {
+        return `Modelo no válido: ${stripEngineCode(detail, 'pore_grid_outside').replace(/[.\s]+$/, '')}. ${PORE_GRID_OUTSIDE_HINT}`;
+      }
       return `Modelo no válido: ${detail}`;
+    }
     case 'Json':
       return `JSON no válido: ${detail}`;
   }
