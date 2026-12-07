@@ -38,6 +38,8 @@ import {
   uncrossedByMethod,
 } from './reinforcementReport';
 import type { ReportInput, WallReviewSection } from './types';
+import { NO_FINAL_FOS_TEXT, SOIL_WEIGHT_DECISION_NOTE, isGoverning, rapidDrawdownCountRows, rapidDrawdownMethodLabel, rapidDrawdownRecords, soilWeightText, stageLabel, stagesNote, statusLabel } from './rapidDrawdownReport';
+import { hasExcessLoads, loadExcessCell, materialWaterTable, namedLinesTable, poreExcessTables, poreGridsTable, rapidDrawdownInputRows } from './waterReport';
 
 export type { Rgb };
 export { clipPolylineX };
@@ -119,7 +121,7 @@ export type ReportBlock =
   /** M2-WB (F9.8): el histograma y la CDF del FS de un método; solo en la sección «Análisis probabilístico». */
   | ProbChartsBlock;
 
-export type ReportSectionId = 'cover' | 'wallReview' | 'model' | 'materials' | 'section' | 'results' | 'probabilistic' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
+export type ReportSectionId = 'cover' | 'wallReview' | 'model' | 'materials' | 'section' | 'results' | 'rapidDrawdown' | 'probabilistic' | 'crack' | 'reinforcements' | 'checks' | 'warnings' | 'engine';
 
 export interface ReportSection {
   id: ReportSectionId;
@@ -501,6 +503,8 @@ function modelSection(model: ModelDoc): ReportSection {
       'Línea piezométrica',
       model.water?.piezometric_line && model.water.piezometric_line.length > 0 ? `${model.water.piezometric_line.length} puntos` : 'Sin piezométrica',
     ],
+    // v0.10 (F10.10, E20b §1): solo con `analysis.rapid_drawdown`; sin él, las filas son las de siempre.
+    ...rapidDrawdownInputRows(a.rapid_drawdown),
   ];
 
   if (a.search) {
@@ -566,17 +570,23 @@ function modelSection(model: ModelDoc): ReportSection {
   if (a.strength_state === 'residual') blocks.push({ kind: 'paragraph', text: RESIDUAL_STATE_NOTE });
   blocks.push({ kind: 'bullets', title: 'Convenciones de signo', items: conventionNotes(model) });
 
+  // v0.10 (F10.10): las líneas con nombre y las grillas de presiones; sin ellas, el informe es el de siempre.
+  for (const t of [namedLinesTable(model), poreGridsTable(model)]) if (t) blocks.push({ kind: 'table', ...t });
+
   const loads = model.loads ?? [];
   if (loads.length > 0) {
+    // La columna «Genera exceso (B̄)» (F10.5) solo existe si alguna udl lo genera.
+    const withExcess = hasExcessLoads(model);
     blocks.push({
       kind: 'table',
       title: 'Cargas',
-      header: ['Id', 'Tipo', 'Posición', `Magnitud`, 'Ángulo (°)'],
-      rows: loads.map((l, i) =>
-        l.type === 'udl'
+      header: ['Id', 'Tipo', 'Posición', `Magnitud`, 'Ángulo (°)', ...(withExcess ? ['Genera exceso (B̄)'] : [])],
+      rows: loads.map((l, i) => [
+        ...(l.type === 'udl'
           ? [l.id ?? String(i + 1), 'Distribuida', `${fmtParam(l.x1)} a ${fmtParam(l.x2)} ${u.length}`, `${fmtParam(l.q)} ${u.stress}`, DASH]
-          : [l.id ?? String(i + 1), 'Lineal', `${fmtParam(l.x)} ${u.length}`, `${fmtParam(l.p)} ${u.line}`, fmtParam(l.angle)],
-      ),
+          : [l.id ?? String(i + 1), 'Lineal', `${fmtParam(l.x)} ${u.length}`, `${fmtParam(l.p)} ${u.line}`, fmtParam(l.angle)]),
+        ...(withExcess ? [loadExcessCell(l)] : []),
+      ]),
     });
   }
   return { id: 'model', title: 'Datos del modelo', blocks };
@@ -659,6 +669,9 @@ function materialsSection(model: ModelDoc): ReportSection {
           },
           { kind: 'paragraph', text: SHANSEP_REPORT_NOTE },
         ];
+  // v0.10 (F10.10): fuente de presión, Hu, B̄, relleno y envolvente R; sin campos de agua de la v0.10 no hay tabla.
+  const waterTable = materialWaterTable(model, u, { fmt, fmtParam });
+  const waterBlocks: ReportBlock[] = waterTable ? [{ kind: 'table', ...waterTable }] : [];
   return {
     id: 'materials',
     title: 'Materiales',
@@ -677,6 +690,7 @@ function materialsSection(model: ModelDoc): ReportSection {
           fmtParam(m.ru),
         ]),
       },
+      ...waterBlocks,
       ...undrainedBlocks,
       ...hoekBrownBlocks,
       ...shansepBlocks,
@@ -838,7 +852,43 @@ function resultsSection(results: MethodReport[], model: ModelDoc, wallBlocked = 
   blocks.push(...fitted);
   const params = methodParameterRows(results);
   if (params.length > 0) blocks.push({ kind: 'table', title: 'Parámetros por método', header: ['Método', 'Parámetro', 'Valor'], rows: params });
+  // v0.10 (F10.8): el exceso de presión de poros de B̄ por dovela, solo de los métodos cuyas dovelas lo traen.
+  for (const t of poreExcessTables(results, model.materials, u, METHOD_LABEL, { fmt, fmtParam })) blocks.push({ kind: 'table', ...t });
   return { id: 'results', title: 'Factor de seguridad por método', blocks };
+}
+
+/**
+ * Sección «Desembalse rápido» (E20b §7): por cada método con `rapid_drawdown`, la tabla de etapas (FS, estado, iteraciones y cuál gobierna), el FS final, los
+ * conteos de dovelas y el peso del suelo con la línea de antes. Los textos son los de `rapidDrawdownReport.ts` (los de la tarjeta de resultados). Sin
+ * `rapid_drawdown` en los resultados no existe.
+ */
+function rapidDrawdownSection(results: MethodReport[]): ReportSection | null {
+  const records = rapidDrawdownRecords(results);
+  if (records.length === 0) return null;
+  const blocks: ReportBlock[] = [];
+  for (const { method, report: rd } of records) {
+    blocks.push({
+      kind: 'table',
+      title: `${METHOD_LABEL[method]} · ${rapidDrawdownMethodLabel(rd.method)}`,
+      header: ['Etapa', 'FS', 'Estado', 'Iteraciones', 'Gobierna'],
+      rows: rd.stages.map((s) => [stageLabel(rd.method, s.stage), fmt(s.fos, 3), statusLabel(s.status), String(s.iterations), isGoverning(rd, s) ? 'Sí' : '']),
+    });
+    blocks.push({ kind: 'paragraph', text: stagesNote(rd.method) });
+    const soil = soilWeightText(rd);
+    blocks.push({
+      kind: 'kv',
+      rows: [
+        ['Método de análisis', METHOD_LABEL[method]],
+        ['FS final', fmt(rd.fos_final, 3)],
+        ['Etapa que gobierna', rd.governing_stage === null ? DASH : String(rd.governing_stage)],
+        ...rapidDrawdownCountRows(rd).map(([label, n]): [string, string] => [label, String(n)]),
+        ...(soil ? [['Peso del suelo con la línea de antes', soil.value] as [string, string]] : []),
+      ],
+    });
+    if (rd.fos_final === null) blocks.push({ kind: 'paragraph', text: NO_FINAL_FOS_TEXT });
+    if (soil) blocks.push({ kind: 'paragraph', text: `${soil.explanation} ${SOIL_WEIGHT_DECISION_NOTE}` });
+  }
+  return { id: 'rapidDrawdown', title: 'Desembalse rápido', blocks };
 }
 
 /**
@@ -1003,6 +1053,7 @@ export function buildReportContent(input: ReportInput, options: { previousRules?
   };
 
   const drawing = buildSectionDrawing(model, input.results, options.previousRules === true);
+  const rapidDrawdown = rapidDrawdownSection(input.results);
   const sections: ReportSection[] = [
     cover,
     ...(input.wallReview ? [wallReviewSection(input.wallReview)] : []),
@@ -1010,6 +1061,8 @@ export function buildReportContent(input: ReportInput, options: { previousRules?
     materialsSection(model),
     { id: 'section', title: 'Sección analizada', blocks: [{ kind: 'drawing', drawing }] },
     resultsSection(input.results, model, input.wallReview?.blocked === true),
+    // v0.10 (E20b §7): solo con `rapid_drawdown` en algún método; sin él, el informe es el de siempre.
+    ...(rapidDrawdown ? [rapidDrawdown] : []),
     // M2-WB (F9.8): solo con el bloque `analysis.probabilistic` calculado; sin él, el informe es el de siempre.
     ...(input.probabilistic ? [probabilisticSection(input.probabilistic, model, input.results)] : []),
   ];

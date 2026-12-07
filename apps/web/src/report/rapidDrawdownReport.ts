@@ -61,3 +61,11 @@ export function soilWeightText(rd: RapidDrawdownReport): { value: string; explan
 export const NO_FINAL_FOS_TEXT = 'La etapa que gobierna no convergió: no hay FS final. El estado de cada etapa está en la tabla.';
 
 export const isGoverning = (rd: RapidDrawdownReport, s: RapidDrawdownStage): boolean => rd.governing_stage !== null && rd.governing_stage === s.stage;
+
+/** Los cuatro conteos de dovelas de un método con desembalse (los de la tarjeta de resultados y los del informe), con su rótulo. */
+export const rapidDrawdownCountRows = (rd: RapidDrawdownReport): [string, number][] => [
+  ['Dovelas devueltas a drenadas por la etapa 3', rd.drained_slices],
+  ['Dovelas con Kc acotado a [1, Kf]', rd.kc_clamped],
+  ['Dovelas con el recurso τff = mín(τ₁, τ_Kf)', rd.kc_fallback],
+  ['Dovelas con u recortada a 0 (B̄)', rd.u_clipped],
+];
