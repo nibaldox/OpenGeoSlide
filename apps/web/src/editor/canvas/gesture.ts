@@ -8,7 +8,7 @@ import { circleSpec } from '../../engine/surface';
 import type { Circle, Point, Reinforcement } from '../../engine/types';
 import type { EditorCommand, EditorState, EditorStore, ModelDoc, UiAction } from '../types';
 import { screenToWorld, type Viewport } from '../../geometry/viewport';
-import { coincidentVertices, piezoPoints, roundForScale, type VertexRef } from './geom';
+import { coincidentVertices, namedPiezoLines, piezoPoints, roundForScale, type VertexRef } from './geom';
 import { handleHitRadius, hitTest, type Hit } from './hitTest';
 import { insertPiezoPoint, movePiezoPoint, removePiezoPoint } from './edits';
 import { insertPolylineVertex, modelWidth, movePolylineVertex, polylineMinGap, removePolylineVertex } from './polyline';
@@ -43,6 +43,8 @@ export interface PointerInput {
 export type DragTarget =
   | { kind: 'vertex'; group: VertexRef[] }
   | { kind: 'piezo_point'; index: number }
+  /** Punto de una piezométrica con nombre (v0.10). */
+  | { kind: 'named_piezo_point'; id: string; index: number }
   | { kind: 'circle_center' }
   | { kind: 'circle_radius' }
   | { kind: 'surface_vertex'; index: number }
@@ -54,6 +56,7 @@ export type DragTarget =
 export type Preview =
   | { kind: 'vertex'; moves: { regionIndex: number; vertexIndex: number; to: Point }[]; snap: SnapResult }
   | { kind: 'piezo_point'; index: number; to: Point; snap: SnapResult }
+  | { kind: 'named_piezo_point'; id: string; index: number; to: Point; snap: SnapResult }
   | { kind: 'circle'; circle: Circle; snap: SnapResult | null }
   /** Polilínea de falla con un vértice movido; `clamped`: la x se acotó para no cruzar a la de su vecino. */
   | { kind: 'surface_polyline'; index: number; points: Point[]; clamped: boolean; snap: SnapResult }
@@ -110,6 +113,17 @@ function computePreview(target: DragTarget, ctx: GestureContext, input: PointerI
       const moved = movePiezoPoint(pts, target.index, snap.point);
       const to = moved ? moved[target.index] : snap.point;
       return { kind: 'piezo_point', index: target.index, to, snap };
+    }
+    case 'named_piezo_point': {
+      const pts = namedPiezoLines(doc).find((l) => l.id === target.id)?.line;
+      if (!pts) return null;
+      const neighbors: Point[] = [];
+      if (pts[target.index - 1]) neighbors.push(pts[target.index - 1]!);
+      if (pts[target.index + 1]) neighbors.push(pts[target.index + 1]!);
+      const snap = snapPoint(raw, { doc, vp, snap: ui.snap, neighbors });
+      const moved = movePiezoPoint(pts, target.index, snap.point);
+      const to = moved ? moved[target.index]! : snap.point;
+      return { kind: 'named_piezo_point', id: target.id, index: target.index, to, snap };
     }
     case 'surface_vertex': {
       const surface = doc.analysis.surface;
@@ -178,6 +192,12 @@ export function applyPreview(doc: ModelDoc, preview: Preview | null): ModelDoc {
       if (!moved) return doc;
       return { ...doc, water: { ...(doc.water ?? {}), piezometric_line: moved } };
     }
+    case 'named_piezo_point': {
+      const pts = namedPiezoLines(doc).find((l) => l.id === preview.id)?.line;
+      const moved = pts ? movePiezoPoint(pts, preview.index, preview.to) : null;
+      if (!moved) return doc;
+      return { ...doc, water: { ...(doc.water ?? {}), piezometrics: namedPiezoLines(doc).map((l) => (l.id === preview.id ? { ...l, line: moved } : l)) } };
+    }
     case 'circle':
       return { ...doc, analysis: { ...doc.analysis, surface: { type: 'circle', ...preview.circle } } };
     case 'surface_polyline':
@@ -204,6 +224,13 @@ function commitActions(preview: Preview, doc: ModelDoc): CanvasAction[] {
       if (!cur || (cur[0] === preview.to[0] && cur[1] === preview.to[1])) return [];
       const next = movePiezoPoint(pts, preview.index, preview.to);
       return next ? [{ type: 'piezo/set', points: next }] : [];
+    }
+    case 'named_piezo_point': {
+      const pts = namedPiezoLines(doc).find((l) => l.id === preview.id)?.line;
+      const cur = pts?.[preview.index];
+      if (!pts || !cur || (cur[0] === preview.to[0] && cur[1] === preview.to[1])) return [];
+      const next = movePiezoPoint(pts, preview.index, preview.to);
+      return next ? [{ type: 'water/piezometric/setLine', id: preview.id, line: next }] : [];
     }
     case 'circle': {
       const cur = circleSpec(doc.analysis.surface);
@@ -265,6 +292,11 @@ export function pointerDown(state: GestureState, ctx: GestureContext, input: Poi
       if (ui.tool === 'add_vertex') return { state, actions: [sel] };
       return drag({ kind: 'piezo_point', index: hit.index }, 'Mover punto de la piezométrica', sel);
     }
+    case 'named_piezo_point': {
+      const sel: UiAction = { type: 'ui/select', selection: { kind: 'named_piezo_point', id: hit.id, index: hit.index } };
+      if (ui.tool === 'add_vertex') return { state, actions: [sel] };
+      return drag({ kind: 'named_piezo_point', id: hit.id, index: hit.index }, `Mover punto de la piezométrica «${hit.id}»`, sel);
+    }
     case 'surface_vertex': {
       const sel: UiAction = { type: 'ui/select', selection: { kind: 'surface_vertex', index: hit.index } };
       if (ui.tool === 'add_vertex') return { state, actions: [sel] };
@@ -309,6 +341,22 @@ export function pointerDown(state: GestureState, ctx: GestureContext, input: Poi
           actions: [
             { type: 'piezo/set', points: next },
             { type: 'ui/select', selection: { kind: 'piezo_point', index: hit.afterIndex + 1 } },
+          ],
+        };
+      }
+      return { state, actions: [{ type: 'ui/select', selection: { kind: 'none' } }] };
+    }
+    case 'named_piezo_edge': {
+      if (ui.tool === 'add_vertex') {
+        const at: Point = [roundForScale(hit.point[0], vp.scale), roundForScale(hit.point[1], vp.scale)];
+        const pts = namedPiezoLines(doc).find((l) => l.id === hit.id)?.line ?? [];
+        const next = insertPiezoPoint(pts, hit.afterIndex, at);
+        if (!next) return noop(state);
+        return {
+          state,
+          actions: [
+            { type: 'water/piezometric/setLine', id: hit.id, line: next },
+            { type: 'ui/select', selection: { kind: 'named_piezo_point', id: hit.id, index: hit.afterIndex + 1 } },
           ],
         };
       }
@@ -398,6 +446,11 @@ export function doubleClick(ctx: GestureContext, input: PointerInput): CanvasAct
     const next = surface && surface.type === 'polyline' ? removePolylineVertex(surface.points, hit.index) : null;
     if (!next) return [];
     return [{ type: 'surface/set', surface: { type: 'polyline', points: next } }, { type: 'ui/select', selection: { kind: 'none' } }];
+  }
+  if (hit.kind === 'named_piezo_point') {
+    const next = removePiezoPoint(namedPiezoLines(ctx.doc).find((l) => l.id === hit.id)?.line ?? [], hit.index);
+    if (!next) return [];
+    return [{ type: 'water/piezometric/setLine', id: hit.id, line: next }, { type: 'ui/select', selection: { kind: 'none' } }];
   }
   if (hit.kind === 'piezo_point') {
     const next = removePiezoPoint(piezoPoints(ctx.doc), hit.index);

@@ -10,7 +10,7 @@
 import { circleSpec } from '../../engine/surface';
 import type { Point } from '../../engine/types';
 import { worldToScreen } from '../../geometry/viewport';
-import { coincidentVertices, piezoPoints } from './geom';
+import { coincidentVertices, namedPiezoLines, piezoPoints } from './geom';
 import { movePiezoPoint, removePiezoPoint } from './edits';
 import type { CanvasAction, GestureContext } from './gesture';
 import {
@@ -35,7 +35,7 @@ import {
   reinforcementMoveAnnouncement,
 } from './reinforcements';
 import { insertPolylineVertex, modelWidth, movePolylineVertex, polylineCrossingMessage, polylineMinGap, removePolylineVertex } from './polyline';
-import { circleCenterLabel, circleRadiusLabel, piezoAnnouncement, surfaceVertexAnnouncement, vertexAnnouncement } from './layout';
+import { circleCenterLabel, circleRadiusLabel, namedPiezoAnnouncement, piezoAnnouncement, surfaceVertexAnnouncement, vertexAnnouncement } from './layout';
 import { ensureVisible, fitToDoc, panBy, zoomStep } from './viewportOps';
 
 export interface KeyInput {
@@ -118,7 +118,7 @@ function lowerFirst(text: string): string {
 
 function focusOn(ctx: GestureContext, h: HandleRef, extra: CanvasAction[] = [], announce?: string): KeyResult {
   // El centro del círculo de falla suele quedar fuera de la vista (el arco es lo que importa): no se arrastra la vista hasta él.
-  const reveal = h.kind === 'vertex' || h.kind === 'piezo_point' || h.kind === 'surface_vertex' || h.kind === 'reinforcement_end' || h.kind === 'reinforcement_center' ? revealAction(ctx, handleWorldPoint(ctx.doc, h)) : null;
+  const reveal = h.kind === 'vertex' || h.kind === 'piezo_point' || h.kind === 'named_piezo_point' || h.kind === 'surface_vertex' || h.kind === 'reinforcement_end' || h.kind === 'reinforcement_center' ? revealAction(ctx, handleWorldPoint(ctx.doc, h)) : null;
   return {
     handled: true,
     actions: [{ type: 'ui/select', selection: handleSelection(h) }, ...extra, ...(reveal ? [reveal] : [])],
@@ -259,6 +259,20 @@ export function keyActions(ctx: GestureContext, k: KeyInput, gestureActive = fal
         announce: `Refuerzo ${sel.index + 1} (${REINFORCEMENT_TYPE_LABEL[r.type]}) eliminado.`,
       };
     }
+    if (sel.kind === 'named_piezo_point') {
+      const pts = namedPiezoLines(doc).find((l) => l.id === sel.id)?.line;
+      if (!pts) return NOT_HANDLED;
+      const next = removePiezoPoint(pts, sel.index);
+      if (!next) return { handled: true, actions: [], announce: `No se puede eliminar: la piezométrica «${sel.id}» necesita al menos 2 puntos` };
+      const idx = Math.max(0, sel.index - 1);
+      const h: HandleRef = { kind: 'named_piezo_point', id: sel.id, index: idx };
+      return {
+        handled: true,
+        actions: [{ type: 'water/piezometric/setLine', id: sel.id, line: next }, { type: 'ui/select', selection: handleSelection(h) }],
+        focus: h,
+        announce: `Punto eliminado. Foco en el ${lowerFirst(namedPiezoAnnouncement(sel.id, idx, next[idx]!, units))}`,
+      };
+    }
     if (sel.kind === 'piezo_point') {
       const pts = piezoPoints(doc);
       const next = removePiezoPoint(pts, sel.index);
@@ -279,7 +293,7 @@ export function keyActions(ctx: GestureContext, k: KeyInput, gestureActive = fal
     k.key === 'ArrowLeft' ? [-1, 0] : k.key === 'ArrowRight' ? [1, 0] : k.key === 'ArrowUp' ? [0, 1] : k.key === 'ArrowDown' ? [0, -1] : null;
   if (!dir) return NOT_HANDLED;
 
-  const movable = sel.kind === 'vertex' || sel.kind === 'piezo_point' || sel.kind === 'surface_circle' || sel.kind === 'surface_vertex' || sel.kind === 'reinforcement' || sel.kind === 'reinforcement_end';
+  const movable = sel.kind === 'vertex' || sel.kind === 'piezo_point' || sel.kind === 'named_piezo_point' || sel.kind === 'surface_circle' || sel.kind === 'surface_vertex' || sel.kind === 'reinforcement' || sel.kind === 'reinforcement_end';
   if (!movable) {
     // Sin tirador seleccionado las flechas desplazan la vista (en vez de desplazar la página).
     if (!vp) return NOT_HANDLED;
@@ -316,6 +330,17 @@ export function keyActions(ctx: GestureContext, k: KeyInput, gestureActive = fal
         announce: vertexAnnouncement(sel.regionIndex, sel.vertexIndex, to, units),
       },
       to,
+    );
+  }
+  if (sel.kind === 'named_piezo_point') {
+    const pts = namedPiezoLines(doc).find((l) => l.id === sel.id)?.line;
+    const cur = pts?.[sel.index];
+    if (!pts || !cur) return NOT_HANDLED;
+    const next = movePiezoPoint(pts, sel.index, shift(cur));
+    if (!next) return { handled: true, actions: [] };
+    return withReveal(
+      { handled: true, actions: [{ type: 'water/piezometric/setLine', id: sel.id, line: next }], announce: namedPiezoAnnouncement(sel.id, sel.index, next[sel.index]!, units) },
+      next[sel.index]!,
     );
   }
   if (sel.kind === 'piezo_point') {

@@ -1,4 +1,4 @@
-import type { AnalysisSettings, Direction, Material, Meta, Model, Point, Region,
+import type { AnalysisSettings, Direction, Material, Meta, Model, Point, PoreGrid, Region,
               SearchSpec, SurfaceSpec, Load, Reinforcement } from '../engine/types';
 import type { Viewport } from '../geometry/viewport';
 
@@ -12,6 +12,10 @@ export type Selection =
   | { kind: 'region'; regionIndex: number }
   | { kind: 'material'; materialId: string }
   | { kind: 'piezo_point'; index: number }
+  /** Punto `index` de la piezométrica con nombre `id` (v0.10, F10.2). */
+  | { kind: 'named_piezo_point'; id: string; index: number }
+  /** Grilla de presiones `id` (v0.10, F10.4): se resaltan sus marcas en el lienzo. */
+  | { kind: 'pore_grid'; id: string }
   | { kind: 'surface_circle' }
   /** Vértice `index` de la polilínea fija de falla (F3.3). */
   | { kind: 'surface_vertex'; index: number }
@@ -61,7 +65,12 @@ export type EditorIssueCode =
   | 'editor.reinforcement_version'
   // Probabilidad (v0.9, F9.1): un código para los errores E-02 a E-22 (el texto es el del motor) y otro para la nota de variables sin fuente.
   | 'editor.probabilistic'
-  | 'editor.variables_without_source';
+  | 'editor.variables_without_source'
+  // Agua con nombre (v0.10, F10.2 y F10.4).
+  | 'editor.piezometric_id'
+  | 'editor.piezometric_line'
+  | 'editor.pore_grid'
+  | 'editor.water_source_missing';
 
 /** `path` es un puntero JSON, p. ej. "/regions/0/polygon/2". */
 export interface Issue {
@@ -114,6 +123,13 @@ export type EditorCommand =
   | { type: 'material/remove'; materialId: string }   // falla si una región lo usa
   | { type: 'water/setUnitWeight'; value: number | undefined }
   | { type: 'piezo/set'; points: Point[] | null }
+  // Agua con nombre (v0.10, WEB-agua, F10.2 y F10.4). Renombrar actualiza en cascada las referencias; borrar una fuente en uso es inválido.
+  | { type: 'water/piezometric/add'; id: string; line: Point[] }
+  | { type: 'water/piezometric/setLine'; id: string; line: Point[] }
+  | { type: 'water/piezometric/rename'; id: string; to: string }
+  | { type: 'water/piezometric/remove'; id: string }
+  | { type: 'water/poreGrid/upsert'; index: number | null; grid: PoreGrid }   // index null = agregar
+  | { type: 'water/poreGrid/remove'; id: string }
   | { type: 'surface/set'; surface: SurfaceSpec | null }
   | { type: 'search/set'; search: SearchSpec | null }
   | { type: 'analysis/patch'; patch: Partial<AnalysisSettings> }

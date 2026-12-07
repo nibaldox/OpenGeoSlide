@@ -4,7 +4,7 @@ import { circleSpec } from '../../engine/surface';
 import type { Circle, Point } from '../../engine/types';
 import { screenToWorld, worldToScreen, type Viewport } from '../../geometry/viewport';
 import type { ModelDoc } from '../types';
-import { piezoPoints, pointInPolygon, projectOnSegment, topY } from './geom';
+import { namedPiezoLines, piezoPoints, pointInPolygon, projectOnSegment, topY } from './geom';
 import { refCenter } from './reinforcements';
 
 /** Alto en píxeles de la banda de un rango de búsqueda, sobre el terreno. */
@@ -25,6 +25,8 @@ export function handleHitRadius(snapRadiusPx: number, pointerType?: string): num
 export type Hit =
   | { kind: 'vertex'; regionIndex: number; vertexIndex: number; distPx: number }
   | { kind: 'piezo_point'; index: number; distPx: number }
+  /** Punto de una piezométrica con nombre (v0.10). */
+  | { kind: 'named_piezo_point'; id: string; index: number; distPx: number }
   | { kind: 'circle_center'; distPx: number }
   | { kind: 'circle_radius'; distPx: number }
   | { kind: 'surface_vertex'; index: number; distPx: number }
@@ -36,6 +38,8 @@ export type Hit =
   | { kind: 'reinforcement'; index: number; distPx: number }
   | { kind: 'edge'; regionIndex: number; afterIndex: number; point: Point; distPx: number }
   | { kind: 'piezo_edge'; afterIndex: number; point: Point; distPx: number }
+  /** Tramo de una piezométrica con nombre (solo «Agregar vértice» inserta). */
+  | { kind: 'named_piezo_edge'; id: string; afterIndex: number; point: Point; distPx: number }
   /** Tramo de la polilínea fija de falla (solo se acierta con `surfaceEdge`: «Agregar vértice»). */
   | { kind: 'surface_edge'; afterIndex: number; point: Point; distPx: number }
   | { kind: 'search_range'; which: 'entry' | 'exit' }
@@ -96,6 +100,9 @@ export function hitTest(
   });
   piezoPoints(doc).forEach((p, index) => {
     push({ kind: 'piezo_point', index, distPx: 0 }, screenDist(vp, p, sx, sy), 1);
+  });
+  namedPiezoLines(doc).forEach((line) => {
+    line.line.forEach((p, index) => push({ kind: 'named_piezo_point', id: line.id, index, distPx: 0 }, screenDist(vp, p, sx, sy), 1));
   });
   const surface = doc.analysis.surface;
   if (surface && surface.type === 'polyline') {
@@ -159,6 +166,18 @@ export function hitTest(
       bestDist = proj.distance;
       const point: Point = [a[0] + proj.t * (b[0] - a[0]), a[1] + proj.t * (b[1] - a[1])];
       bestEdge = { kind: 'piezo_edge', afterIndex: i, point, distPx: proj.distance };
+    }
+  }
+  for (const named of namedPiezoLines(doc)) {
+    for (let i = 0; i + 1 < named.line.length; i++) {
+      const a = named.line[i]!;
+      const b = named.line[i + 1]!;
+      const proj = projectOnSegment(pointer, toScreen(a), toScreen(b));
+      if (proj.distance < bestDist) {
+        bestDist = proj.distance;
+        const point: Point = [a[0] + proj.t * (b[0] - a[0]), a[1] + proj.t * (b[1] - a[1])];
+        bestEdge = { kind: 'named_piezo_edge', id: named.id, afterIndex: i, point, distPx: proj.distance };
+      }
     }
   }
   if (options.surfaceEdge && surface && surface.type === 'polyline') {

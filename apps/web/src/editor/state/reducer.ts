@@ -22,6 +22,7 @@ import { hasRoleMode } from '../../engine/rigidWall';
 import { VERSION_FIELD_TABLE } from '../../io/ogsJson';
 import { isJointModel, versionAtLeast } from '../../engine/materialModels';
 import { allFinite, copyPoints, deepEqual, isFiniteNumber, isPoint, isPointList } from './docUtils';
+import { checkPoreGridPoints, isValidLine, piezometricIdError, piezometricRemoveBlock, poreGridIdError, poreGridRemoveBlock, renameMaterialRefs, renameVariableTargets } from './waterNamed';
 import { lastRoleCause, protectionBreach, unitsLabelRefusal } from './protection';
 import { convertDocUnits, isUnitSystem } from './units';
 
@@ -452,6 +453,56 @@ function applyCommandRaw(doc: ModelDoc, cmd: EditorCommand): ModelDoc | null {
       if (!isPointList(cmd.points)) return null;
       return { ...doc, water: { ...(doc.water ?? {}), piezometric_line: copyPoints(cmd.points) } };
     }
+    case 'water/piezometric/add': {
+      const list = doc.water?.piezometrics ?? [];
+      if (piezometricIdError(cmd.id, list.map((p) => p.id)) !== null || !isPointList(cmd.line) || !isValidLine(cmd.line)) return null;
+      return { ...doc, water: { ...(doc.water ?? {}), piezometrics: [...list, { id: cmd.id, line: copyPoints(cmd.line) }] } };
+    }
+    case 'water/piezometric/setLine': {
+      const list = doc.water?.piezometrics ?? [];
+      if (!list.some((p) => p.id === cmd.id) || !isPointList(cmd.line) || !isValidLine(cmd.line)) return null;
+      return { ...doc, water: { ...(doc.water ?? {}), piezometrics: list.map((p) => (p.id === cmd.id ? { id: p.id, line: copyPoints(cmd.line) } : p)) } };
+    }
+    case 'water/piezometric/rename': {
+      const list = doc.water?.piezometrics ?? [];
+      if (!list.some((p) => p.id === cmd.id)) return null;
+      if (cmd.to === cmd.id) return doc;
+      if (piezometricIdError(cmd.to, list.filter((p) => p.id !== cmd.id).map((p) => p.id)) !== null) return null;
+      // Cascada: los materiales y las variables probabilísticas que la usan siguen apuntando a la misma línea.
+      const analysis = renameVariableTargets(doc.analysis, cmd.id, cmd.to);
+      return {
+        ...doc,
+        water: { ...(doc.water ?? {}), piezometrics: list.map((p) => (p.id === cmd.id ? { ...p, id: cmd.to } : p)) },
+        materials: renameMaterialRefs(doc.materials, 'piezometric', cmd.id, cmd.to),
+        ...(analysis === doc.analysis ? {} : { analysis }),
+      };
+    }
+    case 'water/piezometric/remove': {
+      const list = doc.water?.piezometrics ?? [];
+      if (!list.some((p) => p.id === cmd.id) || piezometricRemoveBlock(doc, cmd.id) !== null) return null;
+      const rest = list.filter((p) => p.id !== cmd.id);
+      const water = rest.length === 0 ? omitKey(doc.water ?? {}, 'piezometrics') : { ...(doc.water ?? {}), piezometrics: rest };
+      return { ...doc, water };
+    }
+    case 'water/poreGrid/upsert': {
+      const list = doc.water?.pore_grids ?? [];
+      const g = cmd.grid;
+      if (typeof g !== 'object' || g === null || !Array.isArray(g.points)) return null;
+      if (cmd.index !== null && !inRange(cmd.index, list.length)) return null;
+      if (poreGridIdError(g.id, list.filter((_, i) => i !== cmd.index).map((x) => x.id)) !== null) return null;
+      if (checkPoreGridPoints(g.id, g.points, g.interpolation, g.outside).errors.length > 0) return null;
+      const grid = { ...g, points: g.points.map((p): [number, number, number] => [p[0], p[1], p[2]]) };
+      const before = cmd.index === null ? undefined : list[cmd.index];
+      const pore_grids = cmd.index === null ? [...list, grid] : list.map((x, i) => (i === cmd.index ? grid : x));
+      const materials = before !== undefined && before.id !== grid.id ? renameMaterialRefs(doc.materials, 'pore_grid', before.id, grid.id) : doc.materials;
+      return { ...doc, water: { ...(doc.water ?? {}), pore_grids }, ...(materials === doc.materials ? {} : { materials }) };
+    }
+    case 'water/poreGrid/remove': {
+      const list = doc.water?.pore_grids ?? [];
+      if (!list.some((g) => g.id === cmd.id) || poreGridRemoveBlock(doc, cmd.id) !== null) return null;
+      const rest = list.filter((g) => g.id !== cmd.id);
+      return { ...doc, water: rest.length === 0 ? omitKey(doc.water ?? {}, 'pore_grids') : { ...(doc.water ?? {}), pore_grids: rest } };
+    }
     case 'surface/set': {
       if (cmd.surface === null) return withAnalysis(doc, { surface: null });
       // Polilínea fija (F3.3): forma y finitud; el orden de x lo explica `validateLocal`, no el almacén.
@@ -577,6 +628,10 @@ export function isSelectionValid(sel: Selection, doc: ModelDoc): boolean {
       return hasMaterial(doc, sel.materialId);
     case 'piezo_point':
       return inRange(sel.index, doc.water?.piezometric_line?.length ?? 0);
+    case 'named_piezo_point':
+      return inRange(sel.index, doc.water?.piezometrics?.find((p) => p.id === sel.id)?.line.length ?? 0);
+    case 'pore_grid':
+      return (doc.water?.pore_grids ?? []).some((g) => g.id === sel.id);
     case 'surface_circle': {
       // R10B-11: solo con un círculo; en una polilínea el elemento seleccionable es el vértice.
       const surface = doc.analysis.surface;
@@ -597,7 +652,7 @@ export function isSelectionValid(sel: Selection, doc: ModelDoc): boolean {
 }
 
 /** Reubica los índices de la selección tras insertar o quitar elementos; lo que desaparece pasa a `none`. */
-function remapSelection(sel: Selection, cmd: EditorCommand): Selection {
+function remapSelection(sel: Selection, cmd: EditorCommand, before?: ModelDoc): Selection {
   switch (cmd.type) {
     case 'region/remove':
       if (sel.kind === 'vertex' || sel.kind === 'region') {
@@ -622,6 +677,13 @@ function remapSelection(sel: Selection, cmd: EditorCommand): Selection {
         if (sel.index > cmd.index) return { kind: 'load', index: sel.index - 1 };
       }
       return sel;
+    case 'water/piezometric/rename':
+      return sel.kind === 'named_piezo_point' && sel.id === cmd.id ? { ...sel, id: cmd.to } : sel;
+    case 'water/poreGrid/upsert': {
+      // Reemplazar una grilla con otro id (renombrar) mantiene la selección sobre ella.
+      if (sel.kind !== 'pore_grid' || cmd.index === null) return sel;
+      return before?.water?.pore_grids?.[cmd.index]?.id === sel.id ? { kind: 'pore_grid', id: cmd.grid.id } : sel;
+    }
     case 'reinforcement/remove':
       if (sel.kind === 'reinforcement' || sel.kind === 'reinforcement_end') {
         if (sel.index === cmd.index) return NONE;
@@ -706,7 +768,7 @@ function reduceCommand(state: EditorState, cmd: EditorCommand): EditorState {
     });
     return { ...replaced, docEpoch: state.docEpoch + 1, ui: { ...replaced.ui, tracePoints: 0 } };
   }
-  const applied = withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd) });
+  const applied = withDoc(state, next, { history, selection: remapSelection(state.ui.selection, cmd, state.doc) });
   const text = cmd.type === 'region/setMaterial' ? wallReassignText(state.doc, next, cmd.regionIndex) : null;
   return text === null ? applied : { ...applied, announcement: { n: (state.announcement?.n ?? 0) + 1, text } };
 }
