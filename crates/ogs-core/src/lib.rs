@@ -1565,6 +1565,9 @@ fn json_error(e: &serde_json::Error) -> OgsError {
 }
 
 #[cfg(test)]
+mod e20m_property_tests;
+
+#[cfg(test)]
 mod global_guard_tests {
     use super::*;
 
