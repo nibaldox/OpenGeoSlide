@@ -93,7 +93,7 @@ const optional = (v: number | null | undefined, f: Scale): number | null | undef
  * fija, rangos y ancho mínimo de la búsqueda, x de las cargas, cota de referencia de Su), pesos unitarios (γ, γsat, γw), tensiones (c, q,
  * Su y su límite, JCS, las dos columnas de la curva τ–σ′n y las cohesiones de la residual y de las juntas), la carga lineal p y el gradiente
  * de Su (esfuerzo por longitud). No cambian φ, φr, JRC, la moduladora, el buzamiento ni la ventana de las juntas, ru, kh, kv, los ángulos, la tolerancia,
- * el número de dovelas ni de intentos, ni los puntos (ξ, f) de la función entre dovelas, que son adimensionales. De `analysis.probabilistic` (v0.9) se convierten `sd`, `min` y `max` de cada variable con la magnitud de su campo apuntado (peso unitario, esfuerzo, gradiente o longitud); ρ, las muestras, la semilla y la sensibilidad no tienen unidad. Si ya está en `to`, devuelve el mismo documento.
+ * el número de dovelas ni de intentos, ni los puntos (ξ, f) de la función entre dovelas, que son adimensionales. De `analysis.probabilistic` (v0.9) se convierten `sd`, `min` y `max` de cada variable con la magnitud de su campo apuntado (peso unitario, esfuerzo, gradiente o longitud); ρ, las muestras, la semilla y la sensibilidad no tienen unidad. De la v0.10 (E20b §1): la línea de antes del desembalse (`analysis.rapid_drawdown.piezometric_line_before`, longitudes) y `c_r` de la envolvente R (esfuerzo); no cambian `phi_r`, `hu`, `bbar` ni `bbar_fill`. Si ya está en `to`, devuelve el mismo documento.
  */
 export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   if (unitSystemOf(doc) === to && (doc.units === to || (to === 'SI' && (doc.units === undefined || doc.units === null)))) return doc;
@@ -123,6 +123,9 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
     if (Array.isArray(m.strength_curve)) out.strength_curve = convertCurve(m.strength_curve, k);
     if (m.residual) out.residual = convertResidual(m.residual, k);
     if (Array.isArray(m.joints)) out.joints = m.joints.map((j) => convertJoint(j, k));
+    // v0.10 (E20b §1): la envolvente R en tensiones totales: `c_r` es un esfuerzo y `phi_r` (grados) no cambia. `hu`, `bbar` y `bbar_fill` son adimensionales
+    // o booleanos, y `piezometric` y `pore_grid` son ids: quedan como están.
+    if (m.drawdown && typeof m.drawdown === 'object' && typeof m.drawdown.c_r === 'number') out.drawdown = { ...m.drawdown, c_r: k.stress(m.drawdown.c_r) };
     return out;
   });
 
@@ -173,6 +176,10 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   // v0.9 (F9.8): `sd`, `min` y `max` de cada variable están en la unidad del campo apuntado y se convierten con él; `rho`, `samples`, `seed`, los puntos y la
   // amplitud (en desviaciones) no tienen unidad. La media es el valor del modelo, que ya se convirtió arriba, así que el CV y el FS no cambian.
   if (doc.analysis.probabilistic) analysis.probabilistic = convertProbabilistic(doc.analysis.probabilistic, k);
+
+  // v0.10 (E20b §1): la línea de antes del desembalse son puntos (x, y) en longitud, como `water.piezometric_line`; el método no tiene unidad.
+  const rapid = doc.analysis.rapid_drawdown;
+  if (rapid && Array.isArray(rapid.piezometric_line_before)) analysis.rapid_drawdown = { ...rapid, piezometric_line_before: rapid.piezometric_line_before.map(pt) };
 
   const next: ModelDoc = {
     ...doc,
