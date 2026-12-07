@@ -8,6 +8,7 @@ vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof im
 import type { Material } from '../../engine/types';
 import { makeDoc } from '../canvas/fakeStore';
 import { mount } from '../panels/hookHarness';
+import { LoadsPanel } from '../panels/LoadsPanel';
 import { MaterialsPanel } from '../panels/MaterialsPanel';
 import { createEditorStore } from '../state';
 import { validateLocal } from '../state/validateLocal';
@@ -71,5 +72,16 @@ describe('rutas de la v0.10 → control del panel «Materiales»', () => {
       expect(target?.tab, p).toBe('materials');
       expect(panelPaths(bad), p).toContain(target!.fieldPath);
     }
+  });
+});
+
+describe('ruta del exceso de una carga → casilla del panel «Cargas»', () => {
+  it('/loads/k/excess_pore_pressure lleva a la casilla de la carga distribuida k, que existe en el panel', () => {
+    const d = docWith({}, { loads: [{ type: 'udl', id: 'u1', x1: 5, x2: 10, q: 10, excess_pore_pressure: true }] });
+    const target = issueTarget('/loads/0/excess_pore_pressure', d);
+    expect(target).toMatchObject({ tab: 'loads', fieldPath: '/loads/0/excess_pore_pressure' });
+    const store = createEditorStore(d);
+    const paths = mount(() => createElement(LoadsPanel as never, { store })).nodes.map((n) => n.props['data-path']);
+    expect(paths).toContain('/loads/0/excess_pore_pressure');
   });
 });

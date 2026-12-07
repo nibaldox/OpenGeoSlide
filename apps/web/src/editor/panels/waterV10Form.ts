@@ -237,6 +237,19 @@ export function setDrawdownOn<F extends V10FormLike>(form: F, on: boolean): F {
   return { ...form, drawdownOn: true, drawdown_c_r: form.drawdown_c_r ?? '', drawdown_phi_r: form.drawdown_phi_r ?? '' };
 }
 
+// ───────────────────────── Cargas ─────────────────────────
+
+export const EXCESS_TEXT = {
+  label: 'Genera exceso de presión de poros (B̄)',
+  help: 'La carga suma al exceso de presión de poros de cada dovela que carga: Δu = B̄ del material de la base × el incremento de tensión vertical. Un material sin B̄ no genera exceso',
+  rapid: 'El exceso de presión de una carga es incompatible con el desembalse rápido',
+} as const;
+
+/** «Genera exceso (B̄)» de una carga `udl`: incompatible con el desembalse rápido (E20b §1). `null` si se puede marcar. */
+export function excessBlockedReason(ctx: WaterV10Context): string | null {
+  return ctx.rapidDrawdown !== null ? EXCESS_TEXT.rapid : null;
+}
+
 /** ¿El formulario trae algún campo de la v0.10? (Para mostrar sus bloques en la tarjeta de solo lectura del material protegido.) */
 export function hasV10Fields(form: V10FormLike): boolean {
   return (

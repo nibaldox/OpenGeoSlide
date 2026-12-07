@@ -2715,6 +2715,8 @@ export interface UdlForm {
   x1: string;
   x2: string;
   q: string;
+  /** «Genera exceso (B̄)» (v0.10, F10.5). Ausente: la carga no trae el campo. `false` solo si el archivo lo traía así. */
+  excess?: boolean;
 }
 
 export interface LineForm {
@@ -2729,7 +2731,14 @@ export type LoadForm = UdlForm | LineForm;
 
 export function loadToForm(load: Load): LoadForm {
   if (load.type === 'udl') {
-    return { type: 'udl', id: load.id ?? '', x1: formatNumber(load.x1), x2: formatNumber(load.x2), q: formatNumber(load.q) };
+    return {
+      type: 'udl',
+      id: load.id ?? '',
+      x1: formatNumber(load.x1),
+      x2: formatNumber(load.x2),
+      q: formatNumber(load.q),
+      ...(load.excess_pore_pressure !== undefined && load.excess_pore_pressure !== null ? { excess: load.excess_pore_pressure } : {}),
+    };
   }
   return { type: 'line', id: load.id ?? '', x: formatNumber(load.x), p: formatNumber(load.p), angle: formatNumber(load.angle) };
 }
@@ -2810,7 +2819,7 @@ export function loadFromForm(form: LoadForm, ctx: LoadFormContext): FormOutcome<
       if (!errors.x1) inRange('x1', x1);
       if (!errors.x2) inRange('x2', x2);
     }
-    return done(errors, (): Load => ({ type: 'udl', ...idPart, x1: x1 ?? 0, x2: x2 ?? 0, q: q ?? 0 }));
+    return done(errors, (): Load => ({ type: 'udl', ...idPart, x1: x1 ?? 0, x2: x2 ?? 0, q: q ?? 0, ...(form.excess !== undefined ? { excess_pore_pressure: form.excess } : {}) }));
   }
 
   const x = take(errors, 'x', form.x, xRule(FIELD_LABEL.x as string));
@@ -2832,9 +2841,17 @@ export function loadFromForm(form: LoadForm, ctx: LoadFormContext): FormOutcome<
 
 export function loadsEqual(a: Load, b: Load): boolean {
   if ((a.id ?? null) !== (b.id ?? null) || a.type !== b.type) return false;
-  if (a.type === 'udl' && b.type === 'udl') return a.x1 === b.x1 && a.x2 === b.x2 && a.q === b.q;
+  if (a.type === 'udl' && b.type === 'udl') return a.x1 === b.x1 && a.x2 === b.x2 && a.q === b.q && (a.excess_pore_pressure ?? null) === (b.excess_pore_pressure ?? null);
   if (a.type === 'line' && b.type === 'line') return a.x === b.x && a.p === b.p && a.angle === b.angle;
   return false;
+}
+
+/** Marca o desmarca «genera exceso (B̄)». Desmarcarla quita el campo: un `false` explícito subiría la versión del archivo a 0.10 sin cambiar nada. */
+export function setUdlExcess(form: UdlForm, on: boolean): UdlForm {
+  if (on) return { ...form, excess: true };
+  const { excess: _drop, ...rest } = form;
+  void _drop;
+  return rest;
 }
 
 export function loadUpsertCommand(index: number | null, load: Load): EditorCommand {
