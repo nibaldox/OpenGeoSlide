@@ -329,6 +329,10 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
     if (forms.length !== 1 || (forms[0] === 'material') !== has(t.param)) {
       return fail('E-05', `la variable '${id}' debe tener exactamente un target: {material, param}, {water} o {seismic}`, `${vb}/target`);
     }
+    // F10.9: `target.piezometric` (el id de la línea con nombre que se desplaza) solo va con `target.water`.
+    if (has(t.piezometric) && forms[0] !== 'water') {
+      return fail('E-09p', `la variable '${id}': target.piezometric solo se admite con target.water`, `${vb}/target/piezometric`);
+    }
     let param: ProbParam;
     let key: string;
     if (forms[0] === 'material') {
@@ -348,10 +352,19 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
       key = `material\u0000${mid}\u0000${p}`;
     } else if (forms[0] === 'water') {
       if (t.water !== 'piezometric_shift') return fail('E-09', `la variable '${id}': el target water solo admite "piezometric_shift"`, `${vb}/target`);
-      const line = doc.water?.piezometric_line;
-      if (!has(line)) return fail('E-09b', `la variable '${id}': water.piezometric_shift requiere water.piezometric_line`, `${vb}/target`);
-      param = 'piezometric_shift';
-      key = 'water';
+      if (has(t.piezometric)) {
+        // F10.9: la línea con nombre; la de por defecto no hace falta. El motor la busca por id en `water.piezometrics`.
+        const pid = String(t.piezometric);
+        const lines = Array.isArray(doc.water?.piezometrics) ? doc.water.piezometrics : [];
+        if (!lines.some((l) => l?.id === pid)) return fail('E-09c', `la variable '${id}': la piezométrica '${pid}' no existe en water.piezometrics`, `${vb}/target/piezometric`);
+        param = 'piezometric_shift';
+        key = `water\u0000${pid}`;
+      } else {
+        const line = doc.water?.piezometric_line;
+        if (!has(line)) return fail('E-09b', `la variable '${id}': water.piezometric_shift requiere water.piezometric_line`, `${vb}/target`);
+        param = 'piezometric_shift';
+        key = 'water';
+      }
     } else {
       if (t.seismic !== 'kh') return fail('E-09', `la variable '${id}': el target seismic solo admite "kh"`, `${vb}/target`);
       param = 'kh';
