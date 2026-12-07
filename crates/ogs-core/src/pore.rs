@@ -611,3 +611,179 @@ pub(crate) fn shift_named_line(pm: &mut PreparedModel, line_id: &str, dy: f64) {
     let _ = (pm, line_id, dy);
     todo!("AG-W1a")
 }
+
+#[cfg(test)]
+mod tests {
+    //! The single function of `u` (F10.6) and the hooks of AG-W1a, on a prepared model without a slicer: each test
+    //! builds the query of one base by hand and compares with the definition of F10.2 and F10.3.
+
+    use super::*;
+    use crate::geometry::PreparedModel;
+    use serde_json::{Value, json};
+
+    const GW: f64 = 10.0;
+
+    /// A 40 × 20 box of three materials in horizontal layers (`a` over `b` over `c`), `γw = 10`.
+    fn doc(edit: impl FnOnce(&mut Value)) -> Value {
+        let mut doc = json!({
+            "format": "opengeoslide", "version": "0.10", "units": "SI",
+            "materials": [
+                {"id": "a", "name": "A", "model": "mohr_coulomb", "unit_weight": 18.0, "unit_weight_sat": 20.0,
+                 "cohesion": 5.0, "friction_angle": 30.0},
+                {"id": "b", "name": "B", "model": "mohr_coulomb", "unit_weight": 20.0, "unit_weight_sat": 22.0,
+                 "cohesion": 5.0, "friction_angle": 30.0},
+                {"id": "c", "name": "C", "model": "mohr_coulomb", "unit_weight": 22.0, "cohesion": 5.0,
+                 "friction_angle": 30.0}
+            ],
+            "regions": [
+                {"material": "a", "polygon": [[0,14],[40,14],[40,20],[0,20]]},
+                {"material": "b", "polygon": [[0,7],[40,7],[40,14],[0,14]]},
+                {"material": "c", "polygon": [[0,0],[40,0],[40,7],[0,7]]}
+            ],
+            "water": {"unit_weight": GW, "piezometric_line": [[0, 10.0], [40, 10.0]],
+                      "piezometrics": [{"id": "own", "line": [[0, 4.0], [10, 4.0], [20, 14.0], [30, 14.0]]}]},
+            "analysis": {"methods": ["bishop"], "slices": 10,
+                         "surface": {"type": "circle", "xc": 20.0, "yc": 30.0, "r": 28.0}}
+        });
+        edit(&mut doc);
+        doc
+    }
+
+    fn prepared(doc: &Value) -> PreparedModel {
+        let model: Model = serde_json::from_value(doc.clone()).unwrap();
+        validate(&model).unwrap();
+        PreparedModel::new(&model).unwrap()
+    }
+
+    /// The pressure at the base of the slice `[xl, xr]` whose midpoint of the base is at `y`, for `material`.
+    fn pressure(pm: &PreparedModel, material: usize, xl: f64, xr: f64, y: f64) -> (f64, PoreNotes) {
+        let column = [(0.0, 20.0, material)];
+        let edges = SliceEdges {
+            x_left: xl,
+            x_right: xr,
+            y_base_left: y,
+            y_base_right: y,
+            y_top_mid: 20.0,
+        };
+        let sigma_v = 100.0;
+        let mut notes = PoreNotes::default();
+        let q = BaseQuery {
+            pm,
+            edges,
+            material,
+            column: &column,
+            udls: &[],
+            piezo: pm.piezometric_y(0.5 * (xl + xr)),
+            sigma_v,
+            u_initial: 0.0,
+        };
+        let base = material_pressure(&q, &mut notes).unwrap();
+        assert_eq!(base.excess, 0.0);
+        (base.u, notes)
+    }
+
+    fn close(a: f64, b: f64) {
+        assert!(
+            (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0),
+            "{a} against {b}"
+        );
+    }
+
+    #[test]
+    fn the_four_sources_of_f10_2_1() {
+        let pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+            d["materials"][2]["piezometric"] = json!("dry");
+            d["materials"][0]["ru"] = json!(0.3);
+        }));
+        // `ru`: `ru·σv`, whatever the lines are.
+        close(pressure(&pm, 0, 10.0, 12.0, 5.0).0, 0.3 * 100.0);
+        // An own line: `γw·max(0, y_line(x_m) − y_m)` with the line of the material (`own` at x = 11: 4 + 0.1·1·10 = 5).
+        close(pressure(&pm, 1, 10.0, 12.0, 3.0).0, GW * (5.0 - 3.0));
+        // Over its line: 0.
+        close(pressure(&pm, 1, 10.0, 12.0, 6.0).0, 0.0);
+        // `dry`: 0.
+        close(pressure(&pm, 2, 10.0, 12.0, 1.0).0, 0.0);
+        // The default line for a material with no field: tested with another document, where the material has none.
+        let pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+        }));
+        close(pressure(&pm, 0, 10.0, 12.0, 6.0).0, GW * (10.0 - 6.0));
+        close(pressure(&pm, 2, 10.0, 12.0, 6.0).0, GW * (10.0 - 6.0));
+    }
+
+    #[test]
+    fn a_constant_hu_scales_the_pressure_of_any_line() {
+        let pm = prepared(&doc(|d| {
+            d["materials"][0]["hu"] = json!(0.5);
+            d["materials"][1]["piezometric"] = json!("own");
+            d["materials"][1]["hu"] = json!(0.25);
+        }));
+        close(pressure(&pm, 0, 10.0, 12.0, 6.0).0, 0.5 * GW * (10.0 - 6.0));
+        close(pressure(&pm, 1, 10.0, 12.0, 3.0).0, 0.25 * GW * (5.0 - 3.0));
+    }
+
+    #[test]
+    fn hu_auto_is_cos_squared_of_the_secant_inside_the_range_and_one_outside() {
+        let pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+            d["materials"][1]["hu"] = json!("auto");
+        }));
+        // On the sloped stretch of `own` (10, 4) → (20, 14): slope 1, cos² = 1/2.
+        close(pressure(&pm, 1, 12.0, 14.0, 3.0).0, 0.5 * GW * (7.0 - 3.0));
+        // On its flat stretch (0 → 10) the factor is 1.
+        close(pressure(&pm, 1, 2.0, 4.0, 1.0).0, GW * (4.0 - 1.0));
+        // Beyond the end of the line (x = 30) the line is extended in horizontal: α = 0.
+        close(pressure(&pm, 1, 33.0, 35.0, 6.0).0, GW * (14.0 - 6.0));
+    }
+
+    #[test]
+    fn hu_auto_on_the_default_line_reads_the_slope_of_that_line() {
+        let pm = prepared(&doc(|d| {
+            d["water"]["piezometric_line"] = json!([[0, 4.0], [40, 24.0]]);
+            d["materials"][0]["hu"] = json!("auto");
+        }));
+        // slope 0.5: cos² = 1/(1 + 0.25) = 0.8; the line at x = 11 is 9.5.
+        close(pressure(&pm, 0, 10.0, 12.0, 6.0).0, 0.8 * GW * (9.5 - 6.0));
+    }
+
+    #[test]
+    fn a_line_shorter_than_the_model_is_extended_and_the_note_names_it() {
+        let pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+        }));
+        // `own` ends at x = 30: the base at x = 36 sees the last value, 14.
+        let (u, notes) = pressure(&pm, 1, 35.0, 37.0, 8.0);
+        close(u, GW * (14.0 - 8.0));
+        assert_eq!(notes.extended_lines, vec!["own".to_string()]);
+        // Inside its range, no note.
+        let (_, notes) = pressure(&pm, 1, 5.0, 7.0, 1.0);
+        assert!(notes.extended_lines.is_empty());
+    }
+
+    #[test]
+    fn the_vertices_of_the_named_lines_are_nodes() {
+        let pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+        }));
+        let mut xs = pm.pore.as_ref().unwrap().line_vertices();
+        xs.sort_by(f64::total_cmp);
+        assert_eq!(xs, vec![0.0, 10.0, 20.0, 30.0]);
+    }
+
+    #[test]
+    fn shift_named_line_moves_that_line_and_not_the_default_one() {
+        let mut pm = prepared(&doc(|d| {
+            d["materials"][1]["piezometric"] = json!("own");
+        }));
+        let before = pressure(&pm, 1, 10.0, 12.0, 3.0).0;
+        shift_named_line(&mut pm, "own", 1.5);
+        close(pressure(&pm, 1, 10.0, 12.0, 3.0).0, before + GW * 1.5);
+        assert_eq!(
+            pm.piezometric.as_ref().unwrap()[0][1],
+            10.0,
+            "the default line stays"
+        );
+        close(pressure(&pm, 0, 10.0, 12.0, 6.0).0, GW * (10.0 - 6.0));
+    }
+}
