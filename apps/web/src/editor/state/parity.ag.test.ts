@@ -63,6 +63,19 @@ describe('paridad editor/motor de la v0.10: el veredicto del motor no tolera stu
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  // N-01: un error limpio del motor que no es el rechazo del modelo (`InvalidModel`, `NoSurface`) tampoco es «aceptó»: la tabla no tiene ningún caso que termine en otro error.
+  it.each([
+    ['ogs: NoValidSurface: no hay superficie', 2],
+    ['ogs: Json: expected value at line 1 column 1', 2],
+    ['ogs: Algo: un error limpio cualquiera', 2],
+  ])('un error limpio «%s» es un `crash`, no «aceptó»', (stderr, status) => {
+    const { dir, bin } = fakeEngine(stderr, status);
+    try {
+      expect(engineVerdict({}, bin).verdict).toBe('crash');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('un error limpio del motor sigue siendo un rechazo, y un análisis completo un «aceptó»', () => {
     const rejecting = fakeEngine('ogs: InvalidModel: el bbar del material debe estar en [0, 1]', 2);
     const accepting = fakeEngine('', 0);

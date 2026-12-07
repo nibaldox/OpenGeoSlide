@@ -19,12 +19,12 @@ const OGS_BIN = process.env.OGS_BIN;
 const haveEngine = OGS_BIN !== undefined && existsSync(OGS_BIN);
 const ENGINE_SOURCE = readFileSync(fileURLToPath(new URL('../../../../../crates/ogs-core/src/drawdown.rs', import.meta.url)), 'utf8');
 
-function engineVerdict(model: unknown): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
+function engineVerdict(model: unknown, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity-rd-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(model));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
     const first = out.trim().split('\n')[0] ?? '';
     if (r.status === 0) return { verdict: 'accept', message: '', out };
@@ -36,6 +36,36 @@ function engineVerdict(model: unknown): { verdict: 'accept' | 'reject' | 'crash'
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// N-01 / J-obs-4: el veredicto no tolera un binario que no analiza. Solo el código 0 es «aceptó»; `InvalidModel` y `NoSurface` son rechazos del modelo; todo lo demás
+// (un pánico de stub, `NoValidSurface`, `Json`…) es `crash` y hace fallar la prueba, también la de un caso válido.
+describe.skipIf(process.platform === 'win32')('paridad editor/motor del desembalse rápido: engineVerdict no tolera un binario que no analiza', () => {
+  const withFake = (stderr: string, status: number, run: (bin: string) => void): void => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-rd-'));
+    try {
+      const bin = join(dir, 'ogs');
+      writeFileSync(bin, `#!/bin/sh\necho "${stderr}" >&2\nexit ${status}\n`, { mode: 0o755 });
+      run(bin);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it.each([
+    ["thread 'main' panicked at crates/ogs-core/src/pore.rs:1:1: not yet implemented: AG-W1a", 101],
+    ['ogs: NoValidSurface: no hay superficie', 2],
+    ['ogs: Json: expected value at line 1 column 1', 2],
+    ['ogs: Algo: un error limpio cualquiera', 2],
+  ])('un binario que dice «%s» es `crash`, no «aceptó»', (stderr, status) => {
+    withFake(stderr, status, (bin) => expect(engineVerdict({}, bin).verdict).toBe('crash'));
+  });
+  it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo con su texto', () => {
+    withFake('', 0, (bin) => expect(engineVerdict({}, bin).verdict).toBe('accept'));
+    withFake('ogs: InvalidModel: el bbar del material debe estar en [0, 1]', 2, (bin) =>
+      expect(engineVerdict({}, bin)).toMatchObject({ verdict: 'reject', message: 'el bbar del material debe estar en [0, 1]' }),
+    );
+    withFake('ogs: NoSurface: no hay superficie', 2, (bin) => expect(engineVerdict({}, bin).verdict).toBe('reject'));
+  });
+});
 
 /** El modelo como documento del editor, sin pasar por los errores de apertura (la validación local es lo que se prueba). */
 const docOf = (model: unknown): ModelDoc => openOgsJson(JSON.stringify(model)).doc as ModelDoc;
