@@ -133,8 +133,15 @@ export function convertDocUnits(doc: ModelDoc, to: UnitSystem): ModelDoc {
   let water: Water | null | undefined = doc.water;
   if (doc.water) {
     const w: Water = { ...doc.water };
-    const hasPiezo = Array.isArray(w.piezometric_line) && w.piezometric_line.length >= 2;
+    // v0.10 (WEB-agua): una línea con nombre o una grilla de alturas también usa γw.
+    const hasNamed = (Array.isArray(w.piezometrics) && w.piezometrics.length > 0) || (Array.isArray(w.pore_grids) && w.pore_grids.some((g) => g.quantity !== 'pore_pressure'));
+    const hasPiezo = (Array.isArray(w.piezometric_line) && w.piezometric_line.length >= 2) || hasNamed;
     if (Array.isArray(w.piezometric_line)) w.piezometric_line = w.piezometric_line.map(pt);
+    // x e y de las líneas con nombre son longitudes; en una grilla, x e y también, y `v` es una longitud (alturas) o un esfuerzo (pore_pressure).
+    if (Array.isArray(w.piezometrics)) w.piezometrics = w.piezometrics.map((p) => ({ ...p, line: p.line.map(pt) }));
+    if (Array.isArray(w.pore_grids)) {
+      w.pore_grids = w.pore_grids.map((g) => ({ ...g, points: g.points.map(([x, y, v]): [number, number, number] => [k.length(x), k.length(y), g.quantity === 'pore_pressure' ? k.stress(v) : k.length(v)]) }));
+    }
     if (typeof w.unit_weight === 'number') w.unit_weight = k.unitWeight(w.unit_weight);
     else if (to === 'imperial' && (hasPiezo || usesCrackWater)) w.unit_weight = k.unitWeight(WATER_UNIT_WEIGHT_SI); // 62,45 pcf, explícito
     // De imperial a SI sin γw explícito: el motor usa 9,81, que en SI es lo correcto.
