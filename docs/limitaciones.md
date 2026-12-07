@@ -707,10 +707,17 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   las bases entre la envolvente de los puntos y la freática quedan fuera de ella.
 - **Problema #12 (Lanester): −5,3 % retenido, sin causa identificada** (fila `grid_S2_12`, diagnóstico). Con TPS global y
   `outside: "extrapolate"`, el prototipo de X56 da FS 1,0121 frente al 1,069 publicado. No se aserta: el contrato lo retiene.
+  Con el motor, la fila (`min_m_alpha` 0,2 por omisión) da `invalid` con la nota `m_alpha`: con F ≈ 1,0 y dovelas de pie con
+  α ≈ −45° y φ = 37°, `m_α = cos α − |sen α|·tan φ/F` queda bajo 0,2, y Bishop no da FS. Con `min_m_alpha ≤ 0,1` (una variante de
+  diagnóstico, fuera de la fila) el motor da 1,0172 con 30 dovelas y 1,01819 con 400, frente a 1,01816 del prototipo con 400
+  (3e-5): la consulta, la spline y la extrapolación coinciden con el prototipo, y el −4,8 % a −5,3 % frente al publicado queda
+  sin causa identificada.
 - **La base se consulta en el punto medio de la cuerda.** Como `u` de una línea (F10.2.3), la grilla se lee en `(x_m, y_m)` con
   `y_m` el punto medio de la cuerda de la base, no el punto del arco. Con pocas dovelas el FS depende de la partición
   (en el problema #13, 1,3295 con 25 dovelas, 1,3256 con 30 y 1,3249 con 400): a N = 400 la diferencia con el publicado es la
-  medida de X56, +0,84 %.
+  medida de X56, +0,84 %. El prototipo de X56 consulta la grilla en el punto del **arco** bajo `x_m` (`u_arc`) y da 1,3250 con 25
+  dovelas (+0,84 %); con la cuerda, como el motor, el mismo prototipo da 1,32954 con 25 dovelas, el valor del motor a 1e-13.
+  Con las 25 dovelas de la fila, el motor queda a +1,18 % del publicado (1,314), fuera de su tolerancia de 1 %.
 - **Caras entre dovelas y refuerzos.** Un consumidor que lee un punto (no la base de una dovela) no tiene canal de errores ni de
   avisos: una consulta sin respuesta da una presión no finita (nunca cero) y no se cuenta para el aviso
   `pore_grid_extrapolated`, que cuenta solo las bases. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
