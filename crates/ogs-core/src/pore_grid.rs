@@ -1029,6 +1029,11 @@ impl Compensated {
     fn value(&self) -> f64 {
         self.sum + self.low
     }
+
+    /// The sum as a double-double, not rounded to one `f64`.
+    fn as_dd(&self) -> dd::Dd {
+        dd::Dd::new(self.sum, self.low)
+    }
 }
 
 /// `A·v` for the system of the spline, to second order, as the compensated sum of every row `(sum, low)`: the `f64`
@@ -1226,9 +1231,12 @@ impl Spline {
             terms += wa * h.hi().abs();
             lead_rounding += d.abs() * h.hi().abs();
         }
-        let value_rest = value.value();
-        let value_big = value_big.value();
-        let (mut value, lead) = (value_rest + value_big, lead.value());
+        // The two partial sums stay in double-double until the result: the polynomial and the small nodes can be
+        // ~1e8 against a result of order one that the nodes of `big` cancel, and rounding that partial sum to one
+        // `f64` lost `½·ulp` of it, which no term of the bound carried (E20k §3).
+        let value_rest = value.as_dd();
+        let sum_dd = dd::add(value_rest, value_big.as_dd());
+        let (mut value, lead) = (sum_dd.hi() + sum_dd.lo(), lead.value());
         let m = (n + 3) as f64;
         let sum_rounding = 2.0 * m * EPS * EPS * terms;
         let g = self.solver_error;
@@ -1244,7 +1252,7 @@ impl Spline {
             // those nodes and the bound above for the others. Only the queries that need it.
             let (exact, floor) = self.dd_terms(&self.big, qdd);
             // Added in double-double and rounded once: the rounding of the result, which the bound carries.
-            let corrected_dd = dd::add(exact, dd::Dd(value_rest, 0.0));
+            let corrected_dd = dd::add(exact, value_rest);
             let corrected = corrected_dd.hi() + corrected_dd.lo();
             rounding = floor + rounding_rest + sum_rounding + spacing(corrected) * 0.5;
             let corrected_bound = lead.abs() + lead_rounding + solve_error + rounding;
@@ -3134,5 +3142,66 @@ mod tests {
                 "n = {n}: the factors give the same norm ({factors:e}), the test cannot tell the readings apart"
             );
         }
+    }
+    /// E20k §3 (`value_rest`): the bound must hold for the weights it is given, with no assumption on the solver. A
+    /// spline made by hand, not the solution of a system: node 0 carries a weight of `1e9` and the constant
+    /// carries the opposite, so that the `f64` sum of what is not in `big` (the constant and two small nodes,
+    /// `value_rest ≈ −5e8`) cancels against `big` to a result near zero. Rounding `value_rest` to one `f64` loses
+    /// `½·ulp(5e8) = 3e-8`, thirty times the tolerance `1e-9`, and no term of the bound had it: the bound said
+    /// `1e-16`. The result is compared with the same weights summed in double-double.
+    #[test]
+    fn the_bound_holds_when_the_big_nodes_cancel_the_rest() {
+        let xy = vec![[0.1, 0.2], [0.3, 0.9], [0.7, 0.4]];
+        let q = [0.52, 0.31];
+        let n = xy.len();
+        let phi0 = kernel_tps(xy[0], q);
+        let weights = vec![
+            1.0e9,
+            1.0e-3,
+            -2.0e-3,
+            -1.0e9 * phi0 + 0.123456789,
+            0.0,
+            0.0,
+        ];
+        let s = Spline {
+            weights: weights.clone(),
+            weights_lo: vec![0.0; n + 3],
+            remainder: vec![0.0; n + 3],
+            remainder_norm: 0.0,
+            solver_error: 0.0,
+            inverse_norm: 0.0,
+            floor_norm: 0.0,
+            value_shift: 0.0,
+            value_scale: 1.0,
+            scaled_range: 1.0,
+            shift: [0.4, 0.55],
+            scale: [0.3, 0.35],
+            origin: [0.0, 0.0],
+            factor: 1.0,
+            xy: xy.clone(),
+            xy_lo: vec![[0.0; 2]; n],
+            big: vec![0],
+            is_big: vec![true, false, false],
+        };
+        let (value, bound) = s.bound(q).expect("finite");
+        // The same weights in double-double: every node, then the polynomial.
+        let qdd = [dd::Dd(q[0], 0.0), dd::Dd(q[1], 0.0)];
+        let all: Vec<usize> = (0..n).collect();
+        let (mut truth, _) = s.dd_terms(&all, qdd);
+        for (k, h) in [
+            dd::Dd::ONE,
+            dd::domain_coordinate(qdd[0], s.shift[0], s.scale[0]),
+            dd::domain_coordinate(qdd[1], s.shift[1], s.scale[1]),
+        ]
+        .iter()
+        .enumerate()
+        {
+            truth = dd::add(truth, dd::mul(dd::Dd(weights[n + k], 0.0), *h));
+        }
+        let error = (value - (truth.hi() + truth.lo())).abs();
+        assert!(
+            error <= bound,
+            "the value {value:e} is {error:e} from the double-double sum but its bound is {bound:e}"
+        );
     }
 }
