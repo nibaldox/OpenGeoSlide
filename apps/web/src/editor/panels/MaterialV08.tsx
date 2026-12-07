@@ -97,7 +97,7 @@ export const CURVE_HELP = (stress: string): string =>
   'Entre filas τ se interpola linealmente; fuera de la tabla se prolonga el primer o el último tramo.';
 
 /** Casilla con su etiqueta, el prefijo para lectores de pantalla y la ayuda enlazada. */
-function CheckField({ label, scope, checked, onChange, path, describedBy, disabled, title, onReset }: {
+export function CheckField({ label, scope, checked, onChange, path, describedBy, disabled, title, onReset }: {
   label: string;
   scope: string;
   checked: boolean;
@@ -197,7 +197,7 @@ function SelectField<V extends string>({ label, scope, value, options, onChange,
  * es la suya («Material x»), y los recorridos e2e de las fases anteriores la usan para enumerar los materiales (`fieldset.ep-card legend`).
  * El grupo toma su nombre del título con `aria-labelledby`, que un lector de pantalla anuncia igual que una leyenda.
  */
-function Block({ legend, children, testId }: { legend: string; children: ReactNode; testId?: string }) {
+export function Block({ legend, children, testId }: { legend: string; children: ReactNode; testId?: string }) {
   const titleId = useId();
   return (
     <fieldset className="ep-block" data-testid={testId} aria-labelledby={titleId}>

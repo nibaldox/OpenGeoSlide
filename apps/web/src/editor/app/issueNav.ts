@@ -153,6 +153,24 @@ function v08MaterialField(k: number, material: Material, rest: readonly (string 
   return null;
 }
 
+/**
+ * `data-path` del control del panel «Materiales» para un campo de la v0.10 del material `k` (F10.2, F10.3, F10.5, E20b §1), o `null` si la ruta no es de
+ * la v0.10 o si el modelo del material no muestra ese campo (entonces vale la regla general: el nombre del material). La fuente de la presión
+ * (`piezometric`, `pore_grid`) es un solo selector, con el `data-path` de `piezometric`.
+ */
+function v10MaterialField(k: number, material: Material, rest: readonly (string | undefined)[]): string | null {
+  const [c, d] = rest;
+  const base = `/materials/${k}`;
+  if (c === 'piezometric' || c === 'pore_grid') return `${base}/piezometric`;
+  if (c === 'hu' || c === 'bbar' || c === 'bbar_fill') return `${base}/${c}`;
+  if (c === 'drawdown') {
+    // La envolvente R solo se muestra en Mohr-Coulomb; sus dos campos, con la casilla marcada (si no, la casilla).
+    if ((material.model ?? 'mohr_coulomb') !== 'mohr_coulomb') return null;
+    return (d === 'c_r' || d === 'phi_r') && material.drawdown ? `${base}/drawdown/${d}` : `${base}/drawdown`;
+  }
+  return null;
+}
+
 const PROB_VARIABLE_FIELDS = new Set(['id', 'sd', 'min', 'max', 'dist', 'source']);
 
 /**
@@ -207,6 +225,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     const material = doc.materials[k]!;
     const v08 = v08MaterialField(k, material, seg.slice(2));
     if (v08 !== null) return { tab: 'materials', selection, fieldPath: v08 };
+    const v10 = v10MaterialField(k, material, seg.slice(2));
+    if (v10 !== null) return { tab: 'materials', selection, fieldPath: v10 };
     // Barton-Bandis y la curva τ–σ′n (los modelos de la v0.8) no muestran ningún campo de resistencia de los modelos anteriores, que el
     // motor rechaza con «no admite el campo» (F8.2, F8.3): el destino es la tarjeta del material, por su nombre.
     const v08Model = MATERIAL_MODEL_MIN_VERSION[material.model ?? 'mohr_coulomb'] === OGS_V08;
