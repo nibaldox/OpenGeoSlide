@@ -712,7 +712,16 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   informe: difieren solo si la partición final con cortes deja de tocar un material que la previa sí tocaba. **Tolerancia (E20m §1):**
   un tramo activa la regla solo si su altura supera `máx(1e-9·escala, 256·ε·|ordenadas|)` (la tolerancia geométrica del
   modelo, E12c, que la cara de una dovela ya usa para descartar un tramo de suelo como ruido); una dovela cuya cuerda es una
-  arista de la región tiene un solape exacto de 0 y el redondeo no la activa, un solape real de 1e-6 m sí. **Franja entre el
+  arista de la región tiene un solape exacto de 0 y el redondeo no la activa. **El umbral depende de la extensión del
+  modelo** (`escala` = el mayor de su ancho y su alto): 10 m → 1e-8 m; 55 m (el caso M-01) → 5,5e-8 m; 200 m → 2e-7 m;
+  1000 m → 1e-6 m; 2000 m → 2e-6 m; 5000 m → 5e-6 m. Un solape de 1e-6 m activa la regla en el caso M-01 (55 m) y la deja
+  inerte en el mismo caso con 2000 m de ancho (con 1e-5 m activa en ambos); el efecto físico de un solape bajo el umbral es
+  el de un tramo de ese espesor con `Δγ = γsat − γ` (en M-01 con 2000 m, 5e-7 m de solape: `ΔFS ≈ −7e-9`). El término relativo
+  (≈ 5,7e-14·|ordenada|) solo supera al geométrico lejos del origen (ordenadas ≳ 1e6 m con 55 m de escala). Releer el
+  **texto** de un informe (p. ej. la polilínea crítica) para evaluarla como superficie fija puede cambiar 1 ULP un vértice,
+  porque el lector JSON del motor (`serde_json` sin `float_roundtrip`) lee algunos números de 17 cifras con 1 ULP de error
+  (`14.977293070128331` se lee `14.977293070128333`): las dovelas difieren entonces en ~1e-14 relativos y el FS en ~1e-16,
+  sin relación con esta regla. **Franja entre el
   arco y la cuerda:** el rebanador toma la cuerda de la base entre los extremos de la dovela, así que una franja de flecha
   `b²/8R` entre el arco y la cuerda puede cruzar un material que ningún punto medio toca y no activa la regla; es una
   limitación del rebanador, igual de invisible para el peso del análisis estático (`column_stress` recorta en la cuerda), no

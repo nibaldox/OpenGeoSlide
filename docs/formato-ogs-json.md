@@ -4850,11 +4850,13 @@ unos pocos ULP y no es suelo). Una dovela cuya cuerda **es** una arista de la re
 arco–arista, o dos cruces) tiene un solape exacto de 0 con el material que queda debajo, y el redondeo de las ordenadas de
 la columna y de la base lo vuelve ±1 ULP: con una comparación estricta ese ruido recortaba toda la superficie (el caso M-01:
 B̄ 19 dovelas y FS `3.320118269869941` frente a 17 y `3.321182712586472`). Un solape real por encima de la tolerancia (1e-6 m
-en el mismo caso) sigue activando la regla, y uno por debajo (5e-10 m) no. **Limitación del rebanador, no de esta regla:**
+en el mismo caso, de 55 m de ancho y `tol = 5,5e-8` m) sigue activando la regla, y uno por debajo (5e-10 m) no. La tolerancia
+depende de la extensión del modelo: con 2000 m de ancho vale 2e-6 m y el mismo solape de 1e-6 m queda inerte (con 1e-5 m
+activa); órdenes de magnitud en `docs/limitaciones.md`. **Limitación del rebanador, no de esta regla:**
 el rebanador toma la cuerda de la base entre los extremos de cada dovela, así que una franja entre el arco y la cuerda (de
 flecha `b²/8R`) puede cruzar un material que ningún punto medio toca; esa franja tampoco la ve el peso del análisis estático
 (`column_stress` recorta en la cuerda), y su efecto decrece con el número de dovelas (≈ −3,3e-4 en FS al refinar en el caso M-01,
-≈ 9 % del error de discretización a n = 24) Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
+≈ 9 % del error de discretización a n = 24). Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
 etapa: antes en la 1, después en las demás, o la regla de B̄. Retener el peso del suelo no congela el campo de presión ni el
 empuje del embalse, y el mismo peso de suelo no es el mismo peso total: en el G-5 la etapa 1 lleva el estanque de El. 103
 sobre la cara de aguas arriba y la etapa que gobierna no. Es la regla de xslope (*Rapid Drawdown Analysis*, *Unit weights*:

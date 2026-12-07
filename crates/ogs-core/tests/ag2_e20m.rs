@@ -379,3 +379,48 @@ fn m04_the_critical_of_a_search_is_its_fixed_analysis_with_a_lens_on_the_edge() 
         }
     }
 }
+
+// ------------------------------------------------------------------------------------------------- E20m §5 (D-02)
+
+/// E20m §5 (D-02): el umbral depende de la extensión del modelo (`tol = 1e-9·escala`). El caso M-01 con la cuña levantada
+/// 2e-6 m (solape ≈ 1e-6 m en la dovela) activa la regla con 55 m de ancho (`tol = 5.5e-8` m) y la deja inerte con 2000 m
+/// (`tol = 2e-6` m) con la misma geometría local; con 1e-5 m (solape ≈ 5e-6 m) activa también con 2000 m. Modelos de la
+/// revisión de Terra de `8379cba4`.
+#[test]
+fn m01_the_threshold_follows_the_extent_of_the_model() {
+    let cases = [
+        (
+            include_str!("data/ag2_e20m/m01_lift_2e-06_width_55.ogs.json"),
+            55.0,
+            true,
+        ),
+        (
+            include_str!("data/ag2_e20m/m01_lift_2e-06_width_2000.ogs.json"),
+            2000.0,
+            false,
+        ),
+        (
+            include_str!("data/ag2_e20m/m01_lift_1e-05_width_2000.ogs.json"),
+            2000.0,
+            true,
+        ),
+    ];
+    for (text, width, active) in cases {
+        let doc: Value = serde_json::from_str(text).expect("el fixture es JSON");
+        let bbar = report_of(&doc);
+        let static_report = report_of(&without_drawdown(&doc));
+        let (b, s) = (first(&bbar), first(&static_report));
+        assert_eq!(s.slices.len(), 17, "ancho {width}: premisa estática");
+        assert_eq!(
+            slices_text(b) != slices_text(s),
+            active,
+            "ancho {width} m: la regla {} ({} dovelas)",
+            if active {
+                "debe estar activa"
+            } else {
+                "debe estar inerte"
+            },
+            b.slices.len()
+        );
+    }
+}
