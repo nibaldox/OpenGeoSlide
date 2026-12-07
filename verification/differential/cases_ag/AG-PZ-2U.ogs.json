@@ -1,0 +1,169 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+    "id": "AG-PZ-2U",
+    "title": "Pared de rajo, dos unidades y nivel colgado",
+    "notes": "Unidad A (roca competente) con su línea colgada sobre B (roca alterada, línea por defecto deprimida). F10.11 punto 3; geometría sintética de build_ag.py."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "unidad_A",
+      "name": "Unidad A, roca competente",
+      "model": "mohr_coulomb",
+      "unit_weight": 25.5,
+      "unit_weight_sat": 26.2,
+      "cohesion": 100.0,
+      "friction_angle": 44.0,
+      "ru": null,
+      "piezometric": "colgado"
+    },
+    {
+      "id": "unidad_B",
+      "name": "Unidad B, roca alterada",
+      "model": "mohr_coulomb",
+      "unit_weight": 22.0,
+      "unit_weight_sat": 23.0,
+      "cohesion": 35.0,
+      "friction_angle": 30.0,
+      "ru": null
+    }
+  ],
+  "regions": [
+    {
+      "material": "unidad_A",
+      "polygon": [
+        [
+          65.0,
+          25.0
+        ],
+        [
+          100.0,
+          60.0
+        ],
+        [
+          260.0,
+          60.0
+        ],
+        [
+          260.0,
+          25.0
+        ]
+      ]
+    },
+    {
+      "material": "unidad_B",
+      "polygon": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          40.0,
+          0.0
+        ],
+        [
+          65.0,
+          25.0
+        ],
+        [
+          260.0,
+          25.0
+        ],
+        [
+          260.0,
+          -60.0
+        ],
+        [
+          0.0,
+          -60.0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.807,
+    "piezometric_line": [
+      [
+        0.0,
+        -12.0
+      ],
+      [
+        60.0,
+        -8.0
+      ],
+      [
+        140.0,
+        6.0
+      ],
+      [
+        260.0,
+        22.0
+      ]
+    ],
+    "piezometrics": [
+      {
+        "id": "colgado",
+        "line": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            65.0,
+            20.0
+          ],
+          [
+            100.0,
+            40.0
+          ],
+          [
+            170.0,
+            52.0
+          ],
+          [
+            260.0,
+            56.0
+          ]
+        ]
+      }
+    ]
+  },
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "min_width": null,
+      "refine": true,
+      "entry": [
+        130.0,
+        160.0
+      ],
+      "exit": [
+        48.0,
+        80.0
+      ]
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 49.387652,
+      "yc": 96.465625,
+      "r": 88.476508
+    }
+  }
+}

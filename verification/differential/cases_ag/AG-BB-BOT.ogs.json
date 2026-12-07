@@ -1,0 +1,168 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+    "id": "AG-BB-BOT",
+    "title": "Botadero con B̄ sobre una fundación saturada",
+    "notes": "Botadero de 30 m (bbar_fill) sobre 12 m de arcilla blanda saturada (bbar 0,7), con una carga de camino de 40 kPa con exceso. Línea por defecto en el terreno. F10.11 punto 3; geometría sintética de build_ag.py."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "botadero",
+      "name": "Botadero, roca de desmonte",
+      "model": "mohr_coulomb",
+      "unit_weight": 19.0,
+      "unit_weight_sat": null,
+      "cohesion": 6.0,
+      "friction_angle": 38.0,
+      "ru": null,
+      "bbar_fill": true
+    },
+    {
+      "id": "arcilla",
+      "name": "Fundación de arcilla blanda",
+      "model": "mohr_coulomb",
+      "unit_weight": 17.0,
+      "unit_weight_sat": 18.0,
+      "cohesion": 15.0,
+      "friction_angle": 20.0,
+      "ru": null,
+      "bbar": 0.7
+    },
+    {
+      "id": "roca",
+      "name": "Roca firme",
+      "model": "mohr_coulomb",
+      "unit_weight": 25.0,
+      "unit_weight_sat": 25.5,
+      "cohesion": 100.0,
+      "friction_angle": 35.0,
+      "ru": null
+    }
+  ],
+  "regions": [
+    {
+      "material": "botadero",
+      "polygon": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          30.0
+        ],
+        [
+          90.0,
+          30.0
+        ],
+        [
+          150.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "material": "arcilla",
+      "polygon": [
+        [
+          0.0,
+          -12.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          240.0,
+          0.0
+        ],
+        [
+          240.0,
+          -12.0
+        ]
+      ]
+    },
+    {
+      "material": "roca",
+      "polygon": [
+        [
+          0.0,
+          -40.0
+        ],
+        [
+          0.0,
+          -12.0
+        ],
+        [
+          240.0,
+          -12.0
+        ],
+        [
+          240.0,
+          -40.0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.807,
+    "piezometric_line": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        240.0,
+        0.0
+      ]
+    ]
+  },
+  "loads": [
+    {
+      "type": "udl",
+      "id": "camino",
+      "x1": 50.0,
+      "x2": 80.0,
+      "q": 40.0,
+      "excess_pore_pressure": true
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "min_width": null,
+      "refine": true,
+      "entry": [
+        10.0,
+        40.0
+      ],
+      "exit": [
+        130.0,
+        180.0
+      ]
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 116.115425,
+      "yc": 77.970928,
+      "r": 88.970928
+    }
+  }
+}

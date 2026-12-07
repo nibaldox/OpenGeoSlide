@@ -1,0 +1,151 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+    "id": "AG-HU-FREATICA",
+    "title": "Hu auto con una freática empinada",
+    "notes": "Corte de 40 m 2H:1V en dos capas con hu auto; freática que cae con hasta 47° cerca de la cara. F10.11 punto 3; geometría sintética de build_ag.py."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "capa_alta",
+      "name": "Capa superior, limo arenoso",
+      "model": "mohr_coulomb",
+      "unit_weight": 19.0,
+      "unit_weight_sat": 20.0,
+      "cohesion": 12.0,
+      "friction_angle": 30.0,
+      "ru": null,
+      "hu": "auto"
+    },
+    {
+      "id": "capa_baja",
+      "name": "Capa inferior, arcilla limosa",
+      "model": "mohr_coulomb",
+      "unit_weight": 20.0,
+      "unit_weight_sat": 20.5,
+      "cohesion": 25.0,
+      "friction_angle": 26.0,
+      "ru": null,
+      "hu": "auto"
+    }
+  ],
+  "regions": [
+    {
+      "material": "capa_alta",
+      "polygon": [
+        [
+          90.0,
+          15.0
+        ],
+        [
+          140.0,
+          40.0
+        ],
+        [
+          200.0,
+          40.0
+        ],
+        [
+          200.0,
+          15.0
+        ]
+      ]
+    },
+    {
+      "material": "capa_baja",
+      "polygon": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          60.0,
+          0.0
+        ],
+        [
+          90.0,
+          15.0
+        ],
+        [
+          200.0,
+          15.0
+        ],
+        [
+          200.0,
+          -30.0
+        ],
+        [
+          0.0,
+          -30.0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.807,
+    "piezometric_line": [
+      [
+        0.0,
+        2.0
+      ],
+      [
+        60.0,
+        3.0
+      ],
+      [
+        100.0,
+        8.0
+      ],
+      [
+        125.0,
+        20.0
+      ],
+      [
+        140.0,
+        36.0
+      ],
+      [
+        200.0,
+        38.0
+      ]
+    ]
+  },
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "min_width": null,
+      "refine": true,
+      "entry": [
+        145.0,
+        200.0
+      ],
+      "exit": [
+        40.0,
+        80.0
+      ]
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 78.768883,
+      "yc": 85.610164,
+      "r": 89.204814
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""OpenGeoSlide .ogs.json v0.1 / v0.2 / v0.3 / v0.4 / v0.5 / v0.6 / v0.7 / v0.8 -> cSlope 0.1.0 analysis document.
+"""OpenGeoSlide .ogs.json v0.1 / v0.2 / v0.3 / v0.4 / v0.5 / v0.6 / v0.7 / v0.8 / v0.10 (AG-1 fields) -> cSlope 0.1.0 analysis document.
 
 Translation only: nothing is computed here. The correspondence table and the
 known, documented differences are in README.md.
@@ -16,6 +16,26 @@ Hoek-Brown, SHANSEP and non-circular search (schema v0.6, contracts F6.1-F6.5)
   to 33 vertices in ``optimize.rs``), so they stay at cSlope's built-in defaults and a conversion note records it.
   ``bishop`` with ``non_circular`` is refused, as are ``tension_crack.depth = "auto"`` and ``lateral_pressure`` with
   ``hoek_brown`` or ``shansep`` materials (F6.4, F6.5).
+
+Lines per material, Hu and B̄ (schema v0.10, contracts F10.2, F10.3, F10.5; AG-V1a)
+-----------------------------------------------------------------------------------
+- ``water.piezometrics[]`` -> ``definition.waterTables[]`` (``id``, ``coordinates`` sorted by x, ``followBoundary: false``) and
+  ``materials[].piezometric: "<id>"`` -> the material's ``waterTableId``. ``piezometric: "dry"`` -> the dry line of the
+  harness (``ogs-ru-no-water``, far below the model, ``freeWater: false``), shared with the materials of ``ru``: no pressure
+  and ``γ`` instead of ``γsat``. The default line stays ``definition.waterTable``. ``piezometric`` with ``ru``, an unknown id,
+  ``"dry"`` as the id of a line and repeated ids are refused.
+- ``hu: "auto"`` in **every** material with a line (not ``ru``, not ``dry``, not ``undrained``: their strength does not
+  depend on a line) -> ``options.porePressureHead = "phreatic-correction"``; ``hu: 1`` -> nothing. A mixture of ``"auto"`` with
+  other values, and a numeric ``hu`` other than 1, are refused: cSlope has one ``porePressureHead`` for the whole model and
+  no constant Hu.
+- ``bbar`` -> ``model.bBar`` (``0`` writes nothing), ``bbar_fill`` -> ``model.bBarLoad``, ``loads[].excess_pore_pressure: true``
+  (``udl``) -> the ``udl``'s ``excessPorePressure``: one ``{material, ratio}`` per material with ``bbar > 0``, ratio = ``bbar``
+  (form F3 of docs/ag/prototipos/X56/X56.md §3).
+- No conversion, refused with the reason: ``water.pore_grids`` and ``materials[].pore_grid`` (cSlope has no grids),
+  ``analysis.rapid_drawdown`` and ``materials[].drawdown`` (the oracle is xslope or the WASM of 0f07e7a) and
+  ``analysis.probabilistic.variables[].target.piezometric``.
+- The rows of ``docs/ag/contrato/filas/`` with a cSlope oracle at a fixed circle (and the search ones) give the recorded
+  ``oracle.fos`` to 1e-10 relative.
 
 Barton-Bandis, curve, modulator and joints (schema v0.8, contract F8.13)
 -----------------------------------------------------------------------
@@ -617,7 +637,7 @@ def loads_to_cslope(model: dict, notes: list[str]) -> dict[str, list[dict]]:
         kind = load.get("type")
         if kind not in ("udl", "line"):
             raise UnsupportedModel(f"carga {i}: tipo {kind!r} no soportado")
-        allowed = {"type", "id", "x1", "x2", "q"} if kind == "udl" else {"type", "id", "x", "p", "angle"}
+        allowed = {"type", "id", "x1", "x2", "q", "excess_pore_pressure"} if kind == "udl" else {"type", "id", "x", "p", "angle"}
         unknown = sorted(set(load) - allowed)
         if unknown:
             raise UnsupportedModel(f"carga {i} ({kind}) con campos desconocidos: " + ", ".join(unknown))
@@ -635,7 +655,11 @@ def loads_to_cslope(model: dict, notes: list[str]) -> dict[str, list[dict]]:
             if q == 0:
                 notes.append(f"carga {lid!r} con q = 0: omitida (cSlope exige magnitud > 0).")
                 continue
-            udls.append({"magnitude": q, "x1": x1, "x2": x2, "direction": "vertical"})
+            udl = {"magnitude": q, "x1": x1, "x2": x2, "direction": "vertical"}
+            excess = _v10_load_excess(model, load, i)
+            if excess:
+                udl["excessPorePressure"] = excess
+            udls.append(udl)
         else:
             x = _finite(load.get("x"), f"loads[{i}].x")
             p = _finite(load.get("p"), f"loads[{i}].p")
@@ -1741,6 +1765,233 @@ def tension_crack_options(model: dict) -> dict[str, Any]:
     return out
 
 
+# ------------------------------------------------------------- v0.10: lines per material, Hu, B̄ (AG-V1a, F10.11 leg 2)
+
+# The fields of v0.10 that cSlope 0.1.0 cannot express, with the reason (the order of `first_v10_field`).
+V10_GRID_REASON = (
+    "cSlope 0.1.0 no tiene grillas de presión de poros: se compara con el prototipo de docs/ag/prototipos/X56 y con lo "
+    "publicado (Slide2), no con el oráculo cSlope"
+)
+V10_PROBABILISTIC_REASON = (
+    "cSlope 0.1.0 no tiene análisis probabilístico: la presión de poros por material no se compara con el oráculo en ese "
+    "análisis"
+)
+
+
+def first_v10_unsupported(model: dict) -> str | None:
+    """First field of ``model`` that has no conversion to cSlope 0.1.0, in the order of `first_v10_field`.
+
+    No conversion: ``water.pore_grids`` (when it holds a grid), ``materials[i].pore_grid``, ``materials[i].drawdown``,
+    ``analysis.rapid_drawdown`` and ``analysis.probabilistic.variables[i].target.piezometric``. The lines per material,
+    Hu, B̄ and ``excess_pore_pressure`` are converted (`v10_conversion_plan`).
+    """
+    water = model.get("water") or {}
+    if water.get("pore_grids"):
+        return "water.pore_grids"
+    for i, m in enumerate(model.get("materials") or []):
+        if isinstance(m, dict):
+            for name in ("pore_grid", "drawdown"):
+                if m.get(name) is not None:
+                    return f"materials[{i}].{name}"
+    if (model.get("analysis") or {}).get("rapid_drawdown") is not None:
+        return "analysis.rapid_drawdown"
+    prob = (model.get("analysis") or {}).get("probabilistic") or {}
+    for i, v in enumerate(prob.get("variables") or []):
+        target = v.get("target") if isinstance(v, dict) else None
+        if isinstance(target, dict) and target.get("piezometric") is not None:
+            return f"analysis.probabilistic.variables[{i}].target.piezometric"
+    return None
+
+
+def _v10_unsupported_message(field: str) -> str:
+    if _is_drawdown_field(field):
+        # E20b §1 (decision of the coordinator): the wheel 0.1.0 computes the envelope of Kc = 1 without cos φ′, so it is
+        # no oracle of the drawdown; the oracle is the WASM of the source 0f07e7a or xslope.
+        return (
+            f"{field} no tiene conversión a cSlope 0.1.0 (AG-2): la rueda 0.1.0 no sirve de oráculo de desembalse; "
+            "usar el WASM de 0f07e7a o xslope"
+        )
+    reason = V10_PROBABILISTIC_REASON if field.startswith("analysis.probabilistic") else V10_GRID_REASON
+    return f"{field} no tiene conversión a cSlope 0.1.0 (AG-1): {reason}"
+
+
+def _v10_unit_interval(value, name: str, rule: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise UnsupportedModel(f"{name} debe ser un número en [0, 1] ({rule}), no {value!r}")
+    v = float(value)
+    if not 0.0 <= v <= 1.0:  # also false for nan
+        raise UnsupportedModel(f"{name} = {value!r} fuera de [0, 1] ({rule})")
+    return v
+
+
+def _v10_lines(model: dict) -> list[dict]:
+    """``water.piezometrics`` -> the entries of cSlope's ``waterTables`` (list order, each line sorted by x)."""
+    raw = (model.get("water") or {}).get("piezometrics")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise UnsupportedModel("water.piezometrics debe ser una lista")
+    out: list[dict] = []
+    seen: set[str] = set()
+    for i, p in enumerate(raw):
+        if not isinstance(p, dict):
+            raise UnsupportedModel(f"water.piezometrics[{i}] debe ser un objeto")
+        pid = p.get("id")
+        if not isinstance(pid, str) or not pid:
+            raise UnsupportedModel(f"water.piezometrics[{i}].id debe ser un texto no vacío")
+        if pid == "dry":
+            raise UnsupportedModel(f"water.piezometrics[{i}].id: 'dry' es una palabra reservada (F10.2)")
+        if pid == DRY_LINE_ID:
+            raise UnsupportedModel(f"water.piezometrics[{i}].id: {pid!r} está reservado por el arnés (la línea seca de cSlope)")
+        if pid in seen:
+            raise UnsupportedModel(f"id de piezométrica repetido: {pid!r}")
+        seen.add(pid)
+        line = p.get("line")
+        if not isinstance(line, list) or len(line) < 2:
+            raise UnsupportedModel(f"water.piezometrics[{i}].line necesita al menos 2 puntos")
+        pts = []
+        for k, q in enumerate(line):
+            if not isinstance(q, (list, tuple)) or len(q) != 2:
+                raise UnsupportedModel(f"water.piezometrics[{i}].line[{k}] debe ser [x, y]")
+            pts.append([_finite(q[0], f"water.piezometrics[{i}].line[{k}][0]"),
+                        _finite(q[1], f"water.piezometrics[{i}].line[{k}][1]")])
+        pts.sort(key=lambda q: q[0])
+        # `followBoundary: False` as the line of the model: a custom line, not clipped to the ground (X56 `to_cslope_v10`)
+        out.append({"id": pid, "coordinates": pts, "followBoundary": False})
+    return out
+
+
+def v10_conversion_plan(model: dict) -> dict:
+    """Validate and plan the conversion of the v0.10 fields that cSlope 0.1.0 can express (AG-1, F10.2, F10.3, F10.5).
+
+    Returns ``{"lines": [waterTables entries], "water_table_id": {material id: line id or "dry"}, "bbar": {material id:
+    B̄ > 0}, "bbar_fill": [ids], "options": {...}, "notes": [...]}``. Refuses with ``UnsupportedModel`` what has no
+    conversion: a constant Hu, a mixture of Hu ``"auto"`` with other values in the materials with a line (cSlope has one
+    ``porePressureHead`` for the whole model), and what the engine rejects (it is validated here so that the message
+    comes before a conversion error).
+    """
+    plan: dict[str, Any] = {"lines": _v10_lines(model), "water_table_id": {}, "bbar": {}, "bbar_fill": [],
+                            "options": {}, "notes": []}
+    line_ids = {t["id"] for t in plan["lines"]}
+    has_default = bool((model.get("water") or {}).get("piezometric_line"))
+    auto: list[str] = []
+    not_auto: list[str] = []
+    for m in model.get("materials") or []:
+        if not isinstance(m, dict):
+            continue
+        mid = m.get("id", "")
+        undrained = m.get("model") == "undrained"
+        pid = m.get("piezometric")
+        if pid is not None:
+            if not isinstance(pid, str) or not pid:
+                raise UnsupportedModel(f"material {mid}.piezometric debe ser un id de water.piezometrics o \"dry\"")
+            if m.get("ru") is not None:
+                raise UnsupportedModel(
+                    f"material {mid}: una sola fuente de presión por material (F10.2): piezometric {pid!r} con ru"
+                )
+            if pid != "dry" and pid not in line_ids:
+                raise UnsupportedModel(f"material {mid}: piezometric {pid!r} no está en water.piezometrics")
+            plan["water_table_id"][mid] = pid
+        hu = m.get("hu")
+        if hu is not None:
+            if m.get("ru") is not None:
+                raise UnsupportedModel(f"material {mid}.hu: no se combina con ru (F10.3; regla del motor)")
+            if pid == "dry":
+                raise UnsupportedModel(f"material {mid}.hu: no se combina con piezometric \"dry\" (F10.3; regla del motor)")
+            if undrained:
+                raise UnsupportedModel(f"material {mid}.hu: un material undrained no admite Hu (F10.3; regla del motor)")
+            if not (pid is not None or has_default):
+                raise UnsupportedModel(
+                    f"material {mid}.hu: el material no tiene línea (sin línea por defecto ni propia), F10.3"
+                )
+            if hu != "auto":
+                if isinstance(hu, bool) or not isinstance(hu, (int, float)):
+                    raise UnsupportedModel(f'material {mid}.hu = {hu!r}: debe ser un número en [0, 1] o "auto" (F10.3)')
+                value = _v10_unit_interval(hu, f"material {mid}.hu", "F10.3")
+                if value != 1.0:
+                    raise UnsupportedModel(
+                        f'material {mid}.hu = {hu!r}: cSlope 0.1.0 no tiene Hu constante (solo hu = 1 o "auto"); '
+                        "esa fila se compara con el prototipo de X56 y lo publicado, no con el oráculo cSlope"
+                    )
+        # the materials whose pressure comes from a line and whose strength depends on it
+        from_line = m.get("ru") is None and pid != "dry" and (pid is not None or has_default) and not undrained
+        if from_line:
+            (auto if hu == "auto" else not_auto).append(mid)
+        bbar = m.get("bbar")
+        if bbar is not None:
+            if undrained:
+                raise UnsupportedModel(f"material {mid}.bbar: un material undrained no admite B̄ (F10.5; solo del motor)")
+            value = _v10_unit_interval(bbar, f"material {mid}.bbar", "F10.5")
+            if value > 0.0:
+                plan["bbar"][mid] = value
+        fill = m.get("bbar_fill")
+        if fill is not None:
+            if not isinstance(fill, bool):
+                raise UnsupportedModel(f"material {mid}.bbar_fill debe ser un booleano, no {fill!r}")
+            if fill:
+                plan["bbar_fill"].append(mid)
+    if auto:
+        if not_auto:
+            raise UnsupportedModel(
+                f'mezcla de Hu en los materiales con línea: "auto" en {", ".join(auto)} y no en {", ".join(not_auto)}; '
+                'cSlope 0.1.0 tiene un solo porePressureHead para todo el modelo ("auto" en todos o en ninguno)'
+            )
+        plan["options"]["porePressureHead"] = "phreatic-correction"
+        plan["notes"].append(
+            'hu "auto" en todos los materiales con línea -> options.porePressureHead = "phreatic-correction" '
+            "(cos²α de la secante de la línea entre los bordes de la dovela, F10.3)."
+        )
+    if plan["bbar"] or plan["bbar_fill"]:
+        plan["notes"].append(
+            "B̄ (F10.5): bbar -> model.bBar, bbar_fill -> model.bBarLoad, excess_pore_pressure -> excessPorePressure con "
+            "ratio = bbar del material de la base. cSlope aplica la regla «sin exceso donde la u inicial es <= 0» solo a "
+            "las cargas, no al peso del relleno (bbar_regla_zona_u_inicial): el oráculo difiere del motor en ese caso."
+        )
+    for m in model.get("materials") or []:
+        if isinstance(m, dict) and m.get("ru") is not None and (m.get("id") in plan["bbar"] or m.get("id") in plan["bbar_fill"]):
+            plan["notes"].append(
+                f"material {m['id']}: ru con B̄ (A2, bbar_ru_y_bbar_mismo_material): cSlope toma como u inicial de la regla "
+                "solo la línea; con ru no hay exceso de carga en ese material y el oráculo difiere del motor."
+            )
+            break
+    return plan
+
+
+def _apply_v10_materials(plan: dict, defs: list[dict], notes: list[str]) -> bool:
+    """Write ``waterTableId``, ``bBar`` and ``bBarLoad`` into the material definitions. True if a material is ``dry``."""
+    dry = False
+    for d in defs:
+        name = d["name"]
+        pid = plan["water_table_id"].get(name)
+        if pid is not None:
+            if pid == "dry":
+                d["waterTableId"] = DRY_LINE_ID
+                dry = True
+            else:
+                d["waterTableId"] = pid
+        if name in plan["bbar"]:
+            d["model"]["bBar"] = plan["bbar"][name]
+        if name in plan["bbar_fill"]:
+            d["model"]["bBarLoad"] = True
+    notes.extend(plan["notes"])
+    return dry
+
+
+def _v10_load_excess(model: dict, load: dict, i: int) -> list[dict]:
+    """``excess_pore_pressure: true`` of a ``udl`` -> ``excessPorePressure``: one entry per material with B̄ > 0, ratio = B̄."""
+    flag = load.get("excess_pore_pressure")
+    if flag is None or flag is False:
+        return []
+    if flag is not True:
+        raise UnsupportedModel(f"loads[{i}].excess_pore_pressure debe ser un booleano, no {flag!r}")
+    out = []
+    for m in model.get("materials") or []:
+        bbar = m.get("bbar") if isinstance(m, dict) else None
+        if isinstance(bbar, (int, float)) and not isinstance(bbar, bool) and bbar > 0.0:
+            out.append({"material": m["id"], "ratio": float(bbar)})
+    return out
+
+
 def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion:
     """Build the cSlope analysis document for one check of a verification case.
 
@@ -1789,20 +2040,13 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
     if v08_field is not None and not version_at_least(model.get("version"), F8_VERSION):
         raise UnsupportedModel(f'{v08_field} requiere version "{F8_VERSION}"')
     v10_field = first_v10_field(model)
-    if v10_field is not None:
-        if not version_at_least(model.get("version"), F10_VERSION):
-            raise UnsupportedModel(f'{v10_field} requiere version "{F10_VERSION}"')
-        if _is_drawdown_field(v10_field):
-            # E20b §1 (decision of the coordinator): the wheel 0.1.0 computes the envelope of Kc = 1 without cos φ′, so it is
-            # no oracle of the drawdown; the oracle is the WASM of the source 0f07e7a or xslope.
-            raise UnsupportedModel(
-                f"{v10_field} no tiene conversión a cSlope 0.1.0 (AG-2): la rueda 0.1.0 no sirve de oráculo de desembalse; "
-                "usar el WASM de 0f07e7a o xslope"
-            )
-        raise UnsupportedModel(
-            f"{v10_field} no tiene conversión a cSlope 0.1.0 (AG-1): la presión de poros por material, Hu, B̄ y las grillas "
-            "se comparan con la referencia de docs/ag/prototipos/X56, no con el oráculo cSlope"
-        )
+    if v10_field is not None and not version_at_least(model.get("version"), F10_VERSION):
+        raise UnsupportedModel(f'{v10_field} requiere version "{F10_VERSION}"')
+    # AG-V1a: lines per material, Hu `auto` and B̄ are converted; grids and the drawdown are refused with their reason
+    unsupported = first_v10_unsupported(model)
+    if unsupported is not None:
+        raise UnsupportedModel(_v10_unsupported_message(unsupported))
+    v10_plan = v10_conversion_plan(model)
     strength_state = analysis.get("strength_state")
     if strength_state not in (None, "peak"):
         raise UnsupportedModel(
@@ -1824,7 +2068,7 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
     piezo = water.get("piezometric_line") or None
     gamma_w = float(water.get("unit_weight", default_water_unit_weight(model)))
     # the crack weighs gamma_w too when it holds water (F5.2): cSlope only knows 9.807
-    uses_water = bool(piezo) or float(crack_options.get("tensionCrackWater", 0.0)) > 0.0
+    uses_water = bool(piezo) or float(crack_options.get("tensionCrackWater", 0.0)) > 0.0 or bool(v10_plan["lines"])
     if uses_water and abs(gamma_w - CSLOPE_WATER_UNIT_WEIGHT) > WATER_UNIT_WEIGHT_TOL:
         # cSlope 0.1.0 takes no water weight from the model: it always computes the pore pressure
         # of the piezometric line with 9.807. A different declared value would be silently wrong.
@@ -1833,6 +2077,8 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
             f"ignora waterUnitWeight y usa {CSLOPE_WATER_UNIT_WEIGHT}; el resultado no sería fiel"
         )
     materials, needs_dry_line = _material_definitions(model, notes, bool(piezo), orientation, joint_side)
+    ru_dry_line = needs_dry_line
+    needs_dry_line = _apply_v10_materials(v10_plan, materials, notes) or ru_dry_line
     if uses_water and abs(gamma_w - CSLOPE_WATER_UNIT_WEIGHT) > 1e-12:
         notes.append(
             f"gamma_w={gamma_w} {unit_label(model)} en OpenGeoSlide; cSlope 0.1.0 usa "
@@ -1859,17 +2105,26 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
         definition["materialBoundaries"] = [{"coordinates": c} for c in boundaries]
     if piezo:
         definition["waterTable"] = water_table_from_piezo(piezo)
-        if needs_dry_line and water_above_ground(outline, piezo):
+        if ru_dry_line and water_above_ground(outline, piezo):
             notes.append(
                 "agua embalsada con un material con ru: ogs suma ru·V/b a la presión de poros (E15c-ru, regla de "
                 "Slide2) y cSlope no; el resultado no es comparable."
             )
+    tables = [dict(t) for t in v10_plan["lines"]]
     if needs_dry_line:
-        definition["waterTables"] = [{
+        tables.append({
             "id": DRY_LINE_ID,
             "coordinates": [[minx, miny - DRY_LINE_DEPTH], [maxx, miny - DRY_LINE_DEPTH]],
             "freeWater": False,
-        }]
+        })
+    if tables:
+        definition["waterTables"] = tables
+    if v10_plan["lines"] and piezo and water_above_ground(outline, piezo):
+        notes.append(
+            "agua libre con líneas por material (pz_agua_libre_A3): ogs solo da agua embalsada a la línea por defecto "
+            "(A3); cSlope la saca de la línea del material de la superficie en cada x, y difiere si esa línea no cubre "
+            "el terreno donde la por defecto sí (+2.0 % medido en pz_agua_libre_A3)."
+        )
 
     slices = int(check.get("options", {}).get("slices", analysis.get("slices", 50)))
     if not CSLOPE_MIN_SLICES <= slices <= CSLOPE_MAX_SLICES:
@@ -1901,6 +2156,7 @@ def ogs_to_cslope(model: dict, check: dict, joint_side: str = "+") -> Conversion
         options["janbuCorrection"] = method == "janbu_corrected"
     if float(analysis.get("min_m_alpha", 0.2)) != 0.2:
         notes.append("min_m_alpha has no cSlope equivalent; cSlope applies its own validity rule.")
+    options.update(v10_plan["options"])
     options.update(seismic_options(model, notes))
     options.update(crack_options)
     options.update(nc_options)
