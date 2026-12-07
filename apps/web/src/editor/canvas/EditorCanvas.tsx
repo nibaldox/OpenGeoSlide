@@ -45,7 +45,7 @@ import {
 } from './reinforcements';
 import { REINFORCE_INSTRUCTIONS, constrainReinforceDraft, reinforceClick, reinforceKey } from './reinforce';
 import { DRAW_INSTRUCTIONS, EMPTY_DRAFT, drawClick, drawHover, drawKey, type DrawDraft, type DrawStep } from './draw';
-import { piezoPoints } from './geom';
+import { namedPiezoLines, piezoPoints, poreGridMarks } from './geom';
 import { piezoExtension } from './piezoExtension';
 import { crackGeometry, crackShape, noCrackHitRect, noCrackLabel } from '../../render/crack';
 import { pondPolygons } from '../../render/pond';
@@ -66,6 +66,8 @@ import {
   circleRadiusLabel,
   gridLines,
   loadShapes,
+  namedPiezoAnnouncement,
+  namedPiezoLabel,
   pointsAttr,
   piezoAnnouncement,
   piezoLabel,
@@ -131,6 +133,11 @@ const COLOR_FORCE_INACTIVE = 'var(--canvas-axis-text)';
 
 /** Rótulos del lienzo: el halo (`paint-order: stroke`) los separa de líneas y materiales en ambos temas. */
 const HALO_LABEL = { stroke: COLOR_HALO, strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' } as const;
+/** Título (tooltip) de las marcas de una grilla de presiones. */
+function poreGridTitle(id: string, quantity: 'total_head' | 'pressure_head' | 'pore_pressure', n: number): string {
+  const what = quantity === 'total_head' ? 'altura total' : quantity === 'pressure_head' ? 'altura de presión' : 'presión de poros';
+  return `Grilla ${id}: ${n} ${n === 1 ? 'punto' : 'puntos'}, ${what}`;
+}
 /** Tamaño de las etiquetas de los ejes (UX-20: 12 px o más). */
 const AXIS_FONT_PX = 12;
 /** Espacio reservado, en px, para los títulos «x (m)» e «y (m)»: las marcas de los ejes que lo invadirían se omiten. */
@@ -180,8 +187,8 @@ function cursorFor(tool: string, hover: Hit['kind'] | null, dragging: boolean, p
   if (tool === 'pan') return 'grab';
   if (tool === 'draw_region' || tool === 'split_region' || tool === 'draw_reinforcement') return 'crosshair';
   if (dragging) return 'grabbing';
-  if (hover === 'vertex' || hover === 'piezo_point' || hover === 'circle_center' || hover === 'circle_radius' || hover === 'surface_vertex' || hover === 'reinforcement_end' || hover === 'reinforcement_center') return 'move';
-  if (tool === 'add_vertex') return hover === 'edge' || hover === 'piezo_edge' || hover === 'surface_edge' ? 'copy' : 'crosshair';
+  if (hover === 'vertex' || hover === 'piezo_point' || hover === 'named_piezo_point' || hover === 'circle_center' || hover === 'circle_radius' || hover === 'surface_vertex' || hover === 'reinforcement_end' || hover === 'reinforcement_center') return 'move';
+  if (tool === 'add_vertex') return hover === 'edge' || hover === 'piezo_edge' || hover === 'named_piezo_edge' || hover === 'surface_edge' ? 'copy' : 'crosshair';
   return 'default';
 }
 
@@ -197,7 +204,8 @@ export const CANVAS_INSTRUCTIONS =
   'Sin tirador seleccionado las flechas desplazan la vista. Escape quita la selección. ' +
   'La tecla R elige la herramienta Dibujar región: clic, toque o Espacio colocan un vértice con el cursor del teclado (flechas), Intro cierra la región; se puede dibujar fuera del modelo y cerca del borde la vista se desplaza sola. ' +
   'La tecla D elige Dividir región: una línea que entra y sale del borde de una región la divide en dos. ' +
-  'La tecla E elige Dibujar refuerzo: dos clics, o Espacio con el cursor del teclado, marcan la cabeza y la punta. Cada refuerzo tiene tres tiradores (cabeza, punta y centro): las flechas los mueven, el centro mueve el refuerzo entero y la tablestaca solo cambia de y en sus extremos.';
+  'La tecla E elige Dibujar refuerzo: dos clics, o Espacio con el cursor del teclado, marcan la cabeza y la punta. Cada refuerzo tiene tres tiradores (cabeza, punta y centro): las flechas los mueven, el centro mueve el refuerzo entero y la tablestaca solo cambia de y en sus extremos. ' +
+  'Las piezométricas con nombre se editan como la línea por defecto: cada punto es un tirador rotulado con el id de su línea, y las marcas de las grillas de presiones no se pueden mover.';
 
 /**
  * Versión breve de las instrucciones para el tirador con el foco (R9-10): los lectores de pantalla leen el `aria-describedby` del
@@ -210,7 +218,7 @@ const EDGE_SCROLL_DWELL_MS = 250;
 /** Período del autodesplazamiento, en ms. */
 const EDGE_SCROLL_TICK_MS = 16;
 
-const DRAG_KINDS: ReadonlySet<Hit['kind']> = new Set(['vertex', 'piezo_point', 'circle_center', 'circle_radius', 'surface_vertex', 'reinforcement_end', 'reinforcement_center']);
+const DRAG_KINDS: ReadonlySet<Hit['kind']> = new Set(['vertex', 'piezo_point', 'named_piezo_point', 'circle_center', 'circle_radius', 'surface_vertex', 'reinforcement_end', 'reinforcement_center']);
 
 function handleFromKey(list: readonly HandleRef[], key: string | null): HandleRef | null {
   if (!key) return null;
@@ -483,7 +491,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
       const rect = el.getBoundingClientRect();
       const radius = handleHitRadius(s.ui.snap.radiusPx, 'touch');
       const hit = hitTest(s.doc, vp, t.clientX - rect.left, t.clientY - rect.top, radius, { bands: false, surfaceEdge: s.ui.tool === 'add_vertex' });
-      if (DRAG_KINDS.has(hit.kind) || (s.ui.tool === 'add_vertex' && (hit.kind === 'edge' || hit.kind === 'piezo_edge' || hit.kind === 'surface_edge'))) e.preventDefault();
+      if (DRAG_KINDS.has(hit.kind) || (s.ui.tool === 'add_vertex' && (hit.kind === 'edge' || hit.kind === 'piezo_edge' || hit.kind === 'named_piezo_edge' || hit.kind === 'surface_edge'))) e.preventDefault();
     };
     // Con dos dedos, o con un arrastre de tirador en curso, también se bloquea el movimiento (mientras el navegador lo permita).
     const onTouchMove = (e: TouchEvent): void => {
@@ -638,6 +646,10 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
     if (sel.kind === 'piezo_point') {
       const p = piezoPoints(s.doc)[sel.index];
       return p ? piezoAnnouncement(sel.index, p, unitsEff) : null;
+    }
+    if (sel.kind === 'named_piezo_point') {
+      const p = namedPiezoLines(s.doc).find((l) => l.id === sel.id)?.line[sel.index];
+      return p ? namedPiezoAnnouncement(sel.id, sel.index, p, unitsEff) : null;
     }
     if (sel.kind === 'surface_vertex') {
       const surface = s.doc.analysis.surface;
@@ -865,6 +877,9 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
   });
   const pz = piezoPoints(shown);
   const pzExtra = piezoExtension(shown);
+  // AG WEB-agua (v0.10): las piezométricas con nombre y las marcas de las grillas de presiones.
+  const namedLines = namedPiezoLines(shown).filter((l) => l.line.length >= 2);
+  const gridMarks = poreGridMarks(shown);
   // F5.3: el agua embalsada es la región entre la piezométrica y el terreno donde la piezométrica pasa sobre él, en todo el modelo.
   const pond = pondPolygons(shown.regions, pz);
   // F5.4: la grieta de la superficie del resultado; la fracción de agua es la del modelo.
@@ -1199,6 +1214,50 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
             })}
           </g>
         )}
+        {namedLines.length > 0 && (
+          <g data-layer="named-piezometrics">
+            {namedLines.map((l) => {
+              const [lx, ly] = toS(l.line[l.line.length - 1]!);
+              const ext = piezoExtension({ ...shown, water: { piezometric_line: l.line } });
+              return (
+                <g key={l.id} data-named-piezometric={l.id}>
+                  <polyline points={pointsAttr(vp, l.line)} fill="none" stroke={COLOR_PIEZO} strokeWidth={2} strokeDasharray="8 4" />
+                  {ext &&
+                    (['left', 'right'] as const).map((side) => {
+                      const seg = ext[side];
+                      if (!seg) return null;
+                      return <polyline key={side} data-named-piezo-extrapolated={side} points={pointsAttr(vp, [...seg])} fill="none" stroke={COLOR_PIEZO} strokeWidth={2} strokeLinecap="round" strokeDasharray="1 5" pointerEvents="none" />;
+                    })}
+                  <text data-named-piezometric-label={l.id} x={lx - 4} y={ly - 7} fontSize={12} fill={COLOR_PIEZO} {...HALO_LABEL} textAnchor="end" pointerEvents="none">
+                    {l.id}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
+        {gridMarks.length > 0 && (
+          <g data-layer="pore-grids" aria-hidden="true" pointerEvents="none">
+            {gridMarks.map((g) => {
+              const isSel = sel.kind === 'pore_grid' && sel.id === g.id;
+              const top = g.points.reduce((best, p) => (p[1] > best[1] ? p : best), g.points[0] ?? [0, 0, 0]);
+              const [tx, ty] = toS([top[0], top[1]]);
+              return (
+                <g key={g.id} data-pore-grid={g.id} data-pore-grid-points={g.points.length} {...(isSel ? { 'data-pore-grid-selected': '' } : {})}>
+                  <title>{poreGridTitle(g.id, g.quantity, g.points.length)}</title>
+                  {g.points.map((p, i) => {
+                    const [sx, sy] = toS([p[0], p[1]]);
+                    const r = isSel ? 5 : 4;
+                    return <path key={i} data-pore-grid-mark="" d={`M${sx - r} ${sy - r}L${sx + r} ${sy + r}M${sx - r} ${sy + r}L${sx + r} ${sy - r}`} fill="none" stroke={isSel ? COLOR_SELECTED : COLOR_PIEZO} strokeWidth={isSel ? 2.5 : 1.5} />;
+                  })}
+                  <text data-pore-grid-label={g.id} x={tx} y={ty - 8} fontSize={12} fill={isSel ? COLOR_SELECTED : COLOR_PIEZO} {...HALO_LABEL} textAnchor="middle">
+                    {g.id}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {polyline && (
           <g data-layer="surface">
@@ -1426,6 +1485,28 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
               </g>
             );
           })}
+          {namedLines.map((l) =>
+            l.line.map((p, i) => {
+              const [sx, sy] = toS(p);
+              const isSel = sel.kind === 'named_piezo_point' && sel.id === l.id && sel.index === i;
+              const h: HandleRef = { kind: 'named_piezo_point', id: l.id, index: i };
+              return (
+                <g key={`np${l.id}-${i}`} {...handleProps(h, namedPiezoLabel(l.id, i, p, unitsEff), isSel)}>
+                  <circle cx={sx} cy={sy} {...hitProps} />
+                  <rect
+                    data-handle-shape="named_piezo_point"
+                    x={sx - HANDLE_R}
+                    y={sy - HANDLE_R}
+                    width={HANDLE_R * 2}
+                    height={HANDLE_R * 2}
+                    fill={isSel ? COLOR_HANDLE_SEL : COLOR_PIEZO}
+                    stroke={COLOR_HANDLE_RING}
+                    strokeWidth={2}
+                  />
+                </g>
+              );
+            }),
+          )}
           {polyline &&
             polyline.map((p, i) => {
               const [sx, sy] = toS(p);

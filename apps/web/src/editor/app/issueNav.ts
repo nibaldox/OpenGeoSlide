@@ -238,6 +238,30 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
       if (k !== null && k < n) return { tab: 'water', selection, fieldPath: `/water/piezometric_line/${k}/x` };
       return { tab: 'water', selection, fieldPath: null };
     }
+    // v0.10 (WEB-agua): la línea con nombre y la grilla de presiones, con los `data-path` de sus controles en el panel de agua.
+    if (b === 'piezometrics') {
+      const k = index(c);
+      const line = k === null ? undefined : doc.water?.piezometrics?.[k];
+      if (k === null || !line) return null;
+      if (d === 'line') {
+        const j = index(e);
+        const point = j !== null && j < line.line.length ? j : 0;
+        return { tab: 'water', selection, fieldPath: `/water/piezometrics/${k}/line/${point}/x` };
+      }
+      return { tab: 'water', selection, fieldPath: `/water/piezometrics/${k}/id` };
+    }
+    if (b === 'pore_grids') {
+      const k = index(c);
+      const grid = k === null ? undefined : doc.water?.pore_grids?.[k];
+      if (k === null || !grid) return null;
+      if (d === 'quantity' || d === 'interpolation' || d === 'outside') return { tab: 'water', selection, fieldPath: `/water/pore_grids/${k}/${d}` };
+      // La tabla de puntos solo se edita en el panel hasta 50 puntos; con más, el destino es el id de la grilla.
+      if (d === 'points' && grid.points.length <= 50) {
+        const j = index(e);
+        return { tab: 'water', selection, fieldPath: `/water/pore_grids/${k}/points/${j !== null && j < grid.points.length ? j : 0}/${seg[5] === 'y' || seg[5] === 'v' ? seg[5] : 'x'}` };
+      }
+      return { tab: 'water', selection, fieldPath: `/water/pore_grids/${k}/id` };
+    }
     return null;
   }
   if (a === 'loads') {

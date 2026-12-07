@@ -2792,6 +2792,18 @@ export function selectionForPath(path: string | null, doc: ModelDoc): Selection 
     const n = doc.water?.piezometric_line?.length ?? 0;
     return k !== null && k < n ? { kind: 'piezo_point', index: k } : { kind: 'none' };
   }
+  // v0.10 (WEB-agua): `/water/piezometrics/i[/line/j]` → punto j (o el primero) de la línea con nombre; `/water/pore_grids/i[/…]` → la grilla.
+  if (a === 'water' && b === 'piezometrics') {
+    const line = doc.water?.piezometrics?.[toIndex(c) ?? -1];
+    if (!line) return { kind: 'none' };
+    if (d !== 'line') return { kind: 'none' };
+    const j = toIndex(seg[4]) ?? 0;
+    return j < line.line.length ? { kind: 'named_piezo_point', id: line.id, index: j } : { kind: 'none' };
+  }
+  if (a === 'water' && b === 'pore_grids') {
+    const g = doc.water?.pore_grids?.[toIndex(c) ?? -1];
+    return g ? { kind: 'pore_grid', id: g.id } : { kind: 'none' };
+  }
   if (a === 'analysis' && b === 'surface') {
     // R10B-11: con una polilínea, `/analysis/surface/points/k` es el vértice k; sin índice no hay un elemento que seleccionar (y nunca un círculo).
     const surface = doc.analysis.surface;

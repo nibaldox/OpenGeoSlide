@@ -40,11 +40,11 @@ function needsGammaW(doc: ModelDoc, quantity: PoreGridQuantity): boolean {
   return quantity !== 'pore_pressure' && isImperialUnits(doc.units) && (doc.water?.unit_weight === undefined || doc.water?.unit_weight === null);
 }
 
-function QuantitySelect({ label, value, onChange }: { label: string; value: PoreGridQuantity; onChange: (v: PoreGridQuantity) => void }) {
+function QuantitySelect({ label, value, onChange, path }: { label: string; value: PoreGridQuantity; onChange: (v: PoreGridQuantity) => void; path?: string }) {
   return (
     <label className="field ep-field">
       <span>Cantidad</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as PoreGridQuantity)}>
+      <select aria-label={label} data-path={path} value={value} onChange={(e) => onChange(e.target.value as PoreGridQuantity)}>
         {PORE_GRID_QUANTITIES.map((q) => (
           <option key={q} value={q}>
             {q} · {QUANTITY_LABEL[q]}
@@ -55,11 +55,11 @@ function QuantitySelect({ label, value, onChange }: { label: string; value: Pore
   );
 }
 
-function InterpolationSelect({ label, value, onChange }: { label: string; value: PoreGridInterpolation; onChange: (v: PoreGridInterpolation) => void }) {
+function InterpolationSelect({ label, value, onChange, path }: { label: string; value: PoreGridInterpolation; onChange: (v: PoreGridInterpolation) => void; path?: string }) {
   return (
     <label className="field ep-field">
       <span>Interpolación</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as PoreGridInterpolation)}>
+      <select aria-label={label} data-path={path} value={value} onChange={(e) => onChange(e.target.value as PoreGridInterpolation)}>
         {PORE_GRID_INTERPOLATIONS.map((v) => (
           <option key={v} value={v}>
             {v === 'tin' ? 'tin · triangulación de Delaunay' : 'tps · thin plate spline (hasta 2000 puntos)'}
@@ -70,11 +70,11 @@ function InterpolationSelect({ label, value, onChange }: { label: string; value:
   );
 }
 
-function OutsideSelect({ label, value, interpolation, onChange }: { label: string; value: PoreGridOutside; interpolation: PoreGridInterpolation; onChange: (v: PoreGridOutside) => void }) {
+function OutsideSelect({ label, value, interpolation, onChange, path }: { label: string; value: PoreGridOutside; interpolation: PoreGridInterpolation; onChange: (v: PoreGridOutside) => void; path?: string }) {
   return (
     <label className="field ep-field">
       <span>Fuera de la envolvente de los puntos</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as PoreGridOutside)}>
+      <select aria-label={label} data-path={path} value={value} onChange={(e) => onChange(e.target.value as PoreGridOutside)}>
         {PORE_GRID_OUTSIDES.map((v) => (
           <option key={v} value={v} disabled={v === 'extrapolate' && interpolation === 'tin'}>
             {OUTSIDE_LABEL[v]}
@@ -317,9 +317,9 @@ function PoreGridCard({ store, index, grid, others, doc }: { store: EditorStore;
         onCommit={commitId}
         onReset={resetId}
       />
-      <QuantitySelect label={`Cantidad de la grilla ${label}`} value={grid.quantity} onChange={setQuantity} />
-      <InterpolationSelect label={`Interpolación de la grilla ${label}`} value={grid.interpolation} onChange={setInterpolation} />
-      <OutsideSelect label={`Fuera de la envolvente de la grilla ${label}`} value={outside} interpolation={grid.interpolation} onChange={setOutside} />
+      <QuantitySelect label={`Cantidad de la grilla ${label}`} path={`${base}/quantity`} value={grid.quantity} onChange={setQuantity} />
+      <InterpolationSelect label={`Interpolación de la grilla ${label}`} path={`${base}/interpolation`} value={grid.interpolation} onChange={setInterpolation} />
+      <OutsideSelect label={`Fuera de la envolvente de la grilla ${label}`} path={`${base}/outside`} value={outside} interpolation={grid.interpolation} onChange={setOutside} />
       <p className="small" data-testid="grid-summary">
         {pointsWord(grid.points.length)}
       </p>
