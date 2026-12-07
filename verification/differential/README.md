@@ -357,3 +357,28 @@ E18a §4 (≤ 1,12·1,0345 y ≥ 0,9·1,12) pero la aceptación compara a dos la
 `HOLD.json` (arbitrado en E18f). `COMPOUND-D` (1,88580, +2,49 %) se queda en `verification/cases`. `test_m1.py::test_m1_compound_one_sided_criterion`
 prueba los dos con el criterio de un lado, desde su ubicación, e imprime FS, publicado y Δ con signo; las tolerancias del caso no cambiaron.
 
+
+## AG: batería minera de la presión de poros, fase A (F10.11, «Tres patas», punto 3)
+
+Cuatro modelos sintéticos v0.10 en `cases_ag/` (geometrías propias, documentadas en `build_ag.py`; ningún dato de `.sli`), cada uno en
+**búsqueda** y en su **círculo fijo**, con Bishop y Spencer (16 checks), contra cSlope 0.1.0 con los criterios de E9b:
+
+| caso | modelo | qué ejercita | efecto medido en el FS de cSlope |
+|---|---|---|---|
+| `AG-PZ-2U` | pared de rajo de 60 m a 45°, unidad A (roca competente) sobre B (roca alterada) | línea propia `colgado` en A, línea por defecto deprimida en B, γsat con dos líneas en la columna (F10.2) | −5,6 % frente a la línea por defecto sola |
+| `AG-PZ-SECA` | la misma pared con una unidad D seca sobre C y un lago de 12 m sobre el piso | `piezometric: "dry"`, agua embalsada desde la línea por defecto (A3) | +7,6 % frente a D con la línea por defecto |
+| `AG-BB-BOT` | botadero de 30 m sobre 12 m de arcilla saturada y roca firme | `bbar_fill`, `bbar` 0,7 y una carga con `excess_pore_pressure` (F10.5) | −36,6 % sin B̄ |
+| `AG-HU-FREATICA` | corte de 40 m 2H:1V en dos capas con una freática que cae hasta 47° | `hu: "auto"` en todos los materiales con línea (F10.3) | +6,9 % frente a Hu = 1 |
+
+- `build_ag.py`: el generador. Corrido dos veces da los mismos bytes (`test_ag.py` lo comprueba). Las búsquedas limitan entrada y salida: sin
+  límite, cSlope halla círculos que entran a 75°–90° en roca cohesiva y avisa `steep-entry-tension` (FS dudoso); con las entradas a 30–35 m detrás de
+  la cresta ninguno de los 16 checks lo avisa. Los círculos fijos son el crítico de la búsqueda de cSlope con Bishop (6 decimales); el de `AG-BB-BOT`
+  tiene el radio 1 m menor porque el crítico es tangente al contacto arcilla–roca.
+- `ag_oracle.py`: convierte cada check con `harness/to_cslope.py` (v0.10) y escribe `cases_ag/oracle.json`; con `--circles` imprime los círculos.
+  Necesita un intérprete con `cslope==0.1.0` y `shapely`:
+  `env -u PYTHONPATH -u PYTHONHOME uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely python verification/differential/ag_oracle.py`.
+- **Lado del motor: pendiente.** El motor de la integración se detiene en `todo!("AG-W1a")` (líneas por material, Hu, γsat) y `todo!("AG-W1b")` (B̄).
+  `test_ag.py` trae el cuerpo del check (`engine_check`: `run_ogs` frente a la cifra registrada, con `run.evaluate`) y lo marca con un `skip`
+  que nombra la ola, en `ENGINE_PENDING`; la fase B (V1b, tras W1a y W1b) solo borra esas entradas y corre
+  `OGS_BIN=<cli> pytest verification/differential/test_ag.py`.
+- No se integró a `run.py`: la batería no cambia su informe ni sus códigos de salida; la fase B puede sumar un bloque `--include-ag` con `run.run_check`.
