@@ -841,3 +841,32 @@ INCONCLUSO sin defecto de cálculo (T-02 cerrado, incluida la ruta global M4); M
    - **D-02, documentación.** `docs/limitaciones.md:715` presenta el solape de 1e-6 m como universal. El umbral es
      `max(1e-9·escala, 256·ε·|ordenadas|)` y depende de la extensión del modelo: con 2000 m de ancho vale 2e-6 m y
      un solape de 1e-6 m queda inerte. Aclararlo con órdenes de magnitud y aclarar que el ejemplo es el caso M-01.
+6. **Cierre de la revisión MiniMax de `1ca6db3c`** (NO APTO; `$TMPDIR/ag-w2-e20m5-minimax-review/out.md`, modelos en
+   `work/`):
+   - **H-01, el invariante de refinamiento no se cumple.** `slicer.rs:752-759` acepta cada nodo sólo si queda a
+     `min_width = 1e-9·(q−p)` o más del anterior. Cuando un vértice de la línea de antes cae menos de `min_width`
+     por delante de un nodo existente, el corte reemplaza a ese nodo (medido: 60,000000000 → 59,999999958). Así la
+     partición final **no refina** la previa. Si el nodo descartado era el borde izquierdo de una dovela, esa dovela
+     se fusiona con la anterior, y en un círculo su cuerda queda más alta.
+     Con solapes entre 1 y ≈1,013 tolerancias el análisis decide «activa» y la API «inerte». Hubo 237 casos en
+     100 396. El coordinador reprodujo `h2_confirmacion_sobre_el_informe`: análisis `true`, API sobre
+     `report.slices` `false`, FS 5.528184058944466, 21 dovelas.
+     Impacto medido: ninguno sobre FS, dovelas ni `r_v` en los 238 casos. La igualdad de decisiones que exige §5 sí
+     está rota.
+   - **Remedio de §5, una única fuente:**
+     - La decisión se toma **una vez por superficie**, en el análisis, y viaja en el informe como
+       `rapid_drawdown.soil_weight_before_line: bool`. Vale `true` si la regla E20g §3 pesó el suelo con la línea de
+       antes; `false` si quedó inerte.
+     - `stage_prepared` y `interslice_shear_ratio` usan ese valor y **no** vuelven a decidir sobre `report.slices`.
+     - El rebanador **no cambia**: descartar el nodo a menos de `min_width` es la guarda de dovelas degeneradas de
+       siempre, y tocarlo arriesgaría la identidad.
+     - Documentar el campo en `docs/formato-ogs-json.md`, junto con la nota de que la partición final puede no
+       refinar la previa dentro de `min_width`.
+   - **H-02:** ninguna prueba fija la decisión de la API; la mutación `stage_prepared(…, &[])` sobrevive. Requisito:
+     pruebas en las que el campo del informe sea igual a la decisión del análisis, y en las que el contexto que arma
+     la API (`weight_line`) sea igual al del análisis. Deben incluir el contraejemplo de MiniMax como regresión,
+     también en espejo. Una API que vuelva a decidir sobre las dovelas, o sobre otra partición, debe fallar.
+   - **H-03:** agregar a la prueba de propiedad la familia E de MiniMax: vértice de la línea de antes a menos de
+     `min_width` por delante de un nodo, con la lente en la dovela que empieza en ese nodo.
+   - **H-04 (`float_roundtrip`):** queda fuera de W2. Se registra como ola transversal (identidad, oráculos Python,
+     re-lectura de informes).
