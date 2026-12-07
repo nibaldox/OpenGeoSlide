@@ -24,8 +24,12 @@ describe('piezométricas con nombre', () => {
       ['error', '/water/piezometrics/1/id'],
       ['error', '/water/piezometrics/3/id'],
     ]);
-    expect(got[1]!.text).toMatch(/reservado/);
-    expect(got[2]!.text).toMatch(/Ya existe/);
+    // Los textos son los del motor (`pore::validate`), con la posición que él cuenta.
+    expect(got.map((i) => i.text)).toEqual([
+      'el id de la piezométrica 0 está vacío',
+      'el id de la piezométrica 1 no puede ser "dry": es la palabra reservada de «sin presión»',
+      "el id de piezométrica 'a' está repetido",
+    ]);
   });
 
   it('la línea sigue las reglas de la línea por defecto: ≥ 2 puntos, números y x estrictamente creciente', () => {
@@ -33,13 +37,14 @@ describe('piezométricas con nombre', () => {
     expect(issues(doc, 'editor.piezometric_line').map((i) => i.path)).toEqual(['/water/piezometrics/0/line', '/water/piezometrics/2/line/1']);
     const order = issues(doc, 'editor.piezo_order');
     expect(order.map((i) => i.path)).toEqual(['/water/piezometrics/1/line/2']);
-    expect(order[0]!.text).toMatch(/«b»/);
+    expect(order[0]!.text).toBe("la piezométrica 'b' debe tener x estrictamente creciente");
+    expect(order[0]!.detail).toMatch(/«b», punto 3/);
   });
 
-  it('un material que apunta a una línea inexistente es un error en su campo; "dry" y las existentes valen', () => {
+  it('un material que apunta a una línea inexistente es un solo error del motor en su campo; "dry" y las existentes valen', () => {
     const materials = [mat('m1', { piezometric: 'a' }), mat('m2', { piezometric: 'dry' }), mat('m3', { piezometric: 'zz' })];
     const doc = withWater({ piezometrics: [{ id: 'a', line: [[0, 1], [10, 2]] }] }, materials);
-    expect(issues(doc, 'editor.water_source_missing').map((i) => [i.path, i.severity])).toEqual([['/materials/2/piezometric', 'error']]);
+    expect(issues(doc, 'editor.out_of_range').map((i) => [i.path, i.severity])).toEqual([['/materials/2/piezometric', 'error']]);
   });
 });
 
@@ -55,7 +60,7 @@ describe('grillas de presiones', () => {
     });
     const got = issues(doc, 'editor.pore_grid');
     expect(got.map((i) => i.path)).toEqual(['/water/pore_grids/0/points', '/water/pore_grids/1/points', '/water/pore_grids/2/points']);
-    expect(got[0]!.text).toContain("La grilla 'a' necesita al menos 3 puntos no colineales, no 2");
+    expect(got[0]!.text).toBe("la grilla 'a' necesita al menos 3 puntos no colineales, no 2");
     expect(got[1]!.text).toContain('sobre una recta');
     expect(got[2]!.text).toContain('el mismo (x, y)');
   });
@@ -74,7 +79,7 @@ describe('grillas de presiones', () => {
 
   it('un material con una grilla inexistente es un error en /materials/<i>/pore_grid', () => {
     const doc = withWater({ pore_grids: [grid()] }, [mat('m1', { pore_grid: 'g1' }), mat('m2', { pore_grid: 'nada' })]);
-    expect(issues(doc, 'editor.water_source_missing').map((i) => i.path)).toEqual(['/materials/1/pore_grid']);
+    expect(issues(doc, 'editor.out_of_range').map((i) => i.path)).toEqual(['/materials/1/pore_grid']);
   });
 });
 

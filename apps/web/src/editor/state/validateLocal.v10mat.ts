@@ -2,6 +2,8 @@
 // los mismos textos y el mismo orden que `pore::validate` (`crates/ogs-core/src/pore.rs`). El motor se detiene en el primer error; aquí se listan todos,
 // con el del motor primero.
 //
+// Una referencia rota a una línea o a una grilla es una sola incidencia, la del motor (PUL-1, W-07): la pista «créela en el panel de agua» va en su `detail`.
+//
 // Lo que NO está aquí: las líneas con nombre y las grillas del panel de agua, y todo `drawdown::validate` (WEB-integ: una sola fuente), que vive en
 // `rapidDrawdown.ts` (`validateRapidDrawdown`): la envolvente R, la fuente única de u, `bbar_fill` y la carga con exceso incluidas.
 
@@ -11,8 +13,8 @@ import type { Issue, ModelDoc } from '../types';
 
 const present = (v: unknown): boolean => v !== undefined && v !== null;
 
-function err(text: string, path: string): Issue {
-  return { source: 'local', severity: 'error', code: 'editor.out_of_range', text, path };
+function err(text: string, path: string, detail?: string): Issue {
+  return { source: 'local', severity: 'error', code: 'editor.out_of_range', text, path, ...(detail === undefined ? {} : { detail }) };
 }
 
 /** Hu fuera de [0, 1], con «auto» entre comillas rectas como lo escribe el motor. */
@@ -37,10 +39,10 @@ export function validateV10Materials(doc: ModelDoc, issues: Issue[]): void {
     if (grid && ru) issues.push(err(`el material '${id}' tiene pore_grid y ru: un material usa una sola fuente de presión`, `${base}/pore_grid`));
     if (grid && piezometric) issues.push(err(`el material '${id}' tiene pore_grid y piezometric: un material usa una sola fuente de presión`, `${base}/pore_grid`));
     if (piezometric && m.piezometric !== PIEZOMETRIC_DRY && !lineIds.has(m.piezometric as string)) {
-      issues.push(err(`el material '${id}' usa la piezométrica '${m.piezometric}', que no existe en water.piezometrics`, `${base}/piezometric`));
+      issues.push(err(`el material '${id}' usa la piezométrica '${m.piezometric}', que no existe en water.piezometrics`, `${base}/piezometric`, 'Elija otra fuente o créela en el panel de agua.'));
     }
     if (grid && !gridIds.has(m.pore_grid as string)) {
-      issues.push(err(`el material '${id}' usa la grilla '${m.pore_grid}', que no existe en water.pore_grids`, `${base}/pore_grid`));
+      issues.push(err(`el material '${id}' usa la grilla '${m.pore_grid}', que no existe en water.pore_grids`, `${base}/pore_grid`, 'Elija otra fuente o impórtela en el panel de agua.'));
     }
     if (present(m.hu)) {
       const hu = m.hu;

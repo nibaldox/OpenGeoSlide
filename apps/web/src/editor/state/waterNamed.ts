@@ -46,6 +46,23 @@ export function poreGridIdError(id: unknown, others: readonly string[]): string 
   return null;
 }
 
+/**
+ * Los textos de `pore::validate` (el motor) para el id de una línea con nombre o de una grilla: `index` es la posición en la lista (0, como la cuenta el motor) y
+ * `earlier` los ids anteriores. Son los de `validateLocal`; el mensaje en línea del panel (`piezometricIdError`, `poreGridIdError`) es el de arriba y puede decir más.
+ */
+export function engineLineIdError(id: unknown, index: number, earlier: readonly unknown[]): string | null {
+  if (typeof id !== 'string' || id.trim() === '') return `el id de la piezométrica ${index} está vacío`;
+  if (id === DRY_ID) return `el id de la piezométrica ${index} no puede ser "${DRY_ID}": es la palabra reservada de «sin presión»`;
+  if (earlier.includes(id)) return `el id de piezométrica '${id}' está repetido`;
+  return null;
+}
+
+export function engineGridIdError(id: unknown, index: number, earlier: readonly unknown[]): string | null {
+  if (typeof id !== 'string' || id.trim() === '') return `el id de la grilla ${index} está vacío`;
+  if (earlier.includes(id)) return `el id de grilla '${id}' está repetido`;
+  return null;
+}
+
 /** Un id libre `base`, `base2`, `base3`…, que no esté en `taken` ni sea `"dry"`. */
 export function freshId(base: string, taken: readonly string[]): string {
   const ok = (id: string): boolean => id !== DRY_ID && !taken.includes(id);
