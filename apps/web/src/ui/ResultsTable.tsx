@@ -9,6 +9,7 @@ import { correctionFactorText, methodDetails, refinementWinnerText, resultSurfac
 import { formatFs } from './formatFs';
 import { METHOD_LABELS } from './methodLabels';
 import { CrackTable } from './CrackResults';
+import { RapidDrawdownTable } from './RapidDrawdownResults';
 import { ReinforcementForces } from './ReinforcementForces';
 
 export { METHOD_LABELS };
@@ -250,6 +251,7 @@ export function ResultsTable({ report, elapsedMs, shownMethod, onShowMethod, len
         </section>
       )}
       <CrackTable report={report} tensionCrack={tensionCrack} units={lengthUnit === 'ft' ? 'imperial' : 'SI'} />
+      <RapidDrawdownTable report={report} />
       <ReinforcementForces report={report} reinforcements={reinforcements} units={lengthUnit === 'ft' ? 'imperial' : 'SI'} />
       {notes.length > 0 && (
         <ul className="notes" aria-label="Notas del análisis">
