@@ -821,3 +821,23 @@ INCONCLUSO sin defecto de cálculo (T-02 cerrado, incluida la ruta global M4); M
 4. **Coherencia en búsquedas (hueco 3, sin revisar aún):** agregar pruebas de integración en las que una región con
    γsat≠γ quede en el borde de activación de las candidatas (circular y no circular, B̄ y DWW): la crítica reportada,
    evaluada como superficie fija, debe dar las mismas dovelas, la misma decisión de regla y el mismo FS.
+5. **Cierre de cobertura (revisión Terra de `8379cba4`, INCONCLUSO sin defecto; `$TMPDIR/ag-w2-e20m-terra-review/out.md`):**
+   - **Invariante de refinamiento (hueco 2).** El análisis decide sobre la partición previa (`drawdown.rs:1167,1260`)
+     y la API de caras vuelve a decidir sobre `report.slices` (`lib.rs:1472` → `drawdown.rs:592`). El coordinador
+     sostiene, como hipótesis a demostrar, que ambas decisiones coinciden. Su argumento: la partición final refina la
+     previa; dentro de una dovela sin vértices el solape `techo − max(piso, cuerda)` es lineal; los puntos medios
+     nuevos quedan a ambos lados del anterior; y en un círculo las sub-cuerdas bajan. Por tanto, previa activa ⇒
+     final activa, con la misma tolerancia, y previa inerte ⇒ no hay re-corte.
+     Requisito: prueba de propiedad (geometrías aleatorias deterministas, círculo y polilínea, B̄, espejo) que afirme
+     que la decisión sobre la partición final de cada informe es igual a la decisión del análisis. Agregar una prueba
+     de integración en la que la razón de cara de la API y la nota E13k del informe salgan de la misma decisión.
+     Si aparece un contraejemplo, la decisión pasa a tener una única fuente: se calcula una vez por superficie y la
+     API la reutiliza.
+   - **Crítica poligonal en el borde (hueco 3).** El barrido de Terra obtuvo siempre críticas circulares. Construir
+     un modelo cuya crítica no circular sea genuinamente poligonal (p. ej. capa débil) y desplazar una región
+     γsat≠γ por el borde de activación en pasos de la tolerancia. En cada paso, la crítica evaluada como superficie
+     fija da las mismas dovelas, la misma decisión y el mismo FS. Agregar una región sólo fuera de la masa deslizante
+     (no activa).
+   - **D-02, documentación.** `docs/limitaciones.md:715` presenta el solape de 1e-6 m como universal. El umbral es
+     `max(1e-9·escala, 256·ε·|ordenadas|)` y depende de la extensión del modelo: con 2000 m de ancho vale 2e-6 m y
+     un solape de 1e-6 m queda inerte. Aclararlo con órdenes de magnitud y aclarar que el ejemplo es el caso M-01.
