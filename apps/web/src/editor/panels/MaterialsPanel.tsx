@@ -8,6 +8,7 @@ import { applyPanelCommand } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
 import { MaterialV08Blocks, bartonBandisHints } from './MaterialV08';
 import { PairTable } from './PairTable';
+import type { MaterialV10Fields } from './waterV10Form';
 import { DocEpochContext, useDraft, useStoreSelector } from './useStoreSelector';
 import {
   MATERIAL_MODEL_OPTIONS,
@@ -34,7 +35,7 @@ import {
 } from './forms';
 
 /** Campos de texto del formulario (los que no son casillas, selectores ni tablas). */
-type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows' | 'curveRows' | 'anisotropyOn' | 'anisotropyRows' | 'residualOn' | 'joints'>;
+type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows' | 'curveRows' | 'anisotropyOn' | 'anisotropyRows' | 'residualOn' | 'joints' | keyof MaterialV10Fields>;
 
 interface FieldSpec {
   key: FieldKey;
