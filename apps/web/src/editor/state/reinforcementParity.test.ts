@@ -2,8 +2,8 @@
 // (`ogs analyze`, OGS_BIN) dan el mismo veredicto sobre la tabla de acuerdo de `verification/tools/test_schema.py`, y los errores
 // de rango llevan el mismo puntero JSON.
 //
-// Veredicto del motor: rechazo si falla antes de resolver ninguna superficie (`InvalidModel`, `Json`); lo que pasa la validación
-// y llega al cálculo cuenta como aceptado (el cálculo con refuerzos todavía es un `todo!` en la base de R1-WA).
+// Veredicto del motor (N-02): rechazo si dice `InvalidModel` o `NoSurface` en la primera línea (el archivo se escribe siempre como JSON válido: ningún caso
+// necesita `Json`); aceptado solo con el código de salida 0; todo lo demás (un pánico de stub, `NoValidSurface`, `Json`…) es `crash` y falla la prueba.
 //
 // E14m-3: el motor de esta base aún exige `location` en pile y sheet_pile (R1-V lo quita en su rama). Si se detecta, el documento
 // que se le envía lleva `location: "slip_surface"` en los que no lo traen, y las dos filas de `location` no se comparan con él.
@@ -48,15 +48,18 @@ function webVerdict(model: Json): Verdict {
   return { verdict: errs.length > 0 ? 'reject' : 'accept', message: errs[0]?.text ?? '', paths: errs.map((i) => i.path ?? '') };
 }
 
-function runEngine(model: Json, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject'; message: string } {
+function runEngine(model: Json, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject' | 'crash'; message: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-reinf-parity-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(model));
     const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
-    const rejected = r.status !== 0 && /InvalidModel|NoSurface|Json: /.test(out);
-    return { verdict: rejected ? 'reject' : 'accept', message: out.trim().split('\n')[0] ?? '' };
+    const message = out.trim().split('\n')[0] ?? '';
+    // Solo el código 0 es «aceptó»; el rechazo del modelo es `InvalidModel` o `NoSurface` en la primera línea; todo lo demás (un pánico de stub,
+    // `NoValidSurface`, `Json`…) es `crash` y falla la prueba (N-02).
+    if (r.status === 0) return { verdict: 'accept', message };
+    return { verdict: /^ogs: (InvalidModel|NoSurface): /.test(message) ? 'reject' : 'crash', message };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,6 @@
 // Paridad editor/motor para las reglas de la v0.3 (F3.2, F3.3, F3.4, F3.6): `validateLocal` rechaza y acepta lo mismo que `ogs analyze`.
-// Mismo criterio que parity.test.ts: `reject` ⇔ el motor da InvalidModel (antes de resolver ninguna superficie) ⇔ hay un error local.
+// Mismo criterio que parity.test.ts: `reject` ⇔ el motor da InvalidModel (antes de resolver ninguna superficie) ⇔ hay un error local; `accept` es el código 0, o
+// `accept_no_surface` si el caso lleva `noSurface` (la validación pasa y el análisis termina en `NoValidSurface`).
 // Cada documento declara la versión "0.3" (el editor la sube al guardar: `saveOgsJson`).
 
 import { spawnSync } from 'node:child_process';
@@ -17,14 +18,19 @@ import { validateLocal } from './validateLocal';
 const OGS_BIN = process.env.OGS_BIN;
 const haveEngine = OGS_BIN !== undefined && existsSync(OGS_BIN);
 
-function engineVerdict(text: string, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject'; message: string } {
+function engineVerdict(text: string, bin: string = OGS_BIN as string): { verdict: 'accept' | 'accept_no_surface' | 'reject' | 'crash'; message: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity03-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, text);
     const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8' });
     const out = `${r.stderr}${r.stdout}`;
-    return { verdict: r.status !== 0 && /InvalidModel|NoSurface|Json|json/.test(out) ? 'reject' : 'accept', message: out.trim().split('\n')[0] ?? '' };
+    const message = out.trim().split('\n')[0] ?? '';
+    // Solo el código 0 es «aceptó»; el rechazo del modelo es `InvalidModel` o `NoSurface` en la primera línea; la validación pasada con un análisis que
+    // termina en `NoValidSurface` es `accept_no_surface` (la tabla lo nombra en `noSurface`); todo lo demás (un pánico de stub, `Json`…) es `crash` (N-02).
+    if (r.status === 0) return { verdict: 'accept', message };
+    if (/^ogs: NoValidSurface: /.test(message)) return { verdict: 'accept_no_surface', message };
+    return { verdict: /^ogs: (InvalidModel|NoSurface): /.test(message) ? 'reject' : 'crash', message };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -52,14 +58,16 @@ interface Case {
   name: string;
   doc: ModelDoc;
   verdict: 'accept' | 'reject';
+  /** Solo con `accept`: el análisis termina en `NoValidSurface` y el motor dice un texto que empieza así (veredicto del binario: `accept_no_surface`). */
+  noSurface?: string;
 }
 
 const CASES: Case[] = [
-  { name: 'no drenado con Su constante', doc: doc(su()), verdict: 'accept' },
-  { name: 'no drenado con perfil lineal y límite', doc: doc(su({ strength_datum: 50, strength_gradient: 1, strength_limit: 80 })), verdict: 'accept' },
-  { name: 'no drenado con Su = 0', doc: doc(su({ undrained_strength: 0 })), verdict: 'accept' },
-  { name: 'no drenado con gradiente negativo y límite', doc: doc(su({ strength_datum: 50, strength_gradient: -1, strength_limit: 10 })), verdict: 'accept' },
-  { name: 'no drenado con ru (se admite)', doc: doc(su({ ru: 0.3 })), verdict: 'accept' },
+  { name: 'no drenado con Su constante', doc: doc(su()), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'no drenado con perfil lineal y límite', doc: doc(su({ strength_datum: 50, strength_gradient: 1, strength_limit: 80 })), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'no drenado con Su = 0', doc: doc(su({ undrained_strength: 0 })), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'no drenado con gradiente negativo y límite', doc: doc(su({ strength_datum: 50, strength_gradient: -1, strength_limit: 10 })), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'no drenado con ru (se admite)', doc: doc(su({ ru: 0.3 })), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
   { name: 'no drenado sin Su', doc: doc({ id: 'm1', name: 'm1', model: 'undrained', unit_weight: 18 }), verdict: 'reject' },
   { name: 'no drenado con Su negativa', doc: doc(su({ undrained_strength: -1 })), verdict: 'reject' },
   { name: 'no drenado con cohesión', doc: doc(su({ cohesion: 5 })), verdict: 'reject' },
@@ -77,12 +85,12 @@ const CASES: Case[] = [
   { name: 'polilínea con separación menor que 1e-9 por el ancho', doc: poly([[20, 40], [20 + 1e-9, 30], [80, 45]]), verdict: 'reject' },
   { name: 'polilínea con Bishop', doc: poly(GOOD, { methods: ['bishop'] }), verdict: 'reject' },
   { name: 'polilínea con Bishop y Spencer', doc: poly(GOOD, { methods: ['bishop', 'spencer'] }), verdict: 'reject' },
-  { name: 'polilínea con Bishop y búsqueda (la superficie fija se ignora)', doc: poly(GOOD, { methods: ['bishop'], search: { type: 'circular_entry_exit', n_entry: 3, n_exit: 3, n_radius: 3 } }), verdict: 'accept' },
-  { name: 'círculo con Bishop', doc: doc(mat('m1'), { methods: ['bishop'] }), verdict: 'accept' },
-  { name: 'M-P sin interslice (medio seno)', doc: doc(mat('m1'), { methods: ['morgenstern_price'] }), verdict: 'accept' },
-  { name: 'M-P con función constante', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'constant' } }), verdict: 'accept' },
-  { name: 'M-P con trapezoidal', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'trapezoidal' } }), verdict: 'accept' },
-  { name: 'M-P con data_points válida', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'data_points', points: [[0, 0], [0.5, 1], [1, 0]] } }), verdict: 'accept' },
+  { name: 'polilínea con Bishop y búsqueda (la superficie fija se ignora)', doc: poly(GOOD, { methods: ['bishop'], search: { type: 'circular_entry_exit', n_entry: 3, n_exit: 3, n_radius: 3 } }), verdict: 'accept', noSurface: 'la búsqueda con bishop no encontró ninguna superficie convergida' },
+  { name: 'círculo con Bishop', doc: doc(mat('m1'), { methods: ['bishop'] }), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'M-P sin interslice (medio seno)', doc: doc(mat('m1'), { methods: ['morgenstern_price'] }), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'M-P con función constante', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'constant' } }), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'M-P con trapezoidal', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'trapezoidal' } }), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
+  { name: 'M-P con data_points válida', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'data_points', points: [[0, 0], [0.5, 1], [1, 0]] } }), verdict: 'accept', noSurface: 'el arco de deslizamiento sale del modelo' },
   { name: 'interslice sin morgenstern_price', doc: doc(mat('m1'), { methods: ['spencer'], interslice: { function: 'half_sine' } }), verdict: 'reject' },
   { name: 'data_points sin points', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'data_points' } }), verdict: 'reject' },
   { name: 'points con una función que no es data_points', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'constant', points: [[0, 0], [1, 1]] } }), verdict: 'reject' },
@@ -96,8 +104,13 @@ const CASES: Case[] = [
 
 // N-02: el veredicto no tolera un binario que no analiza (stub, `NoValidSurface`…): solo el código 0 es «aceptó» y `InvalidModel`/`NoSurface` el rechazo del modelo.
 describe.skipIf(process.platform === 'win32')('paridad editor/motor de la v0.3: engineVerdict no tolera un binario que no analiza', () => {
-  it.each(FAKE_ENGINE_FAILURES)('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
+  it.each(FAKE_ENGINE_FAILURES.filter(([stderr]) => !stderr.includes('NoValidSurface')))('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
     withFakeEngine(stderr, status, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('crash'));
+  });
+  it('`NoValidSurface` es `accept_no_surface`, nunca «aceptó»', () => {
+    withFakeEngine('ogs: NoValidSurface: no hay superficie', 2, (bin) =>
+      expect(engineVerdict('{}', bin)).toMatchObject({ verdict: 'accept_no_surface', message: 'ogs: NoValidSurface: no hay superficie' }),
+    );
   });
   it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo', () => {
     withFakeEngine('', 0, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('accept'));
@@ -107,8 +120,9 @@ describe.skipIf(process.platform === 'win32')('paridad editor/motor de la v0.3: 
 });
 
 describe('paridad editor/motor de la v0.3', () => {
-  it('los nombres no se repiten', () => {
+  it('los nombres no se repiten y solo un caso `accept` lleva `noSurface`', () => {
     expect(new Set(CASES.map((c) => c.name)).size).toBe(CASES.length);
+    for (const c of CASES) expect(c.noSurface === undefined || c.verdict === 'accept', c.name).toBe(true);
   });
 
   describe.each(CASES)('$name', (c) => {
@@ -120,7 +134,8 @@ describe('paridad editor/motor de la v0.3', () => {
     it.skipIf(!haveEngine)('el motor real da el veredicto de la tabla', () => {
       // Lo que llega al motor es lo que guarda la web (versión mínima, orden canónico), salvo en los casos sin campos que el guardado normalizaría.
       const r = engineVerdict(saveOgsJson(c.doc));
-      expect(r.verdict, r.message).toBe(c.verdict);
+      expect(r.verdict, r.message).toBe(c.noSurface !== undefined ? 'accept_no_surface' : c.verdict);
+      if (c.noSurface !== undefined) expect(r.message).toMatch(new RegExp(`^ogs: NoValidSurface: ${c.noSurface}`));
     });
   });
 });

@@ -2,7 +2,9 @@
 //
 // Cada caso lleva el veredicto esperado del motor `ogs-core` (`ogs analyze`): `reject` si el documento no pasa su
 // validación (`InvalidModel` o `NoSurface`), `accept` si la pasa (que después el análisis converja o no es otro
-// asunto). El editor debe dar el mismo veredicto: `reject` ⇔ hay al menos una incidencia local de severidad `error`.
+// asunto para el editor). Para el binario, `accept` es el código de salida 0; un caso válido cuyo análisis termina en
+// `NoValidSurface` lleva `noSurface` con el inicio de ese texto y el binario da `accept_no_surface` (N-02): cualquier otro
+// error del motor es un fallo. El editor debe dar el mismo veredicto: `reject` ⇔ hay al menos una incidencia local de severidad `error`.
 // Los avisos no cuentan. `codes` son los códigos de error que el editor debe emitir en los casos `reject`.
 // El test de paridad (parity.test.ts) comprueba la tabla contra el editor siempre y contra el binario real cuando
 // `OGS_BIN` apunta a un `ogs` compilado. Solo para tests; no se importa desde código de producción.
@@ -17,6 +19,8 @@ export interface ParityCase {
   from: 'R5-10' | 'E12c' | 'E12j';
   doc: ModelDoc;
   verdict: 'accept' | 'reject';
+  /** Solo con `accept`: el análisis termina en `NoValidSurface` y el motor dice un texto que empieza así (veredicto del binario: `accept_no_surface`). */
+  noSurface?: string;
   /** Códigos de error del editor esperados (solo si `reject`). */
   codes?: string[];
 }
@@ -46,6 +50,7 @@ export const PARITY_CASES: ParityCase[] = [
     from: 'R5-10',
     doc: doc([[[0, 0], [100, 0], [100, 0], [100, 100], [0, 100]]]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'R5-10 (2): triángulo diminuto no colineal (lado 1e-6) en un modelo de 100 m',
@@ -74,6 +79,7 @@ export const PARITY_CASES: ParityCase[] = [
     from: 'E12j',
     doc: doc([big, [[100, 0], [100.00017320508, 0], [100, 0.00017320508]]]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'umbral: triángulo con área 5e-9 (< 1e-8) es degenerado',
@@ -101,12 +107,14 @@ export const PARITY_CASES: ParityCase[] = [
     from: 'E12j',
     doc: doc([big], { analysis: { methods: ['bishop'], slices: 20, search: { type: 'circular_entry_exit' } } }),
     verdict: 'accept',
+    noSurface: 'la búsqueda con bishop no encontró ninguna superficie convergida',
   },
   {
     name: 'cierre repetido (último vértice = primero)',
     from: 'E12j',
     doc: doc([[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   // Existentes (E12c).
   {
@@ -114,30 +122,35 @@ export const PARITY_CASES: ParityCase[] = [
     from: 'E12c',
     doc: doc([square(0, 0, 50, 100), square(50, 0, 100, 100)]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'vértice colineal extra sobre una arista',
     from: 'E12c',
     doc: doc([[[0, 0], [50, 0], [100, 0], [100, 100], [0, 100]]]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'contacto en un solo punto entre dos regiones',
     from: 'E12c',
     doc: doc([square(0, 0, 50, 50), square(50, 50, 100, 100)]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'unión en T (un vértice sobre la arista de la otra región)',
     from: 'E12c',
     doc: doc([square(0, 0, 100, 50), [[25, 50], [75, 50], [50, 100]]]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'tramo colineal compartido parcial',
     from: 'E12c',
     doc: doc([square(0, 0, 100, 50), square(25, 50, 75, 100)]),
     verdict: 'accept',
+    noSurface: 'el arco de deslizamiento sale del modelo',
   },
   {
     name: 'auto-intersección (lazo)',

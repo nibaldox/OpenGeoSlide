@@ -26,8 +26,9 @@ function cliVerdict(doc: unknown, bin: string = OGS_BIN as string): { reject: bo
     writeFileSync(file, JSON.stringify(doc));
     const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8' });
     const output = `${r.stderr}${r.stdout}`.trim();
-    const reject = r.status !== 0 && /InvalidModel|NoSurface/.test(output);
-    return { reject, verdict: r.status === 0 ? 'accept' : reject ? 'reject' : 'accept', output };
+    // Solo el código 0 es «aceptó»; el rechazo del modelo es `InvalidModel` o `NoSurface` en la primera línea; todo lo demás es `crash` (N-02).
+    const verdict = r.status === 0 ? 'accept' : /^ogs: (InvalidModel|NoSurface): /.test(output) ? 'reject' : 'crash';
+    return { reject: verdict === 'reject', verdict, output };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -62,14 +63,14 @@ describe('R15B-09: non_circular con analysis.methods omitido', () => {
     delete withoutMethods.analysis.methods;
     const localRejects = validateLocal(withoutMethods).some((i) => i.severity === 'error');
     const cliNoMethods = cliVerdict(engineModel(withoutMethods));
-    expect(cliNoMethods.reject, cliNoMethods.output).toBe(true);
+    expect(cliNoMethods.verdict, cliNoMethods.output).toBe('reject');
     expect(localRejects).toBe(cliNoMethods.reject);
 
     const withSpencer = loadV001Model();
     withSpencer.analysis.methods = ['spencer'];
     const localAccepts = !validateLocal(withSpencer).some((i) => i.severity === 'error');
     const cliSpencer = cliVerdict(engineModel(withSpencer));
-    expect(cliSpencer.reject, cliSpencer.output).toBe(false);
+    expect(cliSpencer.verdict, cliSpencer.output).toBe('accept');
     expect(localAccepts).toBe(!cliSpencer.reject);
   });
 });
