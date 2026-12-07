@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CRACK_NOT_REACHED_HINT, PORE_GRID_OUTSIDE_HINT, RD_NON_FINITE_HINT, engineSurfaceReason, humanizeEngineError, isCrackNotReached } from './errors';
 
 // Los textos son los del motor (`pore_grid_outside_reason` en lib.rs y `require_finite` en drawdown.rs).
-const GRID_RAW = 'NoValidSurface: pore_grid_outside: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error)';
+const GRID_RAW =
+  'NoValidSurface: pore_grid_outside: la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de la grilla de presiones (outside = error)';
 const FINITE_RAW =
   'NoValidSurface: rapid_drawdown_non_finite_strength: la dovela 3 de la etapa 2 tiene cohesion = inf; la resistencia no se puede calcular con estas entradas ' +
   '(¿una envolvente R con φ_r cerca de 90° y un c_r enorme?)';
@@ -15,7 +16,7 @@ describe('humanizeEngineError: los motivos del bloque AG', () => {
     const text = humanizeEngineError(GRID_RAW);
     expect(text.startsWith('No hay ninguna superficie de deslizamiento válida: ')).toBe(true);
     expect(text).not.toContain('pore_grid_outside');
-    expect(text).toContain('la base de una dovela queda fuera de la envolvente de la grilla de presiones');
+    expect(text).toContain('la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de la grilla de presiones');
     expect(text.endsWith(PORE_GRID_OUTSIDE_HINT)).toBe(true);
     expect(PORE_GRID_OUTSIDE_HINT).toMatch(/grilla/);
   });
@@ -96,7 +97,39 @@ describe('humanizeEngineError: el código al final del paréntesis de la búsque
 
   it('la forma de prefijo de la grilla no cambia', () => {
     expect(humanizeEngineError(GRID_RAW)).toBe(
-      `No hay ninguna superficie de deslizamiento válida: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error). ${PORE_GRID_OUTSIDE_HINT}`,
+      `No hay ninguna superficie de deslizamiento válida: la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de la grilla de presiones (outside = error). ${PORE_GRID_OUTSIDE_HINT}`,
+    );
+  });
+});
+
+// PUL-5: el pilote cuyo punto queda fuera de la grilla (K-03) es un InvalidModel; también pierde el código interno y lleva el consejo de la grilla.
+// Los textos son los del CLI (`ogs analyze`) de los modelos del informe P (`K_k04_search_pile_lateral`, `p3_pile_*`).
+const PILE_RAW = (index: number, grid: string) =>
+  `InvalidModel: reinforcements[${index}].lateral_pressure: la grilla de presiones no da la presión de poros en un punto del pilote: pore_grid_outside: el punto queda fuera de la envolvente de la grilla '${grid}' (outside = error)`;
+
+describe('humanizeEngineError: el pilote fuera de la grilla (InvalidModel)', () => {
+  it.each([
+    [0, 'g'],
+    [0, 'gB'],
+    [1, 'gB'],
+    [2, 'gA'],
+    [0, 'gC'],
+  ])('reinforcements[%i] con la grilla %s: sin el código y con el consejo de la grilla', (index, grid) => {
+    const text = humanizeEngineError(PILE_RAW(index, grid));
+    expect(text).toBe(
+      `Modelo no válido: reinforcements[${index}].lateral_pressure: la grilla de presiones no da la presión de poros en un punto del pilote: el punto queda fuera de la envolvente de la grilla '${grid}' (outside = error). ${PORE_GRID_OUTSIDE_HINT}`,
+    );
+    expect(text).not.toContain('pore_grid_outside');
+  });
+
+  it('el motivo se reconoce en el texto crudo y en el traducido', () => {
+    expect(engineSurfaceReason(PILE_RAW(0, 'g'))).toBe('pore_grid_outside');
+    expect(engineSurfaceReason(humanizeEngineError(PILE_RAW(0, 'g')))).toBe('pore_grid_outside');
+  });
+
+  it('un InvalidModel sin el código no cambia', () => {
+    expect(humanizeEngineError('InvalidModel: search.min_width debe ser finito y ≥ 0, no -1')).toBe(
+      'Modelo no válido: search.min_width debe ser finito y ≥ 0, no -1',
     );
   });
 });
