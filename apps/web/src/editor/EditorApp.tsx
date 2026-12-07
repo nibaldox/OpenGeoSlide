@@ -81,7 +81,7 @@ import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind
 import type { WallExample } from '../wall/examples';
 import { WALL_EXAMPLE_GROUPS } from '../wall/examples';
 import type { WallKind } from '../wall/types';
-import { baseFileName, buildReportInput, exportAvailability, hasExportableSurface, hasReinforcementForces, reinforcementForcesCsv, resultCaption, resultsCsv, slicesCsv, surfaceCoordsCsv } from './app/reportInput';
+import { baseFileName, buildReportInput, exportAvailability, hasExportableSurface, hasRapidDrawdown, hasReinforcementForces, rapidDrawdownDownload, reinforcementForcesCsv, resultCaption, resultsCsv, slicesCsv, surfaceCoordsCsv } from './app/reportInput';
 import { createSingleFlight } from './app/singleFlight';
 import { ExamplePicker } from './app/ExamplePicker';
 import { isEditableTag, runCheckShortcut, shortcutFor, type ShortcutAction } from './app/shortcuts';
@@ -656,6 +656,13 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
     downloadText(reinforcementForcesCsv(engine.run), `${baseFileName(fileName, doc)}-fuerzas-refuerzos.csv`, 'text/csv;charset=utf-8');
   };
 
+  // AG WEB-csv (F10.10): CSV del desembalse rápido (una fila por etapa y método); solo existe si el cálculo trae `rapid_drawdown`.
+  const exportDrawdown = (): void => {
+    if (hasDrafts || !engine.run || !engine.current) return;
+    const d = rapidDrawdownDownload(engine.run, fileName);
+    if (d) downloadText(d.text, d.fileName, d.mime);
+  };
+
   // M2-WB (F9.8): CSV de la sensibilidad y de las muestras (`store_samples`); solo existen con el bloque probabilístico calculado.
   const exportSensitivity = (): void => {
     const prob = engine.run?.report.probabilistic;
@@ -1086,6 +1093,11 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
         {engine.run && hasReinforcementForces(engine.run.report.results) ? (
           <button type="button" onClick={exportForces} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
             Exportar fuerzas de refuerzos (CSV)
+          </button>
+        ) : null}
+        {engine.run && hasRapidDrawdown(engine.run.report.results) ? (
+          <button type="button" onClick={exportDrawdown} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
+            Exportar CSV del desembalse
           </button>
         ) : null}
         {hasSensitivity(engine.run?.report.probabilistic) ? (

@@ -93,6 +93,12 @@ export function rapidDrawdownCsv(run: Pick<EngineRun, 'report' | 'doc'>): string
   return rapidDrawdownToCsv(run.report.results, { units: run.doc.units });
 }
 
+/** Descarga del CSV del desembalse: texto, nombre `<base>-desembalse.csv` y tipo MIME; `null` si ningún método trae `rapid_drawdown`. */
+export function rapidDrawdownDownload(run: Pick<EngineRun, 'report' | 'doc'>, fileName: string | null): { text: string; fileName: string; mime: string } | null {
+  if (!hasRapidDrawdown(run.report.results)) return null;
+  return { text: rapidDrawdownCsv(run), fileName: `${baseFileName(fileName, run.doc)}-desembalse.csv`, mime: 'text/csv;charset=utf-8' };
+}
+
 export interface ExportAvailability {
   /** Resultados CSV e informe PDF: hay un cálculo y corresponde a la revisión actual. */
   canExport: boolean;
