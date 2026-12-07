@@ -915,3 +915,48 @@ usando el máximo de subagentes posible. Reemplaza el enrutamiento y los topes d
    - La revisión corre en paralelo con las puertas del coordinador, sobre el mismo commit congelado.
    - Los modelos rápidos (DeepSeek V4.1 Flash, GLM-5.3 Flash; MiniMax-M3.1 Flash si hace falta) toman las tareas
      simples y cerradas (higiene, git, regeneración mecánica) sin ocupar cupos de Sonnet.
+7. **Cuotas agotadas (7-dic, 08:10).**
+   - Z.ai (GLM) y MiniMax respondieron 429 a mitad de las revisiones.
+   - Las lentes cortadas continúan desde su informe parcial con DeepSeek V4.1 Flash, o con GLM-5.4 / MiniMax-M4 por
+     `opencode-go` (verificados con una prueba de humo, que responde el mismo modelo).
+   - En cada despacho se confirma en `state.db` el modelo que respondió.
+
+### E20o · Fila publicada de grilla (Slide2 #13): número de dovelas y punto de consulta
+
+Contexto: con W1b-g (`c8a298e5`), la fila `pub_grid_S2_13` (Slide2 #13, Cubzac-les-Ponts, Bishop, publicado 1,314,
+`rel_tol` 1 %) es la única FALLA.
+
+| Fuente | N | FS | Diferencia con 1,314 |
+|---|---:|---:|---:|
+| motor | 25 | 1,3295432 | +1,18 % |
+| motor | 30 | 1,3256228 | +0,88 % |
+| motor | 50 | 1,3254160 | +0,87 % |
+| motor | 400 | 1,3248949 | +0,83 % |
+| prototipo X56, presión en el punto medio de la cuerda | 25 | 1,3295432011746582 | igual al motor a 6e-14 |
+| prototipo de la fila, con `u_arc` (presión en el arco bajo x_m) | 30 | 1,3250326 | +0,84 % |
+
+Las cifras del motor las midió el coordinador con el CLI del escritor.
+
+1. **Punto de consulta.** La presión de poros de la base se evalúa en el punto medio de la cuerda de la dovela, para
+   toda fuente: línea, `ru`, grilla y B̄.
+   - Así lo ha hecho el motor desde v0.1.
+   - Coincide con la base recta de las dovelas de Slide2.
+   - Las identidades lo exigen: la fila `grid_identidad_desde_linea` da ΔFS = 0 entre una grilla y la línea de la
+     que sale.
+   - La convención del arco (`u_arc`) es la del oráculo cSlope. Solo se usa para comparar con el prototipo y no se
+     adopta.
+2. **Número de dovelas de la fila.** `pub_grid_S2_13` se regenera con **N = 400** dovelas, como las demás filas
+   publicadas de círculo fijo (V082a-c, con N ≈ 412).
+   - Se aplica el criterio de F10.11: un número de dovelas por fila, elegido donde el piso de la comparación quede
+     bajo el criterio.
+   - Con 25 dovelas, el paso de la cuerda al arco ya mueve el FS 0,35 % (de 1,3295 a 1,3249). Con un criterio de 1 %,
+     ese piso no es despreciable.
+   - El `rel_tol` sigue en 1 %. La cifra del prototipo se registra con la convención del motor y con N = 400.
+3. **Documentación.** `limitaciones.md` cita las tres cifras, como pasa con las demás filas retenidas o finas:
+   - con las 25 dovelas de Slide2: +1,18 %;
+   - con 400 dovelas: +0,83 %;
+   - la referencia independiente de Pilot et al.: 1,24.
+4. **Diagnóstico.** `grid_S2_12` sigue en diagnóstico (−5,3 %, retenida).
+   - Con los datos de la fila, el motor la marca `invalid` por `m_alpha`: con `min_m_alpha` 0,2, las dovelas del pie
+     a α ≈ −45° y φ = 37° no pasan.
+   - Fuera de la fila, con `min_m_alpha` ≤ 0,1, da 1,01819 con N = 400, frente a 1,01816 del prototipo (3e-5).
