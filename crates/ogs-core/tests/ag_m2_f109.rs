@@ -432,6 +432,15 @@ fn hu_bbar_and_the_grids_are_not_random_variables() {
     }
 }
 
+/// O-4.2 (review L): `target.water: "bbar_fill"` is rejected with its cause, the one of `param: "bbar_fill"`, and not bare.
+#[test]
+fn bbar_fill_as_a_water_target_is_rejected_with_its_cause() {
+    expect_message(
+        &with_target(json!({"water": "bbar_fill"})),
+        "la variable 'v': el target water solo admite \"piezometric_shift\" (bbar_fill es una opción del material y no una variable aleatoria)",
+    );
+}
+
 /// K1-02: the message of a parameter that is not a random variable names the version of the document, not always 0.9.
 #[test]
 fn a_parameter_out_of_scope_names_the_version_of_the_document() {

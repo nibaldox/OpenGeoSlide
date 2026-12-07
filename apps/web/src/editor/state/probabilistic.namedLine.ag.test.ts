@@ -182,6 +182,14 @@ export const CASES: Case[] = [
       path: `${VB}/target`,
     }),
   ),
+  // O-4.2: `bbar_fill` es una opción del material: como `target.water` lleva la misma causa que como `param`.
+  {
+    name: 'target.water \"bbar_fill\" no es una variable aleatoria (la causa de su param)',
+    doc: doc([variable('x', { water: 'bbar_fill' })]),
+    verdict: 'reject',
+    message: 'la variable \'x\': el target water solo admite \"piezometric_shift\" (bbar_fill es una opción del material y no una variable aleatoria)',
+    path: `${VB}/target`,
+  },
   {
     name: 'target.water desconocido, sin causa',
     doc: doc([variable('x', { water: 'foo' })]),
