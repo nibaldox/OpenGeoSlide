@@ -316,111 +316,125 @@ fn the_excess_is_added_to_an_own_line() {
 
 // --------------------------------------------------------------------------------------------------- contact
 
-/// A polyline along the contact of a soil over a rock: the base takes the weaker one, each candidate with its own
-/// complete `u`. The rock is a little stronger than the soil, and with `B̄` under the fill it is weaker.
-#[test]
-fn the_contact_gives_each_candidate_its_own_pressure_with_the_excess() {
-    let doc = |bbar: f64| {
-        json!({
-            "format": "opengeoslide", "version": "0.10", "units": "SI",
-            "materials": [
-                {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 20.0,
-                 "cohesion": 8.0, "friction_angle": 24.0},
-                {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
-                 "cohesion": 8.0, "friction_angle": 26.0, "bbar": bbar},
-                {"id": "fill", "name": "Fill", "model": "mohr_coulomb", "unit_weight": 20.0,
-                 "cohesion": 5.0, "friction_angle": 32.0, "bbar_fill": true}
-            ],
-            "regions": [
-                {"material": "soil", "polygon": [[0,5],[60,5],[60,10],[0,10]]},
-                {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]},
-                {"material": "fill", "polygon": [[10,10],[50,10],[50,15],[10,15]]}
-            ],
-            "water": {"unit_weight": GAMMA_W, "piezometric_line": [[0, 8.0], [60, 8.0]]},
-            "slope": {"direction": "right_to_left"},
-            "analysis": {"methods": ["spencer"], "slices": 30,
-                         "surface": {"type": "polyline", "points": [[8, 10], [15, 5], [45, 5], [52, 10]]}}
-        })
-    };
-    let along = |r: &MethodReport| -> Vec<Slice> {
-        r.slices
-            .iter()
-            .filter(|s| {
-                s.weight > 0.0
-                    && (s.y_base_left - 5.0).abs() < 1e-9
-                    && (s.y_base_right - 5.0).abs() < 1e-9
-                    && s.x_left > 15.0
-                    && s.x_right < 45.0
-            })
-            .cloned()
-            .collect()
-    };
-    // Without `B̄` the soil above is the weaker one (the rock has the same cohesion and a bigger angle).
-    let plain = along(&result(&doc(0.0)));
-    assert!(plain.len() > 10, "{} slices on the contact", plain.len());
-    assert!(
-        plain
-            .iter()
-            .all(|s| s.material == 0 && s.pore_excess == 0.0)
-    );
-    // With `B̄ = 1` on the rock: its `u` is the initial one (the line at 8, 3 m over the contact) plus `γ·h = 100`.
-    let wet = along(&result(&doc(1.0)));
-    assert_eq!(wet.len(), plain.len());
-    for s in &wet {
-        assert_eq!(s.material, 1, "the rock with its excess is the weaker one");
-        close(s.pore_excess, 100.0, "pore_excess");
-        close(s.pore_pressure, GAMMA_W * 3.0 + 100.0, "the complete u");
-    }
+/// A real slope over a weak contact (K1-01): a soil `y ∈ [5, 15]` that rises along a face from the toe at `(10, 5)` to the
+/// crest at `x = 30`, over a rock `y ∈ [0, 5]`, sliding toward `-x`. The polyline goes along the contact (`y = 5`, from `x = 10`
+/// to `45`) and climbs to the crest at `(52, 15)`, so the active side has a driving moment and the surface is **valid and
+/// converges** (the old geometry, symmetric and flat, was `no_driving`: it checked the pressure and not an analysis). The line
+/// is at `y = 8`, 3 m over the contact. The rock is a little stronger than the soil (the same cohesion and a bigger angle), so
+/// with no excess the soil above is the weaker candidate of the contact.
+fn contact_slope(bbar: f64, extra: impl FnOnce(&mut Value)) -> Value {
+    let mut doc = json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 20.0,
+             "cohesion": 8.0, "friction_angle": 24.0},
+            {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+             "cohesion": 8.0, "friction_angle": 26.0, "bbar": bbar},
+            {"id": "fill", "name": "Fill", "model": "mohr_coulomb", "unit_weight": 20.0,
+             "cohesion": 5.0, "friction_angle": 32.0}
+        ],
+        "regions": [
+            {"material": "soil", "polygon": [[10, 5], [60, 5], [60, 15], [30, 15]]},
+            {"material": "rock", "polygon": [[0, 0], [60, 0], [60, 5], [0, 5]]}
+        ],
+        "water": {"unit_weight": GAMMA_W, "piezometric_line": [[0, 8.0], [60, 8.0]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["spencer"], "slices": 30,
+                     "surface": {"type": "polyline", "points": [[10, 5], [45, 5], [52, 15]]}}
+    });
+    extra(&mut doc);
+    doc
 }
 
-/// The `udl` of the load case reach the contact: a candidate under a marked `udl` has its excess.
+/// The slices whose base is on the contact (`y = 5`) with the span `[x1, x2]`.
+fn on_contact(r: &MethodReport, x1: f64, x2: f64) -> Vec<Slice> {
+    r.slices
+        .iter()
+        .filter(|s| {
+            s.weight > 0.0
+                && (s.y_base_left - 5.0).abs() < 1e-9
+                && (s.y_base_right - 5.0).abs() < 1e-9
+                && s.x_left >= x1 - 1e-9
+                && s.x_right <= x2 + 1e-9
+        })
+        .cloned()
+        .collect()
+}
+
+fn converged(r: &MethodReport) -> f64 {
+    assert_eq!(
+        r.status,
+        ogs_core::methods::SolveStatus::Converged,
+        "the surface must be valid and converge: {:?} {:?}",
+        r.status,
+        r.warnings
+    );
+    r.fos.expect("a finite factor of safety")
+}
+
+/// The base takes the weaker candidate, each with its own complete `u`. Under a fill that is a source of excess, the rock with
+/// `B̄ = 1` has `u = initial + γ·h` and becomes the weaker one; the surface converges and the FS drops.
+#[test]
+fn the_contact_gives_each_candidate_its_own_pressure_with_the_excess() {
+    let with_fill = |bbar: f64| {
+        contact_slope(bbar, |d| {
+            d["materials"][2]["bbar_fill"] = json!(true);
+            // The fill is a block on the crest part of the ground: `x ∈ [30, 60]`, 4 m, `Δσv = 20·4 = 80`.
+            d["regions"].as_array_mut().unwrap().push(
+                json!({"material": "fill", "polygon": [[30, 15], [60, 15], [60, 19], [30, 19]]}),
+            );
+        })
+    };
+    // Without `B̄` the soil above is the weaker candidate on the whole contact.
+    let plain = result(&with_fill(0.0));
+    let fos_plain = converged(&plain);
+    let along = on_contact(&plain, 10.0, 45.0);
+    assert!(along.len() > 15, "{} slices on the contact", along.len());
+    assert!(along.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    // With `B̄ = 1` on the rock: under the fill (`x ≥ 30`) its `u` is the initial one (the line 3 m over the contact) plus
+    // `γ·h = 80`, which makes it the weaker; before the fill there is no excess and the soil stays.
+    let wet = result(&with_fill(1.0));
+    let fos_wet = converged(&wet);
+    let (before, under) = (on_contact(&wet, 10.0, 30.0), on_contact(&wet, 30.0, 45.0));
+    assert!(before.len() > 8 && under.len() > 8, "{} / {}", before.len(), under.len());
+    for s in &before {
+        assert_eq!(s.material, 0, "no fill over the base: the soil stays");
+        assert_eq!(s.pore_excess, 0.0);
+    }
+    for s in &under {
+        assert_eq!(s.material, 1, "the rock with its excess is the weaker one");
+        close(s.pore_excess, 80.0, "pore_excess");
+        close(s.pore_pressure, GAMMA_W * 3.0 + 80.0, "the complete u");
+    }
+    // The winning material is what moves the factor of safety: the rock with `u` is weaker than the soil it replaces.
+    assert!(fos_wet < fos_plain, "{fos_wet} against {fos_plain}");
+}
+
+/// The `udl` of the load case reach the contact: a candidate under a marked `udl` has its excess, and the analysis converges.
 #[test]
 fn the_contact_sees_the_marked_udls() {
     let doc = |marked: bool| {
-        json!({
-            "format": "opengeoslide", "version": "0.10", "units": "SI",
-            "materials": [
-                {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 20.0,
-                 "cohesion": 8.0, "friction_angle": 24.0},
-                {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
-                 "cohesion": 8.0, "friction_angle": 26.0, "bbar": 1.0}
-            ],
-            "regions": [
-                {"material": "soil", "polygon": [[0,5],[60,5],[60,10],[0,10]]},
-                {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]}
-            ],
-            "water": {"unit_weight": GAMMA_W, "piezometric_line": [[0, 8.0], [60, 8.0]]},
-            "loads": [udl(20.0, 40.0, 80.0, marked)],
-            "slope": {"direction": "right_to_left"},
-            "analysis": {"methods": ["spencer"], "slices": 30,
-                         "surface": {"type": "polyline", "points": [[8, 10], [15, 5], [45, 5], [52, 10]]}}
+        contact_slope(1.0, |d| {
+            d["loads"] = json!([udl(20.0, 40.0, 80.0, marked)]);
         })
     };
-    let under = |r: &MethodReport| -> Vec<Slice> {
-        r.slices
-            .iter()
-            .filter(|s| {
-                s.weight > 0.0
-                    && (s.y_base_left - 5.0).abs() < 1e-9
-                    && s.x_left >= 20.0 - 1e-9
-                    && s.x_right <= 40.0 + 1e-9
-            })
-            .cloned()
-            .collect()
-    };
-    let unmarked = under(&result(&doc(false)));
-    assert!(unmarked.len() > 5);
-    assert!(
-        unmarked
-            .iter()
-            .all(|s| s.material == 0 && s.pore_excess == 0.0)
-    );
-    let marked = under(&result(&doc(true)));
-    assert_eq!(marked.len(), unmarked.len());
-    for s in &marked {
+    let unmarked = result(&doc(false));
+    let fos_unmarked = converged(&unmarked);
+    let under = on_contact(&unmarked, 20.0, 40.0);
+    assert!(under.len() > 8, "{} slices under the load", under.len());
+    assert!(under.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    let marked = result(&doc(true));
+    let fos_marked = converged(&marked);
+    let under_marked = on_contact(&marked, 20.0, 40.0);
+    assert_eq!(under_marked.len(), under.len());
+    for s in &under_marked {
         assert_eq!(s.material, 1, "the rock under the load takes its excess");
         close(s.pore_excess, 80.0, "pore_excess");
     }
+    // Outside the load there is nothing to make excess: the soil stays.
+    assert!(on_contact(&marked, 10.0, 20.0).iter().all(|s| s.material == 0));
+    // The weaker candidate lowers the factor of safety with the same load.
+    assert!(fos_marked < fos_unmarked, "{fos_marked} against {fos_unmarked}");
 }
 
 // ------------------------------------------------------------------------------------------------- consumers
