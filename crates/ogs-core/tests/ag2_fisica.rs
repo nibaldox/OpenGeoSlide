@@ -532,7 +532,8 @@ fn e20b_bbar_notes_the_clipping_and_the_absence_of_bbar() {
 // --------------------------------------------------------------------------------------------------------------- dry
 
 /// A material with `piezometric: "dry"` stays dry in every stage (`u = 0` on its slices, while the material with `drawdown`
-/// takes the line of after when stage 3 drains it); `dry` with `unit_weight_sat` is rejected by name, as AG-W1a.
+/// takes the line of after when stage 3 drains it); `dry` with `unit_weight_sat` is rejected by name (the weight rule with
+/// the line of before, E20g §1, is not defined for it).
 #[test]
 fn e20b_a_dry_material_stays_dry_in_every_stage() {
     let mut doc = usace("duncan_3_stage");
@@ -587,12 +588,12 @@ fn e20b_a_dry_material_stays_dry_in_every_stage() {
     let found = only(&search);
     assert_eq!(found["status"], json!("converged"), "{found}");
 
-    // `dry` with `unit_weight_sat` needs the weight rule of F10.2.5 (AG-W1a): rejected, by name
+    // `dry` with `unit_weight_sat` is rejected by name: the weight rule with the line of before (E20g §1) is not defined for it
     let mut sat = doc.clone();
     sat["materials"][1]["unit_weight_sat"] = json!(130.0);
     let err = run(&sat).expect_err("dry with unit_weight_sat");
     assert!(
-        err.contains("materials[1]") && err.contains("unit_weight_sat") && err.contains("AG-W1a"),
+        err.contains("materials[1]") && err.contains("unit_weight_sat") && err.contains("E20g"),
         "{err}"
     );
     // and `dry` alone is accepted: the document above analyzed

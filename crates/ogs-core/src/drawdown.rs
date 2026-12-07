@@ -165,13 +165,14 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
             )));
         }
         // E20b §1 allows `piezometric: "dry"` on a material that drains, that «counts the same before and after»: the
-        // material stays dry (u = 0) in every stage, which the orchestration applies. Its weight rule with
-        // `unit_weight_sat` (F10.2.5: `dry`, γ) is AG-W1a, not here; rather than weighing it γsat under the line of the
-        // stage, the document is rejected.
+        // material stays dry (u = 0) in every stage, which the orchestration applies. With `unit_weight_sat` the document is
+        // rejected, still after AG-W1a (H-A5, a decision apart): in the static analysis `dry` weighs γ (F10.2.5), but with a
+        // drawdown the weight of the stages after the first one reads the line of **before** (E20g §1) and that rule is not
+        // defined for a dry material with `γsat`; rather than weighing it γsat under that line, the document is rejected.
         if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) {
             if m.unit_weight_sat.is_some() {
                 return Err(invalid(format!(
-                    "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
+                    "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat"
                 )));
             }
             // E20c §3: with `drawdown` it was rejected above; with `bbar` (read by `method: "bbar"`) there is no water to
@@ -928,7 +929,10 @@ fn slice_stage(
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
-    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv);
+    // A rapid drawdown never has a grid (E20b §1: the pore model of v0.10 is not consulted), so the contact has no failure
+    // to report; the reason is the one of any surface that cannot be cut.
+    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv, &case.udls)
+        .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut u_clipped = 0_usize;
     if let Some(rule) = &pm.stage_u {
         for s in slices.iter_mut() {

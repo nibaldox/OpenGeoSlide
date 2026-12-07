@@ -140,7 +140,7 @@
     },
     "analysis": {
       "methods": ["bishop"],
-      "slices": 25,
+      "slices": 400,
       "tolerance": 1e-12,
       "max_iterations": 500,
       "min_m_alpha": 0.2,
@@ -164,10 +164,10 @@
     "method": "bishop"
   },
   "prototype": {
-    "fos": 1.3250325976,
-    "n_slices": 30,
-    "desv_vs_publicado": 0.008396193
+    "fos": 1.3248949366,
+    "n_slices": 405,
+    "desv_vs_publicado": 0.0082914281
   },
   "provenance": "X56_run.py sec_grid (grid_S2_13)",
-  "notes": "Traducción X56: `outside: \"secondary\"` -> `\"extrapolate\"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolvente de los puntos). 25 dovelas como Slide2. Referencia independiente de Pilot et al.: 1,24. Sin oráculo ejecutable de grillas (cSlope y xslope no las leen)."
+  "notes": "Traducción X56: `outside: \"secondary\"` -> `\"extrapolate\"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolvente de los puntos). 400 dovelas y la presión en la cuerda de la base (E20o; Slide2 usa 25, con las que el motor queda a +1,18 %: `limitaciones.md`). Referencia independiente de Pilot et al.: 1,24. Sin oráculo ejecutable de grillas (cSlope y xslope no las leen)."
 }

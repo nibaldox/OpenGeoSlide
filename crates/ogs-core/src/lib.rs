@@ -209,6 +209,18 @@ pub(crate) struct CandidateErrors {
     shansep: Mutex<Option<shansep::ShansepError>>,
     /// E20l §2: a non-finite strength of a rapid drawdown; the lowest candidate ([`CandidateKey`]).
     non_finite: Mutex<Option<NonFiniteCandidate>>,
+    /// F10.4, E20h: a pressure grid that could not be evaluated at the base of a candidate (`InvalidModel`, not an
+    /// `outside`); the lowest candidate.
+    grid_invalid: Mutex<Option<NonFiniteCandidate>>,
+}
+
+/// The two ways in which a pressure grid fails at a surface (F10.4): they are never confused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GridFailure {
+    /// A base outside the hull of a grid with `outside: "error"`: the surface is invalid.
+    Outside,
+    /// The grid could not be evaluated: `InvalidModel`, which the analysis propagates.
+    Invalid,
 }
 
 /// A candidate surface of a search whose strengths in a rapid drawdown are not finite (E20l §2): where it is, and why.
@@ -290,6 +302,49 @@ impl CandidateErrors {
         }
     }
 
+    /// F10.4, E20h: records a pressure grid that could not be evaluated at the base of a candidate. It is a model error:
+    /// the search aborts with it (`InvalidModel`), it does not discard the candidate like an `outside`. It keeps the lowest
+    /// candidate by [`CandidateKey`].
+    fn record_grid_invalid(&self, surface: &Surface, reason: String) {
+        let key = CandidateKey::of(surface);
+        let mut guard = self
+            .grid_invalid
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.as_ref().is_none_or(|kept| key.precedes(&kept.key)) {
+            *guard = Some(NonFiniteCandidate {
+                key,
+                surface: describe_surface(surface),
+                reason,
+            });
+        }
+    }
+
+    /// What a search or a sample does with the error of the surface of a candidate that is a failure of a pressure grid
+    /// (F10.4): an `outside` is counted in `outside` (the candidate is discarded and the message of the search says how
+    /// many), and a numerical failure is recorded, which aborts the search. Any other error is nothing to record.
+    /// Returns the kind of the failure.
+    fn record_surface_error(
+        &self,
+        error: SurfaceError,
+        surface: &Surface,
+        outside: Option<&AtomicUsize>,
+    ) -> Option<GridFailure> {
+        match error {
+            SurfaceError::PoreGridOutside => {
+                if let Some(count) = outside {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
+                Some(GridFailure::Outside)
+            }
+            SurfaceError::PoreGridInvalid(reason) => {
+                self.record_grid_invalid(surface, reason);
+                Some(GridFailure::Invalid)
+            }
+            _ => None,
+        }
+    }
+
     /// The error of the search, if some candidate recorded one: SHANSEP first (E16y, as before), then the non-finite
     /// strength of a drawdown (E20l §2), which names the surface that could not be evaluated. A search never presents a
     /// critical surface when part of its domain could not be evaluated for these reasons: a candidate that is merely
@@ -302,6 +357,18 @@ impl CandidateErrors {
         if let Some(material) = shansep {
             return Some(shansep_invalid(model, material));
         }
+        // F10.4: a grid that cannot be evaluated is a model error, with the message of the grid and the candidate.
+        let grid = self
+            .grid_invalid
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(c) = grid.as_ref() {
+            return Some(OgsError::InvalidModel(format!(
+                "{} Candidata de la búsqueda: {}",
+                c.reason, c.surface
+            )));
+        }
+        drop(grid);
         let guard = self
             .non_finite
             .lock()
@@ -630,6 +697,8 @@ pub(crate) fn analyze_method(
             let ends = reinforcement_ends(&model.reinforcements);
             // E15l-7: how many evaluated candidates were discarded because they do not get to the crack.
             let not_reached = AtomicUsize::new(0);
+            // F10.4: how many candidates were discarded because their base leaves the hull of a pressure grid.
+            let pore_outside = AtomicUsize::new(0);
             let errors = CandidateErrors::default();
             // E20b §7 (AG-2): with `analysis.rapid_drawdown` every candidate runs all its stages in `drawdown::run_surface`
             // and the search minimizes the **final** factor of safety; a candidate whose stage 1 does not converge has no
@@ -677,18 +746,30 @@ pub(crate) fn analyze_method(
                     .as_ref()
                     .filter(|plan| !plan.breaks.is_empty())
                     .map(|plan| plan.x_c);
-                let mut slices = slice_surface_cracked(pm, &surface, n, load_case, crack_x)
-                    .ok()?
-                    .slices;
+                // F10.4: a base outside the hull of a grid discards the candidate and is counted; a numerical failure of the
+                // grid is recorded and aborts the search.
+                let mut slices = match slice_surface_cracked(pm, &surface, n, load_case, crack_x) {
+                    Ok(sliced) => sliced.slices,
+                    Err(e) => {
+                        errors.record_surface_error(e, &surface, Some(&pore_outside));
+                        return None;
+                    }
+                };
                 if let Some(plan) = &plan {
                     crack::truncate(plan, pm, &surface, &mut slices);
                 }
-                let _ = water::apply_ponded(pm, &surface, &mut slices, load_case.kv);
+                if let Err(e) =
+                    water::apply_ponded(pm, &surface, &mut slices, load_case.kv, &load_case.udls)
+                {
+                    errors.record_surface_error(e, &surface, Some(&pore_outside));
+                    return None;
+                }
                 if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
                     errors.record_shansep(material);
                     return None;
                 }
                 if !model.reinforcements.is_empty() {
+                    pore::clear_point_failure();
                     reinforcement::apply_to_slices_with(
                         &model.reinforcements,
                         pm,
@@ -696,6 +777,15 @@ pub(crate) fn analyze_method(
                         &mut slices,
                         &pile_profiles,
                     );
+                    // G-02: a point of a reinforcement without an answer of the grid is the reason of the surface, as a base is.
+                    if let Some(failure) = pore::take_point_failure() {
+                        errors.record_surface_error(
+                            SurfaceError::from_pore(failure),
+                            &surface,
+                            Some(&pore_outside),
+                        );
+                        return None;
+                    }
                 }
                 let (res, _strength) = strength_loop::solve(
                     pm,
@@ -758,7 +848,7 @@ pub(crate) fn analyze_method(
             let (circle, _fos) = best.ok_or_else(|| {
                 // E15l-7: with k > 0 candidates discarded by the crack, the message says so; with k = 0 it is the usual one.
                 let k = not_reached.load(Ordering::Relaxed);
-                let by_crack = if k > 0 {
+                let mut by_crack = if k > 0 {
                     format!(
                         "; {k} no alcanzan la grieta de tracción, {}",
                         crack::TENSION_CRACK_NOT_REACHED
@@ -766,6 +856,14 @@ pub(crate) fn analyze_method(
                 } else {
                     String::new()
                 };
+                // F10.4: the candidates that left the hull of a pressure grid with `outside: "error"` say so.
+                let outside = pore_outside.load(Ordering::Relaxed);
+                if outside > 0 {
+                    by_crack.push_str(&format!(
+                        "; {outside} quedan fuera de la envolvente de una grilla de presiones, {}",
+                        pore::PORE_GRID_OUTSIDE
+                    ));
+                }
                 OgsError::NoValidSurface(format!(
                     "la búsqueda con {} no encontró ninguna superficie convergida \
                      ({} evaluadas, {} válidas{by_crack})",
@@ -886,6 +984,8 @@ pub(crate) fn analyze_method(
                         soil_weight_before_line: false,
                     }
                 }),
+                extended_piezometrics: Vec::new(),
+                pore_grid_extrapolated_count: 0,
             });
         }
     };
@@ -963,17 +1063,21 @@ pub(crate) fn analyze_method(
             .filter(|plan| !plan.breaks.is_empty())
             .map(|plan| plan.x_c),
     )
-    .map_err(|e| OgsError::NoValidSurface(surface_reason(e, &surface)))?;
+    .map_err(|e| surface_error(e, &surface))?;
     let mut slices = sliced.slices;
     // E15d (G2, G3): the slices on the crest side of the crack go, and the water of the crack acts on the face.
     let crack_report: Option<CrackReport> = crack_plan
         .as_ref()
         .map(|plan| crack::truncate(plan, pm, &surface, &mut slices));
     // E15c: the weight and the thrust of the ponded water (zero terms without water over the ground).
-    let ponded = water::apply_ponded(pm, &surface, &mut slices, load_case.kv);
+    let ponded = water::apply_ponded(pm, &surface, &mut slices, load_case.kv, &load_case.udls)
+        .map_err(|e| surface_error(e, &surface))?;
     let shansep_out = shansep::apply(pm, load_case.kv, &mut slices)
         .map_err(|material| shansep_invalid(model, material))?;
+    // F10.2.3, F10.8: the notes of the pore pressure, read on the final slices (the contact has chosen each material).
+    let pore_notes = pore::surface_notes(pm, &slices);
     // E14d: the forces of the reinforcements on the final surface (reported only for a converged method, E14i).
+    pore::clear_point_failure();
     let (mut reinforcement_forces, active_compressed) = if model.reinforcements.is_empty() {
         (Vec::new(), false)
     } else {
@@ -985,6 +1089,11 @@ pub(crate) fn analyze_method(
             &pile_profiles,
         )
     };
+    // G-02: a point of a reinforcement without an answer of the grid is the reason of the surface (`pore_grid_outside`), or the
+    // error of the grid, as a base is; the `NaN` of the point stays the mechanism and is never a zero.
+    if let Some(failure) = pore::take_point_failure() {
+        return Err(surface_error(SurfaceError::from_pore(failure), &surface));
+    }
     // E14d.3, E14e, E14h: the notes come from the forces of the final surface (also for a method that did not
     // converge), before they are cleared below.
     let reinforcement_notes = if model.reinforcements.is_empty() {
@@ -997,7 +1106,13 @@ pub(crate) fn analyze_method(
         )
     };
     // E13l-7: a mass that was truncated is reported over the range that was analysed.
-    let truncated = !sliced.notes.is_empty() || crack_report.is_some();
+    // Only the notes of the truncation say so: the notes of the pore pressure (`pond_vs_material_line`,
+    // `pore_grid_extrapolated`) are informative and do not trim the surface of the report.
+    let truncated = sliced
+        .notes
+        .iter()
+        .any(|n| n == slicer::TRUNCATED_MASS || n == slicer::TRUNCATED_DRIVING_MASS)
+        || crack_report.is_some();
     let final_opts = SolveOptions {
         circular: !surface.is_polyline(),
         ..*opts
@@ -1060,6 +1175,7 @@ pub(crate) fn analyze_method(
     for code in sliced
         .notes
         .into_iter()
+        .chain(pore_notes.codes())
         .chain(effective)
         .chain(result.message)
         .chain(result.warnings)
@@ -1107,6 +1223,8 @@ pub(crate) fn analyze_method(
         tension_crack: crack_report,
         strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: None,
+        extended_piezometrics: pore_notes.extended_lines,
+        pore_grid_extrapolated_count: sliced.pore_grid_extrapolated,
     })
 }
 
@@ -1211,6 +1329,9 @@ fn drawdown_report(
         // E20c §6: the whole strength report of the governing stage, with its passes (F8.10).
         strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: Some(report),
+        // E20b §1: a drawdown has no named lines, so none is extended.
+        extended_piezometrics: Vec::new(),
+        pore_grid_extrapolated_count: 0,
     }
 }
 
@@ -1244,6 +1365,10 @@ fn evaluate_surface(
 pub(crate) enum SampleFailure {
     /// The surface cannot be sliced (it misses the ground, leaves the model, has no material under the base…).
     NoSlices,
+    /// A base of the surface is outside the hull of a pressure grid with `outside: "error"` (F10.4).
+    PoreGridOutside,
+    /// A pressure grid could not be evaluated at the surface (F10.4); the error itself is recorded in the slot.
+    PoreGridInvalid,
     /// The surface does not get to the tension crack (E15d): there is no sliding mass.
     CrackNotReached,
     /// A SHANSEP strength that is not finite (E16y); the error itself is recorded in the slot.
@@ -1335,17 +1460,19 @@ pub(crate) fn evaluate_surface_raw(
             .filter(|plan| !plan.breaks.is_empty())
             .map(|plan| plan.x_c);
         let mut slices = slice_surface_cracked(pm, surface, n, slicing_case, crack_x)
-            .map_err(|_| SampleFailure::NoSlices)?
+            .map_err(|e| sample_failure_of(e, surface, errors))?
             .slices;
         if let Some(plan) = &plan {
             crack::truncate(plan, pm, surface, &mut slices);
         }
-        let _ = water::apply_ponded(pm, surface, &mut slices, load_case.kv);
+        water::apply_ponded(pm, surface, &mut slices, load_case.kv, &load_case.udls)
+            .map_err(|e| sample_failure_of(e, surface, errors))?;
         if let Err(material) = shansep::apply(pm, load_case.kv, &mut slices) {
             errors.record_shansep(material);
             return Err(SampleFailure::Shansep);
         }
         if !model.reinforcements.is_empty() {
+            pore::clear_point_failure();
             reinforcement::apply_to_slices_with(
                 &model.reinforcements,
                 pm,
@@ -1353,6 +1480,14 @@ pub(crate) fn evaluate_surface_raw(
                 &mut slices,
                 pile_profiles,
             );
+            // G-02: the reason of a point of a reinforcement without an answer of the grid (the M2 sample is counted as a base).
+            if let Some(failure) = pore::take_point_failure() {
+                return Err(sample_failure_of(
+                    SurfaceError::from_pore(failure),
+                    surface,
+                    errors,
+                ));
+            }
         }
         let (res, _strength) =
             strength_loop::solve(pm, &mut slices, method, opts, analysis.interslice.as_ref());
@@ -1371,6 +1506,20 @@ pub(crate) fn evaluate_surface_raw(
         return Err(SampleFailure::NonPositive);
     }
     Ok(res)
+}
+
+/// The cause of a sample whose surface could not be sliced (F10.4): a pressure grid that gives no pressure keeps its own
+/// cause (the error of a numerical failure goes to the slot, like SHANSEP) and any other reason is `NoSlices`.
+fn sample_failure_of(
+    error: SurfaceError,
+    surface: &Surface,
+    errors: &CandidateErrors,
+) -> SampleFailure {
+    match errors.record_surface_error(error, surface, None) {
+        Some(GridFailure::Outside) => SampleFailure::PoreGridOutside,
+        Some(GridFailure::Invalid) => SampleFailure::PoreGridInvalid,
+        None => SampleFailure::NoSlices,
+    }
 }
 
 /// `Some(result)` only for a valid, converged surface (the cause of a failure is dropped, see [`evaluate_surface_raw`]).
@@ -1396,7 +1545,8 @@ pub(crate) fn evaluate_surface_result(
 }
 
 /// E15m-6: the model is imperial, uses water and takes the default `γw` (no `water.unit_weight`). The water is in use
-/// with a piezometric line (under the ground or over it) or with `tension_crack.water_fill > 0`.
+/// with a piezometric line (under the ground or over it, the default one or one of `water.piezometrics`) or with
+/// `tension_crack.water_fill > 0`.
 fn uses_default_water_unit_weight(model: &Model) -> bool {
     if !model::is_imperial_units(model.units.as_deref()) {
         return false;
@@ -1405,11 +1555,13 @@ fn uses_default_water_unit_weight(model: &Model) -> bool {
     if water.is_some_and(|w| w.unit_weight.is_some()) {
         return false;
     }
-    water.is_some_and(|w| w.piezometric_line.is_some())
-        || model
-            .analysis
-            .tension_crack
-            .is_some_and(|tc| tc.water_fill > 0.0)
+    // F10.2: a line of `water.piezometrics` is water in use too (the pressure of the materials that name it takes `γw`).
+    water.is_some_and(|w| {
+        w.piezometric_line.is_some() || w.piezometrics.as_ref().is_some_and(|l| !l.is_empty())
+    }) || model
+        .analysis
+        .tension_crack
+        .is_some_and(|tc| tc.water_fill > 0.0)
 }
 
 /// The code of E13k that the result of `method` on `slices` carries, read with `pm` (the prepared model of the stage that
@@ -1519,6 +1671,16 @@ pub(crate) fn water_over_ground(pm: &PreparedModel, slices: &[Slice]) -> bool {
     })
 }
 
+/// The error of the analysis of a fixed surface that cannot be sliced (F10.4): a pressure grid that cannot be evaluated is
+/// an `InvalidModel` that keeps the message of the grid (it is not an invalid surface), and any other cause is
+/// `NoValidSurface` with its reason in Spanish ([`surface_reason`]).
+pub(crate) fn surface_error(e: SurfaceError, surface: &Surface) -> OgsError {
+    match e {
+        SurfaceError::PoreGridInvalid(reason) => OgsError::InvalidModel(reason),
+        other => OgsError::NoValidSurface(surface_reason(other, surface)),
+    }
+}
+
 /// Spanish reason for a surface that cannot be sliced.
 pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
     if surface.is_polyline() {
@@ -1531,6 +1693,7 @@ pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
             SurfaceError::TooFewSlices => "número de dovelas insuficiente".to_string(),
             SurfaceError::NoMaterial => "alguna dovela de la base no tiene material".to_string(),
             SurfaceError::PoreGridOutside => pore_grid_outside_reason(),
+            SurfaceError::PoreGridInvalid(reason) => reason,
         };
     }
     match e {
@@ -1546,6 +1709,7 @@ pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
         SurfaceError::TooFewSlices => "número de dovelas insuficiente".to_string(),
         SurfaceError::NoMaterial => "alguna dovela de la base no tiene material".to_string(),
         SurfaceError::PoreGridOutside => pore_grid_outside_reason(),
+        SurfaceError::PoreGridInvalid(reason) => reason,
     }
 }
 
@@ -1553,7 +1717,7 @@ pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
 /// stable code first, like `tension_crack_not_reached`.
 fn pore_grid_outside_reason() -> String {
     format!(
-        "{}: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error)",
+        "{}: la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de la grilla de presiones (outside = error)",
         pore::PORE_GRID_OUTSIDE
     )
 }
@@ -1579,6 +1743,10 @@ fn json_error(e: &serde_json::Error) -> OgsError {
 
 #[cfg(test)]
 mod e20m_property_tests;
+
+/// AG-W1b-g: the query of the pressure grids by the single function of `u` (F10.4).
+#[cfg(test)]
+mod pore_w1b_g_tests;
 
 #[cfg(test)]
 mod global_guard_tests {

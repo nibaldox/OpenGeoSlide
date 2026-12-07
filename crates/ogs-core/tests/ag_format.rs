@@ -7,8 +7,8 @@
 //! - F10.2 to F10.5: one test per rule, with the text of the error;
 //! - E19a.10 (inherited): every new object is read from a JSON object only (`[]` and a positional array are rejected);
 //! - F10.1: a document without the fields, or with only neutral ones, gives the same output in every version;
-//! - the stubs `todo!("AG-W1a")`, `todo!("AG-W1b")` and `todo!("AG-W1c")` are reached only with a v0.10 field that needs
-//!   them (these tests change when the wave that owns the stub lands).
+//! - no stub `todo!("AG-W1…")` is left in `pore.rs`: lines, `dry`, `Hu`, `B̄` and the grids are analyzed (a v0.10 field is
+//!   never stopped by a stub; the test of the stubs became the test that every field is analyzed, see below).
 //!
 //! The rows of acceptance are in `ag_filas.rs`.
 
@@ -925,31 +925,25 @@ fn f10_1_the_report_has_no_pore_excess_without_bbar() {
 fn the_stubs_are_reached_only_with_their_field() {
     // Without fields, or with neutral ones, the analysis returns.
     assert_eq!(stub_of(&with_version(two_units(), "0.10")), None);
-    // The wave 1a: lines by material, `dry`, `Hu` and the lines of the water.
+    // The wave 1a (lines by material, `dry`, `Hu` and the lines of the water) landed: no stub, the analysis returns.
     let named = |m: &mut Value| {
         m["water"]["piezometrics"] = json!([own_line()]);
         m["materials"][1]["piezometric"] = json!("colgada");
     };
-    let cases: Vec<(&str, &str, Mutation)> = vec![
-        ("a named line", "AG-W1a", Box::new(named)),
+    let landed: Vec<(&str, Mutation)> = vec![
+        ("a named line", Box::new(named)),
         (
             "dry",
-            "AG-W1a",
             Box::new(|m| m["materials"][0]["piezometric"] = json!("dry")),
         ),
-        (
-            "hu 0.5",
-            "AG-W1a",
-            Box::new(|m| m["materials"][0]["hu"] = json!(0.5)),
-        ),
+        ("hu 0.5", Box::new(|m| m["materials"][0]["hu"] = json!(0.5))),
         (
             "hu auto",
-            "AG-W1a",
             Box::new(|m| m["materials"][0]["hu"] = json!("auto")),
         ),
+        // AG-W1b-b landed (the excess of `B̄`): a `bbar` with a fill or with a marked `udl` is analyzed.
         (
             "bbar with fill",
-            "AG-W1b",
             Box::new(|m| {
                 m["materials"][0]["bbar"] = json!(0.5);
                 m["materials"][1]["bbar_fill"] = json!(true);
@@ -957,28 +951,25 @@ fn the_stubs_are_reached_only_with_their_field() {
         ),
         (
             "bbar with a marked udl",
-            "AG-W1b",
             Box::new(|m| {
                 m["materials"][0]["bbar"] = json!(0.5);
                 m["loads"] = json!([{"type": "udl", "x1": 52.0, "x2": 62.0, "q": 20.0, "excess_pore_pressure": true}]);
             }),
         ),
-        (
-            "a grid",
-            "AG-W1c",
-            Box::new(|m| {
-                m["water"]["pore_grids"] = json!([grid("g1")]);
-                m["materials"][0]["pore_grid"] = json!("g1");
-            }),
-        ),
     ];
-    for (name, wave, edit) in cases {
+    for (name, edit) in landed {
         let mut doc = with_version(two_units(), "0.10");
         edit(&mut doc);
-        let stub = stub_of(&doc).unwrap_or_else(|| panic!("{name} must reach a stub"));
+        assert_eq!(stub_of(&doc), None, "{name} is analyzed since AG-W1a");
         assert!(
-            stub.contains(&format!("not yet implemented: {wave}")),
-            "{name}: expected {wave}, got {stub:?}"
+            analyze_json(&doc.to_string()).is_ok(),
+            "{name} must be analyzed, not rejected"
         );
     }
+    // AG-W1b-g: the query of a pressure grid landed (F10.4): no stub. The analysis returns, with a report or with an error
+    // (the base of the surface may be outside this grid), but it does not panic.
+    let mut doc = with_version(two_units(), "0.10");
+    doc["water"]["pore_grids"] = json!([grid("g1")]);
+    doc["materials"][0]["pore_grid"] = json!("g1");
+    assert_eq!(stub_of(&doc), None, "a grid is analyzed since AG-W1b-g");
 }

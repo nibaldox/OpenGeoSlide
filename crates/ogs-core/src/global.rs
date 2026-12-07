@@ -80,8 +80,10 @@ fn rho(pm: &PreparedModel, region: usize, depth: f64, y: f64) -> f64 {
     if !(depth > 0.0 && m.unit_weight > 0.0) {
         return f64::INFINITY;
     }
-    // F10.6: the ranking of the regions still takes `ru` as the only source of pressure (AG-W1a).
-    crate::pore::guard_consumer(pm, "region ranking");
+    // D2 of X54 §2.3: the ranking of the regions is a heuristic of order (`σ′v = γ·z·(1 − ru)`), not a pore pressure of an
+    // equilibrium: it reads `ru` and no line, in v0.9 and in v0.10 alike (the FS never takes its value; it only decides which
+    // region the global search samples first). So it is not a consumer of F10.6, and the lines, `Hu` and `dry` leave it as it
+    // is. The tests of `ag_w1a_consumers` pin that.
     let sigma_v = m.unit_weight * depth * (1.0 - m.ru.unwrap_or(0.0));
     let tau = match &m.law {
         StrengthLaw::Linear => {
@@ -1225,5 +1227,56 @@ mod tests {
             "A9 {}",
             serde_json::json!({"best": best, "head": head, "start": probe::take_start(), "stats": g})
         );
+    }
+}
+
+#[cfg(test)]
+mod w1a_ranking {
+    //! AG-W1a, F10.6 and D2 of X54 §2.3: the ranking of the regions is a heuristic of order that reads `ru` and no line.
+
+    use super::rho;
+    use crate::geometry::PreparedModel;
+    use crate::model::Model;
+    use serde_json::{Value, json};
+
+    fn pm(edit: impl FnOnce(&mut Value)) -> PreparedModel {
+        let mut doc = json!({
+            "format": "opengeoslide", "version": "0.10", "units": "SI",
+            "materials": [{"id": "a", "name": "A", "model": "mohr_coulomb", "unit_weight": 20.0, "unit_weight_sat": 22.0,
+                           "cohesion": 5.0, "friction_angle": 30.0}],
+            "regions": [{"material": "a", "polygon": [[0, 0], [0, 10], [10, 10], [10, 0]]}],
+            "water": {"unit_weight": 9.81, "piezometric_line": [[0, 6.0], [10, 6.0]],
+                      "piezometrics": [{"id": "own", "line": [[0, 3.0], [10, 8.0]]}]},
+            "slope": {"direction": "right_to_left"},
+            "analysis": {}
+        });
+        edit(&mut doc);
+        let model: Model = serde_json::from_value(doc).unwrap();
+        PreparedModel::new(&model).unwrap()
+    }
+
+    /// An own line, `dry` or `Hu` do not move the ranking: it is the one of the model with the default line only, bit for
+    /// bit. A material with `ru` is the only one that changes it.
+    #[test]
+    fn the_ranking_does_not_read_lines_and_does_not_stop_with_them() {
+        let plain = rho(&pm(|_| {}), 0, 4.0, 6.0);
+        for field in [
+            json!({"piezometric": "own"}),
+            json!({"piezometric": "dry"}),
+            json!({"hu": "auto"}),
+        ] {
+            let with = pm(|d| {
+                for (k, v) in field.as_object().unwrap() {
+                    d["materials"][0][k] = v.clone();
+                }
+            });
+            assert_eq!(
+                rho(&with, 0, 4.0, 6.0).to_bits(),
+                plain.to_bits(),
+                "{field}"
+            );
+        }
+        let ru = pm(|d| d["materials"][0]["ru"] = json!(0.4));
+        assert!(rho(&ru, 0, 4.0, 6.0) < plain);
     }
 }

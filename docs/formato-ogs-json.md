@@ -4522,6 +4522,14 @@ Sin fallidas, los tres campos no se serializan y la salida es la de antes, byte 
 conteo). Además, la causa de una fallida (`failures[].reason` y `samples.failure`) es la razón del estado del método, por
 ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
 
+Con grillas de presión (F10.4) una muestra que no se puede evaluar lleva una de dos causas, con el estado `invalid`:
+`pore_grid_outside` (la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de una
+grilla con `outside: "error"`; es el mismo motivo de la superficie fija y de la búsqueda) y `pore_grid_invalid` (la grilla no se
+pudo evaluar en esa muestra: la spline no es numéricamente fiable allí; solo esa muestra falla y el análisis sigue, a diferencia de
+una superficie fija o una búsqueda, donde un fallo de la grilla es un `InvalidModel`). Con `outside: "extrapolate"` las muestras
+extrapoladas **no llevan aviso por muestra**: el aviso `pore_grid_extrapolated` (y `pore_grid_extrapolated_count`) va en el
+resultado determinista, el del modelo con los valores nominales, y no en el bloque probabilístico.
+
 ### Códigos
 
 | código | tipo | cuándo |
@@ -4733,6 +4741,173 @@ Spencer no debe leerse sin sus cotas: el aviso `pof_failed_sensitive` lo señala
 ```
 
 
+## v0.10: presión de poros por material (líneas propias, `dry`, `hu` y γsat por tramo)
+
+Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **una** fuente (contrato
+`briefs/10_CONTRATOS_AG.md`, F10.2, F10.3 y F10.6; la ola AG-W1a). Los campos exigen `"version": "0.10"`
+([Compuerta de versión](#compuerta-de-versión)); un documento sin ellos da la misma salida que antes, byte a byte.
+
+```jsonc
+"water": {
+  "unit_weight": 9.81,
+  "piezometric_line": [[0, 6], [260, 6]],                                  // la línea por defecto (v0.9): u por defecto y agua libre
+  "piezometrics": [{ "id": "colgado_A", "line": [[0, 6], [60, 25], [138, 110]] }]   // líneas propias, con id
+},
+"materials": [{ …, "piezometric": "colgado_A" | "dry", "hu": 0.5 | "auto" }]
+```
+
+- **Una fuente por material.** `ru`; la línea por defecto (si el material no dice nada); una línea propia
+  (`piezometric: "<id>"`); o `piezometric: "dry"` (`u = 0`). Sin línea por defecto ni propia, `u = 0`. Un material con `ru` y sin
+  campos de la 0.10 usa `ru` aunque exista la línea por defecto (la regla de la 0.9). `piezometric` con `ru` es `InvalidModel`;
+  también un `piezometric` que no es el id de una línea, un id repetido, un id igual a `"dry"` y una línea con menos de 2
+  puntos, no finita o con `x` no creciente (las reglas de la línea por defecto).
+- **`u` desde una línea:** `u = γw·Hu·máx(0, y_línea(x_m) − y_m)` en el punto medio de la base de la dovela, con la línea del
+  material de la base (no se recorta al terreno). Una línea más corta que el modelo se **prolonga en horizontal** hasta los
+  bordes, como la línea por defecto. **Aviso de prolongación:** si el análisis consultó una línea **con nombre**
+  (`water.piezometrics`) fuera de su rango, el informe lleva la nota informativa `piezometric_line_extended` y
+  `results[].extended_piezometrics` trae el id de cada línea prolongada (una vez, en el orden de las dovelas; se omite si no hay
+  ninguna). Se lee sobre las dovelas finales, con el material que el contacto eligió, y solo cuenta la consulta del punto medio de
+  la base de una dovela de suelo. **La línea por defecto no da el aviso**, aunque se prolongue: así un documento de la 0.9 (y un
+  modelo cuya única línea corta es la por defecto) conserva su informe byte a byte; tampoco la da una línea propia idéntica a la
+  por defecto, que se trata como la por defecto (F10.11).
+- **`hu`** es un número en `[0, 1]` o `"auto"` (ausente: 1). Solo con una línea: con `ru`, `pore_grid`,
+  `piezometric: "dry"`, en un material `undrained` o sin ninguna línea (ni propia ni por defecto) es `InvalidModel`. Con `"auto"`,
+  `Hu = cos²α`, con `α` la inclinación de la **secante** de la línea del material entre los bordes de la dovela (como
+  `porePressureHead: "phreatic-correction"` de cSlope y la ec. 58 de SLOPE/W); fuera del rango de la línea (la prolongación
+  horizontal), `α = 0` y `Hu = 1`. `hu: 1` es idéntico bit a bit a su ausencia.
+- **Nodos del rebanado.** Todo vértice de toda línea (la por defecto y las de `water.piezometrics`) es borde de dovela, así que
+  cada línea es recta dentro de cada dovela y la secante de `"auto"` es la del tramo.
+- **Columna γsat, regla «tramo» (F10.2.5).** Cada tramo de la columna (región ∩ dovela) de un material con `unit_weight_sat`
+  pesa γsat bajo **la línea de su propio material** y γ sobre ella: la línea propia, o la por defecto si el material no tiene
+  una; `dry` pesa γ; un material con `pore_grid` usa la línea por defecto si existe, y si no γ; un material con `ru` conserva la
+  regla de la 0.9 (γsat bajo la línea por defecto). El mismo peso lo usan el peso de la dovela, el `σv` del contacto, el
+  centroide del peso y los `σ′v` de las caras y de los refuerzos. Con la línea por defecto como única línea es el peso de
+  siempre.
+- **Agua libre (A3).** Solo `water.piezometric_line` crea agua embalsada (peso, empuje y momentos). Una línea propia por encima del
+  terreno **no** crea agua libre (Slide2: «A Piezometric Line drawn above the External Boundary will NOT define ponded water»);
+  sí da `u` sobre el terreno, sin recortar, como siempre. Si una dovela con agua embalsada encima tiene un material de base
+  que toma su presión de una línea propia, `dry` o una grilla, el informe lleva el aviso informativo `pond_vs_material_line`
+  (en Slide2 un estanque revestido es legítimo). El material de la base es el que **elige el contacto** (se lee sobre las
+  dovelas finales): una base sobre un contacto que termina en un material de la línea por defecto, o con `ru`, no da el aviso, y
+  una que termina en uno con línea propia o `dry` sí lo da.
+- **Una sola función de `u` (F10.6).** La base de la dovela, la elección del material en un contacto, el `σ′v` de SHANSEP, el
+  `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos
+  (`interface`) y el pilote de Ito-Matsui leen la misma regla; ningún consumidor conserva la de la 0.9. En un
+  arrancamiento `interface`, el `σ′v` de un material con `ru` sigue sin contar el agua libre (E14o-4). El orden de las regiones
+  de la búsqueda global es una heurística (`σ′v = γ·z·(1 − ru)`, D2 de X54): no lee ninguna línea, ni en la 0.9 ni ahora.
+- **Pilote de Ito-Matsui con `ru` bajo agua embalsada (D1, E20a §1).** El pilote toma `σ′v = (1 − ru)·(σ_suelo + V)`, con el peso
+  del agua embalsada `V` incluido, igual que el rebanado (`u = ru·σ` sobre un peso que incluye el agua). Antes tomaba
+  `σ_total − ru·σ_suelo`, que dejaba el peso de `V` en `σ′v` sin su `u`. En el ejemplo de la fila
+  `d1_pilote_ru_agua_embalsada` (V013b con `ru = 0,3` y agua a `y = 7`) la fuerza del suelo sobre el pilote pasa de 688,21 a 633,67
+  kN/m (−7,9 %) y el FS de Bishop de 2,9667 a 2,8652 (−3,4 %). Un pilote sin agua embalsada, o en un material sin `ru`, no cambia ni
+  un bit.
+- **M2.** `target: { "water": "piezometric_shift", "piezometric": "<id>" }` desplaza esa línea (su `u` y su columna γsat) y no la
+  por defecto.
+- Las grillas de presión (`pore_grid`) y el exceso de presión `bbar` tienen su apartado, a continuación.
+
+## v0.10: grillas de presión de poros (consulta, `outside` y el aviso)
+
+Un material con `pore_grid: "<id>"` toma su `u` de la grilla `water.pore_grids[<id>]` (contrato `briefs/10_CONTRATOS_AG.md`,
+F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpolación `tin` y `tps` es la de AG-W1c).
+
+```jsonc
+"water": {
+  "unit_weight": 9.81,
+  "piezometric_line": [[0, 8], [44, 8]],          // opcional: con ella, u = 0 sobre la línea
+  "pore_grids": [{ "id": "g13", "quantity": "pore_pressure", "interpolation": "tps",
+                   "outside": "extrapolate", "points": [[11.5, 4.5, 125], [11.5, 5.3, 100], …] }]
+},
+"materials": [{ …, "pore_grid": "g13" }]
+```
+
+- **La consulta.** Se interpola la cantidad declarada en `(x_m, y_m)`, el punto medio de la base de la dovela (la cuerda), y
+  se convierte: `total_head` → `u = γw·(H − y_m)`; `pressure_head` → `u = γw·hp`; `pore_pressure` → `u = p`. Después se
+  recorta: `u < 0` → `u = 0` (no hay succión en la 0.10).
+- **Con línea por defecto.** Sobre `water.piezometric_line` es `u = 0` y la grilla ni se consulta; bajo ella, la grilla (la
+  regla de Slide2 con *Water Table*). Una base justo sobre la línea (`y_m ≥ y_línea`) es `u = 0`. Sin línea por defecto la
+  grilla responde en todo punto.
+- **`outside`** (por omisión `error`) decide qué pasa cuando el punto consultado cae fuera de la envolvente convexa de los
+  puntos:
+  - `error`: la superficie no es válida, con el motivo `pore_grid_outside`. En una superficie fija el análisis termina en
+    `NoValidSurface: pore_grid_outside: …`; en una búsqueda la candidata se **descarta y se cuenta**, y si se descartan todas
+    el mensaje de la búsqueda lo dice (`; K quedan fuera de la envolvente de una grilla de presiones, pore_grid_outside`). Una
+    base fuera de la envolvente solo invalida la superficie si su dovela queda en el bloque analizado (E10a′), como una base
+    sin material.
+  - `extrapolate` (solo con `tps`; con `tin` es un error de validación): se evalúa la spline y el resultado lleva el aviso
+    informativo `pore_grid_extrapolated`, que sale exactamente cuando el motor contó al menos una consulta fuera. Slide2
+    extrapola sin avisar («Values outside the pore pressure grids will be extrapolated»); OpenGeoSlide lo exige declarado.
+- **El fallo de la grilla no es `outside`.** Si la grilla no se puede evaluar en un punto (la spline no es numéricamente
+  fiable allí, o el punto cae fuera del dominio seguro de sus predicados exactos), el análisis termina en `InvalidModel` con el
+  texto de la grilla, también en una búsqueda (que se aborta en vez de descartar la candidata). Nunca se convierte en
+  `u = 0`.
+- **Los consumidores** leen la misma regla (F10.6): la base de la dovela, la elección del material en un contacto (cada
+  candidato con su grilla; un candidato cuya grilla no cubre la base es `pore_grid_outside`, no `u = 0`), el `σ′v` de SHANSEP,
+  el `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento `interface` de
+  anclajes y clavos y el pilote de Ito-Matsui. En los consumidores que leen un **punto** (caras y refuerzos) la consulta que no
+  tiene respuesta (fuera de la envolvente con `error`, o un fallo de la grilla) da internamente una presión no finita, nunca
+  cero (E20d, E20h), y el motivo llega a la superficie: un anclaje o clavo `interface` cuyo punto no tiene respuesta, en una
+  superficie que lo cruza, la deja inválida con el motivo `pore_grid_outside` (o el error de la grilla, si es un fallo
+  numérico) y en la búsqueda la candidata se descarta y se cuenta, como con una base; el pilote se rechaza con un
+  `InvalidModel` que nombra la grilla y el motivo (no a S/D); el diagnóstico de E13k sale como
+  `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
+  Simpson con 32 paneles), no la forma cerrada de una línea. Simpson es exacta en la cara solo si `u > 0` en toda la cara o si
+  está la línea por defecto (la integral se corta en la línea: sobre ella `u = 0`, sin quiebre dentro del intervalo); cuando la grilla cruza `u = 0` dentro de la
+  cara sin la línea por defecto, el recorte de `u < 0` a 0 es un quiebre que la regla no conoce.
+- **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
+  no γ.
+- **Aviso informativo `pore_grid_extrapolated`** (`nota`; registrado en `acceptance.rs`, `warnings.ts` y el diferencial):
+  alguna base se extrapoló con la spline por la política `extrapolate`. El conteo va en `results[].pore_grid_extrapolated_count`
+  (entero; las bases de la superficie cuya presión respondió la spline desde fuera de la envolvente; se omite si vale 0, así que un
+  informe sin extrapolación es el de siempre byte a byte). Cuenta solo bases: un consumidor de un punto (cara, refuerzo) no tiene
+  notas. El texto del aviso en la web muestra el número.
+
+## v0.10: exceso de presión por carga no drenada (B̄: `bbar`, `bbar_fill` y `excess_pore_pressure`)
+
+Desde el formato 0.10 un material puede generar exceso de presión de poros bajo una carga que no drena (contrato
+`briefs/10_CONTRATOS_AG.md`, F10.5 y E20a §2; la ola AG-W1b-b). Los campos exigen `"version": "0.10"`
+([Compuerta de versión](#compuerta-de-versión)); un documento sin ellos, o con valores neutros, da la misma salida que antes,
+byte a byte.
+
+```jsonc
+"materials": [
+  { …, "bbar": 1.0 },                         // B̄ ∈ [0, 1] del material cuya BASE recibe el Δσv (ausente: 0)
+  { …, "bbar_fill": true }                    // su peso genera exceso (el relleno de la segunda etapa; ausente: false)
+],
+"loads": [{ "type": "udl", …, "excess_pore_pressure": true }]    // solo en `udl` (ausente: false)
+```
+
+- **Δσv de la dovela** (`Δσv = peso de los tramos de los materiales bbar_fill de la columna / ancho + q de las udl marcadas`):
+  - el peso de los tramos de la columna (región ∩ dovela) de los materiales con `bbar_fill`, desde el punto medio de la base
+    hasta el terreno, con los **mismos γ y γsat** que el peso de la dovela (γsat bajo la línea del material de cada tramo,
+    F10.2.5), dividido por el ancho;
+  - más el `q` de cada `udl` con `excess_pore_pressure: true` que actúa sobre la dovela (`q` por el solape de la `udl` con la
+    dovela, sobre el ancho: la carga vertical).
+
+  Sin sismo, sin agua embalsada y sin cargas lineales.
+- **Δu = B̄(material de la base)·Δσv**, **aditivo** sobre la `u` inicial de cualquier fuente: una línea con `Hu`, una línea
+  propia, `ru` (A2; la fila V104d lo verifica con `ru = 0,4` en el relleno) y una grilla (F10.4). `Hu` no escala el exceso.
+  `bbar` en un material `undrained` es `InvalidModel` (solo el motor).
+- **Regla de zona (E20a §2).** No hay exceso donde la `u` inicial de la base es ≤ 0, **para el relleno y para las cargas**: una
+  base sobre la línea de su material no recibe nada (el material no está saturado; Slide2, consejos 2 y 4 de *B-bar analysis
+  modelling tips*, y SLOPE/W §6.4). Con `ru` la `u` inicial es `ru·σv`.
+- **Sobre una grilla (F10.4).** El exceso se suma a la `u` de la grilla **después** del recorte de `u < 0`, y la regla de zona
+  lee la `u` de la grilla en ese punto: donde la grilla da `u ≤ 0` (o la línea por defecto queda sobre la base) no hay exceso, ni
+  del relleno ni de las cargas. Los consumidores de un punto lo suman igual (caras de E13k, anclajes y clavos, pilote). En una
+  cara de E13k la fuerza del exceso es `∫ B̄·Δσv(y) dy` sobre la parte del tramo donde la grilla tiene presión, que no es
+  necesariamente un tramo bajo un nivel: se halla por bisección sobre la grilla, 64 semi-paneles por tramo.
+- **Contacto.** En una base a lo largo del contacto de dos materiales, cada candidato lleva su propia `u` **completa**
+  (inicial más exceso, con su B̄ y su regla de zona) y se elige el más débil.
+- **Salida.** `slices[].pore_excess` es el Δu que `pore_pressure` ya incluye; se serializa solo si es distinto de 0.
+- **Identidad.** `bbar: 0`, `excess_pore_pressure: false` y un `bbar_fill` sin ningún material con `bbar > 0` no cambian ni un
+  bit del informe.
+- **Todos los consumidores de `u` ven el exceso** (F10.6): la base de la dovela, el contacto, `σ′v` de SHANSEP, `σ′n` del lazo
+  de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos y el pilote de
+  Ito-Matsui. Los consumidores que leen la presión en un punto (caras y refuerzos) usan la misma regla en ese punto: `Δσv` es el
+  peso del relleno **sobre el punto** más el `q` de las `udl` marcadas que cubren su abscisa, y la regla de zona lee la `u`
+  inicial del punto.
+- **No es el B̄ del desembalse.** `analysis.rapid_drawdown.method: "bbar"` usa `materials[].bbar` como el B̄ de la **descarga**
+  (`u = u_antes − B̄·γw·Δh`); con `rapid_drawdown` se rechazan `bbar_fill` y `excess_pore_pressure` (E20b §1).
+
 ## v0.10: desembalse rápido (`analysis.rapid_drawdown`)
 
 El desembalse rápido (contrato `briefs/10_CONTRATOS_AG.md`, E20b; USACE EM 1110-2-1902, ap. G) analiza cada superficie
@@ -4839,8 +5014,8 @@ estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5)
 cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
 etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas y con los tres métodos de desembalse, **también `bbar`**
 (E20i §1: `u = 0` antes de elegir el material de un contacto y de evaluar SHANSEP, sin alterar la `u` de los demás
-materiales); con `unit_weight_sat` se rechaza con desembalse, porque su
-regla de peso (F10.2.5) aún no está.
+materiales); con `unit_weight_sat` se rechaza con desembalse, porque la
+regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry` pesa γ).
 
 **El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
 cada tramo de la columna se calcula como en la etapa 1: `unit_weight_sat` bajo la línea de **antes** y `unit_weight` sobre
@@ -5073,7 +5248,7 @@ circulares y no circulares.
 }
 ```
 
-El relleno seco con `unit_weight_sat` se rechaza: su regla de peso (F10.2.5, `dry` pesa γ) es AG-W1a.
+El relleno seco con `unit_weight_sat` se rechaza con desembalse: sin él `dry` pesa γ (F10.2.5), pero con desembalse el peso de las etapas siguientes usa la línea de antes del descenso (E20g §1) y esa regla no está definida para un material seco con γsat. Es una decisión pendiente, no una pieza que falte.
 
 <!-- ogs-fragmento base=desembalse-usace-g5-dry ruta=materials.1.unit_weight_sat esperado=error:materials[1]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
 ```json
@@ -5100,7 +5275,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
-| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
+| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat` | no |
 | `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | sí |
 | `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | sí |
 | `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | sí |

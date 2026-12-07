@@ -193,7 +193,7 @@ pub(crate) const ZERO_SLICE: Slice = Slice {
 };
 
 /// Reasons a circle cannot be sliced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SurfaceError {
     #[error("the circle does not intersect the ground")]
     NoIntersection,
@@ -210,6 +210,27 @@ pub enum SurfaceError {
     /// F10.4: the base of a slice is outside the convex hull of a pressure grid whose `outside` is `error`.
     #[error("the base of a slice is outside the hull of a pressure grid (pore_grid_outside)")]
     PoreGridOutside,
+    /// F10.4, E20h: a pressure grid could not be evaluated at a point (the spline is not reliable there, a point outside the
+    /// safe domain of the exact predicates). It is a model error, `InvalidModel` naming the grid, and it is **not** an
+    /// `outside`: the analysis propagates it and the search aborts with it instead of discarding the candidate.
+    #[error("{0}")]
+    PoreGridInvalid(String),
+}
+
+impl SurfaceError {
+    /// The surface error of a failed pressure query (F10.4): `outside` makes the surface invalid and a numerical failure of
+    /// the grid is a model error that keeps its message.
+    pub(crate) fn from_pore(failure: crate::pore::PoreFailure) -> Self {
+        match failure {
+            crate::pore::PoreFailure::Outside => SurfaceError::PoreGridOutside,
+            crate::pore::PoreFailure::Invalid(error) => {
+                SurfaceError::PoreGridInvalid(match error {
+                    crate::OgsError::InvalidModel(message) => message,
+                    other => other.to_string(),
+                })
+            }
+        }
+    }
 }
 
 /// Informative note (contract E10a, code `truncated_mass`): only the main soil block was analysed.
@@ -236,6 +257,9 @@ pub struct SlicedSurface {
     pub slices: Vec<Slice>,
     /// Stable note codes (contract E6). `"truncated_mass"` when the surface was truncated to its main block.
     pub notes: Vec<String>,
+    /// F10.4: the bases of the slices of the surface that a `tps` grid with `outside: "extrapolate"` answered from outside
+    /// its hull: the count behind the note `pore_grid_extrapolated`, which is in `notes` exactly when it is above 0.
+    pub pore_grid_extrapolated: usize,
 }
 
 /// Soil blocks of a toe-first sequence: maximal runs of soil slices, as `(start, end)` with `end` exclusive.
@@ -590,19 +614,27 @@ pub fn slice_surface_cracked(
     if block_air.iter().filter(|&&a| !a).count() < MIN_SOIL_SLICES {
         return Err(SurfaceError::TooFewSlices);
     }
-    if block_unsupported.iter().any(|&u| u) {
-        return Err(SurfaceError::NoMaterial);
+    let unsupported_in_block = block_unsupported.iter().filter(|&&u| u).count();
+    if unsupported_in_block > 0 {
+        // A base outside the hull of a grid with `outside: "error"` is marked like a base without material (it only counts
+        // if it stays in the analysed block); when every marked base is of that kind the reason is `pore_grid_outside`.
+        return Err(if unsupported_in_block <= block_notes.grid_outside {
+            SurfaceError::PoreGridOutside
+        } else {
+            SurfaceError::NoMaterial
+        });
     }
     let mut notes = match (truncated, driving) {
         (false, _) => Vec::new(),
         (true, true) => vec![TRUNCATED_DRIVING_MASS.to_string()],
         (true, false) => vec![TRUNCATED_MASS.to_string()],
     };
-    // F10.8: the informative notes of the pore pressure (`pond_vs_material_line`, `pore_grid_extrapolated`).
+    // F10.8: the informative note of the grids (`pore_grid_extrapolated`); the ones of the lines are read on the final slices (`pore::surface_notes`).
     notes.extend(block_notes.codes());
     Ok(SlicedSurface {
         slices: block,
         notes,
+        pore_grid_extrapolated: block_notes.grid_extrapolated,
     })
 }
 
@@ -683,8 +715,11 @@ fn build_slices_cracked(
         }
     }
     let built = slice_span(pm, surface, p, q, &tramo.breaks, n, loads)?;
-    // Degenerate case (E2): every slice has its base above the ground, so there is no soil to slide.
-    if !built.slices.iter().any(|s| s.weight > 0.0) {
+    // Degenerate case (E2): every slice has its base above the ground, so there is no soil to slide. A base outside the hull
+    // of a grid with `outside: "error"` is marked without weight too (F10.4, `slice_span`), but it is soil: when there is one
+    // the surface is not above the ground, and the reason (`pore_grid_outside`, E10a′) is judged with the analysed block in
+    // `slice_surface_cracked`, like the one of a surface that has some weight (review H, H-01).
+    if built.pore_notes.grid_outside == 0 && !built.slices.iter().any(|s| s.weight > 0.0) {
         return Err(SurfaceError::AboveGround);
     }
     Ok((built, tramo))
@@ -875,7 +910,7 @@ fn slice_span(
         let weight = width * col;
         let sigma_v = col;
         // F10.6: the single function of `u` per material (the rule of v0.9, bit for bit, without v0.10 fields).
-        let base = crate::pore::material_pressure(
+        let base = match crate::pore::material_pressure(
             &crate::pore::BaseQuery {
                 pm,
                 edges,
@@ -887,8 +922,35 @@ fn slice_span(
                 u_initial: 0.0,
             },
             &mut pore_notes,
-        )
-        .map_err(|_| SurfaceError::PoreGridOutside)?;
+        ) {
+            Ok(base) => base,
+            // F10.4: a base outside the hull of a grid with `outside: "error"` is an error of the surface only if the slice
+            // stays in the analysed block (E10a′), like a base without material: it is marked here (and counted in the
+            // notes) and judged with the block. A numerical failure of the grid is a model error at once.
+            Err(crate::pore::PoreFailure::Outside) => {
+                slices.push(Slice {
+                    x_left: xl,
+                    x_right: xr,
+                    y_base_left: yl,
+                    y_base_right: yr,
+                    y_top_mid,
+                    width,
+                    alpha,
+                    base_length,
+                    weight: 0.0,
+                    cohesion: 0.0,
+                    tan_phi: 0.0,
+                    pore_pressure: 0.0,
+                    material: mat,
+                    joint_theta,
+                    ..ZERO_SLICE
+                });
+                air_flags.push(false);
+                unsupported.push(true);
+                continue;
+            }
+            Err(failure) => return Err(SurfaceError::from_pore(failure)),
+        };
         let (pore_pressure, pore_excess) = (base.u, base.excess);
 
         // E12b: seismic force and surface loads, resolved on this soil slice. Skipped in a model without them.
@@ -1055,12 +1117,13 @@ pub(crate) fn resolve_contact(
     slice: &mut Slice,
     pond: f64,
     kv: f64,
+    udls: &[crate::loads::Udl],
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
-) {
+) -> Result<(), SurfaceError> {
     let y_base_mid = 0.5 * (slice.y_base_left + slice.y_base_right);
     if slice.y_top_mid - y_base_mid <= pm.tol() {
-        return;
+        return Ok(());
     }
     let x = 0.5 * (slice.x_left + slice.x_right);
     pm.column(x, column, scratch);
@@ -1072,7 +1135,7 @@ pub(crate) fn resolve_contact(
         .filter(holds_under)
         .any(|&(_, _, mat)| mat == above)
     {
-        return;
+        return Ok(());
     }
     let Some(below) = column
         .iter()
@@ -1080,30 +1143,63 @@ pub(crate) fn resolve_contact(
         .map(|&(_, _, mat)| mat)
         .next()
     else {
-        return;
+        return Ok(());
     };
-    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it), unless the stage
-    // of a rapid drawdown gives the material its own `u` (E20c §4: `piezometric: "dry"`, the B̄ of the drawdown).
-    crate::pore::guard_consumer(pm, "contact");
+    // F10.6: the pressure of each candidate of the contact is the single function of `u` (`pore::material_pressure`), unless
+    // the stage of a rapid drawdown gives the material its own `u` (E20c §4: `piezometric: "dry"`, the B̄ of the drawdown).
     let stage_u = |mat: usize| {
         pm.stage_u
             .as_ref()
             .and_then(|rule| rule.pressure(pm, mat, x, y_base_mid, slice.y_top_mid))
     };
-    // The `σv` of the column is the one of the weight of the slice (the line of the weight, E20g §1); the ponded water
-    // of the stage is added apart, as every stage has its own.
-    let col = column_stress(
-        pm,
-        column,
-        y_base_mid,
-        slice.y_top_mid,
-        pm.weight_piezometric_y(x),
-    );
+    // The `σv` of the column is the one of the weight of the slice (the line of the weight, E20g §1, and the pieces by
+    // material of F10.2.5); the ponded water of the stage is added apart, as every stage has its own.
+    let edges = crate::pore::SliceEdges {
+        x_left: slice.x_left,
+        x_right: slice.x_right,
+        y_base_left: slice.y_base_left,
+        y_base_right: slice.y_base_right,
+        y_top_mid: slice.y_top_mid,
+    };
+    let col = crate::pore::column_stress(pm, edges, column, pm.weight_piezometric_y(x));
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
     let sigma = sigma_v * slice.alpha.cos().powi(2);
     // F8.8: each candidate is evaluated with its base law, at the α and the θb of the slice.
     let theta_b = slice.joint_theta_b(pm.sliding);
+    // The initial `u` of a candidate at this base, with its own material (F10.2, F10.3), the excess of `B̄` (F10.5) and the
+    // `ru` of the material: `ru·σv` of the column without the ponded water, which is added apart.
+    // F10.4: a candidate whose grid gives no pressure at this base (outside the hull with `outside: "error"`, or a numerical
+    // failure) is never read as `u = 0`: the failure is kept, the comparison below is moot (a `NaN` strength) and the contact
+    // returns it as the error of the surface.
+    let failure: std::cell::RefCell<Option<crate::pore::PoreFailure>> =
+        std::cell::RefCell::new(None);
+    let single = |mat: usize| -> crate::pore::BasePressure {
+        // The notes of the base (the counts of a grid) belong to the slicing: the contact only chooses the material and keeps no
+        // note of its own. The notes of the lines (`pond_vs_material_line`, the extension of a line) are read afterwards, on the
+        // material that it chose (`pore::surface_notes`).
+        let mut notes = crate::pore::PoreNotes::default();
+        crate::pore::material_pressure(
+            &crate::pore::BaseQuery {
+                pm,
+                edges,
+                material: mat,
+                column,
+                udls,
+                piezo: pm.piezometric_y(x),
+                sigma_v: col,
+                u_initial: 0.0,
+            },
+            &mut notes,
+        )
+        .unwrap_or_else(|f| {
+            failure.borrow_mut().get_or_insert(f);
+            crate::pore::BasePressure {
+                u: f64::NAN,
+                excess: 0.0,
+            }
+        })
+    };
     let pressure = |mat: usize| {
         if let Some((u, _)) = stage_u(mat) {
             return u;
@@ -1112,11 +1208,9 @@ pub(crate) fn resolve_contact(
         if mat == above {
             slice.pore_pressure + m.ru.map_or(0.0, |ru| ru * pond / slice.width)
         } else if let Some(ru) = m.ru {
-            ru * col + ru * pond / slice.width
-        } else if let Some(z) = pm.piezometric_y(x) {
-            pm.gamma_w * (z - y_base_mid).max(0.0)
+            single(mat).u + ru * pond / slice.width
         } else {
-            0.0
+            single(mat).u
         }
     };
     let strength = |mat: usize| {
@@ -1139,16 +1233,18 @@ pub(crate) fn resolve_contact(
             }
         }
     };
-    if strength(below) < strength(above) {
+    let weaker = strength(below) < strength(above);
+    if let Some(f) = failure.take() {
+        return Err(SurfaceError::from_pore(f));
+    }
+    if weaker {
         // With a `u` of the stage there is no pond term to add (no `ru` with a drawdown): the value is the whole `u`.
-        let pore_pressure = match stage_u(below) {
-            Some((u, _)) => u,
-            None => match pm.materials[below].ru {
-                Some(ru) => ru * col,
-                None => pm
-                    .piezometric_y(x)
-                    .map_or(0.0, |z| pm.gamma_w * (z - y_base_mid).max(0.0)),
-            },
+        let (pore_pressure, pore_excess) = match stage_u(below) {
+            Some((u, _)) => (u, 0.0),
+            None => {
+                let base = single(below);
+                (base.u, base.excess)
+            }
         };
         slice.material = below;
         (slice.cohesion, slice.tan_phi) =
@@ -1156,7 +1252,9 @@ pub(crate) fn resolve_contact(
                 .fixed_or_zero();
         // PondTerms adds ru·pond/b afterwards.
         slice.pore_pressure = pore_pressure;
+        slice.pore_excess = pore_excess;
     }
+    Ok(())
 }
 
 /// Adds the line loads to the soil slices of a span (E12f).
@@ -1229,8 +1327,6 @@ fn soil_centroid(
     let width = s.xr - s.xl;
     let offset = width / (2.0 * 3.0_f64.sqrt());
     let xm = 0.5 * (s.xl + s.xr);
-    // F10.2.5: the weight of the centroid still takes `γsat` under the default line (AG-W1a moves it).
-    crate::pore::guard_consumer(pm, "centroid");
     let (mut mass, mut moment) = (0.0_f64, 0.0_f64);
     for x in [xm - offset, xm + offset] {
         let y_base = s.y_base_left + (s.y_base_right - s.y_base_left) * (x - s.xl) / width;
@@ -1251,7 +1347,11 @@ fn soil_centroid(
                     moment += gamma * 0.5 * (b * b - a * a);
                 }
             };
-            match (m.unit_weight_sat, piezo) {
+            // F10.2.5: the level of `γsat` is the line of the material of the piece (rule «tramo»).
+            match (
+                m.unit_weight_sat,
+                crate::pore::piece_level(pm, mat, x, piezo),
+            ) {
                 (Some(gs), Some(z)) => {
                     piece(lo, hi.min(z).max(lo), gs);
                     piece(lo.max(z).min(hi), hi, m.unit_weight);
@@ -1458,8 +1558,9 @@ fn face_side(
 ) -> Option<FaceSide> {
     let mut column = Vec::with_capacity(8);
     let mut scratch = Vec::with_capacity(8);
-    // F10.6: the water of the face is still the rule of v0.9 (AG-W1a moves it).
-    crate::pore::guard_consumer(pm, "interslice face");
+    // F10.6: the water of the face is read through the single rule of `u` (`pore::point_water`) and the excess of `B̄`
+    // at each point of the face (F10.5, `pore::face_load` and the weight of the fill above the point).
+    let load_q = crate::pore::face_load(pm, x_in);
     pm.column(x_in, &mut column, &mut scratch);
     let top = match top {
         Some(top) => top,
@@ -1488,6 +1589,8 @@ fn face_side(
     let (mut cohesion_force, mut tan_sum, mut soil, mut water) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let mut sigma_v = 0.0_f64;
+    // F10.5: the weight of the fill (`bbar_fill`) above the interval, the part of `Δσv` that grows with the depth.
+    let mut fill_v = 0.0_f64;
     let mut invalid_shansep = None;
     let mut overburden = 0.0_f64;
     for &(lo, hi, mat) in &intervals {
@@ -1495,9 +1598,21 @@ fn face_side(
         let length = hi - lo;
         soil += length;
         let stage_water = stage.and_then(|rule| rule.water(pm, mat, x, top));
+        // The internal water of the material on this face when no stage gives it: `ru`, a line with its `Hu` or nothing.
+        let own_water = match stage_water {
+            Some(_) => crate::pore::PointWater::None,
+            None => crate::pore::point_water(pm, mat, x, x_in),
+        };
+        // The excess of `B̄` on this material (F10.5): the `q` of the loads over the face when the material has `B̄`, and
+        // no stage gives it its own `u` (`B̄` and a drawdown exclude each other, E20b §1).
+        let (bbar, fills) = crate::pore::bbar_of(pm, mat);
+        let excess = load_q.filter(|_| bbar > 0.0 && stage_water.is_none());
         // Pieces of constant unit weight, top first: above and below the level of `γsat` when `unit_weight_sat`
-        // applies (as in the weight of the slice), the whole interval otherwise.
-        let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, weight_piezo) {
+        // applies (as in the weight of the slice: the line of the material of the piece), the whole interval otherwise.
+        let pieces: [(f64, f64, f64); 2] = match (
+            m.unit_weight_sat,
+            crate::pore::piece_level(pm, mat, x, weight_piezo),
+        ) {
             (Some(sat), Some(z)) => {
                 let split = z.clamp(lo, hi);
                 [(split, hi, m.unit_weight), (lo, split, sat)]
@@ -1542,15 +1657,29 @@ fn face_side(
                     let u = match stage_water {
                         Some(StageWater::Dry) => 0.0,
                         Some(StageWater::Line(z)) => pm.gamma_w * (z - y).max(0.0),
-                        None => {
-                            if let Some(ru) = m.ru {
-                                ru * sigma_v_y
-                            } else if let Some(z) = piezo {
-                                pm.gamma_w * (z - y).max(0.0)
-                            } else {
-                                0.0
+                        None => match own_water {
+                            crate::pore::PointWater::Ru(ru) => ru * sigma_v_y,
+                            crate::pore::PointWater::Line { z, hu } => {
+                                pm.gamma_w * hu * (z - y).max(0.0)
                             }
+                            // F10.4: the grid at the point; `NaN` (never 0) if it gives no pressure there.
+                            crate::pore::PointWater::Grid(grid) => grid.u_at(y),
+                            crate::pore::PointWater::None => 0.0,
+                        },
+                    };
+                    // F10.5: the excess of `B̄` at the point, where the initial pressure is positive (E20a §2).
+                    let u = match excess {
+                        Some(q) if u > 0.0 => {
+                            let mut fill_y = fill_v;
+                            for &(p_lo, p_hi, gamma) in &pieces {
+                                let above = p_hi - p_lo.max(y);
+                                if fills && above > 0.0 {
+                                    fill_y += gamma * above;
+                                }
+                            }
+                            u + bbar * (q + fill_y)
                         }
+                        _ => u,
                     };
                     let tau = crate::strength::face_tau(m, sigma_v_y - u, y);
                     cohesion_force += tau * step;
@@ -1569,24 +1698,56 @@ fn face_side(
             }
             let line = match stage_water {
                 Some(StageWater::Dry) => None,
-                Some(StageWater::Line(z)) => Some(z),
-                None => {
-                    if let Some(ru) = m.ru {
+                Some(StageWater::Line(z)) => Some((z, 1.0)),
+                None => match own_water {
+                    crate::pore::PointWater::Ru(ru) => {
                         water += ru * (sigma_v * len + 0.5 * gamma * len * len);
                         None
-                    } else {
-                        piezo
                     }
-                }
+                    crate::pore::PointWater::Line { z, hu } => Some((z, hu)),
+                    // F10.4: the water force of the piece is the integral of the grid over it (`NaN` if it fails).
+                    crate::pore::PointWater::Grid(grid) => {
+                        water += grid.integral(p_lo, p_hi);
+                        None
+                    }
+                    crate::pore::PointWater::None => None,
+                },
             };
-            if let Some(z) = line {
+            if let Some((z, hu)) = line {
                 let wet_hi = p_hi.min(z);
                 if wet_hi > p_lo {
-                    water += 0.5 * pm.gamma_w * ((z - p_lo).powi(2) - (z - wet_hi).powi(2));
+                    water += 0.5 * pm.gamma_w * hu * ((z - p_lo).powi(2) - (z - wet_hi).powi(2));
                 }
+            }
+            // F10.5: `∫ Δu dy` of the piece, over the part of it where the initial pressure is positive.
+            if let Some(q) = excess {
+                water += match own_water {
+                    // F10.4, F10.5: over a grid the part of the piece with an initial pressure is what the grid says.
+                    crate::pore::PointWater::Grid(grid) => {
+                        grid.excess_force(bbar, q + fill_v, fills.then_some(gamma), p_lo, p_hi)
+                    }
+                    _ => {
+                        let zone_hi = match own_water {
+                            crate::pore::PointWater::Ru(ru) if ru > 0.0 => p_hi,
+                            crate::pore::PointWater::Line { z, hu } if hu > 0.0 => z,
+                            _ => f64::NEG_INFINITY,
+                        };
+                        crate::pore::face_piece_force(
+                            bbar,
+                            q + fill_v,
+                            fills.then_some(gamma),
+                            p_lo,
+                            p_hi,
+                            zone_hi,
+                        )
+                    }
+                };
             }
             overburden += sigma_v * len + 0.5 * gamma * len * len;
             sigma_v += gamma * len;
+            if fills {
+                fill_v += gamma * len;
+            }
         }
     }
     Some(FaceSide {
@@ -2213,5 +2374,162 @@ mod tests {
         let dry_bbar = face(Some("dry"), None, "bbar");
         assert_eq!(dry_bbar.water_force, 0.0);
         close(dry_bbar.cohesion_force, 0.25 * total);
+    }
+
+    // ------------------------------------------------------------------------------------------------ AG-W1a, F10.6
+
+    /// Two units in horizontal layers, `a` over `b` (`y = 5`), each with its own line when `lines` says so.
+    fn two_layers(a: Value, b: Value, default_line: Option<f64>, lines: Value) -> PreparedModel {
+        let mut doc = json!({
+            "format": "opengeoslide", "version": "0.10", "units": "SI",
+            "materials": [a, b],
+            "regions": [
+                {"material": "a", "polygon": [[0, 5], [0, 10], [10, 10], [10, 5]]},
+                {"material": "b", "polygon": [[0, 0], [0, 5], [10, 5], [10, 0]]}
+            ],
+            "water": {"unit_weight": 9.81},
+            "slope": {"direction": "right_to_left"},
+            "analysis": {}
+        });
+        if let Some(y) = default_line {
+            doc["water"]["piezometric_line"] = json!([[0, y], [10, y]]);
+        }
+        if !lines.is_null() {
+            doc["water"]["piezometrics"] = lines;
+        }
+        let model: Model = serde_json::from_value(doc).expect("test model");
+        PreparedModel::new(&model).expect("valid model")
+    }
+
+    fn unit(id: &str, gamma: f64, gamma_sat: Option<f64>, extra: Value) -> Value {
+        let mut m = json!({"id": id, "name": id, "model": "mohr_coulomb", "unit_weight": gamma,
+                           "cohesion": 5.0, "friction_angle": 0.0});
+        if let Some(gs) = gamma_sat {
+            m["unit_weight_sat"] = json!(gs);
+        }
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            m[k] = v.clone();
+        }
+        m
+    }
+
+    /// F10.2.5 for the centroid of the weight: each piece of the column is split at the line of **its own material**. The
+    /// unit `a` takes the default line (El. 8), the unit `b` its own (El. 3): the stretch of `b` between El. 3 and 5 weighs
+    /// `γ`, not `γsat`, and the centroid follows the closed form of the four pieces.
+    #[test]
+    fn w1a_the_weight_centroid_follows_the_line_of_each_piece() {
+        let own = json!([{"id": "own", "line": [[0, 3.0], [10, 3.0]]}]);
+        let pm = two_layers(
+            unit("a", 18.0, Some(22.0), json!({})),
+            unit("b", 20.0, Some(24.0), json!({"piezometric": "own"})),
+            Some(8.0),
+            own,
+        );
+        let s = SoilSlice {
+            xl: 3.0,
+            xr: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            weight: 1.0,
+        };
+        let (mut column, mut scratch) = (Vec::new(), Vec::new());
+        let y = soil_centroid(&pm, &s, &mut column, &mut scratch);
+        // a: γsat·[5, 8] + γ·[8, 10]; b: γsat·[2, 3] + γ·[3, 5].
+        let mass = 22.0 * 3.0 + 18.0 * 2.0 + 24.0 * 1.0 + 20.0 * 2.0;
+        let moment = 22.0 * (64.0 - 25.0) / 2.0
+            + 18.0 * (100.0 - 64.0) / 2.0
+            + 24.0 * (9.0 - 4.0) / 2.0
+            + 20.0 * (25.0 - 9.0) / 2.0;
+        assert!(
+            (y - moment / mass).abs() < 1e-12,
+            "{y} against {}",
+            moment / mass
+        );
+        // The weight of the same slice by the same rule.
+        let edges = crate::pore::SliceEdges {
+            x_left: 3.0,
+            x_right: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            y_top_mid: 10.0,
+        };
+        pm.column(4.0, &mut column, &mut scratch);
+        let w = crate::pore::column_stress(&pm, edges, &column, pm.weight_piezometric_y(4.0));
+        assert!((w - mass).abs() < 1e-12, "{w} against {mass}");
+    }
+
+    /// The water of an interslice face is the pressure of the line of the material of the face, with its `Hu` (F10.2,
+    /// F10.3): `∫ Hu·γw·max(0, z − y) dy` from the base of the toe slice, `0` for `dry`, and `Hu = cos²α` of the stretch of
+    /// the line that holds the face with `"auto"`.
+    #[test]
+    fn w1a_the_water_of_a_face_is_the_pressure_of_the_line_of_its_material() {
+        let gw = 9.81;
+        let face = |extra: Value, default_line: Option<f64>, lines: Value| {
+            let pm = two_layers(
+                unit("a", 18.0, None, extra),
+                unit("b", 18.0, None, json!({})),
+                default_line,
+                lines,
+            );
+            let slice = |x_left: f64, x_right: f64| Slice {
+                x_left,
+                x_right,
+                y_base_left: 6.0,
+                y_base_right: 6.0,
+                y_top_mid: 10.0,
+                width: 1.0,
+                ..ZERO_SLICE
+            };
+            // The face at x = 4, from y = 6 to the ground, in the unit `a`; `toe` is at the right (the block moves to −x).
+            interslice_face_strength(&pm, &slice(4.0, 5.0), &slice(3.0, 4.0))
+        };
+        let close = |got: f64, want: f64| {
+            assert!(
+                (got - want).abs() <= 1e-9 * want.abs().max(1.0),
+                "{got} against {want}"
+            );
+        };
+        let own = json!([{"id": "own", "line": [[0, 4.0], [10, 8.0]]}]);
+        // The default line at El. 9: `γw·(9 − 6)²/2`.
+        close(
+            face(json!({}), Some(9.0), Value::Null).water_force,
+            gw * 4.5,
+        );
+        // The own line (El. 5.6 at x = 4, `slope 0.4`) is under the base of the face (El. 6): no water.
+        close(
+            face(json!({"piezometric": "own"}), Some(9.0), own.clone()).water_force,
+            0.0,
+        );
+        // A higher own line: `L = [[0, 7], [10, 11]]` is El. 8.6 at x = 4: `γw·(8.6 − 6)²/2`, with `Hu = 0.5` and with `auto`.
+        let high = json!([{"id": "high", "line": [[0, 7.0], [10, 11.0]]}]);
+        let at = 8.6 - 6.0;
+        close(
+            face(json!({"piezometric": "high"}), Some(9.0), high.clone()).water_force,
+            gw * at * at / 2.0,
+        );
+        close(
+            face(
+                json!({"piezometric": "high", "hu": 0.5}),
+                Some(9.0),
+                high.clone(),
+            )
+            .water_force,
+            0.5 * gw * at * at / 2.0,
+        );
+        let cos2 = 1.0 / (1.0 + 0.4 * 0.4);
+        close(
+            face(
+                json!({"piezometric": "high", "hu": "auto"}),
+                Some(9.0),
+                high,
+            )
+            .water_force,
+            cos2 * gw * at * at / 2.0,
+        );
+        // `dry`: no water, with the default line over the whole face.
+        close(
+            face(json!({"piezometric": "dry"}), Some(9.0), Value::Null).water_force,
+            0.0,
+        );
     }
 }

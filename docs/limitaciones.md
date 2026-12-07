@@ -677,6 +677,97 @@ que usar solo el suelo (X21, pregunta 7). **No se puede verificar contra el orá
 de la línea de agua del material, una convención distinta que OpenGeoSlide no puede expresar, porque aquí `ru`
 reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado verificado. El arrancamiento `interface` no cambia: su `σ′v` en un material con `ru` no cuenta el agua libre (E14o-4).
 
+### Presión de poros por material (formato 0.10): tres diferencias declaradas
+
+- **El peso saturado «por tramo» (F10.2.5) difiere de Slide2.** En OpenGeoSlide cada tramo de la columna (región ∩ dovela) de un
+  material con `unit_weight_sat` pesa γsat bajo la línea **de su propio material**. Según la base de conocimientos de Slide2, el
+  peso saturado se distingue solo respecto del *Water Table* (la línea por defecto). Las dos reglas coinciden siempre que no haya
+  líneas propias, o que γsat = γ. La regla adoptada es la que el oráculo (cSlope, `slices.rs` 539-565) puede verificar y la que
+  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +7,8e-5 de cSlope (motor 0,9254332011984048 frente al oráculo 0,9253609413; el
+  prototipo X56 da +6,9e-5) y la alternativa «la línea del material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
+- **El agua libre (A3) solo sale de la línea por defecto.** Una línea de material nunca crea agua embalsada, como Slide2 y a
+  diferencia de cSlope, que saca el agua libre de la línea del material de la superficie. En el conflicto medido (fila
+  `pz_agua_libre_A3`, una línea propia sobre el terreno bajo un estanque de la línea por defecto) cSlope da FS 0,94931 y
+  OpenGeoSlide 0,96826: **+2,0 %**. Cuando el estanque cae sobre una base con línea propia, `dry` o grilla, el informe lleva el
+  aviso informativo `pond_vs_material_line`.
+- **Pilote de Ito-Matsui con `ru` bajo agua embalsada (D1, E20a §1).** Hasta la 0.9 el pilote tomaba `σ′v = σ_total − ru·σ_suelo`,
+  con el peso del agua embalsada en `σ_total` y sin su `u`; el rebanado toma `(1 − ru)·(σ_suelo + V)` y la definición de Slide2
+  incluye el peso del agua. Desde la 0.10 el pilote usa la regla del rebanado: la fuerza del caso de la fila
+  `d1_pilote_ru_agua_embalsada` baja de 688,21 a 633,67 kN/m (−7,9 %) y el FS de 2,9667 a 2,8652. No hay oráculo ejecutable
+  del pilote con `ru`: el valor sale de la integración a mano de la fila (633,657) y de la regla del rebanado. Ningún modelo del
+  corpus de identidad cambia.
+- **`hu: "auto"` justo sobre un vértice de la línea.** Una base lee la secante de su dovela, y todo vértice es borde de dovela
+  (F10.2.4), así que no hay ambigüedad. Una cara entre dovelas (E13k) y un refuerzo (anclaje, clavo, pilote) leen `Hu` en un
+  punto, y si ese punto cae exactamente sobre un vértice se usa un solo tramo: el del lado de la dovela, para la cara, y el de
+  la **derecha**, para el refuerzo. En el último vértice de la línea el refuerzo lee `Hu = 1` (el punto ya no tiene tramo a su
+  derecha, como fuera del rango de la línea). Es una medida nula: con la abscisa un `ε` hacia el otro lado, el valor es el del
+  otro tramo, y el resultado cambia solo en la medida en que difieran las pendientes de los dos tramos.
+- **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
+
+### Grillas de presión de poros (formato 0.10)
+
+- **La extrapolación está declarada, la de Slide2 no.** Slide2 extrapola fuera de los puntos de la grilla sin avisar («Values
+  outside the pore pressure grids will be extrapolated»). OpenGeoSlide da por omisión el error `pore_grid_outside` (la superficie
+  no es válida, y en la búsqueda se descarta y se cuenta) y solo extrapola con `outside: "extrapolate"` y `tps`, con el aviso
+  informativo `pore_grid_extrapolated`. Los problemas #12 y #13 de Slide2 (filas `grid_S2_12` y `pub_grid_S2_13`) extrapolan:
+  las bases entre la envolvente de los puntos y la freática quedan fuera de ella.
+- **Problema #12 (Lanester): −5,3 % retenido, sin causa identificada** (fila `grid_S2_12`, diagnóstico). Con TPS global y
+  `outside: "extrapolate"`, el prototipo de X56 da FS 1,0121 frente al 1,069 publicado. No se aserta: el contrato lo retiene.
+  Con el motor, la fila (`min_m_alpha` 0,2 por omisión) da `invalid` con la nota `m_alpha`: con F ≈ 1,0 y dovelas de pie con
+  α ≈ −45° y φ = 37°, `m_α = cos α − |sen α|·tan φ/F` queda bajo 0,2, y Bishop no da FS. Con `min_m_alpha ≤ 0,1` (una variante de
+  diagnóstico, fuera de la fila) el motor da 1,0172 con 30 dovelas y 1,01819 con 400, frente a 1,01816 del prototipo con 400
+  (3e-5): la consulta, la spline y la extrapolación coinciden con el prototipo, y el −4,8 % a −5,3 % frente al publicado queda
+  sin causa identificada.
+- **La base se consulta en el punto medio de la cuerda.** Como `u` de una línea (F10.2.3), la grilla se lee en `(x_m, y_m)` con
+  `y_m` el punto medio de la cuerda de la base, no el punto del arco. Con pocas dovelas el FS depende de la partición
+  (en el problema #13, 1,3295 con 25 dovelas, 1,3256 con 30 y 1,3249 con 400): a N = 400 la diferencia con el publicado es la
+  medida de X56, +0,84 %. El prototipo de X56 consulta la grilla en el punto del **arco** bajo `x_m` (`u_arc`) y da 1,3250 con 25
+  dovelas (+0,84 %); con la cuerda, como el motor, el mismo prototipo da 1,32954 con 25 dovelas, el valor del motor a 1e-13.
+  La fila `pub_grid_S2_13` se genera con **N = 400** (E20o), como las demás filas publicadas de círculo fijo, y cita tres cifras
+  frente al publicado de Slide2 (1,314): con las 25 dovelas de Slide2 el motor da 1,3295 (**+1,18 %**, fuera del 1 % de la fila, que
+  no se ajusta); con 400 dovelas da 1,3249 (**+0,83 %**, dentro); y la referencia independiente de Pilot et al. es 1,24. El
+  prototipo de X56 con la consulta en la cuerda y N = 400 da lo mismo que el motor (1,32489, a 1e-9).
+- **Caras entre dovelas y refuerzos.** Un consumidor que lee un punto (no la base de una dovela) no tiene canal de errores ni de
+  avisos: una consulta sin respuesta da una presión no finita (nunca cero) y no se cuenta para el aviso
+  `pore_grid_extrapolated`, que cuenta solo las bases. El motivo sí llega: el arrancamiento `interface` de un refuerzo que la
+  superficie cruza deja la superficie inválida con `pore_grid_outside` (o el error de la grilla) y la búsqueda la cuenta; el pilote
+  se rechaza nombrando la grilla; la cara de E13k da `interslice_shear_not_evaluated`. El motivo se guarda por hilo hasta que el
+  refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta solo
+  si `u > 0` en toda la cara o si está la línea por defecto; cuando la grilla cruza `u = 0` dentro de la cara sin línea por defecto,
+  el recorte de `u < 0` es un quiebre que la regla no conoce y el error medido es ≤ 5,4e-4 en `P_w` (caras con `P_w ≥ 1 kN/m`;
+  `r_v` a 1e-5), sin efecto en el FS, y el `σ′v` de un arrancamiento
+  `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
+- **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla
+  (`InvalidModel`) y no como `pore_grid_outside` si la spline no es fiable en ese punto: el interpolador decide la fiabilidad
+  antes de decir si el punto está dentro.
+
+### Exceso de presión por carga no drenada B̄ (formato 0.10): lo que declara
+
+- **La regla de zona difiere de cSlope en el relleno (E20a §2).** OpenGeoSlide no genera exceso donde la `u` inicial de la base
+  es ≤ 0, ni para las cargas ni para el **peso del relleno** (Slide2: «If a material … has zero initial pore pressure, it is
+  assumed to be unsaturated and any load will not create an excess pore pressure»; SLOPE/W §6.4). cSlope aplica la regla solo a
+  las cargas y suma siempre el peso del relleno. Las filas V104b-d no distinguen las dos reglas (todas las bases con B̄ están
+  bajo la freática). En la fila diagnóstica `bbar_regla_zona_u_inicial` (V104 con la freática bajada a `y = 4,3`, sobre las
+  bases) OpenGeoSlide da FS **2,709** y la regla de cSlope **1,963**: **+38 %** en el caso límite medido. No hay oráculo de
+  Slide2 para esa fila, que se imprime y no se asevera.
+- **Δσv no incluye sismo, agua embalsada ni cargas lineales.** Solo cuentan el peso de los materiales `bbar_fill` y las
+  `udl` con `excess_pore_pressure: true`; el peso del agua embalsada, la aceleración sísmica y las cargas lineales no generan
+  exceso. Una carga marcada genera su exceso en toda la dovela que cubre, con su `q` medio.
+- **B̄ es el del material de la base.** Slide2 solo tiene B̄ (`Δu = B̄·Δσv`): no hay un `ratio` por carga y material como en
+  cSlope; las dos formas coinciden con `B̄ = ratio = 1` (V104b-d) y difieren si `ratio ≠ B̄` (sin cifra de Slide2 para esa
+  diferencia).
+- **Los consumidores de un punto leen Δσv sobre el punto, incluidas las cargas.** En los `σ′v` de los refuerzos y del pilote la
+  tensión total no cuenta las cargas externas (E15c) pero el exceso de una `udl` marcada sí: con una carga marcada sobre un
+  refuerzo, `σ′v` queda **por debajo** del efectivo (conservador). En las caras de E13k la capacidad también se calcula con el
+  exceso de la carga.
+- **B̄ sobre una grilla.** La regla de zona lee la `u` de la grilla (recortada en 0), no la altura de una línea. En una cara de
+  E13k la parte del tramo con presión se halla por bisección (64 semi-paneles por tramo): es exacta si la grilla es lineal a
+  trozos con un solo cruce por semi-panel, y aproximada si tiene detalles más finos que 1/64 del tramo. La parte hidrostática de
+  la misma cara es la cuadratura de Simpson de la grilla (ver «Caras entre dovelas y refuerzos»).
+- **`ru` y B̄ en el mismo material suman (A2).** cSlope usa como `u` inicial de la regla solo la línea (con `ru` y línea seca no
+  hay exceso de carga); OpenGeoSlide usa la `u` inicial de cualquier fuente (`ru·σv` incluido), como Slide2 («si Ru es 0, no se
+  crea exceso»). Fila diagnóstica `bbar_ru_y_bbar_mismo_material`.
+
 ### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
 - **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el
@@ -688,7 +779,8 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
   `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
   seco en todas las etapas (con Bishop, Spencer, Morgenstern-Price y en las búsquedas), pero con `unit_weight_sat` se rechaza
-  hasta que llegue la regla de peso de F10.2.5, y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
+  porque la regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry`
+  pesa γ, F10.2.5; levantar el rechazo es una decisión aparte), y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
   retenida ni resistencia no drenada).
 - **Restricciones preventivas del desembalse (E20c):** un material con `drawdown` no lleva `joints` ni `anisotropy` (E20c §2):
   la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la resistencia no drenada de
@@ -1952,7 +2044,9 @@ Estos casos están cubiertos por avisos en «Diagnósticos» y en el informe PDF
   cubre otras combinaciones: γsat con `ru` actúa (la piezométrica define dónde pesa `γsat`, véase la precedencia de `ru`
   más abajo), pero ningún caso con oráculo lo comprueba.
 - **La piezométrica se prolonga en horizontal hasta los bordes del modelo** cuando no cubre todo su ancho, con el nivel
-  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)».
+  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)». Una línea **con nombre**
+  (`water.piezometrics`, formato 0.10) que se prolongó al consultarla en el análisis da además la nota informativa
+  `piezometric_line_extended`, con su id en `extended_piezometrics`; la línea por defecto no la da (identidad de la 0.9).
 - **`ru` tiene precedencia sobre la piezométrica en la presión de poros:** si un material tiene `ru` y el modelo también
   tiene línea piezométrica, ese material usa `ru` para `u` y la piezométrica no resta presión de poros. **`γsat` sí usa la
   piezométrica:** el suelo bajo la línea pesa `unit_weight_sat` aunque el material tenga `ru` (ACADS 1(a) con círculo fijo, `ru = 0,2` y

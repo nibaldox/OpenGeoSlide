@@ -892,6 +892,10 @@ export interface MethodReport {
   strength?: StrengthReport;
   /** Desembalse rápido de este método (v0.10, E20b §7); el motor lo omite sin `analysis.rapid_drawdown`. */
   rapid_drawdown?: RapidDrawdownReport;
+  /** Ids de las piezométricas con nombre (`water.piezometrics`) que el motor prolongó en horizontal al consultarlas (v0.10, F10.2.3, F10.8); lo omite si no hay ninguna. */
+  extended_piezometrics?: string[];
+  /** Las bases que la spline de una grilla `tps` con `outside: "extrapolate"` respondió desde fuera de su envolvente (v0.10, F10.4, F10.8); el motor lo omite si vale 0. */
+  pore_grid_extrapolated_count?: number;
 }
 
 // v0.9 (F9.7): salida probabilística. Solo existe si el documento trae `analysis.probabilistic`.

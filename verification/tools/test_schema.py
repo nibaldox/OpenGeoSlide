@@ -86,12 +86,8 @@ STUB_MARKS = (
     # Barton-Bandis or the curve at `todo!("M1-E2")`.
     "not yet implemented: M1-E1",
     "not yet implemented: M1-E2",
-    # The stubs of AG-0 (F10.6): a valid document with a field of v0.10 that needs the physics of wave 1 stops at
-    # `todo!(\"AG-W1a\")` (lines, `dry`, Hu and the weight under the line of each piece), `todo!(\"AG-W1b\")` (B̄) or
-    # `todo!(\"AG-W1c\")` (grids).
-    "not yet implemented: AG-W1a",
-    "not yet implemented: AG-W1b",
-    "not yet implemented: AG-W1c",
+    # AG-0 left `todo!("AG-W1x")` stubs for the physics of wave 1; with W1a, W1b-b and W1b-g (merged in W1b-int) none is left:
+    # a valid document of v0.10 is analyzed, never stopped by a stub.
     # A surface whose base leaves the hull of a grid with `outside: \"error\"` (F10.4) is a valid document whose analysis has no
     # surface, like the crack that is not reached.
     "pore_grid_outside",
@@ -2152,8 +2148,8 @@ def _many_points(n: int) -> list[list[float]]:
     return [[float(k), float((k * k) % 97), 1.0] for k in range(n)]
 
 
-# (name, mutation, accepted): the verdict of the engine, and the schema must give the same. A document that reaches a
-# `todo!("AG-W1x")` stub counts as accepted (it passed every validation).
+# (name, mutation, accepted): the verdict of the engine, and the schema must give the same. A document that is analyzed (no
+# `todo!("AG-W1x")` stub is left since W1b-int) counts as accepted.
 V10_TABLE = [
     # --- accepted
     ("no new field in 0.10", lambda m: None, True),
@@ -2427,7 +2423,7 @@ V10_TABLE += [
     ("a drawdown without an envelope, with anisotropy in the material", _both(_no_seismic, _rd(), _mat(anisotropy=_ANISO)), True),
     ("a drawdown without an envelope, with dry and joints in the material", _both(_no_seismic, _rd(), _mat(piezometric="dry", joints=[_joint()])), True),
     # --- E20c §3, `dry` with `bbar`: a cross rule, it needs `analysis.rapid_drawdown` (see the engine-only table). Without
-    # it the engine accepts the document (it stops at the stub AG-W1a: it passed every validation), and so must the schema
+    # it the engine accepts the document (it analyzes it: it passed every validation), and so must the schema
     ("dry with bbar, without a drawdown", _mat(piezometric="dry", bbar=0.5), True),
     ("dry with bbar 0, without a drawdown", _mat(piezometric="dry", bbar=0), True),
     ("dry with bbar null in the method bbar", _both(_no_seismic, _rd(method="bbar"), _mat(piezometric="dry", bbar=None)), True),
