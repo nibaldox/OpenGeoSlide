@@ -112,6 +112,15 @@ fn mirror(doc: &Value) -> Value {
     if let Some(surface) = out["analysis"].get_mut("surface") {
         surface["xc"] = json!(-surface["xc"].as_f64().unwrap());
     }
+    // Los rangos de entrada y salida de una búsqueda se reflejan con la geometría.
+    for key in ["entry", "exit"] {
+        if let Some(range) = out["analysis"]["search"].get(key).cloned()
+            && let Some([lo, hi]) = range.as_array().map(|r| [r[0].as_f64(), r[1].as_f64()])
+            && let (Some(lo), Some(hi)) = (lo, hi)
+        {
+            out["analysis"]["search"][key] = json!([-hi, -lo]);
+        }
+    }
     if let Some(rd) = out["analysis"].get_mut("rapid_drawdown")
         && let Some(line) = rd.get("piezometric_line_before").cloned()
     {
@@ -489,18 +498,25 @@ fn t02_a_fixed_non_finite_surface_keeps_its_error() {
     assert!(msg.contains("etapa 2") && msg.contains("dovela 2"), "{msg}");
 }
 
-/// E20l §2: sin superficies válidas por esa causa (todo material con la envolvente extrema) el error es el de la
-/// resistencia no finita, no «ninguna superficie convergida».
+/// E20l §2: una búsqueda sin ninguna superficie válida (entrada en la cresta plana x ∈ [50, 58], salida en [22, 30]:
+/// 27 candidatas evaluadas, 0 válidas) porque todas las que se pueden resolver tienen una resistencia no finita: el error
+/// es el de la resistencia no finita, no «ninguna superficie convergida» (que es lo que daba `d7574304`, sin la causa).
 #[test]
 fn t02_a_search_without_survivors_says_why() {
     let mut doc = fixture("t02_circular_search");
-    doc["materials"][1]["drawdown"] = json!({"c_r": 1e305, "phi_r": 89.999});
+    doc["analysis"]["search"]["entry"] = json!([50, 58]);
+    doc["analysis"]["search"]["exit"] = json!([22, 30]);
+    for axis in ["n_entry", "n_exit", "n_radius"] {
+        doc["analysis"]["search"][axis] = json!(3);
+    }
     let msg = nonfinite_message(&doc);
     assert!(msg.contains(CODE), "{msg}");
     assert!(
         !msg.contains("no encontró ninguna superficie convergida"),
         "{msg}"
     );
+    // Con el mismo error en el espejo.
+    assert!(nonfinite_message(&mirror(&doc)).contains(CODE));
 }
 
 /// E20l §2, guarda: los descartes ordinarios no cambian. Con `c_r` finito y razonable la búsqueda converge y da el mismo
