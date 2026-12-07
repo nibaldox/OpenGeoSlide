@@ -475,6 +475,27 @@ fn outside_error_on_a_fixed_surface_is_an_invalid_surface() {
     assert!(msg.contains("pore_grid_outside"), "{msg}");
 }
 
+/// F10.4, E10a′ (review H, H-01): when **every** base of a fixed surface is outside the hull of a grid with `outside: "error"` the
+/// reason is still `pore_grid_outside`. The slices outside are marked without weight, and a surface whose slices have no weight
+/// was reported as `AboveGround`, a wrong reason (it gave the right one only from about 1 m of bases covered by the grid on).
+/// The bases of the surface run over `x ∈ [~11, 60]`, so a grid whose right edge is at `x ≤ 11` covers none of them.
+#[test]
+fn outside_error_with_every_base_outside_is_pore_grid_outside_and_not_above_ground() {
+    for (x0, x1) in [(0.0, 1.0), (0.0, 10.0), (0.0, 11.0), (-5.0, 5.0)] {
+        for interpolation in ["tin", "tps"] {
+            let msg = expect_no_valid_surface(run(&narrow(x0, x1, "error", interpolation)));
+            assert!(
+                msg.contains("pore_grid_outside"),
+                "[{x0}, {x1}] {interpolation}: {msg}"
+            );
+        }
+    }
+    // The grid that covers part of the bases keeps its reason, and `extrapolate` does not fail.
+    let msg = expect_no_valid_surface(run(&narrow(0.0, 15.0, "error", "tin")));
+    assert!(msg.contains("pore_grid_outside"), "{msg}");
+    assert!(run(&narrow(0.0, 1.0, "extrapolate", "tps")).is_ok());
+}
+
 /// F10.4, `outside: "extrapolate"` (`tps`): the spline is evaluated, the surface is valid, and the report carries the
 /// informative note `pore_grid_extrapolated`; without bases outside there is no note.
 #[test]

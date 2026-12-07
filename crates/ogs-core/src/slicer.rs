@@ -715,8 +715,11 @@ fn build_slices_cracked(
         }
     }
     let built = slice_span(pm, surface, p, q, &tramo.breaks, n, loads)?;
-    // Degenerate case (E2): every slice has its base above the ground, so there is no soil to slide.
-    if !built.slices.iter().any(|s| s.weight > 0.0) {
+    // Degenerate case (E2): every slice has its base above the ground, so there is no soil to slide. A base outside the hull
+    // of a grid with `outside: "error"` is marked without weight too (F10.4, `slice_span`), but it is soil: when there is one
+    // the surface is not above the ground, and the reason (`pore_grid_outside`, E10a′) is judged with the analysed block in
+    // `slice_surface_cracked`, like the one of a surface that has some weight (review H, H-01).
+    if built.pore_notes.grid_outside == 0 && !built.slices.iter().any(|s| s.weight > 0.0) {
         return Err(SurfaceError::AboveGround);
     }
     Ok((built, tramo))
