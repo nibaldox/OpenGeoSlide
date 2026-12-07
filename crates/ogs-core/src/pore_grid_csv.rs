@@ -21,8 +21,6 @@
 //! (`InvalidModel: la grilla 'g1' …`). The only addition is that a repeated `(x, y)` also names the two lines of the
 //! CSV. A syntax error of the CSV is `InvalidCsv: línea N: …`.
 
-use std::collections::HashMap;
-
 use crate::model::{PoreGridSpec, PoreInterpolation, PoreOutside, PoreQuantity};
 use crate::pore_grid::check_points;
 
@@ -137,21 +135,20 @@ fn read_rows(text: &str) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-/// The lines of the first two rows with the same `(x, y)`; `-0.0` and `0.0` are the same coordinate, as in
-/// `check_points`.
+/// The lines of the first two rows with the same `(x, y)` **in the canonical order of `check_points`** (by `x`, then `y`;
+/// `-0.0` and `0.0` are the same coordinate), which is the point its message names: with two repeated points the first
+/// one of the file may not be the one reported. The sort is stable, so the two lines are the first two of that point.
 fn first_duplicate(rows: &[Row]) -> Option<(usize, usize)> {
-    let mut seen = HashMap::new();
-    for row in rows {
-        let at = (
-            (row.point[0] + 0.0).to_bits(),
-            (row.point[1] + 0.0).to_bits(),
-        );
-        if let Some(&earlier) = seen.get(&at) {
-            return Some((earlier, row.line));
-        }
-        seen.insert(at, row.line);
-    }
-    None
+    let key = |row: &Row| [row.point[0] + 0.0, row.point[1] + 0.0];
+    let mut sorted: Vec<&Row> = rows.iter().collect();
+    sorted.sort_by(|a, b| {
+        let (a, b) = (key(a), key(b));
+        a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]))
+    });
+    sorted
+        .windows(2)
+        .find(|w| key(w[0]) == key(w[1]))
+        .map(|w| (w[0].line, w[1].line))
 }
 
 /// Parses `x,y,v` rows into the object of `water.pore_grids`, in the order of the file. `Err` carries the Spanish

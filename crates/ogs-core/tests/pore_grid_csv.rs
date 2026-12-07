@@ -356,3 +356,21 @@ fn bytes_that_are_not_utf8_are_the_reader_error() {
     assert_eq!(tin(with_bom).unwrap(), tin(TRIANGLE).unwrap());
     assert_eq!(decode_csv("# caña\n".as_bytes()).unwrap(), "# caña\n");
 }
+
+/// PUL-1 · W-04: las líneas del mensaje son las del punto que reporta `check_points`, el primero en el orden canónico (por x y
+/// luego y), y no las del primer duplicado que aparece en el archivo. Caso 40 de la revisión W.
+#[test]
+fn the_lines_of_a_duplicate_are_those_of_the_point_the_engine_reports() {
+    // (5, 5) se repite primero en el archivo (líneas 1 y 2), pero el motor reporta (0, 0), el primero en orden canónico.
+    let e = err(tin("5,5,1\n5,5,2\n0,0,3\n0,0,4\n"));
+    assert_eq!(
+        e,
+        "InvalidModel: la grilla 'g1' tiene dos puntos con el mismo (x, y): (0, 0) (líneas 3 y 4 del CSV)"
+    );
+    // con los puntos repetidos entremezclados: las dos primeras líneas de (0, 0)
+    let e = err(tin("# c\n5,5,1\n0,0,2\n5,5,3\n0,0,4\n0,0,5\n"));
+    assert!(e.contains("(0, 0) (líneas 3 y 5 del CSV)"), "{e}");
+    // -0 y 0 son el mismo punto, y se ordena por x antes que por y
+    let e = err(tin("1,0,1\n-0.0,2,2\n1,0,3\n0.0,2,4\n"));
+    assert!(e.contains("(0, 2) (líneas 2 y 4 del CSV)"), "{e}");
+}
