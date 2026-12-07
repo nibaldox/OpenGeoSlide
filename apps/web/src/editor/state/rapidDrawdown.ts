@@ -99,7 +99,7 @@ const MODEL_NAME: Record<string, string> = { mohr_coulomb: 'mohr_coulomb' };
  *    antes por encima o al nivel de la de después en todo x del modelo;
  * 3. `drawdown` solo en `mohr_coulomb`, con `c_r ≥ 0` y `0 ≤ phi_r < 90`, sin `joints`, `anisotropy` ni `piezometric: "dry"` en el mismo material;
  * 4. el método decide el campo: `drawdown` no va con `bbar`; `bbar` no va con `duncan_3_stage` ni `usace_2_stage`;
- * 5. una sola fuente de u: ni `piezometric` (salvo `"dry"`), `pore_grid`, `ru` ni `hu`, ni `water.piezometrics` o `water.pore_grids` con entradas;
+ * 5. una sola fuente de u: ni `piezometric` (salvo `"dry"`, que puede llevar `unit_weight_sat`: E20r, se ignora), `pore_grid`, `ru` ni `hu`, ni `water.piezometrics` o `water.pore_grids` con entradas;
  * 6. los incompatibles: sismo con kh o kv ≠ 0, refuerzos, grieta, probabilístico, `bbar_fill`, `excess_pore_pressure` y los métodos distintos de
  *    Bishop, Spencer y Morgenstern-Price.
  */
@@ -177,12 +177,7 @@ export function validateRapidDrawdown(doc: ModelDoc, issues: Issue[]): void {
     const id = m.piezometric;
     if (typeof id === 'string' && id !== 'dry') add(`${oneSource}: materials[${i}].piezometric "${id}" no se admite (solo "dry")`, `${matPath(i)}/piezometric`);
     if (id === 'dry') {
-      if (m.unit_weight_sat !== undefined && m.unit_weight_sat !== null) {
-        add(
-          `${oneSource}: materials[${i}] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat`,
-          `${matPath(i)}/unit_weight_sat`,
-        );
-      }
+      // E20r: un material seco puede declarar `unit_weight_sat` con un desembalse: se ignora, pesa unit_weight y el motor lo avisa (`dry_unit_weight_sat_ignored`).
       if (m.bbar !== undefined && m.bbar !== null) {
         add(`${oneSource}: materials[${i}] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)`, `${matPath(i)}/bbar`);
       }
