@@ -1536,13 +1536,16 @@ fn pressure_at(
     let phi_deg = tan_phi.atan().to_degrees();
     let (a1, a2) = ito_matsui_coefficients(spacing, diameter, phi_deg);
     // φ < 0.01° (or undrained): the equation 23 with the **total** stress. Otherwise the effective stress with the single
-    // rule of `u` (F10.6): a material with `ru` has `u = ru·σ_soil` and `σ′v = σ_total − ru·σ_soil` (D1 changes it in the next
-    // commit); the others take `σ′v = σ_total − u` with the line and the `Hu` of their material, and `dry` takes no `u`.
+    // rule of `u` (F10.6): a material with `ru` has `u = ru·σ_total` and `σ′v = (1 − ru)·(σ_soil + V)` (D1, E20a §1: the rule
+    // of the slice, whose weight includes the ponded water `V` and whose `u` multiplies the whole by `ru`; the pile used
+    // `σ_total − ru·σ_soil`, which left the weight of `V` in `σ′v` without its `u`); the others take `σ′v = σ_total − u` with
+    // the line and the `Hu` of their material, and `dry` takes no `u`. Without ponded water `σ_total` is `σ_soil`, so the
+    // result is the one of before, bit for bit.
     let sigma = if phi_deg < PHI_ZERO_DEG {
         sigma_total
     } else {
         match crate::pore::point_water(pm, mat_index, x, x) {
-            crate::pore::PointWater::Ru(ru) => (sigma_total - ru * sigma_soil).max(0.0),
+            crate::pore::PointWater::Ru(ru) => (sigma_total - ru * sigma_total).max(0.0),
             crate::pore::PointWater::Line { z, hu } => {
                 let u = pm.gamma_w * hu * (z - y).max(0.0);
                 (sigma_total - u).max(0.0)
