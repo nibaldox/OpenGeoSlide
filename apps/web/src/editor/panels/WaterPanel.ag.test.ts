@@ -35,9 +35,11 @@ const click = (m: Mounted, n: Node): void => m.act(() => n.props.onClick());
 const choose = (m: Mounted, label: string, v: string): void => m.act(() => m.byLabel(label).props.onChange(changeEvent(v)));
 const disabled = (n: Node): boolean => n.props.disabled === true;
 /** Elige un archivo en un `<input type="file">` y espera la lectura. */
-async function pick(m: Mounted, label: string, name: string, text: string): Promise<void> {
+async function pick(m: Mounted, label: string, name: string, text: string | Uint8Array): Promise<void> {
   const input = m.byLabel(label);
-  const ev = { target: { files: [{ name, text: async () => text }], value: name } };
+  // El panel lee los bytes del archivo (UTF-8 estricto, como la CLI y el wheel; PUL-1, W-03).
+  const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
+  const ev = { target: { files: [{ name, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }], value: name } };
   await input.props.onChange(ev);
   m.act(() => undefined);
 }
@@ -209,6 +211,21 @@ describe('grillas de presiones: importar CSV', () => {
     expect(m.text()).toContain('Línea 3: la columna y no es un número finito');
     expect(m.text()).toContain('Línea 4: se esperan 3 columnas');
     expect(disabled(m.byText('button', 'Importar grilla'))).toBe(true);
+  });
+
+  it('un archivo que no es UTF-8 (UTF-16, Latin-1) da el error de la codificación y no se puede importar (W-03)', async () => {
+    const store = createEditorStore(doc10());
+    const m = mountPanel(store);
+    const latin1 = Uint8Array.from([...Array.from('# ca', (c) => c.charCodeAt(0)), 0xf1, ...Array.from('a\n0,0,1\n1,0,2\n0,1,3\n', (c) => c.charCodeAt(0))]);
+    await pick(m, 'Archivo CSV de la grilla (x,y,v)', 'latin1.csv', latin1);
+    expect(m.text()).toContain('El archivo no es UTF-8.');
+    expect(disabled(m.byText('button', 'Importar grilla'))).toBe(true);
+    const utf16 = Uint8Array.from([0xff, 0xfe, ...Array.from('0,0,1\n', (c) => [c.charCodeAt(0), 0]).flat()]);
+    await pick(m, 'Archivo CSV de la grilla (x,y,v)', 'utf16.csv', utf16);
+    expect(m.text()).toContain('El archivo no es UTF-8.');
+    await pick(m, 'Archivo CSV de la grilla (x,y,v)', 'ok.csv', '# caña\n0,0,1\n1,0,2\n0,1,3\n');
+    expect(m.text()).not.toContain('no es UTF-8');
+    expect(disabled(m.byText('button', 'Importar grilla'))).toBe(false);
   });
 
   it('valida como F10.4: menos de 3 puntos, colineales y duplicados (los textos del motor)', async () => {
