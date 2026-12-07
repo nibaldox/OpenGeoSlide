@@ -661,9 +661,17 @@ diferencia.
   el plural). Una búsqueda con **0 evaluadas** dice la causa tras el conteo. Si los rangos `entry`/`exit` no generan ninguna candidata para
   el sentido del talud (por ejemplo, invertidos), termina en `(0 evaluadas, 0 válidas): los rangos entry/exit no generan
   ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por ejemplo, invertidos)`, con
-  ` y min_width ({valor})` si el documento lo fija. Si los rangos sí generan candidatas en el sentido del talud y el
+  ` y min_width ({valor})` si el documento lo fija **y** también descarta los pares de los rangos (los pares son los
+  `(entrada, salida)` de la grilla con terreno en los dos puntos, en cualquier sentido; el `min_width` se nombra si es
+  mayor que 0 y el par más ancho es más angosto que él: un `min_width` que algún par alcanza, o 0, no descartó nada, y sin
+  ningún par con terreno no hay nada que descartar). Si los rangos sí generan candidatas en el sentido del talud y el
   `min_width` que fija el documento es mayor que todas, nombra solo `min_width`: `(0 evaluadas, 0 válidas): ninguna
-  candidata alcanza min_width ({valor}); reduzca min_width`.
+  candidata alcanza min_width ({valor}); reduzca min_width`. Sin `min_width` en el documento la búsqueda usa el 1 % del
+  ancho del modelo, y si los pares existen pero todos son más angostos que ese valor, el mensaje lo dice como valor por
+  omisión: `(0 evaluadas, 0 válidas): ninguna candidata alcanza el ancho mínimo por omisión ({valor} = 1 % del ancho del
+  modelo); fije search.min_width menor` (PUL-5, P-01). Si los rangos no tienen pares en el sentido, el valor por omisión no
+  se nombra. El mensaje del pilote cuyo punto queda fuera de una grilla (`InvalidModel`) llega a la web sin el código
+  interno `pore_grid_outside` y con el consejo de la grilla, como el de `NoValidSurface`.
 - **La masa del lado de la cresta se quita y no se conserva como carga**; la cara vertical no tiene resistencia.
 - **El FS no es monótono con la profundidad de una grieta seca**: el signo depende del bloque que se quita. Una grieta
   seca puede **subir** el FS (ejemplo del [formato](formato-ogs-json.md#ejemplos-grieta-seca-llena-y-automática): de

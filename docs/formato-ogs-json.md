@@ -198,6 +198,17 @@ Errores de material (el motor responde `InvalidModel`, código de salida 2):
 circular puede **refinarse a una polilínea** con `analysis.search.non_circular`
 ([Búsqueda no circular](#búsqueda-no-circular-analysissearchnon_circular)).
 
+**Una búsqueda sin ninguna candidata evaluada** termina en `NoValidSurface` con `(0 evaluadas, 0 válidas)` y la causa:
+
+- los rangos `entry`/`exit` no tienen ningún par en el sentido del talud (por ejemplo, están invertidos):
+  `los rangos entry/exit no generan ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por
+  ejemplo, invertidos)`, con ` y min_width ({valor})` solo si el `min_width` del documento también descarta los pares de los
+  rangos (es mayor que 0 y mayor que el par más ancho con terreno en los dos puntos);
+- los rangos sí tienen pares y `search.min_width` es mayor que todos: `ninguna candidata alcanza min_width ({valor}); reduzca
+  min_width`;
+- sin `search.min_width` en el documento la búsqueda usa el **1 % del ancho del modelo**; si todos los pares son más angostos,
+  `ninguna candidata alcanza el ancho mínimo por omisión ({valor} = 1 % del ancho del modelo); fije search.min_width menor`.
+
 ### Polilínea fija
 
 - Al menos 2 puntos, todos finitos, con la **x estrictamente creciente** y una separación de al menos
