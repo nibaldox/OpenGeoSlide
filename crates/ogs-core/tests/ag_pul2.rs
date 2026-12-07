@@ -703,3 +703,49 @@ fn p_04_a_min_width_wider_than_every_pair_is_named_after_the_ranges() {
         "{msg}"
     );
 }
+
+// ------------------------------------------------------------------------------------------------ PUL-5 (P-02, P-03)
+
+/// The terrain of `p1_C2`: two blocks, `x ∈ [0, 20]` and `x ∈ [40, 60]`, and a gap between them. With `rock_under` the rock is one
+/// block under the gap, so the ground exists there at `y = 5` (`p1_C4`); without it the gap is empty.
+fn gapped(entry: [f64; 2], exit: [f64; 2], min_width: f64, rock_under: bool) -> Value {
+    let mut d = dry_slope_min_width("right_to_left", entry, exit, min_width);
+    let soil = |poly: Value| json!({"material": "soil", "polygon": poly});
+    let rock = |poly: Value| json!({"material": "rock", "polygon": poly});
+    let mut regions = vec![
+        soil(json!([[0, 10], [5, 10], [20, 20], [20, 5], [0, 5]])),
+        soil(json!([[40, 20], [55, 10], [60, 10], [60, 5], [40, 5]])),
+    ];
+    if rock_under {
+        regions.push(rock(json!([[0, 0], [60, 0], [60, 5], [0, 5]])));
+    } else {
+        regions.push(rock(json!([[0, 0], [20, 0], [20, 5], [0, 5]])));
+        regions.push(rock(json!([[40, 0], [60, 0], [60, 5], [40, 5]])));
+    }
+    d["regions"] = json!(regions);
+    d
+}
+
+/// P-02 (review P, mutation M04 of `has_direction_pairs`): the `entry` range lies on a real gap without ground, so no pair has
+/// ground at both points and the ranges are the cause, whatever `min_width`. A search that counted the pairs without looking at the
+/// ground would blame `min_width` alone and send the user to reduce it.
+#[test]
+fn p_02_a_range_over_a_gap_without_ground_is_the_ranges_and_not_min_width() {
+    // `p1_C2`: `entry` in the gap (x ∈ [22, 38]), `exit` over ground (x ∈ [2, 12]), `min_width` 200.
+    let msg = search_error(&gapped([22.0, 38.0], [2.0, 12.0], 200.0, false));
+    assert!(msg.ends_with(RANGES_RTL), "{msg}");
+    assert!(!msg.contains("alcanza"), "{msg}");
+}
+
+/// `p1_C4`, the control: the rock under the gap gives ground at `y = 5` there, the pairs exist (at most 36 wide) and `min_width` 200
+/// is the only cause.
+#[test]
+fn p_02_the_same_ranges_over_ground_under_the_gap_name_only_min_width() {
+    let msg = search_error(&gapped([22.0, 38.0], [2.0, 12.0], 200.0, true));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (200); reduzca min_width"
+        ),
+        "{msg}"
+    );
+}
