@@ -984,6 +984,7 @@ pub(crate) fn analyze_method(
                     }
                 }),
                 extended_piezometrics: Vec::new(),
+                pore_grid_extrapolated_count: 0,
             });
         }
     };
@@ -1222,6 +1223,7 @@ pub(crate) fn analyze_method(
         strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: None,
         extended_piezometrics: pore_notes.extended_lines,
+        pore_grid_extrapolated_count: sliced.pore_grid_extrapolated,
     })
 }
 
@@ -1328,6 +1330,7 @@ fn drawdown_report(
         rapid_drawdown: Some(report),
         // E20b §1: a drawdown has no named lines, so none is extended.
         extended_piezometrics: Vec::new(),
+        pore_grid_extrapolated_count: 0,
     }
 }
 

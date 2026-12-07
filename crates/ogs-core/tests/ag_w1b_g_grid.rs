@@ -524,6 +524,44 @@ fn extrapolate_is_declared_with_a_note() {
     }
 }
 
+/// Review G, G-03 (F10.4: «el aviso `pore_grid_extrapolated` con el conteo de consultas fuera»): the report carries the count of
+/// the bases that the spline answered from outside the hull, in `results[].pore_grid_extrapolated_count`; the key is omitted
+/// when it is 0, so a report without extrapolation is the one of today byte for byte.
+#[test]
+fn the_report_counts_the_extrapolated_bases() {
+    let json = |d: &Value| serde_json::to_value(&report(d)).unwrap();
+    let extrapolated = json(&narrow(20.0, 50.0, "extrapolate", "tps"));
+    let count = extrapolated["pore_grid_extrapolated_count"]
+        .as_u64()
+        .expect("the count is serialized with the note") as usize;
+    // The bases outside the hull are the ones of the slices whose midpoint is out of `x ∈ [20, 50]` (and under no line: there is none).
+    let outside = extrapolated["slices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["weight"].as_f64().unwrap() > 0.0)
+        .filter(|s| {
+            let xm = 0.5 * (s["x_left"].as_f64().unwrap() + s["x_right"].as_f64().unwrap());
+            !(20.0..=50.0).contains(&xm)
+        })
+        .count();
+    assert!(
+        count > 0 && count == outside,
+        "{count} against {outside} bases outside the hull"
+    );
+    assert!(
+        extrapolated["warnings"]
+            .to_string()
+            .contains("pore_grid_extrapolated")
+    );
+    // Inside the hull there is no note and no key.
+    let inside = json(&narrow(0.0, 60.0, "extrapolate", "tps"));
+    assert!(
+        inside.get("pore_grid_extrapolated_count").is_none(),
+        "{inside}"
+    );
+}
+
 fn with_search(mut d: Value) -> Value {
     d["analysis"]["search"] =
         json!({"type": "circular_entry_exit", "n_entry": 6, "n_exit": 6, "n_radius": 4});

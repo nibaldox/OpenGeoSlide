@@ -251,6 +251,15 @@ pub struct MethodReport {
     /// byte.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extended_piezometrics: Vec<String>,
+    /// The count behind the note `pore_grid_extrapolated` (F10.4, F10.8, review G-03): the bases of the surface whose pressure the
+    /// spline of a `tps` grid with `outside: "extrapolate"` answered from outside its hull. Omitted when it is 0 (always so without
+    /// extrapolation), so the report of today is the same byte for byte. Only bases count: a point consumer has no notes.
+    #[serde(skip_serializing_if = "pore_count_is_zero")]
+    pub pore_grid_extrapolated_count: usize,
+}
+
+fn pore_count_is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// Full report: one entry per method, in the order of `analysis.methods`.

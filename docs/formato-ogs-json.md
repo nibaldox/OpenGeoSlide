@@ -4846,7 +4846,10 @@ F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpo
 - **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
   no γ.
 - **Aviso informativo `pore_grid_extrapolated`** (`nota`; registrado en `acceptance.rs`, `warnings.ts` y el diferencial):
-  alguna base se extrapoló con la spline por la política `extrapolate`.
+  alguna base se extrapoló con la spline por la política `extrapolate`. El conteo va en `results[].pore_grid_extrapolated_count`
+  (entero; las bases de la superficie cuya presión respondió la spline desde fuera de la envolvente; se omite si vale 0, así que un
+  informe sin extrapolación es el de siempre byte a byte). Cuenta solo bases: un consumidor de un punto (cara, refuerzo) no tiene
+  notas. El texto del aviso en la web muestra el número.
 
 ## v0.10: exceso de presión por carga no drenada (B̄: `bbar`, `bbar_fill` y `excess_pore_pressure`)
 

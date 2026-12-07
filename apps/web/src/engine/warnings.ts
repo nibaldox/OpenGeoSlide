@@ -44,6 +44,8 @@ export interface WarningContext {
   rigidWall?: RigidWallCrossing;
   /** Los ids de las piezométricas con nombre que el motor prolongó en horizontal (`extended_piezometrics`, F10.8): el texto de `piezometric_line_extended` las nombra. */
   extendedPiezometrics?: readonly string[];
+  /** Las bases que la spline de una grilla `tps` con `outside: "extrapolate"` respondió desde fuera de su envolvente (`pore_grid_extrapolated_count`, F10.4): el texto de `pore_grid_extrapolated` muestra el número. */
+  poreGridExtrapolatedCount?: number;
 }
 
 type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
@@ -53,6 +55,7 @@ type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
   strength?: Pick<NonNullable<MethodReport['strength']>, 'passes' | 'slices'> | null;
   slices?: readonly CrossingSlice[];
   extended_piezometrics?: readonly string[];
+  pore_grid_extrapolated_count?: number;
 };
 
 /**
@@ -77,6 +80,7 @@ export function warningContext(r: WarningResultLike, materials?: readonly RoleMa
     if (crossing !== null) ctx.rigidWall = crossing;
   }
   if (r.extended_piezometrics !== undefined && r.extended_piezometrics.length > 0) ctx.extendedPiezometrics = r.extended_piezometrics;
+  if (r.pore_grid_extrapolated_count !== undefined && r.pore_grid_extrapolated_count > 0) ctx.poreGridExtrapolatedCount = r.pore_grid_extrapolated_count;
   return ctx;
 }
 
@@ -429,7 +433,11 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
   },
   pore_grid_extrapolated: {
     severity: 'nota',
-    text: 'Algunas bases quedaron fuera de la envolvente de los puntos de la grilla de presiones y su presión se extrapoló con la spline (política «extrapolar»). Fuera de los puntos el valor no tiene datos que lo respalden: agregue puntos en el borde o compare con una grilla que cubra la superficie.',
+    text: (ctx) => {
+      const n = ctx.poreGridExtrapolatedCount;
+      const which = n === undefined ? 'Algunas bases quedaron' : n === 1 ? '1 base quedó' : `${n} bases quedaron`;
+      return `${which} fuera de la envolvente de los puntos de la grilla de presiones y su presión se extrapoló con la spline (política «extrapolar»). Fuera de los puntos el valor no tiene datos que lo respalden: agregue puntos en el borde o compare con una grilla que cubra la superficie.`;
+    },
   },
   pore_grid_outside: {
     severity: 'aviso',
@@ -550,7 +558,7 @@ export function describeWarnings(codes: readonly string[], ctx: WarningContext =
 
 /** Avisos de un resultado, con el contexto de su método y su superficie. */
 export function describeResultWarnings(
-  r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength' | 'extended_piezometrics'>> & { slices?: readonly CrossingSlice[] },
+  r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength' | 'extended_piezometrics' | 'pore_grid_extrapolated_count'>> & { slices?: readonly CrossingSlice[] },
   materials?: readonly RoleMaterial[],
 ): WarningInfo[] {
   return describeWarnings(r.warnings, warningContext(r, materials));
