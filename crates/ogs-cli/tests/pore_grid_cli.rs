@@ -138,6 +138,7 @@ fn the_cli_analyzes_a_model_whose_grid_nobody_reads() {
 
 /// Hasta W1b la consulta de la grilla (`pore::initial_pressure`) es el stub `AG-W1c`/`AG-W1b`: el CLI se detiene con un
 /// pánico (código 101) que nombra el stub, o analiza. Las dos cosas valen hoy; esta prueba falla con cualquier otra.
+/// Medido sobre e4ec45d7: ocurre lo primero, con el pánico `not yet implemented: AG-W1c` de `pore.rs`.
 #[test]
 fn a_model_that_reads_the_grid_analyzes_or_stops_in_the_ag_stub() {
     let grid = fragment(TRIANGLE, "used.csv");

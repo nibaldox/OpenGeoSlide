@@ -1,6 +1,7 @@
 //! `ogs` command-line front end for ogs-core.
 
 mod bench;
+mod pore_grid;
 
 use std::env;
 use std::fs;
@@ -9,6 +10,12 @@ use std::process::ExitCode;
 const USAGE: &str = "uso: ogs --version | ogs analyze <archivo.ogs.json> | ogs wall <archivo.ogw.json> [--csv] | \
 ogs bench <caso.json> [--reps N] \
 [--method bishop|spencer|morgenstern_price|janbu_simplified|janbu_corrected|all] (all = los cinco métodos)\n\
+ogs pore-grid <archivo.csv> --id <id> --quantity <total_head|pressure_head|pore_pressure> --interpolation <tin|tps> \
+[--outside <error|extrapolate>] imprime el fragmento JSON de un objeto de water.pore_grids (formato \"0.10\"): id, quantity, \
+interpolation, outside (error por omisión) y points [[x, y, v], …]; el CSV tiene las columnas x,y,v con encabezado opcional, \
+separador coma, punto y coma o tabulación (la coma decimal solo con los dos últimos), líneas vacías y comentarios # \
+ignorados; pide tres puntos no colineales y sin dos iguales, extrapolate solo con tps (TIN no extrapola) y hasta 2000 puntos \
+con tps; un error de una fila nombra su línea (la misma lectura que opengeoslide.pore_grid_from_csv en Python)\n\
 ogs wall calcula un muro: el muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1 a v0.2; docs/muro-anclado.md), \
 el muro en voladizo (wall.type \"cantilever_retaining\"), el empuje sísmico de un relleno (\"earth_thrust\") y la tablestaca \
 en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md). Imprime el informe JSON; \
@@ -50,6 +57,7 @@ fn main() -> ExitCode {
             run_wall(path, true)
         }
         ["bench", rest @ ..] => bench::run(rest),
+        ["pore-grid", rest @ ..] => pore_grid::run(rest),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
