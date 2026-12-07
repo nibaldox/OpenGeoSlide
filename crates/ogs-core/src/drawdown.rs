@@ -1835,4 +1835,95 @@ mod tests {
             "the soil between El. 5 and El. 7 weighs more with the line of before: {su} vs {su5}"
         );
     }
+    /// E20m §1 (M-01): the slice 13 of the previous partition of `m01_bbar_wedge` (static partition, 17 slices) runs from the
+    /// vertex of the wedge on the arc to the crossing of the arc with the top edge of the wedge, so its chord **is** that
+    /// edge: the overlap of the wedge with the soil of the slice is 0 in exact arithmetic. The engine reads it as one ULP of
+    /// the ordinates, `8.9e-16` m, far below the tolerance of the model, and the rule must stay inert.
+    #[test]
+    fn e20m_the_wedge_on_the_chord_of_a_slice_is_a_rounding_overlap_and_the_rule_stays_inert() {
+        let text = include_str!("../tests/data/ag2_e20m/m01_bbar_wedge.ogs.json");
+        let model: Model = serde_json::from_str(text).expect("a model");
+        let prepared = crate::prepare(&model).expect("prepared");
+        let pm = &prepared.pm;
+        let surface = Surface::Circle(crate::model::Circle {
+            xc: 22.0,
+            yc: 34.0,
+            r: 32.0,
+        });
+        let sliced =
+            crate::slicer::slice_surface_cracked(pm, &surface, 12, &prepared.load_case, None)
+                .expect("the circle of the case");
+        assert_eq!(sliced.slices.len(), 17, "the static partition");
+        let slice = &sliced.slices[13];
+        assert_eq!(
+            (slice.x_left, slice.x_right),
+            (39.78460969082653, 41.14661717724002),
+            "the slice of the contract"
+        );
+        let wedge = pm
+            .materials
+            .iter()
+            .position(|m| m.unit_weight_sat == Some(28.0))
+            .expect("the wedge");
+        let x_mid = 0.5 * (slice.x_left + slice.x_right);
+        let y_base = 0.5 * (slice.y_base_left + slice.y_base_right);
+        let (mut column, mut scratch) = (Vec::new(), Vec::new());
+        pm.column(x_mid, &mut column, &mut scratch);
+        let (lo, hi, _) = *column
+            .iter()
+            .find(|c| c.2 == wedge)
+            .expect("the wedge is in the column");
+        let height = hi.min(slice.y_top_mid) - lo.max(y_base);
+        assert!(
+            height > 0.0 && height <= 2.0 * f64::EPSILON * y_base,
+            "one ULP of the ordinates (exact value 0), not {height:e}"
+        );
+        assert!(
+            height < pm.tol() * 1e-6,
+            "{height:e} against {:e}",
+            pm.tol()
+        );
+        assert!(
+            !soil_weight_rule_active(pm, &sliced.slices),
+            "a wedge that does not touch the soil of any slice does not activate the rule"
+        );
+    }
+
+    /// E20m §1: the height that activates the rule is above the tolerance of the model (`pm.tol()` = 1e-9·scale, E12c; the
+    /// same tolerance that `face_side` gives to the sliver of V021) and above the rounding of the ordinates (256 ULP of
+    /// the largest ordinate of the piece). The layer `a` of `two_layers` (`γsat ≠ γ`, scale 10, tolerance 1e-8) lies in
+    /// `[6, 10]`: a slice with its base `h` under El. 10 and its ground there overlaps it by `h`.
+    #[test]
+    fn e20m_the_overlap_that_activates_the_rule_exceeds_the_tolerance() {
+        let pm = two_layers(19.0);
+        let tol = pm.tol();
+        assert_eq!(tol, 1e-9 * pm.scale);
+        for (h, active) in [
+            (0.0, false),
+            (1e-15, false),
+            (0.5 * tol, false),
+            (0.99 * tol, false),
+            (2.0 * tol, true),
+            (1e-6, true),
+            (1e-3, true),
+        ] {
+            assert_eq!(
+                soil_weight_rule_active(&pm, &[soil_slice(10.0 - h, 10.0)]),
+                active,
+                "overlap {h:e}"
+            );
+        }
+        // Far from the origin the rounding of the ordinates is larger than the tolerance of the model: El. 1e9 has ULPs of
+        // 1.2e-7 m, so an overlap of 1e-6 m is a few ULPs and is not soil (the tolerance of the ordinates, 5.7e-5 m).
+        let mut far = two_layers(19.0);
+        let shift = 1e9;
+        for region in &mut far.regions {
+            for p in &mut region.polygon {
+                p[1] += shift;
+            }
+        }
+        let slice = |h: f64| soil_slice(shift + 10.0 - h, shift + 10.0);
+        assert!(!soil_weight_rule_active(&far, &[slice(1e-6)]));
+        assert!(soil_weight_rule_active(&far, &[slice(1e-2)]));
+    }
 }
