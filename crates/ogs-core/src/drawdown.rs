@@ -573,12 +573,14 @@ pub(crate) struct SurfaceRequest<'a> {
 /// slices and to solve its forces — the line of the stage, the line of the weight of the soil (E20g §1) and the rule of
 /// `u` (E20b §1 and §6, E20i §1) —, so that the diagnostic of the faces of E13k reads what the slices read. `pm` is the
 /// prepared model of the document; `stage` is the number of the stage of the block `rapid_drawdown` (the single solve of
-/// the B̄ method is the state of after, whatever its number).
+/// the B̄ method is the state of after, whatever its number); `slices` are the slices of that stage, whose columns decide
+/// whether the weight rule is active (E20l §1, [`soil_weight_rule_active`]).
 pub(crate) fn stage_prepared(
     pm: &PreparedModel,
     model: &Model,
     spec: &RapidDrawdown,
     stage: u32,
+    slices: &[Slice],
 ) -> PreparedModel {
     let before = spec.piezometric_line_before.as_slice();
     let first = stage <= 1 && spec.method != RapidDrawdownMethod::Bbar;
@@ -586,7 +588,8 @@ pub(crate) fn stage_prepared(
     let mut out = if first {
         stage_model(pm, Some(before), None)
     } else {
-        stage_model(pm, None, weight_line_of(model, spec))
+        let active = soil_weight_rule_active(pm, slices);
+        stage_model(pm, None, weight_line_if(active, spec))
     };
     out.stage_u = Some(if first { rule.drained() } else { rule });
     out
@@ -647,23 +650,49 @@ fn stage_model(
     out
 }
 
-/// The line that weighs the soil in the stages after the first one and in the B̄ solve (E20g §1), or `None` when the rule is
-/// inert (see [`soil_weight_follows_the_line_of_before`]). With an inert rule the stage weighs the soil with its own line, as
-/// the static analysis does: a redundant split of a column at the line of before (the same unit weight on both sides) can
-/// change the weight of a slice by one ULP while leaving the factor of safety alone, and E20g §3 asks for the identity, so
-/// the stage values are the ones of the static model bit for bit (E20j §3).
-fn weight_line_of<'a>(model: &Model, spec: &'a RapidDrawdown) -> Option<&'a [Point]> {
-    soil_weight_follows_the_line_of_before(model).then_some(spec.piezometric_line_before.as_slice())
+/// The line that weighs the soil in the stages after the first one and in the B̄ solve (E20g §1) when the weight rule is
+/// `active` ([`soil_weight_rule_active`]), or `None` when it is inert. With an inert rule the stage weighs the soil with
+/// its own line, as the static analysis does: a redundant split of a column at the line of before (the same unit weight
+/// on both sides) can change the weight of a slice by one ULP while leaving the factor of safety alone, and E20g §3 asks
+/// for the identity, so the stage values are the ones of the static model bit for bit (E20j §3).
+fn weight_line_if(active: bool, spec: &RapidDrawdown) -> Option<&[Point]> {
+    active.then_some(spec.piezometric_line_before.as_slice())
 }
 
-/// E20g §3: the weight rule is active when some material declares a `unit_weight_sat` other than its `unit_weight`; with
-/// none (no field, or the same weight over and under the water) the line of before does not change the weight of any
-/// column, and the partition of the static analysis stays where it was.
-fn soil_weight_follows_the_line_of_before(model: &Model) -> bool {
-    model
-        .materials
-        .iter()
-        .any(|m| m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight))
+/// E20g §3, E20l §1: the weight rule is active on a surface when some **soil column of that surface** has a piece of a
+/// material with a `unit_weight_sat` other than its `unit_weight`: only then can the line of before change the weight of
+/// a slice. A material that no region carries, or a region that no column of the surface crosses, never activates it:
+/// the declaration of a material is not a column. With none (no field, the same weight over and under the water, or a
+/// surface that stays off the region) the line of before changes the weight of no slice and the partition of the static
+/// analysis stays where it was.
+///
+/// `slices` are those of the partition **before** the rule can add cuts: the stage 1 slices of the DWW and the 1970
+/// method (their partition already has the vertices of both lines whatever the rule says) and the slicing of B̄ without
+/// the cuts that only the rule asks for. Deciding with them breaks the circle (the columns depend on the partition, the
+/// partition on the rule): when the rule is inert the partition **is** that one, so the decision is made on the columns
+/// the final slices have; when it is active it only adds cuts. A column is read as the slicer reads it: at the midpoint of
+/// the slice, between the middle of its base and the ground (the very interval that `column_stress` weighs). Every
+/// candidate of a search decides with its own columns, so the activation never depends on the other candidates.
+pub(crate) fn soil_weight_rule_active(pm: &PreparedModel, slices: &[Slice]) -> bool {
+    let uses_sat = |m: &crate::strength::ResolvedMaterial| {
+        m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight)
+    };
+    // Cheap exit, and the identity with the static analysis: no material with a distinct `γsat` anywhere.
+    if !pm.materials.iter().any(uses_sat) {
+        return false;
+    }
+    let (mut column, mut scratch) = (Vec::with_capacity(8), Vec::with_capacity(8));
+    slices.iter().any(|s| {
+        if methods::is_inert(s) {
+            return false;
+        }
+        let x_mid = 0.5 * (s.x_left + s.x_right);
+        let y_base = 0.5 * (s.y_base_left + s.y_base_right);
+        pm.column(x_mid, &mut column, &mut scratch);
+        column.iter().any(|&(lo, hi, material)| {
+            hi.min(s.y_top_mid) > lo.max(y_base) && uses_sat(&pm.materials[material])
+        })
+    })
 }
 
 /// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6; E20c §4; E20i §1), applied **before** every consumer
@@ -853,16 +882,24 @@ fn require_finite(slices: &[Slice], stage: &str) -> Result<(), SurfaceError> {
     Ok(())
 }
 
-/// The slices of one stage on the surface of the request: the slicing, the ponded water of the line of that stage, the
-/// `u` of the stage ([`StageRule`], which the contact has already read inside the slicer) and SHANSEP, exactly the
-/// steps of the fixed-surface path of `lib.rs` (without the crack and the reinforcements, which are incompatible with a
-/// drawdown, E20b §1). The `u` of the stage is written before SHANSEP, which reads it for `σ′v` and `Su` (E20c §4, F10.6).
-fn cut(
+/// The slices of one stage before SHANSEP: the slicing, the ponded water and the `u` of the stage.
+struct Sliced {
+    slices: Vec<Slice>,
+    notes: Vec<String>,
+    ponded: bool,
+    u_clipped: usize,
+}
+
+/// The slicing of one stage on the surface of the request: the slicer, the ponded water of the line of that stage and the
+/// `u` of the stage ([`StageRule`], which the contact has already read inside the slicer), the steps of the fixed-surface
+/// path of `lib.rs` before SHANSEP (without the crack and the reinforcements, which are incompatible with a drawdown,
+/// E20b §1). Nothing here can fail but the slicing itself, so the geometry of a stage can be read — the columns that decide
+/// the weight rule ([`soil_weight_rule_active`]) — before the strengths are evaluated.
+fn slice_stage(
     req: &SurfaceRequest,
     pm: &PreparedModel,
     case: &LoadCase,
-    stage: &str,
-) -> Result<Cut, SurfaceError> {
+) -> Result<Sliced, SurfaceError> {
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
@@ -882,11 +919,44 @@ fn cut(
             }
         }
     }
+    Ok(Sliced {
+        slices,
+        notes: sliced.notes,
+        ponded,
+        u_clipped,
+    })
+}
+
+/// The slices of one stage on the surface of the request: [`slice_stage`], then SHANSEP. The `u` of the stage is written
+/// before SHANSEP, which reads it for `σ′v` and `Su` (E20c §4, F10.6); every strength is finite or the surface fails
+/// ([`require_finite`]).
+fn cut(
+    req: &SurfaceRequest,
+    pm: &PreparedModel,
+    case: &LoadCase,
+    stage: &str,
+) -> Result<Cut, SurfaceError> {
+    finish_stage(pm, case, stage, slice_stage(req, pm, case)?)
+}
+
+/// SHANSEP and the finite strengths of the slices of [`slice_stage`].
+fn finish_stage(
+    pm: &PreparedModel,
+    case: &LoadCase,
+    stage: &str,
+    sliced: Sliced,
+) -> Result<Cut, SurfaceError> {
+    let Sliced {
+        mut slices,
+        notes,
+        ponded,
+        u_clipped,
+    } = sliced;
     let shansep = crate::shansep::apply(pm, case.kv, &mut slices).map_err(SurfaceError::Shansep)?;
     require_finite(&slices, stage)?;
     Ok(Cut {
         slices,
-        notes: sliced.notes,
+        notes,
         ponded,
         shansep,
         u_clipped,
@@ -1047,31 +1117,41 @@ pub(crate) fn run_surface(req: &SurfaceRequest) -> Result<SurfaceOutcome, Surfac
 /// materials keep the `u` of the line of after. `B̄` here is the `B̄` of the drawdown, not the `B̄` of the loads of F10.5
 /// (`bbar_fill` and `excess_pore_pressure` are incompatible with a drawdown, E20b §1). The `u` of B̄ is the rule of the
 /// stage ([`StageRule`]): it reaches the contact before the choice of the material, and every slice before SHANSEP (E20c §4).
-/// With some material with `bbar` the line of before is read at the midpoint of each slice for `u`, and with some material
-/// with `unit_weight_sat ≠ unit_weight` it is read for the weight too (E20g §3), so its vertices inside the model are
-/// edges of a slice in both cases (F10.2.4, E20c §5); without any, the line of before changes nothing and the partition is
-/// the one of the static analysis, so the identity of E20b §7 holds slice by slice.
+/// With some material with `bbar` the line of before is read at the midpoint of each slice for `u`, and with a soil column
+/// of the surface that has a piece of a material with `unit_weight_sat ≠ unit_weight` it is read for the weight too (E20g
+/// §3, E20l §1: [`soil_weight_rule_active`]), so its vertices inside the model are edges of a slice in both cases (F10.2.4,
+/// E20c §5); without any, the line of before changes nothing and the partition is the one of the static analysis, so the
+/// identity of E20b §7 holds slice by slice.
 fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome, SurfaceError> {
     let before_line = req.spec.piezometric_line_before.as_slice();
-    let mut after_pm = stage_model(req.pm, None, weight_line_of(req.model, req.spec));
+    let mut after_pm = stage_model(req.pm, None, None);
     after_pm.stage_u = Some(StageRule::of(req.model, req.spec));
     let any_bbar = req.model.materials.iter().any(|m| m.bbar.is_some());
-    let reads_before = any_bbar || soil_weight_follows_the_line_of_before(req.model);
     let with_breaks = req
         .load_case
         .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
-    let case = if reads_before {
+    // E20l §1: the partition without the cuts that only the weight rule asks for — the line of before is read for `u` only
+    // with some material with `bbar` — and the columns of its slices decide whether the rule is active. When it is not, those
+    // slices are the final ones (the weight of the line of the stage, the partition of the static analysis, E20g §3); when it
+    // is, the surface is cut again with the vertices of both lines and the soil weighed with the line of before.
+    let mut case = if any_bbar {
         &with_breaks
     } else {
         req.load_case
     };
+    let mut sliced = slice_stage(req, &after_pm, case)?;
+    if soil_weight_rule_active(&after_pm, &sliced.slices) {
+        after_pm.weight_line = weight_line_if(true, req.spec).map(<[Point]>::to_vec);
+        case = &with_breaks;
+        sliced = slice_stage(req, &after_pm, case)?;
+    }
     let Cut {
         mut slices,
         notes: slicing_notes,
         ponded,
         shansep,
         u_clipped,
-    } = cut(req, &after_pm, case, "el desembalse con B̄")?;
+    } = finish_stage(&after_pm, case, "el desembalse con B̄", sliced)?;
     let truncated = !slicing_notes.is_empty();
     let (result, loop_report) =
         crate::strength_loop::solve(&after_pm, &mut slices, req.method, opts, req.interslice);
@@ -1140,7 +1220,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
     // E20g §1: the soil keeps weighing as with the line of before in the stages after the first one (`weight_line`);
     // `u`, the ponded water and the thrust follow the line of each stage (`piezometric`).
     let mut before_pm = stage_model(req.pm, Some(before_line), None);
-    let mut after_pm = stage_model(req.pm, None, weight_line_of(req.model, req.spec));
+    let mut after_pm = stage_model(req.pm, None, None);
     // The `u` of `dry` (E20b §1) is the same in every stage: the contact and SHANSEP read it before anything else.
     let rule = StageRule::of(req.model, req.spec);
     before_pm.stage_u = Some(rule.clone().drained());
@@ -1150,6 +1230,13 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
         .load_case
         .with_extra_breaks(line_breaks(before_line, after_pm.piezometric.as_deref()));
     let cut_before = cut(req, &before_pm, &case, "la etapa 1")?;
+    // E20l §1: the weight rule is decided with the columns of this surface (the slices of stage 1 have the partition of every
+    // stage, so the decision cannot move a cut); stage 2 weighs the soil with the line of before only when it is active.
+    after_pm.weight_line = weight_line_if(
+        soil_weight_rule_active(&before_pm, &cut_before.slices),
+        req.spec,
+    )
+    .map(<[Point]>::to_vec);
     let cut_after = cut(req, &after_pm, &case, "la etapa 2")?;
     if !same_partition(&cut_before.slices, &cut_after.slices) {
         return Err(SurfaceError::NoValidSurface(
@@ -1566,5 +1653,185 @@ mod tests {
         assert!(sum(&first.slices, |s| s.weight_extra) > 0.0);
         assert!(sum(&later.slices, |s| s.weight_extra) < sum(&first.slices, |s| s.weight_extra));
         assert!(sum(&first.slices, |s| s.h_force).abs() > sum(&later.slices, |s| s.h_force).abs());
+    }
+
+    /// A prepared model with a layer `a` (`γ = 18`, `γsat = 22`) over the layer `b` (`γ = 19`, `γsat` = `b_gsat`) on a column
+    /// from El. 0 to El. 10 with the interface at El. 6.
+    fn two_layers(b_gsat: f64) -> PreparedModel {
+        let model: Model = serde_json::from_value(serde_json::json!({
+            "format": "opengeoslide", "version": "0.10",
+            "materials": [
+                {"id": "a", "name": "A", "model": "mohr_coulomb", "unit_weight": 18.0, "unit_weight_sat": 22.0,
+                 "cohesion": 5.0, "friction_angle": 20.0},
+                {"id": "b", "name": "B", "model": "mohr_coulomb", "unit_weight": 19.0, "unit_weight_sat": b_gsat,
+                 "cohesion": 5.0, "friction_angle": 20.0}],
+            "regions": [
+                {"material": "a", "polygon": [[0, 6], [0, 10], [10, 10], [10, 6]]},
+                {"material": "b", "polygon": [[0, 0], [0, 6], [10, 6], [10, 0]]}],
+            "water": {"unit_weight": 9.81, "piezometric_line": [[0, 5], [10, 5]]},
+            "slope": {"direction": "right_to_left"},
+            "analysis": {}
+        }))
+        .expect("test model");
+        PreparedModel::new(&model).expect("valid model")
+    }
+
+    /// A soil slice over `[4, 5]` with its base at `y_base` and the ground at `top`.
+    fn soil_slice(y_base: f64, top: f64) -> Slice {
+        Slice {
+            x_left: 4.0,
+            x_right: 5.0,
+            y_base_left: y_base,
+            y_base_right: y_base,
+            y_top_mid: top,
+            width: 1.0,
+            base_length: 1.0,
+            weight: 1.0,
+            ..crate::slicer::ZERO_SLICE
+        }
+    }
+
+    /// E20l §1: the weight rule is read from the soil columns that the slices have, between the middle of their base and the
+    /// ground (the interval `column_stress` weighs): the layer `a` has `γsat ≠ γ`, so a column that holds it activates the
+    /// rule, one that stays in the layer `b` (`γsat = γ`) does not, and neither does an air slice or a column with no
+    /// material with `γsat ≠ γ` anywhere in the model.
+    #[test]
+    fn e20l_the_weight_rule_reads_the_columns_of_the_slices() {
+        let pm = two_layers(19.0);
+        // from El. 2 to the ground (El. 10): crosses `a`
+        assert!(soil_weight_rule_active(&pm, &[soil_slice(2.0, 10.0)]));
+        // from El. 2 to El. 6: only `b`, whose `γsat` is its `γ`
+        assert!(!soil_weight_rule_active(&pm, &[soil_slice(2.0, 6.0)]));
+        // El. 6 is the interface: a piece of zero height is not a piece
+        assert!(!soil_weight_rule_active(
+            &pm,
+            &[soil_slice(2.0, 6.0 - 1e-12)]
+        ));
+        // the base inside `a`: still crosses it
+        assert!(soil_weight_rule_active(&pm, &[soil_slice(7.0, 9.0)]));
+        // one slice that crosses it is enough, in any position
+        assert!(soil_weight_rule_active(
+            &pm,
+            &[
+                soil_slice(2.0, 6.0),
+                soil_slice(2.0, 10.0),
+                soil_slice(2.0, 6.0)
+            ]
+        ));
+        // an air slice carries no soil: base on the ground, no weight
+        let air = Slice {
+            weight: 0.0,
+            ..soil_slice(10.0, 10.0)
+        };
+        assert!(!soil_weight_rule_active(&pm, &[air]));
+        assert!(!soil_weight_rule_active(&pm, &[]));
+        // `γsat ≠ γ` on both layers: every soil column activates it
+        let both = two_layers(23.0);
+        assert!(soil_weight_rule_active(&both, &[soil_slice(2.0, 6.0)]));
+        // and with no material with a distinct `γsat` there is nothing to read
+        let mut plain = two_layers(19.0);
+        for m in &mut plain.materials {
+            m.unit_weight_sat = None;
+        }
+        assert!(!soil_weight_rule_active(&plain, &[soil_slice(2.0, 10.0)]));
+        plain.materials[0].unit_weight_sat = Some(18.0);
+        assert!(!soil_weight_rule_active(&plain, &[soil_slice(2.0, 10.0)]));
+    }
+
+    /// E20l §3 (FA2): the face of a **drained** material in a stage after the first one with the line of weight. Two SHANSEP
+    /// layers without `drawdown` (the stage uses no undrained strength, so the face is evaluated) over a column from El. 0 to
+    /// El. 10, the interface at El. 6, the line of before at El. 7 (the soil weighs `γsat` under it: `a` from 6 to 7, `b`
+    /// below) and the line of after at El. 5 (the `u` of the stage): the face from El. 2 to the ground carries
+    /// `∫ r·máx(0, σ′v(y)) dy` with `σ′v(y) = ∫_y^10 γ(y′) dy′ − γw·máx(0, 5 − y)`, the weight of the soil from the line of
+    /// before and the water from the line of the stage, by a hand integration with a fine step that shares no code with the
+    /// face. The same face with the weight of the line of the stage (the rule inert) is another number.
+    #[test]
+    fn e20l_a_drained_face_reads_the_weight_line_and_the_u_of_its_stage() {
+        let gw = 9.81;
+        let model: Model = serde_json::from_value(serde_json::json!({
+            "format": "opengeoslide", "version": "0.10", "units": "SI",
+            "materials": [
+                {"id": "a", "name": "A", "model": "shansep", "unit_weight": 18.0, "unit_weight_sat": 22.0,
+                 "shansep": {"ratio": 0.25, "ocr": 1.0, "exponent": 0.8}},
+                {"id": "b", "name": "B", "model": "shansep", "unit_weight": 19.0, "unit_weight_sat": 21.0,
+                 "shansep": {"ratio": 0.30, "ocr": 1.0, "exponent": 0.8}}],
+            "regions": [
+                {"material": "a", "polygon": [[0, 6], [0, 10], [10, 10], [10, 6]]},
+                {"material": "b", "polygon": [[0, 0], [0, 6], [10, 6], [10, 0]]}],
+            "water": {"unit_weight": 9.81, "piezometric_line": [[0, 5.0], [10, 5.0]]},
+            "slope": {"direction": "right_to_left"},
+            "analysis": {"rapid_drawdown": {"method": "duncan_3_stage",
+                                            "piezometric_line_before": [[0, 7.0], [10, 7.0]]}}
+        }))
+        .expect("test model");
+        let spec = model.analysis.rapid_drawdown.clone().expect("a drawdown");
+        let pm = PreparedModel::new(&model).expect("valid model");
+        let slices = [soil_slice(2.0, 10.0), soil_slice(2.0, 10.0)];
+        let face = |stage_slices: &[Slice]| {
+            let staged = stage_prepared(&pm, &model, &spec, 2, stage_slices);
+            let toe = Slice {
+                x_left: 4.0,
+                x_right: 5.0,
+                ..soil_slice(2.0, 10.0)
+            };
+            let crest = Slice {
+                x_left: 3.0,
+                x_right: 4.0,
+                ..soil_slice(2.0, 10.0)
+            };
+            (
+                staged.weight_line.is_some(),
+                crate::slicer::interslice_face_strength(&staged, &toe, &crest),
+            )
+        };
+        // The hand integration: `weigh` is the line of the weight, `water` the line of `u`.
+        let hand = |weigh: f64, water: f64| {
+            let n = 400_000_usize;
+            let h = 8.0 / n as f64;
+            let w = |y: f64| match (y >= 6.0, y < weigh) {
+                (true, true) => 22.0,
+                (true, false) => 18.0,
+                (false, true) => 21.0,
+                (false, false) => 19.0,
+            };
+            let ratio = |y: f64| if y >= 6.0 { 0.25 } else { 0.30 };
+            // σv at the midpoints, accumulated from the ground
+            let (mut sigma, mut su, mut u_force) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for i in (0..n).rev() {
+                let y = 2.0 + (i as f64 + 0.5) * h;
+                sigma += w(y) * 0.5 * h;
+                let u = gw * (water - y).max(0.0);
+                su += ratio(y) * (sigma - u).max(0.0) * h;
+                u_force += u * h;
+                sigma += w(y) * 0.5 * h;
+            }
+            (su, u_force)
+        };
+        let (active, with_line) = face(&slices);
+        assert!(active, "the columns hold `a` and `b`, both with `γsat ≠ γ`");
+        let (su, water) = hand(7.0, 5.0);
+        assert!(
+            (with_line.cohesion_force - su).abs() <= 2e-5 * su,
+            "{} vs {su}",
+            with_line.cohesion_force
+        );
+        assert!(
+            (with_line.water_force - water).abs() <= 2e-5 * water,
+            "{} vs {water}",
+            with_line.water_force
+        );
+        // The inert rule weighs with the line of the stage (El. 5): another face, and the hand integration agrees too.
+        let (inert, with_stage_line) = face(&[]);
+        assert!(!inert);
+        let (su5, _) = hand(5.0, 5.0);
+        assert!(
+            (with_stage_line.cohesion_force - su5).abs() <= 2e-5 * su5,
+            "{} vs {su5}",
+            with_stage_line.cohesion_force
+        );
+        assert!(
+            su > 1.01 * su5,
+            "the soil between El. 5 and El. 7 weighs more with the line of before: {su} vs {su5}"
+        );
     }
 }

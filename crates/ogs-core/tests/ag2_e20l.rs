@@ -420,9 +420,7 @@ fn circle_of(msg: &str) -> (f64, f64, f64) {
             .unwrap_or_else(|| panic!("{msg}: falta {key}"))
             + key.len();
         let tail = &msg[at..];
-        let end = tail
-            .find(|c: char| c == ',' || c == ')' || c == ';' || c == ' ')
-            .unwrap_or(tail.len());
+        let end = tail.find([',', ')', ';', ' ']).unwrap_or(tail.len());
         tail[..end]
             .parse()
             .unwrap_or_else(|_| panic!("{msg}: {key}"))

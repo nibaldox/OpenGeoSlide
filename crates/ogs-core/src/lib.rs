@@ -1355,7 +1355,7 @@ pub fn interslice_shear_ratio(
             .as_ref()
             .and_then(|rd| rd.governing_stage)
             .unwrap_or(1);
-        pm = drawdown::stage_prepared(&pm, model, spec, stage);
+        pm = drawdown::stage_prepared(&pm, model, spec, stage, &report.slices);
     }
     Ok(methods::shear_ratio_of(
         &pm,
