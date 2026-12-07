@@ -38,6 +38,25 @@ export function isCrackNotReached(text: string): boolean {
   return text.includes('tension_crack_not_reached') || text.includes(CRACK_NOT_REACHED_HINT);
 }
 
+/** Consejo que acompaña al motivo `pore_grid_outside` (F10.4): la base de una dovela queda fuera de la grilla de presiones con la política «error». */
+export const PORE_GRID_OUTSIDE_HINT =
+  'Agregue puntos de la grilla en el borde, use la política «extrapolar» o elija una superficie que quede dentro de la grilla.';
+
+/** Consejo que acompaña al motivo `rapid_drawdown_non_finite_strength` (E20j §2): una resistencia del desembalse que no es finita. */
+export const RD_NON_FINITE_HINT = 'Revise la envolvente R (c_r, φ_r) de los materiales con desembalse: un c_r enorme con φ_r cerca de 90° da una resistencia que no se puede calcular.';
+
+export type AgSurfaceReason = 'pore_grid_outside' | 'rapid_drawdown_non_finite_strength';
+
+/**
+ * El motivo del bloque AG de un error de «sin superficie válida» (F10.4, E20j §2), o `null`. Acepta el texto crudo del motor (con el código) y el ya
+ * traducido por `humanizeEngineError` (que lo cambia por su consejo), como `isCrackNotReached`.
+ */
+export function engineSurfaceReason(text: string): AgSurfaceReason | null {
+  if (text.includes('pore_grid_outside') || text.includes(PORE_GRID_OUTSIDE_HINT)) return 'pore_grid_outside';
+  if (text.includes('rapid_drawdown_non_finite_strength') || text.includes(RD_NON_FINITE_HINT)) return 'rapid_drawdown_non_finite_strength';
+  return null;
+}
+
 /** Texto en español para mostrar al usuario. Un texto sin código conocido se muestra como error genérico. */
 export function humanizeEngineError(raw: string): string {
   const text = raw.trim();
@@ -51,6 +70,13 @@ export function humanizeEngineError(raw: string): string {
     case 'NoSurface':
       return `Modelo incompleto: ${detail}`;
     case 'NoValidSurface': {
+      // F10.4 y E20j §2: los motivos del bloque AG pierden el código interno y llevan el consejo de su control (como el de la grieta).
+      if (detail.includes('pore_grid_outside')) {
+        return `No hay ninguna superficie de deslizamiento válida: ${detail.replace(/pore_grid_outside:\s*/, '').replace(/[.\s]+$/, '')}. ${PORE_GRID_OUTSIDE_HINT}`;
+      }
+      if (detail.includes('rapid_drawdown_non_finite_strength')) {
+        return `No hay ninguna superficie de deslizamiento válida: ${detail.replace(/rapid_drawdown_non_finite_strength:\s*/, '').replace(/[.\s]+$/, '')}. ${RD_NON_FINITE_HINT}`;
+      }
       if (!detail.includes('tension_crack_not_reached')) return `No hay ninguna superficie de deslizamiento válida: ${detail}`;
       // E15l-16: se quita el código interno (en la forma fija va de prefijo; en la de búsqueda, al final del paréntesis, E15l-7).
       const plain = detail.replace(/tension_crack_not_reached:\s*/, '').replace(/,\s*tension_crack_not_reached/, '');

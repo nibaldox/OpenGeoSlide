@@ -1,7 +1,7 @@
 // Destino de una incidencia de Diagnósticos (R7-11): pestaña del panel lateral, elemento a seleccionar y campo donde
 // poner el foco. Lógica pura. Una incidencia sin destino real no se muestra como botón.
 
-import { isCrackNotReached } from '../../engine/errors';
+import { engineSurfaceReason, isCrackNotReached } from '../../engine/errors';
 import { MATERIAL_MODEL_MIN_VERSION, OGS_V08 } from '../../engine/materialModels';
 import type { JointSpec, Material } from '../../engine/types';
 import { selectionForPath } from '../panels/forms';
@@ -258,6 +258,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
       if (k !== null && k < n) return { tab: 'water', selection, fieldPath: `/water/piezometric_line/${k}/x` };
       return { tab: 'water', selection, fieldPath: null };
     }
+    // v0.10 (WEB-avisos): `/water` (el aviso de agua embalsada sobre una base con otra fuente) lleva a la pestaña, sin un control en particular.
+    if (b === undefined) return { tab: 'water', selection, fieldPath: null };
     // v0.10 (WEB-agua): la línea con nombre y la grilla de presiones, con los `data-path` de sus controles en el panel de agua.
     if (b === 'piezometrics') {
       const k = index(c);
@@ -272,6 +274,12 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     }
     if (b === 'pore_grids') {
       const k = index(c);
+      // v0.10 (WEB-avisos): `/water/pore_grids` sin índice (los avisos de grilla): la política «outside» de la primera grilla, o la pestaña sin grillas.
+      if (k === null && c === undefined) {
+        return (doc.water?.pore_grids?.length ?? 0) > 0
+          ? { tab: 'water', selection: selectionForPath('/water/pore_grids/0', doc), fieldPath: '/water/pore_grids/0/outside' }
+          : { tab: 'water', selection, fieldPath: null };
+      }
       const grid = k === null ? undefined : doc.water?.pore_grids?.[k];
       if (k === null || !grid) return null;
       if (d === 'quantity' || d === 'interpolation' || d === 'outside') return { tab: 'water', selection, fieldPath: `/water/pore_grids/${k}/${d}` };
@@ -309,6 +317,8 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     if (ANALYSIS_FIELDS.has(b)) return { tab: 'analysis', selection, fieldPath: `/analysis/${b}` };
     // F8.6: «Estado de resistencia: Pico / Residual» vive en «Análisis» (el `data-path` está en la primera opción del grupo).
     if (b === 'strength_state') return { tab: 'analysis', selection, fieldPath: '/analysis/strength_state' };
+    // v0.10 (WEB-avisos): el desembalse rápido vive en «Análisis» (`RapidDrawdownPanel`): con el bloque activo, el primer método; sin él, la casilla.
+    if (b === 'rapid_drawdown') return { tab: 'analysis', selection, fieldPath: doc.analysis?.rapid_drawdown ? '/analysis/rapid_drawdown/method' : '/analysis/rapid_drawdown' };
     // F9.8: el bloque probabilístico vive en «Análisis» (sección «Probabilidad»); cada campo tiene su `data-path`.
     if (b === 'probabilistic') return { tab: 'analysis', selection, fieldPath: probabilisticField(seg.slice(2), doc) };
     // F5.7: la grieta de tracción vive en «Análisis»; cualquier subcampo desconocido lleva a la casilla.
@@ -341,6 +351,58 @@ export function fieldSelector(fieldPath: string): string {
   return `[data-path="${fieldPath.replace(/["\\]/g, '\\$&')}"]`;
 }
 
+/** El primer índice de `list` que cumple `test`, o `null`. */
+const firstIndex = <T>(list: readonly T[] | null | undefined, test: (item: T) => boolean): number | null => {
+  const k = (list ?? []).findIndex(test);
+  return k >= 0 ? k : null;
+};
+
+/**
+ * Destino de un aviso o un motivo del bloque AG (F10.8, E20b, E20j) que depende del elemento del modelo: el puntero del catálogo apunta a la colección
+ * (`/water/pore_grids`, `/analysis/rapid_drawdown`) y aquí se elige el elemento que lo corrige, el primero que cumple lo que el aviso dice. Sin ese elemento
+ * devuelve el destino de la colección, y con un código que no es del bloque, `null` (manda el puntero). Un motivo de «sin superficie válida» se reconoce por su texto.
+ */
+function agElementTarget(issue: Pick<Issue, 'path' | 'code'> & { text?: string }, doc: ModelDoc): IssueTarget | null {
+  const reason = issue.code === 'NoValidSurface' && typeof issue.text === 'string' ? engineSurfaceReason(issue.text) : null;
+  const key = reason ?? issue.code;
+  const grids = doc.water?.pore_grids;
+  const drawdown = (): IssueTarget | null => issueTarget('/analysis/rapid_drawdown', doc);
+  switch (key) {
+    case 'pond_vs_material_line': {
+      // «revise la piezométrica de ese material»: la fuente de presión del primer material que no usa la línea por defecto (su línea, «seco» o una grilla).
+      const k = firstIndex(doc.materials, (m) => m.piezometric != null || m.pore_grid != null);
+      return k !== null ? issueTarget(`/materials/${k}/piezometric`, doc) : issueTarget('/water', doc);
+    }
+    case 'pore_grid_extrapolated': {
+      // «agregue puntos en el borde»: la tabla de puntos de la primera grilla que extrapola (o de la primera).
+      const k = firstIndex(grids, (g) => g.outside === 'extrapolate') ?? (grids && grids.length > 0 ? 0 : null);
+      return k !== null ? issueTarget(`/water/pore_grids/${k}/points`, doc) : issueTarget('/water', doc);
+    }
+    case 'pore_grid_outside': {
+      // La política «error» (la que falta es «error», F10.4) es la que invalida la superficie: su selector.
+      const k = firstIndex(grids, (g) => g.outside === undefined || g.outside === 'error');
+      return k !== null ? issueTarget(`/water/pore_grids/${k}/outside`, doc) : issueTarget('/water', doc);
+    }
+    case 'rapid_drawdown_kc_clamped':
+    case 'rapid_drawdown_kc_fallback':
+    case 'rapid_drawdown_non_finite_strength': {
+      // «revise la envolvente R (c_r, φ_r) del material»: c_r de la primera envolvente.
+      const k = firstIndex(doc.materials, (m) => m.drawdown != null);
+      return k !== null ? issueTarget(`/materials/${k}/drawdown/c_r`, doc) : drawdown();
+    }
+    case 'rapid_drawdown_u_clipped': {
+      const k = firstIndex(doc.materials, (m) => m.bbar != null);
+      return k !== null ? issueTarget(`/materials/${k}/bbar`, doc) : drawdown();
+    }
+    case 'rapid_drawdown_stage1_unstable':
+    case 'rapid_drawdown_no_undrained':
+    case 'interslice_shear_not_evaluated':
+      return drawdown();
+    default:
+      return null;
+  }
+}
+
 /**
  * Destino de una incidencia completa. Manda el puntero (`issueTarget`); sin puntero, algunos códigos tienen destino propio:
  * - `NoValidSurface` por la grieta (`tension_crack_not_reached`, E15l-16): el control de la grieta, `/analysis/tension_crack`;
@@ -349,6 +411,8 @@ export function fieldSelector(fieldPath: string): string {
  * - `NoSurface`: el panel de superficie (el modelo no define ninguna).
  */
 export function issueTargetFor(issue: Pick<Issue, 'path' | 'code'> & { text?: string }, doc: ModelDoc): IssueTarget | null {
+  const byElement = agElementTarget(issue, doc);
+  if (byElement) return byElement;
   const byPath = issueTarget(issue.path, doc);
   if (byPath) return byPath;
   if (issue.path !== null && issue.path !== '') return null;

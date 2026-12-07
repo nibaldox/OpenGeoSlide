@@ -204,6 +204,45 @@ export const ENGINE_WARNING_CODES = [
 export const PENDING_E6_WARNING_CODES = ['non_circular_global_no_candidates', 'non_circular_global_tension_rejected'] as const;
 
 /**
+ * Códigos que el motor da como **motivo** de una superficie sin resultado (`NoValidSurface: <código>: …`), no en `warnings[]` de un resultado (F10.4, E20j §2).
+ * `pore_grid_outside` también figura en `ENGINE_WARNING_CODES` porque la lista E6 lo nombra; `rapid_drawdown_non_finite_strength` no está en E6 (es solo un motivo).
+ * `errors.ts` los traduce dentro del mensaje del error y `issueNav.ts` los lleva a su control.
+ */
+export const ENGINE_REASON_CODES = ['pore_grid_outside', 'rapid_drawdown_non_finite_strength'] as const;
+
+/**
+ * Avisos informativos del motor (contrato E5): se informan y no fallan una comprobación. Es la tercera copia de la lista de
+ * `crates/ogs-core/tests/acceptance.rs::INFORMATIVE_WARNINGS` y de `verification/differential/run.py::OGS_INFORMATIVE_WARNINGS`;
+ * `warnings.ag.test.ts` lee las tres como texto y exige que coincidan. Agregar un código informativo exige editar las tres.
+ * La web muestra todos como `nota`, salvo `joint_step` y `joint_tie`, que destaca como `aviso` (E18l §2).
+ */
+export const INFORMATIVE_ENGINE_WARNINGS = [
+  'negative_effective_normal',
+  'truncated_mass',
+  'negative_lambda',
+  'load_outside_mass',
+  'multiple_admissible_roots',
+  'reinforcement_outside_mass',
+  'reinforcement_compression_ignored',
+  'reinforcement_active_compression',
+  'structural_checks_not_covered',
+  'water_above_ground',
+  'water_unit_weight_default',
+  'hoek_brown_low_confinement',
+  'shansep_nonpositive_stress',
+  'non_circular_large_change',
+  'non_circular_not_refined',
+  'nonlinear_tension',
+  'shear_normal_extrapolated',
+  'joint_step',
+  'joint_tie',
+  'pond_vs_material_line',
+  'pore_grid_extrapolated',
+  'rapid_drawdown_no_undrained',
+  'interslice_shear_not_evaluated',
+] as const;
+
+/**
  * Texto de la nota de γw por defecto (E15m-6 adaptado a la web, E15m-9): el campo se llama «γw» y vive en la pestaña «Agua». Lo usan el
  * catálogo de avisos del motor y la nota local `editor.water_unit_weight_default`, de modo que dicen lo mismo.
  */
@@ -437,6 +476,11 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'aviso',
     text: 'En el desembalse rápido con B̄, la presión de poros de alguna dovela quedó por debajo de 0 al descontar B̄·γw·Δh y se recortó a 0. Revise el B̄ del material si el conteo de dovelas recortadas es alto.',
   },
+  // E20j §2: motivo de una superficie sin resultado, no un aviso de un resultado; `errors.ts` lo traduce en el mensaje y aquí queda su texto.
+  rapid_drawdown_non_finite_strength: {
+    severity: 'aviso',
+    text: 'En el desembalse rápido, la resistencia de alguna dovela no es finita y esa superficie no se puede calcular. Suele deberse a una envolvente R (c_r, φ_r) con φ_r cerca de 90° y un c_r enorme: revise esos dos valores en el material.',
+  },
   rapid_drawdown_no_undrained: {
     severity: 'nota',
     text: 'El desembalse rápido no cambia la resistencia de ningún material: ningún material tiene envolvente R (métodos de 3 etapas o de 1970) o B̄ (método B̄). Las etapas dan lo mismo que el análisis con la línea de después; agregue la envolvente R o el B̄ a los materiales no drenados si el descenso debe cambiar su resistencia.',
@@ -501,6 +545,7 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   rapid_drawdown_kc_clamped: '/analysis/rapid_drawdown',
   rapid_drawdown_kc_fallback: '/analysis/rapid_drawdown',
   rapid_drawdown_u_clipped: '/analysis/rapid_drawdown',
+  rapid_drawdown_non_finite_strength: '/analysis/rapid_drawdown',
   rapid_drawdown_no_undrained: '/analysis/rapid_drawdown',
   interslice_shear_not_evaluated: '/analysis/rapid_drawdown',
   non_circular_large_change: '/analysis/search',
