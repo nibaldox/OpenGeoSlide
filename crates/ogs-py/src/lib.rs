@@ -70,6 +70,40 @@ fn wall_design_json(py: Python<'_>, design_json: &str) -> PyResult<String> {
     }
 }
 
+/// Reads the text of a CSV `x,y,v` into the object of `water.pore_grids` (JSON text out), through
+/// `ogs_core::pore_grid_csv`: the one reader that `ogs pore-grid` also calls. The core receives text and reads no file;
+/// `opengeoslide.pore_grid_from_csv` opens the file.
+///
+/// Raises `ValueError` (`InvalidCsv: línea N: ...` for a record, `InvalidModel: ...` for the rules of the grid) and
+/// `RuntimeError` when the engine panics, as `analyze_json` does.
+#[pyfunction]
+fn pore_grid_csv_to_json(
+    py: Python<'_>,
+    csv_text: &str,
+    id: &str,
+    quantity: &str,
+    interpolation: &str,
+    outside: &str,
+) -> PyResult<String> {
+    // Release the GIL while the grid is read; the closure only captures `&str`.
+    let outcome = py.detach(|| {
+        guard(|| {
+            ogs_core::pore_grid_csv::pore_grid_csv_to_json(
+                csv_text,
+                id,
+                quantity,
+                interpolation,
+                outside,
+            )
+        })
+    });
+    match outcome {
+        Ok(Ok(fragment)) => Ok(fragment),
+        Ok(Err(message)) => Err(PyValueError::new_err(message)),
+        Err(message) => Err(PyRuntimeError::new_err(message)),
+    }
+}
+
 /// Test hook: panics with `message` through the same `guard` used by `analyze_json`.
 ///
 /// Private (underscore), not re-exported by the package, and compiled only with the `test-hooks`
@@ -88,6 +122,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(analyze_json, m)?)?;
     m.add_function(wrap_pyfunction!(wall_version, m)?)?;
     m.add_function(wrap_pyfunction!(wall_design_json, m)?)?;
+    m.add_function(wrap_pyfunction!(pore_grid_csv_to_json, m)?)?;
     #[cfg(feature = "test-hooks")]
     m.add_function(wrap_pyfunction!(_panic_for_tests, m)?)?;
     Ok(())

@@ -5271,6 +5271,113 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 }
 ```
 
+## v0.10: grilla de presiones desde un CSV (`ogs pore-grid`)
+
+El motor no lee archivos (F10.4): los puntos de una grilla viven en el documento, en `water.pore_grids`. Para llevar una
+tabla `x,y,v` hasta ahí hay dos herramientas, con **un solo lector** (el de `ogs-core`, `pore_grid_csv`) y las mismas
+reglas del motor:
+
+- **CLI:** `ogs pore-grid <archivo.csv> --id <id> --quantity <total_head|pressure_head|pore_pressure> --interpolation
+  <tin|tps> [--outside <error|extrapolate>]` imprime en stdout el fragmento JSON del objeto: `id`, `quantity`,
+  `interpolation`, `outside` (`error` si no se indica) y `points`, en el orden del archivo. Para pegarlo en
+  `water.pore_grids` de un modelo con `"version": "0.10"`.
+- **Python:** `opengeoslide.pore_grid_from_csv(path, id, quantity, interpolation, outside="error")` devuelve ese mismo
+  objeto como `dict`.
+
+El CSV:
+
+- Tres columnas `x,y,v`. El encabezado es opcional: la primera fila es un encabezado si ninguno de sus campos es un
+  número, y entonces debe ser `x,y,v` (mayúsculas o minúsculas); una fila con algún número es un dato, así que un
+  número mal escrito es un error de su columna y no un encabezado.
+- El separador es el de la primera fila: coma, punto y coma o tabulación. La coma decimal (`0,5`) solo se lee con
+  punto y coma o tabulación, nunca con la coma como separador (como el importador de la web).
+- Se ignoran las líneas vacías, las que empiezan por `#`, el BOM y el fin de línea CRLF. Hasta 2 MB.
+- Todos los números son finitos.
+
+Las reglas de la grilla son las de F10.4, el mismo código que valida `water.pore_grids`: al menos 3 puntos no colineales,
+ningún par con el mismo `(x, y)`, `extrapolate` solo con `tps` (con `tin`: «TIN no extrapola: usa tps o agrega puntos en el
+borde») y hasta 2000 puntos con `tps` (con más, el error sugiere `tin`). Un error de una fila lleva la **línea del
+archivo** (con las líneas vacías y los comentarios contados): `InvalidCsv: línea 3: se esperaban 3 columnas (x, y, v) y hay
+2`; un par repetido nombra las dos líneas. Las reglas de la grilla salen con el texto del motor
+(`InvalidModel: la grilla 'napa' …`). La CLI sale con el código 2 y en Python es `ValueError`; un archivo que no existe es
+el error del sistema (`OSError`).
+
+Con este CSV (`napa.csv`):
+
+```text
+# x, y, v (altura total en m)
+x,y,v
+0,-12,6
+60,-12,6
+0,0,2
+60,0,2
+```
+
+`ogs pore-grid napa.csv --id napa --quantity total_head --interpolation tin` imprime
+
+```json
+{
+  "id": "napa",
+  "quantity": "total_head",
+  "interpolation": "tin",
+  "outside": "error",
+  "points": [
+    [0.0, -12.0, 6.0],
+    [60.0, -12.0, 6.0],
+    [0.0, 0.0, 2.0],
+    [60.0, 0.0, 2.0]
+  ]
+}
+```
+
+y `opengeoslide.pore_grid_from_csv("napa.csv", "napa", "total_head", "tin")` devuelve el mismo objeto. El fragmento va en
+el documento, en `water.pore_grids`, y el modelo pasa la validación de la v0.10:
+
+<!-- ogs-fragmento base=terraplen-su-lineal esperado=ok esquema=acepta estado=converged -->
+```json
+{
+  "version": "0.10",
+  "water": {
+    "unit_weight": 9.81,
+    "pore_grids": [
+      {
+        "id": "napa",
+        "quantity": "total_head",
+        "interpolation": "tin",
+        "outside": "error",
+        "points": [[0.0, -12.0, 6.0], [60.0, -12.0, 6.0], [0.0, 0.0, 2.0], [60.0, 0.0, 2.0]]
+      }
+    ]
+  }
+}
+```
+
+Con `--outside extrapolate` y `tin`, la herramienta se detiene con el mismo texto del motor, que es también el del
+documento:
+
+<!-- ogs-fragmento base=terraplen-su-lineal esperado=error:TIN~no~extrapola:~usa~tps~o~agrega~puntos~en~el~borde esquema=rechaza -->
+```json
+{
+  "version": "0.10",
+  "water": {
+    "unit_weight": 9.81,
+    "pore_grids": [
+      {
+        "id": "napa",
+        "quantity": "total_head",
+        "interpolation": "tin",
+        "outside": "extrapolate",
+        "points": [[0.0, -12.0, 6.0], [60.0, -12.0, 6.0], [0.0, 0.0, 2.0], [60.0, 0.0, 2.0]]
+      }
+    ]
+  }
+}
+```
+
+Hasta que llegue la conexión de las grillas al cálculo de la presión (ola W1b), un material con `pore_grid` que lea esta
+grilla se detiene en el motor (`RuntimeError` en Python; el binario sale con el código 101); una grilla declarada y sin
+material que la lea se valida y no cambia el resultado.
+
 ## Qué valida el esquema y qué solo el motor
 
 El esquema y el binario `ogs` aceptan y rechazan los mismos documentos, salvo las reglas que JSON Schema no puede

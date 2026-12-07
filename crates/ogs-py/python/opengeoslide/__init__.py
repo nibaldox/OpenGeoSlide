@@ -241,6 +241,11 @@ algún ``x``, un material con ``piezometric`` (menos ``\"dry\"`` en un material 
 una sola resolución con ``u = u_antes − B̄·γw·Δh``. ``fos_final`` y ``governing_stage`` son ``None`` cuando la etapa que gobierna no
 converge (E20c §5); el estado de cada etapa queda en ``stages``.
 
+Grilla de presiones desde un CSV (formato 0.10, F10.10): ``pore_grid_from_csv(path, id, quantity, interpolation,
+outside="error")`` lee un CSV ``x,y,v`` y devuelve el objeto de ``water.pore_grids`` como ``dict``, el mismo que imprime
+``ogs pore-grid``; los dos usan el mismo lector de ``ogs-core``. Los errores son ``ValueError`` (``InvalidCsv: línea N: ...``
+si falla una fila, ``InvalidModel: ...`` con el texto del motor si falla una regla de la grilla). Véase su docstring.
+
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
 Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos
@@ -254,13 +259,15 @@ sísmico), con sus esquemas. Los errores del documento son ``ValueError`` con el
 
 import json
 import math
+import os
 from typing import Any
 
-from ._core import analyze_json, version, wall_design_json, wall_version
+from ._core import analyze_json, pore_grid_csv_to_json, version, wall_design_json, wall_version
 
 __all__ = [
     "analyze",
     "analyze_json",
+    "pore_grid_from_csv",
     "version",
     "wall_design",
     "wall_design_json",
@@ -290,6 +297,39 @@ def analyze(model: dict[str, Any]) -> dict[str, Any]:
             "un modelo .ogs.json solo admite números finitos"
         ) from exc
     return json.loads(analyze_json(text))
+
+
+def pore_grid_from_csv(
+    path: str | os.PathLike[str],
+    id: str,
+    quantity: str,
+    interpolation: str,
+    outside: str = "error",
+) -> dict[str, Any]:
+    """Lee un CSV ``x,y,v`` y devuelve el objeto de ``water.pore_grids`` (formato 0.10) como ``dict``.
+
+    Es el mismo objeto que imprime ``ogs pore-grid``: los dos llaman al mismo lector de ``ogs-core``, que recibe texto y
+    no lee archivos (el archivo lo abre esta función, en UTF-8). El resultado trae ``id``, ``quantity``, ``interpolation``,
+    ``outside`` y ``points`` (``[[x, y, v], ...]`` en el orden del archivo); se agrega a ``model["water"]["pore_grids"]``
+    de un modelo con ``"version": "0.10"``.
+
+    - ``quantity``: ``"total_head"``, ``"pressure_head"`` o ``"pore_pressure"``.
+    - ``interpolation``: ``"tin"`` o ``"tps"``; no tiene valor por defecto.
+    - ``outside``: ``"error"`` (por defecto) o ``"extrapolate"``, que solo admite ``"tps"``.
+
+    CSV: tres columnas ``x,y,v``; el encabezado es opcional (si lo hay, es ``x,y,v``); el separador es coma, punto y coma
+    o tabulación, y la coma decimal solo vale con los dos últimos; se ignoran las líneas vacías y las que empiezan por
+    ``#``; todos los números son finitos; hasta 2 MB.
+
+    Reglas, las del motor (F10.4): al menos tres puntos no colineales, sin dos con el mismo ``(x, y)``, ``"extrapolate"``
+    solo con ``"tps"`` y hasta 2000 puntos con ``"tps"``. Un error es ``ValueError``: ``InvalidCsv: línea N: ...`` si
+    falla una fila (``N`` cuenta las líneas del archivo, con comentarios y vacías) o ``InvalidModel: ...`` con el texto
+    del motor si falla una regla de la grilla. Un archivo que no existe es el ``OSError`` de siempre; un pánico del
+    motor es ``RuntimeError``.
+    """
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    return json.loads(pore_grid_csv_to_json(text, id, quantity, interpolation, outside))
 
 
 def wall_design(doc: dict[str, Any]) -> dict[str, Any]:

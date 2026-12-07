@@ -109,6 +109,10 @@ env -u PYTHONPATH -u PYTHONHOME uv run -q --no-project --with jsonschema python 
 # Muros: el informe de un documento de muro, y el CSV de su tabla (véase docs/empujes-y-muros.md §1.4)
 target/release/ogs wall examples/fhwa-ejemplo-1.ogw.json --csv
 
+# Grilla de presiones (v0.10): el fragmento JSON de un objeto de water.pore_grids desde un CSV x,y,v
+# (la misma lectura que opengeoslide.pore_grid_from_csv; véase docs/formato-ogs-json.md)
+target/release/ogs pore-grid napa.csv --id napa --quantity total_head --interpolation tin
+
 # Pruebas en Python (importador de cSlope, esquemas, ida y vuelta de la web con Node 22)
 uv run -q --python 3.13 --no-project --with cslope==0.1.0 --with shapely --with jsonschema --with pytest \
   python -m pytest -q verification
