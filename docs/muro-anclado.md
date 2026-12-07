@@ -83,7 +83,7 @@ hacia abajo. Los objetos rechazan campos desconocidos y los arreglos en lugar de
 | `pile.embedment.factor_of_safety` | — (`FS_p`) | obligatorio | `> 0`; `3·K_P/FS_p − K_A > 0` (motor) |
 | `pile.embedment.length_step` | m (`Δ_D`) | obligatorio | `> 0` |
 | `optimization` | objeto | opcional | sin él no hay barrido |
-| `optimization.spacing`, `optimization.inclination` | `{ from, to, step }` | obligatorios en `optimization` | grilla de [Redondeos y grillas](#redondeos-y-grillas); `s > 0`; `0 ≤ θ ≤ 45` |
+| `optimization.spacing`, `optimization.inclination` | `{ from, to, step }` | obligatorios en `optimization` | grilla de [Redondeos y grillas](#35-redondeos-y-grillas); `s > 0`; `0 ≤ θ ≤ 45` |
 | `optimization.objective` | `{ embedment: "minimum" o "adopted", count: "ceil" o "linear" }` | `"minimum"` y `"ceil"` | MB-23 |
 
 **Reglas que solo valida el motor.** El esquema no las expresa; el motor las valida con el mismo `path` y el mismo
@@ -100,7 +100,7 @@ El esquema [`schema/ogw-0.1.schema.json`](../schema/ogw-0.1.schema.json) describ
 **Convenciones.** `H` es la altura de la excavación; `z₁ < z₂ < H` son las profundidades de los anclajes;
 `H₁ = z₁`, `H₂ = z₂ − z₁`, `H₃ = H − z₂`. El estrato 1 es el retenido (`γ₁`, `φ′₁`) y el estrato 2 el que queda bajo
 el fondo (`γ₂`, `φ′₂`). Las fuerzas son por metro de muro, salvo «por pila» o «por anclaje». Los ángulos del documento
-van en grados. Los cálculos no se redondean, salvo los incrementos discretos de [Redondeos y grillas](#redondeos-y-grillas).
+van en grados. Los cálculos no se redondean, salvo los incrementos discretos de [Redondeos y grillas](#35-redondeos-y-grillas).
 
 ### 3.1 Presiones y cargas
 

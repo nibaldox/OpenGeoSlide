@@ -55,7 +55,7 @@ describe('ecuaciones de los tipos 0.2', () => {
   });
 });
 
-describe('casos del muro en voladizo', () => {
+describe.skipIf(!wallWasmBuilt)('casos del muro en voladizo', () => {
   it('la tabla de casos sigue el orden del informe y marca el caso por omisión', () => {
     const s2 = get<WallRetainingReport>('sintetico_s2_muro');
     const rows = caseRows(s2.stability.cases, s2.stability.default_case);
@@ -107,7 +107,7 @@ describe('barrido sísmico', () => {
     expect(seismicColumns(['mononobe_okabe']).map((c) => c.key)).not.toContain('ratio');
   });
 
-  it('una fila sin solución dice «sin solución» y sus columnas de MO van en guion', () => {
+  it.skipIf(!wallWasmBuilt)('una fila sin solución dice «sin solución» y sus columnas de MO van en guion', () => {
     const s2 = get<WallRetainingReport>('sintetico_s2_muro');
     const row = s2.seismic?.rows.find((r) => r.status === 'no_solution') as WallSeismicRow;
     const columns = seismicColumns(both);
@@ -119,7 +119,7 @@ describe('barrido sísmico', () => {
     expect(cells[columns.length - 1]).toBe('sin solución');
   });
 
-  it('una fila con solución da la razón MO / SW con tres decimales; con k_h = 0 no hay cociente', () => {
+  it.skipIf(!wallWasmBuilt)('una fila con solución da la razón MO / SW con tres decimales; con k_h = 0 no hay cociente', () => {
     const s2 = get<WallRetainingReport>('sintetico_s2_muro');
     const rows = s2.seismic?.rows ?? [];
     const row = rows.find((r) => r.status === 'ok' && r.kh > 0) as WallSeismicRow;
@@ -130,7 +130,7 @@ describe('barrido sísmico', () => {
     expect(seismicRatio(rows[0])).toBeNull();
   });
 
-  it('el empuje sísmico de Kramer trae una fila y la razón es ΔP_AE/ΔP_SW', () => {
+  it.skipIf(!wallWasmBuilt)('el empuje sísmico de Kramer trae una fila y la razón es ΔP_AE/ΔP_SW', () => {
     const kramer = get<WallEarthThrustReport>('kramer_ejemplo_11_1');
     expect(kramer.seismic.rows).toHaveLength(1);
     expect(seismicRatio(kramer.seismic.rows[0])).toBeGreaterThan(0);
@@ -142,7 +142,7 @@ describe('barrido sísmico', () => {
   });
 });
 
-describe('tablestaca', () => {
+describe.skipIf(!wallWasmBuilt)('tablestaca', () => {
   it.each(['das_tablestaca', 'sintetico_s3_tablestaca'])('%s: el diagrama tiene seis puntos con nombre, el primero en el coronamiento', (file) => {
     const sheet = get<WallSheetPileReport>(file).sheet_pile;
     const rows = sheetDiagramRows(sheet);
@@ -168,7 +168,7 @@ describe('tablestaca', () => {
 });
 
 describe('hipótesis de los tipos 0.2', () => {
-  it('el empuje sísmico de Kramer: el roce sale como dato en grados, y el método, como método', () => {
+  it.skipIf(!wallWasmBuilt)('el empuje sísmico de Kramer: el roce sale como dato en grados, y el método, como método', () => {
     const kramer = get<WallEarthThrustReport>('kramer_ejemplo_11_1');
     const rows = assumptionRows02(kramer.assumptions);
     const wall = rows.find((r) => r.id === 'wall_friction');
@@ -188,7 +188,7 @@ describe('hipótesis de los tipos 0.2', () => {
   });
 });
 
-describe('el tipo de cada informe', () => {
+describe.skipIf(!wallWasmBuilt)('el tipo de cada informe', () => {
   it('reportKind reconoce los cinco ejemplos de la versión 0.2 con su tipo', () => {
     expect(reportKind(get('craig_ejemplo_6_4'))).toBe('cantilever_retaining');
     expect(reportKind(get('sintetico_s2_muro'))).toBe('cantilever_retaining');
