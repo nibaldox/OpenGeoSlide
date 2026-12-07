@@ -1170,14 +1170,8 @@ impl Spline {
         ];
         let q = [qdd[0].hi(), qdd[1].hi()];
         let hats = [
-            dd::div(
-                dd::sub(qdd[0], dd::Dd(self.shift[0], 0.0)),
-                dd::Dd(self.scale[0], 0.0),
-            ),
-            dd::div(
-                dd::sub(qdd[1], dd::Dd(self.shift[1], 0.0)),
-                dd::Dd(self.scale[1], 0.0),
-            ),
+            dd::domain_coordinate(qdd[0], self.shift[0], self.scale[0]),
+            dd::domain_coordinate(qdd[1], self.shift[1], self.scale[1]),
         ];
         // The nodes of `big` are summed apart, so that their `f64` contribution can be replaced by the
         // double-double one without recomputing it.
@@ -1393,13 +1387,15 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     let n = xy.len();
     let m = n + 3;
     let (shift, scale) = tps_domain(xy);
+    // The polynomial block from the exact differences with the origin (`xy + xy_lo`), as the query computes it
+    // ([`Spline::bound`]): dropping `xy_lo` here perturbed the block of the system the weights solve, and the
+    // spline then differed from the exact one by that perturbation times the distance of the query (E20k §2).
     let hats: Vec<[dd::Dd; 2]> = xy
         .iter()
-        .map(|p| {
-            [
-                dd::ratio(p[0], shift[0], scale[0]),
-                dd::ratio(p[1], shift[1], scale[1]),
-            ]
+        .zip(&xy_lo)
+        .map(|(p, lo)| {
+            let hat = |k: usize| dd::domain_coordinate(dd::Dd(p[k], lo[k]), shift[k], scale[k]);
+            [hat(0), hat(1)]
         })
         .collect();
     // The values, centered and scaled.
@@ -1965,10 +1961,11 @@ mod dd {
         Dd::new(p1, p2 + a.1 * b)
     }
 
-    /// `(a − s)/t` with `a`, `s` and `t` in `f64`: the difference is exact, the division to `ε²`.
-    pub(super) fn ratio(a: f64, s: f64, t: f64) -> Dd {
-        let (x, y) = two_sum(a, -s);
-        div(Dd(x, y), Dd(t, 0.0))
+    /// `(a − s)/t` with `a` in double-double and `s`, `t` in `f64`: the coordinate of the polynomial domain of the
+    /// spline. The system and the query both use it, so that the polynomial block of the matrix and the row of the
+    /// query are the same function of the exact coordinates (E20k §2).
+    pub(super) fn domain_coordinate(a: Dd, s: f64, t: f64) -> Dd {
+        div(sub(a, Dd(s, 0.0)), Dd(t, 0.0))
     }
 
     /// `a / b` by three divisions (the QD library's accurate quotient).
