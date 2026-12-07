@@ -707,3 +707,48 @@ fn the_factor_of_safety_does_not_increase_with_bbar() {
     let (f0, f5, f1) = (fos(0.0), fos(0.5), fos(1.0));
     assert!(f0 > f5 && f5 > f1, "{f0} {f5} {f1}");
 }
+
+// -------------------------------------------------------------------------------------- the rows of diagnosis
+
+/// The model and the figures of a row of `docs/ag/contrato/filas` (read, never edited: they belong to the coordinator).
+fn row(id: &str) -> Value {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/ag/contrato/filas")
+        .join(format!("{id}.json"));
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).expect("the row parses")
+}
+
+/// `bbar_regla_zona_u_inicial` tells the rule of the product (E20a §2: no excess over the line, for the fill too) from the
+/// one of cSlope (only for the loads): with the line under the bases the fill makes no excess here (FS 2.7092 of the
+/// prototype of the rule «all») and the rule of cSlope would weigh it (FS 1.9634): +38 %.
+#[test]
+fn the_row_of_the_zone_rule_tells_the_product_from_cslope() {
+    let r = row("bbar_regla_zona_u_inicial");
+    let fos = result(&r["model"]).fos.expect("converges");
+    let prototype = r["prototype"]["fos"].as_f64().unwrap();
+    let cslope = r["oracle"]["fos"].as_f64().unwrap();
+    assert!(
+        (fos - prototype).abs() <= 1e-6 * prototype,
+        "the rule of the product: {fos} against {prototype}"
+    );
+    assert!(
+        (fos - cslope) / cslope > 0.35,
+        "the rule of cSlope gives {cslope}, the product {fos}: the row must tell them apart"
+    );
+}
+
+/// `bbar_ru_y_bbar_mismo_material`: the excess adds to `ru` (A2) and the zone rule reads `ru·σv`, so the material with
+/// both takes the excess (FS 1.3983 of the prototype «line+ru», −2.9 % against cSlope, which reads the line alone).
+#[test]
+fn the_row_with_ru_and_bbar_in_the_same_material_adds_them() {
+    let r = row("bbar_ru_y_bbar_mismo_material");
+    let fos = result(&r["model"]).fos.expect("converges");
+    let prototype = r["prototype"]["fos"].as_f64().unwrap();
+    let cslope = r["oracle"]["fos"].as_f64().unwrap();
+    assert!(
+        (fos - prototype).abs() <= 1e-6 * prototype,
+        "{fos} against {prototype}"
+    );
+    assert!((fos - cslope) / cslope < -0.02, "{fos} against {cslope}");
+}
