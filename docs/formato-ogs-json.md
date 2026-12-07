@@ -4378,6 +4378,7 @@ Los parámetros que admite cada target (E19a.2):
 | | `undrained_strength`, `strength_gradient` | `undrained` |
 | | `ucs`, `gsi`, `mi`, `disturbance` | `hoek_brown` |
 | `{"water": "piezometric_shift"}` | desplazamiento vertical de la línea | requiere `water.piezometric_line` (E-09b) |
+| `{"water": "piezometric_shift", "piezometric": "<id>"}` (v0.10, F10.9) | desplazamiento vertical de esa línea de `water.piezometrics` | el `id` debe existir; `"dry"` no es una línea. Sin `piezometric` se desplaza la línea por defecto |
 | `{"seismic": "kh"}` | `analysis.seismic.kh` | si no hay bloque sísmico, vale 0 (F9.2) |
 
 Un parámetro que el modelo del material no tiene se rechaza (E-08). Con `ucs` o `strength_gradient` sobre `mohr_coulomb`,
@@ -4802,7 +4803,17 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   kN/m (−7,9 %) y el FS de Bishop de 2,9667 a 2,8652 (−3,4 %). Un pilote sin agua embalsada, o en un material sin `ru`, no cambia ni
   un bit.
 - **M2.** `target: { "water": "piezometric_shift", "piezometric": "<id>" }` desplaza esa línea (su `u` y su columna γsat) y no la
-  por defecto.
+  por defecto. Cambia el FS de los materiales que la usan (`piezometric: "<id>"`) y no el de los demás; sin el campo se
+  desplaza la línea por defecto como en la 0.9, con la misma salida bit a bit. Una línea con nombre idéntica a la por defecto
+  **no** es la por defecto cuando M2 mueve líneas: cada material conserva la que nombra (el desplazamiento de una no arrastra a
+  la otra). Son `InvalidModel`, con la causa en el texto:
+  - `hu`, `bbar`, `bbar_fill`, `pore_grid` y `piezometric` como `param` de un material (`el parámetro 'hu' de la variable 'v' no
+    admite variables aleatorias en la versión 0.10: Hu es un dato de la fuente de presión del material y no una variable
+    aleatoria (admite: …)`), y `hu`, `bbar`, `pore_grid` o `pore_grids` como `target.water`. Una clave `pore_grid`, `hu` o `bbar`
+    suelta en `target` la rechaza la lectura estricta del objeto, nombrando el campo;
+  - un `piezometric` que no es una línea de `water.piezometrics` (`la piezométrica 'nube' no existe en water.piezometrics`);
+  - `piezometric: "dry"` (`piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar`);
+  - `piezometric` con `target.material` o `target.seismic`; dos variables sobre la misma línea.
 - Las grillas de presión (`pore_grid`) y el exceso de presión `bbar` tienen su apartado, a continuación.
 
 ## v0.10: grillas de presión de poros (consulta, `outside` y el aviso)
