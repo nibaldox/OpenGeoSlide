@@ -626,3 +626,80 @@ fn p_01_the_default_is_not_named_when_the_ranges_are_the_cause_or_the_pairs_reac
     ));
     assert!(ok.fos.is_some());
 }
+
+// ------------------------------------------------------------------------------------------------ PUL-5 (P-04)
+
+const RANGES_RTL: &str = "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos)";
+
+/// P-04 of the review P: in the text of the ranges the `min_width` of the document is named only if it also discards the pairs of
+/// the ranges. The rule: the pairs are those `(x_e, x_s)` of the grid with ground at both points, in any direction; `min_width` is
+/// named when it is above 0 and no pair is as wide as it. A `min_width` that some pair reaches (or 0) did not discard anything.
+#[test]
+fn p_04_a_min_width_that_some_pair_reaches_is_not_named_with_the_ranges() {
+    // `p1_B3`: one point each, inverted; the only pair is 20 wide and `min_width` 1 does not touch it.
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [0.0, 0.0],
+        [20.0, 20.0],
+        1.0,
+    ));
+    assert!(msg.ends_with(RANGES_RTL), "{msg}");
+    // The limit is inclusive, as in the search: `min_width` equal to the pair (20) is reached, a hair above it is not.
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [0.0, 0.0],
+        [20.0, 20.0],
+        20.0,
+    ));
+    assert!(msg.ends_with(RANGES_RTL), "{msg}");
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [0.0, 0.0],
+        [20.0, 20.0],
+        20.0 + 1e-9,
+    ));
+    assert!(
+        msg.ends_with(&format!("{RANGES_RTL} y min_width (20.000000001)")),
+        "{msg}"
+    );
+}
+
+/// `p1_B5`: `entry == exit` with `min_width` 0 — nothing to reduce, so it is not named.
+#[test]
+fn p_04_a_min_width_of_zero_is_never_named() {
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [10.0, 10.0],
+        [10.0, 10.0],
+        0.0,
+    ));
+    assert!(msg.ends_with(RANGES_RTL), "{msg}");
+}
+
+/// `p1_E2` and `p1_E3`: the ranges are inverted and the pairs (30 wide at most, in the other direction) are narrower than
+/// `min_width` 200, so both are at fault and both are named, the ranges first (PUL-2 and PUL-4 text, unchanged).
+#[test]
+fn p_04_a_min_width_wider_than_every_pair_is_named_after_the_ranges() {
+    let msg = search_error(&dry_slope_min_width(
+        "left_to_right",
+        [20.0, 30.0],
+        [0.0, 12.0],
+        200.0,
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (200)"
+        ),
+        "{msg}"
+    );
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [0.0, 12.0],
+        [20.0, 30.0],
+        200.0,
+    ));
+    assert!(
+        msg.ends_with(&format!("{RANGES_RTL} y min_width (200)")),
+        "{msg}"
+    );
+}
