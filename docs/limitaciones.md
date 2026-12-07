@@ -657,6 +657,11 @@ diferencia.
   Con k = 0 el mensaje es el de siempre. Medido con `depth` 40 m y una búsqueda circular de entrada y salida en el talud de
   `a01_ltr.json`: `(7400 evaluadas, 0 válidas; 7397 no alcanzan la grieta de tracción, tension_crack_not_reached)`; antes,
   el mensaje terminaba en `(7400 evaluadas, 0 válidas)`.
+  Los conteos del mensaje concuerdan en número (`1 evaluada`, `1 válida`, `1 no alcanza`, `1 queda fuera`; con 0 o varios,
+  el plural). Una búsqueda con **0 evaluadas** (los rangos `entry`/`exit` no generan ninguna candidata para el sentido del
+  talud, por ejemplo invertidos, o `min_width` es mayor que toda candidata) termina en `(0 evaluadas, 0 válidas): los rangos
+  entry/exit no generan ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por ejemplo,
+  invertidos)`, con ` y min_width ({valor})` si el documento lo fija.
 - **La masa del lado de la cresta se quita y no se conserva como carga**; la cara vertical no tiene resistencia.
 - **El FS no es monótono con la profundidad de una grieta seca**: el signo depende del bloque que se quita. Una grieta
   seca puede **subir** el FS (ejemplo del [formato](formato-ogs-json.md#ejemplos-grieta-seca-llena-y-automática): de
