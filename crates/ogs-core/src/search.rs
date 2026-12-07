@@ -129,6 +129,10 @@ pub struct SearchResult {
     /// The best distinct circles with their FS, the seeds of the non-circular refinement (F6.6). B0 leaves it empty;
     /// M-NC fills it.
     pub seeds: Vec<(Circle, f64)>,
+    /// Whether the ranges `entry`/`exit` have at least one pair of ground points in the sliding direction of the slope
+    /// (`x_e` uphill of `x_s`), whatever `min_width` says. A search with nothing evaluated and `true` here lost its candidates
+    /// to `min_width` alone (PUL-4, O-2.1); with `false` it is the ranges.
+    pub has_direction_pairs: bool,
 }
 
 /// Searches the critical circle. `eval` returns `Some(FS)` only for valid, converged surfaces.
@@ -172,6 +176,7 @@ where
         best: None,
         stats: SearchStats::default(),
         seeds: Vec::new(),
+        has_direction_pairs: false,
     };
     if grid_size(spec).is_none() {
         return empty;
@@ -381,7 +386,25 @@ where
         best,
         stats,
         seeds: nc_seeds,
+        // Only a search with nothing evaluated reads it, so it is computed for that one: the pairs are counted before the
+        // `min_width` filter of `Space::circle`, and a search that evaluated something is not touched.
+        has_direction_pairs: stats.evaluated > 0 || has_direction_pairs(&space, &entries, &exits),
     }
+}
+
+/// Whether some `(x_e, x_s)` of the axes lies in the sliding direction on a ground that exists at both points, whatever the
+/// `min_width` (PUL-4, O-2.1). It is the part of [`Space::circle`] that does not depend on `min_width`.
+fn has_direction_pairs<G: Ground>(space: &Space<G>, entries: &[f64], exits: &[f64]) -> bool {
+    let s = match space.sliding {
+        Sliding::LeftToRight => 1.0,
+        Sliding::RightToLeft => -1.0,
+    };
+    exits.iter().any(|&xs| {
+        space.ground.y_top(xs).is_some()
+            && entries
+                .iter()
+                .any(|&xe| s * (xs - xe) > 0.0 && space.ground.y_top(xe).is_some())
+    })
 }
 
 /// Advisory codes of the effective block of a searched surface (contract E11d′). The chord `(x_e, x_s)` is what

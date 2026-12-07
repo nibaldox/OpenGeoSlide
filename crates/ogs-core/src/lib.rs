@@ -844,6 +844,7 @@ pub(crate) fn analyze_method(
                 best,
                 mut stats,
                 seeds,
+                has_direction_pairs,
             } = result;
             let (circle, _fos) = best.ok_or_else(|| {
                 // E15l-7: with k > 0 candidates discarded by the crack, the message says so; with k = 0 it is the usual one.
@@ -859,6 +860,7 @@ pub(crate) fn analyze_method(
                         geometry::Sliding::RightToLeft => "right_to_left",
                     },
                     min_width: spec.min_width,
+                    has_direction_pairs,
                 }))
             })?;
             if let Some(nc_spec) = &spec.non_circular {
@@ -1715,6 +1717,9 @@ struct SearchFailure {
     sliding: &'static str,
     /// The `min_width` that the document fixed (a candidate narrower than it is not built), if any.
     min_width: Option<f64>,
+    /// Whether the ranges `entry`/`exit` have pairs of points in the sliding direction (PUL-4, O-2.1): with a `min_width` and
+    /// `true`, the only reason of a search with nothing evaluated is `min_width`.
+    has_direction_pairs: bool,
 }
 
 /// The message of a search without a valid surface. The words of the counts agree in number (K-04): «1 evaluada», «1 queda fuera»,
@@ -1738,16 +1743,24 @@ fn search_failure_message(f: &SearchFailure) -> String {
             pore::PORE_GRID_OUTSIDE
         ));
     }
-    // The ranges `entry`/`exit` that give no candidate for the direction of the slope (for instance, inverted) leave the search
-    // with nothing evaluated: the message says why (lens H). It is only for that case; with candidates evaluated nothing changes.
+    // With nothing evaluated the message says why (lens H): the ranges `entry`/`exit` give no candidate for the direction of the
+    // slope (for instance, inverted), or `min_width` is wider than every candidate that they give (PUL-4, O-2.1: then it names
+    // only `min_width`). With both at fault it names both, the ranges first. With candidates evaluated nothing changes.
     let ranges = if f.evaluated == 0 {
-        let min_width = f
-            .min_width
-            .map_or_else(String::new, |w| format!(" y min_width ({w})"));
-        format!(
-            ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
-            f.sliding
-        )
+        match f.min_width {
+            Some(w) if f.has_direction_pairs => {
+                format!(": ninguna candidata alcanza min_width ({w}); reduzca min_width")
+            }
+            _ => {
+                let min_width = f
+                    .min_width
+                    .map_or_else(String::new, |w| format!(" y min_width ({w})"));
+                format!(
+                    ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
+                    f.sliding
+                )
+            }
+        }
     } else {
         String::new()
     };

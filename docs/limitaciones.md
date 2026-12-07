@@ -658,10 +658,12 @@ diferencia.
   `a01_ltr.json`: `(7400 evaluadas, 0 válidas; 7397 no alcanzan la grieta de tracción, tension_crack_not_reached)`; antes,
   el mensaje terminaba en `(7400 evaluadas, 0 válidas)`.
   Los conteos del mensaje concuerdan en número (`1 evaluada`, `1 válida`, `1 no alcanza`, `1 queda fuera`; con 0 o varios,
-  el plural). Una búsqueda con **0 evaluadas** (los rangos `entry`/`exit` no generan ninguna candidata para el sentido del
-  talud, por ejemplo invertidos, o `min_width` es mayor que toda candidata) termina en `(0 evaluadas, 0 válidas): los rangos
-  entry/exit no generan ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por ejemplo,
-  invertidos)`, con ` y min_width ({valor})` si el documento lo fija.
+  el plural). Una búsqueda con **0 evaluadas** dice la causa tras el conteo. Si los rangos `entry`/`exit` no generan ninguna candidata para
+  el sentido del talud (por ejemplo, invertidos), termina en `(0 evaluadas, 0 válidas): los rangos entry/exit no generan
+  ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por ejemplo, invertidos)`, con
+  ` y min_width ({valor})` si el documento lo fija. Si los rangos sí generan candidatas en el sentido del talud y el
+  `min_width` que fija el documento es mayor que todas, nombra solo `min_width`: `(0 evaluadas, 0 válidas): ninguna
+  candidata alcanza min_width ({valor}); reduzca min_width`.
 - **La masa del lado de la cresta se quita y no se conserva como carga**; la cara vertical no tiene resistencia.
 - **El FS no es monótono con la profundidad de una grieta seca**: el signo depende del bloque que se quita. Una grieta
   seca puede **subir** el FS (ejemplo del [formato](formato-ogs-json.md#ejemplos-grieta-seca-llena-y-automática): de

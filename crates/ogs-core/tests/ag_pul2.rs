@@ -384,12 +384,7 @@ fn the_cause_of_the_ranges_is_only_for_the_search_with_no_candidate_evaluated() 
 // ------------------------------------------------------------------------------------------------ PUL-4 (O-2.1)
 
 /// `dry_slope` with the `min_width` of the document in the search.
-fn dry_slope_min_width(
-    direction: &str,
-    entry: [f64; 2],
-    exit: [f64; 2],
-    min_width: f64,
-) -> Value {
+fn dry_slope_min_width(direction: &str, entry: [f64; 2], exit: [f64; 2], min_width: f64) -> Value {
     let mut d = dry_slope(direction, entry, exit);
     d["analysis"]["search"]["min_width"] = json!(min_width);
     d

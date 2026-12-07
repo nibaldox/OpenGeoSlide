@@ -12,6 +12,7 @@ fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -
         outside,
         sliding: "right_to_left",
         min_width: None,
+        has_direction_pairs: false,
     })
 }
 
@@ -76,9 +77,8 @@ fn only_a_search_with_nothing_evaluated_names_the_ranges() {
     }
 }
 
-#[test]
-fn a_min_width_of_the_document_is_named_with_the_ranges() {
-    let text = search_failure_message(&SearchFailure {
+fn with_min_width(has_direction_pairs: bool) -> String {
+    search_failure_message(&SearchFailure {
         method: "bishop",
         evaluated: 0,
         valid: 0,
@@ -86,11 +86,40 @@ fn a_min_width_of_the_document_is_named_with_the_ranges() {
         outside: 0,
         sliding: "left_to_right",
         min_width: Some(1000.0),
-    });
+        has_direction_pairs,
+    })
+}
+
+#[test]
+fn a_min_width_of_the_document_is_named_with_the_ranges_that_generate_nothing() {
     assert_eq!(
-        text,
+        with_min_width(false),
         format!(
             "{HEAD} (0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
         )
     );
+}
+
+/// O-2.1 (review L): the ranges do generate candidates and `min_width` discards all of them, so it is the only cause named.
+#[test]
+fn a_min_width_that_discards_every_candidate_of_good_ranges_is_the_only_cause() {
+    assert_eq!(
+        with_min_width(true),
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (1000); reduzca min_width"
+        )
+    );
+    // Without a `min_width` in the document there is nothing to name: the ranges text stays whatever the pairs.
+    let text = search_failure_message(&SearchFailure {
+        method: "bishop",
+        evaluated: 0,
+        valid: 0,
+        not_reached: 0,
+        outside: 0,
+        sliding: "left_to_right",
+        min_width: None,
+        has_direction_pairs: true,
+    });
+    assert!(text.contains("los rangos entry/exit no generan"), "{text}");
+    assert!(!text.contains("min_width"), "{text}");
 }
