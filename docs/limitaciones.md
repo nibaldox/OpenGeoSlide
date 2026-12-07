@@ -698,6 +698,28 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   corpus de identidad cambia.
 - **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
 
+### Grillas de presión de poros (formato 0.10)
+
+- **La extrapolación está declarada, la de Slide2 no.** Slide2 extrapola fuera de los puntos de la grilla sin avisar («Values
+  outside the pore pressure grids will be extrapolated»). OpenGeoSlide da por omisión el error `pore_grid_outside` (la superficie
+  no es válida, y en la búsqueda se descarta y se cuenta) y solo extrapola con `outside: "extrapolate"` y `tps`, con el aviso
+  informativo `pore_grid_extrapolated`. Los problemas #12 y #13 de Slide2 (filas `grid_S2_12` y `pub_grid_S2_13`) extrapolan:
+  las bases entre la envolvente de los puntos y la freática quedan fuera de ella.
+- **Problema #12 (Lanester): −5,3 % retenido, sin causa identificada** (fila `grid_S2_12`, diagnóstico). Con TPS global y
+  `outside: "extrapolate"`, el prototipo de X56 da FS 1,0121 frente al 1,069 publicado. No se aserta: el contrato lo retiene.
+- **La base se consulta en el punto medio de la cuerda.** Como `u` de una línea (F10.2.3), la grilla se lee en `(x_m, y_m)` con
+  `y_m` el punto medio de la cuerda de la base, no el punto del arco. Con pocas dovelas el FS depende de la partición
+  (en el problema #13, 1,3295 con 25 dovelas, 1,3256 con 30 y 1,3249 con 400): a N = 400 la diferencia con el publicado es la
+  medida de X56, +0,84 %.
+- **Caras entre dovelas y refuerzos.** Un consumidor que lee un punto (no la base de una dovela) no tiene canal de errores ni de
+  avisos: una consulta sin respuesta da una presión no finita (nunca cero) y no se cuenta para el aviso
+  `pore_grid_extrapolated`, que cuenta solo las bases. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
+  la presión de la grilla es lineal en `y` en esa cara y aproximada si tiene quiebres, y el `σ′v` de un arrancamiento
+  `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
+- **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla
+  (`InvalidModel`) y no como `pore_grid_outside` si la spline no es fiable en ese punto: el interpolador decide la fiabilidad
+  antes de decir si el punto está dentro.
+
 ### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
 - **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el

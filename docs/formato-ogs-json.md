@@ -4787,7 +4787,55 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   un bit.
 - **M2.** `target: { "water": "piezometric_shift", "piezometric": "<id>" }` desplaza esa línea (su `u` y su columna γsat) y no la
   por defecto.
-- Los campos `pore_grid` y `bbar` (y sus reglas) llegan con la ola AG-W1b y la grilla con AG-W1c: este apartado no los cubre.
+- Las grillas de presión (`pore_grid`) están en el apartado siguiente; `bbar` (y sus reglas) llega con la ola AG-W1b-b: este apartado no lo cubre.
+
+## v0.10: grillas de presión de poros (consulta, `outside` y el aviso)
+
+Un material con `pore_grid: "<id>"` toma su `u` de la grilla `water.pore_grids[<id>]` (contrato `briefs/10_CONTRATOS_AG.md`,
+F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpolación `tin` y `tps` es la de AG-W1c).
+
+```jsonc
+"water": {
+  "unit_weight": 9.81,
+  "piezometric_line": [[0, 8], [44, 8]],          // opcional: con ella, u = 0 sobre la línea
+  "pore_grids": [{ "id": "g13", "quantity": "pore_pressure", "interpolation": "tps",
+                   "outside": "extrapolate", "points": [[11.5, 4.5, 125], [11.5, 5.3, 100], …] }]
+},
+"materials": [{ …, "pore_grid": "g13" }]
+```
+
+- **La consulta.** Se interpola la cantidad declarada en `(x_m, y_m)`, el punto medio de la base de la dovela (la cuerda), y
+  se convierte: `total_head` → `u = γw·(H − y_m)`; `pressure_head` → `u = γw·hp`; `pore_pressure` → `u = p`. Después se
+  recorta: `u < 0` → `u = 0` (no hay succión en la 0.10).
+- **Con línea por defecto.** Sobre `water.piezometric_line` es `u = 0` y la grilla ni se consulta; bajo ella, la grilla (la
+  regla de Slide2 con *Water Table*). Una base justo sobre la línea (`y_m ≥ y_línea`) es `u = 0`. Sin línea por defecto la
+  grilla responde en todo punto.
+- **`outside`** (por omisión `error`) decide qué pasa cuando el punto consultado cae fuera de la envolvente convexa de los
+  puntos:
+  - `error`: la superficie no es válida, con el motivo `pore_grid_outside`. En una superficie fija el análisis termina en
+    `NoValidSurface: pore_grid_outside: …`; en una búsqueda la candidata se **descarta y se cuenta**, y si se descartan todas
+    el mensaje de la búsqueda lo dice (`; K quedan fuera de la envolvente de una grilla de presiones, pore_grid_outside`). Una
+    base fuera de la envolvente solo invalida la superficie si su dovela queda en el bloque analizado (E10a′), como una base
+    sin material.
+  - `extrapolate` (solo con `tps`; con `tin` es un error de validación): se evalúa la spline y el resultado lleva el aviso
+    informativo `pore_grid_extrapolated`, que sale exactamente cuando el motor contó al menos una consulta fuera. Slide2
+    extrapola sin avisar («Values outside the pore pressure grids will be extrapolated»); OpenGeoSlide lo exige declarado.
+- **El fallo de la grilla no es `outside`.** Si la grilla no se puede evaluar en un punto (la spline no es numéricamente
+  fiable allí, o el punto cae fuera del dominio seguro de sus predicados exactos), el análisis termina en `InvalidModel` con el
+  texto de la grilla, también en una búsqueda (que se aborta en vez de descartar la candidata). Nunca se convierte en
+  `u = 0`.
+- **Los consumidores** leen la misma regla (F10.6): la base de la dovela, la elección del material en un contacto (cada
+  candidato con su grilla; un candidato cuya grilla no cubre la base es `pore_grid_outside`, no `u = 0`), el `σ′v` de SHANSEP,
+  el `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento `interface` de
+  anclajes y clavos y el pilote de Ito-Matsui. En los consumidores que leen un **punto** (caras y refuerzos) la consulta que no
+  tiene respuesta (fuera de la envolvente con `error`, o un fallo de la grilla) da una presión no finita, no cero: el pilote
+  la rechaza (E15l-11), el arrancamiento da una fuerza no finita y la superficie no converge, y el diagnóstico de E13k sale
+  como `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
+  Simpson con 32 paneles), no la forma cerrada de una línea.
+- **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
+  no γ.
+- **Aviso informativo `pore_grid_extrapolated`** (`nota`; registrado en `acceptance.rs`, `warnings.ts` y el diferencial):
+  alguna base se extrapoló con la spline por la política `extrapolate`.
 
 ## v0.10: desembalse rápido (`analysis.rapid_drawdown`)
 
