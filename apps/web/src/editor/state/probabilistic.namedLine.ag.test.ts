@@ -3,7 +3,8 @@
 // La tabla es de paridad con el motor (`crates/ogs-core/src/prob/validate.rs`): un caso por regla, con el veredicto y el mensaje exacto del primer error.
 //  1. siempre: el editor da el veredicto del motor y, si rechaza, su PRIMER error lleva el texto del motor;
 //  2. siempre: el texto fijo de cada mensaje existe en `validate.rs`;
-//  3. con OGS_BIN: el binario real da el mismo veredicto y el mismo mensaje. Un caso válido llega a la física de W1a (`todo!`): cuenta como «aceptó».
+//  3. con OGS_BIN: el binario real da el mismo veredicto y el mismo mensaje. Un caso válido SE ANALIZA (código 0): el motor ya no tiene stubs (W1a integrada) y
+//     un `not yet implemented` o cualquier otro fallo que no sea el rechazo del modelo es un fallo de la prueba, no un «aceptó».
 //       OGS_BIN=<ogs> npx vitest run src/editor/state/probabilistic.namedLine.ag.test.ts
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -256,12 +257,12 @@ describe('F10.9 · validación local del objetivo piezometric_shift con línea c
   });
 });
 
-function engineVerdict(model: unknown): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
+function engineVerdict(model: unknown, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity-f109-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(model));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
     const first = out.trim().split('\n')[0] ?? '';
     if (r.status === 0) return { verdict: 'accept', message: '', out };
@@ -269,6 +270,7 @@ function engineVerdict(model: unknown): { verdict: 'accept' | 'reject' | 'crash'
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
     if (/not yet implemented: AG-W/.test(out)) return { verdict: 'accept', message: '', out };
     if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
+    // Sin tolerancia al stub: lo que no es un análisis (0) ni el rechazo del modelo (`InvalidModel`) es un fallo del motor.
     return { verdict: 'crash', message: first, out };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -301,5 +303,37 @@ describe.each(['pore_grid', 'hu', 'bbar'])('F10.9 · `%s` suelto en target', (ke
     const r = engineVerdict(model());
     expect(r.verdict, r.out.slice(0, 400)).toBe('reject');
     expect(r.message).toContain(`unknown field \`${key}\``);
+  });
+});
+
+// J-obs-4 (parte M2): el veredicto de la prueba ya no cuenta un stub como «aceptó». Un binario que responde `not yet implemented: AG-W1a` es `crash`.
+describe.skipIf(process.platform === 'win32')('F10.9 · engineVerdict no tolera el stub de AG-W', () => {
+  it.each([
+    ['not yet implemented: AG-W1a', 101],
+    ['ogs: NoValidSurface: no hay superficie', 2],
+  ])('un binario que dice «%s» es un fallo, no un caso aceptado', (text, code) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-'));
+    try {
+      const bin = join(dir, 'fake-ogs');
+      writeFileSync(bin, `#!/bin/sh\necho '${text}' >&2\nexit ${code}\n`, { mode: 0o755 });
+      const r = engineVerdict(CASES[0]?.doc, bin);
+      expect(r.verdict).toBe('crash');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('un binario que sale con 0 acepta y uno que rechaza el modelo rechaza con su texto', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-'));
+    try {
+      const ok = join(dir, 'ok');
+      writeFileSync(ok, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      expect(engineVerdict(CASES[0]?.doc, ok).verdict).toBe('accept');
+      const bad = join(dir, 'bad');
+      writeFileSync(bad, "#!/bin/sh\necho 'ogs: InvalidModel: el texto' >&2\nexit 2\n", { mode: 0o755 });
+      expect(engineVerdict(CASES[0]?.doc, bad)).toMatchObject({ verdict: 'reject', message: 'el texto' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
