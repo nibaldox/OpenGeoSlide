@@ -88,7 +88,8 @@ fn with_min_width(has_direction_pairs: bool) -> String {
         sliding: "left_to_right",
         min_width: MinWidth::Document(1000.0),
         has_direction_pairs,
-        widest_pair: None,
+        // The ranges at fault have pairs in the other direction, narrower than `min_width` (P-04).
+        widest_pair: Some(30.0),
     })
 }
 
@@ -175,11 +176,12 @@ fn a_min_width_of_the_document_is_named_with_the_ranges_only_if_it_also_discards
     assert!(!named(&text(1.0, Some(20.0))));
     assert!(!named(&text(0.0, Some(20.0))));
     assert!(!named(&text(0.0, None)));
+    // No pair at all (no ground under the ranges): there is nothing for `min_width` to discard.
+    assert!(!named(&text(1000.0, None)));
     // The limit is inclusive, like the filter of the search: the pair as wide as `min_width` reaches it.
     assert!(!named(&text(20.0, Some(20.0))));
-    // Wider than the widest pair, or with no pair at all: it hinders too.
+    // Wider than the widest pair: it hinders too.
     assert!(named(&text(20.5, Some(20.0))));
-    assert!(named(&text(1000.0, None)));
     assert!(
         text(1000.0, Some(30.0))
             .ends_with("revise entry y exit (por ejemplo, invertidos) y min_width (1000)")

@@ -1726,8 +1726,8 @@ struct SearchFailure {
     /// Whether the ranges `entry`/`exit` have pairs of points in the sliding direction (PUL-4, O-2.1): with `true`, the only
     /// reason of a search with nothing evaluated is `min_width`, the one of the document or the default (PUL-5, P-01).
     has_direction_pairs: bool,
-    /// Without pairs in the direction, the width of the widest pair of the ranges with ground at both points in either direction
-    /// (PUL-5, P-04): the `min_width` of the document is named with the ranges only if it also discards that one.
+    /// Without pairs in the direction, the width of the widest pair of the ranges with ground at both points in either direction,
+    /// if there is one (PUL-5, P-04): the `min_width` of the document is named with the ranges only if it also discards that one.
     widest_pair: Option<f64>,
 }
 
@@ -1786,11 +1786,12 @@ fn search_failure_message(f: &SearchFailure) -> String {
                 round_width(search::DEFAULT_MIN_WIDTH_FRACTION * 100.0)
             ),
             min_width => {
-                // PUL-5, P-04: the `min_width` of the document is named after the ranges only if it hinders too: it is above 0 and no
-                // pair of the ranges (with ground at both points, in either direction) is as wide as it. A `min_width` that some pair
-                // reaches, or 0, discarded nothing. With no pair at all none reaches it. The default of the search is not named here.
+                // PUL-5, P-04: the `min_width` of the document is named after the ranges only if it hinders too: there are pairs in the
+                // ranges (with ground at both points, in either direction), `min_width` is above 0 and the widest pair is narrower than
+                // it. A `min_width` that some pair reaches, or 0, discarded nothing, and with no pair at all there is nothing for it to
+                // discard. The default of the search is not named here.
                 let min_width = match min_width {
-                    MinWidth::Document(w) if w > 0.0 && f.widest_pair.is_none_or(|p| p < w) => {
+                    MinWidth::Document(w) if w > 0.0 && f.widest_pair.is_some_and(|p| p < w) => {
                         format!(" y min_width ({w})")
                     }
                     _ => String::new(),
