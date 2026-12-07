@@ -859,7 +859,13 @@ export interface RapidDrawdownReport {
   kc_fallback: number;
   /** Dovelas del desembalse con B̄ cuya u se recortó a u ≥ 0 (el aviso `rapid_drawdown_u_clipped`, E20b §6). */
   u_clipped: number;
-  /** E20m §6: `true` si la regla de peso de E20g §3 pesó el suelo de las etapas posteriores a la primera (y de B̄) con la línea de antes; `false` si quedó inerte. La decide el análisis una vez por superficie. Ausente en informes de motores anteriores. */
+  /**
+   * E20m §6: `true` si el análisis decide pesar con la línea de antes el suelo de las etapas posteriores a la primera
+   * (y de la resolución de B̄); `false` si la regla de peso de E20g §3 queda inerte. Es la decisión tomada antes de
+   * resolver esas etapas: si la etapa 1 de Duncan o de 1970 no converge, el campo informa igualmente esa decisión,
+   * aunque no se haya resuelto ninguna etapa posterior (lo dicen `stages[]` y `governing_stage`). La decide el análisis
+   * una vez por superficie. Ausente en informes de motores anteriores.
+   */
   soil_weight_before_line?: boolean;
 }
 

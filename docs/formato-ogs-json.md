@@ -4798,18 +4798,21 @@ byte a byte el de siempre. Los avisos son `rapid_drawdown_stage1_unstable`, `rap
 `rapid_drawdown_no_undrained` e `interslice_shear_not_evaluated`. El informe lleva además lo que lleva sin desembalse: `strength.passes` del lazo de σ′n de
 la etapa que gobierna y los avisos de la búsqueda no circular (E20c §6).
 
-**`soil_weight_before_line` (E20m §6).** Booleano al final del bloque `rapid_drawdown`: `true` si la regla de peso de E20g §3
-pesó el suelo de las etapas posteriores a la primera (y de la resolución de B̄) con la línea de **antes**; `false` si quedó
-inerte y cada etapa pesó el suelo con su propia línea, como el análisis estático (la etapa 1 de Duncan y de 1970 siempre pesa con
-la línea de antes, que es la suya: el campo es la decisión de las etapas siguientes). El análisis la decide **una sola vez por
-superficie**, sobre las columnas de la partición previa a los cortes que solo pide la regla (E20l §1, E20m §1), y el informe
-la lleva; el diagnóstico de caras (`interslice_shear_ratio`) y la nota `interslice_shear_exceeds_strength` /
-`interslice_shear_not_evaluated` leen ese valor y no lo deciden de nuevo sobre `slices[]`. **La partición final puede no refinar
-la previa:** el rebanador descarta un nodo a menos de `min_width = 1e-9·(ancho de la masa)` del corte anterior (la guarda
-de dovelas degeneradas). Si un vértice de la línea de antes cae en ese margen por delante de un nodo existente, el corte
-reemplaza al nodo, la dovela que empezaba en él se fusiona con la anterior y, en un círculo, la cuerda de la dovela más larga
-queda más alta: el solape de una región `γsat ≠ γ` puede bajar del umbral en `slices[]` aunque el análisis la haya visto por
-encima. El campo no cambia el FS, las dovelas ni las notas: solo hace que el contexto con que se leen las caras sea el del
+**`soil_weight_before_line` (E20m §6).** Booleano al final del bloque `rapid_drawdown`: `true` si el análisis decide
+pesar el suelo de las etapas posteriores a la primera (y de la resolución de B̄) con la línea de **antes**; `false` si
+la regla de peso de E20g §3 queda inerte y cada etapa pesa el suelo con su propia línea, como el análisis estático (la
+etapa 1 de Duncan y de 1970 siempre pesa con la línea de antes, que es la suya: el campo es la decisión de las etapas
+siguientes). Es la decisión tomada antes de resolver esas etapas: si la etapa 1 de Duncan o de 1970 no converge, el
+campo informa igualmente esa decisión, aunque no se haya resuelto ninguna etapa posterior (lo dicen `stages[]` y
+`governing_stage`). El análisis la decide **una sola vez por superficie**, sobre las columnas de la partición previa a
+los cortes que solo pide la regla (E20l §1, E20m §1), y el informe la lleva; el diagnóstico de caras
+(`interslice_shear_ratio`) y la nota `interslice_shear_exceeds_strength` / `interslice_shear_not_evaluated` leen ese
+valor y no lo deciden de nuevo sobre `slices[]`. **La partición final puede no refinar la previa:** el rebanador
+descarta un nodo a menos de `min_width = 1e-9·(ancho de la masa)` del corte anterior (la guarda de dovelas degeneradas).
+Si un vértice de la línea de antes cae en ese margen por delante de un nodo existente, el corte reemplaza al nodo, la
+dovela que empezaba en él se fusiona con la anterior y, en un círculo, la cuerda de la dovela más larga queda más alta:
+el solape de una región `γsat ≠ γ` puede bajar del umbral en `slices[]` aunque el análisis la haya visto por encima. El
+campo no cambia el FS, las dovelas ni las notas: solo hace que el contexto con que se leen las caras sea el del
 análisis. Sin `analysis.rapid_drawdown` no existe.
 
 **El cálculo** (EM 1110-2-1902, apéndice G; `briefs/10_CONTRATOS_AG.md`, E20b §2 a §6). Con `duncan_3_stage` cada superficie
