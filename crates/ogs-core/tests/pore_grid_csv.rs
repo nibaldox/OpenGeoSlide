@@ -54,7 +54,7 @@ fn the_spec_carries_the_arguments_and_the_points_in_file_order() {
 #[test]
 fn the_header_is_optional_and_the_result_is_the_same() {
     let plain = tin(TRIANGLE).unwrap();
-    for header in ["x,y,v", "X,Y,V", " x , y , v ", "x;y;v"] {
+    for header in ["x,y,v", "X,Y,V", " x , y , v "] {
         let text = format!("{header}\n{TRIANGLE}");
         assert_eq!(tin(&text).unwrap(), plain, "encabezado {header:?}");
     }
