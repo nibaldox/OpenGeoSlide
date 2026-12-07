@@ -193,7 +193,7 @@ pub(crate) const ZERO_SLICE: Slice = Slice {
 };
 
 /// Reasons a circle cannot be sliced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SurfaceError {
     #[error("the circle does not intersect the ground")]
     NoIntersection,
@@ -210,6 +210,27 @@ pub enum SurfaceError {
     /// F10.4: the base of a slice is outside the convex hull of a pressure grid whose `outside` is `error`.
     #[error("the base of a slice is outside the hull of a pressure grid (pore_grid_outside)")]
     PoreGridOutside,
+    /// F10.4, E20h: a pressure grid could not be evaluated at a point (the spline is not reliable there, a point outside the
+    /// safe domain of the exact predicates). It is a model error, `InvalidModel` naming the grid, and it is **not** an
+    /// `outside`: the analysis propagates it and the search aborts with it instead of discarding the candidate.
+    #[error("{0}")]
+    PoreGridInvalid(String),
+}
+
+impl SurfaceError {
+    /// The surface error of a failed pressure query (F10.4): `outside` makes the surface invalid and a numerical failure of
+    /// the grid is a model error that keeps its message.
+    pub(crate) fn from_pore(failure: crate::pore::PoreFailure) -> Self {
+        match failure {
+            crate::pore::PoreFailure::Outside => SurfaceError::PoreGridOutside,
+            crate::pore::PoreFailure::Invalid(error) => {
+                SurfaceError::PoreGridInvalid(match error {
+                    crate::OgsError::InvalidModel(message) => message,
+                    other => other.to_string(),
+                })
+            }
+        }
+    }
 }
 
 /// Informative note (contract E10a, code `truncated_mass`): only the main soil block was analysed.
@@ -236,6 +257,9 @@ pub struct SlicedSurface {
     pub slices: Vec<Slice>,
     /// Stable note codes (contract E6). `"truncated_mass"` when the surface was truncated to its main block.
     pub notes: Vec<String>,
+    /// F10.4: the bases of the slices of the surface that a `tps` grid with `outside: "extrapolate"` answered from outside
+    /// its hull: the count behind the note `pore_grid_extrapolated`, which is in `notes` exactly when it is above 0.
+    pub pore_grid_extrapolated: usize,
 }
 
 /// Soil blocks of a toe-first sequence: maximal runs of soil slices, as `(start, end)` with `end` exclusive.
@@ -590,8 +614,15 @@ pub fn slice_surface_cracked(
     if block_air.iter().filter(|&&a| !a).count() < MIN_SOIL_SLICES {
         return Err(SurfaceError::TooFewSlices);
     }
-    if block_unsupported.iter().any(|&u| u) {
-        return Err(SurfaceError::NoMaterial);
+    let unsupported_in_block = block_unsupported.iter().filter(|&&u| u).count();
+    if unsupported_in_block > 0 {
+        // A base outside the hull of a grid with `outside: "error"` is marked like a base without material (it only counts
+        // if it stays in the analysed block); when every marked base is of that kind the reason is `pore_grid_outside`.
+        return Err(if unsupported_in_block <= block_notes.grid_outside {
+            SurfaceError::PoreGridOutside
+        } else {
+            SurfaceError::NoMaterial
+        });
     }
     let mut notes = match (truncated, driving) {
         (false, _) => Vec::new(),
@@ -603,6 +634,7 @@ pub fn slice_surface_cracked(
     Ok(SlicedSurface {
         slices: block,
         notes,
+        pore_grid_extrapolated: block_notes.grid_extrapolated,
     })
 }
 
@@ -875,7 +907,7 @@ fn slice_span(
         let weight = width * col;
         let sigma_v = col;
         // F10.6: the single function of `u` per material (the rule of v0.9, bit for bit, without v0.10 fields).
-        let base = crate::pore::material_pressure(
+        let base = match crate::pore::material_pressure(
             &crate::pore::BaseQuery {
                 pm,
                 edges,
@@ -887,8 +919,35 @@ fn slice_span(
                 u_initial: 0.0,
             },
             &mut pore_notes,
-        )
-        .map_err(|_| SurfaceError::PoreGridOutside)?;
+        ) {
+            Ok(base) => base,
+            // F10.4: a base outside the hull of a grid with `outside: "error"` is an error of the surface only if the slice
+            // stays in the analysed block (E10a′), like a base without material: it is marked here (and counted in the
+            // notes) and judged with the block. A numerical failure of the grid is a model error at once.
+            Err(crate::pore::PoreFailure::Outside) => {
+                slices.push(Slice {
+                    x_left: xl,
+                    x_right: xr,
+                    y_base_left: yl,
+                    y_base_right: yr,
+                    y_top_mid,
+                    width,
+                    alpha,
+                    base_length,
+                    weight: 0.0,
+                    cohesion: 0.0,
+                    tan_phi: 0.0,
+                    pore_pressure: 0.0,
+                    material: mat,
+                    joint_theta,
+                    ..ZERO_SLICE
+                });
+                air_flags.push(false);
+                unsupported.push(true);
+                continue;
+            }
+            Err(failure) => return Err(SurfaceError::from_pore(failure)),
+        };
         let (pore_pressure, pore_excess) = (base.u, base.excess);
 
         // E12b: seismic force and surface loads, resolved on this soil slice. Skipped in a model without them.
@@ -1058,10 +1117,10 @@ pub(crate) fn resolve_contact(
     udls: &[crate::loads::Udl],
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
-) {
+) -> Result<(), SurfaceError> {
     let y_base_mid = 0.5 * (slice.y_base_left + slice.y_base_right);
     if slice.y_top_mid - y_base_mid <= pm.tol() {
-        return;
+        return Ok(());
     }
     let x = 0.5 * (slice.x_left + slice.x_right);
     pm.column(x, column, scratch);
@@ -1073,7 +1132,7 @@ pub(crate) fn resolve_contact(
         .filter(holds_under)
         .any(|&(_, _, mat)| mat == above)
     {
-        return;
+        return Ok(());
     }
     let Some(below) = column
         .iter()
@@ -1081,7 +1140,7 @@ pub(crate) fn resolve_contact(
         .map(|&(_, _, mat)| mat)
         .next()
     else {
-        return;
+        return Ok(());
     };
     // F10.6: the pressure of each candidate of the contact is the single function of `u` (`pore::material_pressure`), unless
     // the stage of a rapid drawdown gives the material its own `u` (E20c §4: `piezometric: "dry"`, the B̄ of the drawdown).
@@ -1107,6 +1166,11 @@ pub(crate) fn resolve_contact(
     let theta_b = slice.joint_theta_b(pm.sliding);
     // The initial `u` of a candidate at this base, with its own material (F10.2, F10.3), the excess of `B̄` (F10.5) and the
     // `ru` of the material: `ru·σv` of the column without the ponded water, which is added apart.
+    // F10.4: a candidate whose grid gives no pressure at this base (outside the hull with `outside: "error"`, or a numerical
+    // failure) is never read as `u = 0`: the failure is kept, the comparison below is moot (a `NaN` strength) and the contact
+    // returns it as the error of the surface.
+    let failure: std::cell::RefCell<Option<crate::pore::PoreFailure>> =
+        std::cell::RefCell::new(None);
     let single = |mat: usize| -> crate::pore::BasePressure {
         // The notes of the base belong to the slicing (`pond_vs_material_line`, the extension of a line): the contact only
         // chooses the material and keeps no note of its own.
@@ -1124,9 +1188,12 @@ pub(crate) fn resolve_contact(
             },
             &mut notes,
         )
-        .unwrap_or(crate::pore::BasePressure {
-            u: 0.0,
-            excess: 0.0,
+        .unwrap_or_else(|f| {
+            failure.borrow_mut().get_or_insert(f);
+            crate::pore::BasePressure {
+                u: f64::NAN,
+                excess: 0.0,
+            }
         })
     };
     let pressure = |mat: usize| {
@@ -1162,7 +1229,11 @@ pub(crate) fn resolve_contact(
             }
         }
     };
-    if strength(below) < strength(above) {
+    let weaker = strength(below) < strength(above);
+    if let Some(f) = failure.take() {
+        return Err(SurfaceError::from_pore(f));
+    }
+    if weaker {
         // With a `u` of the stage there is no pond term to add (no `ru` with a drawdown): the value is the whole `u`.
         let (pore_pressure, pore_excess) = match stage_u(below) {
             Some((u, _)) => (u, 0.0),
@@ -1179,6 +1250,7 @@ pub(crate) fn resolve_contact(
         slice.pore_pressure = pore_pressure;
         slice.pore_excess = pore_excess;
     }
+    Ok(())
 }
 
 /// Adds the line loads to the soil slices of a span (E12f).
@@ -1586,6 +1658,8 @@ fn face_side(
                             crate::pore::PointWater::Line { z, hu } => {
                                 pm.gamma_w * hu * (z - y).max(0.0)
                             }
+                            // F10.4: the grid at the point; `NaN` (never 0) if it gives no pressure there.
+                            crate::pore::PointWater::Grid(grid) => grid.u_at(y),
                             crate::pore::PointWater::None => 0.0,
                         },
                     };
@@ -1627,6 +1701,11 @@ fn face_side(
                         None
                     }
                     crate::pore::PointWater::Line { z, hu } => Some((z, hu)),
+                    // F10.4: the water force of the piece is the integral of the grid over it (`NaN` if it fails).
+                    crate::pore::PointWater::Grid(grid) => {
+                        water += grid.integral(p_lo, p_hi);
+                        None
+                    }
                     crate::pore::PointWater::None => None,
                 },
             };

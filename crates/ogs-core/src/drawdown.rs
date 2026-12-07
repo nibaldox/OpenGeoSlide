@@ -928,7 +928,10 @@ fn slice_stage(
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
-    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv, &case.udls);
+    // A rapid drawdown never has a grid (E20b §1: the pore model of v0.10 is not consulted), so the contact has no failure
+    // to report; the reason is the one of any surface that cannot be cut.
+    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv, &case.udls)
+        .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut u_clipped = 0_usize;
     if let Some(rule) = &pm.stage_u {
         for s in slices.iter_mut() {

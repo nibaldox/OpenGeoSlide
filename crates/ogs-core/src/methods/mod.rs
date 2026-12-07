@@ -345,9 +345,22 @@ pub(crate) fn shear_ratio_of(
         _ => vec![1.0; slices.len() + 1],
     };
     let e = spencer::interslice_forces(slices, &faces, fos, lambda);
-    Some(interslice_shear_ratio(&e, &faces, lambda, fos, |j| {
-        interslice_face_strength(pm, &slices[j - 1], &slices[j])
-    }))
+    // F10.4: a face whose pressure the grid could not give has a non-finite strength (never a zero): the diagnostic is not
+    // evaluated, and the report says so, instead of passing a face that it could not read.
+    let has_grid = pm.pore.as_ref().is_some_and(|p| p.has_grid());
+    let unreadable = std::cell::Cell::new(false);
+    let ratio = interslice_shear_ratio(&e, &faces, lambda, fos, |j| {
+        let strength = interslice_face_strength(pm, &slices[j - 1], &slices[j]);
+        if has_grid
+            && !(strength.cohesion_force.is_finite()
+                && strength.tan_phi.is_finite()
+                && strength.water_force.is_finite())
+        {
+            unreadable.set(true);
+        }
+        strength
+    });
+    (!unreadable.get()).then_some(ratio)
 }
 
 /// Amendment E3 (with E12b) on a **circle**: true when the surface has no driving moment

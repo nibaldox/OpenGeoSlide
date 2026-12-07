@@ -1305,17 +1305,6 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         let (_, report) = analyze_doc(&base).expect("the base analyzes");
         fos_of(&report, "bishop").expect("bishop")
     };
-    // A field that still needs the physics of a wave (AG-W1a and AG-W1b-b landed: lines, `dry`, `Hu` and B̄ run; the query of
-    // a grid is AG-W1c).
-    let hu_half = {
-        let mut d = base.clone();
-        d["water"]["pore_grids"] = json!([{
-            "id": "g", "quantity": "pore_pressure", "interpolation": "tin",
-            "points": [[20, 20, 10], [70, 20, 10], [45, 35, 10]]
-        }]);
-        d["materials"][0]["pore_grid"] = json!("g");
-        d
-    };
     // the same slope with the pool above the ground inside the mass: its report carries the note `water_above_ground`
     let ponded = {
         let mut d = wet("0.10", json!(["bishop"]));
@@ -1428,21 +1417,10 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         ),
         // diagnostic: it runs and never fails, also when the engine says nothing
         ("diagnostic", row_of("diagnostic", json!({"model": base}))),
-        // the stubs: a field that needs the physics of a wave falls in its stub, by name
-        (
-            "stub_bbar",
-            row_of(
-                "oracle",
-                json!({"model": hu_half, "expected": {"method": "bishop", "fos": 1.0, "rel_tol": 1e-3}}),
-            ),
-        ),
-        (
-            "stub_in_a_series",
-            row_of(
-                "monotonic",
-                json!({"expect": "non_increasing", "series": [base.clone(), hu_half.clone()]}),
-            ),
-        ),
+        // no row of the self-check falls in a stub any more (AG-W1b-int): with W1a, W1b-b and W1b-g together `pore.rs` has no
+        // `todo!("AG-W1…")`, so the rows that used a document with a field of a pending wave (`stub_bbar`, `stub_in_a_series`,
+        // `bound_stub_in_a_pair`) were retired. The name of a stub is still read from a panic message (`the_stub_names_are_read…`) and
+        // the narrow tolerance of `ag_filas_parse_and_validate` is checked with a simulated stub (`only_the_w1c_stub_…`).
         // prototype (E20b §8): the FS as `oracle`; the stages need the block `rapid_drawdown` of the report; the notes
         // of the row must be in the report
         (
@@ -1512,14 +1490,6 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
             "bound_without_pairs",
             row_of("bound", json!({"model": base, "factor": 1.0})),
         ),
-        (
-            "bound_stub_in_a_pair",
-            row_of(
-                "bound",
-                json!({"model": hu_half, "factor": 1.0,
-                       "pairs": [{"model": hu_half, "reference_model": base}]}),
-            ),
-        ),
         // other things that are not a stub
         ("unknown_gate", row_of("oraculo", json!({"model": base}))),
         (
@@ -1543,8 +1513,6 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Diag,
-        Status::Red("AG-W1c".into()),
-        Status::Red("AG-W1c".into()),
         Status::Ok,
         Status::Error(String::new()),
         Status::Ok,
@@ -1554,7 +1522,6 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Error(String::new()),
-        Status::Red("AG-W1c".into()),
         Status::Error(String::new()),
         Status::Error(String::new()),
     ];

@@ -7,8 +7,8 @@
 //! - F10.2 to F10.5: one test per rule, with the text of the error;
 //! - E19a.10 (inherited): every new object is read from a JSON object only (`[]` and a positional array are rejected);
 //! - F10.1: a document without the fields, or with only neutral ones, gives the same output in every version;
-//! - the stub `todo!("AG-W1c")` is reached only with a v0.10 field that needs it (this test changes when the wave that
-//!   owns the stub lands; `todo!("AG-W1a")` and `todo!("AG-W1b")` are gone: lines, `dry`, `Hu` and `B̄` are analyzed).
+//! - no stub `todo!("AG-W1…")` is left in `pore.rs`: lines, `dry`, `Hu`, `B̄` and the grids are analyzed (a v0.10 field is
+//!   never stopped by a stub; the test of the stubs became the test that every field is analyzed, see below).
 //!
 //! The rows of acceptance are in `ag_filas.rs`.
 
@@ -966,21 +966,10 @@ fn the_stubs_are_reached_only_with_their_field() {
             "{name} must be analyzed, not rejected"
         );
     }
-    let cases: Vec<(&str, &str, Mutation)> = vec![(
-        "a grid",
-        "AG-W1c",
-        Box::new(|m| {
-            m["water"]["pore_grids"] = json!([grid("g1")]);
-            m["materials"][0]["pore_grid"] = json!("g1");
-        }),
-    )];
-    for (name, wave, edit) in cases {
-        let mut doc = with_version(two_units(), "0.10");
-        edit(&mut doc);
-        let stub = stub_of(&doc).unwrap_or_else(|| panic!("{name} must reach a stub"));
-        assert!(
-            stub.contains(&format!("not yet implemented: {wave}")),
-            "{name}: expected {wave}, got {stub:?}"
-        );
-    }
+    // AG-W1b-g: the query of a pressure grid landed (F10.4): no stub. The analysis returns, with a report or with an error
+    // (the base of the surface may be outside this grid), but it does not panic.
+    let mut doc = with_version(two_units(), "0.10");
+    doc["water"]["pore_grids"] = json!([grid("g1")]);
+    doc["materials"][0]["pore_grid"] = json!("g1");
+    assert_eq!(stub_of(&doc), None, "a grid is analyzed since AG-W1b-g");
 }
