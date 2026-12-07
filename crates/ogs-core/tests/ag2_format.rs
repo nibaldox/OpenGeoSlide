@@ -263,6 +263,7 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
         kc_clamped: 0,
         kc_fallback: 0,
         u_clipped: 0,
+        soil_weight_before_line: true,
     };
     let value = serde_json::to_value(&report).unwrap();
     assert_eq!(
@@ -274,10 +275,11 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
                 {"stage": 2, "fos": null, "status": "not_converged", "iterations": 500}
             ],
             "fos_final": 1.4428, "governing_stage": 3, "drained_slices": 3, "kc_clamped": 0, "kc_fallback": 0,
-            "u_clipped": 0
+            "u_clipped": 0, "soil_weight_before_line": true
         })
     );
-    // The order of the keys is the one of E20b §7, and the count of §6 (`u_clipped`, AG-W2) goes last.
+    // The order of the keys is the one of E20b §7, the count of §6 (`u_clipped`, AG-W2) goes next, and the decision of the weight rule of E20m §6
+    // (`soil_weight_before_line`) goes last.
     let text = serde_json::to_string(&report).unwrap();
     let keys = [
         "\"method\"",
@@ -288,6 +290,7 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
         "\"kc_clamped\"",
         "\"kc_fallback\"",
         "\"u_clipped\"",
+        "\"soil_weight_before_line\"",
     ];
     let positions: Vec<usize> = keys.iter().map(|k| text.find(k).expect(k)).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "{text}");
