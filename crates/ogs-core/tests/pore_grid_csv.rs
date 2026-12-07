@@ -337,3 +337,22 @@ fn trim_is_white_space_so_a_bom_inside_is_an_error_and_a_nel_is_a_space() {
     let g = tin("0,0,10\n10,\u{85}0,12\n0,10,14\n").unwrap();
     assert_eq!(g, tin(TRIANGLE).unwrap());
 }
+
+/// PUL-1 · W-03: los bytes que no son UTF-8 son el error del lector (el mismo en la CLI, el wheel y la web); el BOM se queda
+/// en el texto y el lector quita el del inicio.
+#[test]
+fn bytes_that_are_not_utf8_are_the_reader_error() {
+    use ogs_core::pore_grid_csv::{NOT_UTF8, decode_csv};
+    assert_eq!(NOT_UTF8, "InvalidCsv: el archivo no es UTF-8");
+    for bytes in [
+        &b"\xff\xfex\x00,\x00"[..],
+        b"\xfe\xff\x00x",
+        b"# ca\xf1a\n0,0,1\n",
+    ] {
+        assert_eq!(decode_csv(bytes).unwrap_err(), NOT_UTF8);
+    }
+    let with_bom = decode_csv(b"\xef\xbb\xbf0,0,10\n10,0,12\n0,10,14\n").unwrap();
+    assert!(with_bom.starts_with('\u{feff}'));
+    assert_eq!(tin(with_bom).unwrap(), tin(TRIANGLE).unwrap());
+    assert_eq!(decode_csv("# caña\n".as_bytes()).unwrap(), "# caña\n");
+}

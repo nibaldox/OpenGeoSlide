@@ -324,13 +324,19 @@ def pore_grid_from_csv(
     Reglas, las del motor (F10.4): al menos tres puntos no colineales, sin dos con el mismo ``(x, y)``, ``"extrapolate"``
     solo con ``"tps"`` y hasta 2000 puntos con ``"tps"``. Un error es ``ValueError``: ``InvalidCsv: línea N: ...`` si
     falla una fila (``N`` cuenta las líneas del archivo, con comentarios y vacías) o ``InvalidModel: ...`` con el texto
-    del motor si falla una regla de la grilla. Un archivo que no existe es el ``OSError`` de siempre; un pánico del
-    motor es ``RuntimeError``.
+    del motor si falla una regla de la grilla. Un archivo que no es UTF-8 (UTF-16, Latin-1…) es ``ValueError`` con
+    ``InvalidCsv: el archivo no es UTF-8``, el mismo texto que ``ogs pore-grid``. Un archivo que no existe es el
+    ``OSError`` de siempre; un pánico del motor es ``RuntimeError``.
     """
-    # ``newline=""``: sin traducir los finales de línea. Un CR aislado no es un salto de línea para el lector (la CLI lee el
-    # archivo tal cual), y con la traducción universal el wheel contaría otra línea o aceptaría lo que la CLI rechaza.
-    with open(path, encoding="utf-8", newline="") as handle:
-        text = handle.read()
+    # Bytes y ``decode``: el texto llega al lector tal cual lo lee la CLI. Sin traducir los finales de línea (un CR aislado no es
+    # un salto de línea para el lector; con la traducción universal el wheel contaría otra línea o aceptaría lo que la CLI
+    # rechaza) y sin quitar el BOM (lo quita el lector). Si no es UTF-8, el error del lector, con el texto de la CLI y la web.
+    with open(path, "rb") as handle:
+        data = handle.read()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("InvalidCsv: el archivo no es UTF-8") from None
     return json.loads(pore_grid_csv_to_json(text, id, quantity, interpolation, outside))
 
 

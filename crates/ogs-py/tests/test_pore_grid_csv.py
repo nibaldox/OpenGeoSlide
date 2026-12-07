@@ -228,3 +228,36 @@ def test_crlf_files_still_read(tmp_path):
     crlf = TRIANGLE.replace("\n", "\r\n").encode("utf-8")
     grid = opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, crlf), "g1", "total_head", "tin")
     assert grid == EXPECTED
+
+
+# PUL-1 · W-03: un archivo que no es UTF-8 es el mismo error en la CLI, el wheel y la web (casos 26, 26c y 41 de la revisión W):
+# ``ValueError("InvalidCsv: el archivo no es UTF-8")``, y no un ``UnicodeDecodeError`` con el texto de Python.
+_BODY = "0,0,10\n10,0,12\n0,10,14\n"
+NOT_UTF8_CASES = [
+    ("26_utf16le_bom", b"\xff\xfe" + _BODY.encode("utf-16-le")),
+    ("26c_utf16be_bom", b"\xfe\xff" + _BODY.encode("utf-16-be")),
+    ("41_latin1_en_comentario", b"# ca\xf1a\n" + _BODY.encode("ascii")),
+]
+
+
+@pytest.mark.parametrize(("name", "data"), NOT_UTF8_CASES, ids=[c[0] for c in NOT_UTF8_CASES])
+def test_a_file_that_is_not_utf8_is_the_reader_error(tmp_path, name, data):
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, data), "g1", "total_head", "tin")
+    assert not isinstance(info.value, UnicodeDecodeError)
+    assert str(info.value) == "InvalidCsv: el archivo no es UTF-8"
+
+
+@pytest.mark.skipif(not os.environ.get("OGS_BIN"), reason="requiere OGS_BIN con un binario ogs de la misma rama")
+@pytest.mark.parametrize(("name", "data"), NOT_UTF8_CASES, ids=[c[0] for c in NOT_UTF8_CASES])
+def test_the_encoding_error_of_the_cli_is_the_message_of_the_wheel(tmp_path, name, data):
+    path = write_bytes(tmp_path, data)
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(path, "g1", "total_head", "tin")
+    assert cli_stderr(path) == f"ogs: {info.value}\n"
+
+
+def test_utf8_with_accents_and_a_leading_bom_still_read(tmp_path):
+    for data in ("# caña\n" + TRIANGLE, "\ufeff" + TRIANGLE):
+        grid = opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, data.encode("utf-8")), "g1", "total_head", "tin")
+        assert grid == EXPECTED

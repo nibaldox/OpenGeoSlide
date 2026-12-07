@@ -263,6 +263,23 @@ export function parsePoreGridCsv(text: string): CsvParse {
   return { ok: true, points, header };
 }
 
+/** El error de un archivo que no es UTF-8, el de `InvalidCsv: el archivo no es UTF-8` de la CLI y el wheel (`pore_grid_csv.rs`, `NOT_UTF8`). */
+export const PORE_GRID_CSV_NOT_UTF8 = 'El archivo no es UTF-8.';
+
+/**
+ * Lee los bytes de un archivo CSV de grilla: decodifica UTF-8 de forma estricta (`fatal`), de modo que UTF-16, Latin-1 y cualquier otra codificación dan
+ * {@link PORE_GRID_CSV_NOT_UTF8} en lugar de U+FFFD silenciosos, como la CLI y el wheel. El BOM se conserva (`ignoreBOM`): lo quita `parsePoreGridCsv`, una sola vez.
+ */
+export function parsePoreGridCsvBytes(bytes: Uint8Array): CsvParse {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { ok: false, errors: [PORE_GRID_CSV_NOT_UTF8] };
+  }
+  return parsePoreGridCsv(text);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Piezométricas: líneas
 // ---------------------------------------------------------------------------------------------------------------

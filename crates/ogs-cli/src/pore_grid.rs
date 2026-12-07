@@ -71,9 +71,10 @@ fn fragment(args: &[&str]) -> Result<String, String> {
     let interpolation = options
         .interpolation
         .ok_or("pore-grid: falta --interpolation (tin o tps)")?;
-    let text = fs::read_to_string(path).map_err(|err| format!("no se puede leer {path}: {err}"))?;
+    let bytes = fs::read(path).map_err(|err| format!("no se puede leer {path}: {err}"))?;
+    let text = ogs_core::pore_grid_csv::decode_csv(&bytes)?;
     ogs_core::pore_grid_csv::pore_grid_csv_to_json(
-        &text,
+        text,
         id,
         quantity,
         interpolation,

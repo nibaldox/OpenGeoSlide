@@ -1,12 +1,11 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { PoreGrid, PoreGridInterpolation, PoreGridOutside, PoreGridPoint, PoreGridQuantity } from '../../engine/types';
-import { readTextFile } from '../app/openFile';
 import { isImperialUnits } from '../state/units';
 import {
   checkPoreGridPoints,
   freshId,
   gridFromParts,
-  parsePoreGridCsv,
+  parsePoreGridCsvBytes,
   poreGridIdError,
   poreGridRemoveBlock,
   PORE_GRID_INTERPOLATIONS,
@@ -27,6 +26,14 @@ export const MAX_EDITABLE_ROWS = 50;
 
 const OUTSIDE_LABEL: Record<PoreGridOutside, string> = { error: 'error (la superficie es inválida)', extrapolate: 'extrapolate (solo con tps)' };
 const upperFirst = (t: string): string => `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
+/** Lee y analiza el CSV de una grilla desde los bytes del archivo (UTF-8 estricto, como la CLI y el wheel); un fallo del navegador es un error del archivo. */
+async function parseCsvFile(f: File): Promise<CsvParse> {
+  try {
+    return parsePoreGridCsvBytes(new Uint8Array(await f.arrayBuffer()));
+  } catch (err) {
+    return { ok: false, errors: [`No se pudo leer «${f.name}»: ${err instanceof Error ? err.message : String(err)}`] };
+  }
+}
 const pointsWord = (n: number): string => `${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
 /** Los errores de un CSV ya leído para una grilla `id` con esa configuración: los del archivo y, si se leyó bien, los de F10.4. */
@@ -112,8 +119,7 @@ export function PoreGridsSection({ store }: { store: EditorStore }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    const read = await readTextFile(f);
-    setFile({ name: f.name, parsed: read.ok ? parsePoreGridCsv(read.text) : { ok: false, errors: [read.notice.text] } });
+    setFile({ name: f.name, parsed: await parseCsvFile(f) });
   };
 
   const importGrid = (): void => {
@@ -271,8 +277,7 @@ function PoreGridCard({ store, index, grid, others, doc }: { store: EditorStore;
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    const read = await readTextFile(f);
-    const parsed: CsvParse = read.ok ? parsePoreGridCsv(read.text) : { ok: false, errors: [read.notice.text] };
+    const parsed = await parseCsvFile(f);
     const problems = csvProblems(grid.id, parsed, grid.interpolation, outside);
     setReplaceProblems(problems);
     if (problems.length === 0 && parsed.ok) upsert({ ...grid, points: parsed.points });
