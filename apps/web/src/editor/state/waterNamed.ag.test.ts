@@ -8,9 +8,14 @@ describe('parsePoreGridCsv', () => {
     expect(r).toEqual({ ok: true, header: false, points: [[0, 0, 5], [10, 0, 4.5], [5, 8, -3]] });
   });
 
-  it('omite una primera fila de encabezado y lo informa', () => {
-    const r = parsePoreGridCsv('x,y,h\n0,0,1\n1,0,2\n0,1,3');
+  it('omite una primera fila de encabezado x,y,v y lo informa', () => {
+    const r = parsePoreGridCsv('X,Y,V\n0,0,1\n1,0,2\n0,1,3');
     expect(r).toEqual({ ok: true, header: true, points: [[0, 0, 1], [1, 0, 2], [0, 1, 3]] });
+  });
+
+  it('un encabezado que no es x,y,v es un error con su línea (el criterio de la CLI y el wheel)', () => {
+    const r = parsePoreGridCsv('# nivel\nx,y,h\n0,0,1\n1,0,2\n0,1,3');
+    expect(r).toEqual({ ok: false, errors: ['Línea 2: el encabezado debe ser x,y,v (o no haber encabezado), no «x,y,h».'] });
   });
 
   it('un encabezado fuera de la primera fila es un error con su número de línea', () => {
@@ -23,11 +28,11 @@ describe('parsePoreGridCsv', () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errors).toEqual([
-      'Línea 2: se esperan 3 columnas x,y,v separadas por coma, y hay 2.',
+      'Línea 2: se esperan 3 columnas x,y,v y hay 2.',
       'Línea 3: la columna y no es un número finito («1,a,2»).',
       'Línea 4: la columna y no es un número finito («2,Infinity,1»).',
-      'Línea 5: se esperan 3 columnas x,y,v separadas por coma, y hay 4.',
-      'Línea 6: se esperan 3 columnas x,y,v separadas por coma, y hay 1.',
+      'Línea 5: se esperan 3 columnas x,y,v y hay 4.',
+      'Línea 6: se esperan 3 columnas x,y,v y hay 1.',
     ]);
   });
 

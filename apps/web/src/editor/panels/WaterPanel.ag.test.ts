@@ -41,7 +41,7 @@ async function pick(m: Mounted, label: string, name: string, text: string): Prom
   await input.props.onChange(ev);
   m.act(() => undefined);
 }
-const CSV = 'x,y,h\n0,0,12\n50,0,9\n25,10,11\n0,10,13\n';
+const CSV = 'x,y,v\n0,0,12\n50,0,9\n25,10,11\n0,10,13\n';
 
 describe('piezométricas con nombre: crear, renombrar, editar, borrar', () => {
   it('sin líneas con nombre ofrece «Crear piezométrica con nombre»; crea una con id libre y la selecciona', () => {
