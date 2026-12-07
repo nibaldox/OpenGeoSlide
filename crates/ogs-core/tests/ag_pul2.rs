@@ -8,6 +8,8 @@
 //! - J-obs-3: the documentation says that the error of the face E13k is a measure and not a bound.
 //! - F-obs-3: the note `piezometric_line_extended` in a search counts only the critical surface.
 //! - Message of a search whose ranges `entry`/`exit` generate no candidate.
+//! - PUL-4: O-2.1 (the message of a search with nothing evaluated names only `min_width` when the ranges are right) and L-01
+//!   (the `clear` of the failures of point queries of the pile, MU10 of the review L).
 
 use ogs_core::model::Model;
 use ogs_core::report::{AnalysisReport, MethodReport};
@@ -246,6 +248,71 @@ fn k03_the_pile_rejection_names_the_grid_that_does_not_cover_it() {
     assert!(!msg.contains("'g_soil'"), "{msg}");
     // Both cover it: the pile is analyzed.
     assert!(run(&piled(("g_soil", 60.0), ("g_rock", 60.0))).is_ok());
+}
+
+/// L-01 of the review L: a Spencer analysis whose mass has a berm higher than the hull of its grid (`grid_id`, up to `y = 25`;
+/// the berm reaches 30 at `x ∈ [33, 36]`). Its bases are inside the hull, so the surface is valid, but the vertical faces of the
+/// diagnostic E13k run up to the berm and read the grid outside of it: the failure of that point query is noted on the thread and
+/// nobody takes it (the diagnostic has no `clear`/`take` of its own, and it runs after the one of the reinforcements).
+fn berm_over_the_grid(grid_id: &str) -> Value {
+    let mut d = anchored(60.0);
+    d["regions"] = json!([
+        {"material": "soil", "polygon": [[0,10],[10,10],[30,20],[33,30],[36,30],[40,22],[60,22],[60,5],[0,5]]},
+        {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]}
+    ]);
+    d["analysis"]["methods"] = json!(["spencer"]);
+    d.as_object_mut().unwrap().remove("reinforcements");
+    let pts: Vec<Value> = [0.0, 60.0]
+        .iter()
+        .flat_map(|&x| {
+            [-10.0, 0.0, 5.0, 10.0, 20.0, 25.0].map(|y| json!([x, y, GW * (6.0 + x / 6.0 - y)]))
+        })
+        .collect();
+    d["water"]["pore_grids"] = json!([{"id": grid_id, "quantity": "pore_pressure", "interpolation": "tin",
+        "outside": "error", "points": pts}]);
+    d["materials"][0]["pore_grid"] = json!(grid_id);
+    d["materials"][1]["pore_grid"] = json!(grid_id);
+    d["analysis"]["surface"] = json!({"type": "circle", "xc": 28.0, "yc": 45.0, "r": 38.0});
+    d
+}
+
+/// L-01 (MU10 of the review L): `PileProfiles::try_with_step` forgets the failures of point queries before it builds the
+/// profiles (`pore::clear_point_failure`), as the other three sites of the cycle do. Without it, a failure that an earlier
+/// analysis on the same thread left (here, the faces of E13k over a berm higher than the grid) is the first one that the pile reads
+/// (`POINT_FAILURE` keeps the first), and the rejection of the pile would name the grid of that analysis and not its own.
+#[test]
+fn l01_a_pile_names_its_own_grid_after_an_analysis_that_left_a_point_failure() {
+    std::thread::spawn(|| {
+        // The pile alone, on a thread that is new: the grid that does not cover it is named.
+        for (soil, rock, own) in [
+            (("soil", 30.0), ("rock", 60.0), "soil"),
+            (("g_soil", 60.0), ("g_rock", 30.0), "g_rock"),
+        ] {
+            let msg = |d: &Value| match run(d) {
+                Err(OgsError::InvalidModel(msg)) => msg,
+                other => panic!("{own}: {:?}", other.map(|_| "un informe")),
+            };
+            let clean = msg(&piled(soil, rock));
+            assert!(clean.contains(&format!("la grilla '{own}'")), "{clean}");
+            // The analysis of the berm converges, and says that the faces could not be evaluated: the point queries of the grid
+            // above its hull failed, and that is the state that it leaves.
+            let first = report(&berm_over_the_grid("stale"));
+            let warnings = serde_json::to_value(&first).unwrap()["warnings"].clone();
+            assert!(first.fos.is_some(), "{warnings}");
+            assert!(
+                warnings
+                    .as_array()
+                    .is_some_and(|w| w.iter().any(|c| c == "interslice_shear_not_evaluated")),
+                "{warnings}"
+            );
+            // The pile on the dirty thread says the same as on a new one: its own grid, and not `stale`.
+            let dirty = msg(&piled(soil, rock));
+            assert_eq!(dirty, clean);
+            assert!(!dirty.contains("'stale'"), "{dirty}");
+        }
+    })
+    .join()
+    .unwrap();
 }
 
 // ---------------------------------------------------------------------------------------------------------- K-04
