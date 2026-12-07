@@ -7,7 +7,8 @@
 //   presión (`crates/ogs-core/src/slicer.rs:604-610`: `if let Some(ru) = m.ru { ru·σv } else if let Some(z) = piezo {…}`).
 // - ru en un material no drenado (F3.2): con φ = 0 la presión de poros no cambia la resistencia, así que ru no tiene efecto sobre Su.
 // - piezométrica corta: fuera de su rango x el motor usa el nivel del extremo más cercano, es decir, la prolonga en horizontal
-//   hasta los bordes del modelo (`crates/ogs-core/src/geometry.rs:621-627`, `piezometric_y`).
+//   hasta los bordes del modelo (`crates/ogs-core/src/geometry.rs:621-627`, `piezometric_y`). Lo mismo vale para las líneas con nombre de la v0.10
+//   (`water.piezometrics`, F10.8): su aviso las nombra por su id. Es un aviso solo de la web: el motor no emite un código para esto (W1a).
 
 import type { Material, Point } from '../../engine/types';
 import type { ModelDoc } from '../types';
@@ -164,6 +165,32 @@ export function geotechAdvisories(doc: ModelDoc): GeotechAdvisory[] {
         path: '/water/piezometric_line',
       });
     }
+  }
+
+  // F10.8 (WEB-avisos): las líneas con nombre (`water.piezometrics`, v0.10) se prolongan igual que la línea por defecto, y el aviso nombra la línea por su id.
+  // Una línea que no es válida (menos de 2 puntos o un punto que no es número) ya la rechaza la validación local: aquí no avisa.
+  const extent = modelExtentX(doc);
+  const named = doc.water?.piezometrics;
+  if (extent && Array.isArray(named)) {
+    named.forEach((entry, i) => {
+      const line = entry?.line;
+      if (!Array.isArray(line) || line.length < 2) return;
+      if (!line.every((p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]))) return;
+      const sorted = [...line].sort((a, b) => a[0] - b[0]);
+      const first = sorted[0] as Point;
+      const last = sorted[sorted.length - 1] as Point;
+      const tol = 1e-9 * Math.max(1, extent[1] - extent[0]);
+      if (!(first[0] - extent[0] > tol || extent[1] - last[0] > tol)) return;
+      const u = isImperialUnits(doc.units) ? 'ft' : 'm';
+      out.push({
+        code: 'editor.piezo_extrapolated',
+        text:
+          `La piezométrica «${entry.id}» cubre x de ${num(first[0])} a ${num(last[0])} ${u} y el modelo va de ${num(extent[0])} a ${num(extent[1])} ${u}. ` +
+          'Fuera de ese tramo el cálculo la extiende en horizontal hasta los bordes con el nivel del extremo más cercano. ' +
+          'Agregue puntos hasta los bordes si el nivel real es otro.',
+        path: `/water/piezometrics/${i}/line`,
+      });
+    });
   }
   return out;
 }
