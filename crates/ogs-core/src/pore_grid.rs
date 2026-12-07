@@ -1489,7 +1489,9 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     // general (a pressure of `0.1` against a center of `50`), and its rounding is a perturbation of the right-hand
     // side that no residual sees, because the residual is taken against the rounded vector: with nearly collinear
     // data the polynomial domain amplifies it by `|q/dy|` in the extrapolation (E20k §1). The difference is
-    // exact (`two_sum`), and the scale is a power of two, so the division is exact too.
+    // The difference is exact (`two_sum`), and the scale is a power of two, so the division is also exact unless one
+    // part falls in the subnormal range, where it loses bits (finite extreme data, e.g. a node at `1e-320` next to
+    // values near `1e308`); the D01 review found no accepted value outside the tolerance because of this.
     let (rhs, rhs_lo): (Vec<f64>, Vec<f64>) = points
         .iter()
         .map(|p| {

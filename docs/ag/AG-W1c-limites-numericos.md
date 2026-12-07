@@ -32,18 +32,20 @@ presupuesto y sin ancla.
 Un residuo pequeño no acota el error hacia adelante, y una cota con factores heurísticos no es una cota. El sistema
 de la spline se resuelve así:
 
-1. **Valores centrados y escalados.** `ṽ = (v − (mín + máx)/2) / 2^k`, con `2^k` la menor potencia de dos no menor
-   que el rango. La spline es afín en los valores (una constante está en el espacio polinomial), así que esto no
-   cambia nada en aritmética exacta, y quita el origen y las unidades de todo lo que se compara con la tolerancia:
-   la cota anterior llevaba `8ε·|wₙ| ≈ 8ε·1000` para una carga de `1000 ± 0,0005 m`, más que `1e-9` de su rango, y
-   rechazaba un plano bien condicionado (E20h §1). Los datos constantes devuelven la constante bit a bit.
-   **`v − centro` no es una `f64`** (una presión de `0,1` con centro `50`): se guarda en doble-doble (`two_sum`,
-   exacta; la escala es una potencia de dos) y el residuo `r₀` usa ambas partes. Redondearlo antes (E20h) era una
-   perturbación del lado derecho que ningún residuo ve —el residuo se toma contra el vector ya redondeado— y con
-   sondeos casi colineales el dominio del polinomio (`scale[1] = dy`) la multiplicaba por `|q_y/dy|` en la
-   extrapolación: `16,6 %` y `58,7 %` del rango con el signo invertido (E20k §1). El centro se calcula como
-   `½·vmín + ½·vmáx`, que no desborda con datos finitos de rango finito (antes `vmín + vmáx` daba `inf` para
-   `[1e308, 1,2e308]` y la grilla se rechazaba como «singular»).
+1. **Valores centrados y escalados.** `ṽ = (v − (mín + máx)/2) / 2^k`, con `2^k` la menor potencia de dos no menor que
+   el rango. La spline es afín en los valores (una constante está en el espacio polinomial), así que esto no cambia nada
+   en aritmética exacta, y quita el origen y las unidades de todo lo que se compara con la tolerancia: la cota anterior
+   llevaba `8ε·|wₙ| ≈ 8ε·1000` para una carga de `1000 ± 0,0005 m`, más que `1e-9` de su rango, y rechazaba un plano
+   bien condicionado (E20h §1). Los datos constantes devuelven la constante bit a bit. **`v − centro` no es una `f64`**
+   (una presión de `0,1` con centro `50`): se guarda en doble-doble (`two_sum`, exacta; la escala es una potencia de
+   dos, así que dividir también es exacto salvo que una parte caiga en el rango subnormal: datos finitos extremos, como
+   un nodo de `1e-320` junto a valores cercanos a `1e308`, caso en el que la revisión no encontró ningún valor aceptado
+   fuera de la tolerancia) y el residuo `r₀` usa ambas partes. Redondearlo antes (E20h) era una perturbación del lado
+   derecho que ningún residuo ve —el residuo se toma contra el vector ya redondeado— y con sondeos casi colineales el
+   dominio del polinomio (`scale[1] = dy`) la multiplicaba por `|q_y/dy|` en la extrapolación: `16,6 %` y `58,7 %` del
+   rango con el signo invertido (E20k §1). El centro se calcula como `½·vmín + ½·vmáx`, que no desborda con datos
+   finitos de rango finito (antes `vmín + vmáx` daba `inf` para `[1e308, 1,2e308]` y la grilla se rechazaba como
+   «singular»).
 2. **Núcleo dos veces, coordenadas exactas.** La matriz que factoriza la LU usa el núcleo `r²·ln r` en `f64`; el
    mismo núcleo se calcula además en doble-doble (`hi + lo`, error relativo por debajo de `1e-28`, con `ln` por
    serie de `atanh` tras una reducción a `m ∈ [1, 2)` y tres raíces) a partir de las diferencias exactas con el
@@ -104,14 +106,15 @@ de la spline se resuelve así:
    los datos»). Nunca un valor.
 
 **Qué es cálculo y qué es estimación.** El término principal `|a(q)ᵀ·d₂|`, el redondeo por término y la cuantización
-están calculados. Los otros dos multiplican cantidades en el piso de la computación (el resto es a lo sumo
-`κ̂ε²·‖x‖`, la perturbación `E` es `1e-30`) por las dos estimaciones `g` y `‖M⁻¹‖₁`: la estimación es estimación
-porque Hager–Higham puede subestimar la norma y porque la cota de `g` la usa. La decisión es insensible a esa
-exactitud siempre que esos términos estén lejos de la tolerancia, que es el caso de toda grilla ordinaria; cerca de la
-frontera de rechazo la estimación puede equivocarse por el factor de subestimación. Los nodos son donde la respuesta
-se sabe: la estimación se comprueba ahí al construir. **No es una prueba para toda matriz.** La evidencia de que vale
-donde se usa es la comparación con la spline exacta a 100 dígitos (`verification/tools/generate_ag_w1c_e20f_oracle.py`,
-`Decimal.from_float` de los mismos bits, 100 y 150 dígitos coincidentes) de cada grilla de las pruebas:
+están calculados. Los otros dos multiplican cantidades en el piso de la computación (el resto es a lo sumo `κ̂ε²·‖x‖`,
+la perturbación `E` es `1e-30`) por las dos estimaciones `g` y `‖M⁻¹‖₁`: la estimación es estimación porque Hager–Higham
+puede subestimar la norma y porque la cota de `g` la usa. La decisión es insensible a esa exactitud siempre que esos
+términos estén lejos de la tolerancia, como ocurrió en todas las grillas ordinarias de las baterías y muestreos
+ejecutados (no es una afirmación universal); cerca de la frontera de rechazo la estimación puede equivocarse por el
+factor de subestimación. Los nodos son donde la respuesta se sabe: la estimación se comprueba ahí al construir. **No es
+una prueba para toda matriz.** La evidencia de que vale donde se usa es la comparación con la spline exacta a 100
+dígitos (`verification/tools/generate_ag_w1c_e20f_oracle.py`, `Decimal.from_float` de los mismos bits, 100 y 150 dígitos
+coincidentes) de cada grilla de las pruebas:
 
 | Caso | `7e8f9b2d` | `e56ba416` (E20f) | Ahora | Oráculo 100 dígitos |
 |---|---|---|---|---|
