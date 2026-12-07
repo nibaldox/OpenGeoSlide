@@ -757,7 +757,9 @@ pub(crate) fn analyze_method(
                 if let Some(plan) = &plan {
                     crack::truncate(plan, pm, &surface, &mut slices);
                 }
-                if let Err(e) = water::apply_ponded(pm, &surface, &mut slices, load_case.kv, &load_case.udls) {
+                if let Err(e) =
+                    water::apply_ponded(pm, &surface, &mut slices, load_case.kv, &load_case.udls)
+                {
                     errors.record_surface_error(e, &surface, Some(&pore_outside));
                     return None;
                 }

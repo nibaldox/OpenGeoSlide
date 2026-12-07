@@ -439,7 +439,15 @@ pub(crate) fn apply_ponded(
     let mut scratch = Vec::with_capacity(8);
     for (slice, mut term) in slices.iter_mut().zip(terms) {
         active |= term.weight > 0.0 || term.h_force != 0.0;
-        crate::slicer::resolve_contact(pm, slice, term.weight, kv, udls, &mut column, &mut scratch)?;
+        crate::slicer::resolve_contact(
+            pm,
+            slice,
+            term.weight,
+            kv,
+            udls,
+            &mut column,
+            &mut scratch,
+        )?;
         term.pore_pressure = pm.materials[slice.material]
             .ru
             .map_or(0.0, |ru| ru * term.weight / slice.width);

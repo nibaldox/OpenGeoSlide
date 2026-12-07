@@ -69,7 +69,9 @@ fn pond_model(mid_grid: bool) -> Value {
 fn the_pond_note_counts_a_grid_as_another_source() {
     let r = report(&pond_model(true));
     assert!(
-        r.slices.iter().any(|s| s.h_force != 0.0 || s.weight_extra != 0.0),
+        r.slices
+            .iter()
+            .any(|s| s.h_force != 0.0 || s.weight_extra != 0.0),
         "there is a pond over the slices"
     );
     assert!(
@@ -141,7 +143,10 @@ fn on_grid(p: impl Fn(f64, f64) -> f64) -> Value {
 }
 
 fn mid(s: &ogs_core::slicer::Slice) -> (f64, f64) {
-    (0.5 * (s.x_left + s.x_right), 0.5 * (s.y_base_left + s.y_base_right))
+    (
+        0.5 * (s.x_left + s.x_right),
+        0.5 * (s.y_base_left + s.y_base_right),
+    )
 }
 
 fn close(a: f64, b: f64, what: &str) {
@@ -161,7 +166,8 @@ fn a_grid_with_bbar_equals_the_grid_shifted_by_bbar_times_the_stress() {
     let p = |_x: f64, y: f64| 20.0 + 4.0 * (10.0 - y);
     let mut x = on_grid(p);
     x["materials"][FILL]["bbar_fill"] = json!(false);
-    x["loads"] = json!([{"type": "udl", "x1": 0.0, "x2": 40.0, "q": q, "excess_pore_pressure": true}]);
+    x["loads"] =
+        json!([{"type": "udl", "x1": 0.0, "x2": 40.0, "q": q, "excess_pore_pressure": true}]);
     let mut y = on_grid(|px, py| p(px, py) + BBAR * q);
     y["materials"][CLAY]["bbar"] = json!(0.0);
     y["materials"][FILL]["bbar_fill"] = json!(false);
@@ -200,7 +206,11 @@ fn the_zone_rule_reads_the_grid_and_not_the_fill() {
             continue; // a base in the fill: no `B̄`
         }
         let under_fill = xm < FILL_END;
-        let excess = if u0(xm) > 0.0 && under_fill { BBAR * FILL_WEIGHT } else { 0.0 };
+        let excess = if u0(xm) > 0.0 && under_fill {
+            BBAR * FILL_WEIGHT
+        } else {
+            0.0
+        };
         close(s.pore_excess, excess, "pore_excess");
         close(s.pore_pressure, u0(xm) + excess, "pore_pressure");
         match (under_fill, u0(xm) > 0.0) {
@@ -211,8 +221,14 @@ fn the_zone_rule_reads_the_grid_and_not_the_fill() {
     }
     // The three kinds of base exist, so the assertions above discriminate this rule from the one that weighs the fill always
     // (cSlope) and from the one that ignores the grid.
-    assert!(dry_under_fill > 3, "{dry_under_fill} bases without pressure under the fill");
-    assert!(wet_under_fill > 3, "{wet_under_fill} bases with pressure under the fill");
+    assert!(
+        dry_under_fill > 3,
+        "{dry_under_fill} bases without pressure under the fill"
+    );
+    assert!(
+        wet_under_fill > 3,
+        "{wet_under_fill} bases with pressure under the fill"
+    );
     assert!(beside > 3, "{beside} bases beside the fill");
 }
 
@@ -229,7 +245,11 @@ fn raised_point_pair(edit: impl Fn(&mut Value)) -> (Value, Value, Value) {
         edit(&mut d);
         d
     };
-    (mk(0.2, 0.0, true), mk(0.0, 0.2 * FILL_WEIGHT, false), mk(0.0, 0.0, false))
+    (
+        mk(0.2, 0.0, true),
+        mk(0.0, 0.2 * FILL_WEIGHT, false),
+        mk(0.0, 0.0, false),
+    )
 }
 
 #[test]
@@ -240,12 +260,19 @@ fn the_interface_of_a_reinforcement_over_a_grid_reads_the_excess() {
             "pullout": {"model": "interface", "adhesion": 2, "friction_angle": 28, "coverage": 1}}]);
     });
     let cap = |d: &Value| -> f64 {
-        report(d).reinforcement_forces.iter().map(|f| f.available).sum()
+        report(d)
+            .reinforcement_forces
+            .iter()
+            .map(|f| f.available)
+            .sum()
     };
     let (cx, cy, cz) = (cap(&x), cap(&y), cap(&z));
     assert!(cx.is_finite() && cx > 0.0, "{cx}");
     close(cx, cy, "the capacity with the excess over a grid");
-    assert!((cx - cz).abs() > 1e-3 * cz.abs(), "the excess must move it: {cx} against {cz}");
+    assert!(
+        (cx - cz).abs() > 1e-3 * cz.abs(),
+        "the excess must move it: {cx} against {cz}"
+    );
 }
 
 #[test]
@@ -264,5 +291,8 @@ fn the_pile_over_a_grid_reads_the_excess() {
     };
     let (fx, fy, fz) = (force(&x), force(&y), force(&z));
     close(fx, fy, "the force of the pile with the excess over a grid");
-    assert!((fx - fz).abs() > 1e-3 * fz.abs(), "the excess must move it: {fx} against {fz}");
+    assert!(
+        (fx - fz).abs() > 1e-3 * fz.abs(),
+        "the excess must move it: {fx} against {fz}"
+    );
 }

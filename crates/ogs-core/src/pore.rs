@@ -899,7 +899,11 @@ impl GridWater<'_> {
                         }
                     }
                     let cut = 0.5 * (with + without);
-                    if positive_a { part(a, cut) } else { part(cut, b) }
+                    if positive_a {
+                        part(a, cut)
+                    } else {
+                        part(cut, b)
+                    }
                 }
             };
             u_a = u_b;

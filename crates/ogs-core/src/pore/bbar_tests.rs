@@ -356,5 +356,8 @@ fn the_face_of_a_sampled_law_over_a_grid_reads_the_excess() {
         d["materials"][0]["pore_grid"] = json!("g");
         d["materials"][0]["bbar"] = json!(0.0);
     })));
-    assert!((on_grid - no_excess).abs() > 0.1, "{on_grid} against {no_excess}");
+    assert!(
+        (on_grid - no_excess).abs() > 0.1,
+        "{on_grid} against {no_excess}"
+    );
 }

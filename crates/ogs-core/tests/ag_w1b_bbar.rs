@@ -390,13 +390,22 @@ fn the_contact_gives_each_candidate_its_own_pressure_with_the_excess() {
     let fos_plain = converged(&plain);
     let along = on_contact(&plain, 10.0, 45.0);
     assert!(along.len() > 15, "{} slices on the contact", along.len());
-    assert!(along.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    assert!(
+        along
+            .iter()
+            .all(|s| s.material == 0 && s.pore_excess == 0.0)
+    );
     // With `B̄ = 1` on the rock: under the fill (`x ≥ 30`) its `u` is the initial one (the line 3 m over the contact) plus
     // `γ·h = 80`, which makes it the weaker; before the fill there is no excess and the soil stays.
     let wet = result(&with_fill(1.0));
     let fos_wet = converged(&wet);
     let (before, under) = (on_contact(&wet, 10.0, 30.0), on_contact(&wet, 30.0, 45.0));
-    assert!(before.len() > 8 && under.len() > 8, "{} / {}", before.len(), under.len());
+    assert!(
+        before.len() > 8 && under.len() > 8,
+        "{} / {}",
+        before.len(),
+        under.len()
+    );
     for s in &before {
         assert_eq!(s.material, 0, "no fill over the base: the soil stays");
         assert_eq!(s.pore_excess, 0.0);
@@ -422,7 +431,11 @@ fn the_contact_sees_the_marked_udls() {
     let fos_unmarked = converged(&unmarked);
     let under = on_contact(&unmarked, 20.0, 40.0);
     assert!(under.len() > 8, "{} slices under the load", under.len());
-    assert!(under.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    assert!(
+        under
+            .iter()
+            .all(|s| s.material == 0 && s.pore_excess == 0.0)
+    );
     let marked = result(&doc(true));
     let fos_marked = converged(&marked);
     let under_marked = on_contact(&marked, 20.0, 40.0);
@@ -432,9 +445,16 @@ fn the_contact_sees_the_marked_udls() {
         close(s.pore_excess, 80.0, "pore_excess");
     }
     // Outside the load there is nothing to make excess: the soil stays.
-    assert!(on_contact(&marked, 10.0, 20.0).iter().all(|s| s.material == 0));
+    assert!(
+        on_contact(&marked, 10.0, 20.0)
+            .iter()
+            .all(|s| s.material == 0)
+    );
     // The weaker candidate lowers the factor of safety with the same load.
-    assert!(fos_marked < fos_unmarked, "{fos_marked} against {fos_unmarked}");
+    assert!(
+        fos_marked < fos_unmarked,
+        "{fos_marked} against {fos_unmarked}"
+    );
 }
 
 // ------------------------------------------------------------------------------------------------- consumers
