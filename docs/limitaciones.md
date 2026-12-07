@@ -683,8 +683,8 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   material con `unit_weight_sat` pesa γsat bajo la línea **de su propio material**. Según la base de conocimientos de Slide2, el
   peso saturado se distingue solo respecto del *Water Table* (la línea por defecto). Las dos reglas coinciden siempre que no haya
   líneas propias, o que γsat = γ. La regla adoptada es la que el oráculo (cSlope, `slices.rs` 539-565) puede verificar y la que
-  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +6,9e-5 de cSlope y la alternativa «la línea del
-  material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
+  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +7,8e-5 de cSlope (motor 0,9254332011984048 frente al oráculo 0,9253609413; el
+  prototipo X56 da +6,9e-5) y la alternativa «la línea del material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
 - **El agua libre (A3) solo sale de la línea por defecto.** Una línea de material nunca crea agua embalsada, como Slide2 y a
   diferencia de cSlope, que saca el agua libre de la línea del material de la superficie. En el conflicto medido (fila
   `pz_agua_libre_A3`, una línea propia sobre el terreno bajo un estanque de la línea por defecto) cSlope da FS 0,94931 y
@@ -696,6 +696,12 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   `d1_pilote_ru_agua_embalsada` baja de 688,21 a 633,67 kN/m (−7,9 %) y el FS de 2,9667 a 2,8652. No hay oráculo ejecutable
   del pilote con `ru`: el valor sale de la integración a mano de la fila (633,657) y de la regla del rebanado. Ningún modelo del
   corpus de identidad cambia.
+- **`hu: "auto"` justo sobre un vértice de la línea.** Una base lee la secante de su dovela, y todo vértice es borde de dovela
+  (F10.2.4), así que no hay ambigüedad. Una cara entre dovelas (E13k) y un refuerzo (anclaje, clavo, pilote) leen `Hu` en un
+  punto, y si ese punto cae exactamente sobre un vértice se usa un solo tramo: el del lado de la dovela, para la cara, y el de
+  la **derecha**, para el refuerzo. En el último vértice de la línea el refuerzo lee `Hu = 1` (el punto ya no tiene tramo a su
+  derecha, como fuera del rango de la línea). Es una medida nula: con la abscisa un `ε` hacia el otro lado, el valor es el del
+  otro tramo, y el resultado cambia solo en la medida en que difieran las pendientes de los dos tramos.
 - **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
 
 ### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
