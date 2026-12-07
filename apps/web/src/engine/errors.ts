@@ -57,6 +57,11 @@ export function engineSurfaceReason(text: string): AgSurfaceReason | null {
   return null;
 }
 
+/** Quita de `detail` el código interno `code`, en sus dos formas: de prefijo (`code: `) o al final de un paréntesis (`, code`). */
+function stripEngineCode(detail: string, code: string): string {
+  return detail.replace(new RegExp(`${code}:\\s*`), '').replace(new RegExp(`,\\s*${code}`), '');
+}
+
 /** Texto en español para mostrar al usuario. Un texto sin código conocido se muestra como error genérico. */
 export function humanizeEngineError(raw: string): string {
   const text = raw.trim();
@@ -72,14 +77,18 @@ export function humanizeEngineError(raw: string): string {
     case 'NoValidSurface': {
       // F10.4 y E20j §2: los motivos del bloque AG pierden el código interno y llevan el consejo de su control (como el de la grieta).
       if (detail.includes('pore_grid_outside')) {
-        return `No hay ninguna superficie de deslizamiento válida: ${detail.replace(/pore_grid_outside:\s*/, '').replace(/[.\s]+$/, '')}. ${PORE_GRID_OUTSIDE_HINT}`;
+        // O-pre: el código va de prefijo (superficie fija) o al final del paréntesis (búsqueda); con la grieta a la vez, los dos consejos (el orden del motor: grieta, grilla).
+        const crack = detail.includes('tension_crack_not_reached');
+        const withoutGrid = stripEngineCode(detail, 'pore_grid_outside');
+        const plain = (crack ? stripEngineCode(withoutGrid, 'tension_crack_not_reached') : withoutGrid).replace(/[.\s]+$/, '');
+        return `No hay ninguna superficie de deslizamiento válida: ${plain}. ${crack ? `${CRACK_NOT_REACHED_HINT} ` : ''}${PORE_GRID_OUTSIDE_HINT}`;
       }
       if (detail.includes('rapid_drawdown_non_finite_strength')) {
         return `No hay ninguna superficie de deslizamiento válida: ${detail.replace(/rapid_drawdown_non_finite_strength:\s*/, '').replace(/[.\s]+$/, '')}. ${RD_NON_FINITE_HINT}`;
       }
       if (!detail.includes('tension_crack_not_reached')) return `No hay ninguna superficie de deslizamiento válida: ${detail}`;
       // E15l-16: se quita el código interno (en la forma fija va de prefijo; en la de búsqueda, al final del paréntesis, E15l-7).
-      const plain = detail.replace(/tension_crack_not_reached:\s*/, '').replace(/,\s*tension_crack_not_reached/, '');
+      const plain = stripEngineCode(detail, 'tension_crack_not_reached');
       return `No hay ninguna superficie de deslizamiento válida: ${plain}. ${CRACK_NOT_REACHED_HINT}`;
     }
     case 'InvalidModel':
