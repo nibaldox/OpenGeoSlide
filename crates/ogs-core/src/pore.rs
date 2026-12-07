@@ -20,7 +20,7 @@
 //! back for the notes and counts ([`PoreNotes`]).
 
 use crate::OgsError;
-use crate::geometry::PreparedModel;
+use crate::geometry::{PreparedModel, line_y};
 use crate::loads::Udl;
 use crate::model::{HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec};
 use crate::pore_grid::PoreGridModel;
@@ -290,10 +290,18 @@ impl PoreModel {
         let grid_specs = water
             .and_then(|w| w.pore_grids.as_deref())
             .unwrap_or_default();
+        // F10.9: a probabilistic variable that moves a line (the default one or a named one) needs every material to
+        // keep the line it names: a material on a line identical to the default one would otherwise follow the default
+        // line when it moves, and not the named one. Then the identity with the default line is not used.
+        let moves_lines = model
+            .analysis
+            .probabilistic
+            .as_ref()
+            .is_some_and(|p| p.variables.iter().any(|v| v.target.water.is_some()));
         // A line that is not the default one adds nodes to the slicing (F10.2.4): the document is not neutral.
         let named_active = lines
             .iter()
-            .any(|l| Some(l.line.as_slice()) != default_line);
+            .any(|l| moves_lines || Some(l.line.as_slice()) != default_line);
         let any_bbar = model.materials.iter().any(|m| m.bbar() > 0.0);
         let marked_udls: Vec<bool> = model
             .loads
@@ -313,7 +321,7 @@ impl PoreModel {
             let source = match (&m.piezometric, &m.pore_grid) {
                 (Some(p), _) if p == PIEZOMETRIC_DRY => PoreSource::Dry,
                 (Some(p), _) => match lines.iter().position(|l| &l.id == p) {
-                    Some(k) if Some(lines[k].line.as_slice()) == default_line => {
+                    Some(k) if !moves_lines && Some(lines[k].line.as_slice()) == default_line => {
                         PoreSource::Default
                     }
                     Some(k) => PoreSource::Line(k),
@@ -365,29 +373,18 @@ impl PoreModel {
 
     /// The abscissae of the vertices of the named lines, which are edges of a slice like those of the default line
     /// (F10.2.4: every vertex of every line, so that each line is straight inside each slice). Empty without named
-    /// lines. **AG-W1a.**
+    /// lines; the vertices of the default line are already edges of the slicing.
     pub(crate) fn line_vertices(&self) -> Vec<f64> {
-        if self.lines.is_empty() {
-            return Vec::new();
-        }
-        todo!("AG-W1a")
+        self.lines
+            .iter()
+            .flat_map(|l| l.line.iter().map(|p| p[0]))
+            .collect()
     }
 
     /// The v0.10 fields of the material `material`, or `None` when it takes the code of v0.9.
     #[inline]
     pub(crate) fn of(&self, material: usize) -> Option<&MaterialPore> {
         self.materials.get(material).and_then(Option::as_ref)
-    }
-
-    /// Whether some field changes the initial pressure (an own line, `dry`, a grid or an `hu` other than 1), as opposed
-    /// to only the excess of `B̄`. It tells the wave that owns a consumer that is still to be moved.
-    pub(crate) fn changes_initial_pressure(&self) -> bool {
-        !self.lines.is_empty()
-            || self
-                .materials
-                .iter()
-                .flatten()
-                .any(|mp| mp.source != PoreSource::Default || mp.hu != HuSpec::Value(1.0))
     }
 }
 
@@ -537,25 +534,173 @@ fn legacy_pressure(q: &BaseQuery) -> f64 {
     }
 }
 
+/// The name that the note of the extension gives to the default line (F10.8); a named line gives its `id`.
+const DEFAULT_LINE_NAME: &str = "piezometric_line";
+
 /// The initial `u` of a material with v0.10 fields: its line with `Hu`, `dry`, its grid, or the rule of v0.9 (F10.2,
 /// F10.3, F10.4). `u = γw·Hu·max(0, y_line − y_m)` at the midpoint of the base, `Hu = cos²α` with `"auto"` (the secant of
 /// the line between the edges of the slice; 1 outside its range); the line of the material is its own, or the default
 /// one; a line shorter than the model is extended in horizontal and the note names it. A grid gives `u = 0` over the
 /// default line and its own interpolation under it. **AG-W1a** (lines, `dry`, `Hu`) and **AG-W1c** (grids).
+///
+/// It also sets the note of F10.2.6: ponded water over the slice (the default line over the ground, the only one that
+/// makes water, A3) whose base takes its pressure from something that is not the default line nor `ru`.
 fn initial_pressure(
     q: &BaseQuery,
     mp: &MaterialPore,
     notes: &mut PoreNotes,
 ) -> Result<f64, PoreGridOutside> {
-    let _ = notes;
-    match mp.source {
+    let pm = q.pm;
+    let (line, name): (&[Point], &str) = match mp.source {
         PoreSource::Grid(_) => {
             // The grid is built (and its stub reached) in `PoreModel::from_model`; the query itself is W1c too.
+            note_pond(q, notes);
             todo!("AG-W1c")
         }
-        PoreSource::Line(_) | PoreSource::Dry => todo!("AG-W1a"),
-        PoreSource::Default if mp.hu != HuSpec::Value(1.0) => todo!("AG-W1a"),
-        PoreSource::Default => Ok(legacy_pressure(q)),
+        PoreSource::Dry => {
+            note_pond(q, notes);
+            return Ok(0.0);
+        }
+        PoreSource::Default if mp.hu == HuSpec::Value(1.0) => return Ok(legacy_pressure(q)),
+        PoreSource::Default => match pm.piezometric.as_deref() {
+            Some(line) => (line, DEFAULT_LINE_NAME),
+            // `hu` needs a line (the validator); without one the rule of v0.9 gives the pressure.
+            None => return Ok(legacy_pressure(q)),
+        },
+        PoreSource::Line(k) => {
+            note_pond(q, notes);
+            let named = &pm
+                .pore
+                .as_ref()
+                .expect("a line source needs the pore model")
+                .lines[k];
+            (named.line.as_slice(), named.id.as_str())
+        }
+    };
+    let x_mid = q.edges.x_mid();
+    let Some(z) = line_y(line, x_mid) else {
+        return Ok(0.0);
+    };
+    note_extension(line, name, x_mid, notes);
+    let hu = match mp.hu {
+        HuSpec::Value(v) => v,
+        HuSpec::Auto => hu_auto(line, q.edges.x_left, q.edges.x_right),
+    };
+    Ok(pm.gamma_w * hu * (z - q.edges.y_mid()).max(0.0))
+}
+
+/// F10.2.6: ponded water over the slice (the default line above the ground by more than the tolerance of the model, as
+/// `water.rs` reads it) while the base takes its pressure from an own line, `dry` or a grid.
+#[inline]
+fn note_pond(q: &BaseQuery, notes: &mut PoreNotes) {
+    if q.piezo.is_some_and(|z| z - q.edges.y_top_mid > q.pm.tol()) {
+        notes.pond_vs_material_line = true;
+    }
+}
+
+/// F10.2.3: a query outside the range of `x` of a line reads its end, extended in horizontal; the note names the line.
+#[inline]
+fn note_extension(line: &[Point], name: &str, x: f64, notes: &mut PoreNotes) {
+    let outside = line.first().is_some_and(|p| x < p[0]) || line.last().is_some_and(|p| x > p[0]);
+    if outside && !notes.extended_lines.iter().any(|n| n == name) {
+        notes.extended_lines.push(name.to_string());
+    }
+}
+
+/// `Hu = cos²α` of the secant of `line` between `x_left` and `x_right` (F10.3): with `s` the slope of the secant,
+/// `cos²α = 1/(1 + s²)`. Outside the range of the line the two ends read the same value, so `s = 0` and `Hu = 1`.
+#[inline]
+fn hu_auto(line: &[Point], x_left: f64, x_right: f64) -> f64 {
+    let (Some(y_left), Some(y_right)) = (line_y(line, x_left), line_y(line, x_right)) else {
+        return 1.0;
+    };
+    let slope = (y_right - y_left) / (x_right - x_left);
+    1.0 / (1.0 + slope * slope)
+}
+
+/// `Hu = cos²α` of the stretch of `line` that holds `x` (F10.3 at a point, for the consumers that have no slice): the
+/// slope of the stretch to the right of a vertex, and `1` outside the range of the line, where it is extended flat.
+#[inline]
+fn hu_at(line: &[Point], x: f64) -> f64 {
+    let i = line.partition_point(|p| p[0] <= x);
+    if i == 0 || i == line.len() {
+        return 1.0;
+    }
+    let (a, b) = (line[i - 1], line[i]);
+    let slope = (b[1] - a[1]) / (b[0] - a[0]);
+    1.0 / (1.0 + slope * slope)
+}
+
+/// What a material takes as pore pressure on the vertical line at `x`, for the consumers that read the pressure at a
+/// point and not at the base of a slice (the faces of E13k, the `σ′v` of the reinforcements): F10.6.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PointWater {
+    /// No pressure: `piezometric: "dry"`, or no line at all.
+    None,
+    /// `u = ru·σv` (a material with `ru`: the rule of v0.9).
+    Ru(f64),
+    /// The hydrostatic pressure of a line at elevation `z`: `u(y) = γw·hu·max(0, z − y)`.
+    Line { z: f64, hu: f64 },
+}
+
+/// The source of pressure of `material` on the vertical line at `x`, with its line read at `x` and its `Hu` read on the
+/// stretch of the line that holds `x_side` (the abscissa just inside the slice: on a vertex of the line the stretch of the
+/// slice is the one that counts). Without v0.10 fields it is the rule of v0.9: `ru`, else the default line, else nothing.
+pub(crate) fn point_water(pm: &PreparedModel, material: usize, x: f64, x_side: f64) -> PointWater {
+    let legacy = || match pm.materials[material].ru {
+        Some(ru) => PointWater::Ru(ru),
+        None => match pm.piezometric_y(x) {
+            Some(z) => PointWater::Line { z, hu: 1.0 },
+            None => PointWater::None,
+        },
+    };
+    let Some(pore) = pm.pore.as_ref() else {
+        return legacy();
+    };
+    let Some(mp) = pore.of(material) else {
+        return legacy();
+    };
+    let line_and_hu = |line: &[Point]| match line_y(line, x) {
+        Some(z) => PointWater::Line {
+            z,
+            hu: match mp.hu {
+                HuSpec::Value(v) => v,
+                HuSpec::Auto => hu_at(line, x_side),
+            },
+        },
+        None => PointWater::None,
+    };
+    match mp.source {
+        PoreSource::Dry => PointWater::None,
+        PoreSource::Grid(_) => todo!("AG-W1c"),
+        PoreSource::Line(k) => line_and_hu(&pore.lines[k].line),
+        PoreSource::Default if mp.hu == HuSpec::Value(1.0) => legacy(),
+        PoreSource::Default => match pm.piezometric.as_deref() {
+            Some(line) => line_and_hu(line),
+            None => legacy(),
+        },
+    }
+}
+
+/// The level under which a piece of the column of `material` weighs `γsat` (F10.2.5, rule «tramo»): the line of **its own
+/// material** (a named line at `x`), the default one when it has none (`default_level`: `PreparedModel::
+/// weight_piezometric_y`, so the line of the weight of a drawdown stays where it is), and none for `dry` (the piece weighs
+/// `γ`). A material with a grid or with `ru` keeps the default line. Without a material that needs it
+/// (`PoreModel::gsat_by_piece`) it is `default_level`, so the rule of v0.9 is the same code, bit for bit.
+#[inline]
+pub(crate) fn piece_level(
+    pm: &PreparedModel,
+    material: usize,
+    x: f64,
+    default_level: Option<f64>,
+) -> Option<f64> {
+    let Some(pore) = pm.pore.as_ref().filter(|p| p.gsat_by_piece) else {
+        return default_level;
+    };
+    match pore.of(material).map(|mp| mp.source) {
+        Some(PoreSource::Line(k)) => line_y(&pore.lines[k].line, x),
+        Some(PoreSource::Dry) => None,
+        _ => default_level,
     }
 }
 
@@ -583,33 +728,58 @@ pub(crate) fn column_stress(
     piezo: Option<f64>,
 ) -> f64 {
     if pm.pore.as_ref().is_some_and(|p| p.gsat_by_piece) {
-        todo!("AG-W1a")
+        let x = edges.x_mid();
+        let (y_base, y_top) = (edges.y_mid(), edges.y_top_mid);
+        let mut col = 0.0;
+        for &(lo, hi, mat) in column {
+            let lo_c = lo.max(y_base);
+            let hi_c = hi.min(y_top);
+            if hi_c <= lo_c {
+                continue;
+            }
+            let m = &pm.materials[mat];
+            col += match (m.unit_weight_sat, piece_level(pm, mat, x, piezo)) {
+                (Some(gs), Some(z)) => {
+                    let below = (hi_c.min(z) - lo_c).max(0.0);
+                    let above = (hi_c - lo_c) - below;
+                    gs * below + m.unit_weight * above
+                }
+                _ => m.unit_weight * (hi_c - lo_c),
+            };
+        }
+        return col;
     }
     crate::slicer::column_stress(pm, column, edges.y_mid(), edges.y_top_mid, piezo)
 }
 
-/// The consumers of the pore pressure that still keep their own rule of v0.9 (the pressure at the contact of two
-/// materials, the face of the interslice strength, the centroid of the weight, the vertical stress of the reinforcements
-/// and of the ranking of the global search). With a v0.10 field that changes the pressure they would read the wrong `u`
-/// without a sound, so they stop here until the wave that owns them calls [`material_pressure`] instead (F10.6).
-/// Without v0.10 fields it does nothing. **AG-W1a** (the pressure from lines, `Hu`, `γsat`) or **AG-W1b** (only `B̄`).
+/// The consumers of the pore pressure that read a source of the excess of `B̄` (the faces of the interslice strength and
+/// the vertical stress of the reinforcements): the lines, `Hu`, `dry` and `γsat` are read through [`point_water`] and
+/// [`piece_level`] (AG-W1a), but the excess of `B̄` at a point of those consumers is **AG-W1b**: with it active they stop
+/// here, so they never read a pressure without the excess in silence. Without v0.10 fields, or with no active excess, it
+/// does nothing.
 #[inline]
 pub(crate) fn guard_consumer(pm: &PreparedModel, consumer: &'static str) {
     let Some(pore) = pm.pore.as_ref() else {
         return;
     };
     let _ = consumer;
-    if pore.changes_initial_pressure() {
-        todo!("AG-W1a")
+    if pore.excess_active {
+        todo!("AG-W1b")
     }
-    todo!("AG-W1b")
 }
 
 /// The shift of the line `piezometric` of a probabilistic variable (F10.9): moves the named line and not the default
-/// one. **AG-W1a.**
+/// one, in `y`, so that the pressure (`u`) and the column of `γsat` of the materials that name it follow. A name that is
+/// not a line of the model (the validator rejects it) moves nothing.
 pub(crate) fn shift_named_line(pm: &mut PreparedModel, line_id: &str, dy: f64) {
-    let _ = (pm, line_id, dy);
-    todo!("AG-W1a")
+    let Some(pore) = pm.pore.as_mut() else {
+        return;
+    };
+    if let Some(named) = pore.lines.iter_mut().find(|l| l.id == line_id) {
+        for point in named.line.iter_mut() {
+            point[1] += dy;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -618,7 +788,7 @@ mod tests {
     //! builds the query of one base by hand and compares with the definition of F10.2 and F10.3.
 
     use super::*;
-    use crate::geometry::PreparedModel;
+    use crate::geometry::{PreparedModel, line_y};
     use serde_json::{Value, json};
 
     const GW: f64 = 10.0;
@@ -642,6 +812,7 @@ mod tests {
             ],
             "water": {"unit_weight": GW, "piezometric_line": [[0, 10.0], [40, 10.0]],
                       "piezometrics": [{"id": "own", "line": [[0, 4.0], [10, 4.0], [20, 14.0], [30, 14.0]]}]},
+            "slope": {"direction": "right_to_left"},
             "analysis": {"methods": ["bishop"], "slices": 10,
                          "surface": {"type": "circle", "xc": 20.0, "yc": 30.0, "r": 28.0}}
         });

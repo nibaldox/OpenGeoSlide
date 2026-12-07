@@ -1395,7 +1395,8 @@ pub(crate) fn evaluate_surface_result(
 }
 
 /// E15m-6: the model is imperial, uses water and takes the default `γw` (no `water.unit_weight`). The water is in use
-/// with a piezometric line (under the ground or over it) or with `tension_crack.water_fill > 0`.
+/// with a piezometric line (under the ground or over it, the default one or one of `water.piezometrics`) or with
+/// `tension_crack.water_fill > 0`.
 fn uses_default_water_unit_weight(model: &Model) -> bool {
     if !model::is_imperial_units(model.units.as_deref()) {
         return false;
@@ -1404,11 +1405,13 @@ fn uses_default_water_unit_weight(model: &Model) -> bool {
     if water.is_some_and(|w| w.unit_weight.is_some()) {
         return false;
     }
-    water.is_some_and(|w| w.piezometric_line.is_some())
-        || model
-            .analysis
-            .tension_crack
-            .is_some_and(|tc| tc.water_fill > 0.0)
+    // F10.2: a line of `water.piezometrics` is water in use too (the pressure of the materials that name it takes `γw`).
+    water.is_some_and(|w| {
+        w.piezometric_line.is_some() || w.piezometrics.as_ref().is_some_and(|l| !l.is_empty())
+    }) || model
+        .analysis
+        .tension_crack
+        .is_some_and(|tc| tc.water_fill > 0.0)
 }
 
 /// The code of E13k that the result of `method` on `slices` carries, read with `pm` (the prepared model of the stage that
