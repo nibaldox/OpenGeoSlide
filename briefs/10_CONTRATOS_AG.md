@@ -765,3 +765,31 @@ No integrar W1c hasta corregirlas y volver a revisar; las propuestas concretas d
    mismos bits `f64`, además de contramodelos previos y SciPy. Exigir RED→GREEN, barridos con distintos offsets,
    escalas, permutaciones, interior/exterior y presiones recortadas; mantener API fallible y errores distintos de
    outside, pruebas E20d–h, WASM y 0/232. F06 y conexión W1b permanecen fuera de alcance; ninguna ruta `/home/` nueva.
+
+### E20l · Cierre W2 (Terra): activación de la regla de peso y no finitos en búsqueda
+
+La revisión de cierre con Terra del commit `d7574304fbad02da874ad06afd315fab798e2002`
+(`$TMPDIR/ag-w2-e20ij-terra-review/out.md`, modelos en `work/`) dio NO APTO; el coordinador reprodujo T-01 y T-02
+con el CLI congelado (sha256 `e569e491…`). Las demás comprobaciones de E20i/E20j quedaron cerradas o con cobertura
+parcial; mantenerlas. No integrar W2 hasta corregir, repetir puertas y volver a revisar.
+
+1. **T-01, activación de E20g (preexistente desde E20g):** `soil_weight_follows_the_line_of_before`
+   (`drawdown.rs:662-666`) se activa si cualquier material **declarado** tiene `unit_weight_sat ≠ unit_weight`, aunque
+   no tenga región. `work/inert_original.ogs.json` frente a `work/inert_unused.ogs.json` (B̄, material sin región con
+   γsat=γ+5): 28 → 30 dovelas, FS `3.3134413011070394` → `3.3130332126026163`; igual en espejo. E20g §3 exige la
+   partición histórica cuando **ninguna columna** usa γsat distinto. La activación debe decidirse por los materiales
+   que realmente aparecen en las columnas de suelo de la superficie analizada: como mínimo, un material sin región
+   nunca activa la regla; una región con γsat≠γ que ninguna columna de la superficie cruza tampoco cambia su partición.
+   Conservar los cortes donde la regla actúa (`work/mixed_active_*`: cortes x=22/40, 30 dovelas, FS
+   `3.065295410620477`). DWW y 1970 ya cortan en ambas líneas por la regla de partición entre etapas; no cambiarlo.
+2. **T-02, no finitos en búsqueda:** las candidatas con `NonFinite` se descartan sin registrar la causa
+   (`lib.rs:632-635` y su equivalente no circular), a diferencia de SHANSEP, que registra el error y aborta. Con
+   `work/p02_phir_89_999_cr1e305_circ.ogs.json`, 149 de 350 candidatas dan individualmente
+   `rapid_drawdown_non_finite_strength`, pero la búsqueda termina `converged` con FS `2.0856235777058054` sin aviso;
+   en no circular, 139 de 350 semillas. **Decisión del coordinador**, alineada con el precedente SHANSEP del motor y
+   con E20j §2: una resistencia no finita en cualquier candidata aborta el análisis con
+   `rapid_drawdown_non_finite_strength`, nombrando superficie, etapa, dovela y campo; nunca se presenta una crítica
+   cuando parte del dominio no pudo evaluarse por ese motivo. Los descartes ordinarios (`invalid`, `not_converged`)
+   no cambian. Cubrir circular, semillas y refinamiento no circular, búsqueda sin supervivientes y espejo.
+3. Ampliar la cobertura que la revisión dejó parcial: caras drenadas con línea de peso (FA2) y extremos de envolvente
+   en búsquedas (FA6, W2B-03). Repetir todas las puertas de E20i/E20j, identidad 0/232 y el replay de `work/`.
