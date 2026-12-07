@@ -1949,4 +1949,59 @@ mod tests {
         assert!(!soil_weight_rule_active(&far, &[slice(1e-6)]));
         assert!(soil_weight_rule_active(&far, &[slice(1e-2)]));
     }
+    /// E20m §6 (H-01): the context that the face API builds for the stage (`weight_line`) is the one that the analysis used.
+    /// The counterexample of the review of MiniMax (`h01_node_dropped_bbar`): the line of before has a vertex within
+    /// `min_width` ahead of a node of the previous partition, the slicer drops the node, the slice that began there merges with
+    /// the previous one, and its chord rises: the overlap of the lens goes from 1.001·tol to 0.9994·tol. The final partition
+    /// does not refine the previous one, so deciding again on the slices of the report gives another answer.
+    #[test]
+    fn e20m_h01_the_api_context_is_the_one_of_the_analysis() {
+        let text = include_str!("../tests/data/ag2_e20m/h01_node_dropped_bbar.ogs.json");
+        let model: Model = serde_json::from_str(text).expect("a model");
+        let prepared = crate::prepare(&model).expect("prepared");
+        let spec = model.analysis.rapid_drawdown.as_ref().expect("a drawdown");
+        let surface = Surface::Circle(crate::model::Circle {
+            xc: 42.0,
+            yc: 36.0,
+            r: 26.0,
+        });
+        let envelopes = envelopes(&model);
+        let outcome = run_surface(&SurfaceRequest {
+            model: &model,
+            pm: &prepared.pm,
+            spec,
+            envelopes: &envelopes,
+            surface: &surface,
+            n: model.analysis.slices,
+            load_case: &prepared.load_case,
+            method: model.analysis.methods[0],
+            opts: &prepared.opts,
+            interslice: None,
+        })
+        .expect("the surface of the case");
+        assert!(
+            outcome.stage_pm.weight_line.is_some(),
+            "the analysis weighed the soil with the line of before"
+        );
+        let report = crate::analyze(&model).expect("the model");
+        let result = &report.results[0];
+        assert_eq!(result.slices.len(), 21);
+        let mut pm = PreparedModel::new(&model).expect("a model");
+        pm.pore = None;
+        // The cause: on the slices of the report the rule is inert.
+        assert!(
+            !soil_weight_rule_active(&pm, &result.slices),
+            "the final partition does not refine the previous one inside `min_width`"
+        );
+        let stage = result
+            .rapid_drawdown
+            .as_ref()
+            .and_then(|rd| rd.governing_stage)
+            .unwrap_or(1);
+        let context = stage_prepared(&pm, &model, spec, stage, &result.slices);
+        assert_eq!(
+            context.weight_line, outcome.stage_pm.weight_line,
+            "the context of the API is the one of the analysis"
+        );
+    }
 }

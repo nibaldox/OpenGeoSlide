@@ -424,3 +424,73 @@ fn m01_the_threshold_follows_the_extent_of_the_model() {
         );
     }
 }
+
+// ------------------------------------------------------------------------------------------------- E20m §6 (H-01)
+
+/// El bloque `rapid_drawdown` del informe como JSON.
+fn drawdown_block(result: &MethodReport) -> Value {
+    serde_json::to_value(
+        result
+            .rapid_drawdown
+            .as_ref()
+            .expect("el bloque rapid_drawdown"),
+    )
+    .unwrap()
+}
+
+/// E20m §6 (H-01): el contraejemplo de la revisión de MiniMax. B̄ sin material con `bbar`, círculo `(42, 36, 26)`, n = 16, la
+/// línea de antes con un vértice en `59.999999958265896`, a menos de `min_width = 1e-9·(q − p)` por delante del nodo `60`
+/// de la partición estática: el rebanador descarta el nodo, la dovela que empezaba en él (con la lente `γsat = 28`, solape
+/// 1,001·tol) se fusiona con la anterior y su cuerda queda más alta (solape 0,9994·tol). El análisis pesó el suelo con la
+/// línea de antes (recortó la masa en x = 35, vértice de esa línea), y el informe lo dice en
+/// `rapid_drawdown.soil_weight_before_line`; con las dovelas del informe la regla daría «inerte». También en el espejo.
+#[test]
+fn h01_the_report_carries_the_decision_of_the_analysis_after_a_dropped_node() {
+    let doc: Value =
+        serde_json::from_str(include_str!("data/ag2_e20m/h01_node_dropped_bbar.ogs.json")).unwrap();
+    for (mirrored, x_vertex) in [(false, 35.0), (true, -35.0)] {
+        let doc = if mirrored { mirror(&doc) } else { doc.clone() };
+        let report = report_of(&doc);
+        let result = first(&report);
+        assert_eq!(
+            result.slices.len(),
+            21,
+            "espejo = {mirrored}: las dovelas del informe"
+        );
+        assert!(
+            has_cut(result, x_vertex),
+            "espejo = {mirrored}: el análisis recortó en el vértice de la línea de antes"
+        );
+        assert_eq!(
+            drawdown_block(result)["soil_weight_before_line"],
+            json!(true),
+            "espejo = {mirrored}: el informe lleva la decisión del análisis"
+        );
+    }
+}
+
+/// E20m §6: el campo del informe es la decisión del análisis también donde la regla queda inerte (el caso M-01, sin y con
+/// cuña levantada, en B̄ y en Duncan) y en el espejo: `false` si la regla quedó inerte, `true` si pesó con la línea de antes.
+#[test]
+fn h01_the_field_is_true_if_and_only_if_the_rule_weighed_with_the_line_of_before() {
+    for method in ["bbar", "duncan_3_stage", "usace_2_stage"] {
+        for (dy, active) in [(None, false), (Some(1e-6), true), (Some(1e-9), false)] {
+            for mirrored in [false, true] {
+                let mut doc = match dy {
+                    Some(dy) => lifted(&wedge(), dy),
+                    None => wedge(),
+                };
+                doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
+                if mirrored {
+                    doc = mirror(&doc);
+                }
+                let report = report_of(&doc);
+                assert_eq!(
+                    drawdown_block(first(&report))["soil_weight_before_line"],
+                    json!(active),
+                    "{method}, elevación {dy:?}, espejo = {mirrored}"
+                );
+            }
+        }
+    }
+}

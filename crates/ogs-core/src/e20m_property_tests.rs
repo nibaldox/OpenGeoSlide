@@ -55,6 +55,11 @@ enum Family {
     /// Duncan en tres etapas: la partición previa es la de la etapa 1.
     DuncanCircle,
     DuncanPolyline,
+    /// Familia E de la revisión de MiniMax (H-03): B̄ sin material con `bbar` con un vértice de la línea de antes a menos de
+    /// `min_width` **por delante** de un nodo de la partición previa (el nodo se descarta y la dovela que empezaba en él se
+    /// fusiona con la anterior) y la lente en esa dovela: la partición final no refina la previa.
+    NodeCircle,
+    NodePolyline,
 }
 
 impl Family {
@@ -63,7 +68,9 @@ impl Family {
             Family::BbarCircle
             | Family::BbarPolyline
             | Family::BbarFilledCircle
-            | Family::BbarFilledPolyline => "bbar",
+            | Family::BbarFilledPolyline
+            | Family::NodeCircle
+            | Family::NodePolyline => "bbar",
             Family::DuncanCircle | Family::DuncanPolyline => "duncan_3_stage",
         }
     }
@@ -71,7 +78,10 @@ impl Family {
     fn polyline(self) -> bool {
         matches!(
             self,
-            Family::BbarPolyline | Family::BbarFilledPolyline | Family::DuncanPolyline
+            Family::BbarPolyline
+                | Family::BbarFilledPolyline
+                | Family::DuncanPolyline
+                | Family::NodePolyline
         )
     }
 
@@ -253,6 +263,8 @@ struct Tally {
     active: usize,
     inert: usize,
     near_tolerance: usize,
+    /// Casos de la familia E en los que el rebanador descartó un nodo.
+    node_dropped: usize,
     /// Casos inertes cuya mayor altura de lente en las dovelas finales está entre 1e-2·tol y tol, y casos activos entre tol
     /// y 10·tol: el umbral está dentro de la muestra, no solo sus lados.
     inert_below_tol: usize,
@@ -266,6 +278,9 @@ struct Tally {
 /// cuerda de una dovela de la partición estática de esa superficie (más el desplazamiento y la inclinación), con el espesor
 /// y la extensión aleatorios. `None` si el caso no es un modelo válido.
 fn random_case(rng: &mut Rng, family: Family, tally: &mut Tally) -> Option<Value> {
+    if matches!(family, Family::NodeCircle | Family::NodePolyline) {
+        return random_case_node(rng, family, tally);
+    }
     let n = rng.pick(&[8_usize, 12, 17, 24]);
     let mut doc = base_doc(family, n);
     doc["analysis"]["surface"] = random_surface(rng, family.polyline());
@@ -371,6 +386,95 @@ fn lens_height(model: &Model, slices: &[crate::slicer::Slice]) -> f64 {
         }
     }
     best
+}
+
+/// La línea de antes del modelo base con un vértice más, `v`, sobre ella (la geometría de la línea no cambia): la línea de
+/// antes es `[[0,16],[22,16],[40,13],[55,13]]`.
+fn before_line_with(v: f64) -> Value {
+    if v < 40.0 {
+        let y = 16.0 + (13.0 - 16.0) * (v - 22.0) / 18.0;
+        json!([[0, 16.0], [22, 16.0], [v, y], [40, 13.0], [55, 13.0]])
+    } else {
+        json!([[0, 16.0], [22, 16.0], [40, 13.0], [v, 13.0], [55, 13.0]])
+    }
+}
+
+/// El caso de la familia E: un nodo `xn` de la partición estática de la superficie (el borde izquierdo de una dovela del
+/// núcleo), un vértice `v` de la línea de antes a `0.5` o `0.9` veces `min_width` por delante de él (con él el rebanador
+/// descarta el nodo), y la lente justo en la dovela que empezaba en `xn`, con su arista superior a `k·tol` de la cuerda.
+fn random_case_node(rng: &mut Rng, family: Family, tally: &mut Tally) -> Option<Value> {
+    let n = rng.pick(&[8_usize, 12, 16, 17, 24]);
+    let mut doc = base_doc(family, n);
+    doc["analysis"]["surface"] = random_surface(rng, family.polyline());
+    let model: Model = serde_json::from_value(doc.clone()).ok()?;
+    let prepared = crate::prepare(&model).ok()?;
+    let surface = surface_of(&doc, &prepared.pm)?;
+    let prior =
+        crate::slicer::slice_surface_cracked(&prepared.pm, &surface, n, &prepared.load_case, None)
+            .ok()?;
+    let span = prior
+        .slices
+        .iter()
+        .map(|s| s.x_right)
+        .fold(f64::NEG_INFINITY, f64::max)
+        - prior
+            .slices
+            .iter()
+            .map(|s| s.x_left)
+            .fold(f64::INFINITY, f64::min);
+    let min_width = 1e-9 * span;
+    let nodes: Vec<&crate::slicer::Slice> = prior
+        .slices
+        .iter()
+        .skip(1)
+        .filter(|s| s.x_left >= 34.0 && s.x_right <= 54.0 && s.x_right - s.x_left >= 0.3)
+        .collect();
+    if nodes.is_empty() {
+        return None;
+    }
+    let target = nodes[(rng.next() % nodes.len() as u64) as usize];
+    let xn = target.x_left;
+    let v = xn - rng.pick(&[0.5, 0.9]) * min_width;
+    // El vértice descarta el nodo: ninguna dovela de la partición con el corte empieza en `xn`.
+    let case = prepared.load_case.with_extra_breaks(vec![v]);
+    let with = crate::slicer::slice_surface_cracked(&prepared.pm, &surface, n, &case, None).ok()?;
+    if with.slices.iter().any(|s| (s.x_left - xn).abs() < 1e-15) {
+        return None;
+    }
+    tally.node_dropped += 1;
+    let tol = prepared.pm.tol();
+    let k = rng.pick(&[
+        0.5, 0.9, 0.999, 1.001, 1.005, 1.01, 1.02, 1.05, 1.1, 1.5, 3.0,
+    ]);
+    let (xl, xr) = (target.x_left, target.x_right);
+    let (yl, yr) = (target.y_base_left, target.y_base_right);
+    let thickness = rng.pick(&[0.05, 0.3]);
+    let (ya_t, yb_t) = (yl + k * tol, yr + k * tol);
+    let (ya_b, yb_b) = (ya_t - thickness, yb_t - thickness);
+    if [ya_t, yb_t].iter().any(|y| *y > 17.99) || [ya_b, yb_b].iter().any(|y| *y < 0.01) {
+        return None;
+    }
+    let mut regions: Vec<Value> = doc["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["material"] != "core")
+        .cloned()
+        .collect();
+    let (xa, xb) = (xl, xr);
+    regions.push(json!({"material": "core", "polygon": [[32, 0], [32, 18], [xa, 18], [xa, 0]]}));
+    regions.push(json!({"material": "core", "polygon": [[xb, 0], [xb, 18], [55, 18], [55, 0]]}));
+    regions
+        .push(json!({"material": "core", "polygon": [[xa, 0], [xa, ya_b], [xb, yb_b], [xb, 0]]}));
+    regions.push(
+        json!({"material": "lens", "polygon": [[xa, ya_b], [xa, ya_t], [xb, yb_t], [xb, yb_b]]}),
+    );
+    regions
+        .push(json!({"material": "core", "polygon": [[xa, ya_t], [xa, 18], [xb, 18], [xb, yb_t]]}));
+    doc["regions"] = json!(regions);
+    doc["analysis"]["rapid_drawdown"]["piezometric_line_before"] = before_line_with(v);
+    tally.near_tolerance += 1;
+    Some(doc)
 }
 
 /// La decisión del análisis y la de la API sobre un caso; `None` si el análisis no da un resultado o si la comparación no
@@ -540,6 +644,17 @@ fn e20m_the_decision_of_the_analysis_is_the_one_of_the_api_bbar_with_bbar_materi
     check(Family::BbarFilledCircle, 0x5EED_0012, true);
     check(Family::BbarFilledPolyline, 0x5EED_0013, false);
     check(Family::BbarFilledPolyline, 0x5EED_0014, true);
+}
+
+/// H-03 (revisión de MiniMax): la familia E, con el vértice de la línea de antes a menos de `min_width` por delante de un
+/// nodo. La partición final no refina la previa (la dovela que empezaba en el nodo se fusiona con la anterior): la decisión de
+/// la API sobre las dovelas del informe puede diferir de la del análisis.
+#[test]
+fn e20m_the_decision_of_the_analysis_is_the_one_of_the_api_node_dropped() {
+    check(Family::NodeCircle, 0x5EED_0031, false);
+    check(Family::NodeCircle, 0x5EED_0032, true);
+    check(Family::NodePolyline, 0x5EED_0033, false);
+    check(Family::NodePolyline, 0x5EED_0034, true);
 }
 
 #[test]
