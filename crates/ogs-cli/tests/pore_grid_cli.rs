@@ -140,19 +140,62 @@ fn the_cli_analyzes_a_model_whose_grid_nobody_reads() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
 }
 
-/// Hasta W1b la consulta de la grilla (`pore::initial_pressure`) es el stub `AG-W1c`/`AG-W1b`: el CLI se detiene con un
-/// pánico (código 101) que nombra el stub, o analiza. Las dos cosas valen hoy; esta prueba falla con cualquier otra.
-/// Medido sobre e4ec45d7: ocurre lo primero, con el pánico `not yet implemented: AG-W1c` de `pore.rs`.
+/// Desde W1b-int el motor lee la grilla; ya no queda el stub `AG-W1c`/`AG-W1b`. `TRIANGLE` cubre y ∈ [15, 25], mientras
+/// que las bases del círculo del modelo van de y = 25 a 35. Con `outside: error` (el valor por omisión del fragmento),
+/// la superficie es inválida con motivo `pore_grid_outside` (F10.4, E20q §1) y el CLI sale con 2.
 #[test]
-fn a_model_that_reads_the_grid_analyzes_or_stops_in_the_ag_stub() {
+fn a_model_whose_grid_does_not_cover_the_surface_stops_with_pore_grid_outside() {
     let grid = fragment(TRIANGLE, "used.csv");
     let path = scratch("used.ogs.json", &model(&grid, true).to_string());
     let out = ogs(&["analyze", path.to_str().unwrap()]);
-    match out.status.code() {
-        Some(0) => {}
-        Some(101) => assert!(stderr(&out).contains("AG-W1"), "{}", stderr(&out)),
-        other => panic!("salida inesperada {other:?}: {}", stderr(&out)),
-    }
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("pore_grid_outside"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+/// Una grilla de `total_head` salida de `ogs pore-grid` que cubre todo el modelo, constante en y y lineal en x por tramos
+/// (columnas en x = 20, 30, 50 y 70), da el mismo FS que su línea piezométrica (E20q; la lente G midió una diferencia
+/// ≤ 3e-15). La línea queda bajo el terreno y por encima de las bases centrales: si el motor no leyera la grilla, el FS
+/// sería el del talud seco (0,98580 frente a 0,73693).
+#[test]
+fn a_model_that_reads_a_grid_that_covers_it_gives_the_fs_of_its_line() {
+    const COVER: &str = "x,y,v\n20,15,24.9\n30,15,24.9\n50,15,33\n70,15,33\n20,40,24.9\n30,40,24.9\n50,40,33\n70,40,33\n";
+    let grid = fragment(COVER, "cover.csv");
+    let fos = |doc: serde_json::Value, name: &str| -> f64 {
+        let path = scratch(name, &doc.to_string());
+        let out = ogs(&["analyze", path.to_str().unwrap()]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+        let report: serde_json::Value =
+            serde_json::from_str(&stdout(&out)).expect("stdout es JSON");
+        assert_eq!(report["results"][0]["status"], "converged");
+        report["results"][0]["fos"]
+            .as_f64()
+            .expect("el FS es un número")
+    };
+    let from_grid = fos(model(&grid, true), "cover.ogs.json");
+    let mut with_line = model(&grid, false);
+    with_line["water"]["piezometric_line"] =
+        serde_json::json!([[20.0, 24.9], [30.0, 24.9], [50.0, 33.0], [70.0, 33.0]]);
+    let from_line = fos(with_line, "cover_line.ogs.json");
+    let dry = fos(
+        {
+            let mut d = model(&grid, false);
+            d["water"].as_object_mut().unwrap().remove("pore_grids");
+            d
+        },
+        "cover_dry.ogs.json",
+    );
+    assert!(
+        (from_grid - from_line).abs() <= 1e-12 * from_line,
+        "grilla {from_grid}, línea {from_line}"
+    );
+    assert!(
+        (from_grid - dry).abs() > 0.1,
+        "grilla {from_grid}, seco {dry}"
+    );
 }
 
 #[test]

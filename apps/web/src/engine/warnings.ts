@@ -247,6 +247,7 @@ export const INFORMATIVE_ENGINE_WARNINGS = [
   'joint_tie',
   'pond_vs_material_line',
   'pore_grid_extrapolated',
+  'piezometric_line_extended',
   'rapid_drawdown_no_undrained',
   'interslice_shear_not_evaluated',
 ] as const;

@@ -1,8 +1,8 @@
 // Ida y vuelta de los materiales y las cargas de la v0.10 (briefs/10_CONTRATOS_AG.md F10.1, F10.2, F10.3, F10.5, F10.10 y E20b §1; pista WEB-mat): abrir,
 // editar en el panel y guardar conserva la fuente de la presión, Hu, B̄, el relleno, la envolvente R y el exceso de las cargas. La forma del JSON (orden de
 // claves, puerta de la versión) la fija `io/ogsJson.v10.test.ts`; aquí se mira el camino del editor, con el panel real sobre `hookHarness.ts`.
-// Con `OGS_BIN` (el CLI de la integración), el motor acepta lo que guarda el editor: el desembalse se calcula de verdad; los demás documentos pasan la
-// validación y llegan a la física de W1a, que todavía es `todo!("AG-W1a")` (ese pánico cuenta como «aceptó»).
+// Con `OGS_BIN` (el CLI de la integración), el motor acepta lo que guarda el editor y lo calcula de verdad: el desembalse y el documento de las
+// cuatro fuentes (línea con nombre, grilla, seco y ru, con B̄ y relleno) convergen.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,8 +54,10 @@ export function poreDoc(): ModelDoc {
     ],
     water: { unit_weight: 9.81, piezometric_line: [[20, 24], [70, 24]], piezometrics: [{ id: 'alto', line: [[20, 28], [70, 28]] }], pore_grids: [GRID] },
     loads: [{ type: 'udl', id: 'u1', x1: 22, x2: 40, q: 20, excess_pore_pressure: true }, { type: 'line', id: 'l1', x: 45, p: 30, angle: 0 }],
-    slope: { direction: 'auto' },
-    analysis: { methods: ['bishop'], slices: 30, surface: { type: 'circle', xc: 26.17, yc: 59.59, r: 34.8 } },
+    // Terreno horizontal: el sentido va explícito. El círculo corta los cuatro materiales y queda dentro del modelo
+    // (desde W1b-int el motor analiza el documento entero; el arco anterior salía del modelo por la izquierda).
+    slope: { direction: 'left_to_right' },
+    analysis: { methods: ['bishop'], slices: 30, surface: { type: 'circle', xc: 45, yc: 50, r: 26 } },
   });
 }
 
@@ -276,10 +278,10 @@ describe.skipIf(!haveEngine)(`el motor acepta lo que guarda el editor (OGS_BIN, 
     expect(edited.fos).not.toBe(base.fos);
   });
 
-  it('el modelo de las cuatro fuentes pasa la validación del motor: no hay error de modelo, solo el `todo!` de la física de W1a', () => {
+  it('el modelo de las cuatro fuentes pasa la validación del motor y converge (W1a, W1b y W1c ya están en el motor)', () => {
     const run = engine(poreDoc());
     expect(run.out).not.toMatch(/InvalidModel/);
-    expect(run.code === 0 || /not yet implemented: AG-W/.test(run.out), run.out.slice(0, 300)).toBe(true);
+    expect(run.code, run.out.slice(0, 300)).toBe(0);
   });
 
   it('después de editar en el panel sigue pasando la validación del motor', () => {
@@ -289,6 +291,6 @@ describe.skipIf(!haveEngine)(`el motor acepta lo que guarda el editor (OGS_BIN, 
     m.act(() => m.byPath('/materials/3/piezometric').props.onChange(changeEvent('line:alto')));
     const run = engine(store.getState().doc);
     expect(run.out).not.toMatch(/InvalidModel/);
-    expect(run.code === 0 || /not yet implemented: AG-W/.test(run.out), run.out.slice(0, 300)).toBe(true);
+    expect(run.code, run.out.slice(0, 300)).toBe(0);
   });
 });

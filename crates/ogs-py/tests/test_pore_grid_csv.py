@@ -82,17 +82,35 @@ def test_the_object_goes_into_a_v010_model_that_the_engine_accepts(tmp_path):
     assert report["results"][0]["status"] == "converged"
 
 
-def test_a_material_that_reads_the_grid_validates_and_analyzes_or_stops_in_the_ag_stub(tmp_path):
-    """Hasta W1b la consulta de la grilla es el stub ``AG-W1c``/``AG-W1b``: ``RuntimeError`` que nombra el stub, o análisis."""
+def test_a_material_that_reads_a_grid_that_does_not_cover_the_surface_stops_with_pore_grid_outside(tmp_path):
+    """Desde W1b-int el motor lee la grilla. ``TRIANGLE`` cubre y ∈ [15, 25] y las bases del círculo van de y = 25 a 35:
+    con ``outside: error``, ``ValueError`` con el motivo ``pore_grid_outside`` (F10.4, E20q §1)."""
     grid = opengeoslide.pore_grid_from_csv(write(tmp_path, TRIANGLE), "g1", "total_head", "tin")
     doc = model_with(grid)
     doc["materials"][0]["pore_grid"] = "g1"
-    try:
-        report = opengeoslide.analyze(doc)
-    except RuntimeError as exc:
-        assert "AG-W1" in str(exc), exc
-    else:
-        assert report["results"]
+    with pytest.raises(ValueError, match="pore_grid_outside"):
+        opengeoslide.analyze(doc)
+
+
+def test_a_material_that_reads_a_grid_that_covers_it_gives_the_fs_of_its_line(tmp_path):
+    """Una grilla de ``total_head`` constante en y y lineal en x por tramos da el FS de su línea piezométrica (E20q); sin
+    la grilla, el talud seco da otro FS."""
+    cover = ("x,y,v\n20,15,24.9\n30,15,24.9\n50,15,33\n70,15,33\n"
+             "20,40,24.9\n30,40,24.9\n50,40,33\n70,40,33\n")
+    grid = opengeoslide.pore_grid_from_csv(write(tmp_path, cover, "cover.csv"), "g1", "total_head", "tin")
+    with_grid = model_with(grid)
+    with_grid["materials"][0]["pore_grid"] = "g1"
+    with_line = model_with(grid)
+    with_line["water"]["piezometric_line"] = [[20.0, 24.9], [30.0, 24.9], [50.0, 33.0], [70.0, 33.0]]
+    dry = model_with(grid)
+    del dry["water"]["pore_grids"]
+    fos = {}
+    for name, doc in (("grid", with_grid), ("line", with_line), ("dry", dry)):
+        result = opengeoslide.analyze(doc)["results"][0]
+        assert result["status"] == "converged", (name, result)
+        fos[name] = result["fos"]
+    assert fos["grid"] == pytest.approx(fos["line"], rel=1e-12)
+    assert abs(fos["grid"] - fos["dry"]) > 0.1, fos
 
 
 @pytest.mark.parametrize(
