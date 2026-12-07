@@ -4779,7 +4779,9 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   terreno **no** crea agua libre (Slide2: «A Piezometric Line drawn above the External Boundary will NOT define ponded water»);
   sí da `u` sobre el terreno, sin recortar, como siempre. Si una dovela con agua embalsada encima tiene un material de base
   que toma su presión de una línea propia, `dry` o una grilla, el informe lleva el aviso informativo `pond_vs_material_line`
-  (en Slide2 un estanque revestido es legítimo).
+  (en Slide2 un estanque revestido es legítimo). El material de la base es el que **elige el contacto** (se lee sobre las
+  dovelas finales): una base sobre un contacto que termina en un material de la línea por defecto, o con `ru`, no da el aviso, y
+  una que termina en uno con línea propia o `dry` sí lo da.
 - **Una sola función de `u` (F10.6).** La base de la dovela, la elección del material en un contacto, el `σ′v` de SHANSEP, el
   `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos
   (`interface`) y el pilote de Ito-Matsui leen la misma regla; ningún consumidor conserva la de la 0.9. En un

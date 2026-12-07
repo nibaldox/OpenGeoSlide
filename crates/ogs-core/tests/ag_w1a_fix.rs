@@ -173,5 +173,125 @@ fn every_extended_line_is_named_once() {
     );
 }
 
-#[allow(dead_code)]
-const _POND: &str = POND;
+// ------------------------------------------------------------------------------------------------------- F10.2.6
+
+/// The default line is a pond over the ground of the left toe (it reaches `y = 16` over a ground of 14, from `x = 0` to `x ≈ 11`).
+/// `mid` is `dry`; a polyline goes along a contact under that pond, and the contact takes the weaker of the two materials.
+/// `lens` is whether `mid` is a lens that starts at `x = 7` (the descent of the polyline then crosses only `soil`, on the
+/// default line, so that the pond is over no base of `mid` but the ones of the contact).
+fn contact_model(weak: &str, lens: bool, points: Value) -> Value {
+    let (mid_c, mid_phi, rock_c, rock_phi) = if weak == "mid" {
+        (0.5, 10.0, 40.0, 38.0)
+    } else {
+        (8.0, 28.0, 0.5, 10.0)
+    };
+    let (soil, mid) = if lens {
+        (
+            json!([
+                [0, 14],
+                [10, 14],
+                [30, 22],
+                [60, 22],
+                [60, 12],
+                [7, 12],
+                [7, 5],
+                [0, 5]
+            ]),
+            json!([[7, 5], [60, 5], [60, 12], [7, 12]]),
+        )
+    } else {
+        (
+            json!([[0, 14], [10, 14], [30, 22], [60, 22], [60, 12], [0, 12]]),
+            json!([[0, 12], [60, 12], [60, 5], [0, 5]]),
+        )
+    };
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 19.0,
+             "unit_weight_sat": 20.5, "cohesion": 5.0, "friction_angle": 30.0},
+            {"id": "mid", "name": "Mid", "model": "mohr_coulomb", "unit_weight": 20.0,
+             "unit_weight_sat": 21.0, "cohesion": mid_c, "friction_angle": mid_phi, "piezometric": "dry"},
+            {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+             "unit_weight_sat": 25.5, "cohesion": rock_c, "friction_angle": rock_phi}
+        ],
+        "regions": [
+            {"material": "soil", "polygon": soil},
+            {"material": "mid", "polygon": mid},
+            {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0,16],[18,16],[24,9],[60,16]]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["spencer"], "slices": 40, "tolerance": 1e-12,
+                     "surface": {"type": "polyline", "points": points}}
+    })
+}
+
+/// The materials (indices of `materials`) that the bases under the pond end with, once the contact has chosen.
+fn pond_materials(r: &MethodReport) -> Vec<usize> {
+    let mut m: Vec<usize> = r
+        .slices
+        .iter()
+        .filter(|s| s.h_force != 0.0 || s.weight_extra != 0.0)
+        .map(|s| s.material)
+        .collect();
+    m.sort_unstable();
+    m.dedup();
+    m
+}
+
+/// Model `a3_C2` of the review: the contact at `y = 12` takes `mid` (`dry`, the weak one) for the bases from `x = 8` on, under
+/// the pond; the bases before it are `soil`. The note must say it. It was a false negative: the note read the material
+/// before the contact (`soil`, on the default line).
+#[test]
+fn the_pond_note_reads_the_material_that_the_contact_chose_false_negative() {
+    let r = report(&contact_model(
+        "mid",
+        false,
+        json!([[2, 15], [8, 12], [40, 12], [50, 22]]),
+    ));
+    assert_eq!(
+        pond_materials(&r),
+        vec![0, 1],
+        "soil on the descent, `mid` on the contact"
+    );
+    assert!(has(&r, POND), "{:?}", r.warnings);
+}
+
+/// A variant of `a3_c4` of the review: `mid` (`dry`) is a lens over a weak `rock`, and the polyline goes along the bottom of the
+/// lens, from `x = 7`, under the pond. The contact takes `rock`, on the default line: every base under the pond has the pressure
+/// of the default line, so there is no note. It was a false positive: the note read `mid` (`dry`), the material before the
+/// contact. (The original `a3_c4` descends through `mid`, whose bases under the pond do have a note.)
+#[test]
+fn the_pond_note_reads_the_material_that_the_contact_chose_false_positive() {
+    let r = report(&contact_model(
+        "rock",
+        true,
+        json!([[1, 15], [7, 5], [40, 5], [56, 24]]),
+    ));
+    assert_eq!(
+        pond_materials(&r),
+        vec![0, 2],
+        "soil on the descent, `rock` on the contact, no base of `mid`"
+    );
+    assert!(!has(&r, POND), "{:?}", r.warnings);
+}
+
+/// A material that reads the default line with `Hu` (a v0.10 field, but the same source) under the pond has no note: only an
+/// own line, `dry` or a grid is another source than the line that makes the pond.
+#[test]
+fn the_pond_note_needs_another_source_than_the_default_line() {
+    let mut doc = contact_model("mid", false, json!([[2, 15], [8, 12], [40, 12], [50, 22]]));
+    doc["materials"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("piezometric");
+    doc["materials"][1]["hu"] = json!("auto");
+    doc["materials"][0]["hu"] = json!("auto");
+    let r = report(&doc);
+    assert!(
+        r.slices.iter().any(|s| s.weight_extra != 0.0),
+        "there is a pond"
+    );
+    assert!(!has(&r, POND), "{:?}", r.warnings);
+}
