@@ -945,6 +945,11 @@ pub(crate) fn analyze_method(
                         uses_default_water_unit_weight(model)
                             .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
                     )
+                    // E20r §3: the note of the document too.
+                    .chain(
+                        pore::dry_unit_weight_sat_ignored(model)
+                            .then(|| pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string()),
+                    )
                     .chain(
                         model
                             .reinforcements
@@ -1143,6 +1148,10 @@ pub(crate) fn analyze_method(
     if uses_default_water_unit_weight(model) {
         warnings.push(model::WATER_UNIT_WEIGHT_DEFAULT.to_string());
     }
+    // E20r §3: a dry material with a `unit_weight_sat` other than its `unit_weight` (it weighs `γ`; informative).
+    if pore::dry_unit_weight_sat_ignored(model) {
+        warnings.push(pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string());
+    }
     // E12b: a declared load that acts on no soil slice of the reported surface (informative note).
     if load_case.unused(&slices, pm.x_max - pm.x_min) {
         warnings.push(LOAD_OUTSIDE_MASS.to_string());
@@ -1273,6 +1282,11 @@ fn drawdown_report(
         .chain(
             uses_default_water_unit_weight(model)
                 .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
+        )
+        // E20r §3: as in `analyze_method` without a drawdown, right after the note of `γw`.
+        .chain(
+            pore::dry_unit_weight_sat_ignored(model)
+                .then(|| pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string()),
         )
         .chain(
             non_circular_notes(search.as_ref(), global_tension_note, converged_fos)

@@ -42,6 +42,7 @@ const AG_WARNINGS = [
   'rapid_drawdown_no_undrained',
   'interslice_shear_exceeds_strength',
   'interslice_shear_not_evaluated',
+  'dry_unit_weight_sat_ignored',
 ] as const;
 
 describe('inventario de los avisos y motivos del motor (F10.8, E20b, E20i, E20j)', () => {
@@ -100,6 +101,7 @@ describe('inventario de los avisos y motivos del motor (F10.8, E20b, E20i, E20j)
     rapid_drawdown_non_finite_strength: 'aviso',
     interslice_shear_exceeds_strength: 'aviso',
     interslice_shear_not_evaluated: 'nota',
+    dry_unit_weight_sat_ignored: 'nota',
   };
 
   it('la clasificación sigue la del motor: informativos como nota, el resto como aviso', () => {

@@ -66,6 +66,22 @@ use crate::slicer::Slice;
 /// Informative note (F10.2.6): ponded water over a slice whose base material takes its pressure from something other
 /// than the default line or `ru` (an own line, `dry` or a grid). In Slide2 a lined pond is legitimate.
 pub const POND_VS_MATERIAL_LINE: &str = "pond_vs_material_line";
+/// Informative note (E20r §3, F10.2.5): some material `piezometric: "dry"` declares a `unit_weight_sat` other than its
+/// `unit_weight`. A dry material has no water level, so it weighs `γ` everywhere (in the static analysis and, E20r, in every
+/// stage and with every method of a rapid drawdown) and the field is ignored. A note of the **document** (like
+/// `water_unit_weight_default`, E15m-6): once per result, whatever the surface.
+pub const DRY_UNIT_WEIGHT_SAT_IGNORED: &str = "dry_unit_weight_sat_ignored";
+
+/// E20r §3: whether the document gives the note [`DRY_UNIT_WEIGHT_SAT_IGNORED`]: some dry material with `unit_weight_sat`
+/// different from its `unit_weight` (equal, nothing is ignored). It reads the document, not the prepared model: with a
+/// drawdown `drawdown::drop_pore_model` has already taken the field out of the materials.
+pub(crate) fn dry_unit_weight_sat_ignored(model: &Model) -> bool {
+    model.materials.iter().any(|m| {
+        m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY)
+            && m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight)
+    })
+}
+
 /// Informative note (F10.2.3, F10.8): a **named** line (`water.piezometrics`) was extended in horizontal because the analysis read
 /// it at an abscissa outside its range; the report names it in `results[].extended_piezometrics`. The default line (v0.9) never
 /// gives it, so the identity of v0.9 does not change.

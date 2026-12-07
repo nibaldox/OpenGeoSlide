@@ -829,11 +829,12 @@ fn search_sample(
 }
 
 /// The notes that the report writes in `warnings` before the reason of the state (`lib.rs`, `analyze_method`: the water
-/// note, the default `γw`, a load outside the mass, the notes of the reinforcements, the rigid wall crossed (MB-E35), the notes of the slicing and the
+/// note, the default `γw`, a dry material with `γsat` (E20r), a load outside the mass, the notes of the reinforcements, the rigid wall crossed (MB-E35), the notes of the slicing and the
 /// advisories of the effective block of a search).
-const NOTES_BEFORE_THE_REASON: [&str; 12] = [
+const NOTES_BEFORE_THE_REASON: [&str; 13] = [
     "water_above_ground",
     crate::model::WATER_UNIT_WEIGHT_DEFAULT,
+    crate::pore::DRY_UNIT_WEIGHT_SAT_IGNORED,
     crate::loads::LOAD_OUTSIDE_MASS,
     crate::reinforcement::REINFORCEMENT_OUTSIDE_MASS,
     crate::reinforcement::REINFORCEMENT_COMPRESSION_IGNORED,
