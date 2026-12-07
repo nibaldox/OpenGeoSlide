@@ -819,20 +819,22 @@ thread_local! {
     /// The first query of a grid at a point that had no answer since the last [`clear_point_failure`], on this thread. A point
     /// consumer (an `interface` anchor or nail, the pile) has no error channel: it gets a `NaN` (E20d, E20h) and the caller of
     /// the consumer reads the cause here, to give the surface the reason `pore_grid_outside` (F10.4) or the error of the grid.
-    static POINT_FAILURE: std::cell::RefCell<Option<PoreFailure>> = const { std::cell::RefCell::new(None) };
+    /// It keeps with the failure the id of the grid that gave it, for the consumers that name the grid (K-03).
+    static POINT_FAILURE: std::cell::RefCell<Option<(PoreFailure, String)>> = const { std::cell::RefCell::new(None) };
 }
 
-fn note_point_failure(failure: PoreFailure) {
+fn note_point_failure(failure: PoreFailure, grid_id: &str) {
     POINT_FAILURE.with(|cell| {
-        cell.borrow_mut().get_or_insert(failure);
+        cell.borrow_mut()
+            .get_or_insert_with(|| (failure, grid_id.to_string()));
     });
 }
 
-/// The text of a failure of a point query, for the messages of the consumers (the pile).
-pub(crate) fn point_failure_text(failure: &PoreFailure) -> String {
+/// The text of a failure of a point query of the grid `grid_id`, for the messages of the consumers (the pile).
+pub(crate) fn point_failure_text(failure: &PoreFailure, grid_id: &str) -> String {
     match failure {
         PoreFailure::Outside => format!(
-            "{PORE_GRID_OUTSIDE}: el punto queda fuera de la envolvente de la grilla de presiones (outside = error)"
+            "{PORE_GRID_OUTSIDE}: el punto queda fuera de la envolvente de la grilla '{grid_id}' (outside = error)"
         ),
         PoreFailure::Invalid(OgsError::InvalidModel(message)) => message.clone(),
         PoreFailure::Invalid(other) => other.to_string(),
@@ -846,6 +848,11 @@ pub(crate) fn clear_point_failure() {
 
 /// The first failure of a point query since [`clear_point_failure`], taken.
 pub(crate) fn take_point_failure() -> Option<PoreFailure> {
+    take_point_failure_named().map(|(failure, _)| failure)
+}
+
+/// [`take_point_failure`] with the id of the grid that gave the failure.
+pub(crate) fn take_point_failure_named() -> Option<(PoreFailure, String)> {
     POINT_FAILURE.with(|cell| cell.borrow_mut().take())
 }
 
@@ -866,11 +873,11 @@ impl GridWater<'_> {
             Ok((u, false)) if self.grid.outside == PoreOutside::Extrapolate => u,
             // The `NaN` is the mechanism (never a zero); the cause is kept for the consumer that can say it (G-02).
             Ok((_, false)) => {
-                note_point_failure(PoreFailure::Outside);
+                note_point_failure(PoreFailure::Outside, &self.grid.id);
                 f64::NAN
             }
             Err(error) => {
-                note_point_failure(grid_failure(error));
+                note_point_failure(grid_failure(error), &self.grid.id);
                 f64::NAN
             }
         }

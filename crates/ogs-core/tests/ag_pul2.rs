@@ -193,3 +193,57 @@ fn k01_an_m2_with_a_search_per_sample_is_not_dirtied_by_the_discards_of_the_sear
     let _ = run(&m2_search(25.0));
     assert_eq!(report(&fixed(60.0)).fos, on_a_new_thread);
 }
+
+// ---------------------------------------------------------------------------------------------------------- K-03
+
+/// The pile of Ito-Matsui of `ag_w1b_g_grid` (at `x = 40`, from the soil into the rock), over two grids: the soil reads the grid
+/// `soil_grid` that covers `x ∈ [0, soil_hull]`, the rock reads `rock_grid` that covers `x ∈ [0, rock_hull]`.
+fn piled(soil_grid: (&str, f64), rock_grid: (&str, f64)) -> Value {
+    let mut d = anchored(60.0);
+    let grid = |id: &str, hull: f64| {
+        let pts: Vec<Value> = [0.0, hull]
+            .iter()
+            .flat_map(|&x| {
+                [-10.0, 0.0, 5.0, 10.0, 20.0, 25.0].map(|y| json!([x, y, GW * (6.0 + x / 6.0 - y)]))
+            })
+            .collect();
+        json!({"id": id, "quantity": "pore_pressure", "interpolation": "tin", "outside": "error", "points": pts})
+    };
+    d["water"]["pore_grids"] = json!([
+        grid(soil_grid.0, soil_grid.1),
+        grid(rock_grid.0, rock_grid.1)
+    ]);
+    d["materials"][0]["pore_grid"] = json!(soil_grid.0);
+    d["materials"][1]["pore_grid"] = json!(rock_grid.0);
+    d["reinforcements"] = json!([{"id": "P1", "type": "pile", "x1": 40.0, "y1": 14.0, "x2": 40.0, "y2": -5.0,
+        "application": "passive", "direction": "angle", "angle": 0.0, "spacing": 1.6,
+        "lateral_pressure": {"model": "ito_matsui", "diameter": 0.8, "location": "centroid"}}]);
+    d["analysis"]["surface"] = json!({"type": "circle", "xc": 15.0, "yc": 38.0, "r": 28.5});
+    d
+}
+
+/// K-03: the rejection of the pile names the grid that did not answer by its id (`la grilla 'g'`, as the grid of
+/// `pore_grid.rs` does in its own errors), and not the one that did: with two grids it says which one.
+#[test]
+fn k03_the_pile_rejection_names_the_grid_that_does_not_cover_it() {
+    for (soil, rock) in [("g_soil", "g_rock"), ("norte", "sur"), ("a", "b")] {
+        // The grid of the soil ends before the pile (`x = 40`); the grid of the rock covers it.
+        let msg = match run(&piled((soil, 30.0), (rock, 60.0))) {
+            Err(OgsError::InvalidModel(msg)) => msg,
+            other => panic!("{soil}: {:?}", other.map(|_| "un informe")),
+        };
+        assert!(msg.contains("pore_grid_outside"), "{msg}");
+        assert!(msg.contains("lateral_pressure"), "{msg}");
+        assert!(msg.contains(&format!("la grilla '{soil}'")), "{msg}");
+        assert!(!msg.contains(&format!("'{rock}'")), "{msg}");
+    }
+    // The same pile when the grid that does not cover it is the one of the rock.
+    let msg = match run(&piled(("g_soil", 60.0), ("g_rock", 30.0))) {
+        Err(OgsError::InvalidModel(msg)) => msg,
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    };
+    assert!(msg.contains("la grilla 'g_rock'"), "{msg}");
+    assert!(!msg.contains("'g_soil'"), "{msg}");
+    // Both cover it: the pile is analyzed.
+    assert!(run(&piled(("g_soil", 60.0), ("g_rock", 60.0))).is_ok());
+}
