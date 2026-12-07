@@ -62,8 +62,8 @@ fn invalid(msg: impl Into<String>) -> OgsError {
 /// 4. the method decides which field is read: `drawdown` does not go with `"bbar"`, `bbar` does not go with
 ///    `duncan_3_stage` or `usace_2_stage`;
 /// 5. one source of `u`: no material with `piezometric` (other than `"dry"`), `pore_grid`, `ru` or `hu`, and no
-///    `water.piezometrics` or `water.pore_grids` with entries; a `"dry"` material carries no `unit_weight_sat` (its weight
-///    rule of F10.2.5 is AG-W1a; the orchestration of W2 only keeps it dry, see [`dry`]) and no `bbar` (E20c §3);
+///    `water.piezometrics` or `water.pore_grids` with entries; a `"dry"` material carries no `bbar` (E20c §3) but may
+///    carry `unit_weight_sat` (E20r: it is ignored, the material weighs `unit_weight` in every stage, see [`drop_pore_model`]);
 /// 6. the incompatibles: `analysis.seismic` with `kh` or `kv` ≠ 0, `reinforcements`, the tension crack,
 ///    `analysis.probabilistic`, `bbar_fill`, `excess_pore_pressure`, and any method other than `bishop`, `spencer` and
 ///    `morgenstern_price`.
@@ -165,16 +165,12 @@ pub fn validate(model: &Model) -> Result<(), OgsError> {
             )));
         }
         // E20b §1 allows `piezometric: "dry"` on a material that drains, that «counts the same before and after»: the
-        // material stays dry (u = 0) in every stage, which the orchestration applies. With `unit_weight_sat` the document is
-        // rejected, still after AG-W1a (H-A5, a decision apart): in the static analysis `dry` weighs γ (F10.2.5), but with a
-        // drawdown the weight of the stages after the first one reads the line of **before** (E20g §1) and that rule is not
-        // defined for a dry material with `γsat`; rather than weighing it γsat under that line, the document is rejected.
+        // material stays dry (u = 0) in every stage, which the orchestration applies. E20r (H-A5, a decision of the
+        // user) admits it with `unit_weight_sat` too: a dry material weighs `γ` in every stage and with every method
+        // (F10.2.5, as in the static analysis; the rule of E20g §1 does not apply to it, a dry material has no line of
+        // its own), so the field is ignored and the report says so (`dry_unit_weight_sat_ignored`). `drop_pore_model` is
+        // where the stages stop reading it.
         if m.piezometric.as_deref() == Some(PIEZOMETRIC_DRY) {
-            if m.unit_weight_sat.is_some() {
-                return Err(invalid(format!(
-                    "{one_source}: materials[{i}] con piezometric \"{PIEZOMETRIC_DRY}\" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat"
-                )));
-            }
             // E20c §3: with `drawdown` it was rejected above; with `bbar` (read by `method: "bbar"`) there is no water to
             // withdraw from a dry material either.
             if m.bbar.is_some() {
@@ -623,6 +619,28 @@ pub(crate) struct SurfaceOutcome {
 }
 
 // -------------------------------------------------------------------------------------------- the pieces of the stages
+
+/// The prepared model of a document with `analysis.rapid_drawdown`, as every stage reads it: without the pore model of
+/// v0.10 (E20b §1, E20c §3: with a drawdown every material takes its `u` from the line of the stage, and `dry` is applied by
+/// [`StageRule`]) and, E20r, without the `unit_weight_sat` of the dry materials: a material `piezometric: "dry"` weighs `γ`
+/// in every stage and with every method (F10.2.5, as in the static analysis, where `PoreModel` gives it no level), whatever
+/// `γsat` it declares. The weight of the stages reads `γsat` under the line of the weight (E20g §1), and a dry material
+/// has no line of its own, so the field is not read: the model is the one of the document without it, bit for bit (the
+/// weight rule [`soil_weight_rule_active`] included, which never sees a `γsat` there). The report says it with the note
+/// `dry_unit_weight_sat_ignored` (see `lib.rs`).
+pub(crate) fn drop_pore_model(pm: &mut PreparedModel) {
+    if let Some(pore) = pm.pore.as_ref() {
+        for (material, resolved) in pm.materials.iter_mut().enumerate() {
+            if pore
+                .of(material)
+                .is_some_and(|mp| mp.source == crate::pore::PoreSource::Dry)
+            {
+                resolved.unit_weight_sat = None;
+            }
+        }
+    }
+    pm.pore = None;
+}
 
 /// The prepared model of one stage: the line of that stage (the one of **before** when `line` is `Some`, the one of
 /// **after**, the `pm` of the request, when it is `None`), the rule of `u` of E20b §1 and the line of the weight of the
