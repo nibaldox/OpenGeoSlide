@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera `schema/ogs-0.10.schema.json` a partir de `schema/ogs-0.9.schema.json` (briefs/10_CONTRATOS_AG.md, F10.1-F10.5, F10.9 y E20b §1).
+"""Genera `schema/ogs-0.10.schema.json` a partir de `schema/ogs-0.9.schema.json` (briefs/10_CONTRATOS_AG.md, F10.1-F10.5, F10.9, E20b §1 y E20c §2-§3).
 
 El esquema 0.10 es el 0.9 más lo de AG-1 (presión de poros) y lo de AG-2 (desembalse rápido); no se edita a mano. Cambia
 cinco `$defs` del 0.9 (`water`, `material`, `udl`, `prob_target` y `analysis`), agrega cinco (`piezometric`, `pore_grid`,
@@ -7,6 +7,11 @@ cinco `$defs` del 0.9 (`water`, `material`, `udl`, `prob_target` y `analysis`), 
 solo puede ser null o estar ausente (un `null` cuenta como ausente, igual que en ogs-core). Lo demás (todos los `$defs` y
 el prefijo de `allOf`) queda idéntico; la prueba `test_the_0_10_schema_keeps_the_0_9_one` de
 `verification/tools/test_schema.py` lo comprueba.
+
+Las reglas de E20c §2-§3 que son locales al material (un material con `drawdown` no lleva `joints`, `anisotropy` ni
+`piezometric: "dry"`) van en el `allOf` de `material`, con la semántica de null y de lista vacía del motor (`is_some`):
+el motor las cumple en todo documento, con o sin `analysis.rapid_drawdown`. La de `dry` con `bbar` depende de
+`analysis.rapid_drawdown` (sin él el motor acepta el documento) y queda como diferencia conocida esquema-motor.
 
 Uso, desde la raíz del repositorio:
 
@@ -38,14 +43,18 @@ AG2_DESCRIPTION = (
     "\"duncan_3_stage\", \"usace_2_stage\" o \"bbar\" y piezometric_line_before, la línea de antes del desembalse, con "
     "las reglas de la línea por defecto; ambos obligatorios) y materials[i].drawdown (la envolvente R en tensiones "
     "totales: c_r ≥ 0 y 0 ≤ phi_r < 90, solo en un material mohr_coulomb). Los dos exigen version 0.10: con una "
-    "versión menor solo pueden ser null o estar ausentes. Lo que JSON Schema no puede expresar y valida solo el motor: "
+    "versión menor solo pueden ser null o estar ausentes. Un material con drawdown no lleva joints ni anisotropy (E20c §2) "
+    "ni piezometric \"dry\" (E20c §3) en el mismo material: lo rechaza el esquema (un null cuenta como ausente, una lista "
+    "vacía como presente) y el motor en todo documento, porque sin rapid_drawdown o con method \"bbar\" la envolvente misma "
+    "es el error. Lo que JSON Schema no puede expresar y valida solo el motor: "
     "method y piezometric_line_before obligatorios, water.piezometric_line obligatoria con rapid_drawdown, la línea de "
     "antes por encima o al nivel de la de después en todo x, drawdown solo con mohr_coulomb y según el método (sin "
     "rapid_drawdown, con method \"bbar\" o junto con bbar es error), una sola fuente de u (con rapid_drawdown ningún "
     "material admite piezometric con id, pore_grid, ru ni hu; water.piezometrics y water.pore_grids no vacíos también "
-    "son error) y los incompatibles (analysis.seismic con kh o kv ≠ 0, reinforcements, grieta de tracción, "
-    "analysis.probabilistic, bbar_fill, excess_pore_pressure y cualquier método fuera de bishop, spencer y "
-    "morgenstern_price)."
+    "son error; un material piezometric \"dry\" no admite bbar, E20c §3, regla que relaciona el material con "
+    "analysis.rapid_drawdown: sin él el motor acepta el documento) y los incompatibles (analysis.seismic con kh o kv ≠ 0, "
+    "reinforcements, grieta de tracción, analysis.probabilistic, bbar_fill, excess_pore_pressure y cualquier método fuera "
+    "de bishop, spencer y morgenstern_price)."
 )
 
 AG_DESCRIPTION = (
@@ -218,8 +227,10 @@ def build(base: dict) -> dict:
     mat["properties"]["drawdown"] = {
         "description": (
             "AG-2 (E20b §1, solo version 0.10): la envolvente R del material (CU, tensiones totales), con c_r ≥ 0 y "
-            "0 ≤ phi_r < 90. Solo en un material mohr_coulomb. Un material sin drawdown drena libremente en todas las "
-            "etapas. Un null cuenta como ausente."
+            "0 ≤ phi_r < 90. Solo en un material mohr_coulomb, y sin `joints`, sin `anisotropy` (E20c §2) y sin "
+            "`piezometric: \"dry\"` (E20c §3) en el mismo material: un material seco no tiene presión de agua retenida ni "
+            "resistencia no drenada, y una junta o el modificador decidirían la resistencia drenada de la etapa 1. Un material "
+            "sin drawdown drena libremente en todas las etapas y los conserva. Un null cuenta como ausente."
         ),
         "anyOf": [{"$ref": "#/$defs/drawdown"}, {"type": "null"}],
     }
@@ -246,6 +257,25 @@ def build(base: dict) -> dict:
             "then": {"properties": {"model": {"const": "mohr_coulomb"}}},
         }
     )
+    # E20c §2-§3: tres reglas locales del material, que el motor cumple en todo documento (sin `analysis.rapid_drawdown`,
+    # o con `method: "bbar"`, la envolvente misma es el error y el documento se rechaza igual). La envolvente es un objeto
+    # (un null cuenta como ausente); `joints` y `anisotropy` están presentes cuando son una lista, aunque esté vacía, como
+    # el `is_some` del motor (una lista vacía ya la rechazan los rangos del 0.8); `piezometric` solo cuenta cuando es
+    # exactamente "dry" (un null u otro id no cuentan). En otro material no llegan a la envolvente.
+    for section, other, present, why in (
+        (2, "joints", {"type": "array"}, "la junta decidiría la resistencia drenada de la etapa 1 y quedaría fuera de la no drenada de la etapa 2"),
+        (2, "anisotropy", {"type": "array"}, "el modificador decidiría la resistencia drenada de la etapa 1 y no va con la no drenada de la etapa 2"),
+        (3, "piezometric", {"const": "dry"}, "un material seco no tiene presión de agua retenida ni resistencia no drenada que calcular"),
+    ):
+        counts = ("un null cuenta como ausente y una lista vacía como presente" if other != "piezometric"
+                  else "solo cuenta el valor \"dry\": un null u otro id cuentan como ausente")
+        mat["allOf"].append(
+            {
+                "description": f"AG-2 (E20c §{section}): {other} no va con drawdown en el mismo material ({why}; {counts}).",
+                "if": {"required": ["drawdown", other], "properties": {"drawdown": {"type": "object"}, other: present}},
+                "then": False,
+            }
+        )
 
     # --- carga distribuida
     defs["udl"]["properties"]["excess_pore_pressure"] = {

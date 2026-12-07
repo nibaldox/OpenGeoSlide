@@ -847,9 +847,9 @@ export interface RapidDrawdownReport {
   method: RapidDrawdownMethod;
   /** Todas las etapas que corrieron, en orden. */
   stages: RapidDrawdownStage[];
-  /** El FS final: F₃ cuando corrió la etapa 3, si no F₂; `null` cuando no es finito. */
+  /** El FS final: F₃ cuando corrió la etapa 3, si no F₂; `null` cuando la etapa que gobierna no convergió o su FS no es finito (E20c §5). */
   fos_final: number | null;
-  /** La etapa que gobierna el FS final; `null` cuando la etapa 1 no convergió. */
+  /** La etapa que gobierna el FS final; `null` cuando esa etapa no convergió (la 1 incluida, E20c §5). El estado de cada etapa queda en `stages`. */
   governing_stage: number | null;
   /** Dovelas de materiales con `drawdown` que la etapa 3 pasó a drenadas. */
   drained_slices: number;
@@ -857,6 +857,16 @@ export interface RapidDrawdownReport {
   kc_clamped: number;
   /** Dovelas que tomaron el recurso τff = mín(τ₁, τ_Kf) (el aviso `rapid_drawdown_kc_fallback`). */
   kc_fallback: number;
+  /** Dovelas del desembalse con B̄ cuya u se recortó a u ≥ 0 (el aviso `rapid_drawdown_u_clipped`, E20b §6). */
+  u_clipped: number;
+  /**
+   * E20m §6: `true` si el análisis decide pesar con la línea de antes el suelo de las etapas posteriores a la primera
+   * (y de la resolución de B̄); `false` si la regla de peso de E20g §3 queda inerte. Es la decisión tomada antes de
+   * resolver esas etapas: si la etapa 1 de Duncan o de 1970 no converge, el campo informa igualmente esa decisión,
+   * aunque no se haya resuelto ninguna etapa posterior (lo dicen `stages[]` y `governing_stage`). La decide el análisis
+   * una vez por superficie. Ausente en informes de motores anteriores.
+   */
+  soil_weight_before_line?: boolean;
 }
 
 export interface MethodReport {

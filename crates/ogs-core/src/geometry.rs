@@ -63,6 +63,18 @@ pub struct PreparedModel {
     pub(crate) scale: f64,
     /// The fields of v0.10 that change the physics (F10.1, AG-1), prepared; `None` without them (the code of v0.9).
     pub(crate) pore: Option<crate::pore::PoreModel>,
+    /// The rule of `u` of a stage of the rapid drawdown (E20b §1 and §6, E20c §4): the materials with
+    /// `piezometric: "dry"` take `u = 0`, and with B̄ the `u` of E20b §6. The contact of two materials reads it before
+    /// the rule of v0.9 (`slicer::resolve_contact`) and `drawdown::cut` writes it on every soil slice before SHANSEP.
+    /// `None` without a drawdown.
+    pub(crate) stage_u: Option<crate::drawdown::StageRule>,
+    /// The line under which the soil of a column weighs `γsat` (F10.2.5, E20g §1): the line of **before** in the stages
+    /// after the first one of a rapid drawdown and in its B̄ method, because the soil keeps the saturation it had with the
+    /// full pool while the pore pressures fall; `None` in every other analysis, where the line is the piezometric one of
+    /// the model ([`Self::weight_piezometric_y`]). It is read by the weight of the slices, the `σv` of a contact, the
+    /// weight centroid and the `γsat` of the interslice faces; never by `u`, the ponded water or the thrust, which are
+    /// those of the stage (`piezometric`).
+    pub(crate) weight_line: Option<Vec<Point>>,
 }
 
 fn invalid(msg: impl Into<String>) -> OgsError {
@@ -565,6 +577,8 @@ impl PreparedModel {
             y_max,
             scale,
             pore: crate::pore::PoreModel::from_model(model)?,
+            stage_u: None,
+            weight_line: None,
         };
         pm.sliding = pm.resolve_sliding(model)?;
         Ok(pm)
@@ -576,6 +590,13 @@ impl PreparedModel {
     /// (contract §4.5, R1-04). A NaN abscissa is not a position on the line, so it gives `None`.
     pub fn piezometric_y(&self, x: f64) -> Option<f64> {
         line_y(self.piezometric.as_ref()?, x)
+    }
+
+    /// Elevation at `x` of the line that decides where the soil weighs `γsat` (F10.2.5, E20g §1): the one of
+    /// `weight_line`, or the piezometric line when there is none (every analysis without a drawdown, and stage 1, where
+    /// the line of the stage is the line of before). `None` when there is no line at all.
+    pub(crate) fn weight_piezometric_y(&self, x: f64) -> Option<f64> {
+        line_y(self.weight_line.as_ref().or(self.piezometric.as_ref())?, x)
     }
 
     /// Lower envelope of the regions at `x` (the model base); `None` outside the model.

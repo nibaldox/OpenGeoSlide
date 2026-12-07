@@ -1,0 +1,310 @@
+{
+  "analysis": {
+    "max_iterations": 500,
+    "methods": [
+      "spencer"
+    ],
+    "min_m_alpha": 0.2,
+    "rapid_drawdown": {
+      "method": "bbar",
+      "piezometric_line_before": [
+        [
+          0.0,
+          26.0
+        ],
+        [
+          35.0,
+          26.0
+        ],
+        [
+          59.999999958265896,
+          21.714285721440135
+        ],
+        [
+          70.0,
+          20.0
+        ],
+        [
+          100.0,
+          15.0
+        ],
+        [
+          120.0,
+          15.0
+        ]
+      ]
+    },
+    "slices": 16,
+    "surface": {
+      "r": 26.0,
+      "type": "circle",
+      "xc": 42.0,
+      "yc": 36.0
+    },
+    "tolerance": 1e-10
+  },
+  "format": "opengeoslide",
+  "materials": [
+    {
+      "cohesion": 60.0,
+      "friction_angle": 40.0,
+      "id": "rock",
+      "model": "mohr_coulomb",
+      "name": "Rock",
+      "unit_weight": 22.0,
+      "unit_weight_sat": 22.0
+    },
+    {
+      "cohesion": 2.0,
+      "friction_angle": 8.0,
+      "id": "weak",
+      "model": "mohr_coulomb",
+      "name": "Weak",
+      "unit_weight": 19.0,
+      "unit_weight_sat": 19.0
+    },
+    {
+      "cohesion": 10.0,
+      "friction_angle": 30.0,
+      "id": "mid",
+      "model": "mohr_coulomb",
+      "name": "Mid",
+      "unit_weight": 20.0,
+      "unit_weight_sat": 20.0
+    },
+    {
+      "cohesion": 5.0,
+      "friction_angle": 32.0,
+      "id": "fill",
+      "model": "mohr_coulomb",
+      "name": "Fill",
+      "unit_weight": 19.0,
+      "unit_weight_sat": 19.0
+    },
+    {
+      "cohesion": 5.0,
+      "friction_angle": 32.0,
+      "id": "lens",
+      "model": "mohr_coulomb",
+      "name": "Lens",
+      "unit_weight": 19.0,
+      "unit_weight_sat": 28.0
+    }
+  ],
+  "regions": [
+    {
+      "material": "rock",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          120,
+          1
+        ],
+        [
+          120,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "weak",
+      "polygon": [
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          7
+        ],
+        [
+          120,
+          3
+        ],
+        [
+          120,
+          1
+        ]
+      ]
+    },
+    {
+      "material": "mid",
+      "polygon": [
+        [
+          0,
+          7
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          120,
+          5
+        ],
+        [
+          120,
+          3
+        ]
+      ]
+    },
+    {
+      "material": "fill",
+      "polygon": [
+        [
+          0.0,
+          10.0
+        ],
+        [
+          0.0,
+          30.0
+        ],
+        [
+          30.0,
+          30.0
+        ],
+        [
+          45.0,
+          24.0
+        ],
+        [
+          55.0,
+          24.0
+        ],
+        [
+          60.0,
+          22.0
+        ],
+        [
+          60.0,
+          7.5
+        ]
+      ]
+    },
+    {
+      "material": "fill",
+      "polygon": [
+        [
+          60.0,
+          7.5
+        ],
+        [
+          60.0,
+          17.18833708082628
+        ],
+        [
+          60.1748010574369,
+          17.357619785085152
+        ],
+        [
+          60.1748010574369,
+          7.492716622606796
+        ]
+      ]
+    },
+    {
+      "material": "lens",
+      "polygon": [
+        [
+          60.0,
+          17.18833708082628
+        ],
+        [
+          60.0,
+          17.23833708082628
+        ],
+        [
+          60.1748010574369,
+          17.407619785085153
+        ],
+        [
+          60.1748010574369,
+          17.357619785085152
+        ]
+      ]
+    },
+    {
+      "material": "fill",
+      "polygon": [
+        [
+          60.0,
+          17.23833708082628
+        ],
+        [
+          60.0,
+          22.0
+        ],
+        [
+          60.1748010574369,
+          21.93007957702524
+        ],
+        [
+          60.1748010574369,
+          17.407619785085153
+        ]
+      ]
+    },
+    {
+      "material": "fill",
+      "polygon": [
+        [
+          60.1748010574369,
+          7.492716622606796
+        ],
+        [
+          60.1748010574369,
+          21.93007957702524
+        ],
+        [
+          70.0,
+          18.0
+        ],
+        [
+          80.0,
+          18.0
+        ],
+        [
+          95.0,
+          12.0
+        ],
+        [
+          120.0,
+          12.0
+        ],
+        [
+          120.0,
+          5.0
+        ]
+      ]
+    }
+  ],
+  "slope": {
+    "direction": "left_to_right"
+  },
+  "units": "SI",
+  "version": "0.10",
+  "water": {
+    "piezometric_line": [
+      [
+        0,
+        3
+      ],
+      [
+        60,
+        3
+      ],
+      [
+        120,
+        2
+      ]
+    ],
+    "unit_weight": 9.81
+  }
+}

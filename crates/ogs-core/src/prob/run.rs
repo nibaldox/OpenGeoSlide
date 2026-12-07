@@ -25,7 +25,6 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 
 use crate::methods::{SolveOptions, SolveStatus};
 use crate::model::{
@@ -87,6 +86,11 @@ pub(crate) fn failure_cause(failure: SampleFailure) -> FailureCause {
         SampleFailure::Shansep => (
             SolveStatus::Invalid,
             "shansep_strength_not_finite".to_string(),
+        ),
+        // The probabilistic analysis is incompatible with a rapid drawdown (E20b §1): no sample reaches this cause today.
+        SampleFailure::DrawdownNonFinite => (
+            SolveStatus::Invalid,
+            crate::drawdown::NON_FINITE_STRENGTH.to_string(),
         ),
         SampleFailure::Solver { status, message } => (status, message.unwrap_or_default()),
         SampleFailure::NonFinite => (SolveStatus::Converged, "non_finite_fos".to_string()),
@@ -681,14 +685,14 @@ pub(crate) fn evaluate_sample(
         circular: !surface.is_polyline(),
         ..prepared.opts
     };
-    let shansep_error = Mutex::new(None);
+    let errors = crate::CandidateErrors::default();
     evaluate_surface_raw(
         model,
         &prepared.pm,
         &prepared.load_case,
         &profiles,
         method,
-        (&opts, &shansep_error),
+        (&opts, &errors),
         surface,
     )
     .map(|result| result.fos)

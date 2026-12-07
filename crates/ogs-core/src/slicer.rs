@@ -12,6 +12,7 @@
 
 use serde::Serialize;
 
+use crate::drawdown::StageWater;
 use crate::geometry::{PreparedModel, Sliding};
 use crate::loads::{LINE_TOUCH_FRACTION, LoadCase};
 use crate::model::Circle;
@@ -825,7 +826,9 @@ fn slice_span(
 
         let piezo = pm.piezometric_y(xm);
 
-        // Σ γ_k h_k along the column between the base midpoint and the ground (F10.2.5: the pieces by material).
+        // Σ γ_k h_k along the column between the base midpoint and the ground (F10.2.5: the pieces by material), with
+        // `γsat` under the line of the weight (E20g §1: the line of before in the stages after the first one of a
+        // drawdown), which is not necessarily the line of the stage that gives `u` below.
         let edges = crate::pore::SliceEdges {
             x_left: xl,
             x_right: xr,
@@ -833,7 +836,7 @@ fn slice_span(
             y_base_right: yr,
             y_top_mid,
         };
-        let col = crate::pore::column_stress(pm, edges, &column, piezo);
+        let col = crate::pore::column_stress(pm, edges, &column, pm.weight_piezometric_y(xm));
         let probe = y_base_mid + eps;
         let base_material = column
             .iter()
@@ -1079,15 +1082,32 @@ pub(crate) fn resolve_contact(
     else {
         return;
     };
-    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it).
+    // F10.6: the pressure of each candidate of the contact is still the rule of v0.9 (AG-W1a moves it), unless the stage
+    // of a rapid drawdown gives the material its own `u` (E20c §4: `piezometric: "dry"`, the B̄ of the drawdown).
     crate::pore::guard_consumer(pm, "contact");
-    let col = column_stress(pm, column, y_base_mid, slice.y_top_mid, pm.piezometric_y(x));
+    let stage_u = |mat: usize| {
+        pm.stage_u
+            .as_ref()
+            .and_then(|rule| rule.pressure(pm, mat, x, y_base_mid, slice.y_top_mid))
+    };
+    // The `σv` of the column is the one of the weight of the slice (the line of the weight, E20g §1); the ponded water
+    // of the stage is added apart, as every stage has its own.
+    let col = column_stress(
+        pm,
+        column,
+        y_base_mid,
+        slice.y_top_mid,
+        pm.weight_piezometric_y(x),
+    );
     // Preserve the original column bit for bit in the absence of water and loads (E16ac).
     let sigma_v = col + (slice.weight_extra + pond - kv * slice.weight) / slice.width;
     let sigma = sigma_v * slice.alpha.cos().powi(2);
     // F8.8: each candidate is evaluated with its base law, at the α and the θb of the slice.
     let theta_b = slice.joint_theta_b(pm.sliding);
     let pressure = |mat: usize| {
+        if let Some((u, _)) = stage_u(mat) {
+            return u;
+        }
         let m = &pm.materials[mat];
         if mat == above {
             slice.pore_pressure + m.ru.map_or(0.0, |ru| ru * pond / slice.width)
@@ -1120,11 +1140,15 @@ pub(crate) fn resolve_contact(
         }
     };
     if strength(below) < strength(above) {
-        let pore_pressure = match pm.materials[below].ru {
-            Some(ru) => ru * col,
-            None => pm
-                .piezometric_y(x)
-                .map_or(0.0, |z| pm.gamma_w * (z - y_base_mid).max(0.0)),
+        // With a `u` of the stage there is no pond term to add (no `ru` with a drawdown): the value is the whole `u`.
+        let pore_pressure = match stage_u(below) {
+            Some((u, _)) => u,
+            None => match pm.materials[below].ru {
+                Some(ru) => ru * col,
+                None => pm
+                    .piezometric_y(x)
+                    .map_or(0.0, |z| pm.gamma_w * (z - y_base_mid).max(0.0)),
+            },
         };
         slice.material = below;
         (slice.cohesion, slice.tan_phi) =
@@ -1211,7 +1235,8 @@ fn soil_centroid(
     for x in [xm - offset, xm + offset] {
         let y_base = s.y_base_left + (s.y_base_right - s.y_base_left) * (x - s.xl) / width;
         let Some(y_top) = pm.top_at(x) else { continue };
-        let piezo = pm.piezometric_y(x);
+        // The pieces of the weight are those of the slice: `γsat` under the line of the weight (E20g §1).
+        let piezo = pm.weight_piezometric_y(x);
         pm.column(x, column, scratch);
         for &(lo, hi, mat) in column.iter() {
             let (lo, hi) = (lo.max(y_base), hi.min(y_top));
@@ -1349,6 +1374,36 @@ pub(crate) fn interslice_face_strength(
     near.strength
 }
 
+/// Whether the strength of the face between `toe` and `crest` has no supported definition in the stage of the rapid
+/// drawdown that `pm` stands for (E20i §2): the face crosses a material with `drawdown` in stage 2 or 3, whose strength is
+/// the `τff` of the **base** of a slice (from its own `σ′c` and `τc` of stage 1). No `τff` is assumed on a face, so the
+/// diagnostic of E13k is not evaluated for that stage; the report says so instead of stating that it passed.
+pub(crate) fn face_strength_undefined(pm: &PreparedModel, toe: &Slice, crest: &Slice) -> bool {
+    let Some(rule) = pm.stage_u.as_ref().filter(|rule| rule.any_undrained()) else {
+        return false;
+    };
+    let on_left = (toe.x_left - crest.x_right).abs() <= (toe.x_right - crest.x_left).abs();
+    let (x, y_base, inward) = if on_left {
+        (toe.x_left, toe.y_base_left, 1.0)
+    } else {
+        (toe.x_right, toe.y_base_right, -1.0)
+    };
+    let crosses = |side: &FaceSide| {
+        side.materials
+            .iter()
+            .any(|&m| rule.face_strength_undefined(m))
+    };
+    let x_in = x + inward * pm.tol().min(0.5 * toe.width);
+    let Some(near) = face_side(pm, x, x_in, y_base, None) else {
+        return false;
+    };
+    if crosses(&near) {
+        return true;
+    }
+    let x_out = x - inward * pm.tol().min(0.5 * crest.width);
+    face_side(pm, x, x_out, y_base, Some(near.top)).is_some_and(|far| crosses(&far))
+}
+
 /// First non-finite SHANSEP strength on either side of a face (E16y).
 pub(crate) fn invalid_shansep_face(
     pm: &PreparedModel,
@@ -1423,6 +1478,13 @@ fn face_side(
         .collect();
     intervals.sort_by(|a, b| b.1.total_cmp(&a.1));
     let piezo = pm.piezometric_y(x);
+    // The pieces of `γsat` follow the line of the weight, as the weight of the slices does (E20g §1); the ponded water
+    // over the face and the `u` of the face are those of the stage (`piezo`).
+    let weight_piezo = pm.weight_piezometric_y(x);
+    // E20i §2: the **internal** pore pressure of the face is the `u` of the stage, as for every consumer of the stresses
+    // (F10.6): `dry` → 0 and, in the B̄ drawdown, the line `y_eq` of E20b §6. The external water over the ground is not
+    // derived from that rule: it keeps following the line of the stage (`piezo`).
+    let stage = pm.stage_u.as_ref();
     let (mut cohesion_force, mut tan_sum, mut soil, mut water) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let mut sigma_v = 0.0_f64;
@@ -1432,9 +1494,10 @@ fn face_side(
         let m = &pm.materials[mat];
         let length = hi - lo;
         soil += length;
-        // Pieces of constant unit weight, top first: above and below the piezometric level when `unit_weight_sat`
+        let stage_water = stage.and_then(|rule| rule.water(pm, mat, x, top));
+        // Pieces of constant unit weight, top first: above and below the level of `γsat` when `unit_weight_sat`
         // applies (as in the weight of the slice), the whole interval otherwise.
-        let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, piezo) {
+        let pieces: [(f64, f64, f64); 2] = match (m.unit_weight_sat, weight_piezo) {
             (Some(sat), Some(z)) => {
                 let split = z.clamp(lo, hi);
                 [(split, hi, m.unit_weight), (lo, split, sat)]
@@ -1476,12 +1539,18 @@ fn face_side(
                             sigma_v_y += gamma * above;
                         }
                     }
-                    let u = if let Some(ru) = m.ru {
-                        ru * sigma_v_y
-                    } else if let Some(z) = piezo {
-                        pm.gamma_w * (z - y).max(0.0)
-                    } else {
-                        0.0
+                    let u = match stage_water {
+                        Some(StageWater::Dry) => 0.0,
+                        Some(StageWater::Line(z)) => pm.gamma_w * (z - y).max(0.0),
+                        None => {
+                            if let Some(ru) = m.ru {
+                                ru * sigma_v_y
+                            } else if let Some(z) = piezo {
+                                pm.gamma_w * (z - y).max(0.0)
+                            } else {
+                                0.0
+                            }
+                        }
                     };
                     let tau = crate::strength::face_tau(m, sigma_v_y - u, y);
                     cohesion_force += tau * step;
@@ -1498,9 +1567,19 @@ fn face_side(
             if len <= 0.0 {
                 continue;
             }
-            if let Some(ru) = m.ru {
-                water += ru * (sigma_v * len + 0.5 * gamma * len * len);
-            } else if let Some(z) = piezo {
+            let line = match stage_water {
+                Some(StageWater::Dry) => None,
+                Some(StageWater::Line(z)) => Some(z),
+                None => {
+                    if let Some(ru) = m.ru {
+                        water += ru * (sigma_v * len + 0.5 * gamma * len * len);
+                        None
+                    } else {
+                        piezo
+                    }
+                }
+            };
+            if let Some(z) = line {
                 let wet_hi = p_hi.min(z);
                 if wet_hi > p_lo {
                     water += 0.5 * pm.gamma_w * ((z - p_lo).powi(2) - (z - wet_hi).powi(2));
@@ -1962,5 +2041,177 @@ mod tests {
             assert!((face.cohesion_force - 40.0).abs() < 1e-9, "{face:?}");
             assert_eq!(face.tan_phi, 0.0, "{face:?}");
         }
+    }
+
+    /// E20g §1: the weight-weighted centroid of a slice follows the line of the weight (`weight_line`), as the weight of
+    /// the slice does. With `γsat = 22` and `γ = 18`, a ground at 10, a base at 2 and the line of the stage at 7, the
+    /// centroid of a model whose line of weight is El. 9 is the one of a model whose piezometric line is El. 9 (bit for
+    /// bit), and it is not the one with El. 7: the stretch between the two lines now weighs `γsat` and the centroid moves
+    /// up.
+    #[test]
+    fn e20g_the_weight_centroid_follows_the_line_of_the_weight() {
+        let model = |line: f64| -> PreparedModel {
+            let doc = json!({
+                "format": "opengeoslide", "version": "0.10",
+                "materials": [{"id": "a", "name": "A", "model": "mohr_coulomb", "unit_weight": 18.0,
+                               "unit_weight_sat": 22.0, "cohesion": 5.0, "friction_angle": 0.0}],
+                "regions": [{"material": "a", "polygon": [[0, 0], [0, 10], [10, 10], [10, 0]]}],
+                "water": {"unit_weight": 9.81, "piezometric_line": [[0, line], [10, line]]},
+                "slope": {"direction": "right_to_left"},
+                "analysis": {}
+            });
+            let model: Model = serde_json::from_value(doc).expect("test model");
+            PreparedModel::new(&model).expect("valid model")
+        };
+        let mut staged = model(7.0);
+        staged.weight_line = Some(vec![[0.0, 9.0], [10.0, 9.0]]);
+        let reference = model(9.0);
+        let plain = model(7.0);
+        let s = SoilSlice {
+            xl: 3.0,
+            xr: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            weight: 1.0,
+        };
+        let loads = LoadCase {
+            kh: 0.1,
+            ..LoadCase::default()
+        };
+        let centroid = |pm: &PreparedModel| {
+            let (mut column, mut scratch) = (Vec::new(), Vec::new());
+            slice_loads(
+                pm,
+                &Surface::Circle(Circle {
+                    xc: 0.0,
+                    yc: 0.0,
+                    r: 0.0,
+                }),
+                &loads,
+                &s,
+                &mut column,
+                &mut scratch,
+            )
+            .y_centroid
+        };
+        // the closed form: γ·(10 − 9)·9,5 + γsat·(9 − 2)·5,5 over γ·1 + γsat·7
+        let closed = (18.0 * 1.0 * 9.5 + 22.0 * 7.0 * 5.5) / (18.0 * 1.0 + 22.0 * 7.0);
+        assert!(
+            (centroid(&staged) - closed).abs() < 1e-12,
+            "{} vs {closed}",
+            centroid(&staged)
+        );
+        assert_eq!(centroid(&staged), centroid(&reference));
+        // the stretch between El. 7 and El. 9 now weighs γsat: the centroid moves up
+        assert!(
+            centroid(&staged) > centroid(&plain),
+            "{} {}",
+            centroid(&staged),
+            centroid(&plain)
+        );
+        // the weight of the slice follows the same line through the accessor: `γ + 7·γsat` under El. 9 against
+        // `3·γ + 5·γsat` under El. 7
+        let (mut column, mut scratch) = (Vec::new(), Vec::new());
+        let edges = crate::pore::SliceEdges {
+            x_left: 3.0,
+            x_right: 5.0,
+            y_base_left: 2.0,
+            y_base_right: 2.0,
+            y_top_mid: 10.0,
+        };
+        staged.column(4.0, &mut column, &mut scratch);
+        let w =
+            crate::pore::column_stress(&staged, edges, &column, staged.weight_piezometric_y(4.0));
+        assert!((w - (18.0 + 7.0 * 22.0)).abs() < 1e-12, "{w}");
+        plain.column(4.0, &mut column, &mut scratch);
+        let w = crate::pore::column_stress(&plain, edges, &column, plain.weight_piezometric_y(4.0));
+        assert!((w - (3.0 * 18.0 + 5.0 * 22.0)).abs() < 1e-12, "{w}");
+    }
+
+    /// E20i §2: the pore pressure of a vertical face is the `u` of the stage (`dry` → 0, B̄ → the `u(y)` of E20b §6 at the
+    /// height of the point), and the water over the ground is the one of the line of the stage. A SHANSEP column of
+    /// `γ = 18` from El. 0 to El. 10 (ratio 0.25, OCR 1) with the line of after at El. 12 (2 over the ground) and the line of
+    /// before at El. 14: the face from El. 2 to the ground carries, by the hand integration of the closed forms,
+    /// `∫σ′v dy` with `σ′v = γw·2 + 18·(10 − y) − u(y)`, `cohesion_force = 0.25·∫σ′v dy` and `water_force = ∫u dy`.
+    #[test]
+    fn e20i_the_pore_pressure_of_a_face_is_the_u_of_the_stage() {
+        let face = |piezometric: Option<&str>, bbar: Option<f64>, method: &str| {
+            let mut clay = json!({"id": "clay", "name": "Clay", "model": "shansep", "unit_weight": 18.0,
+                                  "shansep": {"ratio": 0.25, "ocr": 1.0, "exponent": 0.8}});
+            if let Some(p) = piezometric {
+                clay["piezometric"] = json!(p);
+            }
+            if let Some(b) = bbar {
+                clay["bbar"] = json!(b);
+            }
+            let model: Model = serde_json::from_value(json!({
+                "format": "opengeoslide", "version": "0.10", "units": "SI",
+                "materials": [clay],
+                "regions": [{"material": "clay", "polygon": [[0, 0], [0, 10], [10, 10], [10, 0]]}],
+                "water": {"unit_weight": 9.81, "piezometric_line": [[0, 12.0], [10, 12.0]]},
+                "slope": {"direction": "right_to_left"},
+                "analysis": {"rapid_drawdown": {"method": method,
+                                                "piezometric_line_before": [[0, 14.0], [10, 14.0]]}}
+            }))
+            .expect("test model");
+            let spec = model.analysis.rapid_drawdown.clone().expect("a drawdown");
+            let pm = PreparedModel::new(&model).expect("valid model");
+            let staged = crate::drawdown::stage_prepared(&pm, &model, &spec, 2, false);
+            let slice = |x_left: f64, x_right: f64| Slice {
+                x_left,
+                x_right,
+                y_base_left: 2.0,
+                y_base_right: 2.0,
+                y_top_mid: 10.0,
+                width: 1.0,
+                ..ZERO_SLICE
+            };
+            // `toe` is the slice at the right of the face at x = 4, as the block moves toward −x.
+            interslice_face_strength(&staged, &slice(4.0, 5.0), &slice(3.0, 4.0))
+        };
+        let gw = 9.81;
+        // ∫σ′v dy over [2, 10] with u = 0: γw·2·8 + 18·8²/2.
+        let total = gw * 2.0 * 8.0 + 18.0 * 32.0;
+        let close = |got: f64, want: f64| {
+            assert!(
+                (got - want).abs() <= 1e-9 * want.abs().max(1.0),
+                "{got} vs {want}"
+            );
+        };
+        // `dry`: u = 0 at any height, so no water force, and the ponded water of the line of the stage is in σ′v.
+        let dry = face(Some("dry"), None, "duncan_3_stage");
+        close(dry.cohesion_force, 0.25 * total);
+        assert_eq!(dry.water_force, 0.0);
+        // B̄ = 0: the material keeps the pressure of before, `u = γw·(14 − y)`, whose integral is γw·(14·8 − 48).
+        let kept = gw * (14.0 * 8.0 - 48.0);
+        let bbar0 = face(None, Some(0.0), "bbar");
+        close(bbar0.water_force, kept);
+        // `σ′v = a − b·y` with `a = 180 − 12·γw` and `b = 18 − γw` falls to zero at `y = a/b ≈ 7,6`: the strength of the
+        // points with `σ′v ≤ 0` is 0 (`Su = 0`, F6.7), so the closed form is `∫ máx(0, a − b·y) dy` over [2, 10]. The
+        // sampling of the face (midpoints) has an error of the order of its step on that kink: 3e-3 relative is enough to tell
+        // this value from the one without the stage rule (26,28 against 32,16 with the line of after).
+        let (a, b) = (180.0 - 12.0 * gw, 18.0 - gw);
+        let positive = a * a / (2.0 * b) - 2.0 * a + 2.0 * b;
+        assert!(
+            (bbar0.cohesion_force - 0.25 * positive).abs() <= 3e-3 * 0.25 * positive,
+            "{} vs {}",
+            bbar0.cohesion_force,
+            0.25 * positive
+        );
+        // B̄ = 1 and a material without B̄ drain to the line of after (`u = γw·(12 − y)`): the same face.
+        let drained = gw * (12.0 * 8.0 - 48.0);
+        let bbar1 = face(None, Some(1.0), "bbar");
+        let none = face(None, None, "bbar");
+        close(bbar1.water_force, drained);
+        close(bbar1.cohesion_force, 0.25 * (total - drained));
+        assert_eq!(none.water_force.to_bits(), bbar1.water_force.to_bits());
+        assert_eq!(
+            none.cohesion_force.to_bits(),
+            bbar1.cohesion_force.to_bits()
+        );
+        // `dry` prevails over the method: with `bbar` as the method of the drawdown the dry material is still dry.
+        let dry_bbar = face(Some("dry"), None, "bbar");
+        assert_eq!(dry_bbar.water_force, 0.0);
+        close(dry_bbar.cohesion_force, 0.25 * total);
     }
 }

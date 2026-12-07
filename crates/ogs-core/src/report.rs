@@ -181,9 +181,11 @@ pub struct RapidDrawdownReport {
     pub method: RapidDrawdownMethod,
     /// Every stage that ran, in order.
     pub stages: Vec<RapidDrawdownStage>,
-    /// The final factor of safety: `F₃` when stage 3 ran, else `F₂`; `null` when it is not finite.
+    /// The final factor of safety: `F₃` when stage 3 ran, else `F₂`; `null` when the stage that governs did not
+    /// converge or its factor is not finite (E20c §5: the state of each stage stays in `stages`).
     pub fos_final: Option<f64>,
-    /// The stage that governs the final factor of safety (`None` when stage 1 did not converge).
+    /// The stage that governs the final factor of safety (`None` when the stage that governs did not converge, stage 1
+    /// included; E20c §5).
     pub governing_stage: Option<u32>,
     /// Slices of materials with `drawdown` that stage 3 moved to drained.
     pub drained_slices: usize,
@@ -191,13 +193,28 @@ pub struct RapidDrawdownReport {
     pub kc_clamped: usize,
     /// Slices that took the fallback `τff = mín(τ₁, τ_Kf)` (the note `rapid_drawdown_kc_fallback`).
     pub kc_fallback: usize,
+    /// Slices whose `u` of the `B̄` drawdown was clipped to `u ≥ 0` (the note `rapid_drawdown_u_clipped`, E20b §6).
+    pub u_clipped: usize,
+    /// E20m §6: `true` if the analysis decides to weigh with the line of **before** the soil of the stages after the
+    /// first one (and of the `B̄` solve); `false` if the rule is inert and every stage weighs the soil with its own
+    /// line, as the static analysis does. It is the decision taken before those stages are solved: if stage 1 of Duncan
+    /// or 1970 does not converge, the field still reports that decision, though no later stage was solved (`stages` and
+    /// `governing_stage` say so). The analysis decides it **once per surface**, on the columns of the partition that
+    /// precedes the cuts that only the rule asks for (E20l §1, E20m §1), and the report carries it: the diagnostic of
+    /// the faces of E13k (`interslice_shear_ratio`) builds the context of the stage from this value and never decides
+    /// again on `slices`, whose partition may not refine that previous one (the slicer drops a node within `min_width`
+    /// of a cut, E20m §6). In the Duncan and 1970 methods stage 1 always weighs with the line of before (it is the line
+    /// of that stage); the field is the decision for the later stages.
+    pub soil_weight_before_line: bool,
 }
 
 /// Result of one method.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MethodReport {
     pub method: MethodKind,
-    /// Factor of safety; `None` (JSON `null`) when it is not finite. `status` and `warnings` say why.
+    /// Factor of safety; `None` (JSON `null`) when it is not finite. `status` and `warnings` say why. With a rapid
+    /// drawdown it is the final factor of safety (`rapid_drawdown.fos_final`), so it is `None` unless the stage that
+    /// governs converged (E20j §1); the intermediate value of a stage that did not stays in `rapid_drawdown.stages[]`.
     pub fos: Option<f64>,
     pub status: SolveStatus,
     pub iterations: usize,

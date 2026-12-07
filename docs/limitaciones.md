@@ -49,8 +49,8 @@ revisión adversarial RCM; [`docs/cm/CIERRE_CM.md`](cm/CIERRE_CM.md)). El resume
   [más abajo](#pilotes-de-ito-matsui-e15i-qué-hace-y-qué-no).
 - **Grieta de tracción con límites** (formato v0.5): solo vertical, una por superficie, sin zona ni
   ángulo, sin tope de profundidad y con la regla de que descarta los candidatos que no la alcanzan. El **agua embalsada**
-  (agua sobre el terreno) se incluye ahora en todas las versiones, con límites: sin desembalse rápido, sin sismo sobre el
-  agua y con una regla de `ru` que no se puede comparar con el oráculo. Los detalles están
+  (agua sobre el terreno) se incluye ahora en todas las versiones, con límites: sin sismo sobre el agua, con una regla de
+  `ru` que no se puede comparar con el oráculo y sin desembalse rápido hasta la 0.10 (ver su sección). Los detalles están
   [más abajo](#grieta-de-tracción-y-agua-embalsada-formato-v05-qué-hace-y-qué-no).
 - **Sismo solo pseudoestático** (`kh` y `kv`, aplicados al peso del suelo, nunca a las cargas) y **cargas solo `udl` y
   `line`**. No hay análisis dinámico ni de desplazamientos.
@@ -677,11 +677,110 @@ que usar solo el suelo (X21, pregunta 7). **No se puede verificar contra el orá
 de la línea de agua del material, una convención distinta que OpenGeoSlide no puede expresar, porque aquí `ru`
 reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado verificado. El arrancamiento `interface` no cambia: su `σ′v` en un material con `ru` no cuenta el agua libre (E14o-4).
 
-### Sin desembalse rápido, y el sismo no actúa sobre el agua
+### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
-- **No hay desembalse rápido** (rapid drawdown): el nivel del agua es una piezométrica estacionaria, y el agua embalsada
-  entra con ese nivel. Ni la presión de poros transitoria ni el cambio de resistencia del suelo al bajar el nivel se
-  calculan; hágalos con una piezométrica que usted defina o con otra herramienta.
+- **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el
+  procedimiento del USACE EM 1110-2-1902, apéndice G, con las líneas de antes y de después, la envolvente R
+  (`materials[i].drawdown`) y tres métodos: `duncan_3_stage` (tres etapas, `F₃` final), `usace_2_stage` (dos etapas con la
+  envolvente compuesta de 1970) y `bbar` (una resolución con `u = u_antes − B̄·γw·Δh`, el B̄ de la descarga). En las versiones
+  anteriores el nivel del agua es una piezométrica estacionaria. Lo que **no** está en la 0.10: Lowe-Karafiath; el método sueco
+  modificado con θ constante del manual de 1970 (por eso el 1,35 del EM sale 1,24 con Bishop); el desembalse con M2; y
+  cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
+  `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
+  seco en todas las etapas (con Bishop, Spencer, Morgenstern-Price y en las búsquedas), pero con `unit_weight_sat` se rechaza
+  hasta que llegue la regla de peso de F10.2.5, y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
+  retenida ni resistencia no drenada).
+- **Restricciones preventivas del desembalse (E20c):** un material con `drawdown` no lleva `joints` ni `anisotropy` (E20c §2):
+  la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la resistencia no drenada de
+  la etapa 2 (y con una junta no lineal el lazo de σ′n volvía a resolver la tangente drenada de la junta sobre `τff`). Se
+  rechaza por nombre hasta que haya una formulación y un oráculo del acoplamiento; un material sin `drawdown` los conserva.
+  Una base a lo largo de un contacto entre dos materiales que la etapa 1 asigna a uno y la etapa 2 a otro, cuando alguno lleva
+  `drawdown`, no tiene resultado (E20c §4: la envolvente R no se alimenta con `σ′c` y `τc` de otro material): `NoValidSurface`
+  en superficie fija, candidato descartado en búsqueda, como el que no se puede rebanar. En B̄ (una sola resolución) no hay
+  etapas y el contacto se resuelve con la `u` de B̄.
+- **El peso del suelo durante el desembalse (E20g, decisión del usuario):** en las etapas 2 y 3 y en B̄ el suelo de cada tramo
+  pesa como en la etapa 1, `γsat` bajo la **línea de antes** y `γ` sobre ella, con la misma partición espacial; `u`, el agua
+  embalsada y el empuje son los de cada etapa. **La regla se activa por las columnas de suelo de la superficie** (E20l §1), no
+  por los materiales declarados: si ninguna columna cruza un material con `γsat ≠ γ` (un material sin región, una región fuera
+  de la masa) la partición y las dovelas de **B̄** son las del estático bit a bit (el método de Duncan y el de 1970 ya cortan
+  en los vértices de ambas líneas por la regla de partición entre etapas: 30 dovelas y FS `3.3130332126026163` frente a 28 y
+  `3.3134413011070394` del estático en el caso de la revisión, con la regla inerte o sin `γsat ≠ γ`); en una búsqueda cada candidata decide con sus propias
+  columnas, así que el FS puede ser discontinuo entre una candidata que roza el material y otra que no (el peso difiere en
+  un área que tiende a 0, la partición en los cortes de la línea de antes). El criterio se evalúa en el punto medio de la
+  dovela de la partición previa a los cortes que pide la propia regla (una región más estrecha que una dovela, que ningún punto
+  medio toca, no la activa). **La decisión se toma una vez por superficie** (E20m §6): el análisis la toma sobre la partición
+  previa y la lleva en el informe, `rapid_drawdown.soil_weight_before_line` (`true` si el análisis decide pesar con la
+  línea de antes el suelo de las etapas posteriores a la primera y de B̄; `false` si la regla queda inerte). Es la
+  decisión tomada antes de resolver esas etapas: si la etapa 1 de Duncan o de 1970 no converge, el campo la informa
+  igual, aunque no se haya resuelto ninguna etapa posterior (lo dicen `stages[]` y `governing_stage`); el diagnóstico de
+  caras de la API (`interslice_shear_ratio`) arma el contexto de la etapa con ese valor y **no** vuelve a decidir sobre
+  `slices[]`, porque la partición final puede no refinar la previa: el rebanador descarta un nodo a menos de
+  `min_width = 1e-9·(ancho de la masa)` de un corte (la guarda de dovelas degeneradas), la dovela que empezaba en ese
+  nodo se fusiona con la anterior y, en un círculo, su cuerda queda más alta y el solape de una región bajo la
+  tolerancia (revisión de MiniMax: 237 de 100 396 casos, con solapes entre 1 y ≈ 1,013 tolerancias). El campo no cambia
+  FS, dovelas ni notas. **Tolerancia (E20m §1):**
+  un tramo activa la regla solo si su altura supera `máx(1e-9·escala, 256·ε·|ordenadas|)` (la tolerancia geométrica del
+  modelo, E12c, que la cara de una dovela ya usa para descartar un tramo de suelo como ruido); una dovela cuya cuerda es una
+  arista de la región tiene un solape exacto de 0 y el redondeo no la activa. **El umbral depende de la extensión del
+  modelo** (`escala` = el mayor de su ancho y su alto): 10 m → 1e-8 m; 55 m (el caso M-01) → 5,5e-8 m; 200 m → 2e-7 m;
+  1000 m → 1e-6 m; 2000 m → 2e-6 m; 5000 m → 5e-6 m. Un solape de 1e-6 m activa la regla en el caso M-01 (55 m) y la deja
+  inerte en el mismo caso con 2000 m de ancho (con 1e-5 m activa en ambos); el efecto físico de un solape bajo el umbral es
+  el de un tramo de ese espesor con `Δγ = γsat − γ` (en M-01 con 2000 m, 5e-7 m de solape: `ΔFS ≈ −7e-9`). El término relativo
+  (≈ 5,7e-14·|ordenada|) solo supera al geométrico lejos del origen (ordenadas ≳ 1e6 m con 55 m de escala). Releer el
+  **texto** de un informe (p. ej. la polilínea crítica) para evaluarla como superficie fija puede cambiar 1 ULP un vértice,
+  porque el lector JSON del motor (`serde_json` sin `float_roundtrip`) lee algunos números de 17 cifras con 1 ULP de error
+  (`14.977293070128331` se lee `14.977293070128333`): las dovelas difieren entonces en ~1e-14 relativos y el FS en ~1e-16,
+  sin relación con esta regla. **Franja entre el
+  arco y la cuerda:** el rebanador toma la cuerda de la base entre los extremos de la dovela, así que una franja de flecha
+  `b²/8R` entre el arco y la cuerda puede cruzar un material que ningún punto medio toca y no activa la regla; es una
+  limitación del rebanador, igual de invisible para el peso del análisis estático (`column_stress` recorta en la cuerda), no
+  algo propio de esta regla, y su efecto decrece con el número de dovelas (−3,3e-4 en FS al refinar en el caso de la revisión,
+  ≈ 9 % del error de discretización a n = 24). Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
+  evolución transitoria real de la saturación**: es un supuesto explícito del usuario, que retiene la distribución de peso
+  que tenía la masa con el embalse lleno mientras las presiones caen. El G-5 del EM usa γ = γsat y no verifica por sí solo el
+  caso `γsat ≠ γ`. Medido en el G-5 con `unit_weight_sat = 140` (γ = 135) y 12 dovelas: `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`
+  (con `γsat` bajo la línea de después, la convención anterior del prototipo X57, `F₂ 1,5837` y `F₃ 1,5010`). Oráculo
+  (`docs/tools/e20g_oracle_xslope.py`, xslope 1.1.0 armado desde la geometría del EM con la correspondencia de la fila fina
+  de E20b §8, γw = 62,4 pcf, R = 209,9, tolerancia 1e-8), comparando **el mismo método** (Bishop con Bishop, Spencer con
+  Spencer; el `spencer` del motor es Morgenstern-Price con función constante y da el mismo FS, verificado con
+  `--check-constant`). Con 400 dovelas el motor da `F₃ 1,44535` (Bishop) y `1,44671` (Spencer) contra `1,44538` y `1,44665`
+  de xslope (−1,9e-5 y +4,4e-5); `F₁ 2,20722` contra `2,20720` (+1,3e-5) y `F₂ 1,51994` contra `1,51993` (+8,8e-6) con
+  Bishop, y `F₁ 2,21182` contra `2,21179` (+1,4e-5) y `F₂ 1,52219` contra `1,52218` (+9,3e-6) con Spencer. Control con
+  γ = γsat = 135 y 400 dovelas: Bishop `1,43340` contra `1,43335` (+3,7e-5) y Spencer `1,43522` contra `1,43526` (−2,8e-5).
+  Con 100 dovelas, γsat = 140: Bishop −6,6e-6 y Spencer +1,3e-4 (γsat = 135: +3,5e-5 y −3,5e-4). Con 12 dovelas la diferencia es
+  de discretización (γsat = 140: +4,3e-3 con Bishop y +4,0e-3 con Spencer; γsat = 135: +3,6e-3 y +4,2e-3). La cifra `1,44656`
+  que E20g registró como «Spencer» era Morgenstern-Price con la función por omisión (`half_sine`) del motor, otro método
+  (con 400 dovelas y γsat = 140, Spencer `1,44671` y `half_sine` `1,44656`). Ninguna fila de `filas_ag2/` declara
+  `unit_weight_sat`: las filas no cambian.
+- **El diagnóstico de caras del desembalse (E20i §2, E20j):** el aviso `interslice_shear_exceeds_strength` (E13k) de un
+  desembalse con Spencer o Morgenstern-Price se evalúa con la etapa que gobierna: línea de la etapa, línea de peso de E20g y
+  `u` de la etapa en las caras (`dry` = 0; con B̄ la `u(y)` de E20b §6 en la altura del punto, que es la función única de `u`
+  de F10.6 aplicada a un punto de la cara). **Límite no resuelto:** la resistencia no drenada `τff` (G-5 a G-12) se calcula en
+  la base de una dovela con sus `σ′c` y `τc` de la etapa 1; no hay una definición respaldada de ella en una cara vertical, y
+  el motor no la supone. Cuando una cara cruza un material con `drawdown` en la etapa 2 o 3, el diagnóstico **no se evalúa**:
+  el informe lleva la nota informativa `interslice_shear_not_evaluated` y la API `interslice_shear_ratio` devuelve `None`. No
+  significa que las caras resistan ni que el FS sea físico; el FS no cambia. El agua libre exterior de la cara sigue la línea
+  de la etapa: no se deriva de la regla de `u` interna.
+- **Extremos numéricos del desembalse (E20j §2):** `1 − sin φ_r` y `cos φ_r` de G-5/G-6 se calculan con el complemento
+  de `φ_r` (sin cancelación hasta el mayor `f64` por debajo de 90°) y G-12 como combinación convexa; el mínimo del recurso no
+  traga un `NaN`. Una tensión o resistencia no finita de una etapa hace fallar la superficie con
+  `rapid_drawdown_non_finite_strength` (un `c_r` enorme con `φ_r` cerca de 90°); no hay un informe con `null` en las
+  resistencias. **En una búsqueda es un error, no un descarte** (E20l §2, como SHANSEP, E16y): una candidata con una
+  resistencia no finita (circular, semilla, polilínea del refinamiento o de la etapa global) aborta el análisis con ese código,
+  la etapa, la dovela, el campo y la superficie, también si ninguna candidata converge; antes la búsqueda terminaba
+  `converged` con parte del dominio sin evaluar (149 de 350 candidatas en el caso de la revisión). Con varias candidatas no
+  finitas el mensaje nombra la menor por `(xc, yc, r)` (círculos antes que polilíneas), igual con y sin `parallel`. Límite: un
+  modelo con una envolvente extrema cuyas candidatas no finitas son solo una parte de la grilla ya no se puede buscar; hay que
+  acotar la grilla (`entry`, `exit`, `max_radius_factor`) o la envolvente. Con resistencias finitas pero enormes (`φ_r = 89,9999995°`, `c_r = 100`: `τff ≈ 1e18`, verificadas contra
+  alta precisión) el FS no cabe en el intervalo del solver de Bishop (1000) y la etapa queda `invalid` con el código `m_alpha`,
+  sin FS final. El FS de un modelo vecino (`φ_r = 89,999°`) no es el oráculo del mismo modelo.
+- **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop
+  (publicado 1,44; prototipo X57 a 1e-6; oráculos cSlope WASM con el γw del modelo y xslope 1.1.0 dentro de 0,1 % y 2e-4);
+  Slide2 #100 y #101 con B̄ = 1 dan 1,2111 y 1,4172 (publicado 1,212 y 1,417). **No se reproduce** el Pumped Storage #99
+  (1,436-1,461 frente a 1,534 del manual; xslope da 1,4627 en el mismo círculo). La rueda `cslope 0.1.0` no es oráculo del
+  desembalse (su envolvente de `Kc = 1` no lleva `cos φ′`). La cota «FS del desembalse real ≤ 1,01·FS estático con la línea de
+  después» se cumple en los 59 círculos de la malla del USACE (máximo +0,596 %), y el exceso es propio del método (la etapa 3
+  compara con las `N′` de la etapa 2), no del motor. Sin el campo `rapid_drawdown` la salida es la de siempre, byte a byte.
 - **El sismo pseudoestático no actúa sobre el agua** (E7): ni `kh·V` ni `kv·V`, y tampoco sobre la fuerza `Pw` de la
   grieta. Solo se aplica al peso del suelo, como siempre (y nunca a las cargas). Es lo que hace el oráculo: en V047a con
   `kh = 0,1`, `kv = 0,05` y Spencer, el prototipo sin sismo sobre el agua quedó a +0,02 % de cSlope, y aplicarlo

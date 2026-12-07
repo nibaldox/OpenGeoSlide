@@ -572,8 +572,9 @@ fn excess_pressure(q: &BaseQuery, notes: &mut PoreNotes) -> f64 {
 /// `Σ γ_k h_k` of the column between the base and the ground of a slice (the `σv` of `ru`, and the weight of the slice
 /// divided by its width), with the rule of the pieces of F10.2.5: each piece of a material with `unit_weight_sat`
 /// weighs `γsat` under the line **of its own material** (the default one if it has none; `dry`: `γ`; a grid: the default
-/// line, and without it `γ`) and `γ` over it. Without v0.10 fields it is `slicer::column_stress` with the default line,
-/// the same arithmetic. **AG-W1a.**
+/// line, and without it `γ`) and `γ` over it. `piezo` is the level under which `γsat` applies: the slicer passes
+/// `PreparedModel::weight_piezometric_y`, the line of the weight (E20g §1), not the line of the stage. Without v0.10
+/// fields it is `slicer::column_stress` with the default line, the same arithmetic. **AG-W1a.**
 #[inline]
 pub(crate) fn column_stress(
     pm: &PreparedModel,

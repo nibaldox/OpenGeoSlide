@@ -6,8 +6,7 @@
 //! su bandera) y `envelope_1970` (G-18, G-19).
 //!
 //! Cada caso corre dentro de `catch_unwind` e imprime la tabla `caso | esperado | motor | estado`; la prueba falla mientras
-//! algún caso no quede en `ok`. Hoy las funciones son `todo!("AG-W2")`: el estado es `RED(AG-W2)`. Cuando W2 las llene, la
-//! prueba queda verde sin cambios.
+//! algún caso no quede en `ok`. Desde AG-W2 las funciones computan: los 61 casos quedan en `ok`.
 //!
 //! Tolerancia `1e-12`, salvo contra la figura (G-5/G-6 y G-8), al 0,1 %. `1e-12` es mixto: `|motor − esperado| ≤
 //! tol·máx(1, |esperado|)`, absoluto para valores pequeños y relativo para los demás (en psf las cifras llegan a 1e4, donde
@@ -89,7 +88,7 @@ fn case(
 #[derive(Debug, PartialEq)]
 enum Status {
     Ok,
-    /// El stub de la ola 2 (`AG-W2`): el RED esperado hoy.
+    /// El stub de la ola 2 (`AG-W2`), antes de W2; hoy no se espera.
     Red(String),
     /// La cifra no se cumple.
     Fail(String),
@@ -472,8 +471,7 @@ fn drawdown_unidades_has_every_section() {
     println!("{} casos de unidad en drawdown_unidades.json", cases.len());
 }
 
-/// Las funciones puras del stub contra las cifras del prototipo: hoy `RED(AG-W2)` en cada caso que entra a una función;
-/// verde sin cambios cuando W2 las llene.
+/// Las funciones puras de la envolvente contra las cifras del prototipo: los 61 casos en `ok` (AG-W2).
 #[test]
 fn ag2_unidades() {
     let cases = build_cases(&unidades());

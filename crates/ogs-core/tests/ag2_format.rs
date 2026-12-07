@@ -1,5 +1,5 @@
 //! AG2-0 (contract `briefs/10_CONTRATOS_AG.md`, E20b §1 and §7, F10.1): the rapid drawdown of format v0.10, its types, its
-//! version gate, the rules of the document, the strict reading of the new objects, the output and the stub of wave 2.
+//! version gate, the rules of the document, the strict reading of the new objects, the output and the physics of wave 2.
 //!
 //! - E20b §1: `analysis.rapid_drawdown` (`method` and `piezometric_line_before`, both required) and `materials[i].drawdown`
 //!   (`c_r`, `phi_r`), both needing `"version": "0.10"` (F10.1), with `null` counting as absent;
@@ -8,8 +8,8 @@
 //! - E19a.10 (inherited): every new object is read from a JSON object only (`[]` and a positional array are rejected);
 //! - E20b §7: the output types serialize with the fields of the contract, and a document without `rapid_drawdown` has
 //!   none of them in its report;
-//! - the stubs `todo!("AG-W2")` are reached only with `analysis.rapid_drawdown` (these tests change when W2 lands): the pure
-//!   functions of the envelope, and the orchestration per surface from a fixed surface and from the search;
+//! - the physics of wave 2 (AG-W2): the pure functions of the envelope give the figures of example G-5, and the
+//!   orchestration per surface runs from a fixed surface and from the search, only with `analysis.rapid_drawdown`;
 //! - the decision «in every `x`» holds inside the model only (the coordinator's answer to AG2-0).
 //!
 //! The rows of acceptance are in `ag_filas.rs` (`ag2_filas_*`) and the unit cases in `ag2_unidades.rs`.
@@ -262,6 +262,8 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
         drained_slices: 3,
         kc_clamped: 0,
         kc_fallback: 0,
+        u_clipped: 0,
+        soil_weight_before_line: true,
     };
     let value = serde_json::to_value(&report).unwrap();
     assert_eq!(
@@ -272,10 +274,12 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
                 {"stage": 1, "fos": 2.2237, "status": "converged", "iterations": 4},
                 {"stage": 2, "fos": null, "status": "not_converged", "iterations": 500}
             ],
-            "fos_final": 1.4428, "governing_stage": 3, "drained_slices": 3, "kc_clamped": 0, "kc_fallback": 0
+            "fos_final": 1.4428, "governing_stage": 3, "drained_slices": 3, "kc_clamped": 0, "kc_fallback": 0,
+            "u_clipped": 0, "soil_weight_before_line": true
         })
     );
-    // The order of the keys is the one of E20b §7.
+    // The order of the keys is the one of E20b §7, the count of §6 (`u_clipped`, AG-W2) goes next, and the decision of the weight rule of E20m §6
+    // (`soil_weight_before_line`) goes last.
     let text = serde_json::to_string(&report).unwrap();
     let keys = [
         "\"method\"",
@@ -285,6 +289,8 @@ fn e20b_the_output_types_serialize_with_the_fields_of_the_contract() {
         "\"drained_slices\"",
         "\"kc_clamped\"",
         "\"kc_fallback\"",
+        "\"u_clipped\"",
+        "\"soil_weight_before_line\"",
     ];
     let positions: Vec<usize> = keys.iter().map(|k| text.find(k).expect(k)).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "{text}");
@@ -593,6 +599,26 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
     accepts(|d| {
         d["materials"][0]["drawdown"] = json!({"c_r": 0.0, "phi_r": 89.999});
     });
+    // E20c §2: `joints` and `anisotropy` do not go with `drawdown` in the same material, by presence (also a joint
+    // with a linear law), and a material without `drawdown` keeps them
+    rule(
+        |d| {
+            d["materials"][0]["joints"] = json!([{
+                "dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}
+            }]);
+        },
+        "materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)",
+    );
+    rule(
+        |d| d["materials"][0]["anisotropy"] = json!([[0.0, 1.0], [90.0, 0.8]]),
+        "materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)",
+    );
+    // E20c §3: a dry material has no retained water and no undrained strength: no `drawdown` on it
+    rule(
+        |d| d["materials"][0]["piezometric"] = json!("dry"),
+        "materials[0] con piezometric \"dry\" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)",
+    );
     // the second material is named by its index
     rule(
         |d| {
@@ -603,6 +629,33 @@ fn e20b_rule_4_drawdown_only_in_mohr_coulomb_and_in_range() {
         },
         "el phi_r del material 'toe' debe estar en [0, 90), no 95",
     );
+    rule(
+        |d| {
+            d["materials"].as_array_mut().unwrap().push(json!({
+                "id": "toe", "name": "Toe", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0, "friction_angle": 30.0,
+                "drawdown": {"c_r": 10.0, "phi_r": 10.0}, "joints": [{
+                    "dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                    "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}
+                }]
+            }));
+        },
+        "materials[1].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)",
+    );
+    accepts(|d| {
+        // a material without `drawdown` keeps its joints, and another one its modifier
+        let extra = json!([
+            {"id": "jointed", "name": "Jointed", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+             "friction_angle": 30.0,
+             "joints": [{"dip": 0.0, "dip_direction": "right", "a": 45.0, "b": 85.0,
+                         "strength": {"model": "mohr_coulomb", "cohesion": 5.0, "friction_angle": 20.0}}]},
+            {"id": "modified", "name": "Modified", "model": "mohr_coulomb", "unit_weight": 20.0, "cohesion": 5.0,
+             "friction_angle": 30.0, "anisotropy": [[0.0, 1.0], [90.0, 0.8]]}
+        ]);
+        d["materials"]
+            .as_array_mut()
+            .unwrap()
+            .extend(extra.as_array().unwrap().iter().cloned());
+    });
 }
 
 #[test]
@@ -643,6 +696,16 @@ fn e20b_rule_5_the_method_decides_which_field_is_read() {
     });
     // `bbar: null` is absent
     accepts(|d| d["materials"][0]["bbar"] = Value::Null);
+    // E20c §3: a dry material has no retained water: no `bbar` on it either, named after the method that reads it
+    rule(
+        |d| {
+            d["analysis"]["rapid_drawdown"]["method"] = json!("bbar");
+            d["materials"][0]["drawdown"] = Value::Null;
+            d["materials"][0]["bbar"] = json!(1.0);
+            d["materials"][0]["piezometric"] = json!("dry");
+        },
+        "con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0] con piezometric \"dry\" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)",
+    );
 }
 
 #[test]
@@ -678,8 +741,25 @@ fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
         |d| d["materials"][0]["hu"] = json!(1),
         &format!("{prefix}: materials[0].hu no se admite"),
     );
-    // `piezometric: "dry"` is allowed, and the second material is named by its index
-    accepts(|d| d["materials"][0]["piezometric"] = json!("dry"));
+    // `piezometric: "dry"` is allowed on a material that drains (E20b §1, E20c §3): the second material, named by its
+    // index when it carries `unit_weight_sat` (AG-W1a); on the material with `drawdown` it is rejected (rule 4)
+    accepts(|d| {
+        d["materials"].as_array_mut().unwrap().push(json!({
+            "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
+            "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry"
+        }));
+    });
+    rule(
+        |d| {
+            d["materials"].as_array_mut().unwrap().push(json!({
+                "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
+                "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry", "unit_weight_sat": 22.0
+            }));
+        },
+        &format!(
+            "{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
+        ),
+    );
     // the water lists, when they have entries (a material that uses them is named first)
     rule(
         |d| d["water"]["piezometrics"] = line.clone(),
@@ -868,13 +948,10 @@ fn e20b_rule_3_outside_the_model_nothing_is_required() {
     );
 }
 
-// ----------------------------------------------------------------------------------------------------------- the stub (AG-W2)
-
-/// The message of the stub of wave 2 (`drawdown.rs`).
-const W2: &str = "not yet implemented: AG-W2";
+// -------------------------------------------------------------------------------------------------- the physics (AG-W2)
 
 /// Runs `f` with the panic hook in silence and gives the message of its panic, or `None` when it does not panic.
-fn panic_message_of(f: impl FnOnce()) -> Option<String> {
+fn panic_message_of<T>(f: impl FnOnce() -> T) -> Option<String> {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let out = catch_unwind(AssertUnwindSafe(f));
@@ -888,94 +965,154 @@ fn panic_message_of(f: impl FnOnce()) -> Option<String> {
     })
 }
 
-/// The pure functions of the envelope, one by one: each one is the stub of wave 2.
+/// The pure functions of the envelope compute (wave 2): the figures of example G-5 (EM 1110-2-1902, appendix G; psf and
+/// degrees), each one within 0,1 % of the manual; the cases to 1e-12 are in `ag2_unidades.rs`.
 #[test]
-fn e20b_the_pure_functions_of_the_envelope_are_the_stub_of_wave_2() {
-    let envelope = drawdown::Kc1Envelope {
-        d: 1379.1,
-        psi_deg: 18.24,
-        tan_psi: 0.3295,
-    };
-    let stubs: [(&str, Option<String>); 7] = [
-        (
-            "kc1_envelope",
-            panic_message_of(|| {
-                drawdown::kc1_envelope(1200.0, 16.0, 30.0);
-            }),
-        ),
-        (
-            "kf",
-            panic_message_of(|| {
-                drawdown::kf(0.0, 30.0, 100.0);
-            }),
-        ),
-        (
-            "tau_kf",
-            panic_message_of(|| {
-                drawdown::tau_kf(0.0, 30.0, 100.0);
-            }),
-        ),
-        (
-            "kc",
-            panic_message_of(|| {
-                drawdown::kc(1000.0, 0.0, 30.0);
-            }),
-        ),
-        (
-            "tau_ff_g12",
-            panic_message_of(|| {
-                drawdown::tau_ff_g12(1.0, 3.0, 1708.6, 577.3);
-            }),
-        ),
-        (
-            "tau_ff",
-            panic_message_of(|| {
-                drawdown::tau_ff(100.0, 0.0, 0.0, 30.0, &envelope);
-            }),
-        ),
-        (
-            "envelope_1970",
-            panic_message_of(|| {
-                drawdown::envelope_1970(100.0, 0.0, 30.0, 1200.0, 16.0);
-            }),
-        ),
-    ];
-    for (name, message) in stubs {
-        assert_eq!(message.as_deref(), Some(W2), "{name}");
-    }
+fn e20b_the_pure_functions_of_the_envelope_compute_the_figures_of_g5() {
+    // G-5, G-6: d = 1379,1 psf and ψ = 18,24° (fig. G-5), with cos φ′.
+    let kc1 = drawdown::kc1_envelope(1200.0, 16.0, 30.0);
+    assert!((kc1.d - 1379.1).abs() / 1379.1 < 1e-3, "{}", kc1.d);
+    assert!(
+        (kc1.psi_deg - 18.24).abs() / 18.24 < 1e-3,
+        "{}",
+        kc1.psi_deg
+    );
+    assert!((kc1.tan_psi - kc1.psi_deg.to_radians().tan()).abs() < 1e-12);
     // G-9 is the envelope itself: `τ(Kc = 1) = d + σ′c·tan ψ`, with a negative `σ′c` taken as 0 (`drawdown_unidades.json`,
     // G-9, first case: 1412.0597762624784).
-    let kc1 = drawdown::Kc1Envelope {
-        d: 1379.1054329806368,
-        psi_deg: 18.239296357678935,
-        tan_psi: 0.3295434328184171,
-    };
     assert!(
         (kc1.tau(100.0) - 1412.0597762624784).abs() < 1e-9,
         "{}",
         kc1.tau(100.0)
     );
     assert_eq!(kc1.tau(-50.0), kc1.tau(0.0));
+    // G-7: Kf = (1 + sin φ′)/(1 − sin φ′) = 3 with φ′ = 30°, whatever σ′fc.
+    assert!((drawdown::kf(0.0, 30.0, 100.0).unwrap() - 3.0).abs() < 1e-12);
+    assert_eq!(drawdown::kf(0.0, 30.0, -50.0), drawdown::kf(0.0, 30.0, 1e6));
+    // G-8: Kf = 3,5689 with c′ = 10 psf and σ′fc = 100 psf (fig. G-6); not finite when σ′fc ≤ c′·cos φ′.
+    assert!((drawdown::kf(10.0, 30.0, 100.0).unwrap() - 3.5689).abs() / 3.5689 < 1e-3);
+    assert!(drawdown::kf(10.0, 30.0, 8.0).is_none());
+    assert!(drawdown::kf(10.0, 30.0, 10.0 * 30.0_f64.to_radians().cos()).is_none());
+    // G-10: τ(Kf) = c′ + σ′c·tan φ′ = 57,735 psf; G-11: Kc = 1 when τfc = 0.
+    assert!((drawdown::tau_kf(0.0, 30.0, 100.0) - 57.735026918962575).abs() < 1e-9);
+    assert!((drawdown::kc(1000.0, 0.0, 30.0).unwrap() - 1.0).abs() < 1e-12);
+    // G-11 is `None` when σ′3c ≤ 0: a shear above the drained strength of the plane.
+    assert!(drawdown::kc(10.0, 100.0, 30.0).is_none());
+    // G-12 in its extremes.
+    let (t1, tkf) = (1708.648865799054, 577.3502691896257);
+    assert!((drawdown::tau_ff_g12(1.0, 3.0, t1, tkf) - t1).abs() < 1e-9);
+    assert!((drawdown::tau_ff_g12(3.0, 3.0, t1, tkf) - tkf).abs() < 1e-6);
+    assert!((drawdown::tau_ff_g12(2.0, 3.0, t1, tkf) - 0.5 * (t1 + tkf)).abs() < 1e-9);
+    // G-9 to G-12 together: with τc = 0, Kc = 1 and τff = τ(Kc = 1), without flags.
+    let s = drawdown::tau_ff(100.0, 0.0, 0.0, 30.0, &kc1);
+    assert!((s.tau_ff - 1412.0597762624784).abs() < 1e-9);
+    assert_eq!(
+        (s.kc, s.kf, s.clamped, s.fallback),
+        (Some(1.0), Some(3.0), false, false)
+    );
+    // The fallback: τff = mín(τ₁, τ_Kf) with its flag when Kf is not finite.
+    let f = drawdown::tau_ff(8.0, 0.0, 10.0, 30.0, &kc1);
+    assert!(f.fallback && f.kc.is_none() && f.kf.is_none(), "{f:?}");
+    assert_eq!(f.tau_ff, f.tau_kc1.min(f.tau_kf));
+    // 1970 (G-18, G-19): the lower envelope, and 0 for a negative σ′c with c′ = 0.
+    assert!(
+        (drawdown::envelope_1970(100.0, 0.0, 30.0, 1200.0, 16.0) - 57.735026918962575).abs() < 1e-9
+    );
+    assert!(
+        (drawdown::envelope_1970(20000.0, 0.0, 30.0, 1200.0, 16.0) - 6934.9077151761585).abs()
+            < 1e-9
+    );
+    assert_eq!(drawdown::envelope_1970(-50.0, 0.0, 30.0, 1200.0, 16.0), 0.0);
 }
 
-/// The orchestration per surface is the stub of wave 2, and it is reached only with `analysis.rapid_drawdown`: a fixed
-/// surface, in the three methods; the search, in every candidate; and never without the field (these tests change when W2
-/// lands: the stub turns into a report with the block `rapid_drawdown`).
+/// The only result of `doc` (one method), after checking the shape it must have with a drawdown.
+fn block_of(doc: &Value) -> Value {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let out = catch_unwind(AssertUnwindSafe(|| {
+        let out = analyze_json(&doc.to_string()).expect("a document with a drawdown analyzes");
+        let value: Value = serde_json::from_str(&out).unwrap();
+        let results = value["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1, "{out}");
+        results[0].clone()
+    }));
+    std::panic::set_hook(previous);
+    let out = out.unwrap_or_else(|payload| {
+        panic!(
+            "the physics of wave 2 is there, but it panicked: {}",
+            payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_default()
+        )
+    });
+    assert_eq!(out["status"], json!("converged"), "{out}");
+    let block = &out["rapid_drawdown"];
+    assert!(block.is_object(), "the report carries the block: {out}");
+    assert_eq!(
+        out["fos"], block["fos_final"],
+        "the fos of the method is the final one: {out}"
+    );
+    out.clone()
+}
+
+/// The orchestration per surface runs with `analysis.rapid_drawdown` only: a fixed surface, in the three methods; the
+/// search, in every candidate; the other two methods; and never without the field, whose report has no block.
 #[test]
-fn e20b_the_orchestration_is_reached_only_with_a_drawdown() {
+fn e20b_the_orchestration_runs_only_with_a_drawdown() {
     for method in ["bishop", "spencer", "morgenstern_price"] {
         let mut doc = drawdown_doc();
         doc["analysis"]["methods"] = json!([method]);
         let model: Model = serde_json::from_value(doc.clone()).unwrap();
-        assert_eq!(
+        assert!(
             panic_message_of(|| {
                 let _ = ogs_core::analyze(&model);
             })
-            .as_deref(),
-            Some(W2),
+            .is_none(),
             "fixed surface, {method}"
         );
-        // the search goes through the same hook, candidate by candidate
+        // DWW: three stages, the third one governs; the example of the manual gives F₃ ≈ 1,44 (fig. G-13).
+        let out = block_of(&doc);
+        let block = &out["rapid_drawdown"];
+        assert_eq!(block["method"], json!("duncan_3_stage"), "{method}");
+        assert_eq!(
+            block["stages"].as_array().unwrap().len(),
+            3,
+            "{method}: {out}"
+        );
+        assert_eq!(block["governing_stage"], json!(3), "{method}: {out}");
+        // the slices are those of the governing stage, with the block `drawdown` on every slice of the material; the
+        // count of the block is the number of slices that stage 3 moved to drained (3 with Bishop, as the prototype)
+        let slices = out["slices"].as_array().unwrap();
+        assert_eq!(
+            slices.len(),
+            14,
+            "{method}: the motor cuts 14 slices, as the prototype"
+        );
+        let drained = slices
+            .iter()
+            .filter(|s| s["drawdown"]["drained"] == json!(true))
+            .count();
+        assert!(drained > 0, "{method}: {out}");
+        assert_eq!(block["drained_slices"], json!(drained), "{method}: {out}");
+        if method == "bishop" {
+            assert_eq!(drained, 3, "{method}: {out}");
+        }
+        for s in slices
+            .iter()
+            .filter(|s| s["weight"].as_f64().unwrap() > 0.0)
+        {
+            let d = &s["drawdown"];
+            assert!(
+                d.is_object() && d["sigma_c"].is_number() && d["tau_ff"].is_number(),
+                "{method}: {s}"
+            );
+        }
+        // F₃ of the example of the manual (fig. G-13): 1,44 (the rows of `ag_filas.rs` have the exact figures)
+        let fos = out["fos"].as_f64().unwrap();
+        assert!((fos - 1.4428).abs() / 1.4428 < 2e-3, "{method}: {fos}");
+        // the search goes through the same hook, candidate by candidate, and minimizes the final factor of safety
         let mut search = doc.clone();
         search["analysis"]
             .as_object_mut()
@@ -985,36 +1122,57 @@ fn e20b_the_orchestration_is_reached_only_with_a_drawdown() {
             "type": "circular_entry_exit", "entry": null, "exit": null,
             "n_entry": 3, "n_exit": 3, "n_radius": 3, "max_radius_factor": 5.0, "min_width": null, "refine": false
         });
-        let model: Model = serde_json::from_value(search).unwrap();
+        let model: Model = serde_json::from_value(search.clone()).unwrap();
         loads::validate_document(&model).expect("a search with a drawdown validates");
-        assert_eq!(
+        assert!(
             panic_message_of(|| {
                 let _ = ogs_core::analyze(&model);
             })
-            .as_deref(),
-            Some(W2),
+            .is_none(),
             "search, {method}"
         );
-    }
-    // The other methods of the drawdown and a material with `bbar` go through the same stub.
-    for (method, field) in [("usace_2_stage", "drawdown"), ("bbar", "bbar")] {
-        let mut doc = drawdown_doc();
-        doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
-        if field == "bbar" {
-            doc["materials"][0]["drawdown"] = Value::Null;
-            doc["materials"][0]["bbar"] = json!(1.0);
-        }
-        let model: Model = serde_json::from_value(doc).unwrap();
+        let out = block_of(&search);
+        assert!(
+            out["search"]["evaluated"].as_u64().unwrap() > 0,
+            "{method}: {out}"
+        );
         assert_eq!(
-            panic_message_of(|| {
-                let _ = ogs_core::analyze(&model);
-            })
-            .as_deref(),
-            Some(W2),
+            out["rapid_drawdown"]["method"],
+            json!("duncan_3_stage"),
             "{method}"
         );
     }
-    // Without `analysis.rapid_drawdown` the stub is never reached: the same document analyzes as it always did, in the
+    // The other methods of the drawdown go through the same orchestration: 1970 has two stages, B̄ one solve.
+    let mut doc = drawdown_doc();
+    doc["analysis"]["rapid_drawdown"]["method"] = json!("usace_2_stage");
+    let out = block_of(&doc);
+    assert_eq!(out["rapid_drawdown"]["method"], json!("usace_2_stage"));
+    assert_eq!(
+        out["rapid_drawdown"]["stages"].as_array().unwrap().len(),
+        2,
+        "{out}"
+    );
+    assert_eq!(out["rapid_drawdown"]["governing_stage"], json!(2), "{out}");
+    let mut doc = drawdown_doc();
+    doc["analysis"]["rapid_drawdown"]["method"] = json!("bbar");
+    doc["materials"][0]["drawdown"] = Value::Null;
+    doc["materials"][0]["bbar"] = json!(1.0);
+    let model: Model = serde_json::from_value(doc.clone()).unwrap();
+    assert!(
+        panic_message_of(|| {
+            let _ = ogs_core::analyze(&model);
+        })
+        .is_none(),
+        "bbar"
+    );
+    let out = block_of(&doc);
+    assert_eq!(out["rapid_drawdown"]["method"], json!("bbar"));
+    assert_eq!(
+        out["rapid_drawdown"]["stages"].as_array().unwrap().len(),
+        1,
+        "{out}"
+    );
+    // Without `analysis.rapid_drawdown` the physics is never reached: the same document analyzes as it always did, in the
     // fixed surface and in the search (which evaluates its candidates), and its report has no block of the drawdown.
     for search in [false, true] {
         let mut doc = with_version(dam(), "0.10");
