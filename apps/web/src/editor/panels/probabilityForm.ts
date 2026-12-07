@@ -87,6 +87,7 @@ export const PROB_HELP = {
   target: 'El dato del modelo que se vuelve aleatorio.',
   material: 'Un material del modelo.',
   param: 'Solo los que admite el modelo del material.',
+  piezometric: 'La línea de agua que se desplaza (su desplazamiento vertical). Sin elegir otra, la línea por defecto.',
   mean: 'Para cambiar el valor del modelo, edite el dato en su paso.',
   dist: 'Normal y lognormal piden la desviación; uniforme y triangular, el rango.',
   sd: 'Mayor que 0, en la unidad del dato. En la lognormal es la de la variable, no la de su logaritmo.',
@@ -127,6 +128,8 @@ export interface VariableForm {
   min: string;
   max: string;
   source: string;
+  /** Con `kind === 'water'`: el id de la línea de `water.piezometrics` que se desplaza (F10.9). Ausente: la línea por defecto, como en la v0.9. */
+  piezometric?: string;
 }
 
 export function targetKindOf(target: unknown): TargetKind {
@@ -136,7 +139,7 @@ export function targetKindOf(target: unknown): TargetKind {
 
 export function variableToForm(v: ProbVariable): VariableForm {
   const t = (typeof v.target === 'object' && v.target !== null ? v.target : {}) as Record<string, unknown>;
-  return {
+  const form: VariableForm = {
     id: typeof v.id === 'string' ? v.id : '',
     kind: targetKindOf(v.target),
     material: typeof t.material === 'string' ? t.material : '',
@@ -147,12 +150,21 @@ export function variableToForm(v: ProbVariable): VariableForm {
     max: formatNumber(v.max),
     source: v.source ?? '',
   };
+  // Solo una línea elegida deja rastro: el formulario de una variable sobre la línea por defecto es el de la v0.9.
+  if (t.water != null && typeof t.piezometric === 'string') form.piezometric = t.piezometric;
+  return form;
 }
 
-export function targetOfForm(form: Pick<VariableForm, 'kind' | 'material' | 'param'>): ProbTarget {
-  if (form.kind === 'water') return { water: 'piezometric_shift' };
+export function targetOfForm(form: Pick<VariableForm, 'kind' | 'material' | 'param' | 'piezometric'>): ProbTarget {
+  if (form.kind === 'water') return form.piezometric !== undefined && form.piezometric !== null ? { water: 'piezometric_shift', piezometric: form.piezometric } : { water: 'piezometric_shift' };
   if (form.kind === 'seismic') return { seismic: 'kh' };
   return { material: form.material, param: form.param as ProbMaterialParam };
+}
+
+/** El formulario con la línea `id` elegida; `''` o `undefined` es la línea por defecto (el formulario de la v0.9, sin la clave). */
+export function withWaterLine(form: VariableForm, id: string | undefined): VariableForm {
+  const { piezometric: _previous, ...rest } = form;
+  return id === undefined || id === '' ? rest : { ...rest, piezometric: id };
 }
 
 const NOT_A_NUMBER = (label: string): string => `${label}: escriba un número (admite coma o punto decimal)`;
@@ -287,7 +299,9 @@ export function changeDistribution(form: VariableForm, dist: ProbDist, doc: Mode
 
 const keyOf = (t: ProbTarget): string => {
   const x = t as Record<string, unknown>;
-  return x.water != null ? 'water' : x.seismic != null ? 'seismic' : `material:${String(x.material)}:${String(x.param)}`;
+  // La línea por defecto es `water`; cada línea con nombre, `water:<id>` (el motor las cuenta como campos distintos, E-10).
+  if (x.water != null) return typeof x.piezometric === 'string' ? `water:${x.piezometric}` : 'water';
+  return x.seismic != null ? 'seismic' : `material:${String(x.material)}:${String(x.param)}`;
 };
 
 /** Claves de los campos ya usados por las variables de `spec`, salvo la variable `except`. */
@@ -324,14 +338,39 @@ export function materialOptionLabel(m: { id: string; name?: string; model?: Mate
   return `${name !== '' && name !== m.id ? `${name} (${m.id})` : m.id} · ${MATERIAL_MODEL_LABEL[m.model ?? 'mohr_coulomb']}`;
 }
 
-/** Los tres tipos de campo, con la línea piezométrica deshabilitada si no existe o ya está usada, y el sismo si ya está usado. */
+/** Las líneas piezométricas del modelo: la de por defecto (`water.piezometric_line`) y cada una de `water.piezometrics` (v0.10, F10.9). */
+function waterLines(doc: ModelDoc): { hasDefault: boolean; named: { id: string }[] } {
+  const named = (Array.isArray(doc.water?.piezometrics) ? doc.water.piezometrics : []).filter((l): l is { id: string; line: [number, number][] } => typeof l?.id === 'string');
+  return { hasDefault: Array.isArray(doc.water?.piezometric_line), named };
+}
+
+/**
+ * El selector de línea de una variable sobre el desplazamiento de la piezométrica (F10.9): «Línea por defecto» (el valor `''`, sin `target.piezometric`, como
+ * en la v0.9) y cada línea de `water.piezometrics`. Se deshabilita la que no existe (la por defecto sin `water.piezometric_line`) y la que ya usa otra variable.
+ */
+export function waterLineOptions(doc: ModelDoc, spec: ProbabilisticSpec | null, index: number): TargetOption[] {
+  const used = usedTargets(spec, index);
+  const { hasDefault, named } = waterLines(doc);
+  const taken = 'Ya hay una variable en este campo';
+  const first: TargetOption = {
+    value: '',
+    label: 'Línea por defecto (water.piezometric_line)',
+    disabled: !hasDefault || used.has('water'),
+    ...(!hasDefault ? { reason: 'No hay línea por defecto (paso Agua)' } : used.has('water') ? { reason: taken } : {}),
+  };
+  return [first, ...named.map((l): TargetOption => ({ value: l.id, label: `Línea «${l.id}»`, disabled: used.has(`water:${l.id}`), ...(used.has(`water:${l.id}`) ? { reason: taken } : {}) }))];
+}
+
+/** Los tres tipos de campo, con la línea piezométrica deshabilitada si no existe ninguna o ya están todas usadas, y el sismo si ya está usado. */
 export function kindOptions(doc: ModelDoc, spec: ProbabilisticSpec | null, index: number): { value: TargetKind; label: string; disabled: boolean; reason?: string }[] {
   const used = usedTargets(spec, index);
-  const hasLine = Array.isArray(doc.water?.piezometric_line);
+  const lines = waterLines(doc);
+  const hasLine = lines.hasDefault || lines.named.length > 0;
+  const lineFree = (lines.hasDefault && !used.has('water')) || lines.named.some((l) => !used.has(`water:${l.id}`));
   const hasFree = doc.materials.some((m) => paramOptions(doc, spec, m.id, index).some((o) => !o.disabled));
   return PROB_TARGET_KINDS.map((k) => {
     let reason: string | undefined;
-    if (k.value === 'water') reason = !hasLine ? 'Requiere una línea piezométrica (paso Agua)' : used.has('water') ? 'Ya hay una variable en este campo' : undefined;
+    if (k.value === 'water') reason = !hasLine ? 'Requiere una línea piezométrica (paso Agua)' : !lineFree ? 'Ya hay una variable en este campo' : undefined;
     else if (k.value === 'seismic') reason = used.has('seismic') ? 'Ya hay una variable en este campo' : undefined;
     else if (!hasFree) reason = 'Todos los parámetros de los materiales ya tienen variable';
     return { ...k, disabled: reason !== undefined, ...(reason !== undefined ? { reason } : {}) };
@@ -348,7 +387,13 @@ export function nextFreeTarget(doc: ModelDoc, spec: ProbabilisticSpec | null): P
       if ((PROB_PARAMS_BY_MODEL[model] ?? []).includes(p) && !used.has(keyOf({ material: m.id, param: p }))) return { material: m.id, param: p };
     }
   }
-  if (Array.isArray(doc.water?.piezometric_line) && !used.has('water')) return { water: 'piezometric_shift' };
+  const lines = waterLines(doc);
+  if (lines.hasDefault && !used.has('water')) return { water: 'piezometric_shift' };
+  // Sin línea por defecto (v0.10), la primera línea con nombre libre; con ella, la línea por defecto manda (como en la v0.9) y las demás se eligen en el selector.
+  if (!lines.hasDefault) {
+    const free = lines.named.find((l) => !used.has(`water:${l.id}`));
+    if (free) return { water: 'piezometric_shift', piezometric: free.id };
+  }
   if (!used.has('seismic')) return { seismic: 'kh' };
   return null;
 }
@@ -371,8 +416,8 @@ const SHORT: Readonly<Record<ProbParam, string>> = {
 /** Un id para la variable: `c_arcilla`, `napa`, `kh`; con un sufijo `_2`, `_3`… si ya existe. */
 export function suggestVariableId(target: ProbTarget, existing: readonly string[]): string {
   const param = probParamOf(target);
-  const t = target as { material?: string };
-  const base = param === null ? 'variable' : t.material != null ? `${SHORT[param]}_${t.material}` : SHORT[param];
+  const t = target as { material?: string; piezometric?: string | null };
+  const base = param === null ? 'variable' : t.material != null ? `${SHORT[param]}_${t.material}` : param === 'piezometric_shift' && typeof t.piezometric === 'string' ? `${SHORT[param]}_${t.piezometric}` : SHORT[param];
   let id = base;
   for (let n = 2; existing.includes(id); n += 1) id = `${base}_${n}`;
   return id;

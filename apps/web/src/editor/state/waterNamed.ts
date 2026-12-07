@@ -175,48 +175,77 @@ function allCollinear(points: readonly (readonly number[])[]): boolean {
 // CSV `x,y,v`
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Tope de un CSV de grilla: 2 MB, el de `io/csv.ts` (`CSV_MAX_BYTES`) y el de `pore_grid_csv.rs` (`MAX_CSV_BYTES`). */
+export const MAX_PORE_GRID_CSV_BYTES = 2 * 1024 * 1024;
+
 export type CsvParse = { ok: true; points: PoreGridPoint[]; header: boolean } | { ok: false; errors: string[] };
 
-/** Un número decimal finito (punto decimal; sin separador de miles), o `null`. */
-function parseNumber(text: string): number | null {
+/** `0,5` es `0.5` cuando el separador no es la coma (`io/csv.ts`, R11): un solo bloque de dígitos, la coma y otro bloque, con signo opcional. */
+const DECIMAL_COMMA = /^[-+]?\d+,\d+$/;
+/** Lo que Rust lee como `f64` además de un decimal: `inf`, `infinity` y `nan` (con signo, sin distinguir mayúsculas). Son «números» que se rechazan por no finitos. */
+const NON_FINITE_WORD = /^[+-]?(inf|infinity|nan)$/i;
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/**
+ * Un campo del CSV: `null` si no es un número en absoluto, `NaN` (no finito) si lo es pero no es finito (`nan`, `inf`, `1e999`), o el número. La coma decimal
+ * solo se lee con `;` o tabulación (`separator !== ','`).
+ */
+function parseCell(text: string, separator: string): number | null {
   const t = text.trim();
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
-  const v = Number(t);
-  return Number.isFinite(v) ? v : null;
+  const field = separator !== ',' && DECIMAL_COMMA.test(t) ? t.replace(',', '.') : t;
+  if (NON_FINITE_WORD.test(field)) return Number.NaN;
+  if (!DECIMAL.test(field)) return null;
+  const v = Number(field);
+  return Number.isFinite(v) ? v : Number.NaN;
+}
+
+/** El separador del registro: `;` y la tabulación ganan a la coma, que es también la opción por omisión (`separator` de `pore_grid_csv.rs`). */
+function separatorOf(record: string): string {
+  return record.includes(';') ? ';' : record.includes('\t') ? '\t' : ',';
 }
 
 /**
- * Lee un CSV `x,y,v` en el navegador. Reglas:
- *  - separador coma; espacios alrededor de cada celda; punto decimal; BOM, líneas en blanco y líneas que empiezan con `#` se ignoran;
- *  - una primera fila con las tres celdas no numéricas es el encabezado (se omite); cualquier otra fila no numérica es un error;
- *  - exactamente 3 celdas por fila y valores finitos. Los errores dicen la línea (1 = la primera del archivo).
- * Las reglas de los puntos (≥ 3 no colineales, sin duplicados) las comprueba `checkPoreGridPoints`.
+ * Lee el CSV `x,y,v` de una grilla en el navegador, con las reglas del lector de la CLI y el wheel (`pore_grid_csv.rs`, F10.4 y F10.10) y del importador
+ * general (`io/csv.ts`):
+ *  - el separador es el del primer registro (`;`, tabulación o coma) y vale para todo el archivo; espacios alrededor de cada celda;
+ *  - la coma decimal (`0,5`) solo se lee con `;` o tabulación, nunca con la coma como separador; sin separador de miles;
+ *  - un BOM, el CRLF, las líneas en blanco y las que empiezan con `#` se ignoran; el archivo no pasa de 2 MB;
+ *  - el primer registro es el encabezado si ninguna de sus celdas es un número, y entonces debe ser `x`, `y`, `v` (sin distinguir mayúsculas); una fila con
+ *    algún número es un dato, así que un error de tipeo en un número es un error de su columna y no un encabezado silencioso;
+ *  - exactamente 3 celdas por fila y valores finitos. Los errores dicen la línea (1 = la primera del archivo, contando comentarios y líneas en blanco).
+ * El lector de Rust se detiene en el primer error; este los lista todos y el primero es el suyo. Las reglas de los puntos (≥ 3 no colineales, sin
+ * duplicados) las comprueba `checkPoreGridPoints`.
  */
 export function parsePoreGridCsv(text: string): CsvParse {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+  if (text.length > MAX_PORE_GRID_CSV_BYTES || new TextEncoder().encode(text).length > MAX_PORE_GRID_CSV_BYTES) {
+    return { ok: false, errors: ['El archivo CSV supera el límite de 2 MB.'] };
+  }
+  const lines = text.replace(/^\uFEFF/, '').split('\n');
   const errors: string[] = [];
   const points: PoreGridPoint[] = [];
   let header = false;
-  let firstData = true;
+  let separator: string | null = null;
   lines.forEach((raw, i) => {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) return;
-    const cells = line.split(',');
-    const nums = cells.map(parseNumber);
-    if (firstData) {
-      firstData = false;
-      if (cells.length === 3 && nums.every((v) => v === null) && !cells.some((c) => c.trim() === '')) {
-        header = true;
-        return;
-      }
-    }
-    if (cells.length !== 3) {
-      errors.push(`Línea ${i + 1}: se esperan 3 columnas x,y,v separadas por coma, y hay ${cells.length}.`);
+    const record = raw.replace(/\r+$/, '');
+    const trimmed = record.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) return;
+    const first = separator === null;
+    separator ??= separatorOf(record);
+    const sep = separator;
+    const cells = record.split(sep).map((c) => c.trim());
+    const nums = cells.map((c) => parseCell(c, sep));
+    if (first && nums.every((v) => v === null)) {
+      if (cells.length === 3 && cells.map((c) => c.toLowerCase()).join(',') === 'x,y,v') header = true;
+      else errors.push(`Línea ${i + 1}: el encabezado debe ser x,y,v (o no haber encabezado), no «${trimmed}».`);
       return;
     }
-    const bad = (['x', 'y', 'v'] as const).filter((_, k) => nums[k] === null);
+    if (cells.length !== 3) {
+      errors.push(`Línea ${i + 1}: se esperan 3 columnas x,y,v y hay ${cells.length}.`);
+      return;
+    }
+    const bad = (['x', 'y', 'v'] as const).filter((_, k) => nums[k] === null || Number.isNaN(nums[k]));
     if (bad.length > 0) {
-      errors.push(`Línea ${i + 1}: ${bad.length === 1 ? 'la columna' : 'las columnas'} ${bad.join(', ')} no ${bad.length === 1 ? 'es un número finito' : 'son números finitos'} («${line}»).`);
+      errors.push(`Línea ${i + 1}: ${bad.length === 1 ? 'la columna' : 'las columnas'} ${bad.join(', ')} no ${bad.length === 1 ? 'es un número finito' : 'son números finitos'} («${trimmed}»).`);
       return;
     }
     points.push([nums[0]!, nums[1]!, nums[2]!]);

@@ -149,8 +149,9 @@ export function PoreGridsSection({ store }: { store: EditorStore }) {
       <fieldset className="ep-card ep-grid-import">
         <legend>Importar grilla desde CSV</legend>
         <p className="muted small">
-          Un archivo con tres columnas <code>x,y,v</code> separadas por coma, punto decimal y, opcionalmente, una primera fila de encabezado. Mínimo 3 puntos no
-          colineales, finitos y sin dos con el mismo (x, y). La coordenada x e y están en {u.length}.
+          Un archivo con tres columnas <code>x,y,v</code> separadas por coma, punto y coma o tabulación (la coma decimal solo con punto y coma o tabulación) y,
+          opcionalmente, una primera fila de encabezado <code>x,y,v</code>; las líneas que empiezan con <code>#</code> se ignoran y el archivo no pasa de 2 MB. Mínimo 3
+          puntos no colineales, finitos y sin dos con el mismo (x, y). La coordenada x e y están en {u.length}.
         </p>
         <label className="field ep-field">
           <span>Archivo CSV</span>

@@ -43,6 +43,8 @@ import {
   variableStats,
   variableStatsText,
   targetOfForm,
+  waterLineOptions,
+  withWaterLine,
   variableToForm,
   type TargetKind,
   type VariableForm,
@@ -213,7 +215,7 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
   const vb = `${BASE}/variables/${index}`;
   const mine = issues.filter((i) => i.path.startsWith(`${vb}/`) || i.path === vb);
   // Los campos que ya muestran su propio error (E19d.9, R-U-08): ni el selector de distribución ni los de material y parámetro lo repiten en la lista de la tarjeta.
-  const fieldPaths = new Set([`${vb}/id`, `${vb}/dist`, `${vb}/target/material`, `${vb}/target/param`, `${vb}/sd`, `${vb}/min`, `${vb}/max`]);
+  const fieldPaths = new Set([`${vb}/id`, `${vb}/dist`, `${vb}/target/material`, `${vb}/target/param`, `${vb}/target/piezometric`, `${vb}/sd`, `${vb}/min`, `${vb}/max`]);
   const cardErrors = Object.fromEntries(mine.filter((i) => !fieldPaths.has(i.path)).map((i) => [i.path, i.text]));
   const commitWith = (next: VariableForm): void => {
     const r = variableFromForm(next);
@@ -234,6 +236,10 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
   if (form.kind === 'material' && form.param !== '' && !params.some((p) => p.value === form.param)) {
     params.push({ value: form.param, label: `${form.param} (no admitido)`, disabled: false });
   }
+  // F10.9: con líneas con nombre (o una ya elegida) el desplazamiento dice cuál línea se mueve; sin elección, la línea por defecto como en la v0.9.
+  const lineOptions = waterLineOptions(doc, spec, index);
+  if (form.piezometric !== undefined && !lineOptions.some((o) => o.value === form.piezometric)) lineOptions.push({ value: form.piezometric, label: `Línea «${form.piezometric}» (no existe)`, disabled: false });
+  const showLines = form.kind === 'water' && (lineOptions.length > 1 || form.piezometric !== undefined);
   const isSd = form.dist === 'normal' || form.dist === 'lognormal';
   const statsText = variableStatsText(stats, form.dist, unit ?? '');
   const hasSource = (variable.source ?? '').trim() !== '';
@@ -263,11 +269,25 @@ function VariableCard({ store, doc, spec, index, issues, onRemove }: {
           hint={PROB_HELP.target}
           onChange={(v) => {
             const kind = v as TargetKind;
+            // La primera línea libre: la de por defecto si se puede y, si no, la primera con nombre.
+            const piezometric = kind === 'water' ? waterLineOptions(doc, spec, index).find((o) => !o.disabled)?.value : undefined;
             const material = kind === 'material' ? (doc.materials.find((m) => paramOptions(doc, spec, m.id, index).some((o) => !o.disabled))?.id ?? doc.materials[0]?.id ?? '') : '';
             const param = kind === 'material' ? (paramOptions(doc, spec, material, index).find((o) => !o.disabled)?.value ?? '') : '';
-            change(retarget({ ...form, kind, material, param }, doc));
+            change(retarget(withWaterLine({ ...form, kind, material, param }, piezometric), doc));
           }}
         />
+        {showLines ? (
+          <SelectField
+            label="Línea piezométrica"
+            scope={scope}
+            path={`${vb}/target/piezometric`}
+            value={form.piezometric ?? ''}
+            options={lineOptions}
+            hint={PROB_HELP.piezometric}
+            error={at(issues, `${vb}/target/piezometric`)}
+            onChange={(id) => change(retarget(withWaterLine(form, id), doc))}
+          />
+        ) : null}
         {form.kind === 'material' ? (
           <>
             <SelectField
