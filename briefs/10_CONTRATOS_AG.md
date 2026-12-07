@@ -870,3 +870,39 @@ INCONCLUSO sin defecto de cálculo (T-02 cerrado, incluida la ruta global M4); M
      `min_width` por delante de un nodo, con la lente en la dovela que empieza en ese nodo.
    - **H-04 (`float_roundtrip`):** queda fuera de W2. Se registra como ola transversal (identidad, oráculos Python,
      re-lectura de informes).
+
+### E20n · Pistas paralelas y enrutamiento desde el 7-dic-2026
+
+Pedido del usuario: paralelizar para evitar cuellos de botella y privilegiar tareas pequeñas delegadas a Sonnet,
+usando el máximo de subagentes posible. Reemplaza el enrutamiento y los topes de F10.12.
+
+1. **Enrutamiento.**
+   - Código: Sonnet.
+   - Tareas simples: Haiku.
+   - Revisiones: Terra y, si se corta por cuota, MiniMax-M4 termina desde el informe parcial.
+2. **Paralelismo.**
+   - Hasta `delegation.max_concurrent_children` subagentes a la vez (hoy 6), varios de ellos Sonnet.
+   - Cada pista es pequeña y tiene una superficie de archivos propia, su worktree y su rama `ag-<pista>` desde
+     `ag-integracion`.
+   - En los archivos compartidos, una pista solo agrega: no reformatea, no reordena y no renombra.
+3. **Procesos pesados.**
+   - Hasta 4 compilaciones de Cargo a la vez, con `CARGO_BUILD_JOBS=2` cada una.
+   - Las pistas web no compilan Rust: reutilizan el WASM y el CLI de la integración.
+   - Vitest corre con `--maxWorkers=4`.
+4. **Verificación proporcional.**
+   - Física del motor (W1a, W1b-g, W1b-b): puertas completas del coordinador y revisión externa por ola.
+   - Web, herramientas, verificación e higiene:
+     - verificación acotada del coordinador por rama: diff, puertas de la superficie y una comprobación funcional;
+     - puertas completas una vez por lote integrado;
+     - una revisión externa conjunta en el cierre del bloque (F10.12).
+5. **Pistas.**
+
+   | pista | contenido | depende de | superficie propia |
+   |---|---|---|---|
+   | W1a | F10.2–F10.6, F10.8 y D1 | — | `ogs-core` (presión de poros, rebanado y refuerzos), docs de formato y limitaciones |
+   | T1 | `ogs pore-grid` y `pore_grid_from_csv` (F10.10) | — | `ogs-cli`, `ogs-py` |
+   | V1a | arnés v0.10 → cSlope y batería minera, fase A (F10.11) | — | `verification/harness`, `verification/differential` |
+   | WEB-agua | panel de agua: líneas con nombre y grillas CSV (F10.10) | — | panel de agua, lienzo del agua, acciones `water.*` |
+   | WEB-mat | fuente de u, Hu, B̄, relleno y envolvente R del material; `udl` con exceso (F10.10, E20b §1) | — | panel de materiales, panel de cargas, acciones de material y de carga |
+   | WEB-rd | desembalse: entrada en el análisis y tarjeta de resultados (E20b, WC) | — | panel de análisis, tarjeta de resultados del desembalse |
+   | después | WEB-informe (informe, PDF y CSV del agua, `pore_excess`); WEB-avisos (traducción, navegación y versiones como tuplas); HIG (higiene); M2 F10.9 (tras W1a); W1b-g y W1b-b en paralelo entre sí (tras W1a); V1b, la fase B con el motor (tras W1a y W1b) | | |
