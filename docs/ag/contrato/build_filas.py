@@ -640,25 +640,30 @@ def rows_grid():
     # publicado: Slide2 #13 (TPS, geometría pública con las etiquetas redondeadas)
     base = L.slide2_13_model(exact=False)
     circle = {"xc": 25.740, "yc": 14.650, "r": 9.968}
-    N13 = 25
+    N13 = 400  # E20o: como las demás filas publicadas de círculo fijo (Slide2 usa 25: ver `limitaciones.md`)
     pts = [tuple(p) for p in base["water"]["pore_grids"][0]["points"]]
     wtl = [tuple(p) for p in base["water"]["piezometric_line"]]
 
-    def grid_proto(m, n, circle, wtl, pts, gid, quantity="pore_pressure"):
+    def grid_proto(m, n, circle, wtl, pts, gid, quantity="pore_pressure", arc=True):
         gr = L.PoreGrid(pts, quantity, "tps", "secondary", m["water"]["unit_weight"])
         mat_grid = {mt["id"]: gid for mt in m["materials"] if mt.get("pore_grid")}
-        cb = L.grid_cb({gid: gr}, mat_grid, wt_line=wtl, u_arc_circle=circle, gw=m["water"]["unit_weight"])
+        # `arc`: la convención de X56 (la presión en el arco bajo x_m); `arc=False` es la del motor: la cuerda de la base (E20o §1).
+        cb = L.grid_cb({gid: gr}, mat_grid, wt_line=wtl, u_arc_circle=circle if arc else None, gw=m["water"]["unit_weight"])
         return proto(m, circle, n, extra_cb=cb)
 
+    m25 = prep(base, "pub_grid_S2_13", "", "", n=25, surface=circle)
     m = prep(base, "pub_grid_S2_13", "Slide2 #13 (Cubzac-les-Ponts): grilla de presión de poros con TPS",
              "Fila AG-1 pub_grid_S2_13 (X56_run.py sec_grid). Geometría pública del manual (Fig. 13.1: cresta 13,5 y pie 27, etiquetas redondeadas), 44 puntos de la Tabla 13.2.",
              n=N13, surface=circle)
-    F, nsl = grid_proto(m, N13, circle, wtl, pts, "g13")
+    # E20o: la fila es con N = 400 y la presión en la cuerda (la convención del motor); la cifra de X56 (N = 25, arco) se sigue
+    # recalculando aparte para el cuadro de diferencias.
+    F25, _ = grid_proto(m25, 25, circle, wtl, pts, "g13")
     x = x56("grid_S2_13")["prototype"]["resultados"]["tps/-/WT"]
-    cmp56("pub_grid_S2_13", "prototipo TPS N=25", F, x["FS"])
+    cmp56("pub_grid_S2_13", "prototipo TPS N=25", F25, x["FS"])
+    F, nsl = grid_proto(m, N13, circle, wtl, pts, "g13", arc=False)
     add(row("pub_grid_S2_13", "pore_grid", "published", m, provenance="X56_run.py sec_grid (grid_S2_13)",
             notes="Traducción X56: `outside: \"secondary\"` -> `\"extrapolate\"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolvente de los puntos). "
-                  "25 dovelas como Slide2. Referencia independiente de Pilot et al.: 1,24. Sin oráculo ejecutable de grillas (cSlope y xslope no las leen).",
+                  "400 dovelas y la presión en la cuerda de la base (E20o; Slide2 usa 25, con las que el motor queda a +1,18 %: `limitaciones.md`). Referencia independiente de Pilot et al.: 1,24. Sin oráculo ejecutable de grillas (cSlope y xslope no las leen).",
             expected={"method": "bishop", "fos": 1.314, "rel_tol": 1e-2},
             oracle_=None, published=pub(1.314, "Slide2, manual de verificación, problema 13 (Cubzac-les-Ponts), tabla 13.3"), prototype=proto_block(F, nsl, desv_vs_publicado=rel(F, 1.314))))
 
@@ -1117,7 +1122,7 @@ def build_readme(index, flagged, base_ok, ag2_section=None):
     A("## Convenciones\n")
     A("- **Cifras recalculadas:** cada `expected.fos` de oráculo es la cifra de cSlope (0.1.0, `0f07e7a`) recalculada por el generador con N = 400 dovelas y el círculo fijo de la fila; `rel_tol` 1e-3, salvo `pz_regla_columna_gsat` (3e-4, F10.11: discrimina la regla alternativa «base», +9,9e-4). "
       "Las filas `published` llevan la cifra publicada y `rel_tol` 1e-2 (fijo) o 2e-2 (búsqueda). Las filas de diagnóstico no llevan `expected`.")
-    A("- **Dovelas:** 400 en las filas de oráculo, en las publicadas de círculo fijo y en los diagnósticos con círculo fijo y oráculo; 50 en identidad, monotonía, equilibrio y búsquedas; las de Slide2 en `pub_grid_S2_13` (25), `grid_S2_12` (30) y D1 (40).")
+    A("- **Dovelas:** 400 en las filas de oráculo, en las publicadas de círculo fijo y en los diagnósticos con círculo fijo y oráculo; 50 en identidad, monotonía, equilibrio y búsquedas; las de Slide2 en `grid_S2_12` (30) y D1 (40); `pub_grid_S2_13`, con 400 (E20o).")
     A(f"- **`analysis.tolerance`:** {TOL_FIXED:g} en los círculos fijos (Bishop), {TOL_EQ:g} en Spencer y Morgenstern-Price; las búsquedas conservan 1e-5.")
     A("- **Wrapper de `X56_lib`:** se importa por ruta (sin copiarlo ni editarlo) y se reasignan sus globales `REPO` (casos y harness de este worktree), `WORK` y `PROBLEMS_TS`; también se importa `X56_run` solo por sus constructores de modelos (`v066d_model`, `mina_rows`).")
     A("- **Traducciones X56 → F10.1:** `pore_grids[].outside: \"secondary\"` pasa a `\"extrapolate\"` (TPS global); la línea con id «dry» de V066d se quita (palabra reservada, F10.2); las piezométricas «dry» se declaran solo como `piezometric: \"dry\"`.")

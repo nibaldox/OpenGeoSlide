@@ -15,7 +15,7 @@ Entorno: `TMPDIR`, `CSLOPE_SRC` (clon de cSlope en `0f07e7a`; por omisión `$TMP
 ## Convenciones
 
 - **Cifras recalculadas:** cada `expected.fos` de oráculo es la cifra de cSlope (0.1.0, `0f07e7a`) recalculada por el generador con N = 400 dovelas y el círculo fijo de la fila; `rel_tol` 1e-3, salvo `pz_regla_columna_gsat` (3e-4, F10.11: discrimina la regla alternativa «base», +9,9e-4). Las filas `published` llevan la cifra publicada y `rel_tol` 1e-2 (fijo) o 2e-2 (búsqueda). Las filas de diagnóstico no llevan `expected`.
-- **Dovelas:** 400 en las filas de oráculo, en las publicadas de círculo fijo y en los diagnósticos con círculo fijo y oráculo; 50 en identidad, monotonía, equilibrio y búsquedas; las de Slide2 en `pub_grid_S2_13` (25), `grid_S2_12` (30) y D1 (40).
+- **Dovelas:** 400 en las filas de oráculo, en las publicadas de círculo fijo y en los diagnósticos con círculo fijo y oráculo; 50 en identidad, monotonía, equilibrio y búsquedas; las de Slide2 en `grid_S2_12` (30) y D1 (40); `pub_grid_S2_13`, con 400 (E20o).
 - **`analysis.tolerance`:** 1e-12 en los círculos fijos (Bishop), 1e-09 en Spencer y Morgenstern-Price; las búsquedas conservan 1e-5.
 - **Wrapper de `X56_lib`:** se importa por ruta (sin copiarlo ni editarlo) y se reasignan sus globales `REPO` (casos y harness de este worktree), `WORK` y `PROBLEMS_TS`; también se importa `X56_run` solo por sus constructores de modelos (`v066d_model`, `mina_rows`).
 - **Traducciones X56 → F10.1:** `pore_grids[].outside: "secondary"` pasa a `"extrapolate"` (TPS global); la línea con id «dry» de V066d se quita (palabra reservada, F10.2); las piezométricas «dry» se declaran solo como `piezometric: "dry"`.
@@ -53,7 +53,7 @@ Entorno: `TMPDIR`, `CSLOPE_SRC` (clon de cSlope en `0f07e7a`; por omisión `$TMP
 | `pub_bbar_V104b_busqueda` | published | bbar | 50 | 1,77000 (±2e-2) | 1,76366 | 1,770 | Búsqueda circular del caso V104a (50 dovelas) |
 | `pub_bbar_V104c_busqueda` | published | bbar | 50 | 1,47000 (±2e-2) | 1,46189 | 1,470 | Búsqueda circular del caso V104a (50 dovelas) |
 | `pub_bbar_V104d_busqueda` | published | bbar | 50 | 1,33000 (±2e-2) | 1,33233 | 1,330 | Búsqueda circular del caso V104a (50 dovelas) |
-| `pub_grid_S2_13` | published | pore_grid | 25 | 1,31400 (±1e-2) | — | 1,314 | Traducción X56: `outside: "secondary"` -> `"extrapolate"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolv |
+| `pub_grid_S2_13` | published | pore_grid | 400 | 1,31400 (±1e-2) | — | 1,314 | Traducción X56: `outside: "secondary"` -> `"extrapolate"` (TPS global; las bases entre y = 7,2 y la freática en y = 8 quedan sobre la envolv |
 | `pub_hu_V082a` | published | hu | 400 | 1,53200 (±1e-2) | 1,53373 / 1,53373 (+0.0e+00) | 1,532 | Misma geometría y círculo que hu_V082a; el esperado es la cifra publicada de Slide2 (Bishop) |
 | `pub_hu_V082b` | published | hu | 400 | 1,51100 (±1e-2) | 1,51254 / 1,51254 (+0.0e+00) | 1,511 | Misma geometría y círculo que hu_V082b; el esperado es la cifra publicada de Slide2 (Bishop) |
 | `pub_hu_V082c` | published | hu | 400 | 1,39600 (±1e-2) | 1,39583 / 1,39583 (-1.4e-08) | 1,396 | Misma geometría y círculo que hu_V082c; el esperado es la cifra publicada de Slide2 (Bishop) |

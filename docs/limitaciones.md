@@ -723,7 +723,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   (en el problema #13, 1,3295 con 25 dovelas, 1,3256 con 30 y 1,3249 con 400): a N = 400 la diferencia con el publicado es la
   medida de X56, +0,84 %. El prototipo de X56 consulta la grilla en el punto del **arco** bajo `x_m` (`u_arc`) y da 1,3250 con 25
   dovelas (+0,84 %); con la cuerda, como el motor, el mismo prototipo da 1,32954 con 25 dovelas, el valor del motor a 1e-13.
-  Con las 25 dovelas de la fila, el motor queda a +1,18 % del publicado (1,314), fuera de su tolerancia de 1 %.
+  La fila `pub_grid_S2_13` se genera con **N = 400** (E20o), como las demás filas publicadas de círculo fijo, y cita tres cifras
+  frente al publicado de Slide2 (1,314): con las 25 dovelas de Slide2 el motor da 1,3295 (**+1,18 %**, fuera del 1 % de la fila, que
+  no se ajusta); con 400 dovelas da 1,3249 (**+0,83 %**, dentro); y la referencia independiente de Pilot et al. es 1,24. El
+  prototipo de X56 con la consulta en la cuerda y N = 400 da lo mismo que el motor (1,32489, a 1e-9).
 - **Caras entre dovelas y refuerzos.** Un consumidor que lee un punto (no la base de una dovela) no tiene canal de errores ni de
   avisos: una consulta sin respuesta da una presión no finita (nunca cero) y no se cuenta para el aviso
   `pore_grid_extrapolated`, que cuenta solo las bases. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
