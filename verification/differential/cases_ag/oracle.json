@@ -1,0 +1,152 @@
+{
+  "source": "cslope 0.1.0 mediante ogs_to_cslope",
+  "fixed_max_rel": 0.005,
+  "search_max_rel": 0.01,
+  "no_solution": [],
+  "rows": [
+    {
+      "id": "AG-PZ-2U",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.436296405457885,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-2U",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.4362963949418346,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-2U",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.427367635778867,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-2U",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.427531309853014,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-SECA",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.3736854489488037,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-SECA",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.3736854568855474,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-SECA",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.3744427857022856,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-PZ-SECA",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.3744444128323188,
+      "converged": true,
+      "warnings": [
+        "negative-effective-normal"
+      ]
+    },
+    {
+      "id": "AG-BB-BOT",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.1250026886463942,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-BB-BOT",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.1520670737730816,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-BB-BOT",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.1263777837601876,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-BB-BOT",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.1529408189464705,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-HU-FREATICA",
+      "method": "bishop",
+      "kind": "search",
+      "fos": 1.253562644278444,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-HU-FREATICA",
+      "method": "bishop",
+      "kind": "fixed",
+      "fos": 1.2535626442274943,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-HU-FREATICA",
+      "method": "spencer",
+      "kind": "search",
+      "fos": 1.2489180561100206,
+      "converged": true,
+      "warnings": []
+    },
+    {
+      "id": "AG-HU-FREATICA",
+      "method": "spencer",
+      "kind": "fixed",
+      "fos": 1.2491056876291862,
+      "converged": true,
+      "warnings": []
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "meta": {
+    "id": "AG-PZ-SECA",
+    "title": "Pared con una unidad seca y lago de rajo",
+    "notes": "Unidad D seca (piezometric: dry) sobre C con la línea por defecto: el lago de 12 m sobre el piso sube como freática dentro de la pared. El agua embalsada sale de la línea por defecto (A3). F10.11 punto 3; geometría sintética de build_ag.py."
+  },
+  "units": "SI",
+  "materials": [
+    {
+      "id": "unidad_D",
+      "name": "Unidad D, roca oxidada drenada",
+      "model": "mohr_coulomb",
+      "unit_weight": 25.0,
+      "unit_weight_sat": 25.8,
+      "cohesion": 120.0,
+      "friction_angle": 36.0,
+      "ru": null,
+      "piezometric": "dry"
+    },
+    {
+      "id": "unidad_C",
+      "name": "Unidad C, roca alterada",
+      "model": "mohr_coulomb",
+      "unit_weight": 23.0,
+      "unit_weight_sat": 24.0,
+      "cohesion": 60.0,
+      "friction_angle": 28.0,
+      "ru": null
+    }
+  ],
+  "regions": [
+    {
+      "material": "unidad_D",
+      "polygon": [
+        [
+          62.0,
+          22.0
+        ],
+        [
+          95.0,
+          55.0
+        ],
+        [
+          260.0,
+          55.0
+        ],
+        [
+          260.0,
+          22.0
+        ]
+      ]
+    },
+    {
+      "material": "unidad_C",
+      "polygon": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          40.0,
+          0.0
+        ],
+        [
+          62.0,
+          22.0
+        ],
+        [
+          260.0,
+          22.0
+        ],
+        [
+          260.0,
+          -60.0
+        ],
+        [
+          0.0,
+          -60.0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.807,
+    "piezometric_line": [
+      [
+        0.0,
+        12.0
+      ],
+      [
+        55.0,
+        12.0
+      ],
+      [
+        85.0,
+        37.0
+      ],
+      [
+        150.0,
+        50.0
+      ],
+      [
+        260.0,
+        53.0
+      ]
+    ]
+  },
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop",
+      "spencer"
+    ],
+    "slices": 50,
+    "tolerance": 1e-05,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "search": {
+      "type": "circular_entry_exit",
+      "n_entry": 20,
+      "n_exit": 20,
+      "n_radius": 20,
+      "max_radius_factor": 5.0,
+      "min_width": null,
+      "refine": true,
+      "entry": [
+        130.0,
+        160.0
+      ],
+      "exit": [
+        48.0,
+        80.0
+      ]
+    },
+    "surface": {
+      "type": "circle",
+      "xc": 60.621926,
+      "yc": 81.010683,
+      "r": 74.093676
+    }
+  }
+}
