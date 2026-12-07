@@ -1,4 +1,4 @@
-// AG WEB-csv (briefs/AG_WEB_csv.md): botón «Exportar CSV del desembalse» del menú Exportar del editor.
+// AG WEB-csv (briefs/AG_WEB_csv.md): botón «Exportar desembalse (CSV)» del menú Exportar del editor.
 // Precedente: «Exportar fuerzas de refuerzos (CSV)» (aparece solo si el cálculo trae el bloque; mismas condiciones de `canExport`).
 // El editor no se monta en vitest (entorno node): la lógica de la descarga vive en `rapidDrawdownDownload` (reportInput.ts), que se prueba aquí,
 // y la prueba de fuentes comprueba que EditorApp la usa con el patrón de los otros botones.
@@ -93,14 +93,14 @@ describe('EditorApp: el botón del menú Exportar (fuentes)', () => {
     expect(imp).toContain('rapidDrawdownDownload');
   });
 
-  it('el botón «Exportar CSV del desembalse» solo se pinta si el cálculo trae desembalse, con las condiciones y la accesibilidad de los otros', () => {
-    expect(menuBody).toMatch(/engine\.run && hasRapidDrawdown\(engine\.run\.report\.results\) \? \(\s*<button type="button" onClick=\{exportDrawdown\} disabled=\{!canExport\} title=\{exportBlockedTitle\} aria-describedby=\{exportDescribedBy\}>\s*Exportar CSV del desembalse\s*<\/button>\s*\) : null/);
+  it('el botón «Exportar desembalse (CSV)» solo se pinta si el cálculo trae desembalse, con las condiciones y la accesibilidad de los otros', () => {
+    expect(menuBody).toMatch(/engine\.run && hasRapidDrawdown\(engine\.run\.report\.results\) \? \(\s*<button type="button" onClick=\{exportDrawdown\} disabled=\{!canExport\} title=\{exportBlockedTitle\} aria-describedby=\{exportDescribedBy\}>\s*Exportar desembalse \(CSV\)\s*<\/button>\s*\) : null/);
   });
 
   it('va después del de fuerzas de refuerzos y antes de los probabilistas (junto a las otras exportaciones CSV)', () => {
     const at = (s: string): number => menuBody.indexOf(s);
-    expect(at('Exportar CSV del desembalse')).toBeGreaterThan(at('Exportar fuerzas de refuerzos (CSV)'));
-    expect(at('Exportar CSV del desembalse')).toBeLessThan(at('Exportar sensibilidad (CSV)'));
+    expect(at('Exportar desembalse (CSV)')).toBeGreaterThan(at('Exportar fuerzas de refuerzos (CSV)'));
+    expect(at('Exportar desembalse (CSV)')).toBeLessThan(at('Exportar sensibilidad (CSV)'));
   });
 
   it('el manejador sale sin borradores, sin cálculo vigente o sin desembalse, y descarga con downloadText', () => {

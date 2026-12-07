@@ -1097,7 +1097,7 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
         ) : null}
         {engine.run && hasRapidDrawdown(engine.run.report.results) ? (
           <button type="button" onClick={exportDrawdown} disabled={!canExport} title={exportBlockedTitle} aria-describedby={exportDescribedBy}>
-            Exportar CSV del desembalse
+            Exportar desembalse (CSV)
           </button>
         ) : null}
         {hasSensitivity(engine.run?.report.probabilistic) ? (
