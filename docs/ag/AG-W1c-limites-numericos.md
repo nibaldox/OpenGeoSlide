@@ -151,12 +151,12 @@ norma ni de `g`, y estos barridos no prueban que ninguna otra familia de datos l
 dos fuentes de error que la estimación no veía (el redondeo del lado derecho y del bloque polinómico) ahora están en
 el residuo exacto, y que el resto lo cubre la estimación y se rechaza si no alcanza.
 
-**Límites que se conservan.** (i) Con un rango pequeño sobre un nivel alto (`100 + 1e-6·x`) la grilla se rechaza al
-construir cuando `½·espaciado(f64)` del nivel supera `1e-9·rango` («por debajo de la resolución de f64… cambia de
+**Límites que se conservan.** (i) Con un rango pequeño sobre un nivel alto (un rango de `1e-6` sobre el nivel `100`; con `1e-5` se
+acepta) la grilla se rechaza al construir cuando `½·espaciado(f64)` del nivel supera `1e-9·rango` («por debajo de la resolución de f64… cambia de
 unidades o usa tin»): es la cuantización inevitable y no un error. (ii) Un rango igual a `f64::MAX` (`0 … f64::MAX`) se
 rechaza en el primer nodo («fuera del dominio numérico seguro»): la escala máxima `2^1023` queda por debajo del rango y
-la reconstrucción del valor no es finita. (iii) El nodo lejano con `dy = 1e-7` (valores `~512`, coordenadas `~1000`) se
-rechaza, con su cota o por mal condicionado, sin devolver valor. (iv) Tres puntos casi colineales a ruido de `f64`
+el valor o su cota resulta no finito. (iii) El nodo lejano con `dy = 1e-7` (valores `~512`, coordenadas `~1000`) se
+rechaza al construir por mal condicionado (`κ₁ ≈ 2e17`), sin devolver valor. (iv) Tres puntos casi colineales a ruido de `f64`
 pueden ser numéricamente singulares: se rechazan al construir con «el sistema de la spline es singular», que aquí sí
 describe la causa. (v) Una extrapolación remota (`q` a miles de veces el tamaño de la grilla) se evalúa con la
 misma cota por consulta: la acepta solo si cabe en `1e-9·rango`, y la spline exacta allí puede ser enorme y no
