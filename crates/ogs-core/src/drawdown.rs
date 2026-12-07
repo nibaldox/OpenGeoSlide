@@ -660,6 +660,10 @@ fn weight_line_if(active: bool, spec: &RapidDrawdown) -> Option<&[Point]> {
     active.then_some(spec.piezometric_line_before.as_slice())
 }
 
+/// Rounding allowance of the ordinates of a piece of a column in [`soil_weight_rule_active`]: 256 ULP, relative to the
+/// largest ordinate of the piece (the interpolation of an edge and the chord of a base differ by a few ULPs).
+const ORDINATE_ROUNDING: f64 = 256.0 * f64::EPSILON;
+
 /// E20g §3, E20l §1: the weight rule is active on a surface when some **soil column of that surface** has a piece of a
 /// material with a `unit_weight_sat` other than its `unit_weight`: only then can the line of before change the weight of
 /// a slice. A material that no region carries, or a region that no column of the surface crosses, never activates it:
@@ -674,6 +678,16 @@ fn weight_line_if(active: bool, spec: &RapidDrawdown) -> Option<&[Point]> {
 /// the final slices have; when it is active it only adds cuts. A column is read as the slicer reads it: at the midpoint of
 /// the slice, between the middle of its base and the ground (the very interval that `column_stress` weighs). Every
 /// candidate of a search decides with its own columns, so the activation never depends on the other candidates.
+///
+/// **Tolerance of the height (E20m §1).** A piece counts only if its height exceeds `max(pm.tol(), ORDINATE_ROUNDING ·
+/// |ordinates|)`. A slice whose chord is an edge of the region (a vertex on the arc and a crossing of the arc with the
+/// edge, or two crossings) has an overlap of exactly 0 with the material below the edge, and the ordinates of the column
+/// and of the base are computed along different roads, so the difference is one or a few ULPs, positive or negative at
+/// random: a strict `>` would turn the rounding of the interpolation into a re-cut of the whole surface. `pm.tol()` is
+/// the geometric tolerance of the model (E12c: `1e-9·scale`) and the one that `face_side` gives to a sliver of soil
+/// (V021: a layer thinner than the tolerance is float noise of a base on an interface, not soil); the relative term is
+/// for models far from the origin, where the ULP of the ordinates exceeds that tolerance. A piece above it is soil and
+/// activates the rule, as before.
 pub(crate) fn soil_weight_rule_active(pm: &PreparedModel, slices: &[Slice]) -> bool {
     let uses_sat = |m: &crate::strength::ResolvedMaterial| {
         m.unit_weight_sat.is_some_and(|gs| gs != m.unit_weight)
@@ -682,6 +696,7 @@ pub(crate) fn soil_weight_rule_active(pm: &PreparedModel, slices: &[Slice]) -> b
     if !pm.materials.iter().any(uses_sat) {
         return false;
     }
+    let tol = pm.tol();
     let (mut column, mut scratch) = (Vec::with_capacity(8), Vec::with_capacity(8));
     slices.iter().any(|s| {
         if methods::is_inert(s) {
@@ -691,7 +706,15 @@ pub(crate) fn soil_weight_rule_active(pm: &PreparedModel, slices: &[Slice]) -> b
         let y_base = 0.5 * (s.y_base_left + s.y_base_right);
         pm.column(x_mid, &mut column, &mut scratch);
         column.iter().any(|&(lo, hi, material)| {
-            hi.min(s.y_top_mid) > lo.max(y_base) && uses_sat(&pm.materials[material])
+            let (top, bottom) = (hi.min(s.y_top_mid), lo.max(y_base));
+            // The ordinates of the piece carry the rounding of their interpolation: a height of that size is not soil.
+            let ordinates = hi
+                .abs()
+                .max(lo.abs())
+                .max(y_base.abs())
+                .max(s.y_top_mid.abs());
+            top - bottom > tol.max(ORDINATE_ROUNDING * ordinates)
+                && uses_sat(&pm.materials[material])
         })
     })
 }
