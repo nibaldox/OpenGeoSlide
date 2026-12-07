@@ -1,7 +1,7 @@
 // AG WEB-avisos (F10.8): los motivos de «sin superficie válida» del bloque AG (`pore_grid_outside` y `rapid_drawdown_non_finite_strength`) se
 // traducen sin el código interno y con el consejo que lleva al control, como `tension_crack_not_reached` (E15l-16).
 import { describe, expect, it } from 'vitest';
-import { PORE_GRID_OUTSIDE_HINT, RD_NON_FINITE_HINT, engineSurfaceReason, humanizeEngineError } from './errors';
+import { CRACK_NOT_REACHED_HINT, PORE_GRID_OUTSIDE_HINT, RD_NON_FINITE_HINT, engineSurfaceReason, humanizeEngineError, isCrackNotReached } from './errors';
 
 // Los textos son los del motor (`pore_grid_outside_reason` en lib.rs y `require_finite` en drawdown.rs).
 const GRID_RAW = 'NoValidSurface: pore_grid_outside: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error)';
@@ -52,5 +52,51 @@ describe('engineSurfaceReason: el motivo, en el texto crudo del motor y en el ya
     expect(engineSurfaceReason('NoValidSurface: el círculo no corta el terreno')).toBeNull();
     expect(engineSurfaceReason('')).toBeNull();
     expect(engineSurfaceReason('NoValidSurface: tension_crack_not_reached: x')).toBeNull();
+  });
+});
+
+// O-pre (revisión L, casos 3 y 4 de `errors_probe_run.ts`): en la forma de búsqueda el código va al final del paréntesis (`, pore_grid_outside)`) y,
+// con la grieta y la grilla a la vez, los dos consejos acompañan al texto. Los textos son los de `search_failure_message` (lib.rs).
+const SEARCH_HEAD = 'NoValidSurface: la búsqueda con bishop no encontró ninguna superficie convergida';
+const GRID_SEARCH_RAW = `${SEARCH_HEAD} (1 evaluada, 0 válidas; 1 queda fuera de la envolvente de una grilla de presiones, pore_grid_outside)`;
+const BOTH_SEARCH_RAW = `${SEARCH_HEAD} (2 evaluadas, 0 válidas; 1 no alcanza la grieta de tracción, tension_crack_not_reached; 1 queda fuera de la envolvente de una grilla de presiones, pore_grid_outside)`;
+const CRACK_SEARCH_RAW = `${SEARCH_HEAD} (1 evaluada, 0 válidas; 1 no alcanza la grieta de tracción, tension_crack_not_reached)`;
+
+describe('humanizeEngineError: el código al final del paréntesis de la búsqueda (O-pre)', () => {
+  it('pore_grid_outside en la forma de búsqueda: sin el código y con el consejo de la grilla', () => {
+    const text = humanizeEngineError(GRID_SEARCH_RAW);
+    expect(text).not.toContain('pore_grid_outside');
+    expect(text).toBe(
+      'No hay ninguna superficie de deslizamiento válida: la búsqueda con bishop no encontró ninguna superficie convergida ' +
+        `(1 evaluada, 0 válidas; 1 queda fuera de la envolvente de una grilla de presiones). ${PORE_GRID_OUTSIDE_HINT}`,
+    );
+    expect(isCrackNotReached(text)).toBe(false);
+    expect(engineSurfaceReason(text)).toBe('pore_grid_outside');
+  });
+
+  it('con la grieta y la grilla a la vez: sin los dos códigos y con los dos consejos, el de la grieta primero (el orden del motor)', () => {
+    const text = humanizeEngineError(BOTH_SEARCH_RAW);
+    expect(text).not.toContain('pore_grid_outside');
+    expect(text).not.toContain('tension_crack_not_reached');
+    expect(text).toBe(
+      'No hay ninguna superficie de deslizamiento válida: la búsqueda con bishop no encontró ninguna superficie convergida ' +
+        '(2 evaluadas, 0 válidas; 1 no alcanza la grieta de tracción; 1 queda fuera de la envolvente de una grilla de presiones). ' +
+        `${CRACK_NOT_REACHED_HINT} ${PORE_GRID_OUTSIDE_HINT}`,
+    );
+    expect(isCrackNotReached(text)).toBe(true);
+    expect(engineSurfaceReason(text)).toBe('pore_grid_outside');
+  });
+
+  it('solo con la grieta no cambia', () => {
+    expect(humanizeEngineError(CRACK_SEARCH_RAW)).toBe(
+      'No hay ninguna superficie de deslizamiento válida: la búsqueda con bishop no encontró ninguna superficie convergida ' +
+        `(1 evaluada, 0 válidas; 1 no alcanza la grieta de tracción). ${CRACK_NOT_REACHED_HINT}`,
+    );
+  });
+
+  it('la forma de prefijo de la grilla no cambia', () => {
+    expect(humanizeEngineError(GRID_RAW)).toBe(
+      `No hay ninguna superficie de deslizamiento válida: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error). ${PORE_GRID_OUTSIDE_HINT}`,
+    );
   });
 });
