@@ -936,10 +936,7 @@ fn the_stubs_are_reached_only_with_their_field() {
             "dry",
             Box::new(|m| m["materials"][0]["piezometric"] = json!("dry")),
         ),
-        (
-            "hu 0.5",
-            Box::new(|m| m["materials"][0]["hu"] = json!(0.5)),
-        ),
+        ("hu 0.5", Box::new(|m| m["materials"][0]["hu"] = json!(0.5))),
         (
             "hu auto",
             Box::new(|m| m["materials"][0]["hu"] = json!("auto")),

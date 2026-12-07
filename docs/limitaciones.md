@@ -677,6 +677,27 @@ que usar solo el suelo (X21, pregunta 7). **No se puede verificar contra el orá
 de la línea de agua del material, una convención distinta que OpenGeoSlide no puede expresar, porque aquí `ru`
 reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado verificado. El arrancamiento `interface` no cambia: su `σ′v` en un material con `ru` no cuenta el agua libre (E14o-4).
 
+### Presión de poros por material (formato 0.10): tres diferencias declaradas
+
+- **El peso saturado «por tramo» (F10.2.5) difiere de Slide2.** En OpenGeoSlide cada tramo de la columna (región ∩ dovela) de un
+  material con `unit_weight_sat` pesa γsat bajo la línea **de su propio material**. Según la base de conocimientos de Slide2, el
+  peso saturado se distingue solo respecto del *Water Table* (la línea por defecto). Las dos reglas coinciden siempre que no haya
+  líneas propias, o que γsat = γ. La regla adoptada es la que el oráculo (cSlope, `slices.rs` 539-565) puede verificar y la que
+  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +6,9e-5 de cSlope y la alternativa «la línea del
+  material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
+- **El agua libre (A3) solo sale de la línea por defecto.** Una línea de material nunca crea agua embalsada, como Slide2 y a
+  diferencia de cSlope, que saca el agua libre de la línea del material de la superficie. En el conflicto medido (fila
+  `pz_agua_libre_A3`, una línea propia sobre el terreno bajo un estanque de la línea por defecto) cSlope da FS 0,94931 y
+  OpenGeoSlide 0,96826: **+2,0 %**. Cuando el estanque cae sobre una base con línea propia, `dry` o grilla, el informe lleva el
+  aviso informativo `pond_vs_material_line`.
+- **Pilote de Ito-Matsui con `ru` bajo agua embalsada (D1, E20a §1).** Hasta la 0.9 el pilote tomaba `σ′v = σ_total − ru·σ_suelo`,
+  con el peso del agua embalsada en `σ_total` y sin su `u`; el rebanado toma `(1 − ru)·(σ_suelo + V)` y la definición de Slide2
+  incluye el peso del agua. Desde la 0.10 el pilote usa la regla del rebanado: la fuerza del caso de la fila
+  `d1_pilote_ru_agua_embalsada` baja de 688,21 a 633,67 kN/m (−7,9 %) y el FS de 2,9667 a 2,8652. No hay oráculo ejecutable
+  del pilote con `ru`: el valor sale de la integración a mano de la fila (633,657) y de la regla del rebanado. Ningún modelo del
+  corpus de identidad cambia.
+- **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
+
 ### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
 - **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el

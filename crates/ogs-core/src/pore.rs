@@ -7,11 +7,33 @@
 //!   the physics: a document without v0.10 fields, or whose fields are all neutral (`hu: 1`, `bbar: 0`, a `bbar_fill`
 //!   with no `B̄ > 0`, `excess_pore_pressure: false`, a `piezometric` whose line is the default one), takes the code of
 //!   v0.9 bit for bit (F10.1);
-//! - the hooks of wave 1 (**AG-W1a**, **AG-W1b**, **AG-W1c**): [`PoreNotes`], [`BaseQuery`], [`material_pressure`],
-//!   [`initial_pressure`], [`excess_pressure`], [`column_stress`] and the guards of the consumers that still keep their
-//!   own rule. They compute nothing new yet: each is a `todo!("AG-W1x")` that only a document with a v0.10 field can
-//!   reach. [`material_pressure`] is the single function of `u` per material (F10.6): without v0.10 fields it is, in
-//!   the same arithmetic, what the slicer computed in v0.9.
+//! - **AG-W1a** (this wave): the single function of `u` per material, [`material_pressure`] (F10.6), with the four sources
+//!   of F10.2 (`ru`, the default line, an own line `piezometric: "<id>"`, `piezometric: "dry"`), `Hu` as a number or
+//!   `"auto"` (F10.3) and the column `γsat` by piece (F10.2.5, [`column_stress`] and [`piece_level`]). Every consumer of the
+//!   pressure reads it from here: the base of the slice and the contact through [`material_pressure`]; the faces of the
+//!   interslice strength, the `σ′v` of the anchors and nails and the pile through [`point_water`], the same rule at a
+//!   point. Without v0.10 fields it is, in the same arithmetic, what the slicer computed in v0.9. [`shift_named_line`] is the
+//!   shift of a named line of the probabilistic analysis (F10.9), and [`PoreModel::line_vertices`] the nodes that every line
+//!   adds to the slicing (F10.2.4);
+//! - the hooks that are still stubs: [`excess_pressure`] (`todo!("AG-W1b")`, the excess of `B̄`), the query of a grid in
+//!   [`initial_pressure`] and [`point_water`] (`todo!("AG-W1c")`), and [`guard_consumer`], which stops the consumers that would
+//!   read a pressure without the excess of `B̄` (`todo!("AG-W1b")`). Only a document with a v0.10 field of those waves reaches
+//!   them.
+//!
+//! # The rules (F10.2, F10.3, F10.6)
+//!
+//! - **One source per material.** `ru`, the default line, an own line or `dry`; with no line `u = 0`. A material with `ru` and no
+//!   v0.10 field keeps `ru` even if there is a default line (v0.9).
+//! - **`u` from a line:** `u = γw·Hu·max(0, y_line(x_m) − y_m)` at the midpoint of the base, with the line of the material of the
+//!   base. A line shorter than the model is extended in horizontal ([`PoreNotes::extended_lines`] names it).
+//! - **`Hu = "auto"`** is `cos²α` of the secant of the line between the edges of the slice, `1/(1 + s²)` for the slope `s`; outside
+//!   the range of the line `s = 0`. At a point (faces, reinforcements) it is that of the stretch of the line that holds the
+//!   abscissa.
+//! - **Free water (A3):** only the default line makes ponded water (`water.rs` reads `PreparedModel::piezometric` and nothing
+//!   else). A base under ponded water whose material takes its pressure from an own line, `dry` or a grid sets the note
+//!   `pond_vs_material_line`.
+//! - **Column `γsat` by piece:** a piece weighs `γsat` under the line of **its own material** ([`piece_level`]).
+//! - **D1 (E20a §1):** the pile takes `σ′v = (1 − ru)·(σ_soil + V)`, see `reinforcement::pressure_at`.
 //!
 //! The signature of each hook carries everything that the physics of the prototype reads (`X56_lib.py`,
 //! `proto_slices`): the prepared model (lines, `γw`, the grids), the slice with its edges, the material of the base, the
@@ -252,7 +274,7 @@ pub(crate) struct MaterialPore {
 
 /// The v0.10 fields of the document, prepared (F10.1): `None` in `PreparedModel::pore` when none of them changes the
 /// physics. It is `Clone` (the probabilistic analysis clones the prepared model for each sample). Some fields are read
-/// only by the waves of the physics (W1a, W1b, W1c), which are still stubs.
+/// only by the waves that are still stubs (W1b, W1c).
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub(crate) struct PoreModel {
@@ -453,7 +475,7 @@ impl PoreNotes {
 }
 
 /// The query of the pressure at the base of one slice: everything that the physics reads (F10.6). The column, the loads
-/// and the initial `u` are read by the hooks of wave 1, which are still stubs.
+/// and the initial `u` are read by the hooks of wave 1 that are still stubs (B̄ and the grids).
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)]
 pub(crate) struct BaseQuery<'a> {

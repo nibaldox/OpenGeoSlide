@@ -4733,6 +4733,62 @@ Spencer no debe leerse sin sus cotas: el aviso `pof_failed_sensitive` lo señala
 ```
 
 
+## v0.10: presión de poros por material (líneas propias, `dry`, `hu` y γsat por tramo)
+
+Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **una** fuente (contrato
+`briefs/10_CONTRATOS_AG.md`, F10.2, F10.3 y F10.6; la ola AG-W1a). Los campos exigen `"version": "0.10"`
+([Compuerta de versión](#compuerta-de-versión)); un documento sin ellos da la misma salida que antes, byte a byte.
+
+```jsonc
+"water": {
+  "unit_weight": 9.81,
+  "piezometric_line": [[0, 6], [260, 6]],                                  // la línea por defecto (v0.9): u por defecto y agua libre
+  "piezometrics": [{ "id": "colgado_A", "line": [[0, 6], [60, 25], [138, 110]] }]   // líneas propias, con id
+},
+"materials": [{ …, "piezometric": "colgado_A" | "dry", "hu": 0.5 | "auto" }]
+```
+
+- **Una fuente por material.** `ru`; la línea por defecto (si el material no dice nada); una línea propia
+  (`piezometric: "<id>"`); o `piezometric: "dry"` (`u = 0`). Sin línea por defecto ni propia, `u = 0`. Un material con `ru` y sin
+  campos de la 0.10 usa `ru` aunque exista la línea por defecto (la regla de la 0.9). `piezometric` con `ru` es `InvalidModel`;
+  también un `piezometric` que no es el id de una línea, un id repetido, un id igual a `"dry"` y una línea con menos de 2
+  puntos, no finita o con `x` no creciente (las reglas de la línea por defecto).
+- **`u` desde una línea:** `u = γw·Hu·máx(0, y_línea(x_m) − y_m)` en el punto medio de la base de la dovela, con la línea del
+  material de la base (no se recorta al terreno). Una línea más corta que el modelo se **prolonga en horizontal** hasta los
+  bordes, como la línea por defecto; el motor guarda el nombre de la línea prolongada (`piezometric_line` o su id) para el aviso.
+- **`hu`** es un número en `[0, 1]` o `"auto"` (ausente: 1). Solo con una línea: con `ru`, `pore_grid`,
+  `piezometric: "dry"`, en un material `undrained` o sin ninguna línea (ni propia ni por defecto) es `InvalidModel`. Con `"auto"`,
+  `Hu = cos²α`, con `α` la inclinación de la **secante** de la línea del material entre los bordes de la dovela (como
+  `porePressureHead: "phreatic-correction"` de cSlope y la ec. 58 de SLOPE/W); fuera del rango de la línea (la prolongación
+  horizontal), `α = 0` y `Hu = 1`. `hu: 1` es idéntico bit a bit a su ausencia.
+- **Nodos del rebanado.** Todo vértice de toda línea (la por defecto y las de `water.piezometrics`) es borde de dovela, así que
+  cada línea es recta dentro de cada dovela y la secante de `"auto"` es la del tramo.
+- **Columna γsat, regla «tramo» (F10.2.5).** Cada tramo de la columna (región ∩ dovela) de un material con `unit_weight_sat`
+  pesa γsat bajo **la línea de su propio material** y γ sobre ella: la línea propia, o la por defecto si el material no tiene
+  una; `dry` pesa γ; un material con `pore_grid` usa la línea por defecto si existe, y si no γ; un material con `ru` conserva la
+  regla de la 0.9 (γsat bajo la línea por defecto). El mismo peso lo usan el peso de la dovela, el `σv` del contacto, el
+  centroide del peso y los `σ′v` de las caras y de los refuerzos. Con la línea por defecto como única línea es el peso de
+  siempre.
+- **Agua libre (A3).** Solo `water.piezometric_line` crea agua embalsada (peso, empuje y momentos). Una línea propia por encima del
+  terreno **no** crea agua libre (Slide2: «A Piezometric Line drawn above the External Boundary will NOT define ponded water»);
+  sí da `u` sobre el terreno, sin recortar, como siempre. Si una dovela con agua embalsada encima tiene un material de base
+  que toma su presión de una línea propia, `dry` o una grilla, el informe lleva el aviso informativo `pond_vs_material_line`
+  (en Slide2 un estanque revestido es legítimo).
+- **Una sola función de `u` (F10.6).** La base de la dovela, la elección del material en un contacto, el `σ′v` de SHANSEP, el
+  `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos
+  (`interface`) y el pilote de Ito-Matsui leen la misma regla; ningún consumidor conserva la de la 0.9. En un
+  arrancamiento `interface`, el `σ′v` de un material con `ru` sigue sin contar el agua libre (E14o-4). El orden de las regiones
+  de la búsqueda global es una heurística (`σ′v = γ·z·(1 − ru)`, D2 de X54): no lee ninguna línea, ni en la 0.9 ni ahora.
+- **Pilote de Ito-Matsui con `ru` bajo agua embalsada (D1, E20a §1).** El pilote toma `σ′v = (1 − ru)·(σ_suelo + V)`, con el peso
+  del agua embalsada `V` incluido, igual que el rebanado (`u = ru·σ` sobre un peso que incluye el agua). Antes tomaba
+  `σ_total − ru·σ_suelo`, que dejaba el peso de `V` en `σ′v` sin su `u`. En el ejemplo de la fila
+  `d1_pilote_ru_agua_embalsada` (V013b con `ru = 0,3` y agua a `y = 7`) la fuerza del suelo sobre el pilote pasa de 688,21 a 633,67
+  kN/m (−7,9 %) y el FS de Bishop de 2,9667 a 2,8652 (−3,4 %). Un pilote sin agua embalsada, o en un material sin `ru`, no cambia ni
+  un bit.
+- **M2.** `target: { "water": "piezometric_shift", "piezometric": "<id>" }` desplaza esa línea (su `u` y su columna γsat) y no la
+  por defecto.
+- Los campos `pore_grid` y `bbar` (y sus reglas) llegan con la ola AG-W1b y la grilla con AG-W1c: este apartado no los cubre.
+
 ## v0.10: desembalse rápido (`analysis.rapid_drawdown`)
 
 El desembalse rápido (contrato `briefs/10_CONTRATOS_AG.md`, E20b; USACE EM 1110-2-1902, ap. G) analiza cada superficie
