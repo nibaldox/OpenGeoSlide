@@ -313,3 +313,70 @@ fn j_obs_3_the_documentation_says_that_the_error_of_the_e13k_face_is_a_measure_a
         }
     }
 }
+
+// ----------------------------------------------------------------------------- the search without candidates (lens H)
+
+/// The slope of `anchored` without water or reinforcements: it falls toward `−x` (`right_to_left`), so the circles enter at the
+/// crest, on the right, and leave at the toe, on the left.
+fn dry_slope(direction: &str, entry: [f64; 2], exit: [f64; 2]) -> Value {
+    let mut d = anchored(60.0);
+    d.as_object_mut().unwrap().remove("reinforcements");
+    d.as_object_mut().unwrap().remove("water");
+    for m in d["materials"].as_array_mut().unwrap() {
+        m.as_object_mut().unwrap().remove("pore_grid");
+    }
+    d["slope"] = json!({"direction": direction});
+    d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": entry, "exit": exit,
+        "n_entry": 5, "n_exit": 5, "n_radius": 5, "refine": false});
+    d
+}
+
+fn search_error(d: &Value) -> String {
+    match run(d) {
+        Err(OgsError::NoValidSurface(msg)) => msg,
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    }
+}
+
+/// `h24b` of the review H: the ranges `entry`/`exit` are the mirror of the slope, so no circle can be built for its direction and
+/// the search used to say «(0 evaluadas, 0 válidas)» without the reason. Now it says that the ranges generate no candidate for the
+/// direction, and that `entry` and `exit` are to be revised (they may be inverted).
+#[test]
+fn a_search_whose_ranges_generate_no_candidate_says_why() {
+    let cause = |direction: &str| {
+        format!(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido {direction}; revise entry y exit (por ejemplo, invertidos)"
+        )
+    };
+    // `right_to_left` with the entry on the left and the exit on the right (inverted).
+    let msg = search_error(&dry_slope("right_to_left", [5.0, 20.0], [35.0, 58.0]));
+    assert!(msg.contains(&cause("right_to_left")), "{msg}");
+    // The mirror slope gets the same words for its own direction.
+    let msg = search_error(&dry_slope("left_to_right", [35.0, 58.0], [5.0, 20.0]));
+    assert!(msg.contains(&cause("left_to_right")), "{msg}");
+    // The ranges in their place give candidates: the search converges (`right_to_left`), or it evaluates them and finds none valid
+    // for the terrain of this model (`left_to_right`, the slope falls toward `−x`), but it never says that there are none.
+    let converged = report(&dry_slope("right_to_left", [20.0, 30.0], [0.0, 12.0]));
+    assert!(converged.fos.is_some());
+    let msg = search_error(&dry_slope("left_to_right", [0.0, 12.0], [20.0, 30.0]));
+    assert!(msg.contains("evaluadas, 0 válidas)"), "{msg}");
+    assert!(
+        !msg.contains("(0 evaluadas") && !msg.contains("entry/exit"),
+        "{msg}"
+    );
+}
+
+/// Only the case with 0 evaluated candidates changes: a search that evaluated some and found none valid keeps the usual text
+/// (`k09` of the review K and the crack of E15l-7 are in the tests above and in `f3g5a_crack`).
+#[test]
+fn the_cause_of_the_ranges_is_only_for_the_search_with_no_candidate_evaluated() {
+    let mut d = anchored(33.0);
+    d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": [23.333333333333332, 23.333333333333332],
+        "exit": [10.0, 10.0], "n_entry": 1, "n_exit": 1, "n_radius": 1, "refine": false});
+    let msg = search_error(&d);
+    assert!(msg.contains("(3 evaluadas, 0 válidas;"), "{msg}");
+    assert!(
+        !msg.contains("entry/exit") && !msg.contains("revise"),
+        "{msg}"
+    );
+}

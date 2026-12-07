@@ -854,6 +854,10 @@ pub(crate) fn analyze_method(
                     valid: stats.valid,
                     not_reached: not_reached.load(Ordering::Relaxed),
                     outside: pore_outside.load(Ordering::Relaxed),
+                    sliding: match pm.sliding {
+                        geometry::Sliding::LeftToRight => "left_to_right",
+                        geometry::Sliding::RightToLeft => "right_to_left",
+                    },
                 }))
             })?;
             if let Some(nc_spec) = &spec.non_circular {
@@ -1706,6 +1710,8 @@ struct SearchFailure {
     not_reached: usize,
     /// The candidates that left the hull of a pressure grid with `outside: "error"` (F10.4).
     outside: usize,
+    /// The sliding direction of the slope (`left_to_right` or `right_to_left`), for the message of a search without candidates.
+    sliding: &'static str,
 }
 
 /// The message of a search without a valid surface. The words of the counts agree in number (K-04): «1 evaluada», «1 queda fuera»,
@@ -1729,8 +1735,18 @@ fn search_failure_message(f: &SearchFailure) -> String {
             pore::PORE_GRID_OUTSIDE
         ));
     }
+    // The ranges `entry`/`exit` that give no candidate for the direction of the slope (for instance, inverted) leave the search
+    // with nothing evaluated: the message says why (lens H). It is only for that case; with candidates evaluated nothing changes.
+    let ranges = if f.evaluated == 0 {
+        format!(
+            ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos)",
+            f.sliding
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "la búsqueda con {} no encontró ninguna superficie convergida ({} {}, {} {}{detail})",
+        "la búsqueda con {} no encontró ninguna superficie convergida ({} {}, {} {}{detail}){ranges}",
         f.method,
         f.evaluated,
         plural(f.evaluated, "evaluada", "evaluadas"),

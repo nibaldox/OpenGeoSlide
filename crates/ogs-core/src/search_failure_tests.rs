@@ -10,6 +10,7 @@ fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -
         valid,
         not_reached,
         outside,
+        sliding: "right_to_left",
     })
 }
 
@@ -55,4 +56,21 @@ fn each_count_of_one_is_said_in_the_singular() {
         format!("{HEAD} (1 evaluada, 0 válidas)")
     );
     assert!(message(2, 1, 0, 0).contains("(2 evaluadas, 1 válida)"));
+}
+
+#[test]
+fn only_a_search_with_nothing_evaluated_names_the_ranges() {
+    assert_eq!(
+        message(0, 0, 0, 0),
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos)"
+        )
+    );
+    for (e, v, k, o) in [(1, 0, 0, 0), (3, 0, 0, 1), (5, 0, 2, 0), (160, 49, 0, 0)] {
+        let text = message(e, v, k, o);
+        assert!(
+            !text.contains("entry/exit") && !text.contains("revise"),
+            "{text}"
+        );
+    }
 }
