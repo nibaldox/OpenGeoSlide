@@ -327,7 +327,9 @@ def pore_grid_from_csv(
     del motor si falla una regla de la grilla. Un archivo que no existe es el ``OSError`` de siempre; un pánico del
     motor es ``RuntimeError``.
     """
-    with open(path, encoding="utf-8") as handle:
+    # ``newline=""``: sin traducir los finales de línea. Un CR aislado no es un salto de línea para el lector (la CLI lee el
+    # archivo tal cual), y con la traducción universal el wheel contaría otra línea o aceptaría lo que la CLI rechaza.
+    with open(path, encoding="utf-8", newline="") as handle:
         text = handle.read()
     return json.loads(pore_grid_csv_to_json(text, id, quantity, interpolation, outside))
 
