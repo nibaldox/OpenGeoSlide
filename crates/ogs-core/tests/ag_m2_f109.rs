@@ -432,6 +432,26 @@ fn hu_bbar_and_the_grids_are_not_random_variables() {
     }
 }
 
+/// K1-02: the message of a parameter that is not a random variable names the version of the document, not always 0.9.
+#[test]
+fn a_parameter_out_of_scope_names_the_version_of_the_document() {
+    let allowed = "unit_weight, cohesion, friction_angle, ru, undrained_strength, strength_gradient, ucs, gsi, mi, disturbance";
+    let message = |version: &str| {
+        format!(
+            "el parámetro 'phi_r' de la variable 'v' no admite variables aleatorias en la versión {version} (admite: {allowed})"
+        )
+    };
+    let target = json!({"material": "soil", "param": "phi_r"});
+    // A document of 0.10 says 0.10.
+    expect_message(&with_target(target.clone()), &message("0.10"));
+    // A document of 0.9 (no field of 0.10) keeps saying 0.9, as the frozen table of M2 does.
+    let mut v09 = with_target(target);
+    v09["water"].as_object_mut().unwrap().remove("piezometrics");
+    v09["materials"][0].as_object_mut().unwrap().remove("piezometric");
+    v09["version"] = json!("0.9");
+    expect_message(&v09, &message("0.9"));
+}
+
 #[test]
 fn a_grid_as_a_key_of_the_target_names_the_field() {
     for key in ["pore_grid", "hu", "bbar"] {
