@@ -14,7 +14,10 @@
 //!   field replaced; several variables of one material are applied to the same copy before resolving, once (§7.2);
 //! - `unit_weight` also moves `unit_weight_sat` by the same amount when the material declares it; a result `≤ 0` makes
 //!   the sample failed with the cause `invalid_unit_weight_sat` (E19a.3);
-//! - `piezometric_shift` moves the whole piezometric line in `y` (ponded water is automatic, as today) and `kh`
+//! - `piezometric_shift` moves the whole piezometric line in `y` (ponded water is automatic, as today); with
+//!   `target.piezometric` (F10.9) it moves that named line instead, and only that one: the `u` and the column of `γsat` of
+//!   the materials that name it follow, and the default line stays (and the other way round, even when the two are equal
+//!   by coordinates: [`crate::pore::PoreModel::from_model`] keeps each material on the line it names). `kh`
 //!   replaces the one of the load case; under `strength_state = "residual"`, `cohesion` and `friction_angle` are the
 //!   residual pair (E19a.2);
 //! - the cause of a failed sample is `status` and the reason `MethodResult.message` (E19a.9, decision 20), through
