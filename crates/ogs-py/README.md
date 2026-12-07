@@ -56,6 +56,18 @@ report = opengeoslide.analyze(model)    # dict en, dict fuera (envoltorio sobre 
 - `analyze(model: dict) -> dict`: serializa el `dict` con `allow_nan=False`. Un NaN o un infinito en el
   modelo se rechaza antes de llegar al motor con `ValueError("InvalidModel: ... en modelo.materials[0].cohesion ...")`,
   con la ruta del valor. Un ciclo en el `dict` da `ValueError("Json: ...")`.
+- `pore_grid_from_csv(path, id, quantity, interpolation, outside="error") -> dict` (formato 0.10): lee un CSV `x,y,v` y
+  devuelve el objeto de `water.pore_grids`, el mismo que imprime `ogs pore-grid`; los dos usan el mismo lector de
+  `ogs-core`. El encabezado es opcional; el separador es coma, punto y coma o tabulación; se ignoran las líneas vacías y
+  las que empiezan por `#`. Los errores son `ValueError`: `InvalidCsv: línea N: ...` si falla una fila e
+  `InvalidModel: ...` con el texto del motor si falla una regla de la grilla (3 puntos no colineales, sin repetidos,
+  `extrapolate` solo con `tps`, hasta 2000 puntos con `tps`). Véase
+  [`docs/formato-ogs-json.md`](../../docs/formato-ogs-json.md#v010-grilla-de-presiones-desde-un-csv-ogs-pore-grid).
+
+```python
+grid = opengeoslide.pore_grid_from_csv("napa.csv", "napa", "total_head", "tin")   # {"id": "napa", ..., "points": [[x, y, v], ...]}
+model["water"]["pore_grids"] = [grid]                                          # en un modelo con "version": "0.10"
+```
 
 ### Ejemplo con sismo (esquema v0.2)
 
@@ -508,6 +520,8 @@ y R13 (`docs/fase3/r12/repro/` y `docs/fase3/r13/repro/`): E15l-1, -5, -6, -7 y 
 trae `tension_crack.face_height`). Los tests usan el wheel instalado, no el código fuente. `tests/test_wall.py` cubre `wall_design`: FHWA, Craig, Kramer y Das
 contra sus cifras publicadas, un documento inválido, NaN e infinitos, y la igualdad byte a byte con `ogs wall` (si
 `OGS_BIN` está definido).
+`tests/test_pore_grid_csv.py` cubre `pore_grid_from_csv`: el objeto, el encabezado y los separadores, la validación con
+los textos del motor, los `ValueError` y, si `OGS_BIN` está definido, la igualdad con `ogs pore-grid`.
 `OGS_PY_TEST_HOOKS` fija qué build se espera:
 `1` exige el hook, `0` exige que no exista; sin definir, los tests de pánico se omiten si el hook no está.
 
