@@ -14,8 +14,8 @@
 
 use crate::OgsError;
 use crate::model::{
-    FORMAT_VERSION_V09, MaterialModel, Model, ProbDist, ProbMode, ProbVariable, ProbabilisticSpec,
-    ReliabilityMethod, ReliabilitySpec, StrengthState, version_at_least,
+    FORMAT_VERSION_V09, MaterialModel, Model, PIEZOMETRIC_DRY, ProbDist, ProbMode, ProbVariable,
+    ProbabilisticSpec, ReliabilityMethod, ReliabilitySpec, StrengthState, version_at_least,
 };
 use crate::prob::ProbParam;
 use crate::prob::sample::{MASS_MIN, Variable, cholesky, correlation_matrix, lognormal_params};
@@ -95,6 +95,23 @@ enum TargetKey {
     /// A named line of `water.piezometrics` (F10.9).
     WaterLine(String),
     Seismic,
+}
+
+/// The cause of a field of the water of v0.10 that is not a random variable (F10.9), by the name that the target gives
+/// it as a `param` of a material; `None` for any other name.
+fn not_random_water_data(name: &str) -> Option<&'static str> {
+    match name {
+        "hu" => {
+            Some("Hu es un dato de la fuente de presión del material y no una variable aleatoria")
+        }
+        "bbar" => Some("B̄ es un dato del material y no una variable aleatoria"),
+        "bbar_fill" => Some("bbar_fill es una opción del material y no una variable aleatoria"),
+        "pore_grid" => Some("las grillas de presión de poros son datos y no variables aleatorias"),
+        "piezometric" => Some(
+            "la fuente de presión de un material es una elección y no una variable aleatoria (para desplazar una línea usa target.water)",
+        ),
+        _ => None,
+    }
 }
 
 /// Validates `analysis.probabilistic` and returns the variables, prepared (effective limits and mass of the
@@ -237,6 +254,14 @@ fn validate_variable<'a>(
             let mat = &model.materials[mi];
             let name = t.param.as_deref().unwrap_or_default();
             let Some(param) = ProbParam::from_material_name(name) else {
+                // F10.9: the data of the water of v0.10 are not random variables, and the message says which one.
+                if let Some(cause) = not_random_water_data(name) {
+                    let allowed: Vec<&str> = ProbParam::MATERIAL.iter().map(|p| p.name()).collect();
+                    return Err(invalid(format!(
+                        "el parámetro '{name}' de la variable '{id}' no admite variables aleatorias en la versión 0.10: {cause} (admite: {})",
+                        allowed.join(", ")
+                    )));
+                }
                 let allowed: Vec<&str> = ProbParam::MATERIAL.iter().map(|p| p.name()).collect();
                 return Err(invalid(format!(
                     "el parámetro '{name}' de la variable '{id}' no admite variables aleatorias en la versión 0.9 (admite: {})",
@@ -254,12 +279,27 @@ fn validate_variable<'a>(
         }
         "water" => {
             if t.water.as_deref() != Some("piezometric_shift") {
+                // F10.9: `hu`, `bbar` and the grids are data and not random variables.
+                let name = t.water.as_deref().unwrap_or_default();
+                let why = if matches!(name, "hu" | "bbar" | "pore_grid" | "pore_grids") {
+                    format!(
+                        " ('{name}' no es una variable aleatoria: hu, B̄ y las grillas son datos)"
+                    )
+                } else {
+                    String::new()
+                };
                 return Err(invalid(format!(
-                    "la variable '{id}': el target water solo admite \"piezometric_shift\""
+                    "la variable '{id}': el target water solo admite \"piezometric_shift\"{why}"
                 )));
             }
             // F10.9: with `target.piezometric` the line that moves is the named one.
             if let Some(pid) = t.piezometric.as_deref() {
+                // `dry` is not a line: it is the absence of pressure, and there is nothing to shift.
+                if pid == PIEZOMETRIC_DRY {
+                    return Err(invalid(format!(
+                        "la variable '{id}': piezometric \"{PIEZOMETRIC_DRY}\" no es una línea (es «sin presión»): no hay nada que desplazar"
+                    )));
+                }
                 let exists = model
                     .water
                     .as_ref()
