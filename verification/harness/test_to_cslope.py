@@ -2188,6 +2188,10 @@ CSLOPE_V10_PIN = "cslope==0.1.0"
 # the rows of acceptance that the converter must reproduce with cSlope 0.1.0 (the figures came from the same program)
 V10_ORACLE_ROWS = ("pz_V066d", "hu_V082a", "hu_V082b", "hu_V082c", "bbar_V104b", "bbar_V104c", "bbar_V104d")
 V10_ORACLE_REL_TOL = 1e-9
+# more rows with a cSlope oracle at a fixed circle: they use own lines (A3, γsat column rule), the Hu of V051 and the
+# diagnostic rows of B̄. The search rows run cSlope's own search and are not part of this list.
+V10_ORACLE_EXTRA_ROWS = ("pz_mina_2u_fijo", "pz_mina_seca_fijo", "pz_regla_columna_gsat", "pz_agua_libre_A3", "hu_V051",
+                         "hu_fuera_de_rango", "bbar_regla_zona_u_inicial", "bbar_ru_y_bbar_mismo_material")
 LINE_A = [[0.0, 6.0], [40.0, 12.0]]
 
 
@@ -2505,7 +2509,7 @@ def _ag_row(name: str) -> dict:
 @pytest.fixture(scope="module")
 def v10_oracle_results() -> dict:
     docs = {}
-    for name in V10_ORACLE_ROWS:
+    for name in V10_ORACLE_ROWS + V10_ORACLE_EXTRA_ROWS:
         row = _ag_row(name)
         slices = row["model"]["analysis"]["slices"]
         check = {"method": "bishop", "kind": "fixed", "published": 1.0, "tolerance": 0.1, "options": {"slices": slices}}
@@ -2513,7 +2517,7 @@ def v10_oracle_results() -> dict:
     return {"docs": docs, "results": run_cslope_documents(docs)}
 
 
-@pytest.mark.parametrize("name", V10_ORACLE_ROWS)
+@pytest.mark.parametrize("name", V10_ORACLE_ROWS + V10_ORACLE_EXTRA_ROWS)
 def test_v10_rows_reproduce_the_recorded_cslope_fos(name, v10_oracle_results):
     row = _ag_row(name)
     got = v10_oracle_results["results"][name]

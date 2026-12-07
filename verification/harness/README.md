@@ -108,6 +108,10 @@ Fuentes: el paquete instalado (`cslope/__init__.py`, `__init__.pyi`, `model.py`)
 | `search.n_entry·n_exit·n_radius` | `iterations` (clamp 500..100000) |
 | `search.refine` | `refinedIterations` 1500 / 0 |
 | `search.min_width` (o 1 % del ancho) | `minFailureDist` (aproximado) |
+| `water.piezometrics[]` y `materials[].piezometric: "<id>"` (v0.10) | `definition.waterTables[]` y `waterTableId` del material; `"dry"` → la línea seca `ogs-ru-no-water` |
+| `hu: "auto"` en todos los materiales con línea (v0.10) | `options.porePressureHead: "phreatic-correction"`; `hu: 1` no escribe nada; Hu constante ≠ 1 o mezcla con `"auto"`: `UnsupportedModel` |
+| `bbar`, `bbar_fill`, `loads[].excess_pore_pressure: true` (v0.10) | `model.bBar`, `model.bBarLoad`, `udls[].excessPorePressure` (`ratio` = `bbar` de cada material con `bbar > 0`) |
+| `water.pore_grids`, `materials[].pore_grid`, `rapid_drawdown`, `drawdown` (v0.10) | sin conversión: `UnsupportedModel` con el motivo (cSlope no tiene grillas; el oráculo del desembalse es xslope o el WASM de `0f07e7a`) |
 
 ### Identidad del conversor sin agua sobre el terreno (F3G)
 
@@ -171,6 +175,11 @@ diferencial lo trata como oráculo sin solución (igual que `EngineError`).
   `morgenstern_price`, igual que `to_cslope.interslice_options`; en los demás métodos se descarta la función (R10A-11).
 - **Piezométrica fuera del modelo**: cSlope recorta la línea en el borde (aviso `outside-model`) y la
   extiende horizontalmente; es el mismo criterio que la extrapolación constante de ogs.
+
+- **v0.10 (AG-V1a)**: cSlope aplica la regla «sin exceso donde la `u` inicial es ≤ 0» solo a las cargas, no al peso del
+  relleno `bbar_fill` (`bbar_regla_zona_u_inicial`), saca el agua libre de la línea del material de la superficie
+  (`pz_agua_libre_A3`, +2.0 % frente a A3) y con `ru` y `bbar` en el mismo material no da exceso de carga
+  (`bbar_ru_y_bbar_mismo_material`). Son filas de diagnóstico: el oráculo difiere del motor por diseño; el conversor lo anota.
 
 ## Tests
 
