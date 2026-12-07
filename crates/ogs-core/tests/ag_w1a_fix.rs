@@ -295,3 +295,222 @@ fn the_pond_note_needs_another_source_than_the_default_line() {
     );
     assert!(!has(&r, POND), "{:?}", r.warnings);
 }
+
+// ------------------------------------------------------------------------------------------------------------ B-04
+//
+// The cover of three consumers that only a unit test in `slicer.rs` used to catch (the review of lens B mutated them and
+// no integration test noticed): the water of the face of E13k (`point_water`, rule «v0.9» in `face_side`), the centroid of
+// the weight (`piece_level`) and `Hu = "auto"` at a point (`hu_at`: faces, reinforcements, pile).
+//
+// The method is that of `ag_w1a_consumers.rs`: a model X with the default line `D` and an own line `L` that every material
+// names has the same report as its twin Y with `L` as the default line, and not the one of Z, which has only `D` (what a
+// consumer that kept the rule of v0.9 reads). For `Hu = "auto"` the twin is the same model with the number `cos²α` of a
+// straight line, which is also what a base reads (the secant of a straight line is the line itself).
+
+const D: [[f64; 2]; 2] = [[0.0, 3.0], [60.0, 9.0]];
+const L: [[f64; 2]; 2] = [[0.0, 6.0], [60.0, 16.0]];
+
+/// A slope of 20 over a rock, a horizontal contact at `y = 5`, the circle from the soil into the rock.
+fn slope() -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 19.0,
+             "unit_weight_sat": 20.5, "cohesion": 5.0, "friction_angle": 30.0},
+            {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+             "unit_weight_sat": 25.5, "cohesion": 40.0, "friction_angle": 38.0}
+        ],
+        "regions": [
+            {"material": "soil", "polygon": [[0,10],[10,10],[30,20],[60,20],[60,5],[0,5]]},
+            {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": D},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12,
+                     "surface": {"type": "circle", "xc": 30.0, "yc": 38.0, "r": 34.0}}
+    })
+}
+
+/// X (own line `L` on every material, default `D`), Y (`L` as the default line) and Z (only `D`).
+fn trio(edit: impl Fn(&mut Value)) -> (Value, Value, Value) {
+    trio_of(slope(), edit)
+}
+
+fn trio_of(mut x: Value, edit: impl Fn(&mut Value)) -> (Value, Value, Value) {
+    edit(&mut x);
+    let mut y = x.clone();
+    let mut z = x.clone();
+    x["water"]["piezometrics"] =
+        json!([{"id": "L", "line": x["water"]["piezometric_line"].clone()}]);
+    x["water"]["piezometric_line"] = json!(D);
+    x["water"]["piezometrics"][0]["line"] = json!(L);
+    for m in x["materials"].as_array_mut().unwrap() {
+        m["piezometric"] = json!("L");
+    }
+    y["water"]["piezometric_line"] = json!(L);
+    z["water"]["piezometric_line"] = json!(D);
+    (x, y, z)
+}
+
+fn as_value(r: &MethodReport) -> Value {
+    serde_json::to_value(r).unwrap()
+}
+
+/// Numbers within `1e-9` relative, everything else equal.
+fn same(a: &Value, b: &Value, path: &str) {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            assert!(
+                (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0),
+                "{path}: {x} against {y}"
+            );
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{path}: length");
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                same(p, q, &format!("{path}[{i}]"));
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            assert_eq!(x.len(), y.len(), "{path}: keys");
+            for (k, v) in x {
+                same(v, y.get(k).unwrap_or(&Value::Null), &format!("{path}.{k}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{path}"),
+    }
+}
+
+/// The `r_v` of E13k of the first result of `doc` (the ratio of the interslice shear to the strength of the faces).
+fn shear_ratio(doc: &Value) -> f64 {
+    let model: Model = serde_json::from_value(doc.clone()).unwrap();
+    let r = report(doc);
+    ogs_core::interslice_shear_ratio(&model, &r)
+        .unwrap()
+        .expect("a converged Spencer has the ratio")
+}
+
+fn close(a: f64, b: f64, what: &str) {
+    assert!(
+        (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12),
+        "{what}: {a} against {b}"
+    );
+}
+
+/// The centroid of the weight (E12b, the seismic force acts there) weighs each piece under the line of its own material:
+/// with `kh > 0` X has the report of Y, and the one of Z (the line of v0.9 for every piece) is far from both.
+#[test]
+fn the_centroid_of_the_weight_reads_the_line_of_each_piece() {
+    let (x, y, z) = trio(|d| {
+        d["analysis"]["seismic"] = json!({"kh": 0.1, "kv": 0.0});
+    });
+    let (rx, ry, rz) = (report(&x), report(&y), report(&z));
+    assert!(
+        rx.slices.iter().any(|s| s.y_centroid != 0.0),
+        "the centroid is there"
+    );
+    same(&as_value(&rx), &as_value(&ry), "report");
+    let (fy, fz) = (ry.fos.unwrap(), rz.fos.unwrap());
+    assert!((fy - fz).abs() > 1e-4 * fy, "Y {fy} against Z {fz}");
+}
+
+/// The water of the face between two slices (E13k) is read through the single rule: with an own line the ratio `r_v` of X is the
+/// one of Y, and not the one of Z; with `dry` the face has no water, as in a model without any line.
+#[test]
+fn the_face_of_e13k_reads_the_line_of_its_material() {
+    let spencer = |d: &mut Value| {
+        d["analysis"]["methods"] = json!(["morgenstern_price"]);
+        d["analysis"]["interslice"] = json!({"function": "constant"});
+    };
+    let (x, y, z) = trio(spencer);
+    let (rx, ry) = (shear_ratio(&x), shear_ratio(&y));
+    close(rx, ry, "r_v of X and Y");
+    assert!(
+        (rx - shear_ratio(&z)).abs() > 1e-3 * rx,
+        "the ratio must read the line"
+    );
+    // `dry`: the face has no water whatever the default line says; the twin has no water at all.
+    let mut dry = slope();
+    spencer(&mut dry);
+    let mut none = dry.clone();
+    dry["materials"][0]["piezometric"] = json!("dry");
+    dry["materials"][1]["piezometric"] = json!("dry");
+    dry["water"]["piezometrics"] = json!([]);
+    none["water"]
+        .as_object_mut()
+        .unwrap()
+        .remove("piezometric_line");
+    close(
+        shear_ratio(&dry),
+        shear_ratio(&none),
+        "r_v of dry and no water",
+    );
+    let mut wet = slope();
+    spencer(&mut wet);
+    assert!(
+        (shear_ratio(&wet) - shear_ratio(&none)).abs() > 1e-3 * shear_ratio(&none),
+        "the default line must matter in the control"
+    );
+}
+
+/// The straight line `L` and the number `cos²α` of its slope: the same model for every consumer that reads `Hu = "auto"`.
+fn auto_and_number(edit: impl Fn(&mut Value)) -> (Value, Value) {
+    let slope_of_l = (L[1][1] - L[0][1]) / (L[1][0] - L[0][0]);
+    let cos2 = 1.0 / (1.0 + slope_of_l * slope_of_l);
+    let make = |hu: Value| {
+        let mut d = slope();
+        edit(&mut d);
+        d["water"]["piezometric_line"] = json!(L);
+        for m in d["materials"].as_array_mut().unwrap() {
+            m["hu"] = hu.clone();
+        }
+        d
+    };
+    (make(json!("auto")), make(json!(cos2)))
+}
+
+/// `Hu = "auto"` at a point is `cos²α` of the stretch of the line (F10.3): on a straight line the pile of Ito-Matsui, which reads
+/// the pressure along its length, gives the same force as the number `cos²α`.
+#[test]
+fn hu_auto_at_a_point_is_cos_squared_for_the_pile() {
+    let (auto, number) = auto_and_number(|d| {
+        d["reinforcements"] = json!([{"id": "P1", "type": "pile", "x1": 40.0, "y1": 14.0, "x2": 40.0, "y2": -5.0,
+            "application": "passive", "direction": "angle", "angle": 0.0, "spacing": 1.6,
+            "lateral_pressure": {"model": "ito_matsui", "diameter": 0.8, "location": "centroid"}}]);
+    });
+    let (a, n) = (report(&auto), report(&number));
+    assert!(
+        a.reinforcement_forces
+            .iter()
+            .any(|f| f.soil_force.is_some())
+    );
+    same(&as_value(&a), &as_value(&n), "report");
+}
+
+/// The same for the interface of a geosynthetic.
+#[test]
+fn hu_auto_at_a_point_is_cos_squared_for_the_interface_of_a_reinforcement() {
+    let (auto, number) = auto_and_number(|d| {
+        d["reinforcements"] = json!([{"type": "geosynthetic", "id": "G1", "x1": 55, "y1": 8, "x2": 20, "y2": 8,
+            "application": "passive", "tensile_capacity": 1.0e6, "direction": "axial",
+            "pullout": {"model": "interface", "adhesion": 2, "friction_angle": 28, "coverage": 1}}]);
+    });
+    let (a, n) = (report(&auto), report(&number));
+    assert!(!a.reinforcement_forces.is_empty());
+    same(&as_value(&a), &as_value(&n), "report");
+}
+
+/// The same for the water of the faces of E13k.
+#[test]
+fn hu_auto_at_a_point_is_cos_squared_for_the_faces() {
+    let (auto, number) = auto_and_number(|d| {
+        d["analysis"]["methods"] = json!(["morgenstern_price"]);
+        d["analysis"]["interslice"] = json!({"function": "constant"});
+    });
+    close(
+        shear_ratio(&auto),
+        shear_ratio(&number),
+        "r_v of auto and cos²α",
+    );
+}
