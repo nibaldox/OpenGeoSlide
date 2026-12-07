@@ -319,3 +319,21 @@ fn the_id_is_escaped_in_the_json() {
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(value["id"], "a\"b\\c");
 }
+
+/// PUL-1 · W-01: el lector recorta lo que `str::trim` (`White_Space`) y nada más. La web recorta lo mismo
+/// (`waterNamed.csvParity.ag.test.ts`, casos 27, 28 y 29). Un U+FEFF en medio del archivo no es un espacio.
+#[test]
+fn trim_is_white_space_so_a_bom_inside_is_an_error_and_a_nel_is_a_space() {
+    let e = err(tin("x,y,v\n0,0,10\n\u{feff}10,0,12\n0,10,14\n"));
+    assert!(
+        e.starts_with("InvalidCsv: línea 3: la columna 1 no es un número"),
+        "{e}"
+    );
+    let e = err(tin("0,0,10\n10,\u{feff}0,12\n0,10,14\n"));
+    assert!(
+        e.starts_with("InvalidCsv: línea 2: la columna 2 no es un número"),
+        "{e}"
+    );
+    let g = tin("0,0,10\n10,\u{85}0,12\n0,10,14\n").unwrap();
+    assert_eq!(g, tin(TRIANGLE).unwrap());
+}

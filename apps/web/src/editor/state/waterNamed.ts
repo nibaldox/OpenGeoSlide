@@ -185,13 +185,21 @@ const DECIMAL_COMMA = /^[-+]?\d+,\d+$/;
 /** Lo que Rust lee como `f64` además de un decimal: `inf`, `infinity` y `nan` (con signo, sin distinguir mayúsculas). Son «números» que se rechazan por no finitos. */
 const NON_FINITE_WORD = /^[+-]?(inf|infinity|nan)$/i;
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+/**
+ * El recorte de `str::trim()` de Rust, el del lector de la CLI y el wheel: el conjunto `White_Space` de Unicode (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680,
+ * U+2000–U+200A, U+2028, U+2029, U+202F, U+205F y U+3000). `String.prototype.trim()` no sirve: quita U+FEFF y deja U+0085, al revés que Rust.
+ */
+const RUST_WHITE_SPACE_EDGES = /^[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+|[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+$/g;
+function rustTrim(text: string): string {
+  return text.replace(RUST_WHITE_SPACE_EDGES, '');
+}
 
 /**
  * Un campo del CSV: `null` si no es un número en absoluto, `NaN` (no finito) si lo es pero no es finito (`nan`, `inf`, `1e999`), o el número. La coma decimal
  * solo se lee con `;` o tabulación (`separator !== ','`).
  */
 function parseCell(text: string, separator: string): number | null {
-  const t = text.trim();
+  const t = rustTrim(text);
   const field = separator !== ',' && DECIMAL_COMMA.test(t) ? t.replace(',', '.') : t;
   if (NON_FINITE_WORD.test(field)) return Number.NaN;
   if (!DECIMAL.test(field)) return null;
@@ -227,12 +235,12 @@ export function parsePoreGridCsv(text: string): CsvParse {
   let separator: string | null = null;
   lines.forEach((raw, i) => {
     const record = raw.replace(/\r+$/, '');
-    const trimmed = record.trim();
+    const trimmed = rustTrim(record);
     if (trimmed === '' || trimmed.startsWith('#')) return;
     const first = separator === null;
     separator ??= separatorOf(record);
     const sep = separator;
-    const cells = record.split(sep).map((c) => c.trim());
+    const cells = record.split(sep).map(rustTrim);
     const nums = cells.map((c) => parseCell(c, sep));
     if (first && nums.every((v) => v === null)) {
       if (cells.length === 3 && cells.map((c) => c.toLowerCase()).join(',') === 'x,y,v') header = true;

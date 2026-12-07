@@ -69,6 +69,11 @@ const CASES: Case[] = [
   { name: 'con punto y coma «1,000» es 1 (coma decimal, no separador de miles)', text: '1,000;0;5\n10;0;12\n0;10;14\n', expected: { points: [[1, 0, 5], [10, 0, 12], [0, 10, 14]] } },
   { name: 'una coma decimal con exponente no se lee (línea 1)', text: '+0,5e1;0;1E-1\n10;0;12\n0;10;14\n', expected: { line: 1 } },
   { name: 'exponente con punto decimal y signo', text: '+.5e1\t0\t1E-1\n10\t0\t12\n0\t10\t14\n', expected: { points: [[5, 0, 0.1], [10, 0, 12], [0, 10, 14]] } },
+  // PUL-1 · W-01: un solo recorte. Rust recorta `White_Space` (incluye U+0085, no U+FEFF); `String.prototype.trim()` hace lo contrario. El BOM del inicio
+  // del archivo se quita en las tres vías; uno en medio del archivo no es un espacio y es un error de su columna.
+  { name: '27_bom_en_medio_inicio_linea', text: 'x,y,v\n0,0,10\n\uFEFF10,0,12\n0,10,14\n', rust: 'x,y,v\\n0,0,10\\n\\u{feff}10,0,12\\n0,10,14\\n', expected: { line: 3 } },
+  { name: '28_bom_en_medio_dentro_celda', text: '0,0,10\n10,\uFEFF0,12\n0,10,14\n', rust: '0,0,10\\n10,\\u{feff}0,12\\n0,10,14\\n', expected: { line: 2 } },
+  { name: '29_nel_u0085_en_celda', text: '0,0,10\n10,\u00850,12\n0,10,14\n', rust: '0,0,10\\n10,\\u{85}0,12\\n0,10,14\\n', expected: { points: TRI } },
 ];
 
 const RUST_TESTS = fileURLToPath(new URL('../../../../../crates/ogs-core/tests/pore_grid_csv.rs', import.meta.url));
