@@ -757,7 +757,7 @@ fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
             }));
         },
         &format!(
-            "{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat"
+            "{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat"
         ),
     );
     // the water lists, when they have entries (a material that uses them is named first)

@@ -629,7 +629,7 @@ pub fn slice_surface_cracked(
         (true, true) => vec![TRUNCATED_DRIVING_MASS.to_string()],
         (true, false) => vec![TRUNCATED_MASS.to_string()],
     };
-    // F10.8: the informative notes of the pore pressure (`pond_vs_material_line`, `pore_grid_extrapolated`).
+    // F10.8: the informative note of the grids (`pore_grid_extrapolated`); the ones of the lines are read on the final slices (`pore::surface_notes`).
     notes.extend(block_notes.codes());
     Ok(SlicedSurface {
         slices: block,
@@ -1172,8 +1172,9 @@ pub(crate) fn resolve_contact(
     let failure: std::cell::RefCell<Option<crate::pore::PoreFailure>> =
         std::cell::RefCell::new(None);
     let single = |mat: usize| -> crate::pore::BasePressure {
-        // The notes of the base belong to the slicing (`pond_vs_material_line`, the extension of a line): the contact only
-        // chooses the material and keeps no note of its own.
+        // The notes of the base (the counts of a grid) belong to the slicing: the contact only chooses the material and keeps no
+        // note of its own. The notes of the lines (`pond_vs_material_line`, the extension of a line) are read afterwards, on the
+        // material that it chose (`pore::surface_notes`).
         let mut notes = crate::pore::PoreNotes::default();
         crate::pore::material_pressure(
             &crate::pore::BaseQuery {

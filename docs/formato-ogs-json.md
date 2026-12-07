@@ -4755,7 +4755,13 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   puntos, no finita o con `x` no creciente (las reglas de la línea por defecto).
 - **`u` desde una línea:** `u = γw·Hu·máx(0, y_línea(x_m) − y_m)` en el punto medio de la base de la dovela, con la línea del
   material de la base (no se recorta al terreno). Una línea más corta que el modelo se **prolonga en horizontal** hasta los
-  bordes, como la línea por defecto; el motor guarda el nombre de la línea prolongada (`piezometric_line` o su id) para el aviso.
+  bordes, como la línea por defecto. **Aviso de prolongación:** si el análisis consultó una línea **con nombre**
+  (`water.piezometrics`) fuera de su rango, el informe lleva la nota informativa `piezometric_line_extended` y
+  `results[].extended_piezometrics` trae el id de cada línea prolongada (una vez, en el orden de las dovelas; se omite si no hay
+  ninguna). Se lee sobre las dovelas finales, con el material que el contacto eligió, y solo cuenta la consulta del punto medio de
+  la base de una dovela de suelo. **La línea por defecto no da el aviso**, aunque se prolongue: así un documento de la 0.9 (y un
+  modelo cuya única línea corta es la por defecto) conserva su informe byte a byte; tampoco la da una línea propia idéntica a la
+  por defecto, que se trata como la por defecto (F10.11).
 - **`hu`** es un número en `[0, 1]` o `"auto"` (ausente: 1). Solo con una línea: con `ru`, `pore_grid`,
   `piezometric: "dry"`, en un material `undrained` o sin ninguna línea (ni propia ni por defecto) es `InvalidModel`. Con `"auto"`,
   `Hu = cos²α`, con `α` la inclinación de la **secante** de la línea del material entre los bordes de la dovela (como
@@ -4773,7 +4779,9 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   terreno **no** crea agua libre (Slide2: «A Piezometric Line drawn above the External Boundary will NOT define ponded water»);
   sí da `u` sobre el terreno, sin recortar, como siempre. Si una dovela con agua embalsada encima tiene un material de base
   que toma su presión de una línea propia, `dry` o una grilla, el informe lleva el aviso informativo `pond_vs_material_line`
-  (en Slide2 un estanque revestido es legítimo).
+  (en Slide2 un estanque revestido es legítimo). El material de la base es el que **elige el contacto** (se lee sobre las
+  dovelas finales): una base sobre un contacto que termina en un material de la línea por defecto, o con `ru`, no da el aviso, y
+  una que termina en uno con línea propia o `dry` sí lo da.
 - **Una sola función de `u` (F10.6).** La base de la dovela, la elección del material en un contacto, el `σ′v` de SHANSEP, el
   `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos
   (`interface`) y el pilote de Ito-Matsui leen la misma regla; ningún consumidor conserva la de la 0.9. En un
@@ -4985,8 +4993,8 @@ estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5)
 cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
 etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas y con los tres métodos de desembalse, **también `bbar`**
 (E20i §1: `u = 0` antes de elegir el material de un contacto y de evaluar SHANSEP, sin alterar la `u` de los demás
-materiales); con `unit_weight_sat` se rechaza con desembalse, porque su
-regla de peso (F10.2.5) aún no está.
+materiales); con `unit_weight_sat` se rechaza con desembalse, porque la
+regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry` pesa γ).
 
 **El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
 cada tramo de la columna se calcula como en la etapa 1: `unit_weight_sat` bajo la línea de **antes** y `unit_weight` sobre
@@ -5219,7 +5227,7 @@ circulares y no circulares.
 }
 ```
 
-El relleno seco con `unit_weight_sat` se rechaza: su regla de peso (F10.2.5, `dry` pesa γ) es AG-W1a.
+El relleno seco con `unit_weight_sat` se rechaza con desembalse: sin él `dry` pesa γ (F10.2.5), pero con desembalse el peso de las etapas siguientes usa la línea de antes del descenso (E20g §1) y esa regla no está definida para un material seco con γsat. Es una decisión pendiente, no una pieza que falte.
 
 <!-- ogs-fragmento base=desembalse-usace-g5-dry ruta=materials.1.unit_weight_sat esperado=error:materials[1]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
 ```json
@@ -5246,7 +5254,7 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
-| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (la regla de peso de F10.2.5 para un material seco es AG-W1a); quite unit_weight_sat` | no |
+| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat` | no |
 | `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | sí |
 | `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | sí |
 | `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | sí |

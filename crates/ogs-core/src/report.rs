@@ -245,6 +245,12 @@ pub struct MethodReport {
     /// byte for byte the one of today.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rapid_drawdown: Option<RapidDrawdownReport>,
+    /// The `id` of every named line of `water.piezometrics` that was extended in horizontal when the analysis read it
+    /// (F10.2.3, F10.8: the note `piezometric_line_extended` names the line); omitted when there are none, which is
+    /// always so in a document without named lines and with the default line, so the report of v0.9 is the same byte for
+    /// byte.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extended_piezometrics: Vec<String>,
 }
 
 /// Full report: one entry per method, in the order of `analysis.methods`.

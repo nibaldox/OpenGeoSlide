@@ -124,6 +124,7 @@ OGS_INFORMATIVE_WARNINGS = (
     "joint_step",   # E18l §2: a family of joints with A = B governs part of a base
     "joint_tie",   # E18l §2: two families of the same orientation govern the same part of a base
     "pond_vs_material_line",   # F10.2.6: ponded water over a base whose material takes its pressure from another source
+    "piezometric_line_extended",   # F10.2.3, F10.8: a named line (not the default one) was extended in horizontal when it was read
     "pore_grid_extrapolated",   # F10.4: queries of a `tps` grid outside its hull, extrapolated by declaration
     "rapid_drawdown_no_undrained",   # E20b §7: a drawdown with no material with `drawdown` (or `bbar`): the strength does not change
     "interslice_shear_not_evaluated",   # E20i §2: E13k is not evaluated: a face crosses a material with `drawdown` in stage 2 or 3

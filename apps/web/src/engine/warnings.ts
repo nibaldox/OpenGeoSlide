@@ -42,6 +42,8 @@ export interface WarningContext {
    * resultado trae `rigid_wall_crossed` y se pasaron los materiales; sin él, el texto del aviso no puede nombrar el muro.
    */
   rigidWall?: RigidWallCrossing;
+  /** Los ids de las piezométricas con nombre que el motor prolongó en horizontal (`extended_piezometrics`, F10.8): el texto de `piezometric_line_extended` las nombra. */
+  extendedPiezometrics?: readonly string[];
 }
 
 type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
@@ -50,6 +52,7 @@ type WarningResultLike = Pick<MethodReport, 'method' | 'surface'> & {
   search?: Pick<NonNullable<MethodReport['search']>, 'non_circular'> | null;
   strength?: Pick<NonNullable<MethodReport['strength']>, 'passes' | 'slices'> | null;
   slices?: readonly CrossingSlice[];
+  extended_piezometrics?: readonly string[];
 };
 
 /**
@@ -73,6 +76,7 @@ export function warningContext(r: WarningResultLike, materials?: readonly RoleMa
     const crossing = rigidWallCrossing(materials, r.slices ?? []);
     if (crossing !== null) ctx.rigidWall = crossing;
   }
+  if (r.extended_piezometrics !== undefined && r.extended_piezometrics.length > 0) ctx.extendedPiezometrics = r.extended_piezometrics;
   return ctx;
 }
 
@@ -186,6 +190,7 @@ export const ENGINE_WARNING_CODES = [
   'joint_tie', // E18l §2 (F8.10): dos familias del mismo material empatan en δ en parte de la base (aviso informativo)
   'rigid_wall_crossed', // MB-E35.2: la superficie pasa por un material con `role: "rigid_wall"` (nota informativa; el texto lo arma la web desde `slices[]`)
   'pond_vs_material_line', // F10.2.6: agua embalsada sobre una base cuyo material toma su presión de otra fuente que la línea por defecto (nota informativa)
+  'piezometric_line_extended', // F10.2.3, F10.8: una piezométrica con nombre se prolongó en horizontal al consultarla en el análisis (nota informativa; `extended_piezometrics` trae los ids)
   'pore_grid_extrapolated', // F10.4: consultas de una grilla `tps` con `outside: "extrapolate"` fuera de su envolvente (nota informativa)
   'pore_grid_outside', // F10.4: la base de una dovela queda fuera de la envolvente de una grilla con `outside: "error"` (motivo de superficie inválida)
   'rapid_drawdown_stage1_unstable', // E20b §2: la etapa 1 del desembalse rápido dio F₁ < 1 y se continúa (aviso)
@@ -201,7 +206,11 @@ export const ENGINE_WARNING_CODES = [
  * `non_circular_not_refined` (E16x). Lleva las notas de la búsqueda global (F7.2) hasta que el coordinador las agregue a la
  * lista de E6; entonces se vacía de nuevo.
  */
-export const PENDING_E6_WARNING_CODES = ['non_circular_global_no_candidates', 'non_circular_global_tension_rejected'] as const;
+export const PENDING_E6_WARNING_CODES = [
+  'non_circular_global_no_candidates',
+  'non_circular_global_tension_rejected',
+  'piezometric_line_extended', // F10.2.3, F10.8 (AG-W1a-fix): el código de la nota de prolongación no figura aún en la lista de E6
+] as const;
 
 /**
  * Texto de la nota de γw por defecto (E15m-6 adaptado a la web, E15m-9): el campo se llama «γw» y vive en la pestaña «Agua». Lo usan el
@@ -412,6 +421,16 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'nota',
     text: 'Hay agua embalsada sobre una base cuyo material toma su presión de otra fuente (su propia piezométrica, «seco» o una grilla). Solo la piezométrica por defecto crea agua libre, con su peso y su empuje; la presión bajo el estanque sale de la fuente del material. Si el estanque está revestido es lo esperado; si no, revise la piezométrica de ese material.',
   },
+  piezometric_line_extended: {
+    severity: 'nota',
+    text: (ctx) => {
+      const ids = ctx.extendedPiezometrics ?? [];
+      const names = ids.map((id) => `«${id}»`).join(', ');
+      const which = ids.length === 0 ? 'Una piezométrica con nombre' : ids.length === 1 ? `La piezométrica ${names}` : `Las piezométricas ${names}`;
+      const verb = ids.length > 1 ? 'son más cortas' : 'es más corta';
+      return `${which} ${verb} que la zona que cruza la superficie: fuera de su rango se prolonga en horizontal con el valor de su extremo, y esa es la presión que se usó allí. Si no es lo que se quiere, extienda la línea hasta los bordes del modelo. La piezométrica por defecto se prolonga igual, sin este aviso.`;
+    },
+  },
   pore_grid_extrapolated: {
     severity: 'nota',
     text: 'Algunas bases quedaron fuera de la envolvente de los puntos de la grilla de presiones y su presión se extrapoló con la spline (política «extrapolar»). Fuera de los puntos el valor no tiene datos que lo respalden: agregue puntos en el borde o compare con una grilla que cubra la superficie.',
@@ -495,6 +514,7 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   joint_tie: '/materials',
   rigid_wall_crossed: '/materials',
   pond_vs_material_line: '/water',
+  piezometric_line_extended: '/water', // sin panel por línea: el editor no tiene `/water/piezometrics/<i>/line`
   pore_grid_extrapolated: '/water/pore_grids',
   pore_grid_outside: '/water/pore_grids',
   rapid_drawdown_stage1_unstable: '/analysis/rapid_drawdown',
@@ -534,7 +554,7 @@ export function describeWarnings(codes: readonly string[], ctx: WarningContext =
 
 /** Avisos de un resultado, con el contexto de su método y su superficie. */
 export function describeResultWarnings(
-  r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength'>> & { slices?: readonly CrossingSlice[] },
+  r: Pick<MethodReport, 'method' | 'surface' | 'warnings' | 'tension_crack'> & Partial<Pick<MethodReport, 'search' | 'strength' | 'extended_piezometrics'>> & { slices?: readonly CrossingSlice[] },
   materials?: readonly RoleMaterial[],
 ): WarningInfo[] {
   return describeWarnings(r.warnings, warningContext(r, materials));

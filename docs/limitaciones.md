@@ -683,8 +683,8 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   material con `unit_weight_sat` pesa γsat bajo la línea **de su propio material**. Según la base de conocimientos de Slide2, el
   peso saturado se distingue solo respecto del *Water Table* (la línea por defecto). Las dos reglas coinciden siempre que no haya
   líneas propias, o que γsat = γ. La regla adoptada es la que el oráculo (cSlope, `slices.rs` 539-565) puede verificar y la que
-  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +6,9e-5 de cSlope y la alternativa «la línea del
-  material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
+  da un estrato colgado saturado más pesado: con N = 400, «tramo» queda a +7,8e-5 de cSlope (motor 0,9254332011984048 frente al oráculo 0,9253609413; el
+  prototipo X56 da +6,9e-5) y la alternativa «la línea del material de la base» a +9,9e-4 (fila `pz_regla_columna_gsat`).
 - **El agua libre (A3) solo sale de la línea por defecto.** Una línea de material nunca crea agua embalsada, como Slide2 y a
   diferencia de cSlope, que saca el agua libre de la línea del material de la superficie. En el conflicto medido (fila
   `pz_agua_libre_A3`, una línea propia sobre el terreno bajo un estanque de la línea por defecto) cSlope da FS 0,94931 y
@@ -696,6 +696,12 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   `d1_pilote_ru_agua_embalsada` baja de 688,21 a 633,67 kN/m (−7,9 %) y el FS de 2,9667 a 2,8652. No hay oráculo ejecutable
   del pilote con `ru`: el valor sale de la integración a mano de la fila (633,657) y de la regla del rebanado. Ningún modelo del
   corpus de identidad cambia.
+- **`hu: "auto"` justo sobre un vértice de la línea.** Una base lee la secante de su dovela, y todo vértice es borde de dovela
+  (F10.2.4), así que no hay ambigüedad. Una cara entre dovelas (E13k) y un refuerzo (anclaje, clavo, pilote) leen `Hu` en un
+  punto, y si ese punto cae exactamente sobre un vértice se usa un solo tramo: el del lado de la dovela, para la cara, y el de
+  la **derecha**, para el refuerzo. En el último vértice de la línea el refuerzo lee `Hu = 1` (el punto ya no tiene tramo a su
+  derecha, como fuera del rango de la línea). Es una medida nula: con la abscisa un `ε` hacia el otro lado, el valor es el del
+  otro tramo, y el resultado cambia solo en la medida en que difieran las pendientes de los dos tramos.
 - **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
 
 ### Grillas de presión de poros (formato 0.10)
@@ -761,7 +767,8 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
   `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
   seco en todas las etapas (con Bishop, Spencer, Morgenstern-Price y en las búsquedas), pero con `unit_weight_sat` se rechaza
-  hasta que llegue la regla de peso de F10.2.5, y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
+  porque la regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry`
+  pesa γ, F10.2.5; levantar el rechazo es una decisión aparte), y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
   retenida ni resistencia no drenada).
 - **Restricciones preventivas del desembalse (E20c):** un material con `drawdown` no lleva `joints` ni `anisotropy` (E20c §2):
   la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la resistencia no drenada de
@@ -2025,7 +2032,9 @@ Estos casos están cubiertos por avisos en «Diagnósticos» y en el informe PDF
   cubre otras combinaciones: γsat con `ru` actúa (la piezométrica define dónde pesa `γsat`, véase la precedencia de `ru`
   más abajo), pero ningún caso con oráculo lo comprueba.
 - **La piezométrica se prolonga en horizontal hasta los bordes del modelo** cuando no cubre todo su ancho, con el nivel
-  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)».
+  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)». Una línea **con nombre**
+  (`water.piezometrics`, formato 0.10) que se prolongó al consultarla en el análisis da además la nota informativa
+  `piezometric_line_extended`, con su id en `extended_piezometrics`; la línea por defecto no la da (identidad de la 0.9).
 - **`ru` tiene precedencia sobre la piezométrica en la presión de poros:** si un material tiene `ru` y el modelo también
   tiene línea piezométrica, ese material usa `ru` para `u` y la piezométrica no resta presión de poros. **`γsat` sí usa la
   piezométrica:** el suelo bajo la línea pesa `unit_weight_sat` aunque el material tenga `ru` (ACADS 1(a) con círculo fijo, `ru = 0,2` y
