@@ -265,6 +265,8 @@ struct Tally {
     near_tolerance: usize,
     /// Casos de la familia E en los que el rebanador descartó un nodo.
     node_dropped: usize,
+    /// Casos en los que volver a decidir sobre las dovelas del informe daría otra decisión (la partición final no refina la previa).
+    redecided_differs: usize,
     /// Casos inertes cuya mayor altura de lente en las dovelas finales está entre 1e-2·tol y tol, y casos activos entre tol
     /// y 10·tol: el umbral está dentro de la muestra, no solo sus lados.
     inert_below_tol: usize,
@@ -477,9 +479,20 @@ fn random_case_node(rng: &mut Rng, family: Family, tally: &mut Tally) -> Option<
     Some(doc)
 }
 
-/// La decisión del análisis y la de la API sobre un caso; `None` si el análisis no da un resultado o si la comparación no
-/// aplica (la etapa que gobierna de Duncan es la 1: la API no decide la regla de la etapa 1).
-fn decisions(doc: &Value) -> Option<(bool, bool, Model, drawdown::SurfaceOutcome)> {
+/// El análisis de un caso y lo que la API reconstruye de él: `(decisión del análisis, campo del informe, contexto de la API
+/// igual al del análisis, decisión que daría la regla sobre las dovelas del informe, modelo, resultado)`; `None` si el análisis
+/// no da un resultado o si la comparación no aplica (en Duncan la etapa que gobierna es la 1 y la API no decide la regla).
+struct Case {
+    analysis: bool,
+    field: bool,
+    api_context_matches: bool,
+    redecided: bool,
+    model: Model,
+    outcome: drawdown::SurfaceOutcome,
+    report: crate::report::MethodReport,
+}
+
+fn decisions(doc: &Value) -> Option<Case> {
     let model: Model = serde_json::from_value(doc.clone()).ok()?;
     let prepared = crate::prepare(&model).ok()?;
     let surface = surface_of(doc, &prepared.pm)?;
@@ -499,17 +512,27 @@ fn decisions(doc: &Value) -> Option<(bool, bool, Model, drawdown::SurfaceOutcome
     })
     .ok()?;
     let analysis = outcome.stage_pm.weight_line.is_some();
-    // Como `interslice_shear_ratio`: el modelo preparado sin el modelo de poros de v0.10.
-    let mut pm = PreparedModel::new(&model).ok()?;
-    pm.pore = None;
-    let stage = outcome.report.governing_stage.unwrap_or(1);
-    if spec.method != crate::model::RapidDrawdownMethod::Bbar && stage <= 1 {
+    // La ruta del informe: `analyze` y el contexto que arma la API de caras sobre ese informe.
+    let report = crate::analyze(&model).ok()?.results.into_iter().next()?;
+    let block = report.rapid_drawdown.as_ref()?;
+    if spec.method != crate::model::RapidDrawdownMethod::Bbar
+        && block.governing_stage.unwrap_or(1) <= 1
+    {
         return None;
     }
-    let api = drawdown::stage_prepared(&pm, &model, spec, stage, &outcome.slices)
-        .weight_line
-        .is_some();
-    Some((analysis, api, model, outcome))
+    let context = crate::faces_context(&model, &report).ok()?;
+    let mut pm = PreparedModel::new(&model).ok()?;
+    pm.pore = None;
+    Some(Case {
+        analysis,
+        field: block.soil_weight_before_line,
+        api_context_matches: context.weight_line == outcome.stage_pm.weight_line
+            && context.stage_u.is_some(),
+        redecided: drawdown::soil_weight_rule_active(&pm, &report.slices),
+        model,
+        outcome,
+        report,
+    })
 }
 
 fn run_family(family: Family, seed: u64, target: usize, mirrored: bool) -> Tally {
@@ -523,9 +546,10 @@ fn run_family(family: Family, seed: u64, target: usize, mirrored: bool) -> Tally
         if mirrored {
             doc = mirror(&doc);
         }
-        let Some((analysis, api, model, outcome)) = decisions(&doc) else {
+        let Some(case) = decisions(&doc) else {
             continue;
         };
+        let (analysis, model, outcome) = (case.analysis, case.model.clone(), &case.outcome);
         tally.valid += 1;
         tally.compared_api += 1;
         if analysis {
@@ -541,19 +565,21 @@ fn run_family(family: Family, seed: u64, target: usize, mirrored: bool) -> Tally
         if analysis && height > tol && height <= 10.0 * tol {
             tally.active_above_tol += 1;
         }
-        if analysis != api {
+        // H-01: la partición final puede no refinar la previa, así que la regla sobre las dovelas del informe puede dar otra
+        // respuesta; se cuenta, y la API no la usa.
+        if case.redecided != analysis {
+            tally.redecided_differs += 1;
+        }
+        if case.field != analysis || !case.api_context_matches {
             tally.counterexamples.push(format!(
-                "{family:?} espejo = {mirrored}, caso {}: análisis {analysis}, API {api}",
-                tally.tried
+                "{family:?} espejo = {mirrored}, caso {}: análisis {analysis}, campo del informe {}, contexto de la API igual {}",
+                tally.tried, case.field, case.api_context_matches
             ));
             continue;
         }
         // La razón de cara de la API es la que usó el informe, con la misma decisión (E20i §2).
         if tally.ratios < 40 && model.analysis.methods[0] == MethodKind::Spencer {
-            let Ok(report) = crate::analyze(&model) else {
-                continue;
-            };
-            let result = &report.results[0];
+            let result = &case.report;
             let (Some(fos), Some(lambda)) = (result.fos, result.lambda) else {
                 continue;
             };
@@ -622,6 +648,14 @@ fn check(family: Family, seed: u64, mirrored: bool) {
         tally.inert_below_tol >= 10 && tally.active_above_tol >= 10,
         "{family:?}: la muestra debe tener alturas a ambos lados del umbral: {tally:?}"
     );
+    // La hipótesis rota (H-01) se exige en el círculo y en el sentido directo: en una polilínea la cuerda de la dovela
+    // fusionada sigue sobre el mismo segmento, y en el espejo la fusión cae en la otra dovela.
+    if !mirrored && family == Family::NodeCircle {
+        assert!(
+            tally.redecided_differs >= 1,
+            "{family:?}: la familia E debe contener casos donde decidir sobre las dovelas del informe difiere: {tally:?}"
+        );
+    }
     assert!(
         tally.near_tolerance >= target / 10,
         "{family:?}: casos con desplazamientos del orden de la tolerancia: {tally:?}"

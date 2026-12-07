@@ -469,26 +469,41 @@ fn h01_the_report_carries_the_decision_of_the_analysis_after_a_dropped_node() {
     }
 }
 
-/// E20m §6: el campo del informe es la decisión del análisis también donde la regla queda inerte (el caso M-01, sin y con
-/// cuña levantada, en B̄ y en Duncan) y en el espejo: `false` si la regla quedó inerte, `true` si pesó con la línea de antes.
+/// E20m §6: el campo del informe es la decisión del análisis también donde la regla queda inerte, en B̄ y en los métodos por
+/// etapas, con el espejo. En B̄ el caso M-01 es inerte (la cuña en la cuerda), con 1e-9 m también, y con 1e-6 m activo. Los
+/// métodos de Duncan y de 1970 ya cortan en ambas líneas (x = 22 y 40): ese corte parte la dovela 13 y la cuña sí tiene un
+/// solape real con las dos mitades, así que la regla está activa (FS `3.320118269869941`, distinto del `3.320160555735287` de
+/// la misma cuña con `γsat = γ`); con `γsat = γ` en la cuña el campo es `false` en los tres métodos.
 #[test]
 fn h01_the_field_is_true_if_and_only_if_the_rule_weighed_with_the_line_of_before() {
     for method in ["bbar", "duncan_3_stage", "usace_2_stage"] {
-        for (dy, active) in [(None, false), (Some(1e-6), true), (Some(1e-9), false)] {
+        for (dy, sat) in [
+            (None, 28.0),
+            (Some(1e-6), 28.0),
+            (Some(1e-9), 28.0),
+            (None, 18.0),
+            (Some(1e-6), 18.0),
+        ] {
+            let expected = sat != 18.0 && (method != "bbar" || dy == Some(1e-6));
             for mirrored in [false, true] {
                 let mut doc = match dy {
                     Some(dy) => lifted(&wedge(), dy),
                     None => wedge(),
                 };
                 doc["analysis"]["rapid_drawdown"]["method"] = json!(method);
+                for m in doc["materials"].as_array_mut().unwrap() {
+                    if m["id"] == "wedge" {
+                        m["unit_weight_sat"] = json!(sat);
+                    }
+                }
                 if mirrored {
                     doc = mirror(&doc);
                 }
                 let report = report_of(&doc);
                 assert_eq!(
                     drawdown_block(first(&report))["soil_weight_before_line"],
-                    json!(active),
-                    "{method}, elevación {dy:?}, espejo = {mirrored}"
+                    json!(expected),
+                    "{method}, elevación {dy:?}, γsat {sat}, espejo = {mirrored}"
                 );
             }
         }

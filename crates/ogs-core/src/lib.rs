@@ -882,6 +882,7 @@ pub(crate) fn analyze_method(
                         kc_clamped: 0,
                         kc_fallback: 0,
                         u_clipped: 0,
+                        soil_weight_before_line: false,
                     }
                 }),
             });
@@ -1442,7 +1443,9 @@ pub(crate) fn interslice_shear_code(
 /// when it is above 3. `None` unless the method is Spencer or Morgenstern-Price and the result converged, and when the
 /// diagnostic is not evaluated because a face crosses a material with `drawdown` in stage 2 or 3 (the note
 /// `interslice_shear_not_evaluated`, E20i §2). It re-reads the slices of the report, so it is the value of the report, not
-/// a new analysis: with a rapid drawdown the faces are read with the context of the stage that governs the report.
+/// a new analysis: with a rapid drawdown the faces are read with the context of the stage that governs the report, and the
+/// line of the weight of that context is the one that the analysis used, read from
+/// `rapid_drawdown.soil_weight_before_line` (E20m §6).
 pub fn interslice_shear_ratio(
     model: &Model,
     report: &MethodReport,
@@ -1458,19 +1461,7 @@ pub fn interslice_shear_ratio(
     {
         return Ok(None);
     }
-    let mut pm = PreparedModel::new(model)?;
-    // As in `prepare`: with a drawdown the pore model of v0.10 is not consulted (E20c §3).
-    if let Some(spec) = &model.analysis.rapid_drawdown {
-        pm.pore = None;
-        // E20i §2: the faces are read with the context of the stage that governs the report — its line, its line of the
-        // weight and its rule of `u` —, the same that the report used to raise the warning or not.
-        let stage = report
-            .rapid_drawdown
-            .as_ref()
-            .and_then(|rd| rd.governing_stage)
-            .unwrap_or(1);
-        pm = drawdown::stage_prepared(&pm, model, spec, stage, &report.slices);
-    }
+    let pm = faces_context(model, report)?;
     Ok(methods::shear_ratio_of(
         &pm,
         report.method,
@@ -1479,6 +1470,27 @@ pub fn interslice_shear_ratio(
         fos,
         lambda,
     ))
+}
+
+/// The prepared model with which the faces of the slices of `report` are read (E20i §2, E20m §6): the one of the document
+/// and, with a rapid drawdown, the context of the stage that governs the report — its line, its line of the weight and its
+/// rule of `u` —, the same that the report used to raise the warning or not. The decision on the line of the weight is the one
+/// of the analysis, carried by `rapid_drawdown.soil_weight_before_line`; it is **not** taken again on `report.slices`, whose
+/// partition may not refine the one on which the analysis decided (the slicer drops a node within `min_width` of a cut).
+pub(crate) fn faces_context(
+    model: &Model,
+    report: &MethodReport,
+) -> Result<PreparedModel, OgsError> {
+    let mut pm = PreparedModel::new(model)?;
+    // As in `prepare`: with a drawdown the pore model of v0.10 is not consulted (E20c §3).
+    if let Some(spec) = &model.analysis.rapid_drawdown {
+        pm.pore = None;
+        let block = report.rapid_drawdown.as_ref();
+        let stage = block.and_then(|rd| rd.governing_stage).unwrap_or(1);
+        let soil_weight_before_line = block.is_some_and(|rd| rd.soil_weight_before_line);
+        pm = drawdown::stage_prepared(&pm, model, spec, stage, soil_weight_before_line);
+    }
+    Ok(pm)
 }
 
 /// The interslice function reported by `morgenstern_price`: the declared one, or `half_sine` by default (E13d).

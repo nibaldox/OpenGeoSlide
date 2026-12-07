@@ -574,14 +574,15 @@ pub(crate) struct SurfaceRequest<'a> {
 /// slices and to solve its forces — the line of the stage, the line of the weight of the soil (E20g §1) and the rule of
 /// `u` (E20b §1 and §6, E20i §1) —, so that the diagnostic of the faces of E13k reads what the slices read. `pm` is the
 /// prepared model of the document; `stage` is the number of the stage of the block `rapid_drawdown` (the single solve of
-/// the B̄ method is the state of after, whatever its number); `slices` are the slices of that stage, whose columns decide
-/// whether the weight rule is active (E20l §1, [`soil_weight_rule_active`]).
+/// the B̄ method is the state of after, whatever its number); `soil_weight_before_line` is the decision of the analysis, once
+/// per surface (`RapidDrawdownReport::soil_weight_before_line`, E20m §6): this function never decides it again, because the
+/// slices of a report may not refine the partition on which the analysis decided.
 pub(crate) fn stage_prepared(
     pm: &PreparedModel,
     model: &Model,
     spec: &RapidDrawdown,
     stage: u32,
-    slices: &[Slice],
+    soil_weight_before_line: bool,
 ) -> PreparedModel {
     let before = spec.piezometric_line_before.as_slice();
     let first = stage <= 1 && spec.method != RapidDrawdownMethod::Bbar;
@@ -589,8 +590,7 @@ pub(crate) fn stage_prepared(
     let mut out = if first {
         stage_model(pm, Some(before), None)
     } else {
-        let active = soil_weight_rule_active(pm, slices);
-        stage_model(pm, None, weight_line_if(active, spec))
+        stage_model(pm, None, weight_line_if(soil_weight_before_line, spec))
     };
     out.stage_u = Some(if first { rule.drained() } else { rule });
     out
@@ -1207,6 +1207,7 @@ fn run_bbar(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcome,
             kc_clamped: 0,
             kc_fallback: 0,
             u_clipped,
+            soil_weight_before_line: after_pm.weight_line.is_some(),
         },
         result,
         slices,
@@ -1327,6 +1328,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
                 kc_clamped: 0,
                 kc_fallback: 0,
                 u_clipped: 0,
+                soil_weight_before_line: after_pm.weight_line.is_some(),
             },
             result,
             slices: before,
@@ -1511,6 +1513,7 @@ fn run_stages(req: &SurfaceRequest, opts: &SolveOptions) -> Result<SurfaceOutcom
             kc_clamped,
             kc_fallback,
             u_clipped: 0,
+            soil_weight_before_line: after_pm.weight_line.is_some(),
         },
         result,
         slices: reported,
@@ -1790,9 +1793,9 @@ mod tests {
         .expect("test model");
         let spec = model.analysis.rapid_drawdown.clone().expect("a drawdown");
         let pm = PreparedModel::new(&model).expect("valid model");
-        let slices = [soil_slice(2.0, 10.0), soil_slice(2.0, 10.0)];
-        let face = |stage_slices: &[Slice]| {
-            let staged = stage_prepared(&pm, &model, &spec, 2, stage_slices);
+        // The decision of the analysis (E20m §6): the weight rule is active when the columns hold `a` and `b`, both with `γsat ≠ γ`.
+        let face = |before_line: bool| {
+            let staged = stage_prepared(&pm, &model, &spec, 2, before_line);
             let toe = Slice {
                 x_left: 4.0,
                 x_right: 5.0,
@@ -1831,8 +1834,11 @@ mod tests {
             }
             (su, u_force)
         };
-        let (active, with_line) = face(&slices);
-        assert!(active, "the columns hold `a` and `b`, both with `γsat ≠ γ`");
+        let (active, with_line) = face(true);
+        assert!(
+            active,
+            "the decision of the analysis reaches the context of the stage"
+        );
         let (su, water) = hand(7.0, 5.0);
         assert!(
             (with_line.cohesion_force - su).abs() <= 2e-5 * su,
@@ -1845,7 +1851,7 @@ mod tests {
             with_line.water_force
         );
         // The inert rule weighs with the line of the stage (El. 5): another face, and the hand integration agrees too.
-        let (inert, with_stage_line) = face(&[]);
+        let (inert, with_stage_line) = face(false);
         assert!(!inert);
         let (su5, _) = hand(5.0, 5.0);
         assert!(
@@ -1949,11 +1955,12 @@ mod tests {
         assert!(!soil_weight_rule_active(&far, &[slice(1e-6)]));
         assert!(soil_weight_rule_active(&far, &[slice(1e-2)]));
     }
-    /// E20m §6 (H-01): the context that the face API builds for the stage (`weight_line`) is the one that the analysis used.
-    /// The counterexample of the review of MiniMax (`h01_node_dropped_bbar`): the line of before has a vertex within
-    /// `min_width` ahead of a node of the previous partition, the slicer drops the node, the slice that began there merges with
-    /// the previous one, and its chord rises: the overlap of the lens goes from 1.001·tol to 0.9994·tol. The final partition
-    /// does not refine the previous one, so deciding again on the slices of the report gives another answer.
+    /// E20m §6 (H-01): the context that the face API builds for the stage (`weight_line`) is the one that the analysis used, because
+    /// the report carries the decision (`soil_weight_before_line`) and the API does not decide again. The counterexample of the
+    /// review of MiniMax (`h01_node_dropped_bbar`): the line of before has a vertex within `min_width` ahead of a node of the
+    /// previous partition, the slicer drops the node, the slice that began there merges with the previous one, and its chord
+    /// rises: the overlap of the lens goes from 1.001·tol to 0.9994·tol. The final partition does not refine the previous one,
+    /// so deciding again on the slices of the report gives another answer (the premise, kept as the documentation of the cause).
     #[test]
     fn e20m_h01_the_api_context_is_the_one_of_the_analysis() {
         let text = include_str!("../tests/data/ag2_e20m/h01_node_dropped_bbar.ogs.json");
@@ -1983,9 +1990,15 @@ mod tests {
             outcome.stage_pm.weight_line.is_some(),
             "the analysis weighed the soil with the line of before"
         );
+        assert!(outcome.report.soil_weight_before_line, "and says so");
         let report = crate::analyze(&model).expect("the model");
         let result = &report.results[0];
+        let block = result.rapid_drawdown.as_ref().expect("the block");
         assert_eq!(result.slices.len(), 21);
+        assert!(
+            block.soil_weight_before_line,
+            "the report carries the decision"
+        );
         let mut pm = PreparedModel::new(&model).expect("a model");
         pm.pore = None;
         // The cause: on the slices of the report the rule is inert.
@@ -1993,15 +2006,31 @@ mod tests {
             !soil_weight_rule_active(&pm, &result.slices),
             "the final partition does not refine the previous one inside `min_width`"
         );
-        let stage = result
-            .rapid_drawdown
-            .as_ref()
-            .and_then(|rd| rd.governing_stage)
-            .unwrap_or(1);
-        let context = stage_prepared(&pm, &model, spec, stage, &result.slices);
+        let context = crate::faces_context(&model, result).expect("the context");
         assert_eq!(
             context.weight_line, outcome.stage_pm.weight_line,
             "the context of the API is the one of the analysis"
         );
+        // And the ratio of the faces that the API gives is the one of the faces of the stage of the analysis.
+        let spencer = {
+            let mut m = model.clone();
+            m.analysis.methods = vec![MethodKind::Spencer];
+            m
+        };
+        let report = crate::analyze(&spencer).expect("the model");
+        let result = &report.results[0];
+        let (Some(fos), Some(lambda)) = (result.fos, result.lambda) else {
+            return;
+        };
+        let from_analysis = methods::shear_ratio_of(
+            &outcome.stage_pm,
+            MethodKind::Spencer,
+            None,
+            &result.slices,
+            fos,
+            lambda,
+        );
+        let from_api = crate::interslice_shear_ratio(&spencer, result).expect("the API evaluates");
+        assert_eq!(from_analysis.map(f64::to_bits), from_api.map(f64::to_bits));
     }
 }

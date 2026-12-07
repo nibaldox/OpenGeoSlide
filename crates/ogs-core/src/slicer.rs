@@ -2156,7 +2156,7 @@ mod tests {
             .expect("test model");
             let spec = model.analysis.rapid_drawdown.clone().expect("a drawdown");
             let pm = PreparedModel::new(&model).expect("valid model");
-            let staged = crate::drawdown::stage_prepared(&pm, &model, &spec, 2, &[]);
+            let staged = crate::drawdown::stage_prepared(&pm, &model, &spec, 2, false);
             let slice = |x_left: f64, x_right: f64| Slice {
                 x_left,
                 x_right,

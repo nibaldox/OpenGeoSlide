@@ -195,6 +195,15 @@ pub struct RapidDrawdownReport {
     pub kc_fallback: usize,
     /// Slices whose `u` of the `B̄` drawdown was clipped to `u ≥ 0` (the note `rapid_drawdown_u_clipped`, E20b §6).
     pub u_clipped: usize,
+    /// E20m §6: `true` if the rule of E20g §3 weighed the soil of the stages after the first one (and of the `B̄` solve) with the
+    /// line of **before**; `false` if it was inert and every stage weighed the soil with its own line, as the static analysis
+    /// does. The analysis decides it **once per surface**, on the columns of the partition that precedes the cuts that only the
+    /// rule asks for (E20l §1, E20m §1), and the report carries it: the diagnostic of the faces of E13k
+    /// (`interslice_shear_ratio`) builds the context of the stage from this value and never decides again on `slices`, whose
+    /// partition may not refine that previous one (the slicer drops a node within `min_width` of a cut, E20m §6). In the
+    /// Duncan and 1970 methods stage 1 always weighs with the line of before (it is the line of that stage); the field is the
+    /// decision for the later stages.
+    pub soil_weight_before_line: bool,
 }
 
 /// Result of one method.
