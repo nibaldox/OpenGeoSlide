@@ -1605,11 +1605,11 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   if (isKnownOgsVersion(doc.version) && versionAtLeast(doc.version, OGS_V09)) {
     for (const e of roleValueErrors(doc)) issues.push(error('editor.out_of_range', e.text, e.path));
   }
-  // AG-2 (E20b §1): el desembalse rápido va después de las reglas de la 0.8 y de los roles, como `drawdown::validate` en `validate_document`.
+  // v0.10 (F10.2 a F10.5): la fuente de la presión, Hu y B̄ (`pore::validate`), y después el desembalse rápido (E20b §1, `drawdown::validate`, con la
+  // envolvente R y lo que excluye de materiales y cargas): el orden de `validate_document` del motor, tras las reglas de la 0.8 y de los roles.
+  validateV10Materials(doc, issues);
   validateRapidDrawdown(doc, issues);
   validateMaterials(doc, issues);
-  // v0.10 (F10.2 a F10.5, E20b §1): la fuente de la presión, Hu, B̄, la envolvente R y lo que el desembalse excluye de materiales y cargas.
-  validateV10Materials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
   validateNamedWater(doc, issues);
