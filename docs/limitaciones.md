@@ -700,7 +700,14 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   etapas y el contacto se resuelve con la `u` de B̄.
 - **El peso del suelo durante el desembalse (E20g, decisión del usuario):** en las etapas 2 y 3 y en B̄ el suelo de cada tramo
   pesa como en la etapa 1, `γsat` bajo la **línea de antes** y `γ` sobre ella, con la misma partición espacial; `u`, el agua
-  embalsada y el empuje son los de cada etapa. Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
+  embalsada y el empuje son los de cada etapa. **La regla se activa por las columnas de suelo de la superficie** (E20l §1), no
+  por los materiales declarados: si ninguna columna cruza un material con `γsat ≠ γ` (un material sin región, una región fuera
+  de la masa) la partición y las dovelas son las del estático bit a bit; en una búsqueda cada candidata decide con sus propias
+  columnas, así que el FS puede ser discontinuo entre una candidata que roza el material y otra que no (el peso difiere en
+  un área que tiende a 0, la partición en los cortes de la línea de antes). El criterio se evalúa en el punto medio de la
+  dovela de la partición previa a los cortes que pide la propia regla (una región más estrecha que una dovela, que ningún punto
+  medio toca, no la activa), y el diagnóstico de caras de la API (`interslice_shear_ratio`) lo decide con las dovelas del
+  informe: difieren solo si la partición final con cortes deja de tocar un material que la previa sí tocaba. Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
   evolución transitoria real de la saturación**: es un supuesto explícito del usuario, que retiene la distribución de peso
   que tenía la masa con el embalse lleno mientras las presiones caen. El G-5 del EM usa γ = γsat y no verifica por sí solo el
   caso `γsat ≠ γ`. Medido en el G-5 con `unit_weight_sat = 140` (γ = 135) y 12 dovelas: `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`
@@ -730,7 +737,13 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   de `φ_r` (sin cancelación hasta el mayor `f64` por debajo de 90°) y G-12 como combinación convexa; el mínimo del recurso no
   traga un `NaN`. Una tensión o resistencia no finita de una etapa hace fallar la superficie con
   `rapid_drawdown_non_finite_strength` (un `c_r` enorme con `φ_r` cerca de 90°); no hay un informe con `null` en las
-  resistencias. Con resistencias finitas pero enormes (`φ_r = 89,9999995°`, `c_r = 100`: `τff ≈ 1e18`, verificadas contra
+  resistencias. **En una búsqueda es un error, no un descarte** (E20l §2, como SHANSEP, E16y): una candidata con una
+  resistencia no finita (circular, semilla, polilínea del refinamiento o de la etapa global) aborta el análisis con ese código,
+  la etapa, la dovela, el campo y la superficie, también si ninguna candidata converge; antes la búsqueda terminaba
+  `converged` con parte del dominio sin evaluar (149 de 350 candidatas en el caso de la revisión). Con varias candidatas no
+  finitas el mensaje nombra la menor por `(xc, yc, r)` (círculos antes que polilíneas), igual con y sin `parallel`. Límite: un
+  modelo con una envolvente extrema cuyas candidatas no finitas son solo una parte de la grilla ya no se puede buscar; hay que
+  acotar la grilla (`entry`, `exit`, `max_radius_factor`) o la envolvente. Con resistencias finitas pero enormes (`φ_r = 89,9999995°`, `c_r = 100`: `τff ≈ 1e18`, verificadas contra
   alta precisión) el FS no cabe en el intervalo del solver de Bishop (1000) y la etapa queda `invalid` con el código `m_alpha`,
   sin FS final. El FS de un modelo vecino (`φ_r = 89,999°`) no es el oráculo del mismo modelo.
 - **Lo medido del desembalse** (filas `docs/ag/contrato/filas_ag2/`): el ejemplo G-5 del EM da `F₃ = 1,4428` con Bishop

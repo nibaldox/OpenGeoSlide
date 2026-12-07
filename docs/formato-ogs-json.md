@@ -4807,8 +4807,9 @@ y la línea de después en los demás; la 3 devuelve a drenadas las dovelas cuya
 `τff` y resuelve `F₃`, que es el FS final (si ninguna pasa, manda `F₂` y la etapa 3 no corre). Con `usace_2_stage` son las
 dos primeras etapas, con `s₂ = mín(c′ + σ′c·tan φ′, c_r + σ′c·tan φ_r)`. Con `bbar` hay una sola resolución, con el agua embalsada y el
 empuje de la línea de después, y `u = u_antes − B̄·γw·Δh` en los materiales con `bbar`, donde `Δh` es la columna de agua
-retirada sobre el terreno (recortada a `u ≥ 0`); con algún material con `bbar` o con `unit_weight_sat` distinto de
-`unit_weight`, los vértices de la línea de antes dentro del modelo también son bordes de dovela. La `u` de cada etapa (la de `dry`, la de B̄) llega a todos los
+retirada sobre el terreno (recortada a `u ≥ 0`); con algún material con `bbar`, o con alguna columna de suelo de la superficie
+con un material cuyo `unit_weight_sat` es distinto de `unit_weight`, los vértices de la línea de antes dentro del modelo también
+son bordes de dovela. La `u` de cada etapa (la de `dry`, la de B̄) llega a todos los
 consumidores de tensiones: a la elección del material en un contacto antes de comparar los candidatos, y a `σ′v` y `Su` de
 SHANSEP antes de evaluarlos (E20c §4, F10.6). Una base a lo largo de un contacto que la etapa 1 asigna a un material y la
 etapa 2 a otro, cuando alguno de los dos lleva `drawdown`, no tiene resultado (`NoValidSurface` con la dovela y los dos
@@ -4827,9 +4828,19 @@ regla de peso (F10.2.5) aún no está.
 **El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
 cada tramo de la columna se calcula como en la etapa 1: `unit_weight_sat` bajo la línea de **antes** y `unit_weight` sobre
 ella (F10.2.5 con la línea de antes; un material sin `unit_weight_sat` pesa γ en todo el tramo). Todas las etapas cortan la
-masa en la misma partición y pesan el mismo suelo; en B̄, cuando algún material tiene `unit_weight_sat` distinto de
-`unit_weight`, los vértices de la línea de antes dentro del modelo también son bordes de dovela (sin `bbar` ni `γsat ≠ γ` la
-partición es la del análisis estático). Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
+masa en la misma partición y pesan el mismo suelo; en B̄, cuando la regla está activa, los vértices de la línea de antes dentro
+del modelo también son bordes de dovela (sin `bbar` y con la regla inerte la partición es la del análisis estático).
+
+**Cuándo está activa la regla de peso** (E20l §1). La regla se decide **por superficie**, con los materiales que realmente
+aparecen en sus columnas de suelo, no con los materiales declarados: está activa si alguna columna de la superficie (en el
+punto medio de la dovela, entre la mitad de la base y el terreno, el intervalo que pesa el motor) tiene un tramo de altura
+positiva de un material con `unit_weight_sat` distinto de `unit_weight`. Un material que ninguna región usa, o una región con
+`γsat ≠ γ` que ninguna columna de la superficie cruza, no la activa: la partición, las dovelas y el FS son los del modelo sin
+ese `γsat` (bit a bit), con B̄ y con los otros métodos, y en el espejo. El criterio se evalúa sobre la partición previa a los
+cortes que solo pide la regla (la de la etapa 1 en los métodos de Duncan y de 1970, cuya partición ya incluye los vértices de
+ambas líneas, y la de B̄ sin esos cortes): con la regla inerte esa partición es la final, y con la regla activa solo se
+agregan cortes, así que la decisión no es circular. En una búsqueda cada candidata decide con sus propias columnas (la
+crítica del informe se analiza como superficie fija con el mismo resultado). Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
 etapa: antes en la 1, después en las demás, o la regla de B̄. Retener el peso del suelo no congela el campo de presión ni el
 empuje del embalse, y el mismo peso de suelo no es el mismo peso total: en el G-5 la etapa 1 lleva el estanque de El. 103
 sobre la cara de aguas arriba y la etapa que gobierna no. Es la regla de xslope (*Rapid Drawdown Analysis*, *Unit weights*:
@@ -4853,11 +4864,18 @@ significa que las caras resistan. El FS no cambia. Las caras que no cruzan un ma
 diagnóstico. En la etapa 2 con `φ_r` cerca de 90° `1 − sin φ_r` se calcula con el complemento (`2·sin²(ω/2)`, `ω = 90° − φ_r`),
 sin cancelación, y `τff` (G-12) como combinación convexa de `τ(Kc = 1)` y `τ(Kc = Kf)`: no desborda con un `Kf` enorme.
 Una tensión o una resistencia no finita de una etapa (por ejemplo `c_r = 1e305` con `φ_r = 89,999°`) no se resuelve: la
-superficie falla con `rapid_drawdown_non_finite_strength` y la dovela y el campo, y la búsqueda descarta el candidato; ningún
-informe lleva `null` en las resistencias. Con `φ_r = 89,9999995°` y `c_r = 100` los `τff` (≈1e18) son los de alta precisión
+superficie falla con `rapid_drawdown_non_finite_strength` y la dovela y el campo; **en una búsqueda esa causa no es un descarte**
+(E20l §2): una candidata (círculo, semilla o polilínea del refinamiento no circular o de la etapa global) con una resistencia
+no finita aborta el análisis con el mismo código, la etapa, la dovela, el campo y la superficie de la candidata
+(`círculo (xc = …, yc = …, r = …)` o `polilínea […]`), también cuando ninguna otra candidata converge, porque no se puede
+afirmar que la crítica sea el mínimo si parte del dominio no se pudo evaluar. Si hay varias candidatas no finitas se nombra la
+menor por `(xc, yc, r)` (círculos antes que polilíneas), que no depende de los hilos; el código de salida es el 2 de todo
+error del motor, el de SHANSEP (E16y). Los descartes ordinarios (`invalid`, `not_converged`, una superficie que no se puede
+cortar) no cambian. Ningún informe lleva `null` en las resistencias. Con `φ_r = 89,9999995°` y `c_r = 100` los `τff` (≈1e18) son los de alta precisión
 (`docs/tools/e20j_envelope_hp.py`), pero el FS de esa resistencia no cabe en el intervalo del solver y la etapa 2 queda
-`invalid` con el código `m_alpha`. Sin `bbar` y con `unit_weight_sat` igual a `unit_weight` (o sin el campo) la regla de peso
-de E20g es inerte y las dovelas de B̄ y de las etapas siguientes son las del análisis estático bit a bit.
+`invalid` con el código `m_alpha`. Sin `bbar` y con la regla de peso inerte (ninguna columna de la superficie cruza un material con `unit_weight_sat` distinto de
+`unit_weight`: sin el campo, con el mismo peso, con un material sin región o con una región fuera de la masa) las dovelas de B̄
+y de las etapas siguientes son las del análisis estático bit a bit.
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
