@@ -1,6 +1,6 @@
 // Entradas del informe y exportaciones CSV a partir del último cálculo. Lógica pura (sin React ni DOM).
 
-import { polylineSurfaceRows, reinforcementForcesToCsv, resultsToCsv, slicesToCsv, surfaceToCsv, type CsvCell } from '../../io/csv';
+import { polylineSurfaceRows, rapidDrawdownToCsv, reinforcementForcesToCsv, resultsToCsv, slicesToCsv, surfaceToCsv, type CsvCell } from '../../io/csv';
 import { forceRecords } from '../../report/reinforcementReport';
 import { baseSurfacePoints, professionalDisclaimer } from '../../report/content';
 import type { ReportInput, WallReviewSection } from '../../report/types';
@@ -81,6 +81,16 @@ export function hasReinforcementForces(results: readonly MethodReport[]): boolea
 /** CSV de las fuerzas de los refuerzos por cruce, de todos los métodos que las traen (ver `reinforcementForcesToCsv`). */
 export function reinforcementForcesCsv(run: Pick<EngineRun, 'report' | 'doc'>): string {
   return reinforcementForcesToCsv(forceRecords(run.report.results, run.doc.reinforcements), { units: run.doc.units });
+}
+
+/** `true` si algún método trae `rapid_drawdown`: hay un CSV del desembalse que exportar. */
+export function hasRapidDrawdown(results: readonly MethodReport[]): boolean {
+  return results.some((r) => r.rapid_drawdown !== undefined);
+}
+
+/** CSV del desembalse rápido: una fila por etapa de cada método que lo trae (ver `rapidDrawdownToCsv`). */
+export function rapidDrawdownCsv(run: Pick<EngineRun, 'report' | 'doc'>): string {
+  return rapidDrawdownToCsv(run.report.results, { units: run.doc.units });
 }
 
 export interface ExportAvailability {

@@ -315,6 +315,8 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
   const withGlobal = results.some((r) => r.search?.non_circular?.global !== undefined);
   // MB-E32.1: con métodos que cruzan el muro, el FS de la tabla no es el de la estabilidad global: la columna lo rotula.
   const withInvalid = (options.invalidMethods?.length ?? 0) > 0;
+  // v0.10 (E20b §7): el método del desembalse y la etapa que gobierna, solo si algún método trae `rapid_drawdown`; sin él el CSV no cambia.
+  const withDrawdown = results.some((r) => r.rapid_drawdown !== undefined);
   const decimalComma = (options.decimalComma ?? false) && (options.delimiter ?? ',') !== ',';
   const rows: CsvCell[][] = results.map((r) => {
     const circle = reportCircle(r.surface);
@@ -351,6 +353,7 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
           ]
         : []),
       ...(withInvalid ? [options.invalidMethods!.includes(r.method) ? 'no: cruza el muro' : 'si'] : []),
+      ...(withDrawdown ? [r.rapid_drawdown?.method ?? null, r.rapid_drawdown?.governing_stage ?? null] : []),
     ];
   });
   const header = [
@@ -377,8 +380,37 @@ export function resultsToCsv(results: MethodReport[], options: ResultsCsvOptions
       ? ['global_algoritmo', 'global_generados', 'global_elegibles', 'global_rechazados_traccion', 'global_fs', 'global_ganador']
       : []),
     ...(withInvalid ? ['fs_valido_global'] : []),
+    ...(withDrawdown ? ['desembalse_metodo', 'desembalse_etapa_gobierna'] : []),
   ];
   return toCsv(header, rows, options);
+}
+
+/**
+ * Desembalse rápido (v0.10, E20b §7): una fila por etapa de cada método que trae `rapid_drawdown`, con los datos del método repetidos en cada fila (como `fs`
+ * en el CSV de fuerzas): `metodo,metodo_desembalse,etapa,estado,fs,iteraciones,gobierna,fs_final,etapa_gobierna,dovelas_drenadas,kc_acotado,kc_recurso,
+ * u_recortada,peso_linea_antes,unidades`. `metodo`, `metodo_desembalse` y `estado` llevan el valor del formato; `gobierna` es `si` o `no`; `fs` solo si la etapa
+ * convergió; `fs_final` y `etapa_gobierna` quedan vacíos cuando la etapa que gobierna no convergió; `peso_linea_antes` es `si` o `no`, o vacío si el informe es
+ * de un motor que no trae el campo (E20m §6). Sin `rapid_drawdown` en ningún método, solo la cabecera.
+ */
+export function rapidDrawdownToCsv(results: readonly MethodReport[], options: ResultsCsvOptions = {}): string {
+  const u = csvUnits(options.units);
+  const rows: CsvCell[][] = [];
+  for (const r of results) {
+    const rd = r.rapid_drawdown;
+    if (!rd) continue;
+    const soil = typeof rd.soil_weight_before_line === 'boolean' ? (rd.soil_weight_before_line ? 'si' : 'no') : null;
+    for (const s of rd.stages) {
+      rows.push([
+        r.method, rd.method, s.stage, s.status, s.status === 'converged' ? s.fos : null, s.iterations, rd.governing_stage === s.stage ? 'si' : 'no',
+        rd.fos_final, rd.governing_stage, rd.drained_slices, rd.kc_clamped, rd.kc_fallback, rd.u_clipped, soil, u.label,
+      ]);
+    }
+  }
+  return toCsv(
+    ['metodo', 'metodo_desembalse', 'etapa', 'estado', 'fs', 'iteraciones', 'gobierna', 'fs_final', 'etapa_gobierna', 'dovelas_drenadas', 'kc_acotado', 'kc_recurso', 'u_recortada', 'peso_linea_antes', 'unidades'],
+    rows,
+    options,
+  );
 }
 
 /**
@@ -422,6 +454,8 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
   const withNormal = results.some((r) => r.strength?.slices.some((s) => s.law === 'hoek_brown') ?? false);
   const withShansep = results.some((r) => r.strength?.slices.some((s) => s.law === 'shansep') ?? false);
   const withM1 = results.some((r) => r.strength?.slices.some(isM1StrengthEntry) ?? false);
+  // v0.10 (F10.8): `exceso_poros_<unidad>` (el `pore_excess` de B̄, ya incluido en la presión de poros) solo si alguna dovela exportada lo trae; el motor lo omite cuando vale 0.
+  const withExcess = results.some((r) => r.status === 'converged' && r.slices.some((s) => typeof s.pore_excess === 'number'));
 
   const rows: CsvCell[][] = [];
   for (const r of results) {
@@ -454,6 +488,7 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
         ...(withNormal ? [entry?.law === 'hoek_brown' ? entry.normal_stress : null] : []),
         ...(withShansep ? [entry?.law === 'shansep' ? entry.vertical_stress : null, entry?.law === 'shansep' ? entry.ocr : null] : []),
         ...(withM1 ? [entry?.law === 'joint' ? entry.joint + 1 : null, entry?.law === 'joint' ? entry.rock_fraction : null, entry && 'normal_stress' in entry ? (entry.normal_stress ?? null) : null, entry && 'factor' in entry ? (entry.factor ?? null) : null] : []),
+        ...(withExcess ? [sl.pore_excess ?? 0] : []),
       ]);
     });
   }
@@ -480,6 +515,7 @@ export function slicesToCsv(results: readonly MethodReport[], options: SlicesCsv
     ...(withNormal ? [`normal_stress_${stress}`] : []),
     ...(withShansep ? [`vertical_stress_${stress}`, 'ocr'] : []),
     ...(withM1 ? ['familia', 'fraccion_roca', `sigma_n_${stress}`, 'factor'] : []),
+    ...(withExcess ? [`exceso_poros_${stress}`] : []),
   ];
   return toCsv(header, rows, options);
 }
