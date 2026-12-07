@@ -263,8 +263,10 @@ fn validate_variable<'a>(
                     )));
                 }
                 let allowed: Vec<&str> = ProbParam::MATERIAL.iter().map(|p| p.name()).collect();
+                // K1-02: the version is the one of the document (M2 exists since 0.9, and a 0.10 document says 0.10).
                 return Err(invalid(format!(
-                    "el parámetro '{name}' de la variable '{id}' no admite variables aleatorias en la versión 0.9 (admite: {})",
+                    "el parámetro '{name}' de la variable '{id}' no admite variables aleatorias en la versión {} (admite: {})",
+                    model.version,
                     allowed.join(", ")
                 )));
             };
