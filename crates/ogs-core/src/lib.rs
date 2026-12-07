@@ -847,30 +847,19 @@ pub(crate) fn analyze_method(
             } = result;
             let (circle, _fos) = best.ok_or_else(|| {
                 // E15l-7: with k > 0 candidates discarded by the crack, the message says so; with k = 0 it is the usual one.
-                let k = not_reached.load(Ordering::Relaxed);
-                let mut by_crack = if k > 0 {
-                    format!(
-                        "; {k} no alcanzan la grieta de tracción, {}",
-                        crack::TENSION_CRACK_NOT_REACHED
-                    )
-                } else {
-                    String::new()
-                };
-                // F10.4: the candidates that left the hull of a pressure grid with `outside: "error"` say so.
-                let outside = pore_outside.load(Ordering::Relaxed);
-                if outside > 0 {
-                    by_crack.push_str(&format!(
-                        "; {outside} quedan fuera de la envolvente de una grilla de presiones, {}",
-                        pore::PORE_GRID_OUTSIDE
-                    ));
-                }
-                OgsError::NoValidSurface(format!(
-                    "la búsqueda con {} no encontró ninguna superficie convergida \
-                     ({} evaluadas, {} válidas{by_crack})",
-                    method_name(method),
-                    stats.evaluated,
-                    stats.valid
-                ))
+                // F10.4: the candidates that left the hull of a pressure grid with `outside: "error"` say so too.
+                OgsError::NoValidSurface(search_failure_message(&SearchFailure {
+                    method: method_name(method),
+                    evaluated: stats.evaluated,
+                    valid: stats.valid,
+                    not_reached: not_reached.load(Ordering::Relaxed),
+                    outside: pore_outside.load(Ordering::Relaxed),
+                    sliding: match pm.sliding {
+                        geometry::Sliding::LeftToRight => "left_to_right",
+                        geometry::Sliding::RightToLeft => "right_to_left",
+                    },
+                    min_width: spec.min_width,
+                }))
             })?;
             if let Some(nc_spec) = &spec.non_circular {
                 // F6.6 hook 3: refine the critical circle into a polyline (`noncircular::refine`, M-NC; F6.4 and F6.10).
@@ -1713,6 +1702,65 @@ pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
     }
 }
 
+/// The counts of a circular search that found no converged surface, for [`search_failure_message`].
+struct SearchFailure {
+    method: &'static str,
+    evaluated: usize,
+    valid: usize,
+    /// The candidates that did not reach the tension crack (E15l-7).
+    not_reached: usize,
+    /// The candidates that left the hull of a pressure grid with `outside: "error"` (F10.4).
+    outside: usize,
+    /// The sliding direction of the slope (`left_to_right` or `right_to_left`), for the message of a search without candidates.
+    sliding: &'static str,
+    /// The `min_width` that the document fixed (a candidate narrower than it is not built), if any.
+    min_width: Option<f64>,
+}
+
+/// The message of a search without a valid surface. The words of the counts agree in number (K-04): «1 evaluada», «1 queda fuera»,
+/// «1 no alcanza»; with 0 or several it is the plural.
+fn search_failure_message(f: &SearchFailure) -> String {
+    let plural = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
+    let mut detail = String::new();
+    if f.not_reached > 0 {
+        detail.push_str(&format!(
+            "; {} {} la grieta de tracción, {}",
+            f.not_reached,
+            plural(f.not_reached, "no alcanza", "no alcanzan"),
+            crack::TENSION_CRACK_NOT_REACHED
+        ));
+    }
+    if f.outside > 0 {
+        detail.push_str(&format!(
+            "; {} {} fuera de la envolvente de una grilla de presiones, {}",
+            f.outside,
+            plural(f.outside, "queda", "quedan"),
+            pore::PORE_GRID_OUTSIDE
+        ));
+    }
+    // The ranges `entry`/`exit` that give no candidate for the direction of the slope (for instance, inverted) leave the search
+    // with nothing evaluated: the message says why (lens H). It is only for that case; with candidates evaluated nothing changes.
+    let ranges = if f.evaluated == 0 {
+        let min_width = f
+            .min_width
+            .map_or_else(String::new, |w| format!(" y min_width ({w})"));
+        format!(
+            ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
+            f.sliding
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "la búsqueda con {} no encontró ninguna superficie convergida ({} {}, {} {}{detail}){ranges}",
+        f.method,
+        f.evaluated,
+        plural(f.evaluated, "evaluada", "evaluadas"),
+        f.valid,
+        plural(f.valid, "válida", "válidas")
+    )
+}
+
 /// The reason of a surface whose base leaves the hull of a pressure grid with `outside: "error"` (F10.4), with the
 /// stable code first, like `tension_crack_not_reached`.
 fn pore_grid_outside_reason() -> String {
@@ -1747,6 +1795,10 @@ mod e20m_property_tests;
 /// AG-W1b-g: the query of the pressure grids by the single function of `u` (F10.4).
 #[cfg(test)]
 mod pore_w1b_g_tests;
+
+/// PUL-2 (K-04): the words of the counts of the message of a search agree in number.
+#[cfg(test)]
+mod search_failure_tests;
 
 #[cfg(test)]
 mod global_guard_tests {

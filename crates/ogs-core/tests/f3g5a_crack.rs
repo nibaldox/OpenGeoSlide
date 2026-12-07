@@ -345,7 +345,9 @@ fn e15l7_search_message_names_the_crack() {
     assert!(k > 0 && k <= e, "{k} of {e}");
 }
 
-/// With no candidate discarded by the crack the message is the one of always, byte by byte.
+/// With no candidate discarded by the crack the message is the one of always, byte by byte. A search with nothing evaluated (here
+/// no candidate is as wide as `min_width`) says why since PUL-2: the text that follows the count (`(0 evaluadas, 0 válidas)`) is
+/// the cause of the ranges, and the message names no crack.
 #[test]
 fn e15l7_without_discards_the_message_is_unchanged() {
     // A search that finds nothing for another reason (no candidate is as wide as `min_width`), and no crack.
@@ -366,7 +368,9 @@ fn e15l7_without_discards_the_message_is_unchanged() {
         "{msg}"
     );
     assert!(
-        msg.ends_with(" válidas)") && !msg.contains("grieta"),
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
+        ) && !msg.contains("grieta"),
         "{msg}"
     );
 }

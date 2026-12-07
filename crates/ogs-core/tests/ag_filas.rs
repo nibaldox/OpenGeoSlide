@@ -27,11 +27,9 @@
 //!   la validación (`loads::validate_document`) **siempre**; después corre `prepare` (la validación completa y la geometría,
 //!   sin correr ningún método). El RED debe caer en el stub (`not yet implemented: AG-W1x` o `AG-W2`), nunca en el lector.
 //!
-//!   Con `AG-W1c` implementado, `prepare` pasa entero también en los documentos con grilla de presión (`PoreModel::from_model`
-//!   construye la grilla que un material usa). La tolerancia estrecha sigue declarada y solo admite el stub `AG-W1c` de un
-//!   documento que declara `pore_grid`; cualquier otro pánico o error falla. Lo que sigue en `todo!("AG-W1c")` es la consulta
-//!   de la grilla (`pore::initial_pressure`, hasta W1b): eso es lo que deja `RED(AG-W1c)` las filas con grilla de
-//!   `ag_filas_red`, no `prepare`.
+//!   `prepare` pasa entero también en los documentos con grilla de presión (`PoreModel::from_model` construye la grilla que un
+//!   material usa). No hay tolerancia (J-obs-4): ningún stub `todo!("AG-W…")` queda en el motor, así que cualquier pánico o error
+//!   de un documento falla la fila.
 //! - `ag_filas_red` (roja hasta que llegue la ola 1) y `ag2_filas` (verde desde AG-W2: 15 ok y 2 diag): corren cada fila
 //!   dentro de `catch_unwind`, imprimen la tabla `id | puerta | esperado | motor | estado` y fallan si alguna fila de
 //!   aceptación no queda en `ok`. El estado `RED(AG-W1x)` (el stub nombrado) es el esperado hoy en las filas de AG-1;
@@ -944,11 +942,7 @@ const GATES: [&str; 8] = [
     "diagnostic",
 ];
 
-// --------------------------------------------------------------------------------- el pánico tolerado de W1c
-
-/// El mensaje de `todo!("AG-W1c")` de la consulta de la grilla (`pore::initial_pressure`, hasta W1b): el único pánico
-/// que la tolerancia admite, y solo en un documento que declara una grilla de presión.
-const W1C_STUB: &str = "not yet implemented: AG-W1c";
+// ------------------------------------------------------------------------------------------ un documento de una fila
 
 /// Corre `f` con el gancho de pánico en silencio (un stub que cae no imprime su traza). Toma [`HOOK`], así que no se
 /// puede llamar desde dentro de [`run_rows`].
@@ -961,57 +955,28 @@ fn silent<T>(f: impl FnOnce() -> T) -> std::thread::Result<T> {
     out
 }
 
-/// `true` cuando el modelo declara una grilla de presión (F10.4): `water.pore_grids` con alguna grilla, o un material
-/// con `pore_grid`. El stub de W1c solo se alcanza con uno de los dos.
-fn declares_pore_grid(model: &Model) -> bool {
-    let grids = model
-        .water
-        .as_ref()
-        .and_then(|w| w.pore_grids.as_deref())
-        .is_some_and(|g| !g.is_empty());
-    grids || model.materials.iter().any(|m| m.pore_grid.is_some())
-}
-
-/// Lo que `check_doc` encontró en un documento de una fila.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DocCheck {
-    /// `prepare` pasó entero.
-    Prepared,
-    /// Validó, y `prepare` llegó al stub `AG-W1c` con una grilla declarada.
-    ToleratedW1c,
-}
-
 /// Un documento de una fila: se lee con `serde_json::from_value::<Model>` y valida **siempre**; después `prepare` con
 /// `run`. `Err` es el motivo por el que la fila no sirve.
 fn check_doc_with(
     doc: &Value,
     run: impl FnOnce(&Model) -> Result<Prepared, OgsError>,
-) -> Result<DocCheck, String> {
+) -> Result<(), String> {
     let model: Model =
         serde_json::from_value(doc.clone()).map_err(|e| format!("no se lee como modelo: {e}"))?;
     // La validación va aparte y antes: `prepare` la llama primero, pero un pánico del stub no debe poder saltársela.
     validate_document(&model).map_err(|e| format!("no valida: {e}"))?;
-    let grid = declares_pore_grid(&model);
     match silent(|| run(&model)) {
-        Ok(Ok(_)) => Ok(DocCheck::Prepared),
+        Ok(Ok(_)) => Ok(()),
         Ok(Err(e)) => Err(format!("no valida: {e}")),
-        Err(payload) => {
-            let message = panic_message(payload.as_ref());
-            if grid && message.contains(W1C_STUB) {
-                Ok(DocCheck::ToleratedW1c)
-            } else {
-                Err(format!("pánico: {message}"))
-            }
-        }
+        Err(payload) => Err(format!("pánico: {}", panic_message(payload.as_ref()))),
     }
 }
 
-fn check_doc(doc: &Value) -> Result<DocCheck, String> {
+fn check_doc(doc: &Value) -> Result<(), String> {
     check_doc_with(doc, prepare)
 }
 
-/// Recorre las filas de `dir`: cada documento se lee, valida y pasa `prepare` (con la única tolerancia, la del stub `AG-W1c`
-/// en un documento con grilla). Con `index`, las filas del directorio son además las de su `INDEX.json`, con la misma puerta.
+/// Recorre las filas de `dir`: cada documento se lee, valida y pasa `prepare` (sin tolerancia alguna: J-obs-4). Con `index`, las filas del directorio son además las de su `INDEX.json`, con la misma puerta.
 fn parse_and_validate(dir: &Path, index: bool) {
     let rows = load_rows(dir);
     println!("{} filas en {}", rows.len(), dir.display());
@@ -1021,7 +986,6 @@ fn parse_and_validate(dir: &Path, index: bool) {
         dir.display()
     );
     let mut bad = Vec::new();
-    let mut tolerated = Vec::new();
     let mut docs_total = 0_usize;
     for (id, row) in &rows {
         let gate = row["gate"].as_str().unwrap_or("");
@@ -1036,13 +1000,8 @@ fn parse_and_validate(dir: &Path, index: bool) {
         }
         for (what, doc) in docs {
             docs_total += 1;
-            match check_doc(doc) {
-                Ok(DocCheck::Prepared) => {}
-                Ok(DocCheck::ToleratedW1c) => {
-                    tolerated.push(format!("{id} [{what}]"));
-                    println!("{id} [{what}]: valida; `prepare` llega al stub AG-W1c");
-                }
-                Err(why) => bad.push(format!("{id} [{what}]: {why}")),
+            if let Err(why) = check_doc(doc) {
+                bad.push(format!("{id} [{what}]: {why}"));
             }
         }
     }
@@ -1061,10 +1020,8 @@ fn parse_and_validate(dir: &Path, index: bool) {
         }
     }
     println!(
-        "{docs_total} documento(s) en {} filas: {} validan y pasan `prepare`; {} validan y `prepare` llega al stub AG-W1c",
-        rows.len(),
-        docs_total - tolerated.len(),
-        tolerated.len()
+        "{docs_total} documento(s) en {} filas: validan y pasan `prepare`",
+        rows.len()
     );
     assert!(
         bad.is_empty(),
@@ -1420,7 +1377,7 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         // no row of the self-check falls in a stub any more (AG-W1b-int): with W1a, W1b-b and W1b-g together `pore.rs` has no
         // `todo!("AG-W1…")`, so the rows that used a document with a field of a pending wave (`stub_bbar`, `stub_in_a_series`,
         // `bound_stub_in_a_pair`) were retired. The name of a stub is still read from a panic message (`the_stub_names_are_read…`) and
-        // the narrow tolerance of `ag_filas_parse_and_validate` is checked with a simulated stub (`only_the_w1c_stub_…`).
+        // `ag_filas_parse_and_validate` tolerates none (`no_stub_is_tolerated_in_a_document_of_a_row`).
         // prototype (E20b §8): the FS as `oracle`; the stages need the block `rapid_drawdown` of the report; the notes
         // of the row must be in the report
         (
@@ -1552,12 +1509,11 @@ fn the_stub_names_are_read_from_the_panic_message() {
     assert_eq!(stub_name("index out of bounds"), None);
 }
 
-/// El tolerado de `ag_filas_parse_and_validate`: con `AG-W1c` implementado, `prepare` pasa entero también con
-/// `pore_grid`; la tolerancia estrecha sigue viva para el stub `AG-W1c` de un documento con grilla declarada (se
-/// comprueba con un stub simulado, porque `PoreGridModel::build` ya no cae), y cualquier otro pánico, el propio stub
-/// sin grilla declarada y un error del motor siguen fallando.
+/// J-obs-4: `ag_filas_parse_and_validate` no tolera ningún stub. Con W1a, W1b-b y W1b-g integradas `prepare` pasa entero, también
+/// con `pore_grid`; el pánico de un stub `AG-W…` (también el de `AG-W1c` en un documento que declara una grilla), cualquier
+/// otro pánico y un error del motor fallan la fila.
 #[test]
-fn only_the_w1c_stub_of_a_grid_document_is_tolerated() {
+fn no_stub_is_tolerated_in_a_document_of_a_row() {
     let plain = wet("0.10", json!(["bishop"]));
     let mut with_grid = plain.clone();
     with_grid["water"]["pore_grids"] = json!([{
@@ -1566,24 +1522,21 @@ fn only_the_w1c_stub_of_a_grid_document_is_tolerated() {
     }]);
     with_grid["materials"][0]["pore_grid"] = json!("g");
 
-    // El `prepare` de verdad: valida, construye la grilla válida que el material usa (AG-W1c) y pasa entero.
-    assert_eq!(check_doc(&with_grid), Ok(DocCheck::Prepared));
-    // Sin grilla, `prepare` pasa entero.
-    assert_eq!(check_doc(&plain), Ok(DocCheck::Prepared));
+    // El `prepare` de verdad: valida, construye la grilla válida que el material usa y pasa entero, con y sin grilla.
+    assert_eq!(check_doc(&with_grid), Ok(()));
+    assert_eq!(check_doc(&plain), Ok(()));
 
-    // La tolerancia estrecha sigue viva: el stub `AG-W1c` de un documento con grilla declarada se tolera.
-    let tolerated = check_doc_with(&with_grid, |_| panic!("{W1C_STUB}"));
-    assert_eq!(
-        tolerated,
-        Ok(DocCheck::ToleratedW1c),
-        "el stub con grilla declarada se tolera: {tolerated:?}"
-    );
-    // El stub de W1c sin grilla declarada: falla (la tolerancia es por documento, no por mensaje).
-    let undeclared = check_doc_with(&plain, |_| panic!("{W1C_STUB}"));
-    assert!(
-        matches!(&undeclared, Err(why) if why.contains(W1C_STUB)),
-        "el stub sin grilla declarada debe fallar: {undeclared:?}"
-    );
+    // El stub de una ola falla, con o sin grilla declarada.
+    for stub in ["AG-W1a", "AG-W1b", "AG-W1c", "AG-W2"] {
+        let message = format!("not yet implemented: {stub}");
+        for (what, doc) in [("con grilla", &with_grid), ("sin grilla", &plain)] {
+            let result = check_doc_with(doc, |_| panic!("{message}"));
+            assert!(
+                matches!(&result, Err(why) if why.contains(&message)),
+                "el stub {stub} {what} debe fallar: {result:?}"
+            );
+        }
+    }
     // Otro pánico, en el mismo documento con grilla: falla.
     let other = check_doc_with(&with_grid, |_| panic!("index out of bounds"));
     assert!(

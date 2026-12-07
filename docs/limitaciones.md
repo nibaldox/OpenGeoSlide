@@ -657,6 +657,11 @@ diferencia.
   Con k = 0 el mensaje es el de siempre. Medido con `depth` 40 m y una búsqueda circular de entrada y salida en el talud de
   `a01_ltr.json`: `(7400 evaluadas, 0 válidas; 7397 no alcanzan la grieta de tracción, tension_crack_not_reached)`; antes,
   el mensaje terminaba en `(7400 evaluadas, 0 válidas)`.
+  Los conteos del mensaje concuerdan en número (`1 evaluada`, `1 válida`, `1 no alcanza`, `1 queda fuera`; con 0 o varios,
+  el plural). Una búsqueda con **0 evaluadas** (los rangos `entry`/`exit` no generan ninguna candidata para el sentido del
+  talud, por ejemplo invertidos, o `min_width` es mayor que toda candidata) termina en `(0 evaluadas, 0 válidas): los rangos
+  entry/exit no generan ninguna candidata para el sentido {left_to_right|right_to_left}; revise entry y exit (por ejemplo,
+  invertidos)`, con ` y min_width ({valor})` si el documento lo fija.
 - **La masa del lado de la cresta se quita y no se conserva como carga**; la cara vertical no tiene resistencia.
 - **El FS no es monótono con la profundidad de una grieta seca**: el signo depende del bloque que se quita. Una grieta
   seca puede **subir** el FS (ejemplo del [formato](formato-ogs-json.md#ejemplos-grieta-seca-llena-y-automática): de
@@ -735,7 +740,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta solo
   si `u > 0` en toda la cara o si está la línea por defecto; cuando la grilla cruza `u = 0` dentro de la cara sin línea por defecto,
   el recorte de `u < 0` es un quiebre que la regla no conoce y el error medido es ≤ 5,4e-4 en `P_w` (caras con `P_w ≥ 1 kN/m`;
-  `r_v` a 1e-5), sin efecto en el FS, y el `σ′v` de un arrancamiento
+  `r_v` a 1e-5), sin efecto en el FS. **Esa cifra es una medida de los casos revisados, no una cota** (E20q §5): una capa de
+  presión más delgada que la altura de la cara dividida por 64 puede perderse entera (`P_w` exacta de 6 kN/m, medida 0), y
+  con B̄ un cruce de `u = 0` a 0,1 m del pie da un error de 2,3e-3. Solo afecta al diagnóstico de las caras de E13k, nunca al
+  FS. El `σ′v` de un arrancamiento
   `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
 - **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla
   (`InvalidModel`) y no como `pore_grid_outside` si la spline no es fiable en ese punto: el interpolador decide la fiabilidad

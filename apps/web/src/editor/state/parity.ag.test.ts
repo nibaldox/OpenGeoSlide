@@ -4,11 +4,11 @@
 //  1. siempre: el editor da ese veredicto y, si rechaza, su PRIMER error lleva el texto del motor (el motor se detiene en el primero);
 //  2. siempre: cada texto existe en el código fuente del motor (`pore.rs` y `drawdown.rs`), para que un cambio de redacción allí no pase inadvertido;
 //  3. con `OGS_BIN` apuntando a un `ogs` que conozca la 0.10 (el de la integración): el binario da el mismo veredicto y el mismo mensaje. Un caso válido
-//     pasa la validación y después llega a la física de W1a, que todavía es `todo!("AG-W1a")`: ese pánico cuenta como «aceptó».
+//     se analiza hasta el final: ningún stub `todo!("AG-W…")` queda en el motor, así que un pánico de ese tipo es `crash` y no «aceptó» (J-obs-4).
 //       OGS_BIN=<ogs de la integración> npx vitest run src/editor/state/parity.ag.test.ts
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,26 +26,55 @@ interface EngineVerdict {
   out: string;
 }
 
-function engineVerdict(doc: unknown): EngineVerdict {
+function engineVerdict(doc: unknown, bin: string = OGS_BIN as string): EngineVerdict {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity-ag-'));
   try {
     const file = join(dir, 'm.ogs.json');
     // El documento tal cual, sin pasar por `saveOgsJson`: el guardado del editor descarta un campo que una carga lineal no tiene.
     writeFileSync(file, JSON.stringify(doc));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
     const first = out.trim().split('\n')[0] ?? '';
     if (r.status === 0) return { verdict: 'accept', message: '', out };
     const invalid = /^ogs: (InvalidModel|NoSurface): (.*)$/.exec(first);
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
-    // La validación pasó y la física de W1a aún no existe: `not yet implemented: AG-W1a` (o 1b, 1c).
-    if (/not yet implemented: AG-W/.test(out)) return { verdict: 'accept', message: '', out };
+    // Ningún stub `todo!("AG-W…")` queda en el motor (J-obs-4): un pánico, también el de un stub, es `crash` y falla la prueba.
     if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
     return { verdict: 'crash', message: first, out };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+describe('paridad editor/motor de la v0.10: el veredicto del motor no tolera stubs (J-obs-4)', () => {
+  // Un «motor» que se detiene en un stub de AG como los de AG-0 (`todo!("AG-W1a")`, código de salida 101).
+  const fakeEngine = (stderr: string, status: number): { dir: string; bin: string } => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-engine-'));
+    const bin = join(dir, 'ogs');
+    writeFileSync(bin, `#!/bin/sh\necho "${stderr}" >&2\nexit ${status}\n`);
+    chmodSync(bin, 0o755);
+    return { dir, bin };
+  };
+  it.each(['AG-W1a', 'AG-W1b', 'AG-W1c', 'AG-W2'])('un pánico de %s es un `crash`, no «aceptó»', (stub) => {
+    const { dir, bin } = fakeEngine(`thread 'main' panicked at crates/ogs-core/src/pore.rs:1:1: not yet implemented: ${stub}`, 101);
+    try {
+      expect(engineVerdict({}, bin).verdict).toBe('crash');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('un error limpio del motor sigue siendo un rechazo, y un análisis completo un «aceptó»', () => {
+    const rejecting = fakeEngine('ogs: InvalidModel: el bbar del material debe estar en [0, 1]', 2);
+    const accepting = fakeEngine('', 0);
+    try {
+      expect(engineVerdict({}, rejecting.bin)).toMatchObject({ verdict: 'reject', message: 'el bbar del material debe estar en [0, 1]' });
+      expect(engineVerdict({}, accepting.bin).verdict).toBe('accept');
+    } finally {
+      rmSync(rejecting.dir, { recursive: true, force: true });
+      rmSync(accepting.dir, { recursive: true, force: true });
+    }
+  });
+});
 
 const firstError = (doc: Parameters<typeof validateLocal>[0]): string | undefined => validateLocal(doc).find((i) => i.severity === 'error')?.text;
 

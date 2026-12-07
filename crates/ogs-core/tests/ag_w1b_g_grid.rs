@@ -639,7 +639,7 @@ fn outside_count(msg: &str) -> (usize, usize) {
 
 /// Review G, G-01: a candidate whose bases of the block are **all** outside the hull is counted too (it used to be discarded
 /// as «above the ground», without a count). One candidate (the circle of the base, entry `x = 30.00006`, exit `x = 0`) over a
-/// grid whose right edge is at `x = 10`: the message says «1 quedan fuera».
+/// grid whose right edge is at `x = 10`: the message says «1 queda fuera».
 #[test]
 fn a_search_counts_the_candidate_whose_bases_are_all_outside() {
     let one_candidate = |d: &mut Value| {

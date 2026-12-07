@@ -1,0 +1,96 @@
+//! The message of a circular search without a converged surface (`search_failure_message`): the words of the counts agree in
+//! number (PUL-2, K-04), and with several the text is the one that the parsers of the CLI, the wheel and the web already read.
+
+use super::{SearchFailure, search_failure_message};
+
+fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -> String {
+    search_failure_message(&SearchFailure {
+        method: "bishop",
+        evaluated,
+        valid,
+        not_reached,
+        outside,
+        sliding: "right_to_left",
+        min_width: None,
+    })
+}
+
+const HEAD: &str = "la búsqueda con bishop no encontró ninguna superficie convergida";
+
+#[test]
+fn the_plural_is_the_text_that_the_parsers_read() {
+    assert_eq!(
+        message(7400, 0, 7397, 0),
+        format!(
+            "{HEAD} (7400 evaluadas, 0 válidas; 7397 no alcanzan la grieta de tracción, tension_crack_not_reached)"
+        )
+    );
+    assert_eq!(
+        message(1820, 0, 0, 0),
+        format!("{HEAD} (1820 evaluadas, 0 válidas)")
+    );
+    assert_eq!(
+        message(160, 0, 0, 109),
+        format!(
+            "{HEAD} (160 evaluadas, 0 válidas; 109 quedan fuera de la envolvente de una grilla de presiones, pore_grid_outside)"
+        )
+    );
+    assert_eq!(
+        message(10, 0, 2, 3),
+        format!(
+            "{HEAD} (10 evaluadas, 0 válidas; 2 no alcanzan la grieta de tracción, tension_crack_not_reached; 3 quedan fuera de la envolvente de una grilla de presiones, pore_grid_outside)"
+        )
+    );
+}
+
+#[test]
+fn each_count_of_one_is_said_in_the_singular() {
+    assert_eq!(
+        message(1, 1, 1, 1),
+        format!(
+            "{HEAD} (1 evaluada, 1 válida; 1 no alcanza la grieta de tracción, tension_crack_not_reached; 1 queda fuera de la envolvente de una grilla de presiones, pore_grid_outside)"
+        )
+    );
+    // A zero is the plural.
+    assert_eq!(
+        message(1, 0, 0, 0),
+        format!("{HEAD} (1 evaluada, 0 válidas)")
+    );
+    assert!(message(2, 1, 0, 0).contains("(2 evaluadas, 1 válida)"));
+}
+
+#[test]
+fn only_a_search_with_nothing_evaluated_names_the_ranges() {
+    assert_eq!(
+        message(0, 0, 0, 0),
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos)"
+        )
+    );
+    for (e, v, k, o) in [(1, 0, 0, 0), (3, 0, 0, 1), (5, 0, 2, 0), (160, 49, 0, 0)] {
+        let text = message(e, v, k, o);
+        assert!(
+            !text.contains("entry/exit") && !text.contains("revise"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_min_width_of_the_document_is_named_with_the_ranges() {
+    let text = search_failure_message(&SearchFailure {
+        method: "bishop",
+        evaluated: 0,
+        valid: 0,
+        not_reached: 0,
+        outside: 0,
+        sliding: "left_to_right",
+        min_width: Some(1000.0),
+    });
+    assert_eq!(
+        text,
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
+        )
+    );
+}

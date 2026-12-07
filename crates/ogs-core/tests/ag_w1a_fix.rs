@@ -514,3 +514,80 @@ fn hu_auto_at_a_point_is_cos_squared_for_the_faces() {
         "r_v of auto and cos²α",
     );
 }
+
+// ------------------------------------------------------------------------------- F10.2.3 in a search (PUL-2, F-obs-3)
+
+/// The search of the review (lens F, `f7` to `f10`): `soil` reads the own line `id`, which starts at `x = start` while the model
+/// spans `x ∈ [0, 70]`. The circles enter the ground at `x ∈ [1, 11]` and leave it at `x ∈ [37, 56]`: a part of the candidates
+/// reads the horizontal extension of the line, and the critical surface may or may not.
+fn searched_line(id: &str, start: f64) -> Value {
+    json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 19.0,
+             "unit_weight_sat": 20.5, "cohesion": 6.0, "friction_angle": 29.0, "piezometric": id},
+            {"id": "mid", "name": "Mid", "model": "mohr_coulomb", "unit_weight": 20.0,
+             "unit_weight_sat": 21.0, "cohesion": 9.0, "friction_angle": 27.0},
+            {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+             "unit_weight_sat": 25.5, "cohesion": 45.0, "friction_angle": 39.0}
+        ],
+        "regions": [
+            {"material": "soil", "polygon": [[0,22],[12,22],[36,10],[70,10],[70,6],[0,6]]},
+            {"material": "mid", "polygon": [[0,6],[70,6],[70,2],[0,2]]},
+            {"material": "rock", "polygon": [[0,0],[70,0],[70,2],[0,2]]}
+        ],
+        "water": {"unit_weight": 9.81, "piezometric_line": [[0.0, 2.0], [70.0, 9.0]],
+                  "piezometrics": [{"id": id, "line": [[start, 8.0], [70.0, 9.5]]}]},
+        "slope": {"direction": "left_to_right"},
+        "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12,
+                     "search": {"type": "circular_entry_exit", "entry": [1.0, 11.0], "exit": [37.0, 56.0],
+                                "n_entry": 6, "n_exit": 6, "n_radius": 6, "max_radius_factor": 3.0, "refine": true}}
+    })
+}
+
+/// The number of slices with weight of the surface of the report whose base has its midpoint left of `x`.
+fn soil_slices_left_of(r: &MethodReport, x: f64) -> usize {
+    r.slices
+        .iter()
+        .filter(|s| s.weight > 0.0 && 0.5 * (s.x_left + s.x_right) < x)
+        .count()
+}
+
+/// F-obs-3: in a search the note counts only the **critical** surface (the one that the report shows), not the candidates. With
+/// the line starting at `x = 10` most candidates (the entries `x < 10`: 5 of the 6) read its extension, and the critical surface,
+/// which enters at `x ≈ 10.88`, does not: no note. With it starting at `x = 11.5` the critical surface reads the extension
+/// (two slices): the note names the line. The control, a fixed circle of the same family that enters at `x ≈ 2.96`, does give
+/// the note with the line of the first case, so the candidates do read it. If the note moved to the evaluator of the candidates
+/// the first case would have it.
+#[test]
+fn in_a_search_the_note_of_the_extension_counts_only_the_critical_surface() {
+    // The critical surface does not read the extension of `Lp` (it starts at 10 and the surface enters at 10.88).
+    let partial = report(&searched_line("Lp", 10.0));
+    assert_eq!(
+        soil_slices_left_of(&partial, 10.0),
+        0,
+        "the critical surface leaves the extension"
+    );
+    assert!(!has(&partial, EXTENDED), "{:?}", partial.warnings);
+    assert!(extended(&partial).is_empty());
+    // The candidates of the same family do read it: a circle of the family that enters at x ≈ 2.96, fixed.
+    let mut fixed = searched_line("Lp", 10.0);
+    fixed["analysis"].as_object_mut().unwrap().remove("search");
+    fixed["analysis"]["surface"] = json!({"type": "circle", "xc": 35.0, "yc": 44.0, "r": 40.0});
+    let control = report(&fixed);
+    assert!(soil_slices_left_of(&control, 10.0) > 0);
+    assert!(has(&control, EXTENDED), "{:?}", control.warnings);
+    assert_eq!(extended(&control), ["Lp"]);
+    // The critical surface reads the extension of `Lq` (it starts at 11.5, inside the first slice of the surface).
+    let edge = report(&searched_line("Lq", 11.5));
+    assert!(
+        soil_slices_left_of(&edge, 11.5) > 0,
+        "the critical surface reads the extension"
+    );
+    assert!(has(&edge, EXTENDED), "{:?}", edge.warnings);
+    assert_eq!(extended(&edge), ["Lq"]);
+    // A line that covers the whole model: no note either.
+    let covers = report(&searched_line("Lf", 0.0));
+    assert!(!has(&covers, EXTENDED), "{:?}", covers.warnings);
+    assert!(extended(&covers).is_empty());
+}

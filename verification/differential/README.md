@@ -377,8 +377,7 @@ Cuatro modelos sintéticos v0.10 en `cases_ag/` (geometrías propias, documentad
 - `ag_oracle.py`: convierte cada check con `harness/to_cslope.py` (v0.10) y escribe `cases_ag/oracle.json`; con `--circles` imprime los círculos.
   Necesita un intérprete con `cslope==0.1.0` y `shapely`:
   `env -u PYTHONPATH -u PYTHONHOME uv run --python 3.13 --no-project --with cslope==0.1.0 --with shapely python verification/differential/ag_oracle.py`.
-- **Lado del motor: pendiente.** El motor de la integración se detiene en `todo!("AG-W1a")` (líneas por material, Hu, γsat) y `todo!("AG-W1b")` (B̄).
-  `test_ag.py` trae el cuerpo del check (`engine_check`: `run_ogs` frente a la cifra registrada, con `run.evaluate`) y lo marca con un `skip`
-  que nombra la ola, en `ENGINE_PENDING`; la fase B (V1b, tras W1a y W1b) solo borra esas entradas y corre
-  `OGS_BIN=<cli> pytest verification/differential/test_ag.py`.
+- **Lado del motor: corre.** Desde la integración de W1b-int (líneas por material, Hu, γsat y B̄ en el motor) ningún stub `todo!("AG-W…")`
+  queda: `test_ag.py` compara `ogs` con la cifra registrada (`engine_check`: `run_ogs` frente a la cifra, con `run.evaluate`),
+  `ENGINE_PENDING` está vacío y una prueba lo exige. `OGS_BIN=<cli> pytest verification/differential/test_ag.py`.
 - No se integró a `run.py`: la batería no cambia su informe ni sus códigos de salida; la fase B puede sumar un bloque `--include-ag` con `run.run_check`.

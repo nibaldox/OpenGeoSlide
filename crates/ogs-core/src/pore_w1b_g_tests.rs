@@ -630,3 +630,57 @@ fn the_slicing_counts_the_bases_that_were_extrapolated() {
     assert_eq!(sliced.pore_grid_extrapolated, 0);
     assert!(!sliced.notes.contains(&"pore_grid_extrapolated".to_string()));
 }
+
+// ------------------------------------------------------------------------------ the bisection of `excess_force` (PUL-2, K-02)
+
+/// K-02, M6 of the review (`0..60` → `0..0`: the cut is the midpoint of the panel): the part of a face with pressure is found by
+/// bisection where the grid crosses `u = 0` inside a half-panel, and it is the exact integral of `B̄·Δσv(y)` up to the crossing.
+/// The face is `y ∈ [2, 16]` (the half-panels are `14/64 = 0.21875` long) and the crossing is at `y = 7.3`, inside the half-panel
+/// `[7.21875, 7.4375]`, whose midpoint (`7.328125`) is not the crossing. `Δσv(y) = base + γ·(hi − y)` is linear: with
+/// `B̄ = 0.6`, `base = 50` and `γ = 20` the integral is `B̄·[base·h + γ·(hi·h − (b² − a²)/2)]` over `[a, b]` (the part with pressure).
+#[test]
+fn the_excess_of_a_face_is_cut_where_the_grid_crosses_zero_inside_a_panel() {
+    let (lo, hi, crossing) = (2.0, 16.0, 7.3);
+    let (bbar, base, gamma) = (0.6, 50.0, 20.0);
+    let integral = |a: f64, b: f64, fill: Option<f64>| {
+        let g = fill.unwrap_or(0.0);
+        bbar * (base * (b - a) + g * (hi * (b - a) - 0.5 * (b * b - a * a)))
+    };
+    // `u = γw·(H − y)⁺` with `H = 7.3`: pressure under the crossing (the end `lo` has it, the end `hi` does not).
+    let below = doc(
+        grid(
+            "total_head",
+            "tin",
+            "error",
+            corners(-1.0, 41.0, -1.0, 21.0, |_, _| crossing),
+        ),
+        false,
+    );
+    // `u = γw·(y − 7.3)⁺`: pressure over the crossing (the end `hi` has it, the end `lo` does not).
+    let above = doc(
+        grid(
+            "pore_pressure",
+            "tin",
+            "error",
+            corners(-1.0, 41.0, -1.0, 21.0, |_, y| GW * (y - crossing)),
+        ),
+        false,
+    );
+    for (name, d, part) in [
+        ("under", below, (lo, crossing)),
+        ("over", above, (crossing, hi)),
+    ] {
+        let pm = prepared(&d);
+        let PointWater::Grid(water) = point_water(&pm, 0, 10.0, 10.0) else {
+            panic!("{name}: the material reads a grid");
+        };
+        for fill in [None, Some(gamma)] {
+            let got = water.excess_force(bbar, base, fill, lo, hi);
+            let expected = integral(part.0, part.1, fill);
+            assert!(
+                (got - expected).abs() <= 1e-9 * expected,
+                "{name}, fill {fill:?}: {got} against {expected}"
+            );
+        }
+    }
+}
