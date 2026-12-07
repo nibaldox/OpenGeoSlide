@@ -15,10 +15,12 @@
 //!   point. Without v0.10 fields it is, in the same arithmetic, what the slicer computed in v0.9. [`shift_named_line`] is the
 //!   shift of a named line of the probabilistic analysis (F10.9), and [`PoreModel::line_vertices`] the nodes that every line
 //!   adds to the slicing (F10.2.4);
-//! - the hooks that are still stubs: [`excess_pressure`] (`todo!("AG-W1b")`, the excess of `B̄`), the query of a grid in
-//!   [`initial_pressure`] and [`point_water`] (`todo!("AG-W1c")`), and [`guard_consumer`], which stops the consumers that would
-//!   read a pressure without the excess of `B̄` (`todo!("AG-W1b")`). Only a document with a v0.10 field of those waves reaches
-//!   them.
+//! - **AG-W1b-b**: the excess of pore pressure of `B̄` (F10.5, E20a §2): [`excess_pressure`] at the base of a slice and
+//!   [`point_excess`] at a point (`Δu = B̄(material)·Δσv`, added to the initial `u` of any source, nothing where that `u` is ≤ 0),
+//!   with [`face_load`], [`bbar_of`] and [`face_piece_force`] for the faces of E13k. There is no `guard_consumer` any more: the
+//!   consumers read the excess;
+//! - the hooks that are still stubs: the query of a grid in [`initial_pressure`] and [`point_water`] (`todo!("AG-W1c")`). Only a
+//!   document that declares a grid reaches them.
 //!
 //! # The rules (F10.2, F10.3, F10.6)
 //!
@@ -34,6 +36,10 @@
 //!   `pond_vs_material_line`.
 //! - **Column `γsat` by piece:** a piece weighs `γsat` under the line of **its own material** ([`piece_level`]).
 //! - **D1 (E20a §1):** the pile takes `σ′v = (1 − ru)·(σ_soil + V)`, see `reinforcement::pressure_at`.
+//! - **`B̄` (F10.5):** `Δu = B̄(material of the base)·Δσv`, with `Δσv` the weight of the `bbar_fill` pieces of the column over the
+//!   width (the same `γ`/`γsat` as the weight of the slice) plus the `q` of the marked `udl` over the slice; **nothing where the
+//!   initial `u` of the base is ≤ 0**, for the fill and the loads alike (E20a §2, not the rule of cSlope). `B̄ = 0` adds
+//!   nothing: the term is skipped and the result is the one without the field, bit for bit.
 //!
 //! The signature of each hook carries everything that the physics of the prototype reads (`X56_lib.py`,
 //! `proto_slices`): the prepared model (lines, `γw`, the grids), the slice with its edges, the material of the base, the
@@ -273,8 +279,8 @@ pub(crate) struct MaterialPore {
 }
 
 /// The v0.10 fields of the document, prepared (F10.1): `None` in `PreparedModel::pore` when none of them changes the
-/// physics. It is `Clone` (the probabilistic analysis clones the prepared model for each sample). Some fields are read
-/// only by the waves that are still stubs (W1b, W1c).
+/// physics. It is `Clone` (the probabilistic analysis clones the prepared model for each sample). The grids are read only by
+/// the wave that is still a stub (W1c).
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub(crate) struct PoreModel {
@@ -492,7 +498,7 @@ impl PoreNotes {
 }
 
 /// The query of the pressure at the base of one slice: everything that the physics reads (F10.6). The column, the loads
-/// and the initial `u` are read by the hooks of wave 1 that are still stubs (B̄ and the grids).
+/// and the initial `u` are read by the excess of `B̄` ([`excess_pressure`]).
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)]
 pub(crate) struct BaseQuery<'a> {

@@ -4787,7 +4787,50 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   un bit.
 - **M2.** `target: { "water": "piezometric_shift", "piezometric": "<id>" }` desplaza esa línea (su `u` y su columna γsat) y no la
   por defecto.
-- Los campos `pore_grid` y `bbar` (y sus reglas) llegan con la ola AG-W1b y la grilla con AG-W1c: este apartado no los cubre.
+- El campo `pore_grid` (y su consulta) llega con la ola AG-W1c: este apartado no lo cubre. El exceso de presión `bbar` es el
+  apartado siguiente.
+
+## v0.10: exceso de presión por carga no drenada (B̄: `bbar`, `bbar_fill` y `excess_pore_pressure`)
+
+Desde el formato 0.10 un material puede generar exceso de presión de poros bajo una carga que no drena (contrato
+`briefs/10_CONTRATOS_AG.md`, F10.5 y E20a §2; la ola AG-W1b-b). Los campos exigen `"version": "0.10"`
+([Compuerta de versión](#compuerta-de-versión)); un documento sin ellos, o con valores neutros, da la misma salida que antes,
+byte a byte.
+
+```jsonc
+"materials": [
+  { …, "bbar": 1.0 },                         // B̄ ∈ [0, 1] del material cuya BASE recibe el Δσv (ausente: 0)
+  { …, "bbar_fill": true }                    // su peso genera exceso (el relleno de la segunda etapa; ausente: false)
+],
+"loads": [{ "type": "udl", …, "excess_pore_pressure": true }]    // solo en `udl` (ausente: false)
+```
+
+- **Δσv de la dovela** (`Δσv = peso de los tramos de los materiales bbar_fill de la columna / ancho + q de las udl marcadas`):
+  - el peso de los tramos de la columna (región ∩ dovela) de los materiales con `bbar_fill`, desde el punto medio de la base
+    hasta el terreno, con los **mismos γ y γsat** que el peso de la dovela (γsat bajo la línea del material de cada tramo,
+    F10.2.5), dividido por el ancho;
+  - más el `q` de cada `udl` con `excess_pore_pressure: true` que actúa sobre la dovela (`q` por el solape de la `udl` con la
+    dovela, sobre el ancho: la carga vertical).
+
+  Sin sismo, sin agua embalsada y sin cargas lineales.
+- **Δu = B̄(material de la base)·Δσv**, **aditivo** sobre la `u` inicial de cualquier fuente: una línea con `Hu`, una línea
+  propia, `ru` (A2; la fila V104d lo verifica con `ru = 0,4` en el relleno) y, con AG-W1c, una grilla. `Hu` no escala el exceso.
+  `bbar` en un material `undrained` es `InvalidModel` (solo el motor).
+- **Regla de zona (E20a §2).** No hay exceso donde la `u` inicial de la base es ≤ 0, **para el relleno y para las cargas**: una
+  base sobre la línea de su material no recibe nada (el material no está saturado; Slide2, consejos 2 y 4 de *B-bar analysis
+  modelling tips*, y SLOPE/W §6.4). Con `ru` la `u` inicial es `ru·σv`.
+- **Contacto.** En una base a lo largo del contacto de dos materiales, cada candidato lleva su propia `u` **completa**
+  (inicial más exceso, con su B̄ y su regla de zona) y se elige el más débil.
+- **Salida.** `slices[].pore_excess` es el Δu que `pore_pressure` ya incluye; se serializa solo si es distinto de 0.
+- **Identidad.** `bbar: 0`, `excess_pore_pressure: false` y un `bbar_fill` sin ningún material con `bbar > 0` no cambian ni un
+  bit del informe.
+- **Todos los consumidores de `u` ven el exceso** (F10.6): la base de la dovela, el contacto, `σ′v` de SHANSEP, `σ′n` del lazo
+  de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento de anclajes y clavos y el pilote de
+  Ito-Matsui. Los consumidores que leen la presión en un punto (caras y refuerzos) usan la misma regla en ese punto: `Δσv` es el
+  peso del relleno **sobre el punto** más el `q` de las `udl` marcadas que cubren su abscisa, y la regla de zona lee la `u`
+  inicial del punto.
+- **No es el B̄ del desembalse.** `analysis.rapid_drawdown.method: "bbar"` usa `materials[].bbar` como el B̄ de la **descarga**
+  (`u = u_antes − B̄·γw·Δh`); con `rapid_drawdown` se rechazan `bbar_fill` y `excess_pore_pressure` (E20b §1).
 
 ## v0.10: desembalse rápido (`analysis.rapid_drawdown`)
 

@@ -698,6 +698,29 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   corpus de identidad cambia.
 - **`u` negativa y succión no existen.** `u = 0` sobre la línea (sin φᵇ ni succión), como en la 0.9.
 
+### Exceso de presión por carga no drenada B̄ (formato 0.10): lo que declara
+
+- **La regla de zona difiere de cSlope en el relleno (E20a §2).** OpenGeoSlide no genera exceso donde la `u` inicial de la base
+  es ≤ 0, ni para las cargas ni para el **peso del relleno** (Slide2: «If a material … has zero initial pore pressure, it is
+  assumed to be unsaturated and any load will not create an excess pore pressure»; SLOPE/W §6.4). cSlope aplica la regla solo a
+  las cargas y suma siempre el peso del relleno. Las filas V104b-d no distinguen las dos reglas (todas las bases con B̄ están
+  bajo la freática). En la fila diagnóstica `bbar_regla_zona_u_inicial` (V104 con la freática bajada a `y = 4,3`, sobre las
+  bases) OpenGeoSlide da FS **2,709** y la regla de cSlope **1,963**: **+38 %** en el caso límite medido. No hay oráculo de
+  Slide2 para esa fila, que se imprime y no se asevera.
+- **Δσv no incluye sismo, agua embalsada ni cargas lineales.** Solo cuentan el peso de los materiales `bbar_fill` y las
+  `udl` con `excess_pore_pressure: true`; el peso del agua embalsada, la aceleración sísmica y las cargas lineales no generan
+  exceso. Una carga marcada genera su exceso en toda la dovela que cubre, con su `q` medio.
+- **B̄ es el del material de la base.** Slide2 solo tiene B̄ (`Δu = B̄·Δσv`): no hay un `ratio` por carga y material como en
+  cSlope; las dos formas coinciden con `B̄ = ratio = 1` (V104b-d) y difieren si `ratio ≠ B̄` (sin cifra de Slide2 para esa
+  diferencia).
+- **Los consumidores de un punto leen Δσv sobre el punto, incluidas las cargas.** En los `σ′v` de los refuerzos y del pilote la
+  tensión total no cuenta las cargas externas (E15c) pero el exceso de una `udl` marcada sí: con una carga marcada sobre un
+  refuerzo, `σ′v` queda **por debajo** del efectivo (conservador). En las caras de E13k la capacidad también se calcula con el
+  exceso de la carga.
+- **`ru` y B̄ en el mismo material suman (A2).** cSlope usa como `u` inicial de la regla solo la línea (con `ru` y línea seca no
+  hay exceso de carga); OpenGeoSlide usa la `u` inicial de cualquier fuente (`ru·σv` incluido), como Slide2 («si Ru es 0, no se
+  crea exceso»). Fila diagnóstica `bbar_ru_y_bbar_mismo_material`.
+
 ### Desembalse rápido (formato 0.10), y el sismo no actúa sobre el agua
 
 - **El desembalse rápido existe desde el formato 0.10** (`analysis.rapid_drawdown`, `briefs/10_CONTRATOS_AG.md` E20b): el
