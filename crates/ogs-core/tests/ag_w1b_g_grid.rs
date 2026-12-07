@@ -643,6 +643,95 @@ fn the_count_of_a_search_has_every_candidate_that_only_the_grid_discards() {
     );
 }
 
+// ------------------------------------------------------------------ point consumers outside the hull (review G, G-02)
+
+/// The model of the review: a grid `pore_pressure` of the line `y = 6 + x/6` that covers `x ∈ [0, hull]` (every soil base of the
+/// circle is at `x ≤ 32.5`), an `interface` anchor from `(36, 12)` to `(15, 12)`: it crosses the arc at `x ≈ 21.7` and its head,
+/// at `x = 36`, is outside the hull when `hull = 33`.
+fn anchored(hull: f64, outside: &str, interpolation: &str) -> Value {
+    let mut d = base();
+    for m in d["materials"].as_array_mut().unwrap() {
+        m["pore_grid"] = json!("g");
+    }
+    let pts: Vec<Value> = [0.0, hull]
+        .iter()
+        .flat_map(|&x| {
+            [-10.0, 0.0, 5.0, 10.0, 20.0, 25.0].map(|y| json!([x, y, GW * (6.0 + x / 6.0 - y)]))
+        })
+        .collect();
+    d["water"] = json!({"unit_weight": GW, "pore_grids": [{"id": "g", "quantity": "pore_pressure",
+        "interpolation": interpolation, "outside": outside, "points": pts}]});
+    d["analysis"]["surface"] = json!({"type": "circle", "xc": 10.0, "yc": 38.0, "r": 28.5});
+    d["reinforcements"] = json!([{"type": "anchor", "id": "a1", "x1": 36.0, "y1": 12.0, "x2": 15.0, "y2": 12.0,
+        "application": "passive", "tensile_capacity": 1.0e6, "direction": "axial",
+        "pullout": {"model": "interface", "adhesion": 2, "friction_angle": 28, "coverage": 1}}]);
+    d
+}
+
+/// F10.4 for a consumer of a point: with `outside: "error"` a query outside the hull, of a reinforcement that the surface uses,
+/// makes the surface invalid with the reason `pore_grid_outside`, as a base does (it was `invalid` with `m_alpha`, and the
+/// forces `null`: the `NaN` of the point, which is never a zero, did not get to the reason).
+#[test]
+fn an_anchor_over_a_grid_that_does_not_cover_it_is_pore_grid_outside() {
+    let msg = expect_no_valid_surface(run(&anchored(33.0, "error", "tin")));
+    assert!(msg.contains("pore_grid_outside"), "{msg}");
+    // With the hull that covers the anchor the surface converges with the force of the anchor.
+    let ok = report(&anchored(60.0, "error", "tin"));
+    assert!(ok.fos.is_some() && !ok.reinforcement_forces.is_empty());
+    // `extrapolate` (`tps`) evaluates the spline at the head: no failure.
+    assert!(run(&anchored(33.0, "extrapolate", "tps")).is_ok());
+}
+
+/// The search counts the candidate whose anchor is outside the hull, as one whose base is: one that is valid with the full hull
+/// and is not with the short one (the message of a search without a valid surface names the count). Without the reason the
+/// candidate was lost without a trace (6 valid of 19 with the short hull, against 13).
+#[test]
+fn a_search_counts_the_candidate_whose_anchor_is_outside_the_grid() {
+    let searched = |hull: f64| {
+        let mut d = anchored(hull, "error", "tin");
+        d["analysis"].as_object_mut().unwrap().remove("surface");
+        d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": [23.333333333333332, 23.333333333333332],
+            "exit": [10.0, 10.0], "n_entry": 1, "n_exit": 1, "n_radius": 1, "refine": false});
+        d
+    };
+    let valid_full =
+        serde_json::to_value(&run(&searched(60.0)).unwrap().results[0]).unwrap()["search"]["valid"]
+            .as_u64()
+            .expect("the search reports its valid candidates") as usize;
+    assert!(valid_full >= 1, "a candidate is valid with the full hull");
+    let msg = expect_no_valid_surface(run(&searched(33.0)));
+    let (k, evaluated) = outside_count(&msg);
+    assert!(
+        k >= valid_full && k <= evaluated,
+        "K = {k} of {evaluated}, {valid_full} valid with the full hull: {msg}"
+    );
+}
+
+/// The pile of Ito-Matsui over a grid that does not cover it is rejected, and the message names the grid and the reason, not
+/// `S/D` (the profile has no pressure at the nodes under the hull, which is not the overflow of the equations 13 and 14).
+#[test]
+fn a_pile_over_a_grid_that_does_not_cover_it_names_the_grid() {
+    let piled = |hull: f64| {
+        let mut d = anchored(hull, "error", "tin");
+        pile(&mut d);
+        d["analysis"]["surface"] = json!({"type": "circle", "xc": 15.0, "yc": 38.0, "r": 28.5});
+        d
+    };
+    match run(&piled(30.0)) {
+        Err(OgsError::InvalidModel(msg)) => {
+            assert!(msg.contains("pore_grid_outside"), "{msg}");
+            assert!(msg.contains("lateral_pressure"), "{msg}");
+            assert!(
+                !msg.contains("S/D"),
+                "the cause is the grid, not S/D: {msg}"
+            );
+        }
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    }
+    // The same pile over the grid that covers it is analyzed.
+    assert!(run(&piled(60.0)).is_ok());
+}
+
 // --------------------------------------------------------------------------------- a failure of the grid
 
 /// The model of the base scaled by `s` (every coordinate and the radius), with a grid that stays at the size of the

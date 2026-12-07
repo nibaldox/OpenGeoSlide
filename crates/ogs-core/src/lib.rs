@@ -768,6 +768,7 @@ pub(crate) fn analyze_method(
                     return None;
                 }
                 if !model.reinforcements.is_empty() {
+                    pore::clear_point_failure();
                     reinforcement::apply_to_slices_with(
                         &model.reinforcements,
                         pm,
@@ -775,6 +776,15 @@ pub(crate) fn analyze_method(
                         &mut slices,
                         &pile_profiles,
                     );
+                    // G-02: a point of a reinforcement without an answer of the grid is the reason of the surface, as a base is.
+                    if let Some(failure) = pore::take_point_failure() {
+                        errors.record_surface_error(
+                            SurfaceError::from_pore(failure),
+                            &surface,
+                            Some(&pore_outside),
+                        );
+                        return None;
+                    }
                 }
                 let (res, _strength) = strength_loop::solve(
                     pm,
@@ -1065,6 +1075,7 @@ pub(crate) fn analyze_method(
     // F10.2.3, F10.8: the notes of the pore pressure, read on the final slices (the contact has chosen each material).
     let pore_notes = pore::surface_notes(pm, &slices);
     // E14d: the forces of the reinforcements on the final surface (reported only for a converged method, E14i).
+    pore::clear_point_failure();
     let (mut reinforcement_forces, active_compressed) = if model.reinforcements.is_empty() {
         (Vec::new(), false)
     } else {
@@ -1076,6 +1087,11 @@ pub(crate) fn analyze_method(
             &pile_profiles,
         )
     };
+    // G-02: a point of a reinforcement without an answer of the grid is the reason of the surface (`pore_grid_outside`), or the
+    // error of the grid, as a base is; the `NaN` of the point stays the mechanism and is never a zero.
+    if let Some(failure) = pore::take_point_failure() {
+        return Err(surface_error(SurfaceError::from_pore(failure), &surface));
+    }
     // E14d.3, E14e, E14h: the notes come from the forces of the final surface (also for a method that did not
     // converge), before they are cleared below.
     let reinforcement_notes = if model.reinforcements.is_empty() {
@@ -1452,6 +1468,7 @@ pub(crate) fn evaluate_surface_raw(
             return Err(SampleFailure::Shansep);
         }
         if !model.reinforcements.is_empty() {
+            pore::clear_point_failure();
             reinforcement::apply_to_slices_with(
                 &model.reinforcements,
                 pm,
@@ -1459,6 +1476,14 @@ pub(crate) fn evaluate_surface_raw(
                 &mut slices,
                 pile_profiles,
             );
+            // G-02: the reason of a point of a reinforcement without an answer of the grid (the M2 sample is counted as a base).
+            if let Some(failure) = pore::take_point_failure() {
+                return Err(sample_failure_of(
+                    SurfaceError::from_pore(failure),
+                    surface,
+                    errors,
+                ));
+            }
         }
         let (res, _strength) =
             strength_loop::solve(pm, &mut slices, method, opts, analysis.interslice.as_ref());
@@ -1688,7 +1713,7 @@ pub(crate) fn surface_reason(e: SurfaceError, surface: &Surface) -> String {
 /// stable code first, like `tension_crack_not_reached`.
 fn pore_grid_outside_reason() -> String {
     format!(
-        "{}: la base de una dovela queda fuera de la envolvente de la grilla de presiones (outside = error)",
+        "{}: la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de la grilla de presiones (outside = error)",
         pore::PORE_GRID_OUTSIDE
     )
 }

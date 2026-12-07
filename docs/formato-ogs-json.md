@@ -4836,9 +4836,12 @@ F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpo
   candidato con su grilla; un candidato cuya grilla no cubre la base es `pore_grid_outside`, no `u = 0`), el `σ′v` de SHANSEP,
   el `σ′n` del lazo de las leyes no lineales, el agua de las caras entre dovelas (E13k), el arrancamiento `interface` de
   anclajes y clavos y el pilote de Ito-Matsui. En los consumidores que leen un **punto** (caras y refuerzos) la consulta que no
-  tiene respuesta (fuera de la envolvente con `error`, o un fallo de la grilla) da una presión no finita, no cero: el pilote
-  la rechaza (E15l-11), el arrancamiento da una fuerza no finita y la superficie no converge, y el diagnóstico de E13k sale
-  como `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
+  tiene respuesta (fuera de la envolvente con `error`, o un fallo de la grilla) da internamente una presión no finita, nunca
+  cero (E20d, E20h), y el motivo llega a la superficie: un anclaje o clavo `interface` cuyo punto no tiene respuesta, en una
+  superficie que lo cruza, la deja inválida con el motivo `pore_grid_outside` (o el error de la grilla, si es un fallo
+  numérico) y en la búsqueda la candidata se descarta y se cuenta, como con una base; el pilote se rechaza con un
+  `InvalidModel` que nombra la grilla y el motivo (no a S/D); el diagnóstico de E13k sale como
+  `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
   Simpson con 32 paneles), no la forma cerrada de una línea.
 - **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
   no γ.

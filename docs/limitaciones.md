@@ -729,7 +729,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   prototipo de X56 con la consulta en la cuerda y N = 400 da lo mismo que el motor (1,32489, a 1e-9).
 - **Caras entre dovelas y refuerzos.** Un consumidor que lee un punto (no la base de una dovela) no tiene canal de errores ni de
   avisos: una consulta sin respuesta da una presión no finita (nunca cero) y no se cuenta para el aviso
-  `pore_grid_extrapolated`, que cuenta solo las bases. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
+  `pore_grid_extrapolated`, que cuenta solo las bases. El motivo sí llega: el arrancamiento `interface` de un refuerzo que la
+  superficie cruza deja la superficie inválida con `pore_grid_outside` (o el error de la grilla) y la búsqueda la cuenta; el pilote
+  se rechaza nombrando la grilla; la cara de E13k da `interslice_shear_not_evaluated`. El motivo se guarda por hilo hasta que el
+  refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
   la presión de la grilla es lineal en `y` en esa cara y aproximada si tiene quiebres, y el `σ′v` de un arrancamiento
   `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
 - **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla

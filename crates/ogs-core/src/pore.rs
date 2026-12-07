@@ -815,6 +815,40 @@ pub(crate) struct GridWater<'a> {
     line: Option<f64>,
 }
 
+thread_local! {
+    /// The first query of a grid at a point that had no answer since the last [`clear_point_failure`], on this thread. A point
+    /// consumer (an `interface` anchor or nail, the pile) has no error channel: it gets a `NaN` (E20d, E20h) and the caller of
+    /// the consumer reads the cause here, to give the surface the reason `pore_grid_outside` (F10.4) or the error of the grid.
+    static POINT_FAILURE: std::cell::RefCell<Option<PoreFailure>> = const { std::cell::RefCell::new(None) };
+}
+
+fn note_point_failure(failure: PoreFailure) {
+    POINT_FAILURE.with(|cell| {
+        cell.borrow_mut().get_or_insert(failure);
+    });
+}
+
+/// The text of a failure of a point query, for the messages of the consumers (the pile).
+pub(crate) fn point_failure_text(failure: &PoreFailure) -> String {
+    match failure {
+        PoreFailure::Outside => format!(
+            "{PORE_GRID_OUTSIDE}: el punto queda fuera de la envolvente de la grilla de presiones (outside = error)"
+        ),
+        PoreFailure::Invalid(OgsError::InvalidModel(message)) => message.clone(),
+        PoreFailure::Invalid(other) => other.to_string(),
+    }
+}
+
+/// Forgets the failures of point queries (call it before running a consumer whose failures [`take_point_failure`] will read).
+pub(crate) fn clear_point_failure() {
+    POINT_FAILURE.with(|cell| *cell.borrow_mut() = None);
+}
+
+/// The first failure of a point query since [`clear_point_failure`], taken.
+pub(crate) fn take_point_failure() -> Option<PoreFailure> {
+    POINT_FAILURE.with(|cell| cell.borrow_mut().take())
+}
+
 /// Panels of the Simpson rule of [`GridWater::integral`]. The interpolation of a grid is piecewise linear in `y` on
 /// a vertical line (a TIN, and the total head of a line grid), so the rule is exact on each panel without a kink.
 const GRID_INTEGRAL_PANELS: usize = 32;
@@ -830,7 +864,15 @@ impl GridWater<'_> {
             Ok((u, true)) => u,
             // An extrapolated spline is a pressure by declaration; a point consumer does not count it (it has no notes).
             Ok((u, false)) if self.grid.outside == PoreOutside::Extrapolate => u,
-            _ => f64::NAN,
+            // The `NaN` is the mechanism (never a zero); the cause is kept for the consumer that can say it (G-02).
+            Ok((_, false)) => {
+                note_point_failure(PoreFailure::Outside);
+                f64::NAN
+            }
+            Err(error) => {
+                note_point_failure(grid_failure(error));
+                f64::NAN
+            }
         }
     }
 

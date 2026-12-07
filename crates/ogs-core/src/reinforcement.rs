@@ -1478,7 +1478,10 @@ impl PileProfiles {
         pm: &PreparedModel,
         step: f64,
     ) -> Result<Self, OgsError> {
+        crate::pore::clear_point_failure();
         let profiles = Self::with_step(reinforcements, pm, step);
+        // G-02: a node of the pile without an answer of the grid is not the overflow of the equations 13 and 14.
+        let grid_failure = crate::pore::take_point_failure();
         for (i, (r, profile)) in reinforcements
             .iter()
             .zip(&profiles.by_reinforcement)
@@ -1490,6 +1493,12 @@ impl PileProfiles {
             let (Some(phi), Some(lp)) = (profile.non_finite_phi, p.lateral_pressure) else {
                 continue;
             };
+            if let Some(failure) = &grid_failure {
+                return Err(OgsError::InvalidModel(format!(
+                    "reinforcements[{i}].lateral_pressure: la grilla de presiones no da la presión de poros en un punto del pilote: {}",
+                    crate::pore::point_failure_text(failure)
+                )));
+            }
             let ratio = p.spacing.unwrap_or(1.0) / lp.diameter;
             return Err(OgsError::InvalidModel(format!(
                 "reinforcements[{i}].lateral_pressure: la presión de Ito-Matsui no es finita con S/D = {} y φ = {}° \
