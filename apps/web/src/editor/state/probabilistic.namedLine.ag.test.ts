@@ -268,8 +268,6 @@ function engineVerdict(model: unknown, bin: string = OGS_BIN as string): { verdi
     if (r.status === 0) return { verdict: 'accept', message: '', out };
     const invalid = /^ogs: (InvalidModel|NoSurface): (.*)$/.exec(first);
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
-    if (/not yet implemented: AG-W/.test(out)) return { verdict: 'accept', message: '', out };
-    if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
     // Sin tolerancia al stub: lo que no es un análisis (0) ni el rechazo del modelo (`InvalidModel`) es un fallo del motor.
     return { verdict: 'crash', message: first, out };
   } finally {
