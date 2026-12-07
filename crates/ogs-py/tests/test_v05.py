@@ -708,7 +708,11 @@ def test_e15l_7_without_candidates_discarded_by_the_crack_the_message_is_the_usu
         opengeoslide.analyze(model)
     message = str(exc.value)
     assert message.startswith("NoValidSurface: la búsqueda con bishop no encontró ninguna superficie convergida (")
-    assert message.endswith(" válidas)") and "grieta" not in message and "tension_crack" not in message, message
+    # PUL-2: a search with nothing evaluated (no candidate is as wide as `min_width`) says why after the count; it names no crack.
+    assert message.endswith(
+        "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; "
+        "revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
+    ) and "grieta" not in message and "tension_crack" not in message, message
 
 
 # E15m-1: con `depth` numérica la profundidad es siempre la del usuario (enmienda de E15l-2)
