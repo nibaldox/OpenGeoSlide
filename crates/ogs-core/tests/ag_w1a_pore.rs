@@ -363,13 +363,12 @@ fn every_vertex_of_every_line_is_a_node_of_the_slicing_of_a_polyline() {
 
 // ------------------------------------------------------------------------------------------------------- F10.2.5
 
+/// The line of a material over a slice (`None`: `dry`).
+type LineOf<'a> = dyn Fn(usize, &Slice) -> Option<Vec<[f64; 2]>> + 'a;
+
 /// The weight of a slice by the rule «tramo»: each piece of the column weighs `γsat` under the line of **its own**
 /// material and `γ` over it. `line_of` gives that line (`None`: `dry`, the whole piece weighs `γ`).
-fn column_weight(
-    doc: &Value,
-    s: &Slice,
-    line_of: &dyn Fn(usize, &Slice) -> Option<Vec<[f64; 2]>>,
-) -> f64 {
+fn column_weight(doc: &Value, s: &Slice, line_of: &LineOf<'_>) -> f64 {
     let x = x_mid(s);
     let ground = s.y_top_mid;
     // The contact of the two units is horizontal at y = 5.

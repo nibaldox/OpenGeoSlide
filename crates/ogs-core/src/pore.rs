@@ -810,7 +810,7 @@ mod tests {
     //! builds the query of one base by hand and compares with the definition of F10.2 and F10.3.
 
     use super::*;
-    use crate::geometry::{PreparedModel, line_y};
+    use crate::geometry::PreparedModel;
     use serde_json::{Value, json};
 
     const GW: f64 = 10.0;
