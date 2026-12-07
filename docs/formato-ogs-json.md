@@ -4874,6 +4874,11 @@ byte a byte.
 - **Regla de zona (E20a §2).** No hay exceso donde la `u` inicial de la base es ≤ 0, **para el relleno y para las cargas**: una
   base sobre la línea de su material no recibe nada (el material no está saturado; Slide2, consejos 2 y 4 de *B-bar analysis
   modelling tips*, y SLOPE/W §6.4). Con `ru` la `u` inicial es `ru·σv`.
+- **Sobre una grilla (F10.4).** El exceso se suma a la `u` de la grilla **después** del recorte de `u < 0`, y la regla de zona
+  lee la `u` de la grilla en ese punto: donde la grilla da `u ≤ 0` (o la línea por defecto queda sobre la base) no hay exceso, ni
+  del relleno ni de las cargas. Los consumidores de un punto lo suman igual (caras de E13k, anclajes y clavos, pilote). En una
+  cara de E13k la fuerza del exceso es `∫ B̄·Δσv(y) dy` sobre la parte del tramo donde la grilla tiene presión, que no es
+  necesariamente un tramo bajo un nivel: se halla por bisección sobre la grilla, 64 semi-paneles por tramo.
 - **Contacto.** En una base a lo largo del contacto de dos materiales, cada candidato lleva su propia `u` **completa**
   (inicial más exceso, con su B̄ y su regla de zona) y se elige el más débil.
 - **Salida.** `slices[].pore_excess` es el Δu que `pore_pressure` ya incluye; se serializa solo si es distinto de 0.

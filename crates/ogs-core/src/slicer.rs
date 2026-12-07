@@ -1718,19 +1718,27 @@ fn face_side(
             }
             // F10.5: `∫ Δu dy` of the piece, over the part of it where the initial pressure is positive.
             if let Some(q) = excess {
-                let zone_hi = match own_water {
-                    crate::pore::PointWater::Ru(ru) if ru > 0.0 => p_hi,
-                    crate::pore::PointWater::Line { z, hu } if hu > 0.0 => z,
-                    _ => f64::NEG_INFINITY,
+                water += match own_water {
+                    // F10.4, F10.5: over a grid the part of the piece with an initial pressure is what the grid says.
+                    crate::pore::PointWater::Grid(grid) => {
+                        grid.excess_force(bbar, q + fill_v, fills.then_some(gamma), p_lo, p_hi)
+                    }
+                    _ => {
+                        let zone_hi = match own_water {
+                            crate::pore::PointWater::Ru(ru) if ru > 0.0 => p_hi,
+                            crate::pore::PointWater::Line { z, hu } if hu > 0.0 => z,
+                            _ => f64::NEG_INFINITY,
+                        };
+                        crate::pore::face_piece_force(
+                            bbar,
+                            q + fill_v,
+                            fills.then_some(gamma),
+                            p_lo,
+                            p_hi,
+                            zone_hi,
+                        )
+                    }
                 };
-                water += crate::pore::face_piece_force(
-                    bbar,
-                    q + fill_v,
-                    fills.then_some(gamma),
-                    p_lo,
-                    p_hi,
-                    zone_hi,
-                );
             }
             overburden += sigma_v * len + 0.5 * gamma * len * len;
             sigma_v += gamma * len;

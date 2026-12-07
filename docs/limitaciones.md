@@ -752,6 +752,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   tensión total no cuenta las cargas externas (E15c) pero el exceso de una `udl` marcada sí: con una carga marcada sobre un
   refuerzo, `σ′v` queda **por debajo** del efectivo (conservador). En las caras de E13k la capacidad también se calcula con el
   exceso de la carga.
+- **B̄ sobre una grilla.** La regla de zona lee la `u` de la grilla (recortada en 0), no la altura de una línea. En una cara de
+  E13k la parte del tramo con presión se halla por bisección (64 semi-paneles por tramo): es exacta si la grilla es lineal a
+  trozos con un solo cruce por semi-panel, y aproximada si tiene detalles más finos que 1/64 del tramo. La parte hidrostática de
+  la misma cara es la cuadratura de Simpson de la grilla (ver «Caras entre dovelas y refuerzos»).
 - **`ru` y B̄ en el mismo material suman (A2).** cSlope usa como `u` inicial de la regla solo la línea (con `ru` y línea seca no
   hay exceso de carga); OpenGeoSlide usa la `u` inicial de cualquier fuente (`ru·σv` incluido), como Slide2 («si Ru es 0, no se
   crea exceso»). Fila diagnóstica `bbar_ru_y_bbar_mismo_material`.

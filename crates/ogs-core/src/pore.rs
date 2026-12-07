@@ -850,6 +850,62 @@ impl GridWater<'_> {
         }
         sum
     }
+
+    /// The force of the excess of `B̄` on a piece `[lo, hi]` of a face over this grid, `∫ B̄·Δσv(y)·[u(y) > 0] dy` (F10.5, E20a
+    /// §2): the same quantity as [`face_piece_force`] for a line, where the part of the piece with an initial pressure is not
+    /// a stretch below a level but whatever the grid says. `base` is the `Δσv` at the top of the piece and `fill_gamma` the
+    /// unit weight of the piece when its own weight makes excess (`Δσv` grows `γ` per unit of depth from `hi`).
+    ///
+    /// The piece is cut in [`GRID_INTEGRAL_PANELS`] panels of two halves; on a half whose ends are on the same side of zero the
+    /// whole half counts or none does, and on a half that crosses zero the crossing is found by bisection, so the stretch with
+    /// pressure is exact when `u` is piecewise linear with at most one crossing per half. `Δσv` is linear in `y`, so each part
+    /// is integrated exactly. `NaN` if the grid gives no pressure at a point (never a silent zero).
+    pub(crate) fn excess_force(
+        &self,
+        bbar: f64,
+        base: f64,
+        fill_gamma: Option<f64>,
+        lo: f64,
+        hi: f64,
+    ) -> f64 {
+        if hi <= lo || bbar <= 0.0 {
+            return 0.0;
+        }
+        let load = |y: f64| bbar * (base + fill_gamma.map_or(0.0, |g| g * (hi - y)));
+        // The integral of `Δσv` over `[a, b]` (linear: the trapezoid is exact).
+        let part = |a: f64, b: f64| 0.5 * (b - a) * (load(a) + load(b));
+        let halves = 2 * GRID_INTEGRAL_PANELS;
+        let step = (hi - lo) / halves as f64;
+        let mut sum = 0.0;
+        let mut u_a = self.u_at(lo);
+        for i in 0..halves {
+            let (a, b) = (lo + i as f64 * step, lo + (i + 1) as f64 * step);
+            let u_b = self.u_at(b);
+            if u_a.is_nan() || u_b.is_nan() {
+                return f64::NAN;
+            }
+            sum += match (u_a > 0.0, u_b > 0.0) {
+                (true, true) => part(a, b),
+                (false, false) => 0.0,
+                (positive_a, _) => {
+                    // One crossing: the bisection keeps the end with pressure on the side that has it.
+                    let (mut with, mut without) = if positive_a { (a, b) } else { (b, a) };
+                    for _ in 0..60 {
+                        let m = 0.5 * (with + without);
+                        if self.u_at(m) > 0.0 {
+                            with = m;
+                        } else {
+                            without = m;
+                        }
+                    }
+                    let cut = 0.5 * (with + without);
+                    if positive_a { part(a, cut) } else { part(cut, b) }
+                }
+            };
+            u_a = u_b;
+        }
+        sum
+    }
 }
 
 /// The source of pressure of `material` on the vertical line at `x`, with its line read at `x` and its `Hu` read on the
