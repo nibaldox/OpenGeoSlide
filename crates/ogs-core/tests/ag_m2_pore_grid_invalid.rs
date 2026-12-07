@@ -61,7 +61,10 @@ fn model() -> Value {
 /// The deterministic analysis of the document with the default line moved by `dy` and no probabilistic block.
 fn deterministic_with_line_moved(doc: &Value, dy: f64) -> Result<f64, OgsError> {
     let mut doc = doc.clone();
-    doc["analysis"].as_object_mut().unwrap().remove("probabilistic");
+    doc["analysis"]
+        .as_object_mut()
+        .unwrap()
+        .remove("probabilistic");
     for p in doc["water"]["piezometric_line"].as_array_mut().unwrap() {
         let y = p[1].as_f64().unwrap();
         p[1] = json!(y + dy);
@@ -85,7 +88,10 @@ fn a_grid_that_fails_in_some_samples_is_a_cause_of_the_sample_and_does_not_abort
         0 < n_failed && n_failed < SAMPLES,
         "debe fallar solo una parte de las muestras: {n_failed} de {SAMPLES}"
     );
-    assert_eq!(result["n_valid"].as_u64().unwrap() as usize, SAMPLES - n_failed);
+    assert_eq!(
+        result["n_valid"].as_u64().unwrap() as usize,
+        SAMPLES - n_failed
+    );
     assert_eq!(
         result["failures"],
         json!([{"status": "invalid", "reason": "pore_grid_invalid", "count": n_failed}]),
@@ -102,7 +108,10 @@ fn a_grid_that_fails_in_some_samples_is_a_cause_of_the_sample_and_does_not_abort
     let values = s["values"].as_array().unwrap();
     let fos = s["fos"].as_array().unwrap();
     let failure = s["failure"].as_array().unwrap();
-    assert_eq!((values.len(), fos.len(), failure.len()), (SAMPLES, SAMPLES, SAMPLES));
+    assert_eq!(
+        (values.len(), fos.len(), failure.len()),
+        (SAMPLES, SAMPLES, SAMPLES)
+    );
     let mut failed = 0;
     for i in 0..SAMPLES {
         let dy = values[i][0].as_f64().unwrap();
@@ -111,10 +120,17 @@ fn a_grid_that_fails_in_some_samples_is_a_cause_of_the_sample_and_does_not_abort
                 failed += 1;
                 assert!(why.contains("la grilla 'g'"), "muestra {i}: {why}");
                 assert!(fos[i].is_null(), "muestra {i}: {}", fos[i]);
-                assert_eq!(failure[i], "invalid: pore_grid_invalid", "muestra {i} (dy = {dy})");
+                assert_eq!(
+                    failure[i], "invalid: pore_grid_invalid",
+                    "muestra {i} (dy = {dy})"
+                );
             }
             Ok(reference) => {
-                assert!(failure[i].is_null(), "muestra {i} (dy = {dy}): {}", failure[i]);
+                assert!(
+                    failure[i].is_null(),
+                    "muestra {i} (dy = {dy}): {}",
+                    failure[i]
+                );
                 let f = fos[i].as_f64().expect("a valid sample has FS");
                 assert!(
                     (f - reference).abs() <= 1e-12 * reference.abs().max(1.0),
@@ -124,7 +140,10 @@ fn a_grid_that_fails_in_some_samples_is_a_cause_of_the_sample_and_does_not_abort
             Err(other) => panic!("muestra {i}: {other:?}"),
         }
     }
-    assert_eq!(failed, n_failed, "the count of failures[] is the one of the reference");
+    assert_eq!(
+        failed, n_failed,
+        "the count of failures[] is the one of the reference"
+    );
 }
 
 /// The same failure through the JSON entry point of the CLI and the wheel: the report has the cause and `analyze_json`

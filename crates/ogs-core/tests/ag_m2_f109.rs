@@ -447,7 +447,10 @@ fn a_parameter_out_of_scope_names_the_version_of_the_document() {
     // A document of 0.9 (no field of 0.10) keeps saying 0.9, as the frozen table of M2 does.
     let mut v09 = with_target(target);
     v09["water"].as_object_mut().unwrap().remove("piezometrics");
-    v09["materials"][0].as_object_mut().unwrap().remove("piezometric");
+    v09["materials"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("piezometric");
     v09["version"] = json!("0.9");
     expect_message(&v09, &message("0.9"));
 }
