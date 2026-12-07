@@ -1018,3 +1018,31 @@ correcciones las hace W1b-int (tareas 6 a 9).
      B̄ un cruce a 0,1 m del pie da un error de 2,3e-3. Solo afecta al diagnóstico E13k, nunca al FS.
 6. **Fe de erratas de E20o.** La fila del prototipo con `u_arc` es con **N = 25**, no 30 (1,3250326; la lente G lo
    recalculó). De la cuerda al arco con 25 dovelas, el FS se mueve 0,34 %.
+
+### E20r · Decisión del usuario: `dry` con `unit_weight_sat` en un desembalse (H-A5)
+
+El usuario aprobó, el 7 de diciembre de 2026, admitir el caso en vez de rechazarlo.
+
+1. **Se admite.** Con `analysis.rapid_drawdown`, un material `piezometric: "dry"` puede declarar `unit_weight_sat`.
+   Desaparece el rechazo «… con piezometric "dry" y unit_weight_sat aún no se admite …» del motor
+   (`drawdown.rs`) y su espejo en la web (`rapidDrawdown.ts`). Los demás rechazos de `dry` se mantienen, entre ellos
+   `drawdown` (E20c §3) y `bbar`.
+2. **Peso.** Un material seco pesa `unit_weight` (γ) en todos sus tramos, en todas las etapas y con todos los métodos de
+   desembalse, incluido B̄. Es la semántica de `dry` de F10.2.5 en el análisis estático. La regla de E20g §1, que pesa
+   con la línea de antes, no le aplica, porque un material seco no tiene línea propia. Su `u` sigue siendo 0 en todas
+   las etapas (E20b §1).
+   - **Oráculo exacto:** el mismo documento sin `unit_weight_sat` en ese material da el mismo informe bit a bit, salvo
+     el aviso del punto 3. Vale para superficie fija y búsqueda, con los tres procedimientos (`duncan_3_stage`,
+     `usace_2_stage` y `bbar`) y en el análisis estático.
+3. **Aviso informativo `dry_unit_weight_sat_ignored`.** Se emite cuando algún material con `piezometric: "dry"`
+   declara `unit_weight_sat` distinto de `unit_weight`, en cualquier análisis (estático o con desembalse), una vez por
+   resultado, siguiendo el precedente de los avisos de material del bloque.
+   - Texto de la web: «Un material marcado seco (piezometric "dry") declara unit_weight_sat: se ignora y el material
+     pesa unit_weight».
+   - Entra a la vez en `acceptance.rs::INFORMATIVE_WARNINGS`, en
+     `verification/differential/run.py::OGS_INFORMATIVE_WARNINGS`, en `apps/web/src/engine/warnings.ts` y en la lista E6
+     de `briefs/00_CONTRATOS.md`.
+   - Con `unit_weight_sat == unit_weight` no hay aviso: no se ignora nada.
+4. **Identidad.** Ningún documento que hoy se analiza cambia su FS. Solo cambia el estático con `dry` y γsat ≠ γ, que
+   gana el aviso. Identidad 0/232 y replay W2 266/0. Si alguna fila o prueba fija la lista exacta de avisos de un
+   modelo así, se actualiza nombrando este contrato.
