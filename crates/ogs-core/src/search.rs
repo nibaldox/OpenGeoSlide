@@ -133,6 +133,10 @@ pub struct SearchResult {
     /// (`x_e` uphill of `x_s`), whatever `min_width` says. A search with nothing evaluated and `true` here lost its candidates
     /// to `min_width` alone (PUL-4, O-2.1); with `false` it is the ranges.
     pub has_direction_pairs: bool,
+    /// The width `|x_s − x_e|` of the widest pair of the axes with ground at both points, in either direction, when the search
+    /// evaluated nothing and `has_direction_pairs` is `false` (PUL-5, P-04); `None` if there is no such pair, and also when the
+    /// search is not in that case. With it the message can tell whether the `min_width` of the document also discards the pairs.
+    pub widest_pair: Option<f64>,
     /// The `min_width` that the search applied: the one of the document or, without it, the default (PUL-5, P-01), so that a
     /// search with nothing evaluated can name the width that discarded its candidates.
     pub min_width: f64,
@@ -180,6 +184,7 @@ where
         stats: SearchStats::default(),
         seeds: Vec::new(),
         has_direction_pairs: false,
+        widest_pair: None,
         min_width: spec.min_width.unwrap_or(0.0),
     };
     if grid_size(spec).is_none() {
@@ -386,15 +391,37 @@ where
             }
         }
     }
+    // Only a search with nothing evaluated reads the next two, so they are computed for that one: the pairs are counted before the
+    // `min_width` filter of `Space::circle`, and a search that evaluated something is not touched.
+    let has_pairs = stats.evaluated > 0 || has_direction_pairs(&space, &entries, &exits);
     SearchResult {
         best,
         stats,
         seeds: nc_seeds,
-        // Only a search with nothing evaluated reads it, so it is computed for that one: the pairs are counted before the
-        // `min_width` filter of `Space::circle`, and a search that evaluated something is not touched.
-        has_direction_pairs: stats.evaluated > 0 || has_direction_pairs(&space, &entries, &exits),
+        has_direction_pairs: has_pairs,
+        // Only the text of the ranges reads it (PUL-5, P-04), so a search with pairs in the direction does not walk the pairs again.
+        widest_pair: if has_pairs {
+            None
+        } else {
+            widest_pair(&space, &entries, &exits)
+        },
         min_width: space.min_width,
     }
+}
+
+/// The width `|x_s − x_e|` of the widest pair `(x_e, x_s)` of the axes with ground at both points, in either direction (PUL-5,
+/// P-04); `None` without such a pair. A `min_width` above it discards every pair of the ranges, whatever their direction.
+fn widest_pair<G: Ground>(space: &Space<G>, entries: &[f64], exits: &[f64]) -> Option<f64> {
+    let entries: Vec<f64> = entries
+        .iter()
+        .copied()
+        .filter(|&xe| space.ground.y_top(xe).is_some())
+        .collect();
+    exits
+        .iter()
+        .filter(|&&xs| space.ground.y_top(xs).is_some())
+        .flat_map(|&xs| entries.iter().map(move |&xe| (xs - xe).abs()))
+        .reduce(f64::max)
 }
 
 /// Whether some `(x_e, x_s)` of the axes lies in the sliding direction on a ground that exists at both points, whatever the

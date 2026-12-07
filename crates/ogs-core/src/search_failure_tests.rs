@@ -13,6 +13,7 @@ fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -
         sliding: "right_to_left",
         min_width: MinWidth::Default(0.6),
         has_direction_pairs: false,
+        widest_pair: None,
     })
 }
 
@@ -87,6 +88,7 @@ fn with_min_width(has_direction_pairs: bool) -> String {
         sliding: "left_to_right",
         min_width: MinWidth::Document(1000.0),
         has_direction_pairs,
+        widest_pair: None,
     })
 }
 
@@ -126,6 +128,7 @@ fn a_default_min_width_is_named_as_the_default_when_the_pairs_exist() {
             sliding: "left_to_right",
             min_width,
             has_direction_pairs,
+            widest_pair: None,
         })
     };
     assert_eq!(
@@ -148,4 +151,37 @@ fn a_default_min_width_is_named_as_the_default_when_the_pairs_exist() {
         "{ranges}"
     );
     assert!(!ranges.contains("min_width"), "{ranges}");
+}
+
+/// PUL-5, P-04 (review P): with the ranges at fault, the `min_width` of the document is named only if it also discards the pairs of
+/// the ranges: it is above 0 and the widest pair (with ground at both points, in either direction) is narrower than it.
+#[test]
+fn a_min_width_of_the_document_is_named_with_the_ranges_only_if_it_also_discards_the_pairs() {
+    let text = |w: f64, widest_pair: Option<f64>| {
+        search_failure_message(&SearchFailure {
+            method: "bishop",
+            evaluated: 0,
+            valid: 0,
+            not_reached: 0,
+            outside: 0,
+            sliding: "left_to_right",
+            min_width: MinWidth::Document(w),
+            has_direction_pairs: false,
+            widest_pair,
+        })
+    };
+    let named = |t: &str| t.contains(" y min_width (");
+    // Narrower than every pair, or 0: nothing was discarded.
+    assert!(!named(&text(1.0, Some(20.0))));
+    assert!(!named(&text(0.0, Some(20.0))));
+    assert!(!named(&text(0.0, None)));
+    // The limit is inclusive, like the filter of the search: the pair as wide as `min_width` reaches it.
+    assert!(!named(&text(20.0, Some(20.0))));
+    // Wider than the widest pair, or with no pair at all: it hinders too.
+    assert!(named(&text(20.5, Some(20.0))));
+    assert!(named(&text(1000.0, None)));
+    assert!(
+        text(1000.0, Some(30.0))
+            .ends_with("revise entry y exit (por ejemplo, invertidos) y min_width (1000)")
+    );
 }

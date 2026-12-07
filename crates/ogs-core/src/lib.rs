@@ -845,6 +845,7 @@ pub(crate) fn analyze_method(
                 mut stats,
                 seeds,
                 has_direction_pairs,
+                widest_pair,
                 min_width,
             } = result;
             let (circle, _fos) = best.ok_or_else(|| {
@@ -865,6 +866,7 @@ pub(crate) fn analyze_method(
                         None => MinWidth::Default(min_width),
                     },
                     has_direction_pairs,
+                    widest_pair,
                 }))
             })?;
             if let Some(nc_spec) = &spec.non_circular {
@@ -1724,6 +1726,9 @@ struct SearchFailure {
     /// Whether the ranges `entry`/`exit` have pairs of points in the sliding direction (PUL-4, O-2.1): with `true`, the only
     /// reason of a search with nothing evaluated is `min_width`, the one of the document or the default (PUL-5, P-01).
     has_direction_pairs: bool,
+    /// Without pairs in the direction, the width of the widest pair of the ranges with ground at both points in either direction
+    /// (PUL-5, P-04): the `min_width` of the document is named with the ranges only if it also discards that one.
+    widest_pair: Option<f64>,
 }
 
 /// The `min_width` of a search and where it comes from (PUL-5, P-01).
@@ -1781,9 +1786,14 @@ fn search_failure_message(f: &SearchFailure) -> String {
                 round_width(search::DEFAULT_MIN_WIDTH_FRACTION * 100.0)
             ),
             min_width => {
+                // PUL-5, P-04: the `min_width` of the document is named after the ranges only if it hinders too: it is above 0 and no
+                // pair of the ranges (with ground at both points, in either direction) is as wide as it. A `min_width` that some pair
+                // reaches, or 0, discarded nothing. With no pair at all none reaches it. The default of the search is not named here.
                 let min_width = match min_width {
-                    MinWidth::Document(w) => format!(" y min_width ({w})"),
-                    MinWidth::Default(_) => String::new(),
+                    MinWidth::Document(w) if w > 0.0 && f.widest_pair.is_none_or(|p| p < w) => {
+                        format!(" y min_width ({w})")
+                    }
+                    _ => String::new(),
                 };
                 format!(
                     ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
