@@ -702,12 +702,22 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   pesa como en la etapa 1, `γsat` bajo la **línea de antes** y `γ` sobre ella, con la misma partición espacial; `u`, el agua
   embalsada y el empuje son los de cada etapa. **La regla se activa por las columnas de suelo de la superficie** (E20l §1), no
   por los materiales declarados: si ninguna columna cruza un material con `γsat ≠ γ` (un material sin región, una región fuera
-  de la masa) la partición y las dovelas son las del estático bit a bit; en una búsqueda cada candidata decide con sus propias
+  de la masa) la partición y las dovelas de **B̄** son las del estático bit a bit (el método de Duncan y el de 1970 ya cortan
+  en los vértices de ambas líneas por la regla de partición entre etapas: 30 dovelas y FS `3.3130332126026163` frente a 28 y
+  `3.3134413011070394` del estático en el caso de la revisión, con la regla inerte o sin `γsat ≠ γ`); en una búsqueda cada candidata decide con sus propias
   columnas, así que el FS puede ser discontinuo entre una candidata que roza el material y otra que no (el peso difiere en
   un área que tiende a 0, la partición en los cortes de la línea de antes). El criterio se evalúa en el punto medio de la
   dovela de la partición previa a los cortes que pide la propia regla (una región más estrecha que una dovela, que ningún punto
   medio toca, no la activa), y el diagnóstico de caras de la API (`interslice_shear_ratio`) lo decide con las dovelas del
-  informe: difieren solo si la partición final con cortes deja de tocar un material que la previa sí tocaba. Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
+  informe: difieren solo si la partición final con cortes deja de tocar un material que la previa sí tocaba. **Tolerancia (E20m §1):**
+  un tramo activa la regla solo si su altura supera `máx(1e-9·escala, 256·ε·|ordenadas|)` (la tolerancia geométrica del
+  modelo, E12c, que la cara de una dovela ya usa para descartar un tramo de suelo como ruido); una dovela cuya cuerda es una
+  arista de la región tiene un solape exacto de 0 y el redondeo no la activa, un solape real de 1e-6 m sí. **Franja entre el
+  arco y la cuerda:** el rebanador toma la cuerda de la base entre los extremos de la dovela, así que una franja de flecha
+  `b²/8R` entre el arco y la cuerda puede cruzar un material que ningún punto medio toca y no activa la regla; es una
+  limitación del rebanador, igual de invisible para el peso del análisis estático (`column_stress` recorta en la cuerda), no
+  algo propio de esta regla, y su efecto decrece con el número de dovelas (−3,3e-4 en FS al refinar en el caso de la revisión,
+  ≈ 9 % del error de discretización a n = 24). Sigue a xslope (*Rapid Drawdown Analysis*, *Unit weights*) y **no representa la
   evolución transitoria real de la saturación**: es un supuesto explícito del usuario, que retiene la distribución de peso
   que tenía la masa con el embalse lleno mientras las presiones caen. El G-5 del EM usa γ = γsat y no verifica por sí solo el
   caso `γsat ≠ γ`. Medido en el G-5 con `unit_weight_sat = 140` (γ = 135) y 12 dovelas: `F₁ 2,2342`, `F₂ 1,5310` y `F₃ 1,4551`

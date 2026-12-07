@@ -4840,7 +4840,21 @@ ese `γsat` (bit a bit), con B̄ y con los otros métodos, y en el espejo. El cr
 cortes que solo pide la regla (la de la etapa 1 en los métodos de Duncan y de 1970, cuya partición ya incluye los vértices de
 ambas líneas, y la de B̄ sin esos cortes): con la regla inerte esa partición es la final, y con la regla activa solo se
 agregan cortes, así que la decisión no es circular. En una búsqueda cada candidata decide con sus propias columnas (la
-crítica del informe se analiza como superficie fija con el mismo resultado). Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
+crítica del informe se analiza como superficie fija con el mismo resultado).
+
+**Tolerancia del solape (E20m §1).** Un tramo de una columna activa la regla solo si su altura supera
+`máx(tol, 256·ε·|ordenadas|)`, con `tol = 1e-9·escala` la tolerancia geométrica del modelo (E12c, la misma con la que la
+cara de una dovela descarta como ruido un tramo de suelo más delgado, V021) y `ε` el épsilon de `f64`; el segundo término solo
+manda en modelos lejos del origen, donde el ULP de las ordenadas supera esa tolerancia (a El. 1e9 un solape de 1e-6 m son
+unos pocos ULP y no es suelo). Una dovela cuya cuerda **es** una arista de la región (un vértice sobre el arco y un cruce
+arco–arista, o dos cruces) tiene un solape exacto de 0 con el material que queda debajo, y el redondeo de las ordenadas de
+la columna y de la base lo vuelve ±1 ULP: con una comparación estricta ese ruido recortaba toda la superficie (el caso M-01:
+B̄ 19 dovelas y FS `3.320118269869941` frente a 17 y `3.321182712586472`). Un solape real por encima de la tolerancia (1e-6 m
+en el mismo caso) sigue activando la regla, y uno por debajo (5e-10 m) no. **Limitación del rebanador, no de esta regla:**
+el rebanador toma la cuerda de la base entre los extremos de cada dovela, así que una franja entre el arco y la cuerda (de
+flecha `b²/8R`) puede cruzar un material que ningún punto medio toca; esa franja tampoco la ve el peso del análisis estático
+(`column_stress` recorta en la cuerda), y su efecto decrece con el número de dovelas (≈ −3,3e-4 en FS al refinar en el caso M-01,
+≈ 9 % del error de discretización a n = 24) Las presiones de poros, el peso y el empuje del agua libre exterior son los de cada
 etapa: antes en la 1, después en las demás, o la regla de B̄. Retener el peso del suelo no congela el campo de presión ni el
 empuje del embalse, y el mismo peso de suelo no es el mismo peso total: en el G-5 la etapa 1 lleva el estanque de El. 103
 sobre la cara de aguas arriba y la etapa que gobierna no. Es la regla de xslope (*Rapid Drawdown Analysis*, *Unit weights*:
@@ -4874,8 +4888,14 @@ error del motor, el de SHANSEP (E16y). Los descartes ordinarios (`invalid`, `not
 cortar) no cambian. Ningún informe lleva `null` en las resistencias. Con `φ_r = 89,9999995°` y `c_r = 100` los `τff` (≈1e18) son los de alta precisión
 (`docs/tools/e20j_envelope_hp.py`), pero el FS de esa resistencia no cabe en el intervalo del solver y la etapa 2 queda
 `invalid` con el código `m_alpha`. Sin `bbar` y con la regla de peso inerte (ninguna columna de la superficie cruza un material con `unit_weight_sat` distinto de
-`unit_weight`: sin el campo, con el mismo peso, con un material sin región o con una región fuera de la masa) las dovelas de B̄
-y de las etapas siguientes son las del análisis estático bit a bit.
+`unit_weight`: sin el campo, con el mismo peso, con un material sin región o con una región fuera de la masa) las dovelas de **B̄**
+son las del análisis estático bit a bit. En el **método de Duncan y en el de 1970** la identidad es otra: la regla inerte no
+agrega cortes, pero esos métodos ya cortan la masa en los vértices de **ambas** líneas por la regla de partición entre
+etapas (E20c §5), que no depende del peso; su partición no es la del estático aunque ningún material tenga `γsat ≠ γ`.
+Con el modelo de la revisión (`superficie fija`, sin `γsat ≠ γ` en ningún material) el análisis estático da 28 dovelas y
+FS `3.3134413011070394`, B̄ da lo mismo, y los dos métodos por etapas dan 30 dovelas (cortes en x = 22 y 40) y FS
+`3.3130332126026163`. Lo que sí garantiza la regla inerte en esos métodos es que el peso de cada dovela es el de su propia
+línea (el del análisis estático sobre la misma partición), sin que un material sin región lo cambie.
 
 El ejemplo base es el del manual (El. G-5) **sin** desembalse: la presa homogénea con la línea de después (El. 24), en pies y
 psf, y el círculo fijo del ejemplo con Bishop.
