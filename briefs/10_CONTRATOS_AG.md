@@ -793,3 +793,31 @@ parcial; mantenerlas. No integrar W2 hasta corregir, repetir puertas y volver a 
    no cambian. Cubrir circular, semillas y refinamiento no circular, búsqueda sin supervivientes y espejo.
 3. Ampliar la cobertura que la revisión dejó parcial: caras drenadas con línea de peso (FA2) y extremos de envolvente
    en búsquedas (FA6, W2B-03). Repetir todas las puertas de E20i/E20j, identidad 0/232 y el replay de `work/`.
+
+### E20m · Cierre E20l: empates de redondeo en la activación y alcance de la identidad
+
+Revisión de `fa7b7eaaa025c837ab00474315461755c645651b`: Terra (`$TMPDIR/ag-w2-e20l-terra-review/out.md`) dio
+INCONCLUSO sin defecto de cálculo (T-02 cerrado, incluida la ruta global M4); MiniMax completó parte de la cobertura
+(`$TMPDIR/ag-w2-e20l-minimax-review/out.md`, cortado por 429) y el coordinador reprodujo su pista.
+
+1. **M-01, empate de redondeo:** `soil_weight_rule_active` (`drawdown.rs:686-695`) activa la regla con
+   `hi.min(y_top_mid) > lo.max(y_base)`, que acepta un tramo de altura cero en aritmética exacta y positiva sólo por
+   redondeo. Modelo `$TMPDIR/ag-w2-e20l-minimax-review/work/coord_w2_case.ogs.json` (B̄, n=12, cuña `wedge` γ=18,
+   γsat=28 con un vértice exactamente sobre el arco en x=39.78460969082653 y la arista superior cruzada por el arco en
+   x=41.14661717724002): la dovela 13 de la partición previa va de un punto al otro de esa arista, así que su cuerda
+   **es** la arista superior de la cuña; el oráculo da solape 0.0, el motor activa la regla y re-corta. Estático 17
+   dovelas FS `3.321182712586472`; B̄ 19 dovelas FS `3.320118269869941` (igual con el CLI base). Requisito: un tramo
+   activa la regla sólo si su altura supera una tolerancia que absorba el redondeo de las ordenadas (relativa a su
+   magnitud; seguir el precedente de tolerancias geométricas del motor y documentarla). Un tramo real por encima de
+   la tolerancia sigue activándola. Regresiones: este modelo → partición y dovelas del estático bit a bit; la misma
+   cuña levantada lo suficiente para un solape real (p. ej. 1e-6 m) → activa; espejo.
+2. **D-01 (Terra), documentación:** `docs/formato-ogs-json.md:4876-4878` y `docs/limitaciones.md:704-705` prometen
+   identidad con el estático con la regla inerte sin exceptuar los cortes que ya exigen las etapas (DWW y 1970 cortan
+   en ambas líneas: 30 dovelas, FS `3.3130332126026163`, frente a 28 y `3.3134413011070394` del estático). Matizar.
+3. **Cuña bajo la cuerda (MiniMax, hueco 1):** una franja entre el arco y la cuerda de la base no toca ningún punto
+   medio y no activa la regla; es igual de invisible para el peso estático (`column_stress` recorta en la cuerda) y su
+   efecto decrece con n (−3,31e-4 en FS al refinar, ≈9 % del error de discretización a n=24). Limitación aceptada:
+   documentarla con esa causa, sin presentarla como específica de E20l.
+4. **Coherencia en búsquedas (hueco 3, sin revisar aún):** agregar pruebas de integración en las que una región con
+   γsat≠γ quede en el borde de activación de las candidatas (circular y no circular, B̄ y DWW): la crítica reportada,
+   evaluada como superficie fija, debe dar las mismas dovelas, la misma decisión de regla y el mismo FS.
