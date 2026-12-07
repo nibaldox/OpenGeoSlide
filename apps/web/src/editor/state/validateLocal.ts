@@ -18,6 +18,7 @@ import { checkPolylineAgainstModel } from './polylineGround';
 import { validateProbabilistic } from './probabilistic';
 import { isImperialUnits } from './units';
 import { reservedIdNotes } from '../../bridge/rigidMaterial';
+import { validateV10Loads, validateV10Materials } from './validateLocal.v10mat';
 import { boundsOf, dedupeConsecutive, findSelfIntersection, isDegenerateRegion, polygonsOverlap } from './polygonChecks';
 
 // Los mensajes se redactan con las etiquetas de la interfaz (paneles y tabla), indican el rango válido con un
@@ -1534,6 +1535,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
     for (const e of roleValueErrors(doc)) issues.push(error('editor.out_of_range', e.text, e.path));
   }
   validateMaterials(doc, issues);
+  // v0.10 (F10.2 a F10.5, E20b §1): la fuente de la presión, Hu, B̄, la envolvente R y lo que el desembalse excluye de materiales y cargas.
+  validateV10Materials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
   const gwNote = waterUnitWeightDefaultNote(doc);
@@ -1541,6 +1544,7 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   // MB-E33.1 (R-W-06): un material con el id reservado del muro que no es el muro no bloquea; se dice.
   for (const r of reservedIdNotes(doc.materials ?? [], doc.units)) issues.push(note('editor.reserved_material_id', r.text, `/materials/${r.index}/name`));
   validateLoads(doc, extent, tol, issues);
+  validateV10Loads(doc, issues);
   validateReinforcements(doc, tol, issues);
   validateAnalysis(doc, extent, tol, issues);
   validateProbabilisticLocal(doc, issues);
