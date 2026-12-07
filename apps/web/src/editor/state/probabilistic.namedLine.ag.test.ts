@@ -3,7 +3,8 @@
 // La tabla es de paridad con el motor (`crates/ogs-core/src/prob/validate.rs`): un caso por regla, con el veredicto y el mensaje exacto del primer error.
 //  1. siempre: el editor da el veredicto del motor y, si rechaza, su PRIMER error lleva el texto del motor;
 //  2. siempre: el texto fijo de cada mensaje existe en `validate.rs`;
-//  3. con OGS_BIN: el binario real da el mismo veredicto y el mismo mensaje. Un caso válido llega a la física de W1a (`todo!`): cuenta como «aceptó».
+//  3. con OGS_BIN: el binario real da el mismo veredicto y el mismo mensaje. Un caso válido SE ANALIZA (código 0): el motor ya no tiene stubs (W1a integrada) y
+//     un `not yet implemented` o cualquier otro fallo que no sea el rechazo del modelo es un fallo de la prueba, no un «aceptó».
 //       OGS_BIN=<ogs> npx vitest run src/editor/state/probabilistic.namedLine.ag.test.ts
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type { Point, ProbVariable } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { validateProbabilistic } from './probabilistic';
+import { openOgsJson } from '../../io/ogsJson';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
@@ -124,19 +126,82 @@ export const CASES: Case[] = [
     message: "las variables 'a' y 'b' apuntan al mismo campo",
     path: '/analysis/probabilistic/variables/1/target',
   },
+  // F10.9: hu, bbar, bbar_fill, las grillas y la fuente de presión no son variables aleatorias; el texto del motor lleva la causa.
+  ...(
+    [
+      ['hu', 'Hu es un dato de la fuente de presión del material y no una variable aleatoria'],
+      ['bbar', 'B̄ es un dato del material y no una variable aleatoria'],
+      ['bbar_fill', 'bbar_fill es una opción del material y no una variable aleatoria'],
+      ['pore_grid', 'las grillas de presión de poros son datos y no variables aleatorias'],
+      ['piezometric', 'la fuente de presión de un material es una elección y no una variable aleatoria (para desplazar una línea usa target.water)'],
+    ] as const
+  ).map(
+    ([param, cause]): Case => ({
+      name: `${param} no es una variable aleatoria (param de un material)`,
+      doc: doc([variable('x', { material: 'm', param })]),
+      verdict: 'reject',
+      message: `el parámetro '${param}' de la variable 'x' no admite variables aleatorias en la versión 0.10: ${cause} (admite: ${ALLOWED})`,
+      path: `${VB}/target/param`,
+    }),
+  ),
+  // La causa va aunque el documento sea de la 0.9 (el motor la fija en «0.10»: son campos de la 0.10).
   {
-    name: 'hu no es una variable aleatoria',
-    doc: doc([variable('x', { material: 'm', param: 'hu' })]),
+    name: 'hu como param en un documento 0.9 lleva la misma causa',
+    doc: doc([variable('x', { material: 'm', param: 'hu' })], (d) => {
+      d.version = '0.9';
+      delete d.water!.piezometrics;
+    }),
     verdict: 'reject',
-    message: `el parámetro 'hu' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
+    message: `el parámetro 'hu' de la variable 'x' no admite variables aleatorias en la versión 0.10: Hu es un dato de la fuente de presión del material y no una variable aleatoria (admite: ${ALLOWED})`,
+    path: `${VB}/target/param`,
+  },
+  // K1-02: un param fuera de alcance nombra la versión del documento.
+  {
+    name: 'phi_r en un documento 0.10 nombra la versión 0.10',
+    doc: doc([variable('x', { material: 'm', param: 'phi_r' })]),
+    verdict: 'reject',
+    message: `el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.10 (admite: ${ALLOWED})`,
     path: `${VB}/target/param`,
   },
   {
-    name: 'bbar no es una variable aleatoria',
-    doc: doc([variable('x', { material: 'm', param: 'bbar' })]),
+    name: 'phi_r en un documento 0.9 sigue nombrando la versión 0.9',
+    doc: doc([variable('x', { material: 'm', param: 'phi_r' })], (d) => {
+      d.version = '0.9';
+      delete d.water!.piezometrics;
+    }),
     verdict: 'reject',
-    message: `el parámetro 'bbar' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
+    message: `el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
     path: `${VB}/target/param`,
+  },
+  ...(['hu', 'bbar', 'pore_grid', 'pore_grids'] as const).map(
+    (water): Case => ({
+      name: `target.water "${water}" no es una variable aleatoria`,
+      doc: doc([variable('x', { water })]),
+      verdict: 'reject',
+      message: `la variable 'x': el target water solo admite "piezometric_shift" ('${water}' no es una variable aleatoria: hu, B̄ y las grillas son datos)`,
+      path: `${VB}/target`,
+    }),
+  ),
+  {
+    name: 'target.water desconocido, sin causa',
+    doc: doc([variable('x', { water: 'foo' })]),
+    verdict: 'reject',
+    message: 'la variable \'x\': el target water solo admite "piezometric_shift"',
+    path: `${VB}/target`,
+  },
+  {
+    name: 'piezometric "dry" no es una línea',
+    doc: doc([variable('x', { ...WATER, piezometric: 'dry' })]),
+    verdict: 'reject',
+    message: 'la variable \'x\': piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar',
+    path: `${VB}/target/piezometric`,
+  },
+  {
+    name: 'piezometric "dry" sin water.piezometrics: «dry» se dice antes que «no existe»',
+    doc: doc([variable('x', { ...WATER, piezometric: 'dry' })], (d) => delete d.water!.piezometrics),
+    verdict: 'reject',
+    message: 'la variable \'x\': piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar',
+    path: `${VB}/target/piezometric`,
   },
 ];
 
@@ -192,19 +257,18 @@ describe('F10.9 · validación local del objetivo piezometric_shift con línea c
   });
 });
 
-function engineVerdict(model: unknown): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
+function engineVerdict(model: unknown, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject' | 'crash'; message: string; out: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity-f109-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(model));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
     const first = out.trim().split('\n')[0] ?? '';
     if (r.status === 0) return { verdict: 'accept', message: '', out };
     const invalid = /^ogs: (InvalidModel|NoSurface): (.*)$/.exec(first);
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
-    if (/not yet implemented: AG-W/.test(out)) return { verdict: 'accept', message: '', out };
-    if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
+    // Sin tolerancia al stub: lo que no es un análisis (0) ni el rechazo del modelo (`InvalidModel`) es un fallo del motor.
     return { verdict: 'crash', message: first, out };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -218,5 +282,56 @@ describe.skipIf(!haveEngine)(`F10.9 · el binario OGS_BIN dice lo mismo que la t
       expect(r.verdict, r.out.slice(0, 400)).toBe(c.verdict);
       if (c.message !== undefined) expect(r.message).toBe(c.message);
     });
+  });
+});
+
+// F10.9: `pore_grid`, `hu` y `bbar` sueltos en `target` no son campos del objetivo: el motor los rechaza al leer el documento (serde estricto,
+// nombrando el campo) y el editor al abrirlo (forma estricta de `ogsJson.ts`), antes de la validación de M2.
+describe.each(['pore_grid', 'hu', 'bbar'])('F10.9 · `%s` suelto en target', (key) => {
+  const model = (): unknown => JSON.parse(JSON.stringify(doc([variable('x', { ...WATER, [key]: key === 'pore_grid' ? 'g' : 1 })])));
+
+  it('el editor lo rechaza al abrir y nombra el campo', () => {
+    const r = openOgsJson(JSON.stringify(model()));
+    const unknown = r.issues.filter((i) => i.code === 'io.unknown_field');
+    expect(unknown.map((i) => i.path)).toEqual([`${VB}/target/${key}`]);
+    expect(unknown[0]?.text).toContain(`«${key}»`);
+  });
+
+  it.skipIf(!haveEngine)('el binario OGS_BIN lo rechaza y nombra el campo', () => {
+    const r = engineVerdict(model());
+    expect(r.verdict, r.out.slice(0, 400)).toBe('reject');
+    expect(r.message).toContain(`unknown field \`${key}\``);
+  });
+});
+
+// J-obs-4 (parte M2): el veredicto de la prueba ya no cuenta un stub como «aceptó». Un binario que responde `not yet implemented: AG-W1a` es `crash`.
+describe.skipIf(process.platform === 'win32')('F10.9 · engineVerdict no tolera el stub de AG-W', () => {
+  it.each([
+    ['not yet implemented: AG-W1a', 101],
+    ['ogs: NoValidSurface: no hay superficie', 2],
+  ])('un binario que dice «%s» es un fallo, no un caso aceptado', (text, code) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-'));
+    try {
+      const bin = join(dir, 'fake-ogs');
+      writeFileSync(bin, `#!/bin/sh\necho '${text}' >&2\nexit ${code}\n`, { mode: 0o755 });
+      const r = engineVerdict(CASES[0]?.doc, bin);
+      expect(r.verdict).toBe('crash');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('un binario que sale con 0 acepta y uno que rechaza el modelo rechaza con su texto', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ogs-fake-'));
+    try {
+      const ok = join(dir, 'ok');
+      writeFileSync(ok, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      expect(engineVerdict(CASES[0]?.doc, ok).verdict).toBe('accept');
+      const bad = join(dir, 'bad');
+      writeFileSync(bad, "#!/bin/sh\necho 'ogs: InvalidModel: el texto' >&2\nexit 2\n", { mode: 0o755 });
+      expect(engineVerdict(CASES[0]?.doc, bad)).toMatchObject({ verdict: 'reject', message: 'el texto' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

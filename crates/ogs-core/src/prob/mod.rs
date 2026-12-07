@@ -51,7 +51,8 @@ pub enum ProbParam {
     Gsi,
     Mi,
     Disturbance,
-    /// `water.piezometric_shift`: the whole piezometric line moves in `y`.
+    /// `water.piezometric_shift`: the whole piezometric line moves in `y`: the default one, or the one that
+    /// `target.piezometric` names (F10.9, v0.10).
     PiezometricShift,
     /// `analysis.seismic.kh`.
     Kh,
