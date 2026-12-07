@@ -1305,9 +1305,11 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         let (_, report) = analyze_doc(&base).expect("the base analyzes");
         fos_of(&report, "bishop").expect("bishop")
     };
+    // A field that still needs the physics of a wave (AG-W1a landed: lines, `dry` and `Hu` run; B̄ is AG-W1b).
     let hu_half = {
         let mut d = base.clone();
-        d["materials"][0]["hu"] = json!(0.5);
+        d["materials"][0]["bbar"] = json!(0.5);
+        d["materials"][0]["bbar_fill"] = json!(true);
         d
     };
     // the same slope with the pool above the ground inside the mass: its report carries the note `water_above_ground`
@@ -1424,7 +1426,7 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         ("diagnostic", row_of("diagnostic", json!({"model": base}))),
         // the stubs: a field that needs the physics of a wave falls in its stub, by name
         (
-            "stub_hu",
+            "stub_bbar",
             row_of(
                 "oracle",
                 json!({"model": hu_half, "expected": {"method": "bishop", "fos": 1.0, "rel_tol": 1e-3}}),
@@ -1537,8 +1539,8 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Diag,
-        Status::Red("AG-W1a".into()),
-        Status::Red("AG-W1a".into()),
+        Status::Red("AG-W1b".into()),
+        Status::Red("AG-W1b".into()),
         Status::Ok,
         Status::Error(String::new()),
         Status::Ok,
@@ -1548,7 +1550,7 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Error(String::new()),
-        Status::Red("AG-W1a".into()),
+        Status::Red("AG-W1b".into()),
         Status::Error(String::new()),
         Status::Error(String::new()),
     ];

@@ -957,4 +957,32 @@ mod tests {
         );
         close(pressure(&pm, 0, 10.0, 12.0, 6.0).0, GW * (10.0 - 6.0));
     }
+
+    /// F10.2.5: the level under which a piece weighs `γsat` is the line of its own material; `dry` has none; a grid and `ru`
+    /// keep the default line (the weight line of the stage when there is one); with no material that needs it, it is the
+    /// default level.
+    #[test]
+    fn the_level_of_gsat_of_a_piece_follows_the_line_of_its_material() {
+        let pm = prepared(&doc(|d| {
+            d["water"]["pore_grids"] = json!([{"id": "g", "quantity": "total_head", "interpolation": "tin",
+                "points": [[0, 0, 9.0], [40, 0, 9.0], [0, 20, 9.0], [40, 20, 9.0]]}]);
+            d["materials"][0]["piezometric"] = json!("own");
+            d["materials"][1]["piezometric"] = json!("dry");
+            d["materials"][2]["pore_grid"] = json!("g");
+        }));
+        // `own` at x = 15 is 9 (4 + 10·0.5·... the stretch (10, 4) → (20, 14)).
+        assert_eq!(piece_level(&pm, 0, 15.0, Some(10.0)), Some(9.0));
+        assert_eq!(piece_level(&pm, 1, 15.0, Some(10.0)), None);
+        assert_eq!(piece_level(&pm, 2, 15.0, Some(10.0)), Some(10.0));
+        assert_eq!(piece_level(&pm, 2, 15.0, None), None);
+        // A material with `ru` keeps the default line.
+        let pm = prepared(&doc(|d| {
+            d["materials"][0]["piezometric"] = json!("own");
+            d["materials"][1]["ru"] = json!(0.2);
+        }));
+        assert_eq!(piece_level(&pm, 1, 15.0, Some(10.0)), Some(10.0));
+        // With only the default line there is no rule of pieces: the default level, whatever the material.
+        let pm = prepared(&doc(|_| {}));
+        assert_eq!(piece_level(&pm, 0, 15.0, Some(10.0)), Some(10.0));
+    }
 }

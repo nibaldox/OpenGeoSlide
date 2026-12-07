@@ -625,9 +625,8 @@ fn segment_t(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
     (range.contains(&t) && range.contains(&u)).then_some(t)
 }
 
-/// The piezometric line extended flat to the ends of the model, like `PreparedModel::piezometric_y`.
-fn extended_piezometric(pm: &PreparedModel) -> Option<Vec<Point>> {
-    let line = pm.piezometric.as_ref()?;
+/// A piezometric line extended flat to the ends of the model, like `PreparedModel::piezometric_y`.
+fn extended_line(pm: &PreparedModel, line: &[Point]) -> Vec<Point> {
     let mut pts = Vec::with_capacity(line.len() + 2);
     let (first, last) = (line[0], line[line.len() - 1]);
     if first[0] > pm.x_min {
@@ -637,7 +636,21 @@ fn extended_piezometric(pm: &PreparedModel) -> Option<Vec<Point>> {
     if last[0] < pm.x_max {
         pts.push([pm.x_max, last[1]]);
     }
-    Some(pts)
+    pts
+}
+
+/// The water lines whose crossings with a tension element break the profile of `σ′v` (E14m-2): the default line and, with
+/// v0.10, every named line (F10.2.4: a material reads its own line, so `σ′v` has a corner where the element crosses it, and
+/// where `Hu` changes at a vertex).
+fn water_lines(pm: &PreparedModel) -> Vec<Vec<Point>> {
+    let mut lines = Vec::new();
+    if let Some(line) = pm.piezometric.as_ref() {
+        lines.push(extended_line(pm, line));
+    }
+    if let Some(pore) = pm.pore.as_ref() {
+        lines.extend(pore.lines.iter().map(|l| extended_line(pm, &l.line)));
+    }
+    lines
 }
 
 /// Vertical effective stress `σ′v` before the clamp at 0 (E14m-2, E14o-4, E14o-5), at the point `(x, y)` of the soil;
@@ -680,7 +693,8 @@ fn effective_vertical_stress_at(
     scratch: &mut Vec<f64>,
 ) -> Option<f64> {
     let tol = pm.tol();
-    // F10.6: the `σ′v` of the reinforcements is still the rule of v0.9 (AG-W1a moves it to the single function).
+    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`); the excess of `B̄` here is
+    // AG-W1b.
     crate::pore::guard_consumer(pm, "effective vertical stress");
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
@@ -692,7 +706,11 @@ fn effective_vertical_stress_at(
             continue;
         }
         let m = &pm.materials[mat];
-        sigma_soil += match (m.unit_weight_sat, piezo) {
+        // F10.2.5: `γsat` under the line of the material of the piece.
+        sigma_soil += match (
+            m.unit_weight_sat,
+            crate::pore::piece_level(pm, mat, x, piezo),
+        ) {
             (Some(gs), Some(z)) => {
                 let below = (hi_c.min(z) - lo_c).max(0.0);
                 gs * below + m.unit_weight * ((hi_c - lo_c) - below)
@@ -700,20 +718,23 @@ fn effective_vertical_stress_at(
             _ => m.unit_weight * (hi_c - lo_c),
         };
     }
+    // The free water is the ponded water of the default line, the only one that makes it (A3).
     let free_water = piezo.map_or(0.0, |z| pm.gamma_w * (z - top).max(0.0));
     let mut found: Option<f64> = None;
     for &(lo, hi, mat) in column.iter() {
         if !(lo - tol <= y && y <= hi + tol) {
             continue;
         }
-        // E14o-4, the precedence of the slicer: a material with `ru` has `u = ru·σ` and takes no water from the
-        // piezometric line (neither the one under the ground nor the free water over it); the others take both.
-        let sigma_v = match pm.materials[mat].ru {
-            Some(ru) => sigma_soil - ru * sigma_soil,
-            None => {
-                let u = piezo.map_or(0.0, |z| pm.gamma_w * (z - y).max(0.0));
+        // E14o-4, the precedence of the slicer: a material with `ru` has `u = ru·σ` and takes no water from a line (neither
+        // the one under the ground nor the free water over it); the others take both, with their own line and `Hu`
+        // (`dry`: `u = 0`, and the free water still weighs).
+        let sigma_v = match crate::pore::point_water(pm, mat, x, x) {
+            crate::pore::PointWater::Ru(ru) => sigma_soil - ru * sigma_soil,
+            crate::pore::PointWater::Line { z, hu } => {
+                let u = pm.gamma_w * hu * (z - y).max(0.0);
                 sigma_soil + free_water - u
             }
+            crate::pore::PointWater::None => sigma_soil + free_water,
         };
         found = Some(found.map_or(sigma_v, |f: f64| f.min(sigma_v)));
     }
@@ -757,10 +778,10 @@ fn rate_profile(
         Pullout::Development { .. } => return None,
     };
     let (dx, dy) = (tip[0] - head[0], tip[1] - head[1]);
-    let piezo = if interface.is_some() {
-        extended_piezometric(pm)
+    let water = if interface.is_some() {
+        water_lines(pm)
     } else {
-        None
+        Vec::new()
     };
 
     // Breakpoints `t` in (0, 1).
@@ -774,7 +795,7 @@ fn rate_profile(
         for &x in &pm.vertex_xs {
             add((x - head[0]) / dx);
         }
-        if let Some(line) = &piezo {
+        for line in &water {
             for p in line {
                 add((p[0] - head[0]) / dx);
             }
@@ -795,7 +816,7 @@ fn rate_profile(
             add(t);
         }
     }
-    if let Some(line) = &piezo {
+    for line in &water {
         for w in line.windows(2) {
             if let Some(t) = segment_t(head, tip, w[0], w[1]) {
                 add(t);
@@ -1479,7 +1500,8 @@ fn pressure_at(
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
 ) -> Option<(f64, f64)> {
-    // F10.6 and D1: the `σ′v` of the pile is still the rule of v0.9 (AG-W1a moves it to the single function).
+    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`); the excess of `B̄` here is
+    // AG-W1b.
     crate::pore::guard_consumer(pm, "pile pressure");
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
@@ -1495,7 +1517,11 @@ fn pressure_at(
             continue;
         }
         let m = &pm.materials[mat];
-        sigma_soil += match (m.unit_weight_sat, piezo) {
+        // F10.2.5: `γsat` under the line of the material of the piece.
+        sigma_soil += match (
+            m.unit_weight_sat,
+            crate::pore::piece_level(pm, mat, x, piezo),
+        ) {
             (Some(gs), Some(z)) => {
                 let below = (hi_c.min(z) - lo_c).max(0.0);
                 gs * below + m.unit_weight * ((hi_c - lo_c) - below)
@@ -1509,16 +1535,20 @@ fn pressure_at(
     let (c, tan_phi) = crate::strength::resolve(material, y);
     let phi_deg = tan_phi.atan().to_degrees();
     let (a1, a2) = ito_matsui_coefficients(spacing, diameter, phi_deg);
-    // φ < 0.01° (or undrained): the equation 23 with the **total** stress. Otherwise the effective stress, with the
-    // precedence of the slicer (E15l-12, E14o-4): a material with `ru` has `u = ru·σ_soil` and takes **no** `u` from
-    // the piezometric line, `σ′v = σv − ru·σ_soil`; the others take `σ′v = σv − u`.
+    // φ < 0.01° (or undrained): the equation 23 with the **total** stress. Otherwise the effective stress with the single
+    // rule of `u` (F10.6): a material with `ru` has `u = ru·σ_soil` and `σ′v = σ_total − ru·σ_soil` (D1 changes it in the next
+    // commit); the others take `σ′v = σ_total − u` with the line and the `Hu` of their material, and `dry` takes no `u`.
     let sigma = if phi_deg < PHI_ZERO_DEG {
         sigma_total
-    } else if let Some(ru) = material.ru {
-        (sigma_total - ru * sigma_soil).max(0.0)
     } else {
-        let u = piezo.map_or(0.0, |z| pm.gamma_w * (z - y).max(0.0));
-        (sigma_total - u).max(0.0)
+        match crate::pore::point_water(pm, mat_index, x, x) {
+            crate::pore::PointWater::Ru(ru) => (sigma_total - ru * sigma_soil).max(0.0),
+            crate::pore::PointWater::Line { z, hu } => {
+                let u = pm.gamma_w * hu * (z - y).max(0.0);
+                (sigma_total - u).max(0.0)
+            }
+            crate::pore::PointWater::None => (sigma_total - 0.0).max(0.0),
+        }
     };
     Some((c * a1 + sigma * a2, phi_deg))
 }
