@@ -11,6 +11,7 @@ fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -
         not_reached,
         outside,
         sliding: "right_to_left",
+        min_width: None,
     })
 }
 
@@ -73,4 +74,23 @@ fn only_a_search_with_nothing_evaluated_names_the_ranges() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn a_min_width_of_the_document_is_named_with_the_ranges() {
+    let text = search_failure_message(&SearchFailure {
+        method: "bishop",
+        evaluated: 0,
+        valid: 0,
+        not_reached: 0,
+        outside: 0,
+        sliding: "left_to_right",
+        min_width: Some(1000.0),
+    });
+    assert_eq!(
+        text,
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
+        )
+    );
 }

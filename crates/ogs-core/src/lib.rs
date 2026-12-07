@@ -858,6 +858,7 @@ pub(crate) fn analyze_method(
                         geometry::Sliding::LeftToRight => "left_to_right",
                         geometry::Sliding::RightToLeft => "right_to_left",
                     },
+                    min_width: spec.min_width,
                 }))
             })?;
             if let Some(nc_spec) = &spec.non_circular {
@@ -1712,6 +1713,8 @@ struct SearchFailure {
     outside: usize,
     /// The sliding direction of the slope (`left_to_right` or `right_to_left`), for the message of a search without candidates.
     sliding: &'static str,
+    /// The `min_width` that the document fixed (a candidate narrower than it is not built), if any.
+    min_width: Option<f64>,
 }
 
 /// The message of a search without a valid surface. The words of the counts agree in number (K-04): «1 evaluada», «1 queda fuera»,
@@ -1738,8 +1741,11 @@ fn search_failure_message(f: &SearchFailure) -> String {
     // The ranges `entry`/`exit` that give no candidate for the direction of the slope (for instance, inverted) leave the search
     // with nothing evaluated: the message says why (lens H). It is only for that case; with candidates evaluated nothing changes.
     let ranges = if f.evaluated == 0 {
+        let min_width = f
+            .min_width
+            .map_or_else(String::new, |w| format!(" y min_width ({w})"));
         format!(
-            ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos)",
+            ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
             f.sliding
         )
     } else {
