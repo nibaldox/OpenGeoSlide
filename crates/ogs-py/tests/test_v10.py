@@ -1,7 +1,8 @@
 """AG-0 en el wheel: el formato 0.10 (presión de poros, AG-1; contrato F10.1 a F10.5).
 
-Cada test usa el wheel instalado. Solo el formato, la compuerta de versión y las reglas: la física llega en la ola 1, y un
-modelo con un campo que la necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
+Cada test usa el wheel instalado. Solo el formato, la compuerta de versión y las reglas: las líneas, ``dry`` y
+``Hu`` ya se analizan (AG-W1a); el exceso de B̄ y las grillas llegan con su ola, y un modelo con un campo que la
+necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
 """
 
 import copy
@@ -103,5 +104,28 @@ def test_the_rules_of_the_fields():
 
 
 def test_a_field_that_needs_the_physics_stops_at_the_stub():
-    with pytest.raises(RuntimeError, match='AG-W1a'):
-        opengeoslide.analyze(edited(materials__0__hu=0.5))
+    # AG-W1a landed: lines, `dry` and `Hu` are analyzed; the excess of B̄ is AG-W1b.
+    with pytest.raises(RuntimeError, match='AG-W1b'):
+        opengeoslide.analyze(edited(materials__0__bbar=0.5, materials__0__bbar_fill=True))
+
+
+# A line that is over the base of the right half of the circle and under the ground everywhere (no ponded water): the
+# pressure of the slices there is `γw·(y_line − y_m) > 0`.
+HIGH_LINE = [[20, 24], [30, 25], [50, 34], [70, 35]]
+
+
+def pressures(**changes):
+    result = opengeoslide.analyze(edited(water__piezometric_line=HIGH_LINE, **changes))['results'][0]
+    return result['fos'], [s['pore_pressure'] for s in result['slices']]
+
+
+def test_hu_and_dry_are_analyzed():
+    fos_plain, plain = pressures()
+    fos_half, half = pressures(materials__0__hu=0.5)
+    fos_dry, dry = pressures(materials__0__piezometric='dry')
+    assert max(plain) > 1.0, 'the line must give pressure to the base'
+    # `hu = 0.5` halves the pressure of every slice; `dry` leaves none.
+    assert half == pytest.approx([0.5 * u for u in plain], rel=1e-9)
+    assert all(u == 0.0 for u in dry)
+    # Less pressure, strictly more safety.
+    assert fos_plain < fos_half < fos_dry
