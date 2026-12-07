@@ -275,6 +275,18 @@ const has = (v: unknown): boolean => v !== undefined && v !== null;
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 const rust = (v: unknown): string => (typeof v === 'number' ? rustNumber(v) : String(v));
 
+/** F10.9: la causa de un campo del agua de la 0.10 que no es una variable aleatoria, por el nombre que el objetivo le da como `param` de un material (`not_random_water_data` del motor). */
+const NOT_RANDOM_WATER_DATA: Readonly<Record<string, string>> = {
+  hu: 'Hu es un dato de la fuente de presión del material y no una variable aleatoria',
+  bbar: 'B̄ es un dato del material y no una variable aleatoria',
+  bbar_fill: 'bbar_fill es una opción del material y no una variable aleatoria',
+  pore_grid: 'las grillas de presión de poros son datos y no variables aleatorias',
+  piezometric: 'la fuente de presión de un material es una elección y no una variable aleatoria (para desplazar una línea usa target.water)',
+};
+
+/** F10.9: los `target.water` que el motor explica («no es una variable aleatoria: hu, B̄ y las grillas son datos»). */
+const NOT_RANDOM_TARGET_WATER: readonly string[] = ['hu', 'bbar', 'pore_grid', 'pore_grids'];
+
 /**
  * Valida `analysis.probabilistic` en el orden de PROPUESTA §6 y devuelve todos los errores; el primero es el que da el motor. Sin el bloque, no hay
  * errores. Con una versión distinta de «0.9» el único error es E-01 (el motor se detiene ahí: nada de lo demás se evalúa).
@@ -342,7 +354,11 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
       const mat = doc.materials[mi]!;
       const p = String(t.param);
       if (!(PROB_MATERIAL_PARAMS as readonly string[]).includes(p)) {
-        return fail('E-07', `el parámetro '${p}' de la variable '${id}' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`, `${vb}/target/param`);
+        // F10.9: los datos del agua de la 0.10 no son variables aleatorias y el texto dice cuál es la causa (`not_random_water_data` del motor).
+        const cause = NOT_RANDOM_WATER_DATA[p];
+        if (cause !== undefined) return fail('E-07', `el parámetro '${p}' de la variable '${id}' no admite variables aleatorias en la versión 0.10: ${cause} (admite: ${ALLOWED})`, `${vb}/target/param`);
+        // K1-02: la versión es la del documento (la 0.9 sigue diciendo 0.9).
+        return fail('E-07', `el parámetro '${p}' de la variable '${id}' no admite variables aleatorias en la versión ${doc.version} (admite: ${ALLOWED})`, `${vb}/target/param`);
       }
       const model = modelOf(mat) as MaterialModel;
       if (!(PROB_PARAMS_BY_MODEL[model] ?? []).includes(p as ProbMaterialParam)) {
@@ -351,10 +367,16 @@ export function validateProbabilistic(doc: ModelDoc): ProbIssue[] {
       param = p as ProbMaterialParam;
       key = `material\u0000${mid}\u0000${p}`;
     } else if (forms[0] === 'water') {
-      if (t.water !== 'piezometric_shift') return fail('E-09', `la variable '${id}': el target water solo admite "piezometric_shift"`, `${vb}/target`);
+      if (t.water !== 'piezometric_shift') {
+        // F10.9: hu, B̄ y las grillas son datos, no variables aleatorias.
+        const why = typeof t.water === 'string' && NOT_RANDOM_TARGET_WATER.includes(t.water) ? ` ('${t.water}' no es una variable aleatoria: hu, B̄ y las grillas son datos)` : '';
+        return fail('E-09', `la variable '${id}': el target water solo admite \"piezometric_shift\"${why}`, `${vb}/target`);
+      }
       if (has(t.piezometric)) {
         // F10.9: la línea con nombre; la de por defecto no hace falta. El motor la busca por id en `water.piezometrics`.
         const pid = String(t.piezometric);
+        // `dry` no es una línea (es «sin presión»): no hay nada que desplazar. El motor lo dice antes que «no existe».
+        if (pid === 'dry') return fail('E-09d', `la variable '${id}': piezometric \"dry\" no es una línea (es «sin presión»): no hay nada que desplazar`, `${vb}/target/piezometric`);
         const lines = Array.isArray(doc.water?.piezometrics) ? doc.water.piezometrics : [];
         if (!lines.some((l) => l?.id === pid)) return fail('E-09c', `la variable '${id}': la piezométrica '${pid}' no existe en water.piezometrics`, `${vb}/target/piezometric`);
         param = 'piezometric_shift';
