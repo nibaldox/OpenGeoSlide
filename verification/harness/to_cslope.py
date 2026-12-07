@@ -1825,7 +1825,7 @@ def _v10_unit_interval(value, name: str, rule: str) -> float:
 
 
 def _v10_lines(model: dict) -> list[dict]:
-    """``water.piezometrics`` -> the entries of cSlope's ``waterTables`` (list order, each line sorted by x)."""
+    """``water.piezometrics`` -> the entries of cSlope's ``waterTables`` (list order; each line with x strictly increasing)."""
     raw = (model.get("water") or {}).get("piezometrics")
     if raw is None:
         return []
@@ -1855,7 +1855,9 @@ def _v10_lines(model: dict) -> list[dict]:
                 raise UnsupportedModel(f"water.piezometrics[{i}].line[{k}] debe ser [x, y]")
             pts.append([_finite(q[0], f"water.piezometrics[{i}].line[{k}][0]"),
                         _finite(q[1], f"water.piezometrics[{i}].line[{k}][1]")])
-        pts.sort(key=lambda q: q[0])
+        # F10.2.2, the rule and the text of the engine (`pore.rs`): x strictly increasing as written, the line is not sorted
+        if any(b[0] <= a[0] for a, b in zip(pts, pts[1:])):
+            raise UnsupportedModel(f"la piezométrica '{pid}' debe tener x estrictamente creciente")
         # `followBoundary: False` as the line of the model: a custom line, not clipped to the ground (X56 `to_cslope_v10`)
         out.append({"id": pid, "coordinates": pts, "followBoundary": False})
     return out

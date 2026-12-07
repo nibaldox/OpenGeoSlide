@@ -2247,12 +2247,30 @@ def test_v10_lines_without_a_default_line_and_unused_lines():
     assert _definition_of_materials(conv)["clay"]["waterTableId"] == "b"
 
 
-def test_v10_line_is_sorted_and_writes_no_free_water_of_its_own_choice():
-    water = {"unit_weight": 9.807, "piezometrics": [{"id": "a", "line": [[40.0, 12.0], [0.0, 6.0]]}]}
+def test_v10_line_writes_the_points_as_they_come_and_no_free_water_of_its_own_choice():
+    water = {"unit_weight": 9.807, "piezometrics": [{"id": "a", "line": LINE_A}]}
     conv = _conv(v10_model([_material("fill", 18.0, piezometric="a"), _material("clay", 17.0)], water=water))
     entry = conv.document["definition"]["waterTables"][0]
-    assert entry["coordinates"] == [[0.0, 6.0], [40.0, 12.0]]
+    assert entry["coordinates"] == LINE_A
     assert entry["followBoundary"] is False
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        [[0, 5], [200, 5], [200, 7]],        # x repetida (caso `linea_x_no_estrictamente_creciente` de la revisión W, W-05)
+        [[40.0, 12.0], [0.0, 6.0]],          # decreciente: el motor no ordena la línea, la rechaza
+        [[0, 5], [10, 6], [5, 7]],           # una x que retrocede en medio
+        [[0, 5], [0, 5]],
+    ],
+)
+def test_v10_line_with_x_not_strictly_increasing_is_refused_with_the_text_of_the_engine(line):
+    """PUL-1 · W-05: F10.2.2, la regla del motor (``pore.rs``): x estrictamente creciente, sin ordenar la línea."""
+    water = {"unit_weight": 9.807, "piezometrics": [{"id": "colgado", "line": line}]}
+    model = v10_model([_material("fill", 18.0, piezometric="colgado"), _material("clay", 17.0)], water=water)
+    with pytest.raises(UnsupportedModel) as info:
+        _conv(model)
+    assert str(info.value) == "la piezométrica 'colgado' debe tener x estrictamente creciente"
 
 
 def test_v10_dry_is_the_water_line_far_below_and_is_shared_with_ru():
