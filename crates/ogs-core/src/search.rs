@@ -48,7 +48,7 @@ const STEP_TOL_RHO: f64 = 1e-3;
 /// Smallest allowed ratio `R / (L/2)`.
 const RATIO_MIN: f64 = 1.0001;
 /// Default `min_width` as a fraction of the model width.
-const DEFAULT_MIN_WIDTH_FRACTION: f64 = 0.01;
+pub const DEFAULT_MIN_WIDTH_FRACTION: f64 = 0.01;
 /// Tolerance of the effective-end checks, as a fraction of the model width (see [`block_ends_admissible`]).
 const END_TOLERANCE_FRACTION: f64 = 1e-9;
 /// Distance from an element end to the points of the through-candidates (E14o-7), as a fraction of the model width.
@@ -133,6 +133,9 @@ pub struct SearchResult {
     /// (`x_e` uphill of `x_s`), whatever `min_width` says. A search with nothing evaluated and `true` here lost its candidates
     /// to `min_width` alone (PUL-4, O-2.1); with `false` it is the ranges.
     pub has_direction_pairs: bool,
+    /// The `min_width` that the search applied: the one of the document or, without it, the default (PUL-5, P-01), so that a
+    /// search with nothing evaluated can name the width that discarded its candidates.
+    pub min_width: f64,
 }
 
 /// Searches the critical circle. `eval` returns `Some(FS)` only for valid, converged surfaces.
@@ -177,6 +180,7 @@ where
         stats: SearchStats::default(),
         seeds: Vec::new(),
         has_direction_pairs: false,
+        min_width: spec.min_width.unwrap_or(0.0),
     };
     if grid_size(spec).is_none() {
         return empty;
@@ -389,6 +393,7 @@ where
         // Only a search with nothing evaluated reads it, so it is computed for that one: the pairs are counted before the
         // `min_width` filter of `Space::circle`, and a search that evaluated something is not touched.
         has_direction_pairs: stats.evaluated > 0 || has_direction_pairs(&space, &entries, &exits),
+        min_width: space.min_width,
     }
 }
 

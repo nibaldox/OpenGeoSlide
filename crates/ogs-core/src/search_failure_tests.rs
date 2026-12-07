@@ -1,7 +1,7 @@
 //! The message of a circular search without a converged surface (`search_failure_message`): the words of the counts agree in
 //! number (PUL-2, K-04), and with several the text is the one that the parsers of the CLI, the wheel and the web already read.
 
-use super::{SearchFailure, search_failure_message};
+use super::{MinWidth, SearchFailure, search_failure_message};
 
 fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -> String {
     search_failure_message(&SearchFailure {
@@ -11,7 +11,7 @@ fn message(evaluated: usize, valid: usize, not_reached: usize, outside: usize) -
         not_reached,
         outside,
         sliding: "right_to_left",
-        min_width: None,
+        min_width: MinWidth::Default(0.6),
         has_direction_pairs: false,
     })
 }
@@ -85,7 +85,7 @@ fn with_min_width(has_direction_pairs: bool) -> String {
         not_reached: 0,
         outside: 0,
         sliding: "left_to_right",
-        min_width: Some(1000.0),
+        min_width: MinWidth::Document(1000.0),
         has_direction_pairs,
     })
 }
@@ -102,24 +102,50 @@ fn a_min_width_of_the_document_is_named_with_the_ranges_that_generate_nothing() 
 
 /// O-2.1 (review L): the ranges do generate candidates and `min_width` discards all of them, so it is the only cause named.
 #[test]
-fn a_min_width_that_discards_every_candidate_of_good_ranges_is_the_only_cause() {
+fn a_min_width_of_the_document_that_discards_every_candidate_of_good_ranges_is_the_only_cause() {
     assert_eq!(
         with_min_width(true),
         format!(
             "{HEAD} (0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (1000); reduzca min_width"
         )
     );
-    // Without a `min_width` in the document there is nothing to name: the ranges text stays whatever the pairs.
-    let text = search_failure_message(&SearchFailure {
-        method: "bishop",
-        evaluated: 0,
-        valid: 0,
-        not_reached: 0,
-        outside: 0,
-        sliding: "left_to_right",
-        min_width: None,
-        has_direction_pairs: true,
-    });
-    assert!(text.contains("los rangos entry/exit no generan"), "{text}");
-    assert!(!text.contains("min_width"), "{text}");
+}
+
+/// PUL-5, P-01 (review P): without a `min_width` in the document the search uses the default, 1 % of the width of the model. With
+/// pairs in the direction of the slope the default is the cause and the message names it as such; without pairs it is the ranges,
+/// and the default is not named (the document fixed nothing).
+#[test]
+fn a_default_min_width_is_named_as_the_default_when_the_pairs_exist() {
+    let text = |min_width: MinWidth, has_direction_pairs: bool| {
+        search_failure_message(&SearchFailure {
+            method: "bishop",
+            evaluated: 0,
+            valid: 0,
+            not_reached: 0,
+            outside: 0,
+            sliding: "left_to_right",
+            min_width,
+            has_direction_pairs,
+        })
+    };
+    assert_eq!(
+        text(MinWidth::Default(0.6), true),
+        format!(
+            "{HEAD} (0 evaluadas, 0 válidas): ninguna candidata alcanza el ancho mínimo por omisión (0.6 = 1 % del ancho del modelo); fije search.min_width menor"
+        )
+    );
+    // The product of the fraction by the width has the noise of the floats: the text rounds it away.
+    let noisy = 0.01 * 70.0;
+    assert_ne!(noisy.to_string(), "0.7");
+    assert!(
+        text(MinWidth::Default(noisy), true).contains("(0.7 = 1 % del ancho del modelo)"),
+        "{}",
+        text(MinWidth::Default(noisy), true)
+    );
+    let ranges = text(MinWidth::Default(0.6), false);
+    assert!(
+        ranges.contains("los rangos entry/exit no generan"),
+        "{ranges}"
+    );
+    assert!(!ranges.contains("min_width"), "{ranges}");
 }

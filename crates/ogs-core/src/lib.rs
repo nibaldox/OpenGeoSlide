@@ -845,6 +845,7 @@ pub(crate) fn analyze_method(
                 mut stats,
                 seeds,
                 has_direction_pairs,
+                min_width,
             } = result;
             let (circle, _fos) = best.ok_or_else(|| {
                 // E15l-7: with k > 0 candidates discarded by the crack, the message says so; with k = 0 it is the usual one.
@@ -859,7 +860,10 @@ pub(crate) fn analyze_method(
                         geometry::Sliding::LeftToRight => "left_to_right",
                         geometry::Sliding::RightToLeft => "right_to_left",
                     },
-                    min_width: spec.min_width,
+                    min_width: match spec.min_width {
+                        Some(w) => MinWidth::Document(w),
+                        None => MinWidth::Default(min_width),
+                    },
                     has_direction_pairs,
                 }))
             })?;
@@ -1715,11 +1719,29 @@ struct SearchFailure {
     outside: usize,
     /// The sliding direction of the slope (`left_to_right` or `right_to_left`), for the message of a search without candidates.
     sliding: &'static str,
-    /// The `min_width` that the document fixed (a candidate narrower than it is not built), if any.
-    min_width: Option<f64>,
-    /// Whether the ranges `entry`/`exit` have pairs of points in the sliding direction (PUL-4, O-2.1): with a `min_width` and
-    /// `true`, the only reason of a search with nothing evaluated is `min_width`.
+    /// The `min_width` that the search applied (a candidate narrower than it is not built): the one of the document or the default.
+    min_width: MinWidth,
+    /// Whether the ranges `entry`/`exit` have pairs of points in the sliding direction (PUL-4, O-2.1): with `true`, the only
+    /// reason of a search with nothing evaluated is `min_width`, the one of the document or the default (PUL-5, P-01).
     has_direction_pairs: bool,
+}
+
+/// The `min_width` of a search and where it comes from (PUL-5, P-01).
+#[derive(Clone, Copy)]
+enum MinWidth {
+    /// The one that the document fixed in `search.min_width`.
+    Document(f64),
+    /// The default of the search, a fraction of the width of the model, when the document fixes none.
+    Default(f64),
+}
+
+/// A width of the model with the noise of the product by the fraction (`0.30000000000000004`) rounded away.
+fn round_width(w: f64) -> f64 {
+    if !w.is_finite() || w == 0.0 {
+        return w;
+    }
+    let scale = 10f64.powi(11 - w.abs().log10().floor() as i32);
+    (w * scale).round() / scale
 }
 
 /// The message of a search without a valid surface. The words of the counts agree in number (K-04): «1 evaluada», «1 queda fuera»,
@@ -1745,16 +1767,24 @@ fn search_failure_message(f: &SearchFailure) -> String {
     }
     // With nothing evaluated the message says why (lens H): the ranges `entry`/`exit` give no candidate for the direction of the
     // slope (for instance, inverted), or `min_width` is wider than every candidate that they give (PUL-4, O-2.1: then it names
-    // only `min_width`). With both at fault it names both, the ranges first. With candidates evaluated nothing changes.
+    // only `min_width`; PUL-5, P-01: also when it is the default of the search, saying so). With both at fault it names both,
+    // the ranges first. With candidates evaluated nothing changes.
     let ranges = if f.evaluated == 0 {
         match f.min_width {
-            Some(w) if f.has_direction_pairs => {
+            MinWidth::Document(w) if f.has_direction_pairs => {
                 format!(": ninguna candidata alcanza min_width ({w}); reduzca min_width")
             }
-            _ => {
-                let min_width = f
-                    .min_width
-                    .map_or_else(String::new, |w| format!(" y min_width ({w})"));
+            // PUL-5, P-01: the pairs exist and every one is narrower than the default of the search, so the default is the cause.
+            MinWidth::Default(w) if f.has_direction_pairs => format!(
+                ": ninguna candidata alcanza el ancho mínimo por omisión ({} = {} % del ancho del modelo); fije search.min_width menor",
+                round_width(w),
+                round_width(search::DEFAULT_MIN_WIDTH_FRACTION * 100.0)
+            ),
+            min_width => {
+                let min_width = match min_width {
+                    MinWidth::Document(w) => format!(" y min_width ({w})"),
+                    MinWidth::Default(_) => String::new(),
+                };
                 format!(
                     ": los rangos entry/exit no generan ninguna candidata para el sentido {}; revise entry y exit (por ejemplo, invertidos){min_width}",
                     f.sliding
