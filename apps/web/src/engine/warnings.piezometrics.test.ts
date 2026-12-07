@@ -17,9 +17,9 @@ function result(extended?: string[]): Pick<MethodReport, 'method' | 'surface' | 
 }
 
 describe('piezometric_line_extended (F10.2.3, F10.8)', () => {
-  it('está en ENGINE_WARNING_CODES (una sola vez) y pendiente de la lista E6', () => {
+  it('está en ENGINE_WARNING_CODES (una sola vez) y ya no está pendiente de la lista E6 (E6 la lista, en briefs/00_CONTRATOS.md)', () => {
     expect(ENGINE_WARNING_CODES.filter((c) => c === CODE)).toHaveLength(1);
-    expect(PENDING_E6_WARNING_CODES as readonly string[]).toContain(CODE);
+    expect(PENDING_E6_WARNING_CODES as readonly string[]).not.toContain(CODE);
   });
 
   it('es una nota con ruta a /water', () => {
