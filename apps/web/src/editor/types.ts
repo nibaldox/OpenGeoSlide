@@ -59,6 +59,7 @@ export type EditorIssueCode =
   | 'editor.reinforcement_angle'
   | 'editor.reinforcement_sheet_pile_vertical'
   | 'editor.reinforcement_version'
+  | 'editor.rapid_drawdown' // AG-2 (E20b §1): las reglas del desembalse rápido, con el texto del motor
   // Probabilidad (v0.9, F9.1): un código para los errores E-02 a E-22 (el texto es el del motor) y otro para la nota de variables sin fuente.
   | 'editor.probabilistic'
   | 'editor.variables_without_source';

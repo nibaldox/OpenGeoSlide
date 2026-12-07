@@ -16,6 +16,7 @@ import { WATER_UNIT_WEIGHT_DEFAULT_TEXT } from '../../engine/warnings';
 import { geotechAdvisories, validPiezo } from './geotech';
 import { checkPolylineAgainstModel } from './polylineGround';
 import { validateProbabilistic } from './probabilistic';
+import { validateRapidDrawdown } from './rapidDrawdown';
 import { isImperialUnits } from './units';
 import { reservedIdNotes } from '../../bridge/rigidMaterial';
 import { boundsOf, dedupeConsecutive, findSelfIntersection, isDegenerateRegion, polygonsOverlap } from './polygonChecks';
@@ -1533,6 +1534,8 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   if (isKnownOgsVersion(doc.version) && versionAtLeast(doc.version, OGS_V09)) {
     for (const e of roleValueErrors(doc)) issues.push(error('editor.out_of_range', e.text, e.path));
   }
+  // AG-2 (E20b §1): el desembalse rápido va después de las reglas de la 0.8 y de los roles, como `drawdown::validate` en `validate_document`.
+  validateRapidDrawdown(doc, issues);
   validateMaterials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
