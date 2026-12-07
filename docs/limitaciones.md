@@ -732,8 +732,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   `pore_grid_extrapolated`, que cuenta solo las bases. El motivo sí llega: el arrancamiento `interface` de un refuerzo que la
   superficie cruza deja la superficie inválida con `pore_grid_outside` (o el error de la grilla) y la búsqueda la cuenta; el pilote
   se rechaza nombrando la grilla; la cara de E13k da `interslice_shear_not_evaluated`. El motivo se guarda por hilo hasta que el
-  refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta si
-  la presión de la grilla es lineal en `y` en esa cara y aproximada si tiene quiebres, y el `σ′v` de un arrancamiento
+  refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta solo
+  si `u > 0` en toda la cara o si está la línea por defecto; cuando la grilla cruza `u = 0` dentro de la cara sin línea por defecto,
+  el recorte de `u < 0` es un quiebre que la regla no conoce y el error medido es ≤ 5,4e-4 en `P_w` (caras con `P_w ≥ 1 kN/m`;
+  `r_v` a 1e-5), sin efecto en el FS, y el `σ′v` de un arrancamiento
   `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
 - **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla
   (`InvalidModel`) y no como `pore_grid_outside` si la spline no es fiable en ese punto: el interpolador decide la fiabilidad

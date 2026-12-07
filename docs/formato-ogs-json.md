@@ -4522,6 +4522,14 @@ Sin fallidas, los tres campos no se serializan y la salida es la de antes, byte 
 conteo). Además, la causa de una fallida (`failures[].reason` y `samples.failure`) es la razón del estado del método, por
 ejemplo `no_lambda_root`, y no una nota anterior a ella como `truncated_mass`.
 
+Con grillas de presión (F10.4) una muestra que no se puede evaluar lleva una de dos causas, con el estado `invalid`:
+`pore_grid_outside` (la base de una dovela, o un punto de un refuerzo que la superficie usa, queda fuera de la envolvente de una
+grilla con `outside: "error"`; es el mismo motivo de la superficie fija y de la búsqueda) y `pore_grid_invalid` (la grilla no se
+pudo evaluar en esa muestra: la spline no es numéricamente fiable allí; solo esa muestra falla y el análisis sigue, a diferencia de
+una superficie fija o una búsqueda, donde un fallo de la grilla es un `InvalidModel`). Con `outside: "extrapolate"` las muestras
+extrapoladas **no llevan aviso por muestra**: el aviso `pore_grid_extrapolated` (y `pore_grid_extrapolated_count`) va en el
+resultado determinista, el del modelo con los valores nominales, y no en el bloque probabilístico.
+
 ### Códigos
 
 | código | tipo | cuándo |
@@ -4842,7 +4850,9 @@ F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpo
   numérico) y en la búsqueda la candidata se descarta y se cuenta, como con una base; el pilote se rechaza con un
   `InvalidModel` que nombra la grilla y el motivo (no a S/D); el diagnóstico de E13k sale como
   `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
-  Simpson con 32 paneles), no la forma cerrada de una línea.
+  Simpson con 32 paneles), no la forma cerrada de una línea. Simpson es exacta en la cara solo si `u > 0` en toda la cara o si
+  está la línea por defecto (la integral se corta en la línea: sobre ella `u = 0`, sin quiebre dentro del intervalo); cuando la grilla cruza `u = 0` dentro de la
+  cara sin la línea por defecto, el recorte de `u < 0` a 0 es un quiebre que la regla no conoce.
 - **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
   no γ.
 - **Aviso informativo `pore_grid_extrapolated`** (`nota`; registrado en `acceptance.rs`, `warnings.ts` y el diferencial):
