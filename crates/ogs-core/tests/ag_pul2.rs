@@ -247,3 +247,31 @@ fn k03_the_pile_rejection_names_the_grid_that_does_not_cover_it() {
     // Both cover it: the pile is analyzed.
     assert!(run(&piled(("g_soil", 60.0), ("g_rock", 60.0))).is_ok());
 }
+
+// ---------------------------------------------------------------------------------------------------------- K-04
+
+/// K-04: the count of a search with one candidate discarded by the grid says «1 queda fuera», not «1 quedan fuera» (`k09` of the
+/// review: three candidates, none valid, only the anchor of one of them outside the hull).
+#[test]
+fn k04_one_candidate_outside_the_grid_is_said_in_the_singular() {
+    let mut d = anchored(33.0);
+    d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": [23.333333333333332, 23.333333333333332],
+        "exit": [10.0, 10.0], "n_entry": 1, "n_exit": 1, "n_radius": 1, "refine": false});
+    let msg = match run(&d) {
+        Err(OgsError::NoValidSurface(msg)) => msg,
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    };
+    assert!(
+        msg.contains("(3 evaluadas, 0 válidas; 1 queda fuera de la envolvente de una grilla de presiones, pore_grid_outside)"),
+        "{msg}"
+    );
+    // With several it stays in the plural (`k06` of the review, 109).
+    let plural = match run(&mixed_search(4.0, true)) {
+        Err(OgsError::NoValidSurface(msg)) => msg,
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    };
+    assert!(
+        plural.contains("; 109 quedan fuera de la envolvente"),
+        "{plural}"
+    );
+}
