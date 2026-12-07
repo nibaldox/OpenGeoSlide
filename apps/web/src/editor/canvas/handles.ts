@@ -4,13 +4,15 @@
 import { circleSpec } from '../../engine/surface';
 import type { Point } from '../../engine/types';
 import type { ModelDoc, Selection } from '../types';
-import { piezoPoints } from './geom';
+import { namedPiezoLines, piezoPoints } from './geom';
 import { radiusHandlePoint } from './hitTest';
 import { refCenter, refEnd } from './reinforcements';
 
 export type HandleRef =
   | { kind: 'vertex'; regionIndex: number; vertexIndex: number }
   | { kind: 'piezo_point'; index: number }
+  /** Punto de una piezométrica con nombre (v0.10). */
+  | { kind: 'named_piezo_point'; id: string; index: number }
   | { kind: 'circle_center' }
   | { kind: 'circle_radius' }
   /** Vértice de la polilínea fija de falla (F3.3). */
@@ -29,6 +31,7 @@ export function handleList(doc: ModelDoc): HandleRef[] {
     region.polygon.forEach((_, vertexIndex) => out.push({ kind: 'vertex', regionIndex, vertexIndex }));
   });
   piezoPoints(doc).forEach((_, index) => out.push({ kind: 'piezo_point', index }));
+  namedPiezoLines(doc).forEach((line) => line.line.forEach((_, index) => out.push({ kind: 'named_piezo_point', id: line.id, index })));
   const surface = doc.analysis.surface;
   if (surface && surface.type === 'polyline') surface.points.forEach((_, index) => out.push({ kind: 'surface_vertex', index }));
   else if (surface) out.push({ kind: 'circle_center' }, { kind: 'circle_radius' });
@@ -45,6 +48,8 @@ export function handleKey(h: HandleRef): string {
       return `v-${h.regionIndex}-${h.vertexIndex}`;
     case 'piezo_point':
       return `p-${h.index}`;
+    case 'named_piezo_point':
+      return `np-${h.id}-${h.index}`;
     case 'circle_center':
       return 'c-center';
     case 'circle_radius':
@@ -69,6 +74,8 @@ export function handleSelection(h: HandleRef): Selection {
       return { kind: 'vertex', regionIndex: h.regionIndex, vertexIndex: h.vertexIndex };
     case 'piezo_point':
       return { kind: 'piezo_point', index: h.index };
+    case 'named_piezo_point':
+      return { kind: 'named_piezo_point', id: h.id, index: h.index };
     case 'circle_center':
     case 'circle_radius':
       return { kind: 'surface_circle' };
@@ -88,6 +95,8 @@ export function selectionHandle(sel: Selection, circlePart: CirclePart = 'center
       return { kind: 'vertex', regionIndex: sel.regionIndex, vertexIndex: sel.vertexIndex };
     case 'piezo_point':
       return { kind: 'piezo_point', index: sel.index };
+    case 'named_piezo_point':
+      return { kind: 'named_piezo_point', id: sel.id, index: sel.index };
     case 'surface_circle':
       return { kind: circlePart === 'radius' ? 'circle_radius' : 'circle_center' };
     case 'surface_vertex':
@@ -121,6 +130,8 @@ export function handleWorldPoint(doc: ModelDoc, h: HandleRef): Point | null {
       return doc.regions[h.regionIndex]?.polygon[h.vertexIndex] ?? null;
     case 'piezo_point':
       return piezoPoints(doc)[h.index] ?? null;
+    case 'named_piezo_point':
+      return namedPiezoLines(doc).find((l) => l.id === h.id)?.line[h.index] ?? null;
     case 'circle_center': {
       const c = circleSpec(doc.analysis.surface);
       return c ? [c.xc, c.yc] : null;

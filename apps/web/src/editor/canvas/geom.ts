@@ -1,7 +1,7 @@
 // Geometría 2D pura del lienzo (metros, mundo con y hacia arriba). Sin dependencias de React.
 
 import type { ModelDoc } from '../types';
-import type { Point } from '../../engine/types';
+import type { PiezometricLine, Point, PoreGridPoint, PoreGridQuantity } from '../../engine/types';
 
 export interface SegmentProjection {
   /** Punto más cercano sobre el segmento. */
@@ -109,4 +109,14 @@ export function roundForScale(v: number, scale: number): number {
 /** Puntos de la piezométrica del documento, o [] si no hay. */
 export function piezoPoints(doc: ModelDoc): Point[] {
   return doc.water?.piezometric_line ?? [];
+}
+
+/** Piezométricas con nombre del documento (v0.10, F10.2), o [] si no hay. */
+export function namedPiezoLines(doc: ModelDoc): PiezometricLine[] {
+  return doc.water?.piezometrics ?? [];
+}
+
+/** Los puntos de las grillas de presiones (v0.10, F10.4), para dibujarlos como marcas. */
+export function poreGridMarks(doc: ModelDoc): { id: string; quantity: PoreGridQuantity; points: PoreGridPoint[] }[] {
+  return (doc.water?.pore_grids ?? []).map((g) => ({ id: g.id, quantity: g.quantity, points: g.points }));
 }

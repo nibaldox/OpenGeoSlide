@@ -139,6 +139,9 @@ export function createFakeStore(doc: ModelDoc = makeDoc(), patch: Partial<Editor
         case 'piezo/set':
           change({ ...doc0, water: { ...(doc0.water ?? {}), piezometric_line: a.points } });
           break;
+        case 'water/piezometric/setLine':
+          change({ ...doc0, version: '0.10', water: { ...(doc0.water ?? {}), piezometrics: (doc0.water?.piezometrics ?? []).map((l) => (l.id === a.id ? { ...l, line: a.line } : l)) } });
+          break;
         case 'surface/set':
           change({ ...doc0, analysis: { ...doc0.analysis, surface: a.surface } });
           break;

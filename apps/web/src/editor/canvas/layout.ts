@@ -44,6 +44,18 @@ export function piezoLabel(index: number, p: Point, units?: string | null): stri
   return `Piezométrica, punto ${index + 1}: x ${formatNumber(p[0])} ${u}, y ${formatNumber(p[1])} ${u}`;
 }
 
+/** Nombre accesible (estable) del punto `index` de la piezométrica con nombre `id` (v0.10, F10.2). */
+export function namedPiezoLabel(id: string, index: number, p: Point, units?: string | null): string {
+  const u = lengthUnitOf(units);
+  return `Piezométrica «${id}», punto ${index + 1}: x ${formatNumber(p[0])} ${u}, y ${formatNumber(p[1])} ${u}`;
+}
+
+/** Anuncio (región aria-live) de la posición de un punto de una piezométrica con nombre. */
+export function namedPiezoAnnouncement(id: string, index: number, p: Point, units?: string | null): string {
+  const u = lengthUnitOf(units);
+  return `Punto ${index + 1} de la piezométrica «${id}»: x ${formatNumber(p[0])} ${u}, y ${formatNumber(p[1])} ${u}`;
+}
+
 /** Etiqueta accesible (estable) de un punto de la polilínea fija de falla (F3.3). */
 export function surfaceVertexLabel(index: number, p: Point, units?: string | null): string {
   const u = lengthUnitOf(units);
