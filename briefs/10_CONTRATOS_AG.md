@@ -960,3 +960,26 @@ Las cifras del motor las midió el coordinador con el CLI del escritor.
    - Con los datos de la fila, el motor la marca `invalid` por `m_alpha`: con `min_m_alpha` 0,2, las dovelas del pie
      a α ≈ −45° y φ = 37° no pasan.
    - Fuera de la fila, con `min_m_alpha` ≤ 0,1, da 1,01819 con N = 400, frente a 1,01816 del prototipo (3e-5).
+
+### E20p · Aviso de prolongación: solo líneas con nombre (cierre de W1a)
+
+Cierra H-A2, B-01 y C-01 de la revisión de W1a (`a85a5aa8`) con W1a-fix (`a0deeacb`). La lente F (GLM-5.4) dio APTO.
+
+1. **Código y campo.** El aviso informativo es `piezometric_line_extended`, con un campo opcional
+   `results[].extended_piezometrics` que lleva los ids, sin repetir y en el orden de las dovelas. El campo se omite
+   cuando está vacío.
+   - Se emite solo si la superficie que se informa lee la prolongación horizontal de una **línea con nombre**
+     (`water.piezometrics`). En una búsqueda, cuenta la superficie crítica, no las candidatas.
+   - Va en las tres listas de F10.8 y en E6.
+2. **Línea por defecto.** `piezometric_line` **no** emite el aviso, aunque se prolongue: así los informes de v0.9
+   quedan idénticos. Una línea propia igual a la por defecto tampoco lo emite.
+   - Esto reemplaza lo que dicen F10.2.3 (líneas 87-88) y F10.8 (línea 220, «`piezometric_line` o el id»). Ahí, el
+     aviso de la línea por defecto queda fuera.
+3. **Momento de evaluación.** `pond_vs_material_line` y `piezometric_line_extended` se evalúan sobre las dovelas
+   finales, con el material que eligió el contacto (`pore::surface_notes`).
+   - El `a3_c4` original de la lente B sí merece el aviso: las 4 dovelas de la bajada en `mid` (`dry`) quedan bajo el
+     estanque. Lo verificó a mano la lente F.
+4. **Pendientes de baja severidad:**
+   - una prueba de integración del aviso dentro de una búsqueda (F-obs-3);
+   - la navegación de la web lleva a `/water`, porque no hay panel por línea (F-obs-4);
+   - H-A5 (aceptar `dry` + `unit_weight_sat` con desembalse) sigue abierta como decisión aparte.
