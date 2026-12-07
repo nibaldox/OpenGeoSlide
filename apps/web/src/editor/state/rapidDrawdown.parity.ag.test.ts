@@ -30,7 +30,7 @@ function engineVerdict(model: unknown, bin: string = OGS_BIN as string): { verdi
     if (r.status === 0) return { verdict: 'accept', message: '', out };
     const invalid = /^ogs: (InvalidModel|NoSurface): (.*)$/.exec(first);
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
-    if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
+    // Todo lo que no es el código 0 ni el rechazo del modelo (un stub, `NoValidSurface`, `Json`…; N-01) es `crash`: ningún caso de la tabla lo espera.
     return { verdict: 'crash', message: first, out };
   } finally {
     rmSync(dir, { recursive: true, force: true });

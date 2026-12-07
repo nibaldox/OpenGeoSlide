@@ -38,8 +38,8 @@ function engineVerdict(doc: unknown, bin: string = OGS_BIN as string): EngineVer
     if (r.status === 0) return { verdict: 'accept', message: '', out };
     const invalid = /^ogs: (InvalidModel|NoSurface): (.*)$/.exec(first);
     if (invalid) return { verdict: 'reject', message: invalid[2] ?? '', out };
-    // Ningún stub `todo!("AG-W…")` queda en el motor (J-obs-4): un pánico, también el de un stub, es `crash` y falla la prueba.
-    if (/^ogs: [A-Za-z]+: /.test(first)) return { verdict: 'accept', message: first, out };
+    // Ningún stub `todo!("AG-W…")` queda en el motor (J-obs-4) y ningún caso de la tabla termina en otro error limpio (`NoValidSurface`, `Json`…, N-01):
+    // todo lo que no es el código 0 ni el rechazo del modelo es `crash` y falla la prueba.
     return { verdict: 'crash', message: first, out };
   } finally {
     rmSync(dir, { recursive: true, force: true });
