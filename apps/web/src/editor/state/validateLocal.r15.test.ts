@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { VerificationCase } from '../../engine/types';
 import { engineModel } from '../../io/ogsJson';
+import { FAKE_ENGINE_FAILURES, withFakeEngine } from './fakeEngine.testutil';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
@@ -18,19 +19,31 @@ function loadV001Model() {
   return structuredClone(c.model);
 }
 
-function cliVerdict(doc: unknown): { reject: boolean; output: string } {
+function cliVerdict(doc: unknown, bin: string = OGS_BIN as string): { reject: boolean; verdict: 'accept' | 'reject' | 'crash'; output: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-r15b09-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(doc));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8' });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8' });
     const output = `${r.stderr}${r.stdout}`.trim();
     const reject = r.status !== 0 && /InvalidModel|NoSurface/.test(output);
-    return { reject, output };
+    return { reject, verdict: r.status === 0 ? 'accept' : reject ? 'reject' : 'accept', output };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// N-02: el veredicto no tolera un binario que no analiza (stub, `NoValidSurface`…): solo el código 0 es «aceptó» y `InvalidModel`/`NoSurface` el rechazo del modelo.
+describe.skipIf(process.platform === 'win32')('R15B-09: cliVerdict no tolera un binario que no analiza', () => {
+  it.each(FAKE_ENGINE_FAILURES)('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
+    withFakeEngine(stderr, status, (bin) => expect(cliVerdict({}, bin).verdict).toBe('crash'));
+  });
+  it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo', () => {
+    withFakeEngine('', 0, (bin) => expect(cliVerdict({}, bin).verdict).toBe('accept'));
+    withFakeEngine('ogs: InvalidModel: algo del modelo', 2, (bin) => expect(cliVerdict({}, bin).verdict).toBe('reject'));
+    withFakeEngine('ogs: NoSurface: no hay superficie', 2, (bin) => expect(cliVerdict({}, bin).verdict).toBe('reject'));
+  });
+});
 
 describe('R15B-09: non_circular con analysis.methods omitido', () => {
   it('validateLocal rechaza non_circular cuando falta analysis.methods (por defecto bishop) y acepta con spencer', () => {

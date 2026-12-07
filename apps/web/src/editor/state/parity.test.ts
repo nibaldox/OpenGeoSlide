@@ -7,18 +7,19 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FAKE_ENGINE_FAILURES, withFakeEngine } from './fakeEngine.testutil';
 import { PARITY_CASES } from './parityCases';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
 const haveEngine = OGS_BIN !== undefined && existsSync(OGS_BIN);
 
-function engineVerdict(doc: unknown): { verdict: 'accept' | 'reject'; message: string } {
+function engineVerdict(doc: unknown, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject'; message: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(doc));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8' });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8' });
     const out = `${r.stderr}${r.stdout}`;
     const message = out.trim().split('\n')[0] ?? '';
     // Rechazo de la validación: InvalidModel, NoSurface o JSON no válido. Un NoValidSurface no es un rechazo.
@@ -28,6 +29,18 @@ function engineVerdict(doc: unknown): { verdict: 'accept' | 'reject'; message: s
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// N-02: el veredicto no tolera un binario que no analiza (stub, `NoValidSurface`…): solo el código 0 es «aceptó» y `InvalidModel`/`NoSurface` el rechazo del modelo.
+describe.skipIf(process.platform === 'win32')('paridad editor/motor (E12j): engineVerdict no tolera un binario que no analiza', () => {
+  it.each(FAKE_ENGINE_FAILURES)('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
+    withFakeEngine(stderr, status, (bin) => expect(engineVerdict({}, bin).verdict).toBe('crash'));
+  });
+  it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo', () => {
+    withFakeEngine('', 0, (bin) => expect(engineVerdict({}, bin).verdict).toBe('accept'));
+    withFakeEngine('ogs: InvalidModel: algo del modelo', 2, (bin) => expect(engineVerdict({}, bin).verdict).toBe('reject'));
+    withFakeEngine('ogs: NoSurface: no hay superficie', 2, (bin) => expect(engineVerdict({}, bin).verdict).toBe('reject'));
+  });
+});
 
 describe('paridad editor/motor (E12j)', () => {
   it('la tabla cubre los 4 casos de R5-10 y los de E12c, sin nombres repetidos', () => {

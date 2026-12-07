@@ -10,18 +10,19 @@ import { describe, expect, it } from 'vitest';
 import type { AnalysisSettings, Material } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { saveOgsJson } from '../../io/ogsJson';
+import { FAKE_ENGINE_FAILURES, withFakeEngine } from './fakeEngine.testutil';
 import { mat, square } from './testFixtures';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
 const haveEngine = OGS_BIN !== undefined && existsSync(OGS_BIN);
 
-function engineVerdict(text: string): { verdict: 'accept' | 'reject'; message: string } {
+function engineVerdict(text: string, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject'; message: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-parity03-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, text);
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8' });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8' });
     const out = `${r.stderr}${r.stdout}`;
     return { verdict: r.status !== 0 && /InvalidModel|NoSurface|Json|json/.test(out) ? 'reject' : 'accept', message: out.trim().split('\n')[0] ?? '' };
   } finally {
@@ -92,6 +93,18 @@ const CASES: Case[] = [
   { name: 'data_points con f negativa', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'data_points', points: [[0, 1], [0.5, -1], [1, 1]] } }), verdict: 'reject' },
   { name: 'data_points con f ≡ 0', doc: doc(mat('m1'), { methods: ['morgenstern_price'], interslice: { function: 'data_points', points: [[0, 0], [1, 0]] } }), verdict: 'reject' },
 ];
+
+// N-02: el veredicto no tolera un binario que no analiza (stub, `NoValidSurface`…): solo el código 0 es «aceptó» y `InvalidModel`/`NoSurface` el rechazo del modelo.
+describe.skipIf(process.platform === 'win32')('paridad editor/motor de la v0.3: engineVerdict no tolera un binario que no analiza', () => {
+  it.each(FAKE_ENGINE_FAILURES)('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
+    withFakeEngine(stderr, status, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('crash'));
+  });
+  it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo', () => {
+    withFakeEngine('', 0, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('accept'));
+    withFakeEngine('ogs: InvalidModel: algo del modelo', 2, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('reject'));
+    withFakeEngine('ogs: NoSurface: no hay superficie', 2, (bin) => expect(engineVerdict('{}', bin).verdict).toBe('reject'));
+  });
+});
 
 describe('paridad editor/motor de la v0.3', () => {
   it('los nombres no se repiten', () => {

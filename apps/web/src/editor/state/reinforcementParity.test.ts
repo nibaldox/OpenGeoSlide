@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { openOgsJson } from '../../io/ogsJson';
+import { FAKE_ENGINE_FAILURES, withFakeEngine } from './fakeEngine.testutil';
 import { ENGINE_PATH_ROWS, PARITY_TABLE, baseV04, type Json, type Mutation } from './reinforcementParityCases';
 import { validateLocal } from './validateLocal';
 
@@ -47,12 +48,12 @@ function webVerdict(model: Json): Verdict {
   return { verdict: errs.length > 0 ? 'reject' : 'accept', message: errs[0]?.text ?? '', paths: errs.map((i) => i.path ?? '') };
 }
 
-function runEngine(model: Json): { verdict: 'accept' | 'reject'; message: string } {
+function runEngine(model: Json, bin: string = OGS_BIN as string): { verdict: 'accept' | 'reject'; message: string } {
   const dir = mkdtempSync(join(tmpdir(), 'ogs-reinf-parity-'));
   try {
     const file = join(dir, 'm.ogs.json');
     writeFileSync(file, JSON.stringify(model));
-    const r = spawnSync(OGS_BIN as string, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(bin, ['analyze', file], { encoding: 'utf8', maxBuffer: 1 << 28 });
     const out = `${r.stderr}${r.stdout}`;
     const rejected = r.status !== 0 && /InvalidModel|NoSurface|Json: /.test(out);
     return { verdict: rejected ? 'reject' : 'accept', message: out.trim().split('\n')[0] ?? '' };
@@ -80,6 +81,18 @@ function forEngine(model: Json): Json {
   }
   return copy;
 }
+
+// N-02: el veredicto no tolera un binario que no analiza (stub, `NoValidSurface`…): solo el código 0 es «aceptó» y `InvalidModel`/`NoSurface` el rechazo del modelo.
+describe.skipIf(process.platform === 'win32')('refuerzos v0.4: engineVerdict no tolera un binario que no analiza', () => {
+  it.each(FAKE_ENGINE_FAILURES)('un binario que dice «%s» (código %i) es `crash`, no «aceptó»', (stderr, status) => {
+    withFakeEngine(stderr, status, (bin) => expect(runEngine({}, bin).verdict).toBe('crash'));
+  });
+  it('el código 0 es «aceptó» y `InvalidModel` o `NoSurface` son un rechazo', () => {
+    withFakeEngine('', 0, (bin) => expect(runEngine({}, bin).verdict).toBe('accept'));
+    withFakeEngine('ogs: InvalidModel: algo del modelo', 2, (bin) => expect(runEngine({}, bin).verdict).toBe('reject'));
+    withFakeEngine('ogs: NoSurface: no hay superficie', 2, (bin) => expect(runEngine({}, bin).verdict).toBe('reject'));
+  });
+});
 
 describe('refuerzos v0.4: la web sola cumple la tabla de acuerdo', () => {
   it('la tabla tiene al menos 25 aceptaciones y rechazos y 5 reglas solo del motor', () => {
