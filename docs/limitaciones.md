@@ -1973,7 +1973,9 @@ Estos casos están cubiertos por avisos en «Diagnósticos» y en el informe PDF
   cubre otras combinaciones: γsat con `ru` actúa (la piezométrica define dónde pesa `γsat`, véase la precedencia de `ru`
   más abajo), pero ningún caso con oráculo lo comprueba.
 - **La piezométrica se prolonga en horizontal hasta los bordes del modelo** cuando no cubre todo su ancho, con el nivel
-  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)».
+  de su extremo más cercano. Se dibuja punteada y la leyenda dice «Piezométrica (extrapolada)». Una línea **con nombre**
+  (`water.piezometrics`, formato 0.10) que se prolongó al consultarla en el análisis da además la nota informativa
+  `piezometric_line_extended`, con su id en `extended_piezometrics`; la línea por defecto no la da (identidad de la 0.9).
 - **`ru` tiene precedencia sobre la piezométrica en la presión de poros:** si un material tiene `ru` y el modelo también
   tiene línea piezométrica, ese material usa `ru` para `u` y la piezométrica no resta presión de poros. **`γsat` sí usa la
   piezométrica:** el suelo bajo la línea pesa `unit_weight_sat` aunque el material tenga `ru` (ACADS 1(a) con círculo fijo, `ru = 0,2` y

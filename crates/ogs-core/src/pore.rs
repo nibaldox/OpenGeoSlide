@@ -25,7 +25,9 @@
 //! - **One source per material.** `ru`, the default line, an own line or `dry`; with no line `u = 0`. A material with `ru` and no
 //!   v0.10 field keeps `ru` even if there is a default line (v0.9).
 //! - **`u` from a line:** `u = γw·Hu·max(0, y_line(x_m) − y_m)` at the midpoint of the base, with the line of the material of the
-//!   base. A line shorter than the model is extended in horizontal ([`PoreNotes::extended_lines`] names it).
+//!   base. A line shorter than the model is extended in horizontal; a **named** line that was extended when the analysis read it
+//!   gives the note [`PIEZOMETRIC_LINE_EXTENDED`] and its `id` goes to `extended_piezometrics` ([`surface_notes`]). The default
+//!   line gives neither (a document of v0.9 keeps its report).
 //! - **`Hu = "auto"`** is `cos²α` of the secant of the line between the edges of the slice, `1/(1 + s²)` for the slope `s`; outside
 //!   the range of the line `s = 0`. At a point (faces, reinforcements) it is that of the stretch of the line that holds the
 //!   abscissa.
@@ -46,10 +48,15 @@ use crate::geometry::{PreparedModel, line_y};
 use crate::loads::Udl;
 use crate::model::{HuSpec, Load, Model, PIEZOMETRIC_DRY, Point, PoreGridSpec};
 use crate::pore_grid::PoreGridModel;
+use crate::slicer::Slice;
 
 /// Informative note (F10.2.6): ponded water over a slice whose base material takes its pressure from something other
 /// than the default line or `ru` (an own line, `dry` or a grid). In Slide2 a lined pond is legitimate.
 pub const POND_VS_MATERIAL_LINE: &str = "pond_vs_material_line";
+/// Informative note (F10.2.3, F10.8): a **named** line (`water.piezometrics`) was extended in horizontal because the analysis read
+/// it at an abscissa outside its range; the report names it in `results[].extended_piezometrics`. The default line (v0.9) never
+/// gives it, so the identity of v0.9 does not change.
+pub const PIEZOMETRIC_LINE_EXTENDED: &str = "piezometric_line_extended";
 /// Informative note (F10.4): queries of a `tps` grid with `outside: "extrapolate"` that fell outside the hull.
 pub const PORE_GRID_EXTRAPOLATED: &str = "pore_grid_extrapolated";
 /// Reason of an invalid surface (F10.4): the base of a slice is outside the convex hull of a grid with
@@ -449,9 +456,6 @@ impl SliceEdges {
 /// and turns it into the codes of the notes of the surface ([`PoreNotes::codes`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct PoreNotes {
-    /// Names of the lines that were extended in horizontal to the edges of the model, `piezometric_line` or the `id`
-    /// (F10.2.3): the note of the extension names the line.
-    pub(crate) extended_lines: Vec<String>,
     /// Ponded water over a slice whose base takes its pressure from an own line, `dry` or a grid (F10.2.6).
     pub(crate) pond_vs_material_line: bool,
     /// Queries of a `tps` grid with `outside: "extrapolate"` outside the hull (F10.4).
@@ -556,9 +560,6 @@ fn legacy_pressure(q: &BaseQuery) -> f64 {
     }
 }
 
-/// The name that the note of the extension gives to the default line (F10.8); a named line gives its `id`.
-const DEFAULT_LINE_NAME: &str = "piezometric_line";
-
 /// The initial `u` of a material with v0.10 fields: its line with `Hu`, `dry`, its grid, or the rule of v0.9 (F10.2,
 /// F10.3, F10.4). `u = γw·Hu·max(0, y_line − y_m)` at the midpoint of the base, `Hu = cos²α` with `"auto"` (the secant of
 /// the line between the edges of the slice; 1 outside its range); the line of the material is its own, or the default
@@ -573,7 +574,7 @@ fn initial_pressure(
     notes: &mut PoreNotes,
 ) -> Result<f64, PoreGridOutside> {
     let pm = q.pm;
-    let (line, name): (&[Point], &str) = match mp.source {
+    let line: &[Point] = match mp.source {
         PoreSource::Grid(_) => {
             // The grid is built (and its stub reached) in `PoreModel::from_model`; the query itself is W1c too.
             note_pond(q, notes);
@@ -585,7 +586,7 @@ fn initial_pressure(
         }
         PoreSource::Default if mp.hu == HuSpec::Value(1.0) => return Ok(legacy_pressure(q)),
         PoreSource::Default => match pm.piezometric.as_deref() {
-            Some(line) => (line, DEFAULT_LINE_NAME),
+            Some(line) => line,
             // `hu` needs a line (the validator); without one the rule of v0.9 gives the pressure.
             None => return Ok(legacy_pressure(q)),
         },
@@ -596,14 +597,13 @@ fn initial_pressure(
                 .as_ref()
                 .expect("a line source needs the pore model")
                 .lines[k];
-            (named.line.as_slice(), named.id.as_str())
+            named.line.as_slice()
         }
     };
     let x_mid = q.edges.x_mid();
     let Some(z) = line_y(line, x_mid) else {
         return Ok(0.0);
     };
-    note_extension(line, name, x_mid, notes);
     let hu = match mp.hu {
         HuSpec::Value(v) => v,
         HuSpec::Auto => hu_auto(line, q.edges.x_left, q.edges.x_right),
@@ -620,13 +620,53 @@ fn note_pond(q: &BaseQuery, notes: &mut PoreNotes) {
     }
 }
 
-/// F10.2.3: a query outside the range of `x` of a line reads its end, extended in horizontal; the note names the line.
+/// F10.2.3: whether a query at `x` is outside the range of `x` of `line`, where it reads the end of the line, extended in
+/// horizontal.
 #[inline]
-fn note_extension(line: &[Point], name: &str, x: f64, notes: &mut PoreNotes) {
-    let outside = line.first().is_some_and(|p| x < p[0]) || line.last().is_some_and(|p| x > p[0]);
-    if outside && !notes.extended_lines.iter().any(|n| n == name) {
-        notes.extended_lines.push(name.to_string());
+fn is_extended(line: &[Point], x: f64) -> bool {
+    line.first().is_some_and(|p| x < p[0]) || line.last().is_some_and(|p| x > p[0])
+}
+
+/// What the pore pressure tells in the report of a surface (F10.2.3, F10.8).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct SurfaceNotes {
+    /// The `id` of every named line that was extended in horizontal when a base read it, in the order of the slices,
+    /// without repeats.
+    pub(crate) extended_lines: Vec<String>,
+}
+
+impl SurfaceNotes {
+    /// The informative notes of the surface, in a fixed order (F10.8).
+    pub(crate) fn codes(&self) -> Vec<String> {
+        let mut codes = Vec::new();
+        if !self.extended_lines.is_empty() {
+            codes.push(PIEZOMETRIC_LINE_EXTENDED.to_string());
+        }
+        codes
     }
+}
+
+/// The notes of the pore pressure of a surface, read on its **final** slices, that is, once the contact has chosen the
+/// material of each base (`water::apply_ponded`): a named line is extended when the base of a soil slice whose material takes
+/// its pressure from it lies, at its midpoint, outside the range of the line. The default line, which a document of v0.9
+/// also extends, is not named (F10.11), and a named line identical to it is the default one (`PoreSource::Default`).
+pub(crate) fn surface_notes(pm: &PreparedModel, slices: &[Slice]) -> SurfaceNotes {
+    let mut notes = SurfaceNotes::default();
+    let Some(pore) = pm.pore.as_ref() else {
+        return notes;
+    };
+    for s in slices.iter().filter(|s| !crate::methods::is_inert(s)) {
+        let Some(PoreSource::Line(k)) = pore.of(s.material).map(|mp| mp.source) else {
+            continue;
+        };
+        let named = &pore.lines[k];
+        if is_extended(&named.line, 0.5 * (s.x_left + s.x_right))
+            && !notes.extended_lines.contains(&named.id)
+        {
+            notes.extended_lines.push(named.id.clone());
+        }
+    }
+    notes
 }
 
 /// `Hu = cos²α` of the secant of `line` between `x_left` and `x_right` (F10.3): with `s` the slope of the secant,
@@ -946,12 +986,36 @@ mod tests {
             d["materials"][1]["piezometric"] = json!("own");
         }));
         // `own` ends at x = 30: the base at x = 36 sees the last value, 14.
-        let (u, notes) = pressure(&pm, 1, 35.0, 37.0, 8.0);
-        close(u, GW * (14.0 - 8.0));
+        close(pressure(&pm, 1, 35.0, 37.0, 8.0).0, GW * (14.0 - 8.0));
+        let slice = |xl: f64, xr: f64| Slice {
+            x_left: xl,
+            x_right: xr,
+            y_base_left: 8.0,
+            y_base_right: 8.0,
+            y_top_mid: 20.0,
+            weight: 1.0,
+            material: 1,
+            ..crate::slicer::ZERO_SLICE
+        };
+        let notes = surface_notes(&pm, &[slice(35.0, 37.0)]);
         assert_eq!(notes.extended_lines, vec!["own".to_string()]);
-        // Inside its range, no note.
-        let (_, notes) = pressure(&pm, 1, 5.0, 7.0, 1.0);
-        assert!(notes.extended_lines.is_empty());
+        assert_eq!(notes.codes(), vec![PIEZOMETRIC_LINE_EXTENDED.to_string()]);
+        // Inside its range, no note; the same on the other side (x < 0 is outside the model, `own` starts at 0).
+        assert!(
+            surface_notes(&pm, &[slice(5.0, 7.0)])
+                .extended_lines
+                .is_empty()
+        );
+        // The default line, extended or not, is never named.
+        let pm = prepared(&doc(|d| {
+            d["water"]["piezometric_line"] = json!([[10, 10.0], [20, 10.0]]);
+            d["materials"][1]["piezometric"] = json!("own");
+        }));
+        let on_default = Slice {
+            material: 0,
+            ..slice(35.0, 37.0)
+        };
+        assert!(surface_notes(&pm, &[on_default]).extended_lines.is_empty());
     }
 
     #[test]

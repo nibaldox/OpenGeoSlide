@@ -4755,7 +4755,13 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   puntos, no finita o con `x` no creciente (las reglas de la línea por defecto).
 - **`u` desde una línea:** `u = γw·Hu·máx(0, y_línea(x_m) − y_m)` en el punto medio de la base de la dovela, con la línea del
   material de la base (no se recorta al terreno). Una línea más corta que el modelo se **prolonga en horizontal** hasta los
-  bordes, como la línea por defecto; el motor guarda el nombre de la línea prolongada (`piezometric_line` o su id) para el aviso.
+  bordes, como la línea por defecto. **Aviso de prolongación:** si el análisis consultó una línea **con nombre**
+  (`water.piezometrics`) fuera de su rango, el informe lleva la nota informativa `piezometric_line_extended` y
+  `results[].extended_piezometrics` trae el id de cada línea prolongada (una vez, en el orden de las dovelas; se omite si no hay
+  ninguna). Se lee sobre las dovelas finales, con el material que el contacto eligió, y solo cuenta la consulta del punto medio de
+  la base de una dovela de suelo. **La línea por defecto no da el aviso**, aunque se prolongue: así un documento de la 0.9 (y un
+  modelo cuya única línea corta es la por defecto) conserva su informe byte a byte; tampoco la da una línea propia idéntica a la
+  por defecto, que se trata como la por defecto (F10.11).
 - **`hu`** es un número en `[0, 1]` o `"auto"` (ausente: 1). Solo con una línea: con `ru`, `pore_grid`,
   `piezometric: "dry"`, en un material `undrained` o sin ninguna línea (ni propia ni por defecto) es `InvalidModel`. Con `"auto"`,
   `Hu = cos²α`, con `α` la inclinación de la **secante** de la línea del material entre los bordes de la dovela (como

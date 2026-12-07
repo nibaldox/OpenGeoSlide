@@ -885,6 +885,7 @@ pub(crate) fn analyze_method(
                         soil_weight_before_line: false,
                     }
                 }),
+                extended_piezometrics: Vec::new(),
             });
         }
     };
@@ -972,6 +973,8 @@ pub(crate) fn analyze_method(
     let ponded = water::apply_ponded(pm, &surface, &mut slices, load_case.kv);
     let shansep_out = shansep::apply(pm, load_case.kv, &mut slices)
         .map_err(|material| shansep_invalid(model, material))?;
+    // F10.2.3, F10.8: the notes of the pore pressure, read on the final slices (the contact has chosen each material).
+    let pore_notes = pore::surface_notes(pm, &slices);
     // E14d: the forces of the reinforcements on the final surface (reported only for a converged method, E14i).
     let (mut reinforcement_forces, active_compressed) = if model.reinforcements.is_empty() {
         (Vec::new(), false)
@@ -1059,6 +1062,7 @@ pub(crate) fn analyze_method(
     for code in sliced
         .notes
         .into_iter()
+        .chain(pore_notes.codes())
         .chain(effective)
         .chain(result.message)
         .chain(result.warnings)
@@ -1106,6 +1110,7 @@ pub(crate) fn analyze_method(
         tension_crack: crack_report,
         strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: None,
+        extended_piezometrics: pore_notes.extended_lines,
     })
 }
 
@@ -1210,6 +1215,8 @@ fn drawdown_report(
         // E20c §6: the whole strength report of the governing stage, with its passes (F8.10).
         strength: (!strength.is_empty()).then_some(strength),
         rapid_drawdown: Some(report),
+        // E20b §1: a drawdown has no named lines, so none is extended.
+        extended_piezometrics: Vec::new(),
     }
 }
 
