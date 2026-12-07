@@ -1475,11 +1475,19 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     let norm_a = (0..m)
         .map(|j| (0..m).map(|i| a[i * m + j].abs()).sum::<f64>())
         .fold(0.0_f64, f64::max);
-    let rhs: Vec<f64> = points
+    // The centered and scaled values, as double-double numbers `(hi, lo)`. `v − value_shift` is not an `f64` in
+    // general (a pressure of `0.1` against a center of `50`), and its rounding is a perturbation of the right-hand
+    // side that no residual sees, because the residual is taken against the rounded vector: with nearly collinear
+    // data the polynomial domain amplifies it by `|q/dy|` in the extrapolation (E20k §1). The difference is
+    // exact (`two_sum`), and the scale is a power of two, so the division is exact too.
+    let (rhs, rhs_lo): (Vec<f64>, Vec<f64>) = points
         .iter()
-        .map(|p| (p[2] - value_shift) / value_scale)
-        .chain([0.0; 3])
-        .collect();
+        .map(|p| {
+            let (hi, lo) = exact::two_sum(p[2], -value_shift);
+            (hi / value_scale, lo / value_scale)
+        })
+        .chain([(0.0, 0.0); 3])
+        .unzip();
     let undetermined = |why: &str| {
         format!("la grilla '{id}': el sistema de la spline está mal condicionado ({why})")
     };
@@ -1503,7 +1511,7 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     let r0: Vec<(f64, f64)> = (0..m)
         .map(|i| {
             let (s, e) = exact::two_sum(rhs[i], -ax[i].0);
-            (s, e - ax[i].1)
+            (s, (e + rhs_lo[i]) - ax[i].1)
         })
         .collect();
     if !finite(&as_f64(&r0)) {

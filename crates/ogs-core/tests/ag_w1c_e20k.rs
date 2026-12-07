@@ -183,6 +183,7 @@ fn e20k_sweep_against_the_decimal_oracle() {
                 Ok(true) => accepted += 1,
                 Ok(false) => {
                     refused += 1;
+                    println!("refused: {id} {qq:?}");
                     if must {
                         failures.push(format!("{id} {qq:?}: refused, but it is ordinary data"));
                     }
