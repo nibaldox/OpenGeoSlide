@@ -280,15 +280,29 @@ fn critical_circle(method: &str) -> ogs_core::model::Circle {
     }
 }
 
-/// E20m §1: con la lente secante a la candidata (solape exacto 0 en 8 posiciones, de las que `fa7b7eaa` activaba la regla
+/// E20m §1: con la lente secante a la candidata (solape exacto 0 en las posiciones donde la partición tiene la dovela entre los dos cruces, de las que `fa7b7eaa` activaba la regla
 /// por redondeo en x = 35, 36 y 39) el círculo fijo da las dovelas y el FS del modelo con la lente `γsat = γ` (donde la regla
 /// es inerte por construcción), bit a bit, en B̄ y en DWW, y en el espejo.
 #[test]
 fn m01_a_secant_lens_never_activates_the_rule() {
     for method in ["bbar", "duncan_3_stage"] {
         let c = critical_circle(method);
+        let mut grazing = 0;
         for xm in [34.5, 35.0, 35.5, 36.0, 37.0, 38.0, 38.5, 39.0] {
             let lens = Some(secant_lens(&c, xm));
+            // Premisa: la partición estática tiene la dovela entre los dos cruces, sin un corte uniforme dentro (con él las
+            // dos mitades sí tocan la lente y la regla debe activarse): su cuerda es la arista de la lente.
+            let plain = report_of(&without_drawdown(&with_surface(
+                &lens_model(method, false, lens, true),
+                &SurfaceOut::Circle(c),
+            )));
+            let between = first(&plain).slices.iter().any(|s| {
+                (s.x_left - (xm - 0.3)).abs() < 1e-6 && (s.x_right - (xm + 0.3)).abs() < 1e-6
+            });
+            if !between {
+                continue;
+            }
+            grazing += 1;
             let sat = with_surface(
                 &lens_model(method, false, lens, true),
                 &SurfaceOut::Circle(c),
@@ -317,6 +331,10 @@ fn m01_a_secant_lens_never_activates_the_rule() {
                 );
             }
         }
+        assert!(
+            grazing >= 4,
+            "{method}: {grazing} posiciones con la dovela entre los cruces"
+        );
     }
 }
 
