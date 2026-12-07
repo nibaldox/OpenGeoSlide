@@ -234,3 +234,54 @@ fn e20k_3_huge_values_are_resolved_or_refused_for_the_right_reason() {
         );
     }
 }
+
+/// The runner of the batteries of `verification/tools/check_ag_w1c_e20k_battery.py` (it is not a test: it is
+/// ignored unless the tool asks for it). Reads `OGS_E20K_CASES` (`id`, `extrapolate`, `points` and `queries` as the
+/// hexadecimal bits of the `f64`) and writes `OGS_E20K_RESULTS` with the build outcome and, per query, the bits of
+/// `interpolate` and `pressure` or the refusal, so that the tool can compare them with the Decimal oracle.
+#[test]
+#[ignore = "driven by verification/tools/check_ag_w1c_e20k_battery.py"]
+fn e20k_battery_runner() {
+    let (Some(cases), Some(results)) = (
+        std::env::var_os("OGS_E20K_CASES"),
+        std::env::var_os("OGS_E20K_RESULTS"),
+    ) else {
+        return;
+    };
+    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(cases).unwrap()).unwrap();
+    let hex = |x: f64| Value::String(format!("{:016x}", x.to_bits()));
+    let mut out = Vec::new();
+    for c in &cases {
+        let points: Vec<[f64; 3]> = c["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| [from_bits(&p[0]), from_bits(&p[1]), from_bits(&p[2])])
+            .collect();
+        let model = PoreGridModel::build(&spec(points, c["extrapolate"].as_bool().unwrap()));
+        let mut entry = serde_json::Map::new();
+        entry.insert("id".into(), c["id"].clone());
+        let mut rows = Vec::new();
+        match &model {
+            Err(why) => {
+                entry.insert("build".into(), Value::String(why.clone()));
+            }
+            Ok(m) => {
+                entry.insert("build".into(), Value::String("ok".into()));
+                for q in c["queries"].as_array().unwrap() {
+                    let (x, y) = (from_bits(&q[0]), from_bits(&q[1]));
+                    let row = match (m.interpolate(x, y), m.pressure(9.81, x, y)) {
+                        (Ok(g), Ok((u, _))) => {
+                            serde_json::json!({"value": hex(g.value), "pressure": hex(u)})
+                        }
+                        (Err(e), _) | (_, Err(e)) => serde_json::json!({"error": format!("{e:?}")}),
+                    };
+                    rows.push(row);
+                }
+            }
+        }
+        entry.insert("rows".into(), Value::Array(rows));
+        out.push(Value::Object(entry));
+    }
+    std::fs::write(results, serde_json::to_string(&out).unwrap()).unwrap();
+}
