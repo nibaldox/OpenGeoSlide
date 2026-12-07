@@ -380,3 +380,96 @@ fn the_cause_of_the_ranges_is_only_for_the_search_with_no_candidate_evaluated() 
         "{msg}"
     );
 }
+
+// ------------------------------------------------------------------------------------------------ PUL-4 (O-2.1)
+
+/// `dry_slope` with the `min_width` of the document in the search.
+fn dry_slope_min_width(
+    direction: &str,
+    entry: [f64; 2],
+    exit: [f64; 2],
+    min_width: f64,
+) -> Value {
+    let mut d = dry_slope(direction, entry, exit);
+    d["analysis"]["search"]["min_width"] = json!(min_width);
+    d
+}
+
+/// O-2.1 of the review L: the ranges `entry`/`exit` do generate candidates for the direction of the slope, but `min_width` is wider
+/// than all of them. The only cause is `min_width`: the message names it alone, and does not send the user to revise ranges that are
+/// right.
+#[test]
+fn o_2_1_a_search_whose_only_cause_is_min_width_names_only_min_width() {
+    // `right_to_left` with the entry on the right and the exit on the left: the pairs exist (the search converges without `min_width`).
+    let ok = report(&dry_slope("right_to_left", [20.0, 30.0], [0.0, 12.0]));
+    assert!(ok.fos.is_some());
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [20.0, 30.0],
+        [0.0, 12.0],
+        200.0,
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (200); reduzca min_width"
+        ),
+        "{msg}"
+    );
+    assert!(
+        !msg.contains("entry/exit") && !msg.contains("invertidos") && !msg.contains("rangos"),
+        "{msg}"
+    );
+    // The mirror slope says the same, for its own direction there is no difference in the cause.
+    let msg = search_error(&dry_slope_min_width(
+        "left_to_right",
+        [0.0, 12.0],
+        [20.0, 30.0],
+        200.0,
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (200); reduzca min_width"
+        ),
+        "{msg}"
+    );
+}
+
+/// With the ranges that give nothing for the direction the text is the one of PUL-2, with or without `min_width` (it names both,
+/// the ranges first).
+#[test]
+fn o_2_1_the_ranges_that_generate_nothing_keep_their_text_and_name_min_width_after_them() {
+    let msg = search_error(&dry_slope("right_to_left", [5.0, 20.0], [35.0, 58.0]));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos)"
+        ),
+        "{msg}"
+    );
+    let msg = search_error(&dry_slope_min_width(
+        "right_to_left",
+        [5.0, 20.0],
+        [35.0, 58.0],
+        200.0,
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos) y min_width (200)"
+        ),
+        "{msg}"
+    );
+}
+
+/// A `min_width` that the document does not fix (the default is a fraction of the width of the model) is not named, and a search
+/// that finds candidates keeps its result: the narrow `min_width` changes nothing.
+#[test]
+fn o_2_1_a_min_width_that_the_candidates_reach_changes_no_result() {
+    let base = report(&dry_slope("right_to_left", [20.0, 30.0], [0.0, 12.0]));
+    let with = report(&dry_slope_min_width(
+        "right_to_left",
+        [20.0, 30.0],
+        [0.0, 12.0],
+        1.0,
+    ));
+    assert_eq!(base.fos, with.fos);
+    assert_eq!(search_counts(&base), search_counts(&with));
+}

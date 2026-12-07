@@ -710,8 +710,7 @@ def test_e15l_7_without_candidates_discarded_by_the_crack_the_message_is_the_usu
     assert message.startswith("NoValidSurface: la búsqueda con bishop no encontró ninguna superficie convergida (")
     # PUL-2: a search with nothing evaluated (no candidate is as wide as `min_width`) says why after the count; it names no crack.
     assert message.endswith(
-        "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido left_to_right; "
-        "revise entry y exit (por ejemplo, invertidos) y min_width (1000)"
+        "(0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (1000); reduzca min_width"
     ) and "grieta" not in message and "tension_crack" not in message, message
 
 
