@@ -5,6 +5,7 @@ import { crackEditCommands } from './crackWater';
 import { applyCommands } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
 import { ProbabilityPanel } from './ProbabilityPanel';
+import { RapidDrawdownSection } from './RapidDrawdownPanel';
 import { useDraft, useStoreSelector } from './useStoreSelector';
 import {
   CRACK_DEFAULT_FIXED_DEPTH,
@@ -369,6 +370,9 @@ function AnalysisSection({ store }: { store: EditorStore }) {
   );
   // F3.6: con una polilínea fija Bishop no se ofrece. Si ya está marcado (archivo ajeno) sigue habilitado para poder quitarlo.
   const bishopReason = methodDisabledReason('bishop', analysis);
+  // AG-2 (E20b §1): con el desembalse rápido, Janbu no se ofrece; si ya está marcado (archivo ajeno) sigue habilitado para poder quitarlo.
+  const rdNoteId = useId();
+  const rdBlocked = METHOD_ORDER.filter((m) => m !== 'bishop' && methodDisabledReason(m, analysis) !== null);
 
   return (
     <PanelSection title="Análisis">
@@ -384,7 +388,7 @@ function AnalysisSection({ store }: { store: EditorStore }) {
                 data-path={method === METHOD_ORDER[0] ? '/analysis/methods' : undefined}
                 checked={checked}
                 disabled={reason !== null && !checked}
-                aria-describedby={reason !== null ? noteId : undefined}
+                aria-describedby={reason !== null ? (method === 'bishop' ? noteId : rdNoteId) : undefined}
                 onChange={(e) => {
                   const next = { ...form, methods: toggleMethod(form.methods, method, e.target.checked) };
                   setForm(next);
@@ -401,6 +405,12 @@ function AnalysisSection({ store }: { store: EditorStore }) {
             {form.methods.includes('bishop') ? ' Desmarque Bishop para poder calcular el modelo.' : ''}
           </p>
         ) : null}
+        {rdBlocked.length > 0 ? (
+          <p id={rdNoteId} className={rdBlocked.some((m) => form.methods.includes(m)) ? 'ep-error' : 'muted small'}>
+            {rdBlocked.map((m) => methodDisabledReason(m, analysis)).join('. ')}
+            {rdBlocked.some((m) => form.methods.includes(m)) ? ' Desmárquelos para poder calcular el modelo.' : ''}
+          </p>
+        ) : null}
         <ErrorList errors={err('methods') ? { methods: err('methods') ?? '' } : {}} />
       </fieldset>
 
@@ -409,6 +419,8 @@ function AnalysisSection({ store }: { store: EditorStore }) {
       <CrackSection store={store} />
 
       <StrengthStateSection store={store} />
+
+      <RapidDrawdownSection store={store} />
 
       <div className="ep-grid">
         {field('slices', 'Dovelas', 'Entero de 3 a 2000')}

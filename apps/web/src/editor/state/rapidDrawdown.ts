@@ -218,3 +218,73 @@ export function validateRapidDrawdown(doc: ModelDoc, issues: Issue[]): void {
 function matPath(i: number): string {
   return `/materials/${i}`;
 }
+
+// ───────────────────────── Comandos y valores iniciales de la entrada de «Análisis» ─────────────────────────
+
+const round2 = (v: number): number => Math.round(v * 100) / 100;
+
+/**
+ * Línea de antes inicial al encender el desembalse: la de después (`water.piezometric_line`) con los mismos vértices y subida un 25 % de la altura
+ * del modelo, así cumple «por encima o al nivel en todo x» (E20b §1). Sin línea de después, una horizontal a tres cuartos de la altura (la de después
+ * es obligatoria y el panel lo dice; sin ella no hay con qué comparar).
+ */
+export function defaultLineBefore(doc: ModelDoc): Point[] {
+  const ys: number[] = [];
+  const xs: number[] = [];
+  for (const r of doc.regions ?? []) {
+    for (const [x, y] of r.polygon ?? []) {
+      if (isNum(x) && isNum(y)) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
+  }
+  const yMin = ys.length > 0 ? Math.min(...ys) : 0;
+  const height = ys.length > 0 ? Math.max(...ys) - yMin : 0;
+  const lift = round2(Math.max(height * 0.25, 0.01));
+  const after = doc.water?.piezometric_line;
+  if (Array.isArray(after) && after.length >= 2) return after.map(([x, y]): Point => [x, round2(y + lift)]);
+  const y = round2(yMin + 0.75 * height);
+  return xs.length > 0 ? [[Math.min(...xs), y], [Math.max(...xs), y]] : [[0, y], [1, y]];
+}
+
+type PatchCommand = { type: 'analysis/patch'; patch: { rapid_drawdown: RapidDrawdown | undefined } };
+
+/** Enciende el desembalse: `duncan_3_stage` (§G-1.b) y la línea de antes inicial. No hace nada si ya está encendido. */
+export function rapidDrawdownOnCommand(doc: ModelDoc): PatchCommand | null {
+  if (doc.analysis.rapid_drawdown != null) return null;
+  return { type: 'analysis/patch', patch: { rapid_drawdown: { method: RD_DEFAULT_METHOD, piezometric_line_before: defaultLineBefore(doc) } } };
+}
+
+/** Apaga el desembalse: quita `analysis.rapid_drawdown` (el archivo vuelve a su versión mínima al guardar). */
+export function rapidDrawdownOffCommand(doc: ModelDoc): PatchCommand | null {
+  return doc.analysis.rapid_drawdown == null ? null : { type: 'analysis/patch', patch: { rapid_drawdown: undefined } };
+}
+
+/** Cambia el método conservando la línea de antes. `null` si no cambia nada. */
+export function rapidDrawdownMethodCommand(doc: ModelDoc, method: RapidDrawdownMethod): PatchCommand | null {
+  const spec = doc.analysis.rapid_drawdown;
+  if (spec == null || spec.method === method) return null;
+  return { type: 'analysis/patch', patch: { rapid_drawdown: { method, piezometric_line_before: spec.piezometric_line_before } } };
+}
+
+/** Reemplaza la línea de antes conservando el método. `null` si no cambia nada. */
+export function rapidDrawdownLineCommand(doc: ModelDoc, line: readonly Point[]): PatchCommand | null {
+  const spec = doc.analysis.rapid_drawdown;
+  if (spec == null) return null;
+  const same = spec.piezometric_line_before.length === line.length && spec.piezometric_line_before.every((p, i) => p[0] === line[i]?.[0] && p[1] === line[i]?.[1]);
+  return same ? null : { type: 'analysis/patch', patch: { rapid_drawdown: { method: spec.method, piezometric_line_before: line.map(([x, y]): Point => [x, y]) } } };
+}
+
+/** Punto nuevo al final de la línea de antes: a la derecha del último, a su misma altura (como `appendPiezoPoint`). */
+export function appendLineBeforePoint(line: readonly Point[], doc: ModelDoc): Point[] {
+  const last = line[line.length - 1] as Point;
+  const xs = (doc.regions ?? []).flatMap((r) => (r.polygon ?? []).map((p) => p[0])).filter(isNum);
+  const width = xs.length > 0 ? Math.max(...xs) - Math.min(...xs) : 1;
+  return [...line, [round2(last[0] + round2(Math.max(width / 10, 0.01))), last[1]]];
+}
+
+/** Quita el punto `index` de la línea de antes; `null` si quedarían menos de 2. */
+export function removeLineBeforePoint(line: readonly Point[], index: number): Point[] | null {
+  return line.length <= 2 || index < 0 || index >= line.length ? null : line.filter((_, i) => i !== index);
+}

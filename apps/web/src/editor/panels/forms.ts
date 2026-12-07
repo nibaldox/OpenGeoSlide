@@ -58,6 +58,7 @@ import {
   type PairTableError,
 } from '../state/validateLocal';
 import { bottomAt, checkPolylineAgainstModel, groundPieces } from '../state/polylineGround';
+import { RD_ALLOWED_METHODS, rdMethodDisabledText } from '../state/rapidDrawdown';
 import { isImperialUnits } from '../state/units';
 import type { EditorCommand, Issue, ModelDoc, Selection } from '../types';
 
@@ -2269,7 +2270,9 @@ export const BISHOP_POLYLINE_NOTE =
   'Bishop simplificado no se ofrece en superficies no circulares: con una polilínea su resultado dependería del eje de momentos, que no es un dato físico. Use Spencer, Morgenstern-Price o Janbu.';
 
 /** Motivo por el que un método no se puede marcar con el documento actual, o `null` si se puede. */
-export function methodDisabledReason(method: MethodKind, analysis: Pick<AnalysisSettings, 'surface' | 'search'>): string | null {
+export function methodDisabledReason(method: MethodKind, analysis: Pick<AnalysisSettings, 'surface' | 'search'> & Partial<Pick<AnalysisSettings, 'rapid_drawdown'>>): string | null {
+  // AG-2 (E20b §1): con el desembalse rápido solo se admiten Bishop, Spencer y Morgenstern-Price.
+  if (analysis.rapid_drawdown && !RD_ALLOWED_METHODS.includes(method)) return rdMethodDisabledText(method);
   if (method === 'bishop' && analysis.search?.non_circular) return 'el método bishop no se admite con analysis.search.non_circular (la superficie crítica es una polilínea)';
   return method === 'bishop' && isFixedPolyline(analysis) ? BISHOP_POLYLINE_NOTE : null;
 }

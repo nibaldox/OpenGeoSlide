@@ -117,8 +117,9 @@ describe('AnalysisPanel: los cinco métodos y la función entre dovelas (F3.9)',
   it('ofrece los cinco métodos con las etiquetas completas', () => {
     const out = text(html(AnalysisPanel, makeDoc()));
     for (const label of ['Bishop simplificado', 'Spencer', 'Morgenstern-Price', 'Janbu simplificado', 'Janbu corregido']) expect(out).toContain(label);
-    // Cinco métodos, desde la v0.5 la casilla de la grieta de tracción (F5.7) y, desde la v0.9, la de «Incluir análisis probabilístico» (F9.8).
-    expect(html(AnalysisPanel, makeDoc()).match(/type="checkbox"/g)).toHaveLength(7);
+    // Cinco métodos, desde la v0.5 la casilla de la grieta de tracción (F5.7), desde la v0.9 la de «Incluir análisis probabilístico» (F9.8) y,
+    // desde la v0.10, la de «Incluir desembalse rápido» (E20b §1).
+    expect(html(AnalysisPanel, makeDoc()).match(/type="checkbox"/g)).toHaveLength(8);
   });
 
   it('sin Morgenstern-Price marcado no hay selector de función; con él sí, con el medio seno por defecto', () => {
