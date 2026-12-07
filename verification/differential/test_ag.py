@@ -1,11 +1,11 @@
-"""Mining differential battery of AG, phase A (F10.11 leg 3): inputs, cSlope figures and the pending engine side.
+"""Mining differential battery of AG, phase B (F10.11 leg 3): inputs, cSlope figures and the engine side.
 
 - the four models are the committed ones, and the generator is reproducible (same bytes twice);
 - the models are valid v0.10 documents (schema) and carry what each one is meant to exercise;
 - the recorded cSlope figures (`cases_ag/oracle.json`) are the plan's, and cSlope 0.1.0 still gives them;
-- the engine side is **pending**: AG-W1a (lines per material, Hu, γsat) and AG-W1b (B̄) are not integrated, and the engine stops
-  at `todo!("AG-W1a")` / `todo!("AG-W1b")`. The body of the check exists and its logic is tested with a fake engine;
-  phase B only removes the entries of `ENGINE_PENDING` (the skip names the wave).
+- the engine side runs: since the integration of W1b-int (AG-W1a, AG-W1b and AG-W1c in the engine) the 16 checks (four
+  models × methods × fixed/search) compare `ogs` with the recorded cSlope figure under the rules of E9b. `ENGINE_PENDING`
+  is empty; a model that waits for a wave again goes back into it with the name of the wave.
 """
 from __future__ import annotations
 
@@ -33,13 +33,8 @@ IDS = ["AG-PZ-2U", "AG-PZ-SECA", "AG-BB-BOT", "AG-HU-FREATICA"]
 ORACLE_REL_TOL = 1e-9
 OGS_BIN = os.environ.get("OGS_BIN", str(ROOT / "target" / "release" / "ogs"))
 
-# Phase B (after AG-W1a and AG-W1b): delete the entries. The reason names the wave that the model waits for.
-ENGINE_PENDING = {
-    "AG-PZ-2U": "AG-W1a: líneas por material y γsat de la columna (el motor se detiene en todo!(\"AG-W1a\"))",
-    "AG-PZ-SECA": "AG-W1a: piezometric dry y agua embalsada con líneas por material (todo!(\"AG-W1a\"))",
-    "AG-BB-BOT": "AG-W1b: B̄ y exceso de las cargas (todo!(\"AG-W1b\"))",
-    "AG-HU-FREATICA": "AG-W1a: Hu auto (todo!(\"AG-W1a\"))",
-}
+# Models whose engine side waits for a wave (the reason names it). Empty since W1b-int: every check runs.
+ENGINE_PENDING: dict[str, str] = {}
 
 
 def cases() -> list[dict]:
@@ -197,7 +192,7 @@ def test_each_feature_moves_the_cslope_fos_by_more_than_the_comparison_floor():
         assert abs(fos["v10"] - fos["plain"]) / fos["plain"] > expected_min[model["meta"]["id"]], (model["meta"]["id"], fos)
 
 
-# ------------------------------------------------------------------ engine side (pending)
+# ------------------------------------------------------------------ engine side
 def engine_check(binary: str, case: dict, method: str, kind: str) -> tuple[str, str]:
     """The engine check of phase B: ogs on the case against the recorded cSlope figure, with the rules of E9b (run.evaluate)."""
     row = next(r for r in ORACLE["rows"] if (r["id"], r["method"], r["kind"]) == (case["id"], method, kind))
@@ -222,16 +217,15 @@ def test_engine_matches_cslope(case, method, kind):
     assert verdict in run.PASS_VERDICTS, f"{case['id']} {method}/{kind}: {verdict} {reason}"
 
 
-def test_the_pending_marks_name_the_wave_and_cover_every_engine_check():
+def test_every_engine_check_runs_after_w1b_int():
     params = _engine_params()
     assert len(params) == 16
-    for p in params:
-        marks = [m for m in p.marks if m.name == "skip"]
-        assert len(marks) == 1 and ("AG-W1a" in marks[0].kwargs["reason"] or "AG-W1b" in marks[0].kwargs["reason"])
+    assert ENGINE_PENDING == {}
+    assert all(not [m for m in p.marks if m.name == "skip"] for p in params)
 
 
 def test_engine_check_logic_with_a_fake_engine(monkeypatch):
-    """The body of the pending check works: the figure of cSlope passes, +1 % on a fixed circle fails, a search above does too."""
+    """The body of the engine check works: the figure of cSlope passes, +1 % on a fixed circle fails, a search above does too."""
     case = cases()[3]
     row = next(r for r in ORACLE["rows"] if (r["id"], r["method"], r["kind"]) == (case["id"], "bishop", "fixed"))
 
