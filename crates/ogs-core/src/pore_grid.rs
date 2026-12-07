@@ -1410,7 +1410,9 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
             "la grilla '{id}': el rango de los valores de la spline ({vmin:e} a {vmax:e}) desborda f64"
         ));
     }
-    let value_shift = 0.5 * (vmin + vmax);
+    // The halves are added, not the sum halved: `vmin + vmax` overflows for data near `±f64::MAX` that is finite
+    // and has a finite range, and the grid was then refused as a singular system (E20k §3).
+    let value_shift = 0.5 * vmin + 0.5 * vmax;
     let value_scale = if range > 0.0 {
         pow2_at_least(range)
     } else if vmin != 0.0 {

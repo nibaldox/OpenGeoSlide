@@ -43,15 +43,15 @@ def solve_tps(points, queries, prec):
         for qx, qy in queries:
             q = (D.from_float(qx), D.from_float(qy))
             out.append(sum(w[i] * phi(p[i], q) for i in range(n)) + w[n] + w[n + 1] * q[0] + w[n + 2] * q[1])
-        return out, constraints
+        return out, constraints, max(D(1), max(abs(x) for x in w))
 
 
 def oracle(points, queries):
-    v100, c100 = solve_tps(points, queries, 100)
-    v150, _ = solve_tps(points, queries, 150)
+    v100, c100, scale = solve_tps(points, queries, 100)
+    v150, _, _ = solve_tps(points, queries, 150)
     for a, b in zip(v100, v150):
         assert abs(a - b) < D(10) ** -60 * max(abs(a), 1), f"100 and 150 digits disagree: {a} vs {b}"
-    assert all(abs(c) < D(10) ** -60 for c in c100), f"P^T w != 0: {c100}"
+    assert all(abs(c) < D(10) ** -60 * scale for c in c100), f"P^T w != 0: {c100}"
     return v100
 
 

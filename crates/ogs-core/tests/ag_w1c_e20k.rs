@@ -201,3 +201,36 @@ fn e20k_sweep_against_the_decimal_oracle() {
     );
     assert!(accepted > 0);
 }
+
+/// E20k §3: the center of the values must not overflow when the data and their range are finite (it did:
+/// `vmin + vmax` was `inf` for `[1e308, 1.2e308]`, and the grid was refused as «singular»). A range that does
+/// overflow is refused with that reason.
+#[test]
+fn e20k_3_huge_values_are_resolved_or_refused_for_the_right_reason() {
+    for (lo, hi) in [(1.0e308, 1.2e308), (-1.2e308, -1.0e308), (9.0e307, 9.5e307)] {
+        let points = vec![
+            [0.0, 0.0, lo],
+            [10.0, 0.0, hi],
+            [0.0, 10.0, hi],
+            [10.0, 10.0, lo],
+            [4.0, 7.0, 0.5 * lo + 0.5 * hi],
+        ];
+        let model = PoreGridModel::build(&spec(points, true))
+            .unwrap_or_else(|e| panic!("[{lo:e}, {hi:e}] is finite data with a finite range: {e}"));
+        let g = model.interpolate(4.0, 7.0).unwrap();
+        assert!((g.value - (0.5 * lo + 0.5 * hi)).abs() <= 1e-9 * (hi - lo));
+    }
+    for (lo, hi) in [(-1.2e308, 1.2e308), (-f64::MAX, f64::MAX)] {
+        let points = vec![
+            [0.0, 0.0, lo],
+            [10.0, 0.0, hi],
+            [0.0, 10.0, hi],
+            [10.0, 10.0, lo],
+        ];
+        let why = PoreGridModel::build(&spec(points, true)).expect_err("the range overflows f64");
+        assert!(
+            why.contains("la grilla 'e20k'") && why.contains("desborda"),
+            "{why}"
+        );
+    }
+}

@@ -118,6 +118,10 @@ def cases():
     # Rejilla regular 5 × 4.
     reg = [(10.0 * i, 10.0 * j, 80.0 - 2.0 * j + 3.0 * ((i - 2) ** 2) * 0.1) for i in range(5) for j in range(4)]
     out.append(case("ORD_regular_5x4", "ord", reg, [(15.0, 15.0), (25.0, 5.0), (60.0, 35.0), (-10.0, 15.0), (20.0, 45.0)], must_accept=True))
+    # --- 4. valores enormes (E20k §3): finitos, con rango finito; antes `vmin + vmax` desbordaba ---
+    for name, lo, hi in [("pos", 1.0e308, 1.2e308), ("neg", -1.2e308, -1.0e308), ("mid", 9.0e307, 9.5e307), ("small_range", 1.7e308, 1.7000001e308)]:
+        pts = [(0.0, 0.0, lo), (10.0, 0.0, lo + 0.25 * (hi - lo)), (0.0, 10.0, lo + 0.5 * (hi - lo)), (10.0, 10.0, hi), (4.0, 7.0, lo + 0.75 * (hi - lo))]
+        out.append(case(f"HUGE_values_{name}", "huge", pts, [(2.5, 7.5), (5.0, 5.0), (8.0, 1.0)]))
     return out
 
 
