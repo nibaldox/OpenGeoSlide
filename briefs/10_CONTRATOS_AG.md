@@ -933,7 +933,7 @@ Contexto: con W1b-g (`c8a298e5`), la fila `pub_grid_S2_13` (Slide2 #13, Cubzac-l
 | motor | 50 | 1,3254160 | +0,87 % |
 | motor | 400 | 1,3248949 | +0,83 % |
 | prototipo X56, presión en el punto medio de la cuerda | 25 | 1,3295432011746582 | igual al motor a 6e-14 |
-| prototipo de la fila, con `u_arc` (presión en el arco bajo x_m) | 30 | 1,3250326 | +0,84 % |
+| prototipo de la fila, con `u_arc` (presión en el arco bajo x_m) | 25 | 1,3250326 | +0,84 % |
 
 Las cifras del motor las midió el coordinador con el CLI del escritor.
 
@@ -949,7 +949,7 @@ Las cifras del motor las midió el coordinador con el CLI del escritor.
    publicadas de círculo fijo (V082a-c, con N ≈ 412).
    - Se aplica el criterio de F10.11: un número de dovelas por fila, elegido donde el piso de la comparación quede
      bajo el criterio.
-   - Con 25 dovelas, el paso de la cuerda al arco ya mueve el FS 0,35 % (de 1,3295 a 1,3249). Con un criterio de 1 %,
+   - Con 25 dovelas, el paso de la cuerda al arco ya mueve el FS 0,34 % (de 1,3295 a 1,3250). Con un criterio de 1 %,
      ese piso no es despreciable.
    - El `rel_tol` sigue en 1 %. La cifra del prototipo se registra con la convención del motor y con N = 400.
 3. **Documentación.** `limitaciones.md` cita las tres cifras, como pasa con las demás filas retenidas o finas:
@@ -983,3 +983,31 @@ Cierra H-A2, B-01 y C-01 de la revisión de W1a (`a85a5aa8`) con W1a-fix (`a0dee
    - una prueba de integración del aviso dentro de una búsqueda (F-obs-3);
    - la navegación de la web lleva a `/water`, porque no hay panel por línea (F-obs-4);
    - H-A5 (aceptar `dry` + `unit_weight_sat` con desembalse) sigue abierta como decisión aparte.
+
+### E20q · Grillas fuera de la envolvente: motivo y conteo en todos los caminos (revisión de W1b-g)
+
+Esta sección cierra los hallazgos G-01 a G-05 de la lente G y H-01 de la lente H sobre W1b-g (`c8a298e5`). Las
+correcciones las hace W1b-int (tareas 6 a 9).
+
+1. **Bases fuera (H-01, G-01).**
+   - Con `outside: "error"`, si todas las bases del bloque analizado caen fuera de la envolvente, el motivo es
+     `pore_grid_outside`, no `AboveGround`. Vale tanto para una superficie fija como para una candidata.
+   - En la búsqueda, esa candidata se cuenta en el mensaje de descartes por la grilla.
+   - `AboveGround` queda reservado para la geometría.
+2. **Consumidores de punto (G-02).**
+   - Cuando un refuerzo que la superficie usa (anclaje o clavo `interface`, pilote) consulta un punto fuera de la
+     envolvente con `outside: "error"`, la superficie es inválida con motivo `pore_grid_outside` y se cuenta en la
+     búsqueda.
+   - El NaN interno (E20d/E20h, «NaN nunca 0») se conserva como mecanismo, pero no puede llegar como `m_alpha` ni
+     como el texto S/D de E15l-11.
+3. **Conteo de extrapolación (G-03).** El aviso `pore_grid_extrapolated` va acompañado del campo opcional
+   `results[].pore_grid_extrapolated_count`, que cuenta las bases consultadas fuera y se omite cuando es 0.
+4. **M2 (G-04).**
+   - `pore_grid_invalid` es una causa de muestra inválida de M2, y está documentada.
+   - Las muestras extrapoladas no llevan aviso por muestra: el aviso va en el resultado determinista.
+5. **Cara E13k (G-05).**
+   - La cuadratura de Simpson es exacta solo si u > 0 en toda la cara o si está presente la línea por defecto.
+   - Si la grilla cruza u = 0 sin línea por defecto, el recorte u < 0 → 0 introduce un quiebre. El error medido es
+     ≤ 5,4e-4 en P_w y 1e-5 en r_v, sin efecto en el FS. Se documenta y no se corrige.
+6. **Fe de erratas de E20o.** La fila del prototipo con `u_arc` es con **N = 25**, no 30 (1,3250326; la lente G lo
+   recalculó). De la cuerda al arco con 25 dovelas, el FS se mueve 0,34 %.
