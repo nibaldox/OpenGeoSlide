@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import type { Point, ProbVariable } from '../../engine/types';
 import type { ModelDoc } from '../types';
 import { validateProbabilistic } from './probabilistic';
+import { openOgsJson } from '../../io/ogsJson';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
@@ -124,19 +125,82 @@ export const CASES: Case[] = [
     message: "las variables 'a' y 'b' apuntan al mismo campo",
     path: '/analysis/probabilistic/variables/1/target',
   },
+  // F10.9: hu, bbar, bbar_fill, las grillas y la fuente de presión no son variables aleatorias; el texto del motor lleva la causa.
+  ...(
+    [
+      ['hu', 'Hu es un dato de la fuente de presión del material y no una variable aleatoria'],
+      ['bbar', 'B̄ es un dato del material y no una variable aleatoria'],
+      ['bbar_fill', 'bbar_fill es una opción del material y no una variable aleatoria'],
+      ['pore_grid', 'las grillas de presión de poros son datos y no variables aleatorias'],
+      ['piezometric', 'la fuente de presión de un material es una elección y no una variable aleatoria (para desplazar una línea usa target.water)'],
+    ] as const
+  ).map(
+    ([param, cause]): Case => ({
+      name: `${param} no es una variable aleatoria (param de un material)`,
+      doc: doc([variable('x', { material: 'm', param })]),
+      verdict: 'reject',
+      message: `el parámetro '${param}' de la variable 'x' no admite variables aleatorias en la versión 0.10: ${cause} (admite: ${ALLOWED})`,
+      path: `${VB}/target/param`,
+    }),
+  ),
+  // La causa va aunque el documento sea de la 0.9 (el motor la fija en «0.10»: son campos de la 0.10).
   {
-    name: 'hu no es una variable aleatoria',
-    doc: doc([variable('x', { material: 'm', param: 'hu' })]),
+    name: 'hu como param en un documento 0.9 lleva la misma causa',
+    doc: doc([variable('x', { material: 'm', param: 'hu' })], (d) => {
+      d.version = '0.9';
+      delete d.water!.piezometrics;
+    }),
     verdict: 'reject',
-    message: `el parámetro 'hu' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
+    message: `el parámetro 'hu' de la variable 'x' no admite variables aleatorias en la versión 0.10: Hu es un dato de la fuente de presión del material y no una variable aleatoria (admite: ${ALLOWED})`,
+    path: `${VB}/target/param`,
+  },
+  // K1-02: un param fuera de alcance nombra la versión del documento.
+  {
+    name: 'phi_r en un documento 0.10 nombra la versión 0.10',
+    doc: doc([variable('x', { material: 'm', param: 'phi_r' })]),
+    verdict: 'reject',
+    message: `el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.10 (admite: ${ALLOWED})`,
     path: `${VB}/target/param`,
   },
   {
-    name: 'bbar no es una variable aleatoria',
-    doc: doc([variable('x', { material: 'm', param: 'bbar' })]),
+    name: 'phi_r en un documento 0.9 sigue nombrando la versión 0.9',
+    doc: doc([variable('x', { material: 'm', param: 'phi_r' })], (d) => {
+      d.version = '0.9';
+      delete d.water!.piezometrics;
+    }),
     verdict: 'reject',
-    message: `el parámetro 'bbar' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
+    message: `el parámetro 'phi_r' de la variable 'x' no admite variables aleatorias en la versión 0.9 (admite: ${ALLOWED})`,
     path: `${VB}/target/param`,
+  },
+  ...(['hu', 'bbar', 'pore_grid', 'pore_grids'] as const).map(
+    (water): Case => ({
+      name: `target.water "${water}" no es una variable aleatoria`,
+      doc: doc([variable('x', { water })]),
+      verdict: 'reject',
+      message: `la variable 'x': el target water solo admite "piezometric_shift" ('${water}' no es una variable aleatoria: hu, B̄ y las grillas son datos)`,
+      path: `${VB}/target`,
+    }),
+  ),
+  {
+    name: 'target.water desconocido, sin causa',
+    doc: doc([variable('x', { water: 'foo' })]),
+    verdict: 'reject',
+    message: 'la variable \'x\': el target water solo admite "piezometric_shift"',
+    path: `${VB}/target`,
+  },
+  {
+    name: 'piezometric "dry" no es una línea',
+    doc: doc([variable('x', { ...WATER, piezometric: 'dry' })]),
+    verdict: 'reject',
+    message: 'la variable \'x\': piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar',
+    path: `${VB}/target/piezometric`,
+  },
+  {
+    name: 'piezometric "dry" sin water.piezometrics: «dry» se dice antes que «no existe»',
+    doc: doc([variable('x', { ...WATER, piezometric: 'dry' })], (d) => delete d.water!.piezometrics),
+    verdict: 'reject',
+    message: 'la variable \'x\': piezometric "dry" no es una línea (es «sin presión»): no hay nada que desplazar',
+    path: `${VB}/target/piezometric`,
   },
 ];
 
@@ -218,5 +282,24 @@ describe.skipIf(!haveEngine)(`F10.9 · el binario OGS_BIN dice lo mismo que la t
       expect(r.verdict, r.out.slice(0, 400)).toBe(c.verdict);
       if (c.message !== undefined) expect(r.message).toBe(c.message);
     });
+  });
+});
+
+// F10.9: `pore_grid`, `hu` y `bbar` sueltos en `target` no son campos del objetivo: el motor los rechaza al leer el documento (serde estricto,
+// nombrando el campo) y el editor al abrirlo (forma estricta de `ogsJson.ts`), antes de la validación de M2.
+describe.each(['pore_grid', 'hu', 'bbar'])('F10.9 · `%s` suelto en target', (key) => {
+  const model = (): unknown => JSON.parse(JSON.stringify(doc([variable('x', { ...WATER, [key]: key === 'pore_grid' ? 'g' : 1 })])));
+
+  it('el editor lo rechaza al abrir y nombra el campo', () => {
+    const r = openOgsJson(JSON.stringify(model()));
+    const unknown = r.issues.filter((i) => i.code === 'io.unknown_field');
+    expect(unknown.map((i) => i.path)).toEqual([`${VB}/target/${key}`]);
+    expect(unknown[0]?.text).toContain(`«${key}»`);
+  });
+
+  it.skipIf(!haveEngine)('el binario OGS_BIN lo rechaza y nombra el campo', () => {
+    const r = engineVerdict(model());
+    expect(r.verdict, r.out.slice(0, 400)).toBe('reject');
+    expect(r.message).toContain(`unknown field \`${key}\``);
   });
 });
