@@ -28,10 +28,13 @@ const CLAY: usize = 0;
 const FILL: usize = 1;
 /// `B̄` of the clay of the base.
 const BBAR: f64 = 0.6;
-/// The fill is a block `x ∈ [10, 30]`, `y ∈ [10, 14]` over a clay of `y ∈ [0, 10]` (`γ = 20`): `Δσv = 80` under it.
+/// The fill is a block `x ∈ [0, 24]`, `y ∈ [10, 14]` over a clay of `y ∈ [0, 10]` (`γ = 20`): `Δσv = 80` under it. Its
+/// right side is a vertex of the model, so each slice is wholly under the fill or wholly beside it.
 const FILL_WEIGHT: f64 = 20.0 * 4.0;
+const FILL_END: f64 = 24.0;
 
-/// A uniform fill over a clay, the circle in the clay (its lowest point is `y = 2`), the default line flat at `level`.
+/// A uniform fill over a clay (a step of 4 m that slides toward `+x`), the circle from the fill through the clay (its
+/// lowest point is `y = 2`), the default line flat at `level`.
 fn base(level: f64) -> Value {
     json!({
         "format": "opengeoslide", "version": "0.10", "units": "SI",
@@ -43,12 +46,12 @@ fn base(level: f64) -> Value {
         ],
         "regions": [
             {"material": "clay", "polygon": [[0,0],[40,0],[40,10],[0,10]]},
-            {"material": "fill", "polygon": [[10,10],[30,10],[30,14],[10,14]]}
+            {"material": "fill", "polygon": [[0,10],[24,10],[24,14],[0,14]]}
         ],
         "water": {"unit_weight": GAMMA_W, "piezometric_line": [[0, level], [40, level]]},
-        "slope": {"direction": "right_to_left"},
+        "slope": {"direction": "left_to_right"},
         "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12,
-                     "surface": {"type": "circle", "xc": 20.0, "yc": 16.0, "r": 14.0}}
+                     "surface": {"type": "circle", "xc": 20.0, "yc": 22.0, "r": 20.0}}
     })
 }
 
@@ -83,24 +86,29 @@ fn mid(s: &Slice) -> (f64, f64) {
     )
 }
 
-/// The definition of F10.5 for one slice of this model: `(initial u from the line with Hu, Δσv)`. The fill is a block
-/// whose sides are vertices of the model, so each slice is wholly under it or wholly beside it.
+/// The definition of F10.5 for one slice of this model: `(initial u from the line with Hu, Δσv)`. `Δσv` is the one of the
+/// clay under the fill (a base in the fill itself, over `y = 10`, has no `B̄`: [`has_bbar`]).
 fn definition(s: &Slice, level: f64, hu: f64, loads: &[(f64, f64, f64)]) -> (f64, f64) {
     let (xm, ym) = mid(s);
     let u0 = GAMMA_W * hu * (level - ym).max(0.0);
-    let fill = if 10.0 < xm && xm < 30.0 {
-        FILL_WEIGHT
-    } else {
-        0.0
-    };
+    let fill = if xm < FILL_END { FILL_WEIGHT } else { 0.0 };
     let load: f64 = loads
         .iter()
         .map(|&(x1, x2, q)| {
             let overlap = s.x_right.min(x2) - s.x_left.max(x1);
-            if overlap > 0.0 { q * overlap / s.width } else { 0.0 }
+            if overlap > 0.0 {
+                q * overlap / s.width
+            } else {
+                0.0
+            }
         })
         .sum();
     (u0, fill + load)
+}
+
+/// The material of the base is the clay (the fill, over `y = 10`, has no `B̄`).
+fn has_bbar(s: &Slice) -> bool {
+    mid(s).1 < 10.0
 }
 
 fn close(a: f64, b: f64, what: &str) {
@@ -116,7 +124,11 @@ fn check_excess(doc: &Value, level: f64, hu: f64, loads: &[(f64, f64, f64)]) -> 
     let (mut with, mut without) = (0, 0);
     for s in soil(&r.slices) {
         let (u0, dsv) = definition(s, level, hu, loads);
-        let excess = if u0 > 0.0 { BBAR * dsv } else { 0.0 };
+        let excess = if u0 > 0.0 && has_bbar(s) {
+            BBAR * dsv
+        } else {
+            0.0
+        };
         close(s.pore_excess, excess, "pore_excess");
         close(s.pore_pressure, u0 + excess, "pore_pressure");
         if excess > 0.0 {
@@ -155,12 +167,16 @@ fn check_excess_no_fill(doc: &Value, level: f64, loads: &[(f64, f64, f64)]) -> (
     let (mut with, mut without) = (0, 0);
     for s in soil(&r.slices) {
         let (u0, dsv) = definition(s, level, 1.0, loads);
-        let fill = if 10.0 < mid(s).0 && mid(s).0 < 30.0 {
+        let fill = if mid(s).0 < FILL_END {
             FILL_WEIGHT
         } else {
             0.0
         };
-        let excess = if u0 > 0.0 { BBAR * (dsv - fill) } else { 0.0 };
+        let excess = if u0 > 0.0 && has_bbar(s) {
+            BBAR * (dsv - fill)
+        } else {
+            0.0
+        };
         close(s.pore_excess, excess, "pore_excess");
         close(s.pore_pressure, u0 + excess, "pore_pressure");
         if excess > 0.0 {
@@ -179,17 +195,19 @@ fn the_fill_and_the_udl_add() {
     doc["loads"] = json!([udl(14.0, 26.0, 30.0, true)]);
     let (with, _) = check_excess(&doc, 6.0, 1.0, &[(14.0, 26.0, 30.0)]);
     assert!(with > 10);
-    // And the load alone adds exactly `B̄·q` on a slice that it covers, over the fill alone.
-    let alone = result(&base(6.0));
-    let both = result(&doc);
-    let covered: Vec<_> = soil(&both.slices)
+    // Under the fill and the load both, `Δσv = 80 + 30`.
+    let r = result(&doc);
+    let both: Vec<_> = soil(&r.slices)
         .into_iter()
-        .zip(soil(&alone.slices))
-        .filter(|(b, _)| b.pore_excess > 0.0 && mid(b).0 > 14.0 && mid(b).0 < 26.0)
+        .filter(|s| mid(s).0 > 14.0 && mid(s).0 < FILL_END && has_bbar(s) && s.pore_excess > 0.0)
         .collect();
-    assert!(covered.len() > 5);
-    for (b, a) in covered {
-        close(b.pore_excess - a.pore_excess, BBAR * 30.0, "the load");
+    assert!(both.len() > 5);
+    for s in both {
+        close(
+            s.pore_excess,
+            BBAR * (FILL_WEIGHT + 30.0),
+            "the fill and the load",
+        );
     }
 }
 
@@ -203,10 +221,14 @@ fn the_fill_weighs_gsat_under_the_line() {
     let mut checked = 0;
     for s in soil(&r.slices) {
         let (xm, _) = mid(s);
-        if !(10.0 < xm && xm < 30.0) {
+        if !(xm < FILL_END && has_bbar(s)) {
             continue;
         }
-        close(s.pore_excess, BBAR * (2.0 * 23.0 + 2.0 * 20.0), "pore_excess");
+        close(
+            s.pore_excess,
+            BBAR * (2.0 * 23.0 + 2.0 * 20.0),
+            "pore_excess",
+        );
         checked += 1;
     }
     assert!(checked > 10);
@@ -253,8 +275,13 @@ fn the_excess_is_added_to_ru() {
     let mut with = 0;
     for s in soil(&r.slices) {
         let (xm, _) = mid(s);
-        let ru_u = 0.3 * s.weight / s.width;
-        let fill = if 10.0 < xm && xm < 30.0 {
+        // `ru` is the clay's; the fill over `y = 10` has none (and the line at 0.5 is under every base).
+        let ru_u = if has_bbar(s) {
+            0.3 * s.weight / s.width
+        } else {
+            0.0
+        };
+        let fill = if xm < FILL_END && has_bbar(s) {
             FILL_WEIGHT
         } else {
             0.0
@@ -331,7 +358,11 @@ fn the_contact_gives_each_candidate_its_own_pressure_with_the_excess() {
     // Without `B̄` the soil above is the weaker one (the rock has the same cohesion and a bigger angle).
     let plain = along(&result(&doc(0.0)));
     assert!(plain.len() > 10, "{} slices on the contact", plain.len());
-    assert!(plain.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    assert!(
+        plain
+            .iter()
+            .all(|s| s.material == 0 && s.pore_excess == 0.0)
+    );
     // With `B̄ = 1` on the rock: its `u` is the initial one (the line at 8, 3 m over the contact) plus `γ·h = 100`.
     let wet = along(&result(&doc(1.0)));
     assert_eq!(wet.len(), plain.len());
@@ -379,7 +410,11 @@ fn the_contact_sees_the_marked_udls() {
     };
     let unmarked = under(&result(&doc(false)));
     assert!(unmarked.len() > 5);
-    assert!(unmarked.iter().all(|s| s.material == 0 && s.pore_excess == 0.0));
+    assert!(
+        unmarked
+            .iter()
+            .all(|s| s.material == 0 && s.pore_excess == 0.0)
+    );
     let marked = under(&result(&doc(true)));
     assert_eq!(marked.len(), unmarked.len());
     for s in &marked {
@@ -502,7 +537,7 @@ fn the_loop_of_sigma_n_reads_the_pressure_with_the_excess() {
 #[test]
 fn the_interface_of_a_reinforcement_reads_the_pressure_with_the_excess() {
     let edit = |d: &mut Value| {
-        d["reinforcements"] = json!([{"type": "geosynthetic", "id": "G1", "x1": 28, "y1": 9, "x2": 12, "y2": 9,
+        d["reinforcements"] = json!([{"type": "geosynthetic", "id": "G1", "x1": 18, "y1": 9, "x2": 1, "y2": 9,
             "application": "passive", "tensile_capacity": 1.0e6, "direction": "axial",
             "pullout": {"model": "interface", "adhesion": 2, "friction_angle": 28, "coverage": 1}}]);
     };
@@ -512,9 +547,18 @@ fn the_interface_of_a_reinforcement_reads_the_pressure_with_the_excess() {
     edit(&mut y);
     // Bases in the zone of the line: the element at `y = 9` is under the line `y = 10` (the zone rule holds).
     let (rx, ry) = (result(&x), result(&y));
-    let cap = |r: &MethodReport| r.reinforcement_forces.iter().map(|f| f.available).sum::<f64>();
+    let cap = |r: &MethodReport| {
+        r.reinforcement_forces
+            .iter()
+            .map(|f| f.available)
+            .sum::<f64>()
+    };
     assert!(!rx.reinforcement_forces.is_empty());
-    close(cap(&rx), cap(&ry), "the capacity of the interface with the excess");
+    close(
+        cap(&rx),
+        cap(&ry),
+        "the capacity of the interface with the excess",
+    );
     // And the excess is what moves it (the same model without `B̄`).
     let mut z = point_base();
     z["materials"][CLAY]["bbar"] = json!(0.0);
@@ -531,7 +575,7 @@ fn the_interface_of_a_reinforcement_reads_the_pressure_with_the_excess() {
 #[test]
 fn the_pile_reads_the_pressure_with_the_excess() {
     let edit = |d: &mut Value| {
-        d["reinforcements"] = json!([{"id": "P1", "type": "pile", "x1": 20.0, "y1": 9.0, "x2": 20.0, "y2": 1.0,
+        d["reinforcements"] = json!([{"id": "P1", "type": "pile", "x1": 12.0, "y1": 9.0, "x2": 12.0, "y2": 1.0,
             "application": "passive", "direction": "angle", "angle": 0.0, "spacing": 1.6,
             "lateral_pressure": {"model": "ito_matsui", "diameter": 0.8, "location": "centroid"}}]);
     };
@@ -579,7 +623,10 @@ fn pore_excess_is_serialized_only_when_it_is_not_zero() {
             }
         }
     }
-    assert!(present > 10 && absent > 5, "{present} present, {absent} absent");
+    assert!(
+        present > 10 && absent > 5,
+        "{present} present, {absent} absent"
+    );
     // Without `B̄` no slice carries the key.
     let mut none = base(6.0);
     none["materials"][CLAY]["bbar"] = json!(0.0);
@@ -615,11 +662,19 @@ fn the_neutral_values_give_the_report_of_the_document_without_them() {
     let mut off = base(6.0);
     off["materials"][FILL]["bbar_fill"] = json!(false);
     off["loads"] = json!([udl(14.0, 26.0, 30.0, false)]);
-    assert_eq!(bytes(&off), bytes(&reference(true)), "excess_pore_pressure: false");
+    assert_eq!(
+        bytes(&off),
+        bytes(&reference(true)),
+        "excess_pore_pressure: false"
+    );
     // A fill that makes excess and no material with `B̄ > 0`.
     let mut nobbar = base(6.0);
     nobbar["materials"][CLAY]["bbar"] = json!(0.0);
-    assert_eq!(bytes(&nobbar), bytes(&reference(false)), "bbar_fill without B̄");
+    assert_eq!(
+        bytes(&nobbar),
+        bytes(&reference(false)),
+        "bbar_fill without B̄"
+    );
     // The mirror of the model with excess gives the same FS (|ΔFS|/FS ≤ 1e-9).
     let fos = |d: &Value| result(d).fos.expect("converges");
     let mut mirror = base(6.0);
@@ -629,12 +684,12 @@ fn the_neutral_values_give_the_report_of_the_document_without_them() {
         let mut m = mirror.clone();
         m["regions"] = json!([
             {"material": "clay", "polygon": [[-40,0],[0,0],[0,10],[-40,10]]},
-            {"material": "fill", "polygon": [[-30,10],[-10,10],[-10,14],[-30,14]]}
+            {"material": "fill", "polygon": [[-24,10],[0,10],[0,14],[-24,14]]}
         ]);
         m["water"]["piezometric_line"] = json!([[-40, 6.0], [0, 6.0]]);
         m["loads"] = json!([udl(-26.0, -14.0, 30.0, true)]);
-        m["slope"]["direction"] = json!("left_to_right");
-        m["analysis"]["surface"] = json!({"type": "circle", "xc": -20.0, "yc": 16.0, "r": 14.0});
+        m["slope"]["direction"] = json!("right_to_left");
+        m["analysis"]["surface"] = json!({"type": "circle", "xc": -20.0, "yc": 22.0, "r": 20.0});
         m
     };
     let (a, b) = (plain, fos(&flipped));

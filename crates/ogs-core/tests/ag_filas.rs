@@ -1305,11 +1305,15 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         let (_, report) = analyze_doc(&base).expect("the base analyzes");
         fos_of(&report, "bishop").expect("bishop")
     };
-    // A field that still needs the physics of a wave (AG-W1a landed: lines, `dry` and `Hu` run; B̄ is AG-W1b).
+    // A field that still needs the physics of a wave (AG-W1a and AG-W1b-b landed: lines, `dry`, `Hu` and B̄ run; the query of
+    // a grid is AG-W1c).
     let hu_half = {
         let mut d = base.clone();
-        d["materials"][0]["bbar"] = json!(0.5);
-        d["materials"][0]["bbar_fill"] = json!(true);
+        d["water"]["pore_grids"] = json!([{
+            "id": "g", "quantity": "pore_pressure", "interpolation": "tin",
+            "points": [[20, 20, 10], [70, 20, 10], [45, 35, 10]]
+        }]);
+        d["materials"][0]["pore_grid"] = json!("g");
         d
     };
     // the same slope with the pool above the ground inside the mass: its report carries the note `water_above_ground`
@@ -1539,8 +1543,8 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Diag,
-        Status::Red("AG-W1b".into()),
-        Status::Red("AG-W1b".into()),
+        Status::Red("AG-W1c".into()),
+        Status::Red("AG-W1c".into()),
         Status::Ok,
         Status::Error(String::new()),
         Status::Ok,
@@ -1550,7 +1554,7 @@ fn the_gates_work_on_rows_the_engine_already_passes() {
         Status::Ok,
         Status::Fail(String::new()),
         Status::Error(String::new()),
-        Status::Red("AG-W1b".into()),
+        Status::Red("AG-W1c".into()),
         Status::Error(String::new()),
         Status::Error(String::new()),
     ];

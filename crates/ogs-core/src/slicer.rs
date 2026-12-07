@@ -1055,6 +1055,7 @@ pub(crate) fn resolve_contact(
     slice: &mut Slice,
     pond: f64,
     kv: f64,
+    udls: &[crate::loads::Udl],
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
 ) {
@@ -1116,7 +1117,7 @@ pub(crate) fn resolve_contact(
                 edges,
                 material: mat,
                 column,
-                udls: &[],
+                udls,
                 piezo: pm.piezometric_y(x),
                 sigma_v: col,
                 u_initial: 0.0,
@@ -1481,9 +1482,9 @@ fn face_side(
 ) -> Option<FaceSide> {
     let mut column = Vec::with_capacity(8);
     let mut scratch = Vec::with_capacity(8);
-    // F10.6: the water of the face is read through the single rule of `u` (`pore::point_water`); the excess of `B̄` on a
-    // face is AG-W1b.
-    crate::pore::guard_consumer(pm, "interslice face");
+    // F10.6: the water of the face is read through the single rule of `u` (`pore::point_water`) and the excess of `B̄`
+    // at each point of the face (F10.5, `pore::face_load` and the weight of the fill above the point).
+    let load_q = crate::pore::face_load(pm, x_in);
     pm.column(x_in, &mut column, &mut scratch);
     let top = match top {
         Some(top) => top,
@@ -1512,6 +1513,8 @@ fn face_side(
     let (mut cohesion_force, mut tan_sum, mut soil, mut water) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let mut sigma_v = 0.0_f64;
+    // F10.5: the weight of the fill (`bbar_fill`) above the interval, the part of `Δσv` that grows with the depth.
+    let mut fill_v = 0.0_f64;
     let mut invalid_shansep = None;
     let mut overburden = 0.0_f64;
     for &(lo, hi, mat) in &intervals {
@@ -1524,6 +1527,10 @@ fn face_side(
             Some(_) => crate::pore::PointWater::None,
             None => crate::pore::point_water(pm, mat, x, x_in),
         };
+        // The excess of `B̄` on this material (F10.5): the `q` of the loads over the face when the material has `B̄`, and
+        // no stage gives it its own `u` (`B̄` and a drawdown exclude each other, E20b §1).
+        let (bbar, fills) = crate::pore::bbar_of(pm, mat);
+        let excess = load_q.filter(|_| bbar > 0.0 && stage_water.is_none());
         // Pieces of constant unit weight, top first: above and below the level of `γsat` when `unit_weight_sat`
         // applies (as in the weight of the slice: the line of the material of the piece), the whole interval otherwise.
         let pieces: [(f64, f64, f64); 2] = match (
@@ -1582,6 +1589,20 @@ fn face_side(
                             crate::pore::PointWater::None => 0.0,
                         },
                     };
+                    // F10.5: the excess of `B̄` at the point, where the initial pressure is positive (E20a §2).
+                    let u = match excess {
+                        Some(q) if u > 0.0 => {
+                            let mut fill_y = fill_v;
+                            for &(p_lo, p_hi, gamma) in &pieces {
+                                let above = p_hi - p_lo.max(y);
+                                if fills && above > 0.0 {
+                                    fill_y += gamma * above;
+                                }
+                            }
+                            u + bbar * (q + fill_y)
+                        }
+                        _ => u,
+                    };
                     let tau = crate::strength::face_tau(m, sigma_v_y - u, y);
                     cohesion_force += tau * step;
                     if matches!(m.law, crate::strength::StrengthLaw::Shansep(_))
@@ -1615,8 +1636,27 @@ fn face_side(
                     water += 0.5 * pm.gamma_w * hu * ((z - p_lo).powi(2) - (z - wet_hi).powi(2));
                 }
             }
+            // F10.5: `∫ Δu dy` of the piece, over the part of it where the initial pressure is positive.
+            if let Some(q) = excess {
+                let zone_hi = match own_water {
+                    crate::pore::PointWater::Ru(ru) if ru > 0.0 => p_hi,
+                    crate::pore::PointWater::Line { z, hu } if hu > 0.0 => z,
+                    _ => f64::NEG_INFINITY,
+                };
+                water += crate::pore::face_piece_force(
+                    bbar,
+                    q + fill_v,
+                    fills.then_some(gamma),
+                    p_lo,
+                    p_hi,
+                    zone_hi,
+                );
+            }
             overburden += sigma_v * len + 0.5 * gamma * len * len;
             sigma_v += gamma * len;
+            if fills {
+                fill_v += gamma * len;
+            }
         }
     }
     Some(FaceSide {

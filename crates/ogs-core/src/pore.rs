@@ -286,6 +286,10 @@ pub(crate) struct PoreModel {
     pub(crate) materials: Vec<Option<MaterialPore>>,
     /// For each `udl` of the load case, in its order: whether it makes excess pore pressure.
     pub(crate) excess_udls: Vec<bool>,
+    /// The `(x1, x2, q)` of the `udl` that make excess pore pressure, for the consumers that read the pressure at a point
+    /// and have no load case at hand (the faces of E13k, the reinforcements): the loads are fixed by the document (no
+    /// probabilistic variable moves them), so these are the very ones of `excess_udls`.
+    pub(crate) marked_udls: Vec<Udl>,
     /// `B̄ > 0` somewhere and something that loads (a `bbar_fill` material or a marked `udl`): the excess is active.
     pub(crate) excess_active: bool,
     /// The weight of a column piece under `γsat` follows the line of its own material (F10.2.5) and not the default
@@ -331,6 +335,18 @@ impl PoreModel {
             .filter_map(|l| match l {
                 Load::Udl(u) => Some(u.excess_pore_pressure()),
                 Load::Line(_) => None,
+            })
+            .collect();
+        let point_udls: Vec<Udl> = model
+            .loads
+            .iter()
+            .filter_map(|l| match l {
+                Load::Udl(u) if u.excess_pore_pressure() => Some(Udl {
+                    x1: u.x1,
+                    x2: u.x2,
+                    q: u.q,
+                }),
+                _ => None,
             })
             .collect();
         let loads_excess =
@@ -388,6 +404,7 @@ impl PoreModel {
             grids,
             materials,
             excess_udls: marked_udls,
+            marked_udls: point_udls,
             excess_active,
             gsat_by_piece,
         }))
@@ -534,10 +551,13 @@ pub(crate) fn material_pressure(
             ..*q
         };
         let excess = excess_pressure(&with_initial, notes);
-        return Ok(BasePressure {
-            u: u0 + excess,
-            excess,
-        });
+        // F10.5: nothing to add means the initial pressure itself, bit for bit (`u0 + 0.0` would turn a `-0.0` into `0.0`).
+        if excess != 0.0 {
+            return Ok(BasePressure {
+                u: u0 + excess,
+                excess,
+            });
+        }
     }
     Ok(BasePressure { u: u0, excess: 0.0 })
 }
@@ -726,14 +746,159 @@ pub(crate) fn piece_level(
     }
 }
 
+/// The weight per unit of width (`Σ γ h`, a stress) of the pieces of the column that belong to a material with `bbar_fill`,
+/// between `y_lo` and `y_hi` (F10.5):
+/// the same pieces and the same `γ`/`γsat` as [`column_stress`] (each piece weighs `γsat` under the line of its own
+/// material, [`piece_level`]), restricted to the materials whose weight makes excess. `x` is where the column stands.
+fn fill_weight(
+    pm: &PreparedModel,
+    pore: &PoreModel,
+    column: &[(f64, f64, usize)],
+    y_lo: f64,
+    y_hi: f64,
+    x: f64,
+) -> f64 {
+    let level = pm.weight_piezometric_y(x);
+    let mut weight = 0.0;
+    for &(lo, hi, mat) in column {
+        if !pore.of(mat).is_some_and(|mp| mp.bbar_fill) {
+            continue;
+        }
+        let lo_c = lo.max(y_lo);
+        let hi_c = hi.min(y_hi);
+        if hi_c <= lo_c {
+            continue;
+        }
+        let m = &pm.materials[mat];
+        weight += match (m.unit_weight_sat, piece_level(pm, mat, x, level)) {
+            (Some(gs), Some(z)) => {
+                let below = (hi_c.min(z) - lo_c).max(0.0);
+                let above = (hi_c - lo_c) - below;
+                gs * below + m.unit_weight * above
+            }
+            _ => m.unit_weight * (hi_c - lo_c),
+        };
+    }
+    weight
+}
+
 /// The excess of pore pressure of `B̄` (F10.5): `Δu = B̄(material of the base)·Δσv`, with `Δσv` the weight of the pieces of
-/// the column of the materials with `bbar_fill` (the same `γ`/`γsat` as the weight of the slice) divided by the width,
-/// plus the `q` of the marked `udl` that act on the slice. It reads the initial `u` of the query for the rule of zone
-/// (no excess where it is ≤ 0, for the user to confirm in E20a). No earthquake, no ponded water, no line loads.
-/// **AG-W1b.**
-fn excess_pressure(q: &BaseQuery, notes: &mut PoreNotes) -> f64 {
-    let _ = (q, notes);
-    todo!("AG-W1b")
+/// the column of the materials with `bbar_fill` (the same `γ`/`γsat` as the weight of the slice: `width·Σγh`) divided by
+/// the width, which is `Σγh` of [`fill_weight`], plus the `q` of the marked `udl` that act on the slice (`q` times the
+/// overlap of the `udl` with the slice, over the width: the vertical load). It reads the initial `u` of the query for the rule of zone (E20a §2): **no excess where it
+/// is ≤ 0**, for the weight of the fill and for the loads alike. No earthquake, no ponded water, no line loads. A material
+/// without `B̄`, a base without initial pressure or a slice without a source of excess give exactly `0`.
+fn excess_pressure(q: &BaseQuery, _notes: &mut PoreNotes) -> f64 {
+    let Some(pore) = q.pm.pore.as_ref() else {
+        return 0.0;
+    };
+    let Some(mp) = pore.of(q.material) else {
+        return 0.0;
+    };
+    // The zone rule reads the initial `u` of the base of the material (a line with its `Hu`, a grid or `ru`).
+    if mp.bbar <= 0.0 || q.u_initial <= 0.0 {
+        return 0.0;
+    }
+    let width = q.edges.width();
+    let mut load = 0.0;
+    for (udl, marked) in q.udls.iter().zip(&pore.excess_udls) {
+        if !*marked {
+            continue;
+        }
+        let overlap = q.edges.x_right.min(udl.x2) - q.edges.x_left.max(udl.x1);
+        if overlap > 0.0 {
+            load += udl.q * overlap;
+        }
+    }
+    let fill = fill_weight(
+        q.pm,
+        pore,
+        q.column,
+        q.edges.y_mid(),
+        q.edges.y_top_mid,
+        q.edges.x_mid(),
+    );
+    if fill == 0.0 && load == 0.0 {
+        return 0.0;
+    }
+    mp.bbar * (fill + load / width)
+}
+
+/// The excess of pore pressure of `B̄` at a point `(x, y)` of the material `material` (F10.5, F10.6), for the consumers
+/// that read the pressure at a point and not at the base of a slice (the `σ′v` of anchors, nails and the pile): the same
+/// rule as [`excess_pressure`] with `Δσv` the weight of the fill above `y` up to `top` plus the `q` of the marked `udl`
+/// whose span holds `x`. `u_initial` is the pressure of the source at the point (the zone rule: nothing where it is ≤ 0).
+/// `0` when the document has no active excess, or the material has no `B̄`.
+pub(crate) fn point_excess(
+    pm: &PreparedModel,
+    material: usize,
+    x: f64,
+    y: f64,
+    u_initial: f64,
+    column: &[(f64, f64, usize)],
+    top: f64,
+) -> f64 {
+    let Some(pore) = pm.pore.as_ref().filter(|p| p.excess_active) else {
+        return 0.0;
+    };
+    let Some(mp) = pore.of(material) else {
+        return 0.0;
+    };
+    if mp.bbar <= 0.0 || u_initial <= 0.0 {
+        return 0.0;
+    }
+    let load: f64 = pore
+        .marked_udls
+        .iter()
+        .filter(|u| u.x1 <= x && x <= u.x2)
+        .map(|u| u.q)
+        .sum();
+    mp.bbar * (fill_weight(pm, pore, column, y, top, x) + load)
+}
+
+/// What the interslice face of E13k needs of the excess of `B̄` (F10.6), at the abscissa `x` just inside the face: the
+/// `q` of the marked `udl` that hold `x`. `None` when the document has no active excess (the face is then the one of
+/// today, bit for bit).
+pub(crate) fn face_load(pm: &PreparedModel, x: f64) -> Option<f64> {
+    let pore = pm.pore.as_ref().filter(|p| p.excess_active)?;
+    Some(
+        pore.marked_udls
+            .iter()
+            .filter(|u| u.x1 <= x && x <= u.x2)
+            .map(|u| u.q)
+            .sum(),
+    )
+}
+
+/// `B̄` of `material` (`0` without the field, or with no active excess) and whether its weight makes excess.
+#[inline]
+pub(crate) fn bbar_of(pm: &PreparedModel, material: usize) -> (f64, bool) {
+    pm.pore
+        .as_ref()
+        .and_then(|p| p.of(material))
+        .map_or((0.0, false), |mp| (mp.bbar, mp.bbar_fill))
+}
+
+/// The force of the excess of `B̄` on a piece of a face, `∫ Δu dy` (the integral of `B̄·Δσv(y)` over the part of the piece
+/// where the initial pressure is positive, `[p_lo, zone_hi]`): `base` is the `Δσv` at the top of the piece (the load and
+/// the weight of the fill above it) and `fill_gamma` the unit weight of the piece when its own weight makes excess (then
+/// `Δσv` grows `γ` per unit of depth inside the piece, from `p_hi`).
+pub(crate) fn face_piece_force(
+    bbar: f64,
+    base: f64,
+    fill_gamma: Option<f64>,
+    p_lo: f64,
+    p_hi: f64,
+    zone_hi: f64,
+) -> f64 {
+    let hi = p_hi.min(zone_hi);
+    if hi <= p_lo || bbar <= 0.0 {
+        return 0.0;
+    }
+    let own = fill_gamma.map_or(0.0, |g| {
+        0.5 * g * ((p_hi - p_lo).powi(2) - (p_hi - hi).powi(2))
+    });
+    bbar * (base * (hi - p_lo) + own)
 }
 
 /// `Σ γ_k h_k` of the column between the base and the ground of a slice (the `σv` of `ru`, and the weight of the slice
@@ -774,22 +939,6 @@ pub(crate) fn column_stress(
     crate::slicer::column_stress(pm, column, edges.y_mid(), edges.y_top_mid, piezo)
 }
 
-/// The consumers of the pore pressure that read a source of the excess of `B̄` (the faces of the interslice strength and
-/// the vertical stress of the reinforcements): the lines, `Hu`, `dry` and `γsat` are read through [`point_water`] and
-/// [`piece_level`] (AG-W1a), but the excess of `B̄` at a point of those consumers is **AG-W1b**: with it active they stop
-/// here, so they never read a pressure without the excess in silence. Without v0.10 fields, or with no active excess, it
-/// does nothing.
-#[inline]
-pub(crate) fn guard_consumer(pm: &PreparedModel, consumer: &'static str) {
-    let Some(pore) = pm.pore.as_ref() else {
-        return;
-    };
-    let _ = consumer;
-    if pore.excess_active {
-        todo!("AG-W1b")
-    }
-}
-
 /// The shift of the line `piezometric` of a probabilistic variable (F10.9): moves the named line and not the default
 /// one, in `y`, so that the pressure (`u`) and the column of `γsat` of the materials that name it follow. A name that is
 /// not a line of the model (the validator rejects it) moves nothing.
@@ -803,6 +952,9 @@ pub(crate) fn shift_named_line(pm: &mut PreparedModel, line_id: &str, dy: f64) {
         }
     }
 }
+
+#[cfg(test)]
+mod bbar_tests;
 
 #[cfg(test)]
 mod tests {

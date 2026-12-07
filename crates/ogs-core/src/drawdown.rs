@@ -928,7 +928,7 @@ fn slice_stage(
     let sliced = crate::slicer::slice_surface_cracked(pm, req.surface, req.n, case, None)
         .map_err(|e| SurfaceError::NoValidSurface(crate::surface_reason(e, req.surface)))?;
     let mut slices = sliced.slices;
-    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv);
+    let ponded = crate::water::apply_ponded(pm, req.surface, &mut slices, case.kv, &case.udls);
     let mut u_clipped = 0_usize;
     if let Some(rule) = &pm.stage_u {
         for s in slices.iter_mut() {

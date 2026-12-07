@@ -7,8 +7,8 @@
 //! - F10.2 to F10.5: one test per rule, with the text of the error;
 //! - E19a.10 (inherited): every new object is read from a JSON object only (`[]` and a positional array are rejected);
 //! - F10.1: a document without the fields, or with only neutral ones, gives the same output in every version;
-//! - the stubs `todo!("AG-W1b")` and `todo!("AG-W1c")` are reached only with a v0.10 field that needs them (these tests
-//!   change when the wave that owns the stub lands; `todo!("AG-W1a")` is gone: lines, `dry` and `Hu` are analyzed).
+//! - the stub `todo!("AG-W1c")` is reached only with a v0.10 field that needs it (this test changes when the wave that
+//!   owns the stub lands; `todo!("AG-W1a")` and `todo!("AG-W1b")` are gone: lines, `dry`, `Hu` and `B̄` are analyzed).
 //!
 //! The rows of acceptance are in `ag_filas.rs`.
 
@@ -941,6 +941,21 @@ fn the_stubs_are_reached_only_with_their_field() {
             "hu auto",
             Box::new(|m| m["materials"][0]["hu"] = json!("auto")),
         ),
+        // AG-W1b-b landed (the excess of `B̄`): a `bbar` with a fill or with a marked `udl` is analyzed.
+        (
+            "bbar with fill",
+            Box::new(|m| {
+                m["materials"][0]["bbar"] = json!(0.5);
+                m["materials"][1]["bbar_fill"] = json!(true);
+            }),
+        ),
+        (
+            "bbar with a marked udl",
+            Box::new(|m| {
+                m["materials"][0]["bbar"] = json!(0.5);
+                m["loads"] = json!([{"type": "udl", "x1": 52.0, "x2": 62.0, "q": 20.0, "excess_pore_pressure": true}]);
+            }),
+        ),
     ];
     for (name, edit) in landed {
         let mut doc = with_version(two_units(), "0.10");
@@ -951,32 +966,14 @@ fn the_stubs_are_reached_only_with_their_field() {
             "{name} must be analyzed, not rejected"
         );
     }
-    let cases: Vec<(&str, &str, Mutation)> = vec![
-        (
-            "bbar with fill",
-            "AG-W1b",
-            Box::new(|m| {
-                m["materials"][0]["bbar"] = json!(0.5);
-                m["materials"][1]["bbar_fill"] = json!(true);
-            }),
-        ),
-        (
-            "bbar with a marked udl",
-            "AG-W1b",
-            Box::new(|m| {
-                m["materials"][0]["bbar"] = json!(0.5);
-                m["loads"] = json!([{"type": "udl", "x1": 52.0, "x2": 62.0, "q": 20.0, "excess_pore_pressure": true}]);
-            }),
-        ),
-        (
-            "a grid",
-            "AG-W1c",
-            Box::new(|m| {
-                m["water"]["pore_grids"] = json!([grid("g1")]);
-                m["materials"][0]["pore_grid"] = json!("g1");
-            }),
-        ),
-    ];
+    let cases: Vec<(&str, &str, Mutation)> = vec![(
+        "a grid",
+        "AG-W1c",
+        Box::new(|m| {
+            m["water"]["pore_grids"] = json!([grid("g1")]);
+            m["materials"][0]["pore_grid"] = json!("g1");
+        }),
+    )];
     for (name, wave, edit) in cases {
         let mut doc = with_version(two_units(), "0.10");
         edit(&mut doc);

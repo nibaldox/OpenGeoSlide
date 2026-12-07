@@ -693,9 +693,8 @@ fn effective_vertical_stress_at(
     scratch: &mut Vec<f64>,
 ) -> Option<f64> {
     let tol = pm.tol();
-    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`); the excess of `B̄` here is
-    // AG-W1b.
-    crate::pore::guard_consumer(pm, "effective vertical stress");
+    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`) plus the excess of `B̄`
+    // there (F10.5, `pore::point_excess`).
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
     let piezo = pm.piezometric_y(x);
@@ -728,14 +727,16 @@ fn effective_vertical_stress_at(
         // E14o-4, the precedence of the slicer: a material with `ru` has `u = ru·σ` and takes no water from a line (neither
         // the one under the ground nor the free water over it); the others take both, with their own line and `Hu`
         // (`dry`: `u = 0`, and the free water still weighs).
-        let sigma_v = match crate::pore::point_water(pm, mat, x, x) {
-            crate::pore::PointWater::Ru(ru) => sigma_soil - ru * sigma_soil,
+        let (sigma_v, u_initial) = match crate::pore::point_water(pm, mat, x, x) {
+            crate::pore::PointWater::Ru(ru) => (sigma_soil - ru * sigma_soil, ru * sigma_soil),
             crate::pore::PointWater::Line { z, hu } => {
                 let u = pm.gamma_w * hu * (z - y).max(0.0);
-                sigma_soil + free_water - u
+                (sigma_soil + free_water - u, u)
             }
-            crate::pore::PointWater::None => sigma_soil + free_water,
+            crate::pore::PointWater::None => (sigma_soil + free_water, 0.0),
         };
+        // F10.5: the excess of `B̄` at the point lowers `σ′v` like the initial pressure does.
+        let sigma_v = sigma_v - crate::pore::point_excess(pm, mat, x, y, u_initial, column, top);
         found = Some(found.map_or(sigma_v, |f: f64| f.min(sigma_v)));
     }
     found
@@ -1500,9 +1501,8 @@ fn pressure_at(
     column: &mut Vec<(f64, f64, usize)>,
     scratch: &mut Vec<f64>,
 ) -> Option<(f64, f64)> {
-    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`); the excess of `B̄` here is
-    // AG-W1b.
-    crate::pore::guard_consumer(pm, "pile pressure");
+    // F10.6: the `u` of the point is the single rule of the pore pressure (`pore::point_water`) plus the excess of `B̄`
+    // there (F10.5, `pore::point_excess`).
     pm.column(x, column, scratch);
     let top = pm.top_at(x)?;
     let tol = pm.tol();
@@ -1544,14 +1544,17 @@ fn pressure_at(
     let sigma = if phi_deg < PHI_ZERO_DEG {
         sigma_total
     } else {
-        match crate::pore::point_water(pm, mat_index, x, x) {
-            crate::pore::PointWater::Ru(ru) => (sigma_total - ru * sigma_total).max(0.0),
+        let (effective, u_initial) = match crate::pore::point_water(pm, mat_index, x, x) {
+            crate::pore::PointWater::Ru(ru) => (sigma_total - ru * sigma_total, ru * sigma_total),
             crate::pore::PointWater::Line { z, hu } => {
                 let u = pm.gamma_w * hu * (z - y).max(0.0);
-                (sigma_total - u).max(0.0)
+                (sigma_total - u, u)
             }
-            crate::pore::PointWater::None => (sigma_total - 0.0).max(0.0),
-        }
+            crate::pore::PointWater::None => (sigma_total - 0.0, 0.0),
+        };
+        // F10.5: the excess of `B̄` at the point lowers `σ′v` like the initial pressure does.
+        (effective - crate::pore::point_excess(pm, mat_index, x, y, u_initial, column, top))
+            .max(0.0)
     };
     Some((c * a1 + sigma * a2, phi_deg))
 }
