@@ -1216,8 +1216,10 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
         )}
         {namedLines.length > 0 && (
           <g data-layer="named-piezometrics">
-            {namedLines.map((l) => {
-              const [lx, ly] = toS(l.line[l.line.length - 1]!);
+            {namedLines.map((l, li) => {
+              // El rótulo va en el extremo derecho de las líneas pares y en el izquierdo de las impares: dos líneas que terminan juntas no se pisan.
+              const atStart = li % 2 === 1;
+              const [lx, ly] = toS(atStart ? l.line[0]! : l.line[l.line.length - 1]!);
               const ext = piezoExtension({ ...shown, water: { piezometric_line: l.line } });
               return (
                 <g key={l.id} data-named-piezometric={l.id}>
@@ -1228,7 +1230,7 @@ export function EditorCanvas({ store, result, surfaceConverged = true, units, on
                       if (!seg) return null;
                       return <polyline key={side} data-named-piezo-extrapolated={side} points={pointsAttr(vp, [...seg])} fill="none" stroke={COLOR_PIEZO} strokeWidth={2} strokeLinecap="round" strokeDasharray="1 5" pointerEvents="none" />;
                     })}
-                  <text data-named-piezometric-label={l.id} x={lx - 4} y={ly - 7} fontSize={12} fill={COLOR_PIEZO} {...HALO_LABEL} textAnchor="end" pointerEvents="none">
+                  <text data-named-piezometric-label={l.id} x={atStart ? lx + 4 : lx - 4} y={ly - 7} fontSize={12} fill={COLOR_PIEZO} {...HALO_LABEL} textAnchor={atStart ? 'start' : 'end'} pointerEvents="none">
                     {l.id}
                   </text>
                 </g>
