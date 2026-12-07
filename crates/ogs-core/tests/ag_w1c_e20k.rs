@@ -110,7 +110,9 @@ fn borehole(dy: f64) -> Vec<[f64; 3]> {
 #[test]
 fn e20k_1_value_centering_sign_inversion_dy_1e_14() {
     let model = PoreGridModel::build(&spec(borehole(1e-14), true));
-    let oracle = 10.031971113494364497559382125753516586564586773010099_f64;
+    let oracle: f64 = "10.031971113494364497559382125753516586564586773010099"
+        .parse()
+        .unwrap();
     judge("k1a", &model, [50.0, -80.0], oracle, 100.0).unwrap();
 }
 
@@ -118,7 +120,9 @@ fn e20k_1_value_centering_sign_inversion_dy_1e_14() {
 #[test]
 fn e20k_1_value_centering_sign_inversion_dy_1e_15() {
     let model = PoreGridModel::build(&spec(borehole(1e-15), true));
-    let oracle = -4.956039718945244480588725572186433278241399030713672_f64;
+    let oracle: f64 = "-4.956039718945244480588725572186433278241399030713672"
+        .parse()
+        .unwrap();
     judge("k1b", &model, [50.0, -110.0], oracle, 100.0).unwrap();
 }
 
@@ -137,7 +141,9 @@ fn e20k_2_polynomial_block_uses_the_low_part_of_the_coordinates() {
     ];
     let range = fv(1100.0, 1100.0) - 512.0;
     let model = PoreGridModel::build(&spec(p, true));
-    let oracle = 512.12439094045200826315860033218789837006206404123345_f64;
+    let oracle: f64 = "512.12439094045200826315860033218789837006206404123345"
+        .parse()
+        .unwrap();
     judge("k2", &model, [-200000.0, 200000.0], oracle, range).unwrap();
 }
 
