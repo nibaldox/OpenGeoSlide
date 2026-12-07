@@ -709,7 +709,8 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   cualquier otra fuente de presión de poros con desembalse (`ru`, `hu`, grillas, líneas propias, `bbar_fill`,
   `excess_pore_pressure`, sismo, refuerzos, grieta, Janbu), que se rechaza con nombre. Un material `piezometric: "dry"` está
   seco en todas las etapas (con Bishop, Spencer, Morgenstern-Price y en las búsquedas), pero con `unit_weight_sat` se rechaza
-  hasta que llegue la regla de peso de F10.2.5, y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
+  porque la regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry`
+  pesa γ, F10.2.5; levantar el rechazo es una decisión aparte), y no lleva `drawdown` ni `bbar` (E20c §3: un material seco no tiene presión
   retenida ni resistencia no drenada).
 - **Restricciones preventivas del desembalse (E20c):** un material con `drawdown` no lleva `joints` ni `anisotropy` (E20c §2):
   la junta o el modificador decidirían la resistencia drenada de la etapa 1 y quedarían fuera de la resistencia no drenada de
