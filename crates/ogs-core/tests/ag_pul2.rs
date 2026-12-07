@@ -1,0 +1,195 @@
+//! AG-PUL2: the polish after the integration of W1b-int (reviews K, J, F and H, low findings; `briefs/AG_PUL2.md`).
+//!
+//! - K-01: the cycle `clear`/`take` of `pore::POINT_FAILURE` (a failure of a point query of one candidate or one analysis never
+//!   reaches the next one), through a search whose candidates have the anchor inside and outside of the grid, interleaved, and
+//!   through an M2 and two analyses in a row on the same thread.
+//! - K-02: the bisection of `GridWater::excess_force` (in `pore_w1b_g_tests`, as a unit test of the crate).
+//! - K-03, K-04: the message of the pile names the grid by its id; the counts of the message of a search agree in number.
+//! - J-obs-3: the documentation says that the error of the face E13k is a measure and not a bound.
+//! - F-obs-3: the note `piezometric_line_extended` in a search counts only the critical surface.
+//! - Message of a search whose ranges `entry`/`exit` generate no candidate.
+
+use ogs_core::model::Model;
+use ogs_core::report::{AnalysisReport, MethodReport};
+use ogs_core::{OgsError, analyze};
+use serde_json::{Value, json};
+
+const GW: f64 = 9.81;
+
+fn model(doc: &Value) -> Model {
+    serde_json::from_value(doc.clone())
+        .unwrap_or_else(|e| panic!("the document does not parse: {e}\n{doc}"))
+}
+
+fn run(doc: &Value) -> Result<AnalysisReport, OgsError> {
+    analyze(&model(doc))
+}
+
+fn report(doc: &Value) -> MethodReport {
+    run(doc)
+        .unwrap_or_else(|e| panic!("the analysis failed: {e}\n{doc}"))
+        .results
+        .remove(0)
+}
+
+/// The evaluated and valid candidates of the search of a report.
+fn search_counts(r: &MethodReport) -> (usize, usize) {
+    let v = serde_json::to_value(r).unwrap();
+    let get = |k: &str| {
+        v["search"][k]
+            .as_u64()
+            .expect("the search reports its counts") as usize
+    };
+    (get("evaluated"), get("valid"))
+}
+
+// ---------------------------------------------------------------------------------------------------------- K-01
+
+/// A slope of 20 over a rock (the model of `ag_w1b_g_grid`), every material over the grid `g` of the line `y = 6 + x/6`
+/// (`pore_pressure`, planes) that covers `x ∈ [0, hull]`, and an `interface` anchor from `(36, 12)` to `(15, 12)`: its head
+/// is at `x = 36`, outside the hull when `hull < 36`, so a candidate whose arc crosses the anchor reads the grid outside.
+fn anchored(hull: f64) -> Value {
+    let mut d = json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [
+            {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 19.0,
+             "cohesion": 5.0, "friction_angle": 30.0, "pore_grid": "g"},
+            {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+             "cohesion": 40.0, "friction_angle": 38.0, "pore_grid": "g"}
+        ],
+        "regions": [
+            {"material": "soil", "polygon": [[0,10],[10,10],[30,20],[60,20],[60,5],[0,5]]},
+            {"material": "rock", "polygon": [[0,0],[60,0],[60,5],[0,5]]}
+        ],
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12}
+    });
+    let pts: Vec<Value> = [0.0, hull]
+        .iter()
+        .flat_map(|&x| {
+            [-10.0, 0.0, 5.0, 10.0, 20.0, 25.0].map(|y| json!([x, y, GW * (6.0 + x / 6.0 - y)]))
+        })
+        .collect();
+    d["water"] = json!({"unit_weight": GW, "pore_grids": [{"id": "g", "quantity": "pore_pressure",
+        "interpolation": "tin", "outside": "error", "points": pts}]});
+    d["reinforcements"] = json!([{"type": "anchor", "id": "a1", "x1": 36.0, "y1": 12.0, "x2": 15.0, "y2": 12.0,
+        "application": "passive", "tensile_capacity": 1.0e6, "direction": "axial",
+        "pullout": {"model": "interface", "adhesion": 2, "friction_angle": 28, "coverage": 1}}]);
+    d
+}
+
+/// K-01, the search of the review: entries in `[20, 30]`, exits in `[0, 12]`. Some candidates cross the anchor (a point that
+/// the grid answers when the hull covers it), the others do not touch it.
+fn mixed_search(hull: f64, refine: bool) -> Value {
+    let mut d = anchored(hull);
+    d["analysis"]["search"] = json!({"type": "circular_entry_exit", "entry": [20.0, 30.0], "exit": [0.0, 12.0],
+        "n_entry": 3, "n_exit": 4, "n_radius": 4, "refine": refine});
+    d
+}
+
+/// The evaluated and valid candidates of a search, also when it has no valid surface (they are in the message then).
+fn counts_of(doc: &Value) -> (usize, usize) {
+    match run(doc) {
+        Ok(mut r) => search_counts(&r.results.remove(0)),
+        Err(OgsError::NoValidSurface(msg)) => {
+            let inner = msg.split('(').nth(1).unwrap_or_else(|| panic!("{msg}"));
+            let mut it = inner.split_whitespace();
+            let e = it
+                .next()
+                .and_then(|t| t.parse().ok())
+                .unwrap_or_else(|| panic!("{msg}"));
+            let v = it
+                .nth(1)
+                .and_then(|t| t.parse().ok())
+                .unwrap_or_else(|| panic!("{msg}"));
+            (e, v)
+        }
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// The circle of the fixed surface of the anchor: it crosses the anchor at `x ≈ 21.7`.
+fn fixed(hull: f64) -> Value {
+    let mut d = anchored(hull);
+    d["analysis"]["surface"] = json!({"type": "circle", "xc": 10.0, "yc": 38.0, "r": 28.5});
+    d
+}
+
+/// The M2 of the review (`h19_m2_search_hull25`): a search by sample over a grid that ends at `x = 25`.
+fn m2_search(hull: f64) -> Value {
+    let mut d = mixed_search(hull, false);
+    d["analysis"]["search"]["n_radius"] = json!(3);
+    d["analysis"]["probabilistic"] = json!({
+        "variables": [{"id": "c", "target": {"material": "soil", "param": "cohesion"}, "dist": "normal", "sd": 2.0, "min": 0.0}],
+        "reliability": {"method": "monte_carlo", "samples": 20, "seed": 3, "mode": "search_per_sample"}});
+    d
+}
+
+/// K-01, M1 of the review (without the `clear` of the search): the counts of a search whose candidates have the anchor inside and
+/// outside of the grid, interleaved, are exact. A candidate that crosses the anchor reads the grid at its head (`x = 36`): with
+/// the hull `x ≤ 33` it is discarded for `pore_grid_outside`; the others are valid. The review measured 1816 evaluated and 1235
+/// valid (FS 2.03931039); without the `clear` 8 valid candidates were lost to the state that an earlier candidate left on the
+/// thread (1227). The discards are the evaluated minus the valid, and the grid alone explains the gap with the full hull.
+#[test]
+fn k01_a_search_with_anchors_inside_and_outside_counts_its_candidates_exactly() {
+    let r = report(&mixed_search(33.0, true));
+    assert_eq!(search_counts(&r), (1816, 1235));
+    let fos = r.fos.expect("the search converges");
+    assert!((fos - 2.039310391470561).abs() < 1e-9, "{fos}");
+    // The same candidates (no refinement: the sets of candidates are equal) with a hull that covers the head of the anchor: the
+    // candidates that the short hull discards are valid, and nothing else changes.
+    let short = counts_of(&mixed_search(33.0, false));
+    let full = counts_of(&mixed_search(60.0, false));
+    assert_eq!(short, (160, 49));
+    assert_eq!(full, (160, 106));
+    // And the exact count of the discards for the grid, when every candidate has the anchor outside (the message of a search
+    // without a valid surface says it): the hull `x ≤ 4` leaves every anchor head outside (`k06` of the review).
+    let msg = match run(&mixed_search(4.0, true)) {
+        Err(OgsError::NoValidSurface(msg)) => msg,
+        other => panic!("{:?}", other.map(|_| "un informe")),
+    };
+    assert!(msg.contains("; 109 quedan fuera"), "{msg}");
+}
+
+/// K-01: what a thread did before does not change a search. The thread of the test runs an analysis that leaves failures of point
+/// queries (a search over a grid that does not cover the anchor, and a fixed surface that does not) and then the search again:
+/// the counts are those of the search on a thread that is new.
+#[test]
+fn k01_a_search_on_a_dirty_thread_gives_the_counts_of_a_new_one() {
+    let on_a_new_thread = std::thread::spawn(|| counts_of(&mixed_search(33.0, true)))
+        .join()
+        .unwrap();
+    assert_eq!(on_a_new_thread, (1816, 1235));
+    for dirt in [fixed(33.0), mixed_search(4.0, true), fixed(36.0)] {
+        let _ = run(&dirt);
+        assert_eq!(counts_of(&mixed_search(33.0, true)), on_a_new_thread);
+    }
+}
+
+/// K-01, M2 of the review (without the `clear` of the fixed surface): in an M2 by sample, the surface that the search of each
+/// sample finds is analyzed again on a fixed surface, and a failure that the search left on the thread made it invalid
+/// (`pore_grid_outside`; a model that converges came out as `NoValidSurface` with the hulls 20 and 25). The hull 25 ends before
+/// the head of the anchor (`x = 36`), so a part of the candidates is discarded and the rest, which the anchor does not cross,
+/// gives the 20 samples.
+#[test]
+fn k01_an_m2_with_a_search_per_sample_is_not_dirtied_by_the_discards_of_the_search() {
+    for hull in [20.0, 25.0] {
+        let r = run(&m2_search(hull)).unwrap_or_else(|e| panic!("hull {hull}: {e}"));
+        let v = serde_json::to_value(&r).unwrap();
+        let res = &v["probabilistic"]["reliability"]["results"][0];
+        assert_eq!(res["status"], "converged", "hull {hull}: {res}");
+        assert_eq!(res["n_valid"], 20, "hull {hull}");
+        assert_eq!(res["n_failed"], 0, "hull {hull}");
+        assert_eq!(res["failures"], json!([]), "hull {hull}");
+        if hull == 25.0 {
+            let mean = res["fos"]["mean"].as_f64().unwrap();
+            assert!((mean - 2.4398940445322976).abs() < 1e-9, "{mean}");
+        }
+    }
+    // Two analyses in a row on the same thread: the fixed surface after the M2 is the one of a new thread.
+    let on_a_new_thread = std::thread::spawn(|| report(&fixed(60.0)).fos)
+        .join()
+        .unwrap();
+    let _ = run(&m2_search(25.0));
+    assert_eq!(report(&fixed(60.0)).fos, on_a_new_thread);
+}
