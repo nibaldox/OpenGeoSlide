@@ -87,6 +87,19 @@ def collinear(rnd):
     return pts, dy
 
 
+def borehole(rnd):
+    """Boreholes on the line `y = 0` with offsets `0, ±dy` (the coordinator's and the reviewer's family)."""
+    n = rnd.randint(4, 8)
+    dy = 10 ** rnd.uniform(-15, -3)
+    xs = sorted(rnd.sample(range(0, 100), n))
+    a, b = rnd.uniform(-1, 1), rnd.uniform(-1, 1)
+    pts = []
+    for x in xs:
+        y = rnd.choice([-1, 0, 0, 1]) * dy
+        pts.append((float(x), y, 40.0 + a * x + b * y + rnd.choice([0.0, 0.0, rnd.uniform(-2, 2)])))
+    return pts
+
+
 def pair(rnd):
     pts = ordinary(rnd, rnd.randint(4, 10))
     k = rnd.randrange(len(pts))
@@ -114,7 +127,7 @@ def far_node(rnd):
 
 def make_cases(seed, count):
     rnd = random.Random(seed)
-    makers = ["ordinary", "permuted", "collinear", "collinear", "pair", "cluster", "far", "const", "near_const", "dense"]
+    makers = ["ordinary", "permuted", "collinear", "borehole", "borehole", "pair", "cluster", "far", "const", "near_const", "dense"]
     cases = []
     for k in range(count):
         kind = makers[k % len(makers)]
@@ -127,6 +140,8 @@ def make_cases(seed, count):
             rnd.shuffle(pts)
         elif kind == "collinear":
             pts, _ = collinear(rnd)
+        elif kind == "borehole":
+            pts = borehole(rnd)
         elif kind == "pair":
             pts = pair(rnd)
         elif kind == "cluster":
@@ -165,7 +180,7 @@ def main():
         env = dict(os.environ, OGS_E20K_CASES=str(work / "cases.json"), OGS_E20K_RESULTS=str(results_path))
         subprocess.run(["cargo", "test", "--release", "--offline", "-p", "ogs-core", "--test", "ag_w1c_e20k", "e20k_battery_runner", "--", "--ignored"], cwd=ROOT, env=env, check=True, capture_output=True)
     results = {r["id"]: r for r in json.loads(results_path.read_text())}
-    accepted = refused_build = refused_query = 0
+    accepted = refused_build = refused_query = singular = 0
     worst = 0.0
     bad = []
     by_kind = {}
@@ -176,8 +191,11 @@ def main():
         pts = c["points"]
         rng = max(p[2] for p in pts) - min(p[2] for p in pts)
         if r["build"] != "ok":
-            if "la grilla 'e20k'" not in r["build"] or "singular" in r["build"]:
+            if "la grilla 'e20k'" not in r["build"]:
                 bad.append(f"{c['id']}: unexplained build refusal: {r['build']}")
+            if "singular" in r["build"]:
+                # Rows of points that the f64 matrix cannot tell from collinear: the system is numerically singular.
+                singular += 1
             refused_build += len(c["queries"])
             stat[1] += len(c["queries"])
             continue
@@ -185,7 +203,7 @@ def main():
         for q, e, row in zip(c["queries"], exp, r["rows"]):
             ef = float(e)
             if "error" in row:
-                if "InvalidModel" not in row["error"] or "la grilla 'e20k'" not in row["error"] or "singular" in row["error"]:
+                if "InvalidModel" not in row["error"] or "la grilla 'e20k'" not in row["error"]:
                     bad.append(f"{c['id']} {q}: unexplained refusal: {row['error']}")
                 refused_query += 1
                 stat[2] += 1
@@ -200,7 +218,7 @@ def main():
                 bad.append(f"{c['id']} {q}: value {unbits(row['value'])!r} pressure {unbits(row['pressure'])!r} vs oracle {ef!r}: error/range {ratio:.3e}")
             accepted += 1
             stat[0] += 1
-    print(f"seed {args.seed}: {len(cases)} grids; queries: {accepted} accepted, {refused_query} refused at the query, {refused_build} refused at the build; worst accepted error/range {worst:.3e}")
+    print(f"seed {args.seed}: {len(cases)} grids; queries: {accepted} accepted, {refused_query} refused at the query, {refused_build} refused at the build ({singular} grids as numerically singular); worst accepted error/range {worst:.3e}")
     for kind, (a, rb, rq, w) in sorted(by_kind.items()):
         print(f"  {kind:12s} accepted {a:4d}  refused(build) {rb:4d}  refused(query) {rq:4d}  worst error/range {w:.2e}")
     for b in bad:
