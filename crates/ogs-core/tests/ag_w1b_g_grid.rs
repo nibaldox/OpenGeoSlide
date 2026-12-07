@@ -529,7 +529,7 @@ fn extrapolate_is_declared_with_a_note() {
 /// when it is 0, so a report without extrapolation is the one of today byte for byte.
 #[test]
 fn the_report_counts_the_extrapolated_bases() {
-    let json = |d: &Value| serde_json::to_value(&report(d)).unwrap();
+    let json = |d: &Value| serde_json::to_value(report(d)).unwrap();
     let extrapolated = json(&narrow(20.0, 50.0, "extrapolate", "tps"));
     let count = extrapolated["pore_grid_extrapolated_count"]
         .as_u64()
@@ -650,7 +650,7 @@ fn a_search_counts_the_candidate_whose_bases_are_all_outside() {
     let mut full = narrow(-5.0, 65.0, "error", "tin");
     one_candidate(&mut full);
     let ok = run(&full).expect("the candidate is valid with the full hull");
-    assert_eq!(ok.results[0].fos.is_some(), true);
+    assert!(ok.results[0].fos.is_some());
     let mut d = narrow(0.0, 10.0, "error", "tin");
     one_candidate(&mut d);
     let msg = expect_no_valid_surface(run(&d));
@@ -679,6 +679,57 @@ fn the_count_of_a_search_has_every_candidate_that_only_the_grid_discards() {
         k >= valid_full,
         "K = {k} of {evaluated} but {valid_full} are valid with the full hull: {msg}"
     );
+}
+
+/// Review H (H-02): the probe of the mutation that clips the head before converting. The whole model is under the datum
+/// (`y ∈ [−25, −5]`) and the grid is the constant total head `H = −5`, which is the default line at `y = −5`: the base has
+/// `u = γw·(−5 − y)`. Clipping `H` at 0 first made the pressure `γw·(0 − y)` (FS 1.1802 against 2.5231 of the probe).
+#[test]
+fn a_negative_total_head_is_converted_before_the_clip() {
+    let model = || {
+        let mut d = json!({
+            "format": "opengeoslide", "version": "0.10", "units": "SI",
+            "materials": [
+                {"id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 19.0,
+                 "cohesion": 5.0, "friction_angle": 30.0},
+                {"id": "rock", "name": "Rock", "model": "mohr_coulomb", "unit_weight": 24.0,
+                 "cohesion": 40.0, "friction_angle": 38.0}
+            ],
+            "regions": [
+                {"material": "soil", "polygon": [[0,-15],[10,-15],[30,-5],[60,-5],[60,-20],[0,-20]]},
+                {"material": "rock", "polygon": [[0,-25],[60,-25],[60,-20],[0,-20]]}
+            ],
+            "slope": {"direction": "right_to_left"},
+            "analysis": {"methods": ["bishop"], "slices": 40, "tolerance": 1e-12,
+                         "surface": {"type": "circle", "xc": 30.0, "yc": 13.0, "r": 34.0}}
+        });
+        d["water"] = json!({"unit_weight": GW, "pore_grids": [{"id": "g", "quantity": "total_head",
+            "interpolation": "tin", "outside": "error",
+            "points": [[0, -26, -5], [60, -26, -5], [0, -4, -5], [60, -4, -5]]}]});
+        for m in d["materials"].as_array_mut().unwrap() {
+            m["pore_grid"] = json!("g");
+        }
+        d
+    };
+    // (The twin with a default line at `y = −5` is not comparable: it makes ponded water over the left of the ground.)
+    let r = report(&model());
+    let mut with_pressure = 0;
+    for s in r.slices.iter().filter(|s| s.weight > 0.0) {
+        let y_mid = 0.5 * (s.y_base_left + s.y_base_right);
+        let expected = GW * (-5.0 - y_mid).max(0.0);
+        assert!(
+            (s.pore_pressure - expected).abs() <= 1e-9 * expected.max(1.0),
+            "u = {} against γw·(H − y) = {expected}",
+            s.pore_pressure
+        );
+        if expected > 0.0 {
+            with_pressure += 1;
+        }
+    }
+    assert!(with_pressure > 10, "{with_pressure} bases with pressure");
+    // The factor of safety of the probe (2.5231; clipping the head first gave 1.1802).
+    let fos = r.fos.expect("the grid converges");
+    assert!((fos - 2.5231).abs() < 5e-4, "{fos}");
 }
 
 // ------------------------------------------------------------------ point consumers outside the hull (review G, G-02)

@@ -186,6 +186,41 @@ fn a_negative_pressure_is_clipped_to_zero() {
     close(query(&pm, 10.0, 12.0, 1.0).0.unwrap(), GW * 4.0);
 }
 
+/// F10.4, review H (H-02): the clip `u < 0 → 0` comes **after** the conversion. A `total_head` that is itself negative (`H = −5`,
+/// a model under the datum) with the base at `y = −10` is `u = γw·(H − y) = 5·γw`; clipping the head before converting
+/// (`max(H, 0) = 0`) would give `10·γw`. Where the converted pressure is negative the result is `+0`, not `−0`.
+#[test]
+fn the_clip_is_after_the_conversion_with_a_negative_head() {
+    for interpolation in ["tin", "tps"] {
+        let pm = prepared(&doc(
+            grid(
+                "total_head",
+                interpolation,
+                "error",
+                corners(0.0, 40.0, -20.0, 0.0, |_, _| -5.0),
+            ),
+            false,
+        ));
+        let u = query(&pm, 10.0, 12.0, -10.0).0.unwrap();
+        close(u, 5.0 * GW);
+        assert!(
+            (u - 10.0 * GW).abs() > 1.0,
+            "{interpolation}: the head was clipped before the conversion"
+        );
+        // Over the head (`y = −3`, `H − y = −2`) the pressure is clipped to `+0`.
+        let clipped = query(&pm, 10.0, 12.0, -3.0).0.unwrap();
+        assert_eq!(clipped, 0.0, "{interpolation}");
+        assert!(
+            clipped.is_sign_positive(),
+            "{interpolation}: the clip gives +0, not -0"
+        );
+        // Exactly at the head: `H − y = 0` is `+0` too (`γw·(−5 − (−5)) = +0`).
+        let at_head = query(&pm, 10.0, 12.0, -5.0).0.unwrap();
+        assert_eq!(at_head, 0.0);
+        assert!(at_head.is_sign_positive());
+    }
+}
+
 // ------------------------------------------------------------------------------- the rule of the default line
 
 /// F10.4: with a default line, over it `u = 0` and under it the grid (the rule of Slide2 with a Water Table); without one,
@@ -460,6 +495,47 @@ fn a_grid_at_a_point_gives_its_pressure_and_never_a_silent_zero() {
         true,
     ));
     close(at(&pm).u_at(9.0), p(20.0, 9.0));
+}
+
+/// Review H (H-03): the integral of a face over a grid is exact for a field that is linear in `y`, where the trapezoid is exact
+/// too, so that case does not tell Simpson from the trapezoid. With a quadratic in `y` (`v = 20 + 0.01x + 2y + 0.02y²`, a `tps` grid
+/// of 5 × 5) the integral over `[0, 8]` agrees with a fine reference (Simpson of 8192 panels of `u_at`) to 1e-6: Simpson of 32
+/// panels is at 2.2e-9 and the trapezoid at 5.3e-6.
+#[test]
+fn the_integral_of_a_face_is_simpson_and_not_the_trapezoid() {
+    let v = |x: f64, y: f64| 20.0 + 0.01 * x + 2.0 * y + 0.02 * y * y;
+    let points: Vec<Value> = [0.0, 10.0, 20.0, 30.0, 40.0]
+        .into_iter()
+        .flat_map(|x| {
+            [0.0, 2.0, 4.0, 6.0, 8.0]
+                .into_iter()
+                .map(move |y| json!([x, y, v(x, y)]))
+        })
+        .collect();
+    let pm = prepared(&doc(
+        grid("pore_pressure", "tps", "error", json!(points)),
+        false,
+    ));
+    let w = match point_water(&pm, 0, 20.0, 20.0) {
+        PointWater::Grid(g) => g,
+        other => panic!("{other:?}"),
+    };
+    // The reference: Simpson of 8192 panels on the very same `u_at` (the spline, whatever it is between the nodes).
+    let (lo, hi, n) = (0.0, 8.0, 8192);
+    let h = (hi - lo) / n as f64;
+    let reference: f64 = (0..n)
+        .map(|i| {
+            let a = lo + i as f64 * h;
+            h / 6.0 * (w.u_at(a) + 4.0 * w.u_at(a + 0.5 * h) + w.u_at(a + h))
+        })
+        .sum();
+    let got = w.integral(lo, hi);
+    assert!(reference.is_finite() && reference > 100.0, "{reference}");
+    let error = (got - reference).abs() / reference;
+    assert!(
+        error <= 1e-6,
+        "relative error {error:e} against the fine reference ({got} / {reference})"
+    );
 }
 
 /// A material without a grid keeps `point_water` as it was (a line or `ru`): the grid does not leak into the others.
