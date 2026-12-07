@@ -1615,14 +1615,7 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
     for &i in &big {
         is_big[i] = true;
     }
-    // The perturbation of the double-double floor applied to the weights: `‖E·x‖∞`, with `E` on the kernel block.
-    let mut floor_norm = 0.0_f64;
-    for i in 0..n {
-        let row: f64 = (0..n)
-            .map(|j| (DD_FLOOR_ABS + DD_FLOOR_REL * a[i * m + j].abs()) * weights[j].abs())
-            .sum();
-        floor_norm = floor_norm.max(row);
-    }
+    let floor_norm = floor_norm_of(xy, &weights);
     Ok(Kernel::Tps(Box::new(Spline {
         weights,
         weights_lo,
@@ -1643,6 +1636,24 @@ fn tps_solve(xy: &[[f64; 2]], points: &[[f64; 3]], id: &str) -> Result<Kernel, S
         big,
         is_big,
     })))
+}
+
+/// The perturbation of the double-double floor applied to the weights: `‖E·x‖∞`, with `E` on the kernel block,
+/// `|Eᵢⱼ| ≤ DD_FLOOR_ABS + DD_FLOOR_REL·|Mᵢⱼ|` and `M` the kernel matrix **as assembled** (before the factorization:
+/// the array that holds `M` holds `L` and `U` afterwards, with permuted rows, and an earlier version read those, E20k
+/// §3). It is recomputed from the coordinates, with the symmetry, instead of keeping a copy of the matrix.
+fn floor_norm_of(xy: &[[f64; 2]], weights: &[f64]) -> f64 {
+    let n = xy.len();
+    let mut rows = vec![0.0_f64; n];
+    for i in 0..n {
+        rows[i] += DD_FLOOR_ABS * weights[i].abs();
+        for j in i + 1..n {
+            let e = DD_FLOOR_ABS + DD_FLOOR_REL * kernel_tps(xy[i], xy[j]).abs();
+            rows[i] += e * weights[j].abs();
+            rows[j] += e * weights[i].abs();
+        }
+    }
+    rows.into_iter().fold(0.0_f64, f64::max)
 }
 
 /// `a + b` of two `f64` vectors as double-double (`hi`, `lo`): the sums are exact.
@@ -3054,6 +3065,74 @@ mod tests {
             let hull = convex_hull(&xy).unwrap();
             let mesh = build_mesh(&xy, &hull).expect("the triangulation is built");
             assert!(mesh.is_delaunay(&xy).expect("decided"));
+        }
+    }
+    /// E20k §3: `‖E·x‖∞` uses the kernel matrix as assembled, not the array that holds `L` and `U` after the
+    /// factorization (which is what it read: other numbers, in permuted rows). The reference computes the kernel
+    /// from its definition `r²·ln r` with no symmetry and no factorization; the second assertion shows that the
+    /// factors do give another norm on these grids, so that the first one tells the two readings apart.
+    #[test]
+    fn the_floor_perturbation_is_taken_from_the_assembled_matrix_not_from_its_factors() {
+        for (n, seed) in [(8_usize, 11_u64), (20, 12), (40, 13), (7, 14)] {
+            let mut r = Lcg(seed);
+            let points: Vec<[f64; 3]> = (0..n)
+                .map(|k| {
+                    [
+                        r.next(0, 100_000) as f64 / 1000.0,
+                        r.next(0, 40_000) as f64 / 1000.0,
+                        100.0 - 0.5 * k as f64 + r.next(0, 1000) as f64 / 100.0,
+                    ]
+                })
+                .collect();
+            let xy = normalize(&points).unwrap();
+            let Kernel::Tps(s) = tps_solve(&xy, &points, "floor").unwrap() else {
+                panic!("a tps kernel");
+            };
+            let phi = |i: usize, j: usize| {
+                let (dx, dy) = (s.xy[i][0] - s.xy[j][0], s.xy[i][1] - s.xy[j][1]);
+                let r = (dx * dx + dy * dy).sqrt();
+                if r == 0.0 { 0.0 } else { r * r * r.ln() }
+            };
+            let m = n + 3;
+            let row = |i: usize, entry: &dyn Fn(usize, usize) -> f64| -> f64 {
+                (0..n)
+                    .map(|j| (DD_FLOOR_ABS + DD_FLOOR_REL * entry(i, j).abs()) * s.weights[j].abs())
+                    .sum()
+            };
+            let reference = (0..n).map(|i| row(i, &phi)).fold(0.0_f64, f64::max);
+            assert!(reference > 0.0);
+            assert!(
+                (s.floor_norm - reference).abs() <= 1e-12 * reference,
+                "n = {n}: {:e} vs {reference:e}",
+                s.floor_norm
+            );
+            // The old reading: the same loop over the factored array (kernel block, polynomial block, `lu_factor`).
+            let mut a = vec![0.0_f64; m * m];
+            for i in 0..n {
+                for j in 0..n {
+                    a[i * m + j] = phi(i, j);
+                }
+                a[i * m + n] = 1.0;
+                a[n * m + i] = 1.0;
+                for k in 0..2 {
+                    let h = dd::domain_coordinate(
+                        dd::Dd(s.xy[i][k], s.xy_lo[i][k]),
+                        s.shift[k],
+                        s.scale[k],
+                    )
+                    .hi();
+                    a[i * m + n + 1 + k] = h;
+                    a[(n + 1 + k) * m + i] = h;
+                }
+            }
+            lu_factor(&mut a, m).unwrap();
+            let factors = (0..n)
+                .map(|i| row(i, &|i, j| a[i * m + j]))
+                .fold(0.0_f64, f64::max);
+            assert!(
+                (factors - reference).abs() > 1e-3 * reference,
+                "n = {n}: the factors give the same norm ({factors:e}), the test cannot tell the readings apart"
+            );
         }
     }
 }
