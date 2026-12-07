@@ -1,12 +1,13 @@
 """AG-0 en el wheel: el formato 0.10 (presión de poros, AG-1; contrato F10.1 a F10.5).
 
 Cada test usa el wheel instalado. Solo el formato, la compuerta de versión y las reglas: las líneas, ``dry`` y
-``Hu`` ya se analizan (AG-W1a); el exceso de B̄ y las grillas llegan con su ola, y un modelo con un campo que la
-necesita se detiene en un ``todo!`` del motor (``RuntimeError``).
+``Hu`` (AG-W1a), el exceso de B̄ (AG-W1b-b) y las grillas (AG-W1b-g) ya se analizan: no queda ningún ``todo!`` del motor
+que un documento 0.10 válido pueda alcanzar.
 """
 
 import copy
 import json
+import math
 
 import pytest
 
@@ -103,10 +104,24 @@ def test_the_rules_of_the_fields():
         "InvalidModel: la grilla 'g1': TIN no extrapola: usa tps o agrega puntos en el borde")
 
 
-def test_a_field_that_needs_the_physics_stops_at_the_stub():
-    # AG-W1a landed: lines, `dry` and `Hu` are analyzed; the excess of B̄ is AG-W1b.
-    with pytest.raises(RuntimeError, match='AG-W1b'):
-        opengeoslide.analyze(edited(materials__0__bbar=0.5, materials__0__bbar_fill=True))
+def test_bbar_and_a_grid_are_analyzed():
+    # AG-W1b-int: no field of v0.10 stops at a stub any more. The excess of B̄ (AG-W1b-b) and the grids (AG-W1b-g) are analyzed:
+    # the default line (HIGH_LINE) is over the bases, so the grid gives the initial `u` under it (a total head of 28 over the
+    # model) and B̄ adds the weight of the material (`bbar_fill`) over the base, with `pore_excess` in the slices that have it.
+    wide_grid = dict(GRID, points=[[20, 0, 28], [70, 0, 28], [20, 40, 28], [70, 40, 28]])
+    plain = opengeoslide.analyze(edited(water__piezometric_line=HIGH_LINE, water__pore_grids=[wide_grid],
+                                         materials__0__pore_grid='g1'))['results'][0]
+    doc = edited(water__piezometric_line=HIGH_LINE, water__pore_grids=[wide_grid], materials__0__pore_grid='g1',
+                 materials__0__bbar=0.5, materials__0__bbar_fill=True)
+    result = opengeoslide.analyze(doc)['results'][0]
+    assert math.isfinite(plain['fos']) and math.isfinite(result['fos'])
+    assert all('pore_excess' not in s for s in plain['slices']), 'no B̄, no excess'
+    with_excess = [s for s in result['slices'] if 'pore_excess' in s]
+    assert with_excess, 'the slices under the grid have excess'
+    for s in with_excess:
+        assert s['pore_excess'] > 0.0 and s['pore_pressure'] > s['pore_excess']
+    # More pressure, less safety.
+    assert result['fos'] < plain['fos']
 
 
 # A line that is over the base of the right half of the circle and under the ground everywhere (no ponded water): the
