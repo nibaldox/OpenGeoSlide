@@ -564,7 +564,7 @@ impl PreparedModel {
             y_min,
             y_max,
             scale,
-            pore: crate::pore::PoreModel::from_model(model),
+            pore: crate::pore::PoreModel::from_model(model)?,
         };
         pm.sliding = pm.resolve_sliding(model)?;
         Ok(pm)
