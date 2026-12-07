@@ -1,0 +1,287 @@
+//! T1 (F10.10): `ogs pore-grid <csv> --id … --quantity … --interpolation … [--outside …]` imprime el fragmento JSON de un
+//! objeto de `water.pore_grids`. El lector y las reglas son los de `ogs-core` (`pore_grid_csv`); aquí se prueba el
+//! binario: los argumentos, el fragmento y sus códigos de salida, y que el fragmento, dentro de un modelo v0.10, pasa la
+//! validación del motor.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+const TRIANGLE: &str = "x,y,v\n20,15,24\n70,15,28\n20,25,24\n70,25,28\n";
+
+fn ogs(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ogs"))
+        .args(args)
+        .output()
+        .expect("el binario ogs arranca")
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8(out.stdout.clone()).expect("stdout UTF-8")
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8(out.stderr.clone()).expect("stderr UTF-8")
+}
+
+/// A file in the test scratch directory.
+fn scratch(name: &str, text: &str) -> PathBuf {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("pore_grid_cli_{name}"));
+    fs::write(&path, text).expect("se escribe el archivo de la prueba");
+    path
+}
+
+fn grid_args<'a>(path: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
+    let mut args = vec![
+        "pore-grid",
+        path,
+        "--id",
+        "g1",
+        "--quantity",
+        "total_head",
+        "--interpolation",
+        "tin",
+    ];
+    args.extend_from_slice(extra);
+    args
+}
+
+fn fragment(csv: &str, name: &str) -> serde_json::Value {
+    let path = scratch(name, csv);
+    let out = ogs(&grid_args(path.to_str().unwrap(), &[]));
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    serde_json::from_str(&stdout(&out)).expect("stdout es JSON")
+}
+
+/// The v0.10 document of the tests; `grid` goes in `water.pore_grids` and `use_it` makes the first material read it.
+fn model(grid: &serde_json::Value, use_it: bool) -> serde_json::Value {
+    let mut material = serde_json::json!({
+        "id": "soil", "name": "Soil", "model": "mohr_coulomb", "unit_weight": 20.0,
+        "cohesion": 3.0, "friction_angle": 19.6
+    });
+    if use_it {
+        material["pore_grid"] = grid["id"].clone();
+    }
+    serde_json::json!({
+        "format": "opengeoslide", "version": "0.10", "units": "SI",
+        "materials": [material],
+        "regions": [{"material": "soil", "polygon": [[20, 20], [20, 25], [30, 25], [50, 35], [70, 35], [70, 20]]}],
+        "water": {"unit_weight": 9.81, "pore_grids": [grid]},
+        "slope": {"direction": "right_to_left"},
+        "analysis": {"methods": ["bishop"], "slices": 20,
+                     "surface": {"type": "circle", "xc": 29.35, "yc": 54.35, "r": 29.35}}
+    })
+}
+
+#[test]
+fn it_prints_the_fragment_with_the_fields_of_the_schema() {
+    let value = fragment(TRIANGLE, "fields.csv");
+    assert_eq!(value["id"], "g1");
+    assert_eq!(value["quantity"], "total_head");
+    assert_eq!(value["interpolation"], "tin");
+    assert_eq!(value["outside"], "error", "sin --outside, error");
+    assert_eq!(
+        value["points"],
+        serde_json::json!([
+            [20.0, 15.0, 24.0],
+            [70.0, 15.0, 28.0],
+            [20.0, 25.0, 24.0],
+            [70.0, 25.0, 28.0]
+        ])
+    );
+    assert_eq!(value.as_object().unwrap().len(), 5);
+}
+
+#[test]
+fn the_options_go_in_any_order_and_outside_is_read() {
+    let path = scratch("order.csv", TRIANGLE);
+    let path = path.to_str().unwrap();
+    let out = ogs(&[
+        "pore-grid",
+        "--outside",
+        "extrapolate",
+        "--interpolation",
+        "tps",
+        "--quantity",
+        "pressure_head",
+        "--id",
+        "g2",
+        path,
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(value["id"], "g2");
+    assert_eq!(value["quantity"], "pressure_head");
+    assert_eq!(value["interpolation"], "tps");
+    assert_eq!(value["outside"], "extrapolate");
+}
+
+#[test]
+fn the_fragment_inside_a_v010_model_passes_the_validation_of_the_engine() {
+    let grid = fragment(TRIANGLE, "validate.csv");
+    for use_it in [false, true] {
+        let doc = model(&grid, use_it);
+        let parsed: ogs_core::model::Model =
+            serde_json::from_value(doc).expect("el modelo se lee con el fragmento");
+        ogs_core::loads::validate_document(&parsed)
+            .unwrap_or_else(|e| panic!("el motor rechaza el fragmento (use_it = {use_it}): {e}"));
+    }
+}
+
+#[test]
+fn the_cli_analyzes_a_model_whose_grid_nobody_reads() {
+    let grid = fragment(TRIANGLE, "unused.csv");
+    let path = scratch("unused.ogs.json", &model(&grid, false).to_string());
+    let out = ogs(&["analyze", path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+}
+
+/// Hasta W1b la consulta de la grilla (`pore::initial_pressure`) es el stub `AG-W1c`/`AG-W1b`: el CLI se detiene con un
+/// pánico (código 101) que nombra el stub, o analiza. Las dos cosas valen hoy; esta prueba falla con cualquier otra.
+#[test]
+fn a_model_that_reads_the_grid_analyzes_or_stops_in_the_ag_stub() {
+    let grid = fragment(TRIANGLE, "used.csv");
+    let path = scratch("used.ogs.json", &model(&grid, true).to_string());
+    let out = ogs(&["analyze", path.to_str().unwrap()]);
+    match out.status.code() {
+        Some(0) => {}
+        Some(101) => assert!(stderr(&out).contains("AG-W1"), "{}", stderr(&out)),
+        other => panic!("salida inesperada {other:?}: {}", stderr(&out)),
+    }
+}
+
+#[test]
+fn a_bad_row_exits_with_2_and_names_the_line() {
+    let path = scratch("badrow.csv", "x,y,v\n0,0,10\n10,0\n0,10,14\n");
+    let out = ogs(&grid_args(path.to_str().unwrap(), &[]));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty(), "un fragmento en un CSV inválido");
+    assert!(
+        stderr(&out).starts_with("ogs: InvalidCsv: línea 3"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn the_engine_rules_exit_with_2_and_their_text() {
+    let collinear = scratch("collinear.csv", "0,0,1\n1,1,2\n2,2,3\n");
+    let out = ogs(&grid_args(collinear.to_str().unwrap(), &[]));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(
+        stderr(&out).contains("todos sus puntos sobre una recta"),
+        "{}",
+        stderr(&out)
+    );
+
+    let path = scratch("tin_extrapolate.csv", TRIANGLE);
+    let out = ogs(&grid_args(
+        path.to_str().unwrap(),
+        &["--outside", "extrapolate"],
+    ));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("TIN no extrapola: usa tps o agrega puntos en el borde"),
+        "{}",
+        stderr(&out)
+    );
+
+    let many: String = (0..2001)
+        .map(|i| format!("{},{},{}\n", i % 50, i / 50, i % 7))
+        .collect();
+    let path = scratch("many.csv", &many);
+    let mut args = grid_args(path.to_str().unwrap(), &[]);
+    let last = args.len() - 1;
+    args[last] = "tps";
+    let out = ogs(&args);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("tps admite hasta 2000") && stderr(&out).contains("tin"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_missing_file_and_missing_or_wrong_arguments_exit_with_2() {
+    let out = ogs(&grid_args("/no/existe/grilla.csv", &[]));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).starts_with("ogs: no se puede leer /no/existe/grilla.csv"),
+        "{}",
+        stderr(&out)
+    );
+
+    let path = scratch("args.csv", TRIANGLE);
+    let path = path.to_str().unwrap();
+    for (args, needle) in [
+        (vec!["pore-grid"], "pore-grid"),
+        (
+            vec![
+                "pore-grid",
+                path,
+                "--quantity",
+                "total_head",
+                "--interpolation",
+                "tin",
+            ],
+            "--id",
+        ),
+        (
+            vec!["pore-grid", path, "--id", "g1", "--interpolation", "tin"],
+            "--quantity",
+        ),
+        (
+            vec!["pore-grid", path, "--id", "g1", "--quantity", "total_head"],
+            "--interpolation",
+        ),
+        (
+            vec![
+                "pore-grid",
+                path,
+                "--id",
+                "g1",
+                "--quantity",
+                "head",
+                "--interpolation",
+                "tin",
+            ],
+            "quantity",
+        ),
+        (
+            vec![
+                "pore-grid",
+                path,
+                "--id",
+                "g1",
+                "--quantity",
+                "total_head",
+                "--interpolation",
+                "tin",
+                "--bogus",
+                "1",
+            ],
+            "--bogus",
+        ),
+        (
+            vec![
+                "pore-grid",
+                path,
+                path,
+                "--id",
+                "g1",
+                "--quantity",
+                "total_head",
+                "--interpolation",
+                "tin",
+            ],
+            "un solo archivo",
+        ),
+    ] {
+        let out = ogs(&args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert!(stderr(&out).contains(needle), "{args:?}: {}", stderr(&out));
+    }
+}

@@ -41,6 +41,7 @@ pub mod noncircular;
 pub mod nonlinear;
 pub mod pore;
 pub mod pore_grid;
+pub mod pore_grid_csv;
 pub mod prob;
 pub mod reinforcement;
 pub mod report;

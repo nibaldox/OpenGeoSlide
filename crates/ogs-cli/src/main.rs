@@ -211,6 +211,23 @@ mod tests {
         assert!(!USAGE.contains("v0.1 a v0.6"), "{USAGE}");
     }
 
+    /// F10.10 (T1): the help lists `ogs pore-grid`, its options and the CSV rules.
+    #[test]
+    fn usage_lists_the_pore_grid_command() {
+        for field in [
+            "ogs pore-grid <archivo.csv> --id <id>",
+            "--quantity <total_head|pressure_head|pore_pressure>",
+            "--interpolation <tin|tps>",
+            "[--outside <error|extrapolate>]",
+            "water.pore_grids",
+            "x,y,v",
+            "pore_grid_from_csv",
+            "\"0.10\"",
+        ] {
+            assert!(USAGE.contains(field), "USAGE does not mention {field}");
+        }
+    }
+
     /// F6.1: the help names the v0.6 fields (Hoek-Brown, SHANSEP and the non-circular search).
     #[test]
     fn usage_lists_the_v06_fields() {
