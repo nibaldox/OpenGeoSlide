@@ -7,8 +7,8 @@ Contrato: `briefs/09_CONTRATOS_M2.md` (F9.1-F9.9); regla de conversión y medici
 
 - **Oráculo reproducible**: WASM de cSlope `0f07e7a` (sha256 `90c1a27b…c5905`), `oraculo/run_oracle.mjs` + `check_verification.py`
   reproducen las **26 filas** de `verification.json` a 4 decimales (`26 filas, 0 difieren`; ~9 s). `oraculo/README.md`.
-- **26 filas convertidas** a v0.9 en `filas/` (una por archivo, clave id·cantidad·método·superficie·fuente): **24 listas, 2 retenidas**
-  (V023, falta `strength_gradient` en F9.0: D1). Los 26 modelos base (sin el bloque nuevo, versión 0.8) **corren con el CLI v0.7.0**
+- **26 filas convertidas** a v0.9 en `filas/` (una por archivo, clave id·cantidad·método·superficie·fuente): **26 listas, 0 retenidas**
+  (V023 entra con `strength_gradient` desde E19a.2). Los 26 modelos base (sin el bloque nuevo, versión 0.8) **corren con el CLI v0.7.0**
   y su FS coincide con el FS en la media del oráculo a ≤ 0,016 % (`validar_base.py` → `filas/BASE_OK.json`).
 - **Taylor con ogs** (6 filas Taylor, 2n + 1 corridas del CLI): diferencia con el oráculo **−0,004 % a −0,103 %** → la tolerancia de
   0,5 % de F9.9 **se cumple en las 6** con margen ×5 (peor: V022b, −0,103 %). §5.
@@ -55,8 +55,8 @@ criterio ya con `tol_caso` y 3·SE; «programs vinc./inf.» = la banda contra `p
 | 9 | V022b beta-mc Bishop c40.256_29.437_24.437 s2+pD | `V022b__beta-mc__bishop__c40.256_29.437_24.437__s2+pD.json` | layer_1_c 2; layer_1_φ 3; layer_2_Su 8 | Bishop | 0,7926 / 0,7981 | 0,7890–0,8200 | — | [0,7567; 0,8394] ; programs vinc. | lista |
 | 10 | V022b beta-taylor Bishop c40.256_29.437_24.437 pD | `V022b__beta-taylor__bishop__c40.256_29.437_24.437__pD.json` | layer_1_c 2; layer_1_φ 3; layer_2_Su 8 | Bishop | 0,8057 | 0,7980 | 0,8048 (-0,10 %) | ±0,5 % rel. ; programs ±0.03 | lista |
 | 11 | V060b beta-taylor Bishop c340.248_283.967_125.967 pD | `V060b__beta-taylor__bishop__c340.248_283.967_125.967__pD.json` | phase_ii_clay_fill_c 79; phase_ii_clay_fill_φ 9; phase_i_clay_fill_c 58.89; phase_i_clay_fill_φ 8.5 | Bishop | 3,3539 | 3,3530 | 3,3538 (-0,00 %) | ±0,5 % rel. ; programs ±0.05 | lista |
-| 12 | V023 beta-taylor Spencer c-2.00833_125.03841_167.5129 dun | `V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json` | san_francisco_bay_mud_γ 0.51839; san_francisco_bay_mud_gradSu 0.1885 | Spencer | 0,8890 | 0.9 (Duncan (2000)) | 0,8889 (-0,01 %) | ±0,5 % rel. ; publ. ±0.03 (inf.) | retenida (D1) |
-| 13 | V023 pf-taylor Spencer c-2.00833_125.03841_167.5129 dun | `V023__pf-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json` | san_francisco_bay_mud_γ 0.51839; san_francisco_bay_mud_gradSu 0.1885 | Spencer | 0,1870 | 0.18 (Duncan (2000)) | 0,1870 (+0,01 %) | ±0,5 % rel. y Φ(−β) ; publ. ±0.01 (inf.) | retenida (D1) |
+| 12 | V023 beta-taylor Spencer c-2.00833_125.03841_167.5129 dun | `V023__beta-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json` | san_francisco_bay_mud_γ 0.51839; san_francisco_bay_mud_gradSu 0.1885 | Spencer | 0,8890 | 0.9 (Duncan (2000)) | 0,8889 (-0,01 %) | ±0,5 % rel. ; publ. ±0.03 (inf.) | lista |
+| 13 | V023 pf-taylor Spencer c-2.00833_125.03841_167.5129 dun | `V023__pf-taylor__spencer__c-2.00833_125.03841_167.5129__dun.json` | san_francisco_bay_mud_γ 0.51839; san_francisco_bay_mud_gradSu 0.1885 | Spencer | 0,1870 | 0.18 (Duncan (2000)) | 0,1870 (+0,01 %) | ±0,5 % rel. y Φ(−β) ; publ. ±0.01 (inf.) | lista |
 | 14 | V062a beta-mc Bishop c320.175_313.336_167.989 s2 | `V062a__beta-mc__bishop__c320.175_313.336_167.989__s2.json` | phase_ii_fill_c 79; phase_ii_fill_φ 9; phase_i_fill_c 58.89; phase_i_fill_φ 8.5 ρ: -0.55, 0.1 | Bishop | 11,0325 / 11,1347 | 10,9530 | — | [11,2389; 11,7153] ref F9.2 (D2) ; programs inf. | lista |
 | 15 | V062b beta-mc Bishop c295.235_277.589_121.291 s2 | `V062b__beta-mc__bishop__c295.235_277.589_121.291__s2.json` | phase_ii_fill_c 79; phase_ii_fill_φ 9; phase_i_fill_c 58.89; phase_i_fill_φ 8.5 ρ: -0.55, 0.1 | Bishop | 4,4021 / 4,4266 | 4,3510 | — | [4,3446; 4,5581] ref F9.2 (D2) ; programs inf. | lista |
 | 16 | V062c beta-mc Bishop c303.683_310.206_154.278 s2 | `V062c__beta-mc__bishop__c303.683_310.206_154.278__s2.json` | phase_ii_fill_c 79; phase_ii_fill_φ 9; phase_i_fill_c 58.89; phase_i_fill_φ 8.5 ρ: -0.55, 0.1 | Bishop | 4,3249 / 4,3455 | 4,2630 | — | [4,2548; 4,4647] ref F9.2 (D2) ; programs inf. | lista |
@@ -78,8 +78,8 @@ Notas de las filas:
   (2000), `hw` = Hassan & Wolff (1999) (X47 §4.4). Las filas con `s2+pD` reúnen dos checks de cSlope en el rango `programs`.
 - **V101**: ogs v0.7.0 no admite Bishop sobre polilíneas; se usa el círculo que inscribe la polilínea de cSlope (ver
   `REGLA_CONVERSION.md` §4). FS 1,33392 frente a 1,3340.
-- **V023** (retenida, D1): la variable `suRateOfChange` es `strength_gradient` de `undrained`, ausente de F9.0. El archivo la
-  declara con ese `param` para que M2-0 vea el caso; Taylor con ogs se calculó editando el campo (§5).
+- **V023** (activa desde E19a.2): la variable `suRateOfChange` es `strength_gradient` de `undrained`; E19a.2 la admite en F9.0/F9.2.1,
+  así que no queda retención (D1 resuelta). El archivo la declara con ese `param`; Taylor con ogs coincide con el oráculo y con Duncan (§5).
 
 ## 4. Criterio de F9.9 por fila
 

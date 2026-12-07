@@ -20,10 +20,7 @@ PROG = {"Commercial program A": "Slide2 v7.0 (manual 2022)", "Commercial program
         "Duncan (2000)": "Duncan (2000)", "Hassan & Wolff (1999)": "Hassan & Wolff (1999)"}
 TAG = {"Commercial program A": "s2", "Commercial program A (lognormal)": "s2", "Commercial program B": "sw", "Program D": "pD",
        "Duncan (2000)": "dun", "Hassan & Wolff (1999)": "hw"}
-STAT = {  # entradas retenidas: causa
-    5: "El formato congelado (F9.0/F9.2.1) no incluye `strength_gradient` de `undrained` como variable; V023 varía la tasa de la "
-       "resistencia con la profundidad (suRateOfChange, σ = 0,1885 kPa/m). Ver «Decisiones pedidas» D1.",
-}
+STAT = {}  # entradas retenidas: causa (ninguna: V023 entra con `strength_gradient` desde E19a.2, D1 resuelta)
 SEED, N = 0, 10000
 
 def surf_tag(e):

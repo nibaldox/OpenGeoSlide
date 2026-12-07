@@ -7,8 +7,8 @@ Contrato: `briefs/09_CONTRATOS_M2.md` (F9.1-F9.9); regla de conversión y medici
 
 - **Oráculo reproducible**: WASM de cSlope `0f07e7a` (sha256 `90c1a27b…c5905`), `oraculo/run_oracle.mjs` + `check_verification.py`
   reproducen las **26 filas** de `verification.json` a 4 decimales (`26 filas, 0 difieren`; ~9 s). `oraculo/README.md`.
-- **26 filas convertidas** a v0.9 en `filas/` (una por archivo, clave id·cantidad·método·superficie·fuente): **24 listas, 2 retenidas**
-  (V023, falta `strength_gradient` en F9.0: D1). Los 26 modelos base (sin el bloque nuevo, versión 0.8) **corren con el CLI v0.7.0**
+- **26 filas convertidas** a v0.9 en `filas/` (una por archivo, clave id·cantidad·método·superficie·fuente): **26 listas, 0 retenidas**
+  (V023 entra con `strength_gradient` desde E19a.2). Los 26 modelos base (sin el bloque nuevo, versión 0.8) **corren con el CLI v0.7.0**
   y su FS coincide con el FS en la media del oráculo a ≤ 0,016 % (`validar_base.py` → `filas/BASE_OK.json`).
 - **Taylor con ogs** (6 filas Taylor, 2n + 1 corridas del CLI): diferencia con el oráculo **−0,004 % a −0,103 %** → la tolerancia de
   0,5 % de F9.9 **se cumple en las 6** con margen ×5 (peor: V022b, −0,103 %). §5.
@@ -51,8 +51,8 @@ Notas de las filas:
   (2000), `hw` = Hassan & Wolff (1999) (X47 §4.4). Las filas con `s2+pD` reúnen dos checks de cSlope en el rango `programs`.
 - **V101**: ogs v0.7.0 no admite Bishop sobre polilíneas; se usa el círculo que inscribe la polilínea de cSlope (ver
   `REGLA_CONVERSION.md` §4). FS 1,33392 frente a 1,3340.
-- **V023** (retenida, D1): la variable `suRateOfChange` es `strength_gradient` de `undrained`, ausente de F9.0. El archivo la
-  declara con ese `param` para que M2-0 vea el caso; Taylor con ogs se calculó editando el campo (§5).
+- **V023** (activa desde E19a.2): la variable `suRateOfChange` es `strength_gradient` de `undrained`; E19a.2 la admite en F9.0/F9.2.1,
+  así que no queda retención (D1 resuelta). El archivo la declara con ese `param`; Taylor con ogs coincide con el oráculo y con Duncan (§5).
 
 ## 4. Criterio de F9.9 por fila
 

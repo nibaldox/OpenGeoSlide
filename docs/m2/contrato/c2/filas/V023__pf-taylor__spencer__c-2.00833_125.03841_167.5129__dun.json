@@ -8,8 +8,8 @@
   "superficie": "c-2.00833_125.03841_167.5129",
   "fuente": "dun"
  },
- "estado": "retenida",
- "causa_retencion": "El formato congelado (F9.0/F9.2.1) no incluye `strength_gradient` de `undrained` como variable; V023 varía la tasa de la resistencia con la profundidad (suRateOfChange, σ = 0,1885 kPa/m). Ver «Decisiones pedidas» D1.",
+ "estado": "lista",
+ "causa_retencion": null,
  "cifra_oraculo": {
   "semilla": null,
   "valor": 0.18700998323110174,
