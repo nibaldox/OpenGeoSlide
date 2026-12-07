@@ -535,3 +535,94 @@ fn o_2_1_a_min_width_that_the_candidates_reach_changes_no_result() {
     assert_eq!(base.fos, with.fos);
     assert_eq!(search_counts(&base), search_counts(&with));
 }
+
+// ------------------------------------------------------------------------------------------------ PUL-5 (P-01)
+
+/// `dry_slope` with the grid of the review P (`p1_D*`): the ranges `entry`/`exit` have pairs in the sliding direction, all of
+/// them narrower than the 1 % of the width of the model (60, so 0.6) that the search uses when the document fixes no `min_width`.
+fn narrow_pairs(direction: &str, entry: [f64; 2], exit: [f64; 2], min_width: Option<f64>) -> Value {
+    let mut d = dry_slope(direction, entry, exit);
+    d["analysis"]["search"]["n_entry"] = json!(7);
+    d["analysis"]["search"]["n_exit"] = json!(7);
+    d["analysis"]["search"]["n_radius"] = json!(2);
+    if let Some(w) = min_width {
+        d["analysis"]["search"]["min_width"] = json!(w);
+    }
+    d
+}
+
+const DEFAULT_MIN_WIDTH_TEXT: &str = "(0 evaluadas, 0 válidas): ninguna candidata alcanza el ancho mínimo por omisión (0.6 = 1 % del ancho del modelo); fije search.min_width menor";
+
+/// P-01 of the review P: without `min_width` in the document the search uses the 1 % of the width of the model. With pairs in the
+/// direction of the slope that are all narrower than that, the only cause is that default, and the message names it (it used to
+/// blame the ranges and to suggest that they were inverted, while the same ranges with `min_width: 0.6` written got the right text).
+#[test]
+fn p_01_a_default_min_width_that_discards_every_candidate_is_named_as_the_default() {
+    // `p1_D1`: `right_to_left`, `entry` uphill of `exit` by at most 0.4.
+    let msg = search_error(&narrow_pairs(
+        "right_to_left",
+        [20.0, 20.5],
+        [20.1, 20.6],
+        None,
+    ));
+    assert!(msg.ends_with(DEFAULT_MIN_WIDTH_TEXT), "{msg}");
+    assert!(
+        !msg.contains("entry/exit") && !msg.contains("invertidos"),
+        "{msg}"
+    );
+    // `p1_D2`, the mirror slope.
+    let msg = search_error(&narrow_pairs(
+        "left_to_right",
+        [20.1, 20.6],
+        [20.0, 20.5],
+        None,
+    ));
+    assert!(msg.ends_with(DEFAULT_MIN_WIDTH_TEXT), "{msg}");
+}
+
+/// `p1_D5`: the crack of the document does not change the cause of a search with nothing evaluated.
+#[test]
+fn p_01_the_default_min_width_is_named_also_with_a_tension_crack() {
+    let mut d = narrow_pairs("right_to_left", [20.0, 20.5], [20.1, 20.6], None);
+    d["analysis"]["tension_crack"] = json!({"depth": 2.0, "water_fill": 0.0});
+    let msg = search_error(&d);
+    assert!(msg.ends_with(DEFAULT_MIN_WIDTH_TEXT), "{msg}");
+    assert!(!msg.contains("grieta"), "{msg}");
+}
+
+/// `p1_D4`, the contrast: the same ranges with the `min_width` written get the text of `min_width` of the document.
+#[test]
+fn p_01_the_same_ranges_with_the_min_width_written_keep_the_text_of_the_document() {
+    let msg = search_error(&narrow_pairs(
+        "right_to_left",
+        [20.0, 20.5],
+        [20.1, 20.6],
+        Some(0.6),
+    ));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): ninguna candidata alcanza min_width (0.6); reduzca min_width"
+        ),
+        "{msg}"
+    );
+}
+
+/// The default is named only when the pairs exist: with the ranges inverted and no `min_width` the text is the one of the ranges
+/// (`p1_E4`), and a model whose pairs reach the default (`p1_D3`) is analysed.
+#[test]
+fn p_01_the_default_is_not_named_when_the_ranges_are_the_cause_or_the_pairs_reach_it() {
+    let msg = search_error(&dry_slope("right_to_left", [0.0, 12.0], [20.0, 30.0]));
+    assert!(
+        msg.ends_with(
+            "(0 evaluadas, 0 válidas): los rangos entry/exit no generan ninguna candidata para el sentido right_to_left; revise entry y exit (por ejemplo, invertidos)"
+        ),
+        "{msg}"
+    );
+    let ok = report(&narrow_pairs(
+        "right_to_left",
+        [20.0, 20.5],
+        [19.8, 20.6],
+        None,
+    ));
+    assert!(ok.fos.is_some());
+}
