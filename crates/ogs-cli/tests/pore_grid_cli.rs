@@ -335,3 +335,55 @@ fn a_file_that_is_not_utf8_exits_with_2_and_the_reader_error() {
         Some(0)
     );
 }
+
+/// PUL-1: `ogs pore-grid --help` (o `-h`, en cualquier posición) imprime el uso del subcomando en stdout y sale con 0; no pide el archivo
+/// ni los argumentos. Hoy ningún otro subcomando tiene `--help` (el uso general sale por stderr con el código 2 ante un subcomando desconocido).
+#[test]
+fn help_prints_the_usage_of_the_subcommand_and_exits_with_0() {
+    let path = scratch("help.csv", TRIANGLE);
+    let path = path.to_str().unwrap();
+    for args in [
+        vec!["pore-grid", "--help"],
+        vec!["pore-grid", "-h"],
+        vec!["pore-grid", path, "--id", "g1", "--help"],
+        vec!["pore-grid", "--quantity", "total_head", "-h"],
+    ] {
+        let out = ogs(&args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
+        assert!(out.stderr.is_empty(), "{args:?}: {}", stderr(&out));
+        let text = stdout(&out);
+        for needle in [
+            "uso: ogs pore-grid <archivo.csv> --id <id>",
+            "--quantity <total_head|pressure_head|pore_pressure>",
+            "--interpolation <tin|tps>",
+            "[--outside <error|extrapolate>]",
+            "water.pore_grids",
+            "x,y,v",
+            "--help",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{args:?}: falta {needle:?} en {text}"
+            );
+        }
+    }
+}
+
+/// La ayuda no cambia lo demás: sin argumentos sigue pidiendo el archivo (con el código 2) y el resto de los subcomandos no tiene `--help`.
+#[test]
+fn help_does_not_change_the_errors_of_the_command() {
+    let out = ogs(&["pore-grid"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("pore-grid: falta el archivo CSV"),
+        "{}",
+        stderr(&out)
+    );
+    let out = ogs(&["pore-grid", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("opción desconocida --bogus"),
+        "{}",
+        stderr(&out)
+    );
+}
