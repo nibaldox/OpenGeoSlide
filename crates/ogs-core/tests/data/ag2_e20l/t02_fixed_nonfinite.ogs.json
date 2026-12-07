@@ -1,0 +1,115 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "units": "SI",
+  "materials": [
+    {
+      "id": "zero_drained",
+      "name": "Zero drained MC",
+      "model": "mohr_coulomb",
+      "unit_weight": 19.0,
+      "cohesion": 10.0,
+      "friction_angle": 30.0,
+      "drawdown": {
+        "c_r": 1e+305,
+        "phi_r": 89.999
+      }
+    },
+    {
+      "id": "base",
+      "name": "Strong base",
+      "model": "mohr_coulomb",
+      "unit_weight": 21.0,
+      "cohesion": 40.0,
+      "friction_angle": 35.0
+    }
+  ],
+  "regions": [
+    {
+      "material": "zero_drained",
+      "polygon": [
+        [
+          20,
+          12
+        ],
+        [
+          40,
+          25
+        ],
+        [
+          60,
+          25
+        ],
+        [
+          60,
+          12
+        ]
+      ]
+    },
+    {
+      "material": "base",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          60,
+          12
+        ],
+        [
+          60,
+          0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.81,
+    "piezometric_line": [
+      [
+        0,
+        13
+      ],
+      [
+        60,
+        13
+      ]
+    ]
+  },
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 20,
+    "tolerance": 1e-09,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "rapid_drawdown": {
+      "method": "duncan_3_stage",
+      "piezometric_line_before": [
+        [
+          0,
+          23
+        ],
+        [
+          60,
+          23
+        ]
+      ]
+    },
+    "surface": {
+      "r": 75.00000000000001,
+      "type": "circle",
+      "xc": 7.5,
+      "yc": 86.62405778299652
+    }
+  }
+}

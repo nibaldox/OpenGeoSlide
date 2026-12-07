@@ -1,0 +1,163 @@
+{
+  "format": "opengeoslide",
+  "version": "0.10",
+  "units": "SI",
+  "materials": [
+    {
+      "id": "core",
+      "name": "Core",
+      "model": "mohr_coulomb",
+      "unit_weight": 18.0,
+      "unit_weight_sat": 18.0,
+      "cohesion": 10.0,
+      "friction_angle": 28.0
+    },
+    {
+      "id": "shell",
+      "name": "Shell",
+      "model": "mohr_coulomb",
+      "unit_weight": 19.0,
+      "unit_weight_sat": 19.0,
+      "cohesion": 2.0,
+      "friction_angle": 36.0
+    },
+    {
+      "id": "toe",
+      "name": "Toe",
+      "model": "mohr_coulomb",
+      "unit_weight": 17.5,
+      "unit_weight_sat": 17.5,
+      "cohesion": 5.0,
+      "friction_angle": 32.0
+    }
+  ],
+  "regions": [
+    {
+      "material": "toe",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          10,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "shell",
+      "polygon": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          26,
+          18
+        ],
+        [
+          32,
+          18
+        ],
+        [
+          32,
+          0
+        ]
+      ]
+    },
+    {
+      "material": "core",
+      "polygon": [
+        [
+          32,
+          0
+        ],
+        [
+          32,
+          18
+        ],
+        [
+          55,
+          18
+        ],
+        [
+          55,
+          0
+        ]
+      ]
+    }
+  ],
+  "water": {
+    "unit_weight": 9.81,
+    "piezometric_line": [
+      [
+        0,
+        5.0
+      ],
+      [
+        18,
+        5.0
+      ],
+      [
+        36,
+        8.0
+      ],
+      [
+        55,
+        8.0
+      ]
+    ]
+  },
+  "slope": {
+    "direction": "right_to_left"
+  },
+  "analysis": {
+    "methods": [
+      "bishop"
+    ],
+    "slices": 24,
+    "tolerance": 1e-10,
+    "max_iterations": 500,
+    "min_m_alpha": 0.2,
+    "surface": {
+      "type": "circle",
+      "xc": 22.0,
+      "yc": 34.0,
+      "r": 32.0
+    },
+    "rapid_drawdown": {
+      "method": "bbar",
+      "piezometric_line_before": [
+        [
+          0,
+          16.0
+        ],
+        [
+          22,
+          16.0
+        ],
+        [
+          40,
+          13.0
+        ],
+        [
+          55,
+          13.0
+        ]
+      ]
+    }
+  }
+}
