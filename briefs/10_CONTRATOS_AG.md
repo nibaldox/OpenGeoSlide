@@ -906,3 +906,12 @@ usando el máximo de subagentes posible. Reemplaza el enrutamiento y los topes d
    | WEB-mat | fuente de u, Hu, B̄, relleno y envolvente R del material; `udl` con exceso (F10.10, E20b §1) | — | panel de materiales, panel de cargas, acciones de material y de carga |
    | WEB-rd | desembalse: entrada en el análisis y tarjeta de resultados (E20b, WC) | — | panel de análisis, tarjeta de resultados del desembalse |
    | después | WEB-informe (informe, PDF y CSV del agua, `pore_excess`); WEB-avisos (traducción, navegación y versiones como tuplas); HIG (higiene); M2 F10.9 (tras W1a); W1b-g y W1b-b en paralelo entre sí (tras W1a); V1b, la fase B con el motor (tras W1a y W1b) | | |
+6. **Revisores y modelos rápidos (usuario, 7-dic).**
+   - GLM-5.4 (`zai`): hasta 2 revisores a la vez.
+   - MiniMax-M4: 1 a la vez.
+   - Terra: solo si hay cuota.
+   - Una ola de física se revisa con lentes en paralelo: GLM A (matemática y contrato), GLM B (consumidores y
+     entradas hostiles) y MiniMax C (identidad, costo y documentación).
+   - La revisión corre en paralelo con las puertas del coordinador, sobre el mismo commit congelado.
+   - Los modelos rápidos (DeepSeek V4.1 Flash, GLM-5.3 Flash; MiniMax-M3.1 Flash si hace falta) toman las tareas
+     simples y cerradas (higiene, git, regeneración mecánica) sin ocupar cupos de Sonnet.
