@@ -2,6 +2,8 @@ import { useEffect, useId } from 'react';
 import type { Point } from '../../engine/types';
 import type { EditorStore } from '../types';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
+import { NamedPiezometrics } from './NamedPiezometrics';
+import { PoreGridsSection } from './PoreGrids';
 import { useDraft, useStoreSelector } from './useStoreSelector';
 import {
   appendPiezoPoint,
@@ -192,6 +194,9 @@ export function WaterPanel({ store }: { store: EditorStore }) {
           </div>
         </>
       )}
+
+      <NamedPiezometrics store={store} />
+      <PoreGridsSection store={store} />
     </PanelSection>
   );
 }
