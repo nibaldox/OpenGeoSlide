@@ -3,6 +3,9 @@ import type { Load } from '../../engine/types';
 import type { EditorStore } from '../types';
 import { LabeledField, PanelSection } from './Fields';
 import { useDraft, useStoreSelector } from './useStoreSelector';
+import { CheckField } from './MaterialV08';
+import { useWaterV10 } from './MaterialWaterV10';
+import { EXCESS_TEXT, excessBlockedReason } from './waterV10Form';
 import {
   LOAD_TYPE_LABELS,
   defaultLoad,
@@ -13,6 +16,7 @@ import {
   loadUpsertCommand,
   loadsEqual,
   modelXRange,
+  setUdlExcess,
   rangeText,
   setPendingDraft,
   terrainRanges,
@@ -64,6 +68,7 @@ function LoadCard({ store, load, index, loads, units }: {
   const ranges = terrainRanges({ regions });
   const crown = ranges?.crown ?? null;
   const baseId = useId();
+  const water = useWaterV10(store);
   // R16c: una carga con un valor inválido que difiere del documento es un borrador sin aplicar.
   const pending = loadDraftPending(form, load, { xRange: modelXRange({ regions }), otherIds, index });
   const scope = loadDraftLabel(index);
@@ -89,6 +94,19 @@ function LoadCard({ store, load, index, loads, units }: {
     const out = loadFromForm(next, { xRange: modelXRange({ regions }), otherIds, index });
     if (out.ok && !loadsEqual(out.value, load)) store.dispatch(loadUpsertCommand(index, out.value));
   };
+  // v0.10 (F10.5): «genera exceso (B̄)» solo en una carga distribuida. Como toda casilla, se confirma al marcarla.
+  const toggleExcess = (on: boolean): void => {
+    if (form.type !== 'udl') return;
+    const next = setUdlExcess(form, on);
+    setForm(next);
+    select();
+    const out = loadFromForm(next, { xRange: modelXRange({ regions }), otherIds, index });
+    if (out.ok && !loadsEqual(out.value, load)) store.dispatch(loadUpsertCommand(index, out.value));
+  };
+  const excessOn = form.type === 'udl' && form.excess === true;
+  const excessBlocked = excessBlockedReason(water);
+  const excessNoteId = `${baseId}-excess`;
+  const excessReasonId = `${baseId}-excess-why`;
   const hint = ranges ? loadPlacementHint(form, ranges, units.length) : null;
   const field = (key: string, label: string, unit?: string, mode: 'text' | 'decimal' = 'decimal') => (
     <LabeledField
@@ -137,6 +155,26 @@ function LoadCard({ store, load, index, loads, units }: {
             {field('x1', 'Inicio x1', units.length)}
             {field('x2', 'Fin x2', units.length)}
             {field('q', 'Carga q', units.stress)}
+            <div className="field ep-field">
+              <CheckField
+                label={EXCESS_TEXT.label}
+                scope={`Carga ${index + 1}`}
+                checked={excessOn}
+                disabled={excessBlocked !== null && !excessOn}
+                path={`/loads/${index}/excess_pore_pressure`}
+                describedBy={excessBlocked !== null && !excessOn ? `${excessNoteId} ${excessReasonId}` : excessNoteId}
+                onChange={toggleExcess}
+                onReset={reset}
+              />
+              <p id={excessNoteId} className="muted small ep-block-note">
+                {EXCESS_TEXT.help}
+              </p>
+              {excessBlocked !== null && !excessOn ? (
+                <p id={excessReasonId} className="ep-note small" data-testid="excess-blocked">
+                  {excessBlocked}.
+                </p>
+              ) : null}
+            </div>
           </>
         ) : (
           <>

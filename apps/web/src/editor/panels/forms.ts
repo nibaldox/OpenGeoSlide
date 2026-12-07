@@ -60,6 +60,15 @@ import {
 import { bottomAt, checkPolylineAgainstModel, groundPieces } from '../state/polylineGround';
 import { isImperialUnits } from '../state/units';
 import type { EditorCommand, Issue, ModelDoc, Selection } from '../types';
+import {
+  SOURCE_DRY,
+  V10_TEXT,
+  drawdownExcludesReason,
+  parsePressureSource,
+  pressureSourceOf,
+  sourceIsLine,
+  type MaterialV10Fields,
+} from './waterV10Form';
 
 // ───────────────────────── Números ─────────────────────────
 
@@ -182,6 +191,11 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   jcs: 'Resistencia de las paredes JCS',
   residual_cohesion: 'Cohesión residual c_r',
   residual_friction_angle: 'Ángulo de fricción residual φ_r',
+  // v0.10 (F10.3, F10.5, E20b §1): Hu, B̄ y la envolvente R del desembalse.
+  hu: 'Hu',
+  bbar: 'B̄',
+  drawdown_c_r: V10_TEXT.drawdownCr,
+  drawdown_phi_r: V10_TEXT.drawdownPhi,
 };
 
 /** Etiqueta en la interfaz del campo `key` (la misma de los mensajes), o la clave si no tiene. */
@@ -342,7 +356,7 @@ function insideRange(v: number, range: readonly [number, number]): boolean {
 
 // ───────────────────────── Materiales ─────────────────────────
 
-export interface MaterialForm {
+export interface MaterialForm extends MaterialV10Fields {
   id: string;
   name: string;
   /** Modelo constitutivo (F3.2); ausente = `mohr_coulomb`. */
@@ -515,7 +529,27 @@ export function materialToForm(m: Material): MaterialForm {
       ? { residualOn: true, residual_cohesion: formatNumber(m.residual.cohesion), residual_friction_angle: formatNumber(m.residual.friction_angle) }
       : {}),
     ...(Array.isArray(m.joints) ? { joints: m.joints.map(jointToForm) } : {}),
+    ...materialV10ToForm(m),
   };
+}
+
+/**
+ * Los campos de la v0.10 del material en el formulario (F10.2 a F10.5, E20b §1). Cada uno existe solo si el material lo trae, así un material sin
+ * campos nuevos da el formulario de siempre. `ru` no se repite aquí: ya es un campo del formulario y la fuente `ru` se deduce de él.
+ */
+function materialV10ToForm(m: Material): MaterialV10Fields {
+  const out: MaterialV10Fields = {};
+  if (typeof m.piezometric === 'string') out.pressureSource = m.piezometric === SOURCE_DRY ? SOURCE_DRY : `line:${m.piezometric}`;
+  else if (typeof m.pore_grid === 'string') out.pressureSource = `grid:${m.pore_grid}`;
+  if (m.hu !== undefined && m.hu !== null) out.hu = m.hu === 'auto' ? 'auto' : formatNumber(m.hu);
+  if (m.bbar !== undefined && m.bbar !== null) out.bbar = formatNumber(m.bbar);
+  if (m.bbar_fill !== undefined && m.bbar_fill !== null) out.bbar_fill = m.bbar_fill;
+  if (m.drawdown !== undefined && m.drawdown !== null) {
+    out.drawdownOn = true;
+    out.drawdown_c_r = formatNumber(m.drawdown.c_r);
+    out.drawdown_phi_r = formatNumber(m.drawdown.phi_r);
+  }
+  return out;
 }
 
 /** Siguiente id libre del tipo `m1`, `m2`… */
@@ -638,12 +672,16 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
       range: RULE_TEXT.frictionAngle,
     });
   }
+  // v0.10 (F10.2.1): una sola fuente de presión por material. Con la fuente `ru` el valor es obligatorio (elegirla sin escribirlo es un borrador).
+  const sourceText = pressureSourceOf(form);
+  const source = parsePressureSource(sourceText);
   const ru = take(errors, 'ru', form.ru, {
-    required: false,
-    missing: '',
+    required: source.kind === 'ru',
+    missing: RULE_TEXT.ru.replace(', o déjelo vacío', ''),
     accept: (v) => v >= 0 && v < 1,
     range: RULE_TEXT.ru,
   });
+  const v10 = readMaterialV10(errors, form, model, source, sourceText, ctx.editing);
 
   const readNew = (
     key: 'ucs' | 'gsi' | 'mi' | 'disturbance' | 'ratio' | 'exponent' | 'ocr' | 'pop' | 'phi_r' | 'jrc' | 'jcs',
@@ -710,12 +748,12 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
       ...(joints !== null ? { joints } : {}),
       ...(residual !== null ? { residual } : {}),
     };
-    if (model === 'hoek_brown') return { ...base, ru, ucs, gsi, mi, disturbance, ...extras };
-    if (model === 'shansep') return { ...base, ru, shansep: { ratio: ratio ?? 0, ...(exponent !== null ? { exponent } : {}), ...(form.ocrSource === 'pop' ? { pop } : form.ocrSource === 'table' ? { ocr_by_elevation: rows } : { ocr }) }, ...extras };
-    if (model === 'barton_bandis') return { ...base, ru, phi_r: phiR ?? 0, jrc: jrc ?? 0, jcs: jcs ?? 0 };
-    if (model === 'shear_normal') return { ...base, ru, strength_curve: curve };
+    if (model === 'hoek_brown') return { ...base, ru, ucs, gsi, mi, disturbance, ...extras, ...v10 };
+    if (model === 'shansep') return { ...base, ru, shansep: { ratio: ratio ?? 0, ...(exponent !== null ? { exponent } : {}), ...(form.ocrSource === 'pop' ? { pop } : form.ocrSource === 'table' ? { ocr_by_elevation: rows } : { ocr }) }, ...extras, ...v10 };
+    if (model === 'barton_bandis') return { ...base, ru, phi_r: phiR ?? 0, jrc: jrc ?? 0, jcs: jcs ?? 0, ...v10 };
+    if (model === 'shear_normal') return { ...base, ru, strength_curve: curve, ...v10 };
     if (model === 'undrained') {
-      const out: Material = { ...base, ru, undrained_strength: su ?? 0, ...extras };
+      const out: Material = { ...base, ru, undrained_strength: su ?? 0, ...extras, ...v10 };
       if (form.variable === true) {
         out.strength_datum = datum ?? 0;
         out.strength_gradient = gradient ?? 0;
@@ -723,8 +761,91 @@ export function materialFromForm(form: MaterialForm, ctx: MaterialFormContext): 
       }
       return out;
     }
-    return { ...base, cohesion: cohesion ?? 0, friction_angle: friction ?? 0, ru, ...extras };
+    return { ...base, cohesion: cohesion ?? 0, friction_angle: friction ?? 0, ru, ...extras, ...v10 };
   });
+}
+
+// ── Materiales de la v0.10: fuente de la presión, Hu, B̄ y envolvente R (F10.2, F10.3, F10.5, E20b §1) ──
+
+/** Hu fuera de [0, 1] o que no es «auto» (F10.3, con la etiqueta de la interfaz). */
+export const HU_RULE_TEXT = 'Hu: debe estar entre 0 y 1, o escribir «auto»';
+/** B̄ fuera de [0, 1] (F10.5). */
+export const BBAR_RULE_TEXT = 'B̄: debe estar entre 0 y 1';
+/** Los textos de «una sola fuente» (F10.2.2), los del motor sin el id del material. */
+const ONE_SOURCE_TEXT = (a: string, b: string): string => `el material tiene ${a} y ${b}: un material usa una sola fuente de presión`;
+
+/**
+ * Los campos de la v0.10 de un material desde su formulario, con los errores de cada uno y las exclusiones que el motor verifica material por
+ * material (`pore::validate` y `drawdown::validate`). Las que dependen del documento (que el id exista, el método del desembalse) las dice
+ * `validateLocal`. Devuelve solo las claves presentes: un material sin campos nuevos no gana ninguna. `editing` es el material del documento: un valor
+ * neutro que ya traía (`bbar_fill: false`) se conserva, porque abrir y guardar no debe quitarlo.
+ */
+function readMaterialV10(
+  errors: FieldErrors,
+  form: MaterialForm,
+  model: MaterialModel,
+  source: ReturnType<typeof parsePressureSource>,
+  sourceText: string,
+  editing: Material | null,
+): Partial<Pick<Material, 'piezometric' | 'pore_grid' | 'hu' | 'bbar' | 'bbar_fill' | 'drawdown'>> {
+  const out: Partial<Pick<Material, 'piezometric' | 'pore_grid' | 'hu' | 'bbar' | 'bbar_fill' | 'drawdown'>> = {};
+  const emptyId = (source.kind === 'line' || source.kind === 'grid') && source.id.trim() === '';
+  if (emptyId) errors.pressureSource = `${V10_TEXT.sourceLabel}: ${source.kind === 'line' ? V10_TEXT.noLines : V10_TEXT.noGrids}`;
+  if (source.kind === 'line' && !emptyId) out.piezometric = source.id;
+  else if (source.kind === 'dry') out.piezometric = SOURCE_DRY;
+  else if (source.kind === 'grid' && !emptyId) out.pore_grid = source.id;
+  if ((source.kind === 'line' || source.kind === 'dry' || source.kind === 'grid') && form.ru.trim() !== '') {
+    errors.ru = ONE_SOURCE_TEXT(source.kind === 'grid' ? 'pore_grid' : 'piezometric', 'ru');
+  }
+
+  const huText = (form.hu ?? '').trim();
+  if (huText !== '') {
+    if (model === 'undrained') errors.hu = V10_TEXT.huUndrained;
+    else if (!sourceIsLine(sourceText)) errors.hu = `${V10_TEXT.huOnlyLine} (no con ru, seco ni una grilla)`;
+    else if (huText.toLowerCase() === 'auto') out.hu = 'auto';
+    else {
+      const p = parseNumber(huText);
+      if (p.kind === 'ok' && p.value >= 0 && p.value <= 1) out.hu = p.value;
+      else errors.hu = HU_RULE_TEXT;
+    }
+  }
+
+  const bbarText = (form.bbar ?? '').trim();
+  if (bbarText !== '') {
+    if (model === 'undrained') errors.bbar = V10_TEXT.bbarUndrained;
+    else {
+      const b = take(errors, 'bbar', bbarText, { required: true, missing: BBAR_RULE_TEXT, accept: (v) => finite(v) && v >= 0 && v <= 1, range: BBAR_RULE_TEXT });
+      if (b !== null) out.bbar = b;
+    }
+  }
+
+  if (form.bbar_fill === true) out.bbar_fill = true;
+  else if (form.bbar_fill === false && editing?.bbar_fill === false) out.bbar_fill = false;
+
+  if (model === 'mohr_coulomb' && form.drawdownOn === true) {
+    const rule = (key: 'drawdown_c_r' | 'drawdown_phi_r', accept: (n: number) => boolean, text: string): number | null => {
+      const label = FIELD_LABEL[key] as string;
+      return take(errors, key, form[key] ?? '', { required: true, missing: `${label}: falta el valor (${text})`, accept: (n) => finite(n) && accept(n), range: `${label}: ${text}`, label });
+    };
+    const cR = rule('drawdown_c_r', (n) => n >= 0, 'debe ser igual o mayor que 0');
+    const phiR = rule('drawdown_phi_r', (n) => n >= 0 && n < 90, 'debe ser igual o mayor que 0 y menor que 90');
+    // E20b §1 y E20c §2-3: con la envolvente R el material toma su presión de la línea por defecto y no lleva hu, bbar, juntas ni anisotropía.
+    const clash =
+      source.kind !== 'default'
+        ? V10_TEXT.drawdownSource
+        : huText !== ''
+          ? V10_TEXT.drawdownHu
+          : bbarText !== ''
+            ? V10_TEXT.drawdownBbar
+            : (form.joints?.length ?? 0) > 0
+              ? V10_TEXT.drawdownJoints
+              : form.anisotropyOn === true
+                ? V10_TEXT.drawdownAnisotropy
+                : null;
+    if (clash !== null) errors.drawdown = clash;
+    out.drawdown = { c_r: cR ?? 0, phi_r: phiR ?? 0 };
+  }
+  return out;
 }
 
 // ── Materiales de la v0.8: tablas de pares, residual, juntas y sus textos (F8.2 a F8.7) ──
@@ -973,6 +1094,12 @@ export function formForModel(form: MaterialForm, model: MaterialModel, switched?
     next.curveRows = Array.isArray(switched?.strength_curve) ? pairsToRows(switched.strength_curve) : defaultCurveRows();
   }
   if (model === 'barton_bandis' && (next.phi_r ?? '') === '' && typeof switched?.phi_r === 'number') next.phi_r = formatNumber(switched.phi_r);
+  // v0.10: un material no drenado no admite Hu ni B̄ (F10.3, F10.5) y la envolvente R solo vive en Mohr-Coulomb (E20b §1): el borrador no las lleva.
+  if (model === 'undrained') {
+    if (next.hu !== undefined) next.hu = '';
+    if (next.bbar !== undefined) next.bbar = '';
+  }
+  if (model !== 'mohr_coulomb' && next.drawdownOn === true) next.drawdownOn = false;
   return next;
 }
 
@@ -1006,13 +1133,16 @@ export function jointHasErrors(errors: Readonly<Record<string, string>>, k: numb
 /** Motivo por el que no se puede agregar otra familia de juntas, o `null` si se puede (F8.5: hasta 4; F8.7: no con la moduladora). */
 export function addJointBlockedReason(form: MaterialForm): string | null {
   if (form.anisotropyOn === true && modelAdmitsAnisotropy(form.model)) return JOINTS_AND_ANISOTROPY_TEXT;
+  const drawdown = drawdownExcludesReason(form, 'joints');
+  if (drawdown !== null) return drawdown;
   if ((form.joints?.length ?? 0) >= JOINTS_MAX) return `Un material admite hasta ${JOINTS_MAX} familias de juntas`;
   return null;
 }
 
 /** Motivo por el que no se puede activar la moduladora, o `null` si se puede (F8.7: no con juntas). */
 export function anisotropyBlockedReason(form: MaterialForm): string | null {
-  return (form.joints?.length ?? 0) > 0 && modelAdmitsJoints(form.model) ? JOINTS_AND_ANISOTROPY_TEXT : null;
+  if ((form.joints?.length ?? 0) > 0 && modelAdmitsJoints(form.model)) return JOINTS_AND_ANISOTROPY_TEXT;
+  return drawdownExcludesReason(form, 'anisotropy');
 }
 
 export function addJoint(form: MaterialForm): MaterialForm {
@@ -1166,6 +1296,14 @@ export function switchMaterialModel(material: Material, model: MaterialModel, un
   const common: Material = { id: material.id, name: material.name, model, unit_weight: material.unit_weight, unit_weight_sat: material.unit_weight_sat ?? null, ru: material.ru ?? null };
   if (modelAdmitsAnisotropy(model) && Array.isArray(material.anisotropy)) common.anisotropy = material.anisotropy.map(([x, y]): Point => [x, y]);
   if (modelAdmitsJoints(model) && Array.isArray(material.joints)) common.joints = structuredClone(material.joints);
+  // v0.10: la fuente de la presión, B̄ y el relleno son de todos los modelos; Hu y B̄ no van en un no drenado (F10.3, F10.5) y la envolvente R se va con el modelo.
+  if (material.piezometric != null) common.piezometric = material.piezometric;
+  if (material.pore_grid != null) common.pore_grid = material.pore_grid;
+  if (material.bbar_fill != null) common.bbar_fill = material.bbar_fill;
+  if (model !== 'undrained') {
+    if (material.hu != null) common.hu = material.hu;
+    if (material.bbar != null) common.bbar = material.bbar;
+  }
   if (model === 'hoek_brown' || model === 'shansep') return common;
   switch (model) {
     case 'barton_bandis': {
@@ -1239,7 +1377,11 @@ export function materialsEqual(a: Material, b: Material): boolean {
     // v0.8 (F8.2 a F8.6): sin estas comparaciones un cambio en un campo nuevo no se vería como cambio (sin deshacer ni confirmación).
     (a.phi_r ?? null) === (b.phi_r ?? null) && (a.jrc ?? null) === (b.jrc ?? null) && (a.jcs ?? null) === (b.jcs ?? null) &&
     sameCanonical(a.strength_curve, b.strength_curve) && sameCanonical(a.anisotropy, b.anisotropy) &&
-    sameCanonical(a.joints, b.joints) && sameCanonical(a.residual, b.residual)
+    sameCanonical(a.joints, b.joints) && sameCanonical(a.residual, b.residual) &&
+    // v0.10 (F10.2 a F10.5, E20b §1).
+    (a.piezometric ?? null) === (b.piezometric ?? null) && (a.pore_grid ?? null) === (b.pore_grid ?? null) &&
+    (a.hu ?? null) === (b.hu ?? null) && (a.bbar ?? null) === (b.bbar ?? null) && (a.bbar_fill ?? null) === (b.bbar_fill ?? null) &&
+    sameCanonical(a.drawdown, b.drawdown)
   );
 }
 
@@ -1287,6 +1429,10 @@ export function materialFormsEqual(a: MaterialForm, b: MaterialForm): boolean {
     if ((a[k] ?? '') !== (b[k] ?? '')) return false;
   }
   if (Boolean(a.anisotropyOn) !== Boolean(b.anisotropyOn) || Boolean(a.residualOn) !== Boolean(b.residualOn)) return false;
+  // v0.10: la fuente (la elegida o la deducida de `ru`), Hu, B̄, el relleno y la envolvente R.
+  if (pressureSourceOf(a) !== pressureSourceOf(b) || (a.hu ?? '') !== (b.hu ?? '') || (a.bbar ?? '') !== (b.bbar ?? '')) return false;
+  if ((a.bbar_fill ?? null) !== (b.bbar_fill ?? null) || Boolean(a.drawdownOn) !== Boolean(b.drawdownOn)) return false;
+  if ((a.drawdown_c_r ?? '') !== (b.drawdown_c_r ?? '') || (a.drawdown_phi_r ?? '') !== (b.drawdown_phi_r ?? '')) return false;
   return (
     JSON.stringify(a.curveRows ?? []) === JSON.stringify(b.curveRows ?? []) &&
     JSON.stringify(a.anisotropyRows ?? []) === JSON.stringify(b.anisotropyRows ?? []) &&
@@ -2569,6 +2715,8 @@ export interface UdlForm {
   x1: string;
   x2: string;
   q: string;
+  /** «Genera exceso (B̄)» (v0.10, F10.5). Ausente: la carga no trae el campo. `false` solo si el archivo lo traía así. */
+  excess?: boolean;
 }
 
 export interface LineForm {
@@ -2583,7 +2731,14 @@ export type LoadForm = UdlForm | LineForm;
 
 export function loadToForm(load: Load): LoadForm {
   if (load.type === 'udl') {
-    return { type: 'udl', id: load.id ?? '', x1: formatNumber(load.x1), x2: formatNumber(load.x2), q: formatNumber(load.q) };
+    return {
+      type: 'udl',
+      id: load.id ?? '',
+      x1: formatNumber(load.x1),
+      x2: formatNumber(load.x2),
+      q: formatNumber(load.q),
+      ...(load.excess_pore_pressure !== undefined && load.excess_pore_pressure !== null ? { excess: load.excess_pore_pressure } : {}),
+    };
   }
   return { type: 'line', id: load.id ?? '', x: formatNumber(load.x), p: formatNumber(load.p), angle: formatNumber(load.angle) };
 }
@@ -2664,7 +2819,7 @@ export function loadFromForm(form: LoadForm, ctx: LoadFormContext): FormOutcome<
       if (!errors.x1) inRange('x1', x1);
       if (!errors.x2) inRange('x2', x2);
     }
-    return done(errors, (): Load => ({ type: 'udl', ...idPart, x1: x1 ?? 0, x2: x2 ?? 0, q: q ?? 0 }));
+    return done(errors, (): Load => ({ type: 'udl', ...idPart, x1: x1 ?? 0, x2: x2 ?? 0, q: q ?? 0, ...(form.excess !== undefined ? { excess_pore_pressure: form.excess } : {}) }));
   }
 
   const x = take(errors, 'x', form.x, xRule(FIELD_LABEL.x as string));
@@ -2686,9 +2841,17 @@ export function loadFromForm(form: LoadForm, ctx: LoadFormContext): FormOutcome<
 
 export function loadsEqual(a: Load, b: Load): boolean {
   if ((a.id ?? null) !== (b.id ?? null) || a.type !== b.type) return false;
-  if (a.type === 'udl' && b.type === 'udl') return a.x1 === b.x1 && a.x2 === b.x2 && a.q === b.q;
+  if (a.type === 'udl' && b.type === 'udl') return a.x1 === b.x1 && a.x2 === b.x2 && a.q === b.q && (a.excess_pore_pressure ?? null) === (b.excess_pore_pressure ?? null);
   if (a.type === 'line' && b.type === 'line') return a.x === b.x && a.p === b.p && a.angle === b.angle;
   return false;
+}
+
+/** Marca o desmarca «genera exceso (B̄)». Desmarcarla quita el campo: un `false` explícito subiría la versión del archivo a 0.10 sin cambiar nada. */
+export function setUdlExcess(form: UdlForm, on: boolean): UdlForm {
+  if (on) return { ...form, excess: true };
+  const { excess: _drop, ...rest } = form;
+  void _drop;
+  return rest;
 }
 
 export function loadUpsertCommand(index: number | null, load: Load): EditorCommand {

@@ -7,7 +7,9 @@ import type { EditorStore, ModelDoc } from '../types';
 import { applyPanelCommand } from './dispatch';
 import { ErrorList, LabeledField, PanelSection, RowsPendingNote, TextInput } from './Fields';
 import { MaterialV08Blocks, bartonBandisHints } from './MaterialV08';
+import { MaterialWaterV10Blocks, hasV10Fields, useWaterV10 } from './MaterialWaterV10';
 import { PairTable } from './PairTable';
+import { SOURCE_RU, pressureSourceOf, type MaterialV10Fields } from './waterV10Form';
 import { DocEpochContext, useDraft, useStoreSelector } from './useStoreSelector';
 import {
   MATERIAL_MODEL_OPTIONS,
@@ -34,7 +36,7 @@ import {
 } from './forms';
 
 /** Campos de texto del formulario (los que no son casillas, selectores ni tablas). */
-type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows' | 'curveRows' | 'anisotropyOn' | 'anisotropyRows' | 'residualOn' | 'joints'>;
+type FieldKey = Exclude<keyof MaterialForm, 'id' | 'model' | 'variable' | 'ocrSource' | 'ocrRows' | 'curveRows' | 'anisotropyOn' | 'anisotropyRows' | 'residualOn' | 'joints' | keyof MaterialV10Fields>;
 
 interface FieldSpec {
   key: FieldKey;
@@ -96,6 +98,12 @@ function materialFields(u: UnitLabels, model: MaterialModel, variable: boolean):
   };
 }
 
+/**
+ * v0.10 (F10.2.1): `ru` es una de las fuentes de la presión de poros. El campo sigue en su sitio, pero solo se puede escribir con esa fuente (el selector
+ * de `MaterialWaterV10Blocks` la elige): con otra, queda deshabilitado y vacío, de modo que `ru` y una línea o una grilla no se pueden combinar.
+ */
+const RU_ONLY_WITH_SOURCE = 'Solo con la fuente «Coeficiente ru» del selector de la presión de poros';
+
 const SUPERSCRIPT: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 
 /** Cifras significativas con coma decimal («0,6410»); un valor que `toPrecision` escribe con exponente va en notación científica. */
@@ -126,7 +134,9 @@ export const MATERIAL_RANGES_NOTE =
   'Curva τ–σ′n: de 2 a 100 filas, con σ′n ≥ 0 estrictamente creciente y τ ≥ 0. ' +
   'Anisotropía: de 2 a 50 filas, con α en [−90, 90] estrictamente creciente y f ≥ 0. ' +
   'Juntas: de 1 a 4 familias, con buzamiento en [0, 90] y 0 ≤ A ≤ B ≤ 90. ' +
-  'Residual: cohesión ≥ 0 y ángulo en [0, 90), ninguno mayor que el de pico.';
+  'Residual: cohesión ≥ 0 y ángulo en [0, 90), ninguno mayor que el de pico. ' +
+  'Presión de poros (v0.10): una sola fuente de presión por material; Hu en [0, 1] o «auto», solo con una línea; B̄ en [0, 1]; ' +
+  'envolvente R del desembalse: c_R ≥ 0 y φ_R en [0, 90), solo en Mohr-Coulomb y con la línea por defecto.';
 
 /** ¿Hay una fila de la tabla `ocr_by_elevation` con un borrador sin aplicar (celda inválida o tabla que no se puede aplicar)? */
 export function shansepRowsPending(errors: Readonly<Record<string, string>>): boolean {
@@ -341,6 +351,7 @@ function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
   const remove = materialRemoveCommand(store.getState().doc, material.id);
   const fields = materialFields(units, model, form.variable === true);
   const modelLabel = MATERIAL_MODEL_OPTIONS.find((o) => o.value === model)?.label ?? model;
+  const water = useWaterV10(store);
   return (
     <fieldset className={selected ? 'ep-card ep-row-selected' : 'ep-card'} data-protected="true">
       <legend>Material {material.id}</legend>
@@ -370,6 +381,7 @@ function ProtectedMaterialCard({ store, material, index, usedBy, units }: {
         {/* MB-E33.10.f (R-P-05): todo lo que el motor usa del material, con los mismos componentes que la tarjeta editable, en solo lectura. */}
         <MaterialExtras form={form} setForm={noEdit} scope={scope} units={units} errors={NO_ERRORS} index={index} readOnly noteId={noteId} />
         <MaterialV08Blocks form={form} setForm={noEdit} scope={scope} units={units} errors={NO_ERRORS} index={index} readOnly noteId={noteId} />
+        {hasV10Fields(form) ? <MaterialWaterV10Blocks form={form} setForm={noEdit} scope={scope} units={units} errors={NO_ERRORS} water={water} index={index} readOnly noteId={noteId} /> : null}
       </div>
       <div className="ep-actions">
         <button
@@ -419,13 +431,15 @@ function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
   }, [store, material.id, pending, scope]);
   const model: MaterialModel = form.model ?? 'mohr_coulomb';
   const fields = materialFields(units, model, form.variable === true);
+  const water = useWaterV10(store);
   const field = ({ key, label, unit, mode, hint }: FieldSpec) => (
     <LabeledField
       key={key}
       label={label}
       scope={scope}
       unit={unit}
-      hint={hint}
+      hint={key === 'ru' && pressureSourceOf(form) !== SOURCE_RU ? RU_ONLY_WITH_SOURCE : hint}
+      disabled={key === 'ru' && pressureSourceOf(form) !== SOURCE_RU}
       value={form[key] ?? ''}
       mode={mode}
       path={`/materials/${index}/${key}`}
@@ -460,6 +474,7 @@ function MaterialCard({ store, material, index, otherIds, usedBy, units }: {
         {fields.after.map(field)}
         <MaterialExtras form={form} setForm={setForm} scope={scope} units={units} errors={errors} commit={commitWith} index={index} onReset={reset} />
         <MaterialV08Blocks form={form} setForm={setForm} scope={scope} units={units} errors={errors} commit={commitWith} index={index} onReset={reset} onFocus={select} />
+        <MaterialWaterV10Blocks form={form} setForm={setForm} scope={scope} units={units} errors={errors} water={water} commit={commitWith} index={index} onReset={reset} onFocus={select} />
       </div>
       {pending ? (
         <p className="ep-note small" role="status" data-testid="material-pending">
@@ -520,6 +535,7 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
     setDraft({ form: next, baseline: draft.baseline });
   };
   const u = unitLabels(units);
+  const water = useWaterV10(store);
   const open = form !== null;
   // R16c: el formulario abierto con cambios sin agregar es un borrador pendiente (el material nuevo solo entra al modelo con «Agregar material»).
   const pending = newMaterialDraftPending(form, draft.baseline);
@@ -566,7 +582,8 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
       label={label}
       scope={NEW_MATERIAL_SCOPE}
       unit={unit}
-      hint={hint}
+      hint={key === 'ru' && pressureSourceOf(form) !== SOURCE_RU ? RU_ONLY_WITH_SOURCE : hint}
+      disabled={key === 'ru' && pressureSourceOf(form) !== SOURCE_RU}
       value={form[key] ?? ''}
       mode={mode}
       error={key in errors ? errors[key] : undefined}
@@ -605,6 +622,7 @@ export function NewMaterial({ store, ids, units, initiallyOpen = false }: {
         {fields.after.map(field)}
         <MaterialExtras form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
         <MaterialV08Blocks form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} />
+        <MaterialWaterV10Blocks form={form} setForm={setForm} scope={NEW_MATERIAL_SCOPE} units={u} errors={errors} water={water} />
       </div>
       {rejected === null ? null : (
         <p id={rejectedId} className="ep-error" data-testid="material-reserved">

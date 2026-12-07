@@ -110,12 +110,22 @@ function isLoad(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   if (v.id !== undefined && v.id !== null && typeof v.id !== 'string') return false;
-  if (v.type === 'udl') return isFiniteNumber(v.x1) && isFiniteNumber(v.x2) && isFiniteNumber(v.q);
+  // v0.10 (F10.5): `excess_pore_pressure` es un booleano (solo la forma; en una carga lineal lo señala `validateLocal`).
+  if (v.type === 'udl') return isFiniteNumber(v.x1) && isFiniteNumber(v.x2) && isFiniteNumber(v.q) && isOptionalBoolean(v.excess_pore_pressure);
   if (v.type === 'line') return isFiniteNumber(v.x) && isFiniteNumber(v.p) && isFiniteNumber(v.angle);
   return false;
 }
 
 const optionalFinite = (v: unknown): boolean => v === undefined || v === null || isFiniteNumber(v);
+const isOptionalString = (v: unknown): boolean => v === undefined || v === null || typeof v === 'string';
+const isOptionalBoolean = (v: unknown): boolean => v === undefined || v === null || typeof v === 'boolean';
+/** `materials[i].drawdown` (v0.10, E20b §1): ausente, `null` o `{ c_r, phi_r }` con los dos números finitos. */
+function isOptionalDrawdown(v: unknown): boolean {
+  if (v === undefined || v === null) return true;
+  if (typeof v !== 'object' || Array.isArray(v)) return false;
+  const d = v as Record<string, unknown>;
+  return isFiniteNumber(d.c_r) && isFiniteNumber(d.phi_r);
+}
 
 const TENSION_FIELDS = ['type', 'id', 'x1', 'y1', 'x2', 'y2', 'application', 'tensile_capacity', 'end1_capacity', 'end2_capacity', 'spacing', 'direction', 'pullout'];
 const PILE_FIELDS = ['type', 'id', 'x1', 'y1', 'x2', 'y2', 'application', 'force', 'spacing', 'direction', 'angle', 'lateral_pressure', 'capacity'];
@@ -303,7 +313,14 @@ function isMaterial(value: unknown): value is Material {
     optionalPointList(m.strength_curve) &&
     optionalPointList(m.anisotropy) &&
     isOptionalJoints(m.joints) &&
-    isOptionalResidual(m.residual);
+    isOptionalResidual(m.residual) &&
+    // v0.10 (F10.2 a F10.5, E20b §1): solo la forma de los campos nuevos; sus rangos y exclusiones los dice `validateLocal`.
+    isOptionalString(m.piezometric) &&
+    isOptionalString(m.pore_grid) &&
+    (m.hu === undefined || m.hu === null || m.hu === 'auto' || isFiniteNumber(m.hu)) &&
+    optionalFinite(m.bbar) &&
+    isOptionalBoolean(m.bbar_fill) &&
+    isOptionalDrawdown(m.drawdown);
   if (!common) return false;
   if (m.model === 'mohr_coulomb') return isFiniteNumber(m.cohesion) && isFiniteNumber(m.friction_angle);
   if (m.model === 'undrained') {
