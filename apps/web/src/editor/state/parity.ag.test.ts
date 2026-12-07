@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AG_PARITY_CASES } from './parityCases.ag';
+import { W3_PARITY_CASES, W3_VALID_BASES } from './parityCases.w3.ag';
 import { validateLocal } from './validateLocal';
 
 const OGS_BIN = process.env.OGS_BIN;
@@ -120,6 +121,83 @@ describe.skipIf(!haveEngine)(`paridad editor/motor de la v0.10 (materiales y car
       const r = engineVerdict(c.doc);
       expect(r.verdict, r.out.slice(0, 400)).toBe(c.verdict);
       if (c.message !== undefined) expect(r.message).toBe(c.message);
+    });
+  });
+});
+
+// ── PUL-1 · W-06: líneas con nombre, grillas y referencias de los materiales ─────────────────────────────────────────────────────────────────────────────
+// Los 40 inválidos de la revisión W (`parityCases.w3.ag.ts`). El primer error del editor es el texto del motor (que se detiene en el primero), también el de los
+// ids y las reglas de las líneas y de las grillas, y el orden es el del motor: líneas y grillas antes que los materiales.
+
+describe('paridad editor/motor de la v0.10 (líneas, grillas y referencias): la tabla', () => {
+  it('son 40 inválidos con nombres únicos; cinco los rechaza el analizador del JSON y llevan su motivo', () => {
+    expect(W3_PARITY_CASES).toHaveLength(40);
+    expect(new Set(W3_PARITY_CASES.map((c) => c.name)).size).toBe(40);
+    expect(W3_PARITY_CASES.filter((c) => c.exception !== undefined).map((c) => c.name)).toEqual([
+      '11_hu_texto',
+      '21_excess_en_carga_line',
+      '26_rd_sin_method',
+      '27_rd_method_desconocido',
+      '35_rd_sin_linea_antes',
+    ]);
+    for (const c of W3_PARITY_CASES) expect((c.message === undefined) !== (c.exception === undefined), c.name).toBe(true);
+  });
+});
+
+describe('paridad editor/motor de la v0.10 (líneas, grillas y referencias): el editor', () => {
+  it.each(W3_VALID_BASES)('las bases válidas no tienen errores locales: $name', ({ doc }) => {
+    expect(validateLocal(doc).filter((i) => i.severity === 'error').map((i) => i.text)).toEqual([]);
+  });
+
+  describe.each(W3_PARITY_CASES)('$rule · $name', (c) => {
+    it('el editor rechaza como el motor', () => {
+      expect(validateLocal(c.doc).some((i) => i.severity === 'error')).toBe(true);
+    });
+    if (c.message !== undefined) {
+      it('el primer error del editor es el mensaje del motor', () => {
+        expect(firstError(c.doc)).toBe(c.message);
+      });
+    }
+  });
+
+  it('una referencia rota de un material es un solo error del motor, con la pista en el detalle (W-07)', () => {
+    for (const name of ['04_pz_inexistente', '05_grid_inexistente']) {
+      const c = W3_PARITY_CASES.find((x) => x.name === name)!;
+      const issues = validateLocal(c.doc).filter((i) => i.severity === 'error');
+      expect(issues.map((i) => i.code), name).toEqual(['editor.out_of_range']);
+      expect(issues[0]!.text).toBe(c.message);
+      expect(issues[0]!.detail, name).toMatch(/panel de agua/);
+    }
+  });
+
+  it('con el id «dry» en una línea, el id reservado va antes que la referencia rota del material (W-06 c)', () => {
+    const c = W3_PARITY_CASES.find((x) => x.name === '06_pz_id_dry')!;
+    expect(validateLocal(c.doc).filter((i) => i.severity === 'error').map((i) => i.code)).toEqual(['editor.piezometric_id', 'editor.out_of_range']);
+  });
+});
+
+describe('paridad editor/motor de la v0.10 (líneas, grillas y referencias): los textos están en el código fuente del motor', () => {
+  const sources = ['pore.rs', 'drawdown.rs', 'pore_grid.rs', 'loads.rs'].map((f) => fileURLToPath(new URL(`../../../../../crates/ogs-core/src/${f}`, import.meta.url)));
+  const haveSource = sources.every((f) => existsSync(f));
+  it.skipIf(!haveSource)('cada mensaje de la tabla sale de un `format!` del motor', () => {
+    const patterns = sources.flatMap((f) => rustMessagePatterns(readFileSync(f, 'utf8')));
+    const missing = W3_PARITY_CASES.filter((c) => c.message !== undefined && !patterns.some((p) => p.test(c.message as string))).map((c) => `${c.name}: ${c.message}`);
+    expect(missing).toEqual([]);
+  });
+});
+
+describe.skipIf(!haveEngine)(`paridad editor/motor de la v0.10 (líneas, grillas y referencias): motor real (OGS_BIN, ${OGS_BIN})`, () => {
+  it.each(W3_VALID_BASES)('el motor acepta la base $name', ({ doc }) => {
+    const r = engineVerdict(doc);
+    expect(r.verdict, r.out.slice(0, 400)).toBe('accept');
+  });
+
+  describe.each(W3_PARITY_CASES)('$rule · $name', (c) => {
+    it(`el motor rechaza${c.message !== undefined ? ' con el mismo mensaje' : ' (el analizador del JSON)'}`, () => {
+      const r = engineVerdict(c.doc);
+      expect(r.verdict, r.out.slice(0, 400)).toBe('reject');
+      if (c.message !== undefined) expect(r.message).toBe(c.message);
+      else expect(r.message).toMatch(/^el documento no coincide con el esquema/);
     });
   });
 });

@@ -70,8 +70,7 @@ export type EditorIssueCode =
   // Agua con nombre (v0.10, F10.2 y F10.4).
   | 'editor.piezometric_id'
   | 'editor.piezometric_line'
-  | 'editor.pore_grid'
-  | 'editor.water_source_missing';
+  | 'editor.pore_grid';
 
 /** `path` es un puntero JSON, p. ej. "/regions/0/polygon/2". */
 export interface Issue {

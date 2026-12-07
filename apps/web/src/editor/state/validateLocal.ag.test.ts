@@ -96,13 +96,14 @@ describe('un id de piezométrica o de grilla se busca en el modelo', () => {
     };
     expect(errors(withMaterial({ piezometric: 'alto' }, { water }))).toEqual([]);
     expect(errors(withMaterial({ pore_grid: 'g1' }, { water }))).toEqual([]);
-    // Dos incidencias distintas en el mismo campo: la del motor (primera, `pore::validate`) y la guía del panel de agua (WEB-agua, `editor.water_source_missing`).
+    // Una sola incidencia por referencia rota, la del motor (`pore::validate`); la pista del panel de agua va en su `detail` (PUL-1, W-07).
     const missing = errors(withMaterial({ piezometric: 'bajo' }, { water }));
-    expect(missing.map((i) => i.text)).toEqual([
-      "el material 'm1' usa la piezométrica 'bajo', que no existe en water.piezometrics",
-      'El material 1 usa la piezométrica «bajo», que no existe: elija otra fuente o créela en el panel de agua.',
-    ]);
-    expect(missing.map((i) => i.code)).toEqual(['editor.out_of_range', 'editor.water_source_missing']);
+    expect(missing.map((i) => i.text)).toEqual(["el material 'm1' usa la piezométrica 'bajo', que no existe en water.piezometrics"]);
+    expect(missing.map((i) => i.code)).toEqual(['editor.out_of_range']);
+    expect(missing[0]!.detail).toBe('Elija otra fuente o créela en el panel de agua.');
+    const noGrid = errors(withMaterial({ pore_grid: 'nada' }, { water }));
+    expect(noGrid.map((i) => [i.code, i.path])).toEqual([['editor.out_of_range', '/materials/0/pore_grid']]);
+    expect(noGrid[0]!.detail).toBe('Elija otra fuente o impórtela en el panel de agua.');
   });
 
   it('`dry` no necesita ninguna línea', () => {

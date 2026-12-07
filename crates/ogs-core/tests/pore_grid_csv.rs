@@ -319,3 +319,58 @@ fn the_id_is_escaped_in_the_json() {
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(value["id"], "a\"b\\c");
 }
+
+/// PUL-1 · W-01: el lector recorta lo que `str::trim` (`White_Space`) y nada más. La web recorta lo mismo
+/// (`waterNamed.csvParity.ag.test.ts`, casos 27, 28 y 29). Un U+FEFF en medio del archivo no es un espacio.
+#[test]
+fn trim_is_white_space_so_a_bom_inside_is_an_error_and_a_nel_is_a_space() {
+    let e = err(tin("x,y,v\n0,0,10\n\u{feff}10,0,12\n0,10,14\n"));
+    assert!(
+        e.starts_with("InvalidCsv: línea 3: la columna 1 no es un número"),
+        "{e}"
+    );
+    let e = err(tin("0,0,10\n10,\u{feff}0,12\n0,10,14\n"));
+    assert!(
+        e.starts_with("InvalidCsv: línea 2: la columna 2 no es un número"),
+        "{e}"
+    );
+    let g = tin("0,0,10\n10,\u{85}0,12\n0,10,14\n").unwrap();
+    assert_eq!(g, tin(TRIANGLE).unwrap());
+}
+
+/// PUL-1 · W-03: los bytes que no son UTF-8 son el error del lector (el mismo en la CLI, el wheel y la web); el BOM se queda
+/// en el texto y el lector quita el del inicio.
+#[test]
+fn bytes_that_are_not_utf8_are_the_reader_error() {
+    use ogs_core::pore_grid_csv::{NOT_UTF8, decode_csv};
+    assert_eq!(NOT_UTF8, "InvalidCsv: el archivo no es UTF-8");
+    for bytes in [
+        &b"\xff\xfex\x00,\x00"[..],
+        b"\xfe\xff\x00x",
+        b"# ca\xf1a\n0,0,1\n",
+    ] {
+        assert_eq!(decode_csv(bytes).unwrap_err(), NOT_UTF8);
+    }
+    let with_bom = decode_csv(b"\xef\xbb\xbf0,0,10\n10,0,12\n0,10,14\n").unwrap();
+    assert!(with_bom.starts_with('\u{feff}'));
+    assert_eq!(tin(with_bom).unwrap(), tin(TRIANGLE).unwrap());
+    assert_eq!(decode_csv("# caña\n".as_bytes()).unwrap(), "# caña\n");
+}
+
+/// PUL-1 · W-04: las líneas del mensaje son las del punto que reporta `check_points`, el primero en el orden canónico (por x y
+/// luego y), y no las del primer duplicado que aparece en el archivo. Caso 40 de la revisión W.
+#[test]
+fn the_lines_of_a_duplicate_are_those_of_the_point_the_engine_reports() {
+    // (5, 5) se repite primero en el archivo (líneas 1 y 2), pero el motor reporta (0, 0), el primero en orden canónico.
+    let e = err(tin("5,5,1\n5,5,2\n0,0,3\n0,0,4\n"));
+    assert_eq!(
+        e,
+        "InvalidModel: la grilla 'g1' tiene dos puntos con el mismo (x, y): (0, 0) (líneas 3 y 4 del CSV)"
+    );
+    // con los puntos repetidos entremezclados: las dos primeras líneas de (0, 0)
+    let e = err(tin("# c\n5,5,1\n0,0,2\n5,5,3\n0,0,4\n0,0,5\n"));
+    assert!(e.contains("(0, 0) (líneas 3 y 5 del CSV)"), "{e}");
+    // -0 y 0 son el mismo punto, y se ordena por x antes que por y
+    let e = err(tin("1,0,1\n-0.0,2,2\n1,0,3\n0.0,2,4\n"));
+    assert!(e.contains("(0, 2) (líneas 2 y 4 del CSV)"), "{e}");
+}

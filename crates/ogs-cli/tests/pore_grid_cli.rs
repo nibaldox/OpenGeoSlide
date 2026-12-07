@@ -26,8 +26,12 @@ fn stderr(out: &Output) -> String {
 
 /// A file in the test scratch directory.
 fn scratch(name: &str, text: &str) -> PathBuf {
+    scratch_bytes(name, text.as_bytes())
+}
+
+fn scratch_bytes(name: &str, bytes: &[u8]) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("pore_grid_cli_{name}"));
-    fs::write(&path, text).expect("se escribe el archivo de la prueba");
+    fs::write(&path, bytes).expect("se escribe el archivo de la prueba");
     path
 }
 
@@ -285,4 +289,101 @@ fn a_missing_file_and_missing_or_wrong_arguments_exit_with_2() {
         assert!(out.stdout.is_empty(), "{args:?}");
         assert!(stderr(&out).contains(needle), "{args:?}: {}", stderr(&out));
     }
+}
+
+/// PUL-1 · W-03: un archivo que no es UTF-8 da el error del lector, en español y con su forma (`InvalidCsv: …`), y no el
+/// de la lectura del sistema. Casos 26 (UTF-16 LE con BOM), 26c (UTF-16 BE con BOM) y 41 (Latin-1 en un comentario) de la
+/// revisión W; el wheel y la web dicen lo mismo (`test_pore_grid_csv.py`, `waterNamed.csvParity.ag.test.ts`).
+#[test]
+fn a_file_that_is_not_utf8_exits_with_2_and_the_reader_error() {
+    let body = "0,0,10\n10,0,12\n0,10,14\n";
+    let utf16le: Vec<u8> = [0xff, 0xfe]
+        .into_iter()
+        .chain(body.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let utf16be: Vec<u8> = [0xfe, 0xff]
+        .into_iter()
+        .chain(body.encode_utf16().flat_map(u16::to_be_bytes))
+        .collect();
+    let latin1: Vec<u8> = b"# ca\xf1a\n"
+        .iter()
+        .chain(body.as_bytes())
+        .copied()
+        .collect();
+    for (name, bytes) in [
+        ("26_utf16le_bom", utf16le),
+        ("26c_utf16be_bom", utf16be),
+        ("41_latin1_en_comentario", latin1),
+    ] {
+        let path = scratch_bytes(&format!("{name}.csv"), &bytes);
+        let out = ogs(&grid_args(path.to_str().unwrap(), &[]));
+        assert_eq!(out.status.code(), Some(2), "{name}");
+        assert!(out.stdout.is_empty(), "{name}");
+        assert_eq!(
+            stderr(&out),
+            "ogs: InvalidCsv: el archivo no es UTF-8\n",
+            "{name}"
+        );
+    }
+    // UTF-8 válido con acento: se lee.
+    let path = scratch(
+        "42_utf8_valido_acento.csv",
+        "# caña\n0,0,10\n10,0,12\n0,10,14\n",
+    );
+    assert_eq!(
+        ogs(&grid_args(path.to_str().unwrap(), &[])).status.code(),
+        Some(0)
+    );
+}
+
+/// PUL-1: `ogs pore-grid --help` (o `-h`, en cualquier posición) imprime el uso del subcomando en stdout y sale con 0; no pide el archivo
+/// ni los argumentos. Hoy ningún otro subcomando tiene `--help` (el uso general sale por stderr con el código 2 ante un subcomando desconocido).
+#[test]
+fn help_prints_the_usage_of_the_subcommand_and_exits_with_0() {
+    let path = scratch("help.csv", TRIANGLE);
+    let path = path.to_str().unwrap();
+    for args in [
+        vec!["pore-grid", "--help"],
+        vec!["pore-grid", "-h"],
+        vec!["pore-grid", path, "--id", "g1", "--help"],
+        vec!["pore-grid", "--quantity", "total_head", "-h"],
+    ] {
+        let out = ogs(&args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
+        assert!(out.stderr.is_empty(), "{args:?}: {}", stderr(&out));
+        let text = stdout(&out);
+        for needle in [
+            "uso: ogs pore-grid <archivo.csv> --id <id>",
+            "--quantity <total_head|pressure_head|pore_pressure>",
+            "--interpolation <tin|tps>",
+            "[--outside <error|extrapolate>]",
+            "water.pore_grids",
+            "x,y,v",
+            "--help",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{args:?}: falta {needle:?} en {text}"
+            );
+        }
+    }
+}
+
+/// La ayuda no cambia lo demás: sin argumentos sigue pidiendo el archivo (con el código 2) y el resto de los subcomandos no tiene `--help`.
+#[test]
+fn help_does_not_change_the_errors_of_the_command() {
+    let out = ogs(&["pore-grid"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("pore-grid: falta el archivo CSV"),
+        "{}",
+        stderr(&out)
+    );
+    let out = ogs(&["pore-grid", "--bogus"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("opción desconocida --bogus"),
+        "{}",
+        stderr(&out)
+    );
 }

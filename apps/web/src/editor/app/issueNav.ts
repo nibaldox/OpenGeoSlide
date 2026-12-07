@@ -72,6 +72,23 @@ function index(seg: string | undefined): number | null {
   return seg !== undefined && /^\d+$/.test(seg) ? Number(seg) : null;
 }
 
+/**
+ * La celda de la tabla de la línea de antes del desembalse (`/analysis/rapid_drawdown/piezometric_line_before/<punto>/<x|y>`) que corrige un puntero
+ * `…/piezometric_line_before[/<punto>[/<0|1>]]`: el punto que nombra (o el primero, si no nombra ninguno o no está en la tabla) y su x (la y con `/1`).
+ * Sin filas en la tabla (la línea falta), el selector del método, que es el control de la tarjeta; sin el bloque, la casilla.
+ */
+function rapidDrawdownBeforeField(doc: ModelDoc, point: string | undefined, coordinate: string | undefined): string {
+  const spec = doc.analysis?.rapid_drawdown;
+  if (!spec) return '/analysis/rapid_drawdown';
+  const rows = Array.isArray(spec.piezometric_line_before) ? spec.piezometric_line_before.length : 0;
+  if (rows === 0) return '/analysis/rapid_drawdown/method';
+  const k = index(point);
+  return `/analysis/rapid_drawdown/piezometric_line_before/${k !== null && k < rows ? k : 0}/${coordinate === '1' ? 'y' : 'x'}`;
+}
+
+/** Un texto del motor o del editor que nombra la línea de antes del desembalse (`analysis.rapid_drawdown.piezometric_line_before …`). */
+const NAMES_LINE_BEFORE = /piezometric_line_before/;
+
 // ── Campos de la v0.8 (07_CONTRATOS_M1.md F8.2 a F8.6, E18h §2) ──
 // Cada ruta de `validateLocal` lleva al control del panel que edita ese dato, por su `data-path` (`MaterialV08.tsx`, `PairTable.tsx`). El panel
 // solo muestra los campos que el modelo del material (o la ley de la junta) admite, y los de una casilla solo cuando está marcada: si el
@@ -318,7 +335,11 @@ export function issueTarget(path: string | null, doc: ModelDoc): IssueTarget | n
     // F8.6: «Estado de resistencia: Pico / Residual» vive en «Análisis» (el `data-path` está en la primera opción del grupo).
     if (b === 'strength_state') return { tab: 'analysis', selection, fieldPath: '/analysis/strength_state' };
     // v0.10 (WEB-avisos): el desembalse rápido vive en «Análisis» (`RapidDrawdownPanel`): con el bloque activo, el primer método; sin él, la casilla.
-    if (b === 'rapid_drawdown') return { tab: 'analysis', selection, fieldPath: doc.analysis?.rapid_drawdown ? '/analysis/rapid_drawdown/method' : '/analysis/rapid_drawdown' };
+    // PUL-1 (W-08): la línea de antes tiene su tabla en la misma tarjeta (`RapidDrawdownPanel`, un `data-path` por celda): un puntero que la nombra lleva a su celda.
+    if (b === 'rapid_drawdown') {
+      if (c === 'piezometric_line_before') return { tab: 'analysis', selection, fieldPath: rapidDrawdownBeforeField(doc, d, e) };
+      return { tab: 'analysis', selection, fieldPath: doc.analysis?.rapid_drawdown ? '/analysis/rapid_drawdown/method' : '/analysis/rapid_drawdown' };
+    }
     // F9.8: el bloque probabilístico vive en «Análisis» (sección «Probabilidad»); cada campo tiene su `data-path`.
     if (b === 'probabilistic') return { tab: 'analysis', selection, fieldPath: probabilisticField(seg.slice(2), doc) };
     // F5.7: la grieta de tracción vive en «Análisis»; cualquier subcampo desconocido lleva a la casilla.
@@ -405,6 +426,7 @@ function agElementTarget(issue: Pick<Issue, 'path' | 'code'> & { text?: string }
 
 /**
  * Destino de una incidencia completa. Manda el puntero (`issueTarget`); sin puntero, algunos códigos tienen destino propio:
+ * - un texto que nombra `piezometric_line_before` (W-08): la tabla de la línea de antes del desembalse;
  * - `NoValidSurface` por la grieta (`tension_crack_not_reached`, E15l-16): el control de la grieta, `/analysis/tension_crack`;
  * - `NoValidSurface` (error del motor) y `engine.invalid` (método sin superficie válida): la búsqueda, si el modelo busca,
  *   o la superficie fija en otro caso;
@@ -413,6 +435,11 @@ function agElementTarget(issue: Pick<Issue, 'path' | 'code'> & { text?: string }
 export function issueTargetFor(issue: Pick<Issue, 'path' | 'code'> & { text?: string }, doc: ModelDoc): IssueTarget | null {
   const byElement = agElementTarget(issue, doc);
   if (byElement) return byElement;
+  // PUL-1 (W-08): un aviso que nombra la línea de antes del desembalse sin un puntero propio (sin puntero, o el de la colección) lleva a su tabla, no al método.
+  if (typeof issue.text === 'string' && NAMES_LINE_BEFORE.test(issue.text) && (issue.path === null || issue.path === '' || issue.path === '/analysis/rapid_drawdown')) {
+    const field = rapidDrawdownBeforeField(doc, undefined, undefined);
+    if (field !== '/analysis/rapid_drawdown') return issueTarget(field, doc);
+  }
   const byPath = issueTarget(issue.path, doc);
   if (byPath) return byPath;
   if (issue.path !== null && issue.path !== '') return null;

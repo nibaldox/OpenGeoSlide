@@ -19,7 +19,7 @@ import { validateProbabilistic } from './probabilistic';
 import { validateRapidDrawdown } from './rapidDrawdown';
 import { isImperialUnits } from './units';
 import { reservedIdNotes } from '../../bridge/rigidMaterial';
-import { DRY_ID, PORE_GRID_INTERPOLATIONS, PORE_GRID_OUTSIDES, PORE_GRID_QUANTITIES, TIN_NO_EXTRAPOLATE_TEXT, checkPoreGridPoints, piezometricIdError, poreGridIdError } from './waterNamed';
+import { PORE_GRID_INTERPOLATIONS, PORE_GRID_OUTSIDES, PORE_GRID_QUANTITIES, TIN_NO_EXTRAPOLATE_TEXT, checkPoreGridPoints, engineGridIdError, engineLineIdError } from './waterNamed';
 import { validateV10Loads, validateV10Materials } from './validateLocal.v10mat';
 import { boundsOf, dedupeConsecutive, findSelfIntersection, isDegenerateRegion, polygonsOverlap } from './polygonChecks';
 
@@ -1026,8 +1026,9 @@ function validateWater(doc: ModelDoc, issues: Issue[]): void {
 }
 
 /**
- * AG WEB-agua (F10.2, F10.4): las piezométricas con nombre, las grillas de presiones y las referencias de los materiales. Las rutas son las del
- * panel de agua. Los textos de las grillas son los del motor (`pore_grid::check_points`). El motor sigue siendo el juez final.
+ * AG WEB-agua (F10.2, F10.4): las piezométricas con nombre y las grillas de presiones. Las rutas son las del panel de agua. Los textos son los del motor
+ * (`pore::validate` y `pore_grid::check_points`), tal cual los escribe, y van **antes** que los de los materiales, como en `pore::validate`: primero las líneas,
+ * después las grillas, después los materiales. Lo que el panel puede decir de más (el punto y la x) va en `detail`. El motor sigue siendo el juez final.
  */
 function validateNamedWater(doc: ModelDoc, issues: Issue[]): void {
   const water = doc.water;
@@ -1035,19 +1036,20 @@ function validateNamedWater(doc: ModelDoc, issues: Issue[]): void {
   const grids = Array.isArray(water?.pore_grids) ? water!.pore_grids! : [];
   lines.forEach((p, i) => {
     const base = `/water/piezometrics/${i}`;
-    const idError = piezometricIdError(p.id, lines.slice(0, i).map((q) => q.id));
+    const idError = engineLineIdError(p.id, i, lines.slice(0, i).map((q) => q.id));
     if (idError !== null) issues.push(error('editor.piezometric_id', idError, `${base}/id`));
-    const name = typeof p.id === 'string' && p.id !== '' ? `«${p.id}»` : `${i + 1}`;
+    const id = typeof p.id === 'string' ? p.id : '';
+    const name = id !== '' ? `«${id}»` : `${i + 1}`;
     const line = p.line;
     if (!Array.isArray(line) || line.length < 2) {
-      issues.push(error('editor.piezometric_line', `Piezométrica ${name}: indique al menos 2 puntos, o bórrela.`, `${base}/line`));
+      issues.push({ ...error('editor.piezometric_line', `la piezométrica '${id}' necesita al menos 2 puntos`, `${base}/line`), detail: `Piezométrica ${name}: indique al menos 2 puntos, o bórrela.` });
       return;
     }
     let finite = true;
     line.forEach((q, j) => {
       if (!(Array.isArray(q) && isNum(q[0]) && isNum(q[1]))) {
         finite = false;
-        issues.push(error('editor.piezometric_line', `Piezométrica ${name}, punto ${j + 1}: las coordenadas x e y deben ser números. Corrija el valor (ej. 12,5).`, `${base}/line/${j}`));
+        issues.push({ ...error('editor.piezometric_line', `coordenadas no finitas en la piezométrica '${id}'`, `${base}/line/${j}`), detail: `Piezométrica ${name}, punto ${j + 1}: las coordenadas x e y deben ser números. Corrija el valor (ej. 12,5).` });
       }
     });
     if (!finite) return;
@@ -1055,39 +1057,36 @@ function validateNamedWater(doc: ModelDoc, issues: Issue[]): void {
       const prev = line[j - 1] as Point;
       const cur = line[j] as Point;
       if (!(cur[0] > prev[0])) {
-        issues.push(error('editor.piezo_order', `Piezométrica ${name}, punto ${j + 1}: la coordenada x (${fmt(cur[0])}) debe ser mayor que la del punto anterior (${fmt(prev[0])}); ordene los puntos de izquierda a derecha.`, `${base}/line/${j}`));
+        issues.push({ ...error('editor.piezo_order', `la piezométrica '${id}' debe tener x estrictamente creciente`, `${base}/line/${j}`), detail: `Piezométrica ${name}, punto ${j + 1}: la coordenada x (${fmt(cur[0])}) debe ser mayor que la del punto anterior (${fmt(prev[0])}); ordene los puntos de izquierda a derecha.` });
       }
     }
   });
   grids.forEach((g, i) => {
     const base = `/water/pore_grids/${i}`;
-    const idError = poreGridIdError(g.id, grids.slice(0, i).map((q) => q.id));
+    const idError = engineGridIdError(g.id, i, grids.slice(0, i).map((q) => q.id));
     if (idError !== null) issues.push(error('editor.pore_grid', idError, `${base}/id`));
     const id = typeof g.id === 'string' ? g.id : '';
     if (!PORE_GRID_QUANTITIES.includes(g.quantity)) issues.push(error('editor.pore_grid', `La grilla '${id}': la cantidad debe ser una de total_head, pressure_head o pore_pressure.`, `${base}/quantity`));
     if (!PORE_GRID_INTERPOLATIONS.includes(g.interpolation)) issues.push(error('editor.pore_grid', `La grilla '${id}': la interpolación debe ser tin o tps.`, `${base}/interpolation`));
     if (g.outside !== undefined && g.outside !== null && !PORE_GRID_OUTSIDES.includes(g.outside)) issues.push(error('editor.pore_grid', `La grilla '${id}': la política fuera de la envolvente debe ser error o extrapolate.`, `${base}/outside`));
     if (!Array.isArray(g.points)) {
-      issues.push(error('editor.pore_grid', `la grilla '${id}' necesita al menos 3 puntos no colineales, no 0.`, `${base}/points`));
+      issues.push(error('editor.pore_grid', `la grilla '${id}' necesita al menos 3 puntos no colineales, no 0`, `${base}/points`));
       return;
     }
     const interpolation = PORE_GRID_INTERPOLATIONS.includes(g.interpolation) ? g.interpolation : 'tin';
     for (const text of checkPoreGridPoints(id, g.points, interpolation, g.outside ?? undefined).errors) {
-      // «TIN no extrapola» es de la política de `outside`; los demás son de los puntos.
+      // «TIN no extrapola» es de la política de `outside`; los demás son de los puntos. El texto es el del motor, sin cambiar la inicial ni agregar un punto final.
       const path = text.includes(TIN_NO_EXTRAPOLATE_TEXT) ? `${base}/outside` : `${base}/points`;
-      issues.push(error('editor.pore_grid', `${text[0]!.toUpperCase()}${text.slice(1)}.`, path));
+      issues.push(error('editor.pore_grid', text, path));
     }
   });
-  // Referencias de los materiales (v0.10): un id inexistente es un error en el campo del material.
-  doc.materials.forEach((m, i) => {
-    if (typeof m.piezometric === 'string' && m.piezometric !== DRY_ID && !lines.some((p) => p.id === m.piezometric)) {
-      issues.push(error('editor.water_source_missing', `El material ${i + 1} usa la piezométrica «${m.piezometric}», que no existe: elija otra fuente o créela en el panel de agua.`, `/materials/${i}/piezometric`));
-    }
-    if (typeof m.pore_grid === 'string' && !grids.some((g) => g.id === m.pore_grid)) {
-      issues.push(error('editor.water_source_missing', `El material ${i + 1} usa la grilla «${m.pore_grid}», que no existe: elija otra fuente o impórtela en el panel de agua.`, `/materials/${i}/pore_grid`));
-    }
-  });
-  // El γw de un modelo imperial que solo usa agua con nombre: el mismo error de unidades que con la línea por defecto.
+}
+
+/** El γw de un modelo imperial que solo usa agua con nombre: el mismo error de unidades que con la línea por defecto (va después de `validateWater`). */
+function validateNamedWaterUnits(doc: ModelDoc, issues: Issue[]): void {
+  const water = doc.water;
+  const lines = Array.isArray(water?.piezometrics) ? water!.piezometrics! : [];
+  const grids = Array.isArray(water?.pore_grids) ? water!.pore_grids! : [];
   const gw = water?.unit_weight;
   if (isImperialUnits(doc.units) && lines.length + grids.filter((g) => g.quantity !== 'pore_pressure').length > 0 && isNum(gw) && gw > 0 && gw < MIN_IMPERIAL_GAMMA_W && !issues.some((x) => x.code === 'editor.water_unit_weight')) {
     issues.push(error('editor.water_unit_weight', `${RULE_TEXT.waterUnitWeightImperial}.`, '/water/unit_weight'));
@@ -1607,12 +1606,14 @@ export function validateLocal(doc: ModelDoc): Issue[] {
   }
   // v0.10 (F10.2 a F10.5): la fuente de la presión, Hu y B̄ (`pore::validate`), y después el desembalse rápido (E20b §1, `drawdown::validate`, con la
   // envolvente R y lo que excluye de materiales y cargas): el orden de `validate_document` del motor, tras las reglas de la 0.8 y de los roles.
+  // PUL-1 (W-06): las líneas con nombre y las grillas van antes que los materiales, como en `pore::validate` (líneas, grillas, materiales).
+  validateNamedWater(doc, issues);
   validateV10Materials(doc, issues);
   validateRapidDrawdown(doc, issues);
   validateMaterials(doc, issues);
   validateRegions(doc, scale, tol, issues);
   validateWater(doc, issues);
-  validateNamedWater(doc, issues);
+  validateNamedWaterUnits(doc, issues);
   const gwNote = waterUnitWeightDefaultNote(doc);
   if (gwNote) issues.push(gwNote);
   // MB-E33.1 (R-W-06): un material con el id reservado del muro que no es el muro no bloquea; se dice.

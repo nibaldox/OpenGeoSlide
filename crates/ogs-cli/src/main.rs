@@ -15,7 +15,7 @@ ogs pore-grid <archivo.csv> --id <id> --quantity <total_head|pressure_head|pore_
 interpolation, outside (error por omisión) y points [[x, y, v], …]; el CSV tiene las columnas x,y,v con encabezado opcional, \
 separador coma, punto y coma o tabulación (la coma decimal solo con los dos últimos), líneas vacías y comentarios # \
 ignorados; pide tres puntos no colineales y sin dos iguales, extrapolate solo con tps (TIN no extrapola) y hasta 2000 puntos \
-con tps; un error de una fila nombra su línea (la misma lectura que opengeoslide.pore_grid_from_csv en Python)\n\
+con tps; un error de una fila nombra su línea (la misma lectura que opengeoslide.pore_grid_from_csv en Python; ogs pore-grid --help da el detalle)\n\
 ogs wall calcula un muro: el muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1 a v0.2; docs/muro-anclado.md), \
 el muro en voladizo (wall.type \"cantilever_retaining\"), el empuje sísmico de un relleno (\"earth_thrust\") y la tablestaca \
 en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md). Imprime el informe JSON; \

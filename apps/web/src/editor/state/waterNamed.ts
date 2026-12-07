@@ -46,6 +46,23 @@ export function poreGridIdError(id: unknown, others: readonly string[]): string 
   return null;
 }
 
+/**
+ * Los textos de `pore::validate` (el motor) para el id de una línea con nombre o de una grilla: `index` es la posición en la lista (0, como la cuenta el motor) y
+ * `earlier` los ids anteriores. Son los de `validateLocal`; el mensaje en línea del panel (`piezometricIdError`, `poreGridIdError`) es el de arriba y puede decir más.
+ */
+export function engineLineIdError(id: unknown, index: number, earlier: readonly unknown[]): string | null {
+  if (typeof id !== 'string' || id.trim() === '') return `el id de la piezométrica ${index} está vacío`;
+  if (id === DRY_ID) return `el id de la piezométrica ${index} no puede ser "${DRY_ID}": es la palabra reservada de «sin presión»`;
+  if (earlier.includes(id)) return `el id de piezométrica '${id}' está repetido`;
+  return null;
+}
+
+export function engineGridIdError(id: unknown, index: number, earlier: readonly unknown[]): string | null {
+  if (typeof id !== 'string' || id.trim() === '') return `el id de la grilla ${index} está vacío`;
+  if (earlier.includes(id)) return `el id de grilla '${id}' está repetido`;
+  return null;
+}
+
 /** Un id libre `base`, `base2`, `base3`…, que no esté en `taken` ni sea `"dry"`. */
 export function freshId(base: string, taken: readonly string[]): string {
   const ok = (id: string): boolean => id !== DRY_ID && !taken.includes(id);
@@ -185,13 +202,21 @@ const DECIMAL_COMMA = /^[-+]?\d+,\d+$/;
 /** Lo que Rust lee como `f64` además de un decimal: `inf`, `infinity` y `nan` (con signo, sin distinguir mayúsculas). Son «números» que se rechazan por no finitos. */
 const NON_FINITE_WORD = /^[+-]?(inf|infinity|nan)$/i;
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+/**
+ * El recorte de `str::trim()` de Rust, el del lector de la CLI y el wheel: el conjunto `White_Space` de Unicode (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680,
+ * U+2000–U+200A, U+2028, U+2029, U+202F, U+205F y U+3000). `String.prototype.trim()` no sirve: quita U+FEFF y deja U+0085, al revés que Rust.
+ */
+const RUST_WHITE_SPACE_EDGES = /^[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+|[\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+$/g;
+function rustTrim(text: string): string {
+  return text.replace(RUST_WHITE_SPACE_EDGES, '');
+}
 
 /**
  * Un campo del CSV: `null` si no es un número en absoluto, `NaN` (no finito) si lo es pero no es finito (`nan`, `inf`, `1e999`), o el número. La coma decimal
  * solo se lee con `;` o tabulación (`separator !== ','`).
  */
 function parseCell(text: string, separator: string): number | null {
-  const t = text.trim();
+  const t = rustTrim(text);
   const field = separator !== ',' && DECIMAL_COMMA.test(t) ? t.replace(',', '.') : t;
   if (NON_FINITE_WORD.test(field)) return Number.NaN;
   if (!DECIMAL.test(field)) return null;
@@ -227,12 +252,12 @@ export function parsePoreGridCsv(text: string): CsvParse {
   let separator: string | null = null;
   lines.forEach((raw, i) => {
     const record = raw.replace(/\r+$/, '');
-    const trimmed = record.trim();
+    const trimmed = rustTrim(record);
     if (trimmed === '' || trimmed.startsWith('#')) return;
     const first = separator === null;
     separator ??= separatorOf(record);
     const sep = separator;
-    const cells = record.split(sep).map((c) => c.trim());
+    const cells = record.split(sep).map(rustTrim);
     const nums = cells.map((c) => parseCell(c, sep));
     if (first && nums.every((v) => v === null)) {
       if (cells.length === 3 && cells.map((c) => c.toLowerCase()).join(',') === 'x,y,v') header = true;
@@ -253,6 +278,23 @@ export function parsePoreGridCsv(text: string): CsvParse {
   if (errors.length > 0) return { ok: false, errors };
   if (points.length === 0) return { ok: false, errors: ['El archivo no tiene filas x,y,v.'] };
   return { ok: true, points, header };
+}
+
+/** El error de un archivo que no es UTF-8, el de `InvalidCsv: el archivo no es UTF-8` de la CLI y el wheel (`pore_grid_csv.rs`, `NOT_UTF8`). */
+export const PORE_GRID_CSV_NOT_UTF8 = 'El archivo no es UTF-8.';
+
+/**
+ * Lee los bytes de un archivo CSV de grilla: decodifica UTF-8 de forma estricta (`fatal`), de modo que UTF-16, Latin-1 y cualquier otra codificación dan
+ * {@link PORE_GRID_CSV_NOT_UTF8} en lugar de U+FFFD silenciosos, como la CLI y el wheel. El BOM se conserva (`ignoreBOM`): lo quita `parsePoreGridCsv`, una sola vez.
+ */
+export function parsePoreGridCsvBytes(bytes: Uint8Array): CsvParse {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { ok: false, errors: [PORE_GRID_CSV_NOT_UTF8] };
+  }
+  return parsePoreGridCsv(text);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

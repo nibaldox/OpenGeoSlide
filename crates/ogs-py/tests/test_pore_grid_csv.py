@@ -179,3 +179,85 @@ def test_the_error_of_the_cli_is_the_message_of_the_wheel(tmp_path):
     with pytest.raises(ValueError) as info:
         opengeoslide.pore_grid_from_csv(path, "g1", "total_head", "tin")
     assert proc.stderr == f"ogs: {info.value}\n"
+
+
+def write_bytes(tmp_path: Path, data: bytes, name: str = "grid.csv") -> Path:
+    path = tmp_path / name
+    path.write_bytes(data)
+    return path
+
+
+def cli_stderr(path: Path) -> str:
+    proc = subprocess.run(
+        [os.environ["OGS_BIN"], "pore-grid", str(path), "--id", "g1", "--quantity", "total_head",
+         "--interpolation", "tin"],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert proc.returncode == 2, proc.stdout
+    return proc.stderr
+
+
+# PUL-1 · W-02: el archivo llega al lector sin traducir los finales de línea (un CR aislado no es un salto: lo mismo que lee
+# `ogs pore-grid` con `fs::read_to_string`). Casos 37, 53 y 54 de la revisión W.
+CR_CASES = [
+    ("37_solo_CR", b"x,y,v\r0,0,10\r10,0,12\r0,10,14\r", "InvalidCsv: línea 1: se esperaban 3 columnas (x, y, v) y hay 9"),
+    ("53_CR_aislado_en_medio_cuenta_lineas", b"x,y,v\n0,0,10\n10,0,12\r0,10\n0,10,14\n",
+     "InvalidCsv: línea 3: se esperaban 3 columnas (x, y, v) y hay 4"),
+    ("54_CR_aislado_tras_encabezado", b"x,y,v\r# comentario\r0,0,10\r10,0\n0,10,14\n",
+     "InvalidCsv: línea 1: se esperaban 3 columnas (x, y, v) y hay 6"),
+]
+
+
+@pytest.mark.parametrize(("name", "data", "message"), CR_CASES, ids=[c[0] for c in CR_CASES])
+def test_a_lone_cr_is_not_a_line_break_in_the_wheel(tmp_path, name, data, message):
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, data), "g1", "total_head", "tin")
+    assert str(info.value) == message
+
+
+@pytest.mark.skipif(not os.environ.get("OGS_BIN"), reason="requiere OGS_BIN con un binario ogs de la misma rama")
+@pytest.mark.parametrize(("name", "data", "message"), CR_CASES, ids=[c[0] for c in CR_CASES])
+def test_the_cr_cases_give_the_same_error_as_the_cli(tmp_path, name, data, message):
+    path = write_bytes(tmp_path, data)
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(path, "g1", "total_head", "tin")
+    assert cli_stderr(path) == f"ogs: {info.value}\n"
+
+
+def test_crlf_files_still_read(tmp_path):
+    crlf = TRIANGLE.replace("\n", "\r\n").encode("utf-8")
+    grid = opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, crlf), "g1", "total_head", "tin")
+    assert grid == EXPECTED
+
+
+# PUL-1 · W-03: un archivo que no es UTF-8 es el mismo error en la CLI, el wheel y la web (casos 26, 26c y 41 de la revisión W):
+# ``ValueError("InvalidCsv: el archivo no es UTF-8")``, y no un ``UnicodeDecodeError`` con el texto de Python.
+_BODY = "0,0,10\n10,0,12\n0,10,14\n"
+NOT_UTF8_CASES = [
+    ("26_utf16le_bom", b"\xff\xfe" + _BODY.encode("utf-16-le")),
+    ("26c_utf16be_bom", b"\xfe\xff" + _BODY.encode("utf-16-be")),
+    ("41_latin1_en_comentario", b"# ca\xf1a\n" + _BODY.encode("ascii")),
+]
+
+
+@pytest.mark.parametrize(("name", "data"), NOT_UTF8_CASES, ids=[c[0] for c in NOT_UTF8_CASES])
+def test_a_file_that_is_not_utf8_is_the_reader_error(tmp_path, name, data):
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, data), "g1", "total_head", "tin")
+    assert not isinstance(info.value, UnicodeDecodeError)
+    assert str(info.value) == "InvalidCsv: el archivo no es UTF-8"
+
+
+@pytest.mark.skipif(not os.environ.get("OGS_BIN"), reason="requiere OGS_BIN con un binario ogs de la misma rama")
+@pytest.mark.parametrize(("name", "data"), NOT_UTF8_CASES, ids=[c[0] for c in NOT_UTF8_CASES])
+def test_the_encoding_error_of_the_cli_is_the_message_of_the_wheel(tmp_path, name, data):
+    path = write_bytes(tmp_path, data)
+    with pytest.raises(ValueError) as info:
+        opengeoslide.pore_grid_from_csv(path, "g1", "total_head", "tin")
+    assert cli_stderr(path) == f"ogs: {info.value}\n"
+
+
+def test_utf8_with_accents_and_a_leading_bom_still_read(tmp_path):
+    for data in ("# caña\n" + TRIANGLE, "\ufeff" + TRIANGLE):
+        grid = opengeoslide.pore_grid_from_csv(write_bytes(tmp_path, data.encode("utf-8")), "g1", "total_head", "tin")
+        assert grid == EXPECTED

@@ -3,7 +3,8 @@
 //!
 //! The engine reads no file (F10.4): this module takes the **text** of the CSV and answers the object of
 //! `water.pore_grids` ([`PoreGridSpec`]) or its JSON fragment. The CLI and the wheel read the file themselves and call
-//! [`pore_grid_csv_to_json`], so there is a single parser and a single set of rules.
+//! [`pore_grid_csv_to_json`], so there is a single parser and a single set of rules. A file that is not UTF-8 is the error
+//! [`NOT_UTF8`] (`InvalidCsv: el archivo no es UTF-8`): [`decode_csv`] is what the CLI calls on the bytes it reads.
 //!
 //! The format, with the precedent of the web importer (`apps/web/src/io/csv.ts`):
 //! - three columns `x,y,v`; the header is **optional**: the first record is a header when none of its fields is a
@@ -20,13 +21,21 @@
 //! (`InvalidModel: la grilla 'g1' …`). The only addition is that a repeated `(x, y)` also names the two lines of the
 //! CSV. A syntax error of the CSV is `InvalidCsv: línea N: …`.
 
-use std::collections::HashMap;
-
 use crate::model::{PoreGridSpec, PoreInterpolation, PoreOutside, PoreQuantity};
 use crate::pore_grid::check_points;
 
 /// Largest CSV accepted, in bytes (the same cap as the web importer, `apps/web/src/io/csv.ts`).
 pub const MAX_CSV_BYTES: usize = 2 * 1024 * 1024;
+
+/// The error of a file that is not UTF-8 (UTF-16, Latin-1…), the same in the CLI, the wheel and the web. The reader takes
+/// text, so the one that opens the file calls [`decode_csv`] first.
+pub const NOT_UTF8: &str = "InvalidCsv: el archivo no es UTF-8";
+
+/// The text of the bytes of a CSV file, or [`NOT_UTF8`]. A BOM stays in the text: [`parse_pore_grid_csv`] drops the one at
+/// the start.
+pub fn decode_csv(bytes: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(bytes).map_err(|_| NOT_UTF8.to_string())
+}
 
 /// The part of the engine's message for a repeated point after which the lines of the CSV are added.
 const DUPLICATE_TEXT: &str = "tiene dos puntos con el mismo (x, y)";
@@ -126,21 +135,20 @@ fn read_rows(text: &str) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-/// The lines of the first two rows with the same `(x, y)`; `-0.0` and `0.0` are the same coordinate, as in
-/// `check_points`.
+/// The lines of the first two rows with the same `(x, y)` **in the canonical order of `check_points`** (by `x`, then `y`;
+/// `-0.0` and `0.0` are the same coordinate), which is the point its message names: with two repeated points the first
+/// one of the file may not be the one reported. The sort is stable, so the two lines are the first two of that point.
 fn first_duplicate(rows: &[Row]) -> Option<(usize, usize)> {
-    let mut seen = HashMap::new();
-    for row in rows {
-        let at = (
-            (row.point[0] + 0.0).to_bits(),
-            (row.point[1] + 0.0).to_bits(),
-        );
-        if let Some(&earlier) = seen.get(&at) {
-            return Some((earlier, row.line));
-        }
-        seen.insert(at, row.line);
-    }
-    None
+    let key = |row: &Row| [row.point[0] + 0.0, row.point[1] + 0.0];
+    let mut sorted: Vec<&Row> = rows.iter().collect();
+    sorted.sort_by(|a, b| {
+        let (a, b) = (key(a), key(b));
+        a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]))
+    });
+    sorted
+        .windows(2)
+        .find(|w| key(w[0]) == key(w[1]))
+        .map(|w| (w[0].line, w[1].line))
 }
 
 /// Parses `x,y,v` rows into the object of `water.pore_grids`, in the order of the file. `Err` carries the Spanish

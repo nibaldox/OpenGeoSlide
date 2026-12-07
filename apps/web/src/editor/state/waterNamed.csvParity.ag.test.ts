@@ -15,21 +15,29 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CSV_MAX_BYTES } from '../../io/csv';
-import { checkPoreGridPoints, MAX_PORE_GRID_CSV_BYTES, parsePoreGridCsv } from './waterNamed';
+import { checkPoreGridPoints, MAX_PORE_GRID_CSV_BYTES, parsePoreGridCsv, parsePoreGridCsvBytes } from './waterNamed';
 
 type P = [number, number, number];
 /** `points`: el CSV es válido y da esos puntos. `line`: error de sintaxis en esa línea del archivo. `grid`: la sintaxis sirve y la grilla no (lo dice `checkPoreGridPoints`). */
-type Expected = { points: P[] } | { line: number } | { grid: true } | { size: true };
+type Expected = { points: P[] } | { line: number } | { grid: true } | { size: true } | { encoding: true };
 interface Case {
   name: string;
   /** Texto del CSV; `rust` es el literal tal como está en `tests/pore_grid_csv.rs` (si lo hay) para comprobar que la entrada sigue ahí. */
   text: string;
   rust?: string;
+  /** Los bytes del archivo cuando no son el UTF-8 de `text` (la codificación es parte del caso): `text` queda vacío. */
+  bytes?: number[];
   expected: Expected;
 }
 
 const TRI: P[] = [[0, 0, 10], [10, 0, 12], [0, 10, 14]];
 const TRIANGLE = '0,0,10\n10,0,12\n0,10,14\n';
+/** UTF-16 de `text`, con el BOM (`le`: FF FE; `be`: FE FF) o sin él. */
+const utf16 = (text: string, order: 'le' | 'be', bom: boolean): number[] => {
+  const out: number[] = bom ? (order === 'le' ? [0xff, 0xfe] : [0xfe, 0xff]) : [];
+  for (const unit of Array.from({ length: text.length }, (_, i) => text.charCodeAt(i))) out.push(...(order === 'le' ? [unit & 0xff, unit >> 8] : [unit >> 8, unit & 0xff]));
+  return out;
+};
 
 const CASES: Case[] = [
   { name: 'puntos en el orden del archivo', text: '10,0,12\n0,0,10\n0,10,14\n', rust: '10,0,12\\n0,0,10\\n0,10,14\\n', expected: { points: [[10, 0, 12], [0, 0, 10], [0, 10, 14]] } },
@@ -69,6 +77,22 @@ const CASES: Case[] = [
   { name: 'con punto y coma «1,000» es 1 (coma decimal, no separador de miles)', text: '1,000;0;5\n10;0;12\n0;10;14\n', expected: { points: [[1, 0, 5], [10, 0, 12], [0, 10, 14]] } },
   { name: 'una coma decimal con exponente no se lee (línea 1)', text: '+0,5e1;0;1E-1\n10;0;12\n0;10;14\n', expected: { line: 1 } },
   { name: 'exponente con punto decimal y signo', text: '+.5e1\t0\t1E-1\n10\t0\t12\n0\t10\t14\n', expected: { points: [[5, 0, 0.1], [10, 0, 12], [0, 10, 14]] } },
+  // PUL-1 · W-01: un solo recorte. Rust recorta `White_Space` (incluye U+0085, no U+FEFF); `String.prototype.trim()` hace lo contrario. El BOM del inicio
+  // del archivo se quita en las tres vías; uno en medio del archivo no es un espacio y es un error de su columna.
+  { name: '27_bom_en_medio_inicio_linea', text: 'x,y,v\n0,0,10\n\uFEFF10,0,12\n0,10,14\n', rust: 'x,y,v\\n0,0,10\\n\\u{feff}10,0,12\\n0,10,14\\n', expected: { line: 3 } },
+  { name: '28_bom_en_medio_dentro_celda', text: '0,0,10\n10,\uFEFF0,12\n0,10,14\n', rust: '0,0,10\\n10,\\u{feff}0,12\\n0,10,14\\n', expected: { line: 2 } },
+  { name: '29_nel_u0085_en_celda', text: '0,0,10\n10,\u00850,12\n0,10,14\n', rust: '0,0,10\\n10,\\u{85}0,12\\n0,10,14\\n', expected: { points: TRI } },
+  // PUL-1 · W-03: la codificación. Un archivo que no es UTF-8 es el mismo error en las tres vías (`InvalidCsv: el archivo no es UTF-8`); sin BOM, el UTF-16
+  // es UTF-8 válido con NUL y falla en el encabezado (línea 1), como hasta ahora.
+  { name: '26_utf16le_bom', text: '', bytes: utf16(TRIANGLE, 'le', true), expected: { encoding: true } },
+  { name: '26b_utf16le_sin_bom', text: '', bytes: utf16(TRIANGLE, 'le', false), expected: { line: 1 } },
+  { name: '26c_utf16be_bom', text: '', bytes: utf16(TRIANGLE, 'be', true), expected: { encoding: true } },
+  { name: '41_latin1_en_comentario', text: '', bytes: [...Array.from('# ca', (c) => c.charCodeAt(0)), 0xf1, ...Array.from(`a\n${TRIANGLE}`, (c) => c.charCodeAt(0))], expected: { encoding: true } },
+  { name: '42_utf8_valido_acento', text: `# caña\n${TRIANGLE}`, expected: { points: TRI } },
+  // PUL-1 · W-02: un CR aislado no es un salto de línea (el wheel ya no lo traduce).
+  { name: '37_solo_CR', text: 'x,y,v\r0,0,10\r10,0,12\r0,10,14\r', expected: { line: 1 } },
+  { name: '53_CR_aislado_en_medio_cuenta_lineas', text: 'x,y,v\n0,0,10\n10,0,12\r0,10\n0,10,14\n', expected: { line: 3 } },
+  { name: '54_CR_aislado_tras_encabezado', text: 'x,y,v\r# comentario\r0,0,10\r10,0\n0,10,14\n', expected: { line: 1 } },
 ];
 
 const RUST_TESTS = fileURLToPath(new URL('../../../../../crates/ogs-core/tests/pore_grid_csv.rs', import.meta.url));
@@ -81,10 +105,11 @@ const lineOf = (errors: readonly string[]): number | null => {
 };
 
 /** Lo que dice la web de un caso, en la misma forma que `Expected`. */
-function webSays(text: string): Expected {
-  const r = parsePoreGridCsv(text);
+function webSays(c: Case): Expected {
+  const r = c.bytes ? parsePoreGridCsvBytes(Uint8Array.from(c.bytes)) : parsePoreGridCsv(c.text);
   if (!r.ok) {
     if (/2 MB/.test(r.errors[0] ?? '')) return { size: true };
+    if (/UTF-8/.test(r.errors[0] ?? '')) return { encoding: true };
     const line = lineOf(r.errors);
     return line === null ? { grid: true } : { line };
   }
@@ -109,10 +134,11 @@ describe('CSV de grillas: la web lee lo mismo que la CLI y el wheel', () => {
 
   describe.each(CASES)('$name', (c) => {
     it('la web da los mismos puntos o el error en la misma línea', () => {
-      const got = webSays(c.text);
+      const got = webSays(c);
       if ('points' in c.expected) expect(got).toEqual(c.expected);
       else if ('line' in c.expected) expect(got).toEqual(c.expected);
       else if ('size' in c.expected) expect(got).toEqual(c.expected);
+      else if ('encoding' in c.expected) expect(got).toEqual(c.expected);
       else expect('grid' in got, JSON.stringify(got)).toBe(true);
     });
   });
@@ -140,9 +166,9 @@ describe.skipIf(BIN === undefined)(`CSV de grillas: la CLI real (${BIN}) dice lo
       const dir = mkdtempSync(join(tmpdir(), 'ogs-pore-grid-'));
       try {
         const file = join(dir, 'g.csv');
-        writeFileSync(file, c.text);
+        writeFileSync(file, c.bytes ? Uint8Array.from(c.bytes) : c.text);
         const r = spawnSync(BIN as string, ['pore-grid', file, '--id', 'g1', '--quantity', 'total_head', '--interpolation', 'tin'], { encoding: 'utf8', maxBuffer: 1 << 28 });
-        const web = webSays(c.text);
+        const web = webSays(c);
         if (r.status === 0) {
           const spec = JSON.parse(r.stdout) as { points: P[] };
           expect(web, 'la CLI acepta y la web no').toEqual({ points: spec.points });
@@ -152,6 +178,7 @@ describe.skipIf(BIN === undefined)(`CSV de grillas: la CLI real (${BIN}) dice lo
         const m = /^ogs: InvalidCsv: línea (\d+):/.exec(err);
         if (m) expect(web).toEqual({ line: Number(m[1]) });
         else if (/^ogs: InvalidCsv: .*2 MB/.test(err)) expect(web).toEqual({ size: true });
+        else if (err === 'ogs: InvalidCsv: el archivo no es UTF-8') expect(web).toEqual({ encoding: true });
         else {
           expect(err, 'la CLI rechaza la grilla').toMatch(/^ogs: InvalidModel: /);
           expect('grid' in web, `la web dice ${JSON.stringify(web)}`).toBe(true);
