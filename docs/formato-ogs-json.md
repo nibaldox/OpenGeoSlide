@@ -4852,7 +4852,10 @@ F10.4, F10.6 y F10.8; la ola AG-W1b-g conecta la grilla al análisis; la interpo
   `interslice_shear_not_evaluated`. El agua de una cara es la integral de la grilla a lo largo de la cara (la regla de
   Simpson con 32 paneles), no la forma cerrada de una línea. Simpson es exacta en la cara solo si `u > 0` en toda la cara o si
   está la línea por defecto (la integral se corta en la línea: sobre ella `u = 0`, sin quiebre dentro del intervalo); cuando la grilla cruza `u = 0` dentro de la
-  cara sin la línea por defecto, el recorte de `u < 0` a 0 es un quiebre que la regla no conoce.
+  cara sin la línea por defecto, el recorte de `u < 0` a 0 es un quiebre que la regla no conoce. El error medido (≤ 5,4e-4 en
+  `P_w`, 1e-5 en `r_v`) es una **medida** y no una cota (E20q §5): una capa de presión más delgada que la altura de la cara
+  dividida por 64 puede perderse entera, y con B̄ un cruce de `u = 0` a 0,1 m del pie da un error de 2,3e-3. Solo afecta al
+  diagnóstico de las caras de E13k, nunca al FS.
 - **Columna γsat (F10.2.5).** Un material con grilla y `unit_weight_sat` pesa γsat bajo la línea por defecto si existe, y si
   no γ.
 - **Aviso informativo `pore_grid_extrapolated`** (`nota`; registrado en `acceptance.rs`, `warnings.ts` y el diferencial):
@@ -4894,7 +4897,8 @@ byte a byte.
   lee la `u` de la grilla en ese punto: donde la grilla da `u ≤ 0` (o la línea por defecto queda sobre la base) no hay exceso, ni
   del relleno ni de las cargas. Los consumidores de un punto lo suman igual (caras de E13k, anclajes y clavos, pilote). En una
   cara de E13k la fuerza del exceso es `∫ B̄·Δσv(y) dy` sobre la parte del tramo donde la grilla tiene presión, que no es
-  necesariamente un tramo bajo un nivel: se halla por bisección sobre la grilla, 64 semi-paneles por tramo.
+  necesariamente un tramo bajo un nivel: se halla por bisección sobre la grilla, 64 semi-paneles por tramo (una capa con presión
+  más delgada que la altura de la cara dividida por 64 puede perderse; el error es una medida, no una cota: E20q §5).
 - **Contacto.** En una base a lo largo del contacto de dos materiales, cada candidato lleva su propia `u` **completa**
   (inicial más exceso, con su B̄ y su regla de zona) y se elige el más débil.
 - **Salida.** `slices[].pore_excess` es el Δu que `pore_pressure` ya incluye; se serializa solo si es distinto de 0.

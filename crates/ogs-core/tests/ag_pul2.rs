@@ -275,3 +275,41 @@ fn k04_one_candidate_outside_the_grid_is_said_in_the_singular() {
         "{plural}"
     );
 }
+
+// ------------------------------------------------------------------------------------------------------ J-obs-3
+
+fn repo(path: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path);
+    std::fs::read_to_string(&root).unwrap_or_else(|e| panic!("{}: {e}", root.display()))
+}
+
+/// The text of a document without the marks of Markdown and with the lines joined: the phrases of a test do not depend on where
+/// the line breaks.
+fn flat(path: &str) -> String {
+    repo(path)
+        .replace(['*', '`'], "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// J-obs-3 (E20q §5): the error of the face E13k over a grid that crosses `u = 0` is a **measure** and not a bound. The limits
+/// say that a layer thinner than the height of the face over 64 can be lost, that with `B̄` the error reaches 2,3e-3 at 0,1 m of the
+/// foot, and that the factor of safety is never affected.
+#[test]
+fn j_obs_3_the_documentation_says_that_the_error_of_the_e13k_face_is_a_measure_and_not_a_bound() {
+    for path in ["docs/limitaciones.md", "docs/formato-ogs-json.md"] {
+        let doc = flat(path);
+        for phrase in [
+            "no una cota",
+            "dividida por 64",
+            "2,3e-3",
+            "0,1 m del pie",
+            "nunca al FS",
+        ] {
+            assert!(doc.contains(phrase), "{path}: falta «{phrase}»");
+        }
+    }
+}

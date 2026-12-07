@@ -735,7 +735,10 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   refuerzo termina de evaluarse (no hay otro canal), y un punto que el refuerzo no consulta no lo produce. El agua de una cara es una cuadratura (Simpson, 32 paneles), exacta solo
   si `u > 0` en toda la cara o si está la línea por defecto; cuando la grilla cruza `u = 0` dentro de la cara sin línea por defecto,
   el recorte de `u < 0` es un quiebre que la regla no conoce y el error medido es ≤ 5,4e-4 en `P_w` (caras con `P_w ≥ 1 kN/m`;
-  `r_v` a 1e-5), sin efecto en el FS, y el `σ′v` de un arrancamiento
+  `r_v` a 1e-5), sin efecto en el FS. **Esa cifra es una medida de los casos revisados, no una cota** (E20q §5): una capa de
+  presión más delgada que la altura de la cara dividida por 64 puede perderse entera (`P_w` exacta de 6 kN/m, medida 0), y
+  con B̄ un cruce de `u = 0` a 0,1 m del pie da un error de 2,3e-3. Solo afecta al diagnóstico de las caras de E13k, nunca al
+  FS. El `σ′v` de un arrancamiento
   `interface` se muestrea en 32 tramos por elemento cuando algún material usa una grilla.
 - **Un fallo numérico de la spline fuera de la envolvente** con `outside: "error"` se informa como fallo de la grilla
   (`InvalidModel`) y no como `pore_grid_outside` si la spline no es fiable en ese punto: el interpolador decide la fiabilidad
