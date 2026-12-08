@@ -1925,7 +1925,7 @@ mod tests {
     // ----------------------------------------------------------------------------------------------- sensitivity
 
     /// The sensitivity of every scenario is the one of the reference (`ref_prob.sensitivity` on the CLI of the v0.7.0),
-    /// variable by variable: the values of the sweep to 1e-15, the FS to 1e-12 and the status of the null ones; and the
+    /// variable by variable: the values of the sweep bit by bit (E20s), the FS to 1e-12 and the status of the null ones; and the
     /// order is the tornado.
     #[test]
     fn sensitivity_is_the_reference_in_every_scenario() {
@@ -1968,12 +1968,13 @@ mod tests {
                     let v = format!("{what}/{}", got.variable);
                     assert_eq!(got.values.len(), points, "{v}");
                     for (k, x) in got.values.iter().enumerate() {
-                        // The ends of the sweep come from the model as the engine reads it: `serde_json` (without
-                        // `float_roundtrip`) can read a decimal of 17 digits one ulp away from Python's double
-                        // (0.21000000000000002 of `kh`), and the equispaced values inherit it.
+                        // The ends of the sweep come from the model as the engine reads it. Since E20s `serde_json` reads
+                        // every number as the nearest `f64` (`float_roundtrip`), the same double as Python's, so the
+                        // values of the sweep agree bit by bit. (Before, a decimal of 17 digits such as 0.21000000000000002
+                        // of `kh` could be read one ulp away and the equispaced values inherited it: the tolerance was 1e-15.)
                         let want_x = bits(&want["values"][k]).unwrap();
                         assert!(
-                            (x - want_x).abs() <= 1e-15 * want_x.abs().max(1e-3),
+                            x.to_bits() == want_x.to_bits(),
                             "{v}: valor {k} del barrido {x:e} contra {want_x:e}"
                         );
                         points_seen += 1;
