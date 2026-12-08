@@ -1296,6 +1296,9 @@ PRE_MESSAGE_NOTES = frozenset({
     "reinforcement_outside_mass", "reinforcement_compression_ignored", "structural_checks_not_covered",
     "reinforcement_active_compression", "truncated_mass", "truncated_driving_mass",
     "effective_width_below_min", "effective_ends_outside_range",
+    # HA5 (E20r, lente Q, Q-1): la nota de documento de un material seco con unit_weight_sat, como en
+    # `prob/run.rs::NOTES_BEFORE_THE_REASON`.
+    "dry_unit_weight_sat_ignored",
 })
 
 
