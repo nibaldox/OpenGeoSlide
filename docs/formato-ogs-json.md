@@ -5079,7 +5079,7 @@ manda en modelos lejos del origen, donde el ULP de las ordenadas supera esa tole
 unos pocos ULP y no es suelo). Una dovela cuya cuerda **es** una arista de la región (un vértice sobre el arco y un cruce
 arco–arista, o dos cruces) tiene un solape exacto de 0 con el material que queda debajo, y el redondeo de las ordenadas de
 la columna y de la base lo vuelve ±1 ULP: con una comparación estricta ese ruido recortaba toda la superficie (el caso M-01:
-B̄ 19 dovelas y FS `3.320118269869941` frente a 17 y `3.321182712586472`). Un solape real por encima de la tolerancia (1e-6 m
+B̄ 19 dovelas y FS `3.320118269869941` frente a 17 y `3.3211827125864724`; E20s: la cifra del estático, con la lectura exacta de los números del documento, antes era `3.321182712586472`). Un solape real por encima de la tolerancia (1e-6 m
 en el mismo caso, de 55 m de ancho y `tol = 5,5e-8` m) sigue activando la regla, y uno por debajo (5e-10 m) no. La tolerancia
 depende de la extensión del modelo: con 2000 m de ancho vale 2e-6 m y el mismo solape de 1e-6 m queda inerte (con 1e-5 m
 activa); órdenes de magnitud en `docs/limitaciones.md`. **Limitación del rebanador, no de esta regla:**

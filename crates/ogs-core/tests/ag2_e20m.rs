@@ -136,7 +136,8 @@ fn lifted(doc: &Value, dy: f64) -> Value {
 /// E20m §1 (M-01): la cuña `wedge` (γsat = 28) tiene su arista superior sobre la cuerda de la dovela 13 de la partición
 /// previa (un vértice sobre el arco y un cruce arco–arista): el solape es 0 en aritmética exacta y 1 ULP positivo por
 /// redondeo. Con `fa7b7eaa` B̄ activaba la regla y recortaba en x = 22 y 40 (19 dovelas, FS `3.320118269869941`); el
-/// estático tiene 17 y `3.321182712586472`. B̄ sin material con `bbar` es el estático bit a bit.
+/// estático tiene 17 y `3.3211827125864724` (E20s: con la lectura exacta de `9.136693707285227` y `9.736693707285227`; antes
+/// `serde_json` los leía 1 ULP lejos y daba `3.321182712586472`). B̄ sin material con `bbar` es el estático bit a bit.
 #[test]
 fn m01_a_wedge_whose_top_edge_is_the_chord_does_not_activate_the_rule() {
     let doc = wedge();
@@ -146,7 +147,7 @@ fn m01_a_wedge_whose_top_edge_is_the_chord_does_not_activate_the_rule() {
     assert_eq!(s.slices.len(), 17, "premisa: la partición estática");
     assert_eq!(
         s.fos.map(f64::to_bits),
-        Some(3.321182712586472_f64.to_bits())
+        Some(3.3211827125864724_f64.to_bits())
     );
     assert_eq!(b.slices.len(), 17, "B̄ recortó en la línea de antes");
     assert!(!has_cut(b, 22.0) && !has_cut(b, 40.0));

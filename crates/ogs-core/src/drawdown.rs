@@ -1909,7 +1909,7 @@ mod tests {
         let slice = &sliced.slices[13];
         assert_eq!(
             (slice.x_left, slice.x_right),
-            (39.78460969082653, 41.14661717724002),
+            (39.78460969082653, 41.146617177240046),
             "the slice of the contract"
         );
         let wedge = pm
