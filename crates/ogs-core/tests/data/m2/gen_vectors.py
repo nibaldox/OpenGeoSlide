@@ -10,8 +10,9 @@ rows), `mc` (`draws_mc.json`: Monte Carlo with a Gaussian copula), `fisher_yates
 (`draws_lhs.json`: Latin hypercube with Iman-Conover). No argument writes all of them. numpy only: `ref_prob.py` has no scipy; this script
 uses scipy for a cross-check when it is installed (it does not change the vectors).
 
-Encoding. Every `f64` is stored as its 64 bits in hexadecimal (16 characters, big endian), never as a decimal: `serde_json`
-without the `float_roundtrip` feature can read a decimal one ulp away, and a bit-exact vector must stay bit-exact. A list
+Encoding. Every `f64` is stored as its 64 bits in hexadecimal (16 characters, big endian), never as a decimal: before E20s
+(H-04) `serde_json` without the `float_roundtrip` feature could read a decimal one ulp away, and a bit-exact vector must
+stay bit-exact (the hexadecimal encoding stays: it does not depend on the reader). A list
 of `f64` is one string with the 16 characters of each value one after another. Integers (permutations) are plain JSON
 numbers. Each file says in `exact` which of its vectors the reference computes with operations that are exact in `f64`
 (compare bit by bit) and in `ulp` how many ulp of difference the Rust test tolerates in the others (transcendental

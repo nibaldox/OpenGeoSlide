@@ -2,8 +2,9 @@
 estadísticos de `crates/ogs-core/src/prob/run.rs` (M2-E2): suma secuencial, μ y σ, percentil tipo 7, histograma de 30 clases,
 Wilson, β normal y lognormal, Φ(−β), los errores estándar del método delta y `reliability_stats` con sus códigos.
 
-Cada número de punto flotante se escribe como `"f64:<16 dígitos hexadecimales del patrón IEEE>"`: el JSON de decimales de
-`serde_json` (sin `float_roundtrip`) puede errar en el último bit y la prueba compara bit a bit lo que es exacto.
+Cada número de punto flotante se escribe como `"f64:<16 dígitos hexadecimales del patrón IEEE>"`: antes de E20s (H-04) el JSON de
+decimales de `serde_json` (sin `float_roundtrip`) podía errar en el último bit y la prueba compara bit a bit lo que es
+exacto; la codificación hexadecimal se mantiene: no depende del lector.
 
 Uso (desde esta carpeta):
     env -u PYTHONPATH -u PYTHONHOME PYTHONDONTWRITEBYTECODE=1 <python con numpy> gen_vectors.py

@@ -15,9 +15,9 @@
 //! | una región solo fuera de la masa no la activa | `m05_a_region_outside_the_sliding_mass_does_not_activate_the_rule` |
 //!
 //! Sobre «bit a bit»: la superficie fija se arma desde el valor `f64` de la polilínea del informe (`Value`, sin pasar por el
-//! texto), que es exacto. Releer **el texto** del informe con el lector JSON del motor (`serde_json` sin `float_roundtrip`)
-//! puede cambiar 1 ULP un vértice (p. ej. `14.977293070128331` se lee `14.977293070128333`), y entonces las dovelas difieren
-//! en ~1e-14 relativos y el FS en ~1e-16; eso no es de esta regla y la prueba no lo atraviesa.
+//! texto), que es exacto. Desde E20s (H-04) releer **el texto** del informe con el lector JSON del motor (`serde_json` con
+//! `float_roundtrip`) da los mismos bits; antes podía cambiar 1 ULP un vértice (p. ej. `14.977293070128331` se leía
+//! `14.977293070128333`), y entonces las dovelas diferían en ~1e-14 relativos y el FS en ~1e-16, ajeno a esta regla.
 
 use ogs_core::analyze;
 use ogs_core::model::Model;

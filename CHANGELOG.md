@@ -58,6 +58,20 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   seguridad; el estático con un material seco y γsat ≠ γ solo gana el aviso.
 
 ### Changed
+- **Lectura exacta de los números del documento (E20s, H-04)**: `serde_json` se compila con la feature `float_roundtrip` en
+  `ogs-core`, `ogs-cli` y `ogs-wall` (y, por ellos, en `ogs-wasm`, `ogs-wall-wasm` y la wheel de `ogs-py`). Todo número de un
+  `.ogs.json` o `.ogw.json` se lee como el `f64` más cercano, igual que `str::parse::<f64>`, `float()` de Python y
+  `JSON.parse`. Antes la lectura tenía hasta 1 ULP de error en algunos números de 17 cifras: H-04 midió 5456 de 183 630
+  tokens en 336 de 1443 archivos; sobre los 1036 JSON del repositorio, 5251 de 176 228 en 288 archivos (la mayoría, informes y
+  fixtures). La escritura no cambia. La propiedad está en `crates/ogs-core/tests/h04_float_roundtrip.rs`: todos los JSON del
+  repositorio token a token y 120 000 `f64` aleatorios en cuatro escrituras, con 0 diferencias. **Efecto en los resultados:**
+  ninguno de los 232 modelos de la identidad cambia analizado tal cual; cambian, en 1e-12 relativos o menos en el FS, los análisis de una
+  superficie fija escrita con los 17 dígitos de un informe (la variante `fixed` de la identidad: V002, V007c, V008b, V013a,
+  V013e, V019, V027, V028, V032b, V036a, V036b, V037, V040, V060a, V067, V069a, V086b, V086b-auto, V086d, V093, V100, V102a,
+  F3G/V085, lote0/V027, lote0/V028, D06, D07, D12, D14, D30, D38 y D42) y 61 de los 266 modelos del replay W2. Cada modelo que
+  cambia contiene al menos un token que la lectura anterior leía mal; el mayor cambio relativo del FS es 4,5e-12. Dos valores
+  fijados se actualizaron (la dovela 13 y el FS estático de `m01_bbar_wedge`) y la tolerancia de 1e-15 del barrido de
+  sensibilidad de M2 pasó a comparación bit a bit. Ver `docs/limitaciones.md`.
 - **CI**: el job `wasm` comprueba que existe `ogs_wall_wasm_bg.wasm`, además de `ogs_wasm_bg.wasm`. El job `oracle` corre
   el validador de las guías de muro tras el pytest de verificación.
 
