@@ -27,11 +27,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "mining"))
+# Con `pytest verification` en un solo proceso, `verification/differential/test_differential.py` ya dejó su propio
+# `build_cases` en `sys.modules`. Sin esto, el `import` de abajo (y el de `build_mining`) lo reusaría, y
+# `build_cases.stems` y `CSLOPE_CREDIT` no existirían. Se carga el de esta carpeta, que queda en estas referencias, y
+# después se repone el ajeno: la batería diferencial (`run.py`) lo vuelve a importar mientras corren sus pruebas.
+_FOREIGN_BUILD_CASES = sys.modules.get("build_cases")
+if _FOREIGN_BUILD_CASES is not None and os.path.dirname(os.path.abspath(_FOREIGN_BUILD_CASES.__file__ or "")) != HERE:
+    del sys.modules["build_cases"]
+else:
+    _FOREIGN_BUILD_CASES = None
 import build_cases  # noqa: E402
 import build_mining  # noqa: E402
 import criteria  # noqa: E402
 import models  # noqa: E402
 import run  # noqa: E402
+
+if _FOREIGN_BUILD_CASES is not None:
+    sys.modules["build_cases"] = _FOREIGN_BUILD_CASES
 
 CASES_DIR = os.path.join(HERE, "cases")
 

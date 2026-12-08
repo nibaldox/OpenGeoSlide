@@ -26,6 +26,12 @@ HARNESS = HERE.parent / "harness"
 sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(HERE))
 
+# `verification/prob/build_cases.py` tiene el mismo nombre. Si una corrida de `pytest` ya lo cargó, se descarta y se carga
+# el de esta carpeta, que **queda** en `sys.modules`, porque `run.py` lo vuelve a importar mientras corren las pruebas.
+# `verification/prob/test_prob.py` no lo necesita: guarda su propia referencia.
+_FOREIGN_BUILD_CASES = sys.modules.get("build_cases")
+if _FOREIGN_BUILD_CASES is not None and Path(_FOREIGN_BUILD_CASES.__file__ or "").resolve().parent != HERE:
+    del sys.modules["build_cases"]
 import build_cases  # noqa: E402
 from to_cslope import ogs_to_cslope  # noqa: E402
 
