@@ -711,6 +711,13 @@ reemplaza a la piezométrica. Queda como decisión de diseño, no como resultado
   `d1_pilote_ru_agua_embalsada` baja de 688,21 a 633,67 kN/m (−7,9 %) y el FS de 2,9667 a 2,8652. No hay oráculo ejecutable
   del pilote con `ru`: el valor sale de la integración a mano de la fila (633,657) y de la regla del rebanado. Ningún modelo del
   corpus de identidad cambia.
+  - **El arrancamiento `interface` de anclajes y clavos no sigue esta regla (C-02).** Su `σ′v` en un material con `ru` sigue
+    siendo `(1 − ru)·σ_suelo`, sin el peso del agua embalsada ni su `u` (E14o-4). Así coincide con cSlope en el contraejemplo
+    V047a (161,0 kN/m; la prueba `f3r11a_cruces::interface_with_ru_ignores_the_piezometric_line` lo fija). Con la regla del
+    rebanado, la capacidad de arranque del clavo del caso medido por la lente C de W1a pasaría de 5,814 a 6,305 kN/m
+    (+8,4 %), del lado **inseguro**, y se perdería esa paridad. En el pilote, en cambio, la regla D1 baja la fuerza. Por eso
+    las dos reglas conviven a propósito (decisión de diseño revisada el 7 de diciembre de 2026). Solo la notan los modelos que
+    combinan `ru`, agua embalsada y un refuerzo `interface`.
 - **`hu: "auto"` justo sobre un vértice de la línea.** Una base lee la secante de su dovela, y todo vértice es borde de dovela
   (F10.2.4), así que no hay ambigüedad. Una cara entre dovelas (E13k) y un refuerzo (anclaje, clavo, pilote) leen `Hu` en un
   punto, y si ese punto cae exactamente sobre un vértice se usa un solo tramo: el del lado de la dovela, para la cara, y el de
