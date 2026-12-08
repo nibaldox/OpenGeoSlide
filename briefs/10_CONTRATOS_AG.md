@@ -1046,3 +1046,44 @@ El usuario aprobó, el 7 de diciembre de 2026, admitir el caso en vez de rechaza
 4. **Identidad.** Ningún documento que hoy se analiza cambia su FS. Solo cambia el estático con `dry` y γsat ≠ γ, que
    gana el aviso. Identidad 0/232 y replay W2 266/0. Si alguna fila o prueba fija la lista exacta de avisos de un
    modelo así, se actualiza nombrando este contrato.
+
+### E20s · Lectura exacta de los números del documento (H-04)
+
+El usuario lo aprobó el 7 de diciembre de 2026 como una ola aparte, después del merge del bloque AG a `main`.
+
+1. **Lectura correctamente redondeada.** `serde_json` se compila con la feature `float_roundtrip` en todos los crates que
+   leen JSON: `ogs-core`, `ogs-cli`, `ogs-wall`, `ogs-wasm`, `ogs-wall-wasm` y `ogs-py`, directamente o a través de
+   `ogs-core`. Cargo unifica las features, pero se declara en cada crate que dependa de `serde_json`.
+
+   Así, todo número de un documento `.ogs.json` u `.ogw.json` (y de los JSON que leen el CLI y las APIs) se lee como el
+   f64 más cercano, igual que con `str::parse::<f64>`, `float()` de Python y `JSON.parse` de JavaScript. Hoy la lectura
+   tiene hasta 1 ULP de error en algunos números: H-04 midió 5456 de 183 630 en 336 de 1443 archivos.
+   - La escritura no cambia: `serde_json` ya escribe la representación más corta que vuelve al mismo f64.
+2. **Oráculo exacto: una prueba de propiedad en `ogs-core`** con dos partes, y 0 diferencias en las dos:
+   - **(a)** Recorre todos los JSON del repositorio: `crates/*/tests/data`, `verification`, `docs`, `examples` y los
+     fixtures de `apps/web`. Para cada token numérico compara `serde_json::from_str::<f64>` con `str::parse::<f64>`, por
+     bits.
+   - **(b)** Al menos 100 000 f64 aleatorios, con semilla fija, cubriendo subnormales, exponentes extremos y enteros
+     grandes. Cada uno se escribe de cuatro formas: con 17 cifras (`{:.16e}`), con la representación más corta
+     (`{}`), con 20 cifras o más y con exponente en mayúscula. Al leerlos, los dos lectores deben dar los mismos bits.
+
+   Con la feature desactivada, la parte (a) debe fallar: es la prueba RED.
+3. **Identidad: excepción declarada y medida.**
+   - Corpus de 232 modelos contra la base (`main` antes de la ola) y replay W2 de 266 modelos. Cada modelo cuyo
+     informe cambie debe contener al menos un token que la base leía mal. El informe lista ese token y la diferencia
+     por campo.
+   - Un cambio relativo del FS mayor que 1e-9 se explica caso por caso. El caso esperable es un empate en la búsqueda
+     que cambia de lado; se reporta, pero no bloquea.
+   - Un modelo que cambie sin ningún token mal leído es un defecto.
+4. **Valores fijados.** Una prueba o un archivo de referencia que fije un número exacto de salida se actualiza solo si
+   su entrada contiene un token afectado, y el commit nombra E20s. Una referencia que cambie sin token afectado es un
+   defecto.
+5. **Paridad.** La web, que lee con `JSON.parse`, y los oráculos de Python, que leen con `float()`, ya leían
+   exactamente. Las pruebas de paridad deben seguir en verde, y si alguna tenía una tolerancia que existía solo por
+   este ULP, se ajusta.
+6. **Costo.** Se mide el tiempo de lectura y de análisis del documento más grande del repositorio, por ejemplo uno con
+   `pore_grid` o con muchas regiones, con la mediana de 7 corridas. Si el análisis completo sube más de 3 %, es un
+   hallazgo.
+7. **Documentación.** El párrafo de `docs/limitaciones.md` (~848) que describe el ULP se reescribe para decir que la
+   lectura ya es exacta desde esta versión. `CHANGELOG.md` recibe una entrada con la medida de H-04 y la lista de
+   archivos cuyo resultado cambió.
