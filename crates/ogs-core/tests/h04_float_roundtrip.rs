@@ -120,6 +120,14 @@ fn compare_token(tok: &str) -> Result<bool, String> {
     let shown = short(tok);
     let std_v = tok.parse::<f64>();
     let sj_v = serde_json::from_str::<f64>(tok);
+    // Fuera de rango, la biblioteca estándar da ∞ y `serde_json` rechaza el número: ambos son «no finito», y un
+    // documento con ese token es inválido en los dos casos. No es un error de lectura.
+    if matches!(std_v, Ok(v) if v.is_infinite()) {
+        return match sj_v {
+            Err(_) => Ok(false),
+            Ok(v) => Err(format!("«{shown}»: std=∞ serde_json={v:e}")),
+        };
+    }
     let (std_v, sj_v) = match (std_v, sj_v) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(_), Err(_)) => return Ok(false),
@@ -381,7 +389,7 @@ fn h04_b_f64_aleatorios_con_semilla_fija_se_leen_con_los_bits_de_std() {
         }
     }
     println!("h04 (b): {N} f64, {tokens} tokens, {bad} diferencias");
-    assert!(N >= 100_000);
+    const { assert!(N >= 100_000) };
     assert_eq!(
         bad,
         0,
