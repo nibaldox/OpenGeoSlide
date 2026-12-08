@@ -49,6 +49,13 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   desactualizado no se exporta; una figura que no puede dibujarse no deja la página en blanco; la tabla de casos marca el
   menor FS de cada comprobación; el sentido de `k_v` (positivo hacia arriba) está a la vista; «Exportar informe (JSON)»
   descarga el documento y el informe juntos; las grillas grandes muestran las 200 primeras alternativas.
+- **Desembalse rápido con un material seco y `unit_weight_sat` (formato 0.10, E20r)**: con `analysis.rapid_drawdown`, un
+  material `piezometric: "dry"` puede declarar `unit_weight_sat`. Antes el motor y el editor lo rechazaban. Ahora el material
+  pesa `unit_weight` (γ) en todas las etapas y con los tres métodos (`duncan_3_stage`, `usace_2_stage` y `bbar`), como en el
+  análisis estático, y el informe es idéntico bit a bit al del mismo documento sin `unit_weight_sat` en ese material. Un aviso
+  informativo nuevo, `dry_unit_weight_sat_ignored`, se emite una vez por resultado, en el análisis estático y con desembalse,
+  cuando ese `unit_weight_sat` es distinto de `unit_weight`. Ningún documento que ya se analizaba cambia su factor de
+  seguridad; el estático con un material seco y γsat ≠ γ solo gana el aviso.
 
 ### Changed
 - **CI**: el job `wasm` comprueba que existe `ogs_wall_wasm_bg.wasm`, además de `ogs_wasm_bg.wasm`. El job `oracle` corre

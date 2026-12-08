@@ -741,25 +741,20 @@ fn e20b_rule_6_one_source_of_u_with_a_drawdown() {
         |d| d["materials"][0]["hu"] = json!(1),
         &format!("{prefix}: materials[0].hu no se admite"),
     );
-    // `piezometric: "dry"` is allowed on a material that drains (E20b §1, E20c §3): the second material, named by its
-    // index when it carries `unit_weight_sat` (AG-W1a); on the material with `drawdown` it is rejected (rule 4)
+    // `piezometric: "dry"` is allowed on a material that drains (E20b §1, E20c §3), with or without `unit_weight_sat`
+    // (E20r: it is ignored, the material weighs γ); on the material with `drawdown` it is rejected (rule 4)
     accepts(|d| {
         d["materials"].as_array_mut().unwrap().push(json!({
             "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
             "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry"
         }));
     });
-    rule(
-        |d| {
-            d["materials"].as_array_mut().unwrap().push(json!({
-                "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
-                "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry", "unit_weight_sat": 22.0
-            }));
-        },
-        &format!(
-            "{prefix}: materials[1] con piezometric \"dry\" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat"
-        ),
-    );
+    accepts(|d| {
+        d["materials"].as_array_mut().unwrap().push(json!({
+            "id": "dry_toe", "name": "Dry toe", "model": "mohr_coulomb", "unit_weight": 20.0,
+            "cohesion": 5.0, "friction_angle": 30.0, "piezometric": "dry", "unit_weight_sat": 22.0
+        }));
+    });
     // the water lists, when they have entries (a material that uses them is named first)
     rule(
         |d| d["water"]["piezometrics"] = line.clone(),

@@ -233,8 +233,10 @@ Los dos campos exigen ``\"0.10\"`` y un ``null`` cuenta como ausente. Son ``Inva
 algún ``x``, un material con ``piezometric`` (menos ``\"dry\"`` en un material que drena), ``pore_grid``, ``ru`` o ``hu``, un ``water.piezometrics`` o
 ``water.pore_grids`` no vacío, ``drawdown`` sin ``rapid_drawdown`` o con ``method: \"bbar\"``, ``bbar`` con ``duncan_3_stage`` o
 ``usace_2_stage``, un material con ``drawdown`` que lleve ``joints`` o ``anisotropy`` o ``piezometric: \"dry\"`` (E20c §2 y §3), un material
-``\"dry\"`` con ``bbar`` o ``unit_weight_sat``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
-``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). La salida agrega ``results[k][\"rapid_drawdown\"]``
+``\"dry\"`` con ``bbar``, y los incompatibles (sismo con ``kh`` o ``kv`` ≠ 0, refuerzos, grieta de tracción, análisis probabilístico,
+``bbar_fill``, ``excess_pore_pressure`` y los métodos Janbu). Un material ``\"dry\"`` puede declarar ``unit_weight_sat`` (E20r): se ignora,
+el material pesa ``unit_weight`` en todas las etapas y con los tres procedimientos, y cada resultado lleva la nota informativa
+``dry_unit_weight_sat_ignored`` si es distinto de ``unit_weight`` (la salida es la del mismo documento sin él). La salida agrega ``results[k][\"rapid_drawdown\"]``
 (``method``, ``stages``, ``fos_final``, ``governing_stage``, ``drained_slices``, ``kc_clamped``, ``kc_fallback``, ``u_clipped``, ``soil_weight_before_line``) y
 ``slices[i][\"drawdown\"]`` en las dovelas de materiales con ``drawdown``; sin desembalse la salida es la de siempre. El cálculo
 (EM 1110-2-1902, apéndice G): ``duncan_3_stage`` resuelve tres etapas y el FS final es ``F₃``; ``usace_2_stage``, dos; ``bbar``,

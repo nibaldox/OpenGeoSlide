@@ -575,7 +575,8 @@ Eᵢ Φᵢ = Ψᵢ₋₁ Eᵢ₋₁ Φᵢ₋₁ + F Tᵢ − Rᵢ
   `non_circular_not_refined`, `nonlinear_not_converged`, `nonlinear_tension`, `shear_normal_extrapolated`,
   `joint_step`, `joint_tie`, `rigid_wall_crossed`, `pond_vs_material_line`, `pore_grid_extrapolated`,
   `piezometric_line_extended`, `pore_grid_outside`, `rapid_drawdown_stage1_unstable`, `rapid_drawdown_kc_clamped`, `rapid_drawdown_kc_fallback`,
-  `rapid_drawdown_u_clipped`, `rapid_drawdown_no_undrained`, `interslice_shear_not_evaluated`) son
+  `rapid_drawdown_u_clipped`, `rapid_drawdown_no_undrained`, `interslice_shear_not_evaluated`,
+  `dry_unit_weight_sat_ignored`) son
   identificadores estables en inglés (E11g: `m_alpha_pole`, `lambda_undefined` y `fos_nonpositive` quedan retirados
   porque ya no se emiten); agregar uno nuevo exige
   actualizar esta lista y `apps/web/src/engine/warnings.ts`. Los textos al usuario los traduce
@@ -584,6 +585,11 @@ Eᵢ Φᵢ = Ψᵢ₋₁ Eᵢ₋₁ Φᵢ₋₁ + F Tᵢ − Rᵢ
   usa agua (piezométrica, agua embalsada o agua en la grieta) y no indica `water.unit_weight`. Texto: «El modelo usa
   agua y no indica `water.unit_weight`: se toma γw = 62,4 pcf (9,81 kN/m³). Las versiones anteriores a la v0.4.0
   tomaban 9,81 también en unidades imperiales; indique el valor para fijarlo.». En SI no se emite.
+- **(E20r.)** `dry_unit_weight_sat_ignored` es una **nota informativa**, una vez por resultado, en el análisis estático y
+  con `analysis.rapid_drawdown`: algún material con `piezometric: "dry"` declara `unit_weight_sat` distinto de
+  `unit_weight`. El campo se ignora y el material pesa `unit_weight` en todas las etapas. Texto: «Un material marcado
+  seco (piezometric "dry") declara unit_weight_sat: se ignora y el material pesa unit_weight». Va después de las notas
+  del agua. Con `unit_weight_sat == unit_weight` no se emite.
 - `slice_circle` acepta círculos cuyo cruce externo coincide con `x_min` o `x_max` (|arco − terreno| ≤ tol en el borde).
   Solo es `OutsideModel` si el arco sale **bajo** el terreno por un borde lateral.
 

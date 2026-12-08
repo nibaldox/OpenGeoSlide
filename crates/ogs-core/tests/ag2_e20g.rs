@@ -109,7 +109,8 @@ fn bbar_100(bbar: Option<f64>, gsat: Option<f64>) -> Value {
 }
 
 /// The USACE embankment with `drawdown` over a dry fill on its left (E20c §3): the dam is the material 0, the dry fill
-/// the material 1 (`piezometric: "dry"`, no `unit_weight_sat`: that pair is AG-W1a). The dam takes `unit_weight_sat`.
+/// the material 1 (`piezometric: "dry"`, no `unit_weight_sat`: with it the fill weighs γ all the same, E20r, and the oracle
+/// is in `ag_ha5_dry_gsat.rs`). The dam takes `unit_weight_sat`.
 fn dam_over_dry_fill(gsat: f64) -> Value {
     let mut doc = usace("duncan_3_stage", 40, None);
     doc["materials"] = json!([

@@ -203,6 +203,7 @@ export const ENGINE_WARNING_CODES = [
   'rapid_drawdown_u_clipped', // E20b §6: una u del desembalse con B̄ se recortó a u ≥ 0, con su conteo (aviso)
   'rapid_drawdown_no_undrained', // E20b §7: desembalse sin ningún material con `drawdown` (o `bbar`): la resistencia no cambia (nota informativa)
   'interslice_shear_not_evaluated', // E20i §2: el diagnóstico de E13k no se evalúa: una cara cruza un material con `drawdown` en la etapa 2 o 3 (nota informativa)
+  'dry_unit_weight_sat_ignored', // E20r §3: un material `dry` declara `unit_weight_sat` distinto de `unit_weight`: se ignora y pesa γ (nota informativa)
 ] as const;
 
 /**
@@ -250,6 +251,7 @@ export const INFORMATIVE_ENGINE_WARNINGS = [
   'piezometric_line_extended',
   'rapid_drawdown_no_undrained',
   'interslice_shear_not_evaluated',
+  'dry_unit_weight_sat_ignored',
 ] as const;
 
 /**
@@ -513,6 +515,11 @@ const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     severity: 'nota',
     text: 'En el desembalse rápido, una cara vertical entre dovelas cruza un material con envolvente R (drawdown) en la etapa 2 o 3, y su resistencia de cara no tiene una definición respaldada (la resistencia no drenada τff se calcula en la base de cada dovela). El diagnóstico de corte entre dovelas (Chen y Morgenstern, 1983) no se evaluó: su ausencia no indica que las caras resistan. El factor de seguridad no cambia.',
   },
+  // E20r §3: un material seco no tiene nivel de agua, así que pesa γ; con `unit_weight_sat` distinto de γ el campo no se usa (estático y desembalse).
+  dry_unit_weight_sat_ignored: {
+    severity: 'nota',
+    text: 'Un material marcado seco (piezometric "dry") declara unit_weight_sat: se ignora y el material pesa unit_weight.',
+  },
   mock_engine: {
     severity: 'aviso',
     text: 'Motor simulado (solo para desarrollo): el FS es una aproximación de Fellenius, no el cálculo de Bishop o Spencer del motor real.',
@@ -573,6 +580,7 @@ const WARNING_PATH: Readonly<Record<string, string>> = {
   rapid_drawdown_non_finite_strength: '/analysis/rapid_drawdown',
   rapid_drawdown_no_undrained: '/analysis/rapid_drawdown',
   interslice_shear_not_evaluated: '/analysis/rapid_drawdown',
+  dry_unit_weight_sat_ignored: '/materials',
   non_circular_large_change: '/analysis/search',
   non_circular_not_refined: '/analysis/search',
   non_circular_global_no_candidates: '/analysis/search/non_circular/global',

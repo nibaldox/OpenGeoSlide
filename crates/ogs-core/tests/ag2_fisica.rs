@@ -8,7 +8,7 @@
 //! - the mirror `x → −x` of the three methods gives the same analysis (DWW, 1970 and B̄), slice by slice;
 //! - the clipping of `B̄` to `u ≥ 0` is a guard that counts and warns, never silent (the unit case is in `drawdown.rs`);
 //! - a material with `piezometric: "dry"` stays dry in every stage, and the weight rule of F10.2.5 it would need with
-//!   `unit_weight_sat` is rejected by name (it is AG-W1a);
+//!   `unit_weight_sat` is accepted and weighs γ (E20r; the oracle is in `ag_ha5_dry_gsat.rs`);
 //! - the fields of the envelope and the method are read as the contract says (the stage 2 of 1970 is the lower envelope,
 //!   the DWW drains the slices whose drained strength is lower, the notes are in the report).
 //!
@@ -532,8 +532,8 @@ fn e20b_bbar_notes_the_clipping_and_the_absence_of_bbar() {
 // --------------------------------------------------------------------------------------------------------------- dry
 
 /// A material with `piezometric: "dry"` stays dry in every stage (`u = 0` on its slices, while the material with `drawdown`
-/// takes the line of after when stage 3 drains it); `dry` with `unit_weight_sat` is rejected by name (the weight rule with
-/// the line of before, E20g §1, is not defined for it).
+/// takes the line of after when stage 3 drains it); `dry` with `unit_weight_sat` is accepted and weighs γ (E20r: the weight
+/// rule with the line of before, E20g §1, does not apply to it, so the report is the one without the field).
 #[test]
 fn e20b_a_dry_material_stays_dry_in_every_stage() {
     let mut doc = usace("duncan_3_stage");
@@ -588,15 +588,25 @@ fn e20b_a_dry_material_stays_dry_in_every_stage() {
     let found = only(&search);
     assert_eq!(found["status"], json!("converged"), "{found}");
 
-    // `dry` with `unit_weight_sat` is rejected by name: the weight rule with the line of before (E20g §1) is not defined for it
+    // E20r: `dry` with `unit_weight_sat` is accepted (it used to be rejected by name); it weighs γ, so its report is the one
+    // above but for the informative note (the exact oracle in every procedure is in `ag_ha5_dry_gsat.rs`)
     let mut sat = doc.clone();
     sat["materials"][1]["unit_weight_sat"] = json!(130.0);
-    let err = run(&sat).expect_err("dry with unit_weight_sat");
+    let with_sat = only(&sat);
+    let mut stripped = with_sat.clone();
+    stripped["warnings"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|w| w != "dry_unit_weight_sat_ignored");
+    assert_eq!(stripped, r, "{with_sat}");
     assert!(
-        err.contains("materials[1]") && err.contains("unit_weight_sat") && err.contains("E20g"),
-        "{err}"
+        with_sat["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w == "dry_unit_weight_sat_ignored"),
+        "{with_sat}"
     );
-    // and `dry` alone is accepted: the document above analyzed
 }
 
 // ----------------------------------------------------------------------------------------------------- the notes of the DWW

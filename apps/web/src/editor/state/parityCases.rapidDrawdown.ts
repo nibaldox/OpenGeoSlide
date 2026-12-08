@@ -286,4 +286,48 @@ export const RD_PARITY_CASES: readonly RdParityCase[] = [
     verdict: 'reject',
     message: 'materials[0].bbar_fill es incompatible con analysis.rapid_drawdown',
   },
+  // E20r: un material `piezometric: "dry"` admite `unit_weight_sat` con un desembalse (se ignora, pesa unit_weight y el motor avisa). Sigue sin admitir `bbar` (E20c §3).
+  {
+    name: 'material seco con unit_weight_sat distinto de unit_weight (Duncan de 3 etapas)',
+    rule: 'E20r',
+    model: dam((m) => {
+      (m.materials as Json[]).push({ id: 'seca', name: 'Seca', model: 'mohr_coulomb', unit_weight: 20, unit_weight_sat: 22, cohesion: 5, friction_angle: 30, piezometric: 'dry' });
+      (m.regions as Json[])[0] = { material: 'dam', polygon: [[10, 0], [10, 12], [30, 12], [50, 0]] };
+      (m.regions as Json[]).push({ material: 'seca', polygon: [[0, 0], [0, 12], [10, 12], [10, 0]] });
+    }),
+    verdict: 'accept',
+  },
+  {
+    name: 'material seco con unit_weight_sat igual a unit_weight',
+    rule: 'E20r',
+    model: dam((m) => {
+      (m.materials as Json[]).push({ id: 'seca', name: 'Seca', model: 'mohr_coulomb', unit_weight: 20, unit_weight_sat: 20, cohesion: 5, friction_angle: 30, piezometric: 'dry' });
+      (m.regions as Json[]).push({ material: 'seca', polygon: [[0, 12], [0, 14], [28, 14], [30, 12]] });
+    }),
+    verdict: 'accept',
+  },
+  {
+    name: 'material seco con unit_weight_sat en el método bbar',
+    rule: 'E20r',
+    model: dam((m) => {
+      rd(m).method = 'bbar';
+      delete mat(m).drawdown;
+      mat(m).bbar = 0.5;
+      (m.materials as Json[]).push({ id: 'seca', name: 'Seca', model: 'mohr_coulomb', unit_weight: 20, unit_weight_sat: 22, cohesion: 5, friction_angle: 30, piezometric: 'dry' });
+      (m.regions as Json[]).push({ material: 'seca', polygon: [[0, 12], [0, 14], [28, 14], [30, 12]] });
+    }),
+    verdict: 'accept',
+  },
+  {
+    name: 'material seco con bbar sigue rechazado aunque lleve unit_weight_sat',
+    rule: 'E20c §3 · E20r',
+    model: dam((m) => {
+      rd(m).method = 'bbar';
+      delete mat(m).drawdown;
+      mat(m).bbar = 0.5;
+      (m.materials as Json[]).push({ id: 'seca', name: 'Seca', model: 'mohr_coulomb', unit_weight: 20, unit_weight_sat: 22, cohesion: 5, friction_angle: 30, piezometric: 'dry', bbar: 0.3 });
+    }),
+    verdict: 'reject',
+    message: 'con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" no admite bbar (un material seco no tiene presión de agua retenida; E20c §3)',
+  },
 ];

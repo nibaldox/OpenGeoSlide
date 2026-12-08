@@ -144,8 +144,9 @@ pub fn prepare(model: &Model) -> Result<Prepared, OgsError> {
     // "dry"` is applied by `drawdown` (`StageRule`). The pore model of v0.10 is not consulted: without this, the
     // consumers that still keep the rule of v0.9 behind a stub of wave 1 (the faces of E13k, the centroid, the ranking
     // of the global search…) stopped with `todo!("AG-W1a")` on a valid document with a dry material.
+    // E20r: `drawdown::drop_pore_model` also stops the stages from reading the `unit_weight_sat` of a dry material.
     if model.analysis.rapid_drawdown.is_some() {
-        pm.pore = None;
+        drawdown::drop_pore_model(&mut pm);
     }
     let (x_min, x_max) = pm.x_range();
     loads::validate_range(model, x_min, x_max, pm.tol())?;
@@ -950,6 +951,11 @@ pub(crate) fn analyze_method(
                         uses_default_water_unit_weight(model)
                             .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
                     )
+                    // E20r §3: the note of the document too.
+                    .chain(
+                        pore::dry_unit_weight_sat_ignored(model)
+                            .then(|| pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string()),
+                    )
                     .chain(
                         model
                             .reinforcements
@@ -1148,6 +1154,10 @@ pub(crate) fn analyze_method(
     if uses_default_water_unit_weight(model) {
         warnings.push(model::WATER_UNIT_WEIGHT_DEFAULT.to_string());
     }
+    // E20r §3: a dry material with a `unit_weight_sat` other than its `unit_weight` (it weighs `γ`; informative).
+    if pore::dry_unit_weight_sat_ignored(model) {
+        warnings.push(pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string());
+    }
     // E12b: a declared load that acts on no soil slice of the reported surface (informative note).
     if load_case.unused(&slices, pm.x_max - pm.x_min) {
         warnings.push(LOAD_OUTSIDE_MASS.to_string());
@@ -1278,6 +1288,11 @@ fn drawdown_report(
         .chain(
             uses_default_water_unit_weight(model)
                 .then(|| model::WATER_UNIT_WEIGHT_DEFAULT.to_string()),
+        )
+        // E20r §3: as in `analyze_method` without a drawdown, right after the note of `γw`.
+        .chain(
+            pore::dry_unit_weight_sat_ignored(model)
+                .then(|| pore::DRY_UNIT_WEIGHT_SAT_IGNORED.to_string()),
         )
         .chain(
             non_circular_notes(search.as_ref(), global_tension_note, converged_fos)
@@ -1634,7 +1649,7 @@ pub(crate) fn faces_context(
     let mut pm = PreparedModel::new(model)?;
     // As in `prepare`: with a drawdown the pore model of v0.10 is not consulted (E20c §3).
     if let Some(spec) = &model.analysis.rapid_drawdown {
-        pm.pore = None;
+        drawdown::drop_pore_model(&mut pm);
         let block = report.rapid_drawdown.as_ref();
         let stage = block.and_then(|rd| rd.governing_stage).unwrap_or(1);
         let soil_weight_before_line = block.is_some_and(|rd| rd.soil_weight_before_line);

@@ -4791,10 +4791,16 @@ Desde el formato 0.10 cada material toma la presión de poros inicial `u` de **u
   cada línea es recta dentro de cada dovela y la secante de `"auto"` es la del tramo.
 - **Columna γsat, regla «tramo» (F10.2.5).** Cada tramo de la columna (región ∩ dovela) de un material con `unit_weight_sat`
   pesa γsat bajo **la línea de su propio material** y γ sobre ella: la línea propia, o la por defecto si el material no tiene
-  una; `dry` pesa γ; un material con `pore_grid` usa la línea por defecto si existe, y si no γ; un material con `ru` conserva la
+  una; `dry` pesa γ (también con un desembalse, E20r); un material con `pore_grid` usa la línea por defecto si existe, y si no γ; un material con `ru` conserva la
   regla de la 0.9 (γsat bajo la línea por defecto). El mismo peso lo usan el peso de la dovela, el `σv` del contacto, el
   centroide del peso y los `σ′v` de las caras y de los refuerzos. Con la línea por defecto como única línea es el peso de
   siempre.
+- **`dry` con `unit_weight_sat` (E20r).** Un material `piezometric: "dry"` no tiene nivel de agua, así que pesa `unit_weight` en
+  todos sus tramos: su `unit_weight_sat` no se usa, ni en el análisis estático ni con `analysis.rapid_drawdown` (en todas las
+  etapas y con los tres métodos, B̄ incluido). El informe lleva la nota informativa `dry_unit_weight_sat_ignored`, **una vez por
+  resultado**, cuando algún material seco declara `unit_weight_sat` distinto de `unit_weight` (con la igualdad no se ignora nada y
+  no hay nota). Va después de las notas del agua (`water_above_ground`, `water_unit_weight_default`) y también en una polilínea
+  fija que no se puede ajustar al terreno. El informe es idéntico, bit a bit, al del documento sin `unit_weight_sat` en ese material.
 - **Agua libre (A3).** Solo `water.piezometric_line` crea agua embalsada (peso, empuje y momentos). Una línea propia por encima del
   terreno **no** crea agua libre (Slide2: «A Piezometric Line drawn above the External Boundary will NOT define ponded water»);
   sí da `u` sobre el terreno, sin recortar, como siempre. Si una dovela con agua embalsada encima tiene un material de base
@@ -4976,7 +4982,8 @@ en los materiales que llevan una envolvente R, resistencia no drenada. Los dos c
   error: sería inerte.
 - **Una sola fuente de presión de poros.** Con `rapid_drawdown` todo material toma su `u` de la línea por defecto (la de antes
   en la etapa 1 y la de después en las demás): en cualquier material son un error `piezometric` (se permite `"dry"` en los
-  materiales que drenan: vale igual antes y después, `u = 0` en todas las etapas, en todos los métodos y búsquedas), `pore_grid`,
+  materiales que drenan: vale igual antes y después, `u = 0` en todas las etapas, en todos los métodos y búsquedas, y pesa
+  `unit_weight` aunque declare `unit_weight_sat`, E20r), `pore_grid`,
   `ru` y `hu`, aunque su valor sea neutro (`hu: 1`, `ru: 0`), y también un
   `water.piezometrics` o `water.pore_grids` con entradas. Una línea propia, una grilla o `ru` no tienen un par antes/después, y
   usarlos igual en todas las etapas falsearía el desembalse sin aviso.
@@ -5042,8 +5049,11 @@ estado de esa etapa; lo mismo si falla la etapa que gobierna después (E20c §5)
 cada candidato corre sus etapas y descarta el que no converge. Un material con `piezometric: "dry"` está seco en todas las
 etapas, con Bishop, Spencer, Morgenstern-Price y en las búsquedas y con los tres métodos de desembalse, **también `bbar`**
 (E20i §1: `u = 0` antes de elegir el material de un contacto y de evaluar SHANSEP, sin alterar la `u` de los demás
-materiales); con `unit_weight_sat` se rechaza con desembalse, porque la
-regla de peso con la línea de antes (E20g §1) no está definida para un material seco con γsat (sin desembalse `dry` pesa γ).
+materiales). Un material seco **pesa `unit_weight` (γ) en todos sus tramos, en todas las etapas y con los tres métodos**, también
+con `unit_weight_sat` (E20r, decisión del usuario): la regla de peso con la línea de antes (E20g §1) no le aplica, porque un
+material seco no tiene línea propia, y es la semántica de `dry` del análisis estático (F10.2.5). Su `unit_weight_sat` se ignora,
+con la nota informativa `dry_unit_weight_sat_ignored`, y el informe es **idéntico bit a bit** al del mismo documento sin
+`unit_weight_sat` en ese material (salvo la nota), con superficie fija o con búsqueda.
 
 **El peso del suelo se retiene** (E20g, decisión del usuario). En las etapas 2 y 3 y en el método B̄, el peso **del suelo** de
 cada tramo de la columna se calcula como en la etapa 1: `unit_weight_sat` bajo la línea de **antes** y `unit_weight` sobre
@@ -5276,9 +5286,12 @@ circulares y no circulares.
 }
 ```
 
-El relleno seco con `unit_weight_sat` se rechaza con desembalse: sin él `dry` pesa γ (F10.2.5), pero con desembalse el peso de las etapas siguientes usa la línea de antes del descenso (E20g §1) y esa regla no está definida para un material seco con γsat. Es una decisión pendiente, no una pieza que falte.
+El relleno seco puede declarar `unit_weight_sat` (E20r): con desembalse pesa γ en las tres etapas y con los tres métodos, como
+en el análisis estático, el campo se ignora y el resultado lleva la nota informativa `dry_unit_weight_sat_ignored` (una vez por
+resultado, solo si `unit_weight_sat` es distinto de `unit_weight`). El fragmento da `unit_weight_sat = 130` al relleno
+(γ = 120) y el factor de seguridad es el mismo, bit a bit, que el del ejemplo sin él:
 
-<!-- ogs-fragmento base=desembalse-usace-g5-dry ruta=materials.1.unit_weight_sat esperado=error:materials[1]~con~piezometric~"dry"~y~unit_weight_sat~aún~no~se~admite esquema=acepta -->
+<!-- ogs-fragmento base=desembalse-usace-g5-dry ruta=materials.1.unit_weight_sat esperado=ok esquema=acepta estado=converged fos=spencer:1.6451 avisos=dry_unit_weight_sat_ignored -->
 ```json
 130.0
 ```
@@ -5303,7 +5316,6 @@ que llevan varias rutas a la vez prueban una regla que solo existe con otro camp
 | `bbar` con `duncan_3_stage` | `materials[0].bbar no va con analysis.rapid_drawdown.method "duncan_3_stage" (la envolvente R va en materials[].drawdown)` | no |
 | `ru` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].ru no se admite` | no |
 | `piezometric` en un material | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[0].piezometric "colgada" no se admite (solo "dry")` | no |
-| `piezometric: "dry"` con `unit_weight_sat` | `con analysis.rapid_drawdown todo material toma su u de la línea por defecto: materials[1] con piezometric "dry" y unit_weight_sat aún no se admite (con un desembalse el peso usa la línea de antes del descenso, E20g §1, y esa regla no está definida para un material seco con unit_weight_sat); quite unit_weight_sat` | no |
 | `joints` en un material con `drawdown` (E20c §2) | `materials[0].joints no se admite en un material con drawdown (la resistencia de una etapa no se sustituye por una junta; E20c §2)` | sí |
 | `anisotropy` en un material con `drawdown` (E20c §2) | `materials[0].anisotropy no se admite en un material con drawdown (la resistencia no drenada de una etapa no lleva el modificador; E20c §2)` | sí |
 | `piezometric: "dry"` en un material con `drawdown` (E20c §3) | `materials[0] con piezometric "dry" no admite drawdown (un material seco no tiene presión de agua retenida ni resistencia no drenada; E20c §3)` | sí |
