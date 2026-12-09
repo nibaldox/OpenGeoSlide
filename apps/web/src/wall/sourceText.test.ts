@@ -130,3 +130,46 @@ describe('SourceText: identificadores y símbolos (MB3-E16 E16-4)', () => {
     expect(/\(\?<[!=]/.test(code)).toBe(false);
   });
 });
+
+// MB3-E17 E17-4 (C5-1): las marcas combinantes. Un identificador con la tilde descompuesta (NFD: «a» + U+0301) se segmenta igual que en NFC, entero en `<code>`,
+// y el texto no se normaliza: se muestra literal.
+const MARKED = ['fácil_değer', 'según_el_ensayo_de_placa', 'örnek_değer'];
+
+describe('identificadores con marcas combinantes, NFC y NFD (MB3-E17 E17-4)', () => {
+  const forms = MARKED.flatMap((token) => [
+    [token, 'NFC', token.normalize('NFC')],
+    [token, 'NFD', token.normalize('NFD')],
+  ] as const);
+  it('la prueba sí usa las dos formas: las NFD tienen más caracteres que las NFC', () => {
+    for (const token of MARKED) expect(token.normalize('NFD').length).toBeGreaterThan(token.normalize('NFC').length);
+  });
+  it.each(forms)('«%s» en %s: un solo tramo `code` con el texto literal, en la fuente y en el texto del motor', (_t, _form, id) => {
+    const text = `el campo ${id} no vale; (${id}).`;
+    for (const segs of [sourceSegments(text), engineSegments(text)]) {
+      expect(segs.map((s) => s.text).join('')).toBe(text);
+      expect(segs.filter((s) => s.code).map((s) => s.text)).toEqual([id, id]);
+    }
+    const html = render(`${BASE}: ${id}.`);
+    expect(codesOf(html)).toEqual([id]);
+    expect(subsOf(html)).toEqual([]);
+    expect(unescapeHtml(html)).toBe(`${BASE}: ${id}.`);
+  });
+  it('NFD y NFC dan los mismos tramos, uno a uno (el NFD es el NFC descompuesto)', () => {
+    const text = `${MARKED.join(' ')} P_ap k_h`;
+    const nfc = sourceSegments(text.normalize('NFC'));
+    const nfd = sourceSegments(text.normalize('NFD'));
+    expect(nfd.map((s) => s.code)).toEqual(nfc.map((s) => s.code));
+    expect(nfd.map((s) => s.text.normalize('NFC'))).toEqual(nfc.map((s) => s.text));
+  });
+  it('un símbolo de una letra con la marca (ñ_x en NFD) sigue con <sub>: la marca no cuenta como segundo carácter', () => {
+    const html = render(`${BASE} (${'ñ_x'.normalize('NFD')} = 1)`);
+    expect(codesOf(html)).toEqual([]);
+    expect(subsOf(html)).toEqual(['x']);
+  });
+  it('una marca combinante después de la palabra no la parte: «según_x.y» en NFD va entero en <code>', () => {
+    const text = `${'según'.normalize('NFD')}_x.y`;
+    const segs = sourceSegments(text);
+    expect(segs.map((s) => s.text).join('')).toBe(text);
+    expect(segs.filter((s) => s.code).map((s) => s.text)).toEqual([text]);
+  });
+});
