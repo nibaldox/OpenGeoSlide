@@ -1103,3 +1103,63 @@ Se decide:
     posterior a MB3;
   - C4-H3 es coherente con MB-E22.5: deshacer sube la revisión;
   - C4-H4 a C4-H6 son de las sondas.
+
+### MB3-E17 · Pendientes posteriores a MB3 (ola MB3-P)
+
+MB3 se publicó en `main` en un solo commit (`ecb861c2`). Esta ola cierra el backlog que quedó: C3-7 y C3-8 de la lente C3,
+C5-1 y C5-2 de la lente C5, la holgura del núcleo de muros y la pregunta sobre `bond_transfer` en el puente 0.3. Base:
+`mb3p-integracion`, desde `ecb861c2`. Dos escritores con archivos disjuntos: **MB3-P-MOTOR** (E17-1) y **MB3-P-WEB**
+(E17-2 a E17-6).
+
+- **E17-1 · `wall` que no es un objeto (C3-7, motor).**
+  - Hoy, en la 0.2 y la 0.3, un `wall` que no es un objeto (`5`, `"x"`, `[]` o `null`) se lee como un berlinés. El
+    esquema de la raíz del berlinés responde entonces con la ruta vacía y un campo que despista: `unknown field
+    interface` en la 0.2, o `missing field pile` y `unknown field basal` en la 0.3. La 0.1 ya responde bien.
+  - **Regla:** en las tres versiones, `wall_kind` (`crates/ogs-wall/src/model.rs`) rechaza un `wall` presente que no es
+    un objeto con la ruta `wall` y el mismo texto que da hoy la 0.1: `wall: el documento no coincide con el esquema:
+    invalid type: <tipo>, expected un objeto JSON`. Un `wall` ausente sigue como hoy: el esquema informa el campo que
+    falta.
+  - **Neutralidad:** todo documento válido de la 0.1 a la 0.3 da el mismo informe y el mismo CSV byte a byte. Solo
+    cambia el texto de este error, y en la 0.1 tampoco cambia.
+  - **Clientes:** si la web traduce o recorta ese error (`wall/schemaErrors.ts`), la ruta `wall` debe llegar al
+    mensaje y a «Ir al campo», con el mismo texto que el motor en la 0.2 y la 0.3. Lo que la web sume al núcleo de
+    muros cabe en 256 B.
+  - **Documentación:** una fila en la tabla de rechazos de `docs/muro-anclado.md` (Parte II) con su fragmento
+    verificado (`ruta=wall`), y otra en `docs/empujes-y-muros.md` si esa guía tiene tabla de rechazos.
+- **E17-2 · Fuente de las hipótesis en el PDF (C3-8, PDF).** `cleanSource` (`wall/report/content.ts`) quita las rutas
+  de campo, y cuando la ruta es el sujeto de la frase deja un separador colgando: «ground.surcharge.coefficient: K_A de
+  Rankine…» queda en «: K_A de Rankine…». Tras quitar las rutas, ninguna fuente limpia empieza ni termina con `:`, `;`
+  o `,`, ni tiene dos separadores seguidos ni un separador después de `(`. En el corpus de fuentes de C3 (199 textos
+  distintos), solo cambian las fuentes que tenían un separador colgando, y el informe dice cuántas son.
+- **E17-3 · Rutas sin «_» en la fuente de la web (C3-8, web; clase de C3-2).**
+  - En `SourceText`, una ruta con puntos o con corchetes cuyo primer segmento es una clave raíz del formato va en
+    `<code>` aunque no tenga «_». Ejemplos: `ground.surcharge`, `stability.passive.depth` y `anchors.rows[1]`.
+  - Las claves raíz son las de `PATH_TOKEN` en `report/content.ts`, más las de la 0.3 que falten (`structure` y
+    `basal`). La lista vive en un solo sitio.
+  - Una ruta cuyo primer segmento no es una clave raíz sigue como hoy. Así, los nombres de archivo (`muro-anclado.md`)
+    no van en `<code>`.
+  - El texto unido sigue siendo exactamente el de entrada. En el corpus de C3 y en los 574 textos del motor de C1,
+    solo cambian los textos con una ruta así, y el informe lista los tokens nuevos en `<code>`.
+  - `EngineText` (0.3) aplica la misma regla, si hoy no la aplica.
+- **E17-4 · Marcas combinantes (C5-1).** Las clases de `identTokens.ts` (`IDENT`, `SNAKE_WORD` y la alternativa que se
+  traga la palabra) admiten `\p{M}` después del primer carácter. Un identificador en NFD (`fácil_değer` con la tilde
+  descompuesta) se segmenta igual que en NFC: entero en `<code>`. El texto no se normaliza: se muestra literal.
+- **E17-5 · Fallo de carga del módulo 0.3 (C5-2).** Si `import('./anchored/module')` falla, el chip deja de decir
+  «Cargando el muro anclado…». Pasa a decir «No se pudo cargar el muro anclado», con tono `nok` y el título «Recargue
+  la página para volver a intentarlo». «Calcular» sigue deshabilitado y el aviso actual se conserva. La precedencia es:
+  calculando > fallo de carga > cargando el módulo > lo demás de E15.
+- **E17-6 · `bond_transfer` y el puente 0.3 (cerrado por medición; sin cambio de código).**
+  - El puente 0.3 (`bridge/wallToSlope03.ts`, `anchorsOf`) toma la resistencia al arranque como `design_load /
+    bond_required` del informe.
+  - En las filas sin `by_stratum`, eso es `q_u / FS`, el criterio del puente 0.9. Se midió en los 301 documentos 0.3
+    válidos del repositorio: 540 filas, 22 de ellas con la tabla 6. La mayor diferencia relativa es 2,1e-16.
+  - Con `by_stratum` (81 filas) la resistencia es `DL / L_b,req`, como manda D-3.
+  - El puente no necesita leer el supuesto `bond_transfer`. Una prueba permanente lo fija: en los documentos con la
+    tabla 6 del fixture del puente y de los ejemplos, `strength` es igual a `q_u / FS` con una tolerancia de 1e-12,
+    tomando `q_u` de `bond_transfer` o de `bond_transfer_row_{i}`.
+  - Evidencia: `cache/scratch/mb3p-coord/probe_bond_transfer.py`.
+- **E17-7 · Bytes (ola nueva, MB-E29.1).**
+  - La base del núcleo de muros pasa a ser **506 904 B**, lo medido al cierre de MB3 en `1ea8046b`. MB3 sumó 6 111 B.
+  - Esta ola suma como mucho **1 024 B**: 768 B para el escritor web y 256 B para el del motor.
+  - La puerta del proyecto (fase 1 + 10 % = 518 637 B) no cambia.
+  - `carga_diferida.mjs` lleva la base y el tope nuevos desde el commit de esta enmienda.

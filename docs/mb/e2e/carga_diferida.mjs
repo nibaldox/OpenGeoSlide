@@ -50,8 +50,11 @@ const MURO_JS_FASE1 = 471489;
 // 6 144 B sobre la misma base (506 937 B, lejos de la puerta del proyecto, fase 1 + 10 %), repartido entre la costura y las pistas T1 a T4.
 // El diálogo del puente 0.3 arrastra los tres módulos del puente: todo el JS que pide al abrirlo, salvo el worker del motor de taludes (motor,
 // como el WASM, que arranca su cliente propio), suma ≤ 48 000 B crudos y ≤ 16 000 B en gzip.
-const MURO_JS_BASE_OLA = 500793;
-const MURO_OLA_MAX_CRECIMIENTO = 6144;
+// MB3-E17 (ola MB3-P, pendientes posteriores a MB3): la base nueva es lo que pesa la ruta al cerrar MB3, 506 904 B (medido con este guion
+// en 1ea8046b; MB3 sumó 6 111 B sobre 500 793 B), y la ola puede sumar 1 024 B (escritor web 768 B, escritor del motor 256 B). La puerta
+// del proyecto (fase 1 + 10 % = 518 637 B) no cambia.
+const MURO_JS_BASE_OLA = 506904;
+const MURO_OLA_MAX_CRECIMIENTO = 1024;
 // El chunk de la 0.3 se reconoce por una marca que solo está en `wall/anchored/module.ts` (`AnchoredModule.mark`); el diálogo del puente 0.3, por
 // el nombre de su archivo (`bridge/WallToSlopeDialog03.tsx`); el worker del motor de taludes, por su nombre.
 const ANCHORED_TEXT = 'ogs-wall-anchored-0.3';
@@ -284,7 +287,7 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: el núcleo de la ruta (con un berlinés) suma como mucho 6 144 B sobre 500 793 B de JS inicial (MB3-E9 E-1 con E-11)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
+    check('muros: el núcleo de la ruta (con un berlinés) suma como mucho 1 024 B sobre 506 904 B de JS inicial (MB3-E17, ola MB3-P)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
       base: MURO_JS_BASE_OLA,
       crece: wallRoute.js - MURO_JS_BASE_OLA,
