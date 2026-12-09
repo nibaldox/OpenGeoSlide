@@ -796,7 +796,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
           <p className="wall-meta">Tipo no admitido: el documento no tiene un tipo de muro que la herramienta conozca.</p>
         ) : isAnchored && mod === null ? (
           <p className="wall-meta" role="status">
-            Cargando el muro continuo anclado…
+            {loadFailed ? 'No se pudo cargar el muro anclado' : 'Cargando el muro continuo anclado…'}
           </p>
         ) : (
           <StepList<string> order={stepOrder} states={stepStates} active={activeStep} onSelect={(id) => void selectStep(id)} labels={stepLabels} idPrefix="wa" ariaLabel="Pasos del documento">
