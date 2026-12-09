@@ -164,6 +164,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const kind = wallKind(doc);
   // Muro continuo anclado (0.3): el módulo diferido llega cuando el documento es de ese tipo; hasta entonces `mod` es `null`.
   const [anchored, setAnchored] = useState<AnchoredModule | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const isAnchored = kind === 'anchored_wall';
   const mod = isAnchored ? anchored : null;
   useEffect(() => {
@@ -171,7 +172,10 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     if (isAnchored && anchored === null) {
       import('./anchored/module').then(
         (m) => setAnchored(m.anchoredModule),
-        (error: unknown) => setNotice(`No se pudo cargar el muro continuo anclado: ${messageOf(error)}`),
+        (error: unknown) => {
+          setNotice(`No se pudo cargar el muro continuo anclado: ${messageOf(error)}`);
+          setLoadFailed(true);
+        },
       );
     }
   }, [isAnchored, anchored]);
@@ -704,6 +708,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
         // MB3-E15 E15-3: solo la 0.3 tiene validación local (el berlinés y la 0.2 no cambian).
         isAnchored ? issues.map((i) => i.path) : [],
         moduleLoading,
+        moduleLoading && loadFailed,
       );
   const chipEl = (
     <span className="gs-chip ua-chip" data-tone={status.tone} title={status.title} data-testid="run-status">

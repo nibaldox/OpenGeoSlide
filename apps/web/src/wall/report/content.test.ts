@@ -62,6 +62,40 @@ describe('utilidades del contenido', () => {
     expect(cleanSource('FHWA-IF-99-015 §5.2.4')).toBe('FHWA-IF-99-015 §5.2.4');
   });
 
+  // MB3-E17 E17-2 (C3-8): al quitar una ruta que es el sujeto de la frase («ground.surcharge.coefficient: K_A de Rankine…») no queda un separador colgando: la fuente limpia no
+  // empieza ni termina con «:», «;» o «,», ni tiene dos separadores seguidos ni uno después de «(».
+  it('cleanSource no deja separadores colgando (las fuentes de C3 con la ruta como sujeto y la justificación con rutas)', () => {
+    const dangling = (t: string): boolean => /^[\s:;,]|[\s:;,]$/.test(t) || /[:;,]\s*[:;,]/.test(t) || /\(\s*[:;,]/.test(t);
+    const CASES: [string, string][] = [
+      ['ground.surcharge.coefficient: K_A de Rankine de cada estrato, con escalón en cada contacto (D-MB3-1)', 'K_A de Rankine de cada estrato, con escalón en cada contacto (D-MB3-1)'],
+      ['ground.surcharge.coefficient: K₀ de Jaky, 1 − sen φ′, de cada estrato (D-MB3-1)', 'K₀ de Jaky, 1 − sen φ′, de cada estrato (D-MB3-1)'],
+      ['ground.surcharge.coefficient: el número del documento, en toda la altura (D-MB3-1)', 'el número del documento, en toda la altura (D-MB3-1)'],
+      ['dato del documento; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'dato del documento; justificación del documento: campos: [].x_y'],
+      ['tabla 6, suelo \"hard\"; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'tabla 6, suelo \"hard\"; justificación del documento: campos: [].x_y'],
+      ['dato del documento; justificación del documento: campos: interface.base_adhesion', 'dato del documento; justificación del documento: campos'],
+      ['dato del documento (ground.water: nivel de la napa)', 'dato del documento (nivel de la napa)'],
+      ['dato del documento (design.embedment_increase: 1 si se omite), MV-5', 'dato del documento (1 si se omite), MV-5'],
+      ['Rankine (1857); ground.surcharge: K_A, MV-5', 'Rankine (1857); K_A, MV-5'],
+      ['Rankine (1857): ground.surcharge, K_A', 'Rankine (1857): K_A'],
+      ['Rankine; ground.surcharge; K_A', 'Rankine; K_A'],
+      ['K_A; ground.surcharge', 'K_A'],
+      ['stability.passive.depth, K_A', 'K_A'],
+    ];
+    for (const [input, expected] of CASES) {
+      expect(cleanSource(input), input).toBe(expected);
+      expect(dangling(cleanSource(input)), input).toBe(false);
+    }
+  });
+
+  it('cleanSource deja igual las fuentes que no tenían separadores colgando (cifras, rutas con «_» fuera de las rutas de campo, frases con «:» y «;» en medio)', () => {
+    for (const source of [
+      'Rankine (1857), EM-1, docs/empujes-y-muros.md; Coulomb (1776), EM-2, docs/empujes-y-muros.md',
+      'hipótesis del documento: δ_a = r·φ′ con r = 0,6667',
+      'FHWA-IF-99-015 (GEC 4), §5.3.6, tabla 6, suelo \"sand_and_gravel\", densidad \"medium_dense\"',
+      'ver 1,5; 2:1 (talud) y a_b: x',
+    ]) expect(cleanSource(source), source).toBe(source);
+  });
+
   it('el nombre del archivo es <meta.id>-informe.pdf', () => {
     expect(wallReportPdfName({ meta: { id: 'Muro Berlinés 1' } })).toBe('muro-berlines-1-informe.pdf');
     expect(wallReportPdfName({})).toBe('muro-informe.pdf');
@@ -154,5 +188,19 @@ describe.skipIf(!wallWasmBuilt)('contenido de los cuatro tipos (informe real del
     if (warnings?.kind !== 'bullets') throw new Error('sin lista de avisos');
     expect(warnings.items).toEqual(input.report.warnings.map((w) => warningText(w.message)));
     expect(warnings.items.length).toBeGreaterThan(1);
+  });
+});
+
+// MB3-E17 E17-2: con los cuatro ejemplos reales, ninguna fuente del PDF empieza ni termina con un separador ni lo repite.
+describe.skipIf(!wallWasmBuilt)('fuentes de las hipótesis del PDF, sin separadores colgando (MB3-E17 E17-2, informe real)', () => {
+  it.each(Object.values(EXAMPLE_BY_KIND))('«%s»: la columna Fuente de la tabla de hipótesis queda limpia', async (name) => {
+    const c = buildWallReportContent(await exampleInput(name));
+    const table = c.sections.find((sec) => sec.id === 'assumptions')?.blocks.find((b) => b.kind === 'table');
+    if (table?.kind !== 'table') throw new Error('sin tabla de hipótesis');
+    expect(table.rows.length).toBeGreaterThan(0);
+    for (const row of table.rows) {
+      const source = row[3]!;
+      expect(source, source).not.toMatch(/^[\s:;,]|[\s:;,]$|[:;,]\s*[:;,]|\(\s*[:;,]/);
+    }
   });
 });

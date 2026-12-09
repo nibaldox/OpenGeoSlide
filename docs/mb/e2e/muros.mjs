@@ -3198,6 +3198,20 @@ async function underscoresEverywhere(page) {
 }
 
 /**
+ * MB3-E17 E17-3: las rutas de campo de la fuente de una hipótesis (`td.wall-source`) van en `<code>` aunque no lleven «_» (`ground.surcharge`, `stability.passive.depth`): lo que queda
+ * de la celda sin `<code>` ni la justificación del usuario no trae ninguna con una clave raíz del formato.
+ */
+const rutasSueltas = (page) =>
+  page.evaluate(() => {
+    const raiz = /\b(?:meta|wall|ground|interface|stability|seismic|design|anchors|pile|optimization|structure|basal)(?:\.[a-z0-9_]+|\[\d*\])+/g;
+    return [...document.querySelectorAll('td.wall-source')].flatMap((td) => {
+      const c = td.cloneNode(true);
+      c.querySelectorAll('code, span.wall-user-text').forEach((e) => e.remove());
+      return c.textContent.match(raiz) ?? [];
+    });
+  });
+
+/**
  * E · texto y estados (MB-E26). En los cuatro tipos y los dos temas, a 1440:
  *   - un documento nuevo (esqueleto) no deja ningún paso en rojo: el faltante usa el estado de faltante (punto 4);
  *   - ningún texto visible lleva «_» (fuera de `<code>`): documento nuevo con el aviso de faltantes, y ejemplo calculado con todas
@@ -3221,6 +3235,8 @@ async function textoYEstados(browser, theme) {
       check(`${tag}: el ejemplo calcula`, await calcNow(page), {});
       const ejemplo = await underscoresEverywhere(page);
       check(`${tag}: ejemplo calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, ejemplo.length === 0, { guionesBajos: ejemplo.slice(0, 5) });
+      const sueltas = await rutasSueltas(page);
+      check(`${tag}: ejemplo calculado, ninguna ruta de campo suelta en la fuente de las hipótesis (todas en <code>)`, sueltas.length === 0, { rutas: sueltas.slice(0, 5) });
       if (k.key === 'berlines') {
         // MB3-E16 E16-3: la justificación del usuario con «_» va literal en span.wall-user-text (sin <sub> ni <code>) y la barrida de «_» la excluye.
         const justificacion = 'ensayo_a_campo, 1_000 kPa y γ_w';
@@ -3242,6 +3258,8 @@ async function textoYEstados(browser, theme) {
         check(`${tag}: «${extra}» calcula`, await calculate(page, extra), {});
         const mas = await underscoresEverywhere(page);
         check(`${tag}: «${extra}» calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, mas.length === 0, { guionesBajos: mas.slice(0, 5) });
+        const masSueltas = await rutasSueltas(page);
+        check(`${tag}: «${extra}» calculado, ninguna ruta de campo suelta en la fuente de las hipótesis (todas en <code>)`, masSueltas.length === 0, { rutas: masSueltas.slice(0, 5) });
       }
       check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
     } catch (error) {

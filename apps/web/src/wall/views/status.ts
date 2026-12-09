@@ -49,7 +49,7 @@ const ISSUES_TITLE_MAX = 3;
  * rótulos en orden), y «Listo para calcular» si los tiene. Con un resultado de otra versión, «Resultados desactualizados»
  * manda aunque falten datos. Las incidencias locales (`issuePaths`, solo la 0.3: MB3-E15 E15-3) van entre lo desactualizado y los datos
  * que faltan: «N incidencias», con las primeras rutas en el título. Con `moduleLoading` (la 0.3 sin su módulo, MB3-E16 E16-2) el chip dice que
- * carga: calculando > cargando > lo demás.
+ * carga: calculando > cargando > lo demás; con `moduleFailed` (el `import()` del módulo falló, MB3-E17 E17-5): calculando > fallo de carga > cargando.
  */
 export function wallRunStatus(
   run: WallRun,
@@ -57,8 +57,11 @@ export function wallRunStatus(
   missingLabels: readonly string[] = [],
   issuePaths: readonly string[] = [],
   moduleLoading = false,
+  moduleFailed = false,
 ): WallRunStatus {
   if (run.kind === 'running') return { text: 'Calculando…', tone: 'accent', title: 'Calculando el documento' };
+  // MB3-E17 E17-5: si el módulo no llegó (`import()` rechazó) el chip no puede seguir diciendo que carga: calculando > fallo de carga > cargando > lo demás.
+  if (moduleFailed) return { text: 'No se pudo cargar el muro anclado', tone: 'nok', title: 'Recargue la página para volver a intentarlo' };
   // MB3-E16 E16-2: con la 0.3 y su módulo diferido sin cargar no hay con qué contar datos ni incidencias: ni «Listo para calcular» ni «Faltan N datos».
   if (moduleLoading) return { text: 'Cargando el muro anclado…', tone: 'accent', title: 'Se está cargando el editor del muro continuo anclado' };
   if (run.kind === 'error') {

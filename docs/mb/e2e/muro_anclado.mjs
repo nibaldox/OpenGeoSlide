@@ -357,6 +357,38 @@ async function requiredShear(page, limitMs = 240000) {
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 const state = {};
 try {
+  // ── 0. MB3-E17 E17-5: el chunk de la 0.3 falla (`route.abort('failed')`): el chip deja de decir «Cargando» ──────────────────────────────────────────────────
+  {
+    const { ctx, page, settled } = await open('light', 1440, 900);
+    try {
+      await settled();
+      await page.route(/\/assets\/[^?]*\.js(\?.*)?$/, async (route) => {
+        const res = await route.fetch();
+        const body = await res.body();
+        if (body.includes(MARK_03)) return route.abort('failed');
+        return route.fulfill({ response: res, body });
+      });
+      const errorsBefore = errors.length;
+      await newAnchored(page);
+      await page.waitForFunction(() => /No se pudo cargar el muro anclado/.test(document.querySelector('[data-testid=\"run-status\"]')?.textContent ?? ''), null, { timeout: 20000 });
+      await page.waitForTimeout(500);
+      const failedChip = await chipOf(page);
+      const failedTitle = await page.locator('[data-testid=\"run-status\"]').getAttribute('title');
+      check('0. con el chunk de la 0.3 caído el chip dice «No se pudo cargar el muro anclado» (nok), con su título, y ya no «Cargando»', failedChip.text === 'No se pudo cargar el muro anclado' && failedChip.tone === 'nok' && failedTitle === 'Recargue la página para volver a intentarlo', { chip: failedChip, title: failedTitle });
+      check('0. con el chunk caído «Calcular» queda deshabilitado', await calcButton(page).isDisabled(), {});
+      const failedNotice = await noticeOf(page);
+      check('0. con el chunk caído el aviso «No se pudo cargar el muro continuo anclado: …» se conserva', /No se pudo cargar el muro continuo anclado: /.test(failedNotice), { aviso: failedNotice.slice(0, 160) });
+      const paint = await chipPaint(page);
+      check('0. el chip de fallo se pinta como nok (distinto del neutral) con contraste ≥ 4,5:1', paint.tone === 'nok' && paint.ratio >= 4.5, paint);
+      await shot(page, 'carga-fallida');
+      // Lo único que la consola dice de la petición abortada a propósito es «Failed to load resource: net::ERR_FAILED»: se saca de `errors` (el chequeo 11 vigila el resto del recorrido), y nada más.
+      const induced = errors.splice(errorsBefore);
+      check('0. de la petición abortada solo queda «Failed to load resource: net::ERR_FAILED» en la consola (sin errores de página)', induced.length >= 1 && induced.every((e) => e === 'console: Failed to load resource: net::ERR_FAILED'), { induced });
+    } finally {
+      await ctx.close();
+    }
+  }
+
   // ── 1 a 6. Una página, de «Nuevo» a los resultados ───────────────────────────────────────────────────────────────────────────────────
   {
     const { ctx, page, settled } = await open('light', 1440, 900);

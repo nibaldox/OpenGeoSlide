@@ -196,3 +196,30 @@ describe('chip de estado mientras carga el módulo de la 0.3 (MB3-E16 E16-2)', (
     expect(canCalculate({ kind: 'running', revision: 1 }, 0, false)).toBe(false);
   });
 });
+
+// MB3-E17 E17-5 (C5-2): si `import('./anchored/module')` falla, el chip deja de decir «Cargando el muro anclado…»: «No se pudo cargar el muro anclado», tono `nok`, título «Recargue la
+// página para volver a intentarlo». «Calcular» sigue deshabilitado (el módulo sigue sin cargar). Precedencia: calculando > fallo de carga > cargando el módulo > lo demás de E15.
+describe('chip de estado cuando falla la carga del módulo de la 0.3 (MB3-E17 E17-5)', () => {
+  const err: WallRun = { kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } };
+  const failed = { text: 'No se pudo cargar el muro anclado', tone: 'nok', title: 'Recargue la página para volver a intentarlo' };
+  it('fallo de carga: «No se pudo cargar el muro anclado», tono nok y el título del contrato (no «Cargando…»)', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [], true, true)).toEqual(failed);
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [], true, true).text).not.toMatch(/Cargando/);
+  });
+  it('calculando manda sobre el fallo de carga; el fallo manda sobre cargando, error, desactualizado, incidencias y datos que faltan', () => {
+    expect(wallRunStatus({ kind: 'running', revision: 1 }, true, [], [], true, true)).toMatchObject({ text: 'Calculando…', tone: 'accent' });
+    expect(wallRunStatus(err, true, ['Título'], ['wall.height'], true, true)).toEqual(failed);
+    expect(wallRunStatus(err, false, ['Título'], ['wall.height'], true, true)).toEqual(failed);
+    expect(wallRunStatus(ok({} as WallAnyReport), false, [], [], true, true)).toEqual(failed);
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Título'], ['wall.height'], true, true)).toEqual(failed);
+  });
+  it('sin fallo, el chip no cambia: cargando sigue como en E16-2 y lo demás como en E15', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [], true, false)).toMatchObject({ text: 'Cargando el muro anclado…', tone: 'accent' });
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [], true)).toMatchObject({ text: 'Cargando el muro anclado…' });
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Título'], [], false, false)).toMatchObject({ text: 'Falta 1 dato' });
+    expect(wallRunStatus({ kind: 'idle' }, true)).toMatchObject({ text: 'Listo para calcular' });
+  });
+  it('«Calcular» sigue deshabilitado con el módulo sin cargar (el fallo no lo habilita)', () => {
+    expect(canCalculate({ kind: 'idle' }, 0, true)).toBe(false);
+  });
+});
