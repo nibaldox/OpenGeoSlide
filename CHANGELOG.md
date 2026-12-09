@@ -140,6 +140,28 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
 - **CI**: el job `wasm` comprueba que existe `ogs_wall_wasm_bg.wasm`, además de `ogs_wasm_bg.wasm`. El job `oracle` corre
   el validador de las guías de muro tras el pytest de verificación.
 
+### Fixed
+Pendientes posteriores a MB3 (ola MB3-P, enmiendas MB3-E17 y MB3-E18 de `briefs/11_CONTRATOS_MB3.md`):
+- **Puente del muro continuo anclado con la tabla 6**: «Archivo ▸ Revisar la estabilidad global…» rechazaba todo muro 0.3
+  cuyo `ultimate_transfer` fuera la tabla 6 de FHWA («debe ser un número finito»). Ahora la resuelve, común o de la fila,
+  con los mismos errores que el prototipo (`.table`, la combinación de `soil` y `density`, `spt_n` entero). La resistencia
+  al arranque no cambia: `design_load / bond_required` del informe, que en las filas sin `by_stratum` es `q_u / FS` (540
+  filas de 301 documentos, diferencia relativa ≤ 2,1e-16). El fixture del puente suma 3 documentos y 8 errores; los 41 y
+  los 14 anteriores quedan byte a byte.
+- **`wall` que no es un objeto** (`.ogw.json` 0.2 y 0.3): un `wall` presente que no es un objeto (`5`, `"x"`, `[]`,
+  `null`, `true`) se rechaza con la ruta `wall` y el texto que ya daba la 0.1 (`el documento no coincide con el esquema:
+  invalid type: …, expected un objeto JSON`), en lugar de un error de la raíz con la ruta vacía (`unknown field
+  interface`, `missing field pile`). Los documentos válidos dan el mismo informe y el mismo CSV byte a byte (362
+  documentos).
+- **Fuente de las hipótesis (web y PDF)**:
+  - las rutas de campo sin «_» que empiezan por una clave raíz del formato (`ground.surcharge`,
+    `stability.passive.depth`, `anchors.rows[1]`) van en `<code>`, con una sola lista de claves raíz;
+  - las marcas combinantes Unicode ya no parten un identificador (`fácil_değer` en NFD va entero);
+  - en el PDF, la fuente ya no queda con «:», «;» o «,» colgando ni con `[]` al quitar las rutas de campo.
+- **Fallo de carga del módulo del muro continuo anclado**: si el módulo diferido no carga, el chip y el panel «Modelo»
+  dicen «No se pudo cargar el muro anclado» (tono `nok`), en vez de «Cargando…» para siempre; «Calcular» sigue
+  deshabilitado y el aviso se conserva.
+
 ## [0.7.0] - 2026-11-29
 
 Bloque M1, «Resistencia de macizos rocosos y discontinuidades»: formato v0.8 con Barton-Bandis, la curva τ–σ′n, la
