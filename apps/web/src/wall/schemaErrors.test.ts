@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from './examples';
+import examples03 from './examples03';
 import { setAt, type Doc } from './form';
 import { parseWallError } from './format';
 import { loadRealWallModule, wallWasmBuilt } from './realWasm';
@@ -88,5 +89,45 @@ describe.skipIf(!wallWasmBuilt)('errores reales del motor, traducidos', () => {
     expect(view.kind === 'document' ? view.message : null).toBe(message);
     expect(view.kind === 'document' ? view.message : '').not.toMatch(ENGLISH);
     expect(view.kind === 'document' ? view.raw : '').toMatch(/./);
+  });
+});
+
+// MB3-E17 E17-1 (C3-7): un `wall` que no es un objeto. El motor lo rechaza con la ruta `wall` y el texto de la 0.1 en las
+// tres versiones; la web lo traduce igual en todas (ruta `wall`, sin inglés). Sin tipo de muro no hay formulario: la ruta
+// llega al mensaje como texto, sin «Ir al campo» (no hay campo al que ir).
+describe.skipIf(!wallWasmBuilt)('wall que no es un objeto: errores reales del motor', () => {
+  const example = (file: string): Doc => JSON.parse(examples03[file] ?? WALL_EXAMPLES.find((e) => e.file === file)!.text) as Doc;
+  const versions: Array<[string, string]> = [
+    ['0.1', 'fhwa_ejemplo_1'],
+    ['0.2 cantilever_retaining', 'craig_ejemplo_6_4'],
+    ['0.2 earth_thrust', 'kramer_ejemplo_11_1'],
+    ['0.2 cantilever_sheet_pile', 'das_tablestaca'],
+    ['0.3', 'mb3e_fhwa_ejemplo_1'],
+  ];
+  const wallValues: Array<[string, unknown, string]> = [
+    ['5', 5, 'invalid type: integer `5`, expected un objeto JSON'],
+    ['"x"', 'x', 'invalid type: string "x", expected un objeto JSON'],
+    ['[]', [], 'invalid type: sequence, expected un objeto JSON'],
+    ['null', null, 'invalid type: null, expected un objeto JSON'],
+    ['true', true, 'invalid type: boolean `true`, expected un objeto JSON'],
+  ];
+  const rows = versions.flatMap(([version, file]) => wallValues.map(([label, value, raw]) => ({ version, file, label, value, raw })));
+
+  it.each(rows)('$version con wall = $label: ruta wall y el texto del motor', async ({ file, value, raw }) => {
+    const module = await loadRealWallModule();
+    expect(module).not.toBeNull();
+    let engineText = '';
+    try {
+      module!.wall_design_json(JSON.stringify(setAt(example(file), 'wall', value)));
+    } catch (error) {
+      engineText = String(error instanceof Error ? error.message : error);
+    }
+    expect(engineText).toBe(`InvalidDocument: wall: el documento no coincide con el esquema: ${raw}`);
+    const view = parseWallError(engineText);
+    expect(view.kind).toBe('document');
+    expect(view.kind === 'document' ? view.path : null).toBe('wall');
+    expect(view.kind === 'document' ? view.message : null).toBe('tipo no válido: se esperaba un objeto JSON');
+    expect(view.kind === 'document' ? view.message : '').not.toMatch(ENGLISH);
+    expect(view.kind === 'document' ? view.raw : '').toBe(`el documento no coincide con el esquema: ${raw}`);
   });
 });
