@@ -297,6 +297,7 @@ documento: **rechaza** (las dos validaciones coinciden) o **acepta** (solo el mo
 | Pasivo de Coulomb fuera de dominio (φ′₂ = δ_b = 45 °, con cuña) | `interface.base_friction` (o `interface.base_friction_ratio`) | `el pasivo de Coulomb no tiene solución finita con φ′₂ = … ° y δ = … °: el dominio exige sin(φ′₂ + δ)·sin φ′₂ < cos δ y φ′₂ + δ < 90 °; reduzca δ` | acepta |
 | Tablestaca con `K_P/FS_p ≤ K_A` (Das con `FS_p = 11`) | `design.passive_factor_of_safety` | `K_P/FS_p = 0,296 no supera K_A = 0,307: TV-6 exige K_P/FS_p > K_A; con este factor de seguridad no hay empotramiento finito; reduzca FS_p` | acepta |
 | Agua distinta de `"none"` en `earth_thrust` | `ground.water` | `solo se admite "none"` | rechaza |
+| `wall` presente que no es un objeto (`5`, `"x"`, `[]`, `null` o `true`) | `wall` | `el documento no coincide con el esquema: invalid type: <tipo>, expected un objeto JSON` | rechaza |
 | Campo desconocido en un objeto | sección (`stability`, `wall`, `design`, `ground`) | `el documento no coincide con el esquema: …` | rechaza |
 | Sección de otro tipo (`anchors`) en un muro en voladizo | `""` | `el documento no coincide con el esquema: …` | rechaza |
 | Tipo nuevo con `"version": "0.1"` | `version` | `el tipo "cantilever_retaining" pide "version": "0.2"` (ídem `earth_thrust`, `cantilever_sheet_pile`) | rechaza |
@@ -639,6 +640,16 @@ Errores:
   "to": 0.5,
   "step": 0.05
 }
+```
+
+<!-- ogw-fragmento base=craig-6-4 ruta=wall esperado=error:InvalidDocument:~wall:~el~documento~no~coincide~con~el~esquema:~invalid~type:~integer esquema=rechaza -->
+```json
+5
+```
+
+<!-- ogw-fragmento base=kramer-11-1 ruta=wall esperado=error:InvalidDocument:~wall:~el~documento~no~coincide~con~el~esquema:~invalid~type:~string esquema=rechaza -->
+```json
+"x"
 ```
 
 <!-- ogw-fragmento base=das-tablestaca ruta=design.theory esperado=error:el~documento~no~coincide esquema=rechaza -->

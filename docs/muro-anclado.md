@@ -862,6 +862,7 @@ La regla de `by_stratum` y los resultados no finitos se detectan al calcular.
 |---|---|---|
 | `anchored_wall` con 0.1 o 0.2 | `version` | `el tipo "anchored_wall" pide "version": "0.3"` |
 | Versión desconocida | `version` | `versión no admitida: "<v>"; este motor lee la 0.1, la 0.2 y la 0.3` |
+| `wall` presente que no es un objeto (`5`, `"x"`, `[]`, `null` o `true`; en las tres versiones) | `wall` | `el documento no coincide con el esquema: invalid type: <tipo>, expected un objeto JSON` |
 | `wall.embedment` que no es un objeto | `wall.embedment` | `debe ser un objeto` |
 | Esquema (campo desconocido, tipo, falta un campo, un `ground.water` con flujo) | sección de primer nivel, o `""` | `el documento no coincide con el esquema: <detalle>` |
 | `meta.id` o `meta.title` vacíos | `meta.id` o `meta.title` | `no puede estar vacío` |
@@ -932,6 +933,11 @@ true
 <!-- ogw-fragmento base=fhwa-ejemplo-1-03 ruta=wall.embedment esperado=error:la~0.3~admite~"none"~y~"given" esquema=rechaza -->
 ```json
 {"method": "free_earth"}
+```
+
+<!-- ogw-fragmento base=fhwa-ejemplo-1-03 ruta=wall esperado=error:InvalidDocument:~wall:~el~documento~no~coincide~con~el~esquema:~invalid~type:~integer esquema=rechaza -->
+```json
+5
 ```
 
 <!-- ogw-fragmento base=fhwa-ejemplo-1-03 ruta=ground.strata.0.cohesion esperado=error:la~0.3~solo~admite~cohesion~=~0 esquema=rechaza -->

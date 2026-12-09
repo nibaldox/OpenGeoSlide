@@ -848,9 +848,25 @@ struct RootAnchored {
     basal: Option<IgnoredAny>,
 }
 
-/// The wall type of the document. A `wall` without `type` is read as the soldier pile, whose schema reports the
-/// missing field; a type that is not one of the five is an error of step 6.
+/// The error of a `wall` that is not an object (MB3-E17 E17-1): the one that version 0.1 gives, by the same path (the
+/// reading of its `wall` section), so the text is the engine's own. Out of line and on a type that already exists, to
+/// add almost nothing to the module.
+#[cold]
+#[inline(never)]
+fn wall_not_object(obj: &Map<String, Value>) -> WallError {
+    match section::<Wall>(obj, "wall") {
+        Err(error) => error,
+        Ok(_) => invalid("wall", "debe ser un objeto"),
+    }
+}
+
+/// The wall type of the document. A `wall` that is present and is not an object is an error of the section (MB3-E17
+/// E17-1: the same path and text in every version); an absent one and a `wall` without `type` are read as the soldier
+/// pile, whose schema reports the missing field; a type that is not one of the five is an error of step 6.
 fn wall_kind(obj: &Map<String, Value>) -> Result<WallType, WallError> {
+    if obj.get("wall").is_some_and(|wall| !wall.is_object()) {
+        return Err(wall_not_object(obj));
+    }
     let Some(value) = obj
         .get("wall")
         .and_then(Value::as_object)
