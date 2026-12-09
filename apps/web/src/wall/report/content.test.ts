@@ -70,8 +70,8 @@ describe('utilidades del contenido', () => {
       ['ground.surcharge.coefficient: K_A de Rankine de cada estrato, con escalón en cada contacto (D-MB3-1)', 'K_A de Rankine de cada estrato, con escalón en cada contacto (D-MB3-1)'],
       ['ground.surcharge.coefficient: K₀ de Jaky, 1 − sen φ′, de cada estrato (D-MB3-1)', 'K₀ de Jaky, 1 − sen φ′, de cada estrato (D-MB3-1)'],
       ['ground.surcharge.coefficient: el número del documento, en toda la altura (D-MB3-1)', 'el número del documento, en toda la altura (D-MB3-1)'],
-      ['dato del documento; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'dato del documento; justificación del documento: campos: [].x_y'],
-      ['tabla 6, suelo \"hard\"; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'tabla 6, suelo \"hard\"; justificación del documento: campos: [].x_y'],
+      ['dato del documento; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'dato del documento; justificación del documento: campos'],
+      ['tabla 6, suelo \"hard\"; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'tabla 6, suelo \"hard\"; justificación del documento: campos'],
       ['dato del documento; justificación del documento: campos: interface.base_adhesion', 'dato del documento; justificación del documento: campos'],
       ['dato del documento (ground.water: nivel de la napa)', 'dato del documento (nivel de la napa)'],
       ['dato del documento (design.embedment_increase: 1 si se omite), MV-5', 'dato del documento (1 si se omite), MV-5'],
@@ -84,6 +84,21 @@ describe('utilidades del contenido', () => {
     for (const [input, expected] of CASES) {
       expect(cleanSource(input), input).toBe(expected);
       expect(dangling(cleanSource(input)), input).toBe(false);
+    }
+  });
+
+  // MB3-E18-2: `PATH_TOKEN` acepta los índices vacíos (`[]`, `\\[\\d*\\]`): «ground.strata[].bond_ultimate_transfer» se quita entero y «[].x_y» ya no queda en la fuente del PDF.
+  it('cleanSource quita también las rutas con índice vacío («ground.strata[].x_y»): ningún «[]» queda en la fuente', () => {
+    const CASES: [string, string][] = [
+      ['dato del documento por estrato (ground.strata[].bond_ultimate_transfer); justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'dato del documento por estrato; justificación del documento: campos'],
+      ['dato del documento por estrato (ground.strata[].bond_ultimate_transfer)', 'dato del documento por estrato'],
+      ['fila 2: dato del documento; justificación del documento: campos: interface.base_adhesion, ground.strata[].x_y', 'fila 2: dato del documento; justificación del documento: campos'],
+      ['dato del documento (anchors.rows[1].bond.ultimate_transfer.spt_n), kPa', 'dato del documento, kPa'],
+      ['dato del documento (ground.strata[0].top_depth), kPa', 'dato del documento, kPa'],
+    ];
+    for (const [input, expected] of CASES) {
+      expect(cleanSource(input), input).toBe(expected);
+      expect(cleanSource(input), input).not.toContain('[]');
     }
   });
 

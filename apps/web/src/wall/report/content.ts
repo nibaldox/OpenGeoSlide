@@ -512,10 +512,10 @@ function plainLabel(text: string): string {
 }
 
 const ROOTS = ROOT_KEYS.join('|');
-const PATH_TOKEN = new RegExp(`\\b(?:${ROOTS})(?:\\.[a-z0-9_]+|\\[\\d+\\])+`, 'g');
+const PATH_TOKEN = new RegExp(`\\b(?:${ROOTS})(?:\\.[a-z0-9_]+|\\[\\d*\\])+`, 'g');
 const ROOT_ONLY = new RegExp(`\\(\\s*(?:${ROOTS})\\s*\\)`, 'g');
 
-/** Fuente de una hipótesis sin las rutas de campo del documento (`interface.base_adhesion`): llevan «_» y no son para el lector. Si la ruta era el sujeto de la frase («ground.surcharge.coefficient: K_A de…») no deja un «:», «;» o «,» colgando: ni al principio ni al final, ni repetido, ni después de «(» (MB3-E17 E17-2). Las claves raíz son las de `ROOT_KEYS` (`identTokens.ts`). */
+/** Fuente de una hipótesis sin las rutas de campo del documento (`interface.base_adhesion`): llevan «_» y no son para el lector. Si la ruta era el sujeto de la frase («ground.surcharge.coefficient: K_A de…») no deja un «:», «;» o «,» colgando: ni al principio ni al final, ni repetido, ni después de «(» (MB3-E17 E17-2). Los índices vacíos (`ground.strata[].x_y`) cuentan (MB3-E18-2). Las claves raíz son las de `ROOT_KEYS` (`identTokens.ts`). */
 export function cleanSource(source: string): string {
   return source
     .replace(PATH_TOKEN, '')
