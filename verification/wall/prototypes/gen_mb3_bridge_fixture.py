@@ -169,6 +169,23 @@ def base_strata():
             {"name": "grava", "top_depth": 9.0, "unit_weight": 20.0, "unit_weight_sat": 21.5, "friction_angle": 38.0}]
 
 
+# MB3-E18-1: las referencias a la tabla 6 de los casos nuevos.
+SAND_MEDIUM = {"table": "fhwa_table_6", "soil": "sand", "density": "medium_dense"}
+GRAVEL_DENSE = {"table": "fhwa_table_6", "soil": "sand_and_gravel", "density": "dense", "spt_n": 35}
+
+
+def table6_bond(ref, spt_n=None):
+    """El `bond` común con la tabla 6 como `ultimate_transfer` (con `spt_n` si se pide)."""
+    return {"ultimate_transfer": {**ref, **({"spt_n": spt_n} if spt_n is not None else {})}, "factor_of_safety": 2.0, "min_length": 4.5, "max_length": 60.0,
+            "length_step": 0.5}
+
+
+def with_row_bond(doc, index, bond):
+    """El documento con `bond` en la fila `index` (una fila que trae su propio `ultimate_transfer`)."""
+    doc["anchors"]["rows"][index]["bond"] = bond
+    return doc
+
+
 def edges():
     """Bordes con valores a mano: `(documento, params, etiquetas)`."""
     ss = base_strata
@@ -209,6 +226,14 @@ def edges():
         ("un solo estrato, napa parcial y sin sobrecarga", document(
             "borde-11", 7.0, [ss()[1] | {"top_depth": 0.0}], {"table_depth": 1.5, "excavation_depth": 4.0}, None, [3.0], "sheet_pile",
             {"shear_capacity": 350.0, "embedment": {"method": "none"}}), {}, {"water": "partial"}),
+        # MB3-E18-1: la tabla 6 de FHWA como `ultimate_transfer` (común, de la fila y con `bond_basis`): el puente la resuelve como `_table6`.
+        ("tabla 6 común, con N del SPT", document("borde-12", 8.0, ss(), {"table_depth": 2.5}, q, [1.5, 5.5], "diaphragm", {"shear_capacity": 500.0},
+                                              anchors_block([1.5, 5.5], table6_bond(SAND_MEDIUM, spt_n=20))), {}, {"water": "dewatered"}),
+        ("tabla 6 de una fila y un número en la otra", with_row_bond(
+            document("borde-13", 8.0, ss(), "none", q, [1.5, 5.5], "diaphragm", {"shear_capacity": 500.0}), 0, {"ultimate_transfer": GRAVEL_DENSE}),
+         {}, {"water": "none"}),
+        ("tabla 6 común con bond_basis ultimate", document("borde-14", 8.0, ss(), {"table_depth": 2.5}, q, [1.5, 5.5], "diaphragm", {"shear_capacity": 500.0},
+                                                          anchors_block([1.5, 5.5], table6_bond(SAND_MEDIUM))), {"bond_basis": "ultimate"}, {"water": "dewatered"}),
     ]
     return [(doc, params, {"note": note, "strata": len(doc["ground"]["strata"]), "rows": len(doc["anchors"]["rows"]),
                            "embedment": "param" if "embedment" in params else
@@ -275,6 +300,34 @@ def error_cases():
         ("extent_no_cubre_los_anclajes", good, {"extent": {"back": 5.0}}, None),
         ("material_overrides_sin_estrato", good, {"material_overrides": {"nube": {"cohesion": 1.0}}}, None),
         ("documento_con_c_prima", edit(lambda d: d["ground"]["strata"][0].update(cohesion=5.0)), {}, good),
+    ] + table6_errors()
+
+
+def table6_errors():
+    """MB3-E18-1: los errores de `_table6` en la ruta común y en la de la fila; el informe es el de un documento válido con tabla 6 (común y de la fila)."""
+    ok = with_row_bond(document("error-base-t6", 8.0, base_strata(), {"table_depth": 2.5}, {"pressure": 25.0, "coefficient": "ka"}, [1.5, 5.5], "diaphragm",
+                                {"shear_capacity": 500.0}, anchors_block([1.5, 5.5], table6_bond(SAND_MEDIUM))), 1, {"ultimate_transfer": GRAVEL_DENSE})
+
+    def edit(fn):
+        d = json.loads(json.dumps(ok))
+        fn(d)
+        return d
+
+    def common(**ref):
+        return edit(lambda d: d["anchors"]["bond"].update(ultimate_transfer=ref))
+
+    def row(index, **ref):
+        return edit(lambda d: d["anchors"]["rows"][index].update(bond={"ultimate_transfer": ref}))
+
+    return [
+        ("tabla_6_comun_tabla_invalida", common(table="otra", soil="sand", density="medium_dense"), {}, ok),
+        ("tabla_6_comun_combinacion_invalida", common(table="fhwa_table_6", soil="sand", density="stiff"), {}, ok),
+        ("tabla_6_comun_sin_suelo", common(table="fhwa_table_6", density="loose"), {}, ok),
+        ("tabla_6_comun_spt_n_no_entero", common(table="fhwa_table_6", soil="sand", density="dense", spt_n=12.5), {}, ok),
+        ("tabla_6_comun_spt_n_no_numero", common(table="fhwa_table_6", soil="sand", density="dense", spt_n="doce"), {}, ok),
+        ("tabla_6_fila_tabla_invalida", row(1, table="otra", soil="sand", density="dense"), {}, ok),
+        ("tabla_6_fila_combinacion_invalida", row(0, table="fhwa_table_6", soil="silt_clay_low_plasticity", density="dense"), {}, ok),
+        ("tabla_6_fila_spt_n_no_entero", row(1, table="fhwa_table_6", soil="sand", density="dense", spt_n=30.5), {}, ok),
     ]
 
 

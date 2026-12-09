@@ -3,6 +3,8 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { loadRealWallModule, wallWasmBuilt } from '../wall/realWasm';
+import { wallDocument } from './wallToSlope03';
 import { bridgeInput, factsOf, initialForm, type DialogForm } from './wallToSlope03.dialog';
 import { type Outcome } from './wallToSlope03.dialog.run';
 import { answer, expectEditorUntouched, setup, tick } from './wallToSlope03.dialog.testutil';
@@ -132,6 +134,28 @@ describe('BridgeSession · cliente propio', () => {
     const error = (outcome as Extract<Outcome, { kind: 'error' }>).error as Error;
     expect(error.name).toBe('BridgeError');
     expect(error.message).toContain('ogs analyze: modelo inválido');
+    s.session.dispose();
+    s.editorClient.dispose();
+  });
+});
+
+// MB3-E18-1: un documento con la tabla 6 de FHWA como `ultimate_transfer` (común y de una fila) llega a calcular el cortante requerido en el diálogo: antes el puente lo
+// rechazaba con «debe ser un número finito». El informe es el del motor de muros real (WASM); sin él se omite.
+describe.skipIf(!wallWasmBuilt)('BridgeSession · documento con la tabla 6 (MB3-E18-1)', () => {
+  it('la tabla 6 común y la de una fila: «done», con el cortante requerido calculado en el worker propio', async () => {
+    const doc = JSON.parse(FHWA) as { anchors: { bond: Record<string, unknown>; rows: Record<string, unknown>[] } };
+    doc.anchors.bond.ultimate_transfer = { table: 'fhwa_table_6', soil: 'sand', density: 'medium_dense' };
+    doc.anchors.rows[0]!.bond = { ultimate_transfer: { table: 'fhwa_table_6', soil: 'sand_and_gravel', density: 'dense', spt_n: 35 } };
+    const text = JSON.stringify(doc);
+    const f = factsOf(text)!;
+    const wall = (await loadRealWallModule())!;
+    const report = JSON.parse(wall.wall_design_json(JSON.stringify(wallDocument(doc)))) as unknown;
+    const s = setup();
+    const outcome = await s.session.run(bridgeInput(doc as never, initialForm(f), f), report, () => {});
+    expect(outcome.kind, JSON.stringify(outcome)).toBe('done');
+    const out = (outcome as Extract<Outcome, { kind: 'done' }>).result;
+    expect(out.required_shear!.status).toBe('ok');
+    expect(out.shear!.source).toBe('required');
     s.session.dispose();
     s.editorClient.dispose();
   });

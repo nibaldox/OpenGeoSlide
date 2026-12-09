@@ -16,6 +16,7 @@
 // importa: precedente, el de `earth_thrust`.
 
 import type { Model } from '../engine/types';
+import { table6Row } from '../wall/form';
 
 // ── errores ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -106,6 +107,11 @@ function pyFixed(x: number, d: number): string {
   const scaled = x * 2 ** (d + 1);
   if (Number.isInteger(scaled) && Math.abs(scaled) % 2 === 1) return roundHalfEven(x, d).toFixed(d);
   return x.toFixed(d);
+}
+
+/** `str(x)` de Python para un valor de JSON dentro de un f-string: `None`, `True`/`False` y el resto como texto. */
+function pyStr(x: unknown): string {
+  return x === null || x === undefined ? 'None' : typeof x === 'boolean' ? (x ? 'True' : 'False') : String(x);
 }
 
 /** `f"{x:g}"` de Python (seis cifras significativas). */
@@ -279,6 +285,16 @@ export function normalize(doc: unknown): WallModel03 {
     const byStratum = truthy(getOr(bond, 'by_stratum', false));
     const qu = getNone(bond, 'ultimate_transfer');
     need(byStratum || !isNone(qu), `${p}.bond`, 'falta ultimate_transfer (o by_stratum)');
+    // MB3-E18-1: la tabla 6 de FHWA como `ultimate_transfer` (`_table6`): la ruta de la fila si la fila trae el suyo, y si no la común.
+    let qTable: number | undefined;
+    if (isRec(qu) && !byStratum) {
+      const tp = has(obj(getOr(r, 'bond', {}), `${p}.bond`), 'ultimate_transfer') ? `${p}.bond.ultimate_transfer` : 'anchors.bond.ultimate_transfer';
+      need(qu.table === 'fhwa_table_6', `${tp}.table`, 'debe ser fhwa_table_6');
+      const t6 = table6Row(qu.soil, qu.density);
+      need(t6 !== undefined, tp, `combinación no válida de la tabla 6 de FHWA: soil "${pyStr(qu.soil)}" con density "${pyStr(qu.density)}"`);
+      if (!isNone(getNone(qu, 'spt_n'))) need(number(qu.spt_n, `${tp}.spt_n`, 0.0) === Math.trunc(qu.spt_n as number), `${tp}.spt_n`, 'debe ser un número entero');
+      qTable = t6!.transfer;
+    }
     const margin = getOr(unb, 'margin', 'auto');
     need(margin === 'auto' || typeof margin === 'number' || typeof margin === 'boolean', `${p}.unbonded.margin`, '"auto" o un número');
     const start = getOr(bond, 'start', 'plane');
@@ -286,7 +302,7 @@ export function normalize(doc: unknown): WallModel03 {
     // el orden de evaluación de los campos es el del prototipo: define cuál error sale primero
     const theta = number(getOr(r, 'inclination', getNone(anc, 'inclination')), `${p}.inclination`, 0.0, 89.0);
     const spacing = number(getOr(r, 'spacing', getNone(anc, 'spacing')), `${p}.spacing`, 0.0, null, true);
-    const qU = byStratum ? null : number(qu, `${p}.bond.ultimate_transfer`, 0.0, null, true);
+    const qU = byStratum ? null : number(qTable ?? qu, `${p}.bond.ultimate_transfer`, 0.0, null, true);
     const fs = number(getNone(bond, 'factor_of_safety'), `${p}.bond.factor_of_safety`, 0.0, null, true);
     const lbMin = number(getOr(bond, 'min_length', 4.5), `${p}.bond.min_length`, 0.0);
     const lbMax = isNone(getNone(bond, 'max_length')) ? null : number(bond.max_length, `${p}.bond.max_length`, 0.0);
