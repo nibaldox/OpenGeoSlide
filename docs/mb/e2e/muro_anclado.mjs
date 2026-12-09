@@ -392,6 +392,7 @@ try {
       // el documento nuevo y fallido cuenta como con cambios: se descartan
       await page.getByRole('button', { name: 'Descartar cambios', exact: true }).click({ timeout: 5000 }).catch(() => {});
       await page.waitForFunction(() => !/No se pudo cargar el muro anclado/.test(document.querySelector('[data-testid="run-status"]')?.textContent ?? ''), null, { timeout: 20000 });
+      await page.waitForFunction(() => /Documento abierto: fhwa_ejemplo_1/.test(document.body.innerText), null, { timeout: 20000 });
       await page.route(/\/assets\/[^?]*\.js(\?.*)?$/, async (route) => {
         const res = await route.fetch();
         const body = await res.body();
@@ -402,6 +403,8 @@ try {
       const paneles = new Set();
       await page.setInputFiles('[data-testid="file-open"]', fileURLToPath(FHWA_URL));
       for (const t0 = Date.now(); Date.now() - t0 < 15000; ) {
+        // si la confirmación de cambios sin guardar aparece (carrera con la apertura anterior), se descarta sin esperar
+        if ((await page.getByRole('button', { name: 'Descartar cambios', exact: true }).count()) > 0) await page.getByRole('button', { name: 'Descartar cambios', exact: true }).click({ timeout: 1000 }).catch(() => {});
         const t = (await chipOf(page)).text;
         if (vistos[vistos.length - 1] !== t) vistos.push(t);
         for (const t2 of await page.evaluate(() => [...document.querySelectorAll('#ua-side [role="status"]')].map((e) => e.textContent.trim()))) paneles.add(t2);
