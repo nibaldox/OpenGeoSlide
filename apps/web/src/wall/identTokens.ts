@@ -46,15 +46,26 @@ export function segments(text: string, re: RegExp, isCode: (token: string) => bo
 const SNAKE_IDENT = new RegExp(`^${IDENT}$`, 'u');
 const SOURCE_RE = tokenRegex();
 
+/** Las claves raíz del formato `.ogw.json` (0.1 a 0.3): la lista única de `SourceText`, `EngineText` y `cleanSource` (MB3-E17 E17-3). */
+export const ROOT_KEYS: readonly string[] = ['meta', 'wall', 'ground', 'interface', 'stability', 'seismic', 'design', 'anchors', 'pile', 'optimization', 'structure', 'basal'];
+
 /**
- * ¿Va en `<code>` en la fuente de una hipótesis? Una ruta con «_» (`interface.a_b`); una palabra en minúsculas con dos «_» o más (`builtin_w_shapes`) o con una sola y
- * de dos caracteres o más a su izquierda (`broms_with_active`, `table_6`, `a1_b2`, `örnek_değer`). Un símbolo con un subíndice (`P_ap`, `K_A`, `FS_min`, `γ_w`, `k_h`,
+ * ¿Un token de tipo ruta es un campo del formato (va en `<code>`)? Una ruta con puntos o corchetes que lleva «_» o cuyo primer segmento es una clave raíz (`ground.surcharge`,
+ * `anchors.rows[1]`). Los nombres de archivo (`muro-anclado.md`) y lo demás no. Lo que no es una ruta (palabras con «_», valores entre comillas) es un identificador.
+ */
+function isFieldIdent(token: string): boolean {
+  const head = /^(\p{Ll}[^.[]*)[.[]/u.exec(token)?.[1];
+  return head === undefined || token.includes('_') || ROOT_KEYS.includes(head);
+}
+
+/**
+ * ¿Va en `<code>` en la fuente de una hipótesis? Una ruta de campo (`isFieldIdent`: con «_» o con una clave raíz, `interface.a_b`, `ground.surcharge`); una palabra en minúsculas con dos «_» o más
+ * (`builtin_w_shapes`) o con una sola y de dos caracteres o más a su izquierda (`broms_with_active`, `table_6`, `a1_b2`, `örnek_değer`). Un símbolo con un subíndice (`P_ap`, `K_A`, `FS_min`, `γ_w`, `k_h`,
  * `ΔP_AE`, `c_a`, `x_1`) no lo es: conserva su `Sub`.
  */
 function isSourceIdentifier(token: string): boolean {
-  if (!token.includes('_')) return false;
-  if (/[.[]/.test(token)) return true;
-  if (!SNAKE_IDENT.test(token)) return false;
+  if (/[.[]/.test(token)) return isFieldIdent(token);
+  if (!token.includes('_') || !SNAKE_IDENT.test(token)) return false;
   const parts = token.split('_');
   return parts.length > 2 || [...parts[0]!.replace(/\p{M}/gu, '')].length >= 2;
 }

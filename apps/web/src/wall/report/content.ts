@@ -11,6 +11,7 @@ import { fieldLabelOf, labelledPaths, subsectionOf, subsectionTitle } from '../f
 import { fileSlug } from '../io';
 import { NO_VALUE, type DesignRow, type ValueRow } from '../format';
 import { getAt, type Doc } from '../form';
+import { ROOT_KEYS } from '../identTokens';
 import { formatDecimal } from '../figures/draw';
 import { equationBody, methodName, splitCode } from '../methods';
 import { capitalizeFirst, typographicMinus } from '../text';
@@ -510,13 +511,15 @@ function plainLabel(text: string): string {
   return /_[\p{L}\p{N}]/u.test(text) && /[a-z]{2,}_[a-z]{2,}/.test(text) ? plain(text) : text;
 }
 
-const PATH_TOKEN = /\b(?:meta|wall|ground|interface|stability|seismic|design|anchors|pile|optimization)(?:\.[a-z0-9_]+|\[\d+\])+/g;
+const ROOTS = ROOT_KEYS.join('|');
+const PATH_TOKEN = new RegExp(`\\b(?:${ROOTS})(?:\\.[a-z0-9_]+|\\[\\d+\\])+`, 'g');
+const ROOT_ONLY = new RegExp(`\\(\\s*(?:${ROOTS})\\s*\\)`, 'g');
 
-/** Fuente de una hipótesis sin las rutas de campo del documento (`interface.base_adhesion`): llevan «_» y no son para el lector. */
+/** Fuente de una hipótesis sin las rutas de campo del documento (`interface.base_adhesion`): llevan «_» y no son para el lector. Las claves raíz son las de `ROOT_KEYS` (`identTokens.ts`). */
 export function cleanSource(source: string): string {
   return source
     .replace(PATH_TOKEN, '')
-    .replace(/\(\s*(?:meta|wall|ground|interface|stability|seismic|design|anchors|pile|optimization)\s*\)/g, '')
+    .replace(ROOT_ONLY, '')
     .replace(/\(\s*[;,]?\s*\)/g, '')
     .replace(/\(\s*[;,]\s*/g, '(')
     .replace(/\s+([,;.)])/g, '$1')

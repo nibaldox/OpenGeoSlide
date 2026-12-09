@@ -8,7 +8,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { engineSegments } from './anchored/engineText';
-import { sourceSegments } from './identTokens';
+import { ROOT_KEYS, sourceSegments } from './identTokens';
+import { cleanSource } from './report/content';
 import { SourceText } from './Results';
 
 const MARK = '; justificación del documento: ';
@@ -113,7 +114,8 @@ describe('SourceText: identificadores y símbolos (MB3-E16 E16-4)', () => {
   });
 
   it('las rutas sin «_» y las cifras con «_» quedan como estaban: texto, sin <code>', () => {
-    expect(codesOf(render('ground.surcharge.coefficient: K_A de Rankine; stability.passive.depth'))).toEqual([]);
+    // MB3-E17 E17-3: las rutas sin «_» ya van en <code> cuando su primer segmento es una clave raíz del formato (ver el bloque de E17-3 abajo); lo que no es ruta sigue como texto.
+    expect(codesOf(render('ver muro-anclado.md, p. ej. 1.5 y 2.50 kN'))).toEqual([]);
     expect(render('1_000 kPa')).toBe('1<sub>000</sub> kPa');
   });
 
@@ -171,5 +173,48 @@ describe('identificadores con marcas combinantes, NFC y NFD (MB3-E17 E17-4)', ()
     const segs = sourceSegments(text);
     expect(segs.map((s) => s.text).join('')).toBe(text);
     expect(segs.filter((s) => s.code).map((s) => s.text)).toEqual([text]);
+  });
+});
+
+// MB3-E17 E17-3 (C3-8, clase de C3-2): una ruta con puntos o corchetes cuyo primer segmento es una clave raíz del formato va en <code> aunque no tenga «_». La lista de claves
+// raíz es una sola (`ROOT_KEYS`, `identTokens.ts`) y la comparten `SourceText`, `EngineText` y `cleanSource`.
+describe('rutas sin «_» con una clave raíz (MB3-E17 E17-3)', () => {
+  const PATHS = ['ground.surcharge', 'stability.passive.depth', 'anchors.rows[1]', 'ground.surcharge.coefficient', 'structure.kind', 'basal.firm_depth', 'meta.id', 'wall.height'];
+  it.each(PATHS)('«%s» va entero en <code>, en la fuente y en el texto del motor, y el texto unido es el de entrada', (path) => {
+    const text = `dato del documento (${path}), kPa`;
+    const html = render(text);
+    expect(codesOf(html)).toEqual([path]);
+    expect(subsOf(html)).toEqual([]);
+    expect(unescapeHtml(html)).toBe(text);
+    expect(engineSegments(text).filter((s) => s.code).map((s) => s.text)).toEqual([path]);
+    expect(sourceSegments(text).map((s) => s.text).join('')).toBe(text);
+  });
+  it('la ruta como sujeto de la frase: «ground.surcharge.coefficient: K_A de Rankine…» → ruta en <code> y K con su subíndice', () => {
+    const html = render('ground.surcharge.coefficient: K_A de Rankine de cada estrato; stability.passive.depth');
+    expect(codesOf(html)).toEqual(['ground.surcharge.coefficient', 'stability.passive.depth']);
+    expect(subsOf(html)).toEqual(['A']);
+  });
+  it.each(['muro-anclado.md', 'docs/empujes-y-muros.md', 'p. ej.', '1.5 m', 'foo.bar', 'rows[1]', 'ej.: x', 'www.ejemplo.com'])('«%s» sigue como texto (el primer segmento no es una clave raíz)', (text) => {
+    const html = render(`ver ${text} y ya`);
+    expect(codesOf(html)).toEqual([]);
+    expect(unescapeHtml(html)).toBe(`ver ${text} y ya`);
+  });
+  it('los símbolos con subíndice de E16-4 siguen con <sub> junto a una ruta', () => {
+    const html = render(`ground.surcharge; ${SYMBOLS.join(', ')}`);
+    expect(codesOf(html)).toEqual(['ground.surcharge']);
+    expect(subsOf(html)).toEqual(['ap', 'A', 'b', 'min', 'w', 'h', 'AE', 'a', '1']);
+  });
+  it('una sola lista: las doce claves raíz (las de cleanSource, más structure y basal) van en <code> y cleanSource las quita', () => {
+    expect([...ROOT_KEYS].sort()).toEqual(['anchors', 'basal', 'design', 'ground', 'interface', 'meta', 'optimization', 'pile', 'seismic', 'stability', 'structure', 'wall']);
+    for (const key of ROOT_KEYS) {
+      expect(codesOf(render(`el campo ${key}.zz y ya`)), key).toEqual([`${key}.zz`]);
+      expect(engineSegments(`el campo ${key}.zz y ya`).filter((s) => s.code).map((s) => s.text), key).toEqual([`${key}.zz`]);
+      expect(cleanSource(`dato del documento (${key}.zz; kPa)`), key).toBe('dato del documento (kPa)');
+    }
+  });
+  it('el texto del motor (0.3) ya cumple la regla: pone en <code> toda ruta (con «_» o con clave raíz); no cambia', () => {
+    const codes = (m: string): string[] => engineSegments(m).filter((s) => s.code).map((s) => s.text);
+    expect(codes('ground.surcharge, stability.passive.depth y anchors.rows[1] con section.profile')).toEqual(['ground.surcharge', 'stability.passive.depth', 'anchors.rows[1]', 'section.profile']);
+    expect(codes('ver muro-anclado.md, p. ej. 1.5 m')).toEqual(['anclado.md']);
   });
 });
