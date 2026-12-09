@@ -102,6 +102,19 @@ describe('utilidades del contenido', () => {
     }
   });
 
+  // MB3-E19-4 (R2-H1): al quitar una ruta que seguía a «(» no queda un espacio después del paréntesis: «( omitido)» pasa a ser «(omitido)».
+  it('cleanSource no deja espacios después de «(» al quitar una ruta que lo seguía', () => {
+    const CASES: [string, string][] = [
+      ['hipótesis: sin adhesión en la base (interface.base_adhesion omitido)', 'hipótesis: sin adhesión en la base (omitido)'],
+      ['sin dato (wall.height  omitido; ver docs)', 'sin dato (omitido; ver docs)'],
+      ['dato (ground.water: nivel) y (anchors.rows[1] aplicado)', 'dato (nivel) y (aplicado)'],
+    ];
+    for (const [input, expected] of CASES) {
+      expect(cleanSource(input), input).toBe(expected);
+      expect(cleanSource(input), input).not.toMatch(/\(\s/);
+    }
+  });
+
   it('cleanSource deja igual las fuentes que no tenían separadores colgando (cifras, rutas con «_» fuera de las rutas de campo, frases con «:» y «;» en medio)', () => {
     for (const source of [
       'Rankine (1857), EM-1, docs/empujes-y-muros.md; Coulomb (1776), EM-2, docs/empujes-y-muros.md',
