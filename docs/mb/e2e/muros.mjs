@@ -3342,13 +3342,49 @@ async function recorridoCompleto() {
   timing.push({ parte: 'P · informe PDF', ...(await informePdf(browser)) });
   // E · texto y estados (MB-E26): ningún paso en rojo por faltantes, ningún «_» visible, k_h y k_v con la misma letra, «−» en los resúmenes.
   for (const theme of ['light', 'dark']) await textoYEstados(browser, theme);
+  // T · tipo de muro no reconocido (MB3-E19-3): «Calcular» muestra el error del motor.
+  await tipoNoReconocido(browser);
   // Sin conexión: la regresión del editor (run_regression.sh) la omite con OGS_MUROS_SIN_CONEXION=0, porque necesita el
   // servidor de run.sh (el service worker del build de ese servidor). Por omisión se corre.
   if (process.env.OGS_MUROS_SIN_CONEXION !== '0') timing.push({ parte: 'sin conexión', ...(await runOffline(browser)) });
 }
 
+/**
+ * MB3-E19-3 (R1-04): un documento cuyo tipo de muro la web no reconoce (un `wall` que no es objeto o un `wall.type` desconocido) se abre («Tipo no admitido») y «Calcular» muestra el
+ * error del motor en el panel de error (`wall-error`), con su ruta (`wall`, `wall.type`) y su texto; sin «Ir al campo» (no hay campo al que ir). El chip dice «Error de cálculo».
+ */
+async function tipoNoReconocido(browser) {
+  const CASOS = [
+    ['wall: 5', 5, /^wall: .*objeto JSON/],
+    ['wall.type desconocido', { type: 'no_existe' }, /^wall\.type: tipo de muro no admitido: "no_existe"/],
+  ];
+  for (const [nombre, wall, esperado] of CASOS) {
+    const tag = `T ${nombre}`;
+    const { ctx, page, errors } = await openContext(browser, 'light', 1440, 900);
+    try {
+      await gotoWall(page);
+      const doc = { format: 'opengeoslide-wall', version: '0.2', units: 'SI', meta: { id: 'tipo-no-reconocido' }, wall };
+      await page.setInputFiles('[data-testid="file-open"]', { name: 'tipo.ogw.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+      await answerDiscard(page);
+      await page.waitForFunction(() => /Tipo no admitido/.test(document.body.innerText), null, { timeout: 10000 });
+      await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+      await page.waitForFunction(() => /Error de cálculo/.test(document.querySelector('[data-testid="run-status"]')?.textContent ?? ''), null, { timeout: 30000 });
+      await page.waitForTimeout(300);
+      const note = await page.locator('[data-testid="wall-error"]').first().innerText().catch(() => null);
+      check(`${tag}: «Calcular» muestra el error del motor en el panel de error, con su ruta y su texto`, note !== null && esperado.test(note.replace(/\s+/g, ' ').trim()), { nota: note });
+      check(`${tag}: el panel de error es una alerta y no trae «Ir al campo» (no hay campo al que ir)`, (await page.locator('[data-testid="wall-error"][role="alert"]').count()) >= 1 && (await page.locator('[data-testid="wall-error"] button, [data-testid="wall-error"] a').count()) === 0, { alertas: await page.locator('[data-testid="wall-error"]').count(), botones: await page.locator('[data-testid="wall-error"] button, [data-testid="wall-error"] a').count() });
+      check(`${tag}: el chip dice «Error de cálculo»`, /Error de cálculo/.test(await page.locator('[data-testid="run-status"]').innerText()), {});
+      check(`${tag}: sin errores de página ni de consola`, errors.length === 0, { errores: errors.slice(0, 3) });
+    } catch (error) {
+      check(`${tag}: sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 240) });
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 try {
-  // OGS_SOLO=altura | holguras | notacion | validacion | pdf | texto: solo esos grupos (para iterar); sin la variable, todo el guion.
+  // OGS_SOLO=altura | holguras | notacion | validacion | pdf | texto | tipo: solo esos grupos (para iterar); sin la variable, todo el guion.
   if (process.env.OGS_SOLO === 'altura') {
     await alturaLienzo(browser);
     await alturaBerlines(browser);
@@ -3360,6 +3396,8 @@ try {
     await wValidation(browser);
   } else if (process.env.OGS_SOLO === 'pdf') {
     await informePdf(browser);
+  } else if (process.env.OGS_SOLO === 'tipo') {
+    await tipoNoReconocido(browser);
   } else if (process.env.OGS_SOLO === 'texto') {
     for (const theme of ['light', 'dark']) await textoYEstados(browser, theme);
   } else {

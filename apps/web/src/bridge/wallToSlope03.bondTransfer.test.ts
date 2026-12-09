@@ -72,4 +72,40 @@ describe.skipIf(!wallWasmBuilt)('puente 0.3: la resistencia al arranque es q_u /
     expect(overrides).toBe(EXPECTED_ROW_OVERRIDES);
     expect(worst).toBeLessThanOrEqual(1e-12);
   });
+
+  // MB3-E19-2 (R1-03): la procedencia. En los documentos del repositorio el `q_u` del documento y el del informe coinciden siempre, así que la prueba de arriba no distingue de dónde
+  // sale `strength`. Aquí el informe es el de OTRA densidad: el documento A (tabla 6) con el informe del documento B (la misma geometría, otra celda de la tabla 6).
+  // `strength` sigue al informe (`design_load / bond_required`, que es `q_u(B) / FS`), no al documento (`q_u(A) / FS`): un puente que leyera la tabla del documento
+  // (mutación M5b de R1: `strength = q_u / FS` del documento) no pasa.
+  it('strength sigue al informe y no a la tabla 6 del documento: con el informe de otra densidad da q_u(informe) / FS, distinto de q_u(documento) / FS', async () => {
+    const wall = (await loadRealWallModule())!;
+    /** Otra celda de la tabla 6 (con otro `q_u`) para cada referencia: arena y grava densa (290) o, si ya lo es, arena suelta (100). */
+    const other = (ref: Rec): Rec => (ref.soil === 'sand_and_gravel' && ref.density === 'dense' ? { table: 'fhwa_table_6', soil: 'sand', density: 'loose' } : { table: 'fhwa_table_6', soil: 'sand_and_gravel', density: 'dense' });
+    let checked = 0;
+    for (const c of TABLE6_CASES) {
+      const docA = c.input;
+      const docB = JSON.parse(JSON.stringify(docA)) as Rec;
+      if (typeof docB.anchors.bond.ultimate_transfer === 'object') docB.anchors.bond.ultimate_transfer = other(docB.anchors.bond.ultimate_transfer);
+      for (const row of docB.anchors.rows as Rec[]) if (typeof row.bond?.ultimate_transfer === 'object') row.bond.ultimate_transfer = other(row.bond.ultimate_transfer);
+      const reportA = JSON.parse(wall.wall_design_json(JSON.stringify(wallDocument(docA)))) as Rec;
+      const reportB = JSON.parse(wall.wall_design_json(JSON.stringify(wallDocument(docB)))) as Rec;
+      const options = { shear_capacity: 1000, allow_infeasible: true };
+      const fromReportB = anchorsOf(slopeFromWall(docA, reportB, options));
+      const fromReportA = anchorsOf(slopeFromWall(docA, reportA, options));
+      const rows = docA.anchors.rows as Rec[];
+      for (let i = 0; i < rows.length; i += 1) {
+        const quOf = (report: Rec): number => ((report.assumptions as Rec[]).find((a) => a.id === `bond_transfer_row_${i + 1}`) ?? (report.assumptions as Rec[]).find((a) => a.id === 'bond_transfer'))!.value as number;
+        const fs = (rows[i]!.bond?.factor_of_safety ?? docA.anchors.bond.factor_of_safety) as number;
+        const quA = quOf(reportA);
+        const quB = quOf(reportB);
+        expect(relative(quA, quB), `${c.id} fila ${i + 1}: las dos densidades dan un q_u distinto`).toBeGreaterThan(0.05);
+        const strengthB = fromReportB[i]!.pullout.strength as number;
+        expect(relative(strengthB, quB / fs), `${c.id} fila ${i + 1}: strength ${strengthB} frente a q_u(informe) / FS ${quB / fs}`).toBeLessThanOrEqual(1e-12);
+        expect(relative(strengthB, quA / fs), `${c.id} fila ${i + 1}: no debe seguir al documento (${quA / fs})`).toBeGreaterThan(0.05);
+        expect(relative(fromReportA[i]!.pullout.strength as number, quA / fs), `${c.id} fila ${i + 1}: con su propio informe sí`).toBeLessThanOrEqual(1e-12);
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(EXPECTED_ROWS);
+  });
 });

@@ -385,6 +385,36 @@ try {
       const paint = await chipPaint(page);
       check('0. el chip de fallo se pinta como nok (distinto del neutral) con contraste ≥ 4,5:1', paint.tone === 'nok' && paint.ratio >= 4.5, paint);
       await shot(page, 'carga-fallida');
+      // MB3-E19-1 (R2-H5): el reintento. Tras el fallo se abre un berlinés y se vuelve a un documento 0.3 con el chunk ya sano pero lento (3 s): mientras carga, el chip y el panel
+      // dicen «Cargando…» y nunca arrastran el «No se pudo cargar» del intento anterior; llegado el módulo, aparecen los pasos.
+      await page.unroute(/\/assets\/[^?]*\.js(\?.*)?$/);
+      await page.setInputFiles('[data-testid="file-open"]', fileURLToPath(new URL('../../../apps/web/src/wall/examples/fhwa_ejemplo_1.ogw.json', import.meta.url)));
+      // el documento nuevo y fallido cuenta como con cambios: se descartan
+      await page.getByRole('button', { name: 'Descartar cambios', exact: true }).click({ timeout: 5000 }).catch(() => {});
+      await page.waitForFunction(() => !/No se pudo cargar el muro anclado/.test(document.querySelector('[data-testid="run-status"]')?.textContent ?? ''), null, { timeout: 20000 });
+      await page.waitForFunction(() => /Documento abierto: fhwa_ejemplo_1/.test(document.body.innerText), null, { timeout: 20000 });
+      await page.route(/\/assets\/[^?]*\.js(\?.*)?$/, async (route) => {
+        const res = await route.fetch();
+        const body = await res.body();
+        if (body.includes(MARK_03)) await new Promise((r) => setTimeout(r, 3000));
+        return route.fulfill({ response: res, body });
+      });
+      const vistos = [];
+      const paneles = new Set();
+      await page.setInputFiles('[data-testid="file-open"]', fileURLToPath(FHWA_URL));
+      for (const t0 = Date.now(); Date.now() - t0 < 15000; ) {
+        // si la confirmación de cambios sin guardar aparece (carrera con la apertura anterior), se descarta sin esperar
+        if ((await page.getByRole('button', { name: 'Descartar cambios', exact: true }).count()) > 0) await page.getByRole('button', { name: 'Descartar cambios', exact: true }).click({ timeout: 1000 }).catch(() => {});
+        const t = (await chipOf(page)).text;
+        if (vistos[vistos.length - 1] !== t) vistos.push(t);
+        for (const t2 of await page.evaluate(() => [...document.querySelectorAll('#ua-side [role="status"]')].map((e) => e.textContent.trim()))) paneles.add(t2);
+        if ((await page.locator('#ua-side [id^="wa-tab-"]').count()) > 0) break;
+        await page.waitForTimeout(100);
+      }
+      check('0. reintento: mientras el chunk vuelve a cargar, el chip dice «Cargando el muro anclado…» y no arrastra «No se pudo cargar»', vistos.includes('Cargando el muro anclado…') && !vistos.includes('No se pudo cargar el muro anclado'), { vistos });
+      check('0. reintento: mientras el chunk vuelve a cargar, el panel «Modelo» dice «Cargando el muro continuo anclado…» y no el fallo', paneles.has('Cargando el muro continuo anclado…') && ![...paneles].some((t) => /No se pudo cargar/.test(t)), { paneles: [...paneles] });
+      check('0. reintento: llegado el módulo aparecen los pasos y el chip no es el fallo', (await page.locator('#ua-side [id^="wa-tab-"]').count()) > 0 && !/No se pudo cargar|Cargando/.test((await chipOf(page)).text), { chip: (await chipOf(page)).text });
+      await page.unroute(/\/assets\/[^?]*\.js(\?.*)?$/);
       // Lo único que la consola dice de la petición abortada a propósito es «Failed to load resource: net::ERR_FAILED»: se saca de `errors` (el chequeo 11 vigila el resto del recorrido), y nada más.
       const induced = errors.splice(errorsBefore);
       check('0. de la petición abortada solo queda «Failed to load resource: net::ERR_FAILED» en la consola (sin errores de página)', induced.length >= 1 && induced.every((e) => e === 'console: Failed to load resource: net::ERR_FAILED'), { induced });
