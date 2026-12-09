@@ -61,6 +61,7 @@ import {
   sideCollapsedNow,
   unplacedIssues,
 } from './panels/model';
+import { WallErrorNote } from './views/ResultsView';
 import { canCalculate as canCalculateNow, WallAlternativesView, WallCanvasView, WallReportView, WallResultsView, wallRunStatus, wallViews, type WallExports, type WallJsonEditor, type WallRun, type WallViewId, type WallViewProps } from './views';
 import { wallEngine } from './wasm';
 import { wallKind, type WallAnyReport, type WallKind, type WallReport } from './types';
@@ -628,7 +629,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const jsonEditor: WallJsonEditor = { text: jsonText, error: jsonError, onChange: editJson };
 
   function viewBody(id: WallViewId): ReactNode {
-    if (viewProps === null) return <p className="wall-meta">Elija un tipo de muro en «Archivo» para ver sus vistas.</p>;
+    if (viewProps === null) {
+      // MB3-E19-3: con un tipo de muro que la web no reconoce «Calcular» llama al motor y su error se muestra aquí (sin «Ir al campo»: no hay campo al que ir).
+      if (run.kind === 'error') return <WallErrorNote view={run.view} link={{ reachable: () => false, go: goToField }} stale={!current} />;
+      return <p className="wall-meta">Elija un tipo de muro en «Archivo» para ver sus vistas.</p>;
+    }
     if (isAnchored && (id === 'canvas' || id === 'results')) {
       const View = mod === null ? null : id === 'canvas' ? mod.Canvas : mod.Results;
       return View && <View {...viewProps} link={{ reachable: (path) => path !== '' && stepOf(path) !== null, go: goToField }} />;
