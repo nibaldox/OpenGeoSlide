@@ -12,6 +12,9 @@ import { WallForm } from './WallForm';
 import { WallForm02 } from './WallForm02';
 import { Sub } from './labels';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 // Una sola fuente de rótulos (MB-E23, punto 1): el formulario muestra en cada campo obligatorio el rótulo de
 // `fieldLabelOf`, y la lista de faltantes lo mismo. Sin DOM: se renderiza el formulario con `renderToStaticMarkup`.
 
@@ -35,7 +38,7 @@ function labelTextOf(markup: string, id: string): string | null {
 }
 
 describe('rótulos de los campos obligatorios', () => {
-  for (const kind of WALL_KINDS) {
+  for (const kind of CORE_KINDS) {
     it(`${kind}: todo campo que puede faltar tiene rótulo (no se muestra la ruta)`, () => {
       for (const path of labelledPaths(kind)) {
         expect(fieldLabelOf(kind, path)).not.toBe(path);
@@ -79,7 +82,7 @@ describe('rótulos de los campos obligatorios', () => {
   });
 
   it('el orden de los pasos de la lista es el del tipo', () => {
-    for (const kind of WALL_KINDS) {
+    for (const kind of CORE_KINDS) {
       const order = wallSteps(kind).map((s) => s.id);
       const indexes = missingFields(kind, skeletonOf(kind)).map((f) => order.indexOf(f.step));
       expect(indexes).toEqual([...indexes].sort((a, b) => a - b));

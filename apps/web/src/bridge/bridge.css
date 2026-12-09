@@ -189,3 +189,146 @@ dialog.ea-dialog:has(.br-body) {
     overflow-wrap: anywhere;
   }
 }
+
+/* Diálogo «Revisar la estabilidad global» de la 0.3 (MB3-E-T3). Solo consume tokens `var(--ui-*)`; sus clases son `br3-*`. Va aquí y no en un `.css` propio
+   porque Vite nombra el CSS de un chunk diferido como el chunk (`WallToSlopeDialog03-*.css`) y `carga_diferida.mjs` reconoce el diálogo por ese nombre. */
+
+dialog.ea-dialog:has(.br3-body) {
+  width: min(640px, calc(100% - 32px));
+}
+
+.br3-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.br3-body p {
+  margin: 0;
+}
+
+.br3-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.br3-field label,
+.br3-group legend {
+  font-weight: 600;
+}
+
+.br3-field input[type='text'] {
+  width: min(12rem, 100%);
+}
+
+.br3-group {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.br3-group legend {
+  padding: 0 4px;
+}
+
+.br3-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.br3-error {
+  color: var(--ui-err-ink);
+  font-weight: 600;
+}
+
+.br3-status {
+  min-height: 1.4em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.br3-alert {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-err-border);
+  border-radius: 8px;
+  background: var(--ui-err-bg);
+  color: var(--ui-err-ink);
+  overflow-wrap: anywhere;
+}
+
+.br3-alert button {
+  width: auto;
+  margin-top: 8px;
+}
+
+.br3-result {
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+
+.br3-result:focus-visible,
+.br3-alert:focus-visible {
+  outline: 2px solid var(--ui-focus, var(--ui-accent));
+  outline-offset: 2px;
+}
+
+.br3-result[data-kind='unreachable'] {
+  border-color: var(--ui-warn-border);
+  background: var(--ui-warn-bg);
+  color: var(--ui-warn-ink);
+}
+
+.br3-result dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.br3-result dl > div {
+  display: contents;
+}
+
+.br3-result dt {
+  font-weight: 600;
+}
+
+.br3-result dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.br3-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.br3-actions {
+  align-items: center;
+}
+
+.br3-actions button {
+  width: auto;
+}
+
+@media (max-width: 480px) {
+  .br3-result dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .br3-result dd {
+    margin-bottom: 6px;
+  }
+}

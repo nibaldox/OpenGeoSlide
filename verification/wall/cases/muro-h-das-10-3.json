@@ -1,0 +1,19 @@
+{
+  "id": "muro-h-das-10-3",
+  "title": "Das ejemplo 10.3: estabilidad de fondo (Chang)",
+  "document": "apps/web/src/wall/examples/mb3e_das_ejemplo_10_3.ogw.json",
+  "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed. (SI), ejemplo 10.3, pp. 523-524, ec. 10.16 (p. 521; Chang, 2000).",
+  "source_note": "Corte apuntalado: la fila de anclaje es neutra y el fondo no la usa. Se compara la cifra impresa (el recálculo da 2,8607).",
+  "checks": [
+    {
+      "id": "H1",
+      "label": "FS de fondo",
+      "unit": "",
+      "path": "basal.fs",
+      "published": 2.86,
+      "tolerance": 0.00174826,
+      "published_by": "Das ej. 10.3, pp. 523-524"
+    }
+  ],
+  "excluded": []
+}

@@ -379,6 +379,8 @@ const RULES: Record<WallKind, readonly WallStepRule[]> = {
   cantilever_retaining: VOLADIZO,
   cantilever_sheet_pile: TABLESTACA,
   earth_thrust: EMPUJE,
+  // Los seis pasos del muro continuo anclado y sus reglas viven en el chunk diferido (`AnchoredModule.steps`, `wall/anchored/`).
+  anchored_wall: [],
 };
 
 /** Los pasos de un tipo de muro, en orden (4 a 6 por tipo). */

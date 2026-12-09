@@ -58,6 +58,9 @@ import {
 import { reportKind, WALL_KINDS, type WallAnyReport, type WallEarthThrustReport, type WallKind, type WallReport, type WallRetainingReport, type WallSeismicMethod, type WallSeismicTable, type WallSheetPileReport } from '../types';
 import type { WallBlock, WallFigureSpec, WallReportContent, WallReportInput, WallSection } from './types';
 
+/** MB3-E9 E-2: el PDF del muro continuo anclado queda fuera de alcance. Es el mismo texto que `AnchoredModule.pdfBlocked` (el `title` del botón; `module.test.ts` los compara). */
+export const ANCHORED_PDF_UNAVAILABLE = 'El informe PDF del muro continuo anclado aún no está disponible';
+
 /** Advertencia del informe del muro, con el texto aprobado (MB-E25.3). No se cambia una palabra. */
 export const WALL_DISCLAIMER =
   'Este informe resume un cálculo de diseño preliminar de un muro de contención hecho con ogs-wall. No reemplaza el criterio de un profesional responsable ni las verificaciones que este programa no hace: estabilidad global, capacidad de soporte, asentamientos y diseño estructural de los elementos. Revise los datos de entrada y los resultados antes de usarlos.';
@@ -68,6 +71,7 @@ export const WALL_KIND_LABEL: Readonly<Record<WallKind, string>> = {
   cantilever_retaining: 'Muro en voladizo',
   earth_thrust: 'Empuje sísmico sobre un muro',
   cantilever_sheet_pile: 'Tablestaca en voladizo',
+  anchored_wall: 'Muro continuo anclado',
 };
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -150,6 +154,7 @@ const EXTRA_FIELDS: Readonly<Record<WallKind, readonly (readonly [string, string
     ['design.passive_factor_of_safety', 'Factor de seguridad del pasivo FS_p'],
     ['design.embedment_increase', 'Incremento de la ficha'],
   ],
+  anchored_wall: [],
 };
 
 /** «Datos del modelo»: los campos del formulario del tipo, agrupados por subsección, con unidades. */
@@ -574,6 +579,8 @@ function withMinus(block: WallBlock): WallBlock {
 /** El contenido del informe de cualquiera de los cuatro tipos. */
 export function buildWallReportContent(input: WallReportInput): WallReportContent {
   const { doc, report } = input;
+  // MB3-E9 E-2: el PDF de la 0.3 queda fuera de alcance; la página lo deshabilita con este mismo texto.
+  if ((report as { wall_type?: unknown }).wall_type === 'anchored_wall') throw new Error(ANCHORED_PDF_UNAVAILABLE);
   const kind = reportKind(report);
   if (kind === null || !(WALL_KINDS as readonly string[]).includes(kind)) throw new Error('El informe no es de un muro conocido.');
   const title = plain(metaOf(doc, 'title')) || 'Informe sin título';

@@ -250,13 +250,18 @@ si falla una fila, ``InvalidModel: ...`` con el texto del motor si falla una reg
 
 Ejemplos y filas de referencia: ``crates/ogs-py/README.md``, ``docs/formato-ogs-json.md`` y ``docs/limitaciones.md``.
 
-Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cuatro tipos
-de muro del formato ``.ogw.json`` 0.1 y 0.2 (``wall.type``): el muro berlinés anclado (``soldier_pile_lagging``, 0.1 y
-0.2), el muro en voladizo (``cantilever_retaining``), el empuje sísmico de un relleno (``earth_thrust``) y la tablestaca en
-voladizo en arena (``cantilever_sheet_pile``). Es un motor aparte del de taludes: no comparte esquema con ``analyze``.
+Diseño de muros (``wall_design``, ``wall_design_json`` y ``wall_version``): el crate ``ogs-wall`` calcula los cinco tipos
+de muro del formato ``.ogw.json`` 0.1, 0.2 y 0.3 (``wall.type``): el muro berlinés anclado (``soldier_pile_lagging``, 0.1 y
+0.2), el muro en voladizo (``cantilever_retaining``), el empuje sísmico de un relleno (``earth_thrust``), la tablestaca en
+voladizo en arena (``cantilever_sheet_pile``) y el muro continuo anclado con N filas, N estratos, napa y sobrecarga
+(``anchored_wall``, 0.3). Es un motor aparte del de taludes: no comparte esquema con ``analyze``.
 Las guías están en ``docs/muro-anclado.md`` (berlinés) y ``docs/empujes-y-muros.md`` (los otros tres tipos y el empuje
 sísmico), con sus esquemas. Los errores del documento son ``ValueError`` con el prefijo ``InvalidDocument: <ruta>: <mensaje>``
 (o ``Json: ...`` si el texto no es JSON); un pánico del motor es ``RuntimeError``.
+El informe de ``anchored_wall`` trae ``pressure``, ``loads``, ``rows``, ``wall`` y, solo con ``basal`` en el documento,
+``basal`` (estabilidad del fondo por levantamiento: ``fs``, ``fs_min``, ``ok`` y los términos del método). Los campos
+``wall.embedment`` y ``wall.shear_capacity`` solo los usa el puente muro → talud de la web: no cambian el informe (salvo el
+texto del aviso ``embedment_not_checked``) y el motor ni verifica el empotramiento ni calcula el cortante requerido.
 """
 
 import json
@@ -345,22 +350,33 @@ def pore_grid_from_csv(
 def wall_design(doc: dict[str, Any]) -> dict[str, Any]:
     """Diseña un muro ``.ogw.json`` ya cargado como ``dict`` y devuelve el informe como ``dict``.
 
-    Entrada: el documento completo, con ``format`` ``"opengeoslide-wall"``. Los cuatro tipos (``wall.type``):
+    Entrada: el documento completo, con ``format`` ``"opengeoslide-wall"``. Los cinco tipos (``wall.type``):
     ``soldier_pile_lagging`` (muro berlinés anclado, versiones 0.1 y 0.2), ``cantilever_retaining`` (muro en voladizo
     con vástago, losa, puntera y talón), ``earth_thrust`` (empuje sísmico de un relleno horizontal contra un muro
-    vertical) y ``cantilever_sheet_pile`` (tablestaca en voladizo en arena). Los tres últimos son de la versión 0.2.
+    vertical), ``cantilever_sheet_pile`` (tablestaca en voladizo en arena) y ``anchored_wall`` (muro continuo anclado con
+    N filas de anclajes, N estratos, napa y sobrecarga). Los tres tipos del medio son de la versión 0.2 y
+    ``anchored_wall`` es de la 0.3 (que también lee los cuatro anteriores).
 
     Informe: ``engine``, ``document_version``, ``wall_type``, ``assumptions`` (métodos, hipótesis y datos, cada uno con
     su fuente) y, según el tipo, las secciones del cálculo: ``pressure``, ``loads``, ``design`` y ``optimization`` del
     berlinés (con ``optimization`` en el documento: las alternativas, ``optimum``, ``ranking`` y ``sensitivity``);
-    ``stability`` del muro en voladizo; ``seismic`` del empuje y del voladizo con sismo; ``sheet_pile`` de la tablestaca.
+    ``stability`` del muro en voladizo; ``seismic`` del empuje y del voladizo con sismo; ``sheet_pile`` de la tablestaca;
+    ``pressure`` (las componentes de tierra, sobrecarga y agua, y su suma), ``loads`` (cargas de los anclajes por áreas
+    tributarias y por rótula), ``rows`` (el diseño de cada fila: carga, tramo libre, bulbo por estrato, recubrimiento,
+    torones y ``feasible``), ``wall`` (la viga continua, ``wall.beam``, los momentos de diseño y, con ``structure``, la
+    sección) y ``basal`` (estabilidad del fondo por levantamiento, solo con ``basal`` en el documento) del muro continuo
+    anclado. Un ``basal.ok`` falso es un aviso, no un error del documento.
     ``warnings`` es una lista de ``{"code", "message", "path"}``. ``structural_checks_not_covered`` sale siempre y dice
     qué no se revisa.
 
+    ``wall.embedment`` (``none`` o ``given`` con ``depth``) y ``wall.shear_capacity`` de la 0.3 solo los usa el puente muro →
+    talud de la web (estabilidad global): el informe no cambia con ellos, salvo el texto de ``embedment_not_checked``.
+
     Alcance: cada tipo calcula dentro de su dominio, que las guías enumeran. Un documento fuera de él se rechaza con la
     ruta del campo; el motor no extrapola. Ningún tipo revisa etapas constructivas, conexiones ni estabilidad global.
-    Guías: ``docs/muro-anclado.md`` (berlinés) y ``docs/empujes-y-muros.md`` (los otros tres tipos). Esquemas:
-    ``schema/ogw-0.1.schema.json`` y ``schema/ogw-0.2.schema.json``.
+    Guías: ``docs/muro-anclado.md`` (berlinés) y ``docs/empujes-y-muros.md`` (los otros tres tipos de la 0.2); ejemplo de la
+    0.3: ``examples/muro-continuo-anclado.ogw.json``. Esquemas:
+    ``schema/ogw-0.1.schema.json``, ``schema/ogw-0.2.schema.json`` y ``schema/ogw-0.3.schema.json``.
 
     Un NaN o un infinito en el ``dict`` no es JSON válido: se rechaza antes de llegar al motor con ``ValueError``
     (código ``InvalidDocument``, con la ruta del valor). Un documento que el motor rechaza es ``ValueError`` con

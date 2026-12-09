@@ -1,0 +1,158 @@
+/* Lienzo del muro continuo anclado (MB3-E9 E-5): el perfil con sus bulbos por estrato y las presiones apiladas. Solo tokens (`var(--…)`): la prueba no-hardcoded-colors lo exige.
+   Los colores de cada estrato y de cada componente salen de `palette03.ts` (en línea, con los mismos tokens); aquí van los trazos fijos. */
+
+.wa03-fig {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.wa03-fig .fig-svg {
+  max-width: none;
+  height: auto;
+  overflow: visible;
+}
+
+.wa03-band,
+.wa03-band-front {
+  stroke: none;
+}
+.wa03-hatch-line {
+  stroke: var(--ui-ink);
+  stroke-width: 1;
+  stroke-opacity: 0.45;
+}
+
+.wa03-wall {
+  fill: var(--ui-ink);
+  stroke: var(--ui-ink);
+  stroke-width: 1;
+}
+.wa03-strip-edge {
+  fill: none;
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+}
+
+.wa03-free {
+  stroke: var(--ui-ink);
+  stroke-width: 2;
+  fill: none;
+}
+.wa03-free[data-feasible='false'],
+.wa03-free-bad {
+  stroke: var(--ui-err-ink);
+  stroke-width: 2.5;
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+}
+.wa03-bulb-halo {
+  stroke: var(--ui-ink);
+  stroke-width: 9;
+  stroke-linecap: butt;
+}
+.wa03-bulb {
+  stroke-width: 6;
+  stroke-linecap: butt;
+}
+.wa03-bulb[data-allowed='false'] {
+  stroke-dasharray: 4 3;
+}
+.wa03-cross {
+  fill: var(--ui-bg);
+  stroke: var(--ui-err-ink);
+  stroke-width: 1.5;
+}
+.wa03-lead {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.wa03-row-label[data-feasible='false'] {
+  fill: var(--ui-err-ink);
+}
+
+.wa03-water {
+  stroke: var(--canvas-piezo);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 3;
+  fill: none;
+}
+.wa03-water-mark {
+  fill: var(--canvas-piezo);
+  stroke: var(--canvas-piezo);
+  stroke-width: 1;
+}
+.wa03-water-text {
+  fill: var(--canvas-piezo);
+  font-weight: 600;
+}
+
+.wa03-scale-bar {
+  stroke: var(--ui-ink);
+  stroke-width: 2;
+}
+
+/* Presiones apiladas: el contorno de cada capa con el color de su componente (el patrón va en el relleno, atributo `fill`). */
+.wa03-layer {
+  stroke-width: 1;
+}
+.wa03-step-tick {
+  stroke: var(--ui-ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* Leyenda accesible (lista) bajo cada figura. */
+.wa03-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ui-ink);
+}
+.wa03-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wa03-continues-list {
+  margin: 0 0 8px;
+  padding: 0 0 0 18px;
+  font-size: 12px;
+  color: var(--ui-ink);
+}
+.wa03-swatch {
+  flex: none;
+  display: block;
+}
+.wa03-legend-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-ink-2);
+}
+
+/* Avisos de la vista Resultados: el levantamiento y las filas que no se pueden construir no se pueden pasar por alto. */
+.wa03-alert {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-warn-border);
+  border-radius: 8px;
+  background: var(--ui-warn-bg);
+  color: var(--ui-warn-ink);
+  font-size: 13px;
+}
+.wa03-results .wall-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ui-ink-2);
+}
+.wa03-results .wall-table td[data-status='no'] {
+  color: var(--ui-err-ink);
+  font-weight: 600;
+}

@@ -95,3 +95,22 @@ describe('WallMenus: «Revisar la estabilidad global…» (MB-E27.1)', () => {
     expect(out).toContain(`disabled="" title="${GLOBAL_NOT_FEASIBLE_TITLE}">Revisar la estabilidad global…`);
   });
 });
+
+describe('WallMenus: los ejemplos de la 0.3 se cargan diferidos (MB3-E9 E-7)', () => {
+  it('el selector lista el grupo «Muro continuo anclado» con los seis ejemplos publicados', () => {
+    const page = html();
+    expect(page).toContain('<optgroup label="Muro continuo anclado">');
+    for (const file of ['mb3e_fhwa_ejemplo_1', 'mb3e_das_ejemplo_9_5', 'mb3e_nysdot_gdp11', 'mb3e_das_ejemplo_10_3', 'mb3e_uss_p116', 'mb3e_caltrans_ejemplo_10_2']) {
+      expect(page).toContain(`value="${file}"`);
+    }
+  });
+
+  it('mientras llega el ejemplo, el selector es aria-busy y lo dice con role="status"; si no, ninguno de los dos', () => {
+    const busy = html({ exampleBusy: true });
+    expect(busy).toMatch(/<select[^>]*id="wall-example"[^>]*aria-busy="true"/);
+    expect(busy).toMatch(/<p[^>]*role="status"[^>]*>Cargando el ejemplo…<\/p>/);
+    const idle = html();
+    expect(idle).not.toContain('aria-busy');
+    expect(idle).not.toContain('Cargando el ejemplo');
+  });
+});

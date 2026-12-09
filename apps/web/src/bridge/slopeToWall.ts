@@ -96,6 +96,9 @@ interface KindSpec {
   phrase: string;
 }
 
+/** El muro continuo anclado 0.3 no tiene puente talud → muro (MB3-E9 E-2): `slopeToWall` lo bloquea antes de leer su tabla. */
+export const NO_SLOPE_TO_ANCHORED = 'El muro continuo anclado (0.3) no se crea desde un talud: use «Archivo ▸ Nuevo ▸ Muro ▸ Muro continuo anclado»';
+
 const KIND_SPECS: Readonly<Record<WallKind, KindSpec>> = {
   soldier_pile_lagging: {
     heightPath: 'wall.height',
@@ -126,6 +129,17 @@ const KIND_SPECS: Readonly<Record<WallKind, KindSpec>> = {
     waterPath: null,
     seismicPath: 'seismic',
     phrase: 'el empuje sísmico',
+  },
+  // Solo describe dónde están los datos en el documento 0.3: `slopeToWall` bloquea este tipo antes de leerlos (`NO_SLOPE_TO_ANCHORED`).
+  anchored_wall: {
+    heightPath: 'wall.height',
+    heightLabel: 'Altura de la excavación H',
+    retained: { path: 'ground.strata', label: 'Estratos', cohesionZero: true, gammaSat: true },
+    below: null,
+    surchargePath: 'ground.surcharge',
+    waterPath: 'ground.water',
+    seismicPath: null,
+    phrase: 'el muro continuo anclado',
   },
   cantilever_sheet_pile: {
     heightPath: 'wall.retained_height',
@@ -339,6 +353,11 @@ export function slopeToWall(doc: ModelDoc, kind: WallKind, options: SlopeToWallO
   const usedWall = materials.find((m) => isRigidMaterial(m, doc.units, materials) && regions.some((r) => r.material === m.id));
   if (options.fromWall || usedWall !== undefined) {
     block('from-wall', 'Región del muro', `material «${usedWall === undefined ? RIGID_NAME : usedWall.name || usedWall.id}»`, FROM_WALL_TEXT, firstRegion);
+    return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
+  }
+  // MB3-E9 E-2: el muro continuo anclado no se crea desde un talud; el mensaje dice cómo empezar uno.
+  if (kind === 'anchored_wall') {
+    add({ id: 'kind', datum: 'Tipo de muro', slope: '', wall: spec.phrase, status: 'block', note: NO_SLOPE_TO_ANCHORED });
     return { kind, rows, blockers: 1, patches: [], copied: 0, kvConverted: false, height: null, notCarried: [] };
   }
 

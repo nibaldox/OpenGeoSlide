@@ -1,0 +1,58 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3b-s1",
+    "title": "MB3-B: sintético S1 (0.1) escrito como 0.3 (un estrato, K_A, sin agua)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 8.0
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "relleno",
+        "top_depth": 0.0,
+        "unit_weight": 19.0,
+        "friction_angle": 32.0,
+        "cohesion": 0.0
+      }
+    ],
+    "water": "none",
+    "surcharge": {
+      "pressure": 10.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.8
+      },
+      {
+        "depth": 5.0
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.4,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 75.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  }
+}

@@ -23,6 +23,71 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   deslizamiento y al volcamiento, y empuje sísmico de Mononobe-Okabe y Seed y Whitman sobre el plano del talón),
   `earth_thrust` (empuje sísmico de un relleno horizontal, con el límite `k_h,lím`) y `cantilever_sheet_pile` (tablestaca
   en voladizo en arena con Rankine). Guía: [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md).
+- **Muro continuo anclado (`.ogw.json` v0.3, MB3-A)**: `wall.type: "anchored_wall"` (pilotes secantes, muro pantalla o
+  tablestaca) con N filas de anclajes, N estratos, napa y sobrecarga con el coeficiente `"ka"`, `"k0"` o un número. El
+  informe trae las presiones por componente (envolvente `1,3·ΣP_R,i` con γ′ bajo la napa, `K·q` por estrato y agua neta) y
+  las cargas de los anclajes por áreas tributarias y por rótula; el CSV, una fila por anclaje y el sello. La 0.3 lee todos
+  los tipos de la 0.1 y la 0.2 con el mismo informe (`mb3_frozen_v01_v02` lo guarda byte a byte); el mensaje de una versión
+  desconocida ahora nombra la 0.3. Esquema: `schema/ogw-0.3.schema.json`. Contrato: `briefs/11_CONTRATOS_MB3.md`.
+- **Filas de anclajes del muro continuo (`anchored_wall`, MB3-B)**: el bloque `rows` del informe, una entrada por fila con
+  la carga de diseño (`tributaria·s/cos θ`), el tramo libre (plano `45° + φ′/2` con `anchors.plane_phi`, `χ`, mínimo y
+  recubrimiento de la fila 1), el bulbo con adherencia uniforme, tabla 6 o `by_stratum` (por estrato, a punto fijo), los
+  segmentos del bulbo por estrato, `start: "auto"` y los torones. Una fila que no se puede construir sale con `feasible:
+  false` y sus `reasons`, y el aviso `row_not_feasible`; el bulbo en un estrato que no admite adherencia da
+  `bond_in_weak_stratum`. El CSV agrega al final `inclination,spacing,design_load,unbonded_length,bond_length,
+  anchor_length,strands,feasible`. FHWA ej. 1 y S1 escritos como 0.3 dan los anclajes de la 0.1 a 1e-12.
+- **Viga continua y sección del muro continuo (`anchored_wall`, MB3-C)**: el bloque `wall` del informe. La viga de rigidez
+  constante con apoyos rígidos en cada anclaje y en el sello (elementos de Hermite con carga consistente de Gauss de tres
+  puntos, perfil de momento exacto) da las reacciones, `m_max` con su `z`, `m_support` y `shear_max`; los momentos de
+  contraste son `m1_cantilever`, `pl2_10_envelope = (p_e + p_s)·l²/10` y el máximo con las reacciones de la rótula. Con
+  `structure`, la sección: con pilotes secantes, el módulo requerido por perfil (`m_design·a`) y el perfil del catálogo
+  integrado o propio (`profile_fit_not_checked` y `no_profile`); con tablestaca, el módulo por metro; con muro pantalla,
+  solo el momento y el cortante (`structural_design_not_covered`). Una reacción negativa de la viga avisa
+  `continuous_beam_uplift`; las cargas de diseño siguen siendo las tributarias. Cifras publicadas: GEC 4, ej. 2 (cargas de
+  223, 204 y 238 kN/m con `p_e` = 90,7 kPa, tolerancia de 0,5) y ap. C (`M_A` = 721 kN·m/m); el fixture de 80 documentos
+  contra el prototipo (36 con levantamiento) coincide a 1e-9 de la escala.
+- **Estabilidad de fondo y puente al talud del muro continuo (`anchored_wall`, MB3-D)**:
+  - **Fondo (`basal`)**: el levantamiento del fondo por Das y Chang, Terzaghi o Bjerrum y Eide, en tensiones totales, con
+    `c_u` por estrato (`undrained_strength`), el estrato firme (`firm_depth`) y la condición `permanent` (FS mínimo 2,5) o
+    `temporary` (1,5). El informe trae el bloque `basal` (FS, `Ns`, mecanismo y términos), cinco `assumptions` más y los
+    avisos `basal_ns_above_4`, `basal_fs_below_minimum`, `basal_nc_outside_chart` y `basal_no_uplift_load`. Cifras
+    publicadas: Das ej. 10.3 (FS 2,86), USS p. 116 (2,05, con el agua del lado excavado a igual nivel que la napa) y Caltrans
+    ej. 10-2 (1,54); el fixture de 86 documentos y 27 errores coincide con el prototipo, y los 53 documentos 0.3 sin `basal`
+    dan el mismo informe y CSV byte a byte.
+  - **Campos nuevos de la 0.3**: `ground.strata[].undrained_strength`, `wall.embedment` con `{ method: "given", depth }`
+    (el motor no lo verifica) y `wall.shear_capacity`.
+  - **Puente (web)**: «Archivo ▸ Revisar la estabilidad global…» arma un talud 0.10 a partir del muro 0.3 (una
+    `sheet_pile` vertical y pasiva con un cortante uniforme, un anclaje activo por fila y el agua del lado excavado) y calcula
+    el **cortante requerido** para el FS objetivo en dos fases (Bishop y después los tres métodos). Con FHWA ej. 1 de un
+    estrato y una búsqueda gruesa da 130,47 kN/m para el FS 1,3. El puente de la 0.9 rechaza un `anchored_wall` con un mensaje
+    claro. Código: `apps/web/src/bridge/` (`wallToSlope03.ts`, `requiredShear03.ts`, `anchoredWall.ts`).
+- **Ronda corta MB3-DF**: los textos de `embedment_not_checked` (con `none` o `given`) y de
+  `stability_below_subgrade_not_checked` (con o sin `basal`) dicen lo que el motor hace; el FS de `basal_fs_below_minimum`
+  se escribe con el piso a 2 decimales si el redondeo llegaría al mínimo (nunca «1,50 es menor que 1,5»); el cortante
+  requerido tiene su respaldo cuando Bishop no converge en la fase 1; Caltrans `Q` se compara con ±0,06 y los dos casos de
+  Das 10.4 se declaran no reproducibles sin `T`. **Efecto:** cambia solo el texto de esos avisos; la base de neutralidad
+  de 53 informes cambia únicamente ese mensaje.
+- **Aviso de inclinación (MB3-OP1)**: `anchor_inclination_below_practice` por cada fila con `θ < 10°` (la práctica
+  habitual es de 10° a 45°; GEC 4 recomienda 15° a 30° para la inyección). No cambia la factibilidad ni ninguna cifra; el
+  fixture de filas lo agrega a 15 de 115 documentos y ninguna otra clave cambia. La ruta es `anchors.rows[i].inclination` o,
+  si la fila hereda, `anchors.inclination`.
+- **Procedencia de `q_u` y aviso de la tabla 6 en la 0.3 (MB3-E12)**: el informe del muro continuo anclado trae el supuesto
+  `bond_transfer` (el quinto, después de `cohesion`; con la tabla 6 cita suelo, densidad y `justification`, como en la 0.1)
+  y `bond_transfer_row_{i}` por cada fila con `q_u`, `by_stratum` o `justification` propios; y avisa
+  `bond_density_mismatch` (común y por fila) cuando el `spt_n` queda fuera del rango de la densidad. No cambia ninguna cifra
+  ni la factibilidad; la 0.1 y la 0.2 quedan byte a byte. La base de neutralidad (53 informes) y el fixture del puente
+  cambian solo en `assumptions`; el fixture de filas suma 3 documentos con `spt_n`.
+- **Herramienta web del muro continuo anclado (MB3-E)**: «Archivo ▸ Nuevo ▸ Muro ▸ Muro continuo anclado» (módulo diferido,
+  que no pesa en el muro berlinés) con un formulario de seis pasos (Muro, Suelo, Agua y sobrecarga, Anclajes, Sección y
+  Fondo), validación local con los textos del motor, el Lienzo (perfil con el bulbo coloreado por estrato y presiones
+  apiladas), las tablas de Resultados, el resumen sin FS global, el CSV de cargas y el diálogo del puente. Seis ejemplos
+  publicados en «Archivo ▸ Ejemplo publicado ▸ Muro continuo anclado» (FHWA ej. 1, Das ej. 9.5, NYSDOT ap. F, Das ej. 10.3,
+  USS p. 116 y Caltrans 10-2) y como casos de verificación (E a J, 24 comprobaciones). **No hay informe PDF** para la 0.3.
+  La wheel de Python agrega las pruebas de `anchored_wall` y el tipo en su README (cinco tipos).
+- **Guía del muro continuo anclado (MB3-E)**: la Parte II de [`docs/muro-anclado.md`](docs/muro-anclado.md) (alcance,
+  formato campo por campo, método, informe, avisos, errores, ejemplos, verificación, puente y web), la subsección de
+  [`docs/limitaciones.md`](docs/limitaciones.md) y la sección de [`docs/verificacion.md`](docs/verificacion.md); el
+  validador `validar_ejemplos_muro.py` comprueba sus fragmentos.
 - **Interfaz**: `ogs wall <documento>` (informe JSON; `--csv` escribe la tabla del tipo, RFC 4180); un documento no válido
   sale con código 2 y `InvalidDocument: <ruta>: <mensaje>`. En Python, `opengeoslide.wall_design(doc)`,
   `wall_design_json(text)` y `wall_version()`, con `ValueError` `InvalidDocument: <ruta>: <mensaje>`. El crate

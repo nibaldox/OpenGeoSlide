@@ -5,7 +5,10 @@
 //! dispatches by `wall.type`: the soldier pile runs `design::run`; the three types of version 0.2 run `part2`, which
 //! reads the calculation modules (`earth`, `seismic`, `retaining`, `sheet_pile`). The calculation modules of the
 //! first part (`pressure`, `anchors`, `pile`, `design`, `sweep`) are used as they are.
+//! The `anchored_wall` of version 0.3 (contract MB3) runs `anchored`, its own module: it does not use or change the
+//! calculation of the 0.1 and the 0.2 (§0.3 of the contract).
 
+pub mod anchored;
 pub mod anchors;
 pub mod catalog;
 pub mod csv;
@@ -26,7 +29,8 @@ mod part2;
 
 pub use error::WallError;
 pub use model::{
-    Document, EarthThrustDocument, RetainingDocument, SheetPileDocument, SoldierPileDocument,
+    AnchoredDocument, Document, EarthThrustDocument, RetainingDocument, SheetPileDocument,
+    SoldierPileDocument,
 };
 pub use report::Output;
 
@@ -56,6 +60,10 @@ pub fn design(doc: &Document) -> Result<Output, WallError> {
         Document::CantileverSheetPile(wall) => {
             wall.validate()?;
             Ok(Output::SheetPile(part2::sheet_pile(wall)?))
+        }
+        Document::AnchoredWall(wall) => {
+            wall.validate()?;
+            Ok(Output::Anchored(anchored::run(wall)?))
         }
     }
 }

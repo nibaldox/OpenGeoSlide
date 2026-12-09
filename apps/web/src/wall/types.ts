@@ -3,15 +3,18 @@
 // y `reportKind(report)`. Sin lógica de cálculo: el motor (ogs_wall_wasm) es la autoridad. Las guardas comprueban la
 // forma del informe, no sus cifras.
 
+import type { AnchoredReport, AnchoredWarningCode } from './anchored/types03';
+
 // ── Tipos de muro ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Los cuatro valores de `wall.type` (el primero es la Parte 1; los otros tres, la versión 0.2). */
-export type WallKind = 'soldier_pile_lagging' | 'cantilever_retaining' | 'earth_thrust' | 'cantilever_sheet_pile';
+/** Los cinco valores de `wall.type`: la Parte 1, los tres de la 0.2 y `anchored_wall` (0.3, cuyo código vive en el chunk diferido `wall/anchored/`). */
+export type WallKind = 'soldier_pile_lagging' | 'cantilever_retaining' | 'earth_thrust' | 'cantilever_sheet_pile' | 'anchored_wall';
 export const WALL_KINDS: readonly WallKind[] = [
   'soldier_pile_lagging',
   'cantilever_retaining',
   'earth_thrust',
   'cantilever_sheet_pile',
+  'anchored_wall',
 ];
 
 // ── Documento ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -275,7 +278,9 @@ export type WallWarningCode =
   | 'surcharge_not_in_seismic'
   | 'base_contact_lost'
   | 'kramer_resultant_convention'
-  | 'seismic_resultant_outside_wall';
+  | 'seismic_resultant_outside_wall'
+  // 0.3 (`anchored_wall`): A, B, C y D, y el de la inclinación de E9 E-8 (`wall/anchored/types03.ts`).
+  | AnchoredWarningCode;
 export type WallAssumptionKind = 'given' | 'assumption' | 'method' | 'reference';
 
 export interface WallAssumption {
@@ -536,8 +541,8 @@ export interface WallSheetPileReport {
   warnings: WallWarning[];
 }
 
-/** Informe de cualquiera de los cuatro tipos. `reportKind` dice cuál es. */
-export type WallAnyReport = WallReport | WallRetainingReport | WallEarthThrustReport | WallSheetPileReport;
+/** Informe de cualquiera de los cinco tipos. `reportKind` dice cuál es entre los cuatro primeros; el de `anchored_wall` lo reconoce `isAnchoredReport` (`anchored/types03.ts`). */
+export type WallAnyReport = WallReport | WallRetainingReport | WallEarthThrustReport | WallSheetPileReport | AnchoredReport;
 
 // ── Guarda ──────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -12,7 +12,9 @@
 
 use std::fmt::Write;
 
-use crate::report::{Alternative, Output, Reason, Report, SheetPileBlock, StabilityReport};
+use crate::report::{
+    Alternative, AnchoredReport, Output, Reason, Report, SheetPileBlock, StabilityReport,
+};
 use crate::retaining::Case;
 use crate::seismic::{SeismicRow, SeismicStatus, SeismicTable};
 
@@ -85,6 +87,23 @@ pub const SEISMIC_HEADER: [&str; 10] = [
 /// Cabecera del diagrama de la tablestaca (P2.6, §3 de X12).
 pub const DIAGRAM_HEADER: [&str; 2] = ["depth", "net_pressure"];
 
+/// Cabecera de las cargas del muro continuo anclado (MB3 §3): las columnas de la ola A y, al final, las de la B
+/// (MB3-E3). La ola C no agrega columnas.
+pub const ANCHORED_HEADER: [&str; 12] = [
+    "row",
+    "depth",
+    "tributary_load",
+    "hinge_load",
+    "inclination",
+    "spacing",
+    "design_load",
+    "unbonded_length",
+    "bond_length",
+    "anchor_length",
+    "strands",
+    "feasible",
+];
+
 /// La tabla de alternativas del informe del muro berlinés, en RFC 4180 (ver el módulo).
 pub fn alternatives_csv(report: &Report) -> String {
     let rows: Vec<&Alternative> = match &report.optimization {
@@ -107,6 +126,7 @@ pub fn output_csv(output: &Output) -> String {
         Output::Retaining(report) => retaining_cases_csv(&report.stability),
         Output::EarthThrust(report) => seismic_csv(&report.seismic),
         Output::SheetPile(report) => diagram_csv(&report.sheet_pile),
+        Output::Anchored(report) => anchored_loads_csv(report),
     }
 }
 
@@ -137,6 +157,44 @@ pub fn diagram_csv(block: &SheetPileBlock) -> String {
     for [depth, pressure] in block.diagram {
         push_record(&mut out, &[num(depth), num(pressure)]);
     }
+    out
+}
+
+/// Las cargas del muro continuo anclado (MB3 §3 y MB3-E3): una fila por anclaje (`row` desde 1) y una última, `seal`, con
+/// la profundidad `H` y la reacción del sello. Las columnas del diseño de la fila (ola B) van al final; la fila `seal`
+/// las deja vacías.
+pub fn anchored_loads_csv(report: &AnchoredReport) -> String {
+    let loads = &report.loads;
+    let mut out = String::new();
+    push_record(&mut out, &names(&ANCHORED_HEADER));
+    let rows = loads.tributary.anchors.len();
+    for (i, design) in report.rows.iter().enumerate() {
+        push_record(
+            &mut out,
+            &[
+                (i + 1).to_string(),
+                num(loads.supports[i]),
+                num(loads.tributary.anchors[i]),
+                num(loads.hinge.anchors[i]),
+                num(design.inclination),
+                num(design.spacing),
+                num(design.design_load),
+                num(design.unbonded_length),
+                num(design.bond_length),
+                num(design.anchor_length),
+                strand(design.strands),
+                flag(design.feasible),
+            ],
+        );
+    }
+    let mut seal = vec![
+        "seal".to_string(),
+        num(loads.supports[rows]),
+        num(loads.tributary.seal),
+        num(loads.hinge.seal),
+    ];
+    seal.resize(ANCHORED_HEADER.len(), String::new());
+    push_record(&mut out, &seal);
     out
 }
 

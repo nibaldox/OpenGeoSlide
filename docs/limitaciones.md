@@ -1673,7 +1673,7 @@ réplicas independientes con semillas distintas.
 Los muros tienen su formato propio, `.ogw.json` (no es el talud `.ogs.json`), y su informe trae siempre el aviso
 `structural_checks_not_covered`. Véanse el muro berlinés en [`muro-anclado.md`](muro-anclado.md) y los tres tipos de la
 v0.2 en [`empujes-y-muros.md`](empujes-y-muros.md). Aquí están los límites que no están en esos documentos, con su
-motivo.
+motivo. El muro continuo anclado de la v0.3 (Parte II de `muro-anclado.md`) tiene su subsección al final de esta sección.
 
 ### El diseño no cubre lo que el informe no revisa
 
@@ -1730,6 +1730,75 @@ Con `optimization`, el óptimo es el mejor punto de una grilla de separaciones e
 de 2,0 a 3,6 m y de 10° a 30° del caso sintético S1, el óptimo es 3,4 m y 15°, con una brecha de 4,6 % frente a la
 segunda alternativa; el óptimo es el de esa grilla. Un empate a menos de 0,5 % sale como
 `optimum_near_tie`.
+
+### Muro continuo anclado (`.ogw.json` v0.3)
+
+La guía es la [Parte II de `muro-anclado.md`](muro-anclado.md#parte-ii--muro-continuo-anclado-v03). El informe de un
+`anchored_wall` trae siempre `embedment_not_checked`, `stability_below_subgrade_not_checked` y
+`structural_checks_not_covered`. Estos son los límites, con su motivo.
+
+- **El fondo: solo `basal`, solo el levantamiento.** La revisión del fondo es la de Das y Chang (ec. 10.16), Terzaghi o
+  Bjerrum y Eide, en tensiones totales y con `c_u` en los estratos que cruza el mecanismo. No cubre el sifonamiento en
+  arena ni las superficies profundas (GEC 4, p. 105), y un `Ns > 4` solo avisa (`basal_ns_above_4`). El FS depende de la
+  convención del agua: con el agua del lado excavado a igual nivel que la napa, USS p. 116 da 2,05 (el libro); con la
+  excavación agotada, el mismo caso da 1,281 y queda bajo el mínimo (la prueba `mb3d_basal_published` fija las dos). Con
+  `basal`, el aviso `stability_below_subgrade_not_checked` lo dice: el bloque cubre solo el levantamiento del fondo.
+- **El empotramiento no se verifica.** `wall.embedment` es `none` o `given` (un largo que el usuario da y que solo usa el
+  puente al talud). No hay Broms ni equilibrio libre (`free_earth`, `rock_socket`) en los muros continuos, y el motor
+  rechaza cualquier otro valor con su ruta.
+- **La envolvente aparente no vale bajo el sello (GEC 4, p. 60).** Si la superficie crítica de falla pasa bajo la excavación,
+  la envolvente subestima el empuje. GEC 4 no fija una regla única para estratos de rigidez muy distinta: el motor aplica
+  una convención (`1,3·ΣP_R,i`, con γ′ bajo la napa, repartida en el trapecio de la fig. 24) y la declara en `assumptions`.
+  La sobrecarga (`K·q`) y el agua neta se suman aparte, y el agua es hidrostática sin flujo, con la excavación agotada por
+  omisión: un límite superior conservador (GEC 4 §5.2.9, pp. 62-63, da menos con flujo).
+- **La estabilidad global solo sale con el puente.** `ogs wall`, `opengeoslide.wall_design` y el WASM no la calculan: la
+  web arma un talud 0.10 («Revisar la estabilidad global…») y lo corre con el motor de taludes. `basal` no la reemplaza.
+- **`θ < 10°`.** La 0.3 admite `0 ≤ θ ≤ 45` y, con una fila de `θ < 10°`, avisa `anchor_inclination_below_practice` (por
+  fila; no cambia la factibilidad). La regla del recubrimiento (MB3-15) no tiene tope: FHWA ej. 1 con `θ = 1°` pide un tramo
+  libre de 110,35 m, y con `θ = 0,14°`, de 814,26 m, y las dos filas salen factibles. Con una inclinación casi horizontal, el
+  tramo libre que sale es una señal de que el diseño no es práctico, no un resultado utilizable. La 0.3 acepta `θ = 0`: el
+  recubrimiento es entonces la profundidad de la cabeza, sin corrección.
+- **La viga continua tiene apoyos rígidos.** Si una reacción sale negativa (`continuous_beam_uplift`), el modelo no
+  representa un muro que se despega: es física de los apoyos rígidos y aparece cuando el último tramo es corto contra el
+  sello o junto a un tramo largo (en 36 de los 80 documentos del fixture `mb3_proto_fixture_wall.json`, que son datos
+  generados, no casos de obra). Las cargas de diseño de los anclajes son las tributarias; la viga solo da el momento. Con
+  `|R_mín| > Σp` el aviso lo dice, y la separación de las filas hay que revisarla.
+- **La sección.** La 0.3 no conoce el diámetro del pilote: con pilotes secantes elige el perfil solo por el módulo
+  resistente (`profile_fit_not_checked`). Con tablestaca da el módulo requerido por metro, sin catálogo; con muro pantalla
+  da el momento y el cortante por metro, sin armadura ni espesor (`structural_design_not_covered`). No se revisa el corte de
+  la sección ni las etapas constructivas, el pandeo, las deformaciones o el sismo.
+- **Campos que el motor acepta y no usa en el informe.** `wall.shear_capacity` y `wall.embedment` los usa solo el puente.
+- **El puente al talud.**
+  - **El muro no es una franja rígida.** Es una `sheet_pile` vertical y pasiva, sin espesor, con una fuerza horizontal
+    **uniforme** por metro de muro. El contrato (E6 D-3) mide −1,4 % de FS frente a la franja rígida de 0,6 m del puente de la
+    0.9 en FHWA ej. 1, y lo acepta por quedar del lado seguro; es una medida de un solo caso.
+  - **El cortante requerido no es una capacidad.** Es el menor `F` uniforme que da el FS objetivo (1,3 por omisión), con FS
+    que no decrece con `F`. Si no hay cota (por ejemplo, con `D = 0`), el resultado es `unreachable`, con el FS máximo, y no
+    se abre ningún talud.
+  - **Resistencia y superficie.** Drenada con `c′ = 0` por omisión (o no drenada con `undrained_strength`); la superficie es
+    circular de entrada y salida, con Bishop, Spencer y Morgenstern-Price. Con una superficie no circular el FS puede ser
+    menor (véase [«Búsqueda circular y no circular»](#búsqueda-circular-y-no-circular)).
+  - **Cuánto tarda.** Con la malla 30³ del diálogo, el cortante requerido tardó de 11 a 16 s medidos en el navegador (con FHWA
+    y con un caso de tres filas y napa), en un proceso aparte y cancelable. El motor de taludes corre en el navegador del
+    usuario: el tiempo depende del equipo.
+  - **Las cifras del puente de la documentación son de la búsqueda gruesa de las pruebas** (130,47 kN/m con una malla 8 × 8 × 8,
+    FHWA ej. 1 de un estrato). Con la malla 30³ del diálogo no hay un valor medido aquí: el cortante requerido depende de la
+    malla, y la bisección lo da a 1 kN/m.
+- **No hay informe PDF.** «Informe PDF» queda deshabilitado con la 0.3 (MB3-E9 E-2), y tampoco hay figura de la viga (M y V)
+  ni dibujo de la sección: sus cifras están en las tablas de «Resultados» y en el CSV de cargas.
+- **Lo que la web no hace todavía.**
+  - «Agregar la sección» solo se ofrece con pilotes secantes; con tablestaca o muro pantalla el formulario avisa que la
+    sección de perfiles armados no aplica, aunque el motor sí da el módulo por metro o el momento y el cortante.
+  - No hay etapas constructivas ni empotramiento por equilibrio (`free_earth`), ni barrido de alternativas: la 0.3 calcula un
+    diseño por documento.
+  - El diálogo del puente no cambia la malla ni los métodos de la búsqueda, ni el material del muro.
+  - El WASM del navegador puede diferir del CLI en el último dígito de un número (la libm de `wasm32`; contrato, MB3-E8).
+- **Cohesión.** `c′ = 0` en todos los estratos: el método aparente es para suelos sin cohesión. La resistencia no drenada
+  entra solo en `basal` y en el puente no drenado.
+- **Verificación.** Los seis casos publicados comparan presiones, cargas y el FS del fondo, no el empotramiento ni la
+  estabilidad global; GEC 4 ej. 2, GEC 4 ap. C y USS 1984 son pruebas unitarias de la viga y de las cargas, no documentos.
+  Las cifras están en [`verificacion.md`](verificacion.md#muro-continuo-anclado-ogwjson-v03). La regresión privada contra una
+  segunda implementación no está en el repositorio.
 
 ## Estabilidad global desde el muro
 

@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import { NO_VALUE, type ValueRow } from './format';
-import { Sym, ValueTable } from './Results';
+import { SourceText, Sym, ValueTable } from './Results';
 import { WarningList, Label, ScrollRegion, Sub, type FieldLink } from './labels';
 import { equationBody, methodName } from './methods';
 import {
@@ -95,7 +95,7 @@ function HypothesisTable({ assumptions }: { assumptions: readonly WallAssumption
                 </td>
                 <td>{row.kind}</td>
                 <td className="wall-source">
-                  <Sub text={row.source} />
+                  <SourceText text={row.source} />
                 </td>
               </tr>
             ))}

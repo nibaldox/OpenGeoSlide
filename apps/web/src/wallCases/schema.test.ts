@@ -9,10 +9,29 @@ import { summarizeDocument } from './summary';
 const entries = loadWallCases();
 
 describe('los casos publicados', () => {
-  it('son los cuatro de MB-E28, con 13, 6, 14 y 7 checks (40 en total)', () => {
-    expect(entries.map((e) => e.wallCase.id)).toEqual(['muro-a-fhwa-ejemplo-1', 'muro-b-kramer-11-1', 'muro-c-das-tablestaca', 'muro-d-craig-6-4']);
-    expect(entries.map((e) => e.wallCase.checks.length)).toEqual([13, 6, 14, 7]);
-    expect(entries.reduce((n, e) => n + e.wallCase.checks.length, 0)).toBe(40);
+  it('son los cuatro de MB-E28 y los seis de la 0.3 (MB3-E9 E-7), con 13, 6, 14, 7, 12, 2, 2, 1, 1 y 6 checks (64 en total)', () => {
+    expect(entries.map((e) => e.wallCase.id)).toEqual([
+      'muro-a-fhwa-ejemplo-1',
+      'muro-b-kramer-11-1',
+      'muro-c-das-tablestaca',
+      'muro-d-craig-6-4',
+      'muro-e-fhwa-ej1-03',
+      'muro-f-das-9-5',
+      'muro-g-nysdot',
+      'muro-h-das-10-3',
+      'muro-i-uss-p116',
+      'muro-j-caltrans-10-2',
+    ]);
+    expect(entries.map((e) => e.wallCase.checks.length)).toEqual([13, 6, 14, 7, 12, 2, 2, 1, 1, 6]);
+    expect(entries.reduce((n, e) => n + e.wallCase.checks.length, 0)).toBe(64);
+  });
+
+  it('los seis de la 0.3 apuntan a su documento mb3e_ y es anchored_wall 0.3', () => {
+    for (const e of entries.slice(4)) {
+      expect(e.wallCase.document).toMatch(/\/mb3e_[a-z0-9_]+\.ogw\.json$/);
+      const doc = JSON.parse(e.documentText as string) as { version: string; wall: { type: string } };
+      expect([doc.version, doc.wall.type]).toEqual(['0.3', 'anchored_wall']);
+    }
   });
 
   it.each(entries.map((e) => [e.wallCase.id, e] as const))('%s valida contra el esquema', (_id, e) => {
@@ -95,7 +114,13 @@ describe('formato y resumen', () => {
   });
   it('el resumen da el tipo en español y los datos de cada documento', () => {
     const tipos = entries.map((e) => summarizeDocument(e.documentText as string).type);
-    expect(tipos).toEqual(['Muro berlinés anclado', 'Empuje sísmico', 'Tablestaca en voladizo', 'Muro en voladizo']);
+    expect(tipos).toEqual([
+      'Muro berlinés anclado',
+      'Empuje sísmico',
+      'Tablestaca en voladizo',
+      'Muro en voladizo',
+      ...Array<string>(6).fill('Muro continuo anclado'),
+    ]);
     const craig = summarizeDocument(entries[3]?.documentText as string);
     expect(craig.lines.join('|')).toContain('Sobrecarga uniforme q: 10 kPa');
     expect(summarizeDocument('no es json')).toEqual({ type: 'Tipo de muro desconocido', lines: [] });

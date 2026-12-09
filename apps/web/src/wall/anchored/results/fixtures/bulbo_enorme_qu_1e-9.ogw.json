@@ -1,0 +1,97 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "bulbo-enorme-qu-1e-9",
+    "title": "Bulbo enorme (qu_1e-9)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "secant_pile",
+    "height": 10.0,
+    "profile_spacing": 2.5,
+    "embedment": {
+      "method": "given",
+      "depth": 3.0
+    },
+    "shear_capacity": 150
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "relleno",
+        "top_depth": 0.0,
+        "unit_weight": 18.0,
+        "unit_weight_sat": 20.0,
+        "friction_angle": 30.0,
+        "cohesion": 0.0,
+        "undrained_strength": 40
+      },
+      {
+        "name": "arena",
+        "top_depth": 4.0,
+        "unit_weight": 19.0,
+        "unit_weight_sat": 21.0,
+        "friction_angle": 34.0,
+        "bond_ultimate_transfer": 120.0,
+        "bond_allowed": true,
+        "undrained_strength": 40
+      }
+    ],
+    "water": {
+      "table_depth": 5.0,
+      "excavation_depth": 8.0,
+      "unit_weight": 9.81
+    },
+    "surcharge": {
+      "pressure": 10.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 2.0
+      },
+      {
+        "depth": 5.0,
+        "inclination": 20.0,
+        "spacing": 2.0
+      },
+      {
+        "depth": 8.0
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 1e-09,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5,
+    "plane_phi": "min"
+  },
+  "structure": {
+    "steel_yield": 345.0,
+    "allowable_ratio": 0.55,
+    "catalog": "builtin_w_shapes"
+  },
+  "basal": {
+    "method": "das_chang",
+    "width": 12,
+    "length": 30,
+    "condition": "temporary"
+  }
+}

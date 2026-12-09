@@ -54,8 +54,9 @@ fn wall_version() -> &'static str {
     ogs_wall::VERSION
 }
 
-/// Designs a wall (`.ogw.json` as a JSON string in, JSON report out): the four types of the
-/// format 0.1 and 0.2, through `ogs_wall::design_json`.
+/// Designs a wall (`.ogw.json` as a JSON string in, JSON report out): the types of the
+/// format 0.1, 0.2 and 0.3 (the anchored soldier pile, the cantilever wall, the earth thrust, the
+/// cantilever sheet pile and the continuous anchored wall), through `ogs_wall::design_json`.
 ///
 /// Raises `ValueError` when the document is rejected (`InvalidDocument: <ruta>: <mensaje>` or
 /// `Json: ...`) and `RuntimeError` when the engine panics, as `analyze_json` does.

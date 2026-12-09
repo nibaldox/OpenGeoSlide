@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WALL_EXAMPLES } from './examples';
 import { KIND_TITLES } from './form02';
-import { bridgeNoticeText, newDocumentText, wallStart } from './start';
+import { bridgeNoticeText, freshNotice, newDocumentText, wallStart } from './start';
 import { missingFields } from './state/steps';
 import { getAt } from './form';
 import { wallKind } from './types';
@@ -132,5 +132,36 @@ describe('wallStart desde un talud (MB-E24.4)', () => {
     expect(bridgeNoticeText({ ...base, copied: 6, notCarried: ['sismo'] }, 2)).toBe('Muro creado desde el talud «X»: se copiaron 6 datos. No se trasladó: sismo. Complete los 2 datos que faltan.');
     expect(bridgeNoticeText({ ...base, copied: 6, kvConverted: true, notCarried: ['a', 'b', 'c'] }, 1)).toContain('(en el muro, positivo hacia arriba). No se trasladaron: a, b y c. Complete el dato que falta.');
     expect(bridgeNoticeText({ ...base, copied: 6, notCarried: [] }, 0)).not.toContain('No se trasladó');
+  });
+});
+
+// MB3-E15 E15-1: el aviso de un documento nuevo se mantiene al día con los datos que faltan mientras sea el aviso visible.
+describe('aviso de documento nuevo al día (MB3-E15 E15-1)', () => {
+  it('con 0 datos que faltan, dice que no falta ninguno y manda a «Calcular»', () => {
+    expect(newDocumentText('cantilever_retaining', 0)).toBe('No falta ningún dato: pulse «Calcular».');
+    expect(newDocumentText('anchored_wall', 0)).toBe('No falta ningún dato: pulse «Calcular».');
+    expect(newDocumentText('cantilever_retaining', 1)).toContain('Complete el dato que falta');
+  });
+
+  it('wallStart de un documento nuevo (de cualquier tipo) anota de qué tipo es el aviso; los demás arranques no', () => {
+    for (const newKind of ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'] as const) {
+      expect(wallStart({ newKind }).newKind, newKind).toBe(newKind);
+    }
+    expect(wallStart({ newKind: 'anchored_wall' }).newKind).toBe('anchored_wall');
+    expect(wallStart({ text: craig.text, fileName: 'a.ogw.json' }).newKind).toBeUndefined();
+    expect(wallStart(undefined).newKind).toBeUndefined();
+  });
+
+  it('freshNotice reescribe el aviso con el N de ahora solo si el visible es el del documento nuevo del mismo tipo', () => {
+    const shown = newDocumentText('cantilever_sheet_pile', 4);
+    const fresh = { kind: 'cantilever_sheet_pile', text: shown } as const;
+    expect(freshNotice(shown, fresh, 'cantilever_sheet_pile', 3)).toBe(newDocumentText('cantilever_sheet_pile', 3));
+    expect(freshNotice(shown, fresh, 'cantilever_sheet_pile', 1)).toContain('Complete el dato que falta');
+    expect(freshNotice(shown, fresh, 'cantilever_sheet_pile', 0)).toBe('No falta ningún dato: pulse «Calcular».');
+    // Otro aviso lo reemplaza como hoy; otro tipo de documento o sin anotación, el texto queda como está.
+    expect(freshNotice('Documento abierto: a.ogw.json.', fresh, 'cantilever_sheet_pile', 0)).toBe('Documento abierto: a.ogw.json.');
+    expect(freshNotice(shown, fresh, 'earth_thrust', 0)).toBe(shown);
+    expect(freshNotice(shown, null, 'cantilever_sheet_pile', 0)).toBe(shown);
+    expect(freshNotice(null, fresh, 'cantilever_sheet_pile', 0)).toBeNull();
   });
 });

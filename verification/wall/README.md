@@ -44,3 +44,17 @@ El fixture trae ocho bloques y la última línea de la salida es `47/47 comproba
 - **Documentos `.ogw.json` v0.2** en `crates/ogs-wall/tests/data/`, uno por bloque. `test_oraculo_mb2.py` comprueba
   que sus entradas son las del bloque, que los cuatro bloques heredados no cambian (sha256) y que el fixture se
   regenera byte a byte.
+
+## Parte 3: muro continuo anclado (0.3)
+
+`oraculo_mb3.py` reúne las cifras publicadas de los seis casos 0.3 (FHWA ej. 1, Das 9.5, NYSDOT GDP-11 ap. F, Das 10.3,
+USS p. 116 y Caltrans 10-2): cada una con su valor, la tolerancia de las pruebas del motor, la ruta de su valor en el informe de
+`ogs wall` y la fuente con su página. `tools/gen_cases.py` lo lee y genera `cases/*.json`; `test_oraculo_mb3.py` lo comprueba.
+
+```
+env -u PYTHONPATH -u PYTHONHOME python3 verification/wall/oraculo_mb3.py --out "$TMPDIR/oraculo_mb3.json"
+```
+
+Los documentos son `crates/ogs-wall/tests/data/mb3e_*.ogw.json` (copia byte a byte en `apps/web/src/wall/examples/`);
+`tools/test_mb3e_documentos.py` fija que son los datos de `mb3a_*` y de `prototypes/test_mb3_basal_proto.py` y, con el CLI
+(`OGS_BIN`), que cada cifra cumple su tolerancia. Solo cifras y páginas: ningún texto de los libros.

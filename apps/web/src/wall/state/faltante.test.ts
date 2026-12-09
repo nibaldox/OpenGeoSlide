@@ -11,6 +11,9 @@ import { WALL_KINDS, type WallKind } from '../types';
 import { missingFields } from './steps';
 import { wallStepStates } from './stepStates';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 const errors = (kind: WallKind, doc: Doc): string[] =>
   Object.entries(wallStepStates(kind, doc, validateDocument(doc)))
     .filter(([, s]) => s.status === 'error')
@@ -29,13 +32,13 @@ const slope = {
 } as unknown as ModelDoc;
 
 describe('el faltante no es un error (MB-E26.4)', () => {
-  it.each(WALL_KINDS)('%s: el esqueleto del tipo no deja ningún paso en error', (kind) => {
+  it.each(CORE_KINDS)('%s: el esqueleto del tipo no deja ningún paso en error', (kind) => {
     const doc = skeletonOf(kind);
     expect(missingFields(kind, doc).length).toBeGreaterThan(0);
     expect(errors(kind, doc)).toEqual([]);
   });
 
-  it.each(WALL_KINDS)('%s: el muro creado desde un talud no deja ningún paso en error', (kind) => {
+  it.each(CORE_KINDS)('%s: el muro creado desde un talud no deja ningún paso en error', (kind) => {
     const result = slopeToWall(slope, kind);
     const seed = bridgeSeed(slope, result);
     expect(seed, `el corte de prueba no debe bloquear ${kind}`).not.toBeNull();
@@ -46,7 +49,7 @@ describe('el faltante no es un error (MB-E26.4)', () => {
   it('causa: la validación local ya no da incidencia por un dato que falta (interface sin razón ni ángulo, teorías vacías, γ_sat, torón)', () => {
     // Antes del arreglo, `validateDocument(skeletonOf('cantilever_retaining'))` daba tres incidencias (form02.ts, `frictionPairAt` dos
     // veces y `retainingAt`), y `wallStepStates` pone en `error` el paso de toda incidencia: «Interfaz y pasivo» salía rojo con «Faltan 2 datos».
-    for (const kind of WALL_KINDS) expect(validateDocument(skeletonOf(kind)), kind).toEqual([]);
+    for (const kind of CORE_KINDS) expect(validateDocument(skeletonOf(kind)), kind).toEqual([]);
   });
 
   describe('un valor inválido sigue en rojo', () => {

@@ -1,0 +1,62 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3e-nysdot-gdp11",
+    "title": "NYSDOT GDP-11, ap. F: arena con la napa en el dragado",
+    "notes": "NYSDOT, GDP-11, rev. 4 (2015), ap. F, ejemplo en SI, pp. F-3 a F-5."
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 6.7
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "suelo granular (retenido)",
+        "top_depth": 0.0,
+        "unit_weight": 19.0,
+        "friction_angle": 32.0,
+        "cohesion": 0.0
+      },
+      {
+        "name": "suelo granular (bajo el dragado)",
+        "top_depth": 6.7,
+        "unit_weight": 19.0,
+        "friction_angle": 32.0,
+        "cohesion": 0.0
+      }
+    ],
+    "water": {
+      "table_depth": 6.7,
+      "excavation_depth": 6.7,
+      "unit_weight": 9.81
+    },
+    "surcharge": {
+      "pressure": 16.75,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.2
+      }
+    ],
+    "inclination": 0.0,
+    "spacing": 1.0,
+    "tendon": {
+      "type": "bar"
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "min_cover": 0.0
+  }
+}

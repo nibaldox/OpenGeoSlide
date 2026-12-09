@@ -4,7 +4,7 @@ import type { WallAnyReport, WallRetainingReport } from '../types';
 import { hudInStage, stageFor } from './stage';
 import { fsText } from '../format';
 import { caseRows } from '../results02';
-import { wallRunStatus } from './status';
+import { canCalculate, wallRunStatus } from './status';
 import type { WallRun } from './types';
 import { realReport } from './testReports';
 
@@ -20,7 +20,7 @@ describe('chip de estado (sin el motor)', () => {
     expect(wallRunStatus({ kind: 'running', revision: 1 }, true)).toMatchObject({ text: 'Calculando…', tone: 'accent' });
     expect(wallRunStatus({ kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } }, true)).toMatchObject({
       text: 'Error de cálculo',
-      tone: 'danger',
+      tone: 'nok',
     });
   });
 
@@ -57,8 +57,40 @@ describe('chip de estado con datos que faltan (MB-E23.2)', () => {
     expect(wallRunStatus({ kind: 'running', revision: 1 }, true, ['Título'])).toMatchObject({ text: 'Calculando…', tone: 'accent' });
     expect(wallRunStatus({ kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } }, true, ['Título'])).toMatchObject({
       text: 'Error de cálculo',
-      tone: 'danger',
+      tone: 'nok',
     });
+  });
+});
+
+// MB3-E15 E15-3: las incidencias locales de la 0.3 (`validateLocal03`) ponen el chip en «N incidencias» (`nok`) con las
+// primeras rutas en el título. Precedencia: calculando > resultado vigente > error vigente > resultados desactualizados (resultado
+// o error) > incidencias locales > datos faltantes > listo.
+describe('chip de estado con incidencias locales (MB3-E15 E15-3)', () => {
+  const paths = ['anchors.rows[1].depth', 'wall.height', 'ground.strata[0].phi'];
+  const err: WallRun = { kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } };
+  it('sin resultado vigente: «N incidencias» (o «1 incidencia») con tono nok', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, [], paths)).toMatchObject({ text: '3 incidencias', tone: 'nok' });
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [paths[0]!])).toMatchObject({ text: '1 incidencia', tone: 'nok' });
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [])).toMatchObject({ text: 'Listo para calcular', tone: 'neutral' });
+  });
+  it('el título lista las primeras rutas y, con más, «y N más»', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, [], paths).title).toBe('Incidencias: anchors.rows[1].depth, wall.height, ground.strata[0].phi');
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [...paths, 'a.b', 'c.d']).title).toBe('Incidencias: anchors.rows[1].depth, wall.height, ground.strata[0].phi y 2 más');
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [paths[0]!]).title).toBe('Incidencia: anchors.rows[1].depth');
+  });
+  it('mandan sobre los datos que faltan', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Título'], paths).text).toBe('3 incidencias');
+  });
+  it('un resultado o un error de otra versión (desactualizados) mandan sobre ellas', () => {
+    expect(wallRunStatus(ok({} as WallAnyReport), false, [], paths).text).toBe('Resultados desactualizados');
+    expect(wallRunStatus(err, false, [], paths).text).toBe('Resultados desactualizados');
+  });
+  it('un error vigente y calculando mandan sobre ellas', () => {
+    expect(wallRunStatus(err, true, [], paths).text).toBe('Error de cálculo');
+    expect(wallRunStatus({ kind: 'running', revision: 1 }, true, [], paths).text).toBe('Calculando…');
+  });
+  it('un resultado vigente manda sobre ellas', () => {
+    expect(wallRunStatus(ok({} as WallAnyReport), true, [], paths).text).toBe('Calculado');
   });
 });
 
@@ -135,5 +167,32 @@ describe('hueco de la figura con el HUD', () => {
       x1: 400,
       y1: 150,
     });
+  });
+});
+
+// MB3-E16 E16-2 (C4-H2): con la 0.3 y el módulo diferido sin cargar el chip no puede decir «Listo para calcular» ni «Faltan N datos» (aún no hay con qué
+// contarlos) y «Calcular» no corre. Precedencia: calculando > cargando el módulo > lo demás de E15.
+describe('chip de estado mientras carga el módulo de la 0.3 (MB3-E16 E16-2)', () => {
+  const err: WallRun = { kind: 'error', revision: 1, fatal: false, view: { kind: 'text', message: 'x' } };
+  const loading = { text: 'Cargando el muro anclado…', tone: 'accent', title: 'Se está cargando el editor del muro continuo anclado' };
+  it('cargando: «Cargando el muro anclado…», tono accent y el título del contrato', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true, [], [], true)).toEqual(loading);
+  });
+  it('calculando manda sobre cargando; cargando manda sobre error, desactualizado, incidencias y datos que faltan', () => {
+    expect(wallRunStatus({ kind: 'running', revision: 1 }, true, [], [], true)).toMatchObject({ text: 'Calculando…', tone: 'accent' });
+    expect(wallRunStatus(err, true, ['Título'], ['wall.height'], true)).toEqual(loading);
+    expect(wallRunStatus(err, false, ['Título'], ['wall.height'], true)).toEqual(loading);
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Título'], ['wall.height'], true)).toEqual(loading);
+    expect(wallRunStatus(ok({} as WallAnyReport), false, [], [], true)).toEqual(loading);
+  });
+  it('sin cargar nada (el berlinés, la 0.2 o la 0.3 con el módulo) no cambia', () => {
+    expect(wallRunStatus({ kind: 'idle' }, true)).toMatchObject({ text: 'Listo para calcular' });
+    expect(wallRunStatus({ kind: 'idle' }, true, ['Título'], [], false)).toMatchObject({ text: 'Falta 1 dato' });
+  });
+  it('«Calcular» (y Ctrl+Intro) no corre mientras calcula, con borradores inválidos ni mientras carga el módulo', () => {
+    expect(canCalculate({ kind: 'idle' }, 0, false)).toBe(true);
+    expect(canCalculate({ kind: 'idle' }, 0, true)).toBe(false);
+    expect(canCalculate({ kind: 'idle' }, 1, false)).toBe(false);
+    expect(canCalculate({ kind: 'running', revision: 1 }, 0, false)).toBe(false);
   });
 });

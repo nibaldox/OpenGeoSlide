@@ -11,6 +11,7 @@ export const KIND_TITLES: Record<WallKind, string> = {
   cantilever_retaining: 'Muro en voladizo',
   earth_thrust: 'Empuje sísmico',
   cantilever_sheet_pile: 'Tablestaca en voladizo',
+  anchored_wall: 'Muro continuo anclado',
 };
 
 /** Valores por omisión del contrato P2.5 (no se escriben en el documento; el formulario los muestra). */
@@ -102,6 +103,9 @@ export function skeletonOf(kind: WallKind): Doc {
         ground: { soil: {}, water: 'none' },
         design: { theory: 'rankine' },
       };
+    case 'anchored_wall':
+      // Esqueleto mínimo del núcleo (solo el tipo y la versión): el completo, con lo que el formulario pide, lo da `AnchoredModule.skeleton()` del chunk diferido.
+      return { ...base, version: '0.3', wall: { type: kind } };
   }
 }
 
@@ -303,7 +307,7 @@ export function validateLocal02(doc: Doc, kind: Kind02): Issue[] {
   return out;
 }
 
-/** Validación del documento de cualquier tipo: la Parte 1 con form.ts, y los tres tipos nuevos con validateLocal02. */
+/** Validación del documento de cualquier tipo: la Parte 1 con form.ts, y los tres tipos nuevos con validateLocal02. No es para `anchored_wall`: lo valida `AnchoredModule.validate` (chunk diferido). */
 export function validateDocument(doc: Doc): Issue[] {
   const kind = getAt(doc, 'wall.type');
   if (kind === 'cantilever_retaining' || kind === 'earth_thrust' || kind === 'cantilever_sheet_pile') {

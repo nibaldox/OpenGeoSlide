@@ -1,0 +1,51 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3a-das-ejemplo-9-5",
+    "title": "Das, ejemplo 9.5: arena con napa, el agua al mismo nivel a ambos lados (solo las presiones)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 9.15
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "arena",
+        "top_depth": 0.0,
+        "unit_weight": 16.0,
+        "unit_weight_sat": 19.5,
+        "friction_angle": 30.0,
+        "cohesion": 0.0
+      }
+    ],
+    "water": {
+      "table_depth": 3.05,
+      "excavation_depth": 3.05,
+      "unit_weight": 9.81
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.53
+      }
+    ],
+    "inclination": 0.0,
+    "spacing": 1.0,
+    "tendon": {
+      "type": "bar"
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "min_cover": 0.0
+  }
+}

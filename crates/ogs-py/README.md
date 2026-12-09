@@ -454,12 +454,14 @@ print(r["method"], round(r["fos"], 4), nc["seeds"], nc["evaluated"], round(nc["s
 
 ## Diseño de muros
 
-El paquete también diseña los muros del formato `.ogw.json` 0.1 y 0.2, con el crate `ogs-wall`: el muro berlinés
-anclado (`soldier_pile_lagging`), el muro en voladizo (`cantilever_retaining`), el empuje sísmico de un relleno
-(`earth_thrust`) y la tablestaca en voladizo (`cantilever_sheet_pile`). Es un motor aparte del de taludes: tiene su
-propio esquema y su propio informe. Las guías son [`docs/muro-anclado.md`](../../docs/muro-anclado.md) (berlinés) y
-[`docs/empujes-y-muros.md`](../../docs/empujes-y-muros.md) (los otros tres tipos), con los esquemas
-`schema/ogw-0.1.schema.json` y `schema/ogw-0.2.schema.json`.
+El paquete también diseña los muros del formato `.ogw.json` 0.1, 0.2 y 0.3, con el crate `ogs-wall`: cinco tipos de
+muro (`wall.type`). Los cuatro primeros son el muro berlinés anclado (`soldier_pile_lagging`), el muro en voladizo
+(`cantilever_retaining`), el empuje sísmico de un relleno (`earth_thrust`) y la tablestaca en voladizo
+(`cantilever_sheet_pile`); el quinto, de la 0.3, es el muro continuo anclado (`anchored_wall`), con N filas de anclajes,
+N estratos, napa y sobrecarga. Es un motor aparte del de taludes: tiene su propio esquema y su propio informe. Las guías
+son [`docs/muro-anclado.md`](../../docs/muro-anclado.md) (berlinés) y
+[`docs/empujes-y-muros.md`](../../docs/empujes-y-muros.md) (los otros tres tipos de la 0.2), con los esquemas
+`schema/ogw-0.1.schema.json`, `schema/ogw-0.2.schema.json` y `schema/ogw-0.3.schema.json`.
 
 ```python
 import json
@@ -469,6 +471,12 @@ doc = json.load(open("examples/fhwa-ejemplo-1.ogw.json"))   # FHWA-IF-99-015, ej
 report = opengeoslide.wall_design(doc)                       # dict en, dict fuera
 print(report["wall_type"], report["loads"]["th"][0])         # soldier_pile_lagging 168.49...
 print(opengeoslide.wall_version())                           # "0.7.0": versión de ogs-wall
+
+# El mismo ejemplo como muro continuo anclado (0.3): las cargas salen por áreas tributarias, una fila por anclaje.
+doc = json.load(open("examples/muro-continuo-anclado.ogw.json"))
+report = opengeoslide.wall_design(doc)
+print(report["wall_type"], report["loads"]["tributary"]["anchors"][0])   # anchored_wall 168.49...
+print(report["rows"][0]["design_load"], report["rows"][0]["feasible"])   # 436.09... True
 ```
 
 - `wall_design_json(text: str) -> str` recibe el documento como texto y devuelve el informe como texto JSON, el mismo
@@ -476,12 +484,42 @@ print(opengeoslide.wall_version())                           # "0.7.0": versión
 - `wall_design(doc: dict) -> dict` serializa el `dict` con `allow_nan=False`: un NaN o un infinito se rechaza antes del
   motor con `ValueError` (`InvalidDocument`, con la ruta del valor).
 - Un documento que el motor rechaza es `ValueError` con `InvalidDocument: <ruta>: <mensaje>`, por ejemplo
-  `InvalidDocument: anchors.rows: se requieren exactamente 2 filas de anclajes (hay 3)`; un texto que no es JSON es
-  `ValueError` con `Json: ...`. Un pánico del motor es `RuntimeError`, como en `analyze`.
+  `InvalidDocument: anchors.rows: se requieren exactamente 2 filas de anclajes (hay 3)` en el berlinés, o
+  `InvalidDocument: ground.surcharge.coefficient: es obligatorio con pressure > 0: "ka", "k0" o un número ≥ 0` en la 0.3;
+  un texto que no es JSON es `ValueError` con `Json: ...`. Un pánico del motor es `RuntimeError`, como en `analyze`.
 - El informe trae `engine`, `document_version`, `wall_type`, `assumptions` (métodos, hipótesis y datos con su fuente),
   las secciones de su tipo (`loads`, `design`, `pressure` y `optimization` en el berlinés; `stability` en el voladizo;
   `seismic` en el empuje; `sheet_pile` en la tablestaca) y `warnings`. `structural_checks_not_covered` sale siempre y
   dice qué no se revisa: etapas constructivas, conexiones, estabilidad global y, según el tipo, la capacidad de soporte.
+
+### El muro continuo anclado (0.3)
+
+El informe de `anchored_wall` trae estos bloques, además de `engine`, `document_version`, `wall_type` y `assumptions`:
+
+- `pressure`: las componentes de tierra, sobrecarga y agua (`components`), su suma (`total_diagram`), la envolvente de
+  Rankine y el K de cada estrato.
+- `loads`: los apoyos (`supports`), la carga de cada anclaje por áreas tributarias (`tributary`, las cargas de diseño) y
+  por el método de la rótula (`hinge`, de contraste), y la resultante total.
+- `rows`: una entrada por fila de anclajes, con su carga de diseño, el tramo libre, el bulbo por estrato, el
+  recubrimiento, los torones, `feasible` y las razones si no lo es.
+- `wall`: la viga continua (`beam`, con reacciones, momentos y cortante) y los momentos de diseño (`moments`,
+  `m_design`); con `structure`, también la sección (`section`, y `m_design_profile` en pilotes secantes).
+- `basal`: la estabilidad del fondo por levantamiento (`method` `das_chang`, `terzaghi` o `bjerrum_eide`), con su `fs`,
+  el mínimo `fs_min`, `ok` y los términos del método. Solo sale si el documento trae `basal`. Con `ok` falso el motor
+  avisa (`basal_fs_below_minimum`), no rechaza el documento. Por ejemplo, Das, ej. 10.3, da `report["basal"]["fs"]`
+  = 2,86 (`mb3e_das_ejemplo_10_3.ogw.json` en `crates/ogs-wall/tests/data/`).
+- `warnings`: entre otros, `stability_below_subgrade_not_checked` (la estabilidad global no se verifica; con `basal`, el
+  aviso aclara que el bloque cubre solo el levantamiento), `embedment_not_checked`, `row_not_feasible`,
+  `basal_ns_above_4` y `structural_checks_not_covered`.
+
+Los campos `wall.embedment` (`none` o `given` con `depth`) y `wall.shear_capacity` no cambian el informe, salvo el texto de
+`embedment_not_checked`: solo los usa el puente muro → talud de la web para crear el modelo de estabilidad global. El
+motor no verifica el empotramiento ni calcula el cortante requerido.
+
+```python
+das = json.load(open("crates/ogs-wall/tests/data/mb3e_das_ejemplo_10_3.ogw.json"))   # desde la raíz del repositorio
+print(opengeoslide.wall_design(das)["basal"]["fs"])           # 2.8606...: Das, ej. 10.3 publica 2,86
+```
 
 ## Pánicos
 
@@ -519,7 +557,8 @@ y R13 (`docs/fase3/r12/repro/` y `docs/fase3/r13/repro/`): E15l-1, -5, -6, -7 y 
 (E15m-15 revisa E15l-2: la grieta sobre una discontinuidad toma profundidad y agua de `d(x_c)`, como cSlope, y el informe
 trae `tension_crack.face_height`). Los tests usan el wheel instalado, no el código fuente. `tests/test_wall.py` cubre `wall_design`: FHWA, Craig, Kramer y Das
 contra sus cifras publicadas, un documento inválido, NaN e infinitos, y la igualdad byte a byte con `ogs wall` (si
-`OGS_BIN` está definido).
+`OGS_BIN` está definido); y el muro continuo anclado (0.3): el tipo, los bloques `pressure`, `loads`, `rows` y `wall`,
+`basal` con Das, ej. 10.3 (2,86), los avisos, un error con ruta y la igualdad con `ogs wall` en dos documentos.
 `tests/test_pore_grid_csv.py` cubre `pore_grid_from_csv`: el objeto, el encabezado y los separadores, la validación con
 los textos del motor, los `ValueError` y, si `OGS_BIN` está definido, la igualdad con `ogs pore-grid`.
 `OGS_PY_TEST_HOOKS` fija qué build se espera:

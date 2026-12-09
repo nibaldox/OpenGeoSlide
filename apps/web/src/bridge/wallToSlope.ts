@@ -40,10 +40,17 @@ const PILES_UNMODELED =
   'Las pilas bajo el fondo no se modelan (no se cuenta su resistencia): esto no valida el FS ni reemplaza revisar el empotramiento y los mecanismos bajo el fondo.';
 export const PILES_NOTE = `${PILES_UNMODELED} La franja rígida llega solo hasta el fondo y el suelo bajo él es continuo, así que la superficie puede pasar entre las pilas. En cuatro muros en arena, contar las pilas como pilotes pasivos (presión de Ito y Matsui) subió el FS menos de un 0,3 % con su eje en la cara de la franja y de un 3 a un 6,5 % con el eje en el centro (hasta un 9,8 % con la malla de búsqueda que crea el puente), y no hay un caso publicado que lo valide.`;
 export const EARTH_THRUST_BLOCKED = 'El empuje sísmico no define un muro: no hay estabilidad global que revisar';
+/**
+ * MB3-D2: el muro continuo anclado 0.3 no pasa por este puente (0.9, franja rígida y talud 0.9): su estabilidad global se arma con `bridgeAnchoredWall` (`anchoredWall.ts`),
+ * que lleva el muro como `sheet_pile` en el talud 0.10 y calcula el cortante requerido. No se deriva desde aquí a propósito: este módulo se carga con el diálogo del 0.9 y no
+ * debe traer el puente nuevo hasta que MB3-E conecte la página de la 0.3 (precedente: `earth_thrust`, que también se rechaza con un mensaje y no se trata como tipo desconocido).
+ */
+export const ANCHORED_WALL_BLOCKED =
+  'El muro continuo anclado 0.3 no se revisa con este puente: su estabilidad global se arma con bridgeAnchoredWall (talud 0.10, el muro como sheet_pile y el cortante requerido)';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
-const KINDS: readonly WallKind[] = ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'];
+const KINDS: readonly Exclude<WallKind, 'anchored_wall'>[] = ['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile'];
 
 /** El valor de una ruta con puntos (`design.unbonded_length`), o `undefined`. */
 function at(root: unknown, path: string): unknown {
@@ -267,9 +274,10 @@ const NOT_TRANSLATED: Readonly<Record<WallKind, readonly string[]>> = {
   soldier_pile_lagging: ['Momentos y perfil de la pila', 'Pretensado de los anclajes', 'Deflexión del muro', 'Interfaz muro–suelo'],
   cantilever_sheet_pile: ['Momento máximo y perfil de la tablestaca', 'Deflexión del muro', 'Interfaz muro–suelo'],
   earth_thrust: [],
+  anchored_wall: [], // se bloquea antes (`ANCHORED_WALL_BLOCKED`): sin filas
 };
 
-const SOIL_PATHS: Readonly<Record<Exclude<WallKind, 'earth_thrust'>, { retained: string; below: string; belowLabel: string }>> = {
+const SOIL_PATHS: Readonly<Record<Exclude<WallKind, 'earth_thrust' | 'anchored_wall'>, { retained: string; below: string; belowLabel: string }>> = {
   soldier_pile_lagging: { retained: 'ground.retained', below: 'ground.below_subgrade', belowLabel: 'Estrato 2' },
   cantilever_retaining: { retained: 'ground.backfill', below: 'ground.foundation', belowLabel: 'Cimentación' },
   cantilever_sheet_pile: { retained: 'ground.soil', below: 'ground.soil', belowLabel: 'Suelo' },
@@ -280,6 +288,7 @@ const KIND_PHRASE: Readonly<Record<WallKind, string>> = {
   cantilever_retaining: 'El muro en voladizo',
   earth_thrust: 'El empuje sísmico',
   cantilever_sheet_pile: 'La tablestaca en voladizo',
+  anchored_wall: 'El muro continuo anclado',
 };
 
 function soilOf(doc: unknown, path: string, withSat: boolean): Soil | null {
@@ -298,7 +307,7 @@ const soilText = (s: Soil): string => `γ = ${es(s.gamma, 1)} kN/m³ · φ′ = 
  */
 export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeOptions = {}): WallToSlopeResult {
   const type = at(doc, 'wall.type');
-  const kind = typeof type === 'string' && (KINDS as readonly string[]).includes(type) ? (type as WallKind) : null;
+  const kind = typeof type === 'string' && (KINDS as readonly string[]).includes(type) ? (type as Exclude<WallKind, 'anchored_wall'>) : null;
   const rows: BridgeRow[] = [];
   const add = (row: Omit<BridgeRow, 'note' | 'goTo'> & { note?: string; goTo?: string }): void => {
     rows.push({ ...row, note: row.note ?? null, goTo: row.goTo ?? null });
@@ -312,6 +321,10 @@ export function wallToSlope(doc: unknown, report: unknown, options: WallToSlopeO
     return { kind, rows, blockers, seed: blockers === 0 ? seed : null, kh: khChoice };
   };
 
+  if (type === 'anchored_wall') {
+    block('kind', 'Tipo de muro', 'muro continuo anclado (0.3)', ANCHORED_WALL_BLOCKED);
+    return done(null);
+  }
   if (kind === null) {
     block('kind', 'Tipo de muro', 'sin tipo', 'el documento no tiene un tipo de muro que la herramienta conozca', 'wall.type');
     return done(null);

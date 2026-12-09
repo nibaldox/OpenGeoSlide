@@ -1,0 +1,34 @@
+{
+  "note": "Cifras publicadas de MB3-C (contrato MB3 §C y MB3-E3), transcritas de la evidencia E0-a con su cita. Solo cifras: sin texto ni figuras de las fuentes. Las tolerancias son las del libro (la mitad de la última cifra impresa, o el redondeo propagado); un valor con errata entra con el recalculado y la errata anotada.",
+  "cases": {
+    "gec4-ej2": {
+      "source": "FHWA-IF-99-015 (GEC 4), Ground Anchors and Anchored Systems, apéndice A, ejemplo de diseño 2, pp. A-23 a A-25 y A-29",
+      "scope": "Momentos sobre el trapecio dado (fig. A-8): pl²/10 entre filas y voladizos sobre la primera fila y bajo la última, sin la viga continua.",
+      "inputs": {
+        "height": 8.0,
+        "rows": [2.0, 4.25, 6.5],
+        "top_ramp_fraction_of_first_row": 0.6666666667,
+        "pe": 90.7,
+        "pe_used_in_the_formulas": 91.0,
+        "profile_spacing": 2.5
+      },
+      "figures_at_pe_used_in_the_formulas": [
+        {"field": "M1", "value": 88.0, "unit": "kN·m/m", "page": "A-24", "tol_abs": 0.5, "note": "voladizo sobre la primera fila: (13/54)·H₁²·pe = 87,63"},
+        {"field": "M2", "value": 46.0, "unit": "kN·m/m", "page": "A-24", "tol_abs": 0.5, "note": "pl²/10 con el mayor tramo de 2,25 m: 46,07"},
+        {"field": "M4", "value": 102.0, "unit": "kN·m/m", "page": "A-25", "tol_abs": 0.5, "note": "ERRATA 10 de E0-a: el libro imprime 103, pero 91·1,5²/2 = 102,4 (el voladizo de 1,5 m bajo la última fila); entra el recalculado y corregido: 102"},
+        {"field": "M_s", "value": 256.0, "unit": "kN·m", "page": "A-29", "tol_abs": 0.5, "note": "ERRATA 10 de E0-a: el libro imprime 258 (103·2,5); con M4 = 102,4 el máximo por perfil es 102,4·2,5 = 256"}
+      ],
+      "book_printed_with_errata": {"M4": 103.0, "M_s": 258.0}
+    },
+    "gec4-apC": {
+      "source": "FHWA-IF-99-015 (GEC 4), Ground Anchors and Anchored Systems, apéndice C, pp. C-1 y C-2",
+      "scope": "Momento en el último anclaje (punto A) del voladizo con la presión neta activa − pasiva de una arcilla blanda (Ns > 4); la profundidad de T1 no se lee en el texto y no entra.",
+      "inputs": {"z_last_anchor": 7.5, "z_seal": 10.0, "z_toe": 12.0},
+      "ordinates_kpa": {"pAA": 65.0, "pAB_plus": 112.0, "pAB_minus": 124.0, "pAC": 161.6, "pPB": 64.0, "pPC": 101.6},
+      "ordinates_tol_abs": {"pAA": 0.5, "pAB_plus": 0.5, "pAB_minus": 0.5, "pAC": 0.05, "pPB": 0.5, "pPC": 0.05},
+      "figures": [
+        {"field": "M_A", "value": 721.0, "unit": "kN·m/m", "page": "C-2", "tol_abs": 0.5}
+      ]
+    }
+  }
+}

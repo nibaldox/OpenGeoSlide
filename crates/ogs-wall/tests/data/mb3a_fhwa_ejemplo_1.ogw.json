@@ -1,0 +1,58 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3a-fhwa-ejemplo-1",
+    "title": "FHWA-IF-99-015, apéndice A, ejemplo de diseño 1, escrito como 0.3 (un estrato, K_A, sin agua)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 10.0
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "arena",
+        "top_depth": 0.0,
+        "unit_weight": 18.0,
+        "friction_angle": 33.0,
+        "cohesion": 0.0
+      }
+    ],
+    "water": "none",
+    "surcharge": {
+      "pressure": 11.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 2.5
+      },
+      {
+        "depth": 6.25
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  }
+}

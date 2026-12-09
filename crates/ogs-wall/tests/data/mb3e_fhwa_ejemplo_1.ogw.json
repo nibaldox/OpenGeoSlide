@@ -1,0 +1,59 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3e-fhwa-ejemplo-1",
+    "title": "FHWA, ejemplo de diseño 1 (ap. A) como muro continuo anclado",
+    "notes": "FHWA-IF-99-015 (GEC 4), ap. A, ejemplo de diseño 1, pp. A-5 a A-9: p_e y p_s, p. A-5; T_H y los momentos, p. A-6; R y las cargas de diseño, p. A-7; largos libres de la fig. A-3, p. A-8; L_b, p. A-9."
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 10.0
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "arena",
+        "top_depth": 0.0,
+        "unit_weight": 18.0,
+        "friction_angle": 33.0,
+        "cohesion": 0.0
+      }
+    ],
+    "water": "none",
+    "surcharge": {
+      "pressure": 11.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 2.5
+      },
+      {
+        "depth": 6.25
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  }
+}

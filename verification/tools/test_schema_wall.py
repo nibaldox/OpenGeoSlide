@@ -42,6 +42,13 @@ OGS_BIN = os.environ.get("OGS_BIN", str(REPO / "target" / "release" / "ogs"))
 MISSING = object()  # valor de `_cambiar` que quita el campo
 
 
+def _sin_faltantes(valor):
+    """Un bloque con `MISSING` en algún campo: el campo se quita (como `_cambiar`)."""
+    if isinstance(valor, dict):
+        return {k: _sin_faltantes(v) for k, v in valor.items() if v is not MISSING}
+    return valor
+
+
 def _ogs() -> str:
     exe = OGS_BIN if os.path.isfile(OGS_BIN) else shutil.which(OGS_BIN)
     if not exe:
@@ -68,9 +75,9 @@ def _cambiar(doc: dict, cambios: list) -> dict:
             else:
                 del nodo[ult]
         elif isinstance(nodo, list):
-            nodo[int(ult)] = valor
+            nodo[int(ult)] = _sin_faltantes(valor)
         else:
-            nodo[ult] = valor
+            nodo[ult] = _sin_faltantes(valor)
     return d
 
 
@@ -102,7 +109,7 @@ RECHAZA_EN_AMBOS = [
      "optimization.inclination.to", "debe estar entre 0 y 45 grados"),
     ("altura_cero", [("wall.height", 0.0)], "wall.height", "debe ser mayor que 0"),
     ("unidades_us", [("units", "US")], "units", 'solo se admite "SI"'),
-    ("version_0_9", [("version", "0.9")], "version", 'versión no admitida: "0.9"; este motor lee la 0.1 y la 0.2'),
+    ("version_0_9", [("version", "0.9")], "version", 'versión no admitida: "0.9"; este motor lee la 0.1, la 0.2 y la 0.3'),
     ("formato_otro", [("format", "otro")], "format", 'se esperaba "opengeoslide-wall"'),
     ("campo_desconocido_en_anclajes", [("anchors.extra", 1)],
      "anchors", "el documento no coincide con el esquema:"),
@@ -357,7 +364,7 @@ RECHAZA_02 = [
     ("tablestaca_con_version_0_1", "das", [("version", "0.1")],
      "version", 'el tipo "cantilever_sheet_pile" pide "version": "0.2"'),
     ("version_0_9_en_muro_en_voladizo", "craig", [("version", "0.9")],
-     "version", 'versión no admitida: "0.9"; este motor lee la 0.1 y la 0.2'),
+     "version", 'versión no admitida: "0.9"; este motor lee la 0.1, la 0.2 y la 0.3'),
 ]
 
 # Aceptados por el esquema 0.2 y rechazados por el motor: (id, base, cambios, path, mensaje, motivo). Son las reglas
@@ -522,4 +529,344 @@ def test_02_el_muro_berlines_da_el_mismo_informe_en_0_1_y_0_2(tmp_path):
     assert informe_a["document_version"] == "0.1" and informe_b["document_version"] == "0.2"
     informe_a["document_version"] = informe_b["document_version"] = None
     assert informe_a == informe_b
+
+
+
+# --- Esquema 0.3 (MB3-A): superconjunto de la 0.2, más `anchored_wall` ------------------------------------------------
+
+SCHEMA_03 = REPO / "schema" / "ogw-0.3.schema.json"
+FIXTURE_03 = DATA / "mb3_proto_fixture.json"
+BASES_03 = {
+    "base": "mb3a_base.ogw.json",
+    "fhwa": "mb3a_fhwa_ejemplo_1.ogw.json",
+    "das": "mb3a_das_ejemplo_9_5.ogw.json",
+    "nysdot": "mb3a_nysdot_gdp11.ogw.json",
+}
+DOCS_01_02 = ["fhwa_ejemplo_1.ogw.json", "sintetico_s1.ogw.json"] + DOCS_02
+
+
+def _esquema_03() -> Draft202012Validator:
+    return Draft202012Validator(json.loads(SCHEMA_03.read_text(encoding="utf-8")))
+
+
+def _base_03(nombre: str) -> dict:
+    return _cargar(DATA / BASES_03[nombre])
+
+
+# MB3-D1: la resistencia no drenada de los dos estratos de la base y los tres bloques `basal` válidos (H = 10 m).
+CU = [("ground.strata.0.undrained_strength", 40.0), ("ground.strata.1.undrained_strength", 60.0)]
+BASAL_DAS = {"method": "das_chang", "width": 8.0, "length": 20.0, "firm_depth": 14.0, "condition": "temporary"}
+BASAL_TERZAGHI = {"method": "terzaghi", "width": 8.0, "nc": 6.0, "condition": "permanent"}
+BASAL_BJERRUM = {"method": "bjerrum_eide", "width": 8.0, "nc": 6.5, "condition": "temporary"}
+
+
+# Rechazados por el esquema 0.3 y por el motor: (id, base, cambios, path, mensaje).
+RECHAZA_03 = [
+    ("estratos_vacios", "base", [("ground.strata", [])], "ground.strata", "debe tener al menos un estrato"),
+    ("primer_estrato_bajo_0", "base", [("ground.strata.0.top_depth", 0.5)],
+     "ground.strata[0].top_depth", "el primer estrato empieza en 0"),
+    ("cohesion_5", "base", [("ground.strata.1.cohesion", 5.0)],
+     "ground.strata[1].cohesion", "la 0.3 solo admite cohesion = 0"),
+    ("friccion_55", "base", [("ground.strata.0.friction_angle", 55.0)],
+     "ground.strata[0].friction_angle", "debe estar entre 0 y 50 grados, sin incluirlos"),
+    ("sobrecarga_sin_coeficiente", "base", [("ground.surcharge.coefficient", MISSING)],
+     "ground.surcharge.coefficient", 'es obligatorio con pressure > 0: "ka", "k0" o un número ≥ 0'),
+    ("coeficiente_negativo", "base", [("ground.surcharge.coefficient", -0.1)],
+     "ground.surcharge.coefficient", "debe ser mayor o igual que 0"),
+    ("agua_con_flujo", "base", [("ground.water.flow", {"gradient": 0.1})],
+     "ground", "el documento no coincide con el esquema:"),
+    ("filas_vacias", "base", [("anchors.rows", [])], "anchors.rows", "debe tener al menos una fila"),
+    ("falta_inclinacion", "base", [("anchors.inclination", MISSING)],
+     "anchors.rows[0].inclination", "falta: ni la fila ni anchors lo indican"),
+    ("falta_separacion", "base", [("anchors.spacing", MISSING)],
+     "anchors.rows[0].spacing", "falta: ni la fila ni anchors lo indican"),
+    ("inclinacion_50", "base", [("anchors.inclination", 50.0)],
+     "anchors.inclination", "debe estar entre 0 y 45 grados"),
+    ("falta_profile_spacing_con_secant_pile", "base", [("wall.profile_spacing", MISSING)],
+     "wall.profile_spacing", "es obligatorio con secant_pile"),
+    ("profile_spacing_con_sheet_pile", "base", [("wall.construction", "sheet_pile"), ("structure", MISSING)],
+     "wall.profile_spacing", "solo se usa con secant_pile"),
+    ("catalogo_con_tablestaca", "base",
+     [("wall.construction", "sheet_pile"), ("wall.profile_spacing", MISSING)],
+     "structure.catalog", "solo se usa con secant_pile"),
+    ("empotramiento_free_earth", "base", [("wall.embedment.method", "free_earth")],
+     "wall.embedment.method", 'la 0.3 admite "none" y "given" (el empotramiento no se verifica)'),
+    ("con_barrido", "base", [("optimization", {"spacing": {"from": 2.0, "to": 3.0, "step": 0.5},
+                                                "inclination": {"from": 10.0, "to": 20.0, "step": 5.0}})],
+     "optimization", "la 0.3 no tiene barrido"),
+    ("bloque_basal_incompleto", "base", [("basal", {"method": "das_chang"})],
+     "basal.width", "es obligatorio"),
+    ("coeficiente_desconocido", "base", [("ground.surcharge.coefficient", "kp")],
+     "ground", "el documento no coincide con el esquema:"),
+    ("torón_sin_smts", "base", [("anchors.tendon", {"type": "strand"})],
+     "anchors.tendon.strand_smts", 'es obligatorio con type "strand"'),
+    ("barra_con_smts", "base", [("anchors.tendon", {"type": "bar", "strand_smts": 260.7})],
+     "anchors.tendon.strand_smts", 'no corresponde con type "bar"'),
+    ("by_stratum_con_transferencia", "base", [("anchors.bond.by_stratum", True)],
+     "anchors.bond.ultimate_transfer", "no corresponde con by_stratum: true"),
+    ("sin_transferencia_ni_by_stratum", "base", [("anchors.bond.ultimate_transfer", MISSING)],
+     "anchors.bond.ultimate_transfer", "es obligatorio salvo con by_stratum: true"),
+    ("plane_phi_55", "base", [("anchors.plane_phi", 55.0)],
+     "anchors.plane_phi", "debe estar entre 0 y 50 grados, sin incluirlos"),
+    ("plane_phi_desconocido", "base", [("anchors.plane_phi", "max")],
+     "anchors", "el documento no coincide con el esquema:"),
+    ("recubrimiento_negativo", "base", [("anchors.min_cover", -1.0)],
+     "anchors.min_cover", "debe ser mayor o igual que 0"),
+    ("razon_admisible_1_2", "base", [("structure.allowable_ratio", 1.2)],
+     "structure.allowable_ratio", "debe ser mayor que 0 y como máximo 1"),
+    ("campo_desconocido_en_estrato", "base", [("ground.strata.0.extra", 1)],
+     "ground", "el documento no coincide con el esquema:"),
+    ("anchored_wall_con_version_0_1", "base", [("version", "0.1")],
+     "version", 'el tipo "anchored_wall" pide "version": "0.3"'),
+    ("anchored_wall_con_version_0_2", "base", [("version", "0.2")],
+     "version", 'el tipo "anchored_wall" pide "version": "0.3"'),
+    ("version_0_9", "base", [("version", "0.9")],
+     "version", 'versión no admitida: "0.9"; este motor lee la 0.1, la 0.2 y la 0.3'),
+    # MB3-D1 (E6 D-1 y E7): `basal`, `undrained_strength`, `wall.embedment` con `given` y `wall.shear_capacity`.
+    ("basal_sin_method", "base", CU + [("basal", {"width": 8.0, "condition": "temporary"})],
+     "basal.method", "es obligatorio"),
+    ("basal_method_desconocido", "base", CU + [("basal", {**BASAL_DAS, "method": "chang_2000"})],
+     "basal.method", 'debe ser "das_chang" o "terzaghi" o "bjerrum_eide"'),
+    ("basal_campo_desconocido", "base", CU + [("basal", {**BASAL_DAS, "profundidad": 3.0})],
+     "basal.profundidad", "campo desconocido"),
+    ("basal_sin_width", "base", CU + [("basal", {"method": "das_chang", "condition": "temporary"})],
+     "basal.width", "es obligatorio"),
+    ("basal_width_cero", "base", CU + [("basal", {**BASAL_DAS, "width": 0.0})],
+     "basal.width", "debe ser mayor que 0"),
+    ("basal_width_texto", "base", CU + [("basal", {**BASAL_DAS, "width": "8"})],
+     "basal.width", "debe ser un número finito"),
+    ("basal_length_cero", "base", CU + [("basal", {**BASAL_DAS, "length": 0.0})],
+     "basal.length", "debe ser mayor que 0"),
+    ("basal_length_con_terzaghi", "base", CU + [("basal", {**BASAL_TERZAGHI, "length": 20.0})],
+     "basal.length", 'solo se usa con "das_chang"'),
+    ("basal_das_chang_con_nc", "base", CU + [("basal", {**BASAL_DAS, "nc": 6.0})],
+     "basal.nc", 'solo se usa con "terzaghi" y "bjerrum_eide"'),
+    ("basal_terzaghi_sin_nc", "base", CU + [("basal", {**BASAL_TERZAGHI, "nc": MISSING})],
+     "basal.nc", 'es obligatorio con "terzaghi" (dato del gráfico de Nc)'),
+    ("basal_bjerrum_sin_nc", "base", CU + [("basal", {**BASAL_BJERRUM, "nc": MISSING})],
+     "basal.nc", 'es obligatorio con "bjerrum_eide" (dato del gráfico de Nc)'),
+    ("basal_nc_13", "base", CU + [("basal", {**BASAL_TERZAGHI, "nc": 13.0})],
+     "basal.nc", "debe ser mayor que 0 y como máximo 12"),
+    ("basal_nc_cero", "base", CU + [("basal", {**BASAL_BJERRUM, "nc": 0.0})],
+     "basal.nc", "debe ser mayor que 0 y como máximo 12"),
+    ("basal_firm_depth_negativo", "base", CU + [("basal", {**BASAL_DAS, "firm_depth": -1.0})],
+     "basal.firm_depth", "debe ser mayor o igual que 0"),
+    ("basal_sin_condition", "base", CU + [("basal", {"method": "das_chang", "width": 8.0})],
+     "basal.condition", "es obligatorio"),
+    ("basal_condition_desconocida", "base", CU + [("basal", {**BASAL_DAS, "condition": "provisional"})],
+     "basal.condition", 'debe ser "permanent" o "temporary"'),
+    ("basal_no_es_objeto", "base", CU + [("basal", [BASAL_DAS])],
+     "basal", "debe ser un objeto"),
+    ("resistencia_no_drenada_cero", "base", [("ground.strata.0.undrained_strength", 0.0)],
+     "ground.strata[0].undrained_strength", "debe ser mayor que 0"),
+    ("resistencia_no_drenada_negativa", "base", [("ground.strata.1.undrained_strength", -5.0)],
+     "ground.strata[1].undrained_strength", "debe ser mayor que 0"),
+    ("empotramiento_given_sin_depth", "base", [("wall.embedment", {"method": "given"})],
+     "wall.embedment.depth", 'es obligatorio con method "given"'),
+    ("empotramiento_given_negativo", "base", [("wall.embedment", {"method": "given", "depth": -0.5})],
+     "wall.embedment.depth", "debe ser mayor o igual que 0"),
+    ("empotramiento_none_con_depth", "base", [("wall.embedment", {"method": "none", "depth": 3.0})],
+     "wall.embedment.depth", 'solo se usa con method "given"'),
+    ("empotramiento_numero_suelto", "base", [("wall.embedment", 4.5)],
+     "wall.embedment", "debe ser un objeto"),
+    ("capacidad_de_corte_cero", "base", [("wall.shear_capacity", 0.0)],
+     "wall.shear_capacity", "debe ser mayor que 0"),
+    ("capacidad_de_corte_negativa", "base", [("wall.shear_capacity", -300.0)],
+     "wall.shear_capacity", "debe ser mayor que 0"),
+]
+
+# Aceptados por el esquema 0.3 y rechazados por el motor: (id, base, cambios, path, mensaje, motivo).
+SOLO_MOTOR_03 = [
+    ("estratos_fuera_de_orden", "base", [("ground.strata.1.top_depth", 0.0)],
+     "ground.strata[1].top_depth", "deben ir en orden creciente",
+     "compara cada top_depth con el del estrato anterior"),
+    ("basal_length_menor_que_width", "base", CU + [("basal", {**BASAL_DAS, "length": 7.9})],
+     "basal.length", "debe ser ≥ basal.width", "compara length con width"),
+    ("basal_firm_depth_sobre_el_sello", "base", CU + [("basal", {**BASAL_DAS, "firm_depth": 10.0})],
+     "basal.firm_depth", "debe ser mayor que wall.height", "compara firm_depth con wall.height"),
+    ("basal_falta_resistencia_no_drenada_en_el_estrato_cruzado", "base",
+     [("ground.strata.0.undrained_strength", 40.0), ("basal", {**BASAL_DAS, "firm_depth": MISSING})],
+     "ground.strata[1].undrained_strength", "falta: el mecanismo de fondo cruza este estrato (hasta z = 15.657 m)",
+     "depende de B′ = mín(T, B/√2), de wall.height y de los techos de los estratos"),
+    ("falta_peso_saturado_donde_cruza_la_napa", "base", [("ground.strata.1.unit_weight_sat", MISSING)],
+     "ground.strata[1].unit_weight_sat", "falta: la napa cruza este estrato dentro de la altura excavada",
+     "depende de table_depth, de wall.height y de los techos de los estratos"),
+    ("peso_saturado_no_mayor_que_gamma_w", "base", [("ground.strata.1.unit_weight_sat", 9.0)],
+     "ground.strata[1].unit_weight_sat", "debe ser mayor que el peso unitario del agua",
+     "compara unit_weight_sat con water.unit_weight (9,81 por omisión)"),
+    ("nivel_de_la_excavacion_bajo_la_altura", "base", [("ground.water.excavation_depth", 11.0)],
+     "ground.water.excavation_depth", "debe estar entre table_depth y height",
+     "compara excavation_depth con table_depth y wall.height"),
+    ("fila_en_la_altura", "base", [("anchors.rows.2.depth", 10.0)],
+     "anchors.rows[2].depth", "debe ser menor que wall.height", "compara depth con wall.height"),
+    ("filas_fuera_de_orden", "base", [("anchors.rows.1.depth", 2.0)],
+     "anchors.rows[1].depth", "deben ir en orden creciente", "compara cada depth con el de la fila anterior"),
+    ("bulbo_max_menor_que_min", "base", [("anchors.bond.max_length", 4.0)],
+     "anchors.bond.max_length", "debe ser mayor o igual que min_length", "compara dos campos del bulbo"),
+    ("bulbo_de_fila_max_menor_que_el_min_comun", "base", [("anchors.rows.1.bond", {"max_length": 3.0})],
+     "anchors.rows[1].bond.max_length", "debe ser mayor o igual que min_length",
+     "compara el campo de la fila con el del bulbo común (mezcla campo a campo)"),
+    ("tabla_6_combinacion_no_valida", "base",
+     [("anchors.bond.ultimate_transfer", {"table": "fhwa_table_6", "soil": "sand", "density": "stiff"})],
+     "anchors.bond.ultimate_transfer", 'combinación no válida de la tabla 6 de FHWA: soil "sand" con density "stiff"',
+     "la combinación de soil y density es una tabla de dos entradas; el esquema solo enumera los nombres"),
+    ("fila_con_by_stratum_y_transferencia_comun", "base", [("anchors.rows.1.bond", {"by_stratum": True})],
+     "anchors.rows[1].bond.by_stratum", "no corresponde con by_stratum: true",
+     "la fila hereda ultimate_transfer del bulbo común: depende de la mezcla"),
+    ("catalogo_propio_con_id_repetido", "base", [("structure.catalog", [
+        {"id": "W1", "section_modulus": 100.0, "depth": 400.0, "flange_width": 150.0},
+        {"id": "W1", "section_modulus": 200.0, "depth": 500.0, "flange_width": 160.0}])],
+     "structure.catalog", 'id repetido: "W1"', "unicidad entre los elementos de un arreglo"),
+]
+
+
+def test_el_esquema_03_es_draft_2020_12_valido():
+    Draft202012Validator.check_schema(json.loads(SCHEMA_03.read_text(encoding="utf-8")))
+
+
+def test_03_cada_objeto_rechaza_campos_desconocidos():
+    esquema = json.loads(SCHEMA_03.read_text(encoding="utf-8"))
+    faltan: list[str] = []
+
+    def recorrer(nodo, ruta):
+        if isinstance(nodo, dict):
+            if nodo.get("type") == "object" and nodo.get("additionalProperties") is not False:
+                faltan.append(ruta)
+            for k, v in nodo.items():
+                if k != "const" and k != "enum":
+                    recorrer(v, f"{ruta}/{k}")
+        elif isinstance(nodo, list):
+            for i, v in enumerate(nodo):
+                recorrer(v, f"{ruta}/{i}")
+
+    recorrer(esquema, "")
+    assert faltan == []
+
+
+@pytest.mark.parametrize("nombre", DOCS_01_02)
+def test_03_acepta_los_documentos_de_la_0_1_y_la_0_2_tal_como_estan(nombre):
+    errores = list(_esquema_03().iter_errors(_cargar(DATA / nombre)))
+    assert errores == [], errores[0].message if errores else ""
+
+
+@pytest.mark.parametrize("nombre", DOCS_01_02)
+def test_03_esquema_y_motor_aceptan_los_documentos_de_la_0_1_y_la_0_2_con_la_version_0_3(nombre, tmp_path):
+    doc = _cambiar(_cargar(DATA / nombre), [("version", "0.3")])
+    assert list(_esquema_03().iter_errors(doc)) == [], f"el esquema 0.3 rechaza «{nombre}» con version 0.3"
+    p = _motor(doc, tmp_path)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)["document_version"] == "0.3"
+
+
+@pytest.mark.parametrize("nombre", ["craig_ejemplo_6_4.ogw.json", "kramer_ejemplo_11_1.ogw.json",
+                                    "das_tablestaca.ogw.json", "fhwa_ejemplo_1.ogw.json"])
+def test_03_el_informe_de_los_tipos_viejos_no_cambia_con_la_version_0_3(nombre, tmp_path):
+    original = _cargar(DATA / nombre)
+    a = _motor(original, tmp_path)
+    b = _motor(_cambiar(original, [("version", "0.3")]), tmp_path)
+    assert a.returncode == 0 and b.returncode == 0, a.stderr + b.stderr
+    informe_a, informe_b = json.loads(a.stdout), json.loads(b.stdout)
+    informe_a["document_version"] = informe_b["document_version"] = None
+    assert informe_a == informe_b
+
+
+@pytest.mark.parametrize("caso", RECHAZA_03, ids=lambda c: c[0])
+def test_03_esquema_y_motor_rechazan_el_mismo_documento(caso, tmp_path):
+    nombre, base, cambios, path, mensaje = caso
+    doc = _cambiar(_base_03(base), cambios)
+    assert list(_esquema_03().iter_errors(doc)), f"el esquema 0.3 debería rechazar «{nombre}»"
+    p = _motor(doc, tmp_path)
+    assert p.returncode == 2, p.stdout + p.stderr
+    esperado = _rechazo_esperado(path, mensaje)
+    assert esperado in p.stderr, f"stderr: {p.stderr!r}; se esperaba {esperado!r}"
+
+
+@pytest.mark.parametrize("caso", SOLO_MOTOR_03, ids=lambda c: c[0])
+def test_03_solo_el_motor_valida_esta_regla(caso, tmp_path):
+    nombre, base, cambios, path, mensaje, motivo = caso
+    assert motivo, "cada regla del motor lleva su motivo"
+    doc = _cambiar(_base_03(base), cambios)
+    assert list(_esquema_03().iter_errors(doc)) == [], f"el esquema 0.3 no debe expresar «{nombre}»: {motivo}"
+    p = _motor(doc, tmp_path)
+    assert p.returncode == 2, p.stdout + p.stderr
+    esperado = _rechazo_esperado(path, mensaje)
+    assert esperado in p.stderr, f"stderr: {p.stderr!r}; se esperaba {esperado!r}"
+
+
+@pytest.mark.parametrize("nombre", sorted(BASES_03))
+def test_03_esquema_y_motor_aceptan_los_documentos_de_anchored_wall(nombre, tmp_path):
+    doc = _base_03(nombre)
+    assert list(_esquema_03().iter_errors(doc)) == [], f"el esquema 0.3 rechaza «{nombre}»"
+    p = _motor(doc, tmp_path)
+    assert p.returncode == 0, p.stderr
+    informe = json.loads(p.stdout)
+    assert informe["wall_type"] == "anchored_wall"
+    assert informe["document_version"] == "0.3"
+    assert [w["code"] for w in informe["warnings"]][0] == "embedment_not_checked"
+
+
+def test_03_esquema_y_motor_aceptan_los_documentos_del_fixture(tmp_path):
+    casos = json.loads(FIXTURE_03.read_text(encoding="utf-8"))["cases"]
+    assert len(casos) >= 40
+    esquema = _esquema_03()
+    for caso in casos:
+        doc = caso["input"]
+        errores = list(esquema.iter_errors(doc))
+        assert errores == [], f"{caso['id']}: {errores[0].message}"
+        p = _motor(doc, tmp_path)
+        assert p.returncode == 0, f"{caso['id']}: {p.stderr}"
+
+
+def test_03_los_valores_por_omision_son_validos(tmp_path):
+    doc = _cambiar(_base_03("base"), [("wall.embedment", MISSING), ("ground.water", "none"),
+                                      ("ground.surcharge", MISSING), ("structure", MISSING),
+                                      ("anchors.plane_phi", MISSING), ("anchors.unbonded", MISSING)])
+    assert list(_esquema_03().iter_errors(doc)) == []
+    assert _motor(doc, tmp_path).returncode == 0
+
+
+def test_03_una_fila_trae_su_propia_inclinacion_y_separacion(tmp_path):
+    doc = _cambiar(_base_03("base"), [("anchors.inclination", MISSING), ("anchors.spacing", MISSING)])
+    for fila in doc["anchors"]["rows"]:
+        fila["inclination"], fila["spacing"] = 10.0, 2.0
+    assert list(_esquema_03().iter_errors(doc)) == []
+    assert _motor(doc, tmp_path).returncode == 0
+
+
+# --- MB3-D1: `basal`, `undrained_strength`, `wall.embedment` con `given` y `wall.shear_capacity` -------------------------
+
+# Aceptados por el esquema y por el motor: (id, cambios sobre la base).
+VALIDOS_03_D = [
+    ("basal_das_chang", CU + [("basal", BASAL_DAS)]),
+    ("basal_das_chang_sin_length_ni_firm_depth", CU + [("basal", {**BASAL_DAS, "length": MISSING, "firm_depth": MISSING})]),
+    ("basal_das_chang_cuadrado", CU + [("basal", {**BASAL_DAS, "length": 8.0})]),
+    ("basal_terzaghi", CU + [("basal", BASAL_TERZAGHI)]),
+    ("basal_bjerrum_eide", CU + [("basal", BASAL_BJERRUM)]),
+    ("basal_nc_12", CU + [("basal", {**BASAL_BJERRUM, "nc": 12.0})]),
+    ("empotramiento_given", [("wall.embedment", {"method": "given", "depth": 4.5})]),
+    ("empotramiento_given_cero", [("wall.embedment", {"method": "given", "depth": 0.0})]),
+    ("capacidad_de_corte", [("wall.shear_capacity", 350.0)]),
+    ("resistencia_no_drenada_sin_basal", CU),
+    ("el_puente_completo", CU + [("wall.embedment", {"method": "given", "depth": 3.0}),
+                                   ("wall.shear_capacity", 420.0), ("basal", BASAL_BJERRUM)]),
+]
+
+
+@pytest.mark.parametrize("caso", VALIDOS_03_D, ids=lambda c: c[0])
+def test_03_esquema_y_motor_aceptan_los_campos_de_mb3_d1(caso, tmp_path):
+    nombre, cambios = caso
+    doc = _cambiar(_base_03("base"), cambios)
+    assert list(_esquema_03().iter_errors(doc)) == [], f"el esquema 0.3 rechaza «{nombre}»"
+    p = _motor(doc, tmp_path)
+    assert p.returncode == 0, p.stderr
+    informe = json.loads(p.stdout)
+    assert ("basal" in informe) == ("basal" in doc)
+    assert [w["code"] for w in informe["warnings"]][0] == "embedment_not_checked"
+
+
+def test_03_los_campos_de_mb3_d1_solo_existen_en_anchored_wall():
+    # `basal` en un tipo de la 0.1 o la 0.2 es un campo desconocido, también con la versión 0.3.
+    for nombre in ("fhwa_ejemplo_1.ogw.json", "craig_ejemplo_6_4.ogw.json"):
+        doc = _cambiar(_cargar(DATA / nombre), [("version", "0.3"), ("basal", BASAL_DAS)])
+        assert list(_esquema_03().iter_errors(doc)), nombre
 

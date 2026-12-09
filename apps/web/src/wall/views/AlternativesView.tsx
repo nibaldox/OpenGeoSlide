@@ -14,7 +14,7 @@ export function WallAlternativesView(props: WallViewProps & { exports: WallExpor
   const link: FieldLink = { reachable: (path) => reachable(kind, path), go: onGoToField };
   const csv = ex.onAlternativesCsv;
   const hint = ex.blocked;
-  const empty = noResultNote(run, link);
+  const empty = noResultNote(run, link, current);
   return (
     <ViewBody name="Alternativas del barrido" testId="wall-alternatives">
       {csv ? (

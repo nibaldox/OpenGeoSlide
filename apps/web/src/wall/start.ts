@@ -5,7 +5,7 @@ import { detectDocumentFormat, notWallNotice } from './documentFormat';
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { KIND_TITLES, skeletonOf } from './form02';
-import { WALL_EXAMPLES } from './examples';
+import { WALL_EXAMPLE_GROUPS, WALL_EXAMPLES } from './examples';
 import { missingFields } from './state/steps';
 import type { WallKind } from './types';
 
@@ -14,8 +14,24 @@ import type { WallKind } from './types';
  * datos que faltan o abra un ejemplo desde «Archivo».» (con «el dato que falta» si es 1).
  */
 export function newDocumentText(kind: WallKind, missing: number): string {
+  // MB3-E15 E15-1: con todo completo, el aviso ya no pide nada: manda a «Calcular».
+  if (missing === 0) return 'No falta ningún dato: pulse «Calcular».';
   const todo = missing === 1 ? 'Complete el dato que falta' : `Complete los ${missing} datos que faltan`;
   return `Documento nuevo de tipo «${KIND_TITLES[kind]}». ${todo} o abra un ejemplo desde «Archivo».`;
+}
+
+/** Un aviso de documento nuevo que sigue visible: de qué tipo es y el texto con que se puso (para reconocerlo entre los demás). */
+export interface FreshNotice {
+  kind: WallKind;
+  text: string;
+}
+
+/**
+ * MB3-E15 E15-1: el aviso visible. Si es el de un documento nuevo (`fresh`) y el documento sigue siendo de ese tipo, su N se
+ * reescribe con los datos que faltan ahora; cualquier otro aviso queda como está.
+ */
+export function freshNotice(notice: string | null, fresh: FreshNotice | null, kind: WallKind | null, missing: number): string | null {
+  return notice !== null && fresh !== null && notice === fresh.text && kind === fresh.kind ? newDocumentText(kind, missing) : notice;
 }
 
 /** El aviso de un documento nuevo del tipo, con los datos que faltan de su esqueleto. */
@@ -50,9 +66,19 @@ export interface WallStart {
   example: string;
   /** Aviso de arranque, o `null`. */
   notice: string | null;
+  /** `true` solo con «Nuevo ▸ Muro continuo anclado»: `doc` es el esqueleto mínimo del núcleo y `WallApp` lo reemplaza por `AnchoredModule.skeleton()` (y pone el aviso) cuando llega el módulo diferido. */
+  moduleSkeleton?: true;
   /** `true` si el aviso lleva símbolos con «_» (k_v) que se pintan con subíndice; el aviso de un archivo no (su nombre puede llevar «_»). */
   noticeSymbols?: boolean;
+  /** Tipo del documento nuevo (MB3-E15 E15-1): su aviso se mantiene al día con los datos que faltan. Solo con «Nuevo ▸ …». */
+  newKind?: WallKind;
 }
+
+/** Un ejemplo de la 0.3 abierto desde el editor: su texto no está en el núcleo (se pide diferido), así que se reconoce por `meta.id` (`mb3e-x-y` ↔ `mb3e_x_y`). */
+const lazyExampleOf = (doc: Doc): string => {
+  const file = String((doc.meta as { id?: unknown } | undefined)?.id).replace(/-/g, '_');
+  return WALL_EXAMPLE_GROUPS.some((group) => group.examples.some((entry) => entry.load && entry.file === file)) ? file : '';
+};
 
 function defaultStart(notice: string | null): WallStart {
   const first = WALL_EXAMPLES[0];
@@ -69,7 +95,8 @@ export function wallStart(initial?: WallInitial): WallStart {
       fileName: null,
       saved: false,
       example: '',
-      notice: newDocumentNotice(initial.newKind),
+      newKind: initial.newKind,
+      ...(initial.newKind === 'anchored_wall' ? { notice: null, moduleSkeleton: true as const } : { notice: newDocumentNotice(initial.newKind) }),
     };
   }
   if ('fromSlope' in initial) {
@@ -90,7 +117,7 @@ export function wallStart(initial?: WallInitial): WallStart {
   const detected = detectDocumentFormat(initial.text);
   if (detected.kind === 'wall') {
     // Un archivo abierto por nombre no es un ejemplo, aunque su texto coincida con uno (como «Abrir» hasta ahora).
-    const example = initial.fileName === null ? (WALL_EXAMPLES.find((entry) => entry.text === initial.text)?.file ?? '') : '';
+    const example = initial.fileName === null ? (WALL_EXAMPLES.find((entry) => entry.text === initial.text)?.file ?? lazyExampleOf(detected.doc)) : '';
     return {
       doc: detected.doc,
       fileName: initial.fileName,

@@ -166,14 +166,16 @@ sismo, cargas, refuerzos, grieta de tracción, Hoek-Brown, SHANSEP, búsqueda no
 
 ## Diseño de muros
 
-Un formato aparte, `.ogw.json`, calcula cuatro tipos de muro: el **muro berlinés anclado** (`soldier_pile_lagging`, v0.1,
+Un formato aparte, `.ogw.json`, calcula cinco tipos de muro: el **muro berlinés anclado** (`soldier_pile_lagging`, v0.1,
 también admitido por la v0.2), el **muro en voladizo** con vástago, losa, puntera, talón y llave (`cantilever_retaining`),
 el **empuje sísmico** de un relleno con Mononobe-Okabe y Seed y Whitman (`earth_thrust`) y la **tablestaca en voladizo**
-en arena (`cantilever_sheet_pile`), estos tres en la v0.2. Da presiones, cargas, anclajes, pilas o tablestaca, factores de
-seguridad y empotramiento, y el barrido de separaciones e inclinaciones del muro berlinés. Lo leen la CLI `ogs wall`, el
-paquete de Python (`opengeoslide.wall_design`) y el módulo WebAssembly `ogs-wall-wasm`. En la aplicación web, el botón
-«Muros» de la cabecera abre la herramienta (`?herramienta=muros`): formulario, figuras a escala, tablas y CSV, todo
-calculado en el navegador.
+en arena (`cantilever_sheet_pile`), estos tres en la v0.2, y el **muro continuo anclado** (`anchored_wall`, v0.3: pilotes
+secantes, muro pantalla o tablestaca, con N filas de anclajes, N estratos, napa, sobrecarga y revisión del fondo). Da
+presiones, cargas, anclajes, pilas o tablestaca, factores de seguridad y empotramiento, y el barrido de separaciones e
+inclinaciones del muro berlinés; el muro continuo anclado da la viga continua y su sección, y su estabilidad global se
+revisa en la web con un puente al talud. Lo leen la CLI `ogs wall`, el paquete de Python (`opengeoslide.wall_design`) y
+el módulo WebAssembly `ogs-wall-wasm`. En la aplicación web, el botón «Muros» de la cabecera abre la herramienta
+(`?herramienta=muros`): formulario, figuras a escala, tablas y CSV, todo calculado en el navegador.
 
 ```text
 ogs wall examples/fhwa-ejemplo-1.ogw.json          # informe JSON
@@ -181,9 +183,11 @@ ogs wall examples/fhwa-ejemplo-1.ogw.json --csv    # tabla de alternativas, o la
 ```
 
 Todo informe trae el aviso `structural_checks_not_covered`: **no revisa** la capacidad de soporte, la excentricidad, el
-diseño estructural, la estabilidad global ni la deflexión. Las guías son [`docs/muro-anclado.md`](docs/muro-anclado.md) y
+diseño estructural, la estabilidad global ni la deflexión. Las guías son [`docs/muro-anclado.md`](docs/muro-anclado.md)
+(la [Parte II](docs/muro-anclado.md#parte-ii--muro-continuo-anclado-v03) es la del muro continuo anclado) y
 [`docs/empujes-y-muros.md`](docs/empujes-y-muros.md); los límites, en
-[`docs/limitaciones.md`](docs/limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no).
+[`docs/limitaciones.md`](docs/limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no) y, para el muro
+continuo anclado, en su [subsección](docs/limitaciones.md#muro-continuo-anclado-ogwjson-v03).
 
 ## Verificación
 
@@ -202,6 +206,7 @@ diseño estructural, la estabilidad global ni la deflexión. Las guías son [`do
 | cSlope 0.1.0, batería M1 del formato v0.8 (18 modelos, 66 checks) | **63/66** (3 retenidos: M1-BB-02 con Spencer; M1-CUR-02 con Bishop, por la ley de tracción) | [M1](verification/differential/cases_m1/) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija | [xslope](verification/xslope/REPORT.md) |
 | Muros `.ogw.json` (seis casos publicados o de fuente secundaria, y el contraste LEM en S2) | **dentro de su tolerancia**; LEM frente a EM-4 en S2 a 0,000002 % o menos | [detalle](docs/verificacion.md#muros-de-contención-ogwjson-v01-y-v02) |
+| Muro continuo anclado `.ogw.json` v0.3 (seis casos publicados: FHWA ej. 1, Das 9.5, NYSDOT, Das 10.3, USS p. 116 y Caltrans 10-2; 24 comprobaciones) | **24/24 dentro de su tolerancia**; la mayor diferencia es +1,34 % (`p_s` de FHWA, tolerancia 3 %) | [detalle](docs/verificacion.md#muro-continuo-anclado-ogwjson-v03) |
 | Web y `ogs` (418 modelos) | **418/418** | [detalle](docs/verificacion.md) |
 
 - **Valores publicados:** 376 checks de 182 casos de la bibliografía (49 en el esquema v0.1, 5 con sismo o cargas en
@@ -273,7 +278,9 @@ Esta batería no cubre todo: véanse las limitaciones.
   estabilidad global ni la deflexión. Admite solo los casos de sus guías (por ejemplo, el muro berlinés con dos filas de
   anclajes en arena sin agua; la tablestaca en arena homogénea con Rankine). No hay ejemplo publicado para el pasivo de
   Coulomb con cohesión, y el contraste LEM cubre un solo caso sintético
-  ([detalle](docs/limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no)).
+  ([detalle](docs/limitaciones.md#diseño-de-muros-ogwjson-v01-y-v02-qué-hace-y-qué-no)). El muro continuo anclado (v0.3) no
+  verifica el empotramiento ni la estabilidad global (esta se revisa en la web con un puente al talud); su fondo cubre solo
+  el levantamiento ([detalle](docs/limitaciones.md#muro-continuo-anclado-ogwjson-v03)).
 - **Spencer junto al pie.** Con Barton-Bandis o Hoek-Brown, si una superficie sale muy cerca del pie con σ′n casi nulo, Spencer puede no converger (aviso `no_lambda_root`). Use Bishop o Morgenstern-Price, o la búsqueda ([detalle](docs/limitaciones.md#resistencia-de-roca-y-discontinuidades-formato-v08-qué-hace-y-qué-no)).
 - **Residual parcial (formato v0.8).** Con `strength_state: "residual"` cambian solo los materiales y las juntas Mohr-Coulomb, y Barton-Bandis; los demás materiales conservan su pico.
 - **Tramos extremos diminutos de una polilínea fija.** Si su ajuste al terreno deja un tramo extremo más angosto que 1·10⁻⁹ del ancho del modelo, la primera dovela es una cuerda que salta ese vértice. Ya pasaba en la 0.6.0, y se corrige en la versión siguiente. En caras casi verticales, use Δx ≥ 1 mm ([detalle](docs/limitaciones.md#ajuste-de-la-polilínea-al-terreno-primer-cruce)).
@@ -354,6 +361,6 @@ runs in your browser and works offline, a Python package and a CLI. It matches 3
 28/28 searches, 28/28 fixed surfaces, 71/71 Phase 3a checks, 12/12 reinforcement checks, 58/60 tension-crack, ponded-water and Ito-Matsui pile checks (2 explained, no open failures) and 41/42 checks of the v0.6 format (Hoek-Brown, SHANSEP and the non-circular search; 1 explained, no open failures), and 63/66 checks of the v0.8 battery (3 held: M1-BB-02, Spencer on a fixed circle near the toe; M1-CUR-02, Bishop, search and fixed circle, where the tension-zone slice has no exact reference under the contract's tension rule). The v0.6 format, released with 0.5.0, adds the Hoek-Brown material (full envelope at low confinement, not cSlope's tangent: up to 2.9 % lower in fixed-circle runs, always on the safe side), the SHANSEP material and a non-circular refinement of the search (no Bishop; a local minimum that can fall below the published value in weak-layer models with tension, as V002 does). The v0.7 format, **not yet released** (0.5.1 stops at v0.6), adds a global non-circular search: an automatic block over weak layers, with simulated annealing as a fallback, that generates its own surfaces, refines and polishes the best one, and rejects surfaces from the tension branch, whose low FS is not real. It never returns more than the v0.6 refinement, and a model without `global` gives byte-identical output to 0.5.1. It brings V053 from 1.0847 to 1.0103 (published 1.01 ± 3.5 %); it is not exhaustive (the result changes with the seed), it is not offered with Bishop, its tension guard can leave a lower FS untaken (and says so), and it costs up to about 4 times the circular search. The v0.8 format, not yet released (it will ship with 0.7.0), adds Barton-Bandis and τ–σ′n curve materials, an anisotropy modifier, up to four joint sets per Mohr-Coulomb or Hoek-Brown material, and residual strength; its limits (the joint step, Spencer near the toe, partial residual strength) are listed under Known limitations. xslope 1.1.0 runs as an informational third column of the harness (80/80 fixed-surface checks agree with ogs within 0.5 %); it is not a judge. With a pile or sheet pile that carries a given force it checks the
 global stability with that force included and does not compute the earth pressure on the element; the Ito-Matsui pile of
 the v0.5 format only estimates the soil force between rigid vertical piles (S/D 2 to 8). Neither computes embedment,
-bending moment, deflection or the internal and external checks of a wall, in the slope model it does not design piles, MSE walls or retaining structures; the separate wall design (`.ogw.json`, see "Diseño de muros") covers four wall types and does not check bearing capacity, eccentricity, structural design or global stability. Try it at <https://nibaldox.github.io/OpenGeoSlide/>, get the wheel
+bending moment, deflection or the internal and external checks of a wall, in the slope model it does not design piles, MSE walls or retaining structures; the separate wall design (`.ogw.json`, see "Diseño de muros") covers five wall types and does not check bearing capacity, eccentricity, structural design or global stability. Try it at <https://nibaldox.github.io/OpenGeoSlide/>, get the wheel
 from the [Releases](https://github.com/nibaldox/OpenGeoSlide/releases), and cite it with [`CITATION.cff`](CITATION.cff).
 It is not a certified tool: a qualified professional must validate every result.

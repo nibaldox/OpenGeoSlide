@@ -79,7 +79,7 @@ import { buildWallReview, parseWallState, reviewSection, startWallState, wallCha
 import type { BridgeSeed } from '../bridge/slopeToWall';
 import { isWallDocumentText, type SlopeOpen, type WallInitial } from '../appKind';
 import type { WallExample } from '../wall/examples';
-import { WALL_EXAMPLE_GROUPS } from '../wall/examples';
+import { openWallExample as loadWallExample, WALL_EXAMPLE_GROUPS } from '../wall/examples';
 import type { WallKind } from '../wall/types';
 import { baseFileName, buildReportInput, exportAvailability, hasExportableSurface, hasRapidDrawdown, hasReinforcementForces, rapidDrawdownDownload, reinforcementForcesCsv, resultCaption, resultsCsv, slicesCsv, surfaceCoordsCsv } from './app/reportInput';
 import { createSingleFlight } from './app/singleFlight';
@@ -485,9 +485,13 @@ export function EditorApp({ client, view, onViewChange, headerSlots, engineSlot,
   /** Un ejemplo de muro del selector: confirma el descarte y abre el documento publicado. */
   const openWallExample = useCallback(
     (example: WallExample): void => {
-      void runIfDiscarded(confirmDiscard, () => goToWall({ text: example.text, fileName: null }));
+      // Un ejemplo de la 0.3 llega diferido: la región viva lo dice mientras tanto y, si no llega, el aviso de error.
+      if (example.load) announce('Cargando el ejemplo…');
+      void loadWallExample(example, (message) => notify('error', message)).then((text) => {
+        if (text !== null) void runIfDiscarded(confirmDiscard, () => goToWall({ text, fileName: null }));
+      });
     },
-    [confirmDiscard, goToWall],
+    [announce, confirmDiscard, goToWall, notify],
   );
 
   const onOpenFile = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {

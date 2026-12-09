@@ -54,6 +54,7 @@ describe('subtítulo de la cabecera por documento', () => {
     expect(headerSubtitle('wall', undefined)).toBe(WALL_SUBTITLE);
     expect(headerSubtitle('wall', 'cantilever_retaining')).toBe('Diseño de muros · Muro en voladizo');
     expect(headerSubtitle('wall', null)).toBe('Diseño de muros · Tipo no admitido');
+    expect(headerSubtitle('wall', 'anchored_wall')).toBe('Diseño de muros · Muro continuo anclado'); // MB3-E-SEAM: la 0.3 ya es un tipo admitido
   });
   it('los títulos de la cabecera son los de la pestaña del muro (KIND_TITLES de wall/form02)', () => {
     for (const k of WALL_KINDS) expect(WALL_TYPE_TITLES[k]).toBe(KIND_TITLES[k]);
@@ -69,6 +70,7 @@ describe('isWallDocumentText (qué se abre con «Abrir» desde el talud)', () =>
   });
   it('sin format, lo decide wall.type con uno de los cuatro tipos', () => {
     for (const type of WALL_KINDS) expect(isWallDocumentText(wall({ wall: { type } }))).toBe(true);
+    expect(isWallDocumentText(wall({ version: '0.3', wall: { type: 'anchored_wall' } }))).toBe(true);
     expect(isWallDocumentText(wall({ wall: { type: 'otro' } }))).toBe(false);
     expect(isWallDocumentText(wall({ wall: 'x' }))).toBe(false);
     expect(isWallDocumentText(wall({}))).toBe(false);
@@ -87,9 +89,9 @@ describe('isWallDocumentText (qué se abre con «Abrir» desde el talud)', () =>
   it('admite la marca de orden de bytes (BOM) como openOgsJson', () => {
     expect(isWallDocumentText('\uFEFF' + wall({ format: 'opengeoslide-wall' }))).toBe(true);
   });
-  it('todos los ejemplos de muro publicados se reconocen como muro', () => {
+  it('todos los ejemplos de muro publicados se reconocen como muro (los de la 0.3 llegan con load())', async () => {
     const examples = WALL_EXAMPLE_GROUPS.flatMap((g) => g.examples);
     expect(examples.length).toBeGreaterThan(0);
-    for (const ex of examples) expect(isWallDocumentText(ex.text)).toBe(true);
+    for (const ex of examples) expect(isWallDocumentText(ex.load ? await ex.load() : ex.text)).toBe(true);
   });
 });

@@ -1,0 +1,64 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3e-caltrans-ejemplo-10-2",
+    "title": "Caltrans, ejemplo 10-2: fondo por Terzaghi, FS 1,54",
+    "notes": "Caltrans, Trenching and Shoring Manual, cap. 10 (jul. 2025), ej. 10-2, pp. 10-20 y 10-21."
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 9.144
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "arcilla",
+        "top_depth": 0.0,
+        "unit_weight": 18.850495656,
+        "unit_weight_sat": 18.850495656,
+        "friction_angle": 25.0,
+        "cohesion": 0.0,
+        "undrained_strength": 23.94012949
+      }
+    ],
+    "water": "none",
+    "surcharge": {
+      "pressure": 14.364077694,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.0
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  },
+  "basal": {
+    "method": "terzaghi",
+    "width": 4.572,
+    "nc": 7.6,
+    "condition": "temporary"
+  }
+}

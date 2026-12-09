@@ -46,9 +46,11 @@ export interface WallMenusProps {
   onOpen: () => void;
   onSave: () => void;
   onPickExample: (file: string) => void;
+  /** Llega el texto de un ejemplo de la 0.3 (se pide diferido): el selector queda `aria-busy` y un `role="status"` lo dice. */
+  exampleBusy?: boolean;
 }
 
-export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onNewSlope, onGlobal, globalBlocked, onOpen, onSave, onPickExample }: WallMenusProps) {
+export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOpen, onNew, onNewSlope, onGlobal, globalBlocked, onOpen, onSave, onPickExample, exampleBusy }: WallMenusProps) {
   return (
     <div
       className="ua-menus"
@@ -78,13 +80,13 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
         <label className="dd-note" htmlFor="wall-example">
           Ejemplo publicado
         </label>
-        <select id="wall-example" className="ex-select" value={example} onChange={(event) => onPickExample(event.target.value)}>
+        <select id="wall-example" className="ex-select" value={example} aria-busy={exampleBusy || undefined} onChange={(event) => onPickExample(event.target.value)}>
           {example === '' ? (
             <option value="" disabled>
               Documento nuevo o editado
             </option>
           ) : null}
-          {WALL_EXAMPLE_GROUPS.map((group) => (
+          {WALL_EXAMPLE_GROUPS.filter((group) => group.examples.length > 0).map((group) => (
             <optgroup key={group.label} label={group.label}>
               {group.examples.map((entry) => (
                 <option key={entry.file} value={entry.file}>
@@ -94,6 +96,11 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
             </optgroup>
           ))}
         </select>
+        {exampleBusy ? (
+          <p className="dd-note" role="status">
+            Cargando el ejemplo…
+          </p>
+        ) : null}
       </DropdownMenu>
       <DropdownMenu label="Exportar">
         <button type="button" onClick={exports.onReportJson} disabled={exports.blocked !== null} title={exports.blocked ?? undefined}>
@@ -101,7 +108,7 @@ export function WallMenus({ example, saveBlocked, saveTitle, exports, onExportOp
         </button>
         {exports.onAlternativesCsv ? (
           <button type="button" onClick={exports.onAlternativesCsv} disabled={exports.blocked !== null} title={exports.blocked ?? undefined}>
-            Alternativas (CSV)
+            {exports.alternativesLabel ?? 'Alternativas (CSV)'}
           </button>
         ) : null}
       </DropdownMenu>

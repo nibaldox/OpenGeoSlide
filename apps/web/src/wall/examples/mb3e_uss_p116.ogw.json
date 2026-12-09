@@ -1,0 +1,68 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "mb3e-uss-p116",
+    "title": "USS p. 116: cofferdam en arcilla, agua a igual nivel, FS 2,05",
+    "notes": "USS, Steel Sheet Piling Design Manual (1984), cofferdam, problema 1, pp. 114-116."
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "sheet_pile",
+    "height": 11.5824
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "arcilla",
+        "top_depth": 0.0,
+        "unit_weight": 18.065058337,
+        "unit_weight_sat": 18.1436020689,
+        "friction_angle": 25.0,
+        "cohesion": 0.0,
+        "undrained_strength": 47.88025898
+      }
+    ],
+    "water": {
+      "table_depth": 3.048,
+      "excavation_depth": 3.048,
+      "unit_weight": 9.8179664875
+    },
+    "surcharge": {
+      "pressure": 14.364077694,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.0
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 100.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 12.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  },
+  "basal": {
+    "method": "bjerrum_eide",
+    "width": 15.24,
+    "nc": 6.0,
+    "condition": "temporary"
+  }
+}

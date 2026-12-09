@@ -23,6 +23,7 @@ export const KIND_HUD_TITLE: Readonly<Record<WallKind, string>> = {
   cantilever_retaining: 'Muro en voladizo',
   earth_thrust: 'Empuje sísmico',
   cantilever_sheet_pile: 'Tablestaca en voladizo',
+  anchored_wall: 'Muro continuo anclado',
 };
 
 /** Línea neutral cuando el documento no fija un FS requerido (nunca un veredicto verde). */
@@ -31,6 +32,8 @@ export const NO_CRITERION_TEXT = 'Sin criterio de aceptación en el documento.';
 export const SEISMIC_NOT_FS_TEXT = 'El sismo da el empuje ΔP_AE, no un FS.';
 /** Aviso del HUD cuando el resultado es de una versión anterior del documento. */
 export const STALE_NOTE_TEXT = 'Desactualizado: el documento cambió desde el último cálculo. Pulse «Calcular».';
+/** Nota de un error de cálculo que es de una versión anterior del documento (MB3-E15 E15-2). */
+export const STALE_ERROR_TEXT = 'Desactualizado: este error es de una versión anterior del documento. Pulse «Calcular».';
 
 export interface FsExtreme {
   value: number;

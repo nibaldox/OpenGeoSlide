@@ -2,7 +2,8 @@
 """Valida los ejemplos de los documentos de muro contra su esquema y contra el binario `ogs wall`.
 
 Por omisión valida `docs/muro-anclado.md` (formato 0.1) y `docs/empujes-y-muros.md` (formato 0.2). El esquema de cada
-bloque es el de su `"version"`: `0.1` → `schema/ogw-0.1.schema.json`; `0.2` → `schema/ogw-0.2.schema.json`.
+bloque es el de su `"version"`: `0.1` → `schema/ogw-0.1.schema.json`; `0.2` → `schema/ogw-0.2.schema.json`; `0.3` →
+`schema/ogw-0.3.schema.json` (`anchored_wall`, contrato MB3).
 
 Uso (desde la raíz del repositorio, con el binario compilado: `cargo build --release -p ogs-cli`):
 
@@ -47,6 +48,7 @@ DOCS_POR_OMISION = [REPO / "docs" / "muro-anclado.md", REPO / "docs" / "empujes-
 ESQUEMAS = {
     "0.1": REPO / "schema" / "ogw-0.1.schema.json",
     "0.2": REPO / "schema" / "ogw-0.2.schema.json",
+    "0.3": REPO / "schema" / "ogw-0.3.schema.json",
 }
 
 MARCA = re.compile(r"<!--\s*(ogw-ejemplo|ogw-fragmento)\s+(.*?)\s*-->\s*```json\n(.*?)```", re.S)

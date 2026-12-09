@@ -1,0 +1,140 @@
+{
+  "id": "muro-e-fhwa-ej1-03",
+  "title": "FHWA ejemplo de diseño 1 en 0.3: muro continuo anclado",
+  "document": "apps/web/src/wall/examples/mb3e_fhwa_ejemplo_1.ogw.json",
+  "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1, pp. A-5 a A-9; largos libres de la figura A-3 (p. A-8).",
+  "source_note": "Cada cifra lleva su página del apéndice A (A-5 a A-9). Es el caso A escrito como 0.3: las cargas salen por áreas tributarias. El ejemplo redondea T_H y M: DL con 0,5 %. No se compara el empotramiento.",
+  "checks": [
+    {
+      "id": "E1",
+      "label": "p_e",
+      "unit": "kPa",
+      "path": "pressure.pe",
+      "published": 43.6,
+      "tolerance": 0.005,
+      "published_by": "FHWA ej. 1, p. A-5"
+    },
+    {
+      "id": "E2",
+      "label": "p_s",
+      "unit": "kPa",
+      "path": "pressure.ps",
+      "published": 3.2,
+      "tolerance": 0.03,
+      "published_by": "FHWA ej. 1, p. A-5"
+    },
+    {
+      "id": "E3",
+      "label": "T_H1",
+      "unit": "kN/m",
+      "path": "loads.tributary.anchors[0]",
+      "published": 168,
+      "tolerance": 0.005,
+      "published_by": "FHWA ej. 1, p. A-6"
+    },
+    {
+      "id": "E4",
+      "label": "T_H2",
+      "unit": "kN/m",
+      "path": "loads.tributary.anchors[1]",
+      "published": 172,
+      "tolerance": 0.005,
+      "published_by": "FHWA ej. 1, p. A-6"
+    },
+    {
+      "id": "E5",
+      "label": "R",
+      "unit": "kN/m",
+      "path": "loads.tributary.seal",
+      "published": 37,
+      "tolerance": 0.02,
+      "published_by": "FHWA ej. 1, p. A-7"
+    },
+    {
+      "id": "E6",
+      "label": "M_1",
+      "unit": "kN·m/m",
+      "path": "wall.moments.m1_cantilever",
+      "published": 76,
+      "tolerance": 0.01,
+      "published_by": "FHWA ej. 1, p. A-6"
+    },
+    {
+      "id": "E7",
+      "label": "M_23",
+      "unit": "kN·m/m",
+      "path": "wall.moments.pl2_10_envelope",
+      "published": 66,
+      "tolerance": 0.01,
+      "published_by": "FHWA ej. 1, p. A-6"
+    },
+    {
+      "id": "E8",
+      "label": "DL_1",
+      "unit": "kN",
+      "path": "rows[0].design_load",
+      "published": 435,
+      "tolerance": 0.005,
+      "published_by": "FHWA ej. 1, p. A-7"
+    },
+    {
+      "id": "E9",
+      "label": "DL_2",
+      "unit": "kN",
+      "path": "rows[1].design_load",
+      "published": 445,
+      "tolerance": 0.005,
+      "published_by": "FHWA ej. 1, p. A-7"
+    },
+    {
+      "id": "E10",
+      "label": "L_b,req (máx.)",
+      "unit": "m",
+      "path": "rows[1].bond_required",
+      "published": 8.9,
+      "tolerance": 0.01,
+      "published_by": "FHWA ej. 1, p. A-9"
+    },
+    {
+      "id": "E11",
+      "label": "Largo libre geométrico, fila 1",
+      "unit": "m",
+      "path": "rows[0].unbonded_geometric",
+      "published": 5.7,
+      "tolerance": 0.01,
+      "published_by": "FHWA ej. 1, fig. A-3, p. A-8"
+    },
+    {
+      "id": "E12",
+      "label": "Largo libre geométrico, fila 2",
+      "unit": "m",
+      "path": "rows[1].unbonded_geometric",
+      "published": 3.9,
+      "tolerance": 0.01,
+      "published_by": "FHWA ej. 1, fig. A-3, p. A-8"
+    }
+  ],
+  "excluded": [
+    {
+      "id": "E13",
+      "label": "S_req (grado 50)",
+      "unit": "cm³",
+      "published": 1001.0,
+      "reason": "El documento 0.3 no declara «structure»: el informe no calcula la sección."
+    },
+    {
+      "id": "E14",
+      "label": "Carga admisible de 3 torones",
+      "unit": "kN",
+      "published": 469,
+      "reason": "El informe no la expone."
+    },
+    {
+      "id": "E15",
+      "label": "Diámetro mínimo de perforación",
+      "unit": "mm",
+      "published": 454,
+      "reason": "El informe no la expone."
+    }
+  ]
+}

@@ -25,6 +25,7 @@ un recuento propio de una tabla de esos informes, se dice.
 | Análisis probabilístico v0.9 (33 casos: 26 filas de cSlope y 7 de minería; 120 checks) | **98/98** vinculantes pasan y 0 retenidos; 7 de 22 informativos cumplen (véase [abajo](#análisis-probabilístico-formato-v09)) | `verification/prob/run.py` (escribe `REPORT.md` en `--out`) |
 | xslope 1.1.0, columna informativa (no es un juez) | **80/80** concordancias en superficie fija (máximo 0,116 %); la búsqueda va como diagnóstico; véase [abajo](#xslope-110-como-columna-informativa) | [`verification/xslope/REPORT.md`](../verification/xslope/REPORT.md) |
 | Muros de contención, `.ogw.json` v0.1 y v0.2 (6 casos publicados o de fuente secundaria, O1, O6, O7, O12, O13 y O14; contraste LEM en S2; regresión de S1) | **Cumple**: todas las cifras publicadas dentro de su tolerancia; LEM frente a EM-4 en S2 a 0,000002 % o menos; 244 pruebas de `ogs-wall` y 152 de Python | [abajo](#muros-de-contención-ogwjson-v01-y-v02) |
+| Muro continuo anclado, `.ogw.json` v0.3 (6 casos publicados, 24 comprobaciones; GEC 4 ej. 2 y ap. C como pruebas de la viga; oráculo público 30 de 30) | **Cumple**: las 24 cifras publicadas dentro de su tolerancia (la mayor diferencia es +1,34 %); 578 pruebas de `ogs-wall` y 2817 de `pytest verification` | [abajo](#muro-continuo-anclado-ogwjson-v03) |
 | Identidad con la 0.6.0 (salida byte a byte, versión normalizada; base del bloque M1) | **0 diferencias en 228 modelos**; los 4 modelos con campos v0.8 se saltan (y lo mismo con la versión declarada como `"0.8"`) | `verification/tools/identity_vs_baseline.py` |
 | Identidad con la 0.4.0 (salida byte a byte, versión normalizada) | **0 diferencias en 180 modelos** (17 modelos v0.6 de `pending/F3B`, aparte) | `verification/tools/identity_vs_baseline.py` |
 | Web y `ogs` (ida y vuelta; 438 modelos: 376 checks, 56 diferenciales y 6 de frontera) | **438/438** (4 pruebas pasan); el test calcula el número a partir del índice de casos | `verification/tools/test_web_roundtrip.py` |
@@ -1130,6 +1131,102 @@ cargo build --release -p ogs-cli
 cargo test -p ogs-wall --release --no-fail-fast
 OGS_BIN=target/release/ogs env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project \
     --with jsonschema --with pytest python -m pytest -q -p no:cacheprovider verification/wall verification/tools/test_schema_wall.py
+env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with jsonschema \
+    python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
+```
+
+## Muro continuo anclado (`.ogw.json` v0.3)
+
+Las cifras de esta sección están medidas sobre la rama `mb3-e-t5` (a partir de `376ee479`) con el CLI `ogs` integrado de
+MB3-E, compilado del commit `369fcd2e` de MB3-OP1; los conteos de las puertas son los de la rama al cierre de la
+documentación. El `anchored_wall` no tiene identidad con versiones anteriores (es un tipo nuevo), pero la 0.3 lee los
+tipos de la 0.1 y la 0.2 con el mismo informe, byte a byte. La guía, con el método, los avisos y los ejemplos, es la
+[Parte II de `muro-anclado.md`](muro-anclado.md#parte-ii--muro-continuo-anclado-v03); sus límites, la
+[subsección de `limitaciones.md`](limitaciones.md#muro-continuo-anclado-ogwjson-v03).
+
+### Valores publicados
+
+Seis casos, en `crates/ogs-wall/tests/data/mb3e_*.ogw.json`, con **24 comprobaciones**, todas dentro de su tolerancia (la
+mayor diferencia es +1,34 %, en `p_s` de FHWA, con 3 % de tolerancia). Las cifras salen de
+`verification/wall/oraculo_mb3.py` (su `--out` escribe la comparación) y las del motor, de `ogs wall` sobre cada documento.
+Las tolerancias son las de las pruebas del motor: la mitad de la última cifra impresa o el redondeo propagado, no un
+margen ajustado; cada cifra con su página (las del FHWA, A-5 a A-9 del apéndice A del GEC 4) y ningún texto de las fuentes.
+
+| Caso | Magnitud | Publicado | Motor | Diferencia | Tolerancia | Página |
+|---|---|---|---|---|---|---|
+| FHWA ej. 1 | `p_e` (kPa) | 43,6 | 43,57 | −0,07 % | 0,50 % | p. A-5 |
+| FHWA ej. 1 | `p_s` (kPa) | 3,2 | 3,243 | +1,34 % | 3,00 % | p. A-5 |
+| FHWA ej. 1 | `T₁` tributaria (kN/m) | 168 | 168,49 | +0,29 % | 0,50 % | p. A-6 |
+| FHWA ej. 1 | `T₂` tributaria (kN/m) | 172 | 172,14 | +0,08 % | 0,50 % | p. A-6 |
+| FHWA ej. 1 | carga del sello (kN/m) | 37 | 36,71 | −0,77 % | 2,00 % | p. A-7 |
+| FHWA ej. 1 | `M₁`, voladizo (kN·m/m) | 76 | 75,69 | −0,41 % | 1,00 % | p. A-6 |
+| FHWA ej. 1 | `pl²/10` (kN·m/m) | 66 | 65,83 | −0,26 % | 1,00 % | p. A-6 |
+| FHWA ej. 1 | `DL₁` (kN) | 435 | 436,09 | +0,25 % | 0,50 % | p. A-7 |
+| FHWA ej. 1 | `DL₂` (kN) | 445 | 445,53 | +0,12 % | 0,50 % | p. A-7 |
+| FHWA ej. 1 | `L_b,req` de la fila 2 (m) | 8,9 | 8,91 | +0,12 % | 1,00 % | p. A-9 |
+| FHWA ej. 1 | `L_f,geom` de la fila 1 (m) | 5,7 | 5,737 | +0,65 % | 1,00 % | fig. A-3, p. A-8 |
+| FHWA ej. 1 | `L_f,geom` de la fila 2 (m) | 3,9 | 3,897 | −0,08 % | 1,00 % | fig. A-3, p. A-8 |
+| Das ej. 9.5 | `σ′` de Rankine, 1.er tramo (kPa) | 16,27 | 16,267 | −0,02 % | 0,03 % | p. 463 |
+| Das ej. 9.5 | `σ′` de Rankine, 2.º tramo (kPa) | 35,97 | 35,970 | 0,00 % | 0,01 % | p. 463 |
+| NYSDOT GDP-11 ap. F | `p_s = K_A·q` (kPa) | 5,19 | 5,147 | −0,84 % | 1,60 % | p. F-3 |
+| NYSDOT GDP-11 ap. F | `σ′` de Rankine, 1.er tramo (kPa) | 39,46 | 39,114 | −0,88 % | 1,60 % | p. F-3 |
+| Das ej. 10.3 | FS de fondo | 2,86 | 2,8607 | +0,02 % | 0,17 % | pp. 523-524 |
+| USS p. 116 | FS de fondo | 2,05 | 2,0450 | −0,24 % | 0,29 % | p. 116 |
+| Caltrans ej. 10-2 | FS de fondo | 1,54 | 1,5376 | −0,16 % | 0,32 % | pp. 10-20 y 10-21 |
+| Caltrans ej. 10-2 | `W`, peso del bloque (kN/m) | 551,65 | 551,650 | 0,00 % | 0,13 % | pp. 10-20 y 10-21 |
+| Caltrans ej. 10-2 | `q·b` (kN/m) | 45,971 | 45,971 | 0,00 % | 0,16 % | pp. 10-20 y 10-21 |
+| Caltrans ej. 10-2 | `S`, corte en el bloque (kN/m) | 218,909 | 218,909 | 0,00 % | 0,33 % | pp. 10-20 y 10-21 |
+| Caltrans ej. 10-2 | `Q`, empuje (kN/m) | 379,441 | 378,712 | −0,19 % | 0,23 % | pp. 10-20 y 10-21 |
+| Caltrans ej. 10-2 | resistencia total (kN/m) | 583,756 | 582,297 | −0,25 % | 0,38 % | pp. 10-20 y 10-21 |
+
+Los casos de GEC 4 ej. 2 (apéndice A, ejemplo de diseño 2, pp. A-23 a A-29) y GEC 4 ap. C no son documentos, sino pruebas
+unitarias de la viga y de las cargas (`mb3a_published.rs` y `mb3c_published.rs`):
+
+| Caso | Magnitud | Publicado | Motor | Tolerancia | Página |
+|---|---|---:|---:|---:|---|
+| GEC 4 ej. 2 | `T₁`, `T₂`, `T₃` tributarias con `p_e` = 90,7 kPa (kN/m) | 223, 204 y 238 | dentro de 0,5 | 0,5 | A-23 a A-25 |
+| GEC 4 ej. 2 | `T_H` por rótula con `p_e` = 91 kPa (kN/m) | 224, 205 y 239 | dentro de 0,5 | 0,5 | A-23 a A-25 |
+| GEC 4 ej. 2 | `M₁` (kN·m/m) | 88 | 87,63 | 0,5 | A-24 |
+| GEC 4 ej. 2 | `M₂` (kN·m/m) | 46 | 46,07 | 0,5 | A-24 |
+| GEC 4 ej. 2 | `M₄` (kN·m/m), corregido | 102 | 102,38 | 0,5 | A-25 |
+| GEC 4 ej. 2 | `M_s` (kN·m), corregido | 256 | 255,94 | 0,5 | A-29 |
+| GEC 4 ap. C | `M_A` en el último anclaje (kN·m/m) | 721 | 721,04 | 0,5 | C-2 |
+
+El libro imprime `M₄` = 103 y `M_s` = 258; el recalculado es 102,4 y 256 (errata 10 de la evidencia previa), y entra el
+recalculado. El método de la rótula de USS 1984 (problema 3, pp. 118 a 121) también está fijado en `mb3a_published.rs`, con las cargas
+de la rótula en kip/ft de la p. 120.
+
+### Contraste y neutralidad
+
+| Comparación | Resultado | Prueba |
+|---|---|---|
+| FHWA ej. 1 escrito como 0.3 frente al muro berlinés de la 0.1 (`examples/fhwa-ejemplo-1.ogw.json`) | los 17 números comunes (`p_e`, `p_s`, `P_ap`, `T_H` ×2, `R`, `DL` ×2, `L_f,geom` ×2, `L_f` ×2, `L_b,req` ×2, `L_b` ×2 y el recubrimiento) coinciden con una diferencia relativa de **6,1·10⁻¹⁶** como máximo | corrida de esta documentación con `ogs wall` |
+| Los 38 documentos de la 0.1 y la 0.2 leídos por la 0.3 | **0 diferencias**, byte a byte | `mb3_frozen_v01_v02.rs` |
+| Los 53 documentos 0.3 sin `basal`, antes y después de D | **0 diferencias** en informe y CSV. Después cambian solo, y a propósito: el texto de dos avisos (MB3-DF), el aviso de la inclinación en 6 documentos (MB3-OP1) y el supuesto `bond_transfer` en los 53 (MB3-E12). La base se regeneró en cada paso, comprobando que no cambiaba ninguna otra clave, y el CSV sigue igual | `mb3d_neutrality.rs` |
+| El motor frente al prototipo Python (`verification/wall/prototypes/`) | `wall`: 80 documentos, a 1e-9 de la escala; `basal`: 88 documentos y 27 errores; filas: 118 documentos (los 115 de B y 3 con `spt_n` de MB3-E12); el aviso de la inclinación se agrega a 15 de ellos y ninguna otra clave cambia | `mb3c_proto_fixture.rs`, `mb3d_basal_proto_fixture.rs`, `mb3b_proto_fixture_rows.rs` |
+
+El oráculo público recalcula con la fórmula cerrada del libro las cifras de Das 9.5, NYSDOT, Das 10.3 y Caltrans:
+**30 de 30 comprobaciones** dan bien; las de USS p. 116 y FHWA no se recalculan allí.
+
+### Pruebas y puertas medidas
+
+| Prueba | Resultado | Comando |
+|---|---|---|
+| `ogs-wall` (todas las pruebas, 57 binarios de prueba) | **578 pasan**, 0 fallan y 2 ignoradas (las regresiones privadas `mb_private.rs` y `mb2_private.rs`) | `cargo test --release -p ogs-wall --locked --no-fail-fast` |
+| Pruebas publicadas de la 0.3 (`mb3_frozen_v01_v02`, `mb3a_published`, `mb3c_published`, `mb3d_basal_published` y `mb3d_neutrality`) | **23 pasan** (1, 2, 6, 9 y 5) | `cargo test --release -p ogs-wall --locked --test mb3a_published --test mb3c_published --test mb3d_basal_published --test mb3d_neutrality --test mb3_frozen_v01_v02` |
+| Oráculo público de los seis casos | **30 de 30** comprobaciones | `python3 verification/wall/oraculo_mb3.py --out <archivo>` |
+| `pytest verification` completo, sin la ida y vuelta de la web (con `target/release/ogs` enlazado al CLI integrado) | **2817 pasan**, 5 omitidas y 3 xfailed (378,56 s) | `OGS_BIN=… python -m pytest -q -p no:cacheprovider verification --ignore=verification/tools/test_web_roundtrip.py`, con `--with cslope==0.1.0 --with shapely --with jsonschema --with pytest` |
+| Validador de las guías de muro | `muro-anclado.md`: 3 ejemplos y 30 fragmentos; `empujes-y-muros.md`: 3 ejemplos y 16 fragmentos; OK | `docs/tools/validar_ejemplos_muro.py --ogs <CLI integrado>` |
+
+### Reproducir
+
+```text
+cargo build --release -p ogs-cli
+cargo test -p ogs-wall --release --no-fail-fast
+python3 verification/wall/oraculo_mb3.py --out /tmp/oraculo-mb3.json
+OGS_BIN=target/release/ogs env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project \
+    --with cslope==0.1.0 --with shapely --with jsonschema --with pytest python -m pytest -q -p no:cacheprovider \
+    verification --ignore=verification/tools/test_web_roundtrip.py
 env -u PYTHONPATH -u PYTHONHOME uv run -q --python 3.13 --no-project --with jsonschema \
     python docs/tools/validar_ejemplos_muro.py --ogs target/release/ogs
 ```

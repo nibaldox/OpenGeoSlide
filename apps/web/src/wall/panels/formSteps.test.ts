@@ -15,6 +15,9 @@ import { wallKind, WALL_KINDS, type WallKind } from '../types';
 import { WallForm } from '../WallForm';
 import { WallForm02 } from '../WallForm02';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 /** `id` de los controles de campo (`wf-<ruta>`); los encabezados de sección (`wf-sec-…`) no son campos. */
 const ids = (markup: string): string[] => [...markup.matchAll(/<(?:input|select|textarea)[^>]* id="(wf-(?!sec-)[^"]+)"/g)].map((m) => m[1]!);
 
@@ -49,7 +52,7 @@ function renderStep(kind: WallKind, doc: Doc, issues: Issue[], step: string): st
 }
 
 describe('cada campo editable aparece en un solo paso (siete ejemplos)', () => {
-  for (const kind of WALL_KINDS) {
+  for (const kind of CORE_KINDS) {
     it(`${kind}: los pasos reparten los campos sin repetir ninguno`, () => {
       const steps = wallSteps(kind).map((s) => s.id);
       const docs = examplesOf(kind);

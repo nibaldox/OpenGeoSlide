@@ -28,7 +28,7 @@ import { CASE_LABEL } from '../results02';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
 import { useScrollable } from '../scrollable';
 import { MissingNotice } from './MissingNotice';
-import { caseFor, hudOf, reachable, STALE_NOTE_TEXT } from './runModel';
+import { caseFor, hudOf, reachable, STALE_ERROR_TEXT, STALE_NOTE_TEXT } from './runModel';
 import { hudInStage, stageFor, type HudBox, type StageRect } from './stage';
 import { useMediaQuery } from './useMediaQuery';
 import type { WallRun, WallViewProps } from './types';
@@ -296,6 +296,11 @@ export function WallCanvasView(props: WallViewProps) {
                 error.message
               )}
             </span>
+          </p>
+        ) : null}
+        {state === 'error' && error && !current ? (
+          <p className="rs-stale-note small" role="status" data-testid="rs-error-stale">
+            {STALE_ERROR_TEXT}
           </p>
         ) : null}
         {showHud && compactHud ? (

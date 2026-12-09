@@ -7,6 +7,9 @@ import { wallKind, WALL_KINDS, type WallKind } from '../types';
 import { wallStepStates } from './stepStates';
 import { missingFields, wallStepRules, wallSteps } from './steps';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 // La lista de faltantes (MB-E23, punto 1) sale de las mismas reglas que los resúmenes de los pasos: para cada paso, lo que
 // la lista dice que falta tiene que ser lo que el paso dice («Faltan N datos»). Se prueba con el documento nuevo de cada
 // tipo, con cada ejemplo (que dan 0) y con cada ejemplo al que se le quita un campo con rótulo.
@@ -49,7 +52,7 @@ function countsFromList(kind: WallKind, doc: Doc): Record<string, number> {
 }
 
 describe('lista de faltantes frente a las cuentas de los pasos', () => {
-  for (const kind of WALL_KINDS) {
+  for (const kind of CORE_KINDS) {
     it(`${kind}: por paso, la lista y el resumen dan lo mismo (documento nuevo, ejemplos y campos quitados)`, () => {
       const variants = variantsOf(kind);
       expect(variants.length).toBeGreaterThan(examplesOf(kind).length);
@@ -70,7 +73,7 @@ describe('lista de faltantes frente a las cuentas de los pasos', () => {
 
 describe('forma de la lista', () => {
   it('todo paso obligatorio cuenta sus campos aunque su bloque falte: el documento nuevo los tiene todos activos', () => {
-    for (const kind of WALL_KINDS) {
+    for (const kind of CORE_KINDS) {
       for (const rule of wallStepRules(kind)) {
         if (!rule.optional) expect(rule.counted(skeletonOf(kind))).toBe(true);
       }

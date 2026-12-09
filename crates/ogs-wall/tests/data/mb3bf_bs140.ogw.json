@@ -1,0 +1,95 @@
+{
+ "format": "opengeoslide-wall",
+ "version": "0.3",
+ "units": "SI",
+ "meta": {
+  "id": "bs-140",
+  "title": "Lente B filas bs-140 (sintético)"
+ },
+ "wall": {
+  "type": "anchored_wall",
+  "construction": "secant_pile",
+  "height": 10.862,
+  "profile_spacing": 1.2
+ },
+ "ground": {
+  "strata": [
+   {
+    "name": "e1",
+    "top_depth": 0.0,
+    "unit_weight": 18.978,
+    "unit_weight_sat": 20.978,
+    "friction_angle": 26.768,
+    "cohesion": 0.0,
+    "bond_ultimate_transfer": 77.073
+   },
+   {
+    "name": "e2",
+    "top_depth": 2.293,
+    "unit_weight": 18.278,
+    "unit_weight_sat": 20.278,
+    "friction_angle": 35.011,
+    "cohesion": 0.0,
+    "bond_ultimate_transfer": 247.883,
+    "bond_allowed": false
+   },
+   {
+    "name": "e3",
+    "top_depth": 3.645,
+    "unit_weight": 15.257,
+    "unit_weight_sat": 17.257,
+    "friction_angle": 38.719,
+    "cohesion": 0.0,
+    "bond_ultimate_transfer": 219.65
+   },
+   {
+    "name": "e4",
+    "top_depth": 5.681,
+    "unit_weight": 17.529,
+    "unit_weight_sat": 19.529,
+    "friction_angle": 36.919,
+    "cohesion": 0.0,
+    "bond_ultimate_transfer": 65.778
+   }
+  ],
+  "water": {
+   "table_depth": 4.685
+  },
+  "surcharge": {
+   "pressure": 10.587,
+   "coefficient": "ka"
+  }
+ },
+ "anchors": {
+  "rows": [
+   {
+    "depth": 2.261
+   },
+   {
+    "depth": 8.499
+   },
+   {
+    "depth": 9.279
+   }
+  ],
+  "inclination": 5.0,
+  "spacing": 3.4,
+  "tendon": {
+   "type": "strand",
+   "strand_smts": 260.7
+  },
+  "bond": {
+   "by_stratum": true,
+   "factor_of_safety": 2.0,
+   "min_length": 4.5,
+   "max_length": 60.0,
+   "length_step": 0.5
+  },
+  "unbonded": {
+   "min_length": 3.0,
+   "margin": 2.5
+  },
+  "min_cover": 8.0,
+  "plane_phi": 43.5
+ }
+}

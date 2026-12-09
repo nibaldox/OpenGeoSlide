@@ -1,0 +1,38 @@
+{
+  "id": "muro-g-nysdot",
+  "title": "NYSDOT GDP-11, apéndice F: presiones con la sobrecarga y la napa en el dragado",
+  "document": "apps/web/src/wall/examples/mb3e_nysdot_gdp11.ogw.json",
+  "source": "NYSDOT, Geotechnical Design Procedure GDP-11 «Flexible Wall Systems», rev. 4 (2015), apéndice F, ejemplo en SI, pp. F-3 a F-5.",
+  "source_note": "Solo las presiones. El libro redondea K_A a 0,31 y el motor no (0,3073): la tolerancia, 1,6 %, es ese redondeo.",
+  "checks": [
+    {
+      "id": "G1",
+      "label": "p_1 (K_A·q)",
+      "unit": "kPa",
+      "path": "pressure.ps",
+      "published": 5.19,
+      "tolerance": 0.016,
+      "published_by": "NYSDOT GDP-11, p. F-3",
+      "note": "El libro redondea K_A a 0,31; el motor no (0,3073): tolerancia = 0,005/0,31."
+    },
+    {
+      "id": "G2",
+      "label": "p_2 (suelo en el dragado)",
+      "unit": "kPa",
+      "path": "pressure.rankine_diagram[0][3]",
+      "published": 39.46,
+      "tolerance": 0.016,
+      "published_by": "NYSDOT GDP-11, p. F-3",
+      "note": "Misma tolerancia que p_1."
+    }
+  ],
+  "excluded": [
+    {
+      "id": "G3",
+      "label": "K_A (valor del libro)",
+      "unit": "",
+      "published": 0.31,
+      "reason": "El informe lo da sin redondear (0,3073)."
+    }
+  ]
+}

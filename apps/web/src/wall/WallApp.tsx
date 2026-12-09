@@ -3,7 +3,8 @@
 // (`StepList`, `idPrefix='wa'`) con sus campos; el pie de acción tiene «Calcular» y el informe; el área principal lleva avisos,
 // el título de la vista, deshacer y rehacer, las vistas (todas montadas, las ocultas con `hidden`) y la barra de estado.
 // El documento vive en el store de `wall/state` (historial, revisión, guardado); la lógica pura de este armazón está en
-// `wall/panels/model.ts`. `App` lo monta con `initial` y `onSwitchToSlope` (MB-E20): el muro y el talud son un solo documento activo.
+// `wall/panels/model.ts`. El muro continuo anclado (0.3, `anchored_wall`) no vive aquí: su editor, validación, vistas, HUD, chip y CSV salen del módulo diferido
+// `./anchored/module` (`AnchoredModule`), que se pide con `import()` solo con un documento de ese tipo (MB3-E9 E-1). `App` lo monta con `initial` y `onSwitchToSlope` (MB-E20): el muro y el talud son un solo documento activo.
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -28,7 +29,7 @@ import type { StepState } from '../editor/app/shellModel';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { DropdownMenu } from '../ui/DropdownMenu';
 import { IconCollapse, IconRedo, IconUndo } from '../ui/icons';
-import { WALL_EXAMPLES } from './examples';
+import { openWallExample, WALL_EXAMPLE_GROUPS } from './examples';
 import { withDraft, type DraftMap } from './drafts';
 import { WALL_DISCARD_CONFIRM, WALL_STEP_DRAFT_CONFIRM } from './confirm';
 import { clearWallDraft, createWallDraftSaver, dropWallDraft, loadWallDraft, MEMORY_DRAFT_NOTE, resolveWallStorage, type WallDraft, type WallDraftStorage } from './draft';
@@ -38,7 +39,7 @@ import { fieldId, type FormContext } from './formFields';
 import { parseDocumentText, setAt, type Doc } from './form';
 import { skeletonOf, validateDocument } from './form02';
 import { alternativesFileName, reportFileName, serializeReport, serializeWall, wallFileName } from './io';
-import { newDocumentNotice, wallStart, type WallInitial } from './start';
+import { freshNotice, newDocumentNotice, newDocumentText, wallStart, type FreshNotice, type WallInitial } from './start';
 import { canRedo, canUndo as storeCanUndo, createWallStore, dirty as stateDirty, stepOfPath, wallStepStates, wallSteps } from './state';
 import { missingFields } from './state/steps';
 import { SymbolText } from './labels';
@@ -60,9 +61,11 @@ import {
   sideCollapsedNow,
   unplacedIssues,
 } from './panels/model';
-import { WallAlternativesView, WallCanvasView, WallReportView, WallResultsView, wallRunStatus, wallViews, type WallExports, type WallJsonEditor, type WallRun, type WallViewId, type WallViewProps } from './views';
+import { canCalculate as canCalculateNow, WallAlternativesView, WallCanvasView, WallReportView, WallResultsView, wallRunStatus, wallViews, type WallExports, type WallJsonEditor, type WallRun, type WallViewId, type WallViewProps } from './views';
 import { wallEngine } from './wasm';
 import { wallKind, type WallAnyReport, type WallKind, type WallReport } from './types';
+import type { AnchoredModule } from './anchored/module';
+import type { AnchoredReport } from './anchored/types03';
 
 
 /** Nodos de la cabecera donde `WallApp` pone el chip de estado y los menús (los crea `WallPage`, como `App` para el editor). */
@@ -147,6 +150,9 @@ const noop = (): void => undefined;
 // «Revisar la estabilidad global…» (MB-E27): el diálogo y el módulo del mapeo se piden al pulsar, no con la ruta de muros.
 const WallToSlopeDialog = lazy(() => import('../bridge/WallToSlopeDialog'));
 
+/** El ejemplo (de cualquier grupo) cuyo archivo es `file`. */
+const exampleOf = (file: string) => WALL_EXAMPLE_GROUPS.flatMap((group) => group.examples).find((entry) => entry.file === file);
+
 export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }: WallAppProps) {
   // ───────── Documento (store de `wall/state`) ─────────
   // `initial` se lee una vez, al montar: para otro documento, el armazón monta el componente de nuevo.
@@ -156,7 +162,23 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const doc = state.doc;
   const kind = wallKind(doc);
-  const issues = useMemo(() => validateDocument(doc), [doc]);
+  // Muro continuo anclado (0.3): el módulo diferido llega cuando el documento es de ese tipo; hasta entonces `mod` es `null`.
+  const [anchored, setAnchored] = useState<AnchoredModule | null>(null);
+  const isAnchored = kind === 'anchored_wall';
+  const mod = isAnchored ? anchored : null;
+  useEffect(() => {
+    // El chunk de la 0.3 (MB3-E9 E-1) solo se pide con un documento `anchored_wall`, y una vez.
+    if (isAnchored && anchored === null) {
+      import('./anchored/module').then(
+        (m) => setAnchored(m.anchoredModule),
+        (error: unknown) => setNotice(`No se pudo cargar el muro continuo anclado: ${messageOf(error)}`),
+      );
+    }
+  }, [isAnchored, anchored]);
+  const issues = useMemo(() => (isAnchored ? (mod?.validate(doc) ?? []) : validateDocument(doc)), [doc, isAnchored, mod]);
+  /** Los datos obligatorios que faltan: los del núcleo, o los del módulo en un 0.3 (sin el módulo aún, ninguno: el motor da su propio error). */
+  const missingOf = (k: WallKind, d: Doc) => (k === 'anchored_wall' ? (mod?.missingFields(d) ?? []) : missingFields(k, d));
+  const stepOf = (path: string): string | null => (kind === null ? null : isAnchored ? (mod?.stepOfPath(path) ?? null) : stepOfPath(kind, path));
   const docIsDirty = stateDirty(state);
 
   // Borradores de campos (MB-E16 punto 8): cada campo con texto inválido se anota aquí, por su ruta.
@@ -201,9 +223,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const current = resultIsCurrent(run, state.revision, blockers);
   const stale = resultIsStale(run, current);
   const blocked = exportBlockedReason({ ...blockers, run, current });
-  const canCalculate = run.kind !== 'running' && draftCount === 0;
+  // MB3-E16 E16-2: con la 0.3 y el módulo diferido sin cargar el chip dice que carga y «Calcular» no corre.
+  const moduleLoading = isAnchored && mod === null;
+  const canCalculate = canCalculateNow(run, draftCount, moduleLoading);
   // Datos obligatorios que faltan (MB-E23): la lista sale del documento en cada cambio; el aviso aparece tras «Calcular».
-  const missingNow = kind === null ? [] : missingFields(kind, doc);
+  const missingNow = kind === null ? [] : missingOf(kind, doc);
   const [missingAttempt, setMissingAttempt] = useState(false);
   // Sin datos que faltan, el aviso ya no tiene sentido: el siguiente hueco vuelve a esperar a «Calcular».
   useEffect(() => {
@@ -217,7 +241,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     // MB-E23.3: con datos obligatorios que faltan, no se llama al motor ni se toca el resultado anterior; el Lienzo lista
     // lo que falta. Un JSON inválido se avisa primero (es lo que impide leer el documento).
     const snapshotKind = wallKind(snapshot.doc);
-    if (jsonError === null && snapshotKind !== null && missingFields(snapshotKind, snapshot.doc).length > 0) {
+    if (jsonError === null && snapshotKind !== null && missingOf(snapshotKind, snapshot.doc).length > 0) {
       setMissingAttempt(true);
       return;
     }
@@ -241,6 +265,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   // ───────── Archivo: ejemplos, nuevo, abrir, guardar, borrador ─────────
   const [example, setExample] = useState<string>(start.example); // '' = documento nuevo o editado
   const [notice, setNotice] = useState<string | null>(start.notice ?? boot.notice);
+  // MB3-E15 E15-1: el aviso de un documento nuevo (de qué tipo y con qué texto) se mantiene al día con los datos que faltan.
+  const [fresh, setFresh] = useState<FreshNotice | null>(start.newKind !== undefined && start.notice !== null ? { kind: start.newKind, text: start.notice } : null);
+  const shownNotice = freshNotice(notice, fresh, kind, missingNow.length);
+  const [exampleBusy, setExampleBusy] = useState(false); // llega el texto de un ejemplo de la 0.3 (se pide diferido)
+  const [exampleError, setExampleError] = useState<string | null>(null);
   const [offer, setOffer] = useState<WallDraft | null>(boot.offer);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0); // cambia al cargar otro documento: los formularios se montan de nuevo
@@ -315,9 +344,14 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   }
 
   async function chooseExample(file: string) {
-    const chosen = WALL_EXAMPLES.find((entry) => entry.file === file);
-    if (!chosen) return;
-    const parsed = parseDocumentText(chosen.text);
+    const chosen = exampleOf(file);
+    if (!chosen || exampleBusy) return;
+    setExampleError(null);
+    setExampleBusy(true);
+    const text = await openWallExample(chosen, setExampleError);
+    setExampleBusy(false);
+    if (text === null) return;
+    const parsed = parseDocumentText(text);
     if (!parsed.ok) return;
     if (!(await leaveDocument())) return;
     setExample(file);
@@ -334,8 +368,26 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     if (!(await leaveDocument())) return;
     setExample('');
     replaceDocument(skeletonOf(next), null, false);
-    setNotice(newDocumentNotice(next));
+    // El 0.3 nace con el esqueleto mínimo del núcleo y, cuando llega el módulo diferido, con el suyo y su aviso (el efecto de abajo).
+    if (next === 'anchored_wall') setNeedsSkeleton(true);
+    else {
+      const text = newDocumentNotice(next);
+      setNotice(text);
+      setFresh({ kind: next, text });
+    }
   }
+
+  // «Nuevo ▸ Muro continuo anclado» (también desde el talud, `start.moduleSkeleton`): con el módulo ya cargado, el esqueleto mínimo se reemplaza por el suyo, una sola vez.
+  const [needsSkeleton, setNeedsSkeleton] = useState(start.moduleSkeleton === true);
+  useEffect(() => {
+    if (!needsSkeleton || mod === null) return;
+    setNeedsSkeleton(false);
+    const skeleton = mod.skeleton();
+    store.load(skeleton, null, { saved: false });
+    const text = newDocumentText('anchored_wall', mod.missingFields(skeleton).length);
+    setNotice(text);
+    setFresh({ kind: 'anchored_wall', text });
+  }, [needsSkeleton, mod, store]);
 
   /** Cambio al editor de taludes: confirma el descarte del muro y llama a `onSwitchToSlope` (lo monta el armazón). `false` si no se confirmó. */
   async function switchToSlope(open: SlopeOpen) {
@@ -425,7 +477,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   async function exportCsv() {
     if (blocked !== null) return;
     const snapshot = store.getState().doc;
-    const name = alternativesFileName(snapshot);
+    const name = mod === null ? alternativesFileName(snapshot) : mod.csv.fileName(snapshot);
     try {
       const csv = await wallEngine.alternativesCsv(serializeWall(snapshot));
       download(name, csv, 'text/csv;charset=utf-8');
@@ -451,7 +503,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     setPdfBusy(true);
     try {
       const { buildWallReportPdf } = await import('./report/pdf');
-      const source = example !== '' && !docIsDirty ? WALL_EXAMPLES.find((entry) => entry.file === example)?.source : undefined;
+      const source = example !== '' && !docIsDirty ? exampleOf(example)?.source : undefined;
       const pdf = await buildWallReportPdf({ doc: JSON.parse(run.text) as Doc, report: run.report, generatedAt: new Date().toISOString(), source });
       download(pdf.fileName, pdf.blob, 'application/pdf');
       setNotice(`Informe PDF generado: ${pdf.fileName} (${Math.round(pdf.blob.size / 1024)} kB).`);
@@ -463,6 +515,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   }
 
   const [globalOpen, setGlobalOpen] = useState(false);
+  const closeGlobal = () => setGlobalOpen(false);
+  const goFromGlobal = (path: string) => {
+    setGlobalOpen(false);
+    goToField(path);
+  };
   const hintShown = exportHintVisible({ blocked, stale, attempted: exportAttempted });
   const hintText = hintShown ? blocked : null;
   const wallExports: WallExports = {
@@ -470,7 +527,9 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     onReportJson: exportReport,
     onReportPdf: () => void exportPdf(),
     reportPdfBusy: pdfBusy,
-    onAlternativesCsv: kind === 'soldier_pile_lagging' ? () => void exportCsv() : null,
+    onAlternativesCsv: kind === 'soldier_pile_lagging' || mod !== null ? () => void exportCsv() : null,
+    ...(mod !== null ? { alternativesLabel: mod.csv.label } : {}),
+    reportPdfBlocked: mod?.pdfBlocked ?? null,
   };
 
   // ───────── Barra «Modelo»: pasos y panel ─────────
@@ -485,16 +544,16 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const hideSideRef = useRef<HTMLButtonElement>(null);
   const [focusRequest, setFocusRequest] = useState<{ n: number; path: string } | null>(null);
 
-  const stepDefs = kind === null ? [] : wallSteps(kind);
+  const stepDefs = kind === null ? [] : isAnchored ? (mod?.steps ?? []) : wallSteps(kind);
   const stepOrder = stepDefs.map((s) => s.id);
   const stepLabels: Record<string, string> = Object.fromEntries(stepDefs.map((s) => [s.id, s.label]));
-  const stepStates: Record<string, StepState> = kind === null ? {} : wallStepStates(kind, doc, issues, draftKeys);
-  const activeStep = activeStepOf(kind, pickedStep);
+  const stepStates: Record<string, StepState> = kind === null ? {} : isAnchored ? (mod?.stepStates(doc, issues, draftKeys) ?? {}) : wallStepStates(kind, doc, issues, draftKeys);
+  const activeStep = activeStepOf(kind, pickedStep, isAnchored ? stepOrder : undefined);
 
   /** Cambio de paso. Con un campo de texto inválido en el paso que se deja, pide confirmación (su texto se descarta). */
   async function selectStep(id: string) {
     if (id === activeStep) return;
-    if (kind !== null && draftsInStep(kind, draftKeys, activeStep) > 0 && !(await confirm(WALL_STEP_DRAFT_CONFIRM))) return;
+    if (kind !== null && draftsInStep(kind, draftKeys, activeStep, stepOf) > 0 && !(await confirm(WALL_STEP_DRAFT_CONFIRM))) return;
     setPickedStep(id);
   }
 
@@ -518,7 +577,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
 
   /** Llevar al campo de una ruta (un error o un aviso con ruta): elige su paso, despliega la barra si hace falta y enfoca. */
   function goToField(path: string) {
-    const id = kind === null ? null : stepOfPath(kind, path);
+    const id = stepOf(path);
     if (id === null) return;
     if (collapsed) expandSide();
     setPickedStep(id);
@@ -565,10 +624,14 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
 
   function viewBody(id: WallViewId): ReactNode {
     if (viewProps === null) return <p className="wall-meta">Elija un tipo de muro en «Archivo» para ver sus vistas.</p>;
+    if (isAnchored && (id === 'canvas' || id === 'results')) {
+      const View = mod === null ? null : id === 'canvas' ? mod.Canvas : mod.Results;
+      return View && <View {...viewProps} link={{ reachable: (path) => path !== '' && stepOf(path) !== null, go: goToField }} />;
+    }
     if (id === 'canvas') return <WallCanvasView {...viewProps} />;
     if (id === 'results') return <WallResultsView {...viewProps} />;
     if (id === 'alternatives') return <WallAlternativesView {...viewProps} exports={wallExports} />;
-    return <WallReportView {...viewProps} exports={wallExports} json={jsonEditor} />;
+    return <WallReportView {...viewProps} exports={wallExports} json={jsonEditor} contents={mod?.contents} />;
   }
 
   // ───────── Atajos (U-19, y Ctrl+Z, Ctrl+Y, Ctrl+Mayús+Z de la fase 1) ─────────
@@ -634,7 +697,14 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
     onKindChange?.(kind);
   }, [kind, onKindChange]);
 
-  const status = wallRunStatus(run, current, missingNow.map((m) => m.label));
+  const status = mod !== null && run.kind === 'ok' && current ? mod.status(run.report as AnchoredReport) : wallRunStatus(
+        run,
+        current,
+        missingNow.map((m) => m.label),
+        // MB3-E15 E15-3: solo la 0.3 tiene validación local (el berlinés y la 0.2 no cambian).
+        isAnchored ? issues.map((i) => i.path) : [],
+        moduleLoading,
+      );
   const chipEl = (
     <span className="gs-chip ua-chip" data-tone={status.tone} title={status.title} data-testid="run-status">
       <span className="ua-chip-text">{status.text}</span>
@@ -650,10 +720,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       onNew={(k) => void chooseKind(k)}
       onNewSlope={(k) => void switchToSlope({ newSlope: k })}
       onGlobal={() => setGlobalOpen(true)}
-      globalBlocked={globalReviewTitle(kind, blocked, run.kind === 'ok' && kind === 'soldier_pile_lagging' ? (run.report as WallReport).design.feasible : null)}
+      globalBlocked={globalReviewTitle(kind, blocked, run.kind !== 'ok' ? null : kind === 'soldier_pile_lagging' ? (run.report as WallReport).design.feasible : mod?.feasible(run.report as AnchoredReport) ?? null)}
       onOpen={() => fileInput.current?.click()}
       onSave={save}
       onPickExample={(file) => void chooseExample(file)}
+      exampleBusy={exampleBusy}
     />
   );
 
@@ -674,8 +745,8 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
       engineFailed={false}
       onRestartEngine={noop}
       reportBusy={pdfBusy}
-      reportDisabled={blocked !== null}
-      reportTitle={blocked ?? undefined}
+      reportDisabled={blocked !== null || mod !== null}
+      reportTitle={mod?.pdfBlocked ?? blocked ?? undefined}
       reportDescribedBy={hintShown ? 'ea-export-hint' : undefined}
       onReport={wallExports.onReportPdf ?? noop}
       exportHint={collapsed || hintText === null ? undefined : hintText}
@@ -686,7 +757,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   const exampleNow = example !== '' && !docIsDirty;
   const docLabel = docLabelText({ fileName: state.fileName, title: titleOf(doc), example: exampleNow, dirty: dirtyAll });
   const fileTitle = documentTitle({ fileName: state.fileName, title: titleOf(doc), example: exampleNow });
-  const unplaced = kind === null ? [] : unplacedIssues(kind, issues);
+  const unplaced = kind === null ? [] : unplacedIssues(kind, issues, stepOf);
   const engineText =
     engine.kind === 'ready' ? `Motor ogs-wall ${engine.version}` : engine.kind === 'checking' ? 'Motor ogs-wall: cargando…' : 'Motor de muros no disponible';
 
@@ -718,9 +789,15 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
         </div>
         {kind === null ? (
           <p className="wall-meta">Tipo no admitido: el documento no tiene un tipo de muro que la herramienta conozca.</p>
+        ) : isAnchored && mod === null ? (
+          <p className="wall-meta" role="status">
+            Cargando el muro continuo anclado…
+          </p>
         ) : (
           <StepList<string> order={stepOrder} states={stepStates} active={activeStep} onSelect={(id) => void selectStep(id)} labels={stepLabels} idPrefix="wa" ariaLabel="Pasos del documento">
-            {kind === 'soldier_pile_lagging' ? (
+            {mod !== null ? (
+              <mod.Form key={epoch} ctx={ctx} onReplace={editDoc} step={activeStep} />
+            ) : kind === 'soldier_pile_lagging' ? (
               <WallForm key={epoch} ctx={ctx} step={activeStep} />
             ) : (
               <WallForm02 key={epoch} ctx={ctx} onReplace={editDoc} kind={kind} step={activeStep} />
@@ -751,9 +828,14 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
             </div>
           ) : null}
           {storageNote ? <div className="banner banner-sim" role="status">{storageNote}</div> : null}
-          {notice ? (
+          {shownNotice ? (
             <div className="banner" role="status">
-              {start.noticeSymbols && notice === start.notice ? <SymbolText text={notice} /> : notice}
+              {start.noticeSymbols && notice === start.notice ? <SymbolText text={shownNotice} /> : shownNotice}
+            </div>
+          ) : null}
+          {exampleError ? (
+            <div className="banner banner-error" role="alert">
+              {exampleError}
             </div>
           ) : null}
           {draftNote ? (
@@ -839,16 +921,11 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
 
       {globalOpen && run.kind === 'ok' ? (
         <Suspense fallback={null}>
-          <WallToSlopeDialog
-            text={run.text}
-            report={run.report}
-            onCancel={() => setGlobalOpen(false)}
-            onCreate={(seed) => switchToSlope({ fromWall: seed, wallText: run.text })}
-            onGoToField={(path) => {
-              setGlobalOpen(false);
-              goToField(path);
-            }}
-          />
+          {mod !== null ? (
+            <mod.Dialog text={run.text} report={run.report as AnchoredReport} onCancel={closeGlobal} onOpenSlope={switchToSlope} onGoToField={goFromGlobal} />
+          ) : (
+            <WallToSlopeDialog text={run.text} report={run.report} onCancel={closeGlobal} onCreate={(seed) => switchToSlope({ fromWall: seed, wallText: run.text })} onGoToField={goFromGlobal} />
+          )}
         </Suspense>
       ) : null}
       <input

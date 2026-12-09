@@ -3,7 +3,7 @@
 
 export type { WallExports, WallJsonEditor, WallRun, WallRunStatus, WallViewDef, WallViewId, WallViewProps } from './types';
 export { wallViews } from './viewDefs';
-export { wallRunStatus } from './status';
+export { canCalculate, wallRunStatus } from './status';
 export { WallCanvasView } from './CanvasView';
 export { WallResultsView } from './ResultsView';
 export { WallAlternativesView } from './AlternativesView';

@@ -15,14 +15,17 @@ const CONTENTS: Readonly<Record<WallKind, readonly string[]>> = {
   cantilever_retaining: ['Geometría y pesos', 'Coeficientes de empuje y roce', 'Casos de equilibrio y FS', 'Fuerzas por caso', 'Sismo: barrido de k_h, si lo hay', 'Hipótesis con su fuente'],
   earth_thrust: ['Barrido sísmico por k_h', 'Hipótesis con su fuente'],
   cantilever_sheet_pile: ['Presiones', 'Empotramiento y largo', 'Momento máximo y residuos', 'Presión neta', 'Hipótesis con su fuente'],
+  // El de la 0.3 lo da el módulo diferido (`AnchoredModule.contents`) por la prop `contents`.
+  anchored_wall: [],
 };
 
-export function WallReportView(props: WallViewProps & { exports: WallExports; json: WallJsonEditor }) {
-  const { kind, doc, run, exports: ex, json } = props;
+export function WallReportView(props: WallViewProps & { exports: WallExports; json: WallJsonEditor; contents?: readonly string[] }) {
+  const { kind, doc, run, exports: ex, json, contents } = props;
   const title = getAt(doc, 'meta.title');
   const ready = run.kind === 'ok';
   const warnings = run.kind === 'ok' ? run.report.warnings.length : 0;
   const hint = ex.blocked;
+  const pdfHint = ex.reportPdfBlocked ?? hint;
   return (
     <ViewBody name="Informe" testId="wall-report">
       <section className="gs-card ua-card wall-report-card" aria-labelledby="wall-report-title">
@@ -30,7 +33,7 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
         <p className="muted small">{KIND_HUD_TITLE[kind]}</p>
         <h4 className="wall-subhead">Contenido</h4>
         <ul className="wall-report-contents">
-          {CONTENTS[kind].map((item) => (
+          {(contents ?? CONTENTS[kind]).map((item) => (
             <li key={item}>
               <Sub text={item} />
             </li>
@@ -43,8 +46,8 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
             <button
               type="button"
               className="gs-btn wall-report-pdf"
-              disabled={hint !== null || !ready || ex.reportPdfBusy === true}
-              title={hint ?? undefined}
+              disabled={pdfHint !== null || !ready || ex.reportPdfBusy === true}
+              title={pdfHint ?? undefined}
               aria-describedby={hint !== null ? 'wall-export-hint' : undefined}
               onClick={ex.onReportPdf}
             >
@@ -63,7 +66,7 @@ export function WallReportView(props: WallViewProps & { exports: WallExports; js
           </button>
           {ex.onAlternativesCsv ? (
             <button type="button" className="gs-btn" disabled={hint !== null} title={hint ?? undefined} aria-describedby={hint !== null ? 'wall-export-hint' : undefined} onClick={ex.onAlternativesCsv}>
-              Alternativas (CSV)
+              {ex.alternativesLabel ?? 'Alternativas (CSV)'}
             </button>
           ) : null}
         </div>

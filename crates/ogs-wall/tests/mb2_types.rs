@@ -77,6 +77,7 @@ fn the_eight_documents_of_version_0_2_read() {
             Document::CantileverRetaining(_) => "cantilever_retaining",
             Document::EarthThrust(_) => "earth_thrust",
             Document::CantileverSheetPile(_) => "cantilever_sheet_pile",
+            Document::AnchoredWall(_) => "anchored_wall",
         };
         assert_eq!(kind, expected, "{name}");
     }
@@ -159,7 +160,7 @@ fn version_0_9_names_both_readable_versions() {
     expect_invalid(
         &edit(CRAIG, |d| d["version"] = json!("0.9")),
         "version",
-        "versión no admitida: \"0.9\"; este motor lee la 0.1 y la 0.2",
+        "versión no admitida: \"0.9\"; este motor lee la 0.1, la 0.2 y la 0.3",
     );
 }
 

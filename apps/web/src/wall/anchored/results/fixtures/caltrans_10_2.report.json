@@ -1,0 +1,299 @@
+{
+  "engine": "ogs-wall 0.7.0",
+  "document_version": "0.3",
+  "wall_type": "anchored_wall",
+  "assumptions": [
+    {
+      "id": "apparent_envelope",
+      "value": "P_ap = 1,3·ΣP_R,i; trapecio con z_a = 2·z₁/3 y z_b = H − 2·(H − z_N)/3",
+      "kind": "method",
+      "source": "FHWA-IF-99-015 (GEC 4) §5.2.7, p. 60, y fig. 24, p. 51: el empuje activo de cada estrato con plena resistencia y γ′ bajo la napa, multiplicado por 1,3 y repartido en el trapecio; la sobrecarga y el agua se suman aparte (p. 52) (D-MB3-2)"
+    },
+    {
+      "id": "surcharge_coefficient",
+      "value": "ka",
+      "kind": "given",
+      "source": "ground.surcharge.coefficient: K_A de Rankine de cada estrato, con escalón en cada contacto (D-MB3-1)"
+    },
+    {
+      "id": "water_pressure",
+      "value": "hidrostática sin flujo: u = γw·[(z − z_w)⁺ − (z − z_e)⁺], constante bajo z_e hasta el sello; límite superior conservador",
+      "kind": "assumption",
+      "source": "EM 1110-2-2504 (USACE, 1994) §4-5a, p. 4-6; con flujo, GEC 4 §5.2.9, pp. 62-63, da menos (D-MB3-9)"
+    },
+    {
+      "id": "cohesion",
+      "value": 0.0,
+      "kind": "assumption",
+      "source": "c′ = 0 en todos los estratos: el método aparente es para suelos sin cohesión; las arcillas no drenadas entran en el bloque D (D-MB3-8)"
+    },
+    {
+      "id": "bond_transfer",
+      "value": 100.0,
+      "kind": "given",
+      "source": "dato del documento"
+    },
+    {
+      "id": "basal_method",
+      "value": "terzaghi",
+      "kind": "method",
+      "source": "Fondo: Terzaghi (1943) con un bloque de 0,7·B (D si el estrato firme está más cerca), con q y Nc de dato: Caltrans, Trenching and Shoring Manual, cap. 10, ecs. 10-3-2 a 10-3-5 (GEC 4, ecs. 34 y 36, con q agregada): FS = c·Nc·b/(σv·b + q·b − S)."
+    },
+    {
+      "id": "basal_sigma_v",
+      "value": "tensiones totales",
+      "kind": "method",
+      "source": "σv: tensiones totales. Peso total de la columna retenida (γ sobre la napa y γsat bajo ella) menos el contrapeso del agua del lado excavado, γw·máx(0, H − z_e); con la excavación agotada (z_e = H) no hay contrapeso. Con agua al mismo nivel a ambos lados (z_e = z_w) equivale a γ′ bajo la napa, el caso de USS 1984, p. 116."
+    },
+    {
+      "id": "basal_c_u",
+      "value": "promedio ponderado por espesor",
+      "kind": "method",
+      "source": "c_u: promedio ponderado por espesor entre el sello y la profundidad del mecanismo (B′ o el bloque); S = ∫ c_u dz sobre [0, H] y un estrato sin c_u aporta 0 (conservador)."
+    },
+    {
+      "id": "basal_surcharge",
+      "value": "sobrecarga uniforme y extensa, sumada en vertical",
+      "kind": "assumption",
+      "source": "q es una sobrecarga uniforme y extensa, sumada en vertical (sin K). El sifonamiento en arena y la estabilidad global no se verifican aquí (GEC 4, p. 105)."
+    },
+    {
+      "id": "basal_minimum_fs",
+      "value": 1.5,
+      "kind": "reference",
+      "source": "FS mínimo de 2,5 en condición permanente y de 1,5 en temporal (GEC 4, p. 107)."
+    }
+  ],
+  "pressure": {
+    "k_a_by_stratum": [
+      0.4058585172053274
+    ],
+    "k_surcharge_by_stratum": [
+      0.4058585172053274
+    ],
+    "rankine_resultant_by_stratum": [
+      319.8452294478228
+    ],
+    "rankine_resultant": 319.8452294478228,
+    "apparent_resultant": 415.7987982821697,
+    "pe": 68.20846428513282,
+    "ps": 5.829783273908959,
+    "breaks": [
+      0.6666666666666666,
+      3.714666666666667
+    ],
+    "rankine_diagram": [
+      [
+        0.0,
+        0.0,
+        9.144,
+        69.9573992668029
+      ]
+    ],
+    "components": {
+      "earth": [
+        [
+          0.0,
+          0.0,
+          0.6666666666666666,
+          68.20846428513282
+        ],
+        [
+          0.6666666666666666,
+          68.20846428513282,
+          3.714666666666667,
+          68.20846428513282
+        ],
+        [
+          3.714666666666667,
+          68.20846428513282,
+          9.144,
+          0.0
+        ]
+      ],
+      "surcharge": [
+        [
+          0.0,
+          5.829783273908959,
+          9.144,
+          5.829783273908959
+        ]
+      ],
+      "water": []
+    },
+    "total_diagram": [
+      [
+        0.0,
+        5.829783273908959,
+        0.6666666666666666,
+        74.03824755904178
+      ],
+      [
+        0.6666666666666666,
+        74.03824755904178,
+        3.714666666666667,
+        74.03824755904178
+      ],
+      [
+        3.714666666666667,
+        74.03824755904178,
+        9.144,
+        5.829783273908959
+      ]
+    ],
+    "resultants": {
+      "earth": 415.7987982821697,
+      "surcharge": 53.307538256623516,
+      "water": -0.0,
+      "total": 469.1063365387932
+    },
+    "water_below_subgrade": 0.0
+  },
+  "loads": {
+    "supports": [
+      1.0,
+      9.144
+    ],
+    "total_resultant": 469.10633653879324,
+    "tributary": {
+      "limits": [
+        5.072
+      ],
+      "anchors": [
+        341.2131340840381
+      ],
+      "seal": 127.8932024547551
+    },
+    "hinge": {
+      "anchors": [
+        314.0126446812655
+      ],
+      "seal": 155.09369185752774
+    }
+  },
+  "rows": [
+    {
+      "depth": 1.0,
+      "inclination": 15.0,
+      "spacing": 2.5,
+      "design_load": 883.1245754006911,
+      "vertical_load": 228.56945931177594,
+      "design_load_hinge": 812.7245284652229,
+      "crossing_length": 4.588120203739254,
+      "unbonded_geometric": 6.505670267796769,
+      "unbonded_length": 6.505670267796769,
+      "unbonded_governs": "geometry",
+      "margin": 1.8288,
+      "bond_required": 17.662491508013822,
+      "bond_length": 18.0,
+      "anchor_length": 24.50567026779677,
+      "cover": 5.013162772385707,
+      "bulb_center_depth": 5.013162772385707,
+      "x_tip": 23.67065980218905,
+      "strands": 6,
+      "bulb": {
+        "z_start": 2.68379136646302,
+        "z_end": 7.3425341783083935,
+        "segments": [
+          {
+            "stratum": "arcilla",
+            "index": 0,
+            "z0": 2.68379136646302,
+            "z1": 7.3425341783083935,
+            "length": 18.0,
+            "q_u": null,
+            "bond_allowed": true
+          }
+        ],
+        "weak_length": 0.0,
+        "plane_phi": 25.0
+      },
+      "feasible": false,
+      "reasons": [
+        "bond_exceeds_max"
+      ]
+    }
+  ],
+  "wall": {
+    "beam": {
+      "reactions": [
+        314.01264468126345,
+        155.0936918575277
+      ],
+      "uplift": false,
+      "m_max": 448.1172430779211,
+      "z_m_max": 4.617456514486772,
+      "m_support": [
+        19.33544785374572,
+        1.6825651982799172e-11
+      ],
+      "sum_reactions": 469.10633653879114,
+      "shear_max": 262.7105518839326
+    },
+    "moments": {
+      "m1_cantilever": 19.33544785374572,
+      "pl2_10_envelope": 491.0567223256091,
+      "m_max_hinge": 448.1172430779286,
+      "z_m_max_hinge": 4.617456514486805,
+      "m_max_beam": 448.1172430779211
+    },
+    "m_design": 448.1172430779211,
+    "m_design_profile": null,
+    "shear_max": 262.7105518839326,
+    "section": null
+  },
+  "basal": {
+    "method": "terzaghi",
+    "condition": "temporary",
+    "fs": 1.5375722549789137,
+    "fs_min": 1.5,
+    "ok": true,
+    "ns": 7.199999997930838,
+    "ns_with_surcharge": 7.799999997930837,
+    "sigma_v": 172.368932278464,
+    "surcharge": 14.364077694,
+    "c_base": 23.940129490000004,
+    "shear_resultant": 218.90854405656,
+    "mechanism_depth": 3.2003999999999997,
+    "firm": {
+      "t": null,
+      "governs": false
+    },
+    "terms": {
+      "block_width": 3.2003999999999997,
+      "weight": 551.6495308639961,
+      "surcharge_load": 45.9707942518776,
+      "shear_resistance": 218.90854405656,
+      "driving": 378.7117810593137,
+      "resisting": 582.2967271904496,
+      "nc": 7.6
+    }
+  },
+  "warnings": [
+    {
+      "code": "embedment_not_checked",
+      "message": "el empotramiento del muro bajo el sello no se verifica (wall.embedment.method \"none\")",
+      "path": "wall.embedment"
+    },
+    {
+      "code": "stability_below_subgrade_not_checked",
+      "message": "la envolvente aparente no vale si la superficie crítica de falla pasa bajo el sello de la excavación (GEC 4, p. 60); la estabilidad global no se verifica y el bloque basal cubre solo el levantamiento del fondo",
+      "path": ""
+    },
+    {
+      "code": "row_not_feasible",
+      "message": "la fila 1 no es viable: bond_exceeds_max",
+      "path": "anchors.rows[0]"
+    },
+    {
+      "code": "structural_checks_not_covered",
+      "message": "se diseñan los anclajes y la viga continua, pero no se revisa la sección del muro (sin structure, o en una pantalla), ni las etapas constructivas, el pandeo, las deformaciones o el sismo",
+      "path": ""
+    },
+    {
+      "code": "basal_ns_above_4",
+      "message": "Ns = σv/c_u = 7,20 supera 4 (GEC 4, ap. C, p. C-1): con arcilla blanda a media bajo el sello no se desarrolla pasivo bajo el último anclaje y la presión sobre el muro queda desbalanceada; el FS de fondo no cubre ese efecto",
+      "path": "basal"
+    }
+  ]
+}

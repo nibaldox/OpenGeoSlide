@@ -132,6 +132,7 @@ const ROUTES: Record<WallKind, Record<string, string>> = {
     'design.embedment_increase': 'diseno',
     'design.theory': 'diseno',
   },
+  anchored_wall: {}, // sus pasos y rutas viven en el chunk diferido (`wall/anchored/`): el núcleo no tiene ninguno
 };
 
 const EXPECTED_STEPS: Record<WallKind, string[]> = {
@@ -139,9 +140,11 @@ const EXPECTED_STEPS: Record<WallKind, string[]> = {
   cantilever_retaining: ['Geometría', 'Relleno y cimentación', 'Agua y sobrecarga', 'Interfaz y pasivo', 'Sismo', 'Teorías'],
   earth_thrust: ['Muro y documento', 'Terreno', 'Interfaz', 'Sismo'],
   cantilever_sheet_pile: ['Muro y documento', 'Suelo', 'Agua', 'Diseño'],
+  anchored_wall: [],
 };
 
-const KINDS = Object.keys(EXPECTED_STEPS) as WallKind[];
+// anchored_wall: sus pasos son del chunk diferido (`wall/anchored/`); el núcleo no tiene ninguno (MB3-E-SEAM paso 2).
+const KINDS = (Object.keys(EXPECTED_STEPS) as WallKind[]).filter((k) => k !== 'anchored_wall');
 
 describe('pasos por tipo', () => {
   it('cada tipo tiene entre 4 y 6 pasos, con los rótulos previstos y ids únicos', () => {

@@ -64,7 +64,7 @@ Con éxito sale con código 0. Un documento no válido sale con código 2 y escr
 ## 2. Formato
 
 Unidades SI: m, kN, kN/m³, kPa, MPa; ángulos en grados. Todos los objetos rechazan campos desconocidos y los arreglos
-en lugar de objetos. Campos comunes a los cuatro tipos: `format` (`"opengeoslide-wall"`), `version`, `units` (`"SI"`) y
+en lugar de objetos. Campos comunes a los cinco tipos: `format` (`"opengeoslide-wall"`), `version`, `units` (`"SI"`) y
 `meta` (`{ id, title, notes? }`, con `id` y `title` no vacíos).
 
 | `wall.type` | `version` | Bloques del documento |

@@ -7,12 +7,12 @@ import { Results } from '../Results';
 import { RetainingResults, SheetResults, ThrustResults } from '../Results02';
 import { wallErrorTitle, type WallErrorView } from '../format';
 import { reportKind, type WallEarthThrustReport, type WallReport, type WallRetainingReport, type WallSheetPileReport } from '../types';
-import { reachable } from './runModel';
+import { reachable, STALE_ERROR_TEXT } from './runModel';
 import { ViewBody } from './ViewBody';
 import type { WallRun, WallViewProps } from './types';
 
 /** Un error del motor o del documento, con «Ir al campo» si la ruta del error lo permite. */
-export function WallErrorNote({ view, link }: { view: WallErrorView; link: FieldLink }) {
+export function WallErrorNote({ view, link, stale = false }: { view: WallErrorView; link: FieldLink; stale?: boolean }) {
   return (
     <div className="banner banner-error" role="alert" data-testid="wall-error" title={wallErrorTitle(view)}>
       {view.kind === 'document' && view.path ? (
@@ -22,14 +22,19 @@ export function WallErrorNote({ view, link }: { view: WallErrorView; link: Field
         </>
       ) : null}
       {view.message}
+      {stale ? (
+        <p className="small" data-testid="wall-error-stale">
+          {STALE_ERROR_TEXT}
+        </p>
+      ) : null}
     </div>
   );
 }
 
 /** Lo que muestra la vista sin un resultado que pintar: calculando, sin calcular o con error. `null` si hay resultado. */
-export function noResultNote(run: WallRun, link: FieldLink) {
+export function noResultNote(run: WallRun, link: FieldLink, current = true) {
   if (run.kind === 'running') return <p className="muted wall-view-note">Calculando…</p>;
-  if (run.kind === 'error') return <WallErrorNote view={run.view} link={link} />;
+  if (run.kind === 'error') return <WallErrorNote view={run.view} link={link} stale={!current} />;
   if (run.kind === 'idle') return <p className="muted wall-view-note">Sin resultados. Pulse «Calcular» para ver las tablas del documento.</p>;
   return null;
 }
@@ -37,7 +42,7 @@ export function noResultNote(run: WallRun, link: FieldLink) {
 export function WallResultsView(props: WallViewProps) {
   const { kind, doc, run, current, selectedCase, onSelectCase, onGoToField, onViewChange } = props;
   const link: FieldLink = { reachable: (path) => reachable(kind, path), go: onGoToField };
-  const empty = noResultNote(run, link);
+  const empty = noResultNote(run, link, current);
   if (empty !== null || run.kind !== 'ok') return <ViewBody name="Resultados" testId="wall-results">{empty}</ViewBody>;
 
   const report = run.report;

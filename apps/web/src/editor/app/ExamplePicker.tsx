@@ -171,7 +171,7 @@ export function ExamplePicker({
   onOpen: (key: string) => void;
   /** Ejemplos de muro (grupos de `wall/examples`), en su propio selector; sin ellos, no se muestra. */
   wallGroups?: readonly WallExampleGroup[];
-  /** Un ejemplo de muro elegido: `EditorApp` confirma el descarte y cambia de documento. */
+  /** Un ejemplo de muro elegido: `EditorApp` confirma el descarte y cambia de documento (los de la 0.3 llegan diferidos, `example.load`). */
   onOpenWall?: (example: WallExample) => void;
 }) {
   const base = useId();

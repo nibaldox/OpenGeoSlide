@@ -1,0 +1,69 @@
+{
+  "id": "muro-j-caltrans-10-2",
+  "title": "Caltrans ejemplo 10-2: estabilidad de fondo (Terzaghi)",
+  "document": "apps/web/src/wall/examples/mb3e_caltrans_ejemplo_10_2.ogw.json",
+  "source": "Caltrans, Trenching and Shoring Manual, cap. 10 (jul. 2025), ejemplo 10-2, pp. 10-20 y 10-21.",
+  "source_note": "Cifras del libro en kip/ft, aquí en kN/m (×14,5939029). Q se compara con ±0,06 kip/ft (E8 D-4).",
+  "checks": [
+    {
+      "id": "J1",
+      "label": "FS de fondo",
+      "unit": "",
+      "path": "basal.fs",
+      "published": 1.54,
+      "tolerance": 0.00324676,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21"
+    },
+    {
+      "id": "J2",
+      "label": "W (peso del bloque)",
+      "unit": "kN/m",
+      "path": "basal.terms.weight",
+      "published": 551.65,
+      "tolerance": 0.00132276,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21",
+      "note": "Publicada en kip/ft (37,8)."
+    },
+    {
+      "id": "J3",
+      "label": "Q (empuje)",
+      "unit": "kN/m",
+      "path": "basal.terms.driving",
+      "published": 379.441,
+      "tolerance": 0.0023077,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21",
+      "note": "Publicada en kip/ft (26,0), ±0,06 (media cifra más margen, E8 D-4): el valor exacto es 25,95."
+    },
+    {
+      "id": "J4",
+      "label": "Resistencia total",
+      "unit": "kN/m",
+      "path": "basal.terms.resisting",
+      "published": 583.756,
+      "tolerance": 0.00375001,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21",
+      "note": "El libro escribe «≈ 40,0» kip/ft; el exacto es 39,9."
+    },
+    {
+      "id": "J5",
+      "label": "q·b (sobrecarga)",
+      "unit": "kN/m",
+      "path": "basal.terms.surcharge_load",
+      "published": 45.971,
+      "tolerance": 0.0015873,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21",
+      "note": "Publicada en kip/ft (3,15)."
+    },
+    {
+      "id": "J6",
+      "label": "S (corte)",
+      "unit": "kN/m",
+      "path": "basal.terms.shear_resistance",
+      "published": 218.909,
+      "tolerance": 0.00333333,
+      "published_by": "Caltrans ej. 10-2, pp. 10-20 y 10-21",
+      "note": "Publicada en kip/ft (15,0)."
+    }
+  ],
+  "excluded": []
+}

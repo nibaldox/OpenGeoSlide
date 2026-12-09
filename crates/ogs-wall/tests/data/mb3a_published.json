@@ -1,0 +1,52 @@
+{
+  "note": "Cifras publicadas del O-A3 (contrato MB3 §5), transcritas de la evidencia E0-a con su cita. Solo cifras: sin texto ni figuras de las fuentes. Las tolerancias son las del libro (la mitad de la última cifra impresa, o el redondeo propagado); un valor con errata entra con el recalculado y la errata anotada.",
+  "cases": {
+    "das7-ej9.5": {
+      "source": "Das, Principles of Foundation Engineering, 7.ª ed. (SI), ejemplo 9.5, pp. 463-464",
+      "scope": "Ordenadas activas de Rankine en L1 (la napa) y en el dragado, con el agua al mismo nivel a ambos lados (excavation_depth = table_depth, ΔU = 0).",
+      "figures": [
+        {"field": "sigma1", "value": 16.27, "unit": "kPa", "page": 463, "tol_abs": 0.005},
+        {"field": "sigma2", "value": 35.97, "unit": "kPa", "page": 463, "tol_abs": 0.005}
+      ]
+    },
+    "nysdot-gdp11": {
+      "source": "NYSDOT, Geotechnical Design Procedure GDP-11 «Flexible Wall Systems», rev. 4 (2015), apéndice F, ejemplo en SI, pp. F-3 a F-5",
+      "scope": "Ordenadas activas del ejemplo: la sobrecarga K_A·q y el suelo en el dragado.",
+      "inputs": {"ka_of_the_book": 0.31, "surcharge_kpa": 16.75},
+      "inputs_note": "El libro redondea K_A a 0,31 (Rankine con φ′ = 32° da 0,3073): su propia aritmética sale de ese redondeo. La sobrecarga está impresa como «16,75 kN/m»: es kN/m² (errata 11 de E0-a).",
+      "figures": [
+        {"field": "p1_surcharge", "value": 5.19, "unit": "kPa", "page": "F-3", "tol_abs": 0.005},
+        {"field": "p2_soil_at_dredge", "value": 39.46, "unit": "kPa", "page": "F-3", "tol_abs": 0.005}
+      ],
+      "tol_rel_rounding_of_ka": 0.016,
+      "tol_rel_note": "0,005/0,31: la mitad de la última cifra impresa de K_A. El motor usa K_A de Rankine sin redondear, así que se compara con esta tolerancia y, además, con la de 0,005 una vez sustituido el K_A del libro."
+    },
+    "gec4-ej2": {
+      "source": "FHWA-IF-99-015 (GEC 4), Ground Anchors and Anchored Systems, apéndice A, ejemplo de diseño 2, pp. A-23 a A-25",
+      "scope": "Cargas por áreas tributarias de tres filas sobre el trapecio de la fig. A-8, sin reducción bajo la última fila.",
+      "inputs": {"height": 8.0, "rows": [2.0, 4.25, 6.5], "top_ramp_fraction_of_first_row": 0.6666666667, "pe": 90.7, "pe_used_in_the_formulas": 91.0},
+      "figures_at_pe": [
+        {"field": "T1", "value": 223.0, "unit": "kN/m", "tol_abs": 0.5, "note": "pe = 90,7 (contrato MB3 §5)"},
+        {"field": "T2", "value": 204.0, "unit": "kN/m", "tol_abs": 0.5, "note": "pe = 90,7 (contrato MB3 §5)"},
+        {"field": "T3", "value": 238.0, "unit": "kN/m", "tol_abs": 0.5, "note": "pe = 90,7 (contrato MB3 §5); la carga de la última fila incluye lo que hay bajo ella (anchors[2] + seal)"}
+      ],
+      "figures_at_pe_used_in_the_formulas": [
+        {"field": "TH1", "value": 224.0, "unit": "kN/m", "page": "A-24", "tol_abs": 0.5},
+        {"field": "TH2", "value": 205.0, "unit": "kN/m", "page": "A-23", "tol_abs": 0.5},
+        {"field": "TH3", "value": 239.0, "unit": "kN/m", "page": "A-25", "tol_abs": 0.5}
+      ]
+    },
+    "uss84-bc3": {
+      "source": "United States Steel, Steel Sheet Piling Design Manual (1984), cofferdam apuntalado, problema 3, pp. 118-121",
+      "scope": "Método de la rótula sobre el diagrama de Peck del caso (0,3·H, 0,55·H, 0,15·H) con tres puntales.",
+      "inputs": {"height": 14.0208, "rows": [3.048, 6.096, 10.0584], "pmax_kpa": 165.6656961, "pmax_psf": 3460, "ramp_top_fraction": 0.3, "ramp_bottom_starts_at_fraction": 0.85},
+      "kip_per_ft_in_kn_per_m": 14.5939029,
+      "figures": [
+        {"field": "T1_hinge", "value": 32.43, "unit": "kip/ft", "page": 120, "tol_abs": 0.005},
+        {"field": "T2_hinge", "value": 35.39, "unit": "kip/ft", "page": 120, "tol_abs": 0.02},
+        {"field": "T3_hinge", "value": 42.86, "unit": "kip/ft", "page": 120, "tol_abs": 0.02},
+        {"field": "R_bottom", "value": 12.67, "unit": "kip/ft", "page": 120, "tol_abs": 0.02}
+      ]
+    }
+  }
+}

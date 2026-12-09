@@ -1,0 +1,132 @@
+// MB3-E16 E16-3 y E16-4 (C3-1, C3-2, C3-4) · `SourceText`, la fuente de una hipótesis del berlinés y de la 0.2.
+// E16-3: la justificación que el usuario escribe en el documento, y que el motor pega al final de la fuente («; justificación del documento: {texto}», `report.rs`),
+// se pinta literal en `span.wall-user-text`: ni `Sub` ni `<code>`. Las 25 justificaciones salen del CLI (lente C3, `p2/justificaciones.json`).
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { engineSegments } from './anchored/engineText';
+import { sourceSegments } from './identTokens';
+import { SourceText } from './Results';
+
+const MARK = '; justificación del documento: ';
+const BASE = 'dato del documento';
+const render = (text: string): string => renderToStaticMarkup(createElement(SourceText, { text }));
+const unescapeHtml = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const subsOf = (html: string): string[] => [...html.matchAll(/<sub>([^<]*)<\/sub>/g)].map((m) => m[1]!);
+const codesOf = (html: string): string[] => [...html.matchAll(/<code>([^<]*)<\/code>/g)].map((m) => m[1]!);
+
+/** Las 25 justificaciones de C3-1: con guion bajo en todas las formas, identificadores, símbolos, comillas y letras no ASCII. */
+const JUSTIFICATIONS = [
+  'Ensayo de placa a campo',
+  'ensayo_a_campo',
+  '1_000 kPa',
+  'valor_a',
+  'x_1',
+  'K_2026',
+  'según_el_ensayo_de_placa',
+  'muro_norte_2',
+  'γ_w',
+  'δ_a y δ_b',
+  'c_a con k_h',
+  'ΔP_AE',
+  '_privado',
+  'a_b c_d',
+  'P_ap, FS_b, f_y, z_w',
+  'sin fila en la tabla 6',
+  'tabla 6, suelo "sand_and_gravel"',
+  '«cita» y «cita con espacios»',
+  'A_B',
+  'caña_sured',
+  'örnek_değer',
+  'campos: interface.base_adhesion, ground.strata[].x_y',
+  'código bond_density_mismatch',
+  '1_2_3 y a1_b2',
+  'foo_ bar',
+];
+
+describe('SourceText: la justificación del usuario va literal (MB3-E16 E16-3)', () => {
+  it.each(JUSTIFICATIONS)('«%s»: en span.wall-user-text, sin <sub> ni <code>, y el texto visible es la fuente', (j) => {
+    const html = render(`${BASE}${MARK}${j}`);
+    expect(html.endsWith(`<span class="wall-user-text">${escapeHtml(j)}</span>`), html).toBe(true);
+    const user = html.slice(html.indexOf('<span class="wall-user-text">'));
+    expect(user).not.toMatch(/<(sub|code)\b/);
+    expect(unescapeHtml(html)).toBe(`${BASE}${MARK}${j}`);
+    expect(html.slice(0, html.indexOf('<span class="wall-user-text">'))).toBe(`${BASE}${MARK}`);
+  });
+
+  it('lo que va antes de la marca sigue con SourceText: símbolos con <sub> e identificadores en <code>', () => {
+    const html = render(`FHWA §5.2.4 (P_ap = 0,65·K_A·γ·H²); dato del documento (interface.base_adhesion), "sand_and_gravel"${MARK}P_ap con medium_dense`);
+    const [before, after] = html.split('<span class="wall-user-text">') as [string, string];
+    expect(before).toContain('P<sub>ap</sub> = 0,65·K<sub>A</sub>');
+    expect(codesOf(before)).toEqual(['interface.base_adhesion', 'sand_and_gravel']);
+    expect(after).toBe('P_ap con medium_dense</span>');
+  });
+
+  it('sin justificación no hay span; con la marca y el texto vacío, tampoco', () => {
+    expect(render('dato del documento (interface.base_adhesion)')).not.toContain('wall-user-text');
+    expect(render(`${BASE}${MARK}`)).not.toContain('wall-user-text');
+    expect(unescapeHtml(render(`${BASE}${MARK}`))).toBe(`${BASE}${MARK}`);
+  });
+
+  it('la primera marca es la del motor: una marca dentro del texto del usuario sigue siendo del usuario', () => {
+    const html = render(`${BASE}${MARK}ver ${MARK}x_y`);
+    expect(html.match(/wall-user-text/g)).toHaveLength(1);
+    expect(unescapeHtml(html)).toBe(`${BASE}${MARK}ver ${MARK}x_y`);
+    expect(html.endsWith(`ver ${MARK}x_y</span>`)).toBe(true);
+  });
+});
+
+// E16-4 (C3-2): los tokens de identificadores los comparte, sin JSX, `identTokens.ts` entre `SourceText` (berlinés y 0.2) y `engineText` (0.3), con el flag `u`:
+// las letras no ASCII, los dígitos y las rutas con un campo de una letra ya no se parten a medias.
+const CODE_TOKENS = ['builtin_w_shapes', 'broms_with_active', 'table_6', 'a1_b2', 'örnek_değer', 'según_el_ensayo_de_placa', 'ground.strata[].x_y', 'interface.a_b'];
+const SYMBOLS = ['P_ap', 'K_A', 'FS_b', 'FS_min', 'γ_w', 'k_h', 'ΔP_AE', 'c_a', 'x_1'];
+
+describe('SourceText: identificadores y símbolos (MB3-E16 E16-4)', () => {
+  it.each(CODE_TOKENS)('«%s» va entero en <code>, sin subíndices', (token) => {
+    const html = render(`${BASE}: ${token}.`);
+    expect(codesOf(html)).toEqual([token]);
+    expect(subsOf(html)).toEqual([]);
+    expect(unescapeHtml(html)).toBe(`${BASE}: ${token}.`);
+  });
+
+  it.each(SYMBOLS)('el símbolo «%s» sigue con <sub> y no va a <code>', (symbol) => {
+    const html = render(`${BASE} (${symbol} = 1)`);
+    expect(codesOf(html)).toEqual([]);
+    const [head, tail] = symbol.split('_') as [string, string];
+    expect(html).toContain(`${head}<sub>${tail}</sub>`);
+  });
+
+  it('los ocho identificadores y los nueve símbolos juntos, en una misma fuente', () => {
+    const html = render(`${CODE_TOKENS.join('; ')}; ${SYMBOLS.join(', ')}`);
+    expect(codesOf(html)).toEqual(CODE_TOKENS);
+    expect(subsOf(html)).toEqual(['ap', 'A', 'b', 'min', 'w', 'h', 'AE', 'a', '1']);
+  });
+
+  it('los identificadores de siempre se ven igual (ASCII, rutas, valores entre comillas)', () => {
+    const html = render('tabla 6, suelo "sand_and_gravel", densidad "medium_dense"; ground.strata[].bond_ultimate_transfer, anchors.rows[1].bond.ultimate_transfer.spt_n, interface.base_adhesion');
+    expect(codesOf(html)).toEqual(['sand_and_gravel', 'medium_dense', 'ground.strata[].bond_ultimate_transfer', 'anchors.rows[1].bond.ultimate_transfer.spt_n', 'interface.base_adhesion']);
+    expect(subsOf(html)).toEqual([]);
+  });
+
+  it('las rutas sin «_» y las cifras con «_» quedan como estaban: texto, sin <code>', () => {
+    expect(codesOf(render('ground.surcharge.coefficient: K_A de Rankine; stability.passive.depth'))).toEqual([]);
+    expect(render('1_000 kPa')).toBe('1<sub>000</sub> kPa');
+  });
+
+  it('la 0.3 (engineText) reconoce los mismos ocho identificadores, cada uno entero, con los mismos tokens', () => {
+    for (const token of CODE_TOKENS) expect(engineSegments(`el campo ${token} no vale`).filter((s) => s.code).map((s) => s.text), token).toEqual([token]);
+  });
+
+  it('los tramos (sourceSegments) unidos son la fuente, sin dividir una palabra: el borde izquierdo lo da la palabra entera, sin lookbehind', () => {
+    const text = `ñandú_x.y; Año_nuevo ${CODE_TOKENS.join(' ')} ${SYMBOLS.join(' ')} «a_b_c» _privado café.más`;
+    const segs = sourceSegments(text);
+    expect(segs.map((s) => s.text).join('')).toBe(text);
+    expect(segs.filter((s) => s.code).map((s) => s.text)).toEqual(['ñandú_x.y', ...CODE_TOKENS, 'a_b_c']);
+    const code = readFileSync(fileURLToPath(new URL('./identTokens.ts', import.meta.url)), 'utf8').replace(/\/\/.*$/gm, '');
+    expect(/\(\?<[!=]/.test(code)).toBe(false);
+  });
+});

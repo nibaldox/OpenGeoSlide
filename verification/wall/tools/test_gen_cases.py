@@ -17,13 +17,23 @@ GEN = TOOLS_DIR / "gen_cases.py"
 CASES = WALL_DIR / "cases"
 DATA = REPO / "crates" / "ogs-wall" / "tests" / "data"
 
-# Reparto de MB-E28: A 13 checks, B 6, C 14 (17 menos C13 a C15) y D 7.
+# Reparto de MB-E28: A 13 checks, B 6, C 14 (17 menos C13 a C15) y D 7. MB3-E9 E-7 (0.3): E 12, F 2, G 2, H 1, I 1 y J 4.
 ESPERADOS = {
     "muro-a-fhwa-ejemplo-1": (13, {"A12", "A15", "A16"}),
     "muro-b-kramer-11-1": (6, {"B1"}),
     "muro-c-das-tablestaca": (14, {"C13", "C14", "C15"}),
     "muro-d-craig-6-4": (7, {"D4"}),
+    "muro-e-fhwa-ej1-03": (12, {"E13", "E14", "E15"}),
+    "muro-f-das-9-5": (2, set()),
+    "muro-g-nysdot": (2, {"G3"}),
+    "muro-h-das-10-3": (1, set()),
+    "muro-i-uss-p116": (1, set()),
+    "muro-j-caltrans-10-2": (6, set()),
 }
+# Los seis 0.3 tienen un documento `mb3e_*` y sus cifras salen de `oraculo_mb3.py`.
+CASOS_03 = {"muro-e-fhwa-ej1-03": "mb3e_fhwa_ejemplo_1", "muro-f-das-9-5": "mb3e_das_ejemplo_9_5", "muro-g-nysdot": "mb3e_nysdot_gdp11",
+            "muro-h-das-10-3": "mb3e_das_ejemplo_10_3", "muro-i-uss-p116": "mb3e_uss_p116",
+            "muro-j-caltrans-10-2": "mb3e_caltrans_ejemplo_10_2"}
 # MB-E31.10: solo Das lleva una nota bajo «Magnitudes publicadas que no se comparan».
 CON_NOTA = {"muro-c-das-tablestaca"}
 CLAVES_CASO = ["id", "title", "document", "source", "source_note", "checks", "excluded"]
@@ -61,7 +71,9 @@ def test_checks_y_excluidos_por_caso():
     for nombre, (n, excluidos) in ESPERADOS.items():
         assert len(casos[nombre]["checks"]) == n, nombre
         assert {e["id"] for e in casos[nombre]["excluded"]} == excluidos, nombre
-    assert sum(len(c["checks"]) for c in casos.values()) == 40
+    assert sum(len(c["checks"]) for c in casos.values()) == 64
+    # Los seis casos 0.3 (E a J) suman las 24 comprobaciones que citan la documentación (12 + 2 + 2 + 1 + 1 + 6).
+    assert [len(casos[i]["checks"]) for i in CASOS_03] == [12, 2, 2, 1, 1, 6]
 
 
 def test_forma_de_cada_caso_y_de_cada_check():
@@ -115,8 +127,48 @@ def test_fuentes_con_pagina_o_sin_ella_dicho_y_das_no_confirmado():
     """MB-E31.10: cada caso da sus páginas (pp.) o dice «página no indicada en la fuente consultada»; Das, además, no confirmado."""
     for nombre, caso in _cargar().items():
         texto = caso["source"] + " " + caso["source_note"]
-        assert re.search(r"pp?\. \d|[Pp]ágina no indicada en la fuente consultada", texto), nombre
+        assert re.search(r"pp?\. [A-Z]?-?\d|[Pp]ágina no indicada en la fuente consultada", texto), nombre
         assert "El oráculo no indica páginas" not in texto, nombre
     das = _cargar()["muro-c-das-tablestaca"]
     assert all("no confirmada en el libro" in c["published_by"] for c in das["checks"])
     assert "no valida el diseño de la ficha" in das["excluded_note"]
+
+
+def test_los_casos_03_salen_de_oraculo_mb3():
+    """Valor, tolerancia, ruta, unidad y fuente con su página son los de `oraculo_mb3.py`; ningún número vive en `gen_cases.py`."""
+    import os
+    import tempfile
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    with tempfile.TemporaryDirectory() as tmp:
+        salida = Path(tmp) / "o.json"
+        r = subprocess.run([sys.executable, str(WALL_DIR / "oraculo_mb3.py"), "--out", str(salida)], env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        bloques = json.loads(salida.read_text(encoding="utf-8"))
+    casos = _cargar()
+    for caso_id, bloque in CASOS_03.items():
+        caso = casos[caso_id]
+        assert caso["document"] == f"apps/web/src/wall/examples/{bloque}.ogw.json", caso_id
+        todas = bloques[bloque]["comparacion"]
+        # Cada cifra del oráculo es un check del caso (MB3-E13 H-B2: Caltrans compara también q·b y S, las seis); se parean por la ruta del informe.
+        por_ruta = {fila["ruta"]: fila for fila in todas.values()}
+        assert len(por_ruta) == len(todas), caso_id
+        assert sorted(c["path"] for c in caso["checks"]) == sorted(por_ruta), caso_id
+        for check in caso["checks"]:
+            fila = por_ruta[check["path"]]
+            esperado = fila["publicado"]
+            assert abs(check["published"] - esperado) <= 1e-6 * abs(esperado), (caso_id, check["id"])
+            assert check["tolerance"] == fila["tolerancia_relativa"], (caso_id, check["id"])
+            assert check["path"] == fila["ruta"] and check["unit"] == fila["unidad"], (caso_id, check["id"])
+            assert check["published_by"].startswith(fila["fuente"]), (caso_id, check["id"])
+            assert fila["pagina"] is None or check["published_by"].endswith(fila["pagina"]), (caso_id, check["id"])
+        for e in caso["excluded"]:
+            assert e["reason"], (caso_id, e["id"])
+
+
+def test_caltrans_compara_q_con_0_06_kip_ft_y_sus_cifras_en_kn_m():
+    """E8 D-4: Q = 26,0 kip/ft con ±0,06; el caso publica en kN/m (×14,5939029), la unidad del informe."""
+    caso = _cargar()["muro-j-caltrans-10-2"]
+    q = next(c for c in caso["checks"] if c["path"] == "basal.terms.driving")
+    assert abs(q["published"] - 26.0 * 14.5939029) < 1e-3
+    assert abs(q["tolerance"] * q["published"] - 0.06 * 14.5939029) < 1e-4
+    assert {c["unit"] for c in caso["checks"] if c["path"].startswith("basal.terms")} == {"kN/m"}

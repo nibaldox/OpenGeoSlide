@@ -31,8 +31,8 @@ describe.skipIf(!wallWasmBuilt)('casos de muro con el WASM de muros', () => {
     expect(rows).toHaveLength(e.wallCase.checks.length);
   });
 
-  it('las filas esperadas por caso: 13, 6, 14 y 7', () => {
-    expect(entries.map((e) => evaluateCase(e.wallCase, reports.get(e.wallCase.id)).filter((r) => r.ok).length)).toEqual([13, 6, 14, 7]);
+  it('las filas esperadas por caso: 13, 6, 14, 7 y, de la 0.3, 12, 2, 2, 1, 1 y 6', () => {
+    expect(entries.map((e) => evaluateCase(e.wallCase, reports.get(e.wallCase.id)).filter((r) => r.ok).length)).toEqual([13, 6, 14, 7, 12, 2, 2, 1, 1, 6]);
   });
 
   it('valores de ogs wall comprobados a mano (diferencias de X7b)', () => {
@@ -47,6 +47,35 @@ describe.skipIf(!wallWasmBuilt)('casos de muro con el WASM de muros', () => {
     expect(val('muro-c-das-tablestaca', 'C17')).toBeCloseTo(209.5773, 3);
     expect(val('muro-d-craig-6-4', 'D7')).toBeCloseTo(2.5844, 4);
     expect(val('muro-d-craig-6-4', 'D8')).toBeCloseTo(1.37967, 4);
+  });
+
+  it('cifras de la 0.3 comprobadas a mano (mb3e_*, mismo WASM)', () => {
+    const val = (id: string, code: string): number => {
+      const e = entries.find((x) => x.wallCase.id === id);
+      const c = e?.wallCase.checks.find((x) => x.id === code);
+      return readPath(reports.get(id), c?.path ?? '') as number;
+    };
+    expect(val('muro-e-fhwa-ej1-03', 'E3')).toBeCloseTo(168.492286, 5);
+    expect(val('muro-f-das-9-5', 'F1')).toBeCloseTo(16.266667, 5);
+    expect(val('muro-f-das-9-5', 'F2')).toBeCloseTo(35.969667, 5);
+    expect(val('muro-g-nysdot', 'G2')).toBeCloseTo(39.11401, 4);
+    expect(val('muro-h-das-10-3', 'H1')).toBeCloseTo(2.8607, 4);
+    expect(val('muro-i-uss-p116', 'I1')).toBeCloseTo(2.045, 3);
+    expect(val('muro-j-caltrans-10-2', 'J1')).toBeCloseTo(1.5376, 4);
+    // MB3-E13 H-B2: q·b = 3,15 kip/ft y S = 15,0 kip/ft (los términos del fondo de Terzaghi)
+    expect(val('muro-j-caltrans-10-2', 'J5')).toBeCloseTo(45.971, 2);
+    expect(val('muro-j-caltrans-10-2', 'J6')).toBeCloseTo(218.909, 2);
+  });
+
+  it('Caltrans: Q = 26,0 kip/ft cumple con ±0,06 y no con ±0,05 de media cifra sola, la del libro sin margen (E8 D-4)', () => {
+    const e = entries.find((x) => x.wallCase.id === 'muro-j-caltrans-10-2')!;
+    const q = e.wallCase.checks.find((c) => c.id === 'J3')!;
+    const kipFt = 14.5939029;
+    expect(q.published).toBeCloseTo(26.0 * kipFt, 2);
+    expect(q.tolerance * q.published).toBeCloseTo(0.06 * kipFt, 4);
+    const v = readPath(reports.get(e.wallCase.id), q.path) as number;
+    expect(Math.abs(v - q.published)).toBeLessThanOrEqual(0.06 * kipFt);
+    expect(Math.abs(v - q.published)).toBeGreaterThan(0.04 * kipFt);
   });
 
   it('un valor publicado alterado deja de cumplir (la prueba no es vacía)', () => {

@@ -1,0 +1,80 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "units": "SI",
+  "meta": {
+    "id": "puente03-inalcanzable",
+    "title": "Puente 0.3: tres estratos con napa y el muro hasta el sello (el FS se estanca)"
+  },
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "secant_pile",
+    "height": 8.0,
+    "profile_spacing": 1.2
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "relleno",
+        "top_depth": 0.0,
+        "unit_weight": 18.0,
+        "unit_weight_sat": 20.0,
+        "friction_angle": 31.0
+      },
+      {
+        "name": "arena",
+        "top_depth": 3.0,
+        "unit_weight": 19.5,
+        "unit_weight_sat": 20.5,
+        "friction_angle": 35.0
+      },
+      {
+        "name": "grava",
+        "top_depth": 11.0,
+        "unit_weight": 20.5,
+        "unit_weight_sat": 21.5,
+        "friction_angle": 39.0
+      }
+    ],
+    "water": {
+      "table_depth": 2.5
+    },
+    "surcharge": {
+      "pressure": 20.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 1.5,
+        "inclination": 20.0
+      },
+      {
+        "depth": 5.5,
+        "inclination": 15.0
+      }
+    ],
+    "spacing": 2.0,
+    "min_cover": 4.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "ultimate_transfer": 120.0,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 25.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    }
+  },
+  "structure": {
+    "steel_yield": 345.0,
+    "allowable_ratio": 0.55
+  }
+}

@@ -16,11 +16,12 @@ interpolation, outside (error por omisión) y points [[x, y, v], …]; el CSV ti
 separador coma, punto y coma o tabulación (la coma decimal solo con los dos últimos), líneas vacías y comentarios # \
 ignorados; pide tres puntos no colineales y sin dos iguales, extrapolate solo con tps (TIN no extrapola) y hasta 2000 puntos \
 con tps; un error de una fila nombra su línea (la misma lectura que opengeoslide.pore_grid_from_csv en Python; ogs pore-grid --help da el detalle)\n\
-ogs wall calcula un muro: el muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1 a v0.2; docs/muro-anclado.md), \
+ogs wall calcula un muro: el muro berlinés de dos filas de anclajes en arena (.ogw.json v0.1 a v0.3; docs/muro-anclado.md), \
 el muro en voladizo (wall.type \"cantilever_retaining\"), el empuje sísmico de un relleno (\"earth_thrust\") y la tablestaca \
-en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md). Imprime el informe JSON; \
+en voladizo en arena (\"cantilever_sheet_pile\"), los tres de la v0.2 (docs/empujes-y-muros.md), y el muro continuo anclado \
+con N filas, N estratos, napa y sobrecarga (\"anchored_wall\", v0.3). Imprime el informe JSON; \
 con --csv, la tabla de su tipo (RFC 4180): las alternativas del muro berlinés, los casos del muro en voladizo, las filas \
-sísmicas del empuje o el diagrama de la tablestaca\n\
+sísmicas del empuje, el diagrama de la tablestaca o las cargas de los anclajes del muro continuo\n\
 el modelo es un .ogs.json v0.1 a v0.9; analysis.probabilistic (variables aleatorias, confiabilidad y sensibilidad: variables, \
 correlations, reliability y sensitivity) pide \"version\": \"0.9\" y el informe trae probabilistic; \
 analysis.search.non_circular.global pide \"version\": \"0.7\" \
@@ -143,14 +144,17 @@ mod tests {
         }
     }
 
-    /// C1/X12: the help names the v0.2 types, the CSV table of each one and the document of the formats.
+    /// C1/X12 and MB3-A: the help names the v0.2 types and `anchored_wall` (v0.3), the CSV table of each one and the document
+    /// of the formats.
     #[test]
     fn usage_lists_the_v02_types_and_their_tables() {
         for field in [
-            "v0.1 a v0.2",
+            "v0.1 a v0.3",
             "cantilever_retaining",
             "earth_thrust",
             "cantilever_sheet_pile",
+            "anchored_wall",
+            "cargas de los anclajes del muro continuo",
             "docs/empujes-y-muros.md",
             "casos del muro en voladizo",
         ] {

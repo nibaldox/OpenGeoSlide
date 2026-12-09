@@ -22,6 +22,7 @@ export const WALL_TYPE_TITLES: Readonly<Record<WallKind, string>> = {
   cantilever_retaining: 'Muro en voladizo',
   earth_thrust: 'Empuje sísmico',
   cantilever_sheet_pile: 'Tablestaca en voladizo',
+  anchored_wall: 'Muro continuo anclado',
 };
 
 // `WallInitial` se define una sola vez, en `wall/start.ts` (MB-E22.2): aquí solo se reexporta, sin código.

@@ -1,0 +1,20 @@
+{
+  "id": "muro-i-uss-p116",
+  "title": "USS p. 116: estabilidad de fondo con el agua a igual nivel (Bjerrum-Eide)",
+  "document": "apps/web/src/wall/examples/mb3e_uss_p116.ogw.json",
+  "source": "United States Steel, Steel Sheet Piling Design Manual (1984), cofferdam, problema 1, pp. 114-116.",
+  "source_note": "Agua del lado excavado a igual nivel que la napa, como el libro. Agotada, el caso da 1,281: recálculo propio, no cifra del libro.",
+  "checks": [
+    {
+      "id": "I1",
+      "label": "FS de fondo",
+      "unit": "",
+      "path": "basal.fs",
+      "published": 2.05,
+      "tolerance": 0.00292683,
+      "published_by": "USS, cofferdam 1, p. 116",
+      "note": "El agua del lado excavado a igual nivel que la napa, como el libro."
+    }
+  ],
+  "excluded": []
+}

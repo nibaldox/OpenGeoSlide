@@ -7,9 +7,27 @@ import { loadRowsOf as loadRows, pressureRows, diagramRows, anchorRowsOf, anchor
 import { formatNumber, NO_VALUE, type DesignRow, type ValueRow } from './format';
 import { getAt, type Doc } from './form';
 import { Label, ScrollRegion, Sub, WarningList, type FieldLink } from './labels';
+import { sourceSegments } from './identTokens';
 import { equationBody, methodName } from './methods';
 import type { WallOptimizationReport, WallReport } from './types';
 
+
+/** Lo que el motor escribe antes de la justificación del documento en la fuente de una hipótesis (`report.rs`, `bond_transfer`). */
+const USER_MARK = '; justificación del documento: ';
+
+/**
+ * La fuente de una hipótesis (MB3-E14 C1-1): texto del motor. Los identificadores van literales, en `<code>` (con `Sub` se volvían subíndices: `medium_dense` se veía «medium» y «dense» debajo);
+ * los símbolos de una letra (`P_ap`, `K_A`, `FS_b`) conservan su subíndice, y ningún «_» queda a la vista fuera de `<code>`. Sin el formateador de la 0.3, que no va en el núcleo.
+ * MB3-E16 E16-3: lo que sigue a la marca «; justificación del documento: » lo escribió el usuario y va literal, en `span.wall-user-text`, sin `Sub` ni `<code>`.
+ */
+export function SourceText({ text }: { text: string }) {
+  const cut = text.indexOf(USER_MARK);
+  const user = cut < 0 ? '' : text.slice(cut + USER_MARK.length);
+  const engine = user === '' ? text : text.slice(0, cut + USER_MARK.length);
+  const out: ReactNode[] = sourceSegments(engine).map((s, i) => (s.code ? <code key={i}>{s.text}</code> : <Sub key={i} text={s.text} />));
+  if (user !== '') out.push(<span key="user" className="wall-user-text">{user}</span>);
+  return <>{out}</>;
+}
 
 /** Símbolo con subíndices: lo que sigue a «_» (hasta el primer carácter que no es letra o cifra) va como subíndice. */
 export function Sym({ text }: { text: string }) {
@@ -399,7 +417,7 @@ export function Results({ report, doc, link, onOpenSweep }: { report: WallReport
                   <td className="num">{row.value || NO_VALUE}</td>
                   <td>{row.kind}</td>
                   <td className="wall-source">
-                    <Sub text={row.source} />
+                    <SourceText text={row.source} />
                   </td>
                 </tr>
               ))}

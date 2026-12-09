@@ -1,0 +1,136 @@
+{
+  "format": "opengeoslide-wall",
+  "version": "0.3",
+  "meta": {
+    "id": "nueve-estratos-por-estrato",
+    "title": "T2: nueve estratos con adherencia por estrato, diafragma sin agua (sintético, solo para pruebas)"
+  },
+  "units": "SI",
+  "wall": {
+    "type": "anchored_wall",
+    "construction": "diaphragm",
+    "height": 10.0
+  },
+  "ground": {
+    "strata": [
+      {
+        "name": "capa 1",
+        "top_depth": 0.0,
+        "unit_weight": 17.0,
+        "friction_angle": 28.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 60.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 2",
+        "top_depth": 1.0,
+        "unit_weight": 17.4,
+        "friction_angle": 29.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 70.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 3",
+        "top_depth": 2.0,
+        "unit_weight": 17.8,
+        "friction_angle": 30.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 80.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 4",
+        "top_depth": 3.0,
+        "unit_weight": 18.2,
+        "friction_angle": 31.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 90.0,
+        "bond_allowed": false
+      },
+      {
+        "name": "capa 5",
+        "top_depth": 4.0,
+        "unit_weight": 18.6,
+        "friction_angle": 32.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 100.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 6",
+        "top_depth": 5.0,
+        "unit_weight": 19.0,
+        "friction_angle": 33.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 110.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 7",
+        "top_depth": 6.0,
+        "unit_weight": 19.4,
+        "friction_angle": 34.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 120.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 8",
+        "top_depth": 7.5,
+        "unit_weight": 19.8,
+        "friction_angle": 35.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 130.0,
+        "bond_allowed": true
+      },
+      {
+        "name": "capa 9",
+        "top_depth": 9.0,
+        "unit_weight": 20.2,
+        "friction_angle": 36.0,
+        "cohesion": 0.0,
+        "bond_ultimate_transfer": 140.0,
+        "bond_allowed": true
+      }
+    ],
+    "water": "none",
+    "surcharge": {
+      "pressure": 12.0,
+      "coefficient": "ka"
+    }
+  },
+  "anchors": {
+    "rows": [
+      {
+        "depth": 2.5
+      },
+      {
+        "depth": 5.5,
+        "inclination": 20.0
+      },
+      {
+        "depth": 8.5
+      }
+    ],
+    "inclination": 15.0,
+    "spacing": 2.5,
+    "tendon": {
+      "type": "strand",
+      "strand_smts": 260.7
+    },
+    "bond": {
+      "by_stratum": true,
+      "factor_of_safety": 2.0,
+      "min_length": 4.5,
+      "max_length": 14.0,
+      "length_step": 0.5
+    },
+    "unbonded": {
+      "min_length": 4.5,
+      "margin": "auto"
+    },
+    "min_cover": 4.5
+  }
+}

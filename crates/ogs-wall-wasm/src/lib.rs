@@ -1,5 +1,5 @@
-//! WebAssembly entry points for ogs-wall (muros: muro berlinés anclado, muro en voladizo, empuje sísmico y tablestaca;
-//! `.ogw.json` v0.1 y v0.2).
+//! WebAssembly entry points for ogs-wall (muros: muro berlinés anclado, muro en voladizo, empuje sísmico, tablestaca y
+//! muro continuo anclado; `.ogw.json` v0.1, v0.2 y v0.3).
 
 use std::sync::Once;
 

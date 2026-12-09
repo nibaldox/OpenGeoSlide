@@ -14,6 +14,9 @@ import { loadWallCases } from './catalog';
 import { Sub } from './Sub';
 import { SUMMARY_PATHS, summarizeDocument, summaryLabel } from './summary';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 // MB-E30.2: el resumen de un caso usa los términos del formulario del muro («Altura del vástago h_v», no «Pantalla»). La
 // prueba renderiza el formulario de cada tipo (como `wall/fieldLabels.test.ts`) y compara el rótulo de cada campo del resumen
 // con el de la etiqueta del formulario, con los subíndices reales de cada lado.
@@ -37,7 +40,7 @@ function formLabelHtml(kind: WallKind, doc: Doc, path: string): string | null {
 }
 
 describe('resumen de un caso de muro con los rótulos del formulario', () => {
-  for (const kind of WALL_KINDS) {
+  for (const kind of CORE_KINDS) {
     it(`${kind}: cada rótulo del resumen es el de la etiqueta del formulario`, () => {
       const doc = exampleOf(kind);
       for (const path of SUMMARY_PATHS[kind]) {
@@ -69,5 +72,40 @@ describe('resumen de un caso de muro con los rótulos del formulario', () => {
     expect(texto).toContain('Talón: 1,75 m');
     expect(texto).toContain('Peso unitario del concreto γ_c: 23,5 kN/m³');
     expect(texto).not.toMatch(/pantalla|zapata|hormigón/i);
+  });
+});
+
+describe('resumen de los documentos 0.3 (muro continuo anclado)', () => {
+  const lines = (id: string): string[] => summarizeDocument(entries.find((e) => e.wallCase.id === id)?.documentText as string).lines;
+
+  it('FHWA 0.3: altura, construcción, estrato, agua, sobrecarga, filas, inclinación y separación', () => {
+    expect(lines('muro-e-fhwa-ej1-03')).toEqual([
+      'Altura del muro H: 10 m',
+      'Construcción: tablestaca',
+      'Estrato 1 «arena»: γ = 18 kN/m³; φ′ = 33°; c′ = 0 kPa',
+      'Agua: ninguna',
+      'Sobrecarga q: 11 kPa (K_A)',
+      'Filas de anclaje: 2,5 m; 6,25 m',
+      'Inclinación θ: 15°',
+      'Separación horizontal s: 2,5 m',
+    ]);
+  });
+
+  it('Das 9.5: la napa y la excavación, con coma decimal', () => {
+    expect(lines('muro-f-das-9-5')).toContain('Agua: napa a 3,05 m; excavación a 3,05 m');
+  });
+
+  it('los de fondo dicen el método, el ancho B y la condición; los demás no hablan de fondo', () => {
+    expect(lines('muro-h-das-10-3')).toContain('Estabilidad de fondo: Das-Chang, B = 3 m, L = 20 m, temporal');
+    expect(lines('muro-h-das-10-3')).toContain('Estrato 1 «arcilla»: γ = 17 kN/m³; φ′ = 25°; c′ = 0 kPa; c_u = 30 kPa');
+    expect(lines('muro-i-uss-p116').join('|')).toContain('Estabilidad de fondo: Bjerrum-Eide, B = 15,24 m, N_c = 6, temporal');
+    expect(lines('muro-j-caltrans-10-2').join('|')).toContain('Estabilidad de fondo: Terzaghi, B = 4,572 m, N_c = 7,6, temporal');
+    expect(lines('muro-g-nysdot').join('|')).not.toContain('fondo');
+  });
+
+  it('un documento 0.3 sin los bloques opcionales no rompe el resumen', () => {
+    const min = JSON.stringify({ wall: { type: 'anchored_wall' } });
+    expect(summarizeDocument(min).type).toBe('Muro continuo anclado');
+    expect(() => summarizeDocument(min)).not.toThrow();
   });
 });

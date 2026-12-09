@@ -59,9 +59,9 @@ export function docLabelText(input: { fileName: string | null; title: string | n
   return `${documentTitle(input)} · ${input.dirty ? 'con cambios sin guardar' : 'sin cambios'}`;
 }
 
-/** Paso que se muestra: el pedido si el tipo lo tiene; si no, el primero del tipo. Sin tipo, ninguno (`''`). */
-export function activeStepOf(kind: WallKind | null, step: string): string {
-  const ids = kind === null ? [] : wallSteps(kind).map((s) => s.id);
+/** Paso que se muestra: el pedido si el tipo lo tiene; si no, el primero del tipo. Sin tipo, ninguno (`''`). `stepIds`: los pasos del tipo si no son los del núcleo (los de la 0.3 vienen del módulo diferido). */
+export function activeStepOf(kind: WallKind | null, step: string, stepIds?: readonly string[]): string {
+  const ids = stepIds ?? (kind === null ? [] : wallSteps(kind).map((s) => s.id));
   return ids.includes(step) ? step : (ids[0] ?? '');
 }
 
@@ -71,13 +71,13 @@ export function activeViewOf(ids: readonly WallViewId[], view: WallViewId): Wall
 }
 
 /** Incidencias cuya ruta no pertenece a ningún paso: no se ven bajo un campo, así que se avisan aparte. */
-export function unplacedIssues(kind: WallKind, issues: readonly Issue[]): Issue[] {
-  return issues.filter((issue) => stepOfPath(kind, issue.path) === null);
+export function unplacedIssues(kind: WallKind, issues: readonly Issue[], stepOf: (path: string) => string | null = (path) => stepOfPath(kind, path)): Issue[] {
+  return issues.filter((issue) => stepOf(issue.path) === null);
 }
 
 /** Cuántos campos con borrador inválido pertenecen a un paso: cambiar de paso los descarta, así que se pide confirmación. */
-export function draftsInStep(kind: WallKind, keys: readonly string[], step: string): number {
-  return keys.filter((key) => stepOfPath(kind, key) === step).length;
+export function draftsInStep(kind: WallKind, keys: readonly string[], step: string, stepOf: (path: string) => string | null = (path) => stepOfPath(kind, path)): number {
+  return keys.filter((key) => stepOf(key) === step).length;
 }
 
 /** Barra «Modelo» plegada: la preferencia guardada solo cuenta desde 761 px (en el móvil la barra se apila). */

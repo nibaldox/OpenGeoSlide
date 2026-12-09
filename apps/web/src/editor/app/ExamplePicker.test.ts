@@ -282,4 +282,15 @@ describe('ejemplos de muro (MB-E20 punto 2)', () => {
     expect(findWallExample(wallGroups, '')).toBeUndefined();
     expect(findWallExample(wallGroups, 'no_existe')).toBeUndefined();
   });
+
+  it('con la 0.3 diferida: el selector lista el grupo «Muro continuo anclado» y onOpenWall recibe un ejemplo con load y sin texto', () => {
+    const picked: Array<{ file: string; load?: unknown; text?: unknown }> = [];
+    const m = mount(() => createElement(ExamplePicker as never, { cases, onOpen: () => undefined, wallGroups, onOpenWall: (ex: { file: string }) => picked.push(ex) }));
+    expect(m.nodes.some((n) => n.type === 'optgroup' && n.props.label === 'Muro continuo anclado')).toBe(true);
+    m.act(() => wallSelect(m).props.onChange(changeEvent('mb3e_das_ejemplo_10_3')));
+    expect(picked.map((p) => p.file)).toEqual(['mb3e_das_ejemplo_10_3']);
+    expect(typeof picked[0]?.load).toBe('function');
+    expect(picked[0]?.text).toBeUndefined();
+  });
 });
+

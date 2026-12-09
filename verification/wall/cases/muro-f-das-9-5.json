@@ -1,0 +1,28 @@
+{
+  "id": "muro-f-das-9-5",
+  "title": "Das ejemplo 9.5: presiones de Rankine con napa y el agua a igual nivel",
+  "document": "apps/web/src/wall/examples/mb3e_das_ejemplo_9_5.ogw.json",
+  "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed. (SI), ejemplo 9.5, pp. 463-464.",
+  "source_note": "Solo las presiones, con el agua al mismo nivel a ambos lados. La fila de anclaje es neutra.",
+  "checks": [
+    {
+      "id": "F1",
+      "label": "σ′_1",
+      "unit": "kPa",
+      "path": "pressure.rankine_diagram[0][3]",
+      "published": 16.27,
+      "tolerance": 0.000307315,
+      "published_by": "Das ej. 9.5, p. 463"
+    },
+    {
+      "id": "F2",
+      "label": "σ′_2",
+      "unit": "kPa",
+      "path": "pressure.rankine_diagram[1][3]",
+      "published": 35.97,
+      "tolerance": 0.000139005,
+      "published_by": "Das ej. 9.5, p. 463"
+    }
+  ],
+  "excluded": []
+}

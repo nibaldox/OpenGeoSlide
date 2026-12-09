@@ -12,6 +12,9 @@ import { WallForm } from '../WallForm';
 import { WallForm02 } from '../WallForm02';
 import { groupByStep, MissingNotice } from './MissingNotice';
 
+// anchored_wall: sus pasos, rótulos y formulario son del chunk diferido (`wall/anchored/`); el núcleo no los tiene (MB3-E-SEAM paso 2).
+const CORE_KINDS = WALL_KINDS.filter((k) => k !== 'anchored_wall');
+
 // Faltantes sin ambigüedad (P2-Y, punto 2): en el aviso, dentro de cada paso, los faltantes se agrupan por la subsección
 // del formulario («Estrato 1: relleno…», «Estrato 2: cimentación…»), y ningún rótulo se repite dentro de un mismo grupo.
 
@@ -39,7 +42,7 @@ function renderStep(kind: WallKind, doc: Doc, step: string): string {
 }
 
 describe('faltantes agrupados por subsección del formulario', () => {
-  for (const kind of WALL_KINDS) {
+  for (const kind of CORE_KINDS) {
     it(`${kind}: dentro de cada grupo (paso y subsección) los rótulos son únicos`, () => {
       let groupsSeen = 0;
       for (const doc of docsOf(kind)) {
@@ -80,7 +83,7 @@ describe('faltantes agrupados por subsección del formulario', () => {
   });
 
   it('el aviso pinta el título de la subsección y los rótulos con subíndice real, nunca con guion bajo', () => {
-    for (const kind of WALL_KINDS) {
+    for (const kind of CORE_KINDS) {
       const missing = missingFields(kind, skeletonOf(kind));
       const markup = renderToStaticMarkup(createElement(MissingNotice, { missing, onGoToFirst: () => undefined }));
       const text = markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -95,7 +98,7 @@ describe('faltantes agrupados por subsección del formulario', () => {
   });
 
   it('el título de la subsección es el que el formulario muestra sobre esos campos', () => {
-    for (const kind of WALL_KINDS) {
+    for (const kind of CORE_KINDS) {
       for (const field of missingFields(kind, skeletonOf(kind))) {
         const expected = subsectionOf(kind, field.path);
         expect(field.section ?? null).toBe(expected);

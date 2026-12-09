@@ -286,10 +286,12 @@ fn usage_says_which_table_each_type_gives() {
     assert_eq!(out.status.code(), Some(2));
     let usage = stderr(&out);
     for field in [
-        "v0.1 a v0.2",
+        "v0.1 a v0.3",
         "cantilever_retaining",
         "earth_thrust",
         "cantilever_sheet_pile",
+        "anchored_wall",
+        "cargas de los anclajes del muro continuo",
         "casos del muro en voladizo",
         "filas sísmicas del empuje",
         "diagrama de la tablestaca",

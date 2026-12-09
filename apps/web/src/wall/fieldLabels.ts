@@ -107,6 +107,7 @@ const LABELS: Record<WallKind, Labels> = {
   cantilever_retaining: VOLADIZO,
   earth_thrust: EMPUJE,
   cantilever_sheet_pile: TABLESTACA,
+  anchored_wall: {}, // los rótulos de la 0.3 viven en el chunk diferido
 };
 
 /**
@@ -138,6 +139,7 @@ const SUBSECTIONS: Record<WallKind, readonly (readonly [prefix: string, title: s
   ],
   earth_thrust: [['ground.backfill', 'Relleno']],
   cantilever_sheet_pile: [],
+  anchored_wall: [],
 };
 
 /** Título de la subsección del formulario que contiene `path` (o que tiene ese prefijo), o `null` si el campo no está en una. */

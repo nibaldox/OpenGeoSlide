@@ -33,8 +33,8 @@ const kindOf = (file: string): string => {
 };
 
 describe('tipos de muro y guardas sin motor', () => {
-  it('son los cuatro tipos de wall.type', () => {
-    expect([...WALL_KINDS]).toEqual(['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile']);
+  it('son los cinco tipos de wall.type (el quinto, anchored_wall, es de la 0.3)', () => {
+    expect([...WALL_KINDS]).toEqual(['soldier_pile_lagging', 'cantilever_retaining', 'earth_thrust', 'cantilever_sheet_pile', 'anchored_wall']);
   });
 
   it('wallKind lee wall.type de un documento y da null si no es uno de los cuatro', () => {

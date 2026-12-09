@@ -38,10 +38,30 @@ const MURO_JS_FASE1 = 471489;
 // Tope por ola (MB-E29.1): bytes crudos de la ruta de muros al cerrar la ola anterior, medidos con este guion, y lo que la ola
 // en curso puede sumar. El pulido (MB-E30) sumó 302 B; las correcciones de la revisión RMA (MB-E31) sumaron 657 B (499 609 →
 // 500 266 B). Las correcciones de la revisión de confirmación RMC (MB-E32) sumaron 377 B (500 266 → 500 643 B, mb-integracion
-// 1c754fca, medida con este guion). La base de las correcciones de la revisión de confirmación RMD (MB-E33) es 500 643 B y esa ola
-// suma como mucho 1 kB.
-const MURO_JS_BASE_OLA = 500643;
-const MURO_OLA_MAX_CRECIMIENTO = 1024;
+// 1c754fca, medida con este guion). RMD (MB-E33) y la ronda MB3-D (candidato D) la dejaron en 500 793 B (54c7d07b y 235e32ea: lo medido
+// con este guion antes de la costura de la 0.3).
+// MB3-E-SEAM (MB3-E9 E-1, opción B): la base nueva es 500 793 B y el núcleo de la ruta de muros (todo el JS que pide la página con un muro
+// berlinés, sin el chunk de la 0.3) suma como mucho 2 048 B sobre ella: la costura de carga diferida de `WallApp` y las entradas de `anchored_wall`
+// de los registros por tipo. Todo lo demás de la 0.3 va en el chunk que `WallApp` pide con `import('./anchored/module')` solo con un documento
+// `anchored_wall`, y se mide aparte (abajo): ≤ 110 000 B crudos y ≤ 35 000 B en gzip; el diálogo del puente 0.3, ≤ 32 000 B, solo al abrirlo.
+// Los módulos de `wall/` que el chunk de la 0.3 comparte con el núcleo salen del chunk de `WallApp` a uno común y cuestan un poco de pegamento
+// (imports y exports entre chunks) que sí cuenta en esta cuenta.
+// MB3-E11: el pegamento entre chunks (unos 100 B por nombre que el chunk 0.3 importa del núcleo) no cabía en 2 048 B; el tope pasa a
+// 6 144 B sobre la misma base (506 937 B, lejos de la puerta del proyecto, fase 1 + 10 %), repartido entre la costura y las pistas T1 a T4.
+// El diálogo del puente 0.3 arrastra los tres módulos del puente: todo el JS que pide al abrirlo, salvo el worker del motor de taludes (motor,
+// como el WASM, que arranca su cliente propio), suma ≤ 48 000 B crudos y ≤ 16 000 B en gzip.
+const MURO_JS_BASE_OLA = 500793;
+const MURO_OLA_MAX_CRECIMIENTO = 6144;
+// El chunk de la 0.3 se reconoce por una marca que solo está en `wall/anchored/module.ts` (`AnchoredModule.mark`); el diálogo del puente 0.3, por
+// el nombre de su archivo (`bridge/WallToSlopeDialog03.tsx`); el worker del motor de taludes, por su nombre.
+const ANCHORED_TEXT = 'ogs-wall-anchored-0.3';
+const ANCHORED_MARK = Buffer.from(ANCHORED_TEXT, 'utf8');
+const ANCHORED_MAX_BYTES = 110000;
+const ANCHORED_MAX_GZIP = 35000;
+const DIALOG03_MAX_BYTES = 48000;
+const DIALOG03_MAX_GZIP = 16000;
+// Un documento 0.3 publicado, para abrirlo en la página («Archivo ▸ Abrir»).
+const DOC03 = new URL('../../../crates/ogs-wall/tests/data/mb3a_fhwa_ejemplo_1.ogw.json', import.meta.url);
 // El módulo del PDF del muro se reconoce por la advertencia de su informe, que solo aparece en él.
 const WALL_PDF_TEXT = 'Este informe resume un cálculo de diseño preliminar';
 const WALL_PDF_MARK = Buffer.from(WALL_PDF_TEXT, 'utf8');
@@ -100,6 +120,7 @@ async function visit(browser, { label, url, hold = false }) {
           muro: body.includes(WALL_MARK),
           pdfMuro: body.includes(WALL_PDF_MARK),
           casosMuro: body.includes(WALL_CASES_MARK),
+          anchored: body.includes(ANCHORED_MARK),
         });
       })(),
     );
@@ -159,21 +180,34 @@ async function visit(browser, { label, url, hold = false }) {
 function report(label, records) {
   const rows = records.map((r) => ({ ...r }));
   for (const r of rows)
-    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '', r.muro ? 'MURO' : '');
+    console.log('INFO', label, r.path, r.type, `bytes=${r.bytes}`, `gzip=${r.gzip}`, r.editor ? 'EDITOR' : '', r.banco ? 'BANCO' : '', r.muro ? 'MURO' : '', r.anchored ? 'MURO-0.3' : '');
   const scripts = rows.filter((r) => r.type === 'script' || r.type === 'fetch' || r.path.endsWith('.js') || r.path.endsWith('.wasm'));
   const total = rows.reduce((acc, r) => ({ bytes: acc.bytes + r.bytes, gzip: acc.gzip + r.gzip }), { bytes: 0, gzip: 0 });
   const js = rows.filter((r) => r.path.endsWith('.js')).reduce((acc, r) => acc + r.bytes, 0);
+  const jsGzip = rows.filter((r) => r.path.endsWith('.js')).reduce((acc, r) => acc + r.gzip, 0);
+  // JS sin el worker del motor de taludes (es motor, como el WASM: lo arranca el cliente propio del diálogo 0.3).
+  const sinWorker = rows.filter((r) => r.path.endsWith('.js') && !/\/worker-/.test(r.path));
+  const jsSinWorker = sinWorker.reduce((acc, r) => acc + r.bytes, 0);
+  const jsSinWorkerGzip = sinWorker.reduce((acc, r) => acc + r.gzip, 0);
   console.log('INFO', label, `peticiones=${rows.length}`, `bytes=${total.bytes}`, `gzip=${total.gzip}`, `archivos_js_y_wasm=${scripts.length}`, `js=${js}`);
   return {
     peticiones: rows.length,
     ...total,
     js,
+    jsGzip,
+    jsSinWorker,
+    jsSinWorkerGzip,
     editor: rows.filter((r) => r.editor).map((r) => r.path),
     banco: rows.filter((r) => r.banco).map((r) => r.path),
     muro: rows.filter((r) => r.muro).map((r) => r.path),
     wasmMuros: rows.filter((r) => r.path.includes(WALL_WASM)).map((r) => r.path),
     pdfMuro: rows.filter((r) => r.pdfMuro).map((r) => r.path),
     casosMuro: rows.filter((r) => r.casosMuro).map((r) => r.path),
+    anchored: rows.filter((r) => r.anchored).map((r) => r.path),
+    anchoredBytes: rows.filter((r) => r.anchored).reduce((acc, r) => acc + r.bytes, 0),
+    anchoredGzip: rows.filter((r) => r.anchored).reduce((acc, r) => acc + r.gzip, 0),
+    dialog03: rows.filter((r) => /\/WallToSlopeDialog03-/.test(r.path)).map((r) => ({ path: r.path, bytes: r.bytes, gzip: r.gzip })),
+    worker: rows.filter((r) => /\/worker-/.test(r.path)).map((r) => r.path),
     jspdf: rows.filter((r) => /jspdf/i.test(r.path)).map((r) => r.path),
     fuentes: rows.filter((r) => /\/fonts\/DejaVu/.test(r.path)).map((r) => r.path),
   };
@@ -250,11 +284,16 @@ try {
       jspdf: wallRoute.jspdf,
       fuentes: wallRoute.fuentes,
     });
-    check('muros: las correcciones de la revisión RMD suman como mucho 1 kB al JS de la ruta (MB-E33)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
+    check('muros: el núcleo de la ruta (con un berlinés) suma como mucho 6 144 B sobre 500 793 B de JS inicial (MB3-E9 E-1 con E-11)', wallRoute.js <= MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO, {
       js: wallRoute.js,
       base: MURO_JS_BASE_OLA,
       crece: wallRoute.js - MURO_JS_BASE_OLA,
       tope: MURO_JS_BASE_OLA + MURO_OLA_MAX_CRECIMIENTO,
+    });
+    // MB3-E9 E-1: una ruta con un muro berlinés (y calcularlo) no pide el chunk de la 0.3, ni el diálogo del puente 0.3.
+    check('muros: con un berlinés no se pide el chunk de la 0.3 (marca «ogs-wall-anchored-0.3») ni el diálogo del puente 0.3', wallRoute.anchored.length === 0 && wallRoute.dialog03.length === 0, {
+      anchored: wallRoute.anchored,
+      dialog03: wallRoute.dialog03,
     });
     // Al pulsar «Informe PDF» sí se piden: el módulo, jsPDF y las dos fuentes; la descarga es un PDF.
     const antes = w.records.length;
@@ -277,6 +316,53 @@ try {
     check('muros: sin errores de página tras generar el PDF', w.pageErrors.length === 0, { errores: w.pageErrors.slice(0, 3) });
   } finally {
     await w.ctx.close();
+  }
+
+  // 1b. Un documento 0.3 (MB3-E9 E-1): abrirlo pide el chunk de la 0.3 (y no el editor de taludes, ni el PDF); el diálogo del puente 0.3 solo al abrirlo.
+  const a = await visit(browser, { label: 'muros-0.3', url: WALL });
+  try {
+    await a.page.waitForSelector('[data-testid="wall-app"]', { timeout: 60000 });
+    await a.page.waitForFunction(() => /Motor ogs-wall/.test(document.body.innerText), null, { timeout: 60000 });
+    await Promise.all(a.pending);
+    const antesAbrir = a.records.length;
+    await a.page.setInputFiles('[data-testid="file-open"]', { name: 'mb3a-fhwa-ejemplo-1.ogw.json', mimeType: 'application/json', buffer: readFileSync(DOC03) });
+    await a.page.waitForFunction(() => /Documento abierto/.test(document.body.innerText), null, { timeout: 60000 });
+    await a.page.waitForFunction(() => !/Cargando el muro continuo anclado/.test(document.body.innerText) && document.querySelectorAll('[id^="wa-tab-"]').length > 0, null, { timeout: 60000 });
+    await a.page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    await Promise.all(a.pending);
+    const alAbrir = report('muros-0.3-abrir', a.records.slice(antesAbrir));
+    const texto = await a.page.evaluate(() => document.body.innerText);
+    check('0.3: abrir un documento 0.3 no dice «Tipo no admitido» y la cabecera nombra el tipo', !/Tipo no admitido/.test(texto) && /Muro continuo anclado/.test(texto), {});
+    check('0.3: abrirlo pide el chunk de la 0.3 (una petición con su marca)', alAbrir.anchored.length === 1, { anchored: alAbrir.anchored });
+    check('0.3: el chunk de la 0.3 pesa ≤ 110 KB crudos y ≤ 35 KB en gzip (MB3-E9 E-1)', alAbrir.anchoredBytes <= ANCHORED_MAX_BYTES && alAbrir.anchoredGzip <= ANCHORED_MAX_GZIP, {
+      bytes: alAbrir.anchoredBytes,
+      gzip: alAbrir.anchoredGzip,
+    });
+    check('0.3: al abrirlo no se pide el diálogo del puente 0.3, ni el módulo del editor, ni el PDF, ni jsPDF', alAbrir.dialog03.length === 0 && alAbrir.editor.length === 0 && alAbrir.pdfMuro.length === 0 && alAbrir.jspdf.length === 0, {
+      dialog03: alAbrir.dialog03,
+      editor: alAbrir.editor,
+      pdfMuro: alAbrir.pdfMuro,
+      jspdf: alAbrir.jspdf,
+    });
+    check('0.3: abrirlo no pide el worker del motor de taludes', alAbrir.worker.length === 0, { worker: alAbrir.worker });
+    // Calcular (el motor de muros ya está cargado) y revisar la estabilidad global: el diálogo del 0.3 es su propio chunk y se pide solo ahora.
+    await a.page.getByRole('button', { name: 'Calcular', exact: true }).click();
+    await a.page.waitForFunction(() => /^Calculado/.test(document.querySelector('[data-testid="run-status"]')?.textContent ?? ''), null, { timeout: 60000 });
+    const antesDialogo = a.records.length;
+    await a.page.getByRole('button', { name: 'Archivo', exact: true }).click();
+    await a.page.getByRole('button', { name: /Revisar la estabilidad global/ }).click();
+    await a.page.waitForSelector('dialog[open]', { timeout: 60000 });
+    await a.page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+    await Promise.all(a.pending);
+    const alDialogo = report('muros-0.3-dialogo', a.records.slice(antesDialogo));
+    const d = alDialogo.dialog03[0];
+    check('0.3: «Revisar la estabilidad global» pide el diálogo del puente 0.3, y todo el JS que pide al abrirlo (sin el worker del motor) pesa ≤ 48 KB crudos y ≤ 16 KB en gzip (MB3-E11)', alDialogo.dialog03.length === 1 && d.bytes > 0 && alDialogo.jsSinWorker <= DIALOG03_MAX_BYTES && alDialogo.jsSinWorkerGzip <= DIALOG03_MAX_GZIP, { dialog03: alDialogo.dialog03, js: alDialogo.jsSinWorker, jsGzip: alDialogo.jsSinWorkerGzip, worker: alDialogo.worker });
+    check('0.3: el diálogo arranca su propio worker del motor de taludes (cliente propio, MB3-E9 E-6)', alDialogo.worker.length === 1, { worker: alDialogo.worker });
+    check('0.3: el diálogo no vuelve a pedir el chunk de la 0.3', alDialogo.anchored.length === 0, { anchored: alDialogo.anchored });
+    check('0.3: sin errores de página', a.pageErrors.length === 0, { errores: a.pageErrors.slice(0, 3) });
+    summary.rutas.muros03 = { abrir: alAbrir, dialogo: alDialogo };
+  } finally {
+    await a.ctx.close();
   }
 
   // 2. /: el editor carga su módulo, muestra su respaldo accesible mientras tanto y arranca con su motor.

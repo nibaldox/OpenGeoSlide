@@ -1,9 +1,10 @@
 """Genera los casos de verificación de muros (`verification/wall/cases/*.json`, MB-E28) desde los oráculos públicos.
 
-Los valores publicados y las tolerancias salen de un solo sitio: el bloque `comparacion` que escriben `oraculo.py` (FHWA) y
-`oraculo_t1.py` (Kramer, Das y Craig). Este script no tiene números propios salvo una conversión de unidades (S_req, de m³ a
-cm³, la unidad del informe). Lo que pone el script es lo que el oráculo no sabe: la ruta de cada valor en el informe JSON de
-`ogs wall`, el rótulo con subíndices, la unidad, la fuente y los motivos de lo que no se publica.
+Los valores publicados y las tolerancias salen de un solo sitio: el bloque `comparacion` que escriben `oraculo.py` (FHWA),
+`oraculo_t1.py` (Kramer, Das y Craig) y `oraculo_mb3.py` (los seis casos 0.3, E a J). Este script no tiene números propios salvo una
+conversión de unidades (S_req, de m³ a cm³, la unidad del informe). Lo que pone el script es lo que el oráculo no sabe: el rótulo con
+subíndices y los motivos de lo que no se publica; y, para los cuatro primeros casos, la ruta de cada valor en el informe JSON de
+`ogs wall`, la unidad y la fuente. Los casos 0.3 traen ruta, unidad, tolerancia, fuente y página del propio `oraculo_mb3.py`.
 
 Uso:
     env -u PYTHONPATH -u PYTHONHOME python3 verification/wall/tools/gen_cases.py [--out verification/wall/cases]
@@ -36,10 +37,10 @@ def _entorno():
 
 
 def cargar_oraculos():
-    """Corre los dos oráculos en un directorio temporal y devuelve sus bloques (FHWA, Kramer, Das y Craig)."""
+    """Corre los tres oráculos en un directorio temporal y devuelve sus bloques (FHWA, Kramer, Das, Craig y los seis 0.3)."""
     with tempfile.TemporaryDirectory() as tmp:
         bloques = {}
-        for script, nombre in (("oraculo.py", "oraculo_mb.json"), ("oraculo_t1.py", "oraculo_mb2.json")):
+        for script, nombre in (("oraculo.py", "oraculo_mb.json"), ("oraculo_t1.py", "oraculo_mb2.json"), ("oraculo_mb3.py", "oraculo_mb3.json")):
             salida = Path(tmp) / nombre
             r = subprocess.run([sys.executable, str(WALL_DIR / script), "--out", str(salida)],
                                env=_entorno(), capture_output=True, text=True)
@@ -52,6 +53,11 @@ def cargar_oraculos():
 def _check(codigo, clave, label, unit, path, published_by, note=None, factor=None):
     return {"codigo": codigo, "clave": clave, "label": label, "unit": unit, "path": path,
             "published_by": published_by, "note": note, "factor": factor}
+
+
+def _check03(codigo, clave, label, note=None):
+    """Un check de un caso 0.3: la ruta, la unidad y la fuente con su página las da `oraculo_mb3.py`."""
+    return _check(codigo, clave, label, None, None, None, note)
 
 
 def _excluido(codigo, clave, label, unit, reason):
@@ -185,6 +191,109 @@ CASOS = [
                       "El informe no la expone: es la suma del empuje activo y el de la sobrecarga."),
         ],
     },
+    {
+        "id": "muro-e-fhwa-ej1-03",
+        "title": "FHWA ejemplo de diseño 1 en 0.3: muro continuo anclado",
+        "document": f"{EXAMPLES}/mb3e_fhwa_ejemplo_1.ogw.json",
+        "source": "FHWA-IF-99-015, Ground Anchors and Anchored Systems (GEC 4), apéndice A, ejemplo de diseño 1, pp. A-5 a A-9; "
+                  "largos libres de la figura A-3 (p. A-8).",
+        "source_note": "Cada cifra lleva su página del apéndice A (A-5 a A-9). Es el caso A escrito como 0.3: las cargas salen por áreas "
+                       "tributarias. El ejemplo redondea T_H y M: DL con 0,5 %. No se compara el empotramiento.",
+        "bloque": "mb3e_fhwa_ejemplo_1",
+        "checks": [
+            _check03("E1", "pe", "p_e"),
+            _check03("E2", "ps", "p_s"),
+            _check03("E3", "TH1", "T_H1"),
+            _check03("E4", "TH2", "T_H2"),
+            _check03("E5", "R", "R"),
+            _check03("E6", "M1", "M_1"),
+            _check03("E7", "M23", "M_23"),
+            _check03("E8", "DL1", "DL_1"),
+            _check03("E9", "DL2", "DL_2"),
+            _check03("E10", "Lb_req_max", "L_b,req (máx.)"),
+            _check03("E11", "Lf1_geom", "Largo libre geométrico, fila 1"),
+            _check03("E12", "Lf2_geom", "Largo libre geométrico, fila 2"),
+        ],
+        "excluded": [
+            _excluido("E13", "Sreq_grado50", "S_req (grado 50)", "cm³",
+                      "El documento 0.3 no declara «structure»: el informe no calcula la sección."),
+            _excluido("E14", "T_adm_3_torones", "Carga admisible de 3 torones", "kN",
+                      "El informe no la expone."),
+            _excluido("E15", "diametro_min_mm", "Diámetro mínimo de perforación", "mm", "El informe no la expone."),
+        ],
+    },
+    {
+        "id": "muro-f-das-9-5",
+        "title": "Das ejemplo 9.5: presiones de Rankine con napa y el agua a igual nivel",
+        "document": f"{EXAMPLES}/mb3e_das_ejemplo_9_5.ogw.json",
+        "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed. (SI), ejemplo 9.5, pp. 463-464.",
+        "source_note": "Solo las presiones, con el agua al mismo nivel a ambos lados. La fila de anclaje es neutra.",
+        "bloque": "mb3e_das_ejemplo_9_5",
+        "checks": [
+            _check03("F1", "sigma1", "σ′_1"),
+            _check03("F2", "sigma2", "σ′_2"),
+        ],
+        "excluded": [],
+    },
+    {
+        "id": "muro-g-nysdot",
+        "title": "NYSDOT GDP-11, apéndice F: presiones con la sobrecarga y la napa en el dragado",
+        "document": f"{EXAMPLES}/mb3e_nysdot_gdp11.ogw.json",
+        "source": "NYSDOT, Geotechnical Design Procedure GDP-11 «Flexible Wall Systems», rev. 4 (2015), apéndice F, ejemplo en SI, "
+                  "pp. F-3 a F-5.",
+        "source_note": "Solo las presiones. El libro redondea K_A a 0,31 y el motor no (0,3073): la tolerancia, 1,6 %, es ese redondeo.",
+        "bloque": "mb3e_nysdot_gdp11",
+        "checks": [
+            _check03("G1", "p1", "p_1 (K_A·q)"),
+            _check03("G2", "p2", "p_2 (suelo en el dragado)"),
+        ],
+        "excluded": [
+            _excluido("G3", "KA", "K_A (valor del libro)", "",
+                      "El informe lo da sin redondear (0,3073)."),
+        ],
+    },
+    {
+        "id": "muro-h-das-10-3",
+        "title": "Das ejemplo 10.3: estabilidad de fondo (Chang)",
+        "document": f"{EXAMPLES}/mb3e_das_ejemplo_10_3.ogw.json",
+        "source": "Das, B. M., Principles of Foundation Engineering, 7.ª ed. (SI), ejemplo 10.3, pp. 523-524, ec. 10.16 (p. 521; Chang, "
+                  "2000).",
+        "source_note": "Corte apuntalado: la fila de anclaje es neutra y el fondo no la usa. Se compara la cifra impresa (el recálculo da 2,8607).",
+        "bloque": "mb3e_das_ejemplo_10_3",
+        "checks": [
+            _check03("H1", "fs", "FS de fondo"),
+        ],
+        "excluded": [],
+    },
+    {
+        "id": "muro-i-uss-p116",
+        "title": "USS p. 116: estabilidad de fondo con el agua a igual nivel (Bjerrum-Eide)",
+        "document": f"{EXAMPLES}/mb3e_uss_p116.ogw.json",
+        "source": "United States Steel, Steel Sheet Piling Design Manual (1984), cofferdam, problema 1, pp. 114-116.",
+        "source_note": "Agua del lado excavado a igual nivel que la napa, como el libro. Agotada, el caso da 1,281: recálculo propio, no cifra del libro.",
+        "bloque": "mb3e_uss_p116",
+        "checks": [
+            _check03("I1", "fs", "FS de fondo"),
+        ],
+        "excluded": [],
+    },
+    {
+        "id": "muro-j-caltrans-10-2",
+        "title": "Caltrans ejemplo 10-2: estabilidad de fondo (Terzaghi)",
+        "document": f"{EXAMPLES}/mb3e_caltrans_ejemplo_10_2.ogw.json",
+        "source": "Caltrans, Trenching and Shoring Manual, cap. 10 (jul. 2025), ejemplo 10-2, pp. 10-20 y 10-21.",
+        "source_note": "Cifras del libro en kip/ft, aquí en kN/m (×14,5939029). Q se compara con ±0,06 kip/ft (E8 D-4).",
+        "bloque": "mb3e_caltrans_ejemplo_10_2",
+        "checks": [
+            _check03("J1", "fs", "FS de fondo"),
+            _check03("J2", "W", "W (peso del bloque)"),
+            _check03("J3", "Q", "Q (empuje)"),
+            _check03("J4", "resistencia", "Resistencia total"),
+            _check03("J5", "qb", "q·b (sobrecarga)"),
+            _check03("J6", "S", "S (corte)"),
+        ],
+        "excluded": [],
+    },
 ]
 
 
@@ -201,6 +310,9 @@ def construir(caso, bloques):
     checks = []
     for c in caso["checks"]:
         fila = comparacion[c["clave"]]
+        if c["path"] is None:  # un caso 0.3: ruta, unidad y fuente con su página las da `oraculo_mb3.py`
+            c = {**c, "unit": fila["unidad"], "path": fila["ruta"], "published_by": fila["fuente"] + (f", {fila['pagina']}" if fila["pagina"] else ""),
+                 "note": c["note"] or fila["nota"]}
         item = {"id": c["codigo"], "label": c["label"], "unit": c["unit"], "path": c["path"],
                 "published": _numero(fila["publicado"], c["factor"]), "tolerance": fila["tolerancia_relativa"],
                 "published_by": c["published_by"]}
@@ -212,6 +324,8 @@ def construir(caso, bloques):
         item = {"id": e["codigo"], "label": e["label"], "unit": e["unit"]}
         if e["clave"] in comparacion:
             item["published"] = _numero(comparacion[e["clave"]]["publicado"], 1e6 if e["unit"] == "cm³" else None)
+        elif e["clave"] in bloque.get("no_comparadas", {}):
+            item["published"] = bloque["no_comparadas"][e["clave"]]
         elif e["clave"] in bloque:
             item["published"] = bloque[e["clave"]]
         item["reason"] = e["reason"]

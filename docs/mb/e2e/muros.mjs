@@ -2293,6 +2293,18 @@ async function wPlus(browser) {
         ...jump,
       });
       await shot(page, `${tag}-ir-al-campo`);
+      // MB3-E15 E15-2: corregido el dato sin volver a calcular, el error es de una versión anterior (chip, Lienzo y Resultados).
+      await page.fill('#wf-design-passive-factor-of-safety', '1,5');
+      await page.waitForTimeout(250);
+      const stale = await page.locator('[data-testid="run-status"]').evaluate((e) => ({ text: e.textContent.trim(), tone: e.getAttribute('data-tone'), title: e.getAttribute('title') }));
+      check(`W+ ${tag}: corregido el dato sin calcular, el chip dice «Resultados desactualizados» (warn) con el título del error de una versión anterior (MB3-E15 E15-2)`, stale.text === 'Resultados desactualizados' && stale.tone === 'warn' && stale.title === 'El error es de una versión anterior: pulse «Calcular»', stale);
+      await goView(page, 'canvas');
+      const staleCanvas = await page.locator('[data-testid="rs-error-stale"]').allInnerTexts();
+      await goView(page, 'results');
+      const staleResults = await page.locator('[data-testid="wall-error-stale"]').allInnerTexts();
+      check(`W+ ${tag}: el Lienzo y los Resultados marcan el error como de una versión anterior (MB3-E15 E15-2)`, staleCanvas.length === 1 && staleResults.length === 1 && /versión anterior/.test(staleCanvas[0] + staleResults[0]), { lienzo: staleCanvas, resultados: staleResults });
+      await calcNow(page);
+      check(`W+ ${tag}: con el dato corregido, «Calcular» vuelve a un resultado vigente (sin notas de versión anterior)`, /^Calculado/.test(await chipText(page)) && (await page.locator('[data-testid="rs-error-stale"], [data-testid="wall-error-stale"]').count()) === 0, { chip: await chipText(page) });
     } catch (error) {
       check(`W+ ${tag}: «Ir al campo» sin excepciones`, false, { error: String(error?.message ?? error).slice(0, 200) });
     } finally {
@@ -2381,6 +2393,14 @@ async function hudCompacto(browser) {
 const fieldIdOf = (p) => `wf-${p.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 /** Texto del chip para N faltantes: «Falta 1 dato» o «Faltan N datos» (`missingText` de `wall/state/summaries.ts`). */
 const chipFor = (n) => (n === 1 ? 'Falta 1 dato' : `Faltan ${n} datos`);
+/** MB3-E15 E15-1: los datos que faltan que dice el aviso del documento nuevo («Complete los N datos…», «Complete el dato…» o «No falta ningún dato…»), o `null` si el aviso es otro. */
+const noticeFaltan = async (page) => {
+  const t = (await page.locator('.ua-notices').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  if (t.includes('No falta ningún dato: pulse «Calcular».')) return 0;
+  if (/Documento nuevo de tipo «[^»]+»\. Complete el dato que falta/.test(t)) return 1;
+  const m = /Documento nuevo de tipo «[^»]+»\. Complete los (\d+) datos que faltan/.exec(t);
+  return m ? Number(m[1]) : null;
+};
 /** Faltantes que dicen los resúmenes de los pasos («Faltan N datos» o «Falta 1 dato»), sumados. */
 const faltanOf = (texts) => texts.reduce((n, t) => n + (Number(/^Faltan (\d+) datos$/.exec(t)?.[1] ?? (t === 'Falta 1 dato' ? 1 : 0))), 0);
 /** Resúmenes de todos los pasos (el `span.ua-step-sub` de cada uno, esté o no activo). */
@@ -2522,12 +2542,19 @@ async function validationCraig(browser, theme) {
   try {
     await gotoWall(page);
     await newKind(page, 'Muro en voladizo');
+    const noticeN = [await noticeFaltan(page)];
+    const chipN = [faltanOf([await chipText(page)])];
     for (const s of CRAIG_FILL) {
       await goStep(page, s.step);
       for (const [path, value] of s.fill ?? []) await page.fill(`#${fieldIdOf(path)}`, value);
       for (const id of s.check ?? []) await page.check(`#${fieldIdOf(id)}`);
+      await page.waitForTimeout(150);
+      noticeN.push(await noticeFaltan(page));
+      chipN.push(faltanOf([await chipText(page)]));
     }
     await page.waitForTimeout(200);
+    // MB3-E15 E15-1: el aviso del documento nuevo sigue al chip (16 → … → 0) y con 0 manda a «Calcular».
+    check(`V ${tag}: el aviso del documento nuevo se mantiene al día con los datos que faltan y termina en «No falta ningún dato: pulse «Calcular».» (MB3-E15 E15-1)`, noticeN[0] === 16 && noticeN.at(-1) === 0 && JSON.stringify(noticeN) === JSON.stringify(chipN), { aviso: noticeN, chip: chipN });
     check(`V ${tag}: con la plantilla completa (datos del ejemplo de Craig) el chip dice «Listo para calcular»`, (await chipText(page)) === 'Listo para calcular', { chip: await chipText(page), pasos: await stepSubs(page) });
     const calc = await calcNow(page);
     const chip = await chipText(page);
@@ -3128,7 +3155,10 @@ async function informePdf(browser) {
 }
 
 
-/** Los «_» en el texto visible de la página, sin el contenido de `<code>` (rutas de campo), `<pre>` ni `<textarea>` (el JSON del documento). */
+/**
+ * Los «_» en el texto visible de la página, sin el contenido de `<code>` (rutas de campo), `<pre>` ni `<textarea>` (el JSON del documento), ni el de
+ * `span.wall-user-text`: la justificación que escribió el usuario va literal (MB3-E16 E16-3), con sus «_» si los tiene.
+ */
 const underscoreText = (page) =>
   page.evaluate(() => {
     const hits = [];
@@ -3136,7 +3166,7 @@ const underscoreText = (page) =>
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.nodeValue.includes('_')) continue;
       const el = n.parentElement;
-      if (!el || el.closest('code, pre, textarea, script, style')) continue;
+      if (!el || el.closest('code, pre, textarea, script, style, .wall-user-text')) continue;
       if (getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0) continue;
       hits.push(n.nodeValue.trim().slice(0, 100));
     }
@@ -3191,6 +3221,22 @@ async function textoYEstados(browser, theme) {
       check(`${tag}: el ejemplo calcula`, await calcNow(page), {});
       const ejemplo = await underscoresEverywhere(page);
       check(`${tag}: ejemplo calculado, en todos los pasos y vistas: ningún «_» en el texto visible`, ejemplo.length === 0, { guionesBajos: ejemplo.slice(0, 5) });
+      if (k.key === 'berlines') {
+        // MB3-E16 E16-3: la justificación del usuario con «_» va literal en span.wall-user-text (sin <sub> ni <code>) y la barrida de «_» la excluye.
+        const justificacion = 'ensayo_a_campo, 1_000 kPa y γ_w';
+        await goView(page, 'report');
+        const conJust = JSON.parse(await page.locator('#wall-json-text').inputValue());
+        conJust.anchors.bond.justification = justificacion;
+        await page.fill('#wall-json-text', JSON.stringify(conJust, null, 2));
+        check(`${tag}: con la justificación del documento el berlinés calcula`, await calcNow(page), {});
+        await goView(page, 'results');
+        const literal = await page.locator('td.wall-source span.wall-user-text').evaluateAll((els) => els.map((e) => ({ texto: e.textContent, hijos: e.children.length, html: e.innerHTML })));
+        check(`${tag}: la justificación va literal en span.wall-user-text (sin <sub> ni <code>)`, literal.length === 1 && literal[0].texto === justificacion && literal[0].hijos === 0, { literal });
+        const celda = await page.locator('td.wall-source', { has: page.locator('span.wall-user-text') }).evaluate((e) => ({ texto: e.textContent, subs: e.querySelectorAll('sub').length }));
+        check(`${tag}: la fuente entera dice «; justificación del documento: ${justificacion}» y no trae subíndices`, celda.texto.endsWith(`; justificación del documento: ${justificacion}`) && celda.subs === 0, celda);
+        const conGuiones = await underscoresEverywhere(page);
+        check(`${tag}: con la justificación con «_», la barrida de «_» visibles sigue vacía (excluye span.wall-user-text)`, conGuiones.length === 0, { guionesBajos: conGuiones.slice(0, 5) });
+      }
       // Los sintéticos de ese tipo (con agua, sismo, anclajes de dos filas…): más avisos y más tablas con símbolos.
       for (const extra of EXTRA_EXAMPLES[k.key] ?? []) {
         check(`${tag}: «${extra}» calcula`, await calculate(page, extra), {});

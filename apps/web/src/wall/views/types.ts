@@ -2,6 +2,7 @@
 // estas vistas en `WallApp` y P1-U2 las implementa en `src/wall/views/`. Cambiar una firma de este archivo es una enmienda.
 
 import type { ComponentType } from 'react';
+import type { Tone } from '../../editor/app/shellModel';
 import type { IconProps } from '../../ui/icons';
 import type { WallErrorView } from '../format';
 import type { Doc } from '../form';
@@ -61,8 +62,12 @@ export interface WallExports {
   onReportPdf?: () => void;
   /** Se está generando el PDF: el botón lo dice y no admite otro clic. */
   reportPdfBusy?: boolean;
-  /** Alternativas del berlinés en CSV; `null` si el tipo no tiene barrido. */
+  /** Alternativas del berlinés en CSV (o las cargas por anclaje de la 0.3); `null` si el tipo no tiene tabla. */
   onAlternativesCsv: (() => void) | null;
+  /** Rótulo del botón del CSV si no es «Alternativas (CSV)» (el de la 0.3 sale de `AnchoredModule.csv`). */
+  alternativesLabel?: string;
+  /** Por qué «Informe PDF» no existe para este tipo (siempre deshabilitado, con este `title`), o `null`/ausente si existe. */
+  reportPdfBlocked?: string | null;
 }
 
 /** Editor JSON del documento, que pasa a la vista «Informe» (sección «Documento .ogw.json»). */
@@ -78,7 +83,7 @@ export interface WallRunStatus {
   /** Una línea corta: «Listo para calcular», «Calculando…», «Calculado · FS mín. 1,380», «Resultados desactualizados», «Error de cálculo». */
   text: string;
   /** Tono del chip; nunca `ok` junto a un FS (regla del armazón). */
-  tone: 'neutral' | 'accent' | 'warn' | 'danger';
+  tone: Tone;
   /** Texto completo para `title`. */
   title: string;
 }
