@@ -141,7 +141,7 @@ en [`docs/verificacion.md`](docs/verificacion.md#muros-de-contención-ogwjson-v0
   el validador de las guías de muro tras el pytest de verificación.
 
 ### Fixed
-Pendientes posteriores a MB3 (ola MB3-P, enmiendas MB3-E17 y MB3-E18 de `briefs/11_CONTRATOS_MB3.md`):
+Pendientes posteriores a MB3 (ola MB3-P, enmiendas MB3-E17, MB3-E18 y MB3-E19 de `briefs/11_CONTRATOS_MB3.md`):
 - **Puente del muro continuo anclado con la tabla 6**: «Archivo ▸ Revisar la estabilidad global…» rechazaba todo muro 0.3
   cuyo `ultimate_transfer` fuera la tabla 6 de FHWA («debe ser un número finito»). Ahora la resuelve, común o de la fila,
   con los mismos errores que el prototipo (`.table`, la combinación de `soil` y `density`, `spt_n` entero). La resistencia
@@ -157,10 +157,16 @@ Pendientes posteriores a MB3 (ola MB3-P, enmiendas MB3-E17 y MB3-E18 de `briefs/
   - las rutas de campo sin «_» que empiezan por una clave raíz del formato (`ground.surcharge`,
     `stability.passive.depth`, `anchors.rows[1]`) van en `<code>`, con una sola lista de claves raíz;
   - las marcas combinantes Unicode ya no parten un identificador (`fácil_değer` en NFD va entero);
-  - en el PDF, la fuente ya no queda con «:», «;» o «,» colgando ni con `[]` al quitar las rutas de campo.
+  - en el PDF, la fuente ya no queda con «:», «;» o «,» colgando, con `[]` ni con un espacio después de «(» («( omitido)»
+    pasa a «(omitido)») al quitar las rutas de campo.
 - **Fallo de carga del módulo del muro continuo anclado**: si el módulo diferido no carga, el chip y el panel «Modelo»
   dicen «No se pudo cargar el muro anclado» (tono `nok`), en vez de «Cargando…» para siempre; «Calcular» sigue
-  deshabilitado y el aviso se conserva.
+  deshabilitado y el aviso se conserva. Al volver a un documento 0.3, el nuevo intento dice «Cargando…» y no arrastra el
+  fallo anterior.
+- **Tipo de muro que la web no reconoce** (un `wall` que no es objeto o un `wall.type` desconocido): «Calcular» muestra el
+  error del motor, con su ruta y su texto, en el panel de error, en vez de solo «Error de cálculo».
+- **Pruebas**: la del puente 0.3 fija que la resistencia al arranque sale del informe del motor y no de la tabla 6 del
+  documento.
 
 ## [0.7.0] - 2026-11-29
 
