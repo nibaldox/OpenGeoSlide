@@ -1199,3 +1199,31 @@ C5-1 y C5-2 de la lente C5, la holgura del núcleo de muros y la pregunta sobre 
 - **E18-3 · El panel «Modelo» tras un fallo de carga.** Cuando falla la carga del módulo 0.3, el panel deja de decir
   «Cargando el muro continuo anclado…». Pasa a decir «No se pudo cargar el muro anclado», el mismo texto del chip de
   E17-5, sin componentes nuevos y dentro de la cuota de bytes.
+
+### MB3-E19 · Arbitraje de las lentes R1 y R2 sobre `38f235c5` y ronda corta MB3-PF
+
+- **Veredictos:** R1 (MiniMax-M4, con el relevo de DeepSeek V4.1 Flash por el corte de cuota) da **APTO**. R2
+  (DeepSeek V4.1 Flash) da **APTO**. Ninguna encontró un hallazgo de severidad media o mayor. Las puertas del
+  coordinador dieron `MB3P_GATES_OK`.
+- **R1-01, enmienda del texto de E17-1.** «Solo cambia el texto de este error, y en la 0.1 tampoco cambia» vale para
+  un documento cuyo único error es el `wall` que no es objeto.
+  - Con `wall` que no es objeto y otro error de la raíz a la vez, la 0.1 ahora informa primero el de `wall`. Es el
+    paso 6 del §5 (`wall_kind`), donde E17-1 pone el rechazo.
+  - Antes la 0.1 informaba el error de la raíz, del paso 7. Se acepta.
+- **R1-02, sin acción.** `pyStr` no puede reproducir `f"{x}"` de Python con un `soil` o un `density` numéricos. En
+  JavaScript, `JSON.parse` no distingue `5` de `5.0` ni `1e16` de `10000000000000000`. Además, el motor rechaza esos
+  documentos antes de que el puente los lea. Queda como límite declarado de la paridad.
+- **Ronda MB3-PF, con un escritor.** Corrige lo siguiente:
+
+  | Id | Hallazgo | Corrección |
+  |---|---|---|
+  | E19-1 | R2-H5 (baja) | Cada intento nuevo de `import('./anchored/module')` empieza con `loadFailed` en falso. Tras un fallo, al volver a un documento 0.3 mientras el módulo carga, el chip y el panel dicen «Cargando…», no «No se pudo cargar». El bloque 0 de `muro_anclado.mjs` agrega el reintento: falla primero y después carga lento |
+  | E19-2 | R1-03 (baja) | La prueba de `bond_transfer` del puente fija de dónde sale la resistencia. Toma un documento con la tabla 6 cuyo `q_u` resuelto **difiere** del `bond_transfer` (o `bond_transfer_row_{i}`) del informe que se le pasa: por ejemplo, el informe de otra densidad. `strength` sigue al informe (`design_load / bond_required`), no al documento. La mutación M5b de R1 (`strength = q_u / FS` del documento) queda atrapada |
+  | E19-3 | R1-04 (baja, previo) | Con un documento cuyo tipo de muro la web no reconoce (un `wall` que no es objeto o un `wall.type` desconocido), «Calcular» muestra el error del motor en el panel de error, con su ruta y su texto, como cualquier otro error del motor. Hoy dice «Error de cálculo» sin mensaje. «Ir al campo» no hace falta si no hay un campo al que ir |
+  | E19-4 | R2-H1 (informativo, previo) | `cleanSource` no deja espacios después de `(`: «( omitido)» pasa a ser «(omitido)». El informe lista las fuentes del corpus de C3 que cambian |
+
+- **Bytes:** la ronda cabe en lo que queda de la cuota de E17-7, 442 B sobre 507 486 B.
+- **Sin acción, informativos:**
+  - R2-H2: E18-2 cambió 31 fuentes, no 4.
+  - R2-H3: los falsos positivos por diseño de E17-3, con 0 apariciones en los corpus.
+  - R2-H4: `EngineText` es más amplio que la regla y `muros.mjs` duplica la lista de claves, que es un e2e.
