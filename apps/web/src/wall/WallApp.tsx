@@ -170,6 +170,7 @@ export function WallApp({ headerSlots, onKindChange, initial, onSwitchToSlope }:
   useEffect(() => {
     // El chunk de la 0.3 (MB3-E9 E-1) solo se pide con un documento `anchored_wall`, y una vez.
     if (isAnchored && anchored === null) {
+      setLoadFailed(false); // MB3-E19-1: cada intento empieza sin el fallo del anterior
       import('./anchored/module').then(
         (m) => setAnchored(m.anchoredModule),
         (error: unknown) => {
