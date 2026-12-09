@@ -39,11 +39,14 @@ describe('el puente 0.3 solo lo importa el diálogo diferido de la 0.3 (MB3-E-SE
     expect(importers).toEqual([]);
   });
 
-  it('los tres módulos solo se importan entre ellos (y de tipos del motor y del puente 0.3)', () => {
+  it('los tres módulos solo se importan entre ellos (y de tipos del motor y del puente 0.3), más `wall/form` en `wallToSlope03` para la tabla 6 (MB3-E18-1)', () => {
     for (const own of OWN) {
       const imports = [...text(own).matchAll(/^import[^;]*?from\s+'([^']+)'/gms)].map((m) => m[1]);
-      expect(imports.filter((i) => !/^\.\/(wallToSlope03|requiredShear03|anchoredWall)$/.test(i!) && i !== '../engine/types'), own).toEqual([]);
+      // MB3-E18-1: la tabla 6 de FHWA no se copia: `wallToSlope03.ts` usa `table6Row` de `wall/form.ts` (el único import de la aplicación que se admite).
+      const allowed = own === 'bridge/wallToSlope03.ts' ? ['../wall/form'] : [];
+      expect(imports.filter((i) => !/^\.\/(wallToSlope03|requiredShear03|anchoredWall)$/.test(i!) && i !== '../engine/types' && !allowed.includes(i!)), own).toEqual([]);
     }
+    expect([...text('bridge/wallToSlope03.ts').matchAll(/^import[^;]*?from\s+'(\.\.\/wall\/[^']+)'/gms)].map((m) => m[0])).toEqual(["import { table6Row } from '../wall/form'"]);
   });
 
   it('el diálogo 0.3 lo pide solo `wall/anchored/module.ts`, con import() dinámico: chunk propio, solo al abrirlo', () => {
