@@ -848,9 +848,13 @@ struct RootAnchored {
     basal: Option<IgnoredAny>,
 }
 
-/// The wall type of the document. A `wall` without `type` is read as the soldier pile, whose schema reports the
-/// missing field; a type that is not one of the five is an error of step 6.
+/// The wall type of the document. A `wall` that is present and is not an object is an error of the section (MB3-E17
+/// E17-1: the same path and text in every version); an absent one and a `wall` without `type` are read as the soldier
+/// pile, whose schema reports the missing field; a type that is not one of the five is an error of step 6.
 fn wall_kind(obj: &Map<String, Value>) -> Result<WallType, WallError> {
+    if obj.get("wall").is_some_and(|wall| !wall.is_object()) {
+        section::<IgnoredAny>(obj, "wall")?;
+    }
     let Some(value) = obj
         .get("wall")
         .and_then(Value::as_object)
