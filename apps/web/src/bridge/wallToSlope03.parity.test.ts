@@ -82,10 +82,10 @@ function compare(expected: unknown, actual: unknown, path: string, out: Walk): v
 }
 
 describe('wallToSlope03: paridad con el fixture del prototipo (MB3-D0b2)', () => {
-  it('el fixture es el esperado: semilla 20261208, 41 documentos, 14 errores y 10 casos de required_shear', () => {
+  it('el fixture es el esperado: semilla 20261208, 44 documentos, 22 errores y 10 casos de required_shear', () => {
     expect(fixture.seed).toBe(20261208);
-    expect(fixture.cases).toHaveLength(41);
-    expect(fixture.errors).toHaveLength(14);
+    expect(fixture.cases).toHaveLength(44);
+    expect(fixture.errors).toHaveLength(22);
     expect(fixture.required_shear).toHaveLength(10);
   });
 

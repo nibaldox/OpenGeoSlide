@@ -376,6 +376,10 @@ try {
       const failedTitle = await page.locator('[data-testid=\"run-status\"]').getAttribute('title');
       check('0. con el chunk de la 0.3 caído el chip dice «No se pudo cargar el muro anclado» (nok), con su título, y ya no «Cargando»', failedChip.text === 'No se pudo cargar el muro anclado' && failedChip.tone === 'nok' && failedTitle === 'Recargue la página para volver a intentarlo', { chip: failedChip, title: failedTitle });
       check('0. con el chunk caído «Calcular» queda deshabilitado', await calcButton(page).isDisabled(), {});
+      // MB3-E18-3: el panel «Modelo» deja de decir «Cargando el muro continuo anclado…» y dice lo mismo que el chip (role=status).
+      const panelTexts = await page.evaluate(() => [...document.querySelectorAll('#ua-side [role="status"]')].map((e) => e.textContent.trim()));
+      check('0. con el chunk caído el panel «Modelo» dice «No se pudo cargar el muro anclado» (role=status) y ya no «Cargando el muro continuo anclado…»', panelTexts.includes('No se pudo cargar el muro anclado') && !panelTexts.some((t) => /Cargando/.test(t)), { panelTexts });
+      check('0. con el chunk caído el panel «Modelo» no trae los pasos ni el formulario', (await page.locator('#ua-side [id^="wa-tab-"]').count()) === 0, {});
       const failedNotice = await noticeOf(page);
       check('0. con el chunk caído el aviso «No se pudo cargar el muro continuo anclado: …» se conserva', /No se pudo cargar el muro continuo anclado: /.test(failedNotice), { aviso: failedNotice.slice(0, 160) });
       const paint = await chipPaint(page);
