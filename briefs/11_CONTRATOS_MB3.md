@@ -1163,3 +1163,39 @@ C5-1 y C5-2 de la lente C5, la holgura del núcleo de muros y la pregunta sobre 
   - Esta ola suma como mucho **1 024 B**: 768 B para el escritor web y 256 B para el del motor.
   - La puerta del proyecto (fase 1 + 10 % = 518 637 B) no cambia.
   - `carga_diferida.mjs` lleva la base y el tope nuevos desde el commit de esta enmienda.
+
+### MB3-E18 · El puente 0.3 con la tabla 6 y dos ajustes de E17 (hallazgos de MB3-P-WEB)
+
+- **Hallazgo.** El puente 0.3 rechaza todo documento cuyo `ultimate_transfer` sea la tabla 6. La función de lectura
+  de `bridge/wallToSlope03.ts` exige un número y responde «`anchors.rows[0].bond.ultimate_transfer`: debe ser un
+  número finito».
+  - Desde E12 (MB3-OP2), el prototipo `mb3_proto.py` resuelve `{table, soil, density, spt_n?}` con `_table6`, pero
+    ese cambio no se llevó al puente en TypeScript.
+  - En la web, «Revisar la estabilidad global…» falla con un muro 0.3 que usa la tabla 6.
+  - La medición de E17-6 comparó números del informe y nunca ejecutó el puente. Por eso E17-6 queda reabierto y se
+    reemplaza por E18-1.
+- **E18-1 · El puente 0.3 resuelve la tabla 6.**
+  - **Regla:** al leer el modelo, `wallToSlope03.ts` resuelve la tabla 6 igual que `_table6` del prototipo, con las
+    mismas rutas y textos de error:
+    - `….table`: debe ser `fhwa_table_6`;
+    - la combinación de `soil` y `density` no válida;
+    - `spt_n` debe ser un número entero.
+  - **Ruta:** la de la fila si la fila trae su propio `ultimate_transfer`; si no, `anchors.bond.ultimate_transfer`.
+  - **Datos:** la tabla de valores no se copia. Se reutiliza la que ya tiene la web (`wall/form.ts`, `TABLE6` y
+    `table6Row`).
+  - **Lo que no cambia:** la resistencia al arranque sigue siendo `design_load / bond_required` del informe, como
+    hasta ahora.
+  - **Pruebas:**
+    - la prueba permanente de E17-6 (`wallToSlope03.bondTransfer.test.ts`) sobre los 10 documentos con tabla 6 de
+      `crates/ogs-wall/tests/data/mb3_proto_fixture_rows.json` (22 filas), con los informes del CLI: `strength` es
+      `q_u / FS` con una tolerancia de 1e-12, tomando `q_u` de `bond_transfer` o de `bond_transfer_row_{i}`;
+    - la paridad con `mb3_bridge_proto.py`: `gen_mb3_bridge_fixture.py` agrega documentos con tabla 6, común y de
+      la fila, y los errores de `_table6`; los 41 documentos y los 14 errores actuales del fixture quedan byte a
+      byte;
+    - un caso del diálogo (`wallToSlope03.dialog.run`) con tabla 6 que llega a calcular.
+  - **Bytes:** el diálogo 0.3 cabe en 48 000 B crudos y 16 000 B en gzip, y el núcleo cabe en la cuota de E17-7.
+- **E18-2 · `[]` en el PDF.** `PATH_TOKEN` de `cleanSource` acepta índices vacíos (`\[\d*\]`), y «`[].x_y`» deja de
+  aparecer en la fuente del PDF. El informe lista las fuentes que cambian; se esperan 4 del corpus de C3.
+- **E18-3 · El panel «Modelo» tras un fallo de carga.** Cuando falla la carga del módulo 0.3, el panel deja de decir
+  «Cargando el muro continuo anclado…». Pasa a decir «No se pudo cargar el muro anclado», el mismo texto del chip de
+  E17-5, sin componentes nuevos y dentro de la cuota de bytes.
